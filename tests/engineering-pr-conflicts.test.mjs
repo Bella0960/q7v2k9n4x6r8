@@ -297,3 +297,51 @@ test('candidate audit blocks an actual same-hunk PR content conflict', t => {
  assert.deepEqual(report.contentConflicts[0].paths,['chat/chat/detail.html']);
  assert.equal(git('rev-parse','HEAD'),candidate);
 });
+
+test('registered active PR conflicts block candidate while draft and unregistered PR conflicts remain visible warnings', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-policy-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');
+ git('config','user.email','test@example.invalid');
+ git('config','user.name','Test');
+ mkdirSync(join(directory,'chat','chat'),{recursive:true});
+ const baseLines=['header','line-2','line-3','shared-slot','line-5','footer'];
+ write('chat/chat/detail.html',baseLines.join('\n')+'\n');
+ git('add','.');git('commit','-qm','Base');
+ const base=git('rev-parse','HEAD');
+ git('switch','-qc','candidate',base);
+ const candidateLines=[...baseLines];candidateLines[3]='candidate owns the slot';
+ write('chat/chat/detail.html',candidateLines.join('\n')+'\n');
+ git('commit','-qam','Candidate change');
+ const candidate=git('rev-parse','HEAD');
+ git('switch','-qc','other-pr',base);
+ const prLines=[...baseLines];prLines[3]='other PR owns the slot';
+ write('chat/chat/detail.html',prLines.join('\n')+'\n');
+ git('commit','-qam','Other PR conflicting change');
+ const prHead=git('rev-parse','HEAD');
+ git('switch','-q','candidate');
+ const payload=JSON.stringify([
+  {number:81,state:'open',draft:false,body:'No task registration',title:'Unregistered active PR',head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}},
+  {number:82,state:'open',draft:true,body:'<!-- MAOMAO_TASK_V1 -->',title:'Draft registered PR',head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}},
+  {number:83,state:'open',draft:false,body:'<!-- MAOMAO_TASK_V1 -->',title:'Registered active PR',head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}}
+ ]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{' + "'content-type':'application/json'}});";
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=[
+  'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(base)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true,contentConflictPolicy:"registered-active"});',
+  'process.stdout.write(JSON.stringify(result));'
+ ].join('\n');
+ const output=execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(fetchStub),'--input-type=module','-e',runner],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(output);
+ assert.equal(report.contentConflictChecksPerformed,true);
+ assert.equal(report.contentConflictCount,1);
+ assert.deepEqual(report.contentConflictBlockers.map(item=>item.number),[83]);
+ assert.deepEqual(report.contentConflictWarnings.map(item=>item.number),[81,82]);
+ assert.equal(report.findings.find(item=>item.number===83).contentConflictDisposition,'blocking');
+ assert.equal(report.findings.find(item=>item.number===82).contentConflictDisposition,'warning-draft');
+ assert.equal(report.findings.find(item=>item.number===81).contentConflictDisposition,'warning-unregistered');
+ assert.equal(git('rev-parse','HEAD'),candidate);
+});
