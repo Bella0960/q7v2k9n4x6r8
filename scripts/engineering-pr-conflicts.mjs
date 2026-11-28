@@ -231,7 +231,9 @@ export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bel
   if(!finding.exactPaths.length)continue;
   const pr=byNumber.get(finding.number);
   if(!pr)throw new Error('Cannot resolve the exact open PR for content-conflict audit.');
-  const result=checkPrDeltaAgainstCandidate(sha,pr,pr.files.map(file=>typeof file==='string'?file:file.filename).filter(Boolean),index++);
+  // Only paths changed by both sides can conflict with this candidate. Applying
+  // unrelated files from an older PR can falsely conflict with QA baseline drift.
+  const result=checkPrDeltaAgainstCandidate(sha,pr,finding.exactPaths,index++);
   finding.contentMergeStatus=result.status;
   finding.contentConflict=result.conflict;
   finding.contentConflictPaths=result.paths;
