@@ -115,6 +115,7 @@ GitHub 的非作者 APPROVED review 不再是 READY 的必要条件；若存在�
 3. 按依赖顺序组批，并对未入批的开放 PR 执行候选级 Git 三方内容冲突审计。相同路径先尝试将 PR merge-base→head 差异补丁应用到候选；只有真实三方内容冲突或审计不完整才阻断。可合并的同文件修改、共享热点及模块重叠作为警告记录，不直接判为冲突。
 4. 从当前部署 QA 基线创建唯一候选分支：
    `integration/qa-batch-<first-12-baseline-sha>`。候选只应用每个已批准任务的 PR-merge-base-to-head 差异补丁，不合并整条 PR 分支历史；使用 Git 三方应用保留 QA 基线上的独立改动，遇到内容冲突即停止，不生成候选。
+   候选提交使用命令级 `github-actions[bot]` 作者/提交者身份，不依赖 runner 的全局或仓库 Git 用户配置，也不写入持久 Git 配置。
 5. 使用 create-only 方式推送候选；不覆盖已存在的不同 SHA。
 6. 推送前将精确 Git bundle 和不可变 receipt 保存为 90 天 artifact，供失败后按 `resume_run_id` 恢复同一个候选。
 
