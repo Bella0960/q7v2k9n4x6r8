@@ -915,6 +915,7 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   const workflow = readFileSync(new URL('../.github/workflows/engineering-ready-batch.yml', import.meta.url), 'utf8');
   const download = workflow.indexOf('actions/download-artifact@v4');
   const restore = workflow.indexOf('Restore exact candidate bundle and immutable receipt');
+  const invalidate = workflow.indexOf('Invalidate exact saved candidate (explicit coordinator action)');
   const assemble = workflow.indexOf('Assemble one immutable candidate locally');
   const archive = workflow.indexOf('Archive exact candidate and receipt before pushing');
   const upload = workflow.indexOf('actions/upload-artifact@v4');
@@ -923,8 +924,16 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   assert.ok(pushStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
     'candidate push must receive an authenticated GitHub token');
   assert.ok(download >= 0 && download < restore);
-  assert.ok(restore < assemble && assemble < archive && archive < upload && upload < push);
+  assert.ok(restore < invalidate && invalidate < assemble && assemble < archive && archive < upload && upload < push);
   assert.match(workflow, /resume_run_id:/);
+  assert.match(workflow, /invalidate_candidate_sha:/);
+  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha != ''"));
+  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha == ''"));
+  assert.ok(workflow.includes('--confirm-candidate=$CANDIDATE_SHA'));
+  assert.match(workflow, /--delete-remote/);
+  const invalidateStep = workflow.slice(invalidate, assemble);
+  assert.ok(invalidateStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
+    'candidate invalidation must use the authenticated owner-only workflow token');
   assert.match(workflow, /actions: read/);
   assert.match(workflow, /git bundle create/);
   assert.match(workflow, /retention-days: 90/);

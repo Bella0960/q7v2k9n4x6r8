@@ -147,6 +147,7 @@ npm run eng:batch:auto -- <current-deployed-QA-source-SHA> [--push]
 - 环境失败：先核对 QA Worker 版本和在线源码回执，确认是否已经上传；不得盲目重复 release。
 - 组批 workflow 失败：若存在已上传 artifact，使用原 `resume_run_id` 恢复同一 bundle/receipt，不得自行重新生成候选覆盖原 SHA。
 - `invalidate` 仅由协调者在核对准确 baseline、候选 SHA 和队列状态后使用；远端候选删除需要精确 SHA 确认和明确授权。
+- 已推送候选需要作废时，只能由协调者通过 `.github/workflows/engineering-ready-batch.yml` 提交同一 `qa_baseline_sha`、原始 `resume_run_id` 和精确 `invalidate_candidate_sha`。工作流先恢复该运行的 Git bundle/receipt，再按精确 SHA 执行 `eng:batch:auto invalidate ... --delete-remote`；成功后才以空 `resume_run_id` 启动新批次。禁止手动删除或覆盖候选分支。
 - 不删测试、不降低断言、不跳过安全门禁、不伪造测试或手机验收结果。
 
 ## 7. 不可变更的安全边界
