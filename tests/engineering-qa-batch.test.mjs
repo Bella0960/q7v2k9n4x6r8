@@ -49,9 +49,21 @@ test('assembles separate ready tasks into an isolated create-only batch', t => {
     releasedAt: '2026-11-26T09:02:40Z'
   };
   const receiptJson = JSON.stringify(qaSourceReceipt);
+  const emptyGlobalConfig = join(cwd, 'empty-global-gitconfig');
+  writeFileSync(emptyGlobalConfig, '');
+  git('config', '--unset', 'user.name');
+  git('config', '--unset', 'user.email');
+  const isolatedEnv = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: emptyGlobalConfig,
+    GIT_CONFIG_NOSYSTEM: '1'
+  };
+  for (const key of [
+    'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL'
+  ]) delete isolatedEnv[key];
   const release = name => spawnSync(process.execPath, [
     script, 'records', baseline, 'integration/' + name, receiptJson
-  ], { cwd, encoding: 'utf8' });
+  ], { cwd, encoding: 'utf8', env: isolatedEnv });
 
   const assembled = release('batch-01');
   assert.equal(assembled.status, 0, assembled.stderr);
@@ -59,6 +71,10 @@ test('assembles separate ready tasks into an isolated create-only batch', t => {
   assert.equal(receipt.candidate, git('rev-parse', 'integration/batch-01'));
   assert.deepEqual(receipt.qaSourceReceipt, qaSourceReceipt);
   const candidateMessage = git('show', '-s', '--format=%B', receipt.candidate);
+  const candidateIdentity = git('show', '-s', '--format=%an <%ae>|%cn <%ce>', receipt.candidate);
+  assert.equal(candidateIdentity,
+    'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>|' +
+    'github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>');
   const candidateHistory = git('log', '--format=%B', receipt.candidate);
   assert.ok(candidateMessage.includes('QA-Source-SHA: ' + baseline));
   assert.ok(candidateMessage.includes('QA-Release-Run: ' + qaSourceReceipt.runId));
