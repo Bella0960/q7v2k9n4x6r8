@@ -927,9 +927,9 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   assert.ok(restore < invalidate && invalidate < assemble && assemble < archive && archive < upload && upload < push);
   assert.match(workflow, /resume_run_id:/);
   assert.match(workflow, /invalidate_candidate_sha:/);
-  assert.match(workflow, /if: inputs\\.invalidate_candidate_sha != ''/);
-  assert.match(workflow, /if: inputs\\.invalidate_candidate_sha == ''/);
-  assert.match(workflow, /--confirm-candidate=\\$CANDIDATE_SHA/);
+  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha != ''"));
+  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha == ''"));
+  assert.ok(workflow.includes('--confirm-candidate=$CANDIDATE_SHA'));
   assert.match(workflow, /--delete-remote/);
   const invalidateStep = workflow.slice(invalidate, assemble);
   assert.ok(invalidateStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
