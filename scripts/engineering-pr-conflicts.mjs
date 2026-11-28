@@ -210,15 +210,36 @@ function changedPaths(base,head){
   git('ls-files','-z','--others','--exclude-standard')];
  return [...new Set(outputs.flatMap(splitPaths))].sort();
 }
-export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bella0960/q7v2k9n4x6r8',base='origin/main',head='HEAD',ignorePullRequestNumbers=[],checkContentConflicts=false,contentConflictPolicy='all-open'}={}){
- if(!['all-open','registered-active'].includes(contentConflictPolicy))throw new Error('Unknown content-conflict policy');
+function normalizeContentConflictPullRequestNumbers(value) {
+ if(value===undefined)return null;
+ if(!Array.isArray(value)||value.some(number=>!Number.isSafeInteger(number)||number<1)||
+  new Set(value).size!==value.length){
+  throw new Error('Candidate content-conflict PR scope must contain unique positive PR numbers.');
+ }
+ return new Set(value);
+}
+export async function runConflictAudit({
+ repo=process.env.GITHUB_REPOSITORY||'Bella0960/q7v2k9n4x6r8',
+ base='origin/main',
+ head='HEAD',
+ ignorePullRequestNumbers=[],
+ checkContentConflicts=false,
+ contentConflictPullRequestNumbers
+}={}){
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))throw new Error('Repository must use owner/name form');
+ const requestedContentScope=normalizeContentConflictPullRequestNumbers(contentConflictPullRequestNumbers);
  const branch=git('branch','--show-current').trim(),sha=git('rev-parse',head).trim();
  if(!SHA.test(sha))throw new Error('Current Git SHA invalid');
  const mine=changedPaths(base,head);
  if(!mine.length){
   const empty=buildConflictReport({repository:repo,currentBranch:branch,currentSha:sha,currentPaths:mine,ignorePullRequestNumbers});
-  return {...empty,contentConflictChecksPerformed:Boolean(checkContentConflicts),contentConflictCount:0,contentConflictWarnings:[],contentConflictBlockers:[]};
+  return {...empty,contentConflictChecksPerformed:Boolean(checkContentConflicts),contentConflictCount:0,
+   ...(checkContentConflicts?{
+    contentConflictScope:requestedContentScope?'explicit-pr-set':'all-overlapping-open-prs',
+    contentConflictPullRequestNumbers:requestedContentScope?[...requestedContentScope].sort((a,b)=>a-b):[],
+    contentConflictCheckedPullRequestNumbers:[],
+    contentConflictSkippedPullRequestNumbers:[]
+   }:{})};
  }
  if(git('rev-parse','--is-shallow-repository').trim()==='true'){
   throw new Error('A complete Git history is required. Fetch the full history and retry.');
@@ -227,9 +248,30 @@ export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bel
  const report=buildConflictReport({repository:repo,currentBranch:branch,currentSha:sha,currentPaths:mine,pullRequests,ignorePullRequestNumbers});
  if(!checkContentConflicts)return {...report,contentConflictChecksPerformed:false,contentConflictCount:null};
  const byNumber=new Map(pullRequests.map(pr=>[pr.number,pr]));
+ const hardBlockScope=requestedContentScope??new Set(
+  report.findings.filter(finding=>finding.exactPaths.length&&Number.isSafeInteger(finding.number))
+   .map(finding=>finding.number)
+ );
+ if(requestedContentScope){
+  const missing=[...requestedContentScope].filter(number=>!byNumber.has(number));
+  if(missing.length){
+   throw new Error('Candidate conflict audit scope contains PRs not present in the complete open PR inventory: '+
+    missing.map(number=>'#'+number).join(', ')+'. Refusing an incomplete audit.');
+  }
+ }
  let index=0;
  for(const finding of report.findings){
-  if(!finding.exactPaths.length)continue;
+  const hardBlockEligible=hardBlockScope.has(finding.number);
+  finding.candidateConflictDisposition=hardBlockEligible?'hard-block-eligible':'advisory-only';
+  if(!finding.exactPaths.length){
+   if(hardBlockEligible)finding.candidateConflictDisposition='registered-no-exact-file-overlap';
+   continue;
+  }
+  if(!hardBlockEligible){
+   finding.contentMergeStatus='advisory-not-checked';
+   finding.contentConflictChecked=false;
+   continue;
+  }
   const pr=byNumber.get(finding.number);
   if(!pr)throw new Error('Cannot resolve the exact open PR for content-conflict audit.');
   // Only paths changed by both sides can conflict with this candidate. Applying
@@ -237,23 +279,23 @@ export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bel
   const result=checkPrDeltaAgainstCandidate(sha,pr,finding.exactPaths,index++);
   finding.contentMergeStatus=result.status;
   finding.contentConflict=result.conflict;
+  finding.contentConflictChecked=true;
   finding.contentConflictPaths=result.paths;
+  finding.candidateConflictDisposition=result.conflict?'blocking-content-conflict':'compatible-overlap';
  }
- const contentConflicts=report.findings.filter(finding=>finding.contentConflict);
- const contentConflictBlockers=[],contentConflictWarnings=[];
- for(const finding of contentConflicts){
-  const pr=byNumber.get(finding.number);
-  const draft=pr?.draft===true;
-  const registered=String(pr?.body??'').includes('MAOMAO_TASK_V1');
-  const advisory=contentConflictPolicy==='registered-active'&&(draft||!registered);
-  finding.contentConflictDisposition=advisory?(draft?'warning-draft':'warning-unregistered'):'blocking';
-  const item={number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths};
-  if(advisory)contentConflictWarnings.push({...item,reason:draft?'Draft PR is advisory until marked ready for review.':'Unregistered PR is advisory; register it before it can block an automated QA batch.'});
-  else contentConflictBlockers.push(item);
- }
- return {...report,contentConflictChecksPerformed:true,contentConflictPolicy,
-  contentConflictCount:contentConflictBlockers.length,contentConflictBlockers,contentConflictWarnings,
-  contentConflicts:contentConflictBlockers};
+ const contentConflicts=report.findings.filter(finding=>finding.contentConflict===true);
+ const checkedPullRequestNumbers=report.findings
+  .filter(finding=>finding.exactPaths.length&&hardBlockScope.has(finding.number))
+  .map(finding=>finding.number).filter(Number.isSafeInteger);
+ const skippedPullRequestNumbers=report.findings
+  .filter(finding=>finding.exactPaths.length&&!hardBlockScope.has(finding.number))
+  .map(finding=>finding.number).filter(Number.isSafeInteger);
+ return {...report,contentConflictChecksPerformed:true,contentConflictCount:contentConflicts.length,
+  contentConflictScope:requestedContentScope?'explicit-pr-set':'all-overlapping-open-prs',
+  contentConflictPullRequestNumbers:[...hardBlockScope].filter(Number.isSafeInteger).sort((a,b)=>a-b),
+  contentConflictCheckedPullRequestNumbers:[...new Set(checkedPullRequestNumbers)].sort((a,b)=>a-b),
+  contentConflictSkippedPullRequestNumbers:[...new Set(skippedPullRequestNumbers)].sort((a,b)=>a-b),
+  contentConflicts:contentConflicts.map(finding=>({number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths}))};
 }
 function render(r){
  const displayPath=path=>/[\u0000-\u001f\u007f-\u009f]/.test(path)
