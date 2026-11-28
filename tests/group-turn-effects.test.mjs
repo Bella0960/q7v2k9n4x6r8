@@ -11,7 +11,7 @@ const read = (filename) => fs.readFileSync(path.join(root, filename), 'utf8');
 // Accept the legacy synchronous save barrier and the current awaited atomic
 // writer. Group effects must never finalize before either save has succeeded.
 function findReplySaveBarrier(detail, startAt = 0) {
-  const pattern = /var replySaved = (?:saveMessages\\(historyList\\)|await saveMessagesAtomically\\(historyList\\));/g;
+  const pattern = /var replySaved = (?:saveMessages\(historyList\)|await saveMessagesAtomically\\(historyList\\));/g;
   pattern.lastIndex = Math.max(0, startAt);
   const match = pattern.exec(detail);
   return match ? match.index : -1;
