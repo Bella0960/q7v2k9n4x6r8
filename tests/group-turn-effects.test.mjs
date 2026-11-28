@@ -7,6 +7,15 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (filename) => fs.readFileSync(path.join(root, filename), 'utf8');
+
+// Accept the legacy synchronous save barrier and the current awaited atomic
+// writer. Group effects must never finalize before either save has succeeded.
+function findReplySaveBarrier(detail, startAt = 0) {
+  const pattern = /var replySaved = (?:saveMessages\(historyList\)|await saveMessagesAtomically\(historyList\));/g;
+  pattern.lastIndex = Math.max(0, startAt);
+  const match = pattern.exec(detail);
+  return match ? match.index : -1;
+}
 const source = read('shared/js/phone/group-turn-effects.js');
 
 function makeTurn() {
@@ -97,7 +106,7 @@ test('rollback exceptions cannot accidentally commit deferred actions', () => {
 test('chat detail commits group effects only beyond verified reply save barrier', () => {
   const detail = read('chat/chat/chat-detail.html');
   const parse = detail.indexOf('fullText = processGroupInteractionMarkers(');
-  const save = detail.indexOf('var replySaved = saveMessages(historyList);', parse);
+  const save = findReplySaveBarrier(detail, parse);
   const finalize = detail.indexOf('groupTurnEffects.finalize(replySaved && streamResult.ok)', save);
   const privateGame = detail.indexOf('GroupGameSessions.sendWhisper(pendingGameWhisper)', parse);
   assert.ok(parse > 0 && save > parse);
@@ -141,7 +150,7 @@ test('role-DM old/new group invitations are deferred until the AI reply save is 
   const end = detail.indexOf('// 角色表情是现有回复的一部分', start);
   assert.ok(start >= 0 && end > start, 'the chat reply must stage invitations');
   const source = detail.slice(start, end);
-  const save = detail.indexOf('var replySaved = saveMessages(historyList);', end);
+  const save = findReplySaveBarrier(detail, end);
   const commit = detail.indexOf('groupTurnEffects.finalize(replySaved && streamResult.ok)', save);
   assert.ok(save > end && commit > save, 'finalization must follow verified reply save');
   assert.match(source, /groupTurnEffects\.afterSave\(function \(\) \{[\s\S]*?GroupGovernance\.offerInvitation/);
