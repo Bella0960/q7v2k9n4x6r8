@@ -112,7 +112,7 @@ GitHub 的非作者 APPROVED review 不再是 READY 的必要条件；若存在�
 
 1. 读取所有开放 PR（完整分页），只收集有 `MAOMAO_TASK_V1` 且证据完整的任务。
 2. 校验 PR 当前 merge base/head、仓库唯一所有者对精确 head 的 owner approval、指定检查、适用的其他检查状态、PR 文件列表与 PR-merge-base-to-head Git diff 和依赖；当前 head 的 CHANGES_REQUESTED review 仍会阻断；PR merge base 不要求是已部署 QA 源码 SHA 的祖先。
-3. 按依赖顺序组批，并对未入批的开放 PR 执行候选级 Git 三方内容冲突审计。先求候选与该 PR 的共同变更路径，仅对共同路径应用 PR merge-base→head 差异补丁；不得把 PR 的无关文件相对 QA 基线的差异算作候选冲突。只有共同路径上真实三方内容冲突或审计不完整才阻断。可合并的同文件修改、共享热点及模块重叠作为警告记录，不直接判为冲突。
+3. 按依赖顺序组批，并对未入批的开放 PR 执行候选级 Git 三方内容冲突审计。先求候选与该 PR 的共同变更路径，仅对共同路径应用 PR merge-base→head 差异补丁；不得把 PR 的无关文件相对 QA 基线的差异算作候选冲突。真实冲突仍按 PR 状态分级：**非 Draft 且含 `MAOMAO_TASK_V1` 登记块的活动任务为硬阻塞**；Draft PR 与未登记 PR 的冲突完整记录为警告，不阻断当前批次。带登记块但内容无效的 PR 仍按活动任务保守阻塞。候选内任务之间的真实冲突、审计不完整及安全门禁失败始终阻断。可合并的同文件修改、共享热点及模块重叠作为警告记录，不直接判为冲突。
 4. 从当前部署 QA 基线创建唯一候选分支：
    `integration/qa-batch-<first-12-baseline-sha>`。候选只应用每个已批准任务的 PR-merge-base-to-head 差异补丁，不合并整条 PR 分支历史；使用 Git 三方应用保留 QA 基线上的独立改动，遇到内容冲突即停止，不生成候选。
    候选提交使用命令级 `github-actions[bot]` 作者/提交者身份，不依赖 runner 的全局或仓库 Git 用户配置，也不写入持久 Git 配置。

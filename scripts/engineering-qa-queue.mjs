@@ -751,7 +751,8 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
       base: baseline,
       head: receipt.candidate,
       ignorePullRequestNumbers: receipt.tasks.map(task => task.prNumber),
-      checkContentConflicts: true
+      checkContentConflicts: true,
+      contentConflictPolicy: 'registered-active'
     });
     if (!conflicts.contentConflictChecksPerformed || conflicts.contentConflictCount) {
       fail('Saved candidate has a real content conflict or its three-way conflict audit is incomplete; it remains intact and was not pushed.');
@@ -871,7 +872,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
         base: baseline,
         head: candidate,
         ignorePullRequestNumbers: ready.map(task => task.pr.number),
-        checkContentConflicts: true
+        checkContentConflicts: true,
+        contentConflictPolicy: 'registered-active'
       });
     } catch (error) {
       git(['update-ref', '-d', ref, candidate], 'Remove candidate after incomplete ownership scan');

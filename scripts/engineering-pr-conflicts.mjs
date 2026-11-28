@@ -210,14 +210,15 @@ function changedPaths(base,head){
   git('ls-files','-z','--others','--exclude-standard')];
  return [...new Set(outputs.flatMap(splitPaths))].sort();
 }
-export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bella0960/q7v2k9n4x6r8',base='origin/main',head='HEAD',ignorePullRequestNumbers=[],checkContentConflicts=false}={}){
+export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bella0960/q7v2k9n4x6r8',base='origin/main',head='HEAD',ignorePullRequestNumbers=[],checkContentConflicts=false,contentConflictPolicy='all-open'}={}){
+ if(!['all-open','registered-active'].includes(contentConflictPolicy))throw new Error('Unknown content-conflict policy');
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))throw new Error('Repository must use owner/name form');
  const branch=git('branch','--show-current').trim(),sha=git('rev-parse',head).trim();
  if(!SHA.test(sha))throw new Error('Current Git SHA invalid');
  const mine=changedPaths(base,head);
  if(!mine.length){
   const empty=buildConflictReport({repository:repo,currentBranch:branch,currentSha:sha,currentPaths:mine,ignorePullRequestNumbers});
-  return {...empty,contentConflictChecksPerformed:Boolean(checkContentConflicts),contentConflictCount:0};
+  return {...empty,contentConflictChecksPerformed:Boolean(checkContentConflicts),contentConflictCount:0,contentConflictWarnings:[],contentConflictBlockers:[]};
  }
  if(git('rev-parse','--is-shallow-repository').trim()==='true'){
   throw new Error('A complete Git history is required. Fetch the full history and retry.');
@@ -239,8 +240,20 @@ export async function runConflictAudit({repo=process.env.GITHUB_REPOSITORY||'Bel
   finding.contentConflictPaths=result.paths;
  }
  const contentConflicts=report.findings.filter(finding=>finding.contentConflict);
- return {...report,contentConflictChecksPerformed:true,contentConflictCount:contentConflicts.length,
-  contentConflicts:contentConflicts.map(finding=>({number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths}))};
+ const contentConflictBlockers=[],contentConflictWarnings=[];
+ for(const finding of contentConflicts){
+  const pr=byNumber.get(finding.number);
+  const draft=pr?.draft===true;
+  const registered=String(pr?.body??'').includes('MAOMAO_TASK_V1');
+  const advisory=contentConflictPolicy==='registered-active'&&(draft||!registered);
+  finding.contentConflictDisposition=advisory?(draft?'warning-draft':'warning-unregistered'):'blocking';
+  const item={number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths};
+  if(advisory)contentConflictWarnings.push({...item,reason:draft?'Draft PR is advisory until marked ready for review.':'Unregistered PR is advisory; register it before it can block an automated QA batch.'});
+  else contentConflictBlockers.push(item);
+ }
+ return {...report,contentConflictChecksPerformed:true,contentConflictPolicy,
+  contentConflictCount:contentConflictBlockers.length,contentConflictBlockers,contentConflictWarnings,
+  contentConflicts:contentConflictBlockers};
 }
 function render(r){
  const displayPath=path=>/[\u0000-\u001f\u007f-\u009f]/.test(path)
