@@ -292,8 +292,12 @@ function assemble(directory, qaSha, branch, receipt) {
       'QA-Source-SHA: ' + qaSourceReceipt.sourceSha + '\n' +
       'QA-Release-Run: ' + qaSourceReceipt.runId + '\n' +
       'QA-Release-Request-SHA: ' + qaSourceReceipt.runHeadSha;
-    candidate = git(['-c', 'commit.gpgSign=false', 'commit-tree', tree, '-p', candidate,
-      '-m', message], task.id + ' candidate commit').trim();
+    candidate = git([
+      '-c', 'user.name=github-actions[bot]',
+      '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+      '-c', 'commit.gpgSign=false',
+      'commit-tree', tree, '-p', candidate, '-m', message
+    ], task.id + ' candidate commit').trim();
   }
   if (!anyTaskChangedTree) throw new Error('All ready task diffs are already present in the deployed QA baseline; no candidate was created.');
   // A zero old value makes this a create-only update, including simultaneous runs.
