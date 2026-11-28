@@ -462,3 +462,11 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - **CI 限制：** 既有 Cloudflare `Workers Builds: mao` 曾因账户构建分钟额度耗尽而失败/跳过；该项不是心声单元测试结果。Netlify Deploy Preview 不等于唯一 QA。
 - **状态：** rebase 后等待本 PR 触发的 chat regression workflow；未合并、未发布唯一 QA、未部署生产、未更新 APK、未修改用户数据。
 - **GOV-006 历史状态说明：** 本文件前文中关于“必须由非作者 GitHub 账号 APPROVED”及“QA source SHA 必须是 PR head 祖先”的记录属于当时历史快照，已由 PR #552 合入 main 的单一所有者审批与 PR merge-base/QA source 分离规则取代。
+
+## 2026-11-29 — GOV-006 candidate conflict blocker scope
+
+- Authorized change: keep complete candidate-level three-way conflict diagnostics for every open PR, but classify only non-Draft PRs carrying a `MAOMAO_TASK_V1` registration marker as hard blockers.
+- Draft and unregistered PR conflicts remain fully visible as warnings; they are not silently dropped or treated as conflict-free. Malformed registered manifests remain conservative blockers because the marker is present.
+- The candidate audit still blocks on any actual conflict with a registered active task, any incomplete audit, candidate-internal conflict, or required safety gate. The normal developer ownership scan remains unchanged.
+- Changed files: `scripts/engineering-pr-conflicts.mjs`, `scripts/engineering-qa-queue.mjs`, `tests/engineering-pr-conflicts.test.mjs`, and this workflow document.
+- Verification status at log entry creation: pending local/CI tests; no main merge, QA release, or production deployment.
