@@ -23,6 +23,7 @@ const OWNER_APPROVAL_MARKER = /<!--\s*MAOMAO_OWNER_APPROVAL_V1\s*([\s\S]*?)-->/g
 const PRODUCTION_WORKER_CHECK = 'Workers Builds: mao';
 const PRODUCTION_WORKER_BRANCH = '__maomao_release_after_checkpoint_only__';
 const MARKER = /<!--\s*MAOMAO_TASK_V1\s*([\s\S]*?)-->/g;
+const TASK_MARKER_PRESENT = /<!--\s*MAOMAO_TASK_V1\b/;
 const BATCH_SCRIPT = new URL('./engineering-qa-batch.mjs', import.meta.url);
 
 function clean(value, max = 220) {
@@ -142,6 +143,23 @@ function latestOwnerApproval(comments, ownerLogin, taskId) {
   }
   approvals.sort((a, b) => a.createdAt - b.createdAt);
   return approvals.at(-1) ?? null;
+}
+
+export function isActiveRegisteredConflictTask({ pr, ownerComments = [], repository = DEFAULT_REPO } = {}) {
+  if (pr?.state !== 'open' || pr?.draft === true ||
+      !TASK_MARKER_PRESENT.test(String(pr.body ?? ''))) return false;
+  let manifest;
+  try { manifest = parseTaskManifest(pr.body); }
+  catch {
+    // A malformed task marker cannot be treated as an unregistered, harmless PR.
+    // Keep it in the hard-audit scope so the candidate audit fails closed on real overlap.
+    return true;
+  }
+  if (!manifest || !SHA.test(pr?.head?.sha ?? '') || manifest.head !== pr.head.sha) return false;
+  const ownerLogin = String(repository).split('/')[0];
+  const approval = latestOwnerApproval(ownerComments, ownerLogin, manifest.id);
+  return Boolean(approval?.valid && approval.value?.decision === 'approve' &&
+    approval.value?.head === pr.head.sha);
 }
 
 function isOutOfScopeProductionWorkerCheck(run, pr) {
@@ -513,10 +531,12 @@ function latestOpenPrMetadata(pr) {
 async function collectReadyTasks(repository, baseline, pullRequests) {
   const registered = [];
   const blocked = [];
+  const conflictAuditPullRequestNumbers = [];
   for (const pr of pullRequests) {
     let manifest;
     try { manifest = parseTaskManifest(pr.body); }
     catch (error) {
+      if (isActiveRegisteredConflictTask({ pr, repository })) conflictAuditPullRequestNumbers.push(pr.number);
       blocked.push({ ...latestOpenPrMetadata(pr), state: 'blocked', reasons: [clean(error.message)] });
       continue;
     }
@@ -531,6 +551,9 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
     if (JSON.stringify(latestManifest) !== JSON.stringify(manifest)) {
       blocked.push({ ...latestOpenPrMetadata(pr), state: 'blocked', reasons: ['task manifest changed while the queue was collecting evidence; rerun registration and scan'] });
       continue;
+    }
+    if (isActiveRegisteredConflictTask({ pr: latestPr, ownerComments: evidence.ownerComments, repository })) {
+      conflictAuditPullRequestNumbers.push(pr.number);
     }
     let prWithMergeBase;
     try {
@@ -597,7 +620,11 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
       }
     }
   }
-  return { ready: [...active], blocked };
+  return {
+    ready: [...active],
+    blocked,
+    conflictAuditPullRequestNumbers: [...new Set(conflictAuditPullRequestNumbers)].sort((a, b) => a - b)
+  };
 }
 
 function taskPrMergeBase(task) { return task?.prMergeBase ?? task?.prBase ?? task?.base; }
@@ -745,14 +772,22 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
 
   let pushStatus = remoteSha === receipt.candidate ? 'already-present' : 'not-requested';
   let finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
+  let contentConflictAudit = null;
   if (push && !remoteSha) {
+    const openPullRequests = await getOpenPrs(repository);
+    const { conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    const selectedPullRequestNumbers = new Set(receipt.tasks.map(task => task.prNumber).filter(Number.isSafeInteger));
+    const contentConflictPullRequestNumbers = conflictAuditPullRequestNumbers
+      .filter(number => !selectedPullRequestNumbers.has(number));
     const conflicts = await runConflictAudit({
       repo: repository,
       base: baseline,
       head: receipt.candidate,
       ignorePullRequestNumbers: receipt.tasks.map(task => task.prNumber),
-      checkContentConflicts: true
+      checkContentConflicts: true,
+      contentConflictPullRequestNumbers
     });
+    contentConflictAudit = conflicts;
     if (!conflicts.contentConflictChecksPerformed || conflicts.contentConflictCount) {
       fail('Saved candidate has a real content conflict or its three-way conflict audit is incomplete; it remains intact and was not pushed.');
     }
@@ -777,6 +812,10 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
       dependsOn: task.dependsOn, pr: task.prNumber
     })),
     ownershipWarnings: receipt.ownershipWarnings ?? [],
+    contentConflictPullRequestNumbers: contentConflictAudit?.contentConflictPullRequestNumbers ??
+      receipt.contentConflictPullRequestNumbers ?? [],
+    contentConflictSkippedPullRequestNumbers: contentConflictAudit?.contentConflictSkippedPullRequestNumbers ??
+      receipt.contentConflictSkippedPullRequestNumbers ?? [],
     blocked: receipt.blocked ?? []
   };
 }
@@ -838,10 +877,15 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
     fail('A candidate ref already exists for this QA baseline but has no saved receipt. Refusing to overwrite or reconstruct it; inspect the existing candidate and resolve it explicitly.');
   }
   const pullRequests = await getOpenPrs(repository);
-  const { ready, blocked } = await collectReadyTasks(repository, baseline, pullRequests);
+  const { ready, blocked, conflictAuditPullRequestNumbers } =
+    await collectReadyTasks(repository, baseline, pullRequests);
   if (!ready.length) {
     return { status: 'no-ready-tasks', repository, baseline, discoveredOpenPrs: pullRequests.length, includedTasks: [], blocked };
   }
+
+  const selectedPullRequestNumbers = new Set(ready.map(task => task.pr.number));
+  const contentConflictPullRequestNumbers = conflictAuditPullRequestNumbers
+    .filter(number => !selectedPullRequestNumbers.has(number));
 
   const temp = mkdtempSync(join(tmpdir(), 'maomao-ready-prs-'));
   let candidate = null;
@@ -871,7 +915,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
         base: baseline,
         head: candidate,
         ignorePullRequestNumbers: ready.map(task => task.pr.number),
-        checkContentConflicts: true
+        checkContentConflicts: true,
+        contentConflictPullRequestNumbers
       });
     } catch (error) {
       git(['update-ref', '-d', ref, candidate], 'Remove candidate after incomplete ownership scan');
@@ -893,6 +938,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
           contentConflicts: conflicts.contentConflictCount,
           sharedHotspots: conflicts.sharedHotspotCount,
           contentConflictChecksPerformed: conflicts.contentConflictChecksPerformed,
+          contentConflictPullRequestNumbers: conflicts.contentConflictPullRequestNumbers,
+          contentConflictSkippedPullRequestNumbers: conflicts.contentConflictSkippedPullRequestNumbers,
           findings: conflicts.findings
         }
       };
@@ -932,6 +979,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
       })),
       qaSourceReceipt: finalQaSourceReceipt,
       ownershipWarnings: conflicts.findings,
+      contentConflictPullRequestNumbers: conflicts.contentConflictPullRequestNumbers,
+      contentConflictSkippedPullRequestNumbers: conflicts.contentConflictSkippedPullRequestNumbers,
       blocked,
       createdAt: new Date().toISOString()
     };
@@ -961,6 +1010,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
       candidateUrl: 'https://github.com/' + repository + '/tree/' + branch,
       includedTasks,
       ownershipWarnings: conflicts.findings,
+      contentConflictPullRequestNumbers: conflicts.contentConflictPullRequestNumbers,
+      contentConflictSkippedPullRequestNumbers: conflicts.contentConflictSkippedPullRequestNumbers,
       blocked
     };
   } finally {

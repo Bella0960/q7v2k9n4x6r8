@@ -246,54 +246,65 @@ test('candidate audit ignores unrelated PR file conflicts outside the shared cha
  assert.equal(git('rev-parse','HEAD'),candidate);
 });
 
-test('candidate audit blocks an actual same-hunk PR content conflict', t => {
- const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-real-'));
- t.after(()=>rmSync(directory,{recursive:true,force:true}));
- const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
- const write=(path,content)=>writeFileSync(join(directory,path),content);
- git('init','-q','-b','main');
- git('config','user.email','test@example.invalid');
- git('config','user.name','Test');
- const lines=['header','line-2','line-3','shared-slot','line-5','footer'];
- mkdirSync(join(directory,'chat','chat'),{recursive:true});
- write('chat/chat/detail.html',lines.join('\n')+'\n');
- git('add','.');git('commit','-qm','Base');
- const base=git('rev-parse','HEAD');
+test('candidate audit blocks real conflicts only in the explicit hard scope and keeps other overlaps advisory', t => {
+  const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-real-'));
+  t.after(()=>rmSync(directory,{recursive:true,force:true}));
+  const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+  const write=(path,content)=>writeFileSync(join(directory,path),content);
+  const lines=['header','line-2','line-3','shared-slot','line-5','footer'];
+  mkdirSync(join(directory,'chat','chat'),{recursive:true});
+  git('init','-q','-b','main');
+  git('config','user.email','test@example.invalid');
+  git('config','user.name','Test');
+  write('chat/chat/detail.html',lines.join('\n')+'\n');
+  git('add','.');git('commit','-qm','Base');
+  const base=git('rev-parse','HEAD');
 
- git('switch','-qc','candidate',base);
- const candidateLines=[...lines];candidateLines[3]='candidate owns the slot';
- write('chat/chat/detail.html',candidateLines.join('\n')+'\n');
- git('commit','-qam','Candidate change');
- const candidate=git('rev-parse','HEAD');
+  git('switch','-qc','candidate',base);
+  const candidateLines=[...lines];candidateLines[3]='candidate owns the slot';
+  write('chat/chat/detail.html',candidateLines.join('\n')+'\n');
+  git('commit','-qam','Candidate change');
+  const candidate=git('rev-parse','HEAD');
 
- git('switch','-qc','other-pr',base);
- const prLines=[...lines];prLines[3]='other PR owns the slot';
- write('chat/chat/detail.html',prLines.join('\n')+'\n');
- git('commit','-qam','Other PR conflicting change');
- const prHead=git('rev-parse','HEAD');
- git('switch','-q','candidate');
+  git('switch','-qc','other-pr',base);
+  const prLines=[...lines];prLines[3]='other PR owns the slot';
+  write('chat/chat/detail.html',prLines.join('\n')+'\n');
+  git('commit','-qam','Other PR conflicting change');
+  const prHead=git('rev-parse','HEAD');
+  git('switch','-q','candidate');
 
- const payload=JSON.stringify([{
-  number:78,state:'open',title:'Conflicting task',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/78',
-  head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},
-  base:{sha:base}
- }]);
- const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{' +
-  "'content-type':'application/json'}});";
- const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
- const runner=[
-  'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
-  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(base)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true});',
-  'process.stdout.write(JSON.stringify(result));'
- ].join('\n');
- const result=execFileSync(process.execPath,[
-  '--import','data:text/javascript,'+encodeURIComponent(fetchStub),
-  '--input-type=module','-e',runner
- ],{cwd:directory,encoding:'utf8'});
- const report=JSON.parse(result);
- assert.equal(report.exactOverlapCount,1);
- assert.equal(report.contentConflictChecksPerformed,true);
- assert.equal(report.contentConflictCount,1);
- assert.deepEqual(report.contentConflicts[0].paths,['chat/chat/detail.html']);
- assert.equal(git('rev-parse','HEAD'),candidate);
+  const payload=JSON.stringify([{
+   number:78,state:'open',title:'Conflicting task',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/78',
+   head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},
+   base:{sha:base}
+  }]);
+  const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{' +
+   "'content-type':'application/json'}});";
+  const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+  const runner=[
+   'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+   'const options={repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(base)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true};',
+   'const blocking=await runConflictAudit({...options,contentConflictPullRequestNumbers:[78]});',
+   'const advisory=await runConflictAudit({...options,contentConflictPullRequestNumbers:[]});',
+   'const missingScopeError=await runConflictAudit({...options,contentConflictPullRequestNumbers:[999]}).then(()=>null,error=>error.message);',
+   'process.stdout.write(JSON.stringify({blocking,advisory,missingScopeError}));'
+  ].join('\n');
+  const result=execFileSync(process.execPath,[
+   '--import','data:text/javascript,'+encodeURIComponent(fetchStub),
+   '--input-type=module','-e',runner
+  ],{cwd:directory,encoding:'utf8'});
+  const report=JSON.parse(result);
+  assert.equal(report.blocking.exactOverlapCount,1);
+  assert.equal(report.blocking.contentConflictChecksPerformed,true);
+  assert.equal(report.blocking.contentConflictCount,1);
+  assert.deepEqual(report.blocking.contentConflicts[0].paths,['chat/chat/detail.html']);
+  assert.equal(report.blocking.findings[0].candidateConflictDisposition,'blocking-content-conflict');
+  assert.equal(report.advisory.exactOverlapCount,1);
+  assert.equal(report.advisory.contentConflictChecksPerformed,true);
+  assert.equal(report.advisory.contentConflictCount,0);
+  assert.deepEqual(report.advisory.contentConflictSkippedPullRequestNumbers,[78]);
+  assert.equal(report.advisory.findings[0].contentMergeStatus,'advisory-not-checked');
+  assert.equal(report.advisory.findings[0].candidateConflictDisposition,'advisory-only');
+  assert.match(report.missingScopeError,/not present in the complete open PR inventory/);
+  assert.equal(git('rev-parse','HEAD'),candidate);
 });

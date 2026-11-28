@@ -10,7 +10,8 @@ import {
   renderTaskManifest,
   replaceTaskManifest,
   pathSetFromPrFiles,
-  evaluateTaskEvidence
+  evaluateTaskEvidence,
+  isActiveRegisteredConflictTask
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -70,6 +71,20 @@ test('updates the existing registry block without duplicating it', () => {
   assert.equal((updated.match(/MAOMAO_TASK_V1/g) || []).length, 1);
   assert.equal(parseTaskManifest(updated).head, sha(3));
 });
+test('only current-head owner-approved registered non-draft PRs enter the candidate hard-conflict scope', () => {
+  const body = renderTaskManifest(manifest());
+  const active = pr({ body });
+  assert.equal(isActiveRegisteredConflictTask({ pr: active, ownerComments: ownerComments() }), true);
+  assert.equal(isActiveRegisteredConflictTask({ pr: active, ownerComments: [] }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: active, ownerComments: ownerComments({ head: sha(3) }) }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: active, ownerComments: ownerComments({ decision: 'revoke' }) }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: pr({ body, draft: true }), ownerComments: ownerComments() }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: pr({ body: 'ordinary unregistered PR' }), ownerComments: ownerComments() }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: pr({ body: renderTaskManifest(manifest({ head: sha(3) })) }), ownerComments: ownerComments() }), false);
+  assert.equal(isActiveRegisteredConflictTask({ pr: pr({ body: '<!-- MAOMAO_TASK_V1\n{broken}\n-->' }), ownerComments: [] }), true);
+  assert.equal(isActiveRegisteredConflictTask({ pr: pr({ body, state: 'closed' }), ownerComments: ownerComments() }), false);
+});
+
 test('renamed PR paths include both old and new names for ownership comparison', () => {
   assert.deepEqual(pathSetFromPrFiles([
     { filename: 'chat/new.js', previous_filename: 'chat/old.js', status: 'renamed' },
@@ -1023,6 +1038,9 @@ test('engineering-only test and script changes do not trigger unrelated app regr
 test('candidate handoff uses actual three-way content conflicts, not path or hotspot overlap alone', () => {
   const queue = readFileSync(queueScript, 'utf8');
   assert.match(queue, /checkContentConflicts: true/);
+  assert.match(queue, /contentConflictPullRequestNumbers/);
+  assert.match(queue, /conflictAuditPullRequestNumbers/);
+  assert.match(queue, /isActiveRegisteredConflictTask/);
   assert.match(queue, /!conflicts\.contentConflictChecksPerformed \|\| conflicts\.contentConflictCount/);
   assert.doesNotMatch(queue, /conflicts\.exactOverlapCount \|\| conflicts\.sharedHotspotCount/);
 });
