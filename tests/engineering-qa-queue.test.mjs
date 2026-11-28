@@ -929,11 +929,14 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   assert.match(workflow, /invalidate_candidate_sha:/);
   assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha != ''"));
   assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha == ''"));
-  assert.ok(workflow.includes('--confirm-candidate=$CANDIDATE_SHA'));
-  assert.match(workflow, /--delete-remote/);
   const invalidateStep = workflow.slice(invalidate, assemble);
   assert.ok(invalidateStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
     'candidate invalidation must use the authenticated owner-only workflow token');
+  assert.ok(invalidateStep.includes('node scripts/engineering-qa-queue.mjs invalidate "$QA_BASELINE" "--confirm-candidate=$CANDIDATE_SHA" --delete-remote'),
+    'invalidation must call the CLI invalidate subcommand directly; eng:batch:auto is an assemble-only alias');
+  assert.ok(!invalidateStep.includes('npm run --silent eng:batch:auto'),
+    'invalidation must not route through the assemble-only npm alias');
+  assert.match(workflow, /--delete-remote/);
   assert.match(workflow, /actions: read/);
   assert.match(workflow, /git bundle create/);
   assert.match(workflow, /retention-days: 90/);
