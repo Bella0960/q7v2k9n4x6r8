@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import {buildConflictReport,hotspotKey,moduleScope,normalizeRepoPath,runConflictAudit} from '../scripts/engineering-pr-conflicts.mjs';
 const pull=(number,branch,files,extra={})=>({number,title:'Task '+number,state:'open',branch,files,...extra});
 
@@ -196,26 +196,26 @@ test('candidate audit ignores unrelated PR file conflicts outside the shared cha
  git('config','user.email','test@example.invalid');
  git('config','user.name','Test');
  const lines=Array.from({length:15},(_,index)=>'line-'+(index+1));
- write('chat/chat/detail.html',lines.join('\\n')+'\\n');
- write('account/account.js',"export const version = 'main';\\n");
+ write('chat/chat/detail.html',lines.join('\n')+'\n');
+ write('account/account.js',"export const version = 'main';\n");
  git('add','.');git('commit','-qm','Main base');
  const mainBase=git('rev-parse','HEAD');
 
  git('switch','-qc','qa-baseline',mainBase);
- write('account/account.js',"export const version = 'qa-baseline';\\n");
+ write('account/account.js',"export const version = 'qa-baseline';\n");
  git('add','.');git('commit','-qm','Deployed QA account change');
  const baseline=git('rev-parse','HEAD');
 
  git('switch','-qc','candidate',baseline);
  const candidateLines=[...lines];candidateLines[1]='candidate change';
- write('chat/chat/detail.html',candidateLines.join('\\n')+'\\n');
+ write('chat/chat/detail.html',candidateLines.join('\n')+'\n');
  git('add','.');git('commit','-qm','Candidate chat change');
  const candidate=git('rev-parse','HEAD');
 
  git('switch','-qc','other-pr',mainBase);
  const prLines=[...lines];prLines[11]='other PR chat change';
- write('chat/chat/detail.html',prLines.join('\\n')+'\\n');
- write('account/account.js',"export const version = 'other-pr';\\n");
+ write('chat/chat/detail.html',prLines.join('\n')+'\n');
+ write('account/account.js',"export const version = 'other-pr';\n");
  git('add','.');git('commit','-qm','Other PR changes chat and unrelated account file');
  const prHead=git('rev-parse','HEAD');
  git('switch','-q','candidate');
@@ -233,7 +233,7 @@ test('candidate audit ignores unrelated PR file conflicts outside the shared cha
   'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
   'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(baseline)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true});',
   'process.stdout.write(JSON.stringify(result));'
- ].join('\\n');
+ ].join('\n');
  const result=execFileSync(process.execPath,[
   '--import','data:text/javascript,'+encodeURIComponent(fetchStub),
   '--input-type=module','-e',runner
