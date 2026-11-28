@@ -132,6 +132,7 @@ jobs:
       - name: Push the exact archived candidate (create-only)
         if: steps.assemble.outputs.candidate_ready == 'true'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QA_BASELINE: ${{ inputs.qa_baseline_sha }}
         run: |
           set -euo pipefail

@@ -919,6 +919,9 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   const archive = workflow.indexOf('Archive exact candidate and receipt before pushing');
   const upload = workflow.indexOf('actions/upload-artifact@v4');
   const push = workflow.indexOf('Push the exact archived candidate (create-only)');
+  const pushStep = workflow.slice(push);
+  assert.ok(pushStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
+    'candidate push must receive an authenticated GitHub token');
   assert.ok(download >= 0 && download < restore);
   assert.ok(restore < assemble && assemble < archive && archive < upload && upload < push);
   assert.match(workflow, /resume_run_id:/);
