@@ -187,6 +187,65 @@ test('candidate audit allows a same-file PR delta when Git three-way application
  assert.equal(git('rev-parse','HEAD'),candidate);
 });
 
+test('candidate audit ignores unrelated PR file conflicts outside the shared changed paths', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-unrelated-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');
+ git('config','user.email','test@example.invalid');
+ git('config','user.name','Test');
+ const lines=Array.from({length:15},(_,index)=>'line-'+(index+1));
+ write('chat/chat/detail.html',lines.join('\\n')+'\\n');
+ write('account/account.js',"export const version = 'main';\\n");
+ git('add','.');git('commit','-qm','Main base');
+ const mainBase=git('rev-parse','HEAD');
+
+ git('switch','-qc','qa-baseline',mainBase);
+ write('account/account.js',"export const version = 'qa-baseline';\\n");
+ git('add','.');git('commit','-qm','Deployed QA account change');
+ const baseline=git('rev-parse','HEAD');
+
+ git('switch','-qc','candidate',baseline);
+ const candidateLines=[...lines];candidateLines[1]='candidate change';
+ write('chat/chat/detail.html',candidateLines.join('\\n')+'\\n');
+ git('add','.');git('commit','-qm','Candidate chat change');
+ const candidate=git('rev-parse','HEAD');
+
+ git('switch','-qc','other-pr',mainBase);
+ const prLines=[...lines];prLines[11]='other PR chat change';
+ write('chat/chat/detail.html',prLines.join('\\n')+'\\n');
+ write('account/account.js',"export const version = 'other-pr';\\n");
+ git('add','.');git('commit','-qm','Other PR changes chat and unrelated account file');
+ const prHead=git('rev-parse','HEAD');
+ git('switch','-q','candidate');
+
+ const payload=JSON.stringify([{
+  number:79,state:'open',title:'Other task with unrelated account conflict',
+  html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/79',
+  head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},
+  base:{sha:mainBase}
+ }]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{' +
+  "'content-type':'application/json'}});";
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=[
+  'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(baseline)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true});',
+  'process.stdout.write(JSON.stringify(result));'
+ ].join('\\n');
+ const result=execFileSync(process.execPath,[
+  '--import','data:text/javascript,'+encodeURIComponent(fetchStub),
+  '--input-type=module','-e',runner
+ ],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(result);
+ assert.deepEqual(report.findings[0].exactPaths,['chat/chat/detail.html']);
+ assert.equal(report.contentConflictChecksPerformed,true);
+ assert.equal(report.contentConflictCount,0);
+ assert.equal(report.findings[0].contentMergeStatus,'three-way-clean');
+ assert.equal(git('rev-parse','HEAD'),candidate);
+});
+
 test('candidate audit blocks an actual same-hunk PR content conflict', t => {
  const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-real-'));
  t.after(()=>rmSync(directory,{recursive:true,force:true}));
