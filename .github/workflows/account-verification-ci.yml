@@ -52,7 +52,7 @@ jobs:
         run: npm run eng:conflicts
       - name: Account and admin cloud contract tests
         run: npm run test:admin:cloud
-      - name: Account Worker runtime tests
-        run: node --test tests/admin-cloud-workerd.runtime.mjs
       - name: Production build
         run: npm run build
+      - name: Account Worker runtime tests
+        run: node --test tests/admin-cloud-workerd.runtime.mjs
