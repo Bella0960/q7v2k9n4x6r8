@@ -5,7 +5,7 @@
  */
 export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
   const value = String(code || '');
-  if (!/^\\d{6}$/.test(value)) throw new TypeError('MAO verification code must be six digits');
+  if (!/^\d{6}$/.test(value)) throw new TypeError('MAO verification code must be six digits');
   const minutes = Number.isInteger(expiresMinutes) && expiresMinutes > 0 ? expiresMinutes : 5;
   const subject = 'MAO｜一封私人信函';
   const cells = value.split('').map(digit =>
@@ -55,6 +55,6 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
     '邮箱验证不会自动创建账号，也不会授予 MAO 使用资格。',
     '',
     'Mao.'
-  ].join('\\n');
+  ].join('\n');
   return { subject, html, text };
 }
