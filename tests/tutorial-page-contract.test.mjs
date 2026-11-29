@@ -267,17 +267,17 @@ test('fanwai tutorial exposes hidden story preferences without claiming producti
 
 test('role profile encounter history uses the existing white editorial list row, not a grey card', () => {
   const profilePage = read('worldbook/characters/characters.html');
-  const rootRule = profilePage.match(/\\.eco-profile-history\\s*\\{([^}]*)\\}/);
+  const rootRule = profilePage.match(/\.eco-profile-history\s*\{([^}]*)\}/);
   assert.ok(rootRule, 'encounter history container style must exist');
-  assert.match(rootRule[1], /background:\\s*transparent/);
-  assert.match(rootRule[1], /border-radius:\\s*0/);
-  assert.doesNotMatch(rootRule[1], /background:\\s*#F7F7F8/i);
+  assert.match(rootRule[1], /background:\s*transparent/);
+  assert.match(rootRule[1], /border-radius:\s*0/);
+  assert.doesNotMatch(rootRule[1], /background:\s*#F7F7F8/i);
 
-  const summaryRule = profilePage.match(/\\.eco-profile-history summary\\s*\\{([^}]*)\\}/);
+  const summaryRule = profilePage.match(/\.eco-profile-history summary\s*\{([^}]*)\}/);
   assert.ok(summaryRule, 'encounter history disclosure row style must exist');
-  assert.match(summaryRule[1], /min-height:\\s*74px/);
-  assert.match(summaryRule[1], /padding:\\s*12px 0 12px 58px/);
-  assert.match(summaryRule[1], /border-bottom:\\s*1px solid #E7E7E2/);
-  assert.match(summaryRule[1], /font:\\s*400 17px Georgia/);
-  assert.match(profilePage, /\\.eco-profile-history\\[open\\] summary::before/);
+  assert.match(summaryRule[1], /min-height:\s*74px/);
+  assert.match(summaryRule[1], /padding:\s*12px 0 12px 58px/);
+  assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
+  assert.match(summaryRule[1], /font:\s*400 17px Georgia/);
+  assert.match(profilePage, /\.eco-profile-history\[open\] summary::before/);
 });
