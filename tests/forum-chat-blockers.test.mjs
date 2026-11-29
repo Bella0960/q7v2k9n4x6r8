@@ -1141,8 +1141,8 @@ test('makeDetailAIComment keeps a normal comment with ordered replies and full m
   assert.equal(comment.likes, 0);
   assert.ok(typeof comment.time === 'number');
   assert.equal(comment.replies.length, 2);
-  assert.deepEqual(comment.replies.map(r => r.text), ['第一条回复', '第二条回复'], '回复顺序不变');
-  assert.deepEqual(comment.replies.map(r => r.replyTo), ['晚风', '晚风'], 'replyTo 保持');
+  assert.deepEqual(Array.from(comment.replies.map(r => r.text)), ['第一条回复', '第二条回复'], '回复顺序不变');
+  assert.deepEqual(Array.from(comment.replies.map(r => r.replyTo)), ['晚风', '晚风'], 'replyTo 保持');
   assert.ok(
     comment.replies.every(r =>
       r.name && r.avatar && r.residentId && r.owner === 'community' &&
@@ -1164,7 +1164,7 @@ test('makeDetailAIComment skips null replies without aborting the batch', () => 
   }, 'null 回复不得触发 TypeError');
   assert.ok(comment);
   assert.ok(!comment.replies.some(r => !r || !r.text), '不得生成空白回复气泡');
-  assert.deepEqual(comment.replies.map(r => r.text), ['有效回复'], '有效回复必须保留');
+  assert.deepEqual(Array.from(comment.replies.map(r => r.text)), ['有效回复'], '有效回复必须保留');
 });
 
 test('makeDetailAIComment ignores numeric, string and array replies while keeping valid ones', () => {
@@ -1194,7 +1194,7 @@ test('makeDetailAIComment keeps valid replies interleaved with invalid ones in o
     ]
   }, 0);
   assert.ok(comment);
-  assert.deepEqual(comment.replies.map(r => r.text), ['A', 'B'], '保留前两条有效回复且顺序不变');
+  assert.deepEqual(Array.from(comment.replies.map(r => r.text)), ['A', 'B'], '保留前两条有效回复且顺序不变');
 });
 
 test('makeDetailAIComment never renders blank reply bubbles for missing or whitespace text', () => {
@@ -1210,7 +1210,7 @@ test('makeDetailAIComment never renders blank reply bubbles for missing or white
     ]
   }, 0);
   assert.ok(comment);
-  assert.deepEqual(comment.replies.map(r => r.text), ['有内容的回复']);
+  assert.deepEqual(Array.from(comment.replies.map(r => r.text)), ['有内容的回复']);
   assert.equal(make({ residentId: 'resident_latewind', text: '   ' }, 0), null, '空白主评论不得生成空评论');
   assert.equal(make({ residentId: 'resident_latewind', text: '' }, 0), null);
 });
@@ -1241,6 +1241,6 @@ test('makeDetailAIComment keeps at most two valid replies', () => {
   const comment = make({ residentId: 'resident_latewind', text: '主评论', replies }, 0);
   assert.ok(comment);
   assert.equal(comment.replies.length, 2);
-  assert.deepEqual(comment.replies.map(r => r.text), ['回复0', '回复1'], '只保留前两条有效回复');
+  assert.deepEqual(Array.from(comment.replies.map(r => r.text)), ['回复0', '回复1'], '只保留前两条有效回复');
 });
 
