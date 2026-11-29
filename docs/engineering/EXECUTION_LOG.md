@@ -809,6 +809,14 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 - CHAT-REPLY-UX-001 continuation after Codex quota interruption: remote remained at 069dd08bc0bc0c6b65f89406c7e6ec62b0a4d4d1; reconstructed the screenshot-confirmed initialization fix by resolving mode before all mode-dependent prompt/reply decisions. Cleared inherited borders/padding in scoped light-theme CSS and made browser typing/busy observation atomic. Inline syntax and four extracted mode decisions passed; complete browser/Node tests and official conflict scan NOT VERIFIED. No deployment.
 
+## 2026-11-30 | CHAT-HEADER-PRESENCE-001 | inline presence and typing replacement
+
+- Base: current published QA source `70f89001ebc4f1f523efbb470b054012736a6804`; isolated branch `fix/chat-header-presence-inline-20261130`, PR #587 targets the exact QA source branch.
+- Header behavior: online green dot and narration label sit immediately to the right of the character name on one row. During a reply, the name is hidden and `正在输入…` occupies the same centered title position; the name returns after completion.
+- Implementation is presentation-only: no message history, storage schema, account, Worker, push, mode routing, or group-speaker behavior changes.
+- Added source-level contract assertions and expanded the real Chromium multi-bubble test to verify online/narration alignment, typing replacement, and restoration. CI is pending; no local execution is claimed.
+- PR #587 remains Draft and unregistered. Existing PR #566 is still open on the older QA #101 base and overlaps `chat/chat/chat-detail.html`; official conflict scan, task registration, owner approval for the new exact head, and QA release remain pending.
+
 ## 2026-11-28 | CHAT-CORE-INTEGRATION-001 | QA-baseline three-way closeout
 
 - Live `qa-build-receipt.json` and the fixed reusable workflow both verified source baseline `4b49c0a95ea8cfedc8aa2007c061a1f6f6771431` (QA run 45885895415 / #98). Integration preserved the requested `#562 → #563 → #564` semantics without merging main or publishing QA.
