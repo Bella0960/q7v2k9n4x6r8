@@ -1,6 +1,7 @@
 import { pbkdf2 as nativePbkdf2, createHmac } from 'node:crypto';
 import { ApiError, ok, json, readJsonBody } from './http.js';
 import { randomToken, sha256Hex, base64UrlToBytes, timingSafeEqualHex } from './crypto.js';
+import { sendMaoVerificationEmail } from './mao-email.js';
 import {
   usesDelegatedIdentity, callIdentityAuthority,
   assertTrustedIdentityIssuerRequest, probeExistingIdentityAuthority,
@@ -160,7 +161,7 @@ function publicAccount(account) {
   };
 }
 
-export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
+export function createAccountAuth({ store, env = {}, now = () => Date.now(), fetchImpl = fetch }) {
   const delegated = usesDelegatedIdentity(env);
 
   async function createSession(account, request, centralToken = null) {
@@ -367,6 +368,52 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
   }
 
+  async function sendEmailVerification(request) {
+    if (delegated) throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '账号和邮箱验证只能在统一账号系统中管理');
+    const body = await readJsonBody(request);
+    const email = normalizedEmail(body.email);
+    if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请先填写 QQ 邮箱地址');
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (pepper.length < 32) throw new ApiError(503, 'ACCOUNT_SECURITY_NOT_CONFIGURED', '账号安全服务尚未完成配置');
+    if (!String(env.MAO_EMAIL_API_KEY || '').trim() || !String(env.MAO_EMAIL_FROM || '').trim()) throw new ApiError(503, 'EMAIL_DELIVERY_NOT_CONFIGURED', '邮箱验证服务尚未完成配置');
+    if (store.findVerifiedMaoEmail(email)) return ok({ sent: true, resendAfterSeconds: 60 });
+    const ip = String(request.headers.get('cf-connecting-ip') || 'unavailable');
+    const hashes = await Promise.all([sha256Hex('mao-email-owner|' + pepper + '|' + email), sha256Hex('mao-email-rate|' + pepper + '|' + email), sha256Hex('mao-email-ip|' + pepper + '|' + ip)]);
+    const challengeId = randomToken(16);
+    const random = new Uint32Array(1); crypto.getRandomValues(random);
+    const code = String(random[0] % 1000000).padStart(6, '0');
+    const codeHash = await sha256Hex('mao-email-code|' + pepper + '|' + hashes[0] + '|' + challengeId + '|' + code);
+    const timestamp = now();
+    const created = store.createMaoEmailVerificationChallenge({ id: challengeId, emailHash: hashes[0], codeHash, emailRateHash: hashes[1], ipRateHash: hashes[2], now: timestamp, expiresAt: timestamp + 10 * 60 * 1000 });
+    if (!created.ok) {
+      if (created.reason === 'already_verified') return ok({ sent: true, resendAfterSeconds: 60 });
+      throw new ApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', '验证码发送过于频繁，请稍后再试');
+    }
+    try { await sendMaoVerificationEmail({ env, fetchImpl, to: email, code }); }
+    catch { store.deleteMaoEmailVerificationChallenge(challengeId); throw new ApiError(503, 'EMAIL_DELIVERY_UNAVAILABLE', '邮件暂时发送失败，请稍后重试'); }
+    return ok({ sent: true, expiresInSeconds: 600, resendAfterSeconds: 60 });
+  }
+
+  async function verifyEmailVerification(request) {
+    if (delegated) throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '账号和邮箱验证只能在统一账号系统中管理');
+    const body = await readJsonBody(request);
+    const email = normalizedEmail(body.email);
+    const code = String(body.code || '').trim();
+    if (!email || !/^\d{6}$/.test(code)) throw new ApiError(400, 'INVALID_EMAIL_VERIFICATION', '请输入 QQ 邮箱和 6 位验证码');
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (pepper.length < 32) throw new ApiError(503, 'ACCOUNT_SECURITY_NOT_CONFIGURED', '账号安全服务尚未完成配置');
+    const emailHash = await sha256Hex('mao-email-owner|' + pepper + '|' + email);
+    const challenge = store.recordMaoEmailVerificationAttempt(emailHash, now());
+    if (!challenge) throw new ApiError(400, 'INVALID_EMAIL_VERIFICATION_CODE', '验证码无效或已过期，请重新获取');
+    const suppliedHash = await sha256Hex('mao-email-code|' + pepper + '|' + emailHash + '|' + challenge.id + '|' + code);
+    if (!timingSafeEqualHex(challenge.code_hash, suppliedHash)) throw new ApiError(400, 'INVALID_EMAIL_VERIFICATION_CODE', '验证码无效或已过期，请重新获取');
+    const proof = randomToken(32);
+    const proofHash = await sha256Hex('mao-email-proof|' + pepper + '|' + proof);
+    const timestamp = now();
+    const verified = store.verifyMaoEmailVerificationChallenge({ id: challenge.id, codeHash: challenge.code_hash, proofHash, now: timestamp, proofExpiresAt: timestamp + 15 * 60 * 1000 });
+    if (!verified) throw new ApiError(400, 'INVALID_EMAIL_VERIFICATION_CODE', '验证码无效或已过期，请重新获取');
+    return ok({ verified: true, verificationProof: proof, expiresInSeconds: 900 });
+  }
   async function register(request) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '测试版与统一账号共用身份，请使用原账号登录，不需要重新注册');
