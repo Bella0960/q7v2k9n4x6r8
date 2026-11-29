@@ -2159,25 +2159,129 @@ class CloudStore {
     });
   }
 
+  createMaoEmailVerificationChallenge({ id, emailHash, codeHash, ipRateHash, emailRateHash, now, expiresAt }) {
+    return this.transaction(() => {
+      const current = this.exec(
+        'SELECT last_sent_at, expires_at, verified_at, proof_expires_at, consumed_at FROM mao_email_verification_challenges WHERE email_hash = ? LIMIT 1',
+        emailHash
+      )[0];
+      if (current && !current.consumed_at && current.verified_at != null &&
+          Number(current.proof_expires_at || 0) > now) {
+        return { ok: false, reason: 'already_verified' };
+      }
+      if (current && !current.consumed_at && current.verified_at == null &&
+          Number(current.expires_at) > now && now - Number(current.last_sent_at) < 60000) {
+        return { ok: false, reason: 'cooldown' };
+      }
+
+      const scopes = [
+        { hash: 'email:' + emailRateHash, max: 5 },
+        { hash: 'ip:' + ipRateHash, max: 20 }
+      ];
+      const existing = scopes.map(scope => ({
+        ...scope,
+        row: this.exec(
+          'SELECT window_started_at, send_count, blocked_until FROM mao_email_verification_rate_limits WHERE scope_hash = ? LIMIT 1',
+          scope.hash
+        )[0] || null
+      }));
+      for (const scope of existing) {
+        const row = scope.row;
+        if (row && Number(row.blocked_until || 0) > now) {
+          return { ok: false, reason: 'rate_limited' };
+        }
+        if (row && now - Number(row.window_started_at) < 60 * 60 * 1000 &&
+            Number(row.send_count) >= scope.max) {
+          return { ok: false, reason: 'rate_limited' };
+        }
+      }
+      for (const scope of existing) {
+        const row = scope.row;
+        if (!row || now - Number(row.window_started_at) >= 60 * 60 * 1000) {
+          this.exec(
+            'INSERT INTO mao_email_verification_rate_limits (scope_hash, window_started_at, send_count, blocked_until) VALUES (?, ?, 1, NULL) ON CONFLICT(scope_hash) DO UPDATE SET window_started_at = excluded.window_started_at, send_count = 1, blocked_until = NULL',
+            scope.hash, now
+          );
+        } else {
+          this.exec(
+            'UPDATE mao_email_verification_rate_limits SET send_count = send_count + 1 WHERE scope_hash = ?',
+            scope.hash
+          );
+        }
+      }
+      this.exec(
+        'INSERT INTO mao_email_verification_challenges (id, email_hash, code_hash, proof_hash, request_ip_hash, attempt_count, created_at, last_sent_at, expires_at, verified_at, proof_expires_at, consumed_at) VALUES (?, ?, ?, NULL, ?, 0, ?, ?, ?, NULL, NULL, NULL) ON CONFLICT(email_hash) DO UPDATE SET id = excluded.id, code_hash = excluded.code_hash, proof_hash = NULL, request_ip_hash = excluded.request_ip_hash, attempt_count = 0, created_at = excluded.created_at, last_sent_at = excluded.last_sent_at, expires_at = excluded.expires_at, verified_at = NULL, proof_expires_at = NULL, consumed_at = NULL',
+        id, emailHash, codeHash, ipRateHash, now, now, expiresAt
+      );
+      return { ok: true };
+    });
+  }
+
+  getMaoEmailVerificationChallenge(emailHash, now) {
+    return this.exec(
+      'SELECT * FROM mao_email_verification_challenges WHERE email_hash = ? AND consumed_at IS NULL AND verified_at IS NULL AND expires_at > ? LIMIT 1',
+      emailHash, now
+    )[0] || null;
+  }
+
+  recordMaoEmailVerificationAttempt(emailHash, now) {
+    return this.exec(
+      'UPDATE mao_email_verification_challenges SET attempt_count = attempt_count + 1 WHERE email_hash = ? AND consumed_at IS NULL AND verified_at IS NULL AND expires_at > ? AND attempt_count < 5 RETURNING *',
+      emailHash, now
+    )[0] || null;
+  }
+
+  verifyMaoEmailVerificationChallenge({ id, codeHash, proofHash, now, proofExpiresAt }) {
+    return Boolean(this.exec(
+      'UPDATE mao_email_verification_challenges SET code_hash = NULL, proof_hash = ?, verified_at = ?, proof_expires_at = ? WHERE id = ? AND code_hash = ? AND consumed_at IS NULL AND verified_at IS NULL AND expires_at > ? AND attempt_count BETWEEN 1 AND 5 RETURNING id',
+      proofHash, now, proofExpiresAt, id, codeHash, now
+    )[0]);
+  }
+
+  deleteMaoEmailVerificationChallenge(id) {
+    this.exec(
+      'DELETE FROM mao_email_verification_challenges WHERE id = ? AND verified_at IS NULL AND consumed_at IS NULL',
+      id
+    );
+  }
+
   createMaoAccount(account) {
     return this.transaction(() => {
+      if (!account.qqEmail || !account.emailHash || !account.emailVerificationProofHash) {
+        const error = new Error('MAO_EMAIL_VERIFICATION_REQUIRED');
+        error.code = 'MAO_EMAIL_VERIFICATION_REQUIRED';
+        throw error;
+      }
+      const consumed = this.exec(
+        'UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE email_hash = ? AND proof_hash = ? AND verified_at IS NOT NULL AND proof_expires_at > ? AND consumed_at IS NULL RETURNING id',
+        account.now, account.emailHash, account.emailVerificationProofHash, account.now
+      )[0];
+      if (!consumed) {
+        const error = new Error('MAO_EMAIL_VERIFICATION_REQUIRED');
+        error.code = 'MAO_EMAIL_VERIFICATION_REQUIRED';
+        throw error;
+      }
       const inserted = this.exec(
         "INSERT INTO mao_accounts (id, username, username_key, password_salt, password_hash, role, status, qq_email, qq_email_verified_at, created_at, updated_at, registration_ip_hash) " +
-        "SELECT ?, ?, ?, ?, ?, 'user', 'pending_invite', ?, NULL, ?, ?, ? " +
+        "SELECT ?, ?, ?, ?, ?, 'user', 'pending_invite', ?, ?, ?, ?, ? " +
         "WHERE (SELECT COUNT(*) FROM mao_accounts WHERE registration_ip_hash = ? AND created_at >= ?) < 8 " +
         "RETURNING id",
         account.id, account.username, account.usernameKey, account.passwordSalt,
-        account.passwordHash, account.qqEmail || null, account.now, account.now,
+        account.passwordHash, account.qqEmail, account.now, account.now, account.now,
         account.registrationIpHash || '', account.registrationIpHash || '',
         Number(account.now) - 60 * 60 * 1000
       )[0];
-      if (!inserted) return null;
+      if (!inserted) {
+        const error = new Error('MAO_ACCOUNT_REGISTRATION_RATE_LIMITED');
+        error.code = 'MAO_ACCOUNT_REGISTRATION_RATE_LIMITED';
+        throw error;
+      }
       this.exec(
         "INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at) VALUES (?, ?, ?, 'account_register', ?, ?)",
         'audit_' + crypto.randomUUID(),
         account.id,
         account.id,
-        serializeStoreJson({ registrationMethod: 'password' }, 2048, 'account registration audit detail'),
+        serializeStoreJson({ registrationMethod: 'password_email_verified' }, 2048, 'account registration audit detail'),
         account.now
       );
       return this.getMaoAccountById(account.id);
