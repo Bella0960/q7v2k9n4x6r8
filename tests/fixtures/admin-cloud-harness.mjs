@@ -53,11 +53,23 @@ export function fullEnv(overrides = {}) {
 export function createHarness({ env = fullEnv(), start = T0 } = {}) {
   const db = new DatabaseSync(':memory:');
   const exec = (sql, ...params) => db.prepare(sql).all(...params).map(row => ({ ...row }));
+  const sentEmails = [];
+  const testMailDelivery = {
+    async fetch(request) {
+      const message = await request.json();
+      sentEmails.push(message);
+      return Response.json({ accepted: true }, { status: 202 });
+    }
+  };
+  const runtimeEnv = {
+    ...env,
+    MAO_EMAIL_DELIVERY: env.MAO_EMAIL_DELIVERY === undefined ? testMailDelivery : env.MAO_EMAIL_DELIVERY
+  };
   const clock = { t: start };
   const now = () => clock.t;
   applyMigrations(exec, now());
   const store = createStore(exec);
-  const handleApi = createApp({ store, env, now });
+  const handleApi = createApp({ store, env: runtimeEnv, now });
 
   async function call(path, { method = 'GET', cookie = '', accountId = '', headers = {}, body } = {}) {
     const init = { method, headers: { ...headers } };
@@ -98,11 +110,23 @@ export function createHarness({ env = fullEnv(), start = T0 } = {}) {
     return { accountId: response.json.account.id, cookie: cookieFrom(response) };
   }
 
-  /** Register a normal account, activate it directly in the DB, then log in for real. */
+  /** Register with a synthetic delivered email code, activate in test DB, then log in. */
   async function createActiveUser(username = 'plain_user') {
+    const localPart = String(username).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || 'plainuser';
+    const email = localPart + '@qq.com';
+    const sent = await call('/api/accounts/email-verification/send', {
+      method: 'POST', body: { qqEmail: email }
+    });
+    if (sent.status !== 200) throw new Error('email verification send failed: ' + sent.status + ' ' + sent.text);
+    const message = sentEmails[sentEmails.length - 1];
+    const code = String(message?.text || '').match(/你的邮箱验证码是：(\d{6})/)?.[1];
+    if (!code) throw new Error('test mail did not contain a six-digit verification code');
     const registered = await call('/api/accounts/register', {
       method: 'POST',
-      body: { username, password: SENTINELS.password, confirmPassword: SENTINELS.password, qqEmail: '10002@qq.com' }
+      body: {
+        username, password: SENTINELS.password, confirmPassword: SENTINELS.password,
+        qqEmail: email, emailCode: code
+      }
     });
     if (registered.status !== 201) throw new Error('register failed: ' + registered.status + ' ' + registered.text);
     exec("UPDATE mao_accounts SET status = 'active', authorized_at = ? WHERE id = ?", now(), registered.json.account.id);
@@ -110,7 +134,7 @@ export function createHarness({ env = fullEnv(), start = T0 } = {}) {
       method: 'POST', body: { identifier: username, password: SENTINELS.password }
     });
     if (login.status !== 200) throw new Error('login failed: ' + login.status + ' ' + login.text);
-    return { accountId: registered.json.account.id, cookie: cookieFrom(login) };
+    return { accountId: registered.json.account.id, cookie: cookieFrom(login), email };
   }
 
   const admin = (path, session, extra = {}) =>
@@ -179,8 +203,8 @@ export function createHarness({ env = fullEnv(), start = T0 } = {}) {
   }
 
   return {
-    db, exec, store, clock, call, admin, bootstrapAdmin, createActiveUser, cookieFrom,
-    seedDevice, seedActivity, seedOutbound, seedPushDelivery, seedLog, rawLog, snapshot, env, handleApi
+    db, exec, store, clock, call, admin, bootstrapAdmin, createActiveUser, cookieFrom, sentEmails,
+    seedDevice, seedActivity, seedOutbound, seedPushDelivery, seedLog, rawLog, snapshot, env: runtimeEnv, handleApi
   };
 }
 
