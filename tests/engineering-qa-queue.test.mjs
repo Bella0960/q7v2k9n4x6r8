@@ -513,6 +513,12 @@ function runQueueAssembleCli(t, specs, options = {}) {
     git('switch', '-q', 'main');
   }
 
+  if (options.deployFirstTask) {
+    git('switch', '-qc', 'qa-deployed-task', prs[0].head.sha);
+    latestQaSha = git('rev-parse', 'HEAD');
+    git('switch', '-q', 'main');
+  }
+
   const rawSequence = options.qaReleaseSequence ?? [{ source: 'latest' }];
   const qaReleaseSequence = rawSequence.map(item => ({
     ...item,
@@ -661,6 +667,19 @@ test('CLI assemble refuses to create a candidate when live QA disagrees with the
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /Live QA source receipt disagrees/);
   assert.equal(candidateExists, false);
+});
+
+test('CLI assemble exits successfully without a candidate when ready changes are already deployed', t => {
+  const { result, receipt, candidateExists, remoteSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    autoBaseline: true,
+    deployFirstTask: true,
+    push: true
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(receipt.status, 'no-changes');
+  assert.deepEqual(receipt.unchangedTasks.map(task => task.id), ['TASK-10']);
+  assert.equal(candidateExists, false);
+  assert.equal(remoteSha(), null);
 });
 
 test('CLI assemble blocks a dependent task when its prerequisite is not ready and keeps independent work', t => {

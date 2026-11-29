@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 const shaPattern = /^[0-9a-f]{40}$/;
 const taskPattern = /^[A-Z][A-Z0-9-]{1,63}$/;
+export const NO_CHANGES_EXIT = 3;
 const branchPattern = /^integration\/[a-zA-Z0-9_/-]+$/;
 
 function git(args, context = 'Git operation') {
@@ -299,7 +300,11 @@ function assemble(directory, qaSha, branch, receipt) {
       'commit-tree', tree, '-p', candidate, '-m', message
     ], task.id + ' candidate commit').trim();
   }
-  if (!anyTaskChangedTree) throw new Error('All ready task diffs are already present in the deployed QA baseline; no candidate was created.');
+  if (!anyTaskChangedTree) {
+    const error = new Error('All ready task diffs are already present in the deployed QA baseline; no candidate was created.');
+    error.code = NO_CHANGES_EXIT;
+    throw error;
+  }
   // A zero old value makes this a create-only update, including simultaneous runs.
   git(['update-ref', ref, candidate, '0'.repeat(40)], 'Create-only integration branch update');
   return {
@@ -329,7 +334,7 @@ function main() {
     console.log(JSON.stringify(assemble(directory, baseline, branch, receipt), null, 2));
   } catch (error) {
     console.error(error.message);
-    process.exitCode = 1;
+    process.exitCode = error.code === NO_CHANGES_EXIT ? NO_CHANGES_EXIT : 1;
   }
 }
 

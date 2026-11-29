@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, u
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_CHANGES_EXIT } from './engineering-qa-batch.mjs';
 import { runConflictAudit } from './engineering-pr-conflicts.mjs';
 
 const API = 'https://api.github.com';
@@ -922,6 +923,14 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
       encoding: 'utf8', timeout: 180000, maxBuffer: 16 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
     });
+    if (result.status === NO_CHANGES_EXIT && !result.error) {
+      return {
+        status: 'no-changes', repository, baseline, branch,
+        discoveredOpenPrs: pullRequests.length, includedTasks: [],
+        unchangedTasks: ready.map(task => ({ id: task.id, pr: task.pr.number, head: task.head })),
+        blocked
+      };
+    }
     if (result.status !== 0 || result.error) {
       // Keep each path and conflict type from the assembler visible in the blocked result.
       const detail = String(result.stderr || result.error?.message || 'batch assembly failed')
