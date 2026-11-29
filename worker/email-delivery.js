@@ -1,6 +1,6 @@
 const DEFAULT_PROVIDER_URL = 'https://api.resend.com/emails';
-const QQ_EMAIL_RE = /^[^\\s@]+@(?:qq\\.com|vip\\.qq\\.com|foxmail\\.com)$/i;
-const CODE_RE = /你的邮箱验证码是：(\\d{6})/;
+const QQ_EMAIL_RE = /^[^\s@]+@(?:qq\.com|vip\.qq\.com|foxmail\.com)$/i;
+const CODE_RE = /你的邮箱验证码是：(\d{6})/;
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -34,7 +34,7 @@ export function createEmailDeliveryWorker({ fetchImpl = fetch } = {}) {
     const apiKey = String(env.MAO_EMAIL_API_KEY || '').trim();
     const fromEmail = String(env.MAO_EMAIL_FROM_EMAIL || '').trim();
     if (!apiKey || !fromEmail) return json({ ok: false, error: 'DELIVERY_NOT_CONFIGURED' }, 503);
-    if (!/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(fromEmail)) {
+    if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(fromEmail)) {
       return json({ ok: false, error: 'DELIVERY_NOT_CONFIGURED' }, 503);
     }
     const body = await readBody(request);
@@ -83,6 +83,7 @@ export function createEmailDeliveryWorker({ fetchImpl = fetch } = {}) {
       if (!response || !response.ok) {
         return json({ ok: false, error: 'PROVIDER_REJECTED' }, 502);
       }
+      try { await response.body?.cancel(); } catch { /* Response body is intentionally discarded. */ }
       return json({ ok: true, accepted: true });
     } catch {
       return json({ ok: false, error: 'PROVIDER_UNAVAILABLE' }, 502);
