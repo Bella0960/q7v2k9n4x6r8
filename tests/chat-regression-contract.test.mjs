@@ -1118,11 +1118,11 @@ test('offline date mode shares the existing history key and marks scene messages
 });
 
 test('offline date mode omits the redundant bottom summary UI while preserving scene history', () => {
-  assert.doesNotMatch(date, /id="bgSummaryGroup"|id="summaryChips"|id="summaryBox"|appendSummary\\s*\\(|剧情摘要|\\.summary-box/);
-  assert.match(date, /var HISTORY_KEY = 'chat_history_' \\+ roleId/);
+  assert.doesNotMatch(date, /id="bgSummaryGroup"|id="summaryChips"|id="summaryBox"|appendSummary\s*\(|剧情摘要|\.summary-box/);
+  assert.match(date, /var HISTORY_KEY = 'chat_history_' \+ roleId/);
   assert.match(date, /mode: 'date'/);
-  assert.match(date, /_storage\\.getChatHistory\\(roleId\\)/);
-  assert.match(date, /_storage\\.saveChatHistory\\(roleId, list\\)/);
+  assert.match(date, /_storage\.getChatHistory\(roleId\)/);
+  assert.match(date, /_storage\.saveChatHistory\(roleId, list\)/);
 });
 
 test('PhoneStorage remains backward-compatible and only compacts after a successful primary save', () => {
