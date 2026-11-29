@@ -1095,19 +1095,34 @@
         #btnAiRelationships { margin-top:10px; }
         #npcEditorView .header-title,#lifeView .header-title { min-width:0; }
     
-        /* ECO: verified history is a compact, optional profile detail. */
-        .eco-profile-history { margin:12px 0 8px; padding:0 14px; background:#F7F7F8; border-radius:8px; color:#222; }
-        .eco-profile-history summary { cursor:pointer; padding:14px 0; font-size:13px; font-weight:600; list-style-position:inside; }
-        .eco-profile-history summary span { float:right; font-size:11px; font-weight:400; color:#888; }
-        .eco-profile-history-body { padding:0 0 14px 3px; font-size:12px; line-height:1.7; }
+        /* ECO: verified history stays inside the existing white editorial profile list. */
+        .eco-profile-history { margin:0; padding:0; background:transparent; border:0; border-radius:0; color:#171717; }
+        .eco-profile-history summary {
+            display:grid; grid-template-columns:34px minmax(0,1fr) auto;
+            align-items:center; gap:12px;
+            min-height:74px; padding:12px 0;
+            border:0; border-bottom:1px solid #E7E7E2;
+            cursor:pointer; list-style:none; text-align:left;
+            color:#171717; font:inherit;
+        }
+        .eco-profile-history summary::-webkit-details-marker { display:none; }
+        .eco-profile-history summary:active { background:#F7F7F5; }
+        .eco-profile-history-count {
+            justify-self:end; color:#888; font-size:10px;
+            font-weight:400; line-height:1.5; white-space:nowrap;
+        }
+        .eco-profile-history-body { padding:10px 0 14px 46px; font-size:12px; line-height:1.7; }
         .eco-records { list-style:none; padding:0; margin:0 0 12px; }
         .eco-record { padding:8px 0; border-top:1px solid #E5E5E8; }
         .eco-record-label { font-size:12px; font-weight:600; }
         .eco-record-time { float:right; color:#929296; font-size:11px; }
         .eco-record p { margin:4px 0 0; overflow-wrap:anywhere; color:#666; }
         .eco-profile-warning, .eco-profile-empty { color:#777; padding:5px 0; margin:0 0 9px; }
-        .eco-profile-links { display:flex; flex-wrap:wrap; gap:8px; }
-        .eco-profile-links a { text-decoration:none; color:#333; border:1px solid #D8D8DB; border-radius:6px; padding:7px 10px; }
+        .eco-profile-links { display:flex; flex-wrap:wrap; gap:16px; }
+        .eco-profile-links a {
+            text-decoration:none; color:#555; border:0;
+            border-bottom:1px solid #D8D8DB; border-radius:0; padding:2px 0;
+        }
         .eco-restore-first { color:#333; background:#fff; border:1px solid #D0D0D5; padding:8px 10px; border-radius:6px; font-size:12px; }
         .eco-memory-toggle { display:flex; align-items:center; gap:8px; margin:12px 0 2px; font-size:12px; }
         .eco-memory-toggle input { width:15px; height:15px; accent-color:#444; }
