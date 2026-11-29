@@ -378,6 +378,10 @@ function runQueueAssembleCli(t, specs, options = {}) {
   git('config', 'user.name', 'QA Test');
   git('config', 'user.email', 'qa@example.invalid');
   writeFileSync(join(cwd, 'baseline.txt'), 'deployed QA baseline');
+  if (options.conflictFixture) {
+    writeFileSync(join(cwd, 'shared.txt'), conflictText('original', 'original tail'));
+    git('add', 'shared.txt');
+  }
   git('add', 'baseline.txt');
   git('commit', '-qm', 'QA baseline');
   const originalBaseline = git('rev-parse', 'HEAD');
@@ -452,9 +456,13 @@ function runQueueAssembleCli(t, specs, options = {}) {
     const branch = 'task-' + spec.id.toLowerCase();
     const path = spec.path ?? branch + '.txt';
     git('switch', '-qc', branch, taskBase);
-    writeFileSync(join(cwd, path), spec.id);
+    writeFileSync(join(cwd, path), spec.text ?? spec.id);
     git('add', path);
     git('commit', '-qm', spec.id);
+    if (spec.advance) {
+      writeFileSync(join(cwd, path), spec.advance);
+      git('commit', '-qam', 'Advance the task after deployment');
+    }
     const head = git('rev-parse', 'HEAD');
     const number = index + 1;
     const taskManifest = manifest({
@@ -507,6 +515,39 @@ function runQueueAssembleCli(t, specs, options = {}) {
     git('switch', '-q', 'main');
   }
 
+  if (options.conflictFixture) {
+    const { provenance } = options.conflictFixture;
+    const deployedPr = prs[0];
+    const recorded = parseTaskManifest(deployedPr.body);
+    const oldHead = specs[0].advance ? git('rev-parse', recorded.head + '^') : recorded.head;
+    if (provenance === 'changed-during-audit') {
+      options.conflictFixture.auditHead = git('rev-parse', recorded.head + '^');
+    }
+    git('switch', '-qc', 'qa-conflict-baseline', originalBaseline);
+    writeFileSync(join(cwd, 'shared.txt'), specs[0].text);
+    git('add', 'shared.txt');
+    if (provenance === 'none') {
+      git('commit', '-qm', 'QA history without deployment provenance');
+    } else {
+      const id = provenance === 'wrong-task' ? 'OTHER-TASK' : recorded.id;
+      const trailers = [
+        'Task-ID: ' + id,
+        'Task-PR-Merge-Base-SHA: ' + (provenance === 'wrong-base' ? oldHead : recorded.base),
+        'QA-Source-SHA: ' + originalBaseline,
+        'QA-Release-Run: 45785677703'
+      ];
+      if (provenance !== 'missing-head') trailers.push('Task-PR-Head-SHA: ' +
+        (provenance === 'wrong-head' ? originalBaseline : oldHead));
+      if (provenance === 'duplicate-head') trailers.push('Task-PR-Head-SHA: ' + originalBaseline);
+      if (provenance !== 'missing-release') trailers.push('QA-Release-Request-SHA: ' + sha(9));
+      git('commit', '-qm', 'Integrate ' + id + ' into integration/fixture', '-m', trailers.join('\n'));
+    }
+    writeFileSync(join(cwd, 'shared.txt'), conflictText('later QA edit', 'original tail'));
+    git('commit', '-qam', 'Later QA edit overlaps the deployed patch');
+    latestQaSha = git('rev-parse', 'HEAD');
+    git('switch', '-q', 'main');
+  }
+
   if (options.deployFirstTask) {
     git('switch', '-qc', 'qa-deployed-task', prs[0].head.sha);
     latestQaSha = git('rev-parse', 'HEAD');
@@ -522,7 +563,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
 
   const stubPath = join(stubDir, 'github-api-stub.mjs');
   const stub = [
-    'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence }) + ';',
+    'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence, auditHead: options.conflictFixture?.auditHead }) + ';',
+    'let pullListCalls = 0;',
     'const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });',
     'let qaRunListCalls = 0;',
     'const releaseSequence = ' + JSON.stringify(qaReleaseSequence) + ';',
@@ -595,7 +637,11 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    return json({ id: 501, head_branch: "main", path: ".github/workflows/engineering-ready-batch.yml",',
     '      event: "schedule", actor: { login: process.env.MAOMAO_TEST_HANDOFF_ACTOR } });',
     '  }',
-    '  if (suffix === "/pulls") return json(fixture.prs);',
+    '  if (suffix === "/pulls") {',
+    '    if (++pullListCalls > 1 && fixture.auditHead) return json(fixture.prs.map(pr =>',
+    '      pr.number === 1 ? { ...pr, head: { ...pr.head, sha: fixture.auditHead } } : pr));',
+    '    return json(fixture.prs);',
+    '  }',
     '  let match = suffix.match(/^\\/pulls\\/(\\d+)$/);',
     '  if (match) return json(fixture.prs.find(pr => pr.number === Number(match[1])));',
     '  match = suffix.match(/^\\/pulls\\/(\\d+)\\/reviews$/);',
@@ -713,6 +759,47 @@ test('CLI assemble exits successfully without a candidate when ready changes are
   assert.deepEqual(receipt.unchangedTasks.map(task => task.id), ['TASK-10']);
   assert.equal(candidateExists, false);
   assert.equal(remoteSha(), null);
+});
+
+function conflictText(first, last) {
+  return [first, ...Array.from({ length: 20 }, (_, i) => 'line-' + i), last, ''].join('\n');
+}
+
+function runDeploymentConflictFixture(t, provenance, advance) {
+  return runQueueAssembleCli(t, [
+    { id: 'TASK-01', path: 'shared.txt', ready: false, text: conflictText('old task edit', 'original tail'), advance },
+    { id: 'TASK-02', path: 'shared.txt', text: conflictText('original', 'new candidate edit') }
+  ], { autoBaseline: true, conflictFixture: { provenance } });
+}
+
+test('an exact deployed task retains advisory overlap without blocking a new candidate', t => {
+  const { result, receipt } = runDeploymentConflictFixture(t, 'valid');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(receipt.status, 'assembled-local');
+  assert.deepEqual(receipt.includedTasks.map(task => task.id), ['TASK-02']);
+  const overlap = receipt.ownershipWarnings.find(finding => finding.number === 1);
+  assert.deepEqual(overlap.exactPaths, ['shared.txt']);
+  assert.equal(overlap.candidateConflictDisposition, 'advisory-only');
+  assert.deepEqual(receipt.contentConflictSkippedPullRequestNumbers, [1]);
+});
+
+for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'missing-head', 'duplicate-head', 'missing-release', 'advanced']) {
+  test('the hard conflict audit remains active with ' + provenance + ' deployment evidence', t => {
+    const advance = provenance === 'advanced' ? conflictText('advanced head edit', 'original tail') : undefined;
+    const { receipt, candidateExists } = runDeploymentConflictFixture(t, provenance, advance);
+    assert.equal(receipt?.status, 'blocked');
+    assert.equal(candidateExists, false);
+    const finding = receipt.ownershipConflicts.findings.find(item => item.number === 1);
+    assert.equal(finding.candidateConflictDisposition, 'blocking-content-conflict');
+    assert.deepEqual(finding.contentConflictPaths, ['shared.txt']);
+  });
+}
+
+test('the audit fails closed if a deployed PR changes after the queue checks its head', t => {
+  const { result, candidateExists } = runDeploymentConflictFixture(t, 'changed-during-audit');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Deployed PR #1 changed during conflict audit/);
+  assert.equal(candidateExists, false);
 });
 
 test('CLI assemble blocks a dependent task when its prerequisite is not ready and keeps independent work', t => {

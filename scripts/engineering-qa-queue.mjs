@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, u
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { NO_CHANGES_EXIT } from './engineering-qa-batch.mjs';
+import { findDeployedTask, NO_CHANGES_EXIT } from './engineering-qa-batch.mjs';
 import { runConflictAudit } from './engineering-pr-conflicts.mjs';
 
 const API = 'https://api.github.com';
@@ -582,15 +582,30 @@ function latestOpenPrMetadata(pr) {
   };
 }
 
+function isExactTaskDeployment(baseline, manifest, mergeBaseSha) {
+  if (manifest.base !== mergeBaseSha) return false;
+  try {
+    const deployed = findDeployedTask(baseline, manifest.id);
+    if (!deployed?.hasReleaseProvenance || deployed.prMergeBase !== mergeBaseSha ||
+        deployed.head !== manifest.head) return false;
+    isAncestor(deployed.qaSource, deployed.commit + '^', manifest.id + ' deployment source ancestry');
+    return true;
+  } catch {
+    // Incomplete evidence never grants an exemption from the hard audit.
+    return false;
+  }
+}
+
 async function collectReadyTasks(repository, baseline, pullRequests) {
   const registered = [];
   const blocked = [];
-  const conflictAuditPullRequestNumbers = [];
+  const conflictAuditPullRequestNumbers = new Set();
+  const deployedPullRequests = new Map();
   for (const pr of pullRequests) {
     let manifest;
     try { manifest = parseTaskManifest(pr.body); }
     catch (error) {
-      if (isActiveRegisteredConflictTask({ pr, repository })) conflictAuditPullRequestNumbers.push(pr.number);
+      if (isActiveRegisteredConflictTask({ pr, repository })) conflictAuditPullRequestNumbers.add(pr.number);
       blocked.push({ ...latestOpenPrMetadata(pr), state: 'blocked', reasons: [clean(error.message)] });
       continue;
     }
@@ -607,7 +622,7 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
       continue;
     }
     if (isActiveRegisteredConflictTask({ pr: latestPr, ownerComments: evidence.ownerComments, repository })) {
-      conflictAuditPullRequestNumbers.push(pr.number);
+      conflictAuditPullRequestNumbers.add(pr.number);
     }
     let prWithMergeBase;
     try {
@@ -620,6 +635,11 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
     } catch (error) {
       blocked.push({ ...latestOpenPrMetadata(pr), state: 'blocked', reasons: [clean(error.message)] });
       continue;
+    }
+    if (conflictAuditPullRequestNumbers.has(pr.number) &&
+        isExactTaskDeployment(baseline, manifest, prWithMergeBase.merge_base_sha)) {
+      conflictAuditPullRequestNumbers.delete(pr.number);
+      deployedPullRequests.set(pr.number, latestPr);
     }
     const result = evaluateTaskEvidence({ pr: prWithMergeBase, manifest, ...evidence, repository });
     if (!result.ready) {
@@ -677,7 +697,8 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
   return {
     ready: [...active],
     blocked,
-    conflictAuditPullRequestNumbers: [...new Set(conflictAuditPullRequestNumbers)].sort((a, b) => a - b)
+    conflictAuditPullRequestNumbers: [...conflictAuditPullRequestNumbers].sort((a, b) => a - b),
+    deployedPullRequests
   };
 }
 
@@ -964,7 +985,7 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
   let contentConflictAudit = null;
   if (push) {
     const openPullRequests = await getOpenPrs(repository);
-    const { ready, conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    const { ready, conflictAuditPullRequestNumbers, deployedPullRequests } = await collectReadyTasks(repository, baseline, openPullRequests);
     for (const saved of receipt.tasks) {
       const task = ready.find(item => item.pr.number === saved.prNumber);
       if (!task || task.id !== saved.id || task.head !== saved.head || task.prMergeBase !== taskPrMergeBase(saved) ||
@@ -979,8 +1000,9 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
       repo: repository,
       base: baseline,
       head: receipt.candidate,
-      ignorePullRequestNumbers: receipt.tasks.map(task => task.prNumber),
+      ignorePullRequestNumbers: [...selectedPullRequestNumbers].filter(number => !deployedPullRequests.has(number)),
       checkContentConflicts: true,
+      deployedPullRequests,
       contentConflictPullRequestNumbers
     });
     contentConflictAudit = conflicts;
@@ -1079,7 +1101,7 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
     fail('A candidate ref already exists for this QA baseline but has no saved receipt. Refusing to overwrite or reconstruct it; inspect the existing candidate and resolve it explicitly.');
   }
   const pullRequests = await getOpenPrs(repository);
-  const { ready, blocked, conflictAuditPullRequestNumbers } =
+  const { ready, blocked, conflictAuditPullRequestNumbers, deployedPullRequests } =
     await collectReadyTasks(repository, baseline, pullRequests);
   if (!ready.length) {
     return { status: 'no-ready-tasks', repository, baseline, discoveredOpenPrs: pullRequests.length, includedTasks: [], blocked };
@@ -1124,8 +1146,9 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
         repo: repository,
         base: baseline,
         head: candidate,
-        ignorePullRequestNumbers: ready.map(task => task.pr.number),
+        ignorePullRequestNumbers: [...selectedPullRequestNumbers].filter(number => !deployedPullRequests.has(number)),
         checkContentConflicts: true,
+        deployedPullRequests,
         contentConflictPullRequestNumbers
       });
     } catch (error) {

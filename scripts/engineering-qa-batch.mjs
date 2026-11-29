@@ -43,23 +43,30 @@ function safePath(path) {
 }
 
 
-function findDeployedTask(candidate, taskId) {
+export function findDeployedTask(candidate, taskId) {
   const matches = git([
     'log', '--format=%H', '--fixed-strings', '--grep=Task-ID: ' + taskId, candidate
   ], taskId + ' deployed-task history').trim().split(/\r?\n/).filter(Boolean);
   for (const commitSha of matches) {
     const message = git(['show', '-s', '--format=%B', commitSha], taskId + ' deployment provenance');
     if (!message.startsWith('Integrate ' + taskId + ' into integration/')) continue;
-    const lines = new Set(message.split(/\r?\n/).map(line => line.trim()));
-    if (!lines.has('Task-ID: ' + taskId)) continue;
-    const baseLine = [...lines].find(line => line.startsWith('Task-PR-Merge-Base-SHA: '));
-    const headLine = [...lines].find(line => line.startsWith('Task-PR-Head-SHA: '));
-    const prMergeBase = baseLine?.slice('Task-PR-Merge-Base-SHA: '.length);
-    const head = headLine?.slice('Task-PR-Head-SHA: '.length);
-    if (!shaPattern.test(prMergeBase ?? '') || !shaPattern.test(head ?? '')) {
+    const trailers = message.trimEnd().split(/\r?\n\r?\n/).at(-1).split(/\r?\n/);
+    const readTrailer = key => {
+      const prefix = key + ':';
+      const lines = trailers.filter(line => line.startsWith(prefix));
+      return lines.length === 1 ? lines[0].slice(prefix.length).trim() : null;
+    };
+    const prMergeBase = readTrailer('Task-PR-Merge-Base-SHA');
+    const head = readTrailer('Task-PR-Head-SHA');
+    if (readTrailer('Task-ID') !== taskId || !shaPattern.test(prMergeBase ?? '') ||
+        !shaPattern.test(head ?? '')) {
       throw new Error(taskId + ' has incomplete prior deployment provenance in QA history; candidate assembly stopped.');
     }
-    return { commit: commitSha, prMergeBase, head };
+    const qaSource = readTrailer('QA-Source-SHA');
+    const hasReleaseProvenance = shaPattern.test(qaSource ?? '') &&
+      /^[1-9][0-9]*$/.test(readTrailer('QA-Release-Run') ?? '') &&
+      shaPattern.test(readTrailer('QA-Release-Request-SHA') ?? '');
+    return { commit: commitSha, prMergeBase, head, qaSource, hasReleaseProvenance };
   }
   return null;
 }
