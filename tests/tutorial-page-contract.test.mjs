@@ -263,3 +263,29 @@ test('fanwai tutorial exposes hidden story preferences without claiming producti
   assert.match(guideScript, /不能当作成功/);
   assert.match(guideScript, /不允许写入原聊天、长期记忆或钱包/);
 });
+
+
+test('role profile encounter history uses the existing white editorial list row, not a grey card', () => {
+  const profilePage = read('worldbook/characters/characters.html');
+  const branchRule = profilePage.match(/\.profile-branch\s*\{([^}]*)\}/);
+  const rootRule = profilePage.match(/\.eco-profile-history\s*\{([^}]*)\}/);
+  assert.ok(branchRule && rootRule, 'profile and encounter row styles must exist');
+  assert.match(rootRule[1], /background:\s*transparent/);
+  assert.match(rootRule[1], /border-radius:\s*0/);
+  assert.doesNotMatch(rootRule[1], /background:\s*#F7F7F8/i);
+
+  const summaryRule = profilePage.match(/\.eco-profile-history summary\s*\{([^}]*)\}/);
+  assert.ok(summaryRule, 'encounter history disclosure row style must exist');
+  assert.match(branchRule[1], /min-height:\s*74px/);
+  assert.match(branchRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) 18px/);
+  assert.match(summaryRule[1], /display:\s*grid/);
+  assert.match(summaryRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) auto/);
+  assert.match(summaryRule[1], /gap:\s*12px/);
+  assert.match(summaryRule[1], /min-height:\s*74px/);
+  assert.match(summaryRule[1], /padding:\s*12px 0/);
+  assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
+  assert.match(summaryRule[1], /font:\s*400 17px Georgia/);
+  assert.match(profilePage, /\.eco-profile-history summary::before\s*\{[^}]*margin-left:\s*14px/);
+  assert.match(profilePage, /\.eco-profile-history\[open\] summary::before/);
+  assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
+});
