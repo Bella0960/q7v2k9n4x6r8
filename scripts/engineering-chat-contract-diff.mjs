@@ -1,11 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const SHA = /^[0-9a-f]{40}$/;
 const SUITE = 'test:chat:contract';
+const SUITES = new Set([SUITE, 'test:forum:seed', 'test:chat:isolation']);
 
 export function parseContractTap(output, exitCode) {
   const lines = output.trimEnd().split(/\r?\n/);
@@ -77,7 +78,8 @@ function git(args, cwd) {
   return result.stdout.trim();
 }
 
-export function runContractDiff(baseSha, headSha, repo = process.cwd()) {
+export function runContractDiff(baseSha, headSha, repo = process.cwd(), suite = SUITE, evidenceDirectory) {
+  if (!SUITES.has(suite)) throw new Error('Unsupported differential suite: ' + suite);
   for (const [label, sha] of [['base', baseSha], ['head', headSha]]) {
     if (!SHA.test(sha ?? '') || git(['rev-parse', '--verify', sha + '^{commit}'], repo) !== sha) {
       throw new Error('Cannot resolve exact ' + label + ' commit');
@@ -93,16 +95,19 @@ export function runContractDiff(baseSha, headSha, repo = process.cwd()) {
       worktrees.push(cwd);
       if (git(['rev-parse', 'HEAD'], cwd) !== sha) throw new Error('Incorrect ' + label + ' checkout');
 
-      const command = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).scripts?.[SUITE];
+      const command = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')).scripts?.[suite];
       if (typeof command !== 'string' || !command.startsWith('node --test ')) {
         throw new Error('Missing or unsupported ' + label + ' chat contract command');
       }
       const env = { ...process.env, NODE_OPTIONS: '--test-reporter=tap', NO_COLOR: '1' };
       delete env.NODE_TEST_CONTEXT;
-      const result = spawnSync('npm', ['run', SUITE], {
+      const result = spawnSync('npm', ['run', suite], {
         cwd, encoding: 'utf8', timeout: 180_000, maxBuffer: 32 * 1024 * 1024,
         env
       });
+      if (evidenceDirectory) {
+        writeFileSync(join(evidenceDirectory, suite.replaceAll(':', '-') + '-' + label + '-' + sha + '.tap'), result.stdout ?? '');
+      }
       if (result.error || result.signal) throw new Error(label + ' contract did not complete', { cause: result.error });
       return { command, stdout: result.stdout, status: result.status };
     });
@@ -116,10 +121,10 @@ export function runContractDiff(baseSha, headSha, repo = process.cwd()) {
   }
 }
 
-function main(base, head) {
-  const lines = ['## Chat contract failure differential', '', '- Base SHA: ' + base, '- Head SHA: ' + head];
+function main(base, head, suite = SUITE, evidenceDirectory) {
+  const lines = ['## Failure differential: ' + suite, '', '- Base SHA: ' + base, '- Head SHA: ' + head];
   try {
-    const result = runContractDiff(base, head);
+    const result = runContractDiff(base, head, process.cwd(), suite, evidenceDirectory);
     for (const [label, failures] of [
       ['Baseline failures', result.baseFailures], ['Head failures', result.headFailures],
       ['New failures', result.addedFailures], ['Fixed failures', result.fixedFailures]

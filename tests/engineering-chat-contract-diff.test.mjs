@@ -104,24 +104,29 @@ test('chat regression workflow routes exact PR comparisons and preserves the oth
     'HEAD_SHA: ${{ github.event.pull_request.head.sha }}'
   ];
   const fetch = step('Fetch exact PR commits');
-  const differential = step('Run chat contract against the exact PR base and head');
-  for (const body of [fetch, differential]) {
-    assert.ok(body.includes("github.event_name == 'pull_request'"));
-    for (const input of exactInputs) assert.ok(body.includes(input), 'missing input: ' + input);
-  }
+  assert.ok(fetch.includes("github.event_name == 'pull_request'"));
+  for (const input of exactInputs) assert.ok(fetch.includes(input));
   assert.ok(fetch.includes('git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"'));
-  assert.ok(differential.includes('run: node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA"'));
-  const absolute = step('Run absolute chat contract on main or manual dispatch');
-  assert.ok(absolute.includes("github.event_name != 'pull_request'"));
-  assert.match(absolute, /^        run: npm run test:chat:contract$/m);
 
-  const commands = body => body.match(/^          npm run .+$/gm).map(line => line.trim().slice('npm run '.length));
-  assert.deepEqual(commands(step('Run chat regression contract tests')), [
+  for (const suite of ['test:chat:contract', 'test:forum:seed', 'test:chat:isolation']) {
+    const differential = step('Compare ' + suite + ' at exact PR base and head');
+    assert.ok(differential.includes("!cancelled() && github.event_name == 'pull_request'"));
+    for (const input of exactInputs) assert.ok(differential.includes(input));
+    assert.ok(differential.includes('node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA" ' + suite));
+    const absolute = step('Run absolute ' + suite + ' on main or manual dispatch');
+    assert.ok(absolute.includes("github.event_name != 'pull_request'"));
+    assert.ok(absolute.split('\n').includes('        run: npm run ' + suite));
+  }
+
+  for (const suite of [
     'test:chat:reply', 'test:chat:bubbles', 'test:desktop:layout', 'test:bugfix:blockers',
-    'test:media:backup', 'test:forum:media', 'test:api:image', 'test:images', 'test:forum:seed',
-    'build', 'test:forum:mobile', 'test:group:ui', 'test:group:invite-e2e', 'test:wechat:browser'
-  ]);
-  assert.deepEqual(commands(step('Run chat data isolation behavior tests')), [
-    'test:chat:isolation', 'test:chat:isolation:browser'
-  ]);
+    'test:media:backup', 'test:forum:media', 'test:api:image', 'test:images',
+    'build', 'test:forum:mobile', 'test:group:ui', 'test:group:invite-e2e', 'test:wechat:browser',
+    'test:chat:isolation:browser'
+  ]) {
+    const gate = step('Run ' + suite);
+    assert.match(gate, /if: .*?!cancelled\(\) && steps\.(npm|chromium)\.outcome == 'success'/);
+    assert.ok(gate.split('\n').includes('        run: npm run ' + suite));
+  }
+  assert.ok(step('Save full base and head TAP').includes('if-no-files-found: error'));
 });
