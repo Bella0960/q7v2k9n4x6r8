@@ -47,12 +47,18 @@ test('group prompt uses the selected member profile and enforces saved sources',
   assert.match(detail, /validateFinalApiMessages\(\{/);
 });
 
-test('white chat home is compact and mode label is English without arrows', () => {
+test('white chat home is compact and online presence status is minimal', () => {
   assert.match(homeCss, /\.main-stage \{ padding:12px 0 96px; min-height:0; \}/);
   assert.match(homeCss, /\.cover-spacer \{ height:6px; flex-basis:6px; \}/);
-  assert.match(detail, /chatStatusSub\.textContent = initialChatMode === 'narration' \? 'NARRATION' : 'ONLINE'/);
-  assert.match(detail, /chatModeTrigger\.textContent = 'ONLINE'/);
-  assert.match(detail, /chatModeTrigger\.textContent = 'NARRATION'/);
+  assert.match(detail, /function setSingleChatTyping\(typing\)/);
+  assert.match(detail, /chatStatusSub\.dataset\.presence = state/);
+  assert.match(detail, /chatStatusSub\.textContent = state === 'typing' \? '正在输入…' : \(state === 'narration' \? '旁白' : ''\)/);
+  assert.match(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
+  assert.match(detail, /background:#42b96b/);
+  assert.match(detail, /data-chat-mode="online"[\s\S]*?<strong>线上聊天<\/strong>/);
+  assert.match(detail, /data-chat-mode="offline-short"[\s\S]*?<strong>短线下 · 赴约<\/strong>/);
+  assert.match(detail, /data-chat-mode="offline-long"[\s\S]*?<strong>长线下 · 小说<\/strong>/);
+  assert.match(detail, /data-chat-mode="narration"[\s\S]*?<strong>旁白 \/ 动作描写<\/strong>/);
   assert.doesNotMatch(detail, /ONLINE · ACTIVE|NARRATION · ACTIVE|chat-mode-chevron/);
   assert.match(detail, /function openChatModeSheet\(\)/);
 });

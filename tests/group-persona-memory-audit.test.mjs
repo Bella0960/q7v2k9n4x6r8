@@ -168,13 +168,13 @@ test('human characters do not learn an incorrect old AI identity but digital cha
 });
 
 test('online and offline group chats have non-contradictory style guidance for one speaker', () => {
-  const start=detail.indexOf('            const replyBubbleMode = getActiveReplyBubbleMode();');
+  const start=detail.indexOf('            const naturalOnlineBubbles = ');
   const end=detail.indexOf('            // 当前单聊的邂逅职业',start);
   assert.ok(start>=0&&end>start);
-  const f=new Function('isGroupChat','currentGroup','getActiveReplyBubbleMode',
+  const f=new Function('isGroupChat','currentGroup','presenceMode','isRegen','getActiveReplyBubbleMode',
     detail.slice(start,end)+'\nreturn {outputFormat,isGroupOfflineMode};');
-  const online=f(true,{settings:{chatMode:'online'}},()=>'multi');
-  const offline=f(true,{settings:{chatMode:'offline'}},()=>'multi');
+  const online=f(true,{settings:{chatMode:'online'}},'online',false,()=>'multi');
+  const offline=f(true,{settings:{chatMode:'offline'}},'online',false,()=>'multi');
   assert.equal(online.isGroupOfflineMode,false);
   assert.equal(offline.isGroupOfflineMode,true);
   assert.match(online.outputFormat,/2–5 条消息，每条以换行分隔/);
@@ -212,7 +212,7 @@ test('group persona output guard is before persistence and leaves offline/role d
   const rolePolicy=read('shared/js/phone/chat-role-context.js');
   const guard=detail.indexOf('const qualityResult = qualityPolicy &&');
   const marker=detail.indexOf('fullText = processGroupInteractionMarkers(fullText',guard);
-  const save=detail.indexOf('var replySaved = saveMessages(historyList)',guard);
+  const save=detail.indexOf('var replySaved = await saveMessagesAtomically(historyList)',guard);
   assert.ok(guard>0 && marker>guard && save>marker);
   assert.match(detail,/qualityPolicy\.validateGroupOnlineReply\(/);
   assert.match(detail,/if \(!qualityResult\.ok\) \{[\s\S]{0,1000}inflightSnapshot = null;/);

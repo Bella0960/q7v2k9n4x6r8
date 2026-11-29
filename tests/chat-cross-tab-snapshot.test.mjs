@@ -108,7 +108,7 @@ test('corrupt primary content is protected from accidental replacement',()=>{
 });
 
 test('derived write paths remain source-tracked in the real chat page',()=>{
-  assert.match(page,/var withPending = _inheritChatBaseline\(prior\.slice\(\), prior\)/);
+  assert.match(page,/if \(!await appendChatSafely\(\[pending\]\)\)/);
   assert.match(page,/async function deleteOneMessage\(bubbleId\)/);
   assert.match(page,/await replaceChatSafely\(list, keep\)/);
   // Single-message deletion now shares the locked compare-and-swap path with
