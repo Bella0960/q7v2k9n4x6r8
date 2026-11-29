@@ -50,6 +50,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: npm run eng:conflicts
+      - name: QQ email verification tests
+        run: npm run test:account:email
       - name: Account and admin cloud contract tests
         run: npm run test:admin:cloud
       - name: Production build
