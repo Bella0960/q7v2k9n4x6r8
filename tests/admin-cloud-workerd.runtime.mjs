@@ -108,12 +108,14 @@ try {
   assert.ok(accountEntry.text.includes('name="emailCode"'), 'account entry includes one-time verification code');
   assert.ok(accountEntry.text.includes('sendEmailCodeButton'), 'account entry exposes email send action');
   console.log('WORKERD_PASS public account entry and QQ verification form');
-  const emailUnconfigured = await request(origin, '/api/accounts/email-verification/send', {
+  const emailSent = await request(origin, '/api/accounts/email-verification/send', {
     method: 'POST', payload: { qqEmail: 'runtime-check@qq.com' }
   });
-  assert.equal(emailUnconfigured.status, 503, 'email delivery must fail closed until a service binding is configured');
-  assert.equal(emailUnconfigured.json?.error?.code, 'EMAIL_DELIVERY_NOT_CONFIGURED');
-  console.log('WORKERD_PASS email delivery fails closed without provider binding');
+  assert.equal(emailSent.status, 200, 'local Email Sending binding must simulate successful delivery');
+  assert.equal(emailSent.json?.sent, true);
+  assert.equal(emailSent.json?.expiresIn, 300);
+  assert.ok(!/\\d{6}/.test(emailSent.text), 'verification code must not be returned by the API');
+  console.log('WORKERD_PASS native Cloudflare Email Sending binding (local simulation)');
   const anon = await request(origin, '/api/admin/cloud/health');
   assert.equal(anon.status, 401, 'anonymous diagnostics must fail');
   const anonPage = await request(origin, '/admin/cloud.html');
