@@ -58,11 +58,19 @@ export function createEmailDeliveryWorker({ fetchImpl = fetch } = {}) {
       return json({ ok: false, error: 'DELIVERY_NOT_CONFIGURED' }, 503);
     }
     try {
+      const idempotencyKeyMaterial = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(apiKey), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
+      );
+      const idempotencyDigest = new Uint8Array(await crypto.subtle.sign(
+        'HMAC', idempotencyKeyMaterial, new TextEncoder().encode('mao-email|' + to.toLowerCase() + '|' + code)
+      ));
+      const idempotencyKey = Array.from(idempotencyDigest, value => value.toString(16).padStart(2, '0')).join('');
       const response = await fetchImpl(endpoint.toString(), {
         method: 'POST',
         headers: {
           authorization: 'Bearer ' + apiKey,
-          'content-type': 'application/json'
+          'content-type': 'application/json',
+          'idempotency-key': idempotencyKey
         },
         body: JSON.stringify({
           from: 'Mao <' + fromEmail + '>',
