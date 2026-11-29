@@ -108,6 +108,12 @@ try {
   assert.ok(accountEntry.text.includes('name="emailCode"'), 'account entry includes one-time verification code');
   assert.ok(accountEntry.text.includes('sendEmailCodeButton'), 'account entry exposes email send action');
   console.log('WORKERD_PASS public account entry and QQ verification form');
+  const emailUnconfigured = await request(origin, '/api/accounts/email-verification/send', {
+    method: 'POST', payload: { qqEmail: 'runtime-check@qq.com' }
+  });
+  assert.equal(emailUnconfigured.status, 503, 'email delivery must fail closed until a service binding is configured');
+  assert.equal(emailUnconfigured.json?.error?.code, 'EMAIL_DELIVERY_NOT_CONFIGURED');
+  console.log('WORKERD_PASS email delivery fails closed without provider binding');
   const anon = await request(origin, '/api/admin/cloud/health');
   assert.equal(anon.status, 401, 'anonymous diagnostics must fail');
   const anonPage = await request(origin, '/admin/cloud.html');
