@@ -183,6 +183,27 @@ test('missing or failing native email binding fails closed and removes unusable 
   assert.equal(failed.exec('SELECT id FROM mao_email_verification_challenges').length, 0);
 });
 
+test('free-plan recipient restriction is explained without retaining an unusable code', async () => {
+  const h = createHarness({
+    env: fullEnv({
+      EMAIL: {
+        async send() {
+          const error = new Error('recipient plan restricted');
+          error.code = 'E_RECIPIENT_PLAN_RESTRICTED';
+          throw error;
+        }
+      }
+    })
+  });
+  const response = await h.call('/api/accounts/email-verification/send', {
+    method: 'POST', body: { qqEmail: 'free.plan.recipient@qq.com' }
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.json?.error?.code, 'EMAIL_RECIPIENT_NOT_ALLOWED');
+  assert.match(response.json?.error?.message || '', /已验证的收件邮箱/);
+  assert.equal(h.exec('SELECT id FROM mao_email_verification_challenges').length, 0);
+});
+
 test('founder 001 bootstrap remains available and is not forced through member registration verification', async () => {
   const h = createHarness();
   const founder = await h.bootstrapAdmin();
