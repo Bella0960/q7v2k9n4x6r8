@@ -136,12 +136,22 @@
             align-items: center;
             min-width: 0;
         }
+        .chat-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 0;
+            max-width: 100%;
+        }
         .chat-user-name {
             font-size: 0.844rem;
             font-weight: 800;
             color: #111111;
             letter-spacing: -0.2px;
             max-width: 200px;
+            min-width: 0;
+            flex: 0 1 auto;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -151,7 +161,9 @@
             color: #888888;
             font-family: monospace;
             letter-spacing: 0.5px;
-            margin-top: 1px;
+            margin-top: 0;
+            flex: 0 0 auto;
+            white-space: nowrap;
         }
         .chat-notice-bar {
             font-size: 0.438rem;
@@ -1975,17 +1987,27 @@
 </style>
 
 <style id="chatModeSwitchStyles">
-/* 留白顶部模式入口仅显示当前模式文字：不使用下拉箭头、符号或胶囊按钮。 */
+/* 标题与状态共用一行；回复期间用输入状态暂时代替角色姓名。 */
+.chat-title-row{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;max-width:100%;
+}
+.chat-title-row.is-typing .chat-user-name{display:none!important}
 .chat-status-sub.chat-mode-trigger{
-  display:inline-block;min-height:26px;padding:3px 0;margin:1px 0 0;
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  min-width:20px;min-height:24px;padding:0 4px;margin:0;
   border:0;border-radius:0;background:transparent;box-shadow:none;
   appearance:none;-webkit-appearance:none;
-  font:500 10px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
-  letter-spacing:.09em;color:#85858a;text-align:left;cursor:pointer;
+  font:500 10px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  letter-spacing:0;color:#85858a;text-align:center;cursor:pointer;white-space:nowrap;
   transition:opacity .16s ease,color .16s ease;
 }
-.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#42b96b;vertical-align:middle}
-.chat-status-sub.chat-mode-trigger[data-presence="typing"]{letter-spacing:0;color:#85858a}
+.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:#42b96b}
+.chat-status-sub.chat-mode-trigger[data-presence="typing"]{
+  min-width:0;min-height:0;padding:0;
+  font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  letter-spacing:0;color:#85858a;
+}
 .chat-status-sub.chat-mode-trigger:active{opacity:.55}
 .voice-input-btn[aria-busy="true"]{opacity:.55}
 .chat-unsaved-preview{margin:8px 42px;color:#555;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
@@ -2072,8 +2094,10 @@
             </a>
             <div class="chat-title-box">
                 <div class="chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
-                <span class="chat-user-name" id="chat-title">聊天</span>
-                <button class="chat-status-sub chat-mode-trigger" id="chat-status-sub" type="button" data-presence="online" aria-live="polite" aria-label="切换聊天模式，当前线上聊天" title="切换线上、线下与旁白模式"></button>
+                <div class="chat-title-row" id="chat-title-row">
+                    <span class="chat-user-name" id="chat-title">聊天</span>
+                    <button class="chat-status-sub chat-mode-trigger" id="chat-status-sub" type="button" data-presence="online" aria-live="polite" aria-label="切换聊天模式，当前线上聊天" title="切换线上、线下与旁白模式"></button>
+                </div>
                 <span class="chat-notice-bar" id="chat-notice-bar" style="display:none;"></span>
             </div>
             <div class="chat-header-actions">
@@ -2804,6 +2828,7 @@
         }
         // 群聊只在主标题显示人数。成员名单和在线状态不再占用顶部空间。
         const chatStatusSub = document.getElementById('chat-status-sub');
+        const chatTitleRow = document.getElementById('chat-title-row');
         var singleChatTyping = false;
         function setSingleChatTyping(typing) {
             if (isGroupChat || !chatStatusSub) return;
@@ -2812,6 +2837,7 @@
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
+            if (chatTitleRow) chatTitleRow.classList.toggle('is-typing', state === 'typing');
             chatStatusSub.textContent = state === 'typing' ? '正在输入…' : (state === 'narration' ? '旁白' : '');
             chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
