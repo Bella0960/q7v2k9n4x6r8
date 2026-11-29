@@ -12,6 +12,7 @@
  */
 
 import { createApp, dispatchPendingOutboundPushes } from './worker/lib/app.js';
+import { createAccountEmailVerification } from './worker/lib/account-email-verification.js';
 import { createStore } from './worker/lib/store.js';
 import { applyMigrations } from './worker/lib/migrations.js';
 import { runTick } from './worker/lib/scheduler.js';
@@ -117,15 +118,25 @@ export class CloudDatabase {
       : null;
     const store = createStore(this.exec, this.transaction);
     this.store = store;
+    this.accountEmailVerification = createAccountEmailVerification({
+      exec: this.exec,
+      transaction: this.transaction,
+      env
+    });
     this.handleApi = createApp({ store, env });
     ctx.blockConcurrencyWhile(async () => {
       applyMigrations(this.exec, Date.now(), this.transaction);
+      this.accountEmailVerification.migrate();
     });
   }
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return this.handleApi(request);
+    if (url.pathname.startsWith('/api/')) {
+      const verificationResponse = await this.accountEmailVerification.handle(request, this.handleApi);
+      if (verificationResponse) return verificationResponse;
+      return this.handleApi(request);
+    }
     if (url.pathname === '/internal/maintenance' && request.method === 'POST') {
       const timestamp = Date.now();
       const removed = this.store.cleanupSubscriptions(timestamp);
