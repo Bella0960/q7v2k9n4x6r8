@@ -173,14 +173,22 @@
       setError('registerError', '两次输入的密码不一致。');
       return;
     }
+    const submittedForm = event.currentTarget;
     setBusy(true);
     try {
       const created = await api('/api/accounts/register', 'POST', body);
-      const login = await api('/api/accounts/login', 'POST', {
-        identifier: body.username,
-        password: body.password
-      });
-      event.currentTarget.reset();
+      submittedForm.reset();
+      let login;
+      try {
+        login = await api('/api/accounts/login', 'POST', {
+          identifier: body.username,
+          password: body.password
+        });
+      } catch {
+        setPanel('loginPanel');
+        setError('loginError', '账号已创建，MAO 永久 ID：' + created.account.id + '。自动登录暂未完成，请使用刚设置的用户名和密码登录。');
+        return;
+      }
       presentAccount(login.account || created.account);
     } catch (error) {
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
