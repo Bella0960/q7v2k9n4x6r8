@@ -561,7 +561,16 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
     '    const expectedRunId = release.rerunOlderRelease ? 45784272072 : (release.runId || 45785677703);',
     '    if (id !== expectedRunId) throw new Error("Unexpected QA jobs request: " + id);',
+    '    if (release.event === "schedule") {',
+    '      const steps = [{ name: "Automatically select scope, validate and publish QA once", started_at: "now", conclusion: release.scheduledFailure ? "failure" : "success" },',
+    '        { name: "Archive public scheduled publication receipt", conclusion: release.missingArtifact ? "skipped" : "success" }];',
+    '      return json({ jobs: [{ name: "QA request " + release.sourceSha, run_attempt: 1, steps }] });',
+    '    }',
     '    return json({ jobs: [{ id: 91001, name: "request", conclusion: "success", steps: [{ name: "Automatically select scope, validate and publish QA once", conclusion: "success" }] }] });',
+    '  }',
+    '  if (path.startsWith(qaBase + "/actions/runs/") && path.endsWith("/artifacts")) {',
+    '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
+    '    return json({ artifacts: [{ expired: false, name: "qa-published-" + "9".repeat(40) + "-" + (release.artifactSha ?? release.sourceSha) + "-101-1" }] });',
     '  }',
     '  if (path === qaBase + "/contents/.github/qa-release-request.json") {',
     '    const ref = url.searchParams.get("ref");',
@@ -652,6 +661,26 @@ function runQueueAssembleCli(t, specs, options = {}) {
     candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
   };
 }
+
+test('scheduled QA publication with matching live receipt becomes the automatic baseline', t => {
+  const { result, receipt, latestQaSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    advanceQaBaseline: true, autoBaseline: true,
+    qaReleaseSequence: [{ event: 'schedule', source: 'latest' }]
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(receipt.baseline, latestQaSha);
+});
+
+test('scheduled QA publication fails closed after an attempted release without matching proof', t => {
+  for (const change of [{ scheduledFailure: true }, { missingArtifact: true }, { artifactSha: sha(8) }]) {
+    const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+      autoBaseline: true, qaReleaseSequence: [{ event: 'schedule', source: 'latest', ...change }]
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Scheduled QA run/);
+    assert.equal(candidateExists, false);
+  }
+});
 
 test('CLI assemble resolves its baseline with no SHA argument', t => {
   const { result, receipt, latestQaSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {

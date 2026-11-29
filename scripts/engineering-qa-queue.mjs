@@ -368,6 +368,38 @@ async function qaRunJobs(run) {
   );
 }
 
+async function readScheduledQaRelease(run) {
+  const jobs = await pagedArray('/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/jobs?filter=all',
+    'jobs', 3000, { publicReadOnly: true });
+  const releases = jobs.filter(job => /^QA request [0-9a-f]{40}$/.test(job.name ?? '') &&
+    job.steps?.some(step => step.name === QA_RELEASE_STEP && step.started_at && step.conclusion !== 'skipped'));
+  if (!releases.length) return null;
+  if (releases.length !== 1 || run.status !== 'completed' || run.conclusion !== 'success' ||
+      !releases[0].steps.some(step => step.name === QA_RELEASE_STEP && step.conclusion === 'success') ||
+      !releases[0].steps.some(step => step.name === 'Archive public scheduled publication receipt' && step.conclusion === 'success')) {
+    fail('Scheduled QA run #' + run.run_number + ' may have published without a successful receipt; reconcile QA before assembling.');
+  }
+  const artifacts = await pagedArray('/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/artifacts',
+    'artifacts', 3000, { publicReadOnly: true });
+  const matches = artifacts.filter(item => item.expired === false &&
+    /^qa-published-[0-9a-f]{40}-[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$/.test(item.name ?? ''));
+  const sourceSha = releases[0].name.slice('QA request '.length);
+  const [, , baseline, candidate, sourceRun, attempt] = matches.length === 1 ? matches[0].name.split('-') : [];
+  if (candidate !== sourceSha || baseline === candidate || Number(attempt) !== releases[0].run_attempt ||
+      !Number.isSafeInteger(Number(sourceRun))) {
+    fail('Scheduled QA run #' + run.run_number + ' has no matching exact publication artifact.');
+  }
+  return {
+    repository: QA_REPOSITORY,
+    workflow: QA_WORKFLOW_PATH,
+    runId: run.id,
+    runNumber: run.run_number,
+    runHeadSha: run.head_sha,
+    sourceSha,
+    releasedAt: run.updated_at ?? run.created_at
+  };
+}
+
 export async function getLatestSuccessfulQaReleaseReceipt() {
   const runs = await pagedArray(
     '/repos/' + QA_REPOSITORY + '/actions/workflows/' + QA_WORKFLOW_ID + '/runs?branch=main',
@@ -377,7 +409,7 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
   );
   const ordered = runs
     .filter(run => run?.path === QA_WORKFLOW_PATH && run?.head_branch === 'main' &&
-      ['push', 'workflow_dispatch'].includes(run?.event))
+      ['push', 'workflow_dispatch', 'schedule'].includes(run?.event))
     .sort((a, b) => {
       const updatedAt = run => Date.parse(run?.updated_at ?? '') || Date.parse(run?.created_at ?? '') || 0;
       return updatedAt(b) - updatedAt(a) ||
@@ -390,6 +422,12 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
         !Number.isSafeInteger(run?.run_number) || run.run_number < 1 ||
         !SHA.test(run?.head_sha ?? '') || !Number.isFinite(Date.parse(run?.updated_at ?? run?.created_at ?? ''))) {
       fail('QA workflow run metadata is incomplete; refusing to infer the deployed source SHA.');
+    }
+
+    if (run.event === 'schedule') {
+      const receipt = await readScheduledQaRelease(run);
+      if (receipt) return receipt;
+      continue;
     }
 
     if (run.event === 'push') {
