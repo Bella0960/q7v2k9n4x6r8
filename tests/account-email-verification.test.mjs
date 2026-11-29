@@ -67,6 +67,8 @@ function request(path, body, ip = '203.0.113.7') {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
+      origin: 'https://mao520.com',
+      'sec-fetch-site': 'same-origin',
       'cf-connecting-ip': ip
     },
     body: JSON.stringify(body)
