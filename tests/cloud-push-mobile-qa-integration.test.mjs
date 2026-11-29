@@ -123,14 +123,23 @@ function localHarness({ initial = [{ role: 'user', text: 'original', mid: 'first
     querySelector: q => q === 'meta[name="mao-account-id"]' ? { content: account } : null,
     addEventListener() {}, removeEventListener() {}
   };
-  const locks = { requests: [], async request(name, options, callback) {
-    assert.equal(options.mode, 'exclusive');
-    this.requests.push(name);
-    return callback();
-  } };
+  const locks = {
+    requests: [],
+    async query() { return { held: [] }; },
+    async request(name, options, callback) {
+      assert.equal(options.mode, 'exclusive');
+      this.requests.push(name);
+      return callback();
+    }
+  };
+  class BroadcastChannelStub {
+    constructor(name) { this.name = name; this.onmessage = null; }
+    postMessage() {}
+    close() {}
+  }
   const navigator = { locks, onLine: true };
   const win = {
-    document, navigator, localStorage: storage,
+    document, navigator, localStorage: storage, BroadcastChannel: BroadcastChannelStub,
     __MAO_ACCOUNT_SCOPE__: scope ? { accountId: account, ready: true } : undefined,
     setInterval: () => 1, clearInterval() {},
     addEventListener() {}, removeEventListener() {}
