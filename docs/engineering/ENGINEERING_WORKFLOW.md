@@ -11,8 +11,8 @@
 - 统一入口：`npm run eng:conflicts`、`npm run eng:register`、`npm run eng:batch:auto`。
 - 共享任务登记使用 GitHub 开放 PR 描述中的 `MAOMAO_TASK_V1` 结构，不另建数据库。
 - 主线 GitHub Actions 工程工具测试已在合并 SHA `a47aad61c1af350666f5b27da6073fc1facd62af` 上通过 **49/49**（run [45885303840](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/45885303840)）。
-- 固定 QA 发布入口已另行完成真实 QA-only 发布验证（run [45885895415](https://github.com/Bella0960/web-runtime-lab/actions/runs/45885895415)）。这证明固定 QA 发布入口可用，**不等于**已经完成一次由 `engineering-ready-batch.yml` 发起的真实跨窗口自动组批闭环。
-- `engineering-ready-batch.yml` 在 main 支持所有者手动触发和显式启用的调度；历史首次验证状态见执行日志。不得把单元测试通过写成自动批处理已端到端验证。
+- 历史组批 [#13](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/46211324040) 已归档并推送候选。固定入口 [QA #104](https://github.com/Bella0960/web-runtime-lab/actions/runs/46211461686) 成功发布同一候选，线上回执已核对。两次运行之间仍由协调者提交发布请求。
+- [PR #579](https://github.com/Bella0960/q7v2k9n4x6r8/pull/579) 提供自动基线解析、受控调度和归档恢复。部署前的真实队列已验证空批次行为。定时运行与无需填写参数的跨仓库发布还需上线验收。
 
 ## 2. 退役的旧协作方式
 
@@ -103,12 +103,13 @@ GitHub 的非作者 APPROVED review 不再是 READY 的必要条件；若存在�
 
 `.github/workflows/engineering-ready-batch.yml`
 
-main 上设置仓库变量 `MAOMAO_AUTO_BATCH=true` 后，所有者启用的调度器每 15 分钟检查一次任务。组批与恢复使用同一串行锁。手动恢复与作废入口仍仅允许所有者在 main 发起。组批前同时核对固定发布运行与线上源码回执，发布进行中或证据不一致时停止。
+所有者审核并合入 #579 后，可在源码仓库的 Actions 仓库变量中将 `MAOMAO_AUTO_BATCH` 设为 `true`，开启每 15 分钟的组批调度。变量缺失或值不为 `true` 时，定时任务跳过。定时与手动路径均校验原始 actor 和实际重跑者是仓库所有者，且只在源码仓库的 main 执行。GitHub 会按 cron 最后修改者或默认分支变更确定调度 actor，启用后应先确认真实运行的 actor。组批、恢复和作废共用串行锁，`queue: max` 让等待中的所有者操作保留队列位置。组批前核对固定发布运行与线上源码回执，发布进行中或证据不一致时停止。需要暂停时将变量设为 `false`，让当前工作结束。
 
 手动 `workflow_dispatch` 支持以下选项：
 
 - `qa_baseline_sha`：可选基线断言。通常自动解析；只有作废旧候选时必须提供原基线 SHA。
-- `resume_run_id`：仅在之前的组批运行失败且需要恢复其已保存候选 artifact 时填写；新批次留空。
+- `resume_run_id`：通常留空，由工作流识别可恢复归档。存在歧义或执行作废时，所有者可指定已核对的归档运行。
+- `invalidate_candidate_sha`：作废专用，必须与归档回执完全匹配。
 
 工作流会：
 
@@ -121,7 +122,7 @@ main 上设置仓库变量 `MAOMAO_AUTO_BATCH=true` 后，所有者启用的调�
 5. 使用 create-only 方式推送候选；不覆盖已存在的不同 SHA。
 6. 推送前将精确 Git bundle 和不可变 receipt 保存为 90 天 artifact，供失败后按 `resume_run_id` 恢复同一个候选。
 
-一个 QA 基线只对应一个现行候选。调度发现已有远端候选会跳过；发现仅有历史归档会提示协调者核对恢复或作废。同一工作流重试会优先恢复本次归档。
+一个 QA 基线只对应一个现行候选。工作流查找来自源码 main 所有者组批运行的未过期归档，按完整候选 SHA 去重，忽略有确切作废记录的 SHA。唯一活跃归档会自动恢复。远端候选与交接归档已匹配时跳过，远端与归档不一致或存在多个未作废 SHA 时停止并保留证据。归档、推送或交接中断后，下次运行仍按原 SHA 恢复。
 
 本地等价命令为：
 
@@ -147,9 +148,9 @@ npm run eng:batch:auto -- [current-deployed-QA-source-SHA] [--push]
 - 先查看实际失败 job 和阶段日志，定位到基线预检、PR 证据、某个 Node/browser 测试、构建、上传或部署后就绪检查。
 - 产品缺陷：修复最小根因、产生新提交、重新登记 PR head，只重跑受影响的本地检查；必要时由协调者形成新候选。
 - 环境失败：先核对 QA Worker 版本和在线源码回执，确认是否已经上传；不得盲目重复 release。
-- 组批 workflow 失败：若存在已上传 artifact，使用原 `resume_run_id` 恢复同一 bundle/receipt，不得自行重新生成候选覆盖原 SHA。
+- 组批 workflow 失败：下次运行自动复用唯一未作废的原 bundle/receipt。只有协调者处理归档歧义时才需要指定 `resume_run_id`。
 - `invalidate` 仅由协调者在核对准确 baseline、候选 SHA 和队列状态后使用；远端候选删除需要精确 SHA 确认和明确授权。
-- 已推送候选需要作废时，只能由协调者通过 `.github/workflows/engineering-ready-batch.yml` 提交同一 `qa_baseline_sha`、原始 `resume_run_id` 和精确 `invalidate_candidate_sha`。工作流先恢复该运行的 Git bundle/receipt，再按精确 SHA 执行 `eng:batch:auto invalidate ... --delete-remote`；成功后才以空 `resume_run_id` 启动新批次。禁止手动删除或覆盖候选分支。
+- 已推送候选需要作废时，只能由协调者通过 `.github/workflows/engineering-ready-batch.yml` 提交同一 `qa_baseline_sha`、原始 `resume_run_id` 和精确 `invalidate_candidate_sha`。工作流先恢复该运行的 Git bundle/receipt，再按精确 SHA 调用队列的 `invalidate ... --delete-remote` 命令。远端删除与完整 SHA 作废标记通过同一 Git 原子事务完成。后续调度可忽略该 SHA 的所有归档。历史作废仅采用已经核对的所有者运行记录。禁止手动删除或覆盖候选分支。
 - 不删测试、不降低断言、不跳过安全门禁、不伪造测试或手机验收结果。
 
 ## 7. 不可变更的安全边界

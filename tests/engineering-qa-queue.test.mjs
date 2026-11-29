@@ -11,7 +11,8 @@ import {
   replaceTaskManifest,
   pathSetFromPrFiles,
   evaluateTaskEvidence,
-  isActiveRegisteredConflictTask
+  isActiveRegisteredConflictTask,
+  selectCandidateArchive
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -403,13 +404,6 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  shift 3',
     '  exec "$MAOMAO_TEST_REAL_GIT" ls-remote --heads "$MAOMAO_TEST_REMOTE_PATH" "$@"',
     'fi',
-    'if [ "$1" = "push" ]; then',
-    '  shift',
-    '  lease="$1"',
-    '  shift',
-    '  if [ "$1" = "origin" ]; then shift; fi',
-    '  exec "$MAOMAO_TEST_REAL_GIT" push "$lease" "$MAOMAO_TEST_REMOTE_PATH" "$@"',
-    'fi',
     'exec "$MAOMAO_TEST_REAL_GIT" "$@"'
   ].join('\n');
   writeFileSync(gitWrapper, wrapperScript);
@@ -581,6 +575,16 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    else throw new Error("Unexpected QA receipt ref: " + ref);',
     '    const encoded = Buffer.from(JSON.stringify(request), "utf8").toString("base64");',
     '    return json({ encoding: "base64", content: encoded.match(/.{1,24}/g).join("\\n") });',
+    '  }',
+    '  if (suffix === "/actions/artifacts") {',
+    '    const name = url.searchParams.get("name");',
+    '    const candidate = process.env.MAOMAO_TEST_HANDOFF_CANDIDATE;',
+    '    return json({ artifacts: candidate && name === "maomao-qa-release-request-" + candidate',
+    '      ? [{ name, expired: false, workflow_run: { id: 501 } }] : [] });',
+    '  }',
+    '  if (suffix === "/actions/runs/501") {',
+    '    return json({ id: 501, head_branch: "main", path: ".github/workflows/engineering-ready-batch.yml",',
+    '      event: "schedule", actor: { login: process.env.MAOMAO_TEST_HANDOFF_ACTOR } });',
     '  }',
     '  if (suffix === "/pulls") return json(fixture.prs);',
     '  let match = suffix.match(/^\\/pulls\\/(\\d+)$/);',
@@ -967,6 +971,49 @@ test('CLI invalidate refuses to delete a candidate that already exists remotely'
   assert.ok(existsSync(fixture.receiptPath));
 });
 
+test('archive selection ignores all copies of an authorized invalidation', () => {
+  const archives = [
+    { runId: 3, candidate: sha(1) },
+    { runId: 2, candidate: sha(1) },
+    { runId: 1, candidate: sha(2) }
+  ];
+  const voided = new Set([sha(1)]);
+  assert.deepEqual(selectCandidateArchive(archives, voided, null), { status: 'recover', ...archives[2] });
+  assert.deepEqual(selectCandidateArchive(archives.slice(0, 2), voided, null), { status: 'new' });
+  assert.throws(() => selectCandidateArchive(archives, voided, null, 3), /already invalidated/);
+  assert.throws(() => selectCandidateArchive(archives, voided, null, 3, sha(2)), /Confirmation SHA/);
+  assert.deepEqual(selectCandidateArchive(archives, voided, null, 3, sha(1)), { status: 'recover', ...archives[0] });
+});
+
+test('archive selection recovers a unique unpublished SHA and blocks ambiguous or missing history', () => {
+  const archives = [{ runId: 1, candidate: sha(1) }, { runId: 2, candidate: sha(1) }];
+  const voided = new Set();
+  assert.deepEqual(selectCandidateArchive(archives, voided, null), { status: 'recover', ...archives[0] });
+  assert.throws(() => selectCandidateArchive([...archives, { runId: 3, candidate: sha(2) }], voided, null), /reconciled/);
+  assert.throws(() => selectCandidateArchive(archives, voided, sha(2)), /reconciled/);
+  assert.throws(() => selectCandidateArchive(archives, new Set([sha(1)]), sha(1)), /still has a remote/);
+});
+
+test('archive discovery deduplicates a pushed handoff only when it came from the owner workflow', t => {
+  const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }], { push: true });
+  assert.equal(fixture.result.status, 0, fixture.result.stderr);
+  const candidate = fixture.receipt.candidate;
+  const args = ['discover-archive', fixture.baseline];
+  const handoff = fixture.runQueue(args, {
+    MAOMAO_TEST_HANDOFF_CANDIDATE: candidate,
+    MAOMAO_TEST_HANDOFF_ACTOR: 'Bella0960'
+  });
+  assert.equal(handoff.status, 0, handoff.stderr);
+  assert.deepEqual(JSON.parse(handoff.stdout), { status: 'handoff-exists', candidate, runId: 501 });
+
+  const foreign = fixture.runQueue(args, {
+    MAOMAO_TEST_HANDOFF_CANDIDATE: candidate,
+    MAOMAO_TEST_HANDOFF_ACTOR: 'another-actor'
+  });
+  assert.notEqual(foreign.status, 0);
+  assert.match(foreign.stderr, /cannot be reconciled/);
+});
+
 test('ready-batch workflow archives a candidate before pushing and restores it by prior run ID', () => {
   const workflow = readFileSync(new URL('../.github/workflows/engineering-ready-batch.yml', import.meta.url), 'utf8');
   const download = workflow.indexOf('actions/download-artifact@v4');
@@ -997,6 +1044,11 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   assert.match(workflow, /git bundle create/);
   assert.match(workflow, /retention-days: 90/);
   assert.match(workflow, /cancel-in-progress: false/);
+  assert.match(workflow, /group: maomao-qa-batch\n\s+queue: max/);
+  assert.match(workflow, /github.actor == github.repository_owner/);
+  assert.match(workflow, /github.triggering_actor == github.repository_owner/);
+  assert.match(workflow, /vars.MAOMAO_AUTO_BATCH == 'true'/);
+  assert.ok(workflow.includes('name: maomao-qa-release-request-${{ steps.push.outputs.candidate }}'));
   assert.ok(workflow.includes('![1, 2].includes(receipt.version)'),
     'candidate recovery must accept current v2 receipts as well as legacy v1 receipts');
   assert.ok(workflow.includes('if ! result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" 2>&1)"; then'),
@@ -1020,8 +1072,32 @@ test('CLI invalidate deletes a remote candidate only with exact SHA and explicit
   assert.equal(result.status, 'invalidated-candidate');
   assert.equal(result.remoteRefDeleted, true);
   assert.equal(fixture.remoteSha(), null);
+  const marker = 'refs/tags/maomao-qa-invalidated/' + fixture.baseline + '/' + saved.candidate;
+  assert.equal(fixture.git('ls-remote', '--refs', fixture.remotePath, marker), saved.candidate + '\t' + marker);
   assert.equal(existsSync(fixture.receiptPath), false);
   assert.equal(spawnSync('git', ['show-ref', '--verify', '--quiet', fixture.candidateRef], { cwd: fixture.cwd }).status, 1);
+  writeFileSync(fixture.receiptPath, JSON.stringify(saved));
+  fixture.git('update-ref', fixture.candidateRef, saved.candidate);
+  const restored = fixture.runQueue(['assemble', fixture.baseline, '--push']);
+  assert.notEqual(restored.status, 0);
+  assert.match(restored.stderr, /was invalidated/);
+  assert.equal(fixture.remoteSha(), null);
+});
+
+test('CLI remote invalidation leaves the candidate intact when the marker transaction fails', t => {
+  const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }], { push: true });
+  assert.equal(fixture.result.status, 0, fixture.result.stderr);
+  const saved = JSON.parse(readFileSync(fixture.receiptPath, 'utf8'));
+  const hook = join(fixture.remotePath, 'hooks', 'pre-receive');
+  writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+
+  const invalidated = fixture.runQueue([
+    'invalidate', fixture.baseline, '--confirm-candidate=' + saved.candidate, '--delete-remote'
+  ]);
+  assert.notEqual(invalidated.status, 0);
+  assert.equal(fixture.remoteSha(), saved.candidate);
+  assert.ok(existsSync(fixture.receiptPath));
+  assert.equal(fixture.git('ls-remote', '--refs', fixture.remotePath, 'refs/tags/maomao-qa-invalidated/*'), '');
 });
 
 test('CLI invalidate never deletes a different remote SHA even with explicit remote-delete confirmation', t => {

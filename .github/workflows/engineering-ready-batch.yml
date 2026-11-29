@@ -25,17 +25,19 @@ permissions:
   checks: read
   statuses: read
 
-concurrency:
-  group: maomao-qa-batch
-  cancel-in-progress: false
-
 jobs:
   assemble:
     if: >-
+      github.repository == 'Bella0960/q7v2k9n4x6r8' &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
-      (github.event_name == 'schedule' && vars.MAOMAO_AUTO_BATCH == 'true' &&
-      github.actor == github.repository_owner))
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.MAOMAO_AUTO_BATCH == 'true'))
+    concurrency:
+      group: maomao-qa-batch
+      queue: max
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -91,46 +93,24 @@ jobs:
           fi
           echo "sha=$baseline" >> "$GITHUB_OUTPUT"
           printf -- '- QA baseline: `%s` (%ss)\n' "$baseline" "$((SECONDS - started))" >> "$GITHUB_STEP_SUMMARY"
-      - name: Find this run's saved candidate or an existing remote candidate
+      - name: Reconcile candidate archives and authorized invalidations
         id: recovery
         env:
           BASELINE: ${{ steps.baseline.outputs.sha }}
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ -z "$RESUME_RUN_ID" && "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
-            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=maomao-qa-batch-$BASELINE" \
-              --jq '.total_count')"
-            case "$count" in
-              0) ;;
-              1) RESUME_RUN_ID="$GITHUB_RUN_ID" ;;
-              *) echo "Ambiguous recovery artifacts." >&2; exit 2 ;;
-            esac
-          fi
-          if [[ -z "$RESUME_RUN_ID" && "$GITHUB_EVENT_NAME" == schedule ]]; then
-            existing="$(git ls-remote --heads origin "refs/heads/integration/qa-batch-${BASELINE:0:12}")"
-            if [[ -n "$existing" ]]; then
-              echo "skip=true" >> "$GITHUB_OUTPUT"
-              echo "Candidate already exists for this QA baseline. Inspect the originating run for its handoff." >> "$GITHUB_STEP_SUMMARY"
-            else
-              archives="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=maomao-qa-batch-$BASELINE" \
-                --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | sort -u)"
-              if [[ -n "$archives" ]]; then
-                echo "skip=true" >> "$GITHUB_OUTPUT"
-                {
-                  echo "Archived candidate exists without a remote ref. Coordinator must reconcile recovery or invalidation before a new batch."
-                  printf '%s\n' "$archives"
-                } >> "$GITHUB_STEP_SUMMARY"
-              fi
-            fi
-          fi
-          if [[ -n "$RESUME_RUN_ID" ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID" |
-              jq -e '.head_branch == "main" and .path == ".github/workflows/engineering-ready-batch.yml"' >/dev/null
-          fi
-          echo "run=$RESUME_RUN_ID" >> "$GITHUB_OUTPUT"
-      - name: Download saved candidate from a previous failed run
+          result="$(node scripts/engineering-qa-queue.mjs discover-archive "$BASELINE" "$RESUME_RUN_ID" "$INVALIDATE_CANDIDATE_SHA")"
+          case "$(jq -er .status <<< "$result")" in
+            recover) echo "run=$(jq -er .runId <<< "$result")" >> "$GITHUB_OUTPUT" ;;
+            new) ;;
+            handoff-exists) echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit 2 ;;
+          esac
+          printf '%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download saved candidate from the selected run
         if: steps.recovery.outputs.run != ''
         uses: actions/download-artifact@v4
         with:
@@ -235,6 +215,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Push the exact archived candidate (create-only)
+        id: push
         if: steps.assemble.outputs.candidate_ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -245,6 +226,7 @@ jobs:
           result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" --push)"
           printf '%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
           candidate="$(jq -er 'select(.status == "pushed") | .candidate' <<< "$result")"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
           jq -n --arg candidate "$candidate" '{operation:"release", $candidate, confirmation:"qa-only"}' \
             > "$RUNNER_TEMP/qa-release-request.json"
           {
@@ -256,7 +238,7 @@ jobs:
         if: steps.assemble.outputs.candidate_ready == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: maomao-qa-release-request-${{ github.run_attempt }}
+          name: maomao-qa-release-request-${{ steps.push.outputs.candidate }}
           path: ${{ runner.temp }}/qa-release-request.json
           if-no-files-found: error
           retention-days: 90
