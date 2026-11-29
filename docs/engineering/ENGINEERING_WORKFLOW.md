@@ -12,7 +12,7 @@
 - 共享任务登记使用 GitHub 开放 PR 描述中的 `MAOMAO_TASK_V1` 结构，不另建数据库。
 - 主线 GitHub Actions 工程工具测试已在合并 SHA `a47aad61c1af350666f5b27da6073fc1facd62af` 上通过 **49/49**（run [45885303840](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/45885303840)）。
 - 固定 QA 发布入口已另行完成真实 QA-only 发布验证（run [45885895415](https://github.com/Bella0960/web-runtime-lab/actions/runs/45885895415)）。这证明固定 QA 发布入口可用，**不等于**已经完成一次由 `engineering-ready-batch.yml` 发起的真实跨窗口自动组批闭环。
-- `engineering-ready-batch.yml` 是 owner-only 手动触发工作流；首次真实组批/恢复全流程当前为 **NOT VERIFIED**，仍须单独记录实测结果。不得把单元测试通过写成自动批处理已端到端验证。
+- `engineering-ready-batch.yml` 在 main 支持所有者手动触发和显式启用的调度；历史首次验证状态见执行日志。不得把单元测试通过写成自动批处理已端到端验证。
 
 ## 2. 退役的旧协作方式
 
@@ -103,9 +103,11 @@ GitHub 的非作者 APPROVED review 不再是 READY 的必要条件；若存在�
 
 `.github/workflows/engineering-ready-batch.yml`
 
-通过 GitHub Actions 的 `workflow_dispatch` 输入：
+main 上设置仓库变量 `MAOMAO_AUTO_BATCH=true` 后，所有者启用的调度器每 15 分钟检查一次任务。组批与恢复使用同一串行锁。手动恢复与作废入口仍仅允许所有者在 main 发起。组批前同时核对固定发布运行与线上源码回执，发布进行中或证据不一致时停止。
 
-- `qa_baseline_sha`：最新成功 QA-only release 回执中的完整源码 SHA。
+手动 `workflow_dispatch` 支持以下选项：
+
+- `qa_baseline_sha`：可选基线断言。通常自动解析；只有作废旧候选时必须提供原基线 SHA。
 - `resume_run_id`：仅在之前的组批运行失败且需要恢复其已保存候选 artifact 时填写；新批次留空。
 
 工作流会：
@@ -119,19 +121,19 @@ GitHub 的非作者 APPROVED review 不再是 READY 的必要条件；若存在�
 5. 使用 create-only 方式推送候选；不覆盖已存在的不同 SHA。
 6. 推送前将精确 Git bundle 和不可变 receipt 保存为 90 天 artifact，供失败后按 `resume_run_id` 恢复同一个候选。
 
-一个 QA 基线只对应一个候选。相同基线重复运行时会读取并恢复原 receipt；不会静默重建或覆盖别的窗口的候选。
+一个 QA 基线只对应一个现行候选。调度发现已有远端候选会跳过；发现仅有历史归档会提示协调者核对恢复或作废。同一工作流重试会优先恢复本次归档。
 
 本地等价命令为：
 
 ```sh
-npm run eng:batch:auto -- <current-deployed-QA-source-SHA> [--push]
+npm run eng:batch:auto -- [current-deployed-QA-source-SHA] [--push]
 ```
 
-本地运行要求完整 checkout、正确的源码 `origin` 和 GitHub API 权限。共享正式批次优先使用 owner-only 工作流。**候选组装/推送不是 QA 部署，也不会自动合并任务 PR。**
+本地运行要求完整 checkout、正确的源码 `origin` 和 GitHub API 权限。共享正式批次使用受控工作流。现有组装器沿用部署历史中的精确任务提交，避免重复应用补丁。**候选组装/推送不是 QA 部署，也不会自动合并任务 PR。**
 
 ## 5. 唯一 QA 发布协调者
 
-候选成功推送后，只有协调者可依据当前 `RELEASE_POLICY.md`，通过 QA 仓库固定的 `reusable-qa-request.yml` 与 `qa-release-request.json` 提交一次精确候选的 `release` 请求，并确认 `qa-only`。
+候选成功推送后，工作流归档预填的 `qa-release-request.json`，并记录基线解析、组批扫描和推送阶段耗时。只有协调者可依据当前 `RELEASE_POLICY.md`，通过 QA 仓库固定的 `reusable-qa-request.yml` 与 `qa-release-request.json` 提交一次精确候选的 `release` 请求，并确认 `qa-only`。
 
 - 发布锁全局串行且不可取消；任何其他窗口不得并行发布同一 QA 目标。
 - 如果该 SHA 已准备好且已获 QA 发布授权，不要先 verify 再 release；release 会运行候选测试并执行 QA-only 发布。

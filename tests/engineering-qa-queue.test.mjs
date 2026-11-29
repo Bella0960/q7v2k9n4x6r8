@@ -544,6 +544,10 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  const method = init.method || "GET";',
     '  if (method !== "GET") throw new Error("Unexpected mocked GitHub method: " + method);',
     '  const path = url.pathname;',
+    '  if (url.href === "https://preview.mao520.com/qa-build-receipt.json") {',
+    '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
+    '    return json({ sourceCommit: release.liveSha ?? release.sourceSha });',
+    '  }',
     '  const sourceBase = "/repos/" + fixture.repository;',
     '  const qaBase = "/repos/" + fixture.qaRepository;',
     '  const suffix = path.startsWith(sourceBase) ? path.slice(sourceBase.length) : "";',
@@ -578,7 +582,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  match = suffix.match(/^\\/pulls\\/(\\d+)\\/reviews$/);',
     '  if (match) return json(fixture.evidence[match[1]].reviews);',
     '  match = suffix.match(/^\\/issues\\/(\\d+)\\/comments$/);',
-    '  if (match) return json(fixture.evidence[match[1]].ownerComments || []);',
+    '  if (match) return json(process.env.MAOMAO_TEST_WITHDRAW_APPROVAL ? [] : fixture.evidence[match[1]].ownerComments || []);',
     '  match = suffix.match(/^\\/pulls\\/(\\d+)\\/files$/);',
     '  if (match) return json(fixture.evidence[match[1]].files);',
     '  match = suffix.match(/^\\/commits\\/([0-9a-f]{40})\\/check-runs$/);',
@@ -593,7 +597,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
   const command = options.command ?? 'assemble';
   const candidateRef = 'refs/heads/integration/qa-batch-' + baseline.slice(0, 12);
   const receiptPath = join(cwd, '.git', 'maomao-qa-batch-receipts', 'qa-batch-' + baseline + '.json');
-  const runQueue = args => spawnSync(process.execPath, ['--import', stubPath, queueScript, ...args], {
+  const runQueue = (args, extraEnv = {}) => spawnSync(process.execPath, ['--import', stubPath, queueScript, ...args], {
     cwd,
     encoding: 'utf8',
     env: {
@@ -603,10 +607,11 @@ function runQueueAssembleCli(t, specs, options = {}) {
       MAOMAO_TEST_REMOTE_PATH: remotePath,
       GH_TOKEN: 'test-token',
       GITHUB_TOKEN: 'test-token',
-      GITHUB_REPOSITORY: repository
+      GITHUB_REPOSITORY: repository,
+      ...extraEnv
     }
   });
-  const initialArgs = [command, baseline, ...(options.push ? ['--push'] : [])];
+  const initialArgs = [command, ...(options.autoBaseline ? [] : [baseline]), ...(options.push ? ['--push'] : [])];
   const result = runQueue(initialArgs);
   const remoteSha = () => {
     const remote = spawnSync('git', ['ls-remote', '--heads', remotePath, candidateRef], { cwd, encoding: 'utf8' });
@@ -637,6 +642,26 @@ function runQueueAssembleCli(t, specs, options = {}) {
     candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
   };
 }
+
+test('CLI assemble resolves its baseline with no SHA argument', t => {
+  const { result, receipt, latestQaSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    advanceQaBaseline: true,
+    autoBaseline: true
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(receipt.baseline, latestQaSha);
+  assert.equal(receipt.status, 'assembled-local');
+});
+
+test('CLI assemble refuses to create a candidate when live QA disagrees with the release', t => {
+  const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    autoBaseline: true,
+    qaReleaseSequence: [{ source: 'latest', liveSha: 'e'.repeat(40) }]
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Live QA source receipt disagrees/);
+  assert.equal(candidateExists, false);
+});
 
 test('CLI assemble blocks a dependent task when its prerequisite is not ready and keeps independent work', t => {
   const { result, receipt } = runQueueAssembleCli(t, [
@@ -846,6 +871,18 @@ test('CLI assemble persists an immutable candidate receipt and resumes the same 
   assert.equal(JSON.parse(remoteOnly.stdout).status, 'pushed');
 });
 
+test('CLI recovery keeps the archive but refuses to push after loss of owner approval', t => {
+  const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }]);
+  assert.equal(fixture.result.status, 0, fixture.result.stderr);
+  const retry = fixture.runQueue(['assemble', fixture.baseline, '--push'], {
+    MAOMAO_TEST_WITHDRAW_APPROVAL: '1'
+  });
+  assert.notEqual(retry.status, 0);
+  assert.match(retry.stderr, /no longer matches current READY evidence/);
+  assert.ok(existsSync(fixture.receiptPath));
+  assert.equal(fixture.remoteSha(), null);
+});
+
 test('CLI assemble refuses to overwrite a remote candidate with a different SHA', t => {
   const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }]);
   assert.equal(fixture.result.status, 0, fixture.result.stderr);
@@ -928,7 +965,7 @@ test('ready-batch workflow archives a candidate before pushing and restores it b
   assert.match(workflow, /resume_run_id:/);
   assert.match(workflow, /invalidate_candidate_sha:/);
   assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha != ''"));
-  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha == ''"));
+  assert.ok(workflow.includes("if: inputs.invalidate_candidate_sha == '' && steps.recovery.outputs.skip != 'true'"));
   const invalidateStep = workflow.slice(invalidate, assemble);
   assert.ok(invalidateStep.includes('          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'),
     'candidate invalidation must use the authenticated owner-only workflow token');

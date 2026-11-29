@@ -14,6 +14,7 @@ const QA_WORKFLOW_FILE = 'reusable-qa-request.yml';
 const QA_WORKFLOW_ID = 428897690;
 const QA_WORKFLOW_PATH = '.github/workflows/' + QA_WORKFLOW_FILE;
 const QA_REQUEST_PATH = '.github/qa-release-request.json';
+const QA_LIVE_RECEIPT = 'https://preview.mao520.com/qa-build-receipt.json';
 const QA_RELEASE_STEP = 'Automatically select scope, validate and publish QA once';
 const SHA = /^[0-9a-f]{40}$/;
 const TASK_ID = /^[A-Z][A-Z0-9-]{1,63}$/;
@@ -438,19 +439,31 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
 }
 
 async function requireCurrentQaBaseline(baseline) {
-  if (!SHA.test(baseline ?? '')) fail('QA baseline must be a full 40-character SHA.');
+  if (baseline !== undefined && !SHA.test(baseline)) fail('QA baseline must be a full 40-character SHA.');
   const receipt = await getLatestSuccessfulQaReleaseReceipt();
-  if (receipt.sourceSha !== baseline) {
+  if (baseline !== undefined && receipt.sourceSha !== baseline) {
     fail('Stale QA baseline ' + baseline + '. Latest successful QA release is run #' +
       receipt.runNumber + ' with source SHA ' + receipt.sourceSha +
       '. Reassemble from the latest successful QA source SHA; the old candidate must not be handed to QA.');
+  }
+  const response = await fetch(QA_LIVE_RECEIPT, {
+    cache: 'no-store',
+    headers: { 'cache-control': 'no-cache' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) fail('Live QA source receipt returned HTTP ' + response.status + '.');
+  const live = await response.json();
+  if (live?.sourceCommit !== receipt.sourceSha) {
+    fail('Live QA source receipt disagrees with release run #' + receipt.runNumber +
+      '; wait for the release to settle or investigate the deployment.');
   }
   return receipt;
 }
 
 function parseArgs(args) {
-  const [baseline, ...flags] = args;
-  if (!SHA.test(baseline ?? '')) fail('Usage: npm run eng:batch:auto -- <deployed-qa-source-sha> [--push]');
+  const [baseline, ...flags] = !args.length || args[0] === '--push' ? [undefined, ...args] : args;
+  if (baseline !== undefined && !SHA.test(baseline)) fail('Usage: npm run eng:batch:auto -- [deployed-qa-source-sha] [--push]');
   if (flags.some(flag => flag !== '--push')) fail('Only --push is supported after the QA baseline SHA.');
   return { baseline, push: flags.includes('--push') };
 }
@@ -512,7 +525,9 @@ async function registerTask(repository, args) {
     risk,
     requiredChecks: manifest.requiredChecks,
     dependsOn: manifest.dependsOn,
-    changedFiles: pathSetFromPrFiles(files)
+    changedFiles: pathSetFromPrFiles(files),
+    ownerApprovalComment: '<!-- MAOMAO_OWNER_APPROVAL_V1\n' +
+      JSON.stringify({ version: 1, taskId: id, head, decision: 'approve' }, null, 2) + '\n-->'
   }, null, 2));
 }
 
@@ -575,8 +590,8 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
     try {
       ensureCommit(manifest.base, 'PR #' + pr.number + ' registered merge base');
       ensureCommit(manifest.head, 'PR #' + pr.number + ' registered head');
-      ensureCommit(baseline, 'Current deployed QA baseline');
       isAncestor(manifest.base, manifest.head, 'PR #' + pr.number + ' merge-base-to-head ancestry');
+      ensureCommit(baseline, 'Current deployed QA baseline');
       const apiPaths = pathSetFromPrFiles(evidence.files);
       const gitPaths = gitChangedPaths(manifest.base, manifest.head);
       if (!gitPaths.length || !equalPaths(apiPaths, gitPaths)) {
@@ -773,9 +788,16 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
   let pushStatus = remoteSha === receipt.candidate ? 'already-present' : 'not-requested';
   let finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
   let contentConflictAudit = null;
-  if (push && !remoteSha) {
+  if (push) {
     const openPullRequests = await getOpenPrs(repository);
-    const { conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    const { ready, conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    for (const saved of receipt.tasks) {
+      const task = ready.find(item => item.pr.number === saved.prNumber);
+      if (!task || task.id !== saved.id || task.head !== saved.head || task.prMergeBase !== taskPrMergeBase(saved) ||
+          !equalPaths(task.paths, saved.paths) || !equalPaths(task.dependsOn, saved.dependsOn)) {
+        fail('Saved candidate task ' + saved.id + ' no longer matches current READY evidence; candidate was not pushed.');
+      }
+    }
     const selectedPullRequestNumbers = new Set(receipt.tasks.map(task => task.prNumber).filter(Number.isSafeInteger));
     const contentConflictPullRequestNumbers = conflictAuditPullRequestNumbers
       .filter(number => !selectedPullRequestNumbers.has(number));
@@ -865,6 +887,7 @@ async function invalidateCandidate(repository, baseline, candidate, { deleteRemo
 
 async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
   const qaSourceReceipt = await requireCurrentQaBaseline(baseline);
+  baseline = qaSourceReceipt.sourceSha;
   const branch = 'integration/qa-batch-' + baseline.slice(0, 12);
   const ref = 'refs/heads/' + branch;
   const stored = readCandidateReceipt(repository, baseline, branch);
@@ -1023,11 +1046,12 @@ async function main() {
   const repository = process.env.GITHUB_REPOSITORY || DEFAULT_REPO;
   const [command, ...args] = process.argv.slice(2);
   if (command === 'register') return registerTask(repository, args);
-  if (command === 'validate-baseline') {
-    const [baseline, ...extra] = args;
-    if (extra.length) fail('Usage: node scripts/engineering-qa-queue.mjs validate-baseline <latest-successful-qa-source-sha>');
-    const receipt = await requireCurrentQaBaseline(baseline);
-    console.log(JSON.stringify({ status: 'current-qa-baseline', baseline, qaSourceReceipt: receipt }, null, 2));
+  if (command === 'validate-baseline' || command === 'resolve-baseline') {
+    if (args.length !== (command === 'validate-baseline' ? 1 : 0)) {
+      fail('Usage: node scripts/engineering-qa-queue.mjs resolve-baseline | validate-baseline <qa-source-sha>');
+    }
+    const receipt = await requireCurrentQaBaseline(args[0]);
+    console.log(JSON.stringify({ status: 'current-qa-baseline', baseline: receipt.sourceSha, qaSourceReceipt: receipt }, null, 2));
     return;
   }
   if (command === 'assemble') {
@@ -1049,7 +1073,7 @@ async function main() {
     console.log(JSON.stringify(await invalidateCandidate(repository, baseline, match[1], { deleteRemote }), null, 2));
     return;
   }
-  fail('Usage: npm run eng:register -- <PR-number> <TASK-ID> <F1|F2|F3|F4> "exact test check name" [...] [--depends-on=TASK-ID,TASK-ID] | validate-baseline <qa-source-sha> | assemble <qa-baseline-sha> [--push] | invalidate <qa-baseline-sha> --confirm-candidate=<candidate-sha> [--delete-remote]');
+  fail('Usage: npm run eng:register -- <PR-number> <TASK-ID> <F1|F2|F3|F4> "exact test check name" [...] [--depends-on=TASK-ID,TASK-ID] | resolve-baseline | validate-baseline <qa-source-sha> | assemble [qa-baseline-sha] [--push] | invalidate <qa-baseline-sha> --confirm-candidate=<candidate-sha> [--delete-remote]');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

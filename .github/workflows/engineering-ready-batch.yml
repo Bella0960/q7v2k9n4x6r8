@@ -1,12 +1,14 @@
 name: MAOMAO ready-task batch
 
 on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       qa_baseline_sha:
-        description: Exact source SHA from the latest successful QA-only release (verify runs do not count)
+        description: Optional baseline assertion; required for explicit invalidation
         type: string
-        required: true
+        required: false
       resume_run_id:
         description: Previous failed batch workflow run ID containing the saved candidate artifact (leave empty for a new batch)
         type: string
@@ -24,12 +26,16 @@ permissions:
   statuses: read
 
 concurrency:
-  group: maomao-qa-batch-${{ inputs.qa_baseline_sha }}
+  group: maomao-qa-batch
   cancel-in-progress: false
 
 jobs:
   assemble:
-    if: github.actor == github.repository_owner
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event_name == 'schedule' && vars.MAOMAO_AUTO_BATCH == 'true' &&
+      github.actor == github.repository_owner))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -43,11 +49,20 @@ jobs:
           node-version: '22'
       - name: Validate explicit invalidation inputs
         env:
+          PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
           RESUME_RUN_ID: ${{ inputs.resume_run_id }}
           INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
         run: |
           set -euo pipefail
+          if [[ -n "$RESUME_RUN_ID" && ! "$RESUME_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Recovery requires a numeric run ID." >&2
+            exit 2
+          fi
           if [[ -n "$INVALIDATE_CANDIDATE_SHA" ]]; then
+            [[ "$PINNED_BASELINE" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "Invalidation requires an exact baseline SHA." >&2
+              exit 2
+            }
             [[ "$INVALIDATE_CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
               echo "Invalidation requires an exact 40-character candidate SHA." >&2
               exit 2
@@ -57,19 +72,77 @@ jobs:
               exit 2
             }
           fi
+      - name: Resolve and cross-check the current QA baseline
+        id: baseline
+        env:
+          PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
+          INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          if [[ -n "$INVALIDATE_CANDIDATE_SHA" ]]; then
+            baseline="$PINNED_BASELINE"
+          elif [[ -n "$PINNED_BASELINE" ]]; then
+            result="$(node scripts/engineering-qa-queue.mjs validate-baseline "$PINNED_BASELINE")"
+            baseline="$(jq -er .baseline <<< "$result")"
+          else
+            result="$(node scripts/engineering-qa-queue.mjs resolve-baseline)"
+            baseline="$(jq -er .baseline <<< "$result")"
+          fi
+          echo "sha=$baseline" >> "$GITHUB_OUTPUT"
+          printf -- '- QA baseline: `%s` (%ss)\n' "$baseline" "$((SECONDS - started))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Find this run's saved candidate or an existing remote candidate
+        id: recovery
+        env:
+          BASELINE: ${{ steps.baseline.outputs.sha }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$RESUME_RUN_ID" && "$GITHUB_RUN_ATTEMPT" -gt 1 ]]; then
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=maomao-qa-batch-$BASELINE" \
+              --jq '.total_count')"
+            case "$count" in
+              0) ;;
+              1) RESUME_RUN_ID="$GITHUB_RUN_ID" ;;
+              *) echo "Ambiguous recovery artifacts." >&2; exit 2 ;;
+            esac
+          fi
+          if [[ -z "$RESUME_RUN_ID" && "$GITHUB_EVENT_NAME" == schedule ]]; then
+            existing="$(git ls-remote --heads origin "refs/heads/integration/qa-batch-${BASELINE:0:12}")"
+            if [[ -n "$existing" ]]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Candidate already exists for this QA baseline. Inspect the originating run for its handoff." >> "$GITHUB_STEP_SUMMARY"
+            else
+              archives="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=maomao-qa-batch-$BASELINE" \
+                --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | sort -u)"
+              if [[ -n "$archives" ]]; then
+                echo "skip=true" >> "$GITHUB_OUTPUT"
+                {
+                  echo "Archived candidate exists without a remote ref. Coordinator must reconcile recovery or invalidation before a new batch."
+                  printf '%s\n' "$archives"
+                } >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          fi
+          if [[ -n "$RESUME_RUN_ID" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN_ID" |
+              jq -e '.head_branch == "main" and .path == ".github/workflows/engineering-ready-batch.yml"' >/dev/null
+          fi
+          echo "run=$RESUME_RUN_ID" >> "$GITHUB_OUTPUT"
       - name: Download saved candidate from a previous failed run
-        if: inputs.resume_run_id != ''
+        if: steps.recovery.outputs.run != ''
         uses: actions/download-artifact@v4
         with:
-          name: maomao-qa-batch-${{ inputs.qa_baseline_sha }}
-          run-id: ${{ inputs.resume_run_id }}
+          name: maomao-qa-batch-${{ steps.baseline.outputs.sha }}
+          run-id: ${{ steps.recovery.outputs.run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: ${{ runner.temp }}/maomao-qa-batch-recovery
       - name: Restore exact candidate bundle and immutable receipt
-        if: inputs.resume_run_id != ''
+        if: steps.recovery.outputs.run != ''
         env:
-          QA_BASELINE: ${{ inputs.qa_baseline_sha }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
           RECOVERY_DIR: ${{ runner.temp }}/maomao-qa-batch-recovery
         run: |
           node --input-type=module <<'NODE'
@@ -115,20 +188,21 @@ jobs:
         if: inputs.invalidate_candidate_sha != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          QA_BASELINE: ${{ inputs.qa_baseline_sha }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
           CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
         run: |
           set -euo pipefail
           node scripts/engineering-qa-queue.mjs invalidate "$QA_BASELINE" "--confirm-candidate=$CANDIDATE_SHA" --delete-remote | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Assemble one immutable candidate locally
         id: assemble
-        if: inputs.invalidate_candidate_sha == ''
+        if: inputs.invalidate_candidate_sha == '' && steps.recovery.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          QA_BASELINE: ${{ inputs.qa_baseline_sha }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
         run: |
           set -euo pipefail
+          started=$SECONDS
           if ! result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" 2>&1)"; then
             printf 'Candidate assembly failed:\n%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 2
@@ -136,10 +210,11 @@ jobs:
           printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
           candidate_ready="$(printf '%s\n' "$result" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(["assembled-local","pushed"].includes(r.status)?"true":"false")})')"
           echo "candidate_ready=$candidate_ready" >> "$GITHUB_OUTPUT"
+          printf -- '- Task discovery, assembly and conflict audit: %ss\n' "$((SECONDS - started))" >> "$GITHUB_STEP_SUMMARY"
       - name: Archive exact candidate and receipt before pushing
-        if: steps.assemble.outputs.candidate_ready == 'true'
+        if: steps.assemble.outputs.candidate_ready == 'true' && steps.recovery.outputs.run == ''
         env:
-          QA_BASELINE: ${{ inputs.qa_baseline_sha }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
         run: |
           set -euo pipefail
           receipt_dir="$(git rev-parse --git-path maomao-qa-batch-receipts)"
@@ -152,10 +227,10 @@ jobs:
           git bundle create "$recovery_dir/candidate.bundle" "refs/heads/$branch"
           git bundle verify "$recovery_dir/candidate.bundle"
       - name: Upload immutable candidate recovery artifact
-        if: steps.assemble.outputs.candidate_ready == 'true'
+        if: steps.assemble.outputs.candidate_ready == 'true' && steps.recovery.outputs.run == ''
         uses: actions/upload-artifact@v4
         with:
-          name: maomao-qa-batch-${{ inputs.qa_baseline_sha }}
+          name: maomao-qa-batch-${{ steps.baseline.outputs.sha }}
           path: ${{ runner.temp }}/maomao-qa-batch-recovery/
           if-no-files-found: error
           retention-days: 90
@@ -163,7 +238,25 @@ jobs:
         if: steps.assemble.outputs.candidate_ready == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          QA_BASELINE: ${{ inputs.qa_baseline_sha }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
         run: |
           set -euo pipefail
-          npm run --silent eng:batch:auto -- "$QA_BASELINE" --push | tee -a "$GITHUB_STEP_SUMMARY"
+          started=$SECONDS
+          result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" --push)"
+          printf '%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+          candidate="$(jq -er 'select(.status == "pushed") | .candidate' <<< "$result")"
+          jq -n --arg candidate "$candidate" '{operation:"release", $candidate, confirmation:"qa-only"}' \
+            > "$RUNNER_TEMP/qa-release-request.json"
+          {
+            printf -- '- Revalidation and create-only push: %ss\n' "$((SECONDS - started))"
+            printf -- '- [Fixed QA request entry](https://github.com/Bella0960/web-runtime-lab/blob/main/.github/qa-release-request.json)\n'
+            printf -- '- Candidate awaiting separate owner QA release authorization: `%s`\n' "$candidate"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload request for the fixed QA entry
+        if: steps.assemble.outputs.candidate_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maomao-qa-release-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qa-release-request.json
+          if-no-files-found: error
+          retention-days: 90
