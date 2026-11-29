@@ -14,6 +14,7 @@ import { SQL as MAO_ADMIN_DIRECTORY_INDEXES_SQL, VERSION as MAO_ADMIN_DIRECTORY_
 import { SQL as MAO_ACCOUNT_AUDIT_CURSOR_SQL, VERSION as MAO_ACCOUNT_AUDIT_CURSOR_VERSION } from '../migrations/0015_mao_account_audit_cursor.js';
 import { SQL as MAO_GLOBAL_AUDIT_CURSOR_SQL, VERSION as MAO_GLOBAL_AUDIT_CURSOR_VERSION } from '../migrations/0016_mao_global_audit_cursor.js';
 import { SQL as MAO_EMAIL_VERIFICATION_SQL, VERSION as MAO_EMAIL_VERIFICATION_VERSION } from '../migrations/0017_mao_email_verification.js';
+import { SQL as MAO_EMAIL_VERIFICATION_SQL, VERSION as MAO_EMAIL_VERIFICATION_VERSION } from '../migrations/0017_mao_email_verification.js';
 import { SQL as OUTBOUND_INBOX_SQL, VERSION as OUTBOUND_INBOX_VERSION } from '../migrations/0006_outbound_inbox_index.js';
 
 /**
