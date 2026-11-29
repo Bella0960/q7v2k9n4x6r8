@@ -1,0 +1,77 @@
+name: Account verification delivery
+
+on:
+  push:
+    branches:
+      - feature/account-verify-001
+    paths:
+      - '.github/workflows/account-verify-tests.yml'
+      - 'worker/**'
+      - 'account/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/account-verify-tests.yml'
+      - 'worker/**'
+      - 'account/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: account-verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  account-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact candidate with full history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Record exact source identity
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          {
+            echo "## Account verification test identity"
+            echo "- Event: $GITHUB_EVENT_NAME"
+            echo "- Ref: $GITHUB_REF"
+            echo "- PR head SHA: ${PR_HEAD_SHA:-not-a-pull-request}"
+            echo "- Checked-out SHA: $ACTUAL_SHA"
+            echo "- Node.js: $(node --version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$ACTUAL_SHA" != "$PR_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA does not match the PR head SHA."
+            exit 1
+          fi
+
+      - name: Run complete open-PR ownership and conflict scan
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run eng:conflicts -- --json
+
+      - name: Build the application and Worker assets
+        run: npm run build
