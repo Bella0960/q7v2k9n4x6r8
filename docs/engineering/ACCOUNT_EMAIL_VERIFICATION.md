@@ -29,19 +29,39 @@
 
 ## 邮件发送适配器契约
 
-主账号 Worker 只依赖可替换的 Cloudflare Service Binding：`MAO_EMAIL_DELIVERY`。主 Worker 不保存邮件供应商 API 密钥。
+使用 Cloudflare 原生 Email Sending Workers Binding，不再引入额外的邮件代理 Worker、第三方 API Token 或供应商密钥。
 
-发送请求：
+Wrangler 配置：
 
-- 内部地址：`https://mao-email-delivery.internal/send`
-- 方法：`POST`
-- Header：`content-type: application/json`、`x-mao-email-contract: mao-v1`
-- JSON 字段：`to`、`fromName`、`subject`、`html`、`text`
-- `fromName` 固定为 `Mao`；邮件落款为 `Mao.`。
-- 只有适配器返回 2xx 才视为发送成功。失败时服务端删除本次未消费挑战并返回通用错误。
-- 不允许适配器把验证码、邮件正文、收件人或供应商凭据写入日志。
+```jsonc
+{
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["no-reply@mail.mao520.com"]
+    }
+  ],
+  "vars": {
+    "MAO_EMAIL_FROM": "no-reply@mail.mao520.com"
+  }
+}
+```
 
-当前主仓库尚未配置 `MAO_EMAIL_DELIVERY` Service Binding，也没有配置真实邮件供应商密钥。因此真实环境发送接口会明确返回 `EMAIL_DELIVERY_NOT_CONFIGURED`，不会假装邮件已发送。后续需单独选择可用供应商、建立隔离的发送 Worker 并接入 Service Binding；不应把供应商密钥放入源码或前端。
+发送调用：
+
+- 使用 `env.EMAIL.send({ from, to, subject, html, text })`。
+- 发件地址固定为 `no-reply@mail.mao520.com`，显示名称固定为 `Mao`；信内落款为 `Mao.`。
+- 发件域 `mail.mao520.com` 必须先在 Cloudflare Email Sending 完成域名接入和 DNS 验证。
+- 只有原生 binding 返回非空 `messageId` 才视为发送已被 Email Service 接受；失败时服务端删除本次未消费挑战并返回通用错误。
+- 不记录验证码、邮件正文、密码、收件人或会话令牌。
+
+### 免费计划的真实限制
+
+当前 Cloudflare Email Sending 账户的实时配置为 `recipient_mode: verified_only`，没有可用的通用发送额度。Workers Free 只能向 Cloudflare 账户中已验证的目的地址发送；向任意 QQ 邮箱发送验证码需要 Workers Paid。已验证目的地址发送免费，且不计入月度额度。
+
+因此，本阶段可以在免费计划上完成域名接入、绑定接入、模拟测试和向已验证收件地址的真实投递测试；但**不能把免费计划描述为已经支持任意新用户 QQ 邮箱自助注册**。若要开放给任意 QQ 邮箱，需要负责人另行确认升级费用。当前不自动升级、不产生付费操作。
+
+本地 Workerd 测试使用 Wrangler 的本地 Email Sending 模拟模式：会生成模拟消息并返回测试 messageId，不会发出真实邮件。真实收件验证必须使用 Cloudflare Email Sending 中已验证的目的地址，并在授权的 QA 流程中完成。
 
 邮箱绑定与一人一码能提高账号归属可追溯性，并阻止邀请码被重复激活；它们**不能单独阻止用户主动分享密码或转售整个已激活账号**。不得把本阶段描述为彻底防二传。后续如需加强，需要另行设计设备数量/会话管理、账号转移审批、购买凭证与申诉流程，并评估误伤正常换机的风险。
 
