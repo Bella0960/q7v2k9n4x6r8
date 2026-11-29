@@ -303,8 +303,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '统一账号系统不支持在此测试入口重新注册');
     }
-    const delivery = env.MAO_EMAIL_DELIVERY;
-    if (!delivery || typeof delivery.fetch !== 'function') {
+    const delivery = env.EMAIL;
+    if (!delivery || typeof delivery.send !== 'function') {
       throw new ApiError(503, 'EMAIL_DELIVERY_NOT_CONFIGURED', '邮箱发送服务尚未接通，暂时无法发送验证码');
     }
     const body = await readJsonBody(request);
@@ -345,21 +345,19 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     });
     const message = buildMaoVerificationEmail({ code, expiresMinutes: 5 });
     try {
-      const response = await delivery.fetch(new Request('https://mao-email-delivery.internal/send', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-mao-email-contract': 'mao-v1'
+      const response = await delivery.send({
+        from: {
+          email: String(env.MAO_EMAIL_FROM || 'no-reply@mail.mao520.com'),
+          name: 'Mao'
         },
-        body: JSON.stringify({
-          to: email,
-          fromName: 'Mao',
-          subject: message.subject,
-          html: message.html,
-          text: message.text
-        })
-      }));
-      if (!response || !response.ok) throw new Error('delivery_rejected');
+        to: email,
+        subject: message.subject,
+        html: message.html,
+        text: message.text
+      });
+      if (!response || typeof response.messageId !== 'string' || !response.messageId) {
+        throw new Error('delivery_rejected');
+      }
     } catch {
       store.deleteMaoEmailVerificationChallenge(id);
       throw new ApiError(503, 'EMAIL_DELIVERY_FAILED', '验证码邮件暂时发送失败，请稍后重试');
