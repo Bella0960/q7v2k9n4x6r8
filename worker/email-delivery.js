@@ -80,10 +80,10 @@ export function createEmailDeliveryWorker({ fetchImpl = fetch } = {}) {
           text
         })
       });
-      if (!response || !response.ok) {
-        return json({ ok: false, error: 'PROVIDER_REJECTED' }, 502);
-      }
-      try { await response.body?.cancel(); } catch { /* Response body is intentionally discarded. */ }
+      if (!response) return json({ ok: false, error: 'PROVIDER_UNAVAILABLE' }, 502);
+      const accepted = response.ok;
+      try { await response.body?.cancel(); } catch { /* Provider response bodies are intentionally discarded. */ }
+      if (!accepted) return json({ ok: false, error: 'PROVIDER_REJECTED' }, 502);
       return json({ ok: true, accepted: true });
     } catch {
       return json({ ok: false, error: 'PROVIDER_UNAVAILABLE' }, 502);
