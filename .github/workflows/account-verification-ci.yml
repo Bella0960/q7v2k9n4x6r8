@@ -1,0 +1,52 @@
+name: Account verification CI
+
+on:
+  push:
+    branches:
+      - feature/account-verify-001-cloud-runner-20261129
+  pull_request:
+    paths:
+      - 'worker/lib/account-auth.js'
+      - 'worker/lib/store.js'
+      - 'worker/lib/app.js'
+      - 'worker/migrations/**'
+      - 'account/**'
+      - 'tests/*account*'
+      - 'tests/*auth*'
+      - 'tests/*invite*'
+      - '.github/workflows/account-verification-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  account-verification:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Record exact source identity
+        run: |
+          echo "Checked out: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Node: $(node --version)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Account and admin cloud contract tests
+        run: npm run test:admin:cloud
+      - name: Account Worker runtime tests
+        run: node --test tests/admin-cloud-workerd.runtime.mjs
+      - name: Production build
+        run: npm run build
