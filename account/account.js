@@ -209,10 +209,11 @@
       setError('loginError', '请输入账号和密码。');
       return;
     }
+    const submittedForm = event.currentTarget;
     setBusy(true);
     try {
       const result = await api('/api/accounts/login', 'POST', { identifier, password });
-      event.currentTarget.reset();
+      submittedForm.reset();
       presentAccount(result.account);
     } catch (error) {
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
