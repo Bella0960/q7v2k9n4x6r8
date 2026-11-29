@@ -1098,15 +1098,16 @@
         /* ECO: verified history stays inside the existing white editorial profile list. */
         .eco-profile-history { margin:0; padding:0; background:transparent; border:0; border-radius:0; color:#171717; }
         .eco-profile-history summary {
-            position:relative; display:flex; align-items:center; gap:12px;
-            min-height:74px; padding:12px 0 12px 58px;
+            display:grid; grid-template-columns:34px minmax(0,1fr) auto;
+            align-items:center; gap:12px;
+            min-height:74px; padding:12px 0;
             border:0; border-bottom:1px solid #E7E7E2;
             cursor:pointer; list-style:none;
             color:#171717; font:400 17px Georgia,"Noto Serif SC",serif;
         }
         .eco-profile-history summary::-webkit-details-marker { display:none; }
         .eco-profile-history summary::before {
-            content:""; position:absolute; left:19px; width:6px; height:6px;
+            content:""; display:block; width:6px; height:6px; margin-left:14px;
             border-top:1px solid #999; border-right:1px solid #999;
             transform:rotate(45deg); transition:transform .18s ease;
         }
@@ -1116,10 +1117,10 @@
             .eco-profile-history summary::before { transition:none; }
         }
         .eco-profile-history summary span {
-            margin-left:auto; float:none; color:#888;
+            margin-left:0; justify-self:end; float:none; color:#888;
             font-size:10px; font-weight:400; line-height:1.5;
         }
-        .eco-profile-history-body { padding:10px 0 14px 58px; font-size:12px; line-height:1.7; }
+        .eco-profile-history-body { padding:10px 0 14px 46px; font-size:12px; line-height:1.7; }
         .eco-records { list-style:none; padding:0; margin:0 0 12px; }
         .eco-record { padding:8px 0; border-top:1px solid #E5E5E8; }
         .eco-record-label { font-size:12px; font-weight:600; }
