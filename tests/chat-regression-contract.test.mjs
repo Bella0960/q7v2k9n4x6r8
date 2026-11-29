@@ -3018,3 +3018,19 @@ test('chat extras: unsupported lock mechanism fails closed before wallet writes'
   assert.equal(ai, 0);
   assert.match(messages[0], /无法安全锁定钱包/);
 });
+
+
+test('single-chat header keeps presence beside the name and replaces the name while typing', () => {
+  const rowStart = detail.indexOf('<div class="chat-title-row" id="chat-title-row">');
+  const rowEnd = detail.indexOf('</div>', rowStart);
+  assert.ok(rowStart >= 0 && rowEnd > rowStart, 'single-chat title row must exist');
+  const row = detail.slice(rowStart, rowEnd);
+  assert.ok(row.indexOf('id="chat-title"') < row.indexOf('id="chat-status-sub"'),
+    'presence control must sit to the right of the name');
+  assert.ok(detail.includes("const chatTitleRow = document.getElementById('chat-title-row')"));
+  assert.ok(detail.includes("chatTitleRow.classList.toggle('is-typing', state === 'typing')"));
+  assert.ok(detail.includes('.chat-title-row.is-typing .chat-user-name{display:none!important}'));
+  assert.ok(detail.includes('.chat-status-sub.chat-mode-trigger[data-presence="online"]::before'));
+  assert.ok(detail.includes('background:#42b96b'));
+  assert.ok(detail.includes('font:500 14px/1.35'));
+});
