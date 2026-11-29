@@ -102,6 +102,12 @@ async function request(origin, path, { method = 'GET', cookie = '', account = ''
 try {
   const origin = await start(8788);
   console.log('WORKERD_PASS native Durable Object and migrations');
+  const accountEntry = await request(origin, '/account/index.html');
+  assert.equal(accountEntry.status, 200, 'public account entry is served before login');
+  assert.ok(accountEntry.text.includes('name="qqEmail"'), 'account entry requires QQ email');
+  assert.ok(accountEntry.text.includes('name="emailCode"'), 'account entry includes one-time verification code');
+  assert.ok(accountEntry.text.includes('sendEmailCodeButton'), 'account entry exposes email send action');
+  console.log('WORKERD_PASS public account entry and QQ verification form');
   const anon = await request(origin, '/api/admin/cloud/health');
   assert.equal(anon.status, 401, 'anonymous diagnostics must fail');
   const anonPage = await request(origin, '/admin/cloud.html');
