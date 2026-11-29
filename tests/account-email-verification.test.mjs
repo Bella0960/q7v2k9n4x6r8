@@ -40,6 +40,7 @@ test('QQ email verification sends the approved Mao private-letter design and kee
   assert.match(message.html, /Mao\./);
   assert.match(message.html, /data-mao-component="wax-seal" aria-label="猫爪火漆印章"/);
   assert.match(message.html, /data-mao-component="verification-ticket" aria-label="验证码票券"/);
+  assert.match(message.html, /Snell Roundhand.*Apple Chancery.*Segoe Script/);
   assert.match(message.html, /邮箱验证/);
   assert.doesNotMatch(message.html, /邮件投递测试|不可用于注册|No. 001|A PRIVATE SPACE/);
   assert.match(message.text, /Mao\./);
