@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createEmailDeliveryWorker } from '../worker/email-delivery.js';
 
 const ENV = Object.freeze({
@@ -74,10 +75,21 @@ test('email delivery sends the approved sender name and private-letter content t
   assert.equal(captured.url, ENV.MAO_EMAIL_API_URL);
   assert.equal(captured.init.method, 'POST');
   assert.equal(captured.init.headers.authorization, 'Bearer ' + ENV.MAO_EMAIL_API_KEY);
+  assert.match(captured.init.headers['idempotency-key'], /^[a-f0-9]{64}$/);
   assert.equal(captured.body.from, 'Mao <verify@example.test>');
   assert.deepEqual(captured.body.to, ['member@qq.com']);
   assert.equal(captured.body.subject, 'MAO｜一封私人信函');
   assert.match(captured.body.text, /123456/);
+});
+
+test('email Worker Wrangler config has no public route or workers.dev endpoint', () => {
+  const raw = readFileSync(new URL('../wrangler.email.jsonc', import.meta.url), 'utf8');
+  const config = JSON.parse(raw);
+  assert.equal(config.name, 'mao-email-delivery');
+  assert.equal(config.main, 'worker/email-delivery.js');
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  assert.equal(config.routes, undefined);
 });
 
 test('provider failures are sanitized and never reveal provider credentials or response bodies', async () => {
