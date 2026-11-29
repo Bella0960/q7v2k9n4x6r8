@@ -24,7 +24,12 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
     </td></tr>
     <tr><td align="center" style="padding:18px 30px 10px;">
       <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width:58px;height:58px;border:1px solid #e5e5e8;border-radius:50%;background:#fafafa;">
-        <tr><td align="center" valign="middle" style="color:#8f9097;font-family:Georgia,serif;font-size:21px;line-height:1;">m</td></tr>
+        <tr>
+          <td align="center" valign="middle" style="padding-top:10px;"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#aeb0b7;"></span></td>
+          <td align="center" valign="middle" style="padding-top:3px;"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#aeb0b7;"></span></td>
+          <td align="center" valign="middle" style="padding-top:10px;"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#aeb0b7;"></span></td>
+        </tr>
+        <tr><td colspan="3" align="center" valign="top" style="padding-top:1px;"><span style="display:inline-block;width:22px;height:15px;border-radius:12px 12px 10px 10px;background:#aeb0b7;"></span></td></tr>
       </table>
     </td></tr>
     <tr><td align="center" style="padding:8px 30px 0;font-family:Georgia,'Songti SC',serif;font-size:25px;line-height:1.45;color:#222;">一封给你的私人信函</td></tr>
