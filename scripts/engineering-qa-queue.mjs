@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, u
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NO_CHANGES_EXIT } from './engineering-qa-batch.mjs';
 import { runConflictAudit } from './engineering-pr-conflicts.mjs';
 
 const API = 'https://api.github.com';
@@ -14,6 +15,7 @@ const QA_WORKFLOW_FILE = 'reusable-qa-request.yml';
 const QA_WORKFLOW_ID = 428897690;
 const QA_WORKFLOW_PATH = '.github/workflows/' + QA_WORKFLOW_FILE;
 const QA_REQUEST_PATH = '.github/qa-release-request.json';
+const QA_LIVE_RECEIPT = 'https://preview.mao520.com/qa-build-receipt.json';
 const QA_RELEASE_STEP = 'Automatically select scope, validate and publish QA once';
 const SHA = /^[0-9a-f]{40}$/;
 const TASK_ID = /^[A-Z][A-Z0-9-]{1,63}$/;
@@ -438,19 +440,31 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
 }
 
 async function requireCurrentQaBaseline(baseline) {
-  if (!SHA.test(baseline ?? '')) fail('QA baseline must be a full 40-character SHA.');
+  if (baseline !== undefined && !SHA.test(baseline)) fail('QA baseline must be a full 40-character SHA.');
   const receipt = await getLatestSuccessfulQaReleaseReceipt();
-  if (receipt.sourceSha !== baseline) {
+  if (baseline !== undefined && receipt.sourceSha !== baseline) {
     fail('Stale QA baseline ' + baseline + '. Latest successful QA release is run #' +
       receipt.runNumber + ' with source SHA ' + receipt.sourceSha +
       '. Reassemble from the latest successful QA source SHA; the old candidate must not be handed to QA.');
+  }
+  const response = await fetch(QA_LIVE_RECEIPT, {
+    cache: 'no-store',
+    headers: { 'cache-control': 'no-cache' },
+    redirect: 'error',
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) fail('Live QA source receipt returned HTTP ' + response.status + '.');
+  const live = await response.json();
+  if (live?.sourceCommit !== receipt.sourceSha) {
+    fail('Live QA source receipt disagrees with release run #' + receipt.runNumber +
+      '; wait for the release to settle or investigate the deployment.');
   }
   return receipt;
 }
 
 function parseArgs(args) {
-  const [baseline, ...flags] = args;
-  if (!SHA.test(baseline ?? '')) fail('Usage: npm run eng:batch:auto -- <deployed-qa-source-sha> [--push]');
+  const [baseline, ...flags] = !args.length || args[0] === '--push' ? [undefined, ...args] : args;
+  if (baseline !== undefined && !SHA.test(baseline)) fail('Usage: npm run eng:batch:auto -- [deployed-qa-source-sha] [--push]');
   if (flags.some(flag => flag !== '--push')) fail('Only --push is supported after the QA baseline SHA.');
   return { baseline, push: flags.includes('--push') };
 }
@@ -512,7 +526,9 @@ async function registerTask(repository, args) {
     risk,
     requiredChecks: manifest.requiredChecks,
     dependsOn: manifest.dependsOn,
-    changedFiles: pathSetFromPrFiles(files)
+    changedFiles: pathSetFromPrFiles(files),
+    ownerApprovalComment: '<!-- MAOMAO_OWNER_APPROVAL_V1\n' +
+      JSON.stringify({ version: 1, taskId: id, head, decision: 'approve' }, null, 2) + '\n-->'
   }, null, 2));
 }
 
@@ -575,8 +591,8 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
     try {
       ensureCommit(manifest.base, 'PR #' + pr.number + ' registered merge base');
       ensureCommit(manifest.head, 'PR #' + pr.number + ' registered head');
-      ensureCommit(baseline, 'Current deployed QA baseline');
       isAncestor(manifest.base, manifest.head, 'PR #' + pr.number + ' merge-base-to-head ancestry');
+      ensureCommit(baseline, 'Current deployed QA baseline');
       const apiPaths = pathSetFromPrFiles(evidence.files);
       const gitPaths = gitChangedPaths(manifest.base, manifest.head);
       if (!gitPaths.length || !equalPaths(apiPaths, gitPaths)) {
@@ -726,8 +742,140 @@ function remoteBranchSha(branch) {
   return sha;
 }
 
-function pushCandidate(repository, branch, candidate) {
+// Exact candidate SHAs emitted by these legacy main workflow runs. The
+// repeated archive for c3468601 is covered by the same owner invalidation.
+const LEGACY_ARCHIVE_BASELINE = '4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a';
+const LEGACY_ARCHIVES = new Map([
+  [46197013213, 'c3468601bd97e5336bacbc3b545b86797e52aeaf'],
+  [46198296881, 'c3468601bd97e5336bacbc3b545b86797e52aeaf'],
+  [46203912069, '44816be8383665dab35a0a252fdeee27ed000704'],
+  [46211324040, 'b33b5a4d05a3a49f1ff9cd62e610fb8424a5bbfa']
+]);
+const LEGACY_INVALIDATED_RUNS = [
+  46198296881, // Owner invalidation 46201912410.
+  46203912069 // Owner invalidation 46210678810.
+];
+
+function invalidationRef(baseline, candidate) {
+  return 'refs/tags/maomao-qa-invalidated/' + baseline + '/' + candidate;
+}
+
+function getInvalidatedCandidates(repository, baseline) {
+  const prefix = 'refs/tags/maomao-qa-invalidated/' + baseline + '/';
+  const output = gitText(['ls-remote', '--refs', 'origin', prefix + '*'], 'Read authorized QA invalidations');
+  const invalidated = new Set();
+  for (const row of output.split(/\r?\n/).filter(Boolean)) {
+    const [target, ref, extra] = row.split(/\s+/);
+    if (extra || !ref?.startsWith(prefix) || !SHA.test(target) || ref.slice(prefix.length) !== target) {
+      fail('Invalid QA invalidation marker; refusing to infer candidate state.');
+    }
+    invalidated.add(target);
+  }
+  if (repository === DEFAULT_REPO && baseline === LEGACY_ARCHIVE_BASELINE) {
+    for (const id of LEGACY_INVALIDATED_RUNS) invalidated.add(LEGACY_ARCHIVES.get(id));
+  }
+  return invalidated;
+}
+
+export function selectCandidateArchive(archives, invalidated, remote, explicitRun, invalidation) {
+  if (explicitRun) {
+    const archive = archives.find(item => item.runId === explicitRun);
+    if (!archive) fail('Requested candidate archive is unavailable or has expired.');
+    if (invalidation && invalidation !== archive.candidate) fail('Confirmation SHA does not match the saved candidate.');
+    if (!invalidation && invalidated.has(archive.candidate)) fail('Requested candidate archive was already invalidated.');
+    return { status: 'recover', ...archive };
+  }
+  if (remote && invalidated.has(remote)) fail('An invalidated candidate still has a remote ref; reconcile it before continuing.');
+  const active = archives.filter(archive => !invalidated.has(archive.candidate));
+  const candidates = new Set(active.map(archive => archive.candidate));
+  if (candidates.size > 1 || (remote && !candidates.has(remote))) {
+    fail('Remote candidate and active archives cannot be reconciled automatically.');
+  }
+  return active.length ? { status: 'recover', ...active[0] } : { status: 'new' };
+}
+
+async function discoverCandidateArchive(repository, baseline, explicitRun, invalidation) {
+  if (!SHA.test(baseline ?? '') || (explicitRun && !Number.isSafeInteger(explicitRun)) ||
+      (invalidation && (!explicitRun || !SHA.test(invalidation)))) {
+    fail('Recovery requires a full baseline, a numeric run ID if specified, and a full SHA for invalidation.');
+  }
   assertPushTarget(repository);
+  const repo = '/repos/' + repository;
+  const owner = repository.split('/')[0].toLowerCase();
+  const name = 'maomao-qa-batch-' + baseline;
+  const branch = 'integration/qa-batch-' + baseline.slice(0, 12);
+  const invalidated = getInvalidatedCandidates(repository, baseline);
+  const remote = remoteBranchSha(branch);
+  const runs = new Map();
+  async function trustedRun(id) {
+    if (!runs.has(id)) {
+      const run = await api(repo + '/actions/runs/' + id);
+      runs.set(id, run.id === id && run.path === '.github/workflows/engineering-ready-batch.yml' &&
+        run.head_branch === 'main' && run.actor?.login?.toLowerCase() === owner &&
+        ['schedule', 'workflow_dispatch'].includes(run.event));
+    }
+    return runs.get(id);
+  }
+  async function getArtifacts(artifactName) {
+    return (await pagedArray(repo + '/actions/artifacts?name=' + artifactName, 'artifacts'))
+      .filter(artifact => artifact.name === artifactName && artifact.expired === false);
+  }
+  async function existingHandoff() {
+    if (!remote || invalidated.has(remote)) return null;
+    for (const artifact of await getArtifacts('maomao-qa-release-request-' + remote)) {
+      const id = artifact.workflow_run?.id;
+      if (Number.isSafeInteger(id) && await trustedRun(id)) {
+        return { status: 'handoff-exists', candidate: remote, runId: id };
+      }
+    }
+    return null;
+  }
+  // A completed handoff already names the exact pushed candidate. A failed or
+  // interrupted handoff falls through to the immutable archive recovery path.
+  if (!explicitRun) {
+    const handoff = await existingHandoff();
+    if (handoff) return handoff;
+  }
+  const archives = [];
+  const seen = new Set();
+  for (const artifact of await getArtifacts(name)) {
+    const id = artifact.workflow_run?.id;
+    if (!Number.isSafeInteger(id) || (explicitRun && id !== explicitRun) || !await trustedRun(id)) continue;
+    if (seen.has(id)) fail('Multiple candidate archives exist in run ' + id + '.');
+    seen.add(id);
+    const legacy = repository === DEFAULT_REPO && baseline === LEGACY_ARCHIVE_BASELINE
+      ? LEGACY_ARCHIVES.get(id) : undefined;
+    if (legacy) {
+      archives.push({ runId: id, candidate: legacy });
+      continue;
+    }
+    const temp = mkdtempSync(join(tmpdir(), 'maomao-qa-archive-'));
+    try {
+      const download = spawnSync('gh', ['run', 'download', String(id), '--repo', repository, '--name', name, '--dir', temp],
+        { encoding: 'utf8', timeout: 120000 });
+      if (download.status !== 0 || download.error) fail('Unable to inspect candidate archive from run ' + id + '.');
+      const receipt = JSON.parse(readFileSync(join(temp, 'receipt.json'), 'utf8'));
+      if (![1, 2].includes(receipt.version) || receipt.repository !== repository ||
+          receipt.baseline !== baseline || receipt.branch !== branch || !SHA.test(receipt.candidate)) {
+        fail('Invalid candidate archive receipt from run ' + id + '.');
+      }
+      archives.push({ runId: id, candidate: receipt.candidate });
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+  }
+  const selection = selectCandidateArchive(archives, invalidated, remote, explicitRun, invalidation);
+  if (explicitRun && !invalidation && selection.candidate === remote) {
+    return await existingHandoff() ?? selection;
+  }
+  return selection;
+}
+
+function pushCandidate(repository, baseline, branch, candidate) {
+  assertPushTarget(repository);
+  if (getInvalidatedCandidates(repository, baseline).has(candidate)) {
+    fail('Candidate was invalidated; refusing to push it.');
+  }
   const existing = remoteBranchSha(branch);
   if (existing === candidate) return { remoteSha: existing, alreadyPresent: true };
   if (existing) {
@@ -744,6 +892,9 @@ function pushCandidate(repository, branch, candidate) {
 
 async function resumeCandidate(repository, baseline, branch, stored, { push = false } = {}) {
   const { receipt } = stored;
+  if (getInvalidatedCandidates(repository, baseline).has(receipt.candidate)) {
+    fail('Saved candidate was invalidated; refusing to resume it.');
+  }
   const ref = 'refs/heads/' + branch;
   assertPushTarget(repository);
   const localSha = localBranchSha(ref);
@@ -773,9 +924,16 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
   let pushStatus = remoteSha === receipt.candidate ? 'already-present' : 'not-requested';
   let finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
   let contentConflictAudit = null;
-  if (push && !remoteSha) {
+  if (push) {
     const openPullRequests = await getOpenPrs(repository);
-    const { conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    const { ready, conflictAuditPullRequestNumbers } = await collectReadyTasks(repository, baseline, openPullRequests);
+    for (const saved of receipt.tasks) {
+      const task = ready.find(item => item.pr.number === saved.prNumber);
+      if (!task || task.id !== saved.id || task.head !== saved.head || task.prMergeBase !== taskPrMergeBase(saved) ||
+          !equalPaths(task.paths, saved.paths) || !equalPaths(task.dependsOn, saved.dependsOn)) {
+        fail('Saved candidate task ' + saved.id + ' no longer matches current READY evidence; candidate was not pushed.');
+      }
+    }
     const selectedPullRequestNumbers = new Set(receipt.tasks.map(task => task.prNumber).filter(Number.isSafeInteger));
     const contentConflictPullRequestNumbers = conflictAuditPullRequestNumbers
       .filter(number => !selectedPullRequestNumbers.has(number));
@@ -792,7 +950,7 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
       fail('Saved candidate has a real content conflict or its three-way conflict audit is incomplete; it remains intact and was not pushed.');
     }
     finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
-    const result = pushCandidate(repository, branch, receipt.candidate);
+    const result = pushCandidate(repository, baseline, branch, receipt.candidate);
     pushStatus = result.alreadyPresent ? 'already-present' : 'created';
   }
   const status = remoteBranchSha(branch) === receipt.candidate ? 'pushed' : 'assembled-local';
@@ -843,14 +1001,19 @@ async function invalidateCandidate(repository, baseline, candidate, { deleteRemo
   if (remoteSha && !deleteRemote) {
     fail('Remote candidate exists at the confirmed SHA. Add --delete-remote only when the coordinator explicitly intends to void this published candidate.');
   }
-  if (remoteSha) {
-    // Ref deletion is guarded by the exact old SHA; a concurrent change makes Git reject it.
+  if (deleteRemote) {
+    // Write the durable marker and remove the exact branch in one remote
+    // transaction. A retry after an interrupted runner sees both or neither.
+    const marker = invalidationRef(baseline, candidate);
+    const args = ['push', '--atomic', '--force-with-lease=' + marker + ':'];
+    const updates = [candidate + ':' + marker];
     await getLatestSuccessfulQaReleaseReceipt();
-    git(['push', '--force-with-lease=refs/heads/' + branch + ':' + candidate,
-      'origin', ':refs/heads/' + branch], 'Delete explicitly invalidated QA candidate ref');
-    if (remoteBranchSha(branch)) {
-      fail('Remote candidate ref changed during invalidation; the local receipt is retained.');
+    if (remoteSha) {
+      args.push('--force-with-lease=' + ref + ':' + candidate);
+      updates.push(':' + ref);
     }
+    git([...args, 'origin', ...updates], 'Record explicitly authorized QA candidate invalidation');
+    if (remoteBranchSha(branch)) fail('Remote candidate ref changed during invalidation.');
   }
   if (localSha) git(['update-ref', '-d', ref, candidate], 'Invalidate explicitly confirmed local candidate');
   unlinkSync(stored.path);
@@ -865,6 +1028,7 @@ async function invalidateCandidate(repository, baseline, candidate, { deleteRemo
 
 async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
   const qaSourceReceipt = await requireCurrentQaBaseline(baseline);
+  baseline = qaSourceReceipt.sourceSha;
   const branch = 'integration/qa-batch-' + baseline.slice(0, 12);
   const ref = 'refs/heads/' + branch;
   const stored = readCandidateReceipt(repository, baseline, branch);
@@ -899,6 +1063,14 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
       encoding: 'utf8', timeout: 180000, maxBuffer: 16 * 1024 * 1024,
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }
     });
+    if (result.status === NO_CHANGES_EXIT && !result.error) {
+      return {
+        status: 'no-changes', repository, baseline, branch,
+        discoveredOpenPrs: pullRequests.length, includedTasks: [],
+        unchangedTasks: ready.map(task => ({ id: task.id, pr: task.pr.number, head: task.head })),
+        blocked
+      };
+    }
     if (result.status !== 0 || result.error) {
       // Keep each path and conflict type from the assembler visible in the blocked result.
       const detail = String(result.stderr || result.error?.message || 'batch assembly failed')
@@ -994,7 +1166,7 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
     }
     let pushStatus = 'not-requested';
     if (push) {
-      const pushed = pushCandidate(repository, branch, candidate);
+      const pushed = pushCandidate(repository, baseline, branch, candidate);
       pushStatus = pushed.alreadyPresent ? 'already-present' : 'created';
     }
     return {
@@ -1023,11 +1195,18 @@ async function main() {
   const repository = process.env.GITHUB_REPOSITORY || DEFAULT_REPO;
   const [command, ...args] = process.argv.slice(2);
   if (command === 'register') return registerTask(repository, args);
-  if (command === 'validate-baseline') {
-    const [baseline, ...extra] = args;
-    if (extra.length) fail('Usage: node scripts/engineering-qa-queue.mjs validate-baseline <latest-successful-qa-source-sha>');
-    const receipt = await requireCurrentQaBaseline(baseline);
-    console.log(JSON.stringify({ status: 'current-qa-baseline', baseline, qaSourceReceipt: receipt }, null, 2));
+  if (command === 'validate-baseline' || command === 'resolve-baseline') {
+    if (args.length !== (command === 'validate-baseline' ? 1 : 0)) {
+      fail('Usage: node scripts/engineering-qa-queue.mjs resolve-baseline | validate-baseline <qa-source-sha>');
+    }
+    const receipt = await requireCurrentQaBaseline(args[0]);
+    console.log(JSON.stringify({ status: 'current-qa-baseline', baseline: receipt.sourceSha, qaSourceReceipt: receipt }, null, 2));
+    return;
+  }
+  if (command === 'discover-archive') {
+    const [baseline, rawRun, invalidation, ...extra] = args;
+    if (extra.length || (rawRun && !/^[1-9][0-9]*$/.test(rawRun))) fail('Invalid archive discovery arguments.');
+    console.log(JSON.stringify(await discoverCandidateArchive(repository, baseline, rawRun ? Number(rawRun) : undefined, invalidation), null, 2));
     return;
   }
   if (command === 'assemble') {
@@ -1049,7 +1228,7 @@ async function main() {
     console.log(JSON.stringify(await invalidateCandidate(repository, baseline, match[1], { deleteRemote }), null, 2));
     return;
   }
-  fail('Usage: npm run eng:register -- <PR-number> <TASK-ID> <F1|F2|F3|F4> "exact test check name" [...] [--depends-on=TASK-ID,TASK-ID] | validate-baseline <qa-source-sha> | assemble <qa-baseline-sha> [--push] | invalidate <qa-baseline-sha> --confirm-candidate=<candidate-sha> [--delete-remote]');
+  fail('Usage: npm run eng:register -- <PR-number> <TASK-ID> <F1|F2|F3|F4> "exact test check name" [...] [--depends-on=TASK-ID,TASK-ID] | resolve-baseline | validate-baseline <qa-source-sha> | discover-archive <qa-source-sha> [run-id] [invalidate-sha] | assemble [qa-baseline-sha] [--push] | invalidate <qa-baseline-sha> --confirm-candidate=<candidate-sha> [--delete-remote]');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
