@@ -2209,11 +2209,19 @@ class CloudStore {
   }
 
   deleteMaoEmailVerificationChallenge(id) {
-    return this.exec(
-      "DELETE FROM mao_email_verification_challenges WHERE id = ? AND consumed_at IS NULL",
+    return Boolean(this.exec(
+      "DELETE FROM mao_email_verification_challenges WHERE id = ? AND consumed_at IS NULL RETURNING id",
       id
-    ).length > 0;
+    )[0]);
   }
+
+  getLatestMaoEmailVerificationChallenge(emailHash, now) {
+    return this.exec(
+      "SELECT id FROM mao_email_verification_challenges WHERE email_hash = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+      emailHash, now
+    )[0] || null;
+  }
+
 
   verifyMaoEmailVerificationCode({ emailHash, codeHash, now }) {
     return this.transaction(() => {
