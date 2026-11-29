@@ -1,3 +1,5 @@
+import { timingSafeEqualHex } from './crypto.js';
+
 /**
  * 数据访问层。只依赖一个同步的 exec(sql, ...params) 执行器：
  *  - 生产：Durable Object 的 ctx.storage.sql.exec(...).toArray()
@@ -2190,6 +2192,96 @@ class CloudStore {
       since
     )[0];
     return Number(row?.total || 0);
+  }
+
+  createMaoEmailVerificationChallenge({ id, emailHash, codeHash, ipHash, now, expiresAt }) {
+    return this.transaction(() => {
+      this.exec(
+        "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE email_hash = ? AND consumed_at IS NULL",
+        now, emailHash
+      );
+      this.exec(
+        "INSERT INTO mao_email_verification_challenges (id, email_hash, code_hash, ip_hash, created_at, expires_at, attempts, consumed_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)",
+        id, emailHash, codeHash, ipHash, now, expiresAt
+      );
+      return true;
+    });
+  }
+
+  deleteMaoEmailVerificationChallenge(id) {
+    return this.exec(
+      "DELETE FROM mao_email_verification_challenges WHERE id = ? AND consumed_at IS NULL",
+      id
+    ).length > 0;
+  }
+
+  verifyMaoEmailVerificationCode({ emailHash, codeHash, now }) {
+    return this.transaction(() => {
+      const challenge = this.exec(
+        "SELECT id, code_hash, attempts FROM mao_email_verification_challenges WHERE email_hash = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+        emailHash, now
+      )[0];
+      if (!challenge) return 'not_found';
+      const attempts = Number(challenge.attempts || 0);
+      if (attempts >= 5) {
+        this.exec(
+          "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL",
+          now, challenge.id
+        );
+        return 'attempts_exceeded';
+      }
+      if (!timingSafeEqualHex(String(challenge.code_hash || ''), codeHash)) {
+        const nextAttempts = attempts + 1;
+        this.exec(
+          "UPDATE mao_email_verification_challenges SET attempts = ?, consumed_at = CASE WHEN ? >= 5 THEN ? ELSE consumed_at END WHERE id = ? AND consumed_at IS NULL",
+          nextAttempts, nextAttempts, now, challenge.id
+        );
+        return nextAttempts >= 5 ? 'attempts_exceeded' : 'invalid';
+      }
+      return 'valid';
+    });
+  }
+
+  createMaoAccountWithVerifiedEmail({ account, emailHash, codeHash }) {
+    return this.transaction(() => {
+      const challenge = this.exec(
+        "SELECT id, code_hash, attempts FROM mao_email_verification_challenges WHERE email_hash = ? AND consumed_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+        emailHash, account.now
+      )[0];
+      if (!challenge || Number(challenge.attempts || 0) >= 5 ||
+          !timingSafeEqualHex(String(challenge.code_hash || ''), codeHash)) {
+        return 'verification_invalid';
+      }
+      const recent = this.exec(
+        "SELECT COUNT(*) AS total FROM mao_accounts WHERE registration_ip_hash = ? AND created_at >= ?",
+        account.registrationIpHash || '',
+        Number(account.now) - 60 * 60 * 1000
+      )[0];
+      if (Number(recent?.total || 0) >= 8) return 'rate_limited';
+
+      const consumed = this.exec(
+        "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < 5 RETURNING id",
+        account.now, challenge.id, account.now
+      )[0];
+      if (!consumed) return 'verification_invalid';
+
+      const inserted = this.exec(
+        "INSERT INTO mao_accounts (id, username, username_key, password_salt, password_hash, role, status, qq_email, qq_email_verified_at, created_at, updated_at, registration_ip_hash) VALUES (?, ?, ?, ?, ?, 'user', 'pending_invite', ?, ?, ?, ?, ?) RETURNING id",
+        account.id, account.username, account.usernameKey, account.passwordSalt,
+        account.passwordHash, account.qqEmail, account.now, account.now, account.now,
+        account.registrationIpHash || ''
+      )[0];
+      if (!inserted) return 'rate_limited';
+      this.exec(
+        "INSERT INTO mao_account_audit (id, actor_account_id, target_account_id, action, detail_json, created_at) VALUES (?, ?, ?, 'account_register', ?, ?)",
+        'audit_' + crypto.randomUUID(),
+        account.id,
+        account.id,
+        serializeStoreJson({ registrationMethod: 'password+verified_qq_email' }, 2048, 'account registration audit detail'),
+        account.now
+      );
+      return this.getMaoAccountById(account.id);
+    });
   }
 
   createMaoSuperAdminAccountIfEmpty(account) {
