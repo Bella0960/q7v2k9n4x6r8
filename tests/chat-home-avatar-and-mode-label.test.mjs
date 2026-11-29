@@ -50,9 +50,13 @@ test('chat home actually renders an image and preserves old data key and cover i
   assert.match(surfaces, /\.avatar-circle img \{ display:block; width:100%; height:100%; object-fit:cover/);
 });
 
-test('minimal chat status uses English labels but no arrow or active-system suffix', () => {
+test('minimal chat status uses presence indicators without arrows or active-system suffix', () => {
   assert.doesNotMatch(detail, /ONLINE · ACTIVE|NARRATION · ACTIVE|chat-mode-arrow|chat-mode-chevron|⌄/);
-  assert.match(detail, /chatStatusSub\.textContent = initialChatMode === 'narration' \? 'NARRATION' : 'ONLINE'/);
+  assert.match(detail, /function setSingleChatTyping\(typing\)/);
+  assert.match(detail, /chatStatusSub\.dataset\.presence = state/);
+  assert.match(detail, /chatStatusSub\.textContent = state === 'typing' \? '正在输入…' : \(state === 'narration' \? '旁白' : ''\)/);
+  assert.match(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
+  assert.match(detail, /background:#42b96b/);
   assert.match(detail, /chatModeTrigger\.textContent = 'ONLINE'/);
   assert.match(detail, /chatModeTrigger\.textContent = 'NARRATION'/);
   for (const mode of ['online','offline-short','offline-long','narration','cancel']) {
