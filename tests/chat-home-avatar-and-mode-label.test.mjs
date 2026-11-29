@@ -57,8 +57,10 @@ test('minimal chat status uses presence indicators without arrows or active-syst
   assert.match(detail, /chatStatusSub\.textContent = state === 'typing' \? '正在输入…' : \(state === 'narration' \? '旁白' : ''\)/);
   assert.match(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
   assert.match(detail, /background:#42b96b/);
-  assert.match(detail, /chatModeTrigger\.textContent = 'ONLINE'/);
-  assert.match(detail, /chatModeTrigger\.textContent = 'NARRATION'/);
+  assert.match(detail, /data-chat-mode="online"[\s\S]*?<strong>线上聊天<\/strong>/);
+  assert.match(detail, /data-chat-mode="offline-short"[\s\S]*?<strong>短线下 · 赴约<\/strong>/);
+  assert.match(detail, /data-chat-mode="offline-long"[\s\S]*?<strong>长线下 · 小说<\/strong>/);
+  assert.match(detail, /data-chat-mode="narration"[\s\S]*?<strong>旁白 \/ 动作描写<\/strong>/);
   for (const mode of ['online','offline-short','offline-long','narration','cancel']) {
     assert.ok(detail.includes('data-chat-mode="' + mode + '"'), 'lost ' + mode);
   }
