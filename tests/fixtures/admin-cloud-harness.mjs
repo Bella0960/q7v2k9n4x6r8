@@ -54,16 +54,15 @@ export function createHarness({ env = fullEnv(), start = T0 } = {}) {
   const db = new DatabaseSync(':memory:');
   const exec = (sql, ...params) => db.prepare(sql).all(...params).map(row => ({ ...row }));
   const sentEmails = [];
-  const testMailDelivery = {
-    async fetch(request) {
-      const message = await request.json();
-      sentEmails.push(message);
-      return Response.json({ accepted: true }, { status: 202 });
+  const testEmailBinding = {
+    async send(message) {
+      sentEmails.push(structuredClone(message));
+      return { messageId: 'synthetic-email-' + sentEmails.length };
     }
   };
   const runtimeEnv = {
     ...env,
-    MAO_EMAIL_DELIVERY: env.MAO_EMAIL_DELIVERY === undefined ? testMailDelivery : env.MAO_EMAIL_DELIVERY
+    EMAIL: env.EMAIL === undefined ? testEmailBinding : env.EMAIL
   };
   const clock = { t: start };
   const now = () => clock.t;
