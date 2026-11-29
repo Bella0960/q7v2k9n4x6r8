@@ -10,21 +10,24 @@ const ENV = Object.freeze({
 });
 
 function request(path = '/send', { method = 'POST', headers = {}, body } = {}) {
-  return new Request('https://mao-email-delivery.internal' + path, {
+  const init = {
     method,
     headers: {
       'content-type': 'application/json',
       'x-mao-email-contract': 'mao-v1',
       ...headers
-    },
-    body: body === undefined ? JSON.stringify({
+    }
+  };
+  if (method !== 'GET' && method !== 'HEAD') {
+    init.body = body === undefined ? JSON.stringify({
       to: 'member@qq.com',
       fromName: 'Mao',
       subject: 'MAO｜一封私人信函',
       html: '<p>你的验证码 123456</p>',
       text: '你的邮箱验证码是：123456'
-    }) : body
-  });
+    }) : body;
+  }
+  return new Request('https://mao-email-delivery.internal' + path, init);
 }
 
 test('email delivery worker is private, POST-only and requires the internal contract', async () => {
