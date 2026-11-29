@@ -1,0 +1,212 @@
+{
+  "name": "Mao. Soft",
+  "version": 4,
+  "count": 41,
+  "icons": [
+    {
+      "id": "approved/chat",
+      "outline": "approved/chat-outline.svg",
+      "white": "approved/chat-white.svg"
+    },
+    {
+      "id": "approved/diary",
+      "outline": "approved/diary-outline.svg",
+      "white": "approved/diary-white.svg"
+    },
+    {
+      "id": "approved/music",
+      "outline": "approved/music-outline.svg",
+      "white": "approved/music-white.svg"
+    },
+    {
+      "id": "round02/bear",
+      "outline": "round02/bear-outline.svg",
+      "white": "round02/bear-white.svg"
+    },
+    {
+      "id": "round02/berry",
+      "outline": "round02/berry-outline.svg",
+      "white": "round02/berry-white.svg"
+    },
+    {
+      "id": "round02/bow",
+      "outline": "round02/bow-outline.svg",
+      "white": "round02/bow-white.svg"
+    },
+    {
+      "id": "round02/bunny",
+      "outline": "round02/bunny-outline.svg",
+      "white": "round02/bunny-white.svg"
+    },
+    {
+      "id": "round02/cloud",
+      "outline": "round02/cloud-outline.svg",
+      "white": "round02/cloud-white.svg"
+    },
+    {
+      "id": "round02/flower",
+      "outline": "round02/flower-outline.svg",
+      "white": "round02/flower-white.svg"
+    },
+    {
+      "id": "round02/kitten",
+      "outline": "round02/kitten-outline.svg",
+      "white": "round02/kitten-white.svg"
+    },
+    {
+      "id": "round02/letter",
+      "outline": "round02/letter-outline.svg",
+      "white": "round02/letter-white.svg"
+    },
+    {
+      "id": "round02/moon",
+      "outline": "round02/moon-outline.svg",
+      "white": "round02/moon-white.svg"
+    },
+    {
+      "id": "round02/paw",
+      "outline": "round02/paw-outline.svg",
+      "white": "round02/paw-white.svg"
+    },
+    {
+      "id": "round02/pudding",
+      "outline": "round02/pudding-outline.svg",
+      "white": "round02/pudding-white.svg"
+    },
+    {
+      "id": "round02/star",
+      "outline": "round02/star-outline.svg",
+      "white": "round02/star-white.svg"
+    },
+    {
+      "id": "round03/chick",
+      "outline": "round03/chick-outline.svg",
+      "white": "round03/chick-white.svg"
+    },
+    {
+      "id": "round03/croissant",
+      "outline": "round03/croissant-outline.svg",
+      "white": "round03/croissant-white.svg"
+    },
+    {
+      "id": "round03/heartlock",
+      "outline": "round03/heartlock-outline.svg",
+      "white": "round03/heartlock-white.svg"
+    },
+    {
+      "id": "round03/hedgehog",
+      "outline": "round03/hedgehog-outline.svg",
+      "white": "round03/hedgehog-white.svg"
+    },
+    {
+      "id": "round03/house",
+      "outline": "round03/house-outline.svg",
+      "white": "round03/house-white.svg"
+    },
+    {
+      "id": "round03/milk",
+      "outline": "round03/milk-outline.svg",
+      "white": "round03/milk-white.svg"
+    },
+    {
+      "id": "round03/mushroom",
+      "outline": "round03/mushroom-outline.svg",
+      "white": "round03/mushroom-white.svg"
+    },
+    {
+      "id": "round03/peach",
+      "outline": "round03/peach-outline.svg",
+      "white": "round03/peach-white.svg"
+    },
+    {
+      "id": "round03/penguin",
+      "outline": "round03/penguin-outline.svg",
+      "white": "round03/penguin-white.svg"
+    },
+    {
+      "id": "round03/planet",
+      "outline": "round03/planet-outline.svg",
+      "white": "round03/planet-white.svg"
+    },
+    {
+      "id": "round03/seal",
+      "outline": "round03/seal-outline.svg",
+      "white": "round03/seal-white.svg"
+    },
+    {
+      "id": "round03/teacup",
+      "outline": "round03/teacup-outline.svg",
+      "white": "round03/teacup-white.svg"
+    },
+    {
+      "id": "round03/toast",
+      "outline": "round03/toast-outline.svg",
+      "white": "round03/toast-white.svg"
+    },
+    {
+      "id": "round03/tulip",
+      "outline": "round03/tulip-outline.svg",
+      "white": "round03/tulip-white.svg"
+    },
+    {
+      "id": "round04/acorn",
+      "outline": "round04/acorn-outline.svg",
+      "white": "round04/acorn-white.svg"
+    },
+    {
+      "id": "round04/bell",
+      "outline": "round04/bell-outline.svg",
+      "white": "round04/bell-white.svg"
+    },
+    {
+      "id": "round04/cake",
+      "outline": "round04/cake-outline.svg",
+      "white": "round04/cake-white.svg"
+    },
+    {
+      "id": "round04/candy",
+      "outline": "round04/candy-outline.svg",
+      "white": "round04/candy-white.svg"
+    },
+    {
+      "id": "round04/fish",
+      "outline": "round04/fish-outline.svg",
+      "white": "round04/fish-white.svg"
+    },
+    {
+      "id": "round04/ghost",
+      "outline": "round04/ghost-outline.svg",
+      "white": "round04/ghost-white.svg"
+    },
+    {
+      "id": "round04/heart",
+      "outline": "round04/heart-outline.svg",
+      "white": "round04/heart-white.svg"
+    },
+    {
+      "id": "round04/jellyfish",
+      "outline": "round04/jellyfish-outline.svg",
+      "white": "round04/jellyfish-white.svg"
+    },
+    {
+      "id": "round04/mitten",
+      "outline": "round04/mitten-outline.svg",
+      "white": "round04/mitten-white.svg"
+    },
+    {
+      "id": "round04/onigiri",
+      "outline": "round04/onigiri-outline.svg",
+      "white": "round04/onigiri-white.svg"
+    },
+    {
+      "id": "round04/otter",
+      "outline": "round04/otter-outline.svg",
+      "white": "round04/otter-white.svg"
+    },
+    {
+      "id": "round04/snail",
+      "outline": "round04/snail-outline.svg",
+      "white": "round04/snail-white.svg"
+    }
+  ]
+}
