@@ -220,3 +220,23 @@ test('clicking recovery while role is deleted or event read is corrupt refuses t
   assert.equal(writes,0);
   assert.match(note.textContent,/无法核验/);
 });
+
+
+test('encounter history follows the existing white editorial profile-row system', () => {
+  const start = profilePage.indexOf('.eco-profile-history {');
+  const end = profilePage.indexOf('}', start);
+  assert.ok(start >= 0 && end > start, 'encounter history style must exist');
+  const rootStyle = profilePage.slice(start, end + 1);
+  assert.match(rootStyle, /background:\\s*transparent/);
+  assert.match(rootStyle, /border-radius:\\s*0/);
+  assert.doesNotMatch(rootStyle, /background:\\s*#F7F7F8/i);
+
+  const summaryStart = profilePage.indexOf('.eco-profile-history summary {');
+  const summaryEnd = profilePage.indexOf('}', summaryStart);
+  assert.ok(summaryStart >= 0 && summaryEnd > summaryStart);
+  const summaryStyle = profilePage.slice(summaryStart, summaryEnd + 1);
+  assert.match(summaryStyle, /min-height:\\s*74px/);
+  assert.match(summaryStyle, /padding:\\s*12px 0 12px 58px/);
+  assert.match(summaryStyle, /border-bottom:\\s*1px solid #E7E7E2/);
+  assert.match(summaryStyle, /font:\\s*400 17px Georgia/);
+});
