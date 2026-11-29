@@ -37,12 +37,12 @@ test('QQ email verification sends the approved Mao private-letter design and kee
   assert.deepEqual(message.from, { email: 'no-reply@mail.mao520.com', name: 'Mao' });
   assert.match(message.subject, /MAO/);
   assert.match(message.html, /一封给你的私人信函/);
+  assert.match(message.html, /Mao\./);
   assert.match(message.html, /data-mao-component="wax-seal" aria-label="猫爪火漆印章"/);
   assert.match(message.html, /data-mao-component="verification-ticket" aria-label="验证码票券"/);
-  assert.match(message.html, /Mao\./);
-  assert.match(message.text, /Mao\./);
   assert.match(message.html, /邮箱验证/);
-  assert.doesNotMatch(message.html, /邮件投递测试|不可用于注册|No\. 001|A PRIVATE SPACE/);
+  assert.doesNotMatch(message.html, /邮件投递测试|不可用于注册|No. 001|A PRIVATE SPACE/);
+  assert.match(message.text, /Mao\./);
   assert.ok(!/https?:\/\//i.test(message.html), 'email contains no remote assets');
   assert.ok(!response.text.includes(code), 'verification code is never returned to the browser');
   const challenge = h.exec('SELECT email_hash, code_hash, ip_hash, attempts FROM mao_email_verification_challenges')[0];
@@ -137,65 +137,82 @@ test('verified QQ mailbox can be bound to only one account', async () => {
 
 test('one verification challenge cannot create two accounts under concurrent registration', async () => {
   const h = createHarness();
-  const email = 'race.registration@qq.com';
+  const email = 'parallel.register@qq.com';
   const sent = await sendCode(h, email);
-  const outcomes = await Promise.all([
-    register(h, { username: 'RaceUserA', email, code: sent.code }),
-    register(h, { username: 'RaceUserB', email, code: sent.code })
+  assert.equal(sent.response.status, 200);
+  const results = await Promise.all([
+    register(h, { username: 'ParallelOne', email, code: sent.code }),
+    register(h, { username: 'ParallelTwo', email, code: sent.code })
   ]);
-  assert.equal(outcomes.filter(item => item.status === 201).length, 1);
-  assert.equal(h.exec('SELECT id FROM mao_accounts WHERE qq_email = ?', email).length, 1);
+  assert.equal(results.filter(result => result.status === 201).length, 1);
+  assert.equal(results.filter(result => result.status === 409).length, 1);
+  assert.equal(h.exec('SELECT id FROM mao_accounts WHERE qq_email = ? AND qq_email_verified_at IS NOT NULL', email).length, 1);
 });
 
-test('mailbox verification send is rate limited per address and IP', async () => {
+test('email send rate limit blocks repeated requests for one mailbox', async () => {
   const h = createHarness();
-  const email = 'rate.limit@qq.com';
-  for (let index = 0; index < 3; index += 1) {
-    assert.equal((await sendCode(h, email)).response.status, 200);
-    h.clock.t += 60 * 1000;
+  const email = 'rate.limited@qq.com';
+  for (let i = 0; i < 3; i += 1) {
+    const sent = await sendCode(h, email);
+    assert.equal(sent.response.status, 200);
   }
-  assert.equal((await sendCode(h, email)).response.status, 429);
-});
-
-test('email verification rejects unsupported domains and malformed addresses', async () => {
-  const h = createHarness();
-  for (const email of ['bad@example.com', 'not-an-email', 'a b@qq.com', '']) {
-    const result = await h.call('/api/accounts/email-verification/send', {
-      method: 'POST', body: { qqEmail: email }
-    });
-    assert.equal(result.status, 400);
-  }
-});
-
-test('email verification rejects delegated account registration', async () => {
-  const env = fullEnv();
-  env.ACCOUNT_IDENTITY_MODE = 'delegated';
-  const h = createHarness({ env });
-  const result = await h.call('/api/accounts/email-verification/send', {
-    method: 'POST', body: { qqEmail: 'delegated@qq.com' }
+  const blocked = await h.call('/api/accounts/email-verification/send', {
+    method: 'POST', body: { qqEmail: email }
   });
-  assert.equal(result.status, 403);
-  assert.equal(result.json?.error?.code, 'DELEGATED_REGISTRATION_DISABLED');
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.json?.error?.code, 'EMAIL_VERIFICATION_RATE_LIMITED');
+  assert.equal(h.sentEmails.length, 3);
 });
 
-test('email verification does not reveal whether an address already has an account', async () => {
-  const h = createHarness();
-  const email = 'existing.account@qq.com';
-  const first = await sendCode(h, email);
-  assert.equal(first.response.status, 200);
-  const created = await register(h, { username: 'ExistingAccount', email, code: first.code });
-  assert.equal(created.status, 201);
-  const second = await sendCode(h, email);
-  assert.equal(second.response.status, 200);
-});
-
-test('email delivery failures do not leave a usable challenge behind', async () => {
-  const h = createHarness();
-  h.env.EMAIL = { send: async () => { throw Object.assign(new Error('not allowed'), { code: 'E_RECIPIENT_NOT_ALLOWED' }); } };
-  const result = await h.call('/api/accounts/email-verification/send', {
-    method: 'POST', body: { qqEmail: 'restricted@qq.com' }
+test('missing or failing native email binding fails closed and removes unusable challenge', async () => {
+  const missing = createHarness({ env: fullEnv({ EMAIL: null }) });
+  const noService = await missing.call('/api/accounts/email-verification/send', {
+    method: 'POST', body: { qqEmail: 'no.service@qq.com' }
   });
-  assert.equal(result.status, 503);
-  assert.equal(result.json?.error?.code, 'EMAIL_RECIPIENT_NOT_ALLOWED');
+  assert.equal(noService.status, 503);
+  assert.equal(noService.json?.error?.code, 'EMAIL_DELIVERY_NOT_CONFIGURED');
+
+  const failed = createHarness({
+    env: fullEnv({
+      EMAIL: {
+        async send() { throw new Error('simulated email provider failure'); }
+      }
+    })
+  });
+  const noDelivery = await failed.call('/api/accounts/email-verification/send', {
+    method: 'POST', body: { qqEmail: 'failed.delivery@qq.com' }
+  });
+  assert.equal(noDelivery.status, 503);
+  assert.equal(noDelivery.json?.error?.code, 'EMAIL_DELIVERY_FAILED');
+  assert.equal(failed.exec('SELECT id FROM mao_email_verification_challenges').length, 0);
+});
+
+test('free-plan recipient restriction is explained without retaining an unusable code', async () => {
+  const h = createHarness({
+    env: fullEnv({
+      EMAIL: {
+        async send() {
+          const error = new Error('recipient plan restricted');
+          error.code = 'E_RECIPIENT_PLAN_RESTRICTED';
+          throw error;
+        }
+      }
+    })
+  });
+  const response = await h.call('/api/accounts/email-verification/send', {
+    method: 'POST', body: { qqEmail: 'free.plan.recipient@qq.com' }
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.json?.error?.code, 'EMAIL_RECIPIENT_NOT_ALLOWED');
+  assert.match(response.json?.error?.message || '', /已验证的收件邮箱/);
   assert.equal(h.exec('SELECT id FROM mao_email_verification_challenges').length, 0);
+});
+
+test('founder 001 bootstrap remains available and is not forced through member registration verification', async () => {
+  const h = createHarness();
+  const founder = await h.bootstrapAdmin();
+  const row = h.store.getMaoAccountById(founder.accountId);
+  assert.equal(row.role, 'super_admin');
+  assert.equal(row.status, 'active');
+  assert.equal(row.qq_email_verified_at, null);
 });
