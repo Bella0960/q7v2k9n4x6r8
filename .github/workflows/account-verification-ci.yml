@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: account-verification-${{ github.event.pull_request.number || github.ref }}
@@ -44,6 +45,10 @@ jobs:
           echo "Node: $(node --version)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install locked dependencies
         run: npm ci
+      - name: Scan exact file ownership against all open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: npm run eng:conflicts
       - name: Account and admin cloud contract tests
         run: npm run test:admin:cloud
       - name: Account Worker runtime tests
