@@ -185,8 +185,10 @@ test('cloud inbox uses existing v156 atomic writer and ACKs only after exact rea
   assert.equal(rows[1].text, 'synthetic reply');
   assert.equal(f.acked, 1);
   assert.equal(f.rendered, 1);
-  assert.ok(f.locks.requests.every(name =>
-    name === 'maomao:chat-history:' + encodeURIComponent(ACCOUNT) + ':' + ROLE));
+  assert.ok(f.locks.requests.includes(
+    'maomao:chat-history:' + encodeURIComponent(ACCOUNT) + ':' + ROLE));
+  assert.ok(f.locks.requests.some(name =>
+    name.startsWith('maomao:chat-history-peer:' + encodeURIComponent(ACCOUNT) + ':')));
   await f.inbox.sync();
   assert.equal(f.acked, 2);
   assert.equal(f.rendered, 1);
