@@ -35,7 +35,7 @@
     {
       date: '2026-11-29',
       pr: 417,
-      taskId: 'UI-FEEDBACK-20261129-001',
+      taskId: 'ECO-LINK-005-STYLE-001',
       guideIds: ['other-apps'],
       title: '角色档案编号统一与线下页面精简',
       status: 'qa-pending',
