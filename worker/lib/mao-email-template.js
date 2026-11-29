@@ -14,7 +14,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
       digit + '</td>'
   ).join('');
 
-  const html = \`<!doctype html>
+  const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
@@ -74,7 +74,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
                   <td align="left" style="color:#999ba2;font-size:10px;letter-spacing:1.5px;">邮箱验证</td>
-                  <td align="right" style="color:#a4a6ad;font-size:10px;">有效期 \${minutes} 分钟</td>
+                  <td align="right" style="color:#a4a6ad;font-size:10px;">有效期 ${minutes} 分钟</td>
                 </tr>
               </table>
             </td>
@@ -82,7 +82,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
           <tr>
             <td style="padding:8px 18px 17px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                <tr>\${digits}</tr>
+                <tr>${digits}</tr>
               </table>
             </td>
           </tr>
@@ -99,7 +99,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
     </tr>
     <tr>
       <td align="center" style="padding:17px 30px 0;color:#9698a0;font-size:11px;line-height:1.9;">
-        验证码在 \${minutes} 分钟内有效。<br>
+        验证码在 ${minutes} 分钟内有效。<br>
         请勿将验证码转发给任何人。
       </td>
     </tr>
@@ -121,7 +121,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
     这是一封由 MAO 自动发送的验证邮件，请勿直接回复。
   </p>
 </body>
-</html>\`;
+</html>`;
   const text = [
     'MAO · 一封私人信函',
     '',
@@ -133,6 +133,6 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
     '邮箱验证不会自动创建账号，也不会授予 MAO 使用资格。',
     '',
     'Mao.'
-  ].join('\\n');
+  ].join('\n');
   return { subject, html, text };
 }
