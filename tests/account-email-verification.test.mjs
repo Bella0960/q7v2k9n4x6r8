@@ -34,7 +34,7 @@ test('QQ email verification sends original Mao private-letter mail and keeps cod
   assert.equal(response.json?.expiresIn, 300);
   assert.match(code || '', /^\d{6}$/);
   assert.equal(message.to, email);
-  assert.equal(message.fromName, 'Mao');
+  assert.deepEqual(message.from, { email: 'no-reply@mail.mao520.com', name: 'Mao' });
   assert.match(message.subject, /MAO/);
   assert.match(message.html, /一封给你的私人信函/);
   assert.match(message.html, /Mao\./);
@@ -160,8 +160,8 @@ test('email send rate limit blocks repeated requests for one mailbox', async () 
   assert.equal(h.sentEmails.length, 3);
 });
 
-test('missing or failing mail delivery service fails closed and removes unusable challenge', async () => {
-  const missing = createHarness({ env: fullEnv({ MAO_EMAIL_DELIVERY: null }) });
+test('missing or failing native email binding fails closed and removes unusable challenge', async () => {
+  const missing = createHarness({ env: fullEnv({ EMAIL: null }) });
   const noService = await missing.call('/api/accounts/email-verification/send', {
     method: 'POST', body: { qqEmail: 'no.service@qq.com' }
   });
@@ -170,8 +170,8 @@ test('missing or failing mail delivery service fails closed and removes unusable
 
   const failed = createHarness({
     env: fullEnv({
-      MAO_EMAIL_DELIVERY: {
-        async fetch() { return new Response('unavailable', { status: 502 }); }
+      EMAIL: {
+        async send() { throw new Error('simulated email provider failure'); }
       }
     })
   });
