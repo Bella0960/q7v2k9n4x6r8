@@ -52,6 +52,7 @@ Wrangler 配置：
 - 使用 `env.EMAIL.send({ from, to, subject, html, text })`。
 - 发件地址固定为 `no-reply@mail.mao520.com`，显示名称固定为 `Mao`；信内落款为 `Mao.`。
 - 发件域 `mail.mao520.com` 必须先在 Cloudflare Email Sending 完成域名接入和 DNS 验证。
+- Cloudflare 发送子域的 `preview_enabled` 已关闭，避免在 Email Sending 活动日志中预览含验证码的邮件正文。
 - 只有原生 binding 返回非空 `messageId` 才视为发送已被 Email Service 接受；失败时服务端删除本次未消费挑战并返回通用错误。
 - 不记录验证码、邮件正文、密码、收件人或会话令牌。
 
