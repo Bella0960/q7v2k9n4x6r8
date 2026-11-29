@@ -317,7 +317,7 @@
       href:'../chat/sticker/sticker-manager.html', action:'打开表情包管理'
     },
     {
-      id:'role-profile', category:'角色', title:'角色库：创建角色和进入角色档案',
+      id: 'role-profile', category:'角色', title:'角色库：创建角色和进入角色档案',
       summary:'「角色库」是独立桌面应用；「世界书」不是角色库。角色档案里可以管理头像、说话习惯、基本资料、人物关系和正式相遇经历。',
       location:'桌面 →「角色库」。',
       steps:[
