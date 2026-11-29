@@ -809,13 +809,12 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 - CHAT-REPLY-UX-001 continuation after Codex quota interruption: remote remained at 069dd08bc0bc0c6b65f89406c7e6ec62b0a4d4d1; reconstructed the screenshot-confirmed initialization fix by resolving mode before all mode-dependent prompt/reply decisions. Cleared inherited borders/padding in scoped light-theme CSS and made browser typing/busy observation atomic. Inline syntax and four extracted mode decisions passed; complete browser/Node tests and official conflict scan NOT VERIFIED. No deployment.
 
-## 2026-11-30 | CHAT-HEADER-PRESENCE-001 | inline presence and typing replacement
+## 2026-11-30 | CHAT-HEADER-UI-002 | 状态与标题同行
 
-- Base: current published QA source `70f89001ebc4f1f523efbb470b054012736a6804`; isolated branch `fix/chat-header-presence-inline-20261130`, PR #587 targets the exact QA source branch.
-- Header behavior: online green dot and narration label sit immediately to the right of the character name on one row. During a reply, the name is hidden and `正在输入…` occupies the same centered title position; the name returns after completion.
-- Implementation is presentation-only: no message history, storage schema, account, Worker, push, mode routing, or group-speaker behavior changes.
-- Added source-level contract assertions and expanded the real Chromium multi-bubble test to verify online/narration alignment, typing replacement, and restoration. CI is pending; no local execution is claimed.
-- PR #587 remains Draft and unregistered. Existing PR #566 is still open on the older QA #101 base and overlaps `chat/chat/chat-detail.html`; official conflict scan, task registration, owner approval for the new exact head, and QA release remain pending.
+- 延续 PR #587，使用线上 QA 回执和 PR merge base `70f89001ebc4f1f523efbb470b054012736a6804`。祖先提交 `8eb63654` 已集成 #566 对应的 CHAT-REPLY-UX-001。
+- 保留单聊在线绿点、旁白入口和既有发送生命周期。输入中只显示「正在输入…」，收尾恢复姓名。短线下与长线下页在现有导航内将线下标识放到角色名称右侧。线下群聊同排显示标识，保留群名、人数、公告及成员发言逻辑。
+- 浏览器回归通过现有模式菜单进入短线下和长线下，并校验手机及桌面布局。群聊回归校验线上和线下切换期间的群成员人数与后续回复。修正新增教程断言的转义错误。
+- 不涉及消息历史、存储格式、路由或迁移。回滚范围为本 PR 的界面和测试补丁。QA 发布由 GOV-006 协调者处理。
 
 ## 2026-11-28 | CHAT-CORE-INTEGRATION-001 | QA-baseline three-way closeout
 

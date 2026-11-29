@@ -165,6 +165,12 @@
             flex: 0 0 auto;
             white-space: nowrap;
         }
+        .chat-group-mode {
+            flex: 0 0 auto;
+            color: #85858a;
+            font-size: 10px;
+            white-space: nowrap;
+        }
         .chat-notice-bar {
             font-size: 0.438rem;
             color: #999999;
@@ -2097,6 +2103,7 @@
                 <div class="chat-title-row" id="chat-title-row">
                     <span class="chat-user-name" id="chat-title">聊天</span>
                     <button class="chat-status-sub chat-mode-trigger" id="chat-status-sub" type="button" data-presence="online" aria-live="polite" aria-label="切换聊天模式，当前线上聊天" title="切换线上、线下与旁白模式"></button>
+                    <span class="chat-group-mode" id="chat-group-mode" hidden>线下</span>
                 </div>
                 <span class="chat-notice-bar" id="chat-notice-bar" style="display:none;"></span>
             </div>
@@ -2785,6 +2792,7 @@
         // 刷新聊天页顶部标题（双方备注 / 群备注）。
         // 提取为函数，供初始化与 pageshow（从设置页 bfcache 返回）时复用，
         // 避免设置备注后返回聊天页仍显示旧名字。
+        const chatGroupMode = document.getElementById('chat-group-mode');
         function refreshChatTitle() {
             const alias = loadAlias();
             let gAlias = '';
@@ -2799,6 +2807,7 @@
                     // The user participates in every group shown here, but isn't necessarily
                     // represented in group.members. Count them once alongside unique role IDs.
                     const latestGroup = loadGroupById(currentRoleId) || currentGroup;
+                    chatGroupMode.hidden = latestGroup?.settings?.chatMode !== 'offline';
                     const memberIds = new Set((latestGroup && Array.isArray(latestGroup.members) ? latestGroup.members : [])
                         .map(function (member) { return String(member && member.id || '').trim(); })
                         .filter(Boolean));

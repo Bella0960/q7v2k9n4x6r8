@@ -47,7 +47,7 @@
     {
       date: '2026-11-30',
       pr: 587,
-      taskId: 'CHAT-HEADER-PRESENCE-001',
+      taskId: 'CHAT-HEADER-UI-002',
       guideIds: ['reply-bubbles'],
       title: '聊天顶部姓名与状态同行',
       status: 'qa-pending',

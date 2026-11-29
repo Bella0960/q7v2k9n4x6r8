@@ -27,7 +27,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
 .journey-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:calc(9px + env(safe-area-inset-top,0px)) 20px 11px;border-bottom:1px solid var(--line)}
 .journey-back{width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:#333;text-decoration:none;flex:0 0 auto}
 .journey-back svg{display:block}
-.journey-head-right{flex:1;text-align:right;font-size:9px;color:#aaa;letter-spacing:.09em}
+.journey-head-title{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.journey-head-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+.journey-head-mode{flex-shrink:0;font-size:10px;color:var(--muted)}
 .journey-main{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:25px 22px calc(35px + env(safe-area-inset-bottom,0px));scrollbar-width:none}
 .journey-main::-webkit-scrollbar{display:none}
 .eyebrow{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#999;font-size:9px;letter-spacing:.14em;text-transform:uppercase;margin-bottom:13px}
@@ -91,7 +93,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
 <div class="journey-page">
   <header class="journey-head">
     <a id="backChat" class="journey-back" href="../chat/chat.html" aria-label="返回线上聊天" title="返回线上"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></a>
-    <span class="journey-head-right">SHORT OFFLINE</span>
+    <div class="journey-head-title"><span class="journey-head-name" id="offline-name"></span><span class="journey-head-mode">线下</span></div>
   </header>
   <main class="journey-main">
     <section id="setupView">
@@ -196,6 +198,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
   }
   var character = findRole(roleId);
   var charName = character && character.name ? String(character.name) : 'TA';
+  document.getElementById('offline-name').textContent = charName;
   var backChat = document.getElementById('backChat');
   if (roleId) backChat.href = '../chat/chat-detail.html?v=20261028modes1&id=' + encodeURIComponent(roleId);
   backChat.addEventListener('click', function(){ try { localStorage.setItem('chat_mode_' + roleId, 'online'); } catch(e) {} });

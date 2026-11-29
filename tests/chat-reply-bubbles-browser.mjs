@@ -454,11 +454,41 @@ async function main() {
       !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
     assert.equal(await star.isEnabled(),true);
     assert.equal(await title.isVisible(),true);
+    assert.equal(await title.textContent(),titleBefore);
     assert.equal(await status.textContent(),'');
     const starHistory=await readHistory(page,'chat_history_bubA');
     assert.equal(starHistory.filter(m=>m.role==='user').length,1);
     assert.deepEqual(starHistory.filter(m=>m.role==='assistant').map(m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
     results.push('在线绿点与旁白标签位于姓名右侧；回复期间姓名隐藏并由「正在输入…」替代，结束恢复姓名与绿点');
+
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const [mode, path] of [['offline-short', 'journey'], ['offline-long', 'date']]) {
+        await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+        await page.locator('#chat-status-sub').click();
+        await Promise.all([
+          page.waitForURL('**/chat/date/' + path + '.html?**'),
+          page.locator('[data-chat-mode="' + mode + '"]').click()
+        ]);
+        const offlineName = page.locator('header #offline-name');
+        await offlineName.waitFor();
+        assert.equal(await offlineName.textContent(), titleBefore);
+        const layout = await offlineName.evaluate((element) => {
+          const badge = element.nextElementSibling;
+          const name = element.getBoundingClientRect();
+          const label = badge.getBoundingClientRect();
+          return {
+            text: badge.textContent,
+            gap: label.left - name.right,
+            centerOffset: (label.top + label.bottom - name.top - name.bottom) / 2
+          };
+        });
+        assert.equal(layout.text, '线下');
+        assert.ok(layout.gap > 0 && Math.abs(layout.centerOffset) <= 2,
+          mode + ': badge must share the name row at width ' + width + ': ' + JSON.stringify(layout));
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
 
     // ================= 2b. 浏览器真实链路：用户发送持久化失败 =================
     // 故障注入仅针对当前角色聊天记录，不改其他本地设置，不调用正式 AI。
