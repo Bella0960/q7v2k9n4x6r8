@@ -1,0 +1,191 @@
+{
+  "taskId": "MAO-SOFT-DESKTOP-001",
+  "status": "mapping-prepared-not-integrated",
+  "basedOnMainSha": "01448088d503efc55851fac7dbe9b7a116b82b0f",
+  "scope": {
+    "homeGridApps": 27,
+    "dockApps": [
+      "app_chat"
+    ],
+    "excludedDockApps": [
+      "app_shop"
+    ],
+    "otherUiIcons": "unchanged"
+  },
+  "presentation": {
+    "assetVariant": "white",
+    "background": "#C9C9C9",
+    "transparentSvg": true,
+    "outlineVariantRetained": true
+  },
+  "mapping": [
+    {
+      "appId": "app_inspect",
+      "appName": "查手机",
+      "iconId": "round02/kitten",
+      "whiteSvg": "round02/kitten-white.svg"
+    },
+    {
+      "appId": "app_worldbook",
+      "appName": "世界书",
+      "iconId": "round03/house",
+      "whiteSvg": "round03/house-white.svg"
+    },
+    {
+      "appId": "app_memory",
+      "appName": "记忆",
+      "iconId": "round02/cloud",
+      "whiteSvg": "round02/cloud-white.svg"
+    },
+    {
+      "appId": "app_forum",
+      "appName": "论坛",
+      "iconId": "round04/ghost",
+      "whiteSvg": "round04/ghost-white.svg"
+    },
+    {
+      "appId": "app_wallet",
+      "appName": "钱包",
+      "iconId": "round02/pudding",
+      "whiteSvg": "round02/pudding-white.svg"
+    },
+    {
+      "appId": "app_music",
+      "appName": "音乐",
+      "iconId": "approved/music",
+      "whiteSvg": "approved/music-white.svg"
+    },
+    {
+      "appId": "app_beauty",
+      "appName": "聊天美化",
+      "iconId": "round02/bow",
+      "whiteSvg": "round02/bow-white.svg"
+    },
+    {
+      "appId": "app_theme_store",
+      "appName": "主题商城",
+      "iconId": "round02/flower",
+      "whiteSvg": "round02/flower-white.svg"
+    },
+    {
+      "appId": "app_characters",
+      "appName": "角色库",
+      "iconId": "round02/bear",
+      "whiteSvg": "round02/bear-white.svg"
+    },
+    {
+      "appId": "app_footprint",
+      "appName": "角色足迹",
+      "iconId": "round02/paw",
+      "whiteSvg": "round02/paw-white.svg"
+    },
+    {
+      "appId": "app_settings",
+      "appName": "设置",
+      "iconId": "round04/mitten",
+      "whiteSvg": "round04/mitten-white.svg"
+    },
+    {
+      "appId": "app_tutorial",
+      "appName": "教程",
+      "iconId": "round03/chick",
+      "whiteSvg": "round03/chick-white.svg"
+    },
+    {
+      "appId": "app_finance",
+      "appName": "记账",
+      "iconId": "round04/acorn",
+      "whiteSvg": "round04/acorn-white.svg"
+    },
+    {
+      "appId": "app_takeout",
+      "appName": "外卖",
+      "iconId": "round03/toast",
+      "whiteSvg": "round03/toast-white.svg"
+    },
+    {
+      "appId": "app_couple",
+      "appName": "情侣空间",
+      "iconId": "round04/heart",
+      "whiteSvg": "round04/heart-white.svg"
+    },
+    {
+      "appId": "app_growth",
+      "appName": "共同成长",
+      "iconId": "round03/tulip",
+      "whiteSvg": "round03/tulip-white.svg"
+    },
+    {
+      "appId": "app_companion",
+      "appName": "陪伴日历",
+      "iconId": "round02/moon",
+      "whiteSvg": "round02/moon-white.svg"
+    },
+    {
+      "appId": "app_games",
+      "appName": "游戏大厅",
+      "iconId": "round04/candy",
+      "whiteSvg": "round04/candy-white.svg"
+    },
+    {
+      "appId": "app_cafe",
+      "appName": "咖啡馆",
+      "iconId": "round03/teacup",
+      "whiteSvg": "round03/teacup-white.svg"
+    },
+    {
+      "appId": "app_live_room",
+      "appName": "直播间",
+      "iconId": "round04/jellyfish",
+      "whiteSvg": "round04/jellyfish-white.svg"
+    },
+    {
+      "appId": "app_poster",
+      "appName": "视觉档案",
+      "iconId": "round03/planet",
+      "whiteSvg": "round03/planet-white.svg"
+    },
+    {
+      "appId": "app_library",
+      "appName": "阅读",
+      "iconId": "round03/penguin",
+      "whiteSvg": "round03/penguin-white.svg"
+    },
+    {
+      "appId": "app_envelope",
+      "appName": "信封",
+      "iconId": "round02/letter",
+      "whiteSvg": "round02/letter-white.svg"
+    },
+    {
+      "appId": "app_diary",
+      "appName": "日记",
+      "iconId": "approved/diary",
+      "whiteSvg": "approved/diary-white.svg"
+    },
+    {
+      "appId": "app_novelstudio",
+      "appName": "小说工坊",
+      "iconId": "round03/mushroom",
+      "whiteSvg": "round03/mushroom-white.svg"
+    },
+    {
+      "appId": "app_dreamtravel",
+      "appName": "触梦旅行",
+      "iconId": "round04/snail",
+      "whiteSvg": "round04/snail-white.svg"
+    },
+    {
+      "appId": "app_date",
+      "appName": "线下模式",
+      "iconId": "round04/fish",
+      "whiteSvg": "round04/fish-white.svg"
+    },
+    {
+      "appId": "app_chat",
+      "appName": "聊天",
+      "iconId": "approved/chat",
+      "whiteSvg": "approved/chat-white.svg"
+    }
+  ]
+}
