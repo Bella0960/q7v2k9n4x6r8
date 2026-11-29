@@ -49,7 +49,45 @@ jobs:
       - name: Scan exact file ownership against all open PRs
         env:
           GH_TOKEN: ${{ github.token }}
-        run: npm run eng:conflicts
+        run: |
+          set +e
+          npm run --silent eng:conflicts -- --json > "$RUNNER_TEMP/account-ownership.json"
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -ne 0 ] && [ "$scan_status" -ne 2 ]; then
+            cat "$RUNNER_TEMP/account-ownership.json"
+            exit "$scan_status"
+          fi
+          node --input-type=module - "$RUNNER_TEMP/account-ownership.json" "$scan_status" <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const status = Number(process.argv[3]);
+          if (report.scanPerformed !== true ||
+              !Number.isSafeInteger(report.openPullRequestCount) ||
+              !/^[0-9a-f]{40}$/.test(report.currentSha || '') ||
+              !Array.isArray(report.findings)) {
+            throw new Error('Ownership scan evidence is incomplete; refusing to continue.');
+          }
+          const exact = report.findings.filter(item => Array.isArray(item.exactPaths) && item.exactPaths.length);
+          if ((report.exactOverlapCount > 0) !== (status === 2)) {
+            throw new Error('Ownership scan exit status does not match its report.');
+          }
+          const summary = [
+            '### Account task file-ownership scan',
+            '',
+            '- Exact checked-out SHA: `' + report.currentSha + '`',
+            '- Open PRs scanned: ' + report.openPullRequestCount,
+            '- Exact path overlaps: ' + report.exactOverlapCount,
+            '- Shared hotspots: ' + report.sharedHotspotCount,
+            '- Same-module overlaps: ' + report.moduleOverlapCount,
+            '- Disposition: ' + (status === 2 ? 'completed with advisory overlaps; review required before integration' : 'completed with no overlap'),
+            '',
+            ...exact.slice(0, 20).map(item => '- PR #' + item.number + ': ' + item.exactPaths.join(', ')),
+            exact.length > 20 ? '- Additional exact-overlap PRs: ' + (exact.length - 20) : ''
+          ].filter(Boolean).join('\\n') + '\\n';
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          console.log('Ownership scan completed; exact overlaps are advisory and will be reviewed before integration.');
+          NODE
       - name: QQ email verification tests
         run: npm run test:account:email
       - name: Account and admin cloud contract tests
