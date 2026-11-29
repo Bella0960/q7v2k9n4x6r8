@@ -757,6 +757,15 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 - AUTONOMY-M2 QA single-message smoke: based on the live bc7d062f release, reused existing consent controls, activity queue, SQLite completion/outbox, Cron maintenance, dispatcher, Service Worker and chat recovery. New QA-only manual route queues one fixed message per account per five minutes. Turning global autonomy off cancels pending mock jobs atomically, and role/device status is checked again at execution. No schema changes, model requests or chat context upload. Nine focused SQLite and push integration checks passed.
 
+## 2026-11-28 | CHAT-REPLY-UX-001 | short online bubbles and minimal typing indicator
+
+- Base: successful QA #101, `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`. Single-chat online replies, existing continue-star, header status and cadence only. No storage schema changes or data migration, account/Worker changes. Historical messages and legacy regeneration retain their existing parsing; explicit single mode remains one message.
+- New online replies opt into sentence splitting, preserving translated/structured text and existing atomic write + stable message IDs. Header name stays fixed, idle is a green dot, pending is 正在输入…, finally restores mode and star button. Focused tests updated; full Node/browser/build and official eng:conflicts remain NOT VERIFIED in connector-only environment.
+
+- CHAT-REPLY-UX-001 follow-up: remove the obsolete timeline typing placeholder and its stylesheet/cleanup; only the header conveys typing. The misplaced input separator originated in the inherited `.plus-action-btn` left border and padding, now zero; retain hit targets and all actions. Added source assertions and browser computed-style/placeholder checks; browser execution remains NOT VERIFIED.
+
+- CHAT-REPLY-UX-001 continuation after Codex quota interruption: remote remained at 069dd08bc0bc0c6b65f89406c7e6ec62b0a4d4d1; reconstructed the screenshot-confirmed initialization fix by resolving mode before all mode-dependent prompt/reply decisions. Cleared inherited borders/padding in scoped light-theme CSS and made browser typing/busy observation atomic. Inline syntax and four extracted mode decisions passed; complete browser/Node tests and official conflict scan NOT VERIFIED. No deployment.
+
 ## 2026-11-28 | CHAT-CORE-INTEGRATION-001 | QA-baseline three-way closeout
 
 - Live `qa-build-receipt.json` and the fixed reusable workflow both verified source baseline `4b49c0a95ea8cfedc8aa2007c061a1f6f6771431` (QA run 45885895415 / #98). Integration preserved the requested `#562 → #563 → #564` semantics without merging main or publishing QA.
@@ -769,13 +778,3 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Repaired failed candidate `b7422238f9557d57cc3481d47fc55c0f3faba115` without changing the QA baseline or requesting another release. Chat construction and its final delivery barrier now read the same application-wide `chat_rp_protocol_` source. Legacy per-role protocol keys remain untouched and are neither read automatically nor migrated or overwritten.
 - Updated the account-scope recovery contract for the newer Worker private-document boundary while retaining authentication, account isolation, GET/HEAD method control, no-store caching and scope injection assertions. Updated the protocol/worldbook fixture to provide the newly required `userMemoryText` input; no test was deleted or skipped.
 - Focused protocol/account set: 6/6 test files passed. Exact failed gate command `node --test --test-concurrency=1`: 2488 total, 2487 passed, 0 failed, 1 pre-existing skip, exit 0. Playwright Chromium v1248 was installed only in the temporary execution environment to run the full browser-backed Node gate.
-
-
-## 2026-11-28 | CHAT-REPLY-UX-001 | short online bubbles and minimal typing indicator
-
-- Base: successful QA #101, `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`. Single-chat online replies, existing continue-star, header status and cadence only. No storage schema changes or data migration, account/Worker changes. Historical messages and legacy regeneration retain their existing parsing; explicit single mode remains one message.
-- New online replies opt into sentence splitting, preserving translated/structured text and existing atomic write + stable message IDs. Header name stays fixed, idle is a green dot, pending is 正在输入…, finally restores mode and star button. Focused tests updated; full Node/browser/build and official eng:conflicts remain NOT VERIFIED in connector-only environment.
-
-- CHAT-REPLY-UX-001 follow-up: remove the obsolete timeline typing placeholder and its stylesheet/cleanup; only the header conveys typing. The misplaced input separator originated in the inherited `.plus-action-btn` left border and padding, now zero; retain hit targets and all actions. Added source assertions and browser computed-style/placeholder checks; browser execution remains NOT VERIFIED.
-
-- CHAT-REPLY-UX-001 continuation after Codex quota interruption: remote remained at 069dd08bc0bc0c6b65f89406c7e6ec62b0a4d4d1; reconstructed the screenshot-confirmed initialization fix by resolving mode before all mode-dependent prompt/reply decisions. Cleared inherited borders/padding in scoped light-theme CSS and made browser typing/busy observation atomic. Inline syntax and four extracted mode decisions passed; complete browser/Node tests and official conflict scan NOT VERIFIED. No deployment.
