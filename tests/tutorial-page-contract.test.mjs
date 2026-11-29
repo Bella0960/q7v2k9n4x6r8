@@ -286,9 +286,9 @@ test('role profile encounter history is numbered 06 and matches the existing edi
   assert.match(summaryRule[1], /padding:\s*12px 0/);
   assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
   assert.match(summaryRule[1], /font:\s*inherit/);
-  assert.match(roleManager, /profile-branch-index\\">06<\/span>/);
-  assert.match(roleManager, /profile-branch-title\\">相遇经历<\/span>/);
+  assert.match(roleManager, /profile-branch-index">06<\/span>/);
+  assert.match(roleManager, /profile-branch-title">相遇经历<\/span>/);
   assert.match(roleManager, /eco-profile-history-count/);
-  assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\\[open\\] summary::before/);
+  assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\[open\] summary::before/);
   assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
 });
