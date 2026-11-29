@@ -1220,3 +1220,15 @@ test('candidate handoff uses actual three-way content conflicts, not path or hot
   assert.match(queue, /!conflicts\.contentConflictChecksPerformed \|\| conflicts\.contentConflictCount/);
   assert.doesNotMatch(queue, /conflicts\.exactOverlapCount \|\| conflicts\.sharedHotspotCount/);
 });
+
+test('a failed chat differential or any other applicable check still blocks a batch', () => {
+  const chat = { name: 'chat-regression-contract', status: 'completed', head_sha: sha(2), conclusion: 'success' };
+  const applicable = { name: 'storage-identity-F4', status: 'completed', head_sha: sha(2), conclusion: 'success' };
+  const evaluate = (chatCheck, otherCheck) => evaluateTaskEvidence({
+    pr: pr(), manifest: manifest({ requiredChecks: [chat.name] }), ownerComments: ownerComments(),
+    checkRuns: [chatCheck, otherCheck], status
+  });
+  assert.equal(evaluate(chat, applicable).ready, true);
+  assert.equal(evaluate({ ...chat, conclusion: 'failure' }, applicable).ready, false);
+  assert.equal(evaluate(chat, { ...applicable, conclusion: 'failure' }).ready, false);
+});
