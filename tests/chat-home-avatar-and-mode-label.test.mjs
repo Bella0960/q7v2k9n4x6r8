@@ -66,3 +66,14 @@ test('minimal chat status uses presence indicators without arrows or active-syst
   }
   assert.match(detail, /const modeKey = 'chat_mode_' \+ currentCharacter\.id/);
 });
+
+
+test('chat header status is inline and typing replaces the character name', () => {
+  assert.ok(detail.includes('<div class="chat-title-row" id="chat-title-row">'));
+  assert.ok(detail.includes("chatTitleRow.classList.toggle('is-typing', state === 'typing')"));
+  assert.ok(detail.includes('.chat-title-row.is-typing .chat-user-name{display:none!important}'));
+  const start = detail.indexOf('<div class="chat-title-row" id="chat-title-row">');
+  const end = detail.indexOf('</div>', start);
+  const row = detail.slice(start, end);
+  assert.ok(row.indexOf('id="chat-title"') < row.indexOf('id="chat-status-sub"'));
+});
