@@ -1100,3 +1100,147 @@ test('sharePost degrades to the no-contact prompt and logs the unreadable charac
   assert.equal(env.forum.writes.length, 0, '角色缓存不可读时不得写入聊天记录');
 });
 
+/* ===== makeDetailAIComment：从真实 forum-detail.html 提取函数执行 ===== */
+
+function loadMakeDetailAIComment() {
+  const residentsSource = sliceBetween(
+    forumDetail, 'const DETAIL_RESIDENTS=[', '\n  function detailResident', 'detail residents'
+  );
+  const residentFn = extractBracedBlock(forumDetail, 'function detailResident(id,index)');
+  const commentFn = extractBracedBlock(forumDetail, 'function makeDetailAIComment(item,index)');
+  const sandbox = {
+    post: null,
+    getForumTheme: () => ({}),
+    window: {},
+    Date
+  };
+  return runInNewContext(
+    residentsSource + '\n' + residentFn + '\n' + commentFn + '\nmakeDetailAIComment;',
+    sandbox
+  );
+}
+
+test('makeDetailAIComment keeps a normal comment with ordered replies and full message fields', () => {
+  const make = loadMakeDetailAIComment();
+  const comment = make({
+    residentId: 'resident_latewind',
+    text: '  正常评论正文  ',
+    replies: [
+      { residentId: 'resident_orange', text: '第一条回复', replyTo: '晚风' },
+      { residentId: 'resident_north', text: '第二条回复', replyTo: '晚风' }
+    ]
+  }, 2);
+
+  assert.ok(comment, '正常评论必须生成');
+  assert.equal(comment.name, '晚风');
+  assert.equal(comment.residentId, 'resident_latewind');
+  assert.equal(comment.text, '正常评论正文', '主评论 text 应 trim');
+  assert.equal(comment.owner, 'community');
+  assert.equal(comment.source, 'forum-ai');
+  assert.equal(comment.avatar, '#777777', 'avatar 保持 index%4 规则');
+  assert.equal(comment.likes, 0);
+  assert.ok(typeof comment.time === 'number');
+  assert.equal(comment.replies.length, 2);
+  assert.deepEqual(comment.replies.map(r => r.text), ['第一条回复', '第二条回复'], '回复顺序不变');
+  assert.deepEqual(comment.replies.map(r => r.replyTo), ['晚风', '晚风'], 'replyTo 保持');
+  assert.ok(
+    comment.replies.every(r =>
+      r.name && r.avatar && r.residentId && r.owner === 'community' &&
+      r.source === 'forum-ai' && typeof r.time === 'number' && r.likes === 0
+    ),
+    '楼中楼数据结构保持完整'
+  );
+});
+
+test('makeDetailAIComment skips null replies without aborting the batch', () => {
+  const make = loadMakeDetailAIComment();
+  let comment;
+  assert.doesNotThrow(() => {
+    comment = make({
+      residentId: 'resident_latewind',
+      text: '主评论',
+      replies: [null, { residentId: 'resident_orange', text: '有效回复' }]
+    }, 0);
+  }, 'null 回复不得触发 TypeError');
+  assert.ok(comment);
+  assert.ok(!comment.replies.some(r => !r || !r.text), '不得生成空白回复气泡');
+  assert.deepEqual(comment.replies.map(r => r.text), ['有效回复'], '有效回复必须保留');
+});
+
+test('makeDetailAIComment ignores numeric, string and array replies while keeping valid ones', () => {
+  const make = loadMakeDetailAIComment();
+  const comment = make({
+    residentId: 'resident_latewind',
+    text: '主评论',
+    replies: [42, '一段字符串', [1, 2], { residentId: 'resident_orange', text: '真正的回复' }]
+  }, 1);
+  assert.ok(comment);
+  assert.equal(comment.replies.length, 1, '数字/字符串/数组不得生成气泡');
+  assert.equal(comment.replies[0].text, '真正的回复', '排在无效数据后的有效回复不得丢弃');
+});
+
+test('makeDetailAIComment keeps valid replies interleaved with invalid ones in original order', () => {
+  const make = loadMakeDetailAIComment();
+  const comment = make({
+    residentId: 'resident_latewind',
+    text: '主评论',
+    replies: [
+      { residentId: 'resident_orange', text: 'A' },
+      null,
+      { residentId: 'resident_north', text: 'B' },
+      17,
+      { residentId: 'resident_lime', text: 'C' },
+      ['invalid']
+    ]
+  }, 0);
+  assert.ok(comment);
+  assert.deepEqual(comment.replies.map(r => r.text), ['A', 'B'], '保留前两条有效回复且顺序不变');
+});
+
+test('makeDetailAIComment never renders blank reply bubbles for missing or whitespace text', () => {
+  const make = loadMakeDetailAIComment();
+  const comment = make({
+    residentId: 'resident_latewind',
+    text: '主评论',
+    replies: [
+      { residentId: 'resident_orange' },
+      { residentId: 'resident_north', text: '   ' },
+      { residentId: 'resident_lime', text: '\n\t' },
+      { residentId: 'resident_cat', text: '  有内容的回复  ' }
+    ]
+  }, 0);
+  assert.ok(comment);
+  assert.deepEqual(comment.replies.map(r => r.text), ['有内容的回复']);
+  assert.equal(make({ residentId: 'resident_latewind', text: '   ' }, 0), null, '空白主评论不得生成空评论');
+  assert.equal(make({ residentId: 'resident_latewind', text: '' }, 0), null);
+});
+
+test('makeDetailAIComment tolerates missing or non-array replies', () => {
+  const make = loadMakeDetailAIComment();
+  for (const replies of [undefined, null, 'not-an-array', { length: 2 }, 7]) {
+    const comment = make({ residentId: 'resident_latewind', text: '主评论', replies }, 0);
+    assert.ok(comment, 'replies=' + String(replies) + ' 时主评论仍应生成');
+    assert.equal(comment.replies.length, 0, '非数组 replies 应降级为空列表');
+  }
+  const noField = make({ residentId: 'resident_latewind', text: '主评论' }, 0);
+  assert.ok(noField);
+  assert.equal(noField.replies.length, 0);
+});
+
+test('makeDetailAIComment returns null for invalid main comment objects', () => {
+  const make = loadMakeDetailAIComment();
+  for (const bad of [null, undefined, 0, 42, 'text', true, [], ['x']]) {
+    assert.equal(make(bad, 0), null, '非法主评论 ' + String(bad) + ' 必须返回 null');
+  }
+});
+
+test('makeDetailAIComment keeps at most two valid replies', () => {
+  const make = loadMakeDetailAIComment();
+  const replies = ['resident_latewind', 'resident_orange', 'resident_north', 'resident_lime', 'resident_cat']
+    .map((residentId, i) => ({ residentId, text: '回复' + i }));
+  const comment = make({ residentId: 'resident_latewind', text: '主评论', replies }, 0);
+  assert.ok(comment);
+  assert.equal(comment.replies.length, 2);
+  assert.deepEqual(comment.replies.map(r => r.text), ['回复0', '回复1'], '只保留前两条有效回复');
+});
+
