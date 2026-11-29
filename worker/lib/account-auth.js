@@ -376,7 +376,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const email = normalizedEmail(body.qqEmail);
     if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '注册 MAO 账号必须绑定 QQ 邮箱');
     const emailCode = String(body.emailCode || '').trim();
-    if (!/^\\d{6}$/.test(emailCode)) {
+    if (!/^\d{6}$/.test(emailCode)) {
       throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', '请输入邮箱收到的 6 位验证码');
     }
     const password = String(body.password || '');
