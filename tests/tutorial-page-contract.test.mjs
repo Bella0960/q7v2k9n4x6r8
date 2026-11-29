@@ -265,8 +265,9 @@ test('fanwai tutorial exposes hidden story preferences without claiming producti
 });
 
 
-test('role profile encounter history uses the existing white editorial list row, not a grey card', () => {
+test('role profile encounter history is numbered 06 and matches the existing editorial list row', () => {
   const profilePage = read('worldbook/characters/characters.html');
+  const roleManager = read('worldbook/characters/js/characters-manager.js');
   const branchRule = profilePage.match(/\.profile-branch\s*\{([^}]*)\}/);
   const rootRule = profilePage.match(/\.eco-profile-history\s*\{([^}]*)\}/);
   assert.ok(branchRule && rootRule, 'profile and encounter row styles must exist');
@@ -284,8 +285,10 @@ test('role profile encounter history uses the existing white editorial list row,
   assert.match(summaryRule[1], /min-height:\s*74px/);
   assert.match(summaryRule[1], /padding:\s*12px 0/);
   assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
-  assert.match(summaryRule[1], /font:\s*400 17px Georgia/);
-  assert.match(profilePage, /\.eco-profile-history summary::before\s*\{[^}]*margin-left:\s*14px/);
-  assert.match(profilePage, /\.eco-profile-history\[open\] summary::before/);
+  assert.match(summaryRule[1], /font:\s*inherit/);
+  assert.match(roleManager, /profile-branch-index">06<\/span>/);
+  assert.match(roleManager, /profile-branch-title">相遇经历<\/span>/);
+  assert.match(roleManager, /eco-profile-history-count/);
+  assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\[open\] summary::before/);
   assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
 });

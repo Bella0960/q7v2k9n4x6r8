@@ -907,7 +907,11 @@ function renderRoleEncounterHistory(role) {
             '<p>' + escapeHtml(event.summary || '') + '</p></li>';
     }).join('');
     return '<details class="eco-profile-history">' +
-        '<summary>相遇经历 <span>' + events.length + ' 条记录</span></summary>' +
+        '<summary class="eco-profile-history-summary">' +
+          '<span class="profile-branch-index">06</span>' +
+          '<span class="profile-branch-copy"><span class="profile-branch-title">相遇经历</span></span>' +
+          '<span class="eco-profile-history-count">' + events.length + ' 条记录</span>' +
+        '</summary>' +
         '<div class="eco-profile-history-body">' +
           (warning ? '<p class="eco-profile-warning">' + escapeHtml(warning) + '</p>' : '') +
           (rows ? '<ol class="eco-records">' + rows + '</ol>' :
