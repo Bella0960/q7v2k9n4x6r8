@@ -52,6 +52,7 @@ jobs:
           node --check scripts/engineering-pr-conflicts.mjs
           node --check scripts/engineering-qa-batch.mjs
           node --check scripts/engineering-qa-queue.mjs
+          node --check scripts/engineering-chat-contract-diff.mjs
       - name: Focused engineering tests
         run: |
-          node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs
+          node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs tests/engineering-chat-contract-diff.test.mjs
