@@ -2196,6 +2196,12 @@ class CloudStore {
 
   createMaoEmailVerificationChallenge({ id, emailHash, codeHash, ipHash, now, expiresAt }) {
     return this.transaction(() => {
+      // Keep only a short audit window; hashes are still treated as sensitive.
+      this.exec(
+        "DELETE FROM mao_email_verification_challenges WHERE expires_at <= ? OR consumed_at <= ?",
+        Number(now) - 24 * 60 * 60 * 1000,
+        Number(now) - 24 * 60 * 60 * 1000
+      );
       this.exec(
         "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE email_hash = ? AND consumed_at IS NULL",
         now, emailHash
