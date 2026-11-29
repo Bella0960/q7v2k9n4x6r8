@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -83,4 +83,45 @@ test('the exact revisions are run independently and either unavailable revision 
   assert.throws(() => runContractDiff(base, unknown, repo), /rev-parse/);
   assert.deepEqual(runContractDiff(base, head, repo).addedFailures, ['one contract']);
   assert.equal(git('worktree', 'list', '--porcelain').match(/^worktree /gm).length, 1);
+});
+
+test('chat regression workflow routes exact PR comparisons and preserves the other gates', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/chat-regression-contract.yml', import.meta.url), 'utf8');
+  const prTrigger = workflow.split('\n  pull_request:\n')[1].split('\n  workflow_dispatch:')[0];
+  assert.match(prTrigger, /^    paths:\n(?:^      - .+\n)*^      - '\.github\/workflows\/chat-regression-contract\.yml'$/m);
+  assert.match(workflow, /^  push:\n    branches: \[main\]$/m);
+  assert.match(workflow, /^  workflow_dispatch:$/m);
+  assert.match(workflow, /^jobs:\n  chat-regression-contract:$/m);
+  assert.doesNotMatch(workflow, /^\s+continue-on-error:/m);
+
+  const step = name => {
+    const body = workflow.split('\n      - name: ' + name + '\n')[1];
+    assert.ok(body, 'missing step: ' + name);
+    return body.split('\n      - name: ')[0];
+  };
+  const exactInputs = [
+    'BASE_SHA: ${{ github.event.pull_request.base.sha }}',
+    'HEAD_SHA: ${{ github.event.pull_request.head.sha }}'
+  ];
+  const fetch = step('Fetch exact PR commits');
+  const differential = step('Run chat contract against the exact PR base and head');
+  for (const body of [fetch, differential]) {
+    assert.ok(body.includes("github.event_name == 'pull_request'"));
+    for (const input of exactInputs) assert.ok(body.includes(input), 'missing input: ' + input);
+  }
+  assert.ok(fetch.includes('git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"'));
+  assert.ok(differential.includes('run: node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA"'));
+  const absolute = step('Run absolute chat contract on main or manual dispatch');
+  assert.ok(absolute.includes("github.event_name != 'pull_request'"));
+  assert.match(absolute, /^        run: npm run test:chat:contract$/m);
+
+  const commands = body => body.match(/^          npm run .+$/gm).map(line => line.trim().slice('npm run '.length));
+  assert.deepEqual(commands(step('Run chat regression contract tests')), [
+    'test:chat:reply', 'test:chat:bubbles', 'test:desktop:layout', 'test:bugfix:blockers',
+    'test:media:backup', 'test:forum:media', 'test:api:image', 'test:images', 'test:forum:seed',
+    'build', 'test:forum:mobile', 'test:group:ui', 'test:group:invite-e2e', 'test:wechat:browser'
+  ]);
+  assert.deepEqual(commands(step('Run chat data isolation behavior tests')), [
+    'test:chat:isolation', 'test:chat:isolation:browser'
+  ]);
 });

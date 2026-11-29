@@ -31,6 +31,7 @@ on:
       - 'docs/chat-architecture-contract.md'
       - 'docs/chat-regression-baseline.md'
       - 'package-lock.json'
+      - '.github/workflows/chat-regression-contract.yml'
   workflow_dispatch:
 
 permissions:

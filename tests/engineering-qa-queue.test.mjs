@@ -1188,7 +1188,6 @@ test('engineering-only test and script changes do not trigger unrelated app regr
     assert.ok(paths.includes("- 'tests/**'"));
     assert.ok(paths.includes("- '!tests/engineering-*.test.mjs'"));
   }
-  assert.equal(chatPr.includes('chat-regression-contract.yml'), false);
   assert.ok(chatPush.includes('chat-regression-contract.yml'));
 
   const inspectPr = section(inspect, '  pull_request:', '  workflow_dispatch:');
