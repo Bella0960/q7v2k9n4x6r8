@@ -22,6 +22,30 @@ export function normalizeQqEmail(value) {
   return raw;
 }
 
+function assertSameOriginMutation(request) {
+  const requestOrigin = new URL(request.url).origin;
+  const originHeader = String(request.headers.get('origin') || '').trim();
+  if (!originHeader) {
+    throw new ApiError(403, 'ORIGIN_REQUIRED', '写入请求缺少可信来源信息');
+  }
+  let suppliedOrigin = '';
+  try {
+    suppliedOrigin = new URL(originHeader).origin;
+  } catch {
+    throw new ApiError(403, 'CROSS_ORIGIN_REQUEST_BLOCKED', '写入请求来源无效');
+  }
+  if (suppliedOrigin !== requestOrigin) {
+    throw new ApiError(403, 'CROSS_ORIGIN_REQUEST_BLOCKED', '已拒绝跨来源写入请求');
+  }
+  const fetchSite = String(request.headers.get('sec-fetch-site') || '').trim().toLowerCase();
+  if (fetchSite && fetchSite !== 'same-origin') {
+    throw new ApiError(403, 'CROSS_ORIGIN_REQUEST_BLOCKED', '已拒绝非同源浏览器请求');
+  }
+  if (request.headers.has('x-mao-account-context')) {
+    throw new ApiError(409, 'ACCOUNT_CONTEXT_UNEXPECTED', '请从公开账号入口完成注册验证');
+  }
+}
+
 function normalizeUsername(value) {
   const username = String(value || '').trim();
   if (!USERNAME_RE.test(username)) {
@@ -147,6 +171,7 @@ export function createAccountEmailVerification({
   }
 
   async function sendCode(request) {
+    assertSameOriginMutation(request);
     if (env.MAO_IDENTITY_MODE === 'delegated_preview') {
       return fail(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '账号和注册只能在统一账号系统中管理');
     }
@@ -226,6 +251,7 @@ export function createAccountEmailVerification({
   }
 
   async function verifyCode(request) {
+    assertSameOriginMutation(request);
     if (env.MAO_IDENTITY_MODE === 'delegated_preview') {
       return fail(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '账号和注册只能在统一账号系统中管理');
     }
@@ -281,6 +307,7 @@ export function createAccountEmailVerification({
   }
 
   async function registerWithVerifiedEmail(request, next) {
+    assertSameOriginMutation(request);
     if (env.MAO_IDENTITY_MODE === 'delegated_preview') return next(request);
     if (typeof next !== 'function') return fail(503, 'ACCOUNT_REGISTRATION_UNAVAILABLE', '账号注册服务暂时不可用');
     let body;
