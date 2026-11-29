@@ -111,7 +111,7 @@ export function buildMaoVerificationEmail({ code, expiresMinutes = 5 } = {}) {
         <p style="margin:0;color:#777982;font-size:12px;line-height:1.9;">
           如果这不是你发起的操作，可以忽略这封邮件。你的邮箱不会因此创建账号，也不会获得 MAO 的使用授权。
         </p>
-        <p style="margin:22px 0 0;color:#333;font-family:Georgia,'Songti SC','Noto Serif CJK SC',serif;font-size:22px;font-style:italic;line-height:1.2;">
+        <p style="margin:22px 0 0;color:#333;font-family:'Snell Roundhand','Apple Chancery','Segoe Script','Brush Script MT',cursive;font-size:25px;font-style:normal;line-height:1.2;">
           Mao.
         </p>
       </td>
