@@ -131,6 +131,20 @@ test('verified QQ mailbox can be bound to only one account', async () => {
   assert.equal(h.exec('SELECT id FROM mao_accounts WHERE username_key = ?', 'mailboxcopy').length, 0);
 });
 
+test('one verification challenge cannot create two accounts under concurrent registration', async () => {
+  const h = createHarness();
+  const email = 'parallel.register@qq.com';
+  const sent = await sendCode(h, email);
+  assert.equal(sent.response.status, 200);
+  const results = await Promise.all([
+    register(h, { username: 'ParallelOne', email, code: sent.code }),
+    register(h, { username: 'ParallelTwo', email, code: sent.code })
+  ]);
+  assert.equal(results.filter(result => result.status === 201).length, 1);
+  assert.equal(results.filter(result => result.status === 409).length, 1);
+  assert.equal(h.exec('SELECT id FROM mao_accounts WHERE qq_email = ? AND qq_email_verified_at IS NOT NULL', email).length, 1);
+});
+
 test('email send rate limit blocks repeated requests for one mailbox', async () => {
   const h = createHarness();
   const email = 'rate.limited@qq.com';
