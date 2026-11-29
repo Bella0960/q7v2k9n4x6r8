@@ -253,6 +253,30 @@ test('C6-C8 chat.html -> chat-detail renders 3 members and request context conta
     assert.equal(await page.locator('#chat-status-sub').isVisible(), false,
       'group member/online subtitle must not appear as a gray header box');
 
+    const offlineBadge = page.locator('#chat-group-mode');
+    assert.equal(await offlineBadge.isVisible(), false);
+    const originalGroups = await read(page, 'phone_groups');
+    const offlineGroups = structuredClone(originalGroups);
+    const editedGroup = offlineGroups.find(group => group.id === 'g1');
+    editedGroup.settings = { ...editedGroup.settings, chatMode: 'offline' };
+    for (const groups of [offlineGroups, originalGroups]) {
+      await page.evaluate((groups) => {
+        const newValue = JSON.stringify(groups);
+        localStorage.setItem('phone_groups', newValue);
+        window.dispatchEvent(new StorageEvent('storage', { key: 'phone_groups', newValue }));
+      }, groups);
+      assert.equal(await page.locator('#chat-title').textContent(), '三人测试群（4）');
+      if (groups === offlineGroups) {
+        const name = await page.locator('#chat-title').boundingBox();
+        const badge = await offlineBadge.boundingBox();
+        assert.equal(await offlineBadge.textContent(), '线下');
+        assert.ok(name && badge && badge.x >= name.x + name.width);
+        assert.ok(Math.abs(name.y + name.height / 2 - badge.y - badge.height / 2) <= 2);
+      } else {
+        assert.equal(await offlineBadge.isVisible(), false);
+      }
+    }
+
     await page.locator('#chat-input').fill('大家好');
     await sendFromVisibleComposer(page);
     let body;

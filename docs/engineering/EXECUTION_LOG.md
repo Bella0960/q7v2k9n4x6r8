@@ -809,6 +809,13 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 - CHAT-REPLY-UX-001 continuation after Codex quota interruption: remote remained at 069dd08bc0bc0c6b65f89406c7e6ec62b0a4d4d1; reconstructed the screenshot-confirmed initialization fix by resolving mode before all mode-dependent prompt/reply decisions. Cleared inherited borders/padding in scoped light-theme CSS and made browser typing/busy observation atomic. Inline syntax and four extracted mode decisions passed; complete browser/Node tests and official conflict scan NOT VERIFIED. No deployment.
 
+## 2026-11-30 | CHAT-HEADER-UI-002 | 状态与标题同行
+
+- 延续 PR #587，使用线上 QA 回执和 PR merge base `70f89001ebc4f1f523efbb470b054012736a6804`。祖先提交 `8eb63654` 已集成 #566 对应的 CHAT-REPLY-UX-001。
+- 保留单聊在线绿点、旁白入口和既有发送生命周期。输入中只显示「正在输入…」，收尾恢复姓名。短线下与长线下页在现有导航内将线下标识放到角色名称右侧。线下群聊同排显示标识，保留群名、人数、公告及成员发言逻辑。
+- 浏览器回归通过现有模式菜单进入短线下和长线下，并校验手机及桌面布局。群聊回归校验线上和线下切换期间的群成员人数与后续回复。修正新增教程断言的转义错误。
+- 不涉及消息历史、存储格式、路由或迁移。回滚范围为本 PR 的界面和测试补丁。QA 发布由 GOV-006 协调者处理。
+
 ## 2026-11-28 | CHAT-CORE-INTEGRATION-001 | QA-baseline three-way closeout
 
 - Live `qa-build-receipt.json` and the fixed reusable workflow both verified source baseline `4b49c0a95ea8cfedc8aa2007c061a1f6f6771431` (QA run 45885895415 / #98). Integration preserved the requested `#562 → #563 → #564` semantics without merging main or publishing QA.

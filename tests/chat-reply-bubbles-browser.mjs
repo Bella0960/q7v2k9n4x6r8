@@ -396,29 +396,99 @@ async function main() {
     await waitForRows(page,1);
     const status=page.locator('#chat-status-sub');
     const star=page.locator('#voice-input-btn');
-    const titleBefore=await page.locator('#chat-title').textContent();
+    const title=page.locator('#chat-title');
+
+    // Online presence and narration mode share the title line.
+    await page.evaluate(() => localStorage.setItem('chat_mode_bubA','narration'));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await waitForRows(page,1);
+    assert.equal(await status.getAttribute('data-presence'),'narration');
+    assert.equal(await status.textContent(),'旁白');
+    let nameBox=await title.boundingBox();
+    let statusBox=await status.boundingBox();
+    assert.ok(nameBox && statusBox && statusBox.x >= nameBox.x + nameBox.width - 1,
+      'narration label must be to the right of the character name');
+    assert.ok(Math.abs((statusBox.y + statusBox.height / 2) - (nameBox.y + nameBox.height / 2)) <= 2,
+      'narration label must share the name baseline');
+
+    await page.evaluate(() => localStorage.setItem('chat_mode_bubA','online'));
+    await page.reload({waitUntil:'domcontentloaded'});
+    await waitForRows(page,1);
     assert.equal(await status.getAttribute('data-presence'),'online');
     assert.equal(await status.textContent(),'');
+    nameBox=await title.boundingBox();
+    statusBox=await status.boundingBox();
+    assert.ok(nameBox && statusBox && statusBox.x >= nameBox.x + nameBox.width - 1,
+      'green online dot must be to the right of the character name');
+    assert.ok(Math.abs((statusBox.y + statusBox.height / 2) - (nameBox.y + nameBox.height / 2)) <= 2,
+      'green online dot must share the name baseline');
+    const dot = await status.evaluate(el => {
+      const style = getComputedStyle(el, '::before');
+      return { display: style.display, color: style.backgroundColor, width: style.width, height: style.height };
+    });
+    assert.deepEqual(dot,{display:'block',color:'rgb(66, 185, 107)',width:'6px',height:'6px'});
+
+    const titleBefore=await title.textContent();
     mockReplyText='今天阳光很好！我刚刚买了一杯咖啡。等会儿准备去书店。';
     await star.click();
     const typing = await page.waitForFunction(()=>{
       const status=document.getElementById('chat-status-sub');
       const star=document.getElementById('voice-input-btn');
       if(status.dataset.presence!=='typing'||star.getAttribute('aria-busy')!=='true') return false;
-      return {text:status.textContent,title:document.getElementById('chat-title').textContent,
+      const title=document.getElementById('chat-title');
+      const row=document.getElementById('chat-title-row');
+      const statusRect=status.getBoundingClientRect();
+      const rowRect=row.getBoundingClientRect();
+      return {text:status.textContent,title:title.textContent,
+        titleVisible:getComputedStyle(title).display!=='none',
+        rowTyping:row.classList.contains('is-typing'),
+        statusCentered:Math.abs((statusRect.left+statusRect.width/2)-(rowRect.left+rowRect.width/2))<=1,
         disabled:star.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
         border:getComputedStyle(document.getElementById('plus-action-btn')).borderLeftWidth};
     });
-    assert.deepEqual(await typing.jsonValue(),{text:'正在输入…',title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
+    assert.deepEqual(await typing.jsonValue(),{text:'正在输入…',title:titleBefore,titleVisible:false,rowTyping:true,statusCentered:true,disabled:true,placeholderCount:0,border:'0px'});
     await page.waitForFunction(()=>document.querySelectorAll('#chat-messages .msg-row').length===2);
     assert.equal(await status.getAttribute('data-presence'),'typing');
-    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
+    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' &&
+      !document.getElementById('chat-title-row').classList.contains('is-typing') &&
+      !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
     assert.equal(await star.isEnabled(),true);
+    assert.equal(await title.isVisible(),true);
+    assert.equal(await title.textContent(),titleBefore);
     assert.equal(await status.textContent(),'');
     const starHistory=await readHistory(page,'chat_history_bubA');
     assert.equal(starHistory.filter(m=>m.role==='user').length,1);
     assert.deepEqual(starHistory.filter(m=>m.role==='assistant').map(m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
-    results.push('星星触发即时输入状态，角色名不变化，完整回复逐条显示，结束恢复绿点');
+    results.push('在线绿点与旁白标签位于姓名右侧；回复期间姓名隐藏并由「正在输入…」替代，结束恢复姓名与绿点');
+
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const [mode, path] of [['offline-short', 'journey'], ['offline-long', 'date']]) {
+        await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA', { waitUntil: 'domcontentloaded' });
+        await page.locator('#chat-status-sub').click();
+        await Promise.all([
+          page.waitForURL('**/chat/date/' + path + '.html?**'),
+          page.locator('[data-chat-mode="' + mode + '"]').click()
+        ]);
+        const offlineName = page.locator('header #offline-name');
+        await offlineName.waitFor();
+        assert.equal(await offlineName.textContent(), titleBefore);
+        const layout = await offlineName.evaluate((element) => {
+          const badge = element.nextElementSibling;
+          const name = element.getBoundingClientRect();
+          const label = badge.getBoundingClientRect();
+          return {
+            text: badge.textContent,
+            gap: label.left - name.right,
+            centerOffset: (label.top + label.bottom - name.top - name.bottom) / 2
+          };
+        });
+        assert.equal(layout.text, '线下');
+        assert.ok(layout.gap > 0 && Math.abs(layout.centerOffset) <= 2,
+          mode + ': badge must share the name row at width ' + width + ': ' + JSON.stringify(layout));
+      }
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
 
     // ================= 2b. 浏览器真实链路：用户发送持久化失败 =================
     // 故障注入仅针对当前角色聊天记录，不改其他本地设置，不调用正式 AI。
