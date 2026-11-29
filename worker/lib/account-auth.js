@@ -358,8 +358,23 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (!response || typeof response.messageId !== 'string' || !response.messageId) {
         throw new Error('delivery_rejected');
       }
-    } catch {
+    } catch (error) {
       store.deleteMaoEmailVerificationChallenge(id);
+      const deliveryCode = String(error?.code || '');
+      if (deliveryCode === 'E_RECIPIENT_PLAN_RESTRICTED' ||
+          deliveryCode === 'E_RECIPIENT_NOT_ALLOWED') {
+        throw new ApiError(
+          503,
+          'EMAIL_RECIPIENT_NOT_ALLOWED',
+          '当前免费邮件服务只允许向已验证的收件邮箱发送；这个邮箱尚未完成验证。'
+        );
+      }
+      if (['E_SENDER_DOMAIN_NOT_AVAILABLE', 'E_SENDER_DOMAIN_NOT_CONFIGURED', 'E_EMAIL_SENDING_NOT_READY'].includes(deliveryCode)) {
+        throw new ApiError(503, 'EMAIL_SENDER_NOT_READY', 'MAO 邮件发送域名尚未完成配置，请稍后重试');
+      }
+      if (deliveryCode === 'E_RATE_LIMIT_EXCEEDED' || deliveryCode === 'E_DAILY_LIMIT_EXCEEDED') {
+        throw new ApiError(429, 'EMAIL_DELIVERY_RATE_LIMITED', '邮件发送次数已达到服务限制，请稍后重试');
+      }
       throw new ApiError(503, 'EMAIL_DELIVERY_FAILED', '验证码邮件暂时发送失败，请稍后重试');
     }
     return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
