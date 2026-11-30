@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "mode": "synthetic-pilot",
+  "revision": 0,
+  "tasks": [
+    {
+      "id": "PILOT-001",
+      "status": "unclaimed",
+      "owner": null,
+      "paths": [
+        "synthetic/a.js"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "PILOT-002",
+      "status": "unclaimed",
+      "owner": null,
+      "paths": [
+        "synthetic/a.js"
+      ],
+      "depends_on": []
+    },
+    {
+      "id": "PILOT-003",
+      "status": "unclaimed",
+      "owner": null,
+      "paths": [
+        "synthetic/b.js"
+      ],
+      "depends_on": [
+        "PILOT-001"
+      ]
+    }
+  ]
+}
