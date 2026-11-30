@@ -22,11 +22,15 @@ const [input, cursor] = process.argv.slice(2);
 if (input === 'watch') {
   let after = Number(cursor ?? 0);
   if (!Number.isSafeInteger(after) || after < 0) throw Error('Invalid revision');
+  let epoch = process.env.GOV007_CURSOR_EPOCH;
   while (true) {
     const result = await send({ action: 'events', after });
     if (result.status !== 200) throw Error(result.reason);
+    if ((epoch && epoch !== result.epoch) || after > result.revision)
+      throw Error('Authority restored; refresh the snapshot and reset the event cursor');
+    epoch = result.epoch;
     for (const event of result.events) {
-      console.log(JSON.stringify(event));
+      console.log(JSON.stringify({ ...event, epoch }));
       after = event.revision;
     }
     if (after >= result.revision) await delay(1000);

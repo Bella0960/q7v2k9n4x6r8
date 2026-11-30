@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { closeSync, openSync } from 'node:fs';
+import { backup, DatabaseSync } from 'node:sqlite';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,96}$/.test(value);
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
@@ -12,6 +13,11 @@ const validPath = value => typeof value === 'string' && value.length <= 512 &&
 const pathsValid = paths => Array.isArray(paths) && paths.length > 0 && paths.length <= 256 &&
   paths.every(validPath) && new Set(paths.map(pathKey)).size === paths.length;
 const overlaps = (a, b) => a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
+const branchName = value => typeof value === 'string' &&
+  /^gov-007\/pilot-work\/[a-f0-9-]{36}$/.test(value);
+const shortText = value => typeof value === 'string' && value.trim() && value.length <= 500;
+const submissionOf = ({ pr, base, head, paths }) => ({ pr, base, head, paths: [...paths].sort() });
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const active = task => !['unclaimed', 'done'].includes(task.status);
 const working = task => ['claimed', 'in_progress', 'blocked'].includes(task.status);
 
@@ -57,6 +63,7 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
     CREATE TABLE IF NOT EXISTS receipts_v1 (
       actor TEXT NOT NULL, request TEXT NOT NULL, fingerprint TEXT NOT NULL, response TEXT NOT NULL,
       PRIMARY KEY(actor, request));
+    CREATE TABLE IF NOT EXISTS revoked_v2 (actor TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS events_v1 (revision INTEGER PRIMARY KEY, event TEXT NOT NULL);`);
   if (initial) db.prepare('INSERT OR IGNORE INTO authority_v1 VALUES (1, ?)').run(JSON.stringify(initial));
   const read = db.prepare('SELECT state FROM authority_v1 WHERE id=1');
@@ -67,20 +74,31 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
   const event = db.prepare('INSERT INTO events_v1 VALUES (?, ?)');
   const events = db.prepare('SELECT event FROM events_v1 WHERE revision>? ORDER BY revision LIMIT 250');
 
-  function append(state, task, action, actor, now) {
+  const revoked = db.prepare('SELECT actor FROM revoked_v2 WHERE actor=?');
+  const revoke = db.prepare('INSERT OR IGNORE INTO revoked_v2 VALUES (?)');
+  db.exec('CREATE TABLE IF NOT EXISTS authority_epoch (id INTEGER PRIMARY KEY CHECK (id=1), value TEXT NOT NULL)');
+  db.prepare('INSERT OR IGNORE INTO authority_epoch VALUES (1, ?)').run(randomUUID());
+  const epoch = db.prepare('SELECT value FROM authority_epoch WHERE id=1');
+
+  function append(state, task, action, actor, now, details) {
     state.revision++;
     event.run(state.revision, JSON.stringify({ revision: state.revision, task_id: task.id,
-      action, actor, at: now, status: task.status, generation: task.generation }));
+      action, actor, at: now, status: task.status, generation: task.generation, details }));
   }
 
   function expire(state, now) {
     for (const task of state.tasks) {
       // A submitted head retains its lock until the coordinator closes or reopens review.
       if (!active(task) || task.status === 'review' || task.expires_at > now) continue;
-      for (const field of ['owner', 'branch', 'expires_at', 'handoff_to']) delete task[field];
-      task.status = 'unclaimed';
+      release(task);
       append(state, task, 'expire', null, now);
     }
+  }
+
+  function release(task) {
+    for (const field of ['owner', 'branch', 'expires_at', 'handoff_to', 'handoff_offer', 'intent', 'submission'])
+      delete task[field];
+    task.status = 'unclaimed';
   }
 
   const dependsReady = (state, task) =>
@@ -94,7 +112,7 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
     task.branch = 'gov-007/pilot-work/' + randomUUID();
     task.status = 'claimed';
     task.expires_at = now + leaseMs;
-    delete task.handoff_to;
+    for (const field of ['handoff_to', 'handoff_offer', 'intent']) delete task[field];
   }
 
   function proof(body, task) {
@@ -103,14 +121,29 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
       body.paths.every(path => task.paths.includes(path));
   }
 
-  function change(state, actor, body, now) {
+  function change(state, actor, body, now, verifiedCheckpoint) {
     const action = body.action;
+    if (action === 'revoke_window') {
+      if (actor.role !== 'coordinator') return deny(403, 'COORDINATOR_REQUIRED');
+      if (actors.get(body.target) !== 'window') return deny(400, 'WINDOW_UNKNOWN');
+      const updated = revoke.run(body.target).changes;
+      if (updated) {
+        for (const task of state.tasks) {
+          if (active(task) && task.owner === body.target) {
+            release(task);
+            append(state, task, 'revoke_claim', actor.id, now);
+          }
+        }
+        append(state, { id: null }, action, actor.id, now, { target: body.target });
+      }
+      return { status: 200, revision: state.revision };
+    }
     if (action === 'acceptance' && actor.role !== 'acceptor') return deny(403, 'ACCEPTOR_REQUIRED');
     if (['register', 'ready'].includes(action) && actor.role !== 'gov006')
       return deny(403, 'GOV006_REQUIRED');
     if (['expand', 'reopen'].includes(action) && actor.role !== 'coordinator')
       return deny(403, 'COORDINATOR_REQUIRED');
-    if (['claim', 'claim_next', 'start', 'progress', 'block', 'resume', 'renew', 'offer', 'accept', 'preedit'].includes(action) &&
+    if (['claim', 'claim_next', 'start', 'progress', 'block', 'resume', 'renew', 'offer', 'accept', 'preedit', 'submit_intent'].includes(action) &&
         actor.role !== 'window') return deny(403, 'WINDOW_REQUIRED');
     const eligible = task => task.status === 'unclaimed' &&
       dependsReady(state, task) && !conflict(state, task, task.paths);
@@ -119,34 +152,41 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
       state.tasks.find(item => item.id === body.task_id);
     if (!task) return deny(404, action === 'claim_next' ? 'NO_ELIGIBLE_TASK' : 'TASK_UNKNOWN');
 
+    let details;
     if (action === 'claim' || action === 'claim_next') {
       if (task.status !== 'unclaimed') return deny(409, 'TASK_OCCUPIED');
       if (!dependsReady(state, task)) return deny(409, 'DEPENDENCY_INCOMPLETE');
       if (conflict(state, task, task.paths)) return deny(409, 'PATH_OCCUPIED');
       assign(task, actor.id, now);
     } else {
-      if (!active(task) || task.generation !== body.generation) return deny(409, 'STALE_CLAIM');
+      if (!active(task) || task.generation !== body.generation || task.branch !== body.branch) return deny(409, 'STALE_CLAIM');
       if (action === 'accept') {
         if (task.status !== 'handoff_pending' || task.handoff_to !== actor.id)
           return deny(403, 'HANDOFF_NOT_AUTHORIZED');
+        if (!task.handoff_offer || task.handoff_offer.checkpoint_sha !== body.checkpoint_sha)
+          return deny(409, 'CHECKPOINT_MISMATCH');
+        details = task.handoff_offer;
+        task.handoff = details;
         assign(task, actor.id, now);
       } else if (action === 'expand') {
         if (!working(task) || !pathsValid(body.paths) || !task.paths.every(path => body.paths.includes(path)))
           return deny(400, 'SCOPE_INVALID');
         if (conflict(state, task, body.paths)) return deny(409, 'PATH_OCCUPIED');
         task.paths = body.paths;
+        delete task.intent;
         task.generation++;
+        task.branch = 'gov-007/pilot-work/' + randomUUID();
       } else if (action === 'reopen') {
         if (task.status !== 'review') return deny(409, 'REVIEW_REQUIRED');
         delete task.submission;
         assign(task, task.owner, now);
       } else if (['register', 'ready', 'acceptance'].includes(action)) {
         if (!proof(body, task)) return deny(409, 'PR_SCOPE_MISMATCH');
-        const { pr, base, head, paths } = body;
-        const submission = { pr, base, head, paths: [...paths].sort() };
+        const submission = submissionOf(body);
+        if (!same(task.intent, submission)) return deny(409, 'SUBMISSION_INTENT_REQUIRED');
         if (action === 'register') {
           if (task.status === 'review' && JSON.stringify(task.submission) === JSON.stringify(submission))
-            return { status: 200, generation: task.generation };
+            return { status: 200, revision: state.revision, task };
           if (task.status !== 'in_progress') return deny(409, 'IN_PROGRESS_REQUIRED');
           task.status = 'review';
           task.submission = submission;
@@ -156,7 +196,7 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
             return deny(409, 'REVIEW_HEAD_MISMATCH');
           if (action === 'ready') return { status: 200, generation: task.generation };
           if (!id(body.acceptance_id)) return deny(400, 'ACCEPTANCE_REQUIRED');
-          task.acceptance = { id: body.acceptance_id, head, at: now };
+          task.acceptance = { id: body.acceptance_id, head: submission.head, at: now };
           task.status = 'done';
         }
       } else {
@@ -170,47 +210,76 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
         if (action === 'start' && task.status === 'claimed') task.status = 'in_progress';
         else if (action === 'block' && ['claimed', 'in_progress'].includes(task.status)) task.status = 'blocked';
         else if (action === 'resume' && task.status === 'blocked') task.status = 'in_progress';
-        else if (action === 'offer' && working(task) && actors.get(body.to) === 'window' && body.to !== actor.id) {
+        else if (action === 'submit_intent' && task.status === 'in_progress') {
+          if (!proof(body, task)) return deny(409, 'PR_SCOPE_MISMATCH');
+          task.intent = submissionOf(body);
+        } else if (action === 'offer' && working(task)) {
+          if (actors.get(body.to) !== 'window' || body.to === actor.id || revoked.get(body.to))
+            return deny(400, 'INVALID_RECIPIENT');
+          if (!sha(body.checkpoint_sha) || !shortText(body.remaining) || !Array.isArray(body.evidence) ||
+              !body.evidence.length || body.evidence.length > 10 || !body.evidence.every(shortText))
+            return deny(400, 'INVALID_CHECKPOINT');
+          if (verifiedCheckpoint !== body.checkpoint_sha) return deny(409, 'CHECKPOINT_UNVERIFIED');
+          details = { checkpoint_sha: body.checkpoint_sha, source_branch: task.branch,
+            source_generation: task.generation, offered_by: actor.id, recipient: body.to,
+            remaining: body.remaining, evidence: body.evidence };
           task.status = 'handoff_pending';
           task.handoff_to = body.to;
+          task.handoff_offer = details;
+          task.expires_at = now + leaseMs;
+          delete task.intent;
         } else if (action === 'progress' && working(task) && typeof body.note === 'string' &&
                    body.note.trim() && body.note.length <= 500) task.note = body.note;
         else if (action !== 'renew' || !working(task)) return deny(409, 'TRANSITION_DENIED');
         if (working(task)) task.expires_at = now + leaseMs;
       }
     }
-    append(state, task, action, actor.id, now);
+    append(state, task, action, actor.id, now, details);
     return { status: 200, revision: state.revision, task };
   }
 
-  function dispatch(token, body) {
+  function dispatch(token, body, verifiedCheckpoint) {
     const actor = typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) &&
       credentials.get(digest(token));
     if (!actor) return deny(401, 'AUTH_REQUIRED');
     if (!body || typeof body !== 'object' || Array.isArray(body)) return deny(400, 'REQUEST_INVALID');
-    const query = ['read', 'events'].includes(body.action);
+    const query = ['read', 'events', 'probe'].includes(body.action);
     const readOnly = query || ['ready', 'preedit'].includes(body.action);
     if ((!readOnly && !id(body.request_id)) ||
-        (!query && body.action !== 'claim_next' && !id(body.task_id)) ||
+        (!query && !['claim_next', 'revoke_window'].includes(body.action) && !id(body.task_id)) ||
+        (body.action === 'probe' && !id(body.nonce)) ||
         (body.action === 'events' && (!Number.isSafeInteger(body.after) || body.after < 0)))
       return deny(400, 'REQUEST_INVALID');
     // Canonicalize top-level fields. Nested objects are outside the v1 request contract.
     const fingerprint = digest(JSON.stringify(Object.entries(body).sort(([a], [b]) => a.localeCompare(b))));
     db.exec('BEGIN IMMEDIATE');
     try {
+      if (revoked.get(actor.id)) {
+        db.exec('COMMIT');
+        return deny(401, 'AUTH_REVOKED');
+      }
       const state = JSON.parse(read.get().state);
       const revision = state.revision;
       const now = clock();
       expire(state, now);
       const previous = !readOnly && replay.get(actor.id, body.request_id);
       let response;
-      if (previous) response = previous.fingerprint === fingerprint ?
-        { ...JSON.parse(previous.response), replayed: true } : deny(409, 'REQUEST_ID_REUSED');
-      else if (body.action === 'read') response = { status: 200, ...state };
-      else if (body.action === 'events') response = { status: 200, revision: state.revision,
+      if (previous) {
+        const historical = JSON.parse(previous.response);
+        const old = historical.task;
+        const current = old && state.tasks.find(task => task.id === old.id);
+        if (previous.fingerprint !== fingerprint) response = deny(409, 'REQUEST_ID_REUSED');
+        else if (old?.branch && (current.branch !== old.branch || current.generation !== old.generation))
+          response = deny(409, 'STALE_RECEIPT');
+        else response = { ...historical, replayed: true };
+      }
+      else if (body.action === 'probe') response = { status: 200, nonce: body.nonce,
+        actor: actor.id, role: actor.role, epoch: epoch.get().value, revision: state.revision };
+      else if (body.action === 'read') response = { status: 200, epoch: epoch.get().value, ...state };
+      else if (body.action === 'events') response = { status: 200, epoch: epoch.get().value, revision: state.revision,
         events: events.all(body.after).map(row => JSON.parse(row.event)) };
       else {
-        response = change(state, actor, body, now);
+        response = change(state, actor, body, now, verifiedCheckpoint);
         if (!readOnly && response.status === 200)
           receipt.run(actor.id, body.request_id, fingerprint, JSON.stringify(response));
       }
@@ -223,5 +292,45 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
     }
   }
 
-  return { dispatch, close: () => db.close() };
+  function canVerifyCheckpoint(token, branch, head) {
+    const actor = typeof token === 'string' && credentials.get(digest(token));
+    return actor?.role === 'window' && !revoked.get(actor.id) && branchName(branch) && sha(head);
+  }
+
+  return { dispatch, canVerifyCheckpoint, close: () => db.close() };
+}
+
+// Restore only into a new file. Deauthorize all in-flight work before making it available.
+export async function backupAuthority(source, destination, { restore = false } = {}) {
+  const db = new DatabaseSync(source, { readOnly: true });
+  try {
+    if (db.prepare('PRAGMA quick_check').get().quick_check !== 'ok') throw Error('Invalid source database');
+    if (!db.prepare('SELECT id FROM authority_v1 WHERE id=1').get()) throw Error('Missing authority state');
+    closeSync(openSync(destination, 'wx', 0o600));
+    await backup(db, destination);
+  } finally { db.close(); }
+  const copy = new DatabaseSync(destination);
+  try {
+    if (copy.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw Error('Invalid backup');
+    if (!restore) return;
+    copy.exec('PRAGMA synchronous=FULL; BEGIN IMMEDIATE');
+    try {
+      const state = JSON.parse(copy.prepare('SELECT state FROM authority_v1 WHERE id=1').get().state);
+      const append = copy.prepare('INSERT INTO events_v1 VALUES (?, ?)');
+      for (const task of state.tasks.filter(active)) {
+        for (const field of ['owner', 'branch', 'expires_at', 'handoff_to', 'handoff_offer', 'intent', 'submission'])
+          delete task[field];
+        task.generation++;
+        task.status = 'unclaimed';
+        append.run(++state.revision, JSON.stringify({ revision: state.revision, task_id: task.id,
+          action: 'restore_invalidate', status: task.status, generation: task.generation, at: Date.now() }));
+      }
+      copy.prepare('UPDATE authority_v1 SET state=? WHERE id=1').run(JSON.stringify(state));
+      copy.prepare('UPDATE authority_epoch SET value=? WHERE id=1').run(randomUUID());
+      copy.exec('COMMIT');
+    } catch (error) {
+      copy.exec('ROLLBACK');
+      throw error;
+    }
+  } finally { copy.close(); }
 }

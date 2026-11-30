@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { inspectBranchRules } from './github-boundary.mjs';
 
 export function gov007Mode() {
   const mode = process.env.MAOMAO_GOV007_MODE ?? 'off';
@@ -28,6 +29,10 @@ export async function gov007Gate(stage, { repository, pr, manifest }, getPaths) 
       if (!response.ok) throw Error('GOV-007 authority denied request (HTTP ' + response.status + ')');
       return response.json();
     }
+    if (mode === 'enforce' && !loopback) {
+      const { missing } = await inspectBranchRules(pr.head.ref);
+      if (missing.length) throw Error('Required GOV-007 GitHub branch rules missing: ' + missing.join(', '));
+    }
     const paths = getPaths();
     if (!paths.length || !Number.isSafeInteger(pr.number)) throw Error('GOV-007 requires a complete PR diff');
     const state = await call({ action: 'read' });
@@ -35,8 +40,10 @@ export async function gov007Gate(stage, { repository, pr, manifest }, getPaths) 
     if (!claim || claim.branch !== pr.head.ref || !paths.every(path => claim.paths.includes(path)))
       throw Error('GOV-007 claim does not cover PR branch and scope');
     if (mode === 'shadow') {
-      if (stage === 'register' && (claim.status !== 'in_progress' || claim.expires_at <= Date.now()))
-        throw Error('GOV-007 claim is not in progress');
+      if (stage === 'register' && (claim.status !== 'in_progress' || claim.expires_at <= Date.now() ||
+          claim.intent?.pr !== pr.number || claim.intent?.base !== manifest.base ||
+          claim.intent?.head !== manifest.head || JSON.stringify(claim.intent?.paths) !== JSON.stringify([...paths].sort())))
+        throw Error('GOV-007 claim or exact submission intent is missing');
       if (stage === 'register') return;
     }
     const body = { action: stage, task_id: manifest.id, generation: claim.generation,
