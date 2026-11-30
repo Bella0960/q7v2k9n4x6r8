@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "mode": "synthetic-pilot",
-  "revision": 1,
+  "revision": 2,
   "tasks": [
     {
       "id": "PILOT-001",
@@ -31,6 +31,15 @@
       "depends_on": [
         "PILOT-001"
       ]
+    },
+    {
+      "id": "PILOT-004",
+      "status": "claimed",
+      "owner": "pilot-window-B",
+      "paths": [
+        "synthetic/c.js"
+      ],
+      "depends_on": []
     }
   ]
 }
