@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { readJsonc } from './support/text-encoding.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFileSync(resolve(root, relativePath), 'utf8');
@@ -1906,9 +1907,7 @@ test('Service Worker navigation does not abort slow mobile page requests', () =>
 });
 
 test('Cloudflare Worker preserves explicit HTML routes and maps only the root to the desktop index', () => {
-  const wranglerRaw = read('wrangler.jsonc');
-  // Strip BOM and normalize Windows line endings before removing the JSONC comment.
-  const wranglerConfig = JSON.parse(wranglerRaw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/^\/\/.*\n/, ''));
+  const wranglerConfig = readJsonc(resolve(root, 'wrangler.jsonc'));
   const worker = read('worker.js');
 
   assert.equal(wranglerConfig.main, 'worker.js');
@@ -2985,4 +2984,52 @@ test('chat extras: unsupported lock mechanism fails closed before wallet writes'
   assert.equal(writes, 0);
   assert.equal(ai, 0);
   assert.match(messages[0], /无法安全锁定钱包/);
+});
+
+test('Worker routes authenticated HTML and preserves non-document asset requests', async () => {
+  const { default: worker } = await import('../worker.js');
+  const assetRequests = [];
+  const accountId = 'MAO-TESTACCOUNT1';
+  const env = {
+    CLOUD_DB: {
+      idFromName: name => name,
+      get: () => ({
+        fetch: async request => {
+          assert.equal(new URL(request.url).pathname, '/api/accounts/me');
+          assert.equal(request.headers.get('cookie'), 'session=fixture');
+          return Response.json({ account: { id: accountId, role: 'user', status: 'active' } });
+        }
+      })
+    },
+    ASSETS: {
+      fetch: async request => {
+        assetRequests.push([request.method, new URL(request.url).pathname]);
+        return new Response('<html><head></head><body></body></html>', {
+          headers: { 'content-type': 'text/html' }
+        });
+      }
+    }
+  };
+  const dispatch = (pathname, method, bindings, headers) =>
+    worker.fetch(new Request('https://example.com' + pathname, { method, headers }), bindings);
+
+  for (const pathname of ['/', '/chat/chat/chat-detail.html']) {
+    const denied = await dispatch(pathname, 'GET', { ASSETS: env.ASSETS });
+    assert.equal(denied.status, 302);
+    assert.equal(new URL(denied.headers.get('location')).pathname, '/account/index.html');
+  }
+  assert.deepEqual(assetRequests, []);
+
+  for (const [pathname, expected] of [['/', '/index.html'], ['/chat/chat/chat-detail.html', '/chat/chat/chat-detail.html']]) {
+    const response = await dispatch(pathname, 'GET', env, { cookie: 'session=fixture' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(assetRequests.splice(0), [['GET', expected]]);
+    assert.match(await response.text(), /name="mao-account-id" content="MAO-TESTACCOUNT1"/);
+  }
+
+  for (const [method, pathname] of [['GET', '/sw.js'], ['GET', '/style.css'], ['GET', '/unknown'], ['POST', '/']]) {
+    const response = await dispatch(pathname, method, { ASSETS: env.ASSETS });
+    assert.equal(response.status, 200);
+    assert.deepEqual(assetRequests.splice(0), [[method, pathname]]);
+  }
 });
