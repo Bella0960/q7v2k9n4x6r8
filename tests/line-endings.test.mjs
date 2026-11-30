@@ -109,3 +109,18 @@ test('异常 JSONC 抛出语法错误', () => {
     assert.throws(() => parseJsonc(BOM + source), SyntaxError);
   }
 });
+
+test('JSONC 助手拒绝块注释、行尾注释和尾逗号', () => {
+  const unsupported = [
+    ['/* leading block */', '{"url":"https://example.com/a//b"}'],
+    ['{', '  /* embedded block */', '  "url":"https://example.com/a//b"', '}'],
+    ['{"url":"https://example.com/a//b"} // inline'],
+    ['{', '  "url":"https://example.com/a//b",', '}']
+  ];
+  for (const lines of unsupported) {
+    for (const ending of ['\n', '\r\n', '\r']) {
+      assert.throws(() => parseJsonc(BOM + lines.join(ending)), SyntaxError);
+    }
+    assert.throws(() => parseJsonc(BOM + toMixed(lines.join('\n'))), SyntaxError);
+  }
+});
