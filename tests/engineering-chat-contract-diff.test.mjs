@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { compareContractResults, parseContractTap, runContractDiff } from '../scripts/engineering-chat-contract-diff.mjs';
 
-function report(tests) {
+function tap(tests) {
   const output = ['TAP version 13'];
   let failures = 0;
   for (const [index, [name, failed]] of tests.entries()) {
@@ -21,26 +21,38 @@ function report(tests) {
   output.push('1..' + tests.length, '# tests ' + tests.length, '# suites 0',
     '# pass ' + (tests.length - failures), '# fail ' + failures,
     '# cancelled 0', '# skipped 0', '# todo 0', '# duration_ms 12.3');
-  return { command: 'node --test contract.test.mjs', status: failures ? 1 : 0, stdout: output.join('\n') };
+  return { status: failures ? 1 : 0, stdout: output.join('\n') };
 }
+
+function report(tests, otherTests) {
+  const files = new Map([['contract.test.mjs', tap(tests)]]);
+  if (otherTests) files.set('other.test.mjs', tap(otherTests));
+  return {
+    command: 'node --test ' + [...files.keys()].join(' '),
+    ...tap([...tests, ...(otherTests ?? [])]),
+    files
+  };
+}
+
+const identity = (file, name) => JSON.stringify([file, name]);
 
 const baseline = report([['first test', true], ['second test', false]]);
 
 test('identical failures are historical even when test order changes', () => {
   const head = report([['second test', false], ['first test', true]]);
   assert.deepEqual(compareContractResults(baseline, head), {
-    baseFailures: ['first test'], headFailures: ['first test'], addedFailures: [], fixedFailures: []
+    baseFailures: [identity('contract.test.mjs', 'first test')], headFailures: [identity('contract.test.mjs', 'first test')], addedFailures: [], fixedFailures: []
   });
 });
 
 test('a repaired test reduces the failure set', () => {
   const head = report([['first test', false], ['second test', false]]);
-  assert.deepEqual(compareContractResults(baseline, head).fixedFailures, ['first test']);
+  assert.deepEqual(compareContractResults(baseline, head).fixedFailures, [identity('contract.test.mjs', 'first test')]);
 });
 
 test('a new failure is detected even when the total number of failures is unchanged', () => {
   const head = report([['first test', false], ['second test', true]]);
-  assert.deepEqual(compareContractResults(baseline, head).addedFailures, ['second test']);
+  assert.deepEqual(compareContractResults(baseline, head).addedFailures, [identity('contract.test.mjs', 'second test')]);
 });
 
 test('duplicate names, truncated TAP, runner errors and exit mismatches fail closed', () => {
@@ -62,6 +74,33 @@ test('base tests and the suite command must be retained', () => {
   assert.throws(() => compareContractResults(baseline, { ...baseline, command: 'different' }), /command changed/);
 });
 
+test('cross-file names retain distinct identities and diagnostic comments are accepted', () => {
+  const base = report([['same', true]], [['same', false]]);
+  const head = report([['same', false]], [['same', true]]);
+  head.stdout = head.stdout.replace('# Subtest: same', '# [Chat] captured diagnostic\n# Subtest: same');
+  const result = compareContractResults(base, head);
+  assert.deepEqual(result.addedFailures, [identity('other.test.mjs', 'same')]);
+  assert.deepEqual(result.fixedFailures, [identity('contract.test.mjs', 'same')]);
+});
+
+test('file runs must cover the declared suite and agree with its identities and outcomes', () => {
+  const cases = [
+    report([['same', false], ['same', false]], [['other', false]]),
+    { ...baseline, files: new Map() },
+    { ...baseline, files: new Map([['contract.test.mjs', tap([])]]) },
+    { ...baseline, files: new Map([['contract.test.mjs', tap([['first test', false], ['second test', true]])]]) },
+    { ...baseline, stdout: baseline.stdout.replace('# fail 1', '# fail 2') },
+    { ...baseline, stdout: baseline.stdout.replace('# cancelled 0', '# cancelled 1') },
+    { ...baseline, stdout: baseline.stdout.replace('# Subtest: first test', 'Bail out! broken\n# Subtest: first test') },
+    { ...baseline, stdout: baseline.stdout.replace('# Subtest: first test', '# Subtest broken\n# Subtest: first test') }
+  ];
+  for (const result of cases) assert.throws(() => compareContractResults(result, result), /TAP|file runs/);
+
+  const moved = report([['second test', false]], [['first test', true], ['other', false]]);
+  const original = report([['first test', true], ['second test', false]], [['other', false]]);
+  assert.throws(() => compareContractResults(original, moved), /missing at head/);
+});
+
 test('the exact revisions are run independently and either unavailable revision fails closed', t => {
   const repo = mkdtempSync(join(tmpdir(), 'chat-contract-test-'));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
@@ -81,7 +120,7 @@ test('the exact revisions are run independently and either unavailable revision 
   const unknown = 'f'.repeat(40);
   assert.throws(() => runContractDiff(unknown, head, repo), /rev-parse/);
   assert.throws(() => runContractDiff(base, unknown, repo), /rev-parse/);
-  assert.deepEqual(runContractDiff(base, head, repo).addedFailures, ['one contract']);
+  assert.deepEqual(runContractDiff(base, head, repo).addedFailures, [identity('contract.test.mjs', 'one contract')]);
   assert.equal(git('worktree', 'list', '--porcelain').match(/^worktree /gm).length, 1);
 });
 

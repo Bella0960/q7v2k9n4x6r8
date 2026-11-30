@@ -25,9 +25,9 @@ on:
       - 'tutorial/tutorial.js'
       - 'sw.js'
       - 'tests/**'
+      - '!tests/engineering-*.test.mjs'
       - 'docs/chat-architecture-contract.md'
       - 'docs/chat-regression-baseline.md'
-      - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/chat-regression-contract.yml'
   pull_request:
@@ -53,9 +53,9 @@ on:
       - 'tutorial/tutorial.js'
       - 'sw.js'
       - 'tests/**'
+      - '!tests/engineering-*.test.mjs'
       - 'docs/chat-architecture-contract.md'
       - 'docs/chat-regression-baseline.md'
-      - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/chat-regression-contract.yml'
   workflow_dispatch:
