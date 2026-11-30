@@ -1,9 +1,13 @@
 import test from 'node:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import {
   checkInlineSource,
   extractInlineScripts,
-  isIgnoredDirectory
+  isIgnoredDirectory,
+  runLint
 } from '../scripts/lint.mjs';
 
 test('inline script extraction checks classic and module JavaScript only', () => {
@@ -45,4 +49,45 @@ test('classic and module scripts enforce their respective syntax', () => {
   const invalid = checkInlineSource('export const = 1;', 'broken.html#script-3', 'module');
   assert.equal(invalid.ok, false);
   assert.equal(invalid.label, 'broken.html#script-3');
+});
+
+test('raw text never creates phantom scripts and script attributes use HTML spacing', () => {
+  const html = '<style><script>bad</script></style><textarea><script>bad</script></textarea>' +
+    '<title><script>bad</script></title><!-- <script>bad</script> -->' +
+    '<SCRIPT title = "a > b" TYPE\t=\nMoDuLe>export const ok = true;</SCRIPT >';
+  assert.deepEqual(extractInlineScripts(html), [
+    { source: 'export const ok = true;', mode: 'module', scriptIndex: 1 }
+  ]);
+});
+
+test('project lint finds broken file, inline, JSON and local reference while auditing skips', t => {
+  const root = mkdtempSync(join(tmpdir(), 'source-lint-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['pages', '.first-party', 'vendor', 'history']) mkdirSync(join(root, dir));
+  const write = (name, contents) => writeFileSync(join(root, name), contents);
+  write('.first-party/real.mjs', 'const = ;');
+  write('vendor/ignored.js', 'const = ;');
+  write('history/ignored.js', 'const = ;');
+  write('valid.js', 'const ok = true;');
+  write('pages/test.html', [
+    '<script src="../valid.js?syntax=1"></script>',
+    '<script src="https://example.invalid/no-download.js"></script>',
+    '<script type="application/ld+json">{"valid":true}</script>',
+    '<script type="importmap">{"imports":{}}</script>',
+    '<script type="text/template">deliberately invalid JS</script>',
+    '<script>const = ;</script>',
+    '<script type="importmap">{</script>',
+    '<script src="missing.js"></script>'
+  ].join(''));
+  const output = [];
+  t.mock.method(console, 'log', message => output.push(message));
+  t.mock.method(console, 'error', () => {});
+  const lint = runLint(root);
+  assert.equal(lint.ok, false);
+  assert.deepEqual(lint.errors.map(({ label }) => label.replaceAll('\\', '/')).sort(),
+    ['.first-party/real.mjs', 'pages/test.html#script-6', 'pages/test.html#script-7', 'pages/test.html#script-8']);
+  assert.match(output.join('\n'), /Excluded path: history/);
+  assert.match(output.join('\n'), /Excluded path: vendor/);
+  assert.match(output.join('\n'), /Third-party script: .*#script-2/);
+  assert.match(output.join('\n'), /Skipped non-executable script: .*#script-5/);
 });
