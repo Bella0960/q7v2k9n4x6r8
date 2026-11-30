@@ -524,7 +524,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
   const stub = [
     'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence }) + ';',
     'const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });',
-    'let qaRunListCalls = 0;',
+    'let qaRunListCalls = 0; let qaReadAttempts = 0; const contentReads = new Set();',
     'const releaseSequence = ' + JSON.stringify(qaReleaseSequence) + ';',
     'const releaseForCall = call => releaseSequence[Math.min(call, releaseSequence.length - 1)];',
     'const buildQaRuns = release => {',
@@ -536,6 +536,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    { id: 952, run_number: 92, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: "push", head_branch: "main", status: "completed", conclusion: "failure", head_sha: "d".repeat(40), created_at: "2026-11-26T09:29:11Z", updated_at: "2026-11-26T09:29:11Z" },',
     '    { id: release.runId || 45785677703, run_number: release.runNumber || 91, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: release.event || "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: requestCommit, created_at: release.createdAt || "2026-11-26T08:44:11Z", updated_at: release.updatedAt || release.createdAt || "2026-11-26T08:44:11Z" }',
     '  ];',
+    '  if (release.duplicateRequest) runs.push({ ...runs[0], id: 951, run_number: 96 });',
+    '  if (release.activeSchedule) runs.push({ ...runs[0], id: 953, run_number: 97, event: "schedule", status: "queued" });',
     '  if (release.rerunOlderRelease) runs.push({ id: 45784272072, run_number: 90, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: "b".repeat(40), run_attempt: 2, created_at: "2026-11-26T08:34:11Z", updated_at: "2026-11-26T16:30:00Z" });',
     '  return runs;',
     '};',
@@ -546,12 +548,18 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  const path = url.pathname;',
     '  if (url.href === "https://preview.mao520.com/qa-build-receipt.json") {',
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
+    '    if (release.invalidLive) return new Response("invalid receipt");',
     '    return json({ sourceCommit: release.liveSha ?? release.sourceSha });',
     '  }',
     '  const sourceBase = "/repos/" + fixture.repository;',
     '  const qaBase = "/repos/" + fixture.qaRepository;',
     '  const suffix = path.startsWith(sourceBase) ? path.slice(sourceBase.length) : "";',
+    '  if (path.startsWith(qaBase + "/") && init.headers?.authorization !== "Bearer qa-test-token") throw new Error("QA read used the wrong credential");',
     '  if (path === qaBase + "/actions/workflows/428897690/runs") {',
+    '    const failures = JSON.parse(process.env.MAOMAO_TEST_QA_FAILURES || "[]");',
+    '    const failure = failures[qaReadAttempts++];',
+    '    if (failure) return new Response("qa-test-token", { status: failure.status, headers: failure.headers });',
+    '    contentReads.clear();',
     '    const release = releaseForCall(qaRunListCalls++);',
     '    return json({ workflow_runs: buildQaRuns(release) });',
     '  }',
@@ -574,6 +582,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  }',
     '  if (path === qaBase + "/contents/.github/qa-release-request.json") {',
     '    const ref = url.searchParams.get("ref");',
+    '    if (contentReads.has(ref)) throw new Error("Duplicate immutable QA request lookup");',
+    '    contentReads.add(ref);',
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
     '    const requestCommit = release.runHeadSha || String(release.runId || 91).padStart(40, "0");',
     '    let request;',
@@ -626,12 +636,13 @@ function runQueueAssembleCli(t, specs, options = {}) {
       MAOMAO_TEST_REMOTE_PATH: remotePath,
       GH_TOKEN: 'test-token',
       GITHUB_TOKEN: 'test-token',
+      MAOMAO_QA_READ_TOKEN: 'qa-test-token',
       GITHUB_REPOSITORY: repository,
       ...extraEnv
     }
   });
   const initialArgs = [command, ...(options.autoBaseline ? [] : [baseline]), ...(options.push ? ['--push'] : [])];
-  const result = runQueue(initialArgs);
+  const result = runQueue(initialArgs, options.env);
   const remoteSha = () => {
     const remote = spawnSync('git', ['ls-remote', '--heads', remotePath, candidateRef], { cwd, encoding: 'utf8' });
     assert.equal(remote.status, 0, remote.stderr || remote.stdout);
@@ -661,6 +672,50 @@ function runQueueAssembleCli(t, specs, options = {}) {
     candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
   };
 }
+
+test('QA baseline reads use a dedicated token and retry only rate limits within budget', t => {
+  const cases = [
+    { env: { MAOMAO_QA_READ_TOKEN: '' }, error: /Missing MAOMAO_QA_READ_TOKEN/ },
+    { failures: [{ status: 403 }], error: /HTTP 403.*permissions/ },
+    { failures: [{ status: 403, headers: { 'x-ratelimit-remaining': '0' } }, { status: 429 }] },
+    { failures: Array.from({ length: 3 }, () => ({ status: 429 })), error: /retry budget exhausted/ },
+    { failures: [{ status: 429, headers: { 'retry-after': '60' } }], error: /retry budget exhausted/ }
+  ];
+  for (const { failures = [], env, error } of cases) {
+    const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+      command: 'resolve-baseline', autoBaseline: true,
+      env: { MAOMAO_TEST_QA_FAILURES: JSON.stringify(failures), ...env }
+    });
+    if (error) {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, error);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.doesNotMatch(result.stdout + result.stderr, /qa-test-token/);
+    assert.equal(candidateExists, false);
+  }
+});
+
+test('QA baseline deduplicates immutable requests and blocks uncertain live or scheduled state', t => {
+  for (const [release, error] of [
+    [{ duplicateRequest: true }, null],
+    [{ invalidLive: true }, /receipt returned invalid JSON/],
+    [{ activeSchedule: true }, /Scheduled QA run #97 is still active/]
+  ]) {
+    const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+      command: 'resolve-baseline', autoBaseline: true,
+      qaReleaseSequence: [{ source: 'latest', ...release }]
+    });
+    if (error) {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, error);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.equal(candidateExists, false);
+  }
+});
 
 test('scheduled QA publication with matching live receipt becomes the automatic baseline', t => {
   const { result, receipt, latestQaSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
