@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "mode": "synthetic-pilot",
-  "revision": 0,
+  "revision": 1,
   "tasks": [
     {
       "id": "PILOT-001",
-      "status": "unclaimed",
-      "owner": null,
+      "status": "claimed",
+      "owner": "pilot-window-A",
       "paths": [
         "synthetic/a.js"
       ],
