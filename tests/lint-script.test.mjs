@@ -91,3 +91,31 @@ test('project lint finds broken file, inline, JSON and local reference while aud
   assert.match(output.join('\n'), /Third-party script: .*#script-2/);
   assert.match(output.join('\n'), /Skipped non-executable script: .*#script-5/);
 });
+
+test('scripting-enabled noscript is raw text and the following script is checked', t => {
+  const root = mkdtempSync(join(tmpdir(), 'source-lint-noscript-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'index.html'),
+    '<body><noscript><script>const = ;</script></noscript><script>const ok = true;</script></body>');
+  const lint = runLint(root);
+  assert.equal(lint.ok, true);
+  assert.equal(lint.inlineScripts, 1);
+});
+
+test('parameterized JSON-LD is parsed without widening the importmap contract', t => {
+  const root = mkdtempSync(join(tmpdir(), 'source-lint-jsonld-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, 'index.html'), [
+    '<script type=" APPLICATION/LD+JSON ; charset=utf-8 ">{"valid":true}</script>',
+    '<script type="application/ld+json; charset=utf-8">{</script>',
+    '<script type="importmap; charset=utf-8">{</script>'
+  ].join(''));
+  const output = [];
+  t.mock.method(console, 'log', message => output.push(message));
+  t.mock.method(console, 'error', () => {});
+  const lint = runLint(root);
+  assert.equal(lint.ok, false);
+  assert.deepEqual(lint.errors.map(({ label }) => label), ['index.html#script-2']);
+  assert.doesNotMatch(output.join('\n'), /Skipped non-executable script: index\.html#script-1/);
+  assert.match(output.join('\n'), /Skipped non-executable script: index\.html#script-3/);
+});

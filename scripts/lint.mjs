@@ -19,7 +19,7 @@ export function isIgnoredDirectory(name) {
 }
 
 const SPACE = /[\t\n\f\r ]/;
-const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes']);
+const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
 const JS_MIME = /^(?:application\/(?:x-)?(?:java|ecma)script|text\/(?:(?:x-)?(?:java|ecma)script|javascript1\.[0-5]|jscript|livescript))$/;
 
 function readTag(html, start) {
@@ -94,7 +94,7 @@ function* tokenizeScripts(html) {
     const mime = type.split(';')[0].trim();
     const mode = type === 'module' ? 'module' : !type || JS_MIME.test(mime) ? 'commonjs' : null;
     yield { source: html.slice(sourceStart, end < 0 ? html.length : end), mode,
-      scriptIndex: ++scriptIndex, type, src: tag.attributes.get('src') };
+      scriptIndex: ++scriptIndex, type, mime, src: tag.attributes.get('src') };
   }
 }
 
@@ -206,7 +206,7 @@ export function runLint(root = REPO_ROOT) {
         } catch (error) {
           errors.push({ label, output: error.message });
         }
-      } else if (script.type === 'importmap' || script.type === 'application/ld+json') {
+      } else if (script.type === 'importmap' || script.mime === 'application/ld+json') {
         jsonScripts++;
         try {
           JSON.parse(script.source);
