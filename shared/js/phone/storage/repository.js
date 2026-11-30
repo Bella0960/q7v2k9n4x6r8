@@ -34,9 +34,14 @@
 (function (global) {
     'use strict';
 
-    // 依赖 PhoneStorage.result；如果缺失（极端情况），降级到旧接口。
-    var _PS = global.PhoneStorage || {};
-    var _R = _PS.result;
+    var _PS = global.PhoneStorage = global.PhoneStorage || {};
+    if (_PS.Repository) {
+        console.warn('[PhoneStorage] storage/repository.js already loaded; keeping the existing repository.');
+        return;
+    }
+    if (!_PS.result) {
+        console.warn('[PhoneStorage] storage/repository.js loaded before phone_storage.js; load the core first.');
+    }
 
     /* ---------- 构造 ---------- */
 
@@ -55,7 +60,7 @@
         this._key = options.key;
         this._schemaVersion = options.schemaVersion || 1;
         this._idField = options.idField || 'id';
-        this._storage = options.storage || _R;
+        this._storage = options.storage || _PS.result;
 
         // 校验 storage 引擎最基本的方法存在
         if (!this._storage || typeof this._storage.rawGet !== 'function') {
@@ -343,15 +348,14 @@
 
     /* ---------- 导出 ---------- */
 
-    global.PhoneStorage = global.PhoneStorage || {};
-    global.PhoneStorage.Repository = Repository;
-    global.PhoneStorage.repository = {
+    _PS.Repository = Repository;
+    _PS.repository = Object.assign(_PS.repository || {}, {
         // 便捷别名集合：下一阶段各实体域可能常用的配置
         characters: function () { return new Repository({ key: 'ai_custom_characters', schemaVersion: 1 }); },
         groups:     function () { return new Repository({ key: 'phone_groups',         schemaVersion: 1 }); },
         worldbooks: function () { return new Repository({ key: 'phone_worldbooks',     schemaVersion: 1 }); },
         finance:    function () { return new Repository({ key: 'finance_records',        schemaVersion: 1 }); },
         moments:    function () { return new Repository({ key: 'moments',               schemaVersion: 1 }); }
-    };
+    });
 
 })(window);

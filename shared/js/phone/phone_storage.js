@@ -31,7 +31,11 @@
 (function (global) {
     'use strict';
 
-    var NS = global.PhoneStorage = {};
+    var NS = global.PhoneStorage = global.PhoneStorage || {};
+    if (NS.result) {
+        console.warn('[PhoneStorage] phone_storage.js already loaded; keeping the existing namespace.');
+        return;
+    }
 
     // Extension hook for local persistence failures. Never include stored payloads.
     function emitStorageFailure(key, errorName) {
