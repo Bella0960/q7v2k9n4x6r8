@@ -1,0 +1,31 @@
+name: GOV-007 Authority Tests
+
+on:
+  push:
+    branches: ['gov-007/task-claim-pilot']
+    paths:
+      - 'docs/engineering/gov-007-pilot/**'
+      - '.github/workflows/gov007-authority-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  authority:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify exact commit and exercise authority
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node --version
+          for test in policy gate service; do
+            node "docs/engineering/gov-007-pilot/$test.mjs"
+          done
+          node --test docs/engineering/gov-007-pilot/authority.test.mjs docs/engineering/gov-007-pilot/github-inbox.test.mjs
