@@ -1,39 +1,70 @@
 name: Clean old MAOMAO APK artifacts
 
-# 仅手动运行；只删除本仓库中名称精确匹配 MAOMAO-Android-APK 的旧构建产物。
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview without deleting any artifacts
+        type: boolean
+        default: true
+      minimum_age_days:
+        description: Minimum age in days for an artifact to be eligible
+        type: string
+        default: '30'
+      keep_newest:
+        description: Number of newest matching artifacts to keep
+        type: string
+        default: '5'
+      confirmation:
+        description: 'For deletion, type DELETE MAOMAO-Android-APK'
+        type: string
+        default: ''
+  pull_request:
+    paths:
+      - '.github/workflows/cleanup-apk-artifacts.yml'
+      - 'scripts/cleanup-apk-artifacts.mjs'
+      - 'tests/cleanup-apk-artifacts.test.mjs'
 
 permissions:
-  actions: write
+  contents: read
 
 jobs:
-  clean-apk-artifacts:
+  apk-cleanup-mock-tests:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Delete old MAOMAO APK artifacts
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/cleanup-apk-artifacts.test.mjs
+
+  clean-apk-artifacts:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: maomao-apk-artifact-cleanup
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Evaluate APK retention policy
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mapfile -t artifact_ids < <(
-            gh api --paginate "/repos/${REPOSITORY}/actions/artifacts?per_page=100" \
-              --jq '.artifacts[] | select(.name == "MAOMAO-Android-APK") | .id'
-          )
-
-          if [ "${#artifact_ids[@]}" -eq 0 ]; then
-            echo "No MAOMAO-Android-APK artifacts found in this repository."
-            exit 0
-          fi
-
-          deleted=0
-          for artifact_id in "${artifact_ids[@]}"; do
-            gh api --method DELETE "/repos/${REPOSITORY}/actions/artifacts/${artifact_id}"
-            echo "Deleted APK artifact: ${artifact_id}"
-            deleted=$((deleted + 1))
-          done
-
-          echo "Finished. Deleted ${deleted} MAOMAO-Android-APK artifact(s)."
+          DRY_RUN: ${{ inputs.dry_run }}
+          MINIMUM_AGE_DAYS: ${{ inputs.minimum_age_days }}
+          KEEP_NEWEST: ${{ inputs.keep_newest }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: node scripts/cleanup-apk-artifacts.mjs
