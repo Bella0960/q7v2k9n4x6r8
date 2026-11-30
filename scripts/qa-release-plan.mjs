@@ -55,29 +55,52 @@ function cssBehaviorSignature(css) {
       const property = declaration.slice(0, colon).trim().toLowerCase();
       if (!CSS_BEHAVIOR_PROPERTIES.has(property)) return false;
       const value = declaration.slice(colon + 1);
-      for (const match of value.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+      for (const match of value.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/gi)) {
         referencedVariables.add(match[1]);
       }
       return true;
     });
     if (sensitive.length) behaviorRules.push(rule.selector + '{' + sensitive.join(';') + '}');
   }
-  const variableRules = [];
+  const variableDefinitions = [];
+  const dependencies = new Map();
   for (const rule of rules) {
     for (const declaration of rule.declarations) {
       const colon = declaration.indexOf(':');
       if (colon < 1) continue;
       const property = declaration.slice(0, colon).trim();
-      if (referencedVariables.has(property)) {
-        variableRules.push(rule.selector + '{' + declaration + '}');
+      if (!property.startsWith('--')) continue;
+      variableDefinitions.push({ selector: rule.selector, property, declaration });
+      const names = dependencies.get(property) ?? new Set();
+      for (const match of declaration.slice(colon + 1).matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/gi)) {
+        names.add(match[1]);
       }
+      dependencies.set(property, names);
     }
   }
+  // Set iteration includes newly added names and terminates on reference cycles.
+  for (const property of referencedVariables) {
+    for (const dependency of dependencies.get(property) ?? []) referencedVariables.add(dependency);
+  }
+  const variableRules = variableDefinitions
+    .filter(({ property }) => referencedVariables.has(property))
+    .map(({ selector, declaration }) => selector + '{' + declaration + '}');
   const conditionalRules = [...source.matchAll(/@(media|supports|container|layer|scope|starting-style|keyframes|property)\b[^{}]*\{/gi)]
     .map(match => match[0].replace(/\s+/g, ' ').trim());
   return JSON.stringify({ behaviorRules, variableRules, conditionalRules });
 }
+function hasNestedOrUnbalancedCss(css) {
+  // The declaration scanner does not understand parent selectors or nested at-rules.
+  const source = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+  let depth = 0;
+  for (const brace of source.match(/[{}]/g) ?? []) {
+    depth += brace === '{' ? 1 : -1;
+    if (depth < 0 || depth > 1) return true;
+  }
+  return depth !== 0;
+}
 function cssCompatible(before, after) {
+  if (before !== after && (hasNestedOrUnbalancedCss(before) || hasNestedOrUnbalancedCss(after))) return false;
   return cssResources(before) === cssResources(after) &&
     cssBehaviorSignature(before) === cssBehaviorSignature(after) &&
     !/[\\\u0000]/.test(after.replace(/\/\*[\s\S]*?\*\//g, ''));
