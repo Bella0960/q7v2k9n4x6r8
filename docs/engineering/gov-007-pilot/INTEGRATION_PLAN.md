@@ -24,3 +24,9 @@ GOV-006 remains authoritative for PR registration, exact-head owner approval, ch
 
 ## Rollout
 Synthetic → isolated authenticated adapter → two real windows contend and hand off → shadow report on existing PRs (no blocking) → owner approves migration of real task IDs and activation → import only approved non-sensitive task metadata, with a private or access-controlled source of truth. Workbook remains an exported snapshot.
+
+## Isolated authority implementation
+
+See [RUN.md](RUN.md) for the runnable SQLite-backed authority, HTTP client,
+optional GOV-006 hooks, runtime boundaries and activation criteria. The legacy
+synthetic contract above documents the baseline used for the independent replay.
