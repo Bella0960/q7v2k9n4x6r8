@@ -258,6 +258,10 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
         db.exec('COMMIT');
         return deny(401, 'AUTH_REVOKED');
       }
+      if (Object.hasOwn(body, 'expected_epoch') && body.expected_epoch !== epoch.get().value) {
+        db.exec('COMMIT');
+        return deny(409, 'STALE_EPOCH');
+      }
       const state = JSON.parse(read.get().state);
       const revision = state.revision;
       const now = clock();
@@ -280,7 +284,8 @@ export function openAuthority({ filename, identities, seed, leaseMs = 900_000, c
         events: events.all(body.after).map(row => JSON.parse(row.event)) };
       else {
         response = change(state, actor, body, now, verifiedCheckpoint);
-        if (!readOnly && response.status === 200)
+        const inboxClaim = body.action === 'claim' && Object.hasOwn(body, 'expected_epoch');
+        if (!readOnly && (response.status === 200 || (inboxClaim && response.status < 500)))
           receipt.run(actor.id, body.request_id, fingerprint, JSON.stringify(response));
       }
       if (state.revision !== revision) save.run(JSON.stringify(state));

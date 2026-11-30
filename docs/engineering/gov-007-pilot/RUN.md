@@ -62,3 +62,15 @@ V45 只读取表头。导入适配器的目标是 validateImport 的 v1 计划�
 1. 若现有运行环境支持，在已有机器上运行 Node 24 和私有 SQLite，先用 Codex 本地 MCP 配置连接 stdio；Work 若有本地插件能力，使用另一独立身份。已经有可用的连接能力时，这条试点路径无需新付费资源。
 2. 普通 ChatGPT 网页使用可写自定义 MCP 的工作区。优先检查现有工作区是否开放官方本地隧道；若支持且获批，将 stdio 工具注册为私有应用。否则需所有者批准现有主机、HTTPS 入口和支持 OAuth 的远程 MCP 适配，保留最小窗口权限。不要把 bearer 或 GitHub 凭据放进聊天。未具备可写自定义 MCP 能力的普通聊天只能提供只读参考或人工转交，不能参与自动认领。
 3. 启动和持久卷接入、配置 MCP/隧道、OAuth 或连接应用、发放/撤销真实凭据、GitHub App 和规则集修改、生产启用，均应由所有者明确核准。三种真实客户端分别调用 probe 保存回执，再让不同窗口对同一合成任务竞争、移交与续租。验收记录窗口类型、nonce、actor、epoch、revision 和服务响应，避免用终端请求替代普通聊天。
+
+## 双入口最小试点
+
+普通 ChatGPT 自带的 GitHub 连接器提供仓库读取，无法发布认领评论。可由普通聊天生成命令，再由所有者在 GitHub 页面手动提交。GitHub 状态投影发布为 GitHub 评论，读取该评论的可用性以实际普通聊天连接器为准。GitHub 页面可直接查看。Codex 和已支持自定义 MCP 的 Work 使用已有 MCP 服务，两个入口的任务状态都由同一个 SQLite 权威服务管理。[OpenAI GitHub 连接器说明](https://help.openai.com/en/articles/11145903-connecting-github-to-chatgpt)
+
+所有者批准后，用既有主机、现有 GitHub 评论写身份及单独的 window 服务凭据即可试点。收件箱选一个所有者指定的 GitHub Issue 或 PR。发布身份先建立内容首行为 `<!-- GOV007_SYNTHETIC_STATUS_V1 -->` 的状态评论。私有 JSON 配置包括 issue（编号）、statusCommentId、afterCommentId（启动时确认的评论水位，至少等于状态评论 ID）、requesterId（GitHub 数字用户 ID）、publisherId（独立发布身份的 GitHub 数字 ID）、authorityActor（为该请求者分配的服务窗口 ID）、taskIds（允许公开的合成任务 ID）。GitHub 账号身份不能区分共用该账号的普通聊天窗口。
+
+运行 `node github-inbox.mjs`。进程环境注入 GOV007_INBOX_CONFIG、GOV007_GITHUB_TOKEN、GOV007_TOKEN 和 GOV007_URL。仅使用一个运行实例，一次运行处理已读取的请求并刷新状态，可在既有主机定时运行。GitHub 凭据应只获得该仓库的评论权限。缺少独立写身份或目的地授权时，保持试点停用。公开仓库只允许 SYNTHETIC 实例和明确列出的合成任务，回执及状态不发布凭据、路径、进度备注或真实任务。GitHub 状态由下一次成功轮询更新，包含权威 epoch 与 revision。
+
+请求格式为 `/gov007 claim PILOT-A <status 中的 epoch> <8 到 48 位请求标识>`，整条评论仅含此命令。重试用相同标识和参数。桥接器依据 GitHub 返回的仓库评论归属、数字作者身份、水位和原始评论时间筛选请求。权威服务核对 epoch，事务内登记认领和幂等结果。桥接器发布每个请求的回执，重复轮询识别已发布的回执。超时重试可复用既有权威结果。修改参数应使用新标识。
+
+真实验收顺序：在普通聊天确认能否读取状态评论，所有者手动投递合成认领，桥接器生成回执，Codex 或 Work 用 MCP 读到同一 revision。随后从 MCP 认领另一合成任务，再运行桥接器，确认 GitHub 状态显示新 revision。本轮验证了本地 HTTP、SQLite 和 MCP 两个方向，GitHub 评论传输在测试中使用 fixture。#588 的共享队列文件仍按上一节协调，本入口无需先改该文件。

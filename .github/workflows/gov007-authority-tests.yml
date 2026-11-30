@@ -28,4 +28,4 @@ jobs:
           for test in policy gate service; do
             node "docs/engineering/gov-007-pilot/$test.mjs"
           done
-          node --test docs/engineering/gov-007-pilot/authority.test.mjs
+          node --test docs/engineering/gov-007-pilot/authority.test.mjs docs/engineering/gov-007-pilot/github-inbox.test.mjs
