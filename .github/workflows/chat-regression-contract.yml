@@ -145,3 +145,27 @@ jobs:
           name: chat-regression-tap
           path: ${{ runner.temp }}/chat-regression-tap/*.tap
           if-no-files-found: error
+
+  jsonc-fixture-tests:
+    name: JSONC fixture tests (${{ matrix.os }})
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the exact PR head and run fixtures
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          node -e "const sha = require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); console.log(process.platform, process.version, sha); if (sha !== process.env.EXPECTED_HEAD) process.exit(1)"
+          node --test tests/line-endings.test.mjs
