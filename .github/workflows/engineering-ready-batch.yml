@@ -77,6 +77,7 @@ jobs:
       - name: Resolve and cross-check the current QA baseline
         id: baseline
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
           INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
         run: |
@@ -177,6 +178,7 @@ jobs:
         id: assemble
         if: inputs.invalidate_candidate_sha == '' && steps.recovery.outputs.skip != 'true'
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           QA_BASELINE: ${{ steps.baseline.outputs.sha }}
@@ -218,6 +220,7 @@ jobs:
         id: push
         if: steps.assemble.outputs.candidate_ready == 'true'
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QA_BASELINE: ${{ steps.baseline.outputs.sha }}
         run: |
