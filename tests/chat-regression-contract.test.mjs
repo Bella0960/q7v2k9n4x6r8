@@ -3013,8 +3013,36 @@ test('Worker routes authenticated HTML and preserves non-document asset requests
   const dispatch = (pathname, method, bindings, headers) =>
     worker.fetch(new Request('https://example.com' + pathname, { method, headers }), bindings);
 
+  // The delegated QA candidate has a separate identity-service contract.
+  // Pick the expected contract from its checked-in deployment config, not from Worker output.
+  const { existsSync } = await import("node:fs");
+  const qaConfig = resolve(root, 'wrangler.qa.jsonc');
+  const delegatedQa = existsSync(qaConfig) && readJsonc(qaConfig).vars?.MAO_IDENTITY_MODE === 'delegated_preview';
+  const publicAssets = { ASSETS: env.ASSETS };
+  const sessionRequired = {
+    ...publicAssets,
+    CLOUD_DB: {
+      idFromName: name => name,
+      get: () => ({
+        fetch: async request => {
+          assert.equal(new URL(request.url).pathname, '/api/accounts/me');
+          return Response.json({ error: { code: 'ACCOUNT_SESSION_REQUIRED' } }, { status: 401 });
+        }
+      })
+    }
+  };
+
   for (const pathname of ['/', '/chat/chat/chat-detail.html']) {
-    const denied = await dispatch(pathname, 'GET', { ASSETS: env.ASSETS });
+    const unavailable = await dispatch(pathname, 'GET', publicAssets);
+    if (delegatedQa) {
+      assert.equal(unavailable.status, 503);
+      assert.equal(unavailable.headers.get('location'), null);
+      assert.match(unavailable.headers.get('cache-control'), /no-store/);
+    } else {
+      assert.equal(unavailable.status, 302);
+      assert.equal(new URL(unavailable.headers.get('location')).pathname, '/account/index.html');
+    }
+    const denied = await dispatch(pathname, 'GET', sessionRequired);
     assert.equal(denied.status, 302);
     assert.equal(new URL(denied.headers.get('location')).pathname, '/account/index.html');
   }
@@ -3027,9 +3055,21 @@ test('Worker routes authenticated HTML and preserves non-document asset requests
     assert.match(await response.text(), /name="mao-account-id" content="MAO-TESTACCOUNT1"/);
   }
 
-  for (const [method, pathname] of [['GET', '/sw.js'], ['GET', '/style.css'], ['GET', '/unknown'], ['POST', '/']]) {
+  for (const pathname of ['/sw.js', '/style.css', '/unknown']) {
+    const method = 'GET';
     const response = await dispatch(pathname, method, { ASSETS: env.ASSETS });
     assert.equal(response.status, 200);
     assert.deepEqual(assetRequests.splice(0), [[method, pathname]]);
   }
+
+  const post = await dispatch('/', 'POST', publicAssets);
+  if (delegatedQa) {
+    assert.equal(post.status, 405);
+    assert.equal(post.headers.get('allow'), 'GET, HEAD');
+    assert.deepEqual(assetRequests, []);
+  } else {
+    assert.equal(post.status, 200);
+    assert.deepEqual(assetRequests.splice(0), [['POST', '/']]);
+  }
+
 });
