@@ -30,7 +30,12 @@ permissions:
 
 jobs:
   apk-cleanup-mock-tests:
-    if: github.event_name == 'pull_request'
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+      startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main')
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
