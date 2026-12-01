@@ -137,9 +137,24 @@
     (Array.isArray(groupMountedIds) ? groupMountedIds : []).forEach(function (id) {
       if (id != null) mounted[String(id)] = true;
     });
-    return worldbooks.filter(function (book) {
+    return dedupeBooks(worldbooks.filter(function (book) {
       return book && typeof book === 'object' &&
         mounted[String(book.id)] === true;
+    }));
+  }
+
+  // R28: 显式禁用的书不进入本轮；整库同 id 重复书只保留第一本。
+  // 这两条与 ChatContextPolicy.buildWorldbookInjectionText 的过滤保持一致，
+  // 使调用方拿到的集合与最终注入结果同源，条数/字符预算不被禁用书占用。
+  function dedupeBooks(list) {
+    var emitted = Object.create(null);
+    return list.filter(function (book) {
+      if (!book || typeof book !== 'object') return false;
+      if (book.enabled === false) return false;
+      var id = String(book.id);
+      if (emitted[id]) return false;
+      emitted[id] = true;
+      return true;
     });
   }
 
@@ -153,10 +168,10 @@
       Array.isArray(mountedIds) ? mountedIds : []
     );
     selections.forEach(function (id) { if (id != null) wanted[String(id)] = true; });
-    return worldbooks.filter(function (book) {
+    return dedupeBooks(worldbooks.filter(function (book) {
       return book && typeof book === 'object' &&
         wanted[String(book.id)] === true;
-    });
+    }));
   }
 
   // Historical WorldbookRepository accepts BOTH persisted shapes:
@@ -174,18 +189,38 @@
   // A group speaker can use their OWN attached local worldbooks, the group's
   // explicitly mounted books and globally visible books. Other members' private
   // local books do not enter this turn.
-  function selectWorldbooksForGroupSpeaker(worldbooks, groupMountedIds, speakerRole) {
+  // R28: speakerRole.worldBookIds only covers the character record. A speaker may
+  // have mounted books through the legacy chat_worldbooks_<id> key only; the shared
+  // binding bridge already resolves both sources, so read it to avoid silently
+  // dropping the speaker's own lore. Caller may pass an explicit list to skip the read.
+  function selectWorldbooksForGroupSpeaker(worldbooks, groupMountedIds, speakerRole, speakerMountedIds) {
     if (!Array.isArray(worldbooks)) return [];
+    var speakerIds = [];
+    if (Array.isArray(speakerMountedIds)) {
+      speakerIds = speakerMountedIds;
+    } else {
+      speakerIds = Array.isArray(speakerRole && speakerRole.worldBookIds)
+        ? speakerRole.worldBookIds.slice() : [];
+      var roleId = speakerRole && speakerRole.id != null ? String(speakerRole.id).trim() : '';
+      var bridge = global.RoleWorldbookBindings;
+      if (roleId && bridge && typeof bridge.read === 'function') {
+        try {
+          var own = bridge.read(roleId, speakerRole);
+          if (own && own.ok && Array.isArray(own.ids)) {
+            speakerIds = speakerIds.concat(own.ids);
+          }
+        } catch (ignored) { /* keep the character-record list only */ }
+      }
+    }
     var allow = Object.create(null);
-    (Array.isArray(groupMountedIds) ? groupMountedIds : []).concat(
-      Array.isArray(speakerRole && speakerRole.worldBookIds) ? speakerRole.worldBookIds : []
-    ).forEach(function (id) {
-      if (id != null && String(id).trim()) allow[String(id)] = true;
-    });
-    return worldbooks.filter(function (book) {
+    (Array.isArray(groupMountedIds) ? groupMountedIds : []).concat(speakerIds)
+      .forEach(function (id) {
+        if (id != null && String(id).trim()) allow[String(id)] = true;
+      });
+    return dedupeBooks(worldbooks.filter(function (book) {
       return book && typeof book === 'object' &&
         allow[String(book.id)] === true;
-    });
+    }));
   }
 
   // An empty or name-only dossier is not a personality. Do not invent one.
