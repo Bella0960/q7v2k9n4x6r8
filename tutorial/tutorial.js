@@ -20,6 +20,19 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-02',
+      pr: 608,
+      taskId: 'B04-05-06',
+      guideIds: ['backup-integrity'],
+      title: '备份完整性清单与可回滚恢复',
+      status: 'qa-pending',
+      highlights: [
+        '导出时会写入完整性清单，记录数据键、数据库版本、记录数和账号归属；缺项会明确标记为不完整。',
+        '导入前先校验全部数据；损坏的图片、音频、字体或重复主键会被拒绝，目标数据不会被清空。',
+        '恢复前会为 localStorage 和将被覆盖的 IndexedDB 建立本机恢复点，失败时自动回滚。'
+      ]
+    },
+    {
       date: '2026-11-28',
       pr: 566,
       taskId: 'CHAT-REPLY-UX-001',
@@ -245,6 +258,22 @@
       ],
       test: '确认聊天 API 测试连接结果；若没有配置图片模型，不要把图片生成失败误判为图库代码故障。',
       href: '../settings/settings.html', action: '打开设置'
+    },
+    {
+      id: 'backup-integrity', category: '设置', title: '数据备份与恢复（QA 待验收）',
+      summary: '整机备份会带上图片、音频和字体的原始字节与引用，并在导出时生成完整性清单；导入前先校验，失败不会清空现有数据。',
+      location: '桌面 →「设置」→「数据备份与恢复」→ 导出全量备份 / 恢复数据。',
+      steps: [
+        '导出时等待完成提示。若提示“部分备份（不完整）”或列出缺少的音频、图片、字体，不要把这个文件当作可靠备份。',
+        '完整的备份在文件内应有 __backup.complete 为 true 和 manifest 清单；清单记录 localStorage 键、各数据库版本、记录数与账号归属。',
+        '恢复前会先校验整个文件。损坏的 base64、重复主键、缺少二进制、数量不符或来自更新版本的数据库会被拒绝，现有数据不会被清空。',
+        '校验通过后会为 localStorage 和将被覆盖的 IndexedDB 建立本机恢复点；恢复失败会自动回滚。',
+        '备份属于另一个账号时会要求再次确认；不确定时取消，避免把别人的数据恢复到当前账号。',
+        '测试备份恢复只使用合成数据或隔离 QA，不要把真实聊天、角色资料或生产账号当作试验对象。'
+      ],
+      test: '在隔离 QA 导出一次完整备份，确认文件内 complete 为 true 且 manifest 存在；再故意损坏图片 blob 后导入，确认被拒绝且现有聊天与媒体没有变化。',
+      href: '../settings/settings.html', action: '打开设置', issue: true,
+      defaultNote: '备份恢复仍待真实手机与浏览器完整验收；未完成前不要用生产数据做恢复演练。'
     },
     {
       id: 'chat-style', category: '外观', title: '聊天美化与主题商城',
