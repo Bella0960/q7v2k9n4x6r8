@@ -113,9 +113,17 @@
     if (!selected.ok) return selected;
     var idSet = Object.create(null);
     selected.ids.forEach(function (id) { idSet[id] = true; });
+    var emitted = Object.create(null);
     return { ok: true, ids: selected.ids, hasBinding: selected.hasBinding,
       books: (Array.isArray(books) ? books : []).filter(function (book) {
-        return book && idSet[String(book.id)];
+        if (!book || !idSet[String(book.id)]) return false;
+        // R28: 显式禁用的书即使被挂载也不进入本轮，避免它占用条数/字符预算。
+        if (book.enabled === false) return false;
+        // R28: 整库同 id 重复书只保留第一本，避免重复注入。
+        var id = String(book.id);
+        if (emitted[id]) return false;
+        emitted[id] = true;
+        return true;
       }) };
   }
   global.RoleWorldbookBindings = Object.freeze({
