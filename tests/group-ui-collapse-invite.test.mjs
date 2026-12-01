@@ -489,6 +489,10 @@ test('8. members and per-member config survive a reload on both pages', async ()
         el.dispatchEvent(new Event('input', { bubbles: true }));
         el.dispatchEvent(new Event('change', { bubbles: true }));
       });
+      // Reloading before the locked writes settle would drop them.
+      await waitForStoredGroup(page, (groups) =>
+        groups[0].members[0].nickname === '阿一' &&
+        Number(groups[0].members[0].talkativeness) === 0.8, 'member config');
 
       await page.reload({ waitUntil: 'load' });
       await page.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 1);
