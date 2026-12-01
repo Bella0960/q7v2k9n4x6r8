@@ -1,0 +1,162 @@
+/**
+ * B03-03 R34：真实页面加载链 → 最终提示词注入的端到端验证。
+ *
+ * 不再只测独立函数：真实加载 chat/chat/chat-detail.html，执行真实发送，
+ * 在本地拦截 /chat/completions 请求并读取实际发送的 messages[0].content，
+ * 断言世界书内容是否被正确注入、是否串入无权书、是否漏注入。
+ *
+ * 全部请求本地拦截，不访问真实付费模型。
+ * 运行：node tests/chat-worldbook-e2e-injection.r34.test.mjs
+ */
+import { chromium } from 'playwright';
+
+const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
+const results = [];
+const check = (name, cond, detail) => {
+  results.push({ name, ok: !!cond, detail });
+  console.log((cond ? 'ok   ' : 'FAIL ') + name + (cond ? '' : '  << ' + detail));
+};
+
+const MEMBERS = [
+  { id: 'role_a', name: '阿甲', persona: '阿甲是普通人', tone: '', worldBookIds: [] },
+  { id: 'role_b', name: '阿乙', persona: '阿乙是普通人', tone: '', worldBookIds: [] },
+  { id: 'role_c', name: '阿丙', persona: '阿丙是普通人', tone: '', worldBookIds: [] }
+];
+const BOOKS = [
+  { id: 'g_common', title: '公共设定', scope: 'global', content: '公共内容AAA' },
+  { id: 'la', title: 'A私设', scope: 'local', content: 'A专属内容BBB' },
+  { id: 'lb', title: 'B私设', scope: 'local', content: 'B专属内容CCC' },
+  { id: 'lc', title: 'C私设', scope: 'local', content: 'C专属内容DDD' },
+  { id: 'g_shared', title: '群共享', scope: 'local', content: '群共享内容EEE' },
+  { id: 'l_off', title: '停用书', scope: 'local', enabled: false, content: '停用内容FFF' }
+];
+const GROUP = { id: 'g1', name: '测试群', members: MEMBERS.map(m => ({ id: m.id, name: m.name })), avatar: '' };
+
+function seed(extra = {}) {
+  const d = Object.assign({
+    ai_custom_characters: JSON.stringify(MEMBERS),
+    phone_worldbooks: JSON.stringify(BOOKS),
+    phone_groups: JSON.stringify([GROUP]),
+    chat_history_role_a: JSON.stringify([]),
+    chat_history_g1: JSON.stringify([]),
+    chat_rp_protocol_: '你是{{char}}。世界书：{{worldbook}}',
+    worldbook_categories: '[]',
+    phone_current_contact: 'role_a',
+    api_settings: JSON.stringify({
+      apiKey: 'sk-local-test-only',
+      baseUrl: 'https://invalid.local/v1',
+      model: 'test-model'
+    })
+  }, extra);
+  return `(() => { const d=${JSON.stringify(d)};
+    for (const [k,v] of Object.entries(d)) { if (v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); } })();`;
+}
+
+const SSE = [
+  'data: {"choices":[{"delta":{"content":"收到"}}]}',
+  '',
+  'data: [DONE]',
+  ''
+].join('\n');
+
+async function sendAndCapture(browser, { url, extra, waitMs = 1200 }) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const captured = [];
+  await page.route('**/*', async route => {
+    const u = route.request().url();
+    if (u.includes('/chat/completions')) {
+      let body = null;
+      try { body = route.request().postDataJSON(); } catch (e) { body = null; }
+      captured.push(body);
+      return route.fulfill({
+        status: 200,
+        headers: { 'Content-Type': 'text/event-stream' },
+        body: SSE
+      });
+    }
+    if (u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:')) return route.continue();
+    return route.abort();
+  });
+  await page.addInitScript(seed(extra));
+  await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#chat-input', { timeout: 15000 });
+  await page.waitForTimeout(500);
+  await page.fill('#chat-input', '你好');
+  await page.dispatchEvent('#chat-input', 'input');
+  await page.waitForTimeout(150);
+  const form = await page.$('form');
+  if (form) await form.evaluate(f => f.requestSubmit ? f.requestSubmit() : f.submit());
+  await page.waitForTimeout(waitMs);
+  await ctx.close();
+
+  const first = captured.find(x => x && Array.isArray(x.messages));
+  const system = first ? String((first.messages.find(m => m.role === 'system') || {}).content || '') : '';
+  return { captured, system };
+}
+
+async function main() {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    /* 1. 单聊：角色 A 挂载 la → 提示词只含 la，不含 lb/lc */
+    {
+      const { system } = await sendAndCapture(browser, {
+        url: '/chat/chat/chat-detail.html?id=role_a',
+        extra: { chat_worldbooks_role_a: JSON.stringify(['la']) }
+      });
+      check('单聊：系统提示词非空', system.length > 0, 'len=' + system.length);
+      check('单聊：注入 A 自己的书', system.includes('A专属内容BBB'), system.slice(0, 200));
+      check('单聊：不串 B 的书', !system.includes('B专属内容CCC'), 'leak B');
+      check('单聊：不串 C 的书', !system.includes('C专属内容DDD'), 'leak C');
+      check('单聊：不注入停用书', !system.includes('停用内容FFF'), 'leak disabled');
+    }
+
+    /* 2. 单聊：显式清空 → 不得注入任何世界书 */
+    {
+      const { system } = await sendAndCapture(browser, {
+        url: '/chat/chat/chat-detail.html?id=role_a',
+        extra: {
+          chat_worldbooks_role_a: '[]',
+          ai_custom_characters: JSON.stringify([{ ...MEMBERS[0], worldBookIds: ['la'] }, MEMBERS[1], MEMBERS[2]])
+        }
+      });
+      check('显式清空：不注入 la', !system.includes('A专属内容BBB'), 'leak la');
+      check('显式清空：提示词仍生成', system.length > 0, 'len=' + system.length);
+    }
+
+    /* 3. 单聊：挂载禁用书 → 不得注入 */
+    {
+      const { system } = await sendAndCapture(browser, {
+        url: '/chat/chat/chat-detail.html?id=role_a',
+        extra: { chat_worldbooks_role_a: JSON.stringify(['l_off']) }
+      });
+      check('禁用书：不注入内容', !system.includes('停用内容FFF'), 'leak disabled');
+    }
+
+    /* 4. 群聊：发言者只经旧键挂载 lb → 必须注入 lb + 群共享，不得注入 la/lc */
+    {
+      const { system } = await sendAndCapture(browser, {
+        url: '/chat/chat/chat-detail.html?id=g1',
+        extra: {
+          chat_worldbooks_g1: JSON.stringify(['g_shared']),
+          chat_worldbooks_role_a: JSON.stringify(['la']),
+          chat_worldbooks_role_b: JSON.stringify(['lb']),
+          chat_worldbooks_role_c: JSON.stringify(['lc'])
+        },
+        waitMs: 1600
+      });
+      check('群聊：系统提示词非空', system.length > 0, 'len=' + system.length);
+      check('群聊：注入群共享书', system.includes('群共享内容EEE'), system.slice(0, 200));
+      // 本轮发言者是随机的；无论抽到谁，都不得同时出现两人以上的私有书
+      const privates = ['A专属内容BBB', 'B专属内容CCC', 'C专属内容DDD'].filter(x => system.includes(x));
+      check('群聊：最多只含一位成员的私有书', privates.length <= 1, JSON.stringify(privates));
+    }
+  } finally {
+    await browser.close();
+  }
+  const pass = results.filter(r => r.ok).length;
+  console.log(`\n# tests ${results.length}\n# pass ${pass}\n# fail ${results.length - pass}`);
+  process.exit(pass === results.length ? 0 : 1);
+}
+
+main().catch(e => { console.error('FATAL', e); process.exit(2); });
