@@ -59,3 +59,13 @@ test('SSE status survives synchronous error-body read failure',async t=>{const f
 test('SSE HTTP success with no readable body is not a successful response',async t=>{const f=mount(t,async()=>({ok:true,status:200,body:null,text:async()=>''}));const r=await bounded(f.stream());assert.equal(r.ok,false);assert.equal(r.error.kind,'stream');streamClean(f);});
 test('API optional signal listener is removed on success',async t=>{const c=new AbortController();let count=0;const signal={get aborted(){return c.signal.aborted;},addEventListener(n,fn,o){count++;c.signal.addEventListener(n,fn,o);},removeEventListener(n,fn){count--;c.signal.removeEventListener(n,fn);}};const f=mount(t,async()=>Response.json(reply('normal')));assert.equal(await bounded(f.api({signal})),'normal');assert.equal(count,0);c.abort();apiClean(f);assert.equal(f.logs[0].status,'success');});
 test('SSE terminal DONE cancels open reader; existing message payload remains unchanged',async t=>{const messages=[{role:'system',content:'synthetic persona'},{role:'user',content:[{type:'text',text:'already sent'}]}];const original=structuredClone(messages);let cancels=0;const f=mount(t,async()=>new Response(new ReadableStream({start(s){s.enqueue(new TextEncoder().encode(line('new reply')+done));},cancel(){cancels++;}})));const r=await bounded(f.stream({messages}));assert.equal(r.ok,true);assert.equal(r.fullText,'new reply');assert.equal(cancels,1);assert.deepEqual(messages,original);assert.deepEqual(JSON.parse(f.requests[0].req.body).messages,original);streamClean(f);});
+
+test('SSE tolerates legacy data keepalives and an explicit stop without DONE', async t => {
+    const response = 'event: ping\r\ndata: ping\r\n\r\ndata: null\n\n' +
+        line('兼容回复') + 'data: {"choices":[{"finish_reason":"stop"}]}';
+    const fixture = mount(t, async () => new Response(response));
+    const result = await bounded(fixture.stream());
+    assert.equal(result.ok, true);
+    assert.equal(result.fullText, '兼容回复');
+    streamClean(fixture);
+});

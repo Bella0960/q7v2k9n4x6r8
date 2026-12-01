@@ -306,17 +306,15 @@
                     var json;
                     try { json = JSON.parse(payload); }
                     catch (e) {
-                        if (!payload) return;
+                        // Older compatible providers send plain-text keepalives in data lines.
+                        // A broken JSON object or array can instead be a truncated reply.
+                        if (payload[0] !== '{' && payload[0] !== '[') return;
                         var invalid = new Error('API 返回无效的流式数据');
                         invalid.__streamError = true;
                         throw invalid;
                     }
 
-                    if (!json || typeof json !== 'object' || Array.isArray(json)) {
-                        var invalid = new Error('API 返回无效的流式数据');
-                        invalid.__streamError = true;
-                        throw invalid;
-                    }
+                    if (!json || typeof json !== 'object' || Array.isArray(json)) return;
                     if (monitor && json.usage && typeof json.usage === 'object') usage = json.usage;
 
                     if (json.error) {
