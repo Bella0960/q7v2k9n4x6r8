@@ -191,7 +191,32 @@
         return true;
       }) };
   }
+  /**
+   * R39-B: 把逻辑存储键解析成「当前页面账号真实的物理键」。
+   *
+   * 普通账号的 localStorage 被 mao-account-scope.js 映射到
+   * `__mao_account_v1__<encodeURIComponent(accountId)>__<逻辑键>`，
+   * 因此原生 StorageEvent.key 永远是物理键；页面若继续按逻辑键比较，
+   * 跨标签同步必然失效。
+   *
+   * 唯一 super_admin 与无认证 meta 的本地开发环境使用原生存储，逻辑键即物理键。
+   *
+   * fail-closed：scope 缺失、未就绪、身份不匹配或账号 ID 非法时返回 null，
+   * 绝不退回无前缀键 —— 那会指向创作者数据。
+   *
+   * @returns {string|null} 物理键；无法安全解析时为 null
+   */
+  function storageKey(logicalKey) {
+    var key = logicalKey == null ? '' : String(logicalKey).trim();
+    if (!key) return null;
+    var guard = accountGuard();
+    if (!guard.ok) return null;
+    if (!guard.scoped) return key;
+    if (String(guard.role || '') === FOUNDER_ROLE) return key;
+    return '__mao_account_v1__' + encodeURIComponent(guard.accountId) + '__' + key;
+  }
+
   global.RoleWorldbookBindings = Object.freeze({
-    read: getState, save: save, filterBooks: filterBooks
+    read: getState, save: save, filterBooks: filterBooks, storageKey: storageKey
   });
 })(window);
