@@ -1,0 +1,149 @@
+name: Engineering tooling tests
+
+# Push is the bootstrap trigger for feature branches: this workflow is new in
+# GOV-006 and is not present on main yet, so it cannot receive this PR's
+# pull_request event until the definition is merged. One push run per commit
+# also avoids duplicate push + pull_request test runs.
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engineering-tooling-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-runtime:
+    name: migration-runtime tests (${{ matrix.gate }})
+    # Exercise the pending task patches locally on this dedicated draft branch.
+    # The job does not write a GitHub ref or invoke a release command.
+    if: github.ref == 'refs/heads/task/b00-06-governance-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [webkit, workerd, full-node]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Synthesize exact task patches for runtime evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          main_base=01448088d503efc55851fac7dbe9b7a116b82b0f
+          qa_base=70f89001ebc4f1f523efbb470b054012736a6804
+          classifier=f379b27c53b02e3926129b7095ccb692ad1d2982
+          syntax=5fb2ef90199886604807463e212e6736061d9252
+          fixture=d5a9a5f5957dff3bf9e0bea59dea7253d9d744d1
+          git fetch --no-tags origin "$main_base" "$qa_base" "$classifier" "$syntax" "$fixture"
+          git diff --binary "$qa_base" "$classifier" -- scripts/qa-release-plan.mjs tests/qa-release-plan.test.mjs tests/qa-release-plan.r20-guard.test.mjs tests/qa-release-plan.round20-boundaries.test.mjs tests/qa-release-plan.round20-repro.test.mjs | git apply --index
+          git diff --binary "$main_base" "$syntax" -- scripts/lint.mjs tests/lint-script.test.mjs | git apply --index
+          git diff --binary "$main_base" "$fixture" -- tests/chat-regression-contract.test.mjs tests/line-endings.test.mjs tests/support/text-encoding.mjs | git apply --index
+          node --input-type=module -e 'import fs from "node:fs"; const p = "package.json"; const text = fs.readFileSync(p,"utf8"); if (!/^    "lint": .*$/m.test(text)) throw new Error("candidate lint command missing"); fs.writeFileSync(p,text.replace(/^    "lint": .*$/m, "    \"lint\": \"node scripts/lint.mjs\","));'
+          git add package.json
+          export GIT_AUTHOR_DATE=2026-11-30T00:00:00Z GIT_COMMITTER_DATE=2026-11-30T00:00:00Z
+          git -c user.name='MAOMAO CI' -c user.email='ci@users.noreply.github.com' commit -m 'B00-06 isolated runtime evidence'
+          echo "Migration head: $GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Synthesized head: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Synthesized tree: $(git rev-parse HEAD^{tree})" | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install browser dependencies
+        if: matrix.gate != 'workerd'
+        run: npx playwright install --with-deps chromium webkit
+      - name: Run WebKit iPhone emulation
+        if: matrix.gate == 'webkit'
+        run: |
+          node tests/admin-cloud-ios-webkit.mjs
+          ADMIN_BROWSER=webkit node tests/admin-center-editorial.browser.mjs
+      - name: Run local Workerd acceptance
+        if: matrix.gate == 'workerd'
+        run: node tests/admin-cloud-workerd.runtime.mjs
+      - name: Run serial full Node gate
+        if: matrix.gate == 'full-node'
+        run: node --test --test-concurrency=1
+
+  gap-15-exact-head:
+    name: GAP-15 exact candidate evidence
+    # Supporting evidence for #594. GitHub attaches this check to the migration head.
+    if: github.ref == 'refs/heads/task/b00-06-governance-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GAP_15_HEAD: cb2c2c8eec656f6bbc56c80b68c093b83ce5b8f7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAP_15_HEAD }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify checkout and install dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "$GAP_15_HEAD"
+          echo "GAP-15 checked-out SHA: $GAP_15_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
+          test -f tests/phone-storage-load-order.test.mjs
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run storage load-order test
+        run: |
+          set -o pipefail
+          node --test tests/phone-storage-load-order.test.mjs | tee "$RUNNER_TEMP/gap-15-$GAP_15_HEAD.tap"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: gap-15-exact-candidate-tap
+          path: ${{ runner.temp }}/gap-15-${{ env.GAP_15_HEAD }}.tap
+          if-no-files-found: error
+
+  engineering-tools:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record exact test identity
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ACTUAL_SHA="$(git rev-parse HEAD)"
+          NODE_VERSION="$(node --version)"
+          {
+            echo "## Engineering tooling test identity"
+            echo "- Event: $GITHUB_EVENT_NAME"
+            echo "- Ref: $GITHUB_REF"
+            echo "- PR head SHA: ${PR_HEAD_SHA:-not-a-pull-request}"
+            echo "- Checked-out SHA: $ACTUAL_SHA"
+            echo "- Node.js: $NODE_VERSION"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -n "${PR_HEAD_SHA:-}" ] && [ "$ACTUAL_SHA" != "$PR_HEAD_SHA" ]; then
+            echo "::error::Checkout SHA does not match the PR head SHA."
+            exit 1
+          fi
+      - name: Syntax checks
+        run: |
+          node --check scripts/engineering-pr-conflicts.mjs
+          node --check scripts/engineering-qa-batch.mjs
+          node --check scripts/engineering-qa-queue.mjs
+          node --check scripts/engineering-chat-contract-diff.mjs
+      - name: Focused engineering tests
+        run: |
+          node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs tests/engineering-chat-contract-diff.test.mjs

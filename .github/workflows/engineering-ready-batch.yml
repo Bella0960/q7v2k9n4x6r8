@@ -1,0 +1,244 @@
+name: MAOMAO ready-task batch
+
+on:
+  schedule:
+    - cron: '8,23,38,53 * * * *'
+  workflow_dispatch:
+    inputs:
+      qa_baseline_sha:
+        description: Optional baseline assertion; required for explicit invalidation
+        type: string
+        required: false
+      resume_run_id:
+        description: Previous failed batch workflow run ID containing the saved candidate artifact (leave empty for a new batch)
+        type: string
+        required: false
+      invalidate_candidate_sha:
+        description: Exact candidate SHA to invalidate; requires resume_run_id and deletes only the matching remote candidate ref
+        type: string
+        required: false
+
+permissions:
+  contents: write
+  actions: read
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  assemble:
+    if: >-
+      github.repository == 'Bella0960/q7v2k9n4x6r8' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'schedule' && vars.MAOMAO_AUTO_BATCH == 'true'))
+    concurrency:
+      group: maomao-qa-batch
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate explicit invalidation inputs
+        env:
+          PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RESUME_RUN_ID" && ! "$RESUME_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "Recovery requires a numeric run ID." >&2
+            exit 2
+          fi
+          if [[ -n "$INVALIDATE_CANDIDATE_SHA" ]]; then
+            [[ "$PINNED_BASELINE" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "Invalidation requires an exact baseline SHA." >&2
+              exit 2
+            }
+            [[ "$INVALIDATE_CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+              echo "Invalidation requires an exact 40-character candidate SHA." >&2
+              exit 2
+            }
+            [[ "$RESUME_RUN_ID" =~ ^[0-9]+$ ]] || {
+              echo "Candidate invalidation requires the original resume_run_id artifact." >&2
+              exit 2
+            }
+          fi
+      - name: Resolve and cross-check the current QA baseline
+        id: baseline
+        env:
+          PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
+          INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          if [[ -n "$INVALIDATE_CANDIDATE_SHA" ]]; then
+            baseline="$PINNED_BASELINE"
+          elif [[ -n "$PINNED_BASELINE" ]]; then
+            result="$(node scripts/engineering-qa-queue.mjs validate-baseline "$PINNED_BASELINE")"
+            baseline="$(jq -er .baseline <<< "$result")"
+          else
+            result="$(node scripts/engineering-qa-queue.mjs resolve-baseline)"
+            baseline="$(jq -er .baseline <<< "$result")"
+          fi
+          echo "sha=$baseline" >> "$GITHUB_OUTPUT"
+          printf -- '- QA baseline: `%s` (%ss)\n' "$baseline" "$((SECONDS - started))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Reconcile candidate archives and authorized invalidations
+        id: recovery
+        env:
+          BASELINE: ${{ steps.baseline.outputs.sha }}
+          RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+          INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          result="$(node scripts/engineering-qa-queue.mjs discover-archive "$BASELINE" "$RESUME_RUN_ID" "$INVALIDATE_CANDIDATE_SHA")"
+          case "$(jq -er .status <<< "$result")" in
+            recover) echo "run=$(jq -er .runId <<< "$result")" >> "$GITHUB_OUTPUT" ;;
+            new) ;;
+            handoff-exists) echo "skip=true" >> "$GITHUB_OUTPUT" ;;
+            *) exit 2 ;;
+          esac
+          printf '%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download saved candidate from the selected run
+        if: steps.recovery.outputs.run != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: maomao-qa-batch-${{ steps.baseline.outputs.sha }}
+          run-id: ${{ steps.recovery.outputs.run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: ${{ runner.temp }}/maomao-qa-batch-recovery
+      - name: Restore exact candidate bundle and immutable receipt
+        if: steps.recovery.outputs.run != ''
+        env:
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
+          RECOVERY_DIR: ${{ runner.temp }}/maomao-qa-batch-recovery
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { join, resolve } from 'node:path';
+
+          const baseline = process.env.QA_BASELINE;
+          const recoveryDir = process.env.RECOVERY_DIR;
+          const receiptPath = join(recoveryDir, 'receipt.json');
+          const bundlePath = join(recoveryDir, 'candidate.bundle');
+          if (!/^[0-9a-f]{40}$/.test(baseline || '') || !existsSync(receiptPath) || !existsSync(bundlePath)) {
+            throw new Error('Recovery artifact is incomplete or does not match a full QA baseline SHA.');
+          }
+          const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+          const branch = 'integration/qa-batch-' + baseline.slice(0, 12);
+          if (![1, 2].includes(receipt.version) || receipt.repository !== 'Bella0960/q7v2k9n4x6r8' ||
+              receipt.baseline !== baseline || receipt.branch !== branch ||
+              !/^[0-9a-f]{40}$/.test(receipt.candidate || '')) {
+            throw new Error('Recovery artifact receipt does not match the requested repository and QA baseline.');
+          }
+          execFileSync('git', ['bundle', 'verify', bundlePath], { stdio: 'inherit' });
+          const ref = 'refs/heads/' + branch;
+          let local = '';
+          try {
+            local = execFileSync('git', ['rev-parse', '--verify', ref], { encoding: 'utf8' }).trim();
+          } catch {}
+          if (local && local !== receipt.candidate) {
+            throw new Error('A different local candidate already exists; refusing to replace it.');
+          }
+          if (!local) execFileSync('git', ['fetch', bundlePath, ref + ':' + ref], { stdio: 'inherit' });
+          const restored = execFileSync('git', ['rev-parse', '--verify', ref], { encoding: 'utf8' }).trim();
+          if (restored !== receipt.candidate) throw new Error('Restored Git bundle SHA differs from the saved receipt.');
+          const gitPath = execFileSync('git', ['rev-parse', '--git-path', 'maomao-qa-batch-receipts'], { encoding: 'utf8' }).trim();
+          const receiptDir = resolve(gitPath);
+          mkdirSync(receiptDir, { recursive: true });
+          const target = join(receiptDir, 'qa-batch-' + baseline + '.json');
+          if (existsSync(target)) throw new Error('A local candidate receipt already exists; refusing to overwrite it.');
+          writeFileSync(target, readFileSync(receiptPath), { flag: 'wx' });
+          console.log('Restored immutable candidate ' + receipt.candidate + ' for ' + branch);
+          NODE
+      - name: Invalidate exact saved candidate (explicit coordinator action)
+        if: inputs.invalidate_candidate_sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
+          CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
+        run: |
+          set -euo pipefail
+          node scripts/engineering-qa-queue.mjs invalidate "$QA_BASELINE" "--confirm-candidate=$CANDIDATE_SHA" --delete-remote | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Assemble one immutable candidate locally
+        id: assemble
+        if: inputs.invalidate_candidate_sha == '' && steps.recovery.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          if ! result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" 2>&1)"; then
+            printf 'Candidate assembly failed:\n%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 2
+          fi
+          printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          candidate_ready="$(printf '%s\n' "$result" | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const r=JSON.parse(s);process.stdout.write(["assembled-local","pushed"].includes(r.status)?"true":"false")})')"
+          echo "candidate_ready=$candidate_ready" >> "$GITHUB_OUTPUT"
+          printf -- '- Task discovery, assembly and conflict audit: %ss\n' "$((SECONDS - started))" >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive exact candidate and receipt before pushing
+        if: steps.assemble.outputs.candidate_ready == 'true' && steps.recovery.outputs.run == ''
+        env:
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
+        run: |
+          set -euo pipefail
+          receipt_dir="$(git rev-parse --git-path maomao-qa-batch-receipts)"
+          receipt="$receipt_dir/qa-batch-$QA_BASELINE.json"
+          test -f "$receipt"
+          recovery_dir="$RUNNER_TEMP/maomao-qa-batch-recovery"
+          mkdir -p "$recovery_dir"
+          cp "$receipt" "$recovery_dir/receipt.json"
+          branch="integration/qa-batch-${QA_BASELINE:0:12}"
+          git bundle create "$recovery_dir/candidate.bundle" "refs/heads/$branch"
+          git bundle verify "$recovery_dir/candidate.bundle"
+      - name: Upload immutable candidate recovery artifact
+        if: steps.assemble.outputs.candidate_ready == 'true' && steps.recovery.outputs.run == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: maomao-qa-batch-${{ steps.baseline.outputs.sha }}
+          path: ${{ runner.temp }}/maomao-qa-batch-recovery/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Push the exact archived candidate (create-only)
+        id: push
+        if: steps.assemble.outputs.candidate_ready == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          QA_BASELINE: ${{ steps.baseline.outputs.sha }}
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          result="$(npm run --silent eng:batch:auto -- "$QA_BASELINE" --push)"
+          printf '%s\n' "$result" >> "$GITHUB_STEP_SUMMARY"
+          candidate="$(jq -er 'select(.status == "pushed") | .candidate' <<< "$result")"
+          echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
+          jq -n --arg candidate "$candidate" '{operation:"release", $candidate, confirmation:"qa-only"}' \
+            > "$RUNNER_TEMP/qa-release-request.json"
+          {
+            printf -- '- Revalidation and create-only push: %ss\n' "$((SECONDS - started))"
+            printf -- '- [Fixed QA request entry](https://github.com/Bella0960/web-runtime-lab/blob/main/.github/qa-release-request.json)\n'
+            printf -- '- Candidate awaiting separate owner QA release authorization: `%s`\n' "$candidate"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload request for the fixed QA entry
+        if: steps.assemble.outputs.candidate_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: maomao-qa-release-request-${{ steps.push.outputs.candidate }}
+          path: ${{ runner.temp }}/qa-release-request.json
+          if-no-files-found: error
+          retention-days: 90
