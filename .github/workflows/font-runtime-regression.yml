@@ -27,6 +27,7 @@ permissions:
 
 jobs:
   font-runtime:
+    name: ${{ github.ref == 'refs/heads/task/b08-02-work-r24' && 'font-runtime regression' || 'font-runtime' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
