@@ -185,6 +185,33 @@ jobs:
           npm run test:chat:contract
           npm run test:forum:seed
           npm run test:chat:isolation
+      - name: Run GAP-15 storage load-order test at exact PR head
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.chromium.outcome == 'success' }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          TEST_FILE=tests/phone-storage-load-order.test.mjs
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- "$TEST_FILE")"
+          if [[ -z "$changed" ]]; then
+            echo "GAP-15 test not changed by this PR; skipping."
+            exit 0
+          fi
+          checkout="$(mktemp -d "$RUNNER_TEMP/gap-15.XXXXXX")"
+          trap 'git worktree remove --force "$checkout"' EXIT
+          git worktree add --detach "$checkout" "$HEAD_SHA"
+          actual_sha="$(git -C "$checkout" rev-parse HEAD)"
+          [[ "$actual_sha" == "$HEAD_SHA" ]]
+          echo "GAP-15 checked-out SHA: $actual_sha"
+          mkdir -p "$RUNNER_TEMP/chat-regression-tap"
+          (
+            cd "$checkout"
+            test -f "$TEST_FILE"
+            npm ci
+            node --test "$TEST_FILE" | tee "$RUNNER_TEMP/chat-regression-tap/gap-15-$HEAD_SHA.tap"
+          )
       - name: Save full base and head TAP
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
