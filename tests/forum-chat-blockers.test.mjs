@@ -1024,7 +1024,7 @@ function loadThreadWorldbook(env) {
 
 function loadSharePost(env) {
   return runInNewContext(
-    sliceBetween(forumDetail, 'function sharePost() {', '\n  function getFollows()', 'share post') + '\nsharePost;',
+    sliceBetween(forumDetail, 'async function sharePost() {', '\n  function getFollows()', 'share post') + '\nsharePost;',
     env
   );
 }
