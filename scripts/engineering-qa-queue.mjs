@@ -589,7 +589,7 @@ function hasRevertedTaskPaths(parent, applied, currentTree) {
     .some(path => changedSinceApplied.has(path) && !changedSinceParent.has(path));
 }
 
-async function isExactTaskDeployment(baseline, manifest, mergeBaseSha) {
+async function isExactTaskDeployment(baseline, manifest, mergeBaseSha, readReleaseRuns) {
   if (manifest.base !== mergeBaseSha) return false;
   try {
     const deployed = findDeployedTask(baseline, manifest.id);
@@ -600,9 +600,10 @@ async function isExactTaskDeployment(baseline, manifest, mergeBaseSha) {
     if (!gitChangedPaths(parent, deployed.commit).length ||
         hasRevertedTaskPaths(parent, deployed.commit, baseline)) return false;
 
-    const run = await api('/repos/' + QA_REPOSITORY + '/actions/runs/' + deployed.qaRun,
-      { publicReadOnly: true });
-    if (run?.id !== Number(deployed.qaRun) || run.workflow_id !== QA_WORKFLOW_ID ||
+    const matchingRuns = (await readReleaseRuns()).filter(run => run?.id === Number(deployed.qaRun));
+    if (matchingRuns.length !== 1) return false;
+    const [run] = matchingRuns;
+    if (run.workflow_id !== QA_WORKFLOW_ID ||
         run.path !== QA_WORKFLOW_PATH || run.head_branch !== 'main' ||
         run.status !== 'completed' || run.conclusion !== 'success' ||
         run.head_sha !== deployed.qaRequest) return false;
@@ -629,6 +630,11 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
   const blocked = [];
   const conflictAuditPullRequestNumbers = new Set();
   const deployedPullRequests = new Map();
+  let releaseRuns;
+  const readReleaseRuns = () => releaseRuns ??= pagedArray(
+    '/repos/' + QA_REPOSITORY + '/actions/workflows/' + QA_WORKFLOW_ID + '/runs?branch=main',
+    'workflow_runs', 3000, { publicReadOnly: true, qaRead: true }
+  );
   for (const pr of pullRequests) {
     let manifest;
     try { manifest = parseTaskManifest(pr.body); }
@@ -665,7 +671,7 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
       continue;
     }
     if (conflictAuditPullRequestNumbers.has(pr.number) &&
-        await isExactTaskDeployment(baseline, manifest, prWithMergeBase.merge_base_sha)) {
+        await isExactTaskDeployment(baseline, manifest, prWithMergeBase.merge_base_sha, readReleaseRuns)) {
       conflictAuditPullRequestNumbers.delete(pr.number);
       deployedPullRequests.set(pr.number, latestPr);
     }

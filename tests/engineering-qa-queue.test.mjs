@@ -583,6 +583,12 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    { id: release.runId || 45785677703, run_number: release.runNumber || 91, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: release.event || "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: requestCommit, created_at: release.createdAt || "2026-11-26T08:44:11Z", updated_at: release.updatedAt || release.createdAt || "2026-11-26T08:44:11Z" }',
     '  ];',
     '  if (release.rerunOlderRelease) runs.push({ id: 45784272072, run_number: 90, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: "b".repeat(40), run_attempt: 2, created_at: "2026-11-26T08:34:11Z", updated_at: "2026-11-26T16:30:00Z" });',
+    '  if (fixture.historyFault) {',
+    '    const historical = { id: 45785677702, run_number: 89, workflow_id: 428897690, head_branch: "main", path: ".github/workflows/reusable-qa-request.yml",',
+    '      status: "completed", conclusion: "success", event: "push", created_at: "2026-11-25T00:00:00Z", head_sha: (fixture.historyFault === "wrong-request" ? "8" : "9").repeat(40) };',
+    '    runs.push(historical);',
+    '    if (fixture.historyFault === "duplicate-run") runs.push({ ...historical, head_sha: "8".repeat(40) });',
+    '  }',
     '  return runs;',
     '};',
     'globalThis.fetch = async (input, init = {}) => {',
@@ -601,10 +607,6 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    const release = releaseForCall(qaRunListCalls++);',
     '    return json({ workflow_runs: buildQaRuns(release) });',
     '  }',
-    '  if (path === qaBase + "/actions/runs/45785677702") return json({',
-    '    id: 45785677702, run_number: 89, workflow_id: 428897690, head_branch: "main", path: ".github/workflows/reusable-qa-request.yml",',
-    '    status: "completed", conclusion: "success", event: "push", head_sha: (fixture.historyFault === "wrong-request" ? "8" : "9").repeat(40)',
-    '  });',
     '  if (path === qaBase + "/actions/runs/45785677702/jobs") return json({ jobs: [{',
     '    steps: [{ name: "Automatically select scope, validate and publish QA once", conclusion: fixture.historyFault === "failed-release" ? "failure" : "success" }]',
     '  }] });',
@@ -795,7 +797,7 @@ test('an exact deployed task retains advisory overlap without blocking a new can
   assert.deepEqual(receipt.contentConflictSkippedPullRequestNumbers, [1]);
 });
 
-for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'missing-head', 'duplicate-head', 'missing-release', 'advanced', 'wrong-request', 'wrong-source', 'failed-release']) {
+for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'missing-head', 'duplicate-head', 'missing-release', 'advanced', 'wrong-request', 'wrong-source', 'failed-release', 'duplicate-run']) {
   test('the hard conflict audit remains active with ' + provenance + ' deployment evidence', t => {
     const advance = provenance === 'advanced' ? conflictText('advanced head edit', 'original tail') : undefined;
     const { receipt, candidateExists } = runDeploymentConflictFixture(t, provenance, advance);
