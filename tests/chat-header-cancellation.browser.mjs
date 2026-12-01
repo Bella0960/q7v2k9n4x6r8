@@ -46,6 +46,7 @@ try {
                 resolve(result);
             };
             window.fixtureSignal = options.signal;
+            window.fixtureCheckpoint = options.onCheckpoint;
         });
     });
     const enter = async text => {
@@ -62,13 +63,18 @@ try {
     await settle({ ok: true, fullText: '本地测试回复。' });
     await enter('failure fixture');
     await settle({ ok: false, error: { kind: 'network' }, fullText: '' });
+    await enter('explicit cancellation fixture');
+    await page.evaluate(() => window.fixtureCheckpoint('explicitly cancelled partial'));
+    await page.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('chat_stream_checkpoint_role-a:')));
+    await settle({ ok: false, error: { kind: 'abort', reason: 'caller' }, fullText: 'explicitly cancelled partial' });
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('chat_stream_checkpoint_role-a:'))), false);
     await enter('cancel fixture');
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
     assert.ok(await page.evaluate(() => window.fixtureSignal.aborted));
     await settle({ ok: false, error: { kind: 'abort', reason: 'caller' }, fullText: 'stale reply fixture' });
     await page.waitForFunction(() => !window.aiSending);
     assert.equal(await page.getByText('stale reply fixture').count(), 0);
-    assert.equal(await page.evaluate(() => window.fixtureCalls), 3);
+    assert.equal(await page.evaluate(() => window.fixtureCalls), 4);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a')).some(row => row.text === 'stale reply fixture')), false);
     await page.goto(chatUrl('role-b'));
     assert.equal(await page.locator('#chat-title').textContent(), 'second role');

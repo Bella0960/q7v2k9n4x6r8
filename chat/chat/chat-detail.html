@@ -5709,6 +5709,7 @@
             activeChatRequest?.abort();
             setSingleChatTyping(false);
             if (!streamCheckpoint) return;
+            streamCheckpoint.pageHidden = true;
             try {
                 const raw = localStorage.getItem(streamCheckpoint.key);
                 if (raw) {
@@ -7663,6 +7664,11 @@
             if (chatRequest.signal.aborted ||
                 (streamResult.error?.kind === 'abort' && streamResult.error.reason === 'caller')) {
                 inflightSnapshot = null;
+                if (streamCheckpoint && !streamCheckpoint.pageHidden) {
+                    try { localStorage.removeItem(streamCheckpoint.key); } catch (error) {
+                        console.warn('[chat-detail] 无法移除已取消回复的检查点:', error);
+                    }
+                }
                 streamCheckpoint = null;
                 streamNodes.forEach(function (node) { node.remove(); });
                 if (_vl) _vl.streaming = false;
