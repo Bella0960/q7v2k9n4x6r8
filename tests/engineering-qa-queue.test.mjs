@@ -1310,3 +1310,23 @@ test('a failed chat differential or any other applicable check still blocks a ba
   assert.equal(evaluate({ ...chat, conclusion: 'failure' }, applicable).ready, false);
   assert.equal(evaluate(chat, { ...applicable, conclusion: 'failure' }).ready, false);
 });
+
+test('branch baseline dispatch can only run the owner-only read-only probe', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/engineering-ready-batch.yml', import.meta.url), 'utf8');
+  const [assemble, probe] = workflow.split('\n  baseline-only:\n');
+  assert.ok(probe);
+  assert.match(assemble, /github\.ref == 'refs\/heads\/main'/);
+  assert.ok(probe.includes("github.event_name == 'workflow_dispatch' &&"));
+  assert.ok(probe.includes("github.repository == 'Bella0960/q7v2k9n4x6r8' &&"));
+  assert.ok(probe.includes("github.ref == 'refs/heads/fix/w01-b00-01-qa-read' &&"));
+  assert.ok(probe.includes('github.actor == github.repository_owner &&'));
+  assert.match(probe, /github\.triggering_actor == github\.repository_owner\n    permissions:\n      contents: read\n/);
+  assert.ok(probe.includes('ref: ${{ github.sha }}'));
+  assert.match(probe, /persist-credentials: false/);
+  assert.deepEqual([...probe.matchAll(/^      - uses: (.+)$/gm)].map(match => match[1]),
+    ['actions/checkout@v4', 'actions/setup-node@v4']);
+  assert.deepEqual([...probe.matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]), ['MAOMAO_QA_READ_TOKEN']);
+  assert.deepEqual([...probe.matchAll(/^        run: (.+)$/gm)].map(match => match[1]),
+    ['node scripts/engineering-qa-queue.mjs resolve-baseline']);
+  assert.doesNotMatch(probe, /assemble|publish|push|invalidate|upload-artifact|download-artifact|contents: write/);
+});
