@@ -389,6 +389,81 @@
     emit('invitation:resolved', { groupId: id(g.id), accepted: accepted, inviterId: id(inv.inviterId) });
     return { ok: true, accepted: accepted, groupId: id(g.id) };
   }
+  // Accepting an invitation changes both the invitation inbox and phone_groups.
+  // Run it inside the account+group cross-tab lock so a late accept cannot
+  // revive a declined/expired invitation or duplicate an already created group.
+  function resolveInvitationLocked(req) {
+    req = req || {};
+    var guard = root.MAOGroupWriteGuard;
+    if (!guard || typeof guard.run !== 'function')
+      return Promise.resolve(fail('LOCK_UNAVAILABLE', '当前页面无法安全处理群邀请；请更新浏览器后重试'));
+    var storage = req.storage || root.localStorage;
+    var preview = read(storage, INVITATIONS);
+    if (!preview) return Promise.resolve(fail('INVALID_STORAGE', '群邀请存储不可用'));
+    var pending = preview.find(function (x) { return x && x.status === 'pending' && id(x.id) === id(req.id); });
+    if (!pending) return Promise.resolve(fail('NOT_FOUND', '邀请已处理或不存在'));
+    var gid = id(pending.groupId);
+    if (!gid) return Promise.resolve(fail('INVALID_GROUP', '邀请缺少群编号'));
+    return guard.run({
+      groupId: gid,
+      allowMissing: !!pending.draftGroup,
+      task: function (latestGroup, commit, context) {
+        var inbox = read(storage, INVITATIONS), all = read(storage, 'phone_groups');
+        if (!inbox) return fail('INVALID_STORAGE', '群邀请存储不可用');
+        var inv = inbox.find(function (x) { return x && x.status === 'pending' && id(x.id) === id(req.id); });
+        if (!inv) return fail('NOT_FOUND', '邀请已处理或不存在');
+        var beforeInbox;
+        try { beforeInbox = JSON.stringify(inbox); } catch (e) { return fail('INVALID_STORAGE', '群邀请存储不可用'); }
+        if (req.accept !== true) {
+          inv.status = 'declined'; inv.resolvedAt = Date.now();
+          if (!write(storage, INVITATIONS, inbox)) return fail('SAVE_FAILED', '拒绝邀请的状态未保存');
+          emit('invitation:resolved', { groupId: id(inv.groupId), accepted: false, inviterId: id(inv.inviterId) });
+          return { ok: true, accepted: false, groupId: id(inv.groupId), code: 'DECLINED' };
+        }
+        if (!all) return fail('INVALID_STORAGE', '群资料存储不可用，不能接受邀请');
+        var created = inv.draftGroup;
+        if (created) {
+          if (latestGroup) return fail('INELIGIBLE', '新群邀请已经失效');
+          if (!created || id(created.ownerId) !== id(inv.inviterId) || !find(created, inv.inviterId) ||
+              all.some(function (existing) { return existing && id(existing.id) === id(created.id); }))
+            return fail('INELIGIBLE', '新群邀请已经失效');
+          var roles = read(storage, 'ai_custom_characters');
+          if (!roles || created.members.some(function (m) {
+            return !roles.some(function (r) { return r && id(r.id) === id(m.id); });
+          })) return fail('MISSING_ROLE', '群成员已变化，无法创建');
+          var seenIds = Object.create(null), broken = false;
+          created.members.forEach(function (m) {
+            var key = id(m && m.id);
+            if (!key || key === '__user' || seenIds[key]) broken = true;
+            seenIds[key] = true;
+          });
+          if (broken) return fail('DUPLICATE_MEMBER', '群成员身份重复，无法创建');
+        } else {
+          if (!latestGroup) return fail('GROUP_MISSING', '群聊已不存在，邀请已失效');
+          if (!eligible(latestGroup, inv.inviterId)) return fail('INELIGIBLE', '邀请已失效');
+        }
+        // Persist the receipt first; the group only materializes when the
+        // receipt was written and read back, otherwise it is rolled back.
+        inv.status = 'accepted'; inv.resolvedAt = Date.now();
+        if (!write(storage, INVITATIONS, inbox)) return fail('SAVE_FAILED', '邀请状态保存失败');
+        function undoReceipt() {
+          try { storage.setItem(INVITATIONS, beforeInbox); } catch (e) {}
+        }
+        if (created) {
+          created.userMembership = 'joined'; created.lastUserJoinedAt = Date.now();
+          if (!context.create(created)) { undoReceipt(); return fail('SAVE_FAILED', '入群保存失败'); }
+        } else {
+          latestGroup.userMembership = 'joined'; latestGroup.lastUserJoinedAt = Date.now();
+          if (!commit(latestGroup)) { undoReceipt(); return fail('SAVE_FAILED', '入群保存失败'); }
+        }
+        emit('invitation:resolved', { groupId: gid, accepted: true, inviterId: id(inv.inviterId) });
+        return { ok: true, accepted: true, groupId: gid, code: 'ACCEPTED' };
+      }
+    }).then(function (result) {
+      if (!result || !result.ok) return result || fail('TASK_FAILED', '邀请处理失败');
+      return { ok: true, accepted: result.accepted === true, groupId: id(result.groupId) };
+    });
+  }
   function leave(req) {
     req = req || {};
     var g = req.group;
@@ -478,6 +553,7 @@
     isMuted: muted, isAdmin: isAdmin, userIsInGroup: joined, naturalModeration: naturalModeration,
     offerInvitation: offerInvitation, offerNewGroupInvitation: offerNewGroupInvitation,
     pendingInvitations: pendingInvitations,
-    resolveInvitation: resolveInvitation, leave: leave, unjoinedGroupsForRole: unjoinedGroupsForRole
+    resolveInvitation: resolveInvitation, resolveInvitationLocked: resolveInvitationLocked,
+    leave: leave, unjoinedGroupsForRole: unjoinedGroupsForRole
   });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -652,7 +652,8 @@ test('group overview starts collapsed and expands a photo-first drawer at mobile
 
       const mute = page.locator('.group-home-quick [data-target="muted"]');
       await mute.click();
-      const saved = await readStorage(page, 'phone_groups');
+      const saved = await waitForStoredGroup(page,
+        (groups) => !!groups[0].preferences && groups[0].preferences.muted === true, 'quick mute preference');
       assert.equal(saved[0].preferences.muted, true, 'quick toggle retains existing storage behavior');
       assert.equal(await page.locator('[data-group-action="expand"]').getAttribute('aria-expanded'), 'true',
         'saving must not collapse the drawer');

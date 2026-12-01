@@ -142,18 +142,22 @@
       var store = readStore();
       if (!store.ok) return store;
       var hits = groupIndexes(store.groups, gid);
-      if (!hits.length) return fail('GROUP_MISSING', '群聊已不存在，操作未保存');
       if (hits.length > 1) return fail('DUPLICATE_GROUP', '群资料出现重复记录，已停止写入并保留原数据');
-      var index = hits[0], group = store.groups[index];
-      var valid = validateGroup(group);
-      if (!valid.ok) return valid;
-      var baseline = serialize(group);
-      if (baseline == null) return fail('INVALID_GROUP', '群资料无法序列化');
-      if (expect != null && expect !== baseline) {
-        return fail('STALE_GROUP', '群状态已在其他页面更新，本次操作已取消；请确认最新状态后重试',
-          { group: group, serialized: baseline });
+      if (!hits.length && request.allowMissing !== true) return fail('GROUP_MISSING', '群聊已不存在，操作未保存');
+      var index = hits.length ? hits[0] : -1;
+      var group = index >= 0 ? store.groups[index] : null;
+      var baseline = null;
+      if (group) {
+        var valid = validateGroup(group);
+        if (!valid.ok) return valid;
+        baseline = serialize(group);
+        if (baseline == null) return fail('INVALID_GROUP', '群资料无法序列化');
+        if (expect != null && expect !== baseline) {
+          return fail('STALE_GROUP', '群状态已在其他页面更新，本次操作已取消；请确认最新状态后重试',
+            { group: group, serialized: baseline });
+        }
       }
-      var committed = false, deleted = false;
+      var committed = false, deleted = false, created = false;
       function writeGroups(next) {
         var narrow = accountScope();
         if (!narrow.ok || narrow.accountId !== scope.accountId || narrow.role !== scope.role) return false;
@@ -173,7 +177,7 @@
         return true;
       }
       function commit(candidate) {
-        if (committed) return false;
+        if (committed || index < 0) return false;
         var check = validateGroup(candidate);
         if (!check.ok) return false;
         if (id(candidate.id) !== gid) return false;
@@ -187,8 +191,21 @@
         baseline = encoded;
         return true;
       }
+      function create(candidate) {
+        if (committed || index >= 0) return false;
+        var check = validateGroup(candidate);
+        if (!check.ok) return false;
+        if (id(candidate.id) !== gid) return false;
+        var next = store.groups.concat([candidate]);
+        if (!writeGroups(next)) return false;
+        committed = true;
+        created = true;
+        group = candidate;
+        baseline = serialize(candidate);
+        return true;
+      }
       function removeGroup() {
-        if (committed) return false;
+        if (committed || index < 0) return false;
         var next = store.groups.slice();
         next.splice(index, 1);
         if (!writeGroups(next)) return false;
@@ -197,12 +214,16 @@
         return true;
       }
       var result;
-      try { result = request.task(group, commit, { remove: removeGroup, groupId: gid, accountId: scope.accountId }); }
+      try { result = request.task(group, commit, { remove: removeGroup, create: create, groupId: gid, accountId: scope.accountId }); }
       catch (e) { return fail('TASK_FAILED', '群操作失败，已保留原数据'); }
       if (!result || result.ok !== true) return result || fail('TASK_FAILED', '群操作失败，已保留原数据');
-      return { ok: true, code: result.code || 'OK', message: result.message || '',
+      var outcome = { ok: true, code: result.code || 'OK', message: result.message || '',
         group: deleted ? null : group, serialized: deleted ? null : baseline,
-        committed: committed, deleted: deleted };
+        committed: committed, deleted: deleted, created: created };
+      Object.keys(result).forEach(function (key) {
+        if (!(key in outcome)) outcome[key] = result[key];
+      });
+      return outcome;
     }
     var pending;
     try {

@@ -745,9 +745,291 @@ test('an owned group can be dismissed through the guarded remove path', async ()
   assert.deepEqual(JSON.parse(h.values.get('phone_groups')), []);
 });
 
+test('a missing group can only be created once inside the guarded section', async () => {
+  const h = guardHarness({ groups: [] });
+  const draft = guardGroup({ id: 'g9' });
+  const first = await h.api.run({ groupId: 'g9', allowMissing: true, task(group, commit, context) {
+    assert.equal(group, null);
+    return context.create(draft) ? { ok: true } : { ok: false, code: 'SAVE_FAILED' };
+  }});
+  assert.equal(first.ok, true);
+  assert.equal(first.created, true);
+  const second = await h.api.run({ groupId: 'g9', allowMissing: true, task(group, commit, context) {
+    return context.create(draft) ? { ok: true } : { ok: false, code: 'DUPLICATE_GROUP' };
+  }});
+  assert.equal(second.code, 'DUPLICATE_GROUP');
+  assert.equal(JSON.parse(h.values.get('phone_groups')).length, 1);
+});
+
 // ---------------------------------------------------------------------------
-// Real two-tab regression: the guard must serialise actual browser tabs.
+// Invitation acceptance inside the same account+group lock.
 // ---------------------------------------------------------------------------
+function inviteGroup(overrides = {}) {
+  return {
+    id: 'g1', name: '邀请测试群', ownerId: 'c1', userMembership: 'left',
+    settings: { allowRoleInvitations: true }, relationships: {},
+    members: [{ id: 'c1', name: '林澈' }],
+    ...overrides
+  };
+}
+function inviteRecord(overrides = {}) {
+  return { id: 'gi1', groupId: 'g1', inviterId: 'c1', status: 'pending', createdAt: Date.now(), ...overrides };
+}
+function lockedHarness(options = {}) {
+  const groups = options.groups || [inviteGroup()];
+  const inbox = options.inbox || [inviteRecord()];
+  const roles = options.roles || [{ id: 'c1', name: '林澈' }, { id: 'c2', name: '江念' }];
+  const values = new Map([
+    ['phone_groups', JSON.stringify(groups)],
+    ['phone_group_invitations', JSON.stringify(inbox)],
+    ['ai_custom_characters', JSON.stringify(roles)]
+  ]);
+  const state = { meta: null, hold: null };
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) {
+      if (options.failGroupWrites && key === 'phone_groups') throw new Error('QuotaExceededError');
+      values.set(key, String(value));
+    },
+    removeItem(key) { values.delete(key); }
+  };
+  const navigator = options.noLocks ? {} : {
+    locks: {
+      request(name, opts, callback) {
+        if (!options.hold) return Promise.resolve().then(() => callback());
+        return new Promise((resolve, reject) => {
+          state.hold = () => { try { resolve(callback()); } catch (e) { reject(e); } };
+        });
+      }
+    }
+  };
+  const window = {
+    localStorage: storage, navigator,
+    document: { querySelector() { return null; } },
+    location: { hostname: '127.0.0.1' },
+    setTimeout, clearTimeout, AbortController
+  };
+  vm.runInNewContext(guardSource, { window, console, setTimeout, clearTimeout, AbortController });
+  vm.runInNewContext(source, { window, console });
+  return { api: window.GroupGovernance, guard: window.MAOGroupWriteGuard, values, state };
+}
+
+test('accepting an invitation joins the stored group and marks the receipt once', async () => {
+  const h = lockedHarness();
+  const result = await h.api.resolveInvitationLocked({ id: 'gi1', accept: true });
+  assert.equal(result.ok, true);
+  assert.equal(result.accepted, true);
+  const stored = JSON.parse(h.values.get('phone_groups'));
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].userMembership, 'joined');
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'accepted');
+});
+
+test('declining an invitation never joins the group', async () => {
+  const h = lockedHarness();
+  const result = await h.api.resolveInvitationLocked({ id: 'gi1', accept: false });
+  assert.equal(result.ok, true);
+  assert.equal(result.accepted, false);
+  assert.equal(JSON.parse(h.values.get('phone_groups'))[0].userMembership, 'left');
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'declined');
+});
+
+test('a late accept cannot revive an invitation another tab already declined', async () => {
+  const h = lockedHarness({ hold: true });
+  const pending = h.api.resolveInvitationLocked({ id: 'gi1', accept: true });
+  const declined = inviteRecord({ status: 'declined', resolvedAt: Date.now() });
+  h.values.set('phone_group_invitations', JSON.stringify([declined]));
+  h.state.hold();
+  const result = await pending;
+  assert.equal(result.code, 'NOT_FOUND');
+  assert.equal(JSON.parse(h.values.get('phone_groups'))[0].userMembership, 'left',
+    'a declined invitation must not join the group');
+});
+
+test('two tabs accepting the same draft invitation create the group exactly once', async () => {
+  const draft = {
+    id: 'g9', name: '新群', avatar: '', ownerId: 'c1', userMembership: 'left',
+    members: [{ id: 'c1', name: '林澈' }, { id: 'c2', name: '江念' }],
+    relationships: {}, settings: { allowRoleActions: true, allowRoleInvitations: true }
+  };
+  const h = lockedHarness({
+    groups: [],
+    inbox: [{ id: 'gi9', groupId: 'g9', inviterId: 'c1', status: 'pending', createdAt: Date.now(), draftGroup: draft }]
+  });
+  const results = await Promise.all([
+    h.api.resolveInvitationLocked({ id: 'gi9', accept: true }),
+    h.api.resolveInvitationLocked({ id: 'gi9', accept: true })
+  ]);
+  assert.equal(results.filter((item) => item.ok).length, 1, 'only one tab may create the group');
+  const stored = JSON.parse(h.values.get('phone_groups'));
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].id, 'g9');
+  assert.equal(stored[0].userMembership, 'joined');
+});
+
+test('a draft invitation with duplicate member ids is refused and stays pending', async () => {
+  const draft = {
+    id: 'g9', name: '坏群', avatar: '', ownerId: 'c1', userMembership: 'left',
+    members: [{ id: 'c1' }, { id: 'c2' }, { id: ' c2 ' }],
+    relationships: {}, settings: { allowRoleActions: true }
+  };
+  const h = lockedHarness({
+    groups: [],
+    inbox: [{ id: 'gi9', groupId: 'g9', inviterId: 'c1', status: 'pending', createdAt: Date.now(), draftGroup: draft }]
+  });
+  const result = await h.api.resolveInvitationLocked({ id: 'gi9', accept: true });
+  assert.equal(result.code, 'DUPLICATE_MEMBER');
+  assert.deepEqual(JSON.parse(h.values.get('phone_groups')), []);
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'pending');
+});
+
+test('a failed group write rolls the invitation receipt back to pending', async () => {
+  const draft = {
+    id: 'g9', name: '新群', avatar: '', ownerId: 'c1', userMembership: 'left',
+    members: [{ id: 'c1' }, { id: 'c2' }],
+    relationships: {}, settings: { allowRoleActions: true }
+  };
+  const h = lockedHarness({
+    groups: [],
+    failGroupWrites: true,
+    inbox: [{ id: 'gi9', groupId: 'g9', inviterId: 'c1', status: 'pending', createdAt: Date.now(), draftGroup: draft }]
+  });
+  const result = await h.api.resolveInvitationLocked({ id: 'gi9', accept: true });
+  assert.equal(result.code, 'SAVE_FAILED');
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'pending');
+});
+
+test('invitation acceptance is refused without the shared lock', async () => {
+  const h = lockedHarness({ noLocks: true });
+  const result = await h.api.resolveInvitationLocked({ id: 'gi1', accept: true });
+  assert.equal(result.code, 'LOCK_UNAVAILABLE');
+  assert.equal(JSON.parse(h.values.get('phone_groups'))[0].userMembership, 'left');
+});
+test('two tabs accepting the same group invite create exactly one group (real browser)', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const draftGroup = {
+      id: 'g9', name: '双标签新群', avatar: '', ownerId: 'c1', userMembership: 'left',
+      members: [{ id: 'c1', name: '角色一' }, { id: 'c2', name: '角色二' }],
+      relationships: {}, settings: { allowRoleActions: true, allowRoleInvitations: true }
+    };
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((payload) => {
+      localStorage.setItem('phone_groups', JSON.stringify([]));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(payload.roles));
+      localStorage.setItem('phone_group_invitations', JSON.stringify([payload.invite]));
+    }, {
+      roles: [{ id: 'c1', name: '角色一' }, { id: 'c2', name: '角色二' }],
+      invite: {
+        id: 'gi9', groupId: 'g9', inviterId: 'c1', status: 'pending',
+        createdAt: Date.now(), draftGroup
+      }
+    });
+    await seedPage.close();
+
+    const tabA = await context.newPage();
+    const tabB = await context.newPage();
+    for (const page of [tabA, tabB]) {
+      page.setDefaultTimeout(15000);
+      await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
+      await page.locator('.group-invite-accept').first().waitFor({ state: 'visible' });
+    }
+    await Promise.all([
+      tabA.locator('.group-invite-accept').first().click(),
+      tabB.locator('.group-invite-accept').first().click()
+    ]);
+    await tabA.waitForTimeout(1500);
+
+    const check = await tabA.evaluate(() => ({
+      groups: JSON.parse(localStorage.getItem('phone_groups') || '[]'),
+      invitations: JSON.parse(localStorage.getItem('phone_group_invitations') || '[]')
+    }));
+    assert.equal(check.groups.length, 1, 'a draft invite must create exactly one group');
+    assert.equal(check.groups[0].id, 'g9');
+    assert.equal(check.groups[0].userMembership, 'joined');
+    assert.equal(check.invitations[0].status, 'accepted');
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
+});
+
+test('two home drawers inviting different roles keep both members (real browser)', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((payload) => {
+      localStorage.setItem('phone_groups', JSON.stringify([{
+        id: 'g1', name: '抽屉测试群', avatar: '', ownerId: '__user', userMembership: 'joined',
+        settings: { allowRoleActions: true, allowRoleInvitations: true }, relationships: {},
+        members: [
+          { id: 'c1', name: '角色一', nickname: '', isAdmin: false, muted: false },
+          { id: 'c2', name: '角色二', nickname: '', isAdmin: false, muted: false }
+        ]
+      }]));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(payload.roles));
+    }, {
+      roles: [
+        { id: 'c1', name: '角色一' }, { id: 'c2', name: '角色二' },
+        { id: 'c3', name: '角色三' }, { id: 'c4', name: '角色四' }
+      ]
+    });
+    await seedPage.close();
+
+    const openDrawerInvite = async (page) => {
+      page.setDefaultTimeout(15000);
+      await page.goto(baseUrl + '/chat/chat/group-play.html?id=g1', { waitUntil: 'load' });
+      const toggle = page.locator('[data-group-action="expand"]');
+      await toggle.waitFor({ state: 'visible' });
+      if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+      await page.locator('.group-home-members [data-group-action="invite"]').click();
+      await page.locator('dialog [data-group-action="invite-confirm"]').first().waitFor({ state: 'visible' });
+      return page;
+    };
+    const tabA = await openDrawerInvite(await context.newPage());
+    const tabB = await openDrawerInvite(await context.newPage());
+    const confirm = async (page, id) => {
+      await page.locator('dialog [data-group-action="invite-confirm"][data-target="' + id + '"]').click();
+      await page.waitForTimeout(600);
+    };
+    await Promise.all([confirm(tabA, 'c3'), confirm(tabB, 'c4')]);
+
+    const hasBoth = (group) => group.members.some((m) => m.id === 'c3') &&
+      group.members.some((m) => m.id === 'c4');
+    let stored = await storedGroup(tabA);
+    if (!stored.members.some((m) => m.id === 'c3')) {
+      await openDrawerInvite(tabA);
+      await confirm(tabA, 'c3');
+    }
+    if (!stored.members.some((m) => m.id === 'c4')) {
+      await openDrawerInvite(tabB);
+      await confirm(tabB, 'c4');
+    }
+    stored = await waitStored(tabA, hasBoth, 'drawer invites');
+    assert.equal(stored.members.filter((m) => m.id === 'c3').length, 1);
+    assert.equal(stored.members.filter((m) => m.id === 'c4').length, 1);
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
+});
+
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',

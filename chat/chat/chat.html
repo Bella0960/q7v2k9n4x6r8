@@ -10,6 +10,7 @@
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/storage/media-repository.js?v=20261121theme2"></script>
 <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/phone/group-write-guard.js?v=20261202guard1"></script>
 <script src="../../shared/js/social-chat-list.js?v=20261124restore1"></script>
 <style>
   * {
@@ -1524,14 +1525,19 @@
       });
 
       container.querySelectorAll('.group-invitation-card').forEach(function (card) {
-        card.addEventListener('click', function (event) {
+        card.addEventListener('click', async function (event) {
           var accept = event.target.closest('.group-invite-accept');
           var decline = event.target.closest('.group-invite-decline');
           if (!accept && !decline) return;
-          var result = window.GroupGovernance.resolveInvitation({
-            id: card.getAttribute('data-invitation-id'), accept: !!accept
-          });
-          if (!result.ok) { showToast(result.message || '邀请处理失败'); return; }
+          // Acceptance re-reads the invitation and the group inside the
+          // account+group cross-tab lock, so a stale tab cannot revive an
+          // invitation that another tab already declined or consumed.
+          var request = { id: card.getAttribute('data-invitation-id'), accept: !!accept };
+          var pending = window.GroupGovernance && typeof window.GroupGovernance.resolveInvitationLocked === 'function'
+            ? window.GroupGovernance.resolveInvitationLocked(request)
+            : Promise.resolve({ ok: false, code: 'LOCK_UNAVAILABLE', message: '当前页面无法安全处理群邀请' });
+          var result = await pending;
+          if (!result || !result.ok) { showToast((result && result.message) || '邀请处理失败'); return; }
           if (result.accepted) location.href = 'chat-detail.html?id=' + encodeURIComponent(result.groupId);
           else { showToast('已拒绝入群邀请'); renderChatList(); }
         });
