@@ -3006,7 +3006,10 @@
                     ensureChatHistoryReady(initialMessages);
                     return initialMessages;
                 }
-                if (typeof showToast === 'function') showToast('聊天记录读取异常，已保留原始数据');
+                // Initial reads may run before the page initializes its toast element.
+                if (typeof showToast === 'function') setTimeout(function () {
+                    showToast('聊天记录读取异常，已保留原始数据');
+                }, 0);
                 return [];
             }
             // The primary per-role key is authoritative. PhoneStorage's legacy getter
@@ -4565,12 +4568,12 @@
                 }
                 if (!m.mid || !m.time) { ensureMid(m); midAdded = true; }
             });
-            if (midAdded || reasoningRemoved) saveMessages(list);
+            if (!_chatHistoryUnreadable && (midAdded || reasoningRemoved)) saveMessages(list);
             const cleaned = list.filter(m => {
                 const t = String((m && (m.text || m.content)) || '');
                 return !(t.indexOf('定位失败') !== -1 || t.indexOf('Timeout expired') !== -1);
             });
-            if (cleaned.length !== list.length) saveMessages(_inheritChatBaseline(cleaned, list));
+            if (!_chatHistoryUnreadable && cleaned.length !== list.length) saveMessages(_inheritChatBaseline(cleaned, list));
             return cleaned.filter(m => {
                 if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function') {
                     return !window.ChatMessagePolicy.isHiddenFromOnlineTimeline(m);
