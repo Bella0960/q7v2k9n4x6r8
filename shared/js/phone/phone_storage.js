@@ -919,27 +919,37 @@
         /* ---------- Chat history / Memories（per-contact，旧 key 为主） ---------- */
 
         R.getChatHistory = function (contactId) {
-            var probe = _probe('chat_history_' + contactId);
+            function validHistory(value) {
+                return Array.isArray(value) && value.every(function (row) {
+                    return row !== null && typeof row === 'object' && !Array.isArray(row);
+                });
+            }
+            function damagedLegacy() {
+                return failResult(ERR.CORRUPT_DATA, 'legacy chat history corrupt', false);
+            }
+            var key = 'chat_history_' + contactId;
+            var probe = _probe(key);
             if (probe.state === 'unavailable') {
                 return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
             }
-            if (probe.state === 'corrupt' ||
-                (probe.state === 'ok' && !Array.isArray(probe.parsed))) {
-                return failResult(ERR.CORRUPT_DATA,
-                    'chat_history_' + contactId + ' corrupt', false);
+            if (probe.state === 'corrupt' || (probe.state === 'ok' && !validHistory(probe.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, key + ' corrupt', false);
             }
             if (probe.state === 'ok') {
-                return okResult(probe.parsed,
-                    { found: true, source: 'chat_history_' + contactId });
+                return okResult(probe.parsed, { found: true, source: key, raw: probe.raw });
             }
-            // 回退到 phone_data_v2
+
             var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var bucket = rootRes.value[contactId];
-                if (bucket && bucket.chat && Array.isArray(bucket.chat.history)) {
-                    return okResult(bucket.chat.history,
-                        { found: true, source: 'phone_data_v2' });
-                }
+            if (!rootRes.ok) return rootRes;
+            var root = rootRes.value;
+            var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+            if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return damagedLegacy();
+            var chat = bucket && bucket.chat;
+            if (chat != null && (typeof chat !== 'object' || Array.isArray(chat))) return damagedLegacy();
+            var history = chat && chat.history;
+            if (history != null) {
+                if (!validHistory(history)) return damagedLegacy();
+                return okResult(history, { found: true, source: 'phone_data_v2' });
             }
             return failResult(ERR.NOT_FOUND, 'chat history not found for ' + contactId, false);
         };
