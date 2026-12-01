@@ -307,7 +307,7 @@ button,a{font:inherit}
       return false;
     }
   }
-  async function appendRoleNotice(card, message, mid) {
+  function appendRoleNotice(card, message, mid) {
     if (!card || !card.roleId) return false;
     var atomic = window.ChatHistoryAtomic;
     if (!atomic || typeof atomic.appendManyIf !== 'function') {
@@ -315,18 +315,17 @@ button,a{font:inherit}
     }
     var notice = { role:'user', type:'text', text:message, time:Date.now() };
     if (mid) notice.mid = String(mid);
-    var result = null;
-    try {
-      result = await atomic.appendManyIf(card.roleId, [notice], null, []);
-    } catch (error) {
+    return atomic.appendManyIf(card.roleId, [notice], null, []).then(function (result) {
+      if (result && result.ok === true) return true;
+      if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
+        return appendRoleNoticeLegacy(card, message);
+      }
+      console.error('[Wallet:family-cards] chat notification not persisted:', result && result.error);
+      return false;
+    }).catch(function (error) {
       console.error('[Wallet:family-cards] atomic chat append failed:', error);
-    }
-    if (result && result.ok === true) return true;
-    if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
-      return appendRoleNoticeLegacy(card, message);
-    }
-    console.error('[Wallet:family-cards] chat notification not persisted:', result && result.error);
-    return false;
+      return false;
+    });
   }
   async function runAction(action, id) {
     if (!api) return;
