@@ -44,11 +44,11 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           main_base=01448088d503efc55851fac7dbe9b7a116b82b0f
           qa_base=70f89001ebc4f1f523efbb470b054012736a6804
-          classifier=ebd93e7d203041e58b29288d865c4550be92e538
+          classifier=f379b27c53b02e3926129b7095ccb692ad1d2982
           syntax=5fb2ef90199886604807463e212e6736061d9252
           fixture=d5a9a5f5957dff3bf9e0bea59dea7253d9d744d1
           git fetch --no-tags origin "$main_base" "$qa_base" "$classifier" "$syntax" "$fixture"
-          git diff --binary "$qa_base" "$classifier" -- scripts/qa-release-plan.mjs tests/qa-release-plan.test.mjs | git apply --index
+          git diff --binary "$qa_base" "$classifier" -- scripts/qa-release-plan.mjs tests/qa-release-plan.test.mjs tests/qa-release-plan.r20-guard.test.mjs tests/qa-release-plan.round20-boundaries.test.mjs tests/qa-release-plan.round20-repro.test.mjs | git apply --index
           git diff --binary "$main_base" "$syntax" -- scripts/lint.mjs tests/lint-script.test.mjs | git apply --index
           git diff --binary "$main_base" "$fixture" -- tests/chat-regression-contract.test.mjs tests/line-endings.test.mjs tests/support/text-encoding.mjs | git apply --index
           node --input-type=module -e 'import fs from "node:fs"; const p = "package.json"; const text = fs.readFileSync(p,"utf8"); if (!/^    "lint": .*$/m.test(text)) throw new Error("candidate lint command missing"); fs.writeFileSync(p,text.replace(/^    "lint": .*$/m, "    \"lint\": \"node scripts/lint.mjs\","));'
@@ -74,6 +74,40 @@ jobs:
       - name: Run serial full Node gate
         if: matrix.gate == 'full-node'
         run: node --test --test-concurrency=1
+
+  gap-15-exact-head:
+    name: GAP-15 exact candidate evidence
+    # Supporting evidence for #594. GitHub attaches this check to the migration head.
+    if: github.ref == 'refs/heads/task/b00-06-governance-migration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GAP_15_HEAD: cb2c2c8eec656f6bbc56c80b68c093b83ce5b8f7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.GAP_15_HEAD }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify checkout and install dependencies
+        run: |
+          test "$(git rev-parse HEAD)" = "$GAP_15_HEAD"
+          echo "GAP-15 checked-out SHA: $GAP_15_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
+          test -f tests/phone-storage-load-order.test.mjs
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run storage load-order test
+        run: |
+          set -o pipefail
+          node --test tests/phone-storage-load-order.test.mjs | tee "$RUNNER_TEMP/gap-15-$GAP_15_HEAD.tap"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: gap-15-exact-candidate-tap
+          path: ${{ runner.temp }}/gap-15-${{ env.GAP_15_HEAD }}.tap
+          if-no-files-found: error
 
   engineering-tools:
     runs-on: ubuntu-24.04
