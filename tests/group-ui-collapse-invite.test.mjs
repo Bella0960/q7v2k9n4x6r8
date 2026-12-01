@@ -153,6 +153,23 @@ async function readStorage(page, key) {
   }, key);
 }
 
+// Group writes are serialised through the cross-tab lock, so a click resolves
+// before storage is updated. Wait for the confirmed write instead of reading
+// immediately after the interaction.
+async function waitForStoredGroup(page, check, label) {
+  await page.waitForFunction((source) => {
+    const raw = localStorage.getItem('phone_groups');
+    if (!raw) return false;
+    let groups;
+    try { groups = JSON.parse(raw); } catch (e) { return false; }
+    try { return new Function('groups', 'return (' + source + ')(groups);')(groups) === true; }
+    catch (e) { return false; }
+  }, check.toString(), { timeout: 8000 }).catch((error) => {
+    throw new Error((label || 'group write') + ' was not persisted: ' + error.message);
+  });
+  return readStorage(page, 'phone_groups');
+}
+
 async function openGroupPlay(page, seed) {
   await seedStorage(page, seed);
 }
@@ -291,7 +308,8 @@ test('3. editing fields after expanding still persists and keeps the card open',
       await card.locator('[data-member-field="nickname"]').fill('阿一');
       await page.keyboard.press('Tab');
 
-      const afterNickname = await readStorage(page, 'phone_groups');
+      const afterNickname = await waitForStoredGroup(page,
+        (groups) => groups[0].members[0].nickname === '阿一', 'member nickname');
       assert.equal(afterNickname[0].members[0].nickname, '阿一');
       assert.equal(await page.locator('.member[data-member-id="c1"]').evaluate((el) => el.classList.contains('is-open')), true,
         're-render after save must keep the same card expanded');
@@ -299,13 +317,16 @@ test('3. editing fields after expanding still persists and keeps the card open',
 
       const reopened = page.locator('.member[data-member-id="c1"]');
       await reopened.locator('[data-member-field="isAdmin"]').check();
-      const afterAdmin = await readStorage(page, 'phone_groups');
+      const afterAdmin = await waitForStoredGroup(page,
+        (groups) => groups[0].members[0].isAdmin === true, 'member admin');
       assert.equal(afterAdmin[0].members[0].isAdmin, true);
       assert.equal(await page.locator('.member[data-member-id="c1"]').evaluate((el) => el.classList.contains('is-open')), true);
 
       await page.locator('.member[data-member-id="c1"] [data-member-field="interestTags"]').fill('音乐、推理');
       await page.keyboard.press('Tab');
-      const afterTags = await readStorage(page, 'phone_groups');
+      const afterTags = await waitForStoredGroup(page,
+        (groups) => Array.isArray(groups[0].members[0].interestTags) &&
+          groups[0].members[0].interestTags.join('、') === '音乐、推理', 'member interest tags');
       assert.deepEqual(afterTags[0].members[0].interestTags, ['音乐', '推理']);
       assert.deepEqual(afterTags[0].members[0].interests, ['音乐', '推理']);
 
@@ -313,7 +334,9 @@ test('3. editing fields after expanding still persists and keeps the card open',
       await page.locator('.member[data-member-id="c1"] .topic-tag-details summary').click();
       await page.locator('.member[data-member-id="c1"] [data-member-field="expertiseTags"]').fill('摄影');
       await page.keyboard.press('Tab');
-      const afterExpertise = await readStorage(page, 'phone_groups');
+      const afterExpertise = await waitForStoredGroup(page,
+        (groups) => Array.isArray(groups[0].members[0].expertiseTags) &&
+          groups[0].members[0].expertiseTags.join('、') === '摄影', 'member expertise tags');
       assert.deepEqual(afterExpertise[0].members[0].expertiseTags, ['摄影']);
     });
 });
@@ -348,7 +371,14 @@ test('4. relationship pairs collapse one by one and keep saving fields', async (
 
       // 展开第二组并修改关系类型，重绘后仍保持展开且写入 phone_groups
       await pairs.nth(1).locator('[data-relationship-field="type"]').first().selectOption('朋友');
-      const stored = await readStorage(page, 'phone_groups');
+      const stored = await waitForStoredGroup(page, (groups) => {
+        const keys = Object.keys(groups[0].relationships || {});
+        const pair = keys.find((k) => {
+          const ids = JSON.parse(k);
+          return ids.includes('c1') && ids.includes('c3');
+        });
+        return !!pair && groups[0].relationships[pair].directions.c1.type === '朋友';
+      }, 'relationship type');
       const key = Object.keys(stored[0].relationships).find((k) => {
         const ids = JSON.parse(k);
         return ids.includes('c1') && ids.includes('c3');
@@ -522,11 +552,13 @@ test('10. legacy group-play and group-management controls still work', async () 
       ).click();
 
       await page.locator('input[data-setting="scheduleEnabled"]').check();
-      const stored = await readStorage(page, 'phone_groups');
+      const stored = await waitForStoredGroup(page,
+        (groups) => groups[0].settings.scheduleEnabled === true, 'group schedule setting');
       assert.equal(stored[0].settings.scheduleEnabled, true);
 
       await page.locator('#groupChatMode').selectOption('offline');
-      const stored2 = await readStorage(page, 'phone_groups');
+      const stored2 = await waitForStoredGroup(page,
+        (groups) => groups[0].settings.chatMode === 'offline', 'group chat mode');
       assert.equal(stored2[0].settings.chatMode, 'offline');
 
       await page.locator(

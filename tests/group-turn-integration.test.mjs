@@ -70,6 +70,21 @@ function harness(options = {}) {
       }
     };
   }
+  // The real page runs the governance write inside the account+group lock. The
+  // harness keeps that section synchronous and records the confirmed commit the
+  // same way the old saveCurrentGroupObject did.
+  window.MAOGroupWriteGuard = {
+    run(request) {
+      let outcome;
+      try {
+        outcome = request.task(group, () => { groupWrites.push('group'); return true; });
+      } catch (e) {
+        outcome = { ok:false, code:'TASK_FAILED' };
+      }
+      if (!outcome || outcome.ok !== true) return Promise.resolve(outcome || { ok:false, code:'TASK_FAILED' });
+      return Promise.resolve(Object.assign({ ok:true, group, serialized: JSON.stringify(group) }, outcome));
+    }
+  };
   new Function('window',gameSource)(window);
   const environment = {
     window, currentGroup:group, currentRoleId:'g1', isGroupChat:true,

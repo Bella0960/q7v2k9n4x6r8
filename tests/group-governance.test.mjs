@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
@@ -566,4 +567,463 @@ test('a legacy draft invite with duplicate members is refused but can still be d
   assert.equal(h.api.resolveInvitation({id:'gi_legacy', accept:false}).ok, true,
     'the user can still dismiss the broken invite');
   assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'declined');
+});
+
+// ---------------------------------------------------------------------------
+// Group write guard: account+group scoped cross-tab critical section.
+// ---------------------------------------------------------------------------
+const guardSource = load('shared/js/phone/group-write-guard.js');
+
+function guardGroup(overrides = {}) {
+  return {
+    id: 'g1', name: '并发测试群', ownerId: '__user', userMembership: 'joined',
+    settings: { allowRoleActions: true },
+    relationships: {},
+    members: [
+      { id: 'c1', name: '林澈', nickname: '', isAdmin: false, muted: false },
+      { id: 'c2', name: '江念', nickname: '', isAdmin: false, muted: false }
+    ],
+    ...overrides
+  };
+}
+function guardHarness(options = {}) {
+  const groups = options.groups ? options.groups.map((g) => JSON.parse(JSON.stringify(g))) : [guardGroup()];
+  const values = new Map([['phone_groups', JSON.stringify(groups)]]);
+  const state = { requests: [], hold: null, dropWrites: !!options.dropWrites, failWrites: !!options.failWrites,
+    meta: options.account ? { id: options.account, role: 'user' } : null };
+  const storage = {
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) {
+      if (state.failWrites) throw new Error('QuotaExceededError');
+      if (!state.dropWrites) values.set(key, String(value));
+    },
+    removeItem(key) { values.delete(key); }
+  };
+  const navigator = options.noLocks ? {} : {
+    locks: {
+      request(name, opts, callback) {
+        state.requests.push({ name, opts });
+        if (options.hold) {
+          return new Promise((resolve, reject) => {
+            const signal = opts && opts.signal;
+            if (signal) signal.addEventListener('abort', () => {
+              const error = new Error('aborted');
+              error.name = 'AbortError';
+              reject(error);
+            });
+            state.hold = () => { try { resolve(callback()); } catch (e) { reject(e); } };
+          });
+        }
+        return Promise.resolve().then(() => callback());
+      }
+    }
+  };
+  const meta = options.account ? { id: options.account, role: 'user' } : null;
+  const document = {
+    querySelector(selector) {
+      if (!state.meta) return null;
+      if (selector.includes('mao-account-id')) return { content: state.meta.id };
+      if (selector.includes('mao-account-role')) return { content: state.meta.role };
+      return null;
+    }
+  };
+  const window = {
+    localStorage: storage,
+    navigator,
+    document,
+    location: { hostname: options.host || '127.0.0.1' },
+    setTimeout, clearTimeout, AbortController
+  };
+  if (state.meta) window.__MAO_ACCOUNT_SCOPE__ = {
+    accountId: state.meta.id, role: state.meta.role, ready: options.scopeReady !== false
+  };
+  vm.runInNewContext(guardSource, { window, console, setTimeout, clearTimeout, AbortController });
+  return { api: window.MAOGroupWriteGuard, storage, values, state, window };
+}
+
+test('without a native cross-tab lock every group write is refused', async () => {
+  const h = guardHarness({ noLocks: true });
+  const before = h.values.get('phone_groups');
+  const result = await h.api.run({ groupId: 'g1', task(group) { group.name = '改掉'; return { ok: true }; } });
+  assert.equal(result.code, 'LOCK_UNAVAILABLE');
+  assert.equal(h.values.get('phone_groups'), before, 'no lock means no write');
+  assert.equal(h.api.supported(), false);
+});
+
+test('a stale snapshot is rejected and the caller receives the fresh group', async () => {
+  const h = guardHarness();
+  const stale = h.api.read('g1').serialized;
+  await h.api.run({ groupId: 'g1', task(group, commit) {
+    group.name = '另一页面已改';
+    return commit(group) ? { ok: true } : { ok: false, code: 'SAVE_FAILED' };
+  }});
+  const before = h.values.get('phone_groups');
+  let ran = false;
+  const result = await h.api.run({ groupId: 'g1', expect: stale,
+    task(group) { ran = true; group.name = '覆盖'; return { ok: true }; } });
+  assert.equal(result.code, 'STALE_GROUP');
+  assert.equal(ran, false, 'a stale page must not run its mutation');
+  assert.equal(h.values.get('phone_groups'), before, 'the newer write is preserved');
+  assert.equal(JSON.parse(result.serialized).name, '另一页面已改');
+});
+
+test('the critical section re-reads the latest group and commits only with read-back', async () => {
+  const h = guardHarness();
+  const result = await h.api.run({ groupId: 'g1', task(group, commit) {
+    group.members[1].muted = true;
+    return commit(group) ? { ok: true, message: '已禁言' } : { ok: false, code: 'SAVE_FAILED' };
+  }});
+  assert.equal(result.ok, true);
+  assert.equal(result.committed, true);
+  const stored = JSON.parse(h.values.get('phone_groups'))[0];
+  assert.equal(stored.members[1].muted, true);
+  assert.equal(h.state.requests[0].name, 'maomao:group-write:v1::g1', 'lock is account+group scoped');
+});
+
+test('silent or failing storage never reports a saved group', async () => {
+  for (const fault of [{ dropWrites: true }, { failWrites: true }]) {
+    const h = guardHarness(fault);
+    const before = h.values.get('phone_groups');
+    const result = await h.api.run({ groupId: 'g1', task(group, commit) {
+      group.members[0].muted = true;
+      return commit(group) ? { ok: true } : { ok: false, code: 'SAVE_FAILED' };
+    }});
+    assert.equal(result.code, 'SAVE_FAILED');
+    assert.equal(h.values.get('phone_groups'), before, 'original bytes are preserved');
+  }
+});
+
+test('corrupted or duplicate group data refuses the write', async () => {
+  const corrupted = guardHarness();
+  corrupted.values.set('phone_groups', '{"groups":');
+  assert.equal((await corrupted.api.run({ groupId: 'g1', task(){ return { ok: true }; } })).code, 'CORRUPTED');
+  assert.equal(corrupted.values.get('phone_groups'), '{"groups":');
+
+  const duplicated = guardHarness({ groups: [guardGroup({
+    members: [
+      { id: 'c1', name: '林澈' }, { id: ' c1 ', name: '冒名' }
+    ]
+  })] });
+  const before = duplicated.values.get('phone_groups');
+  assert.equal((await duplicated.api.run({ groupId: 'g1', task(){ return { ok: true }; } })).code,
+    'DUPLICATE_MEMBER');
+  assert.equal(duplicated.values.get('phone_groups'), before);
+});
+
+test('account switches are refused before and during the critical section', async () => {
+  const account = 'MAO-ABCDEFGH1234';
+  const notReady = guardHarness({ account, host: 'mao520.com', scopeReady: false });
+  assert.equal((await notReady.api.run({ groupId: 'g1', task(){ return { ok: true }; } })).code,
+    'ACCOUNT_NOT_READY');
+
+  const h = guardHarness({ account, host: 'mao520.com' });
+  const pending = h.api.run({ groupId: 'g1', task(group) { group.name = '换号写入'; return { ok: true }; } });
+  h.state.meta.id = 'MAO-OTHERACCOUNT99';
+  h.window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-OTHERACCOUNT99', role: 'user', ready: true };
+  h.state.hold && h.state.hold();
+  const result = await pending;
+  assert.equal(result.code, 'ACCOUNT_CHANGED');
+  assert.notEqual(JSON.parse(h.values.get('phone_groups'))[0].name, '换号写入');
+});
+
+test('a lock that cannot be acquired in time is reported, not bypassed', async () => {
+  const h = guardHarness({ hold: true });
+  const before = h.values.get('phone_groups');
+  const result = await h.api.run({ groupId: 'g1', timeout: 30, task(){ return { ok: true }; } });
+  assert.equal(result.code, 'LOCK_TIMEOUT');
+  assert.equal(h.values.get('phone_groups'), before);
+});
+
+test('an owned group can be dismissed through the guarded remove path', async () => {
+  const h = guardHarness();
+  const result = await h.api.run({ groupId: 'g1', task(group, commit, context) {
+    if (group.ownerId !== '__user') return { ok: false, code: 'NO_PERMISSION' };
+    return context.remove() ? { ok: true } : { ok: false, code: 'SAVE_FAILED' };
+  }});
+  assert.equal(result.ok, true);
+  assert.equal(result.deleted, true);
+  assert.deepEqual(JSON.parse(h.values.get('phone_groups')), []);
+});
+
+// ---------------------------------------------------------------------------
+// Real two-tab regression: the guard must serialise actual browser tabs.
+// ---------------------------------------------------------------------------
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.mp3': 'audio/mpeg'
+};
+function startStaticServer(rootDir) {
+  const server = http.createServer((req, res) => {
+    const urlPath = decodeURIComponent(String(req.url || '/').split('?')[0]);
+    if (urlPath === '/__seed__') {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.end('<!doctype html><meta charset="utf-8"><title>seed</title>');
+      return;
+    }
+    const file = path.join(rootDir, urlPath);
+    if (!file.startsWith(rootDir) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.statusCode = 404; res.end('not found'); return;
+    }
+    res.setHeader('content-type', MIME[path.extname(file)] || 'application/octet-stream');
+    res.end(fs.readFileSync(file));
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+function tabSeed() {
+  return {
+    phone_groups: [{
+      id: 'g1', name: '双标签测试群', ownerId: '__user', userMembership: 'joined',
+      settings: { allowRoleActions: true, allowRoleInvitations: true }, relationships: {},
+      members: [
+        { id: 'c1', name: '角色一', nickname: '', title: '', isAdmin: false, muted: false, talkativeness: 0.5, replyThreshold: 55 },
+        { id: 'c2', name: '角色二', nickname: '', title: '', isAdmin: false, muted: false, talkativeness: 0.5, replyThreshold: 55 }
+      ]
+    }],
+    ai_custom_characters: [
+      { id: 'c1', name: '角色一' }, { id: 'c2', name: '角色二' }
+    ]
+  };
+}
+async function openGroupTab(context, baseUrl, role) {
+  const page = await openGroupTabRaw(context, baseUrl);
+  await page.locator('[data-open-category="members"]').click();
+  await page.locator('[data-group-category="members"]').waitFor({ state: 'visible' });
+  return page;
+}
+async function openGroupTabRaw(context, baseUrl) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  await page.goto(baseUrl + '/chat/chat/group-play.html?id=g1&panel=advanced', { waitUntil: 'load' });
+  await page.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 2);
+  return page;
+}
+async function openMemberCard(page, memberId) {
+  const card = page.locator('.member[data-member-id="' + memberId + '"]');
+  if (await card.evaluate((el) => !el.classList.contains('is-open'))) {
+    await card.locator('.member-toggle').click();
+  }
+  return card;
+}
+async function storedGroup(page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('phone_groups'))[0]);
+}
+async function waitStored(page, source, label) {
+  await page.waitForFunction((fn) => {
+    try { return new Function('group', 'return (' + fn + ')(group);')(JSON.parse(localStorage.getItem('phone_groups'))[0]) === true; }
+    catch (e) { return false; }
+  }, source.toString(), { timeout: 15000 }).catch((error) => {
+    throw new Error((label || 'group write') + ' was not persisted: ' + error.message);
+  });
+  return storedGroup(page);
+}
+
+test('two real tabs cannot overwrite each other and a rejected tab can retry', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((seed) => {
+      localStorage.setItem('phone_groups', JSON.stringify(seed.phone_groups));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(seed.ai_custom_characters));
+    }, tabSeed());
+    await seedPage.close();
+
+    const tabA = await openGroupTab(context, baseUrl, 'A');
+    const tabB = await openGroupTab(context, baseUrl, 'B');
+    const cardA = await openMemberCard(tabA, 'c1');
+    const cardB = await openMemberCard(tabB, 'c2');
+
+    // Both tabs act on the same snapshot at the same moment.
+    await Promise.all([
+      cardA.locator('[data-member-field="muted"]').check({ force: true }),
+      cardB.locator('[data-member-field="isAdmin"]').check({ force: true })
+    ]);
+    await tabA.waitForTimeout(1200);
+
+    let stored = await storedGroup(tabA);
+    // Neither write may be lost: a stale tab either rejects (and is retried
+    // here) or re-applies its change on the freshly stored group.
+    if (stored.members.find((m) => m.id === 'c1').muted !== true) {
+      await (await openMemberCard(tabA, 'c1')).locator('[data-member-field="muted"]').check({ force: true });
+    }
+    if (stored.members.find((m) => m.id === 'c2').isAdmin !== true) {
+      await (await openMemberCard(tabB, 'c2')).locator('[data-member-field="isAdmin"]').check({ force: true });
+    }
+    stored = await waitStored(tabA,
+      (group) => group.members.find((m) => m.id === 'c1').muted === true &&
+        group.members.find((m) => m.id === 'c2').isAdmin === true,
+      'both concurrent changes');
+
+    // A genuinely stale snapshot is refused in the real browser too.
+    const stale = await tabA.evaluate(async () => {
+      const result = await window.MAOGroupWriteGuard.run({
+        groupId: 'g1',
+        expect: '{"id":"g1","name":"旧快照"}',
+        task(group, commit) { group.name = 'stale-write'; return commit(group) ? { ok: true } : { ok: false }; }
+      });
+      return { code: result.code, name: JSON.parse(localStorage.getItem('phone_groups'))[0].name };
+    });
+    assert.equal(stale.code, 'STALE_GROUP');
+    assert.notEqual(stale.name, 'stale-write', 'a stale snapshot must never overwrite the stored group');
+
+    // A reload proves both changes were really persisted, not just rendered.
+    await tabA.reload({ waitUntil: 'load' });
+    await tabA.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 2);
+    await tabA.locator('[data-open-category="members"]').click();
+    await tabA.locator('[data-group-category="members"]').waitFor({ state: 'visible' });
+    const c1Card = await openMemberCard(tabA, 'c1');
+    const c2Card = await openMemberCard(tabA, 'c2');
+    assert.equal(await c1Card.locator('[data-member-field="muted"]').isChecked(), true);
+    assert.equal(await c2Card.locator('[data-member-field="isAdmin"]').isChecked(), true);
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
+});
+
+test('a tab that left the group cannot commit a late moderation from another tab', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((seed) => {
+      localStorage.setItem('phone_groups', JSON.stringify(seed.phone_groups));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(seed.ai_custom_characters));
+    }, tabSeed());
+    await seedPage.close();
+
+    const tabA = await openGroupTab(context, baseUrl, 'A');
+    const tabB = await openGroupTab(context, baseUrl, 'B');
+    const cardB = await openMemberCard(tabB, 'c2');
+
+    // Tab A leaves first; tab B still holds the previous snapshot.
+    tabA.once('dialog', (dialog) => dialog.accept());
+    await tabA.evaluate(() => document.getElementById('leaveGroupBtn').click());
+    await tabA.waitForURL(/chat\.html/, { timeout: 15000 });
+    await waitStored(tabB, (group) => group.userMembership === 'left', 'leave');
+
+    await cardB.locator('[data-member-field="muted"]').check();
+    await tabB.waitForTimeout(1200);
+    const stored = await storedGroup(tabB);
+    assert.equal(stored.members.find((m) => m.id === 'c2').muted, false,
+      'a late mute must not commit after the user left the group');
+    assert.match(String(await tabB.locator('#toast').textContent()), /权限|更新|不存在|未保存|失败/);
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
+});
+
+test('expired mute stays inactive in the UI and preference writes do not clobber', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const seed = tabSeed();
+    seed.phone_groups[0].members[0].muted = true;
+    seed.phone_groups[0].members[0].isMuted = true;
+    seed.phone_groups[0].members[0].mutedUntil = Date.now() - 60000;
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((payload) => {
+      localStorage.setItem('phone_groups', JSON.stringify(payload.phone_groups));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(payload.ai_custom_characters));
+    }, seed);
+    await seedPage.close();
+
+    const tabA = await openGroupTabRaw(context, baseUrl);
+    const tabB = await openGroupTabRaw(context, baseUrl);
+    // Preferences are bound to their inputs even while the group settings
+    // drawer is collapsed, so dispatching change exercises the real handler.
+    const flip = (page, key) => page.locator('input[data-setting="' + key + '"]').evaluate((node) => {
+      node.checked = true;
+      node.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await Promise.all([flip(tabA, 'scheduleEnabled'), flip(tabB, 'memorySharing')]);
+    await tabA.waitForTimeout(1200);
+
+    let stored = await storedGroup(tabA);
+    // No preference may be lost to the other tab's write.
+    if (stored.settings.scheduleEnabled !== true) await flip(tabA, 'scheduleEnabled');
+    if (stored.settings.memorySharing !== true) await flip(tabB, 'memorySharing');
+    stored = await waitStored(tabA,
+      (group) => group.settings.scheduleEnabled === true && group.settings.memorySharing === true,
+      'preference retry');
+    assert.equal(stored.settings.scheduleEnabled, true);
+    assert.equal(stored.settings.memorySharing, true);
+
+    // A finished mute must never look active in the member panel.
+    const tabC = await openGroupTab(context, baseUrl, 'C');
+    const expiredCard = await openMemberCard(tabC, 'c1');
+    assert.equal(await expiredCard.locator('[data-member-field="muted"]').isChecked(), false,
+      'a finished mute must not stay checked in the group panel');
+    assert.ok(!(await expiredCard.textContent()).includes('禁言中'));
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
+});
+
+test('an insecure browser without Web Locks refuses the group write', async (t) => {
+  let chromium;
+  try { ({ chromium } = await import('playwright')); }
+  catch (e) { t.skip('playwright is not installed in this environment'); return; }
+  const server = await startStaticServer(root);
+  const baseUrl = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const seedPage = await context.newPage();
+    await seedPage.goto(baseUrl + '/__seed__', { waitUntil: 'load' });
+    await seedPage.evaluate((seed) => {
+      localStorage.setItem('phone_groups', JSON.stringify(seed.phone_groups));
+      localStorage.setItem('ai_custom_characters', JSON.stringify(seed.ai_custom_characters));
+    }, tabSeed());
+    await seedPage.close();
+
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await page.addInitScript(() => {
+      try { Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true }); }
+      catch (e) {}
+    });
+    await page.goto(baseUrl + '/chat/chat/group-play.html?id=g1&panel=advanced', { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 2);
+    await page.locator('[data-open-category="members"]').click();
+    await page.locator('[data-group-category="members"]').waitFor({ state: 'visible' });
+    const card = await openMemberCard(page, 'c1');
+    // click(), not check(): a refused write intentionally snaps the box back.
+    await card.locator('[data-member-field="muted"]').click({ force: true });
+    await page.waitForTimeout(800);
+    const stored = await storedGroup(page);
+    assert.equal(stored.members.find((m) => m.id === 'c1').muted, false,
+      'without a real cross-tab lock the write must be refused, never downgraded');
+    assert.match(String(await page.locator('#toast').textContent()), /无法安全|不支持|已拒绝|重新打开/);
+  } finally {
+    await context.close();
+    await browser.close();
+    server.close();
+  }
 });

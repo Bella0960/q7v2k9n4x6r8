@@ -7,6 +7,7 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/phone/group-write-guard.js?v=20261202guard1"></script>
 <script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
 <script src="../../shared/js/phone/group-game-session.js?v=20261116game11"></script>
 <script src="../../shared/js/phone/group-memory-events.js?v=20261116gme4"></script>
@@ -276,24 +277,88 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
     document.getElementById('mainContent').innerHTML='<div class="error">没有找到这条群聊记录。<br>可能群聊已经被解散，或链接已失效。</div>';
     document.getElementById('groupTitle').textContent='群聊不存在';
   }else{
-    if(!group.settings||typeof group.settings!=='object')group.settings={};
-    var defaults={scheduleEnabled:false,memorySharing:false,spectatorMode:false,allowRoleActions:false,allowRoleInvitations:true,allowPrivateMessages:true,autoTalkEnabled:false,relationshipDynamicsEnabled:true,followUpEnabled:false};
-    Object.keys(defaults).forEach(function(key){if(typeof group.settings[key]!=='boolean')group.settings[key]=defaults[key];});
-    var autoRounds=Number(group.settings.autoTalkRounds);
-    if([0,1,2].indexOf(autoRounds)===-1)group.settings.autoTalkRounds=1;
-    if(group.settings.chatMode!=='online'&&group.settings.chatMode!=='offline')group.settings.chatMode='online';
-    document.getElementById('groupTitle').textContent=group.name||'未命名群聊';
-    function persist(message){
-      var groups=readArray('phone_groups');
-      var found=false;
-      for(var i=0;i<groups.length;i++){
-        if(String(groups[i]&&groups[i].id)===String(group.id)){groups[i]=group;found=true;break;}
-      }
-      if(!found){notify('群聊已不存在，保存失败');return false;}
-      try{var encoded=JSON.stringify(groups);localStorage.setItem('phone_groups',encoded);if(localStorage.getItem('phone_groups')!==encoded)return false;if(message)notify(message);return true;}
-      catch(e){notify('保存失败：本地存储空间不足');return false;}
+    var groupBase=null, writeChain=Promise.resolve();
+    function normalizeGroup(target){
+      if(!target.settings||typeof target.settings!=='object')target.settings={};
+      var defaults={scheduleEnabled:false,memorySharing:false,spectatorMode:false,allowRoleActions:false,allowRoleInvitations:true,allowPrivateMessages:true,autoTalkEnabled:false,relationshipDynamicsEnabled:true,followUpEnabled:false};
+      Object.keys(defaults).forEach(function(key){if(typeof target.settings[key]!=='boolean')target.settings[key]=defaults[key];});
+      var autoRounds=Number(target.settings.autoTalkRounds);
+      if([0,1,2].indexOf(autoRounds)===-1)target.settings.autoTalkRounds=1;
+      if(target.settings.chatMode!=='online'&&target.settings.chatMode!=='offline')target.settings.chatMode='online';
+      if(!target.ownerId)target.ownerId='__user';
+      return target;
     }
-    if (!group.ownerId) group.ownerId='__user';
+    normalizeGroup(group);
+    if(window.MAOGroupWriteGuard){
+      var base=window.MAOGroupWriteGuard.read(String(groupId));
+      if(base.ok)groupBase=base.serialized;
+    }
+    document.getElementById('groupTitle').textContent=group.name||'未命名群聊';
+    function adoptGroup(next){
+      if(!next||next.ok===false)return;
+      group=next;
+      normalizeGroup(group);
+    }
+    function writeFailure(result){
+      if(result&&result.group)adoptGroup(result.group);
+      if(result&&result.serialized)groupBase=result.serialized;
+      renderSettings();renderMembers();renderOwner();renderRelationships();
+      return result;
+    }
+    // Every group write goes through one account+group scoped cross-tab lock.
+    // The loaded snapshot is committed only while it is still the stored one.
+    function guarded(task){
+      if(!window.MAOGroupWriteGuard){
+        notify('当前页面无法安全保存群资料，请重新打开群聊');
+        return Promise.resolve({ok:false,code:'LOCK_UNAVAILABLE'});
+      }
+      var call=function(){
+        if(groupBase===null){
+          var fresh=window.MAOGroupWriteGuard.read(String(groupId));
+          if(!fresh.ok)return Promise.resolve(fresh);
+          return Promise.resolve({ok:false,code:'REFRESHED',
+            message:'已刷新最新群状态，请重试本次操作',group:fresh.group,serialized:fresh.serialized});
+        }
+        return window.MAOGroupWriteGuard.run({groupId:String(groupId), expect:groupBase, task:task});
+      };
+      var queued=writeChain.then(call,call).then(function(result){
+        if(result&&result.ok&&result.group){adoptGroup(result.group);}
+        if(result&&result.serialized)groupBase=result.serialized;
+        return result;
+      });
+      writeChain=queued.then(function(){},function(){});
+      return queued;
+    }
+    function persist(message, verify, options){
+      var report=!!message;
+      return guarded(function(latest, commit){
+        if(typeof verify==='function'&&verify(latest)!==true)
+          return {ok:false,code:'PERMISSION_CHANGED',message:'权限已变化，本次操作未保存'};
+        if(!commit(group))return {ok:false,code:'SAVE_FAILED',message:'保存失败：本地存储不可用或空间不足'};
+        return {ok:true,message:message||''};
+      }).then(function(result){
+        if(result.ok){if(options&&options.after)options.after();if(report)notify(message);return true;}
+        if(report&&result.message)notify(result.message);
+        else if(report)notify('保存失败，请重试');
+        return false;
+      });
+    }
+    function applyGoverned(action,target,options){
+      return guarded(function(latest, commit){
+        return window.GroupGovernance.apply({group:latest,actorId:'__user',action:action,
+          target:String(target==null?'':target),options:options||{},
+          save:function(){return commit(latest);}});
+      }).then(function(result){
+        if(result.ok){
+          if(result.message)notify(result.message);
+          renderSettings();renderMembers();renderOwner();renderRelationships();
+          return result;
+        }
+        notify(result.message||'操作未保存');
+        writeFailure(result);
+        return result;
+      });
+    }
     function renderSettings(){
       document.querySelectorAll('[data-setting]').forEach(function(input){
         input.checked=!!group.settings[input.getAttribute('data-setting')];
@@ -546,8 +611,10 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       if(!confirm('确定将群主转让给「'+nextName+'」吗？转让后你不能自行收回群主权限。'))return;
       group.ownerId=nextOwner?String(nextOwner.id):'__user';
       if(nextOwner){nextOwner.isAdmin=true;nextOwner.memberRole='owner';}
-      persist('群主已更新');
-      renderMembers();renderOwner();
+      persist('群主已更新',function(latest){
+        if(String((latest&&latest.ownerId)||'__user')!=='__user')return false;
+        return !!(window.GroupGovernance&&window.GroupGovernance.rank(latest,'__user')===3);
+      }).then(function(){renderMembers();renderOwner();renderRelationships();});
     });
     document.getElementById('membersList').addEventListener('change',function(event){
       var input=event.target.closest('[data-member-field]');
@@ -558,19 +625,11 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       var field=input.getAttribute('data-member-field');
       if((field==='isAdmin'||field==='muted')&&window.GroupGovernance){
         var action=field==='isAdmin'?(input.checked?'promote':'demote'):(input.checked?'mute':'unmute');
-        var result=window.GroupGovernance.apply({group:group,actorId:'__user',action:action,target:String(member.id),save:function(){return persist();}});
-        if(!result.ok)notify(result.message||'没有群管理权限');
-        else notify(result.message||'群管理已保存');
-        renderMembers();renderOwner();renderRelationships();
+        applyGoverned(action,String(member.id));
         return;
       }
       if(field==='title'){
-        var updatedTitle=window.GroupGovernance?window.GroupGovernance.apply({
-          group:group,actorId:'__user',action:'set-title',target:String(member.id),
-          options:{title:input.value.trim()},save:function(){return persist();}
-        }):{ok:false,message:'群管理模块未加载'};
-        notify(updatedTitle.message||(updatedTitle.ok?'头衔已保存':'没有群管理权限'));
-        renderMembers();renderOwner();renderRelationships();
+        applyGoverned('set-title',String(member.id),{title:input.value.trim()});
         return;
       }
       if(input.type==='checkbox')member[field]=input.checked;
@@ -601,19 +660,29 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       if(!button)return;
       var id=button.getAttribute('data-remove-member');
       if(!confirm('确定将这位角色移出群聊？已有聊天记录会保留。'))return;
-      var removed=window.GroupGovernance?window.GroupGovernance.apply({
-        group:group,actorId:'__user',action:'remove',target:String(id),save:function(){return persist();}
-      }):{ok:false,message:'群管理模块未加载'};
-      if(!removed.ok){notify(removed.message||'没有操作权限');return;}
-      delete expandedMembers[String(id)];
-      notify('已移出群聊');renderMembers();renderOwner();renderRelationships();
+      applyGoverned('remove',String(id)).then(function(removed){
+        if(!removed.ok)return;
+        delete expandedMembers[String(id)];
+        renderSettings();renderMembers();renderOwner();renderRelationships();
+      });
     });
     document.getElementById('leaveGroupBtn').addEventListener('click',function(){
       if(!window.GroupGovernance){notify('群管理模块未加载');return;}
       if(!confirm('确定退出「'+String(group.name||'群聊')+'」？原有聊天记录会保留。'))return;
-      var result=window.GroupGovernance.leave({group:group,save:function(){return persist();}});
-      if(!result.ok){notify(result.message||'退群没有成功');return;}
-      location.href='chat.html';
+      guarded(function(latest,commit){
+        return window.GroupGovernance.leave({group:latest,save:function(){return commit(latest);}});
+      }).then(function(result){
+        if(!result.ok){notify(result.message||'退群没有成功');writeFailure(result);return;}
+        location.href='chat.html';
+      });
+    });
+    // Another tab committing this group must refresh this page, not be overwritten.
+    window.addEventListener('storage',function(event){
+      if(!event||event.key!=='phone_groups'||!window.MAOGroupWriteGuard)return;
+      var fresh=window.MAOGroupWriteGuard.read(String(groupId));
+      if(!fresh.ok)return;
+      adoptGroup(fresh.group);groupBase=fresh.serialized;
+      renderSettings();renderMembers();renderOwner();renderRelationships();
     });
     renderSettings();renderMembers();renderOwner();renderRelationships();
   }
