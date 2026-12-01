@@ -95,7 +95,7 @@ test('every desktop app has a matching guide and quick-open entry, including adm
   const tiles = [...home.matchAll(/data-href="([^"]+)" data-drag="(app_[^"]+)" data-name="([^"]+)"/g)]
     .map((match) => ({ path: match[1], id: match[2], name: match[3] }))
     .filter((item) => item.id.startsWith('app_'));
-  const appGuideIds = [...guideScript.matchAll(/id:\s*'(app-[^']+)'/g)].map((match) => match[1]);
+  const appGuideIds = [...guideScript.matchAll(/id:'(app-[^']+)'/g)].map((match) => match[1]);
   const appEntries = [...guideScript.matchAll(/\['([^']+)',\s*'([^']+\.html)',\s*'[^']+'\]/g)]
     .map((match) => ({ name: match[1], path: match[2] }));
   assert.ok(tiles.some((tile) => tile.id === 'app_admin_center'),
