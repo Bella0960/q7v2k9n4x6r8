@@ -65,7 +65,7 @@ test('CHAT-REPLY-UX-001 tutorial update is dated, task-linked and behavior-speci
   const guideEnd = guideScript.indexOf('\n    },', guideStart);
   assert.ok(guideStart >= 0 && guideEnd > guideStart, 'reply-bubbles guide must exist');
   const replyGuide = guideScript.slice(guideStart, guideEnd);
-  for (const phrase of ['2–3 条', '2–3 秒', '正在输入…', '绿色小圆点', '星星继续按钮']) {
+  for (const phrase of ['2–3 条', '2–3 秒', '正在输入：角色名', '绿点', '底部星星', '返回联系人列表']) {
     assert.ok(replyGuide.includes(phrase), 'reply-bubbles guide is missing: ' + phrase);
   }
 });
