@@ -409,7 +409,7 @@ async function main() {
         disabled:star.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
         border:getComputedStyle(document.getElementById('plus-action-btn')).borderLeftWidth};
     });
-    assert.deepEqual(await typing.jsonValue(),{text:'正在输入…',title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
+    assert.deepEqual(await typing.jsonValue(),{text:'✦ 正在输入：测试角色A',title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
     await page.waitForFunction(()=>document.querySelectorAll('#chat-messages .msg-row').length===2);
     assert.equal(await status.getAttribute('data-presence'),'typing');
     await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
