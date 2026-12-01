@@ -63,10 +63,12 @@ export function findDeployedTask(candidate, taskId) {
       throw new Error(taskId + ' has incomplete prior deployment provenance in QA history; candidate assembly stopped.');
     }
     const qaSource = readTrailer('QA-Source-SHA');
+    const qaRun = readTrailer('QA-Release-Run');
+    const qaRequest = readTrailer('QA-Release-Request-SHA');
     const hasReleaseProvenance = shaPattern.test(qaSource ?? '') &&
-      /^[1-9][0-9]*$/.test(readTrailer('QA-Release-Run') ?? '') &&
-      shaPattern.test(readTrailer('QA-Release-Request-SHA') ?? '');
-    return { commit: commitSha, prMergeBase, head, qaSource, hasReleaseProvenance };
+      /^[1-9][0-9]*$/.test(qaRun ?? '') && Number.isSafeInteger(Number(qaRun)) &&
+      shaPattern.test(qaRequest ?? '');
+    return { commit: commitSha, prMergeBase, head, qaSource, qaRun, qaRequest, hasReleaseProvenance };
   }
   return null;
 }

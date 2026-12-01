@@ -582,14 +582,42 @@ function latestOpenPrMetadata(pr) {
   };
 }
 
-function isExactTaskDeployment(baseline, manifest, mergeBaseSha) {
+function hasRevertedTaskPaths(parent, applied, currentTree) {
+  const changedSinceApplied = new Set(gitChangedPaths(applied, currentTree));
+  const changedSinceParent = new Set(gitChangedPaths(parent, currentTree));
+  return gitChangedPaths(parent, applied)
+    .some(path => changedSinceApplied.has(path) && !changedSinceParent.has(path));
+}
+
+async function isExactTaskDeployment(baseline, manifest, mergeBaseSha) {
   if (manifest.base !== mergeBaseSha) return false;
   try {
     const deployed = findDeployedTask(baseline, manifest.id);
     if (!deployed?.hasReleaseProvenance || deployed.prMergeBase !== mergeBaseSha ||
         deployed.head !== manifest.head) return false;
-    isAncestor(deployed.qaSource, deployed.commit + '^', manifest.id + ' deployment source ancestry');
-    return true;
+    const parent = deployed.commit + '^';
+    isAncestor(deployed.qaSource, parent, manifest.id + ' deployment source ancestry');
+    if (!gitChangedPaths(parent, deployed.commit).length ||
+        hasRevertedTaskPaths(parent, deployed.commit, baseline)) return false;
+
+    const run = await api('/repos/' + QA_REPOSITORY + '/actions/runs/' + deployed.qaRun,
+      { publicReadOnly: true });
+    if (run?.id !== Number(deployed.qaRun) || run.workflow_id !== QA_WORKFLOW_ID ||
+        run.path !== QA_WORKFLOW_PATH || run.head_branch !== 'main' ||
+        run.status !== 'completed' || run.conclusion !== 'success' ||
+        run.head_sha !== deployed.qaRequest) return false;
+    if (run.event === 'schedule') {
+      const release = await readScheduledQaRelease(run);
+      return release?.sourceSha === deployed.qaSource;
+    }
+    if (run.event !== 'push') return false;
+    const request = await readQaRequestAtRun(run);
+    if (request?.operation !== 'release' || request.confirmation !== 'qa-only' ||
+        request.candidate !== deployed.qaSource) return false;
+    const jobs = await qaRunJobs(run);
+    const releaseSteps = jobs.flatMap(job => Array.isArray(job?.steps) ? job.steps : [])
+      .filter(step => step?.name === QA_RELEASE_STEP);
+    return releaseSteps.length === 1 && releaseSteps[0].conclusion === 'success';
   } catch {
     // Incomplete evidence never grants an exemption from the hard audit.
     return false;
@@ -637,7 +665,7 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
       continue;
     }
     if (conflictAuditPullRequestNumbers.has(pr.number) &&
-        isExactTaskDeployment(baseline, manifest, prWithMergeBase.merge_base_sha)) {
+        await isExactTaskDeployment(baseline, manifest, prWithMergeBase.merge_base_sha)) {
       conflictAuditPullRequestNumbers.delete(pr.number);
       deployedPullRequests.set(pr.number, latestPr);
     }
@@ -664,6 +692,7 @@ async function collectReadyTasks(repository, baseline, pullRequests) {
         paths: gitPaths,
         pr: latestOpenPrMetadata(pr),
         risk: manifest.risk,
+        requiredChecks: manifest.requiredChecks,
         dependsOn: manifest.dependsOn
       });
     } catch (error) {
@@ -759,16 +788,23 @@ function isCommitAncestor(base, head, label) {
 
 function verifyCandidateTaskProvenance(baseline, candidate, task) {
   const prMergeBase = taskPrMergeBase(task);
-  const messages = gitText(['log', '--format=%B', baseline + '..' + candidate],
-    task.id + ' candidate provenance');
-  const lines = new Set(messages.split(/\r?\n/).map(line => line.trim()));
-  const expected = [
-    'Task-ID: ' + task.id,
-    'Task-PR-Merge-Base-SHA: ' + prMergeBase,
-    'Task-PR-Head-SHA: ' + task.head
-  ];
-  if (expected.some(line => !lines.has(line))) {
+  const commits = gitText(['log', '--format=%H', baseline + '..' + candidate], task.id + ' candidate provenance')
+    .split(/\r?\n/).filter(Boolean);
+  const fields = ['Task-ID:', 'Task-PR-Merge-Base-SHA:', 'Task-PR-Head-SHA:'];
+  const expected = [task.id, prMergeBase, task.head];
+  const matching = commits.map(commit => gitText(['show', '-s', '--format=%B', commit], task.id + ' candidate trailers')
+    .split(/\r?\n\r?\n/).at(-1).split(/\r?\n/))
+    .map((lines, index) => ({ lines, commit: commits[index] }))
+    .filter(({ lines }) => lines.includes('Task-ID: ' + task.id));
+  if (matching.length !== 1 || fields.some((field, index) => {
+    const lines = matching[0].lines.filter(line => line.startsWith(field));
+    return lines.length !== 1 || lines[0] !== field + ' ' + expected[index];
+  })) {
     fail(task.id + ' saved candidate lacks immutable PR merge-base/head provenance; refusing to resume it.');
+  }
+  const applied = matching[0].commit;
+  if (hasRevertedTaskPaths(applied + '^', applied, candidate)) {
+    fail(task.id + ' candidate tree reverts a recorded task path.');
   }
 }
 
@@ -1009,6 +1045,7 @@ async function resumeCandidate(repository, baseline, branch, stored, { push = fa
     if (!conflicts.contentConflictChecksPerformed || conflicts.contentConflictCount) {
       fail('Saved candidate has a real content conflict or its three-way conflict audit is incomplete; it remains intact and was not pushed.');
     }
+    await recheckSelectedTasks(repository, ready.filter(task => selectedPullRequestNumbers.has(task.pr.number)));
     finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
     const result = pushCandidate(repository, baseline, branch, receipt.candidate);
     pushStatus = result.alreadyPresent ? 'already-present' : 'created';
@@ -1086,6 +1123,25 @@ async function invalidateCandidate(repository, baseline, candidate, { deleteRemo
   };
 }
 
+async function recheckSelectedTasks(repository, tasks) {
+  for (const task of tasks) {
+    const pr = await api('/repos/' + repository + '/pulls/' + task.pr.number);
+    const manifest = parseTaskManifest(pr.body);
+    if (!manifest || manifest.id !== task.id || manifest.head !== task.head ||
+        manifest.base !== task.prMergeBase || manifest.risk !== task.risk ||
+        !equalPaths(manifest.requiredChecks, task.requiredChecks) ||
+        !equalPaths(manifest.dependsOn, task.dependsOn)) {
+      fail(task.id + ' no longer matches current READY evidence.');
+    }
+    const evidence = await fetchPrEvidence(repository, pr);
+    const mergeBase = gitText(['merge-base', pr.base.sha, pr.head.sha], task.id + ' final PR merge base');
+    if (!evaluateTaskEvidence({ pr: { ...pr, merge_base_sha: mergeBase }, manifest, ...evidence, repository }).ready ||
+        !equalPaths(pathSetFromPrFiles(evidence.files), task.paths)) {
+      fail(task.id + ' no longer matches current READY evidence.');
+    }
+  }
+}
+
 async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
   const qaSourceReceipt = await requireCurrentQaBaseline(baseline);
   baseline = qaSourceReceipt.sourceSha;
@@ -1111,6 +1167,7 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
   const contentConflictPullRequestNumbers = conflictAuditPullRequestNumbers
     .filter(number => !selectedPullRequestNumbers.has(number));
 
+  await recheckSelectedTasks(repository, ready);
   const temp = mkdtempSync(join(tmpdir(), 'maomao-ready-prs-'));
   let candidate = null;
   try {
@@ -1181,6 +1238,8 @@ async function assembleReadyBatch(repository, baseline, { push = false } = {}) {
     let finalQaSourceReceipt;
     try {
       // Recheck at the handoff boundary: a newer QA release during assembly invalidates this candidate.
+      for (const task of receipt.tasks) verifyCandidateTaskProvenance(baseline, candidate, task);
+      await recheckSelectedTasks(repository, ready);
       finalQaSourceReceipt = await requireCurrentQaBaseline(baseline);
     } catch (error) {
       git(['update-ref', '-d', ref, candidate], 'Remove candidate after QA baseline changed during assembly');

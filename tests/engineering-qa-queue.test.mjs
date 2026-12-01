@@ -534,7 +534,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
         'Task-ID: ' + id,
         'Task-PR-Merge-Base-SHA: ' + (provenance === 'wrong-base' ? oldHead : recorded.base),
         'QA-Source-SHA: ' + originalBaseline,
-        'QA-Release-Run: 45785677703'
+        'QA-Release-Run: 45785677702'
       ];
       if (provenance !== 'missing-head') trailers.push('Task-PR-Head-SHA: ' +
         (provenance === 'wrong-head' ? originalBaseline : oldHead));
@@ -542,7 +542,11 @@ function runQueueAssembleCli(t, specs, options = {}) {
       if (provenance !== 'missing-release') trailers.push('QA-Release-Request-SHA: ' + sha(9));
       git('commit', '-qm', 'Integrate ' + id + ' into integration/fixture', '-m', trailers.join('\n'));
     }
-    writeFileSync(join(cwd, 'shared.txt'), conflictText('later QA edit', 'original tail'));
+    if (provenance === 'reverted') {
+      writeFileSync(join(cwd, 'shared.txt'), conflictText('original', 'original tail'));
+    } else {
+      writeFileSync(join(cwd, 'shared.txt'), conflictText('later QA edit', 'original tail'));
+    }
     git('commit', '-qam', 'Later QA edit overlaps the deployed patch');
     latestQaSha = git('rev-parse', 'HEAD');
     git('switch', '-q', 'main');
@@ -563,8 +567,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
 
   const stubPath = join(stubDir, 'github-api-stub.mjs');
   const stub = [
-    'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence, auditHead: options.conflictFixture?.auditHead }) + ';',
-    'let pullListCalls = 0;',
+    'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence, auditHead: options.conflictFixture?.auditHead, historyFault: options.conflictFixture?.provenance, priorQa: originalBaseline }) + ';',
+    'let pullListCalls = 0; let candidateApprovalReads = 0; let checkReads = 0;',
     'const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });',
     'let qaRunListCalls = 0;',
     'const releaseSequence = ' + JSON.stringify(qaReleaseSequence) + ';',
@@ -597,6 +601,13 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    const release = releaseForCall(qaRunListCalls++);',
     '    return json({ workflow_runs: buildQaRuns(release) });',
     '  }',
+    '  if (path === qaBase + "/actions/runs/45785677702") return json({',
+    '    id: 45785677702, run_number: 89, workflow_id: 428897690, head_branch: "main", path: ".github/workflows/reusable-qa-request.yml",',
+    '    status: "completed", conclusion: "success", event: "push", head_sha: (fixture.historyFault === "wrong-request" ? "8" : "9").repeat(40)',
+    '  });',
+    '  if (path === qaBase + "/actions/runs/45785677702/jobs") return json({ jobs: [{',
+    '    steps: [{ name: "Automatically select scope, validate and publish QA once", conclusion: fixture.historyFault === "failed-release" ? "failure" : "success" }]',
+    '  }] });',
     '  const qaJobs = path.match(/^\\/repos\\/Bella0960\\/web-runtime-lab\\/actions\\/runs\\/(\\d+)\\/jobs$/);',
     '  if (qaJobs) {',
     '    const id = Number(qaJobs[1]);',
@@ -622,6 +633,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    if (ref === "e".repeat(40)) request = release.newerRunOperation === "release" ? { operation: "release", candidate: release.sourceSha, confirmation: "qa-only" } : { operation: "verify", candidate: "4b49c0a95ea8cfedc8aa2007c061a1f6f6771431", confirmation: "qa-only" };',
     '    else if (ref === "d".repeat(40)) request = { operation: "verify", candidate: "6c61b0395705848dfa898073709a651869e87b90", confirmation: "qa-only" };',
     '    else if (release.rerunOlderRelease && ref === "b".repeat(40)) request = { operation: "release", candidate: release.sourceSha, confirmation: "qa-only" };',
+    '    else if (ref === "9".repeat(40)) request = { operation: "release", candidate: fixture.historyFault === "wrong-source" ? "8".repeat(40) : fixture.priorQa, confirmation: "qa-only" };',
     '    else if (ref === requestCommit) request = { operation: "release", candidate: release.sourceSha, confirmation: "qa-only" };',
     '    else throw new Error("Unexpected QA receipt ref: " + ref);',
     '    const encoded = Buffer.from(JSON.stringify(request), "utf8").toString("base64");',
@@ -647,11 +659,11 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  match = suffix.match(/^\\/pulls\\/(\\d+)\\/reviews$/);',
     '  if (match) return json(fixture.evidence[match[1]].reviews);',
     '  match = suffix.match(/^\\/issues\\/(\\d+)\\/comments$/);',
-    '  if (match) return json(process.env.MAOMAO_TEST_WITHDRAW_APPROVAL ? [] : fixture.evidence[match[1]].ownerComments || []);',
+    '  if (match) return json(process.env.MAOMAO_TEST_WITHDRAW_APPROVAL || (process.env.MAOMAO_TEST_REVOKE_DURING_SCAN && ++candidateApprovalReads >= 2) ? [] : fixture.evidence[match[1]].ownerComments || []);',
     '  match = suffix.match(/^\\/pulls\\/(\\d+)\\/files$/);',
     '  if (match) return json(fixture.evidence[match[1]].files);',
     '  match = suffix.match(/^\\/commits\\/([0-9a-f]{40})\\/check-runs$/);',
-    '  if (match) { const item = Object.values(fixture.evidence).find(value => value.head === match[1]); if (!item) throw new Error("Missing check-run fixture for " + match[1]); return json({ check_runs: item.check_runs }); }',
+    '  if (match) { const item = Object.values(fixture.evidence).find(value => value.head === match[1]); if (!item) throw new Error("Missing check-run fixture for " + match[1]); return json({ check_runs: process.env.MAOMAO_TEST_FAIL_CHECK_DURING_SCAN && ++checkReads >= 2 ? item.check_runs.map(check => ({ ...check, conclusion: "failure" })) : item.check_runs }); }',
     '  match = suffix.match(/^\\/commits\\/([0-9a-f]{40})\\/status$/);',
     '  if (match) { const item = Object.values(fixture.evidence).find(value => value.head === match[1]); if (!item) throw new Error("Missing status fixture for " + match[1]); return json(item.status); }',
     '  throw new Error("Unexpected mocked GitHub request: " + method + " " + path);',
@@ -677,7 +689,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
     }
   });
   const initialArgs = [command, ...(options.autoBaseline ? [] : [baseline]), ...(options.push ? ['--push'] : [])];
-  const result = runQueue(initialArgs);
+  const result = runQueue(initialArgs, options.env);
   const remoteSha = () => {
     const remote = spawnSync('git', ['ls-remote', '--heads', remotePath, candidateRef], { cwd, encoding: 'utf8' });
     assert.equal(remote.status, 0, remote.stderr || remote.stdout);
@@ -783,7 +795,7 @@ test('an exact deployed task retains advisory overlap without blocking a new can
   assert.deepEqual(receipt.contentConflictSkippedPullRequestNumbers, [1]);
 });
 
-for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'missing-head', 'duplicate-head', 'missing-release', 'advanced']) {
+for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'missing-head', 'duplicate-head', 'missing-release', 'advanced', 'wrong-request', 'wrong-source', 'failed-release']) {
   test('the hard conflict audit remains active with ' + provenance + ' deployment evidence', t => {
     const advance = provenance === 'advanced' ? conflictText('advanced head edit', 'original tail') : undefined;
     const { receipt, candidateExists } = runDeploymentConflictFixture(t, provenance, advance);
@@ -794,6 +806,47 @@ for (const provenance of ['none', 'wrong-task', 'wrong-base', 'wrong-head', 'mis
     assert.deepEqual(finding.contentConflictPaths, ['shared.txt']);
   });
 }
+
+test('a fully reverted deployment remains in the hard-audit scope', t => {
+  const { result, receipt } = runDeploymentConflictFixture(t, 'reverted');
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(receipt.contentConflictPullRequestNumbers.includes(1));
+  assert.ok(!receipt.contentConflictSkippedPullRequestNumbers.includes(1));
+});
+
+test('approval withdrawn before assembly fails closed without creating a candidate', t => {
+  const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    env: { MAOMAO_TEST_REVOKE_DURING_SCAN: '1' }
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no longer matches current READY evidence/);
+  assert.equal(candidateExists, false);
+});
+
+test('saved candidate with a reverted recorded task is refused without modifying it', t => {
+  const fixture = runQueueAssembleCli(t, [{ id: 'TASK-10' }]);
+  assert.equal(fixture.result.status, 0, fixture.result.stderr);
+  const original = fixture.receipt.candidate;
+  const baselineTree = fixture.git('rev-parse', fixture.baseline + '^{tree}');
+  const reverted = fixture.git('commit-tree', baselineTree, '-p', original, '-m', 'Revert the task effect');
+  fixture.git('update-ref', fixture.candidateRef, reverted, original);
+  const saved = JSON.parse(readFileSync(fixture.receiptPath, 'utf8'));
+  writeFileSync(fixture.receiptPath, JSON.stringify({ ...saved, candidate: reverted }));
+  const result = fixture.runQueue(['assemble', fixture.baseline]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /candidate tree reverts a recorded task path/);
+  assert.equal(fixture.git('rev-parse', fixture.candidateRef), reverted);
+  assert.equal(fixture.remoteSha(), null);
+});
+
+test('a newly failing check before assembly blocks candidate generation', t => {
+  const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+    env: { MAOMAO_TEST_FAIL_CHECK_DURING_SCAN: '1' }
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no longer matches current READY evidence/);
+  assert.equal(candidateExists, false);
+});
 
 test('the audit fails closed if a deployed PR changes after the queue checks its head', t => {
   const { result, candidateExists } = runDeploymentConflictFixture(t, 'changed-during-audit');
