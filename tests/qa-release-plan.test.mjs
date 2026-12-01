@@ -204,3 +204,14 @@ test('release plan reads the real Git diff and requires the deployed baseline an
   assert.notEqual(rejected.status, 0);
   assert.match(rejected.stderr, /Candidate must include the currently deployed QA source/);
 });
+
+test('indirect behavior variables use standard checks even when references form a cycle', () => {
+  const before = ':root{--hit:auto;--indirect:var(--hit,var(--cycle));--cycle:var(--indirect)}.control{pointer-events:var(--indirect)}';
+  assert.equal(classify([change(before, before.replace('--hit:auto', '--hit:none'), 'chat/page.css')]).mode, 'standard');
+});
+
+test('moving a nested interaction rule between parents uses standard checks', () => {
+  const before = '.one{.control{pointer-events:none}} .two{color:red}';
+  const after = '.one{color:red} .two{.control{pointer-events:none}}';
+  assert.equal(classify([change(before, after, 'chat/page.css')]).mode, 'standard');
+});

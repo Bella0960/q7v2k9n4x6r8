@@ -30,10 +30,15 @@ function cssResources(css) {
 const CSS_BEHAVIOR_PROPERTIES = new Set([
   'all', 'pointer-events', 'touch-action', 'user-select', '-webkit-user-select',
   'cursor', 'display', 'visibility', 'position', 'z-index',
-  'overflow', 'overflow-x', 'overflow-y', 'overscroll-behavior',
+  'overflow', 'overflow-x', 'overflow-y', 'overflow-inline', 'overflow-block', 'overscroll-behavior',
   'overscroll-behavior-x', 'overscroll-behavior-y', 'scroll-behavior',
-  'scroll-snap-type', 'scroll-snap-align', 'scrollbar-width', 'scrollbar-gutter', 'inset', 'inset-block',
+  'scroll-snap-type', 'scroll-snap-align', 'scroll-snap-stop', 'scrollbar-width', 'scrollbar-gutter', 'inset', 'inset-block',
   'inset-inline', 'top', 'right', 'bottom', 'left', 'transform',
+  'translate', 'scale', 'rotate', 'zoom',
+  // Size changes can expand an overlay or collapse a control's hit area.
+  'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height',
+  'inline-size', 'block-size', 'min-inline-size', 'max-inline-size',
+  'min-block-size', 'max-block-size', 'box-sizing', 'aspect-ratio',
   'clip', 'clip-path', 'mask', 'mask-image', 'content', 'opacity',
   'animation', 'animation-name', 'animation-duration', 'animation-delay',
   'animation-play-state', 'transition', 'transition-property',
@@ -55,29 +60,52 @@ function cssBehaviorSignature(css) {
       const property = declaration.slice(0, colon).trim().toLowerCase();
       if (!CSS_BEHAVIOR_PROPERTIES.has(property)) return false;
       const value = declaration.slice(colon + 1);
-      for (const match of value.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/g)) {
+      for (const match of value.matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/gi)) {
         referencedVariables.add(match[1]);
       }
       return true;
     });
     if (sensitive.length) behaviorRules.push(rule.selector + '{' + sensitive.join(';') + '}');
   }
-  const variableRules = [];
+  const variableDefinitions = [];
+  const dependencies = new Map();
   for (const rule of rules) {
     for (const declaration of rule.declarations) {
       const colon = declaration.indexOf(':');
       if (colon < 1) continue;
       const property = declaration.slice(0, colon).trim();
-      if (referencedVariables.has(property)) {
-        variableRules.push(rule.selector + '{' + declaration + '}');
+      if (!property.startsWith('--')) continue;
+      variableDefinitions.push({ selector: rule.selector, property, declaration });
+      const names = dependencies.get(property) ?? new Set();
+      for (const match of declaration.slice(colon + 1).matchAll(/var\(\s*(--[a-zA-Z0-9_-]+)/gi)) {
+        names.add(match[1]);
       }
+      dependencies.set(property, names);
     }
   }
+  // Set iteration includes newly added names and terminates on reference cycles.
+  for (const property of referencedVariables) {
+    for (const dependency of dependencies.get(property) ?? []) referencedVariables.add(dependency);
+  }
+  const variableRules = variableDefinitions
+    .filter(({ property }) => referencedVariables.has(property))
+    .map(({ selector, declaration }) => selector + '{' + declaration + '}');
   const conditionalRules = [...source.matchAll(/@(media|supports|container|layer|scope|starting-style|keyframes|property)\b[^{}]*\{/gi)]
     .map(match => match[0].replace(/\s+/g, ' ').trim());
   return JSON.stringify({ behaviorRules, variableRules, conditionalRules });
 }
+function hasNestedOrUnbalancedCss(css) {
+  // The declaration scanner does not understand parent selectors or nested at-rules.
+  const source = css.replace(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+  let depth = 0;
+  for (const brace of source.match(/[{}]/g) ?? []) {
+    depth += brace === '{' ? 1 : -1;
+    if (depth < 0 || depth > 1) return true;
+  }
+  return depth !== 0;
+}
 function cssCompatible(before, after) {
+  if (before !== after && (hasNestedOrUnbalancedCss(before) || hasNestedOrUnbalancedCss(after))) return false;
   return cssResources(before) === cssResources(after) &&
     cssBehaviorSignature(before) === cssBehaviorSignature(after) &&
     !/[\\\u0000]/.test(after.replace(/\/\*[\s\S]*?\*\//g, ''));
@@ -117,8 +145,10 @@ export function classifyPresentationChanges(changes) {
     if (status !== 'M' || typeof path !== 'string' || typeof before !== 'string' ||
         typeof after !== 'string' || !/^[a-zA-Z0-9/_-]+\.(css|html)$/.test(path)) return full;
     const module = path.split('/')[0];
+    // Inherited keys such as constructor and __proto__ are not modules.
+    if (!Object.hasOwn(MODULE_TESTS, module)) return full;
     const moduleTests = MODULE_TESTS[module];
-    if (!moduleTests) return full;
+    if (!Array.isArray(moduleTests) || !moduleTests.length) return full;
     if (path.endsWith('.html') ? !htmlCompatible(before, after) : !cssCompatible(before, after)) return full;
     modules.add(module);
     for (const file of moduleTests) selectedTests.add(file);
