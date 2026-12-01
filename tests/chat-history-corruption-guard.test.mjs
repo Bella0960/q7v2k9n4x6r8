@@ -265,7 +265,7 @@ test('forwarding refuses corrupt or non-array primary history even with a valid 
   }
 });
 
-test('forwarding appends to legacy only when the primary key is missing', async () => {
+test('forwarding requires an existing primary when legacy history is present', async () => {
   const legacy = {
     'role-A': { chat: { history: [{ text: 'other role' }] } },
     'role-B': { chat: { history: [{ text: 'older message' }] }, notes: { text: 'keep' } }
@@ -273,8 +273,13 @@ test('forwarding appends to legacy only when the primary key is missing', async 
   for (const primary of [undefined, '[]']) {
     const fixture = forwardFixture({ primary, legacy });
     await fixture.forward();
-    assert.deepEqual(JSON.parse(fixture.primary()).map(message => message.text),
-      primary === undefined ? ['older message', 'hello'] : ['hello']);
+    if (primary === undefined) {
+      assert.equal(fixture.primary(), undefined);
+      assert.equal(fixture.legacy(), JSON.stringify(legacy));
+      assert.doesNotMatch(fixture.toasts.at(-1), /已转发/);
+      continue;
+    }
+    assert.deepEqual(JSON.parse(fixture.primary()).map(message => message.text), ['hello']);
     assert.deepEqual(JSON.parse(fixture.primary()).at(-1).forwardFrom,
       { id: 'role-A', name: 'Source alias' });
     assert.equal(fixture.legacy(), JSON.stringify(legacy),

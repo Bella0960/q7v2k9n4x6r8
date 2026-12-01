@@ -936,7 +936,7 @@
                 return failResult(ERR.CORRUPT_DATA, key + ' corrupt', false);
             }
             if (probe.state === 'ok') {
-                return okResult(probe.parsed, { found: true, source: key });
+                return okResult(probe.parsed, { found: true, source: key, raw: probe.raw });
             }
 
             var rootRes = R.getRoot();

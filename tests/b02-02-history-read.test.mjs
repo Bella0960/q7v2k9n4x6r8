@@ -45,3 +45,24 @@ test('old storage distinguishes damage, unavailability and valid empty history',
   assert.equal(empty.meta.source, 'phone_data_v2');
   assert.equal(empty.value.length, 0);
 });
+
+test('locked initialization refuses legacy data that appears while waiting for the lock', async () => {
+  const atomic = readFileSync('shared/js/phone/chat-history-atomic.js', 'utf8');
+  const values = new Map();
+  const legacy = '{"r":{"chat":{"history":[]}}}';
+  const window = {
+    navigator: { locks: { async request(_key, _options, action) {
+      values.set('phone_data_v2', legacy);
+      return action();
+    } } },
+    localStorage: {
+      getItem: key => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value)
+    }
+  };
+  runInNewContext(atomic, { window });
+  const result = await window.ChatHistoryAtomic.initializeIfAbsent('r', [], { backupVerified: true });
+  assert.equal(result.error?.code, 'BACKUP_VERIFICATION_REQUIRED');
+  assert.equal(values.get('phone_data_v2'), legacy);
+  assert.equal(values.has('chat_history_r'), false);
+});
