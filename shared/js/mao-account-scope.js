@@ -11,7 +11,50 @@
   var accountId = idMeta && String(idMeta.content || '').trim();
   var role = roleMeta && String(roleMeta.content || '').trim();
 
-  if (!accountId || !/^MAO-[A-Z0-9]{12,24}$/.test(accountId)) return;
+  // A document owns exactly one account namespace for its entire lifetime.
+  // Never wrap already-scoped storage or swap identity in the same document.
+  var runtimeKey = Symbol.for('mao.account.scope.runtime.v1');
+  var previousRuntime = global[runtimeKey];
+  var scopeReady = false;
+  var redirectingToAccountEntry = false;
+  var latestSessionProbe = 0;
+  var sessionProbeInFlight = null;
+  var sessionProbeController = null;
+  var lastSessionProbeAt = 0;
+  var sessionProbeInterval = null;
+
+  function invalidateScope() {
+    scopeReady = false;
+    redirectingToAccountEntry = true;
+    latestSessionProbe += 1;
+    if (sessionProbeController) sessionProbeController.abort();
+    sessionProbeController = null;
+    sessionProbeInFlight = null;
+    if (sessionProbeInterval !== null && typeof global.clearInterval === 'function') {
+      global.clearInterval(sessionProbeInterval);
+    }
+    sessionProbeInterval = null;
+  }
+
+  if (previousRuntime) {
+    if (previousRuntime.accountId === accountId && previousRuntime.role === role) return;
+    previousRuntime.invalidate();
+    stopUnsafeAccountPage();
+    return;
+  }
+  if (!accountId || !/^MAO-[A-Z0-9]{12,24}$/.test(accountId) ||
+      !['user', 'super_admin'].includes(role)) {
+    if (idMeta || roleMeta) stopUnsafeAccountPage();
+    return;
+  }
+  try {
+    Object.defineProperty(global, runtimeKey, {
+      value: Object.freeze({ accountId: accountId, role: role, invalidate: invalidateScope })
+    });
+  } catch (error) {
+    stopUnsafeAccountPage();
+    return;
+  }
 
   // 仅在账号 API 和所有存储命名空间安装成功后声明 ready，避免半初始化误放行。
 
@@ -107,6 +150,7 @@
 
   if (!installAccountBoundFetch() || !installAccountBoundXHR()) {
     // Do not open app storage if same-origin requests cannot be account-bound.
+    invalidateScope();
     try {
       global.stop();
       document.open();
@@ -116,17 +160,11 @@
     return;
   }
 
-  var redirectingToAccountEntry = false;
   // Focus/visibility/heartbeat probes can overlap. Ignore an older reply
   // after a newer session check has started, even if it arrives last.
-  var latestSessionProbe = 0;
-  var sessionProbeInFlight = null;
-  var sessionProbeController = null;
-  var lastSessionProbeAt = 0;
-
   function redirectToAccountEntry(query) {
     if (redirectingToAccountEntry) return;
-    redirectingToAccountEntry = true;
+    invalidateScope();
     var destination = '/account/index.html' + (query ? '?' + query : '');
     if (global.location && typeof global.location.replace === 'function') {
       global.location.replace(destination);
@@ -176,6 +214,7 @@
                    (errorCode === 'ACCOUNT_SESSION_REQUIRED' || errorCode === 'LOGIN_REQUIRED')) {
           redirectToAccountEntry('');
         } else if (errorCode === 'IDENTITY_AUTHORITY_CHANGED' ||
+                   (response.status === 403 && errorCode === 'QA_FOUNDER_MISMATCH') ||
                    (response.status === 409 && errorCode === 'ACCOUNT_CONTEXT_CHANGED')) {
           // A different account signed in on another tab: the server rejected
           // this page's old account context. Leave both accounts' data intact.
@@ -201,27 +240,37 @@
     return sessionProbeInFlight;
   }
 
-  verifyAccountSession();
-  if (typeof global.setInterval === 'function') {
-    global.setInterval(verifyAccountSession, 30000);
-  }
-  if (global.addEventListener) {
-    global.addEventListener('focus', verifyAccountSession);
-    global.addEventListener('online', verifyAccountSession);
-  }
-  if (document.addEventListener) {
-    document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) verifyAccountSession();
-    });
+  function publishReadyScope() {
+    // The Worker has already authenticated the private HTML. Keep synchronous
+    // namespace readiness for existing offline pages, but revoke it when
+    // a newer session check confirms expiry, disablement or identity change.
+    try {
+      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({
+        accountId: accountId, role: role,
+        get ready() { return scopeReady; }
+      });
+      scopeReady = true;
+      verifyAccountSession();
+      if (typeof global.setInterval === 'function') {
+        sessionProbeInterval = global.setInterval(verifyAccountSession, 30000);
+      }
+      if (global.addEventListener) {
+        global.addEventListener('focus', verifyAccountSession);
+        global.addEventListener('online', verifyAccountSession);
+      }
+      if (document.addEventListener) {
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden) verifyAccountSession();
+        });
+      }
+    } catch (error) {
+      stopUnsafeAccountPage();
+    }
   }
 
   if (role === 'super_admin') {
     // 唯一创始管理员继续使用原始本地存储；API 身份绑定已成功时才宣告就绪。
-    try {
-      global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({ accountId: accountId, role: role, ready: true });
-    } catch (error) {
-      stopUnsafeAccountPage();
-    }
+    publishReadyScope();
     return;
   }
 
@@ -317,11 +366,19 @@
   }
 
   function stopUnsafeAccountPage() {
+    invalidateScope();
     try {
       global.stop();
-      document.open();
-      document.write('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MAO</title><body style="margin:0;padding:12vh 8vw;font:16px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;color:#222;background:#f7f7f8"><h2>账号数据隔离暂不可用</h2><p>为保护不同账号的私人数据，MAO 已阻止打开此页面。请更新浏览器后重试，或联系创作者。</p></body></html>');
-      document.close();
+      var blockedPage = '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MAO</title></head><body style="margin:0;padding:12vh 8vw;font:16px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;color:#222;background:#f7f7f8"><h2>账号数据隔离暂不可用</h2><p>为保护不同账号的私人数据，MAO 已阻止打开此页面。请更新浏览器后重试，或联系创作者。</p></body>';
+      // Chromium can ignore document.open() while a parser-blocking script runs.
+      if (document.documentElement && typeof document.documentElement.innerHTML === 'string') {
+        document.documentElement.lang = 'zh-CN';
+        document.documentElement.innerHTML = blockedPage;
+      } else {
+        document.open();
+        document.write('<!doctype html><html lang="zh-CN">' + blockedPage + '</html>');
+        document.close();
+      }
     } catch (error) {}
   }
 
@@ -330,6 +387,12 @@
   try {
     rawLocalStorage = global.localStorage;
     rawSessionStorage = global.sessionStorage;
+    // Getting a Storage object alone does not prove that reads are allowed.
+    // Verify a non-mutating operation before installing either namespace.
+    void rawLocalStorage.length;
+    void rawSessionStorage.length;
+    rawLocalStorage.key(0);
+    rawSessionStorage.key(0);
     if (!replaceWindowProperty('localStorage', scopedStorage(rawLocalStorage))) {
       stopUnsafeAccountPage();
       return;
@@ -358,7 +421,9 @@
 
   // Every local IndexedDB database is account-prefixed. The one super-admin
   // deliberately retains the original database names to preserve creator data.
-  var nativeIndexedDB = global.indexedDB;
+  var nativeIndexedDB;
+  try { nativeIndexedDB = global.indexedDB; }
+  catch (error) { stopUnsafeAccountPage(); return; }
   if (nativeIndexedDB) {
     var idbProxy = new Proxy(nativeIndexedDB, {
       get: function (target, property) {
@@ -396,7 +461,9 @@
   // Imported fonts and user-generated style assets also use CacheStorage from pages.
   // Prefix page-created named caches while leaving the service worker's own shell cache
   // untouched (the service worker has a separate global scope).
-  var nativeCaches = global.caches;
+  var nativeCaches;
+  try { nativeCaches = global.caches; }
+  catch (error) { stopUnsafeAccountPage(); return; }
   if (nativeCaches) {
     var cacheProxy = new Proxy(nativeCaches, {
       get: function (target, property) {
@@ -445,11 +512,6 @@
     return;
   }
 
-  try {
-    global.__MAO_ACCOUNT_SCOPE__ = Object.freeze({ accountId: accountId, role: role, ready: true });
-  } catch (error) {
-    stopUnsafeAccountPage();
-    return;
-  }
+  publishReadyScope();
 
 })(window);
