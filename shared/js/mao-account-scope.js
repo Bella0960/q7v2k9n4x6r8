@@ -36,6 +36,13 @@
     sessionProbeInterval = null;
   }
 
+  function scopeInactiveError() {
+    return new Error('MAO 账号会话已失效，存储访问被拒绝');
+  }
+  function assertScopeActive() {
+    if (!scopeReady) throw scopeInactiveError();
+  }
+
   if (previousRuntime) {
     if (previousRuntime.accountId === accountId && previousRuntime.role === role) return;
     previousRuntime.invalidate();
@@ -291,30 +298,37 @@
 
     return new Proxy(nativeStorage, {
       get: function (target, property) {
-        if (property === 'length') return keys().length;
+        if (property === 'length') return scopeReady ? keys().length : 0;
         if (property === 'getItem') return function (key) {
+          if (!scopeReady) return null;
           var value = nativeStorage.getItem(physical(key));
           return value == null ? null : value;
         };
         if (property === 'setItem') return function (key, value) {
+          assertScopeActive();
           nativeStorage.setItem(physical(key), String(value));
         };
         if (property === 'removeItem') return function (key) {
+          assertScopeActive();
           nativeStorage.removeItem(physical(key));
         };
         if (property === 'clear') return function () {
+          assertScopeActive();
           keys().forEach(function (key) { nativeStorage.removeItem(key); });
         };
         if (property === 'key') return function (index) {
+          if (!scopeReady) return null;
           var list = keys();
           var key = list[Number(index)];
           return key == null ? null : key.slice(prefix.length);
         };
         if (property === Symbol.toStringTag) return 'Storage';
         if (property === Symbol.iterator) return function () {
+          if (!scopeReady) return [][Symbol.iterator]();
           return keys().map(function (key) { return key.slice(prefix.length); })[Symbol.iterator]();
         };
         if (typeof property === 'string') {
+          if (!scopeReady) return undefined;
           var value = nativeStorage.getItem(physical(property));
           return value == null ? undefined : value;
         }
@@ -322,21 +336,27 @@
       },
       set: function (target, property, value) {
         if (typeof property !== 'string') return false;
+        assertScopeActive();
         nativeStorage.setItem(physical(property), String(value));
         return true;
       },
       deleteProperty: function (target, property) {
-        if (typeof property === 'string') nativeStorage.removeItem(physical(property));
+        if (typeof property === 'string') {
+          assertScopeActive();
+          nativeStorage.removeItem(physical(property));
+        }
         return true;
       },
       has: function (target, property) {
-        return typeof property === 'string' && nativeStorage.getItem(physical(property)) !== null;
+        return scopeReady && typeof property === 'string' &&
+          nativeStorage.getItem(physical(property)) !== null;
       },
       ownKeys: function () {
+        if (!scopeReady) return [];
         return keys().map(function (key) { return key.slice(prefix.length); });
       },
       getOwnPropertyDescriptor: function (target, property) {
-        if (typeof property !== 'string') return undefined;
+        if (!scopeReady || typeof property !== 'string') return undefined;
         var value = nativeStorage.getItem(physical(property));
         if (value === null) return undefined;
         return { configurable: true, enumerable: true, writable: true, value: value };
@@ -345,6 +365,7 @@
         if (typeof property !== 'string' || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
           return false;
         }
+        assertScopeActive();
         nativeStorage.setItem(physical(property), String(descriptor.value));
         return true;
       }
@@ -428,14 +449,17 @@
     var idbProxy = new Proxy(nativeIndexedDB, {
       get: function (target, property) {
         if (property === 'open') return function (name, version) {
+          assertScopeActive();
           var nextName = prefix + String(name);
           return version === undefined ? target.open(nextName) : target.open(nextName, version);
         };
         if (property === 'deleteDatabase') return function (name) {
+          assertScopeActive();
           return target.deleteDatabase(prefix + String(name));
         };
         if (property === 'databases' && typeof target.databases === 'function') {
           return function () {
+            if (!scopeReady) return Promise.reject(scopeInactiveError());
             return target.databases().then(function (items) {
               return items.filter(function (item) {
                 return String(item.name || '').indexOf(prefix) === 0;
@@ -468,15 +492,19 @@
     var cacheProxy = new Proxy(nativeCaches, {
       get: function (target, property) {
         if (property === 'open') return function (name) {
+          if (!scopeReady) return Promise.reject(scopeInactiveError());
           return target.open(prefix + String(name));
         };
         if (property === 'delete') return function (name) {
+          if (!scopeReady) return Promise.reject(scopeInactiveError());
           return target.delete(prefix + String(name));
         };
         if (property === 'has') return function (name) {
+          if (!scopeReady) return Promise.reject(scopeInactiveError());
           return target.has(prefix + String(name));
         };
         if (property === 'keys') return function () {
+          if (!scopeReady) return Promise.reject(scopeInactiveError());
           return target.keys().then(function (items) {
             return items.filter(function (name) { return name.indexOf(prefix) === 0; })
               .map(function (name) { return name.slice(prefix.length); });
@@ -486,6 +514,7 @@
         // default. Walk only this account's physical caches so a shared shell
         // cache or another account's Cache cannot leak a private Response.
         if (property === 'match') return function (request, options) {
+          if (!scopeReady) return Promise.reject(scopeInactiveError());
           var queryOptions = options ? Object.assign({}, options) : {};
           return target.keys().then(function (items) {
             var scopedNames = items.filter(function (name) { return name.indexOf(prefix) === 0; });
