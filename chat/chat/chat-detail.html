@@ -7617,36 +7617,38 @@
             //（三段式超时 / SSE 半包解析 / 残留收尾 / rAF 节流 / 中断保文，全部内聚在模块内）
             // 永不 reject：结果对象 { ok, fullText, error }，fullText 中断时 = 已收到的部分
             const chatResponseTimeoutMs = 60000;
-            let streamResult;
-            try {
+            async function prepareStreamRequest(options) {
                 if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
                     await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
                 }
-                streamResult = chatRequest.signal.aborted
-                    ? { ok: false, error: { kind: 'abort', reason: 'caller' } }
-                    : await PhoneStream.chat({
-                        baseUrl: baseUrl,
-                        apiKey: apiKey,
-                        model: apiModel,
-                        messages: apiMessages,
-                        fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels
-                            : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []),
-                        temperature: config.temperature != null ? config.temperature : 0.7,
-                        maxTokens: config.maxTokens,
-                        topP: config.topP,
-                        connectMs: chatResponseTimeoutMs,
-                        watchdogMs: chatResponseTimeoutMs,
-                        signal: chatRequest.signal,
-                        onCheckpoint: checkpointStream,
-                        onPaint: paintStreamLive
-                    });
+                if (chatRequest.signal.aborted) throw chatRequest.signal.reason;
+                return options;
+            }
+            let streamResult;
+            try {
+                streamResult = await PhoneStream.chat(await prepareStreamRequest({
+                    baseUrl: baseUrl,
+                    apiKey: apiKey,
+                    model: apiModel,
+                    messages: apiMessages,
+                    fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels
+                        : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []),
+                    temperature: config.temperature != null ? config.temperature : 0.7,
+                    maxTokens: config.maxTokens,
+                    topP: config.topP,
+                    connectMs: chatResponseTimeoutMs,
+                    watchdogMs: chatResponseTimeoutMs,
+                    signal: chatRequest.signal,
+                    onCheckpoint: checkpointStream,
+                    onPaint: paintStreamLive
+                }));
                 if (!streamResult || typeof streamResult !== 'object') {
                     throw new Error('流式请求未返回有效结果');
                 }
             } catch (streamErr) {
                 // PhoneStream 的正常契约是返回结果对象；这里专门防护其意外抛错/拒绝，
                 // 避免 sendMsg 中断后 aiSending 锁一直保持 true。后续仍走统一错误收尾。
-                console.error('[chat-detail] PhoneStream 未预期异常:', streamErr);
+                if (!chatRequest.signal.aborted) console.error('[chat-detail] PhoneStream 未预期异常:', streamErr);
                 streamResult = {
                     ok: false,
                     fullText: lastPaintedStreamText,
