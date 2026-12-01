@@ -1051,7 +1051,11 @@
     document.getElementById('cartView').style.display = 'block';
   }
 
+  var _shopPayInFlight = false;
   async function doPay() {
+    if (_shopPayInFlight) return;
+    _shopPayInFlight = true;
+    try {
     const total = payItems.reduce((s,c) => s + c.price, 0);
     var roleFamilyCard = getRoleCardFromMethod(payMethod);
     if (payMethod.indexOf('role_card:') === 0) {
@@ -1162,6 +1166,9 @@
     document.getElementById('receiptBox').classList.add('show');
     if (chatNoticeFailed) {
       showToast('订单已完成，但聊天通知未保存；请稍后在对应聊天中补发');
+    }
+    } finally {
+      _shopPayInFlight = false;
     }
   }
 

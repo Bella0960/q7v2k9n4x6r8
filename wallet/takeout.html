@@ -794,7 +794,11 @@
   }
     function closeCheckout() { document.getElementById('checkoutOverlay').classList.remove('open'); }
 
+  var _takeoutPayInFlight = false;
   async function doPay() {
+    if (_takeoutPayInFlight) return;
+    _takeoutPayInFlight = true;
+    try {
     var items = cartItems();
     if (!items.length) { toast('购物车是空的'); return; }
     var orderShop = getCartShop();
@@ -903,6 +907,9 @@
     toast(chatNoticeFailed
       ? '下单成功，但聊天通知未保存，请稍后在对应聊天中补发'
       : '下单成功，预计 ' + orderShop.delivery + ' 送达');
+    } finally {
+      _takeoutPayInFlight = false;
+    }
   }
 
   // ===== 转发给TA =====
