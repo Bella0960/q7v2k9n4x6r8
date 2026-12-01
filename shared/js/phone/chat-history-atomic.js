@@ -249,7 +249,7 @@
                     try { legacy = legacyRaw === null ? {} : JSON.parse(legacyRaw); }
                     catch (error) { return fail('CORRUPT_DATA'); }
                     if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return fail('CORRUPT_DATA');
-                    var bucket = legacy[id];
+                    var bucket = Object.prototype.hasOwnProperty.call(legacy, id) ? legacy[id] : null;
                     if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return fail('CORRUPT_DATA');
                     if (bucket && bucket.chat != null && (typeof bucket.chat !== 'object' || Array.isArray(bucket.chat))) return fail('CORRUPT_DATA');
                     var history = bucket && bucket.chat && bucket.chat.history;
@@ -261,6 +261,8 @@
                     catch (error) { return fail('CORRUPT_DATA'); }
                     if (!Array.isArray(latest)) return fail('CORRUPT_DATA');
                 }
+
+                if (!latest.every(validMessage)) return fail('CORRUPT_DATA');
 
                 var decision;
                 try { decision = operation(latest); }
@@ -424,14 +426,10 @@
                     for (var j = 0; j < latest.length; j++) {
                         if (latest[j] && latest[j].mid != null && String(latest[j].mid) === mid) {
                             existing = latest[j];
-                            break;
+                            if (JSON.stringify(existing) !== seen[mid]) return fail('CONFLICT');
                         }
                     }
-                    if (existing) {
-                        if (JSON.stringify(existing) !== JSON.stringify(item)) return fail('CONFLICT');
-                    } else {
-                        pending.push(item);
-                    }
+                    if (!existing) pending.push(item);
                 }
                 var skipped = messages.length - pending.length;
                 return {

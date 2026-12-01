@@ -70,3 +70,35 @@ test('R21-18 declared account changes inside guard must reject write',async()=>{
 test('R21-19 pagehide during peer prepare is a definite pre-write refusal',async t=>{const f=coordinated({onPrepare:f=>f.hide()});t.after(()=>f.close());const out=await f.api.appendIf('r',{mid:'new'});assert.equal(out.ok,false);assert.equal(out.meta?.writeMayHavePersisted,undefined);assert.equal(f.a.bytes(key('r')),rawA);assert.equal(f.a.writes(),0);});
 test('R21-20 legacy initialization refuses if old bucket changes during prepare',async t=>{const f=coordinated({onPrepare:f=>f.a.external('phone_data_v2',JSON.stringify({r:{chat:{history:[{mid:'legacy-new'}]}}}))});t.after(()=>f.close());f.a.external(key('r'),null);const prior=JSON.stringify({r:{chat:{history:[{mid:'legacy-old'}]}}});f.a.external('phone_data_v2',prior);const out=await f.api.initializeIfAbsent('r',[]);assert.equal(out.ok,false);assert.equal(f.a.bytes(key('r')),null);assert.equal(f.a.writes(),0);assert.equal(JSON.parse(f.a.bytes('phone_data_v2')).r.chat.history[0].mid,'legacy-new');});
 test('R21-21 replay must not report old stored state after guard changed history',async()=>{const d=storage({[key('r')]:rawA});const latest=JSON.stringify([{mid:'other'}]);const out=await tab(d).api.appendIf('r',JSON.parse(rawA)[0],()=>{d.external(key('r'),latest);return true;});assert.equal(out.ok,false);assert.equal(d.bytes(key('r')),latest);assert.equal(d.writes(),0);});
+
+test('damaged rows in primary or legacy history are preserved until repaired', async () => {
+    const damaged = '[{"mid":"old"},null,"broken"]';
+    const old = '{"r":{"chat":{"history":' + damaged + '}}}';
+    for (const seed of [{ [key('r')]: damaged }, { phone_data_v2: old }]) {
+        const data = storage(seed);
+        const api = tab(data).api;
+        assertError(await api.appendIf('r', { mid: 'new' }, undefined, []), 'CORRUPT_DATA');
+        assert.equal(data.writes(), 0);
+        for (const [name, bytes] of Object.entries(seed)) assert.equal(data.bytes(name), bytes);
+        data.external(key('r'), '[{"text":"recovered legacy row"}]');
+        assert.equal((await api.appendIf('r', { mid: 'new' })).ok, true);
+        assert.deepEqual(JSON.parse(data.bytes(key('r'))), [{ text: 'recovered legacy row' }, { mid: 'new' }]);
+    }
+});
+
+test('legacy migration handles role IDs that match inherited object properties', async () => {
+    const data = storage({ phone_data_v2: '{}' });
+    const api = tab(data).api;
+    assert.equal((await api.initializeIfAbsent('constructor', [{ text: 'legacy row without mid' }])).ok, true);
+    assert.deepEqual(JSON.parse(data.bytes(key('constructor'))), [{ text: 'legacy row without mid' }]);
+    assert.equal(data.bytes('phone_data_v2'), '{}');
+});
+
+test('replay detects a conflicting duplicate anywhere in the stored history', async () => {
+    const original = { mid: 'same', text: 'original' };
+    const raw = JSON.stringify([original, { mid: 'same', text: 'different' }]);
+    const data = storage({ [key('r')]: raw });
+    assertError(await tab(data).api.appendIf('r', original), 'CONFLICT');
+    assert.equal(data.bytes(key('r')), raw);
+    assert.equal(data.writes(), 0);
+});
