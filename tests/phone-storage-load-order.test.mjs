@@ -29,7 +29,16 @@ test('storage scripts diagnose missing dependencies and recover from late or dup
         await route.fulfill({ contentType: 'text/javascript', body: readFileSync(new URL('.' + path, root)) });
         return;
       }
-      const orders = { '/normal': scripts, '/missing': [repository, media], '/late': [media, repository, core] };
+      const orders = {
+        '/normal': scripts,
+        '/missing': [repository, media],
+        '/late': [media, repository, core],
+        '/missing-repository': [core, media],
+        '/missing-media': [core, repository],
+        '/repository-first': [repository, core, media],
+        '/media-first': [media, core, repository],
+        '/duplicate-before-core': [repository, repository, media, media, core]
+      };
       const order = orders[path] ?? [];
       await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' +
         order.map(src => '<script src="' + src + '"></script>').join('') });
@@ -68,6 +77,32 @@ test('storage scripts diagnose missing dependencies and recover from late or dup
     for (const path of scripts) await normal.page.addScriptTag({ url: origin + path });
     assert.equal(await normal.page.evaluate(() =>
       before.every((value, index) => value === [PhoneStorage, PhoneStorage.result, PhoneStorage.Repository, PhoneStorage.MediaRepository][index])), true);
+    for (const [path, absent, present] of [
+      ['/missing-repository', 'Repository', 'MediaRepository'],
+      ['/missing-media', 'MediaRepository', 'Repository']
+    ]) {
+      const scenario = await open(path);
+      assert.deepEqual(scenario.errors, [], path);
+      assert.deepEqual(await scenario.page.evaluate(({ absent, present }) => ({
+        core: Boolean(PhoneStorage.result),
+        absent: PhoneStorage[absent] === undefined,
+        present: typeof PhoneStorage[present] === 'function'
+      }), { absent, present }), { core: true, absent: true, present: true }, path);
+    }
+
+    for (const [path, earlyWarnings, duplicateWarnings] of [
+      ['/repository-first', 1, 0], ['/media-first', 1, 0], ['/duplicate-before-core', 2, 2]
+    ]) {
+      const scenario = await open(path);
+      assert.deepEqual(scenario.errors, [], path);
+      assert.equal(scenario.warnings.filter(warning => warning.includes('loaded before')).length, earlyWarnings, path);
+      assert.equal(scenario.warnings.filter(warning => warning.includes('already loaded')).length, duplicateWarnings, path);
+      assert.deepEqual(await scenario.page.evaluate(() => ({
+        core: PhoneStorage.repository.characters()._storage === PhoneStorage.result,
+        repository: typeof PhoneStorage.Repository === 'function',
+        media: typeof PhoneStorage.MediaRepository === 'function'
+      })), { core: true, repository: true, media: true }, path);
+    }
     assert.deepEqual([...normal.errors, ...missing.errors, ...late.errors], []);
   } finally {
     await browser.close();
