@@ -16,6 +16,21 @@
         return !!message && typeof message === 'object' && !Array.isArray(message);
     }
 
+    // Re-read the trusted page identity at every asynchronous storage boundary.
+    function accountContext() {
+        var accountScope = global.__MAO_ACCOUNT_SCOPE__;
+        var identityMeta = global.document && typeof global.document.querySelector === 'function'
+            ? global.document.querySelector('meta[name="mao-account-id"]') : null;
+        var declaredAccount = identityMeta ? String(identityMeta.content || '').trim() : '';
+        if (declaredAccount && (!accountScope || accountScope.ready !== true ||
+            accountScope.accountId !== declaredAccount)) return null;
+        return {
+            declared: declaredAccount,
+            lockScope: accountScope && accountScope.ready === true && accountScope.accountId
+                ? encodeURIComponent(String(accountScope.accountId)) + ':' : ''
+        };
+    }
+
     // Web Locks serialize writers. Chromium can deliver localStorage updates to
     // another renderer after the lock handoff, so acknowledge that visibility
     // before reporting a commit. No alternate history store is introduced.
@@ -38,11 +53,17 @@
             var release;
             var closed = false;
             var dirty = false;
+            function scopeActive() {
+                var context = accountContext();
+                return !closed && !!context && context.lockScope === scope;
+            }
+            function active() { return !dirty && scopeActive(); }
             function send(message) {
                 if (!closed) channel.postMessage(Object.assign({ sender: id }, message));
             }
             function acknowledge(token, phase, target, key) { send({ token: token, phase: phase, target: target, dirty: dirty, known: committed.has(key), value: committed.get(key) }); }
             function onStorage(event) {
+                if (!active()) return;
                 if (event && event.key === null) committed.clear();
                 else if (event && committed.has(event.key)) committed.set(event.key, event.newValue);
                 observations.forEach(function (item, token) {
@@ -57,7 +78,14 @@
             }
             channel.onmessage = function (event) {
                 var message = event.data;
-                if (!message || (message.target && message.target !== id)) return;
+                if (!scopeActive() || !message || (message.target && message.target !== id)) return;
+                // Keep the existing immediate dirty-peer refusal instead of
+                // leaving another cooperating writer waiting for a timeout.
+                if (dirty) {
+                    if (message.phase === 'probe') acknowledge(message.token, 'ready', message.sender, message.key);
+                    if (message.phase === 'prepare') acknowledge(message.token, 'prepared', message.sender);
+                    return;
+                }
                 if (message.phase === 'probe') acknowledge(message.token, 'ready', message.sender, message.key);
                 if (message.phase === 'prepare') {
                     observations.set(message.token, message);
@@ -101,10 +129,12 @@
             var coordinator = {
                 close: close,
                 block: function () { dirty = true; },
-                observe: function (key, value) { committed.set(key, value); },
+                isActive: active,
+                observe: function (key, value) { if (active()) committed.set(key, value); },
                 probe: async function (key) {
-                    if (closed || dirty) throw new Error('storage coordinator unavailable');
+                    if (!active()) throw new Error('storage coordinator unavailable');
                     var state = await manager.query();
+                    if (!active()) throw new Error('storage coordinator unavailable');
                     var peers = state.held.filter(function (lock) {
                         return lock.name.startsWith(prefix) && lock.name !== prefix + id;
                     }).map(function (lock) { return lock.name.slice(prefix.length); });
@@ -112,12 +142,15 @@
                     var ready = waitFor(token, 'ready', peers);
                     peers.forEach(function (peer) { send({ target: peer, token: token, phase: 'probe', key: key }); });
                     var replies = await ready;
+                    if (!active()) throw new Error('storage coordinator unavailable');
                     var known = replies.filter(function (reply) { return reply.known; });
                     if (known.length) {
                         var expected = known[0].value;
                         if (known.some(function (reply) { return reply.value !== expected; })) throw new Error('storage peer mismatch');
                         var until = Date.now() + 3000;
-                        while (global.localStorage.getItem(key) !== expected) {
+                        while (true) {
+                            if (!active()) throw new Error('storage coordinator unavailable');
+                            if (global.localStorage.getItem(key) === expected) break;
                             if (Date.now() >= until) throw new Error('storage view did not synchronize');
                             await new Promise(function (resolveTask) { global.setTimeout(resolveTask, 0); });
                         }
@@ -125,6 +158,7 @@
                     return peers;
                 },
                 prepare: async function (key, value, peers) {
+                    if (!active()) throw new Error('storage coordinator unavailable');
                     var token = id + ':' + Math.random().toString(36).slice(2);
                     var prepared = waitFor(token, 'prepared', peers);
                     // Install the observer wait before any peer can acknowledge it.
@@ -133,13 +167,20 @@
                     peers.forEach(function (peer) {
                         send({ target: peer, token: token, phase: 'prepare', key: key, value: value });
                     });
-                    await prepared;
+                    function abort() {
+                        var wait = waits.get(token + ':visible');
+                        if (wait) wait.reject(new Error('storage write cancelled'));
+                        send({ token: token, phase: 'cancel' });
+                    }
+                    try {
+                        await prepared;
+                        if (!active()) throw new Error('storage coordinator unavailable');
+                    } catch (error) {
+                        abort();
+                        throw error;
+                    }
                     return {
-                        abort: function () {
-                            var wait = waits.get(token + ':visible');
-                            if (wait) wait.reject(new Error('storage write cancelled'));
-                            send({ token: token, phase: 'cancel' });
-                        },
+                        abort: abort,
                         verified: async function () {
                             try { await visible; committed.set(key, value); }
                             catch (error) { dirty = true; throw error; }
@@ -171,30 +212,37 @@
         // account identity in the lock name so two users with the same role
         // ID cannot block each other's browser tabs. Legacy pages keep the
         // original lock name for backward compatibility.
-        var accountScope = global.__MAO_ACCOUNT_SCOPE__;
-        var identityMeta = global.document && typeof global.document.querySelector === 'function'
-            ? global.document.querySelector('meta[name="mao-account-id"]') : null;
-        var declaredAccount = identityMeta && String(identityMeta.content || '').trim();
-        if (declaredAccount && (!accountScope || accountScope.ready !== true ||
-            accountScope.accountId !== declaredAccount)) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
-        var lockScope = accountScope && accountScope.ready === true && accountScope.accountId
-            ? encodeURIComponent(String(accountScope.accountId)) + ':' : '';
+        var context = accountContext();
+        if (!context) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
+        var lockScope = context.lockScope;
+        function scopeMatches() {
+            var current = accountContext();
+            return !!current && current.declared === context.declared && current.lockScope === lockScope;
+        }
         var key = 'chat_history_' + id;
         try {
             var coordinator = await historyCoordinator(lockManager, lockScope);
             return await lockManager.request('maomao:chat-history:' + lockScope + id, { mode: 'exclusive' }, async function () {
-                var currentScope = global.__MAO_ACCOUNT_SCOPE__;
-                var currentLockScope = currentScope && currentScope.ready === true && currentScope.accountId
-                    ? encodeURIComponent(String(currentScope.accountId)) + ':' : '';
-                if (currentLockScope !== lockScope) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
-                var peers = coordinator ? await coordinator.probe(key) : [];
+                function boundaryFailure() {
+                    if (!scopeMatches()) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
+                    if (coordinator && !coordinator.isActive()) return fail('LOCK_FAILED');
+                    return null;
+                }
+                var blocked = boundaryFailure();
+                if (blocked) return blocked;
+                var peers;
+                try { peers = coordinator ? await coordinator.probe(key) : []; }
+                catch (error) { return boundaryFailure() || fail('LOCK_FAILED'); }
+                blocked = boundaryFailure();
+                if (blocked) return blocked;
                 var raw;
                 try { raw = global.localStorage.getItem(key); }
                 catch (e) { return fail('DB_UNAVAILABLE'); }
                 var latest;
-                if (raw === null && initial !== undefined) {
+                var legacyRaw;
+                var initializing = raw === null && initial !== undefined;
+                if (initializing) {
                     // Read legacy history inside the same account/conversation lock.
-                    var legacyRaw;
                     try { legacyRaw = global.localStorage.getItem('phone_data_v2'); }
                     catch (error) { return fail('DB_UNAVAILABLE'); }
                     var legacy;
@@ -220,6 +268,21 @@
                 if (!decision || decision.ok !== true) return decision || fail('VALIDATION_FAILED');
 
                 if (!Array.isArray(decision.value)) return fail('VALIDATION_FAILED');
+                // The lock is cooperative. Recheck the exact bytes before a
+                // replay or write, including the legacy source of initialization.
+                function snapshotFailure() {
+                    var failure = boundaryFailure();
+                    if (failure) return failure;
+                    try {
+                        if (global.localStorage.getItem(key) !== raw ||
+                            (initializing && global.localStorage.getItem('phone_data_v2') !== legacyRaw)) {
+                            return fail('CONFLICT');
+                        }
+                    } catch (error) { return fail('DB_UNAVAILABLE'); }
+                    return boundaryFailure();
+                }
+                blocked = snapshotFailure();
+                if (blocked) return blocked;
                 var meta = { contactId: id, total: decision.value.length };
                 if (decision.alreadyPersisted) meta.alreadyPersisted = true;
                 // Replays with an already-persisted mid must not rewrite the
@@ -235,12 +298,31 @@
                 // A browser adapter can commit setItem then throw, or reject a
                 // post-write read. Never tell a caller to roll back media refs
                 // unless we know the write did not persist.
-                var writeAttempted = false;
+                var barrier = null;
+                try { barrier = coordinator ? await coordinator.prepare(key, updated, peers) : null; }
+                catch (error) { return boundaryFailure() || fail('LOCK_FAILED'); }
+                blocked = snapshotFailure();
+                if (blocked) {
+                    if (barrier) barrier.abort();
+                    return blocked;
+                }
+                // No awaited work between the last snapshot check and setItem.
+                // After setItem, loss of scope or page lifetime is an uncertain
+                // commit, never a signal to remove potentially persisted media.
+                function uncertainBoundary() {
+                    var failure = boundaryFailure();
+                    if (!failure) return null;
+                    if (barrier) barrier.abort();
+                    if (coordinator) coordinator.block();
+                    return fail(failure.error.code, { writeMayHavePersisted: true });
+                }
                 try {
-                    writeAttempted = true;
-                    var barrier = coordinator ? await coordinator.prepare(key, updated, peers) : null;
                     global.localStorage.setItem(key, updated);
+                    blocked = uncertainBoundary();
+                    if (blocked) return blocked;
                     var observed = global.localStorage.getItem(key);
+                    blocked = uncertainBoundary();
+                    if (blocked) return blocked;
                     if (observed !== updated) {
                         if (barrier) barrier.abort();
                         if (observed === raw) return fail('VERIFY_FAILED');
@@ -250,13 +332,19 @@
                 } catch (e) {
                     var failure = e && (e.name === 'QuotaExceededError' ||
                         e.name === 'NS_ERROR_DOM_QUOTA_REACHED') ? 'QUOTA_EXCEEDED' : 'DB_UNAVAILABLE';
+                    blocked = uncertainBoundary();
+                    if (blocked) return blocked;
                     try {
                         var found = global.localStorage.getItem(key);
+                        blocked = uncertainBoundary();
+                        if (blocked) return blocked;
                         if (found === updated) {
                             if (barrier) {
                                 try { await barrier.verified(); }
                                 catch (visibilityError) { return fail('VERIFY_FAILED', { writeMayHavePersisted: true }); }
                             }
+                            blocked = uncertainBoundary();
+                            if (blocked) return blocked;
                             meta.verifiedAfterWriteError = true;
                             return { ok: true, value: decision.output, meta: meta };
                         }
@@ -266,13 +354,15 @@
                         }
                     } catch (probeError) {}
                     if (barrier) barrier.abort();
-                    if (coordinator && writeAttempted) coordinator.block();
-                    return fail(failure, writeAttempted ? { writeMayHavePersisted: true } : null);
+                    if (coordinator) coordinator.block();
+                    return fail(failure, { writeMayHavePersisted: true });
                 }
                 if (barrier) {
                     try { await barrier.verified(); }
                     catch (error) { return fail('VERIFY_FAILED', { writeMayHavePersisted: true }); }
                 }
+                blocked = uncertainBoundary();
+                if (blocked) return blocked;
                 return { ok: true, value: decision.output, meta: meta };
             });
         } catch (e) {
