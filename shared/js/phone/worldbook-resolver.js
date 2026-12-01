@@ -57,6 +57,11 @@
             };
         }
         if (value && typeof value === 'object' && Array.isArray(value.worldbookIds)) {
+            // R25-03: 与 role-worldbook-bindings.getState 的 suspended 语义一致 ——
+            // 显式 enabled:false 是用户 opt-out，不是"忘记填 scope"，不得据此放行局部书。
+            if (value.enabled === false) {
+                return { state: 'disabled', ids: [] };
+            }
             return {
                 state: 'bound',
                 ids: value.worldbookIds
@@ -83,6 +88,13 @@
         return !!book && typeof book === 'object' && book.scope === 'local';
     }
 
+    // R25-01/02: 书本身被显式禁用时，无论 scope 或挂载状态都不进入注入。
+    // 与 ChatContextPolicy.buildWorldbookInjectionText 的 book.enabled === false 跳过
+    // 保持同一语义，让诊断 includedIds 与真实注入结果一致。
+    function isDisabledBook(book) {
+        return !!book && typeof book === 'object' && book.enabled === false;
+    }
+
     /**
      * @param {Object} options
      *   books             {Array}    世界书全库（phone_worldbooks 的值）
@@ -102,9 +114,18 @@
             ? options.readBindings
             : readBindingsFromStorage;
 
-        var binding = normalizeBindingsResult(read(contactId));
+        // R25-05/06: 读取器抛错或返回异步对象时 fail-closed，不能让异常冒泡
+        // 打断整轮聊天，也不能把 Promise 当成"已挂载"放行局部书。
+        function safeReadBinding(id) {
+            try {
+                return normalizeBindingsResult(read(id));
+            } catch (e) {
+                return { state: 'corrupt', ids: [] };
+            }
+        }
+        var binding = safeReadBinding(contactId);
         var speakerBinding = (speakerContactId && speakerContactId !== contactId)
-            ? normalizeBindingsResult(read(speakerContactId))
+            ? safeReadBinding(speakerContactId)
             : { state: 'not_provided', ids: [] };
 
         var mounted = Object.create(null);
@@ -125,10 +146,16 @@
         var includedIds = [];
         var excludedLocalIds = [];
         var speakerOnlyIds = [];
+        var emittedIds = Object.create(null);
 
         books.forEach(function (book) {
             if (!book || typeof book !== 'object') return;
+            // R25-01/02: 禁用的书整本跳过，保留原库不变。
+            if (isDisabledBook(book)) return;
             var id = book.id === null || book.id === undefined ? '' : String(book.id);
+            // R25-04: 同一 id 即使重复出现在整库中，也只注入一次。
+            if (id && emittedIds[id]) return;
+            if (id) emittedIds[id] = true;
 
             if (!isLocalOnly(book)) {
                 kept.push(book);
@@ -153,7 +180,8 @@
                 speakerContactId: speakerContactId,
                 bindingState: binding.state,
                 speakerBindingState: speakerBinding.state,
-                source: anyBound ? 'bound' : 'global_only',
+                source: (binding.state === 'disabled' && speakerBinding.state === 'not_provided')
+                    ? 'global_only' : (anyBound ? 'bound' : 'global_only'),
                 boundBy: conversationBound && speakerBound
                     ? 'both'
                     : (speakerBound ? 'speaker' : (conversationBound ? 'conversation' : 'none')),
