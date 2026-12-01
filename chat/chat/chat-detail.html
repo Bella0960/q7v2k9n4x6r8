@@ -136,12 +136,22 @@
             align-items: center;
             min-width: 0;
         }
+        .chat-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-width: 0;
+            max-width: 100%;
+        }
         .chat-user-name {
             font-size: 0.844rem;
             font-weight: 800;
             color: #111111;
             letter-spacing: -0.2px;
             max-width: 200px;
+            min-width: 0;
+            flex: 0 1 auto;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -151,7 +161,15 @@
             color: #888888;
             font-family: monospace;
             letter-spacing: 0.5px;
-            margin-top: 1px;
+            margin-top: 0;
+            flex: 0 0 auto;
+            white-space: nowrap;
+        }
+        .chat-group-mode {
+            flex: 0 0 auto;
+            color: #85858a;
+            font-size: 10px;
+            white-space: nowrap;
         }
         .chat-notice-bar {
             font-size: 0.438rem;
@@ -1975,17 +1993,29 @@
 </style>
 
 <style id="chatModeSwitchStyles">
-/* 留白顶部模式入口仅显示当前模式文字：不使用下拉箭头、符号或胶囊按钮。 */
+/* 标题与状态共用一行；回复期间用输入状态暂时代替角色姓名。 */
+.chat-title-row{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  min-width:0;max-width:100%;
+}
+.chat-title-row .chat-user-name{min-width:0}
+.chat-title-row.is-typing .chat-user-name{display:none!important}
 .chat-status-sub.chat-mode-trigger{
-  display:inline-block;min-height:26px;padding:3px 0;margin:1px 0 0;
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  min-width:20px;min-height:24px;padding:0 4px;margin:0;
   border:0;border-radius:0;background:transparent;box-shadow:none;
   appearance:none;-webkit-appearance:none;
-  font:500 10px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
-  letter-spacing:.09em;color:#85858a;text-align:left;cursor:pointer;
+  font:500 10px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  letter-spacing:0;color:#85858a;text-align:center;cursor:pointer;white-space:nowrap;
   transition:opacity .16s ease,color .16s ease;
 }
-.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#42b96b;vertical-align:middle}
-.chat-status-sub.chat-mode-trigger[data-presence="typing"]{letter-spacing:0;color:#85858a}
+.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:#42b96b}
+.chat-status-sub.chat-mode-trigger[data-presence="typing"]{
+  display:block;flex:1 1 auto;min-width:0;max-width:100%;min-height:0;padding:0;
+  overflow:hidden;text-overflow:ellipsis;
+  font:500 14px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+  letter-spacing:0;color:#85858a;
+}
 .chat-status-sub.chat-mode-trigger:active{opacity:.55}
 .voice-input-btn[aria-busy="true"]{opacity:.55}
 .chat-unsaved-preview{margin:8px 42px;color:#555;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
@@ -2072,8 +2102,11 @@
             </a>
             <div class="chat-title-box">
                 <div class="chat-header-avatar" id="chat-header-avatar" aria-hidden="true"></div>
-                <span class="chat-user-name" id="chat-title">聊天</span>
-                <button class="chat-status-sub chat-mode-trigger" id="chat-status-sub" type="button" data-presence="online" aria-live="polite" aria-label="切换聊天模式，当前线上聊天" title="切换线上、线下与旁白模式"></button>
+                <div class="chat-title-row" id="chat-title-row">
+                    <span class="chat-user-name" id="chat-title">聊天</span>
+                    <button class="chat-status-sub chat-mode-trigger" id="chat-status-sub" type="button" data-presence="online" aria-live="polite" aria-label="切换聊天模式，当前线上聊天" title="切换线上、线下与旁白模式"></button>
+                    <span class="chat-group-mode" id="chat-group-mode" hidden>线下</span>
+                </div>
                 <span class="chat-notice-bar" id="chat-notice-bar" style="display:none;"></span>
             </div>
             <div class="chat-header-actions">
@@ -2089,7 +2122,7 @@
         <div class="detail-toast" id="detailToast"></div>
 
         <!-- 消息列表 -->
-        <div class="chat-stage" id="chat-messages"><div class="message-time">Just now</div><div class="msg-row received" data-idx="0" data-time="1792518876947" data-mid="m1792518876947ffp"><div class="msg-avatar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div class="msg-bubble">你好，我是聊天！很高兴和你聊天。</div></div></div>
+        <div class="chat-stage" id="chat-messages"></div>
 
         <!-- 引用条 -->
         <div id="quoteBar" style="display:none;position:relative;padding:8px 16px;background:#F7F7F9;border-top:1px solid #ECECF0;font-size:0.75rem;color:#666;">
@@ -2761,6 +2794,7 @@
         // 刷新聊天页顶部标题（双方备注 / 群备注）。
         // 提取为函数，供初始化与 pageshow（从设置页 bfcache 返回）时复用，
         // 避免设置备注后返回聊天页仍显示旧名字。
+        const chatGroupMode = document.getElementById('chat-group-mode');
         function refreshChatTitle() {
             const alias = loadAlias();
             let gAlias = '';
@@ -2775,6 +2809,7 @@
                     // The user participates in every group shown here, but isn't necessarily
                     // represented in group.members. Count them once alongside unique role IDs.
                     const latestGroup = loadGroupById(currentRoleId) || currentGroup;
+                    chatGroupMode.hidden = latestGroup?.settings?.chatMode !== 'offline';
                     const memberIds = new Set((latestGroup && Array.isArray(latestGroup.members) ? latestGroup.members : [])
                         .map(function (member) { return String(member && member.id || '').trim(); })
                         .filter(Boolean));
@@ -2804,6 +2839,7 @@
         }
         // 群聊只在主标题显示人数。成员名单和在线状态不再占用顶部空间。
         const chatStatusSub = document.getElementById('chat-status-sub');
+        const chatTitleRow = document.getElementById('chat-title-row');
         var singleChatTyping = false;
         function setSingleChatTyping(typing) {
             if (isGroupChat || !chatStatusSub) return;
@@ -2812,8 +2848,11 @@
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
-            chatStatusSub.textContent = state === 'typing' ? '正在输入…' : (state === 'narration' ? '旁白' : '');
-            chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
+            if (chatTitleRow) chatTitleRow.classList.toggle('is-typing', state === 'typing');
+            const roleName = document.getElementById('chat-title').textContent.trim() || '对方';
+            const typingText = '正在输入：' + roleName;
+            chatStatusSub.textContent = state === 'typing' ? '✦ ' + typingText : (state === 'narration' ? '旁白' : '');
+            chatStatusSub.setAttribute('aria-label', state === 'typing' ? typingText + '，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
         }
         if (isGroupChat && chatStatusSub) {
@@ -5646,6 +5685,7 @@
         }
         let inflightSnapshot = null;
         let streamCheckpoint = null;
+        let activeChatRequest = null;
         function writeStreamCheckpoint() {
             if (!streamCheckpoint || !inflightSnapshot) return;
             const message = Object.assign({}, inflightSnapshot, {
@@ -5666,6 +5706,8 @@
             }
         }
         window.addEventListener('pagehide', function () {
+            activeChatRequest?.abort();
+            setSingleChatTyping(false);
             if (!streamCheckpoint) return;
             try {
                 const raw = localStorage.getItem(streamCheckpoint.key);
@@ -7430,6 +7472,9 @@
                 return source.replace(/\[游戏揭晓\]?/g, '').replace(/\[(?:游戏私聊|群私聊|游戏猜测)[:：][\s\S]*/g, '')
                     .replace(/\[(?:游|游戏|游戏私|游戏私聊|游戏猜|游戏猜测|游戏揭|游戏揭晓|群|群私|群私聊)[^\]\r\n]{0,1000}$/g, '');
             }
+            const chatRequest = new AbortController();
+            activeChatRequest = chatRequest;
+
             const checkpointId = 'stream:' + Date.now() + ':' + Math.random().toString(36).slice(2);
             streamCheckpoint = isRegen || isGroupChat || momentsAction ? null : {
                 mid: checkpointId, time: Date.now(),
@@ -7437,7 +7482,7 @@
                 key: 'chat_stream_checkpoint_' + encodeURIComponent(String(currentCharacter.id)) + ':' + checkpointId
             };
             function checkpointStream(text) {
-                if (!streamCheckpoint) return;
+                if (chatRequest.signal.aborted || !streamCheckpoint) return;
                 inflightSnapshot = { text: sanitizeStreamSnapshot(text), voiceMode: presenceMode || 'online' };
                 writeStreamCheckpoint();
             }
@@ -7457,6 +7502,7 @@
                     .replace(/\[建群邀请[:：][^\]]{0,180}\]/g, '').replace(/\[建群邀请[:：][^\]]{0,}$/g, ''));
             }
             function paintStreamLive(text) {
+                if (chatRequest.signal.aborted) return;
                 // Do not display a draft post or an unverified success claim during streaming.
                 if (momentsAction) {
                     lastPaintedStreamText = typeof text === 'string' ? text : '';
@@ -7567,32 +7613,33 @@
             // QA owner-opt-in: inspect EXACT final messages before the HTTP POST.
             // Lock the send during the preview, so no second user bubble is added.
             aiSending = true;
-            if (window.MAOMAOPromptDiagnostic &&
-                window.MAOMAOPromptDiagnostic.isEnabled()) {
-                await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
-            }
-
             // 流式请求：核心引擎已抽离至 shared/js/phone/phone_stream.js
             //（三段式超时 / SSE 半包解析 / 残留收尾 / rAF 节流 / 中断保文，全部内聚在模块内）
             // 永不 reject：结果对象 { ok, fullText, error }，fullText 中断时 = 已收到的部分
             const chatResponseTimeoutMs = 60000;
             let streamResult;
             try {
-                streamResult = await PhoneStream.chat({
-                    baseUrl: baseUrl,
-                    apiKey: apiKey,
-                    model: apiModel,
-                    messages: apiMessages,
-                    fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels
-                        : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []),
-                    temperature: config.temperature != null ? config.temperature : 0.7,
-                    maxTokens: config.maxTokens,
-                    topP: config.topP,
-                    connectMs: chatResponseTimeoutMs,
-                    watchdogMs: chatResponseTimeoutMs,
-                    onCheckpoint: checkpointStream,
-                    onPaint: paintStreamLive
-                });
+                if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
+                    await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
+                }
+                streamResult = chatRequest.signal.aborted
+                    ? { ok: false, error: { kind: 'abort', reason: 'caller' } }
+                    : await PhoneStream.chat({
+                        baseUrl: baseUrl,
+                        apiKey: apiKey,
+                        model: apiModel,
+                        messages: apiMessages,
+                        fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels
+                            : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []),
+                        temperature: config.temperature != null ? config.temperature : 0.7,
+                        maxTokens: config.maxTokens,
+                        topP: config.topP,
+                        connectMs: chatResponseTimeoutMs,
+                        watchdogMs: chatResponseTimeoutMs,
+                        signal: chatRequest.signal,
+                        onCheckpoint: checkpointStream,
+                        onPaint: paintStreamLive
+                    });
                 if (!streamResult || typeof streamResult !== 'object') {
                     throw new Error('流式请求未返回有效结果');
                 }
@@ -7608,6 +7655,18 @@
                         detail: (streamErr && streamErr.message) ? String(streamErr.message) : '流式请求意外中断'
                     }
                 };
+            } finally {
+                if (activeChatRequest === chatRequest) activeChatRequest = null;
+            }
+            if (chatRequest.signal.aborted ||
+                (streamResult.error?.kind === 'abort' && streamResult.error.reason === 'caller')) {
+                inflightSnapshot = null;
+                streamCheckpoint = null;
+                streamNodes.forEach(function (node) { node.remove(); });
+                if (_vl) _vl.streaming = false;
+                if (groupTurnEffects && !groupTurnFinalized) groupTurnEffects.finalize(false);
+                aiSending = false;
+                return;
             }
             fullText = typeof streamResult.fullText === 'string'
                 ? streamResult.fullText
