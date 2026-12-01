@@ -77,6 +77,9 @@
     text-transform: uppercase;
     color: var(--weak);
   }
+  .mast-title { display:flex; align-items:center; gap:6px; min-width:0; }
+  .mast-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:14px; font-weight:600; }
+  .mast-title .mast-word { flex-shrink:0; }
   .mast-action {
     border: none;
     background: transparent;
@@ -1384,8 +1387,8 @@ body {
   border: 1px solid var(--profile-card-border, transparent) !important;
   border-radius: var(--profile-card-radius, 0px) !important;
   box-shadow: 0 4px 20px rgba(0,0,0,var(--profile-card-shadow-opacity,0)) !important;
-  -webkit-backdrop-filter: blur(var(--profile-card-blur,0px)) saturate(140%) !important;
-  backdrop-filter: blur(var(--profile-card-blur,0px)) saturate(140%) !important;
+  -webkit-backdrop-filter: var(--profile-card-backdrop-filter, none) !important;
+  backdrop-filter: var(--profile-card-backdrop-filter, none) !important;
 }
 #byline.role-info-card .card-name {
   color: var(--profile-card-text-color, #111111) !important;
@@ -1468,8 +1471,8 @@ body {
 <body>
 <div class="page">
   <header class="masthead">
-    <a class="mast-link" id="backLink" href="../chat/chat-detail.html" aria-label="返回线上"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-    <span class="mast-word">OFFLINE</span>
+    <a class="mast-link" id="backLink" href="../../index.html" aria-label="返回桌面"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div class="mast-title"><span class="mast-name" id="offline-name"></span><span class="mast-word">线下</span></div>
     <div class="mast-right">
       <button class="mast-action menu-trigger" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/><circle cx="8" cy="6" r="1.8" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="1.8" fill="currentColor" stroke="none"/></svg>
@@ -2446,7 +2449,9 @@ body {
         root.style.setProperty('--profile-card-text-color', writingOpts.profileCardTextColor || '#111111');
         root.style.setProperty('--profile-card-muted-text-color', writingOpts.profileCardMutedTextColor || '#777777');
         root.style.setProperty('--profile-card-radius', clampNumber(writingOpts.profileCardRadius, 0, 36, 0) + 'px');
-        root.style.setProperty('--profile-card-blur', clampNumber(writingOpts.profileCardBlur, 0, 30, 0) + 'px');
+        var profileCardBlur = clampNumber(writingOpts.profileCardBlur, 0, 30, 0);
+        root.style.setProperty('--profile-card-blur', profileCardBlur + 'px');
+        root.style.setProperty('--profile-card-backdrop-filter', profileCardBlur > 0 ? 'blur(' + profileCardBlur + 'px) saturate(140%)' : 'none');
         var profileCardWidth = clampNumber(writingOpts.profileCardWidth, 60, 100, 100);
         root.style.setProperty('--profile-card-width', 'calc(' + profileCardWidth + '% - ' + (32 * profileCardWidth / 100).toFixed(2) + 'px)');
         root.style.setProperty('--profile-card-padding', clampNumber(writingOpts.profileCardPadding, 8, 36, 20) + 'px');
@@ -2712,6 +2717,8 @@ body {
     }
 
     /* ---------- 顶栏 / 标题 / 元信息 / 返回 ---------- */
+    var offlineName = document.getElementById('offline-name');
+    offlineName.textContent = charName;
     if (byName) byName.textContent = charName;
     if (byMeta) byMeta.textContent = sceneName ? sceneName : '面对面';
 
@@ -3149,6 +3156,7 @@ body {
         // The scene may have been open for hours. Use the latest saved role.
         character = currentRole;
         charName = String(currentRole.name || 'TA');
+        offlineName.textContent = charName;
         var apiMessages = [{ role: 'system', content: buildSystemPrompt(source) }];
         history.slice(-12).forEach(function (m) {
             var t = String(m.text || m.content || '').trim();
