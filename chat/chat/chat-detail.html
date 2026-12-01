@@ -7617,16 +7617,16 @@
             //（三段式超时 / SSE 半包解析 / 残留收尾 / rAF 节流 / 中断保文，全部内聚在模块内）
             // 永不 reject：结果对象 { ok, fullText, error }，fullText 中断时 = 已收到的部分
             const chatResponseTimeoutMs = 60000;
-            async function prepareStreamRequest(options) {
+            async function getStreamRequestSignal() {
                 if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
                     await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
                 }
                 if (chatRequest.signal.aborted) throw chatRequest.signal.reason;
-                return options;
+                return chatRequest.signal;
             }
             let streamResult;
             try {
-                streamResult = await PhoneStream.chat(await prepareStreamRequest({
+                streamResult = await PhoneStream.chat({
                     baseUrl: baseUrl,
                     apiKey: apiKey,
                     model: apiModel,
@@ -7638,10 +7638,10 @@
                     topP: config.topP,
                     connectMs: chatResponseTimeoutMs,
                     watchdogMs: chatResponseTimeoutMs,
-                    signal: chatRequest.signal,
+                    signal: await getStreamRequestSignal(),
                     onCheckpoint: checkpointStream,
                     onPaint: paintStreamLive
-                }));
+                });
                 if (!streamResult || typeof streamResult !== 'object') {
                     throw new Error('流式请求未返回有效结果');
                 }
