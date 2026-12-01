@@ -1149,8 +1149,13 @@ test('known external history writers remain on the migration inventory', () => {
     const atomicGroupCall = caller === 'chat/call/call.html' &&
       source.includes('chat-history-atomic.js') &&
       /await atomic\.appendIf\(roleId,callMessage\)/.test(source);
+    // R38-A moved forum and wallet notifications onto the shared atomic writer.
+    const atomicNotification = source.includes('chat-history-atomic.js') &&
+      (/await atomic\.appendManyIf\(/.test(source) ||
+       /await atomic\.appendIf\(/.test(source));
     assert.ok(
-      source.includes('chat_history_') || source.includes('saveChatHistory') || atomicGroupCall,
+      source.includes('chat_history_') || source.includes('saveChatHistory') ||
+      atomicGroupCall || atomicNotification,
       `${caller} must retain a verifiable chat-history write contract`
     );
   }
