@@ -136,7 +136,12 @@ async function callExistingAccountWorker(env, operation, body) {
     }
     throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认登录状态');
   }
-  if (operation === 'logout') return { loggedOut: true };
+  if (operation === 'logout') {
+    if (payload.loggedOut !== true) {
+      throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认退出状态');
+    }
+    return { loggedOut: true };
+  }
   const account = validateAuthorityAccount(payload.account);
   if (operation === 'status') {
     if (account.id !== body?.accountId) {
