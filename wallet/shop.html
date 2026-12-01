@@ -722,7 +722,9 @@
       return false;
     }
   }
-  async function appendChatHistoryMessage(roleId, message, mid) {
+  // Returns a boolean on the legacy path and a Promise<boolean> on the atomic
+  // path; callers always await, so both old and new engines stay compatible.
+  function appendChatHistoryMessage(roleId, message, mid) {
     if (!roleId || !message) return false;
     var atomic = window.ChatHistoryAtomic;
     if (!atomic || typeof atomic.appendManyIf !== 'function') {
@@ -730,24 +732,23 @@
     }
     var outbound = Object.assign({}, message);
     if (mid) outbound.mid = String(mid);
-    var result = null;
-    try {
-      result = await atomic.appendManyIf(roleId, [outbound], null, []);
-    } catch (error) {
+    return atomic.appendManyIf(roleId, [outbound], null, []).then(function (result) {
+      if (result && result.ok === true) return true;
+      // Older engines without Web Locks keep the verified legacy path. Account
+      // scope, corrupt-history and conflict failures stay fail-closed.
+      if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
+        return appendChatHistoryMessageLegacy(roleId, message);
+      }
+      console.error('[Wallet:shop] chat notification not persisted:', result && result.error);
+      return false;
+    }).catch(function (error) {
       console.error('[Wallet:shop] atomic chat append failed:', error);
-    }
-    if (result && result.ok === true) return true;
-    // Older engines without Web Locks keep the verified legacy path. Account
-    // scope, corrupt-history and conflict failures stay fail-closed.
-    if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
-      return appendChatHistoryMessageLegacy(roleId, message);
-    }
-    console.error('[Wallet:shop] chat notification not persisted:', result && result.error);
-    return false;
+      return false;
+    });
   }
-  async function notifyRoleCardIssuer(card, message, mid) {
+  function notifyRoleCardIssuer(card, message, mid) {
     if (!card || !card.roleId) return false;
-    return await appendChatHistoryMessage(card.roleId, {
+    return appendChatHistoryMessage(card.roleId, {
       role: 'user', type: 'text', text: message, time: Date.now()
     }, mid);
   }
