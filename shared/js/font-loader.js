@@ -75,6 +75,26 @@
     var lastLoadedFontKey = null;
     var fontLoadGeneration = 0;
     var fontLoadScheduled = false;
+    var pendingPresetLoads = new Map();
+    var fontPageHidden = false;
+    var activeFontSource = '';
+    var activeFontFormat = '';
+    var activeFontBlob = null;
+    var activeFontCachePromise = null;
+    var fontRenderGeneration = 0;
+    function scopeSignature() {
+        var scope = window.__MAO_ACCOUNT_SCOPE__;
+        return scope ? JSON.stringify([!!scope.ready, scope.role || '', scope.accountId || '']) : '';
+    }
+    var initialFontScope = scopeSignature();
+    function canUseFontScope() {
+        return !fontPageHidden && initialFontScope === scopeSignature() &&
+            (!maoScope || !!maoScope.ready);
+    }
+    function invalidateFontLoads() {
+        fontLoadGeneration++;
+        pendingPresetLoads.clear();
+    }
 
     function getFontStyle() {
         var tag = document.getElementById(fontStyleId);
@@ -117,7 +137,8 @@
     }
 
     function cacheFontBlob(id, blob, format) {
-        if (!id || !blob || !window.caches || typeof window.Response !== 'function') return Promise.resolve('');
+        if (!canUseFontScope() || !id || !blob || !window.caches || typeof window.Response !== 'function') return Promise.resolve('');
+        var generation = fontLoadGeneration;
         var url = getFontCacheUrl(id, format);
         if (!url) return Promise.resolve('');
         var response;
@@ -132,8 +153,10 @@
             return Promise.resolve('');
         }
         return caches.open(FONT_CACHE_NAME).then(function (cache) {
-            return cache.put(url, response);
-        }).then(function () {
+            if (!canUseFontScope() || generation !== fontLoadGeneration) return false;
+            return cache.put(url, response).then(function () { return true; });
+        }).then(function (stored) {
+            if (!stored || !canUseFontScope() || generation !== fontLoadGeneration) return '';
             try { localStorage.setItem(FONT_CACHE_FORMAT_PREFIX + id, format || 'truetype'); } catch (e) {}
             return url;
         }).catch(function () {
@@ -175,11 +198,22 @@
         document.head.appendChild(link);
     }
 
-    function applyFontSource(url, format) {
-        if (!url) return;
-        var tag = getFontStyle();
+    function applyFontSource(url, format, onFailure) {
+        if (!canUseFontScope() || !url) return false;
         var safeUrl = safeFontUrl(url);
-        var fontFormat = format || 'woff';
+        var fontFormat = format === 'woff2' || format === 'truetype' ? format : 'woff';
+        if (!safeUrl) return false;
+        if (activeFontSource === safeUrl && activeFontFormat === fontFormat && document.getElementById(fontStyleId)) return true;
+        var tag = getFontStyle();
+        activeFontSource = safeUrl;
+        activeFontFormat = fontFormat;
+        var renderGeneration = ++fontRenderGeneration;
+        function failed() {
+            if (renderGeneration !== fontRenderGeneration) return;
+            clearFontDisplay();
+            lastLoadedFontKey = null;
+            if (canUseFontScope() && onFailure) onFailure();
+        }
         preloadFont(safeUrl, fontFormat);
         tag.textContent = '@font-face{font-family:"MAOMAOUserFont";src:url("' + safeUrl + '") format("' + fontFormat + '");font-style:normal;font-display:swap;}'
             + 'body,body h1,body h2,body h3,body h4,body h5,body h6,body p,body span:not([class*="icon"]):not([class*="Icon"]),body a,body button,body input,body textarea,body select,body label,body small,body strong,body b,body em,body li,body td,body th'
@@ -188,9 +222,10 @@
         try {
             if (document.fonts && typeof document.fonts.load === 'function') {
                 var warmPromise = document.fonts.load('14px "MAOMAOUserFont"', '小手机 MAOMAO Aa 0123456789');
-                if (warmPromise && typeof warmPromise.catch === 'function') warmPromise.catch(function () {});
+                if (warmPromise && typeof warmPromise.catch === 'function') warmPromise.catch(failed);
             }
-        } catch (e) {}
+        } catch (e) { failed(); return false; }
+        return true;
     }
 
     function readActiveFontSource() {
@@ -213,30 +248,65 @@
         if (previous && previous !== nextUrl) releaseObjectUrlLater(previous);
     }
 
+    function clearFontDisplay() {
+        fontRenderGeneration++;
+        activeFontSource = '';
+        activeFontFormat = '';
+        activeFontBlob = null;
+        activeFontCachePromise = null;
+        var tag = document.getElementById(fontStyleId);
+        if (tag) tag.remove();
+        var preload = document.getElementById(fontPreloadId);
+        if (preload) preload.remove();
+        replaceObjectUrl('');
+    }
+
+    function applyUrlForSource(url, format, onFailure) {
+        if (!applyFontSource(url, format, onFailure)) return false;
+        activeFontBlob = null;
+        activeFontCachePromise = null;
+        replaceObjectUrl('');
+        lastLoadedFontKey = readActiveFontSource().key;
+        return true;
+    }
+
+    function applyBlobForSource(blob, format) {
+        if (!canUseFontScope() || !blob || !window.URL || !URL.createObjectURL) return Promise.resolve(false);
+        format = format || 'truetype';
+        var source = readActiveFontSource();
+        if (activeFontBlob === blob && activeFontFormat === format && lastLoadedFontKey === source.key && document.getElementById(fontStyleId)) return activeFontCachePromise || Promise.resolve(false);
+        var objectUrl = '';
+        try { objectUrl = URL.createObjectURL(blob); } catch (e) {}
+        if (!objectUrl) return Promise.resolve(false);
+        if (!applyFontSource(objectUrl, format)) {
+            releaseObjectUrlLater(objectUrl);
+            return Promise.resolve(false);
+        }
+        replaceObjectUrl(objectUrl);
+        activeFontBlob = blob;
+        lastLoadedFontKey = source.key;
+        activeFontCachePromise = source.activeId ? cacheFontBlob(source.activeId, blob, format).then(function (url) {
+            return !!url;
+        }) : Promise.resolve(false);
+        return activeFontCachePromise;
+    }
+
     window.MAOMAOFontRuntime = {
         applyUrl: function (url, format) {
-            applyFontSource(url, format);
-            replaceObjectUrl('');
-            lastLoadedFontKey = readActiveFontSource().key;
+            invalidateFontLoads();
+            if (!canUseFontScope() || !applyUrlForSource(url, format)) { clearFontDisplay(); lastLoadedFontKey = null; }
         },
         applyBlob: function (blob, format) {
-            if (!blob || !window.URL || !URL.createObjectURL) return Promise.resolve(false);
-            var objectUrl = '';
-            try { objectUrl = URL.createObjectURL(blob); } catch (e) {}
-            if (!objectUrl) return Promise.resolve(false);
-            applyFontSource(objectUrl, format || 'truetype');
-            replaceObjectUrl(objectUrl);
-            var source = readActiveFontSource();
-            lastLoadedFontKey = source.key;
-            if (!source.activeId) return Promise.resolve(false);
-            return cacheFontBlob(source.activeId, blob, format || 'truetype').then(function (url) {
-                return !!url;
-            });
+            if (!canUseFontScope()) { invalidateFontLoads(); clearFontDisplay(); return Promise.resolve(false); }
+            if (activeFontBlob !== blob || activeFontFormat !== (format || 'truetype') || lastLoadedFontKey !== readActiveFontSource().key) invalidateFontLoads();
+            return applyBlobForSource(blob, format);
         },
         removeCached: function (id) {
             var format = getCachedFontFormat(id);
             var url = format ? getFontCacheUrl(id, format) : '';
+            if (!canUseFontScope()) return Promise.resolve(false);
             var removeMeta = function () {
+                if (!canUseFontScope()) return;
                 try { localStorage.removeItem(FONT_CACHE_FORMAT_PREFIX + id); } catch (e) {}
             };
             if (!url || !window.caches) {
@@ -244,6 +314,7 @@
                 return Promise.resolve(false);
             }
             return caches.open(FONT_CACHE_NAME).then(function (cache) {
+                if (!canUseFontScope()) return false;
                 return cache.delete(url);
             }).then(function (removed) {
                 removeMeta();
@@ -254,87 +325,91 @@
             });
         },
         clear: function () {
-            var tag = document.getElementById(fontStyleId);
-            if (tag) tag.remove();
-            var preload = document.getElementById(fontPreloadId);
-            if (preload) preload.remove();
-            replaceObjectUrl('');
+            invalidateFontLoads();
+            clearFontDisplay();
             lastLoadedFontKey = 'none';
         }
     };
 
-    function loadActiveFontPreset() {
+    function loadActiveFontPreset(skipCached) {
+        if (!canUseFontScope()) {
+            invalidateFontLoads();
+            clearFontDisplay();
+            lastLoadedFontKey = null;
+            return;
+        }
         var source = readActiveFontSource();
         var sourceKey = source.key;
         if (sourceKey === lastLoadedFontKey) return;
-        var generation = ++fontLoadGeneration;
-
+        var generation = fontLoadGeneration;
         function isStillCurrent() {
-            return generation === fontLoadGeneration && readActiveFontSource().key === sourceKey;
+            return canUseFontScope() && generation === fontLoadGeneration && readActiveFontSource().key === sourceKey;
         }
-
+        function fallback() {
+            if (!isStillCurrent()) return;
+            clearFontDisplay();
+            lastLoadedFontKey = null;
+        }
         if (!source.activeId) {
             if (source.legacyUrl) {
                 var match = source.legacyUrl.toLowerCase().match(/\.(ttf|woff2?)(?:[?#]|$)/);
                 var format = match && match[1] === 'ttf' ? 'truetype' : (match && match[1] === 'woff2' ? 'woff2' : 'woff');
-                if (!isStillCurrent()) return;
-                window.MAOMAOFontRuntime.applyUrl(source.legacyUrl, format);
-            } else {
-                if (!isStillCurrent()) return;
-                window.MAOMAOFontRuntime.clear();
+                if (isStillCurrent()) applyUrlForSource(source.legacyUrl, format);
+            } else if (isStillCurrent()) {
+                clearFontDisplay();
+                lastLoadedFontKey = sourceKey;
             }
-            lastLoadedFontKey = sourceKey;
             return;
         }
 
-        /* 预热过的文件直接通过同源字体地址读取；无需每个页面重新打开 IndexedDB、复制大 Blob。 */
-        var cachedFormat = getCachedFontFormat(source.activeId);
+        /* Reuse the same in-flight preset; different presets cannot overwrite its token. */
+        if (pendingPresetLoads.has(sourceKey)) return;
+        var cachedFormat = !skipCached && getCachedFontFormat(source.activeId);
         if (cachedFormat && hasFontServiceWorker()) {
             var cachedUrl = getFontCacheUrl(source.activeId, cachedFormat);
             if (cachedUrl && isStillCurrent()) {
-                window.MAOMAOFontRuntime.applyUrl(cachedUrl, cachedFormat);
-                lastLoadedFontKey = sourceKey;
-                return;
+                if (applyUrlForSource(cachedUrl, cachedFormat, function () {
+                    if (isStillCurrent()) loadActiveFontPreset(true);
+                })) return;
             }
         }
-
-        if (!window.indexedDB) return;
+        if (!window.indexedDB) { fallback(); return; }
         var request;
         try { request = indexedDB.open('maomao-font-presets', 1); }
-        catch (e) { return; }
-
+        catch (e) { fallback(); return; }
+        var token = {};
+        pendingPresetLoads.set(sourceKey, token);
+        function finish() {
+            if (pendingPresetLoads.get(sourceKey) === token) pendingPresetLoads.delete(sourceKey);
+        }
         request.onsuccess = function () {
             var db = request.result;
-            if (!isStillCurrent()) { try { db.close(); } catch (e) {} return; }
+            if (!isStillCurrent()) { finish(); try { db.close(); } catch (e) {} return; }
             try {
                 var tx = db.transaction('presets', 'readonly');
                 var get = tx.objectStore('presets').get(source.activeId);
                 get.onsuccess = function () {
+                    finish();
                     if (!isStillCurrent()) return;
                     var record = get.result;
-                    if (!record) {
-                        window.MAOMAOFontRuntime.clear();
-                        lastLoadedFontKey = sourceKey;
-                        return;
-                    }
+                    if (!record) { fallback(); return; }
                     if (record.type === 'file' && record.blob) {
-                        /* 兼容旧预设：先立即应用，后台将 Blob 预热进 Cache Storage。 */
-                        window.MAOMAOFontRuntime.applyBlob(record.blob, record.format || 'truetype');
+                        applyBlobForSource(record.blob, record.format || 'truetype');
                     } else if (record.type === 'url' && record.url) {
-                        window.MAOMAOFontRuntime.applyUrl(record.url, record.format || 'woff');
+                        applyUrlForSource(record.url, record.format || 'woff');
                     } else {
-                        window.MAOMAOFontRuntime.clear();
+                        fallback();
                     }
-                    lastLoadedFontKey = sourceKey;
                 };
-                tx.oncomplete = function () { db.close(); };
-                tx.onerror = function () { db.close(); };
-                tx.onabort = function () { db.close(); };
+                get.onerror = function () { finish(); fallback(); };
+                tx.oncomplete = function () { finish(); db.close(); };
+                tx.onerror = tx.onabort = function () { finish(); fallback(); db.close(); };
             } catch (e) {
+                finish(); fallback();
                 try { db.close(); } catch (err) {}
             }
         };
-        request.onerror = function () {};
+        request.onerror = function () { finish(); fallback(); };
     }
 
     function scheduleFontLoad() {
@@ -344,15 +419,26 @@
             fontLoadScheduled = false;
             loadActiveFontPreset();
         };
-        /* 在 head 阶段尽早启动字体请求，避免固定等到首屏 1.8 秒后才换字体。 */
-        if (document.readyState === 'loading') run();
-        else if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run);
-        else window.setTimeout(run, 0);
+        function afterParse() {
+            if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run);
+            else window.setTimeout(run, 0);
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', afterParse, { once: true });
+        else afterParse();
     }
 
     scheduleFontLoad();
+    window.addEventListener('pagehide', function () {
+        fontPageHidden = true;
+        invalidateFontLoads();
+        clearFontDisplay();
+        lastLoadedFontKey = null;
+    });
     window.addEventListener('pageshow', function (event) {
-        if (event && event.persisted) scheduleFontLoad();
+        if (event && event.persisted) {
+            fontPageHidden = false;
+            scheduleFontLoad();
+        }
     });
     window.addEventListener('storage', function (event) {
         if (!event.key || event.key === 'active_font_preset_id' || event.key === 'custom_font_url') {

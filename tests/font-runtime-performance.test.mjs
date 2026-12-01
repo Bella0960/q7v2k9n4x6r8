@@ -25,7 +25,8 @@ test('cached font presets bypass repeated IndexedDB Blob reads on controlled app
   const indexedDbFallback = loader.indexOf("indexedDB.open('maomao-font-presets', 1)");
   assert.ok(cachedFastPath >= 0, 'cached-font fast path must exist');
   assert.ok(indexedDbFallback > cachedFastPath, 'IndexedDB must remain a fallback after the cache fast path');
-  assert.match(loader, /applyUrl\(cachedUrl, cachedFormat\)/);
+  assert.match(loader.slice(cachedFastPath, indexedDbFallback),
+    /if \(applyUrlForSource\(cachedUrl, cachedFormat,[\s\S]*?\)\) return;/);
 });
 
 test('font fetching and decoding starts during document parsing', () => {

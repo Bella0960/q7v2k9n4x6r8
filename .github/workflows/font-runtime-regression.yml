@@ -11,7 +11,9 @@ on:
       - 'package.json'
       - '.github/workflows/font-runtime-regression.yml'
   push:
-    branches: [main]
+    # The font candidate targets the fixed QA integration branch, outside the
+    # main-only PR trigger. A push runs the same gate on the exact draft head.
+    branches: [main, 'task/b08-02-work-r24']
     paths:
       - 'shared/js/font-loader.js'
       - 'settings/font-settings.html'
@@ -25,6 +27,7 @@ permissions:
 
 jobs:
   font-runtime:
+    name: ${{ github.ref == 'refs/heads/task/b08-02-work-r24' && 'font-runtime regression' || 'font-runtime' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
