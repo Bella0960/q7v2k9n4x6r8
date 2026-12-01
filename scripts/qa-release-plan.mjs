@@ -30,10 +30,15 @@ function cssResources(css) {
 const CSS_BEHAVIOR_PROPERTIES = new Set([
   'all', 'pointer-events', 'touch-action', 'user-select', '-webkit-user-select',
   'cursor', 'display', 'visibility', 'position', 'z-index',
-  'overflow', 'overflow-x', 'overflow-y', 'overscroll-behavior',
+  'overflow', 'overflow-x', 'overflow-y', 'overflow-inline', 'overflow-block', 'overscroll-behavior',
   'overscroll-behavior-x', 'overscroll-behavior-y', 'scroll-behavior',
-  'scroll-snap-type', 'scroll-snap-align', 'scrollbar-width', 'scrollbar-gutter', 'inset', 'inset-block',
+  'scroll-snap-type', 'scroll-snap-align', 'scroll-snap-stop', 'scrollbar-width', 'scrollbar-gutter', 'inset', 'inset-block',
   'inset-inline', 'top', 'right', 'bottom', 'left', 'transform',
+  'translate', 'scale', 'rotate', 'zoom',
+  // Size changes can expand an overlay or collapse a control's hit area.
+  'width', 'height', 'min-width', 'max-width', 'min-height', 'max-height',
+  'inline-size', 'block-size', 'min-inline-size', 'max-inline-size',
+  'min-block-size', 'max-block-size', 'box-sizing', 'aspect-ratio',
   'clip', 'clip-path', 'mask', 'mask-image', 'content', 'opacity',
   'animation', 'animation-name', 'animation-duration', 'animation-delay',
   'animation-play-state', 'transition', 'transition-property',
@@ -140,8 +145,10 @@ export function classifyPresentationChanges(changes) {
     if (status !== 'M' || typeof path !== 'string' || typeof before !== 'string' ||
         typeof after !== 'string' || !/^[a-zA-Z0-9/_-]+\.(css|html)$/.test(path)) return full;
     const module = path.split('/')[0];
+    // Inherited keys such as constructor and __proto__ are not modules.
+    if (!Object.hasOwn(MODULE_TESTS, module)) return full;
     const moduleTests = MODULE_TESTS[module];
-    if (!moduleTests) return full;
+    if (!Array.isArray(moduleTests) || !moduleTests.length) return full;
     if (path.endsWith('.html') ? !htmlCompatible(before, after) : !cssCompatible(before, after)) return full;
     modules.add(module);
     for (const file of moduleTests) selectedTests.add(file);

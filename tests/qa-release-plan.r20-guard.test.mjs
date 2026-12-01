@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { classifyPresentationChanges as classify, MODULE_TESTS } from '../scripts/qa-release-plan.mjs';
+const css=(before,after,path='chat/page.css')=>({status:'M',path,before,after});
+const standard={mode:'standard',tests:[]};
+for(const prop of ['min-width','max-width','min-height','max-height','inline-size','block-size','min-inline-size','max-inline-size','min-block-size','max-block-size','overflow-block','box-sizing','aspect-ratio']) test('related behavior property '+prop,()=>assert.deepEqual(classify([css(`.a{${prop}:initial}`,`.a{${prop}:inherit}`)]),standard));
+for(const root of ['toString','valueOf','hasOwnProperty','isPrototypeOf','propertyIsEnumerable']) test('inherited module '+root,()=>assert.deepEqual(classify([css('<p>A</p>','<p>B</p>',`${root}/page.html`)]),standard));
+test('indirect size variable remains sensitive',()=>assert.deepEqual(classify([css(':root{--s:0;--width:var(--s)}.overlay{width:var(--width)}',':root{--s:100vw;--width:var(--s)}.overlay{width:var(--width)}')]),standard));
+test('unchanged width does not block color changes',()=>assert.deepEqual(classify([css('.a{position:fixed;width:100vw;color:#111}', '.a{position:fixed;width:100vw;color:#555}')]),{mode:'presentation',tests:MODULE_TESTS.chat}));
+test('ordinary spacing remains scoped',()=>assert.deepEqual(classify([css('.a{margin:2px;gap:4px}', '.a{margin:3px;gap:6px}')]),{mode:'presentation',tests:MODULE_TESTS.chat}));
