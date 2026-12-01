@@ -14,10 +14,10 @@ const roles = [
   { id: 'c3', name: '李四', persona: '安静' }
 ];
 
-function harness(groups = []) {
+function harness(groups = [], roleList = roles) {
   const values = new Map([
     ['phone_groups', JSON.stringify(groups)],
-    ['ai_custom_characters', JSON.stringify(roles)]
+    ['ai_custom_characters', JSON.stringify(roleList)]
   ]);
   const storage = {
     blocked: false,
@@ -392,4 +392,178 @@ test('member permission fields remain compatible and changes are scoped to the a
   first.ownerId = 'c2';
   assert.equal(apply('promote', 'c1').code, 'NO_PERMISSION');
   assert.equal(apply('mute', 'c1').code, 'NO_PERMISSION');
+});
+
+test('timed mute expires on read and clears the stored flag; permanent mute stays', () => {
+  const g = group();
+  const {api, storage} = harness([g]);
+  const commit = save(storage, g);
+  assert.equal(api.apply({group:g, actorId:'__user', action:'mute', target:'c3',
+    options:{minutes:1}, save:commit}).ok, true);
+  const muted = g.members[2];
+  assert.equal(api.isMuted(muted), true);
+  assert.equal(api.isMuted(muted, Date.now() + 120000), false,
+    'a finished mute must not keep the member muted');
+  assert.equal(muted.muted, false, 'expired mute is cleared instead of staying visible');
+  assert.equal(muted.isMuted, false);
+  assert.equal(muted.mutedUntil, 0);
+
+  assert.equal(api.apply({group:g, actorId:'__user', action:'mute', target:'c3', save:commit}).ok, true);
+  assert.equal(g.members[2].mutedUntil, 0, 'mute without minutes is permanent');
+  assert.equal(api.isMuted(g.members[2], Date.now() + 365 * 24 * 3600 * 1000), true);
+
+  const before = JSON.stringify(g);
+  for (const minutes of [-1, 'abc']) {
+    const bad = api.apply({group:g, actorId:'__user', action:'mute', target:'c2',
+      options:{minutes}, save:commit});
+    assert.equal(bad.code, 'INVALID_DURATION', 'invalid durations are rejected, not made permanent');
+    assert.equal(JSON.stringify(g), before, 'rejected durations cannot mutate the group');
+  }
+});
+
+test('rejected writes restore member objects in place so live references stay truthful', () => {
+  const g = group();
+  const {api, storage} = harness([g]);
+  const held = g.members[2];
+  const removed = api.apply({group:g, actorId:'__user', action:'remove', target:'c3', save:() => false});
+  assert.equal(removed.code, 'SAVE_FAILED');
+  assert.equal(g.members.length, 3, 'failed removal cannot drop the member');
+  assert.equal(g.members[2], held, 'the same member object is reused after rollback');
+  const muted = api.apply({group:g, actorId:'__user', action:'mute', target:'c3', save:() => false});
+  assert.equal(muted.code, 'SAVE_FAILED');
+  assert.equal(held.muted, false, 'a failed mute cannot stay visible through a held reference');
+  assert.equal(held === g.members[2], true);
+  assert.equal(api.apply({group:g, actorId:'__user', action:'mute', target:'c3',
+    save: save(storage, g)}).ok, true);
+  assert.equal(held.muted, true, 'a saved mute is visible on the live object');
+});
+
+test('stale member ids never resolve to a different member by nickname or name', () => {
+  const g = group();
+  g.members = [
+    {id:'c1', name:'林澈', nickname:'', isAdmin:true, memberRole:'admin'},
+    {id:'c7', name:'江念', nickname:'c3'}
+  ];
+  const {api, storage} = harness([g]);
+  const result = api.apply({group:g, actorId:'__user', action:'mute', target:'c3',
+    save: save(storage, g)});
+  assert.equal(result.code, 'TARGET_NOT_FOUND', 'a removed member id is not a nickname lookup');
+  assert.equal(g.members.every((m) => m.muted !== true), true, 'nobody else was muted');
+  assert.equal(api.findMember(g, 'c3'), null);
+  assert.equal(api.findMember(g, 'c7').id, 'c7', 'the read-only lookup still resolves ids');
+});
+
+test('natural language moderation names the addressed admin and clause target exactly', () => {
+  const g = group();
+  g.members[0].isAdmin = true;
+  g.members[0].memberRole = 'admin';
+  g.members.push({id:'c4', name:'林', isAdmin:true, memberRole:'admin'});
+  const {api} = harness([g]);
+  assert.equal(api.naturalModeration('林澈把李四禁言了', g).actorId, 'c1',
+    'the longest addressed name wins over the shorter admin name');
+  assert.equal(JSON.stringify(api.naturalModeration('林把李四禁言了', g)),
+    JSON.stringify({actorId:'c4', target:'c3', action:'mute'}));
+  assert.equal(api.naturalModeration('@林澈 把李四解除禁言', g).action, 'unmute');
+
+  const substring = group();
+  substring.members = [
+    {id:'c1', name:'林澈', isAdmin:true, memberRole:'admin'},
+    {id:'c9', name:'李'}
+  ];
+  const h = harness([substring]);
+  assert.equal(h.api.naturalModeration('林澈把李四禁言了', substring), null,
+    'a name inside a longer unknown name is not a target');
+
+  const ambiguous = group();
+  ambiguous.members[0].isAdmin = true;
+  ambiguous.members.push({id:'c9', name:'李'});
+  const h2 = harness([ambiguous]);
+  assert.equal(h2.api.naturalModeration('林澈把李四禁言了', ambiguous).target, 'c3',
+    'longest target match wins when 李 and 李四 both exist');
+  assert.equal(h2.api.naturalModeration('林澈把李四江念都禁言', ambiguous), null,
+    'two targets in one clause fail closed');
+});
+
+test('reserved group titles cannot impersonate owner or admin and never grant rank', () => {
+  const g = group();
+  const {api, storage} = harness([g]);
+  const commit = save(storage, g);
+  g.members.push({id:'c5', name:'管理员', isAdmin:false, memberRole:'member'});
+  assert.equal(api.rank(g, 'c5'), 1, 'a member named 管理员 is still an ordinary member');
+  assert.equal(api.apply({group:g, actorId:'__user', action:'promote', target:'c1', save:commit}).ok, true);
+  for (const title of ['管理员', '群主', ' Admin ', '副群主']) {
+    const rejected = api.apply({group:g, actorId:'c1', action:'set-title', target:'c2',
+      options:{title}, save:commit});
+    assert.equal(rejected.code, 'RESERVED_TITLE', title + ' must not be used as a title');
+    assert.equal(g.members[1].title || '', '');
+  }
+  assert.equal(api.apply({group:g, actorId:'c1', action:'set-title', target:'c2',
+    options:{title:'管理员助理'}, save:commit}).ok, true);
+  assert.equal(g.members[1].title, '管理员助理');
+  assert.equal(api.rank(g, 'c2'), 1, 'a title never changes permissions');
+  assert.equal(api.apply({group:g, actorId:'c2', action:'mute', target:'c3', save:commit}).code,
+    'NO_PERMISSION', 'a titled member cannot moderate');
+});
+
+test('duplicate member identities fail closed instead of acting for each other', () => {
+  const g = group();
+  g.members.push({id:'c1', name:'冒名林澈', isAdmin:true, memberRole:'admin'});
+  const {api, storage} = harness([g]);
+  let saved = 0;
+  const commit = () => { saved++; storage.setItem('phone_groups', JSON.stringify([g])); return true; };
+  assert.equal(api.rank(g, 'c1'), 0, 'a duplicated id has no authority');
+  assert.equal(api.apply({group:g, actorId:'c1', action:'mute', target:'c3', save:commit}).code,
+    'DUPLICATE_MEMBER');
+  assert.equal(api.apply({group:g, actorId:'__user', action:'promote', target:'c1', save:commit}).code,
+    'DUPLICATE_MEMBER');
+  assert.equal(saved, 0, 'ambiguous identities never reach storage');
+});
+
+test('a registered action cannot keep powers it revoked during its own run', () => {
+  const g = group();
+  const {api, storage} = harness([g]);
+  assert.equal(api.registerAction('handover-test', {scope:'owner', run(c) {
+    c.group.ownerId = 'c2';
+    return {ok:true, message:'转让完成'};
+  }}), true);
+  let saved = 0;
+  const result = api.apply({group:g, actorId:'__user', action:'handover-test',
+    save(){ saved++; return true; }});
+  assert.equal(result.code, 'PERMISSION_CHANGED');
+  assert.equal(saved, 0, 'a self-revoking action is not persisted');
+  assert.equal(g.ownerId, '__user', 'the rejected mutation is rolled back');
+  assert.equal(g.members[1].isAdmin, false);
+});
+
+test('duplicate role records cannot create an unusable new-group invite', () => {
+  const duplicated = [
+    {id:'c1', name:'林澈'},
+    {id:' c1 ', name:'冒名林澈'},
+    {id:'c2', name:'江念'}
+  ];
+  const h = harness([], duplicated);
+  const offered = h.api.offerNewGroupInvitation({inviterId:'c1', groupName:'重复群', memberIds:['c2']});
+  assert.equal(offered.code, 'DUPLICATE_MEMBER');
+  assert.equal(h.api.pendingInvitations().length, 0, 'no broken invite is left pending');
+  assert.deepEqual(JSON.parse(h.values.get('phone_groups')), []);
+});
+
+test('a legacy draft invite with duplicate members is refused but can still be declined', () => {
+  const h = harness();
+  const draftGroup = {
+    id:'g9', name:'历史草稿', avatar:'', ownerId:'c1', userMembership:'left',
+    members:[
+      {id:'c1', name:'林澈'}, {id:'c2', name:'江念'}, {id:' c2 ', name:'冒名江念'}
+    ], relationships:{}, settings:{allowRoleActions:true, allowRoleInvitations:true}
+  };
+  h.values.set('phone_group_invitations', JSON.stringify([{
+    id:'gi_legacy', groupId:'g9', inviterId:'c1', status:'pending', createdAt:Date.now(), draftGroup
+  }]));
+  const accepted = h.api.resolveInvitation({id:'gi_legacy', accept:true});
+  assert.equal(accepted.code, 'DUPLICATE_MEMBER');
+  assert.deepEqual(JSON.parse(h.values.get('phone_groups')), [], 'no corrupted group is created');
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'pending');
+  assert.equal(h.api.resolveInvitation({id:'gi_legacy', accept:false}).ok, true,
+    'the user can still dismiss the broken invite');
+  assert.equal(JSON.parse(h.values.get('phone_group_invitations'))[0].status, 'declined');
 });
