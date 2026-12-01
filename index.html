@@ -1676,6 +1676,15 @@
 
       // A system-interrupted touch is not a completed drop.
       // The original DOM element stays in its original parent until endDrag().
+      var dragClickSuppressionTimer = null;
+      function suppressHomeDragClick() {
+        if (dragClickSuppressionTimer !== null) clearTimeout(dragClickSuppressionTimer);
+        document.body.classList.add('just-dragged');
+        dragClickSuppressionTimer = setTimeout(function () {
+          dragClickSuppressionTimer = null;
+          document.body.classList.remove('just-dragged');
+        }, 350);
+      }
       function cancelDrag() {
         if (!isDragging) return;
         resetDragMotion();
@@ -1707,6 +1716,7 @@
           goToPage(dragOriginPage);
         }
         dragOriginPage = null;
+        suppressHomeDragClick();
       }
 
       function endDrag(finalPoint) {
@@ -1768,8 +1778,7 @@
         persistCurrentDOM();
 
         // 刚结束拖拽：短暂抑制后续 click，避免拖完图标误触发"更换图标图片"
-        document.body.classList.add('just-dragged');
-        setTimeout(function () { document.body.classList.remove('just-dragged'); }, 350);
+        suppressHomeDragClick();
       }
 
       // ===== 事件监听：触摸手势与鼠标 =====
@@ -3393,8 +3402,13 @@
       if (!target || !target.closest) return;
       var tile = target.closest('.app-tile[data-href]');
       if (!tile) return;
-      if (document.body.classList.contains('home-editing')) return;
       if (target.closest('.ds-del')) return;
+      if (document.body.classList.contains('just-dragged') || document.body.classList.contains('home-dragging')) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
+      if (document.body.classList.contains('home-editing')) return;
       var href = tile.getAttribute('data-href');
       if (!href) return;
       var destination;
