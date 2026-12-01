@@ -247,7 +247,7 @@ test('real drag-span helper reads wide and tall grid styles, including dock fall
 test('touchcancel restores original element without persisting a partially moved layout', () => {
   const match = index.match(/function cancelDrag\(\) \{[\s\S]*?\n      \}/);
   assert.ok(match, 'cancel drag function must exist');
-  const counts = { placeholder: 0, ghost: 0, cleanup: 0, refresh: 0, writes: 0 };
+  const counts = { placeholder: 0, ghost: 0, cleanup: 0, refresh: 0, writes: 0, suppressed: 0 };
   const harness = {
     isDragging: true, edgeTimer: null, lastEdgeSide: 'left', edgeCooldown: true,
     dragOriginPage: null, activePageIndex: 0,
@@ -260,11 +260,12 @@ test('touchcancel restores original element without persisting a partially moved
     cleanupEmptyTrailingPages() { counts.cleanup++; },
     updateDefaultGridComposition() { counts.refresh++; },
     persistCurrentDOM() { counts.writes++; },
+    suppressHomeDragClick() { counts.suppressed++; },
     clearTimeout() {}
   };
   runInNewContext(match[0] + '\ncancelDrag();', harness);
   assert.equal(harness.isDragging, false);
-  assert.deepEqual(counts, { placeholder: 1, ghost: 1, cleanup: 1, refresh: 1, writes: 0 });
+  assert.deepEqual(counts, { placeholder: 1, ghost: 1, cleanup: 1, refresh: 1, writes: 0, suppressed: 1 });
   assert.match(index, /function interruptHomeDrag\(\) \{[\s\S]*?if \(isDragging\) cancelDrag\(\)/);
   assert.match(index, /window\.addEventListener\('blur', interruptHomeDrag\)/);
 });
@@ -272,7 +273,7 @@ test('touchcancel restores original element without persisting a partially moved
 test('cancelled cross-page gesture navigates back without storing a drop', () => {
   const match = index.match(/function cancelDrag\(\) \{[\s\S]*?\n      \}/);
   assert.ok(match);
-  let returned = -1, writes = 0;
+  let returned = -1, writes = 0, suppressed = 0;
   const context = {
     isDragging: true, edgeTimer: null, dragOriginPage: 0, activePageIndex: 1,
     placeholder: null, dragClone: null, dragEl: null,
@@ -281,12 +282,14 @@ test('cancelled cross-page gesture navigates back without storing a drop', () =>
     getPages() { return [{}, {}]; },
     goToPage(page) { returned = page; },
     persistCurrentDOM() { writes++; },
+    suppressHomeDragClick() { suppressed++; },
     clearTimeout() {}
   };
   runInNewContext(match[0] + '\ncancelDrag();', context);
   assert.equal(returned, 0);
   assert.equal(context.dragOriginPage, null);
   assert.equal(writes, 0);
+  assert.equal(suppressed, 1);
 });
 
 
@@ -548,11 +551,11 @@ test('release settles a pending page flip, uses latest input and persists exactl
     flushDragMove(){calls.push([ctx.pendingDragPoint.x,ctx.pendingDragPoint.y]);order.push('flush');},
     resetDragMotion(){order.push('reset');},setElementAsDock(){throw Error('wrong parent');},setElementAsDesktop(){},
     vibrate(){},cleanupEmptyTrailingPages(){order.push('cleanup');},persistCurrentDOM(){order.push('save');},
-    document:{body:{classList:{add(){}}}},setTimeout(){},clearTimeout(){}};
+    suppressHomeDragClick(){order.push('suppress-click');},clearTimeout(){}};
   runInNewContext(index.slice(start,end),ctx);
   ctx.endDrag({x:110,y:210});ctx.endDrag({x:120,y:220});
   assert.deepEqual(calls,[[110,210]]);
-  assert.deepEqual(order,['settle','invalidate','flush','reset','place','remove-slot','remove-ghost','cleanup','save']);
+  assert.deepEqual(order,['settle','invalidate','flush','reset','place','remove-slot','remove-ghost','cleanup','save','suppress-click']);
   assert.equal(ctx.isDragging,false);
   assert.equal(ctx.dragEl,null);
 });
