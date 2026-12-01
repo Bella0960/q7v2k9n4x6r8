@@ -12,7 +12,8 @@ import {
   pathSetFromPrFiles,
   evaluateTaskEvidence,
   isActiveRegisteredConflictTask,
-  selectCandidateArchive
+  selectCandidateArchive,
+  readQaApi
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -672,6 +673,29 @@ function runQueueAssembleCli(t, specs, options = {}) {
     candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
   };
 }
+
+test('dedicated QA reads reject every non-allowlisted request before fetch', async t => {
+  const prefix = '/repos/Bella0960/web-runtime-lab/';
+  const valid = prefix + 'actions/workflows/428897690/runs?branch=main&per_page=100&page=1';
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Rejected requests must not reach fetch');
+  });
+  for (const path of [
+    valid.replace('web-runtime-lab', 'other'), prefix + 'actions/secrets',
+    prefix + 'actions/runs/1/artifacts?per_page=100&page=31',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1&extra=1',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1#fragment',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1\n',
+    prefix + 'contents/.github/qa-release-request.json?ref=main',
+    prefix + 'contents/.github/%2e%2e/qa-release-request.json?ref=' + 'a'.repeat(40)
+  ]) {
+    await assert.rejects(readQaApi(path), /allowlist/);
+  }
+  for (const options of [{ method: 'POST' }, { method: 'DELETE' }, { body: {} }]) {
+    await assert.rejects(readQaApi(valid, options), /read-only/);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 test('QA baseline reads use a dedicated token and retry only rate limits within budget', t => {
   const cases = [

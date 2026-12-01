@@ -277,15 +277,30 @@ function equalPaths(a, b) {
   return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 }
 
-async function readQaApi(path) {
+const QA_READ_PREFIX = '/repos/' + QA_REPOSITORY + '/';
+const QA_PAGE = 'per_page=100&page=(?:[1-9]|[12][0-9]|30)';
+const QA_READ_PATHS = [
+  new RegExp('^actions/workflows/' + QA_WORKFLOW_ID + '/runs[?]branch=main&' + QA_PAGE + '$'),
+  new RegExp('^actions/runs/[1-9][0-9]*/jobs[?](?:filter=all&)?' + QA_PAGE + '$'),
+  new RegExp('^actions/runs/[1-9][0-9]*/artifacts[?]' + QA_PAGE + '$'),
+  /^contents\/\.github\/qa-release-request\.json[?]ref=[0-9a-f]{40}$/
+];
+
+export async function readQaApi(path, { method = 'GET', body } = {}) {
+  if (method !== 'GET' || body !== undefined) fail('QA API access is read-only.');
+  if (typeof path !== 'string' || /[\x00-\x20\x7f]/.test(path) ||
+      !path.startsWith(QA_READ_PREFIX) ||
+      !QA_READ_PATHS.some(pattern => pattern.test(path.slice(QA_READ_PREFIX.length)))) {
+    fail('QA read attempted outside the fixed read-only API allowlist.');
+  }
   const token = process.env.MAOMAO_QA_READ_TOKEN?.trim();
   if (!token) fail('Missing MAOMAO_QA_READ_TOKEN for authenticated QA repository reads.');
-  if (!path.startsWith('/repos/' + QA_REPOSITORY + '/')) fail('QA read attempted outside the QA repository.');
 
   for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
       response = await fetch(API + path, {
+        method,
         headers: { accept: 'application/vnd.github+json', authorization: 'Bearer ' + token },
         redirect: 'error',
         signal: AbortSignal.timeout(10000)
@@ -318,10 +333,7 @@ async function readQaApi(path) {
 }
 
 async function api(path, { method = 'GET', body, qaRead = false } = {}) {
-  if (qaRead) {
-    if (method !== 'GET' || body !== undefined) fail('QA API access is read-only.');
-    return readQaApi(path);
-  }
+  if (qaRead) return readQaApi(path, { method, body });
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
   if (!token) fail('Set GH_TOKEN or run inside GitHub Actions with GITHUB_TOKEN; the queue fails closed without authenticated API access.');
   const response = await fetch(API + path, {
