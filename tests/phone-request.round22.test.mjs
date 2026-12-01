@@ -69,3 +69,41 @@ test('SSE tolerates legacy data keepalives and an explicit stop without DONE', a
     assert.equal(result.fullText, '兼容回复');
     streamClean(fixture);
 });
+
+test('stream correlates configured attempts with exactly one sanitized logical terminal', async t => {
+    const events = [];
+    const fixture = mount(t, async (_url, _request, index) =>
+        index === 0 ? new Response('fixture-secret', { status: 503 }) : new Response(line('reply') + done));
+    const result = await bounded(fixture.stream({ fallbackModels: ['backup'], onDiagnostic: event => events.push(event) }));
+    assert.equal(result.ok, true);
+    streamClean(fixture, 2);
+    const attempts = events.filter(event => event.stage === 'attempt-terminal');
+    const terminals = events.filter(event => event.stage === 'request-terminal');
+    assert.equal(attempts.length, 2);
+    assert.equal(new Set(attempts.map(event => event.attemptId)).size, 2);
+    assert.equal(terminals.length, 1);
+    assert.ok(attempts.every(event => event.requestId === terminals[0].requestId));
+    assert.doesNotMatch(JSON.stringify(events), /fixture-secret|synthetic persona/);
+});
+
+test('a disconnected backup does not start another network attempt', async t => {
+    const fixture = mount(t, async (_url, _request, index) => {
+        if (index === 0) return new Response('capacity', { status: 503 });
+        throw new Error('fixture disconnect');
+    });
+    const result = await bounded(fixture.stream({ fallbackModels: ['backup', 'last'] }));
+    assert.equal(result.error.kind, 'network');
+    streamClean(fixture, 2);
+});
+
+test('nonstream logs correlate with the sanitized request terminal', async t => {
+    const events = [];
+    const fixture = mount(t, async () => new Response('fixture-secret', { status: 403 }));
+    await assert.rejects(fixture.api({ onDiagnostic: event => events.push(event) }));
+    const terminals = events.filter(event => event.stage === 'request-terminal');
+    assert.equal(terminals.length, 1);
+    assert.equal(terminals[0].requestId, fixture.logs[0].requestId);
+    assert.equal(terminals[0].attemptId, fixture.logs[0].attemptId);
+    assert.ok(terminals[0].attemptId);
+    assert.doesNotMatch(JSON.stringify(terminals), /fixture-secret/);
+});

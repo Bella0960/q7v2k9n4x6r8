@@ -50,9 +50,16 @@
         // opts: { system, user, messages, temperature, model, timeoutMs, signal? }
         var config = opts.apiConfig || (Storage ? Storage.getApiConfig() : {});
         var apiKey = (config.apiKey || '').trim();
+        var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        var attemptId;
+        function reportTerminal(kind, status) {
+            reportDiagnostic(opts, { stage: 'request-terminal', requestId: requestId,
+                attemptId: attemptId, kind: kind, status: status });
+        }
         if (!apiKey) {
+            reportTerminal('config');
             var err = new Error('未配置 API Key');
-            log('error', opts.model || config.model, 0, err.message);
+            log('error', opts.model || config.model, 0, err.message, requestId);
             return Promise.reject(err);
         }
 
@@ -124,6 +131,7 @@
             timer = setTimeout(function () { abortRequest(false); }, timeoutMs);
             observe = observeRequest(requestUrl, body.messages);
             ensureActive();
+            attemptId = requestId + ':1';
             var fetchPromise = Promise.resolve(fetch(requestUrl, {
                 method: 'POST',
                 headers: {
@@ -170,13 +178,15 @@
                 ensureActive();
                 terminal = true;
                 observe?.(text, parsed.ok ? null : { kind: 'stream' }, usage);
-                log(parsed.ok ? 'success' : 'error', model, start, parsed.ok ? '' : '模型返回的 JSON 格式无效');
+                reportTerminal(parsed.ok ? 'success' : 'stream');
+                log(parsed.ok ? 'success' : 'error', model, start, parsed.ok ? '' : '模型返回的 JSON 格式无效', requestId, attemptId);
                 return parsed;
             }
             if (!text.trim()) throw new Error('API 已连接，但没有返回可用的聊天正文');
             terminal = true;
             observe?.(text, null, usage);
-            log('success', model, start);
+            reportTerminal('success');
+            log('success', model, start, '', requestId, attemptId);
             return text;
         } catch (err) {
             terminal = true;
@@ -186,15 +196,17 @@
                 httpStatus = null;
             } else if (httpStatus && err?.status !== httpStatus) err = httpError('');
             else if (err && err.name === 'AbortError') err = new Error('请求已中断');
-            observe?.(responseText, cancelledByCaller ? { kind: 'cancelled' }
+            var outcome = cancelledByCaller ? { kind: 'cancelled' }
                 : httpStatus ? { kind: 'http', status: httpStatus }
                 : timedOut ? { kind: 'abort', reason: 'connect' }
-                : { kind: 'network' }, usage);
+                : { kind: 'network' };
+            observe?.(responseText, outcome, usage);
+            reportTerminal(outcome.kind, outcome.status);
             reportDiagnostic(opts, { stage: 'request-error', status: httpStatus || 0, timedOut: timedOut });
             // Keep raw provider errors out of persistent diagnostic logs.
             log('error', model, start, cancelledByCaller ? '请求已取消'
                 : httpStatus ? 'HTTP ' + httpStatus
-                : timedOut ? '请求超时（' + timeoutMs + 'ms）' : 'API 请求或响应解析失败');
+                : timedOut ? '请求超时（' + timeoutMs + 'ms）' : 'API 请求或响应解析失败', requestId, attemptId);
             throw err;
         } finally {
             clearTimeout(timer);
@@ -397,11 +409,12 @@
 
     /* ========== 日志 ========== */
 
-    function log(status, model, startMs, errorMsg) {
+    function log(status, model, startMs, errorMsg, requestId, attemptId) {
         if (!Storage) return;
         try {
             Storage.pushApiLog({
                 id: Date.now().toString(36) + Math.floor(Math.random() * 1000),
+                ...(requestId ? { requestId: requestId, attemptId: attemptId } : {}),
                 time: Date.now(),
                 model: model || 'unknown',
                 status: status,

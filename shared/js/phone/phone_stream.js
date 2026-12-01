@@ -46,6 +46,27 @@
      */
     NS.chat = async function (opts) {
         opts = opts || {};
+        var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        var attempts = 0;
+        function report(stage, error, attemptId) {
+            try {
+                opts.onDiagnostic?.({
+                    stage: stage, requestId: requestId, attemptId: attemptId,
+                    kind: error?.kind || 'success', status: error?.status, reason: error?.reason
+                });
+            } catch { /* Diagnostics cannot change the request outcome. */ }
+        }
+        var result = await runChat(opts, function (options) {
+            return chatOnce(options, function () {
+                var attemptId = requestId + ':' + (++attempts);
+                return function (error) { report('attempt-terminal', error, attemptId); };
+            });
+        });
+        report('request-terminal', result.error);
+        return result;
+    };
+
+    async function runChat(opts, attempt) {
         var fallbackModels = Array.isArray(opts.fallbackModels) ? opts.fallbackModels : [];
         var primary = String(opts.model || 'gpt-3.5-turbo');
         var models = [primary];
@@ -62,7 +83,7 @@
             if (models.length > 1) messages = JSON.parse(JSON.stringify(messages));
             // One hard deadline for the whole configured fallback sequence, including connection.
             var deadline = Date.now() + (opts.totalMs ?? 120000);
-            var result = await chatOnce({ ...opts, messages: messages,
+            var result = await attempt({ ...opts, messages: messages,
                 totalMs: Math.max(0, deadline - Date.now()) });
             if (!isCapacityError(result)) return result;
 
@@ -81,13 +102,13 @@
                 if (remaining <= 0) return { ok: false, fullText: '', error: { kind: 'abort', reason: 'total' } };
                 // Buffer a backup response until it is complete so a failed backup
                 // cannot leave a provisional character bubble in the conversation.
-                result = await chatOnce({
+                result = await attempt({
                     ...opts, messages: messages, model: model, onPaint: undefined, onCheckpoint: undefined,
                     connectMs: Math.min(opts.connectMs ?? 15000, remaining),
                     totalMs: remaining
                 });
                 if (result.ok) return result;
-                if (result.error?.kind === 'abort' || isAccessError(result.error)) {
+                if (result.error?.kind === 'abort' || result.error?.kind === 'network' || isAccessError(result.error)) {
                     // A failed backup was deliberately never painted/checkpointed.
                     return { ok: false, fullText: '', error: result.error };
                 }
@@ -96,7 +117,7 @@
         } catch (error) {
             return { ok: false, fullText: '', error: { kind: 'network', detail: error && error.message } };
         }
-    };
+    }
 
     function isAccessError(error) {
         return error?.kind === 'http' && [401, 403, 429].includes(error.status);
@@ -110,7 +131,7 @@
               /\b(?:no capacity available|model (?:is )?overloaded|resource_exhausted.*capacity)\b/i.test(error.detail)));
     }
 
-    function chatOnce(opts) {
+    function chatOnce(opts, beginAttempt) {
         return new Promise(function (resolve) {
 
             /* ---------- 出参组装 ---------- */
@@ -123,6 +144,7 @@
             var settled = false;
             var monitor;
             var request;
+            var reportAttempt;
             var usage;
             var reader;
             var httpStatus;
@@ -145,9 +167,11 @@
                 result.fullText = fullText;
                 result.error = err || null;
                 resolve(result);
+                reportAttempt?.(err);
                 try {
                     if (request) monitor.complete(request, body.messages, fullText,
-                        err?.kind === 'abort' && err.reason === 'caller' ? { kind: 'cancelled' } : err, usage);
+                        err?.kind === 'abort' && err.reason === 'caller' ? { kind: 'cancelled' }
+                            : err && { kind: err.kind, status: err.status, reason: err.reason }, usage);
                 } catch { /* Diagnostics must never affect the chat result. */ }
             }
 
@@ -240,6 +264,7 @@
                 request = monitor?.begin(requestUrl);
             } catch { /* Monitoring is optional. */ }
             var pendingFetch;
+            reportAttempt = beginAttempt();
             try {
                 pendingFetch = fetch(requestUrl, {
                 method: 'POST',
