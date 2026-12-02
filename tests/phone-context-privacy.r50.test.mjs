@@ -238,3 +238,35 @@ test('PhoneEngine discards a delayed generation after selected role switches', a
   assert.equal(window.PhoneEngine.saveAppResult('cafe',{items:['unattributed']}), false);
   assert.deepEqual(writes, []);
 });
+
+test('worldbook budget skips oversized entries and retains the stable order of complete entries', () => {
+  const {window} = fixture();
+  const result = window.PhoneContext.buildWorldbookInjectionText([{title: '书', entries: [
+    {name: '末尾', position: 'back', content: '第三'},
+    {name: '过长', position: 'front', content: '甲'.repeat(120)},
+    {name: '靠前', position: 'front', content: '第一'},
+    {name: '普通', content: '第二'},
+    {name: '普通', content: '第二'}
+  ]}], {maxChars: 50, maxEntries: 3});
+  assert.equal(result, '【书 · 靠前】\n第一\n\n【书 · 普通】\n第二\n\n【书 · 末尾】\n第三');
+});
+
+test('friend audience accepts a scoped grant and rejects revoked, changed and mismatched grants', () => {
+  const {window} = fixture();
+  let grant = {accountId: 'account-a', authorRoleId: 'a', viewerRoleId: 'b',
+    userAuthorized: true, status: 'accepted', version: 'revision-1'};
+  const audience = window.PhoneContext.prepareFriendAudience((...ids) => {
+    assert.deepEqual(ids, ['account-a', 'a', 'b']);
+    return grant;
+  });
+  assert.equal(audience.isFriend('a', 'b'), true);
+  assert.equal(audience.isFriend('a', 'unverified'), false);
+  assert.doesNotThrow(() => audience.verify());
+  grant = {...grant, version: 'revision-2'};
+  assert.throws(() => audience.verify(), /FRIEND_AUDIENCE_CHANGED/);
+  grant = {...grant, accountId: 'account-b'};
+  assert.equal(audience.isFriend('a', 'b'), false);
+  grant = {...grant, accountId: 'account-a', revoked: true};
+  assert.equal(audience.isFriend('a', 'b'), false);
+  assert.equal(window.PhoneContext.prepareFriendAudience().isFriend('a', 'b'), false);
+});

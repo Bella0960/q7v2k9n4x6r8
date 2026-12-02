@@ -9,6 +9,7 @@
 <script src="../../shared/js/wallpaper-store.js?v=20261026v2"></script>
 <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
 <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+<script src="../../shared/js/phone/phone_api.js?v=r55"></script>
 <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
 <style>
@@ -2538,8 +2539,6 @@
 
     var config = getAiConfig();
     var apiKey = (config.apiKey || '').trim();
-    var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-    var apiModel = (config.model || 'gpt-3.5-turbo').trim();
     if (!apiKey) { showToast('请先到设置页配置 API Key'); return; }
 
     memoryLabel.textContent = '正在总结...';
@@ -2550,22 +2549,14 @@
       return who + '：' + (m.text || m.content || '');
     }).join('\n');
 
-    var memoryApiStart = Date.now();
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function () { controller.abort(); }, 15000);
-
+    var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var requestRole = String(role.id);
     try {
-      var response = await fetch(baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: apiModel,
+      var summary = (await window.PhoneAPI.complete({
+          apiConfig: config,
           temperature: 0.3,
-          stream: false,
+          timeoutMs: 15000,
+          onDiagnostic: function () {},
           messages: [
             {
               role: 'system',
@@ -2576,59 +2567,25 @@
               content: '角色：' + contactName + '\n聊天记录：\n' + transcript
             }
           ]
-        })
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        var bodyText = await response.text().catch(function () { return ''; });
-        var detail = '';
-        try {
-          var errJson = JSON.parse(bodyText);
-          detail = errJson && errJson.error && errJson.error.message ? errJson.error.message : bodyText.slice(0, 80);
-        } catch (e) {
-          detail = bodyText.slice(0, 80);
-        }
-        showToast('总结失败: HTTP ' + response.status + (detail ? ' (' + detail + ')' : ''), 3000);
-        logApiCall(apiModel, 'error', memoryApiStart, 'HTTP ' + response.status + (detail ? ' ' + detail : ''));
-        return;
-      }
-
-      var data = await response.json();
-      logApiCall(apiModel, 'success', memoryApiStart);
-      var summary = data.choices && data.choices[0] && data.choices[0].message
-        ? (data.choices[0].message.content || '').trim() : '';
+      })).trim();
+      if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || String(role.id) !== requestRole) return;
       if (!summary) { showToast('总结结果为空，请重试'); return; }
 
-      // 写入角色对象的 memory 字段
-      try {
-        var raw = localStorage.getItem(ROLE_STORAGE_KEY);
-        var roles = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(roles)) {
-          var target = null;
-          for (var i = 0; i < roles.length; i++) {
-            if (String(roles[i].id) === String(role.id)) { target = roles[i]; break; }
-          }
-          if (target) {
-            target.memory = summary;
-          } else {
-            roles.push({ id: role.id, name: contactName, memory: summary });
-          }
-          localStorage.setItem(ROLE_STORAGE_KEY, JSON.stringify(roles));
-        }
-      } catch (e) {
-        console.warn('保存记忆失败:', e);
-      }
+      // Resolve the same role again; a deleted role cannot be recreated by a delayed reply.
+      var raw = localStorage.getItem(ROLE_STORAGE_KEY);
+      var roles = raw ? JSON.parse(raw) : [];
+      var target = Array.isArray(roles) && roles.find(function (item) {
+        return String(item.id) === requestRole;
+      });
+      if (!target) return;
+      target.memory = summary;
+      var updatedRoles = JSON.stringify(roles);
+      localStorage.setItem(ROLE_STORAGE_KEY, updatedRoles);
+      if (localStorage.getItem(ROLE_STORAGE_KEY) !== updatedRoles) throw new Error('记忆保存失败');
 
       showToast('记忆已更新');
     } catch (err) {
-      clearTimeout(timeoutId);
-      if (err.name === 'AbortError') {
-        showToast('总结超时（15秒），请重试', 3000);
-      } else {
-        showToast('网络错误（可能是跨域或地址不正确）', 3000);
-      }
-      logApiCall(apiModel, 'error', memoryApiStart, err.name === 'AbortError' ? '请求超时（15秒）' : (err.message || '网络错误'));
+      showToast('总结失败：' + (err.message || '请检查 API 设置'), 3000);
     } finally {
       memoryLabel.textContent = '记忆总结';
       actionMemory.disabled = false;

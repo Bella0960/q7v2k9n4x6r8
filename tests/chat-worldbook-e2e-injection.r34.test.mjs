@@ -32,7 +32,7 @@ const BOOKS = [
 ];
 const GROUP = { id: 'g1', name: '测试群', members: MEMBERS.map(m => ({ id: m.id, name: m.name })), avatar: '' };
 
-function seed(extra = {}) {
+function seed(extra = {}, namespace = '') {
   const d = Object.assign({
     ai_custom_characters: JSON.stringify(MEMBERS),
     phone_worldbooks: JSON.stringify(BOOKS),
@@ -49,7 +49,7 @@ function seed(extra = {}) {
     })
   }, extra);
   return `(() => { const d=${JSON.stringify(d)};
-    for (const [k,v] of Object.entries(d)) { if (v===null) localStorage.removeItem(k); else localStorage.setItem(k,v); } })();`;
+    for (const [k,v] of Object.entries(d)) { if (v===null) localStorage.removeItem(${JSON.stringify(namespace)}+k); else localStorage.setItem(${JSON.stringify(namespace)}+k,v); } })();`;
 }
 
 const SSE = [
@@ -59,7 +59,10 @@ const SSE = [
   ''
 ].join('\n');
 
-async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = false, revokeWallet = false }) {
+async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = false, revokeWallet = false, ordinary = false }) {
+  const accountId = ordinary ? 'MAO-AAAAAAAAAAAA' : 'MAO-FOUNDER000001';
+  const accountRole = ordinary ? 'user' : 'super_admin';
+  const prefix = ordinary ? '__mao_account_v1__' + accountId + '__' : '';
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const captured = [];
@@ -76,20 +79,20 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
       });
     }
     if (u.includes('/api/accounts/me')) return route.fulfill({json:{
-      ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}
+      ok:true,account:{id:accountId,role:accountRole,status:'active'}
     }});
     if (u.startsWith(BASE) && /\/chat\/chat\/chat-(detail|settings)\.html/.test(u)) {
       const response = await route.fetch();
       const html = (await response.text()).replace(/<head[^>]*>/i, head => head +
-        '<meta name="mao-account-id" content="MAO-FOUNDER000001">' +
-        '<meta name="mao-account-role" content="super_admin">' +
+        '<meta name="mao-account-id" content="' + accountId + '">' +
+        '<meta name="mao-account-role" content="' + accountRole + '">' +
         '<script src="/shared/js/mao-account-scope.js"></script>');
       return route.fulfill({response, body:html});
     }
     if (u.startsWith(BASE) || u.startsWith('data:') || u.startsWith('blob:')) return route.continue();
     return route.abort();
   });
-  await page.addInitScript(seed(extra));
+  await page.addInitScript(seed(extra, prefix));
   let settings;
   if (revokeWallet) {
     settings = await ctx.newPage();
@@ -97,16 +100,16 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
       const url = route.request().url();
       if (!url.startsWith(BASE)) return route.abort();
       if (url.includes('/api/accounts/me')) return route.fulfill({json:{
-        ok:true,account:{id:'MAO-FOUNDER000001',role:'super_admin',status:'active'}
+        ok:true,account:{id:accountId,role:accountRole,status:'active'}
       }});
       if (!url.includes('chat-settings.html')) return route.continue();
       const response = await route.fetch();
-      const tags = '<meta name="mao-account-id" content="MAO-FOUNDER000001">' +
-        '<meta name="mao-account-role" content="super_admin">' +
+      const tags = '<meta name="mao-account-id" content="' + accountId + '">' +
+        '<meta name="mao-account-role" content="' + accountRole + '">' +
         '<script src="/shared/js/mao-account-scope.js"></script>';
       return route.fulfill({response,body:(await response.text()).replace(/<head[^>]*>/i, head => head + tags)});
     });
-    await settings.addInitScript(seed(extra));
+    await settings.addInitScript(seed(extra, prefix));
     await settings.goto(BASE + '/chat/chat/chat-settings.html?roleId=role_a');
     await settings.locator('#walletContextPermission').check();
     await page.exposeFunction('r54RevokeWallet', () => settings.locator('#walletContextPermission').uncheck());
@@ -205,16 +208,18 @@ async function main() {
     });
     check('诊断等待期间撤回动态：不发 HTTP 请求', revoked.sawPost && revoked.captured.length === 0,
       JSON.stringify({sawPost:revoked.sawPost, requests:revoked.captured.length}));
-    const wallet = await sendAndCapture(browser, {
-      url: '/chat/chat/chat-detail.html?id=role_a',
-      extra: {workData: JSON.stringify({balance:123, history:[{roleId:'role_a',type:'expense'}]})},
-      revokeWallet: true,
-      waitMs: 1800
-    });
-    check('设置页撤销钱包：不发 HTTP 且保留原用户消息 ID',
-      wallet.sawPost && wallet.captured.length === 0 &&
-      wallet.saved.some(message => message.text === '你好' && message.mid && message.sendFailed),
-      JSON.stringify({preview:wallet.sawPost, requests:wallet.captured.length, rows:wallet.saved.length}));
+    for (const ordinary of [false, true]) {
+      const wallet = await sendAndCapture(browser, {
+        url: '/chat/chat/chat-detail.html?id=role_a',
+        extra: {workData: JSON.stringify({balance:123, history:[{roleId:'role_a',type:'expense'}]})},
+        revokeWallet: true, ordinary,
+        waitMs: 1800
+      });
+      check((ordinary ? '普通账号' : '创作者账号') + '设置页撤销钱包：不发 HTTP 且保留原用户消息 ID',
+        wallet.sawPost && wallet.captured.length === 0 &&
+        wallet.saved.some(message => message.text === '你好' && message.mid && message.sendFailed),
+        JSON.stringify({preview:wallet.sawPost, requests:wallet.captured.length, rows:wallet.saved.length}));
+    }
   } finally {
     await browser.close();
   }

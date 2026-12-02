@@ -113,3 +113,14 @@ jobs:
           path: test-results/fanwai-browser/
           if-no-files-found: ignore
           retention-days: 5
+      - name: Verify model transport, role context and letter guards
+        run: |
+          node --test tests/phone-transport-gate.r54.test.mjs tests/phone-context-privacy.r50.test.mjs tests/chat-final-privacy.r53.test.mjs tests/envelope-context-guard.test.mjs
+      - name: Verify worldbook bindings and revocation in Chromium
+        run: |
+          python3 -m http.server 8899 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8899/chat/chat/chat-detail.html >/dev/null
+          node tests/chat-worldbook-e2e-injection.r34.test.mjs
+          node --test tests/envelope-async-ownership.browser.mjs tests/phone-app-transport.browser.mjs

@@ -92,7 +92,7 @@
     /* ========== 单次 completion ========== */
 
     NS.complete = function (opts) {
-        // opts: { system, user, messages, temperature, model, timeoutMs, signal? }
+        // opts: { system, user, messages, temperature, model, timeoutMs, maxTokens, signal? }
         var config = opts.apiConfig || (Storage ? Storage.getApiConfig() : {});
         var apiKey = (config.apiKey || '').trim();
         if (!apiKey) {
@@ -118,7 +118,7 @@
             stream: false
         };
         // 高级参数（API 设置多方案升级）：仅在明确设置时发送，留空 = 用服务商默认值
-        var maxTokens = Number(config.maxTokens);
+        var maxTokens = Number(opts.maxTokens ?? config.maxTokens);
         if (maxTokens > 0) body.max_tokens = Math.floor(maxTokens);
         var topP = Number(config.topP);
         if (topP > 0 && topP < 1) body.top_p = topP;

@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-function transport(withGate = true) {
+function transport(withGate = true, respond) {
   const calls = [];
   const window = {PhoneStorage:{getApiConfig:()=>({model:'fixture',apiKey:'fixture',baseUrl:'https://example.invalid/v1'}),pushApiLog(){}}};
   const context = {window, AbortController, TextDecoder, setTimeout, clearTimeout,
     requestAnimationFrame: fn => fn(), fetch: async (_url, init) => {
       const body = JSON.parse(init.body);
       calls.push(body);
+      if (respond) return respond(body);
       return body.stream
         ? new Response('data: {"choices":[{"delta":{"content":"{}"}}]}\n\ndata: [DONE]\n\n')
         : Response.json({choices:[{message:{content:'{}'}}]});
@@ -42,4 +43,23 @@ test('legal transport preserves wire shape; missing shared gate refuses streamin
   const absent = transport(false);
   assert.equal((await absent.window.PhoneStream.chat(options)).ok,false);
   assert.equal(absent.calls.length,0);
+});
+
+
+test('streaming fallback rechecks authorization before the second request', async () => {
+  let allowed = true;
+  const {window, calls} = transport(true, () => {
+    allowed = false;
+    return new Response('', {status: 503});
+  });
+  const result = await window.PhoneStream.chat({
+    model: 'fixture', fallbackModels: ['backup'], apiKey: 'fixture',
+    baseUrl: 'https://example.invalid/v1',
+    messages: [{role: 'system', content: '合成'}],
+    verifyDispatch() {
+      if (!allowed) throw new Error('context revoked');
+    }
+  });
+  assert.deepEqual(calls.map(body => body.model), ['fixture']);
+  assert.equal(result.error.kind, 'config');
 });

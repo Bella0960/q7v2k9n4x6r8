@@ -361,6 +361,7 @@
     var worldbook = '';
     try {
       worldbook = policy.buildWorldbookInjectionText(chosen, {
+        completeEntries: true,
         currentText:String(options.currentText || ''),
         recentMessages:Array.isArray(options.recentMessages) ? options.recentMessages.slice(-8) : [],
         maxEntries:maxEntries,maxChars:1000000

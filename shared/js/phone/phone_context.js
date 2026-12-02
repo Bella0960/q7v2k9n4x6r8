@@ -23,17 +23,28 @@
 
     // Required sections are never truncated. Optional context gets the remaining
     // space after the task, schema, and identity have been accounted for.
-    NS.budgetPrompt = function (required, optional) {
+    NS.budgetPrompt = function (required, optional, reservedCharacters) {
         var fixed = Array.from(required);
-        if (fixed.length > PROMPT_LIMIT) {
+        var limit = PROMPT_LIMIT - (reservedCharacters || 0);
+        if (fixed.length > limit) {
             return {ok: false, code: 'REQUIRED_PROMPT_TOO_LONG'};
         }
-        var available = PROMPT_LIMIT - fixed.length;
-        var parts = Array.from(optional || '');
-        var kept = Math.min(parts.length, available);
-        return {ok: true, text: parts.slice(0, kept).join('') + required,
-            budget: {limit: PROMPT_LIMIT, required: fixed.length, optional: kept,
-                truncated: parts.length - kept}};
+        var available = limit - fixed.length;
+        var parts = Array.isArray(optional) ? optional : Array.from(optional || '');
+        var kept = 0;
+        var skipped = 0;
+        var output = [];
+        for (var part of parts) {
+            var cost = Array.from(part).length;
+            if (kept + cost > available) {
+                skipped += cost;
+                continue;
+            }
+            output.push(part);
+            kept += cost;
+        }
+        return {ok: true, text: output.join('') + required,
+            budget: {limit: PROMPT_LIMIT, required: fixed.length, optional: kept, truncated: skipped}};
     };
 
     function currentAccount() {
@@ -110,11 +121,48 @@
         return result;
     };
 
+    // A relationship provider must resolve ordered, stable role IDs for the
+    // active account and attest an explicit grant at its current version.
+    NS.prepareFriendAudience = function (readRelationship) {
+        var account = currentAccount();
+        var observed = new Map();
+        function read(authorId, viewerId) {
+            if (!account || currentAccount() !== account || typeof readRelationship !== 'function' ||
+                typeof authorId !== 'string' || typeof viewerId !== 'string' ||
+                !findCharacter(authorId) || !findCharacter(viewerId)) return null;
+            try {
+                var grant = readRelationship(account, authorId, viewerId);
+                if (grant?.accountId === account && grant.authorRoleId === authorId &&
+                    grant.viewerRoleId === viewerId && grant.status === 'accepted' &&
+                    grant.userAuthorized === true && grant.revoked !== true &&
+                    typeof grant.version === 'string' && grant.version.trim()) return grant.version;
+            } catch (_) { /* Unavailable authority grants no access. */ }
+            return null;
+        }
+        return {
+            isFriend: function (authorId, viewerId) {
+                var version = read(authorId, viewerId);
+                if (version === null) return false;
+                var key = JSON.stringify([authorId, viewerId]);
+                if (observed.has(key)) return observed.get(key) === version;
+                observed.set(key, version);
+                return true;
+            },
+            verify: function () {
+                for (var [key, version] of observed) {
+                    if (read(...JSON.parse(key)) !== version) throw new Error('FRIEND_AUDIENCE_CHANGED');
+                }
+            }
+        };
+    };
+
     NS.prepareChatPrivacy = function (roleId, readGroup, timelineReaders) {
         var account = currentAccount();
         if (!findCharacter(roleId) || !account) {
             throw new Error('CHAT_SCOPE_UNVERIFIED');
         }
+        var authority = global.RoleFriendshipAuthority;
+        var friends = NS.prepareFriendAudience(authority?.read?.bind(authority));
         function sourceSnapshot(group) {
             var role = findCharacter(roleId);
             var books = Storage.getWorldbooks();
@@ -142,7 +190,7 @@
             if (!moments && timelineReaders) posts = timelineReaders.read();
             var rolePrompt = timelineReaders?.role || timeline?.buildRolePrompt;
             var groupPrompt = timelineReaders?.group || timeline?.buildGroupPrompt;
-            var options = {accountId:account, viewerIds:[roleId], now:now};
+            var options = {accountId:account, viewerIds:[roleId], now:now, isFriend:friends.isFriend};
             var text = timeline ? (group ? groupPrompt(group.members, posts, options)
                 : rolePrompt(roleId, posts, options)) : '';
             return {source:sourceSnapshot(group), permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
@@ -151,6 +199,7 @@
         var now = Date.now();
         var initial = snapshot();
         return {text:initial.text, verify:function () {
+            friends.verify();
             if (JSON.stringify(snapshot()) !== JSON.stringify(initial)) throw new Error('CHAT_PERMISSION_CHANGED');
         }};
     };
@@ -212,9 +261,11 @@
         var account = currentAccount();
         var wallet = options.includeWallet === true ? walletContext(roleId) : [];
         var moments = options.includeMoments === true ? momentContext(roleId, options) : '';
-        var prompt = NS.budgetPrompt(roleContext.identity + required,
-            (wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '') +
-            (moments ? moments + '\n\n' : '') + roleContext.optional);
+        var prompt = NS.budgetPrompt(roleContext.identity + required, [
+            wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '',
+            moments ? moments + '\n\n' : '',
+            ...roleContext.optional
+        ], 'system'.length + 'user'.length);
         if (prompt.ok) prompt.verify = function () {
             if (currentAccount() !== account) throw new Error('CONTEXT_ACCOUNT_CHANGED');
             if (NS.buildPhoneRoleContext(roleId, appId, true).source !== originalSources) {
@@ -325,17 +376,13 @@
         });
         var output = [];
         var used = 0;
-        selected.slice(0, maxEntries).forEach(function (item) {
-            if (used >= maxChars) return;
-            var prefix = output.length ? '\n\n' : '';
-            var remaining = maxChars - used - prefix.length;
-            if (remaining <= 0) return;
-            var value = item.text;
-            if (value.length > remaining) value = value.slice(0, Math.max(0, remaining - 1)).replace(/\s+$/, '') + '…';
-            if (!value) return;
-            output.push(value);
-            used += prefix.length + value.length;
-        });
+        for (var item of selected) {
+            if (output.length >= maxEntries) break;
+            var cost = Array.from(item.text).length + (output.length ? 2 : 0);
+            if (used + cost > maxChars) continue;
+            output.push(item.text);
+            used += cost;
+        }
         return output.join('\n\n');
     }
 
@@ -519,8 +566,16 @@
         // Wallet and Moments require a verified, app-specific permission contract.
         // The generic context builder must not read their stores by default.
         parts.push(section('当前设备时间', nowLabel()));
-        if (splitForBudget === true) return {identity: identitySection, optional: parts.join(''), source: JSON.stringify([role, wbs, memories, history])};
-        return Array.from(identitySection + parts.join('')).slice(0, 16000).join('');
+        if (splitForBudget === true) return {identity: identitySection, optional: parts, source: JSON.stringify([role, wbs, memories, history])};
+        var identityCharacters = Array.from(identitySection);
+        if (identityCharacters.length >= 16000) return identityCharacters.slice(0, 16000).join('');
+        var remaining = 16000 - identityCharacters.length;
+        return identitySection + parts.filter(function (part) {
+            var cost = Array.from(part).length;
+            if (cost > remaining) return false;
+            remaining -= cost;
+            return true;
+        }).join('');
     };
 
 })(window);

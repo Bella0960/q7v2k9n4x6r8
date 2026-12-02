@@ -1123,33 +1123,15 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
                 newline + '只输出评论正文，20 至 60 字，不要加引号或解释。';
 
             var startedAt = Date.now();
-            var controller = new AbortController();
-            var timeoutId = setTimeout(function () { controller.abort(); }, 20000);
-            fetch(baseUrl + '/chat/completions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model: model,
-                    messages: [
-                        { role: 'system', content: systemPrompt },
-                        { role: 'user', content: userPrompt }
-                    ],
-                    temperature: config.temperature != null ? config.temperature : 0.8,
-                    stream: false
-                })
-            }).then(function (response) {
-                if (!response.ok) {
-                    return response.text().then(function (body) {
-                        var detail = body;
-                        try { detail = (JSON.parse(body).error || {}).message || body; } catch (e) {}
-                        throw new Error('HTTP ' + response.status + (detail ? '：' + detail.slice(0, 120) : ''));
-                    });
-                }
-                return response.json();
-            }).then(function (data) {
-                var reply = (((data || {}).choices || [])[0] || {}).message
-                    ? data.choices[0].message.content : '';
+            var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+            window.PhoneAPI.complete({
+                apiConfig: config,
+                system: systemPrompt,
+                user: userPrompt,
+                timeoutMs: 20000,
+                onDiagnostic: function () {}
+            }).then(function (reply) {
+                if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount) return;
                 reply = String(reply || '').replace(/^[“”"「」]+|[“”"「」]+$/g, '').replace(/^评论[:：]\s*/, '').trim();
                 if (!reply) throw new Error('角色没有返回评论');
                 reply = reply.slice(0, 160);
@@ -1194,8 +1176,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
                 logApiCall(model, 'success', startedAt);
             }).catch(function (err) {
                 logApiCall(model, 'error', startedAt, (err && err.message) ? err.message : '动态评论失败');
-            }).finally(function () {
-                clearTimeout(timeoutId);
             });
         }
 
@@ -1313,7 +1293,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             var apiKey = (config.apiKey || '').trim();
             if (!apiKey) { showToast('未配置 API Key，@好友无法自动回复'); return; }
 
-            var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
             var model = (config.model || 'gpt-3.5-turbo').trim();
             var content = post.content || '[图片动态]';
             var mentionIds = post.mentions || [];
@@ -1336,31 +1315,15 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
                     '只输出评论正文本身，不要加引号或解释。';
 
                 var start = Date.now();
-                var controller = new AbortController();
-                var timeoutId = setTimeout(function () { controller.abort(); }, 15000);
-
-                fetch(baseUrl + '/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + apiKey
-                    },
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        model: model,
-                        messages: [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: userPrompt }
-                        ],
-                        temperature: config.temperature != null ? config.temperature : 0.8,
-                        stream: false
-                    })
-                }).then(function (response) {
-                    if (!response.ok) throw new Error('HTTP ' + response.status);
-                    return response.json();
-                }).then(function (data) {
-                    var text = (((data || {}).choices || [])[0] || {}).message
-                        ? data.choices[0].message.content : '';
+                var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                window.PhoneAPI.complete({
+                    apiConfig: config,
+                    system: systemPrompt,
+                    user: userPrompt,
+                    timeoutMs: 15000,
+                    onDiagnostic: function () {}
+                }).then(function (text) {
+                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount) return;
                     text = String(text || '').replace(/^["""]+|["""]+$/g, '').replace(/^评论[:：]\s*/, '').trim();
                     if (!text) throw new Error('返回为空');
                     if (text.length > 120) text = text.slice(0, 120);
@@ -1407,8 +1370,6 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
                     logApiCall(model, 'success', start);
                 }).catch(function (err) {
                     logApiCall(model, 'error', start, (err && err.message) ? err.message : '');
-                }).finally(function () {
-                    clearTimeout(timeoutId);
                 });
             });
         }

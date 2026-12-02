@@ -1505,6 +1505,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     };
     openComposer(draft,null);
   }
+  function verifiedLetterAccount(){
+    var scope=window.__MAO_ACCOUNT_SCOPE__;
+    var identity=document.querySelector('meta[name="mao-account-id"]')?.content;
+    return scope?.ready === true && identity && scope.accountId === identity ? identity : null;
+  }
   function askCharacterToReply(){
     var letter=currentData.letters.find(function(l){return l.id===activeLetterId;});
     if(!letter || !currentRole) return;
@@ -1530,14 +1535,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '\n标题：'+(letter.title||'未命名信件')+
       '\n正文：\n'+(letter.content||'（来信附有图片）')+
       '\n\n请以'+(currentRole.name||'角色本人')+'的身份，写一封自然、完整、有私人信件感觉的回信。';
-    var originalAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var originalAccount=verifiedLetterAccount();
     var originalRole=currentContactId;
     var originalData=currentData;
+    var storedMailbox=Storage.getData(originalRole,'letters');
+    var originalStored=JSON.stringify(storedMailbox);
     var originalLetter=JSON.stringify(letter);
+    if (!originalAccount || JSON.stringify(storedMailbox?.letters?.find(item => item.id === letter.id)) !== originalLetter) {
+      button.disabled=false;button.textContent='请 TA 回信';
+      toast('信件或账号已变化，请重新打开信件');
+      return;
+    }
     PhoneAPI.complete({system:system,user:user,temperature:0.85,timeoutMs:30000}).then(function(text){
-      if (window.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
-          window.__MAO_ACCOUNT_SCOPE__.accountId !== originalAccount ||
-          currentContactId !== originalRole || currentData !== originalData) return;
+      if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData ||
+          JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
       if (JSON.stringify(currentData.letters.find(item => item.id === letter.id)) !== originalLetter) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的回信内容');
@@ -1547,8 +1559,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         content:content,images:[],envelopeColor:letterColor(letter),
         direction:'received',replyTo:letter.id,generated:true,createdAt:Date.now(),updatedAt:Date.now()
       };
-      currentData.letters.unshift(incoming);
-      if(!persistData()) throw new Error('回信没有保存成功，请检查本机储存空间');
+      if(!mutateAndPersist(function(){currentData.letters.unshift(incoming);}))
+        throw new Error('回信没有保存成功，请检查本机储存空间');
       toast('收到一封新回信');
       setView('homeView');currentFilter='received';updateFilterButtons();renderLetters();
       openLetter(incoming.id);
@@ -1579,13 +1591,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '不要编造重大共同经历，不要写成即时聊天，不要使用项目符号，不要解释生成过程。只输出信件正文。';
     var user='请以'+(currentRole.name||'角色本人')+'的身份，给'+currentUserName+'写一封自然、真诚、有私人信件感觉的信。'+
       '请结合你们已有的聊天、记忆与关系，不要使用固定模板。';
-    var originalAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var originalAccount=verifiedLetterAccount();
     var originalRole=currentContactId;
     var originalData=currentData;
+    var originalStored=JSON.stringify(Storage.getData(originalRole,'letters'));
     PhoneAPI.complete({system:system,user:user,temperature:0.88,timeoutMs:30000}).then(function(text){
-      if (window.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
-          window.__MAO_ACCOUNT_SCOPE__.accountId !== originalAccount ||
-          currentContactId !== originalRole || currentData !== originalData) return;
+      if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData ||
+          JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的信件内容');
       var incoming={

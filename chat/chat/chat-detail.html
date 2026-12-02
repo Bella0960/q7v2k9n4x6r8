@@ -5502,46 +5502,21 @@
         async function callAiNonStream(systemPrompt, userPrompt) {
             const cfg = getAiConfig();
             const apiKey = (cfg.apiKey || '').trim();
-            const baseUrl = (cfg.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-            const apiModel = (cfg.model || 'gpt-3.5-turbo').trim();
             if (!apiKey) {
                 if (typeof showToast === 'function') showToast('请先到【设置页 → API 设置】配置 API Key');
                 return null;
             }
-            const start = Date.now();
-            const controller = new AbortController();
-            const timeoutId = setTimeout(function () { controller.abort(); }, 15000);
             try {
-                const resp = await fetch(baseUrl + '/chat/completions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        model: apiModel,
-                        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-                        temperature: 0.3,
-                        stream: false
-                    })
+                const text = await window.PhoneAPI.complete({
+                    apiConfig: cfg,
+                    system: systemPrompt,
+                    user: userPrompt,
+                    temperature: 0.3,
+                    timeoutMs: 15000,
+                    onDiagnostic: function () {}
                 });
-                clearTimeout(timeoutId);
-                if (!resp.ok) {
-                    let raw = '';
-                    try { raw = await resp.text(); } catch (e) {}
-                    let detail = raw;
-                    try { detail = (JSON.parse(raw).error && JSON.parse(raw).error.message) || raw; } catch (e) {}
-                    logApiCall(apiModel, 'error', start, friendlyHttpError(resp.status, detail));
-                    return null;
-                }
-                const data = await resp.json();
-                let out = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-                out = String(out || '').trim();
-                if (!out) { logApiCall(apiModel, 'error', start, '空响应'); return null; }
-                logApiCall(apiModel, 'success', start, '');
-                return out;
+                return text.trim() || null;
             } catch (e) {
-                clearTimeout(timeoutId);
-                const em = (e && e.name === 'AbortError') ? '请求超时（15秒）' : ('连接失败：' + ((e && e.message) || ''));
-                logApiCall(apiModel, 'error', start, em);
                 return null;
             }
         }
@@ -6494,6 +6469,7 @@
                 if (window.ChatContextPolicy &&
                     typeof window.ChatContextPolicy.buildWorldbookInjectionText === 'function') {
                   worldbookText = window.ChatContextPolicy.buildWorldbookInjectionText(wbList, {
+                    completeEntries: true,
                     currentText: text,
                     recentMessages: (isGroupChat ? historyList.filter(function (m) {
                         return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
@@ -7626,6 +7602,7 @@
                     topP: config.topP,
                     connectMs: chatResponseTimeoutMs,
                     watchdogMs: chatResponseTimeoutMs,
+                    verifyDispatch: chatPrivacy.verify,
                     onCheckpoint: checkpointStream,
                     onPaint: paintStreamLive
                 });
@@ -10860,8 +10837,6 @@
       var config = {};
       try { config = JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) {}
       var apiKey = (config.apiKey || '').trim();
-      var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-      var apiModel = (config.model || 'gpt-3.5-turbo').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 
       var history = getHistory(), startIndex = getProcessedCount();
@@ -10902,25 +10877,23 @@
         sumToast('这批没有可整理的文字消息');
         return;
       }
-      var controller = new AbortController();
-      var timer = setTimeout(function () { controller.abort(); }, 20000);
-      var resp = await fetch(baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: apiModel, temperature: 0.3, stream: false, max_tokens: 600,
+      var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+      var text = (await window.PhoneAPI.complete({
+          apiConfig: config,
+          temperature: 0.3,
+          maxTokens: 600,
+          timeoutMs: 20000,
+          onDiagnostic: function () {},
           messages: [
             { role: 'system', content: '你是长期记忆整理助手。只整理当前这小批对话，不要把多件事压缩成空泛人格摘要。尽量保留具体人物、时间、专有名词、承诺、事件因果和未完成话题；没有证据的内容不要补造。输出 JSON 数组，每条格式为 {"content":"具体记忆","category":"key|plot|detail|anniversary|preference","importance":1到5的整数}。只输出 JSON 数组，没有值得长期保留的内容就输出 []。' },
             { role: 'user', content: '本批原始对话（消息序号 ' + startIndex + ' 至 ' + (endIndex - 1) + '）：\n' + transcript }
           ]
-        })
-      });
-      clearTimeout(timer);
-      if (!resp.ok) { sumToast(friendlyHttpError(resp.status, '')); overlay.style.display = 'none'; return; }
-      var data = await resp.json();
-      if (window.PhoneStorage?.getMemoryArchive(rid).revision !== revision) return;
-      var text = data && data.choices && data.choices[0] && data.choices[0].message ? (data.choices[0].message.content || '').trim() : '';
+      })).trim();
+      if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount ||
+          window.PhoneStorage?.getMemoryArchive(rid).revision !== revision) {
+        overlay.style.display = 'none';
+        return;
+      }
       var jsonMatch = text.match(/\[[\s\S]*\]/);
       if (!jsonMatch) throw new Error('memory-json-invalid');
       var items = JSON.parse(jsonMatch[0]);

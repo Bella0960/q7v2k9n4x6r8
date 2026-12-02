@@ -82,7 +82,7 @@
                     connectMs: Math.min(opts.connectMs ?? 15000, remaining),
                     totalMs: remaining
                 });
-                if (result.ok) return result;
+                if (result.ok || result.error?.kind === 'config') return result;
             }
             return { ok: false, fullText: '', error: { kind: 'capacity' } };
         } catch (error) {
@@ -206,6 +206,13 @@
             } catch (_) {
                 clearAllTimers();
                 finish({kind:'config', detail:'请求格式无效或超过容量限制'});
+                return;
+            }
+            try {
+                opts.verifyDispatch?.();
+            } catch (_) {
+                clearAllTimers();
+                finish({kind:'config', detail:'请求授权已变化'});
                 return;
             }
             var requestUrl = baseUrl + '/chat/completions';
