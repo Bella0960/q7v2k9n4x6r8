@@ -6012,7 +6012,41 @@
                     var regenBefore = historyList.slice();
                     var regenSource = historyList;
                     if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.removeTurnFromHistory === 'function') {
+                        // R50：中断提示（system_error）没有 turnId，不会随整轮删除；
+                        // 重生成成功后它会变成孤儿失败提示残留在时间线上。
+                        // 先定位紧随被替换轮尾部的相邻提示，随本轮一并从待提交列表移除；
+                        // 重生成失败时 restoreFailedRegeneration 恢复 regenBefore，提示原样保留。
+                        var regenTipEndIdx = -1;
+                        var regenTargetMidOnly = regenTargetId.split('#')[0];
+                        for (var regenScan = 0; regenScan < regenBefore.length; regenScan++) {
+                            if (String((regenBefore[regenScan] && regenBefore[regenScan].mid) || '') !== regenTargetMidOnly) continue;
+                            if (regenBefore[regenScan] && regenBefore[regenScan].turnId) {
+                                // 轮尾 = 目标自身与其后所有同 turnId 消息的最远位置。
+                                regenTipEndIdx = regenScan;
+                                for (var regenEnd = regenScan + 1; regenEnd < regenBefore.length; regenEnd++) {
+                                    if (regenBefore[regenEnd] && regenBefore[regenEnd].turnId === regenBefore[regenScan].turnId) {
+                                        regenTipEndIdx = regenEnd;
+                                    }
+                                }
+                            }
+                            break;
+                        }
                         historyList = window.ChatMessagePolicy.removeTurnFromHistory(historyList, regenTargetId);
+                        if (regenTipEndIdx >= 0 && !isGroupChat) {
+                            for (var tipScan = regenTipEndIdx + 1; tipScan < regenBefore.length; tipScan++) {
+                                var orphanTip = regenBefore[tipScan];
+                                if (!(orphanTip && (orphanTip.role === 'system_error' || orphanTip.isError))) break;
+                                var orphanPos = -1;
+                                for (var orphanFind = 0; orphanFind < historyList.length; orphanFind++) {
+                                    if (historyList[orphanFind] === orphanTip ||
+                                        (orphanTip.mid && historyList[orphanFind] && historyList[orphanFind].mid === orphanTip.mid)) {
+                                        orphanPos = orphanFind;
+                                        break;
+                                    }
+                                }
+                                if (orphanPos >= 0) historyList.splice(orphanPos, 1);
+                            }
+                        }
                     } else {
                         var regenParsed = window.ChatMessagePolicy && typeof window.ChatMessagePolicy.parseBubbleId === 'function'
                             ? window.ChatMessagePolicy.parseBubbleId(regenTargetId)
