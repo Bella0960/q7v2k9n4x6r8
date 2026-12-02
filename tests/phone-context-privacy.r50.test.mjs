@@ -72,3 +72,15 @@ test('speaker binding failures cannot reuse a stale dossier mount', () => {
   window.RoleWorldbookBindings.read = () => ({ok: true, ids: ['own']});
   assert.deepEqual(Array.from(select(books, [], role), book => book.id), ['own']);
 });
+
+test('shared context never defaults to global lore and bounds Unicode context', () => {
+  const {window} = fixture({
+    getWorldbooks: () => [{id: 'g', scope: 'global', content: 'UNMOUNTED_GLOBAL'}],
+    getChatHistory: () => [{text: 'VISIBLE_CHAT'}]
+  });
+  assert.doesNotMatch(window.PhoneContext.buildPhoneRoleContext('a', 'cafe'), /UNMOUNTED_GLOBAL/);
+  const large = fixture({getCharacters: () => [{id: 'a', persona: '😀'.repeat(20000)}]});
+  const context = large.window.PhoneContext.buildPhoneRoleContext('a', 'cafe');
+  assert.equal(Array.from(context).length, 16000);
+  assert.equal(context.isWellFormed(), true);
+});
