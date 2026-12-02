@@ -15,10 +15,6 @@ h1{margin:0;font-size:21px;letter-spacing:-.035em;font-weight:650}
 .admin-intro{display:block;padding:0;background:transparent;border:0;border-radius:0;box-shadow:none}
 .admin-intro h2{font-size:16px;margin:0;font-weight:630;letter-spacing:-.025em}
 .admin-intro p{font-size:11px;line-height:1.6;color:var(--muted);margin:3px 0 0}
-.stats-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:12px 0 13px;border:1px solid var(--line);border-radius:13px;background:#fff;overflow:hidden}
-.stat-card{padding:11px 9px;border-right:1px solid #f0f0f2;min-width:0}.stat-card:last-child{border-right:0}
-.stat-card span{display:block;font-size:10px;color:#898d95;white-space:nowrap}
-.stat-card strong{display:block;margin-top:5px;font-size:19px;font-weight:650;letter-spacing:-.03em}
 .admin-tabs{display:flex;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;border-bottom:1px solid #e4e5e8;margin-bottom:14px;scrollbar-width:none}
 .admin-tabs::-webkit-scrollbar{display:none}
 .tab-button{position:relative;flex:0 0 auto;min-height:44px;border:0;background:transparent;color:#8c9098;padding:11px 10px;font-size:11px;white-space:nowrap}
@@ -100,7 +96,7 @@ h1{margin:0;font-size:21px;letter-spacing:-.035em;font-weight:650}
 .dark-button{width:100%;min-height:47px;border:0;border-radius:12px;background:#23252a;color:#fff;font-size:12px;font-weight:600}
 .admin-footer{text-align:center;color:#a2a5ad;font-size:10px;line-height:1.7;margin:18px 0 0}
 .page-error{margin:10px 0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f7f7f8;color:#555b65;font-size:11px;line-height:1.6}
-@media(max-width:380px){.admin-shell{padding-left:13px;padding-right:13px}.stats-grid{gap:5px}.stat-card{padding:10px 7px} .stat-card span{font-size:9px}}
+@media(max-width:380px){.admin-shell{padding-left:13px;padding-right:13px}}
 
 
 /* Keep recovery controls reachable on narrow mobile screens. */
@@ -155,7 +151,7 @@ h1{margin:0;font-size:21px;letter-spacing:-.035em;font-weight:650}
 .audit-more{margin-top:8px}
 
 /* Compact mobile UI: native system status bar only; keep controls comfortable to tap. */
-@media(max-width:380px){.admin-header{padding-bottom:11px}.stat-card{padding:10px 6px}.stats-grid{margin:10px 0 11px}.tab-button{padding-left:9px;padding-right:9px}.account-row,.invite-row{gap:7px}.row-status{font-size:10px}}
+@media(max-width:380px){.admin-header{padding-bottom:11px}.tab-button{padding-left:9px;padding-right:9px}.account-row,.invite-row{gap:7px}.row-status{font-size:10px}}
 @media(prefers-reduced-motion:reduce){.admin-shell{scroll-behavior:auto}}
 
 /* Avoid iOS focus zoom and keep confirmation controls above the native keyboard. */

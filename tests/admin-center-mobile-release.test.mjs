@@ -14,14 +14,16 @@ test('mobile admin uses the native status bar and a compact, functional heading'
   assert.match(html, /class="admin-intro" aria-label="授权说明"/);
   assert.ok(css.includes('.admin-shell{width:min(100%,620px);min-height:100svh;margin:0 auto;padding:max(8px,env(safe-area-inset-top))'));
   assert.ok(css.includes('.admin-intro{display:block;padding:0;background:transparent;border:0'));
-  assert.ok(css.includes('grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:12px 0 13px'));
+  // B01-06 视觉去重：与总览重复的全局统计条样式已随元素一并移除。
+  assert.ok(!css.includes('stats-grid'));
+  assert.ok(!html.includes('stats-grid'));
 });
 
 test('editorial admin assets use fresh URLs and never enter the shared PWA shell', () => {
-  assert.ok(html.includes('./admin-center.css?v=20261117-ui1'));
-  assert.ok(html.includes('./admin-center-editorial.css?v=20261123-v1'));
-  assert.ok(html.includes('./admin-center.js?v=20261126-admin-overview1'));
-  assert.ok(html.includes('./admin-workspace.css?v=20261126-v2'));
+  assert.ok(html.includes('./admin-center.css?v=20261202-dedupe1'));
+  assert.ok(html.includes('./admin-center-editorial.css?v=20261202-dedupe1'));
+  assert.ok(html.includes('./admin-center.js?v=20261202-dedupe1'));
+  assert.ok(html.includes('./admin-workspace.css?v=20261202-dedupe1'));
   assert.ok(!html.includes('./admin-center.js?v=20261117-ui3'));
   assert.ok(!sw.includes("'./admin/admin-center.css?v="));
   assert.ok(!sw.includes("'./admin/admin-center.js?v="));
@@ -290,7 +292,8 @@ test('partial directory failures preserve the other successful mobile list', asy
     assert.equal(state.invitePageError, scenario.failure === 'invites');
     assert.ok(renderedAccounts >= 1 && renderedInvites >= 1, 'both directories settle and render');
     if (scenario.failure === 'accounts') {
-      assert.equal(get('statTotal').textContent, '—', 'an outage must not pretend no accounts exist');
+      // 断网不得把目录渲染成“0 个账号”：重置路径必须把计数打回占位符。
+      assert.equal(get('filterCountAll').textContent, '—', 'an outage must not pretend no accounts exist');
     }
     if (scenario.failure === 'invites') {
       assert.equal(get('inviteCountAll').textContent, '—', 'an outage must not pretend no invitations exist');
