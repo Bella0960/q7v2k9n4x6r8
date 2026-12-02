@@ -52,3 +52,16 @@ test('budget removes only old complete turns and preserves required content', ()
   assert.deepEqual(messages,[system,user,assistant]);
   assert.equal(window.PhoneContext.fitChatMessages([{role:'system',content:'中'.repeat(25000)},user]).ok,false);
 });
+
+test('budget drops optional system sections in priority order without cutting protocol or current message', () => {
+  const window = {};
+  runInNewContext(api, {window, console});
+  runInNewContext(source, {window, TextEncoder});
+  const recall = '\n\n【召回】' + '😀'.repeat(24000);
+  const dynamics = '\n\n【动态】公开内容';
+  const protocol = '【身份】角色\n【协议】保留😀';
+  const messages = [{role:'system',content:protocol + dynamics + recall}, {role:'user',content:'当前请求'}];
+  assert.ok(window.PhoneContext.fitChatMessages(messages, {}, [recall,dynamics]).ok);
+  assert.equal(messages[0].content, protocol + dynamics);
+  assert.equal(messages[1].content, '当前请求');
+});

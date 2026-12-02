@@ -6558,6 +6558,7 @@
                     (_, key) => values[key]);
             }
 
+            const optionalPromptSections = [];
             let systemPrompt = applyProtocolVars(rpProtocol);
             // Persona/protocol/worldbook are all placed before dynamic feature rules.
             // A {{persona}} expansion already contains the authored text; avoid
@@ -6566,7 +6567,8 @@
             if (!rpProtocol.includes('{{persona}}')) {
                 systemPrompt += '\n' + turnSpeakerPersona;
             }
-            systemPrompt += '\n\n【已经记录的用户信息】\n' + userMemoryText;
+            const userMemorySection = '\n\n【已经记录的用户信息】\n' + userMemoryText;
+            systemPrompt += userMemorySection;
             systemPrompt += '\n\n【最终设定优先级】角色身份、性格与语气以当前角色档案和全局伴侣协议为准；世界事实以当前激活的世界书为准。以下功能说明仅定义消息标记、权限和形式；冲突时以用户保存的协议为准。';
             // Put activated lore ahead of group/transport instructions, including
             // custom protocols without a {{worldbook}} placeholder.
@@ -6950,7 +6952,11 @@
                         return window.RolePublicTimeline.buildGroupPrompt(members, posts, options);
                     }
                 });
-                if (chatPrivacy.text) systemPrompt += '\n\n' + chatPrivacy.text;
+                if (chatPrivacy.text) {
+                    const section = '\n\n' + chatPrivacy.text;
+                    systemPrompt += section;
+                    optionalPromptSections.push(section);
+                }
             } catch (_) {
                 stopForMissingRoleSource('context-access', '角色上下文无法安全读取');
                 return;
@@ -7234,7 +7240,11 @@
                 if (isGroupChat) recallOptions.groupMembers =
                     currentGroup && Array.isArray(currentGroup.members) ? currentGroup.members : [];
                 const recalledText = window.MemoryRecall.buildHistoricalRecallText(recallableHistory, recallQuery, recallOptions);
-                if (recalledText) apiMessages[0].content += '\n\n' + recalledText;
+                if (recalledText) {
+                    const section = '\n\n' + recalledText;
+                    apiMessages[0].content += section;
+                    optionalPromptSections.unshift(section);
+                }
             }
 
             if (!isGroupChat && !isRegen && !contextOnly && (!silent || visionImageMids.length) &&
@@ -7366,7 +7376,8 @@
             };
             if (Number(config.maxTokens) > 0) requestFields.max_tokens = Math.floor(Number(config.maxTokens));
             if (Number(config.topP) > 0 && Number(config.topP) < 1) requestFields.top_p = Number(config.topP);
-            if (!window.PhoneContext.fitChatMessages(apiMessages, requestFields).ok) {
+            optionalPromptSections.push(userMemorySection);
+            if (!window.PhoneContext.fitChatMessages(apiMessages, requestFields, optionalPromptSections).ok) {
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                 stopForMissingRoleSource('context-budget', '必要提示词或当前消息超限，未发送请求');
                 return;

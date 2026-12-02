@@ -76,9 +76,24 @@
             {ok:false,code:'REQUEST_GATE_UNAVAILABLE'};
     };
 
-    NS.fitChatMessages = function (messages, requestFields) {
+    NS.fitChatMessages = function (messages, requestFields, optionalSections) {
         var result = NS.checkFinalMessages(messages, requestFields);
         if (result.ok || result.code !== 'FINAL_PAYLOAD_BUDGET') return result;
+        // Drop only exact, uniquely identified optional sections. Never match
+        // or rewrite text inside the user's protocol by approximation.
+        var system = messages[0];
+        if (system.role === 'system' && typeof system.content === 'string') {
+            for (var sectionText of optionalSections || []) {
+                if (!sectionText) continue;
+                var offset = system.content.indexOf(sectionText);
+                if (offset < 0 || offset !== system.content.lastIndexOf(sectionText)) continue;
+                system = {...system, content:system.content.slice(0, offset) +
+                    system.content.slice(offset + sectionText.length)};
+                messages[0] = system;
+                result = NS.checkFinalMessages(messages, requestFields);
+                if (result.ok || result.code !== 'FINAL_PAYLOAD_BUDGET') return result;
+            }
+        }
         // Keep the system contract and entire most recent turn. Only discard
         // prefixes ending immediately before the next complete user turn.
         var latest = messages.findLastIndex(function (message) { return message.role === 'user'; });
