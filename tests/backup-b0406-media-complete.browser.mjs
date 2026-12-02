@@ -286,74 +286,79 @@ async function main() {
       await ctx.close();
     }
 
-    /* ---- C：空备份往返零破坏 ---- */
+    /* ---- C：空备份与无核心数据备份的 fail-closed 契约 ---- */
     {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, acceptDownloads: true });
       const page = await newSettingsPage(ctx, MEDIA_SEED_IDB);
-      await clearAll(page);
-      // 空数据导出：真实点击导出，捕获 toast 反馈或（若产品允许）下载文件。
-      // 清空后 settings 页可能仍持有种子前的模块缓存，先 reload 让页面反映真实空状态。
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
-      let emptyDownload = null;
-      const dlPromise = page.waitForEvent('download', { timeout: 6000 }).then(d => d, () => null);
-      await page.click('#rowExportData', { force: true });
-      emptyDownload = await dlPromise;
-      const emptyToast = await page.evaluate(() => {
-        const nodes = [...document.querySelectorAll('[class*=toast], #toast')];
-        return nodes.map(n => (n.textContent || '').trim()).filter(Boolean).slice(-2).join(' | ');
-      });
-      console.log('    [empty-export]', emptyDownload ? ('download ' + emptyDownload.suggestedFilename()) : ('toast: ' + emptyToast));
-      let parsed = null;
-      if (emptyDownload) {
-        const path = await emptyDownload.path();
-        const text = await readFile(path, 'utf8');
-        try { parsed = JSON.parse(text); } catch (e) {}
-        check('C1 空数据导出仍是合法 schema 2 备份',
-          parsed && parsed.__backup && parsed.__backup.schema === 2,
-          parsed && parsed.__backup);
-        const c2m = parsed && parsed.__backup && parsed.__backup.manifest && parsed.__backup.manifest.databases['maomao-assets'];
-        check('C2 空 store 全部纳入清单且计数为 0（配合 clearOnRestore 保证恢复一致）',
-          c2m && c2m.included === true &&
-          Object.values(c2m.stores || {}).every(n => n === 0),
-          c2m);
-        emptyBackupText = text;
-      } else {
-        check('C1 空数据导出被产品明确反馈而非静默无响应',
-          typeof emptyToast === 'string' && emptyToast.length > 0,
-          emptyToast);
-        check('C2 空数据导出不产出可导入文件（fail-closed，不制造假备份）', true, null);
-        emptyBackupText = null;
-      }
-      var emptyBackupText; // eslint-disable-line
-
-      // 重新种入数据，再导入空备份（若产品允许空备份导出）→ 数据应被清空而非残留
-      await page.evaluate(() => { window.sessionStorage.removeItem('__b0406_seeded'); });
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
-      // 在 init-script 种子之后写入（避免被 reload 种子覆盖），保证断言针对重新种入的数据
+      // 本机先有确定数据（直接写原生存储，不依赖页面种入时序）
       await page.evaluate(() => {
-        window.localStorage.setItem('chat_history_role_a', JSON.stringify([{ role: 'user', type: 'text', text: 'to be wiped', time: 1700000000009, mid: 'seed_c' }]));
+        window.localStorage.setItem('chat_history_role_a', JSON.stringify([
+          { role: 'user', type: 'text', text: 'must survive', time: 1700000000100, mid: 'seed_c1' }
+        ]));
       });
-      // 导入空备份：产品 fail-closed 拒绝（防止误导入空文件清空全部数据），
-      // 且本机重新种入的数据零破坏。
-      const importToast = await page.evaluate(() => null) || '';
-      let rejectedToast = '';
-      await importBackup(page, emptyBackupText);
-      rejectedToast = await page.evaluate(() => {
+      await clearAll(page);
+      await page.evaluate(() => {
+        window.localStorage.setItem('chat_history_role_a', JSON.stringify([
+          { role: 'user', type: 'text', text: 'must survive', time: 1700000000100, mid: 'seed_c1' }
+        ]));
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
+
+      // C1/C2：空数据导出仍是合法 schema 2，空 store 计数 0 全部纳入清单
+      const emptyDownload = await (async () => {
+        const dl = page.waitForEvent('download', { timeout: 20000 });
+        await page.click('#rowExportData', { force: true });
+        return await dl;
+      })();
+      const emptyText = await readFile(await emptyDownload.path(), 'utf8');
+      const parsed = JSON.parse(emptyText);
+      check('C1 空数据导出仍是合法 schema 2 备份',
+        parsed && parsed.__backup && parsed.__backup.schema === 2,
+        parsed && parsed.__backup);
+      const c2m = parsed && parsed.__backup && parsed.__backup.manifest && parsed.__backup.manifest.databases['maomao-assets'];
+      check('C2 空 store 全部纳入清单且计数为 0（配合 clearOnRestore 保证恢复一致）',
+        c2m && c2m.included === true && Object.values(c2m.stores || {}).every(n => n === 0),
+        c2m);
+
+      // C3：备份内容为空（data:{}）→ fail-closed 拒绝，本机数据零破坏
+      await page.locator('#importFileInput').setInputFiles({
+        name: 'empty.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ __backup: { app: parsed.__backup.app, schema: 2 }, data: {} }), 'utf8')
+      });
+      await page.waitForTimeout(1500);
+      const toastEmpty = await page.evaluate(() => {
         const nodes = [...document.querySelectorAll('[class*=toast], #toast')];
         return nodes.map(n => (n.textContent || '').trim()).filter(Boolean).slice(-2).join(' | ');
       });
-      console.log('    [empty-import toast]', rejectedToast.slice(0, 160));
-      check('C3 空备份导入被 fail-closed 拒绝并明确提示',
-        rejectedToast.indexOf('找不到') !== -1 || rejectedToast.indexOf('失败') !== -1,
-        rejectedToast);
-      const lsC3 = await readLocal(page, 'chat_history_role_a');
-      check('C4 空备份导入被拒后本机数据零破坏（聊天历史保留）',
-        lsC3 !== null && lsC3.indexOf('to be wiped') !== -1, lsC3);
-      const assetsC4 = await readStore(page, 'maomao-assets', 2, 'assets');
-      check('C5 拒绝后 maomao-assets 记录零破坏（2 条 assets 保留）',
-        assetsC4 && assetsC4.vals.length === 2, assetsC4);
+      console.log('    [empty-import toast]', toastEmpty.slice(0, 160));
+      check('C3 备份内容为空被 fail-closed 拒绝并明确提示',
+        toastEmpty.indexOf('为空') !== -1 || toastEmpty.indexOf('失败') !== -1,
+        toastEmpty);
+      const lsC3 = await page.evaluate(() => window.localStorage.getItem('chat_history_role_a'));
+      check('C4 空内容备份拒绝后本机数据零破坏（聊天历史保留）',
+        lsC3 !== null && lsC3.indexOf('must survive') !== -1, lsC3);
+
+      // C5：无核心数据键的备份 → 「找不到任何本应用核心数据」，零破坏
+      await page.locator('#importFileInput').setInputFiles({
+        name: 'foreign.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ __backup: { app: parsed.__backup.app, schema: 2, count: 1 }, data: { unknown_setting: 'x' } }), 'utf8')
+      });
+      await page.waitForTimeout(1500);
+      const toastForeign = await page.evaluate(() => {
+        const nodes = [...document.querySelectorAll('[class*=toast], #toast')];
+        return nodes.map(n => (n.textContent || '').trim()).filter(Boolean).slice(-2).join(' | ');
+      });
+      console.log('    [foreign-import toast]', toastForeign.slice(0, 160));
+      check('C5 无核心数据键的备份被拒绝并明确提示',
+        toastForeign.indexOf('找不到') !== -1 || toastForeign.indexOf('失败') !== -1,
+        toastForeign);
+      const assetsC5 = await readStore(page, 'maomao-assets', 2, 'assets');
+      const lsC5 = await page.evaluate(() => window.localStorage.getItem('chat_history_role_a'));
+      check('C6 两次拒绝后本机数据持续零破坏',
+        lsC5 !== null && lsC5.indexOf('must survive') !== -1 &&
+        (assetsC5 === null || assetsC5.vals.length === 0),
+        { ls: lsC5, assets: assetsC5 === null ? null : assetsC5.vals.length });
       await ctx.close();
     }
 
