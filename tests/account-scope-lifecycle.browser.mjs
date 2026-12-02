@@ -31,7 +31,7 @@ const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
   if (url.pathname === '/app.html') {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
-    response.end(appHtml(url.searchParams.get('account') || ACCOUNT_A));
+    response.end(appHtml(url.searchParams.get('account') || ACCOUNT_A, url.searchParams.get('role') || 'user'));
     return;
   }
   if (url.pathname === '/shared/js/mao-account-scope.js') {
@@ -55,12 +55,12 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + server.address().port;
 
-async function ok(route, accountId = ACCOUNT_A) {
+async function ok(route, accountId = ACCOUNT_A, role = 'user') {
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'cache-control': 'no-store' },
-    body: JSON.stringify({ ok: true, account: { id: accountId, role: 'user', status: 'active' } })
+    body: JSON.stringify({ ok: true, account: { id: accountId, role, status: 'active' } })
   });
 }
 
@@ -327,7 +327,126 @@ try {
     await session.context.close();
   }
 
-  console.log('ACCOUNT_SCOPE_BROWSER_PASS ' + results.length + '/7');
+  stage = 'revoked-handles';
+  // 8) 会话失效后，失效前已持有的 localStorage/IndexedDB/Cache 句柄必须全部拒绝。
+  //    用「同页身份切换」触发失效（不导航，文档存储仍可访问，才能验证旧句柄）。
+  {
+    const session = await newContext();
+    const page = await session.context.newPage();
+    session.state.handler = route => ok(route);
+    await page.goto(origin + '/app.html?account=' + ACCOUNT_A);
+    assert.deepEqual(await readScope(page), { ready: true, accountId: ACCOUNT_A });
+
+    const prepared = await page.evaluate(async () => {
+      localStorage.setItem('held_key', 'v1');
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('held-db', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('kv');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const cache = await caches.open('held-cache');
+      await cache.put('/held.txt', new Response('v1'));
+      window.__heldDb = db;
+      window.__heldCache = cache;
+      return { read: localStorage.getItem('held_key') };
+    });
+    assert.equal(prepared.read, 'v1');
+
+    const switched = await page.evaluate(async () => {
+      document.querySelector('meta[name="mao-account-id"]').content = 'MAO-SYNTHSCOPEB001';
+      await new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = '/shared/js/mao-account-scope.js?' + Date.now();
+        script.onload = resolve;
+        script.onerror = resolve;
+        document.head.appendChild(script);
+      });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return {
+        ready: Boolean(window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.ready),
+        blocked: document.documentElement.textContent.includes('账号数据隔离暂不可用')
+      };
+    });
+    assert.equal(switched.ready, false, '失效后 ready 必须为 false');
+
+    const after = await page.evaluate(async () => {
+      const out = { read: null, readError: null, writeError: null, txError: null,
+        cacheError: null, cacheMatchError: null, openError: null, guarded: window.__heldDb?.__maoScopeGuarded === true };
+      try { out.read = localStorage.getItem('held_key'); } catch (e) { out.read = 'threw'; out.readError = String(e && e.message || e); }
+      try { localStorage.setItem('held_key', 'v2'); } catch (e) { out.writeError = String(e && e.message || e); }
+      try { window.__heldDb.transaction('kv').objectStore('kv').put('v2', 'k'); }
+      catch (e) { out.txError = String(e && e.message || e); }
+      try { await window.__heldCache.put('/held2.txt', new Response('v2')); }
+      catch (e) { out.cacheError = String(e && e.message || e); }
+      try { await window.__heldCache.match('/held.txt'); }
+      catch (e) { out.cacheMatchError = String(e && e.message || e); }
+      try { indexedDB.open('held-db'); } catch (e) { out.openError = String(e && e.message || e); }
+      return out;
+    });
+    assert.equal(after.read, null, '失效后不得继续读取旧账号数据: ' + String(after.readError));
+    assert.match(after.writeError || '', /会话已失效|存储访问被拒绝/);
+    assert.match(after.txError || '', /会话已失效|存储访问被拒绝/, '失效前打开的 IndexedDB 连接必须拒绝新事务');
+    assert.equal(after.guarded, true, '失效前打开的 IndexedDB 连接必须已安装守卫');
+    assert.match(after.cacheError || '', /会话已失效|存储访问被拒绝/, '失效前打开的 Cache 句柄必须拒绝写入');
+    assert.match(after.cacheMatchError || '', /会话已失效|存储访问被拒绝/, '失效前打开的 Cache 句柄必须拒绝读取');
+    assert.match(after.openError || '', /会话已失效|存储访问被拒绝/);
+    results.push('失效前已持有的 localStorage/IndexedDB/Cache 句柄在失效后全部拒绝');
+    await session.context.close();
+  }
+
+  stage = 'super-admin-revoke';
+  // 9) super_admin 同样受会话失效约束：保留原始键，但不得绕过失效保护。
+  {
+    const session = await newContext();
+    const page = await session.context.newPage();
+    session.state.handler = route => ok(route, ACCOUNT_A, 'super_admin');
+    await page.goto(origin + '/app.html?account=' + ACCOUNT_A + '&role=super_admin');
+    assert.deepEqual(await readScope(page), { ready: true, accountId: ACCOUNT_A });
+
+    const prepared = await page.evaluate(async () => {
+      localStorage.setItem('creator_key', 'v1');
+      const cache = await caches.open('creator-cache');
+      await cache.put('/c.txt', new Response('v1'));
+      window.__creatorCache = cache;
+      return { read: localStorage.getItem('creator_key'), rawKeys: Object.keys(localStorage) };
+    });
+    assert.equal(prepared.read, 'v1');
+    assert.equal(prepared.rawKeys.includes('creator_key'), true, 'super_admin 必须使用原始键，不加账号前缀');
+
+    const switched = await page.evaluate(async () => {
+      document.querySelector('meta[name="mao-account-id"]').content = 'MAO-SYNTHSCOPEB001';
+      document.querySelector('meta[name="mao-account-role"]').content = 'user';
+      await new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = '/shared/js/mao-account-scope.js?' + Date.now();
+        script.onload = resolve;
+        script.onerror = resolve;
+        document.head.appendChild(script);
+      });
+      await new Promise(resolve => setTimeout(resolve, 60));
+      return { ready: Boolean(window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.ready) };
+    });
+    assert.equal(switched.ready, false, 'super_admin 失效后 ready 必须为 false');
+
+    const after = await page.evaluate(async () => {
+      const out = { read: null, readError: null, writeError: null, cacheError: null, openError: null };
+      try { out.read = localStorage.getItem('creator_key'); } catch (e) { out.read = 'threw'; out.readError = String(e && e.message || e); }
+      try { localStorage.setItem('creator_key', 'v2'); } catch (e) { out.writeError = String(e && e.message || e); }
+      try { await window.__creatorCache.put('/c2.txt', new Response('v2')); }
+      catch (e) { out.cacheError = String(e && e.message || e); }
+      try { indexedDB.open('creator-db'); } catch (e) { out.openError = String(e && e.message || e); }
+      return out;
+    });
+    assert.equal(after.read, null, 'super_admin 失效后不得继续读取创作者数据: ' + String(after.readError));
+    assert.match(after.writeError || '', /会话已失效|存储访问被拒绝/);
+    assert.match(after.cacheError || '', /会话已失效|存储访问被拒绝/);
+    assert.match(after.openError || '', /会话已失效|存储访问被拒绝/);
+    results.push('super_admin 会话失效后不再拥有存储/IndexedDB/Cache 访问权限');
+    await session.context.close();
+  }
+
+  console.log('ACCOUNT_SCOPE_BROWSER_PASS ' + results.length + '/9');
   for (const line of results) console.log('PASS ' + line);
 } catch (error) {
   console.error('ACCOUNT_SCOPE_BROWSER_FAIL stage=' + stage, String(error?.stack || error).slice(0, 1600));

@@ -22,6 +22,19 @@
   var sessionProbeController = null;
   var lastSessionProbeAt = 0;
   var sessionProbeInterval = null;
+  // 失效前已打开的 IndexedDB 连接必须一并撤销：仅在 open() 时校验
+  // 挡不住页面持有的旧句柄继续 transaction()/put()。
+  var openedDatabases = [];
+  var revokedHandleError = null;
+
+  function revokeOpenedHandles() {
+    var error = new Error('MAO 账号会话已失效，存储访问被拒绝');
+    revokedHandleError = error;
+    for (var i = 0; i < openedDatabases.length; i += 1) {
+      try { openedDatabases[i].close(); } catch (closeError) {}
+    }
+    openedDatabases = [];
+  }
 
   function invalidateScope() {
     scopeReady = false;
@@ -34,6 +47,7 @@
       global.clearInterval(sessionProbeInterval);
     }
     sessionProbeInterval = null;
+    revokeOpenedHandles();
   }
 
   function scopeInactiveError() {
@@ -275,13 +289,10 @@
     }
   }
 
-  if (role === 'super_admin') {
-    // 唯一创始管理员继续使用原始本地存储；API 身份绑定已成功时才宣告就绪。
-    publishReadyScope();
-    return;
-  }
-
-  var prefix = '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
+  // 唯一创始管理员继续使用原始键（prefix 为空，物理名即逻辑名，数据不迁移），
+  // 但同样安装失效守卫：会话失效后不允许旧页面再用已持有的
+  // localStorage / IndexedDB / Cache 句柄读写创作者数据。
+  var prefix = role === 'super_admin' ? '' : '__mao_account_v1__' + encodeURIComponent(accountId) + '__';
 
   function scopedStorage(nativeStorage) {
     function keys() {
@@ -440,6 +451,67 @@
     }, true);
   }
 
+  // 失效前已打开的句柄必须一并守卫：IDBDatabase.transaction / objectStore 的读写、
+  // Cache 的 put/add/delete/match 在会话失效后立即拒绝，不能只拦 open()。
+  function defineGuarded(target, name, impl) {
+    try {
+      Object.defineProperty(target, name, { configurable: true, writable: true, value: impl });
+    } catch (error) {
+      try { target[name] = impl; } catch (assignError) {}
+    }
+    return target;
+  }
+
+  function guardObjectStore(store) {
+    ['get', 'getAll', 'getAllKeys', 'count', 'put', 'add', 'delete', 'clear',
+      'openCursor', 'openKeyCursor'].forEach(function (method) {
+      if (!store || typeof store[method] !== 'function') return;
+      var native = store[method];
+      defineGuarded(store, method, function () {
+        assertScopeActive();
+        return native.apply(store, arguments);
+      });
+    });
+    return store;
+  }
+
+  function guardTransaction(tx) {
+    if (!tx || typeof tx.objectStore !== 'function') return tx;
+    var nativeObjectStore = tx.objectStore;
+    defineGuarded(tx, 'objectStore', function () {
+      assertScopeActive();
+      return guardObjectStore(nativeObjectStore.apply(tx, arguments));
+    });
+    return tx;
+  }
+
+  function guardDatabase(db) {
+    if (!db || db.__maoScopeGuarded) return db;
+    var nativeTransaction = db.transaction;
+    if (typeof nativeTransaction === 'function') {
+      defineGuarded(db, 'transaction', function () {
+        assertScopeActive();
+        return guardTransaction(nativeTransaction.apply(db, arguments));
+      });
+    }
+    try { db.__maoScopeGuarded = true; } catch (error) {}
+    return db;
+  }
+
+  function guardCache(cache) {
+    if (!cache || cache.__maoScopeGuarded) return cache;
+    ['put', 'add', 'addAll', 'delete', 'match', 'matchAll', 'keys'].forEach(function (method) {
+      if (typeof cache[method] !== 'function') return;
+      var native = cache[method];
+      defineGuarded(cache, method, function () {
+        if (!scopeReady) return Promise.reject(scopeInactiveError());
+        return native.apply(cache, arguments);
+      });
+    });
+    try { cache.__maoScopeGuarded = true; } catch (error) {}
+    return cache;
+  }
+
   // Every local IndexedDB database is account-prefixed. The one super-admin
   // deliberately retains the original database names to preserve creator data.
   var nativeIndexedDB;
@@ -451,7 +523,18 @@
         if (property === 'open') return function (name, version) {
           assertScopeActive();
           var nextName = prefix + String(name);
-          return version === undefined ? target.open(nextName) : target.open(nextName, version);
+          var request = version === undefined ? target.open(nextName) : target.open(nextName, version);
+          // 登记并守卫已打开的连接：会话失效时统一 close，
+          // 且旧句柄上的 transaction()/objectStore 读写立即被拒绝。
+          if (request && typeof request.addEventListener === 'function') {
+            request.addEventListener('success', function () {
+              var db = request.result;
+              if (!db) return;
+              guardDatabase(db);
+              if (openedDatabases.indexOf(db) === -1) openedDatabases.push(db);
+            });
+          }
+          return request;
         };
         if (property === 'deleteDatabase') return function (name) {
           assertScopeActive();
@@ -493,7 +576,7 @@
       get: function (target, property) {
         if (property === 'open') return function (name) {
           if (!scopeReady) return Promise.reject(scopeInactiveError());
-          return target.open(prefix + String(name));
+          return target.open(prefix + String(name)).then(guardCache);
         };
         if (property === 'delete') return function (name) {
           if (!scopeReady) return Promise.reject(scopeInactiveError());
