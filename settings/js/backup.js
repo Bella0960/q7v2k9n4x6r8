@@ -1739,8 +1739,10 @@
             } catch (e) {
                 result.ok = false;
                 result.failed.push(entry.target.db + '（' + ((e && e.message) || '未知错误') + '）');
-                // 当前库的事务已 abort，自身数据保持不变；
-                // 只需回滚此前已经提交的库。
+                // restoreDatabase 每个 store 用独立事务：失败库内部可能已有前序 store 提交成功。
+                // 不能假设"当前库事务 abort → 自身数据不变"，必须把失败库也按恢复点回滚，
+                // 否则同库已提交的前序 store 会残留备份数据，造成跨 store 数据不一致。
+                completed.push(entry);
                 break;
             }
         }
