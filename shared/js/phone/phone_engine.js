@@ -84,16 +84,18 @@
             throw new Error('App 缺少 JSON schema');
         }
         // 1. 上下文
-        var roleContext = Context.buildPhoneRoleContext(contactId, appId);
+
 
         // 2. 最终 prompt
-        var finalUserPrompt = roleContext
-            + '\n' + GLOBAL_RULES
+        var required = '\n' + GLOBAL_RULES
             + '\n\n【当前 App：' + app.name + '】\n' + (app.prompt || '')
             + '\n\n【必须返回的 JSON 结构】\n' + (app.jsonSchema || '')
             + '\n\n现在直接返回 JSON，不要任何解释。';
 
-        return API.completeJSON({ user: finalUserPrompt });
+        var prompt = Context.prepareAppPrompt(contactId, appId, required, opts);
+        if (!prompt.ok) throw new Error(prompt.code);
+        prompt.verify();
+        return API.completeJSON({ user: prompt.text });
     };
 
     /* ========== 整机刷新 ==========
@@ -113,7 +115,7 @@
         if (!Context) throw new Error('PhoneContext 未加载');
 
         // 1. 上下文
-        var roleContext = Context.buildPhoneRoleContext(contactId, null);
+
 
         // 2. 各 App 的 schema 列表
         var registered = Apps?.list?.();
@@ -123,11 +125,10 @@
             })) throw new Error('App 注册或 JSON schema 不完整');
         var appIds = registered.map(function (a) { return a.id; });
         var appSchemas = registered.map(function (a) {
-            return '- ' + a.id + '（' + a.name + '）:\n' + (a.jsonSchema || '');
+            return '- ' + a.id + '（' + a.name + '）:\n' + (a.jsonSchema || '') + '\n' + (a.prompt || '');
         }).join('\n\n');
 
-        var finalUserPrompt = roleContext
-            + '\n' + GLOBAL_RULES
+        var required = '\n' + GLOBAL_RULES
             + '\n\n【整机刷新指令】'
             + '\n请先在内部构建一条统一的生活事件时间线（几点/在哪里/和谁/做了什么/花了多少钱），'
             + '\n然后根据这条时间线，为每个 App 生成对应的数据。'
@@ -140,7 +141,10 @@
             + '\n}'
             + '\n\n现在直接返回最外层 JSON，不要任何解释或 markdown。';
 
-        return API.completeJSON({ user: finalUserPrompt });
+        var prompt = Context.prepareAppPrompt(contactId, null, required, opts);
+        if (!prompt.ok) throw new Error(prompt.code);
+        prompt.verify();
+        return API.completeJSON({ user: prompt.text });
     };
 
     /* ========== 保存解析结果到 storage ==========

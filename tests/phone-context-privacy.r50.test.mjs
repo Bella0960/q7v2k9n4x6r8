@@ -115,3 +115,92 @@ test('saved source API validates group membership before resolving lore', () => 
   assert.equal(result.ok, false);
   assert.equal(result.code, 'group-speaker');
 });
+
+test('every registered app and refreshAll fit the actual request budget', async () => {
+  const {window, requests} = fixture({getChatHistory: () => [{text: '😀'.repeat(28000)}]});
+  runInNewContext(readFileSync('shared/js/phone/phone_apps.js', 'utf8'), {window, console});
+  const apps = window.PhoneApps;
+  // The engine captures the registry when it loads.
+  runInNewContext(readFileSync('shared/js/phone/phone_engine.js', 'utf8'), {window});
+  for (const app of apps.list()) {
+    await window.PhoneEngine.refreshApp({contactId: 'a', appId: app.id});
+    assert.ok(requests.at(-1).user.includes(app.jsonSchema));
+  }
+  await window.PhoneEngine.refreshAll({contactId: 'a'});
+  for (const app of apps.list()) {
+    assert.ok(requests.at(-1).user.includes(app.jsonSchema));
+    assert.ok(requests.at(-1).user.includes(app.prompt));
+  }
+  assert.equal(requests.length, apps.list().length + 1);
+  for (const {user} of requests) {
+    assert.ok(Array.from(user).length <= 24000);
+    assert.ok(user.isWellFormed());
+    assert.match(user, /姓名：同名/);
+  }
+  const {window: invalid, requests: blocked} = fixture();
+  invalid.PhoneApps.get = () => ({name: 'oversize', jsonSchema: '巨'.repeat(25000)});
+  await assert.rejects(invalid.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe'}), /REQUIRED_PROMPT_TOO_LONG/);
+  assert.equal(blocked.length, 0);
+});
+
+test('wallet grants are scoped, projected and checked again before model dispatch', async () => {
+  const {window, requests} = fixture();
+  const store = new Map();
+  window.document = {querySelector: () => ({content: 'account-a'})};
+  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-a'};
+  window.localStorage = {getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value)};
+  const opts = {contactId: 'a', appId: 'cafe', includeWallet: true};
+  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_PERMISSION_REQUIRED/);
+  assert.equal(window.PhoneContext.setWalletContextPermission('a', true), true);
+  store.set('workData', JSON.stringify({balance: 888, history: []}));
+  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_SCOPE_UNVERIFIED/);
+  store.set('workData', JSON.stringify({accountId: 'account-a', balance: 888, history: [
+    {roleId: 'a', type: 'expense', note: 'SENSITIVE', card: 'CARD', recipient: 'RECIPIENT'},
+    {roleId: 'b', type: 'income'}
+  ]}));
+  await window.PhoneEngine.refreshApp(opts);
+  assert.match(requests[0].user, /钱包活动类型】\n支出/);
+  assert.doesNotMatch(requests[0].user, /SENSITIVE|CARD|RECIPIENT|888|收入/);
+  const get = window.localStorage.getItem;
+  window.localStorage.getItem = key => {
+    if (key === 'workData') window.PhoneContext.setWalletContextPermission('a', false);
+    return get(key);
+  };
+  await assert.rejects(window.PhoneEngine.refreshApp(opts), /WALLET_PERMISSION_CHANGED/);
+  assert.equal(requests.length, 1);
+});
+
+test('dynamic audiences require explicit visibility and every group viewer, and reflect revocation', () => {
+  const window = {};
+  runInNewContext(readFileSync('shared/js/phone/role-public-timeline.js', 'utf8'), {window});
+  const post = {authorId: 'a', accountId: 'account-a', time: Date.now(), content: 'fixture'};
+  let friends = true;
+  const options = {accountId: 'account-a', viewerIds: ['b'], isFriend: () => friends};
+  const collect = (extra, opts = options) => window.RolePublicTimeline.collectRolePublicMoments('a', [{...post, ...extra}], opts);
+  assert.equal(collect({visibility: 'public'}).length, 1);
+  assert.equal(collect({visibility: 'friends'}).length, 1);
+  friends = false;
+  assert.equal(collect({visibility: 'friends'}).length, 0);
+  assert.equal(collect({visibility: 'custom', visibleTo: ['b']}).length, 1);
+  assert.equal(collect({visibility: 'custom', visibleTo: ['b']}, {...options, viewerIds: ['b', 'c']}).length, 0);
+  for (const extra of [{}, {visibility: 'private'}, {visibility: 'public', revoked: true},
+    {visibility: 'public', deletedAt: Date.now()}, {visibility: 'public', authorId: 'b'},
+    {visibility: 'public', accountId: 'account-b'}, {visibility: 'custom', visibleTo: 'b'}]) {
+    assert.equal(collect(extra).length, 0);
+  }
+});
+
+test('PhoneEngine blocks a post revoked between assembly and dispatch', async () => {
+  const post = {authorId: 'a', visibility: 'public', time: Date.now(), content: 'VISIBLE_POST'};
+  let reads = 0;
+  const {window, requests} = fixture({result: {getMoments() {
+    reads++;
+    return {ok: true, value: [{...post, revoked: reads > 1}]};
+  }}});
+  window.document = {querySelector: () => ({content: 'account-a'})};
+  window.__MAO_ACCOUNT_SCOPE__ = {ready: true, accountId: 'account-a'};
+  runInNewContext(readFileSync('shared/js/phone/role-public-timeline.js', 'utf8'), {window});
+  await assert.rejects(window.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe', includeMoments: true}), /MOMENT_AUDIENCE_CHANGED/);
+  assert.equal(reads, 2);
+  assert.equal(requests.length, 0);
+});

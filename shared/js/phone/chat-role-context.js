@@ -388,7 +388,13 @@
     }
     return {ok:true,role:role,persona:persona,tone:tone,protocol:protocol,
       expandedProtocol:expanded,worldbook:worldbook,
-      worldbookPolicyReady:true,activeBookCount:chosen.length};
+      worldbookPolicyReady:true,activeBookCount:chosen.length,
+      budgetPrompt: function (required, optional) {
+        var context = global.PhoneContext;
+        return context?.budgetPrompt
+          ? context.budgetPrompt(required, optional)
+          : {ok:false,code:'context-budget-unavailable'};
+      }};
   }
 
   // Every generated message must use the user's saved context, not a generic fallback.
