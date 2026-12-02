@@ -63,3 +63,38 @@ test('streaming fallback rechecks authorization before the second request', asyn
   assert.deepEqual(calls.map(body => body.model), ['fixture']);
   assert.equal(result.error.kind, 'config');
 });
+
+test('non-stream authorization rejection has one terminal and zero attempts', async () => {
+  const {window, calls} = transport();
+  for (const method of ['complete', 'completeJSON']) {
+    const events = [];
+    await assert.rejects(window.PhoneAPI[method]({
+      user: 'synthetic',
+      verifyDispatch() { throw new Error('private fixture details'); },
+      onDiagnostic(event) { events.push(event); }
+    }), {code: 'DISPATCH_DENIED'});
+    const terminals = events.filter(event => event.stage === 'request-terminal');
+    assert.equal(terminals.length, 1);
+    assert.equal(terminals[0].kind, 'config');
+    assert.ok(terminals[0].requestId);
+    assert.equal(terminals[0].attemptId, undefined);
+    assert.doesNotMatch(JSON.stringify(events), /private fixture/);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('inline images consume the same final wire budget in all chat transports', async () => {
+  const {window, calls} = transport();
+  const messages = [{role: 'user', content: [
+    {type: 'text', text: 'synthetic'},
+    {type: 'image_url', image_url: {url: 'data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024)}}
+  ]}];
+  for (const method of ['complete', 'completeJSON']) {
+    await assert.rejects(window.PhoneAPI[method]({messages}), /FINAL_PAYLOAD_BUDGET/);
+  }
+  const result = await window.PhoneStream.chat({
+    baseUrl: 'https://example.invalid/v1', apiKey: 'fixture', messages
+  });
+  assert.equal(result.error.kind, 'config');
+  assert.equal(calls.length, 0);
+});

@@ -38,7 +38,7 @@
         var owner = {accountId:accountId(), roleId:String(contactId), selected:Storage.getCurrentContactId?.(), appId:appId};
         if (!owner.accountId) throw new Error('CONTEXT_ACCOUNT_CHANGED');
         prompt.verify();
-        var result = await API.completeJSON({user:prompt.text});
+        var result = await API.completeJSON({user:prompt.text, verifyDispatch:prompt.verify});
         if (!ownsCurrentContext(owner)) throw new Error('CONTEXT_TARGET_CHANGED');
         if (result && typeof result === 'object') {
             owners.set(result, owner);

@@ -115,7 +115,7 @@ jobs:
           retention-days: 5
       - name: Verify model transport, role context and letter guards
         run: |
-          node --test tests/phone-transport-gate.r54.test.mjs tests/phone-context-privacy.r50.test.mjs tests/chat-final-privacy.r53.test.mjs tests/envelope-context-guard.test.mjs
+          node --test tests/phone-api-nonstream-outcome.test.mjs tests/phone-request.round22.test.mjs tests/phone-transport-gate.r54.test.mjs tests/phone-context-privacy.r50.test.mjs tests/chat-final-privacy.r53.test.mjs tests/envelope-context-guard.test.mjs
       - name: Verify worldbook bindings and revocation in Chromium
         run: |
           python3 -m http.server 8899 --bind 127.0.0.1 &

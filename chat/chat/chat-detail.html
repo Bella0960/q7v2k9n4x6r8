@@ -7676,7 +7676,8 @@
                 } else {
                     errText = '连接失败: ' + (e.detail || '请检查 API 设置是否正确（可能是跨域或地址不正确）');
                 }
-                logApiCall(apiModel, 'error', apiCallStart, errText);
+                logApiCall(apiModel, 'error', apiCallStart,
+                    e.kind === 'http' ? 'HTTP ' + e.status : 'AI 请求失败');
             } else {
                 logApiCall(apiModel, 'success', apiCallStart);
             }
