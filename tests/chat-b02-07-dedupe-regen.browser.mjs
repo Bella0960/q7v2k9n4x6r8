@@ -240,3 +240,4 @@ try {
   await browser.close();
   server.close();
 }
+// NOTE: PR targets the QA integration batch base (integration/qa-batch-84e9ca637a7d).
