@@ -211,9 +211,10 @@ button,a{font:inherit}
     } else if (card.status === 'paused') {
       actions = '<button type="button" class="action-btn primary" data-action="resume" data-id="' + id + '">恢复使用</button>';
     }
-    // R43：仅有失败待补发记录时显示补发入口（最小、明确，不改变无故障卡片 UI）。
-    if (card.pendingNotice && card.pendingNotice.mid) {
-      actions += '<button type="button" class="action-btn" data-action="resend-notice" data-id="' + id + '">补发通知</button>';
+    // R44：有待补发队列时显示补发入口与条数（含旧单条字段迁移后的内容）。
+    var pendingCount = api.readPendingNotices(card).length;
+    if (pendingCount) {
+      actions += '<button type="button" class="action-btn" data-action="resend-notice" data-id="' + id + '">补发通知（' + pendingCount + '）</button>';
     }
     var currentUsage = ['active', 'paused'].indexOf(card.status) !== -1
       ? '<div class="progress-track"><div class="progress-fill" style="width:' + pct.toFixed(2) + '%"></div></div>' +
@@ -337,34 +338,40 @@ button,a{font:inherit}
     var mid = noticeMid(id, operationId);
     var noticeSaved = !verb || await appendRoleNotice(card, verb, mid);
     if (verb && !noticeSaved) {
-      // R43：通知失败不回滚卡片状态，保留可重试状态；补发只重发原 mid。
-      api.setPendingNotice(id, {
+      // R44：失败通知独立入队；新的成功/失败都不得覆盖或清空其他未送达通知。
+      api.enqueuePendingNotice(id, {
         operationId: operationId, mid: mid, action: action, message: verb,
-        status: card.status
+        status: card.status, time: Date.now()
       });
-    } else if (card.pendingNotice) {
-      api.setPendingNotice(id, null);
     }
+    // R44：成功送达的通知若此前因其它失败入队，按 mid 精确出队（不误删他人）。
     render();
     toast(noticeSaved
       ? (({accept:'已领取，可以在商店和外卖结算使用',reject:'已婉拒这张卡',pause:'卡片已暂停',resume:'卡片已恢复使用'})[action] || '已更新')
       : '卡片操作已保存，但聊天通知未写入，可点「补发通知」重试');
   }
-  // R43：最小补发机制——只重发原 operationId 对应的 mid，不调用 update，
-  // 不再次执行卡片状态转换；成功后清除待补发状态。
+  // R44：逐条补发队列——只重发原 mid，不调用 update、不二次执行状态转换；
+  // 每条成功只删除对应 mid，失败的继续保留，可再次补发。
   async function resendNotice(id) {
     if (!api) return;
     var card = api.find(id);
-    var pending = card && card.pendingNotice;
-    if (!pending || !pending.mid) return;
-    var noticeSaved = await appendRoleNotice(card, pending.message, pending.mid);
-    if (noticeSaved) {
-      api.setPendingNotice(id, null);
-      toast('聊天通知已补发');
-    } else {
-      toast('补发失败，卡片状态已保留，请稍后重试');
+    if (!card) return;
+    var pending = api.readPendingNotices(card);
+    if (!pending.length) return;
+    var success = 0;
+    var failed = 0;
+    for (var i = 0; i < pending.length; i++) {
+      var item = pending[i];
+      var noticeSaved = await appendRoleNotice(card, item.message, item.mid);
+      if (noticeSaved) {
+        api.removePendingNotice(id, item.mid);
+        success += 1;
+      } else {
+        failed += 1;
+      }
     }
     render();
+    toast(failed ? ('已补发 ' + success + ' 条，' + failed + ' 条仍待补发') : ('聊天通知已补发 ' + success + ' 条'));
   }
 
   document.querySelector('.filters').addEventListener('click', function (event) {

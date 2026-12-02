@@ -87,6 +87,7 @@ jobs:
           npm run test:chat:bubbles
           npm run test:chat:contract
           npm run test:chat:atomic:browser
+          npm run test:wallet:family-card:browser
           npm run test:desktop:layout
           npm run test:bugfix:blockers
           npm run test:media:backup

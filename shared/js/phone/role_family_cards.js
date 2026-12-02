@@ -119,15 +119,71 @@
     return card;
   }
 
-  // R43：通知补发状态持久化在卡片上。只有「真实转换」才会生成新 operationId；
-  // 补发只重发原 mid，绝不再次调用 update，也不执行第二次状态转换。
-  function setPendingNotice(cardId, notice) {
+  // R44：待补发通知队列。R43 的单条 pendingNotice 会丢失通知：
+  // pause 失败未补发就 resume 成功时会清空， resume 失败时会覆盖。
+  // 队列按 mid 幂等入队；补发逐条进行，只有成功项才出队。
+  var PENDING_KEY = 'pendingNotices';
+
+  function normalizeNotice(item) {
+    if (!item || typeof item !== 'object') return null;
+    var mid = String(item.mid || '');
+    if (!mid) return null;
+    return {
+      mid: mid,
+      operationId: String(item.operationId || ''),
+      action: String(item.action || ''),
+      message: String(item.message || ''),
+      status: String(item.status || ''),
+      time: Number(item.time) || 0
+    };
+  }
+
+  // 读取队列时把旧单条 pendingNotice 无损迁入（不丢 mid/message）。
+  // 纯读取不写存储；迁移在 enqueue/remove 的真实写入时落盘。
+  function readPendingNotices(card) {
+    if (!card) return [];
+    var list = Array.isArray(card[PENDING_KEY]) ? card[PENDING_KEY].map(normalizeNotice).filter(Boolean) : [];
+    var seen = Object.create(null);
+    list.forEach(function (item) { seen[item.mid] = true; });
+    var legacy = normalizeNotice(card.pendingNotice);
+    if (legacy && !seen[legacy.mid]) {
+      list.push(legacy);
+      seen[legacy.mid] = true;
+    }
+    return list;
+  }
+
+  function enqueuePendingNotice(cardId, notice) {
+    var item = normalizeNotice(notice);
+    if (!item) return false;
     var cards = readAll();
-    var card = cards.find(function (item) { return String(item.id) === String(cardId); });
+    var card = cards.find(function (entry) { return String(entry.id) === String(cardId); });
     if (!card) return false;
-    if (notice && typeof notice === 'object') card.pendingNotice = notice;
-    else delete card.pendingNotice;
+    var list = readPendingNotices(card);
+    var exists = list.some(function (entry) { return entry.mid === item.mid; });
+    if (!exists) list.push(item);
+    card[PENDING_KEY] = list;
+    // 兼容旧字段：迁移完成后清除单条槽位，避免双重读取。
+    if (card.pendingNotice) delete card.pendingNotice;
     return writeAll(cards);
+  }
+
+  function removePendingNotice(cardId, mid) {
+    var target = String(mid || '');
+    if (!target) return false;
+    var cards = readAll();
+    var card = cards.find(function (entry) { return String(entry.id) === String(cardId); });
+    if (!card) return false;
+    var list = readPendingNotices(card).filter(function (entry) { return entry.mid !== target; });
+    card[PENDING_KEY] = list;
+    if (card.pendingNotice) delete card.pendingNotice;
+    return writeAll(cards);
+  }
+
+  // R43 兼容别名：旧调用若仍传单条对象，按 mid 入队；传 null 不再清空整队。
+  function setPendingNotice(cardId, notice) {
+    if (!notice) return true;
+    return enqueuePendingNotice(cardId, notice);
   }
 
   function update(cardId, action) {
@@ -231,6 +287,9 @@
     canUse: canUse,
     createInvite: createInvite,
     update: update,
+    readPendingNotices: readPendingNotices,
+    enqueuePendingNotice: enqueuePendingNotice,
+    removePendingNotice: removePendingNotice,
     setPendingNotice: setPendingNotice,
     applyRoleChange: applyRoleChange,
     consume: consume

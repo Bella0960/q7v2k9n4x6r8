@@ -1,15 +1,17 @@
 /**
- * B02-03 R43：亲属卡状态转换通知 · 真实浏览器端到端回归
+ * B02-03 R43 + R44：亲属卡状态转换通知 · 真实浏览器端到端回归
  *
  * 真实性保证：
- *   1. 直接加载真实的 wallet/family-cards.html、shared/js/phone/role_family_cards.js、
- *      shared/js/phone/chat-history-atomic.js；不 mock 被测业务函数，不用正则提取源码代替运行。
- *   2. 只种入合成角色与合成卡片作为环境数据（addInitScript），数据与被测逻辑隔离。
+ *   1. 直接加载当前 checkout 仓库根中真实的 wallet/family-cards.html、
+ *      shared/js/phone/role_family_cards.js、shared/js/phone/chat-history-atomic.js；
+ *      不 mock 被测业务函数，不用正则提取源码代替运行，不依赖仓库外目录。
+ *   2. 只种入合成角色与合成卡片作为环境数据，数据与被测逻辑隔离。
  *   3. 聊天历史由真实 ChatHistoryAtomic（Web Locks + BroadcastChannel + 同源 localStorage）写入。
  *   4. 两标签场景使用同一 BrowserContext、同源 localStorage、浏览器原生 Web Locks 与
  *      BroadcastChannel；一个标签执行真实亲属卡操作，另一个标签用真实原子引擎并发写独立消息。
  *
- * 运行（在 b02-lab 下）：node tests/wallet-family-card-transition.r43.browser.mjs
+ * 运行（仓库根）：npm run test:wallet:family-card:browser
+ *             或 node tests/wallet-family-card-transition.r43.browser.mjs
  */
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
@@ -17,7 +19,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, dirname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../r43-runtime');
+// R44：服务根目录就是当前 Git checkout 的仓库根（tests 的上一级），
+// 不再指向 r43-runtime 或任何仓库外临时镜像。
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8931;
 const BASE = 'http://127.0.0.1:' + PORT;
 const ROLE = 'role_r43';
@@ -190,10 +194,10 @@ async function main() {
       });
       await page.click('[data-action="pause"][data-id="c3"]', { force: true });
       await page.waitForFunction(() => window.RoleFamilyCards.find('c3').status === 'paused');
-      await page.waitForFunction(() => !!window.RoleFamilyCards.find('c3').pendingNotice, null, { timeout: 5000 });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('c3')).length > 0, null, { timeout: 5000 });
       const before = await readHistory(page);
       check('3a 通知失败时卡片状态已保存为 paused', await page.evaluate(() => window.RoleFamilyCards.find('c3').status) === 'paused');
-      check('3b 通知失败时保留可重试状态', await page.evaluate(() => !!window.RoleFamilyCards.find('c3').pendingNotice));
+      check('3b 通知失败时保留可重试状态', await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('c3')).length > 0));
       check('3c 通知失败时聊天历史为空', before.length === 0, before.length);
       // 点击真实补发按钮
       await page.click('[data-action="resend-notice"][data-id="c3"]', { force: true });
@@ -203,7 +207,7 @@ async function main() {
       }, HISTORY_KEY, { timeout: 15000 });
       const after = await readHistory(page);
       check('3d 补发成功后聊天历史有一条', after.length === 1, after.length);
-      check('3e 补发成功后清除待补发状态', await page.evaluate(() => !window.RoleFamilyCards.find('c3').pendingNotice));
+      check('3e 补发成功后清除待补发状态', await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('c3')).length === 0));
       check('3f 补发不生成新 mid（与原 pending 一致）', after[0].mid === 'family_card_c3_' + await page.evaluate(() => window.RoleFamilyCards.find('c3').operationId), after[0].mid);
       await ctx.close();
     }
@@ -225,7 +229,7 @@ async function main() {
       const hist = await readHistory(page);
       check('4b 引擎缺失时卡片状态仍保存', await page.evaluate(() => window.RoleFamilyCards.find('c4').status) === 'paused');
       check('4c 引擎缺失时不写聊天历史（无无锁覆盖）', hist.length === 0, hist.length);
-      check('4d 引擎缺失时保留可重试状态', await page.evaluate(() => !!window.RoleFamilyCards.find('c4').pendingNotice));
+      check('4d 引擎缺失时保留可重试状态', await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('c4')).length > 0));
       await ctx.close();
     }
 
@@ -286,6 +290,156 @@ async function main() {
       });
       check('6b 旧卡片可正常操作且不丢失消费记录', after.status === 'paused' && after.historyLen === 1, after);
       check('6c 旧卡片真实转换后获得新 operationId', after.hasOp === true, after);
+      await ctx.close();
+    }
+
+    /* ========== R44 场景 7：pause 失败不补发 → resume 成功；pause 队列项不丢 ========== */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await newPage(ctx, [makeCard('q7', 'active')]);
+      // 原子引擎按 action 反馈失败：只有 pause 那次失败（模拟瞬时锁失败）
+      await page.evaluate(() => {
+        const atomic = window.ChatHistoryAtomic;
+        const original = atomic.appendManyIf.bind(atomic);
+        atomic.appendManyIf = (roleId, msgs, guard, initial) => {
+          const isPause = msgs.some(m => /_pause_/.test(String(m.mid || '')));
+          if (isPause) return Promise.resolve({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } });
+          return original(roleId, msgs, guard, initial);
+        };
+      });
+      await page.click('[data-action="pause"][data-id="q7"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q7')).length === 1);
+      await page.click('[data-action="resume"][data-id="q7"]', { force: true });
+      await page.waitForFunction(key => {
+        const raw = window.localStorage.getItem(key);
+        return raw && JSON.parse(raw).length >= 1;
+      }, HISTORY_KEY, { timeout: 15000 });
+      const state = await page.evaluate(() => ({
+        pending: window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q7')),
+        status: window.RoleFamilyCards.find('q7').status
+      }));
+      const hist = await readHistory(page);
+      check('7a 后续 resume 成功不覆盖未补发的 pause 通知', state.pending.length === 1 && /_pause_/.test(state.pending[0].mid), state.pending);
+      check('7b resume 通知已正常写入历史', hist.length === 1 && /_resume_/.test(hist[0].mid), hist.map(m => m.mid));
+      check('7c 卡片状态为 active', state.status === 'active', state.status);
+      await ctx.close();
+    }
+
+    /* ========== R44 场景 8：pause 失败 + resume 失败 → 两条 pending，补发各写一条 ========== */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await newPage(ctx, [makeCard('q8', 'active')]);
+      await page.evaluate(() => {
+        const atomic = window.ChatHistoryAtomic;
+        atomic.appendManyIf = () => Promise.resolve({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } });
+      });
+      await page.click('[data-action="pause"][data-id="q8"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q8')).length === 1);
+      await page.click('[data-action="resume"][data-id="q8"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q8')).length === 2);
+      const pending = await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q8')));
+      check('8a 两条失败通知独立入队互不覆盖', pending.length === 2 && pending.some(p => /_pause_/.test(p.mid)) && pending.some(p => /_resume_/.test(p.mid)), pending.map(p => p.mid));
+      // 恢复真实原子引擎后补发
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      for (let i = 0; i < 100; i++) { if (await page.evaluate(() => !!window.RoleFamilyCards)) break; await page.waitForTimeout(100); }
+      await page.click('[data-action="resend-notice"][data-id="q8"]', { force: true });
+      await page.waitForFunction(key => {
+        const raw = window.localStorage.getItem(key);
+        return raw && JSON.parse(raw).length >= 2;
+      }, HISTORY_KEY, { timeout: 15000 });
+      const hist = await readHistory(page);
+      const left = await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q8')).length);
+      check('8b 补发两条各写入一条消息', hist.length === 2, hist.map(m => m.mid));
+      check('8c 补发成功后队列清空', left === 0, left);
+      await ctx.close();
+    }
+
+    /* ========== R44 场景 9：部分补发成功只删除成功项，失败项保留 ========== */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await newPage(ctx, [makeCard('q9', 'active')]);
+      await page.evaluate(() => {
+        const atomic = window.ChatHistoryAtomic;
+        atomic.appendManyIf = () => Promise.resolve({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } });
+      });
+      await page.click('[data-action="pause"][data-id="q9"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q9')).length === 1);
+      await page.click('[data-action="resume"][data-id="q9"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q9')).length === 2);
+      // reload 恢复真实引擎，再让 pause 那 mid 成功、resume 那 mid 继续失败
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      for (let i = 0; i < 100; i++) { if (await page.evaluate(() => !!window.RoleFamilyCards)) break; await page.waitForTimeout(100); }
+      await page.evaluate(() => {
+        const atomic = window.ChatHistoryAtomic;
+        const original = atomic.appendManyIf.bind(atomic);
+        atomic.appendManyIf = (roleId, msgs, guard, initial) => {
+          const isResume = msgs.some(m => /_resume_/.test(String(m.mid || '')));
+          if (isResume) return Promise.resolve({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } });
+          return original(roleId, msgs, guard, initial);
+        };
+      });
+      await page.click('[data-action="resend-notice"][data-id="q9"]', { force: true });
+      await page.waitForFunction(key => {
+        const raw = window.localStorage.getItem(key);
+        return raw && JSON.parse(raw).length >= 1;
+      }, HISTORY_KEY, { timeout: 15000 });
+      const state = await page.evaluate(() => ({
+        pending: window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q9'))
+      }));
+      const hist = await readHistory(page);
+      check('9a 成功的 pause 消息已写入', hist.length === 1 && /_pause_/.test(hist[0].mid), hist.map(m => m.mid));
+      check('9b 只删除成功项，resume 失败项保留', state.pending.length === 1 && /_resume_/.test(state.pending[0].mid), state.pending.map(p => p.mid));
+      await ctx.close();
+    }
+
+    /* ========== R44 场景 10：重复点击补发，同一 mid 幂等不重复消息 ========== */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await newPage(ctx, [makeCard('q10', 'active')]);
+      await page.evaluate(() => { window.ChatHistoryAtomic.appendManyIf = () => Promise.resolve({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } }); });
+      await page.click('[data-action="pause"][data-id="q10"]', { force: true });
+      await page.waitForFunction(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q10')).length === 1);
+      // reload 恢复真实原子引擎（此前被覆盖为永远失败），再用同一 mid 真实写入两次
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      for (let i = 0; i < 100; i++) { if (await page.evaluate(() => !!window.ChatHistoryAtomic)) break; await page.waitForTimeout(100); }
+      const mid = await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q10'))[0].mid);
+      const dup = await page.evaluate(async ({ key, mid }) => {
+        const msg = { role: 'user', type: 'text', text: '补发', time: Date.now(), mid };
+        const r1 = await window.ChatHistoryAtomic.appendManyIf('role_r43', [msg], null, []);
+        await window.ChatHistoryAtomic.appendManyIf('role_r43', [msg], null, []);
+        const raw = window.localStorage.getItem(key);
+        return { ok: r1.ok, count: raw ? JSON.parse(raw).length : 0 };
+      }, { key: HISTORY_KEY, mid });
+      check('10a 同一 mid 两次写入只保留一条消息', dup.ok === true && dup.count === 1, dup);
+      await ctx.close();
+    }
+
+    /* ========== R44 场景 11：旧单条 pendingNotice 无损迁移并补发 ========== */
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await newPage(ctx, [makeCard('q11', 'paused', { operationId: 'op_q11_pause_1', operationSeq: 1 })]);
+      // 直接写入 R43 旧格式单条 pendingNotice
+      await page.evaluate(() => {
+        const cards = window.RoleFamilyCards.readAll();
+        cards[0].pendingNotice = {
+          operationId: 'op_q11_pause_1', mid: 'family_card_q11_op_q11_pause_1',
+          action: 'pause', message: '旧版暂停通知', status: 'paused'
+        };
+        window.RoleFamilyCards.writeAll(cards);
+      });
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      for (let i = 0; i < 100; i++) { if (await page.evaluate(() => !!window.RoleFamilyCards)) break; await page.waitForTimeout(100); }
+      const migrated = await page.evaluate(() => window.RoleFamilyCards.readPendingNotices(window.RoleFamilyCards.find('q11')));
+      check('11a 旧单条字段无损进入队列视图', migrated.length === 1 && migrated[0].mid === 'family_card_q11_op_q11_pause_1' && migrated[0].message === '旧版暂停通知', migrated);
+      const btnText = await page.textContent('[data-action="resend-notice"][data-id="q11"]');
+      check('11b UI 显示待补发数量', /1/.test(btnText || ''), btnText);
+      await page.click('[data-action="resend-notice"][data-id="q11"]', { force: true });
+      await page.waitForFunction(key => {
+        const raw = window.localStorage.getItem(key);
+        return raw && JSON.parse(raw).length >= 1;
+      }, HISTORY_KEY, { timeout: 15000 });
+      const hist = await readHistory(page);
+      check('11c 旧字段通知补发成功且 mid 不变', hist.length === 1 && hist[0].mid === 'family_card_q11_op_q11_pause_1', hist.map(m => m.mid));
       await ctx.close();
     }
   } finally {

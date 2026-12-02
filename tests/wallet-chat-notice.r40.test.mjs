@@ -246,13 +246,38 @@ test('R43-M4 兼容旧卡片：无 operationId 字段仍可读可操作，重试
   assert.equal(api.find('legacy_2').operationId, undefined, '旧卡片重试不得凭空写入 operationId');
 });
 
-test('R43-M5 待补发状态持久化且可清除', () => {
+test('R44-M5 待补发队列：按 mid 幂等、逐条出队、成功项才删除', () => {
   const { api } = loadRoleFamilyCards();
   const card = seedActiveCard(api, 'c1');
-  const changed = api.update(card.id, 'pause');
-  const pending = { operationId: changed.operationId, mid: noticeMid(card.id, changed.operationId), action: 'pause', message: 'x' };
-  assert.equal(api.setPendingNotice(card.id, pending), true);
-  assert.equal(api.find(card.id).pendingNotice.mid, pending.mid);
-  assert.equal(api.setPendingNotice(card.id, null), true);
-  assert.equal(api.find(card.id).pendingNotice, undefined, '补发成功后待补发状态必须清除');
+  const a = { mid: 'm_a', operationId: 'op_a', action: 'pause', message: '暂停' };
+  const b = { mid: 'm_b', operationId: 'op_b', action: 'resume', message: '恢复' };
+  assert.equal(api.enqueuePendingNotice(card.id, a), true);
+  assert.equal(api.enqueuePendingNotice(card.id, a), true, '相同 mid 重复入队幂等');
+  assert.equal(api.enqueuePendingNotice(card.id, b), true);
+  assert.equal(api.readPendingNotices(api.find(card.id)).length, 2, '两条通知独立保留');
+  assert.equal(api.removePendingNotice(card.id, 'm_a'), true);
+  const rest = api.readPendingNotices(api.find(card.id));
+  assert.equal(rest.length, 1);
+  assert.equal(rest[0].mid, 'm_b', '只删除成功的 mid，其他项保留');
+  assert.equal(api.removePendingNotice(card.id, 'not_exist'), true, '删除不存在的 mid 不报错');
+  assert.equal(api.readPendingNotices(api.find(card.id)).length, 1);
+});
+
+test('R44-M6 旧单条 pendingNotice 无损迁入队列', () => {
+  const { api } = loadRoleFamilyCards();
+  const card = seedActiveCard(api, 'c1');
+  // 模拟 R43 已写入的旧卡片数据
+  const cards = api.readAll();
+  cards[0].pendingNotice = { mid: 'legacy_mid', operationId: 'legacy_op', action: 'pause', message: '旧通知' };
+  api.writeAll(cards);
+  const migrated = api.readPendingNotices(api.find(card.id));
+  assert.equal(migrated.length, 1, '读取时旧单条字段进入队列视图');
+  assert.equal(migrated[0].mid, 'legacy_mid');
+  assert.equal(migrated[0].message, '旧通知');
+  // 真实入队其他项时把旧字段落盘迁入队列
+  assert.equal(api.enqueuePendingNotice(card.id, { mid: 'new_mid', message: '新通知' }), true);
+  const after = api.find(card.id);
+  assert.equal(after.pendingNotice, undefined, '迁移后旧单条槽位清除');
+  assert.equal(api.readPendingNotices(after).length, 2);
+  assert.deepEqual(api.readPendingNotices(after).map(x => x.mid).sort(), ['legacy_mid', 'new_mid']);
 });
