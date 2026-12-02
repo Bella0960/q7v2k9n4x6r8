@@ -105,6 +105,10 @@ jobs:
         run: |
           npm run test:chat:isolation
           npm run test:chat:isolation:browser
+      - name: Run B02-07 dedupe and regen browser tests
+        run: npm run test:chat:b02-07:browser
+      - name: Run admin account scope recovery tests
+        run: npm run test:admin:scope:recovery
       - name: Save fanwai browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
