@@ -4,10 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stampPwaRelease } from '../scripts/stamp-pwa-release.mjs';
+// 当前基础缓存代从真实 sw.js 读取，避免每次合法升版都把测试锁死在旧代。
+const baseCache = (fs.readFileSync('sw.js','utf8').match(/const CACHE_NAME = '(phone-app-pwa-v\d+)'/) || [])[1];
+const previousCache = baseCache.replace(/\d+$/, value => String(Number(value) - 1));
 function fixture(root,script='const v=1;') {
   fs.mkdirSync(path.join(root,'shared/js'),{recursive:true});
   fs.mkdirSync(path.join(root,'account'),{recursive:true});
-  fs.writeFileSync(path.join(root,'sw.js'), "const CACHE_NAME = 'phone-app-pwa-v311';\nconst BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';\nconst BUILD_CORE_ASSETS = [];");
+  fs.writeFileSync(path.join(root,'sw.js'), "const CACHE_NAME = '"+baseCache+"';\nconst BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';\nconst BUILD_CORE_ASSETS = [];");
   fs.writeFileSync(path.join(root,'shared/js/app.js'),script);
   fs.writeFileSync(path.join(root,'shared/js/font-loader.js'),'const font=true;');
   fs.writeFileSync(path.join(root,'app.css'),'body{}');
@@ -29,7 +32,7 @@ test('same emitted bytes yield the same release; changed code yields a new relea
     assert.ok(html.includes('https://example.invalid/a.js"'));
     assert.ok(html.includes("const x='<link href=\"app.css\">';"));
     const sw=fs.readFileSync(path.join(a,'sw.js'),'utf8');
-    assert.ok(sw.includes('phone-app-pwa-v311-'+first));
+    assert.ok(sw.includes(baseCache+'-'+first));
     assert.ok(sw.includes('./shared/js/app.js?mao_rev='+first));
     assert.ok(sw.includes('./shared/js/app.js?v=old&mao_rev='+first));
     assert.equal(JSON.parse(fs.readFileSync(path.join(a,'pwa-release.json'),'utf8')).release,first);
@@ -56,7 +59,7 @@ function swHarness() {
   };
   const caches={
     open:async()=>cache,
-    keys:async()=>['phone-app-pwa-v310','phone-app-pwa-v311-'+current,'maomao-font-assets-v1','maomao-media-store','__mao_account_v1__example'],
+    keys:async()=>[previousCache,baseCache+'-'+current,'maomao-font-assets-v1','maomao-media-store','__mao_account_v1__example'],
     delete:async key=>{calls.deleted.push(key);return true;}
   };
   const fetch=async(req,options)=>{
@@ -66,7 +69,7 @@ function swHarness() {
   };
   const source=fs.readFileSync('sw.js','utf8')
     .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+current+"';")
-    .replace("const CACHE_NAME = 'phone-app-pwa-v311';","const CACHE_NAME = 'phone-app-pwa-v311-"+current+"';");
+    .replace("const CACHE_NAME = '"+baseCache+"';","const CACHE_NAME = '"+baseCache+'-'+current+"';");
   vm.runInNewContext(source,{self,caches,fetch,URL,Request,Response,Headers,Map,Date,AbortController,setTimeout,clearTimeout,console});
   async function request(path) {
     const tasks=[];let response;
@@ -94,7 +97,7 @@ test('a stale executable request never receives current bytes under its old vers
 test('activation removes only obsolete app-shell generations, never media or scoped account caches',async()=>{
   const h=swHarness();
   await h.activate();
-  assert.deepEqual(h.calls.deleted,['phone-app-pwa-v310']);
+  assert.deepEqual(h.calls.deleted,[previousCache]);
 });
 
 test('optional precache has a bounded deadline even when a request never settles',async()=>{

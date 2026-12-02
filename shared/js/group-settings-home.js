@@ -91,30 +91,66 @@
       var status = dialog.querySelector('[role="status"]');
       if (dialog.open && status) status.textContent = message;
     }
+    // Every group write below runs inside the shared account+group lock and
+    // only commits against the snapshot that is still stored.
+    function guardedWrite(task) {
+      var guard = root.MAOGroupWriteGuard;
+      if (!guard) {
+        report('当前页面无法安全保存群资料，请重新打开群聊。');
+        return Promise.resolve({ ok: false, code: 'LOCK_UNAVAILABLE' });
+      }
+      var fresh = guard.read(String(gid));
+      if (!fresh.ok) {
+        report(fresh.message || '群聊已不可用。');
+        return Promise.resolve(fresh);
+      }
+      return guard.run({ groupId: String(gid), expect: fresh.serialized, task: task })
+        .then(function (result) {
+          if (!result.ok && result.message) report(result.message);
+          return result;
+        });
+    }
     function apply(action, target, options) {
-      var current = state();
-      if (!current) return report('群聊已不可用。');
-      var result = governance.apply({group: current.group, actorId: '__user',
-        action: action, target: target, options: options, save: current.save});
-      if (result.ok) {
+      return guardedWrite(function (latest, commit) {
+        return governance.apply({
+          group: latest, actorId: '__user', action: action, target: target, options: options,
+          save: function () { return commit(latest); }
+        });
+      }).then(function (result) {
+        if (!result || !result.ok) {
+          report((result && result.message) || '群操作未保存。');
+          return result;
+        }
         dialog.close();
         render();
-      }
-      report(result.message);
+        report(result.message);
+        return result;
+      });
     }
     function setPreference(key, value) {
-      var current = state();
-      if (!current) return report('群聊已不可用。');
-      var group = current.group;
       if (key === 'pinned') {
         if (!write('chat_pin_' + gid, String(value))) { render(); return; }
-      } else {
-        group.preferences = Object.assign({}, group.preferences, {[key]: value});
-        if (!current.save()) { render(); report('保存失败，请检查本地存储空间。'); return; }
+        dialog.close();
+        render();
+        report('设置已保存。');
+        return;
       }
-      dialog.close();
-      render();
-      report('设置已保存。');
+      return guardedWrite(function (latest, commit) {
+        latest.preferences = Object.assign({}, latest.preferences, { [key]: value });
+        return commit(latest)
+          ? { ok: true }
+          : { ok: false, code: 'SAVE_FAILED', message: '保存失败，请检查本地存储空间。' };
+      }).then(function (result) {
+        if (!result || !result.ok) {
+          render();
+          report((result && result.message) || '保存失败，请检查本地存储空间。');
+          return result;
+        }
+        dialog.close();
+        render();
+        report('设置已保存。');
+        return result;
+      });
     }
     function avatar(url, label) {
       var tile = node('span', '', 'group-home-avatar');

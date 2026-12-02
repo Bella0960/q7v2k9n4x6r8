@@ -173,6 +173,10 @@ test('C6-C8 chat.html -> chat-detail renders 3 members and request context conta
     await openInvite(settingsPage);
     await inviteRole(settingsPage, 'c3');
     await settingsPage.waitForFunction(() => document.querySelectorAll('.group-home-members [data-group-action="member"]').length === 3);
+    await settingsPage.waitForFunction(() => {
+      try { return JSON.parse(localStorage.getItem('phone_groups'))[0].members.length === 3; }
+      catch (e) { return false; }
+    }, null, { timeout: 8000 });
     const invitedGroups = await read(settingsPage, 'phone_groups');
     assert.equal(invitedGroups[0].members.length, 3);
     await settingsPage.close();
@@ -182,26 +186,65 @@ test('C6-C8 chat.html -> chat-detail renders 3 members and request context conta
     await detailSeedPage.goto(baseUrl + '/chat/chat/group-play.html?id=g1&panel=advanced', { waitUntil: 'load' });
     await detailSeedPage.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 3);
     await openGroupCategory(detailSeedPage, 'members');
+    const waitGroupWrite = async (source, label) => {
+      await detailSeedPage.waitForFunction((fn) => {
+        try {
+          return new Function('group', 'return (' + fn + ')(group);')(
+            JSON.parse(localStorage.getItem('phone_groups'))[0]
+          ) === true;
+        } catch (e) { return false; }
+      }, source.toString(), { timeout: 8000 }).catch((error) => {
+        throw new Error((label || 'group write') + ' was not persisted: ' + error.message);
+      });
+    };
+
     const c1Card = detailSeedPage.locator('#membersList .member[data-member-id="c1"]');
     await c1Card.locator('.member-toggle').click();
     await c1Card.locator('[data-member-field="muted"]').check();
     const c2Card = detailSeedPage.locator('#membersList .member[data-member-id="c2"]');
     await c2Card.locator('.member-toggle').click();
     await c2Card.locator('[data-member-field="muted"]').check();
+    // Both mutes must settle before the next edit, otherwise their async
+    // re-render can replace the input the browser is about to type into.
+    await waitGroupWrite((group) => group.members.find((m) => m.id === 'c1').muted === true &&
+      group.members.find((m) => m.id === 'c2').muted === true, 'mute members');
 
     const c3Card = detailSeedPage.locator('#membersList .member[data-member-id="c3"]');
     await c3Card.locator('.member-toggle').click();
     await c3Card.locator('[data-member-field="nickname"]').fill('阿五');
     await detailSeedPage.keyboard.press('Tab');
+    await waitGroupWrite((group) => group.members.find((m) => m.id === 'c3').nickname === '阿五', 'nickname');
+
     await c3Card.locator('[data-member-field="title"]').fill('夜班编辑');
     await detailSeedPage.keyboard.press('Tab');
-    await c3Card.locator('[data-member-field="talkativeness"]').evaluate((el) => {
-      el.value = '0.9';
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
+    await waitGroupWrite((group) => group.members.find((m) => m.id === 'c3').title === '夜班编辑', 'title');
+
+    // Set the range through one in-page query so a pending re-render cannot
+    // detach the node between locator resolution and the dispatched events.
+    await detailSeedPage.evaluate(() => {
+      const input = document.querySelector('[data-member-id="c3"] [data-member-field="talkativeness"]');
+      if (!input) return;
+      input.value = '0.9';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    await waitGroupWrite((group) => Number(group.members.find((m) => m.id === 'c3').talkativeness) === 0.9,
+      'talkativeness');
+
     await c3Card.locator('[data-member-field="interestTags"]').fill('推理、音乐');
     await detailSeedPage.keyboard.press('Tab');
+
+    await detailSeedPage.waitForFunction(() => {
+      try {
+        const group = JSON.parse(localStorage.getItem('phone_groups'))[0];
+        const find = (id) => group.members.find((m) => String(m.id) === id) || {};
+        const target = find('c3');
+        return target.nickname === '阿五' && target.title === '夜班编辑' &&
+          Number(target.talkativeness) === 0.9 &&
+          Array.isArray(target.interests) && target.interests.join('、') === '推理、音乐' &&
+          find('c1').muted === true && find('c2').muted === true;
+      } catch (e) { return false; }
+    }, null, { timeout: 15000 });
 
     const edited = await read(detailSeedPage, 'phone_groups');
     const c3 = edited[0].members.find((m) => String(m.id) === 'c3');
@@ -340,6 +383,11 @@ test('C9 spectatorMode saved in settings page is reflected in a fresh chat-detai
     await settings.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 3);
     await openAtmosphereAdvanced(settings);
     await settings.locator('input[data-setting="spectatorMode"]').check();
+    // Group writes are serialised through the cross-tab lock.
+    await settings.waitForFunction(() => {
+      try { return JSON.parse(localStorage.getItem('phone_groups'))[0].settings.spectatorMode === true; }
+      catch (e) { return false; }
+    }, null, { timeout: 8000 });
     let stored = await read(settings, 'phone_groups');
     assert.equal(stored[0].settings.spectatorMode, true, 'spectatorMode must be persisted by the settings page');
     await settings.close();
@@ -448,6 +496,10 @@ test('C9 spectatorMode saved in settings page is reflected in a fresh chat-detai
     await settings2.waitForFunction(() => document.querySelectorAll('#membersList .member').length === 3);
     await openAtmosphereAdvanced(settings2);
     await settings2.locator('input[data-setting="spectatorMode"]').uncheck();
+    await settings2.waitForFunction(() => {
+      try { return JSON.parse(localStorage.getItem('phone_groups'))[0].settings.spectatorMode === false; }
+      catch (e) { return false; }
+    }, null, { timeout: 8000 });
     stored = await read(settings2, 'phone_groups');
     assert.equal(stored[0].settings.spectatorMode, false);
     await settings2.close();

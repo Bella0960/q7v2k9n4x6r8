@@ -43,7 +43,8 @@
     <script src="../../shared/js/phone/world-events.js?v=20261123-eco2"></script>
     <script src="../../shared/js/phone/world-events-memory.js?v=20261123-eco6"></script>
     <script src="../../shared/js/phone/group-chat-policy.js?v=20261118groupvoice1"></script>
-    <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+    <script src="../../shared/js/group-governance.js?v=20261202guard1"></script>
+<script src="../../shared/js/phone/group-write-guard.js?v=20261202guard1"></script>
     <script src="../../shared/js/phone/group-game-session.js?v=20261116game11"></script>
     <script src="../../shared/js/phone/group-turn-effects.js?v=20261115gte2"></script>
     <script src="../../shared/js/phone/group-private-receipt-recovery.js?v=20261115gpr1"></script>
@@ -9728,27 +9729,44 @@
                         var moderationMid = String(lastUserMessage.mid);
                         var moderationText = String(lastUserMessage.text || '');
                         turnEffects.afterSave(function () {
-                            var liveGroup = loadGroupById(currentRoleId);
-                            if (!liveGroup || !window.GroupGovernance.userIsInGroup(liveGroup))
-                                return { ok:false, code:'GROUP_CHANGED' };
-                            currentGroup = liveGroup;
-                            if (String(liveGroup.lastModerationMid || '') === moderationMid) return { ok:true };
-                            var rechecked = window.GroupGovernance.naturalModeration(moderationText, liveGroup);
-                            if (!rechecked || rechecked.actorId !== requestedModeration.actorId ||
-                                rechecked.target !== requestedModeration.target ||
-                                rechecked.action !== requestedModeration.action)
-                                return { ok:false, code:'PERMISSION_CHANGED' };
-                            var oldMid = liveGroup.lastModerationMid;
-                            liveGroup.lastModerationMid = moderationMid;
-                            var result = window.GroupGovernance.apply({
-                                group:liveGroup, actorId:rechecked.actorId,
-                                action:rechecked.action, target:rechecked.target,
-                                save:saveCurrentGroupObject
+                            if (!window.MAOGroupWriteGuard) {
+                                if (typeof showToast === 'function') showToast('当前页面无法安全执行群管理，已取消本次操作');
+                                return { ok:false, code:'LOCK_UNAVAILABLE' };
+                            }
+                            // Re-verify membership, permission and mute state on the
+                            // freshest stored group inside the cross-tab lock, then
+                            // commit and read back before reporting success.
+                            window.MAOGroupWriteGuard.run({ groupId: String(currentRoleId),
+                                task: function (liveGroup, commit) {
+                                    if (!window.GroupGovernance.userIsInGroup(liveGroup))
+                                        return { ok:false, code:'GROUP_CHANGED' };
+                                    if (String(liveGroup.lastModerationMid || '') === moderationMid)
+                                        return { ok:true, code:'ALREADY_APPLIED' };
+                                    var rechecked = window.GroupGovernance.naturalModeration(moderationText, liveGroup);
+                                    if (!rechecked || rechecked.actorId !== requestedModeration.actorId ||
+                                        rechecked.target !== requestedModeration.target ||
+                                        rechecked.action !== requestedModeration.action)
+                                        return { ok:false, code:'PERMISSION_CHANGED' };
+                                    liveGroup.lastModerationMid = moderationMid;
+                                    var result = window.GroupGovernance.apply({
+                                        group:liveGroup, actorId:rechecked.actorId,
+                                        action:rechecked.action, target:rechecked.target,
+                                        save:function () { return commit(liveGroup); }
+                                    });
+                                    if (!result.ok) return result;
+                                    currentGroup = liveGroup;
+                                    return result;
+                                }
+                            }).then(function (result) {
+                                if (!result.ok) {
+                                    if (result.code !== 'ALREADY_APPLIED' && typeof showToast === 'function')
+                                        showToast(result.message || '群管理操作未成功');
+                                } else if (result.code !== 'ALREADY_APPLIED' && typeof showToast === 'function') {
+                                    showToast(result.message || '群管理已生效');
+                                }
+                                if (typeof refreshChatTitle === 'function') refreshChatTitle();
                             });
-                            if (!result.ok) liveGroup.lastModerationMid = oldMid;
-                            else if (typeof showToast === 'function')
-                                showToast(result.message || '群管理已生效');
-                            return result;
+                            return { ok:true, deferred:true };
                         });
                     }
                 }
@@ -10111,32 +10129,42 @@
                     queuedGovernance[moderationKey] = true;
                 }
                 turnEffects.afterSave(function () {
-                    var liveGroup = loadGroupById(currentRoleId);
-                    if (!liveGroup || !window.GroupGovernance.userIsInGroup(liveGroup))
-                        return { ok:false, code:'GROUP_CHANGED' };
-                    currentGroup = liveGroup;
-                    var liveSpeaker = (liveGroup.members || []).find(function(m) {
-                        return m && String(m.id) === actorId;
-                    });
-                    if (!liveSpeaker || window.GroupGovernance.isMuted(liveSpeaker))
-                        return { ok:false, code:'SPEAKER_CHANGED' };
-                    var result = window.GroupGovernance.apply({
-                        group: liveGroup, actorId: actorId, action: taskAction,
-                        target: actionTarget, options: { roles: roles, title: titleValue },
-                        save: saveCurrentGroupObject
-                    });
-                    if (result.ok) {
-                        if (action === '改名') {
-                            currentCharacter.name = liveGroup.name;
-                            var title = document.getElementById('chat-title');
-                            if (title) title.textContent = liveGroup.name;
-                        }
-                        if (typeof showToast === 'function')
-                            showToast(result.message || '群管理已生效');
-                    } else if (result.code !== 'DISABLED' && typeof showToast === 'function') {
-                        showToast(result.message || '群管理操作未成功');
+                    if (!window.MAOGroupWriteGuard) {
+                        if (typeof showToast === 'function') showToast('当前页面无法安全执行群管理，已取消本次操作');
+                        return { ok:false, code:'LOCK_UNAVAILABLE' };
                     }
-                    return result;
+                    window.MAOGroupWriteGuard.run({ groupId: String(currentRoleId),
+                        task: function (liveGroup, commit) {
+                            if (!window.GroupGovernance.userIsInGroup(liveGroup))
+                                return { ok:false, code:'GROUP_CHANGED' };
+                            var liveSpeaker = (liveGroup.members || []).find(function(m) {
+                                return m && String(m.id) === actorId;
+                            });
+                            if (!liveSpeaker || window.GroupGovernance.isMuted(liveSpeaker))
+                                return { ok:false, code:'SPEAKER_CHANGED' };
+                            var result = window.GroupGovernance.apply({
+                                group: liveGroup, actorId: actorId, action: taskAction,
+                                target: actionTarget, options: { roles: roles, title: titleValue },
+                                save: function () { return commit(liveGroup); }
+                            });
+                            if (!result.ok) return result;
+                            currentGroup = liveGroup;
+                            if (action === '改名') {
+                                currentCharacter.name = liveGroup.name;
+                                var title = document.getElementById('chat-title');
+                                if (title) title.textContent = liveGroup.name;
+                            }
+                            return result;
+                        }
+                    }).then(function (result) {
+                        if (result.ok) {
+                            if (typeof showToast === 'function') showToast(result.message || '群管理已生效');
+                        } else if (result.code !== 'DISABLED' && typeof showToast === 'function') {
+                            showToast(result.message || '群管理操作未成功');
+                        }
+                        if (typeof refreshChatTitle === 'function') refreshChatTitle();
+                    });
+                    return { ok:true, deferred:true };
                 });
                 return '';
             });
