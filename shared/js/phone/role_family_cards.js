@@ -44,6 +44,22 @@
       ? Math.max(0, Number(card.used) || 0) : 0;
   }
 
+  // R43：状态转换的目标状态，用于区分「真实转换」与「同一操作的通知重试」。
+  var ACTION_TARGET = {
+    accept: 'active',
+    reject: 'rejected',
+    pause: 'paused',
+    resume: 'active'
+  };
+
+  // R43：operationId 不依赖 Date.now() 单独作为唯一性依据。
+  // 每张卡有独立递增序号 + 随机后缀，保证同毫秒的多次真实转换也互不相同。
+  function newOperationId(card, action) {
+    var seq = (Number(card.operationSeq) || 0) + 1;
+    var rand = Math.random().toString(36).slice(2, 10);
+    return 'op_' + String(card.id) + '_' + String(action) + '_' + seq.toString(36) + '_' + rand;
+  }
+
   function find(cardId) {
     var id = String(cardId || '');
     return readAll().find(function (card) { return String(card.id) === id; }) || null;
@@ -103,10 +119,28 @@
     return card;
   }
 
+  // R43：通知补发状态持久化在卡片上。只有「真实转换」才会生成新 operationId；
+  // 补发只重发原 mid，绝不再次调用 update，也不执行第二次状态转换。
+  function setPendingNotice(cardId, notice) {
+    var cards = readAll();
+    var card = cards.find(function (item) { return String(item.id) === String(cardId); });
+    if (!card) return false;
+    if (notice && typeof notice === 'object') card.pendingNotice = notice;
+    else delete card.pendingNotice;
+    return writeAll(cards);
+  }
+
   function update(cardId, action) {
     var cards = readAll();
     var card = cards.find(function (item) { return String(item.id) === String(cardId); });
     if (!card) return { ok: false, reason: 'missing', card: null };
+
+    // R43：同一操作重试（卡片已处于目标状态）——复用已持久化的 operationId，
+    // 不再执行状态转换、不生成新 ID。旧卡片无该字段时以空串返回，调用方据此
+    // 走「无可复用通知」分支，不会误造新 mid。
+    if (card.status === ACTION_TARGET[action] && card.operationId) {
+      return { ok: true, reason: 'retry', card: card, operationId: String(card.operationId), retried: true };
+    }
 
     if (action === 'accept' && card.status === 'pending') {
       card.status = 'active';
@@ -124,8 +158,13 @@
       return { ok: false, reason: 'invalid-state', card: card };
     }
 
+    // R43：真实转换成功时生成并持久化独立 operationId。
+    var operationId = newOperationId(card, action);
+    card.operationId = operationId;
+    card.operationSeq = (Number(card.operationSeq) || 0) + 1;
+
     return writeAll(cards)
-      ? { ok: true, reason: '', card: card }
+      ? { ok: true, reason: '', card: card, operationId: operationId, retried: false }
       : { ok: false, reason: 'storage', card: card };
   }
 
@@ -192,6 +231,7 @@
     canUse: canUse,
     createInvite: createInvite,
     update: update,
+    setPendingNotice: setPendingNotice,
     applyRoleChange: applyRoleChange,
     consume: consume
   };

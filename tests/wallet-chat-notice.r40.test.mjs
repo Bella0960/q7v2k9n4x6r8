@@ -16,6 +16,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -160,46 +161,98 @@ test('R40-W5 原子写入成功时返回 true 且把 mid 带进消息', async ()
   assert.equal(captured.list[0].mid, 'mid_abc');
 });
 
-/* ================= 二、亲属卡 mid 必须区分每次状态转换 ================= */
+/* ================= 二、亲属卡 mid 必须区分每次真实状态转换（R43 operationId 契约） ================= */
+function loadRoleFamilyCards() {
+  const src = read('shared/js/phone/role_family_cards.js');
+  const store = new Map();
+  const sandbox = {
+    window: {}, Date, Math, JSON, console,
+    localStorage: {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: k => store.delete(k)
+    }
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox);
+  return { api: sandbox.window.RoleFamilyCards, store };
+}
+function seedActiveCard(api, id) {
+  const card = api.createInvite({ roleId: 'role_' + id, monthlyLimit: 100, singleLimit: 50 });
+  card.status = 'active';
+  api.writeAll([card]);
+  return card;
+}
+function noticeMid(cardId, operationId) {
+  return 'family_card_' + String(cardId) + '_' + String(operationId);
+}
 
-test('R40-M1 pause→resume→pause 三次通知得到三个不同 mid', () => {
-  const src = read('wallet/family-cards.html');
-  const stampStmt = src.match(/var transitionStamp = Math\.max\.apply\([\s\S]*?\]\);/);
-  assert.ok(stampStmt, '未找到 transitionStamp 计算');
-  const midExprMatch = src.match(/'family_card_' \+ String\(id\) \+ '_' \+ String\(action\) \+ '_' \+ transitionStamp/);
-  assert.ok(midExprMatch, 'mid 未拼接 transitionStamp');
-
-  const build = new Function('card', 'id', 'action',
-    `${stampStmt[0]}\n return ${midExprMatch[0]};`);
-
-  const first = build({ id: 'c1', pausedAt: 1000 }, 'c1', 'pause');
-  const resumed = build({ id: 'c1', pausedAt: 1000, resumedAt: 2000 }, 'c1', 'resume');
-  const secondPause = build({ id: 'c1', pausedAt: 3000, resumedAt: 2000 }, 'c1', 'pause');
-
-  assert.equal(first, 'family_card_c1_pause_1000');
-  assert.equal(resumed, 'family_card_c1_resume_2000');
-  assert.equal(secondPause, 'family_card_c1_pause_3000');
-  assert.notEqual(secondPause, first, '第二次 pause 不得与第一次同 mid');
-  assert.notEqual(resumed, first);
-  assert.equal(new Set([first, resumed, secondPause]).size, 3);
+test('R43-M1 pause→resume→pause 三次真实转换得到三个不同 operationId/mid', () => {
+  const { api } = loadRoleFamilyCards();
+  const card = seedActiveCard(api, 'c1');
+  const ids = [];
+  for (const action of ['pause', 'resume', 'pause']) {
+    const result = api.update(card.id, action);
+    assert.equal(result.ok, true, action + ' 应成功');
+    assert.equal(result.retried, false, action + ' 应为真实转换');
+    assert.ok(result.operationId, action + ' 应返回 operationId');
+    ids.push(result.operationId);
+  }
+  const mids = ids.map(op => noticeMid(card.id, op));
+  assert.equal(new Set(ids).size, 3, '三次真实转换 operationId 必须互不相同');
+  assert.equal(new Set(mids).size, 3, '三条消息 mid 必须互不相同');
+  assert.equal(api.find(card.id).operationId, ids[2], '最后一次 operationId 必须持久化在卡片上');
 });
 
-test('R40-M2 同一状态重试得到同一 mid（保持幂等，不产生重复通知）', () => {
-  const src = read('wallet/family-cards.html');
-  const stampStmt = src.match(/var transitionStamp = Math\.max\.apply\([\s\S]*?\]\);/)[0];
-  const midExpr = src.match(/'family_card_' \+ String\(id\) \+ '_' \+ String\(action\) \+ '_' \+ transitionStamp/)[0];
-  const build = new Function('card', 'id', 'action', `${stampStmt}\n return ${midExpr};`);
-  const card = { id: 'c1', pausedAt: 1000 };
-  assert.equal(build(card, 'c1', 'pause'), build(card, 'c1', 'pause'),
-    '同一状态的重试必须复用同一 mid');
+test('R43-M2 同一状态转换重试复用原 operationId，且不二次改状态', () => {
+  const { api } = loadRoleFamilyCards();
+  const card = seedActiveCard(api, 'c1');
+  const first = api.update(card.id, 'pause');
+  const retry = api.update(card.id, 'pause');
+  assert.equal(retry.ok, true);
+  assert.equal(retry.retried, true, '重复操作应识别为重试，不是新转换');
+  assert.equal(retry.operationId, first.operationId, '重试必须复用原 operationId');
+  assert.equal(noticeMid(card.id, retry.operationId), noticeMid(card.id, first.operationId),
+    '重试 mid 必须相同（幂等去重，聊天历史只保留一条）');
+  assert.equal(api.find(card.id).status, 'paused', '重试不得改变卡片状态');
+  assert.equal(api.find(card.id).operationSeq, 1, '重试不得递增 operationSeq');
 });
 
-test('R40-M3 不同卡片的同一操作互不冲突', () => {
-  const src = read('wallet/family-cards.html');
-  const stampStmt = src.match(/var transitionStamp = Math\.max\.apply\([\s\S]*?\]\);/)[0];
-  const midExpr = src.match(/'family_card_' \+ String\(id\) \+ '_' \+ String\(action\) \+ '_' \+ transitionStamp/)[0];
-  const build = new Function('card', 'id', 'action', `${stampStmt}\n return ${midExpr};`);
-  const a = build({ id: 'c1', pausedAt: 1000 }, 'c1', 'pause');
-  const b = build({ id: 'c2', pausedAt: 1000 }, 'c2', 'pause');
-  assert.notEqual(a, b);
+test('R43-M3 不同卡片的同一操作互不冲突', () => {
+  const { api } = loadRoleFamilyCards();
+  const a = seedActiveCard(api, 'c1');
+  const b = seedActiveCard(api, 'c2');
+  const ra = api.update(a.id, 'pause');
+  const rb = api.update(b.id, 'pause');
+  assert.notEqual(ra.operationId, rb.operationId);
+  assert.notEqual(noticeMid(a.id, ra.operationId), noticeMid(b.id, rb.operationId));
+});
+
+test('R43-M4 兼容旧卡片：无 operationId 字段仍可读可操作，重试不造新 mid', () => {
+  const { api } = loadRoleFamilyCards();
+  const legacy = { id: 'legacy_1', roleId: 'role_a', status: 'active', monthlyLimit: 100, singleLimit: 50, history: [] };
+  api.writeAll([legacy]);
+  const card = api.find('legacy_1');
+  assert.equal(card.status, 'active');
+  const changed = api.update('legacy_1', 'pause');
+  assert.equal(changed.ok, true, '旧卡片仍可执行真实转换');
+  assert.ok(changed.operationId, '旧卡片转换后应有 operationId');
+  assert.equal(api.find('legacy_1').status, 'paused');
+  // 另一张尚未转换的旧卡片，重复其当前状态不得生成 operationId
+  api.writeAll([{ id: 'legacy_2', roleId: 'role_b', status: 'paused', monthlyLimit: 100, singleLimit: 50, history: [] }]);
+  const retryLegacy = api.update('legacy_2', 'pause');
+  assert.equal(retryLegacy.ok, false, '旧卡片重复当前状态应安全失败（状态机拒绝），不伪造成功');
+  assert.equal(retryLegacy.operationId, undefined, '旧卡片重试无 operationId 时不得伪造 mid');
+  assert.equal(api.find('legacy_2').operationId, undefined, '旧卡片重试不得凭空写入 operationId');
+});
+
+test('R43-M5 待补发状态持久化且可清除', () => {
+  const { api } = loadRoleFamilyCards();
+  const card = seedActiveCard(api, 'c1');
+  const changed = api.update(card.id, 'pause');
+  const pending = { operationId: changed.operationId, mid: noticeMid(card.id, changed.operationId), action: 'pause', message: 'x' };
+  assert.equal(api.setPendingNotice(card.id, pending), true);
+  assert.equal(api.find(card.id).pendingNotice.mid, pending.mid);
+  assert.equal(api.setPendingNotice(card.id, null), true);
+  assert.equal(api.find(card.id).pendingNotice, undefined, '补发成功后待补发状态必须清除');
 });
