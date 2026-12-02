@@ -44,9 +44,11 @@ test('G1 群成员轮流发言：每轮只带入该发言者自己的局部书',
   const turnB = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_b' });
   const turnC = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_c' });
 
-  assert.deepEqual(ids(turnA), ['g_common', 'la', 'g_shared']);
-  assert.deepEqual(ids(turnB), ['g_common', 'lb', 'g_shared']);
-  assert.deepEqual(ids(turnC), ['g_common', 'lc', 'g_shared']);
+  /* R54 起统一为「显式挂载」契约：global 书与 local 书一样，未挂载就不注入。
+     群挂载 g_shared，本轮发言者额外带入自己的局部书。 */
+  assert.deepEqual(ids(turnA), ['la', 'g_shared']);
+  assert.deepEqual(ids(turnB), ['lb', 'g_shared']);
+  assert.deepEqual(ids(turnC), ['lc', 'g_shared']);
 
   // 关键隔离断言：任何一轮都不得出现其他成员的私有书
   for (const [turn, own, others] of [
@@ -70,9 +72,9 @@ test('G2 连续轮换不残留：上一轮发言者的书不会带到下一轮',
   const first = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_a' });
   const second = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_b' });
   const backToA = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_a' });
-  assert.deepEqual(ids(first), ['g_common', 'la']);
-  assert.deepEqual(ids(second), ['g_common', 'lb']);
-  assert.deepEqual(ids(backToA), ['g_common', 'la']);
+  assert.deepEqual(ids(first), ['la']);
+  assert.deepEqual(ids(second), ['lb']);
+  assert.deepEqual(ids(backToA), ['la']);
   assert.ok(!ids(second).includes('la'), '切换发言者后不得残留上一个角色的私有书');
 });
 
@@ -83,19 +85,22 @@ test('G3 群挂载为空时，未发言成员不能借群聊读到任何局部�
     chat_worldbooks_role_b: j(['lb'])
   });
   const noSpeaker = resolver.resolve({ books: BOOKS, contactId: 'g1' });
-  assert.deepEqual(ids(noSpeaker), ['g_common'], '无发言者时只能有全局书');
-  assert.equal(noSpeaker.diagnostics.source, 'global_only');
+  assert.deepEqual(ids(noSpeaker), [], '群与成员都未显式挂载时，任何书（含 global）都不得注入');
+  assert.equal(noSpeaker.diagnostics.source, 'none');
 });
 
-test('G4 发言者挂载记录损坏：只降级该成员，不污染群与全局', () => {
+test('G4 发言者挂载记录损坏：整轮拒绝注入（fail-closed），不污染群与全局', () => {
   const { resolver } = createResolver({
     chat_worldbooks_g1: j(['g_shared']),
     chat_worldbooks_role_a: '{broken'
   });
   const turn = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'role_a' });
-  assert.deepEqual(ids(turn), ['g_common', 'g_shared'], '损坏的成员挂载按未挂载处理');
+  /* R54 契约（与 worldbook-binding-scope / worldbook-resolver.round25 一致）：
+     任一被读取的挂载记录损坏时整轮拒绝，绝不用猜测的挂载集合继续请求。 */
+  assert.equal(turn.ok, false);
+  assert.deepEqual(ids(turn), [], '损坏时不得注入任何书');
   assert.equal(turn.diagnostics.speakerBindingState, 'corrupt');
-  assert.equal(turn.diagnostics.bindingState, 'bound', '群挂载仍正常，不被成员错误牵连');
+  assert.equal(turn.diagnostics.bindingState, 'bound', '群挂载本身仍正常，不被成员错误牵连');
 });
 
 test('G5 成员与群重复挂载同一本书：只注入一次', () => {
@@ -112,7 +117,7 @@ test('G5 成员与群重复挂载同一本书：只注入一次', () => {
 test('G6 发言者 id 与群 id 相同：不重复读取、不重复注入', () => {
   const { resolver } = createResolver({ chat_worldbooks_g1: j(['g_shared']) });
   const turn = resolver.resolve({ books: BOOKS, contactId: 'g1', speakerContactId: 'g1' });
-  assert.deepEqual(ids(turn), ['g_common', 'g_shared']);
+  assert.deepEqual(ids(turn), ['g_shared']);
   assert.equal(turn.diagnostics.speakerBindingState, 'not_provided');
   assert.equal(ids(turn).filter(id => id === 'g_shared').length, 1);
 });
@@ -128,7 +133,7 @@ test('G7 禁用的书即使被群和成员同时挂载也不注入', () => {
     chat_worldbooks_role_a: j(['off', 'la'])
   });
   const turn = resolver.resolve({ books, contactId: 'g1', speakerContactId: 'role_a' });
-  assert.deepEqual(ids(turn), ['g_common', 'la']);
+  assert.deepEqual(ids(turn), ['la']);
 });
 
 test('G8 解析不修改任何存储与输入对象（只读）', () => {
