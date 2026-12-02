@@ -604,36 +604,47 @@ test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回�
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-function loadForumSharePost(storage, localStorage = createLocalStorage()) {
+function loadForumSharePost(storage, localStorage = createLocalStorage(), failAtomic = false) {
   const alerts = [];
+  const atomic = {
+    async appendManyIf(contactId, messages) {
+      const current = storage.getChatHistory(contactId);
+      if (!Array.isArray(current) || failAtomic ||
+          storage.saveChatHistory(contactId, current.concat(messages)) !== true) {
+        return { ok: false, error: { code: 'SAVE_FAILED' } };
+      }
+      return { ok: true, value: messages };
+    }
+  };
   const sandbox = {
-    window: { PhoneStorage: storage },
+    window: { PhoneStorage: storage, ChatHistoryAtomic: atomic },
     localStorage,
     alert: (message) => alerts.push(message),
     console: { warn() {}, error() {} },
+    post: { id: 'qa-share-post', time: 123 },
     postBody: () => '测试帖子正文',
     postTitle: () => '测试帖子标题'
   };
-  runInNewContext(extractFunction(forumDetailSource, 'sharePost'), sandbox, {
+  runInNewContext('async ' + extractFunction(forumDetailSource, 'sharePost'), sandbox, {
     filename: 'forum/forum-detail.html#sharePost'
   });
   localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'roleA', name: '角色甲' }]));
   return { share: sandbox.sharePost, alerts, localStorage };
 }
 
-test('论坛分享：PhoneStorage 保存失败时不显示分享成功', () => {
+test('论坛分享：PhoneStorage 保存失败时不显示分享成功', async () => {
   const sandbox = loadForumSharePost({
     getChatHistory: () => [],
     saveChatHistory: () => false
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(sandbox.alerts.length, 1);
   assert.match(sandbox.alerts[0], /分享失败/);
   assert.doesNotMatch(sandbox.alerts[0], /已分享给/);
 });
 
-test('论坛分享：保存并读回目标角色消息后才显示成功', () => {
+test('论坛分享：保存并读回目标角色消息后才显示成功', async () => {
   let persisted = [];
   const sandbox = loadForumSharePost({
     getChatHistory: () => JSON.parse(JSON.stringify(persisted)),
@@ -644,7 +655,7 @@ test('论坛分享：保存并读回目标角色消息后才显示成功', () =>
     }
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].role, 'user');
   assert.match(persisted[0].text, /测试帖子正文/);
@@ -749,20 +760,27 @@ test('情侣绑定：邀请消息持久化结果与资料保存提示保持区�
 });
 
 
-function loadWalletMessageWriter(source, functionName, storage, localStorage = createLocalStorage()) {
+function loadWalletMessageWriter(source, functionName, storage, localStorage = createLocalStorage(), atomic = null) {
   const sandbox = {
-    window: { PhoneStorage: storage },
+    window: { PhoneStorage: storage, ChatHistoryAtomic: atomic },
     localStorage,
     console: { error() {} },
     toast() {}
   };
-  runInNewContext(extractFunction(source, functionName), sandbox, {
+  let code = extractFunction(source, functionName);
+  // 页面里该函数已是 async（R40 改为 await 原子写入），提取时要补回修饰符，
+  // 否则 await 落在普通函数里会直接语法错误。
+  if (source.indexOf('async function ' + functionName + '(') >= 0) code = 'async ' + code;
+  try {
+    code += '\n' + extractFunction(source, functionName + 'Legacy');
+  } catch (error) {}
+  runInNewContext(code, sandbox, {
     filename: 'wallet#' + functionName
   });
   return { write: sandbox[functionName], localStorage };
 }
 
-test('钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话', () => {
+test('钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话', async () => {
   for (const [source, functionName] of [
     [shopPageSource, 'appendChatHistoryMessage'],
     [takeoutPageSource, 'appendChatHistoryMessage']
@@ -778,10 +796,17 @@ test('钱包消息：商店与外卖写入器只追加到指定角色，不串�
         return true;
       }
     };
-    const writer = loadWalletMessageWriter(source, functionName, storage);
+    // R40：写入必须经过 ChatHistoryAtomic（锁内追加），不再有无锁整份覆盖
+    const atomic = {
+      appendManyIf: async (roleId, list) => {
+        records[roleId] = (records[roleId] || []).concat(list);
+        return { ok: true, meta: {} };
+      }
+    };
+    const writer = loadWalletMessageWriter(source, functionName, storage, createLocalStorage(), atomic);
     const notice = { role: 'user', type: 'text', text: '只属于 A 的付款通知', time: 3 };
 
-    assert.equal(writer.write('roleA', notice), true);
+    assert.equal(await writer.write('roleA', notice), true);
     assert.equal(records.roleA.length, 2);
     assert.equal(records.roleA[1].text, notice.text);
     assert.equal(records.roleB.length, 1);
@@ -789,31 +814,40 @@ test('钱包消息：商店与外卖写入器只追加到指定角色，不串�
   }
 });
 
-test('钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功', () => {
+test('钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功', async () => {
+  const failing = {
+    appendManyIf: async () => ({ ok: false, error: { code: 'WRITE_FAILED' } })
+  };
   const failedSave = loadWalletMessageWriter(shopPageSource, 'appendChatHistoryMessage', {
     getChatHistory: () => [],
     saveChatHistory: () => false
-  });
-  assert.equal(failedSave.write('roleA', {
+  }, createLocalStorage(), failing);
+  assert.equal(await failedSave.write('roleA', {
     role: 'user', type: 'text', text: '失败通知', time: 4
   }), false);
 
+  const lockless = {
+    appendManyIf: async () => ({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } })
+  };
   const failedReadback = loadWalletMessageWriter(takeoutPageSource, 'appendChatHistoryMessage', {
     getChatHistory: () => [],
     saveChatHistory: () => true
-  });
-  assert.equal(failedReadback.write('roleA', {
+  }, createLocalStorage(), lockless);
+  assert.equal(await failedReadback.write('roleA', {
     role: 'user', type: 'text', text: '读回缺失', time: 5
-  }), false);
+  }), false, '锁不可用时必须失败，不能退回无锁覆盖');
 });
 
-test('亲属卡通知：失败状态不会被普通卡片成功提示覆盖', () => {
+test('亲属卡通知：失败状态不会被普通卡片成功提示覆盖', async () => {
+  const lockless = {
+    appendManyIf: async () => ({ ok: false, error: { code: 'LOCK_UNAVAILABLE' } })
+  };
   const writer = loadWalletMessageWriter(familyCardsPageSource, 'appendRoleNotice', {
     getChatHistory: () => [],
     saveChatHistory: () => false
-  });
-  assert.equal(writer.write({ roleId: 'roleA' }, '卡片通知'), false);
-  assert.match(familyCardsPageSource, /var noticeSaved = !verb \|\| appendRoleNotice\(card, verb\)/);
+  }, createLocalStorage(), lockless);
+  assert.equal(await writer.write({ roleId: 'roleA' }, '卡片通知'), false);
+  assert.match(familyCardsPageSource, /var noticeSaved = !verb \|\| await appendRoleNotice\(card, verb/);
   assert.match(familyCardsPageSource, /卡片操作已保存，但聊天通知未写入/);
 });
 

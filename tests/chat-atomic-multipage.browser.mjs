@@ -3,9 +3,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
 
 const source = fs.readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8');
-const repo = path.resolve(new URL('..', import.meta.url).pathname);
+// fileURLToPath keeps the repo root correct on both POSIX and Windows checkouts.
+const repo = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/v1/chat/completions') {
@@ -110,7 +112,7 @@ try {
   await scenario('legacy v2 initialization is locked and nondestructive', async () => {
     await a.evaluate(() => localStorage.setItem('phone_data_v2', JSON.stringify({ a: { chat: { history: [{ mid: 'legacy' }] } } })));
     const results = await Promise.all([init(a), init(b)]);
-    assert.ok(results.every(x => x.ok)); assert.deepEqual(await history(), [{ mid: 'legacy' }]);
+    assert.ok(results.every(x => x.error?.code === 'BACKUP_VERIFICATION_REQUIRED')); assert.equal(await history(), null);
     assert.ok(await a.evaluate(() => localStorage.getItem('phone_data_v2')));
   });
   await scenario('role isolation', async () => {
@@ -214,7 +216,27 @@ try {
     }, root);
     await a.bringToFront();
     await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
-    await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a') || '[]').some(x => x.mid === 'legacy'), null, { polling: 50 });
+    await a.getByText('old fixture', { exact: true }).waitFor();
+    assert.equal(await a.evaluate(() => localStorage.getItem('chat_history_role-a')), null);
+    let modelRequests = 0;
+    a.on('request', request => {
+      if (request.url().endsWith('/v1/chat/completions')) modelRequests++;
+    });
+    const legacyBytes = await a.evaluate(() => localStorage.getItem('phone_data_v2'));
+    await a.locator('#chat-input').fill('must remain unsent');
+    await a.locator('#chat-input').press('Enter');
+    await a.getByText('当前聊天记录不可安全写入，已暂停发送', { exact: true }).waitFor();
+    assert.equal(modelRequests, 0);
+    assert.equal(await a.locator('#chat-input').inputValue(), 'must remain unsent');
+    assert.equal(await a.evaluate(() => localStorage.getItem('phone_data_v2')), legacyBytes);
+    assert.equal(await a.evaluate(() => localStorage.getItem('chat_history_role-a')), null);
+    // Seed a verified-primary fixture separately to keep stream recovery covered.
+    await a.evaluate(() => {
+      const legacy = JSON.parse(localStorage.getItem('phone_data_v2'));
+      localStorage.setItem('chat_history_role-a', JSON.stringify(legacy['role-a'].chat.history));
+    });
+    await a.reload();
+    await a.getByText('old fixture', { exact: true }).waitFor();
     await a.locator('#chat-input').fill('stream fixture');
     await a.locator('#chat-input').press('Enter');
     await a.waitForFunction(() => Object.keys(localStorage).some(key => key.startsWith('chat_stream_checkpoint_role-a:')), null, { polling: 50 });

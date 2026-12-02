@@ -10,8 +10,8 @@
     <script src="../../shared/js/chat-beauty.js?v=20261124qa158"></script>
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
-    <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261202history-read"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261202backup-gate"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
     <script src="../../shared/js/phone/storage/repository.js"></script>
@@ -2991,6 +2991,27 @@
                 console.warn('聊天角色标识发生变化，已阻止读取其他会话');
                 return [];
             }
+            if (_storage && _storage.result && typeof _storage.result.getChatHistory === 'function') {
+                var read = _storage.result.getChatHistory(currentCharacter.id);
+                if (read.ok && read.meta.source !== 'phone_data_v2') {
+                    _chatHistoryUnreadable = false;
+                    return removeLegacyStickerCaptions(read.value, read.meta.raw);
+                }
+                // Legacy history is display-only until B04 provides verified recovery.
+                // A pending fresh initialization also cannot authorize a synchronous write.
+                _chatHistoryUnreadable = true;
+                if (read.ok) return read.value;
+                if (read.error.code === 'NOT_FOUND') {
+                    var initialMessages = getInitialMessages();
+                    ensureChatHistoryReady(initialMessages);
+                    return initialMessages;
+                }
+                // Initial reads may run before the page initializes its toast element.
+                if (typeof showToast === 'function') setTimeout(function () {
+                    showToast('聊天记录读取异常，已保留原始数据');
+                }, 0);
+                return [];
+            }
             // The primary per-role key is authoritative. PhoneStorage's legacy getter
             // returns [] for malformed JSON and may fall back to a v2 duplicate.
             // Validate the primary bytes first, even if that duplicate is nonempty:
@@ -4547,12 +4568,12 @@
                 }
                 if (!m.mid || !m.time) { ensureMid(m); midAdded = true; }
             });
-            if (midAdded || reasoningRemoved) saveMessages(list);
+            if (!_chatHistoryUnreadable && (midAdded || reasoningRemoved)) saveMessages(list);
             const cleaned = list.filter(m => {
                 const t = String((m && (m.text || m.content)) || '');
                 return !(t.indexOf('定位失败') !== -1 || t.indexOf('Timeout expired') !== -1);
             });
-            if (cleaned.length !== list.length) saveMessages(_inheritChatBaseline(cleaned, list));
+            if (!_chatHistoryUnreadable && cleaned.length !== list.length) saveMessages(_inheritChatBaseline(cleaned, list));
             return cleaned.filter(m => {
                 if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function') {
                     return !window.ChatMessagePolicy.isHiddenFromOnlineTimeline(m);
@@ -5697,6 +5718,16 @@
         }
 
         async function sendMsgTurn(opts) {
+            if (_storage?.result?.getChatHistory) {
+                const id = String(currentCharacter.id);
+                const ready = await ensureChatHistoryReady();
+                const history = ready.ok && String(currentCharacter.id) === id
+                    ? _storage.result.getChatHistory(id) : null;
+                if (!history?.ok || history.meta.source === 'phone_data_v2') {
+                    showToast('当前聊天记录不可安全写入，已暂停发送');
+                    return;
+                }
+            }
             const input = document.getElementById('chat-input');
             const sendState = (window.ChatSendPolicy && typeof window.ChatSendPolicy.normalizeOptions === 'function')
                 ? window.ChatSendPolicy.normalizeOptions(opts, input.value)
@@ -9202,8 +9233,8 @@
         try { if (window.ChatBeauty) ChatBeauty.apply(currentCharacter.id, chatMessages); } catch (e) {}
         syncChatThemeLayout();
 
-        ensureChatHistoryReady();
         renderAllMessages();
+        ensureChatHistoryReady();
         // Repair a metadata-only group entry if a previous private DM survived
         // but its companion public card failed to save. Never copy DM body.
         if (isGroupChat && currentGroup && window.GroupPrivateReceiptRecovery &&
