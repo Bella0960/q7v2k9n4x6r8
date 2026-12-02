@@ -6941,7 +6941,15 @@
                 chatPrivacy = window.PhoneContext.prepareChatPrivacy(speakerId, isGroupChat ? function () {
                     const latest = loadGroupById(currentRoleId);
                     return latest && window.GroupGovernance?.userIsInGroup(latest) ? latest : null;
-                } : null);
+                } : null, {
+                    read: function () { return window.PhoneStorage.getMoments(); },
+                    role: function (id, posts, options) {
+                        return window.RolePublicTimeline.buildRolePrompt(id, posts, options);
+                    },
+                    group: function (members, posts, options) {
+                        return window.RolePublicTimeline.buildGroupPrompt(members, posts, options);
+                    }
+                });
                 if (chatPrivacy.text) systemPrompt += '\n\n' + chatPrivacy.text;
             } catch (_) {
                 stopForMissingRoleSource('context-access', '角色上下文无法安全读取');
@@ -7343,6 +7351,27 @@
             var originalTitleText = chatTitleEl ? chatTitleEl.textContent : '';
             if (isGroupChat && !isManualContinue && chatTitleEl) chatTitleEl.textContent = '对方正在输入...';
 
+            // Mirror PhoneStream's serialized request fields, including the
+            // longest selectable model so capacity fallback has the same bound.
+            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
+                ? config.fallbackModels.filter(model => typeof model === 'string')
+                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
+            const encoder = new TextEncoder();
+            const requestFields = {
+                model: budgetModels.reduce((longest, model) =>
+                    encoder.encode(JSON.stringify(model)).length > encoder.encode(JSON.stringify(longest)).length
+                        ? model : longest),
+                temperature: config.temperature != null ? config.temperature : 0.7,
+                stream: true
+            };
+            if (Number(config.maxTokens) > 0) requestFields.max_tokens = Math.floor(Number(config.maxTokens));
+            if (Number(config.topP) > 0 && Number(config.topP) < 1) requestFields.top_p = Number(config.topP);
+            if (!window.PhoneContext.fitChatMessages(apiMessages, requestFields).ok) {
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                stopForMissingRoleSource('context-budget', '必要提示词或当前消息超限，未发送请求');
+                return;
+            }
+
             // Final delivery barrier: verify what the model will actually receive.
             // This is intentionally AFTER context selection / memory retrieval / history
             // mapping, and BEFORE calling PhoneStream. No generic fallback is allowed.
@@ -7553,16 +7582,17 @@
 
             aiSending = true;
             try {
-                if (!window.PhoneContext.checkFinalMessages(apiMessages).ok) throw new Error('FINAL_PAYLOAD_BUDGET');
+                if (!window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('FINAL_PAYLOAD_BUDGET');
                 const inspected = JSON.stringify(apiMessages);
                 if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
                     await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
                 }
                 if (JSON.stringify(apiMessages) !== inspected ||
-                    !window.PhoneContext.checkFinalMessages(apiMessages).ok) throw new Error('PAYLOAD_CHANGED');
+                    !window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('PAYLOAD_CHANGED');
                 chatPrivacy.verify();
             } catch (_) {
                 aiSending = false;
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                 stopForMissingRoleSource('context-access', '提示词超限或授权已变化，未发送请求');
                 return;
             }

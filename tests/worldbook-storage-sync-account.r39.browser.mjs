@@ -378,6 +378,32 @@ async function main() {
         JSON.stringify(mismatch.read));
       await prep2.ctx.close();
     }
+    // R53: the real settings page must read back its scoped consent.
+    {
+      const { ctx, page } = await prepare(browser, { accountId: ACCOUNT_A, role: 'user' });
+      await openChatSettings(page);
+      const toggle = page.locator('#walletContextPermission');
+      check('wallet starts off', await toggle.isEnabled() && !await toggle.isChecked());
+      await toggle.check();
+      await page.reload({waitUntil:'domcontentloaded'});
+      check('wallet approval survives reload', await toggle.isChecked());
+      const otherRole = await page.evaluate(() => window.PhoneContext.getWalletContextPermission('role_b'));
+      check('wallet grant does not cross roles', otherRole === false);
+      const otherAccount = await newAccountPage(ctx, {accountId: ACCOUNT_B, role:'user'});
+      await openChatSettings(otherAccount);
+      check('wallet grant does not cross accounts', !await otherAccount.locator('#walletContextPermission').isChecked());
+      await toggle.uncheck();
+      await page.reload({waitUntil:'domcontentloaded'});
+      check('wallet revocation survives reload', !await toggle.isChecked());
+      const founder = await newAccountPage(ctx, {accountId: FOUNDER, role:'super_admin'});
+      await openChatSettings(founder);
+      await founder.locator('#walletContextPermission').check();
+      check('founder can grant in its own namespace', await founder.locator('#walletContextPermission').isChecked());
+      const unscoped = await newAccountPage(ctx, {accountId: ACCOUNT_A, role:'user', runScope:false});
+      await unscoped.goto(BASE + '/chat/chat/chat-settings.html?roleId=' + ROLE, {waitUntil:'domcontentloaded'});
+      check('wallet refuses missing scope', await unscoped.locator('#walletContextPermission').isDisabled());
+      await ctx.close();
+    }
   } finally {
     await browser.close();
   }

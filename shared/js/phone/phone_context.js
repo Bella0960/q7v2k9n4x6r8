@@ -71,7 +71,7 @@
         } catch (_) { return null; }
     };
 
-    NS.checkFinalMessages = function (messages) {
+    NS.checkFinalMessages = function (messages, requestFields) {
         var text = 0;
         var imageBytes = 0;
         function count(value) {
@@ -92,12 +92,31 @@
                 else count(url);
             }
         }
-        var bytes = new TextEncoder().encode(JSON.stringify(messages)).length;
+        var bytes = new TextEncoder().encode(JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages)).length;
         return {ok:text <= PROMPT_LIMIT && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
             code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
     };
 
-    NS.prepareChatPrivacy = function (roleId, readGroup) {
+    NS.fitChatMessages = function (messages, requestFields) {
+        var result = NS.checkFinalMessages(messages, requestFields);
+        if (result.ok || result.code !== 'FINAL_PAYLOAD_BUDGET') return result;
+        // Keep the system contract and entire most recent turn. Only discard
+        // prefixes ending immediately before the next complete user turn.
+        var latest = messages.findLastIndex(function (message) { return message.role === 'user'; });
+        for (var index = 2; index <= latest; index++) {
+            if (messages[index - 1].role === 'system') break;
+            if (messages[index].role !== 'user') continue;
+            var candidate = [messages[0]].concat(messages.slice(index));
+            result = NS.checkFinalMessages(candidate, requestFields);
+            if (result.ok) {
+                messages.splice(1, index - 1);
+                return result;
+            }
+        }
+        return result;
+    };
+
+    NS.prepareChatPrivacy = function (roleId, readGroup, timelineReaders) {
         var account = currentAccount();
         if (!findCharacter(roleId) || (!account && global.document?.querySelector?.('meta[name="mao-account-id"]'))) {
             throw new Error('CHAT_SCOPE_UNVERIFIED');
@@ -116,9 +135,12 @@
             if (moments && !moments.ok && moments.error?.code !== 'NOT_FOUND') throw new Error('MOMENT_STORAGE_UNAVAILABLE');
             var timeline = global.RolePublicTimeline;
             var posts = moments?.value || [];
+            if (!moments && timelineReaders) posts = timelineReaders.read();
+            var rolePrompt = timelineReaders?.role || timeline?.buildRolePrompt;
+            var groupPrompt = timelineReaders?.group || timeline?.buildGroupPrompt;
             var options = {accountId:account, viewerIds:[roleId], now:now};
-            var text = timeline ? (group ? timeline.buildGroupPrompt(group.members, posts, options)
-                : timeline.buildRolePrompt(roleId, posts, options)) : '';
+            var text = timeline ? (group ? groupPrompt(group.members, posts, options)
+                : rolePrompt(roleId, posts, options)) : '';
             return {permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
                 text:text + (wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '')};
         }

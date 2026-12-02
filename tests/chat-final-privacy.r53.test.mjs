@@ -34,3 +34,16 @@ test('pending chat privacy check rejects account changes and removed posts', () 
   account = 'fixture-b';
   assert.throws(()=>context.verify(), /CHAT_SCOPE_CHANGED/);
 });
+
+test('budget removes only old complete turns and preserves required content', () => {
+  const window = {};
+  runInNewContext(source, {window, TextEncoder});
+  const system = {role:'system',content:'身份与协议'};
+  const user = {role:'user',content:'保留😀'};
+  const assistant = {role:'assistant',content:'保留多气泡'};
+  const messages = [system, {role:'user',content:'旧'}, {role:'assistant',content:'😀'.repeat(25000)},
+    {role:'assistant',content:'同一个旧回合'}, user, assistant];
+  assert.ok(window.PhoneContext.fitChatMessages(messages).ok);
+  assert.deepEqual(messages,[system,user,assistant]);
+  assert.equal(window.PhoneContext.fitChatMessages([{role:'system',content:'中'.repeat(25000)},user]).ok,false);
+});
