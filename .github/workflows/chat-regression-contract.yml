@@ -92,6 +92,7 @@ jobs:
           npm run test:media:backup
           npm run test:backup:midimport:browser
           npm run test:backup:b0406:media:complete
+          npm run test:backup:b0406:media:defect
           npm run test:forum:media
           npm run test:api:image
           npm run test:images
