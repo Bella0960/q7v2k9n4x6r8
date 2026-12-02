@@ -3,9 +3,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { fileURLToPath } from 'node:url';
 
 const source = fs.readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8');
-const repo = path.resolve(new URL('..', import.meta.url).pathname);
+// fileURLToPath keeps the repo root correct on both POSIX and Windows checkouts.
+const repo = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/v1/chat/completions') {
