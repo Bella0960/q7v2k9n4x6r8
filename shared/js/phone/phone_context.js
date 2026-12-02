@@ -39,7 +39,7 @@
     function currentAccount() {
         var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
         var scope = global.__MAO_ACCOUNT_SCOPE__;
-        return identity && scope?.ready === true && scope.accountId === identity && scope.role !== 'super_admin'
+        return identity && scope?.ready === true && scope.accountId === identity
             ? identity : null;
     }
 
@@ -59,6 +59,76 @@
         } catch (_) { return false; }
     };
 
+    NS.getWalletContextPermission = function (roleId) {
+        var account = currentAccount();
+        try {
+            if (!account || !findCharacter(roleId)) return null;
+            var raw = global.localStorage.getItem(walletKey(account, roleId));
+            if (raw === null) return false;
+            var grant = JSON.parse(raw);
+            return grant?.accountId === account && grant.roleId === roleId &&
+                typeof grant.enabled === 'boolean' ? grant.enabled : null;
+        } catch (_) { return null; }
+    };
+
+    NS.checkFinalMessages = function (messages) {
+        var text = 0;
+        var imageBytes = 0;
+        function count(value) {
+            if (typeof value !== 'string') return false;
+            text += Array.from(value).length;
+            return true;
+        }
+        if (!Array.isArray(messages) || !messages.length) return {ok:false,code:'INVALID_MESSAGES'};
+        for (var message of messages) {
+            if (!message || !count(message.role)) return {ok:false,code:'INVALID_MESSAGES'};
+            if (count(message.content)) continue;
+            if (!Array.isArray(message.content)) return {ok:false,code:'INVALID_MESSAGES'};
+            for (var part of message.content) {
+                if (part?.type === 'text' && count(part.text)) continue;
+                var url = part?.image_url?.url;
+                if (part?.type !== 'image_url' || typeof url !== 'string') return {ok:false,code:'INVALID_MESSAGES'};
+                if (url.startsWith('data:')) imageBytes += new TextEncoder().encode(url).length;
+                else count(url);
+            }
+        }
+        var bytes = new TextEncoder().encode(JSON.stringify(messages)).length;
+        return {ok:text <= PROMPT_LIMIT && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
+            code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
+    };
+
+    NS.prepareChatPrivacy = function (roleId, readGroup) {
+        var account = currentAccount();
+        if (!findCharacter(roleId) || (!account && global.document?.querySelector?.('meta[name="mao-account-id"]'))) {
+            throw new Error('CHAT_SCOPE_UNVERIFIED');
+        }
+        function snapshot() {
+            if (currentAccount() !== account || !findCharacter(roleId)) throw new Error('CHAT_SCOPE_CHANGED');
+            var group = readGroup ? readGroup() : null;
+            if (readGroup && (!group || !Array.isArray(group.members) ||
+                !group.members.some(function (member) { return String(member?.id) === roleId; }))) {
+                throw new Error('GROUP_SPEAKER_UNVERIFIED');
+            }
+            var permission = account ? NS.getWalletContextPermission(roleId) : false;
+            if (permission === null) throw new Error('WALLET_PERMISSION_INVALID');
+            var wallet = permission && !group ? walletContext(roleId) : [];
+            var moments = global.RolePublicTimeline && Storage.result?.getMoments?.();
+            if (moments && !moments.ok && moments.error?.code !== 'NOT_FOUND') throw new Error('MOMENT_STORAGE_UNAVAILABLE');
+            var timeline = global.RolePublicTimeline;
+            var posts = moments?.value || [];
+            var options = {accountId:account, viewerIds:[roleId], now:now};
+            var text = timeline ? (group ? timeline.buildGroupPrompt(group.members, posts, options)
+                : timeline.buildRolePrompt(roleId, posts, options)) : '';
+            return {permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
+                text:text + (wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '')};
+        }
+        var now = Date.now();
+        var initial = snapshot();
+        return {text:initial.text, verify:function () {
+            if (JSON.stringify(snapshot()) !== JSON.stringify(initial)) throw new Error('CHAT_PERMISSION_CHANGED');
+        }};
+    };
+
     function walletContext(roleId) {
         var account = currentAccount();
         if (!account) throw new Error('WALLET_SCOPE_UNVERIFIED');
@@ -72,7 +142,11 @@
         }
         // Only records explicitly tagged for this account and role qualify.
         var wallet = JSON.parse(store.getItem('workData'));
-        if (wallet?.accountId !== account || !Array.isArray(wallet.history)) {
+        // The ordinary-account runtime installs an own accessor after scoping the store.
+        // Explicit source ownership remains acceptable in synthetic/non-proxy adapters.
+        var scopedStore = global.__MAO_ACCOUNT_SCOPE__.role === 'super_admin' ||
+            typeof Object.getOwnPropertyDescriptor(global, 'localStorage')?.get === 'function';
+        if (!wallet || (wallet.accountId == null ? !scopedStore : wallet.accountId !== account) || !Array.isArray(wallet.history)) {
             throw new Error('WALLET_SCOPE_UNVERIFIED');
         }
         var activity = wallet.history.filter(function (row) {

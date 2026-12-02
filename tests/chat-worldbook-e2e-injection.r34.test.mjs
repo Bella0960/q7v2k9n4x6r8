@@ -59,7 +59,7 @@ const SSE = [
   ''
 ].join('\n');
 
-async function sendAndCapture(browser, { url, extra, waitMs = 1200 }) {
+async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = false }) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const captured = [];
@@ -82,17 +82,29 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200 }) {
   await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#chat-input', { timeout: 15000 });
   await page.waitForTimeout(500);
+  if (revoke) await page.evaluate(() => {
+    window.MAOMAOPromptDiagnostic = {
+      isEnabled: () => true,
+      async beforeSend(messages) {
+        window.r53SawPost = messages.some(message =>
+          typeof message.content === 'string' && message.content.includes('撤销动态夹具'));
+        await Promise.resolve();
+        localStorage.setItem('moments', '[]');
+      }
+    };
+  });
   await page.fill('#chat-input', '你好');
   await page.dispatchEvent('#chat-input', 'input');
   await page.waitForTimeout(150);
   const form = await page.$('form');
   if (form) await form.evaluate(f => f.requestSubmit ? f.requestSubmit() : f.submit());
   await page.waitForTimeout(waitMs);
+  const sawPost = await page.evaluate(() => window.r53SawPost === true);
   await ctx.close();
 
   const first = captured.find(x => x && Array.isArray(x.messages));
   const system = first ? String((first.messages.find(m => m.role === 'system') || {}).content || '') : '';
-  return { captured, system };
+  return { captured, system, sawPost };
 }
 
 async function main() {
@@ -151,6 +163,14 @@ async function main() {
       const privates = ['A专属内容BBB', 'B专属内容CCC', 'C专属内容DDD'].filter(x => system.includes(x));
       check('群聊：最多只含一位成员的私有书', privates.length <= 1, JSON.stringify(privates));
     }
+    const revoked = await sendAndCapture(browser, {
+      url: '/chat/chat/chat-detail.html?id=role_a',
+      extra: {moments: JSON.stringify([{authorId:'role_a', visibility:'public',
+        content:'撤销动态夹具', time:Date.now()}])},
+      revoke: true
+    });
+    check('诊断等待期间撤回动态：不发 HTTP 请求', revoked.sawPost && revoked.captured.length === 0,
+      JSON.stringify({sawPost:revoked.sawPost, requests:revoked.captured.length}));
   } finally {
     await browser.close();
   }

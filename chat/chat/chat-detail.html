@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
     <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
@@ -6934,32 +6935,18 @@
             }
 
             // 跨场景只同步角色本人公开/好友可见的动态；私聊、群聊记录仍留在各自会话内。
-            var sharedTimelineRoleId = isGroupChat
-                ? ''
-                : String(currentRoleId || currentCharacter.id || '');
-            var sharedTimelinePrompt = '';
-            var sharedTimelineMoments = [];
+            let chatPrivacy;
             try {
-                sharedTimelineMoments = window.PhoneStorage && typeof window.PhoneStorage.getMoments === 'function'
-                    ? window.PhoneStorage.getMoments()
-                    : JSON.parse(localStorage.getItem('moments') || '[]');
-            } catch (e) { sharedTimelineMoments = []; }
-            if (window.RolePublicTimeline) {
-                if (isGroupChat && currentGroup && typeof window.RolePublicTimeline.buildGroupPrompt === 'function') {
-                    sharedTimelinePrompt = window.RolePublicTimeline.buildGroupPrompt(
-                        currentGroup.members || [],
-                        sharedTimelineMoments,
-                        { maxMembers: 8, maxChars: 100 }
-                    );
-                } else if (sharedTimelineRoleId && typeof window.RolePublicTimeline.buildRolePrompt === 'function') {
-                    sharedTimelinePrompt = window.RolePublicTimeline.buildRolePrompt(
-                        sharedTimelineRoleId,
-                        sharedTimelineMoments,
-                        { maxEntries: 3, maxChars: 120 }
-                    );
-                }
+                const speakerId = String(isGroupChat ? groupReplyPick?.id || '' : aliasRoleId);
+                chatPrivacy = window.PhoneContext.prepareChatPrivacy(speakerId, isGroupChat ? function () {
+                    const latest = loadGroupById(currentRoleId);
+                    return latest && window.GroupGovernance?.userIsInGroup(latest) ? latest : null;
+                } : null);
+                if (chatPrivacy.text) systemPrompt += '\n\n' + chatPrivacy.text;
+            } catch (_) {
+                stopForMissingRoleSource('context-access', '角色上下文无法安全读取');
+                return;
             }
-            if (sharedTimelinePrompt) systemPrompt += '\n\n' + sharedTimelinePrompt;
 
             // 只在单人线上聊天、普通可见回复中提供本角色已收藏的表情目录。
             // 群聊、旁白、静默任务、重玩和后台 context-only 回合都不触发自动表情。
@@ -7564,12 +7551,20 @@
                 pinToBottom();
             }
 
-            // QA owner-opt-in: inspect EXACT final messages before the HTTP POST.
-            // Lock the send during the preview, so no second user bubble is added.
             aiSending = true;
-            if (window.MAOMAOPromptDiagnostic &&
-                window.MAOMAOPromptDiagnostic.isEnabled()) {
-                await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
+            try {
+                if (!window.PhoneContext.checkFinalMessages(apiMessages).ok) throw new Error('FINAL_PAYLOAD_BUDGET');
+                const inspected = JSON.stringify(apiMessages);
+                if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
+                    await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
+                }
+                if (JSON.stringify(apiMessages) !== inspected ||
+                    !window.PhoneContext.checkFinalMessages(apiMessages).ok) throw new Error('PAYLOAD_CHANGED');
+                chatPrivacy.verify();
+            } catch (_) {
+                aiSending = false;
+                stopForMissingRoleSource('context-access', '提示词超限或授权已变化，未发送请求');
+                return;
             }
 
             // 流式请求：核心引擎已抽离至 shared/js/phone/phone_stream.js
