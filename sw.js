@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v311';
+const CACHE_NAME = 'phone-app-pwa-v312';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -116,7 +116,7 @@ const APP_SHELL = [
   './chat/footprint/footprint.html',
   './chat/footprint/footprint-ai.js?v=20261123-persona-json-v1',
   './shared/js/phone/character-card-client.js?v=20261122-neutral-v1',
-  './worldbook/characters/js/characters-manager.js?v=20261122-inline-v2',
+  './worldbook/characters/js/characters-manager.js?v=20261202-r39',
   './worldbook/characters/js/character-ai-json.js?v=20261122-json-v3',
   './worldbook/characters/js/character-ai-drafts.js?v=20261123-activeprofile-v1',
   './shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1',
