@@ -90,6 +90,7 @@ jobs:
           npm run test:desktop:layout
           npm run test:bugfix:blockers
           npm run test:media:backup
+          npm run test:backup:midimport:browser
           npm run test:forum:media
           npm run test:api:image
           npm run test:images

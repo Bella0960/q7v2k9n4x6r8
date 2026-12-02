@@ -38,6 +38,7 @@
     "test:chat:call": "node --test tests/chat-call-experience.test.mjs",
     "test:media:backup": "node --test tests/media-backup.test.mjs",
     "test:backup:modules": "node --test tests/backup-modules.test.mjs",
+    "test:backup:midimport:browser": "node tests/backup-restore-midimport-rollback.browser.mjs",
     "test:forum:media": "node --test tests/forum-media.test.mjs",
     "test:api:image": "node --test tests/phone-api-image-generation.test.mjs",
     "test:forum:seed": "node --test tests/forum-seed-comments.test.mjs",

@@ -1101,6 +1101,10 @@
         var strict = arguments[5] === true;
         if (!incomingDb || typeof incomingDb !== 'object') return Promise.resolve({ written: 0, skipped: 0, dbRestored: true });
         var db = null;
+        // committedStores：本库内已经成功提交事务的 store 列表。
+        // 单库失败时，只有这些 store 的数据被备份覆盖，需要按恢复点回滚；
+        // 失败的 store 自身事务已 abort、数据不变，无需回滚。
+        var committedStores = [];
         // 已登记的扩展数据库和内置数据库使用同样的恢复语义。
         var targetDef = null;
         var allTargets = typeof backupTargets === 'function' ? backupTargets() : IDB_TARGETS;
@@ -1126,12 +1130,15 @@
                 return restoreStore(db, def, records, clearOnRestore, mergeOnly, strict).then(function (res) {
                     totalWritten += res.written;
                     totalSkipped += res.skipped;
+                    committedStores.push(sn);
                     return next();
                 });
             }
             return next();
         }).catch(function (e) {
             if (db) { try { db.close(); } catch (e2) {} }
+            // 把已提交的 store 列表随错误上抛，供上层只回滚真正被覆盖的部分。
+            if (e && typeof e === 'object') e.__committedStores = committedStores.slice();
             throw e;
         });
     }
@@ -1739,10 +1746,11 @@
             } catch (e) {
                 result.ok = false;
                 result.failed.push(entry.target.db + '（' + ((e && e.message) || '未知错误') + '）');
-                // restoreDatabase 每个 store 用独立事务：失败库内部可能已有前序 store 提交成功。
-                // 不能假设"当前库事务 abort → 自身数据不变"，必须把失败库也按恢复点回滚，
-                // 否则同库已提交的前序 store 会残留备份数据，造成跨 store 数据不一致。
-                completed.push(entry);
+                // restoreDatabase 每个 store 一个独立事务。失败库只有在"已有前序 store 提交成功"
+                // 时才需要回滚（否则事务 abort 后自身数据未变，回滚是多余且可能再次失败的）。
+                // 只回滚确有 store 被覆盖的失败库，精确修复跨 store 数据不一致，同时避免无谓回滚。
+                var committed = (e && e.__committedStores) || [];
+                if (committed.length) completed.push(entry);
                 break;
             }
         }
