@@ -25,8 +25,10 @@ const read = rel => readFileSync(resolve(root, rel), 'utf8');
 
 /** 从源码里按花括号配对提取具名函数 */
 function extractFunction(source, name) {
-  const start = source.indexOf('function ' + name + '(');
+  let start = source.indexOf('function ' + name + '(');
   assert.ok(start >= 0, `missing function ${name}`);
+  // 保留前置 async：漏掉它会把 async 函数提取成普通函数，await 直接语法错误
+  if (source.slice(Math.max(0, start - 6), start) === 'async ') start -= 6;
   let i = source.indexOf('{', start);
   let depth = 0;
   let end = -1;

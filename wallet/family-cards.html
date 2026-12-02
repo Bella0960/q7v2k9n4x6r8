@@ -274,7 +274,7 @@ button,a{font:inherit}
   }
   // R40：原「读整份历史→追加→覆盖整份」的无锁回退已移除。
   // 缺少原子引擎或锁不可用时一律 fail-closed，绝不覆盖并发写入。
-  function appendRoleNotice(card, message, mid) {
+  async function appendRoleNotice(card, message, mid) {
     if (!card || !card.roleId) return false;
     var atomic = window.ChatHistoryAtomic;
     if (!atomic || typeof atomic.appendManyIf !== 'function') {
@@ -285,20 +285,22 @@ button,a{font:inherit}
     }
     var notice = { role:'user', type:'text', text:message, time:Date.now() };
     if (mid) notice.mid = String(mid);
-    return atomic.appendManyIf(card.roleId, [notice], null, []).then(function (result) {
-      if (result && result.ok === true) return true;
-      if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
-        // R40：浏览器无法提供原子保证时，宁可通知失败也不能无锁覆盖历史。
-        // 支付/卡片状态已独立保存，调用方会把「通知未写入」单独提示给用户。
-        console.error('[Wallet:family-cards] LOCK_UNAVAILABLE; chat notification skipped instead of unlocked overwrite');
-        return false;
-      }
-      console.error('[Wallet:family-cards] chat notification not persisted:', result && result.error);
-      return false;
-    }).catch(function (error) {
+    var result = null;
+    try {
+      result = await atomic.appendManyIf(card.roleId, [notice], null, []);
+    } catch (error) {
       console.error('[Wallet:family-cards] atomic chat append failed:', error);
       return false;
-    });
+    }
+    if (result && result.ok === true) return true;
+    if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
+      // R40：浏览器无法提供原子保证时，宁可通知失败也不能无锁覆盖历史。
+      // 卡片状态已独立保存，调用方会把「通知未写入」单独提示给用户。
+      console.error('[Wallet:family-cards] LOCK_UNAVAILABLE; chat notification skipped instead of unlocked overwrite');
+      return false;
+    }
+    console.error('[Wallet:family-cards] chat notification not persisted:', result && result.error);
+    return false;
   }
   async function runAction(action, id) {
     if (!api) return;
