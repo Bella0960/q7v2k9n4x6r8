@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const testAccount = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 let server;
 let browser;
 let baseUrl;
@@ -16,11 +17,23 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 function startServer() {
   server = http.createServer((req, res) => {
     const p = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (p === '/api/accounts/me') {
+      res.writeHead(200, { 'Content-Type': MIME['.json'] });
+      res.end(JSON.stringify({ ok: true, account: testAccount }));
+      return;
+    }
     const file = path.normalize(path.join(root, p));
     if (!file.startsWith(root)) { res.writeHead(403); res.end('forbidden'); return; }
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(p)) {
+        const accountTags = `<meta name="mao-account-id" content="${testAccount.id}">` +
+          `<meta name="mao-account-role" content="${testAccount.role}">` +
+          '<script src="/shared/js/mao-account-scope.js"></script>';
+        res.end(data.toString('utf8').replace(/<head[^>]*>/i, head => head + accountTags));
+        return;
+      }
       res.end(data);
     });
   });
