@@ -57,6 +57,30 @@
     }
 
     NS.validateMessages = validateMessages;
+
+    // Central dispatch guard shared by every model outlet (PhoneAPI + PhoneStream).
+    // Pages protected by the Worker carry a `mao-account-id` meta plus the account
+    // scope script. If the page declares an account but the scope failed to load
+    // (or points at a different account), refuse to spend a model request: the
+    // prompt was assembled for an identity the page can no longer prove.
+    // Unprotected local/offline pages have neither marker and stay unchanged.
+    NS.assertDispatchAllowed = function () {
+        var doc = global.document;
+        var meta = doc && typeof doc.querySelector === 'function'
+            ? doc.querySelector('meta[name="mao-account-id"]') : null;
+        var pageAccount = meta && typeof meta.getAttribute === 'function'
+            ? String(meta.getAttribute('content') || '').trim() : '';
+        if (!pageAccount) return;
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var error = new Error('ACCOUNT_SCOPE_UNAVAILABLE');
+        error.code = 'ACCOUNT_SCOPE_UNAVAILABLE';
+        if (!scope || scope.ready !== true) throw error;
+        if (String(scope.accountId || '').trim() !== pageAccount) {
+            var mismatch = new Error('ACCOUNT_SCOPE_MISMATCH');
+            mismatch.code = 'ACCOUNT_SCOPE_MISMATCH';
+            throw mismatch;
+        }
+    };
     NS.serializeChatRequest = function (body) {
         if (!body || typeof body.model !== 'string' || !body.model.trim() ||
             typeof body.stream !== 'boolean' || !Number.isFinite(body.temperature) ||
@@ -188,6 +212,13 @@
                 var denied = new Error('请求授权已变化');
                 denied.code = 'DISPATCH_DENIED';
                 throw denied;
+            }
+            // Shared identity guard: every caller inherits it, including pages
+            // that never pass verifyDispatch.
+            try { NS.assertDispatchAllowed(); } catch (guardError) {
+                var guardDenied = new Error('页面身份已失效');
+                guardDenied.code = guardError.code || 'ACCOUNT_SCOPE_UNAVAILABLE';
+                throw guardDenied;
             }
             observe = observeRequest(requestUrl, body.messages);
             ensureActive();

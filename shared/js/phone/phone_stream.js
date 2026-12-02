@@ -274,6 +274,15 @@
                 finish({kind:'config', detail:'请求授权已变化'});
                 return;
             }
+            // Same shared identity guard as PhoneAPI.complete: streaming callers
+            // cannot spend a request when the page account lost its scope.
+            try {
+                global.PhoneAPI?.assertDispatchAllowed?.();
+            } catch (_) {
+                clearAllTimers();
+                finish({kind:'config', detail:'页面身份已失效'});
+                return;
+            }
             var requestUrl = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
             try {
                 monitor = global.PhoneApiMonitor;
