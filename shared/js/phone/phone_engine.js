@@ -69,7 +69,7 @@
      * 返回 Promise<{ ok: true/false, data, error }>
      */
 
-    NS.refreshApp = function (opts) {
+    NS.refreshApp = async function (opts) {
         opts = opts || {};
         var contactId = opts.contactId || Storage.getCurrentContactId();
         var appId     = opts.appId;
@@ -78,7 +78,11 @@
         if (!contactId) return Promise.reject(new Error('未选择角色'));
         if (!app)       return Promise.reject(new Error('未注册的 App：' + appId));
         if (!API)       return Promise.reject(new Error('PhoneAPI 未加载'));
+        if (!Context) throw new Error('PhoneContext 未加载');
 
+        if (typeof app.jsonSchema !== 'string' || !app.jsonSchema.trim()) {
+            throw new Error('App 缺少 JSON schema');
+        }
         // 1. 上下文
         var roleContext = Context.buildPhoneRoleContext(contactId, appId);
 
@@ -100,19 +104,25 @@
      * 返回 Promise<{ ok: true/false, data: { appId: {...}, ... }, error }>
      */
 
-    NS.refreshAll = function (opts) {
+    NS.refreshAll = async function (opts) {
         opts = opts || {};
         var contactId = opts.contactId || Storage.getCurrentContactId();
 
         if (!contactId) return Promise.reject(new Error('未选择角色'));
         if (!API)       return Promise.reject(new Error('PhoneAPI 未加载'));
+        if (!Context) throw new Error('PhoneContext 未加载');
 
         // 1. 上下文
         var roleContext = Context.buildPhoneRoleContext(contactId, null);
 
         // 2. 各 App 的 schema 列表
-        var appIds = Apps.list().map(function (a) { return a.id; });
-        var appSchemas = Apps.list().map(function (a) {
+        var registered = Apps?.list?.();
+        if (!Array.isArray(registered) || !registered.length ||
+            registered.some(function (app) {
+                return !app?.id || typeof app.jsonSchema !== 'string' || !app.jsonSchema.trim();
+            })) throw new Error('App 注册或 JSON schema 不完整');
+        var appIds = registered.map(function (a) { return a.id; });
+        var appSchemas = registered.map(function (a) {
             return '- ' + a.id + '（' + a.name + '）:\n' + (a.jsonSchema || '');
         }).join('\n\n');
 

@@ -206,10 +206,9 @@
       if (roleId && bridge && typeof bridge.read === 'function') {
         try {
           var own = bridge.read(roleId, speakerRole);
-          if (own && own.ok && Array.isArray(own.ids)) {
-            speakerIds = speakerIds.concat(own.ids);
-          }
-        } catch (ignored) { /* keep the character-record list only */ }
+          if (!own || !own.ok || !Array.isArray(own.ids)) throw new Error('speaker-worldbook-storage');
+          speakerIds = own.ids;
+        } catch (_) { throw new Error('speaker-worldbook-storage'); }
       }
     }
     var allow = Object.create(null);

@@ -8,7 +8,6 @@
  *     【世界书】
  *     【长期记忆】
  *     【近期聊天】
- *     【其他 App 已有数据快照】
  *     【当前设备时间】
  *
  * 依赖 phone_storage.js。被 phone_engine / 各 App 调用。
@@ -204,13 +203,39 @@
 
     /* ========== 主函数 ========== */
 
+    function isPrivateGroupRecord(record) {
+        return record && (record.privateFromGroup === true ||
+            record.type === 'group_private' || record.type === 'group_game_private');
+    }
+
+    function readRoleMemories(contactId) {
+        var result = Storage.result?.rawGet?.('chat_memories_' + contactId, 'array');
+        if (!result || result.error?.code === 'NOT_FOUND') {
+            result = Storage.result?.getMemories?.(contactId);
+        }
+        if (result && !result.ok && result.error?.code !== 'NOT_FOUND') {
+            throw new Error('角色记忆无法读取');
+        }
+        var memories = result ? result.value : Storage.getMemories(contactId);
+        var roleScoped = result?.ok && (result.meta?.source === 'chat_memories_' + contactId ||
+            result.meta?.source === 'phone_data_v2');
+        return (Array.isArray(memories) ? memories : []).filter(function (memory) {
+            if (!memory || isPrivateGroupRecord(memory)) return false;
+            var owner = memory.sourceRoleId;
+            return owner != null ? String(owner) === String(contactId) : roleScoped;
+        });
+    }
+
     NS.buildPhoneRoleContext = function (contactId, currentAppId) {
-        if (!Storage) return '';
+        if (!Storage) throw new Error('角色上下文存储不可用');
+        var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+        if (identity && (global.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
+            global.__MAO_ACCOUNT_SCOPE__.accountId !== identity)) throw new Error('账号作用域未就绪');
 
         var parts = [];
         var role = findCharacter(contactId);
         if (!role) {
-            return '（未找到角色 ID=' + contactId + '，无法构建上下文）';
+            throw new Error('未找到角色，无法构建上下文');
         }
 
         // 1. 角色人设
@@ -232,15 +257,28 @@
         if (lifeText) parts.push(section('个人生活线', lifeText));
 
 
-        // 2. 世界书：只带入此刻相关的生活细节，不把整本设定反复塞给模型
-        try {
-            var wbs = Storage.getWorldbooks();
+        var historyRead = Storage.result?.getChatHistory?.(contactId);
+        if (historyRead && !historyRead.ok && historyRead.error?.code !== 'NOT_FOUND') {
+            throw new Error('角色聊天记录无法读取');
+        }
+        var history = (historyRead ? historyRead.value : Storage.getChatHistory(contactId)) || [];
+        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message); });
+
+        // 世界书和聊天使用同一份经过隐私过滤的会话快照。
+        {
+            var booksRead = Storage.result?.getWorldbooks?.();
+            if (booksRead && !booksRead.ok && booksRead.error?.code !== 'NOT_FOUND') {
+                throw new Error('世界书无法读取');
+            }
+            var wbs = booksRead ? (booksRead.value || []) : Storage.getWorldbooks();
+            if (!Array.isArray(wbs)) throw new Error('世界书格式损坏');
             var selection = global.RoleWorldbookBindings &&
                 global.RoleWorldbookBindings.filterBooks(contactId, wbs, role);
             // PhoneContext may also be used by non-chat pages that have not loaded
             // the optional bridge; in that case use the role's explicit ID list.
             if (selection) {
-                wbs = selection.ok ? selection.books : [];
+                if (!selection.ok) throw new Error('世界书挂载读取失败');
+                wbs = selection.books;
             } else {
                 var boundIds = Array.isArray(role.worldBookIds) ? role.worldBookIds.map(String) : [];
                 // Older PhoneContext callers do not necessarily load the shared bridge.
@@ -265,15 +303,15 @@
                             boundIds.concat(legacyIds.map(String));
                     }
                 } catch (legacyError) {
-                    boundIds = []; // Never inject unrelated lore on a damaged binding.
+                    throw new Error('世界书挂载读取失败');
                 }
                 wbs = (Array.isArray(wbs) ? wbs : []).filter(function (book) {
                     return book && boundIds.indexOf(String(book.id)) !== -1;
                 });
             }
-            var recentForWorldbook = Storage.getChatHistory(contactId) || [];
+
             var wbText = NS.buildWorldbookInjectionText(wbs, {
-                recentMessages: recentForWorldbook.slice(-8),
+                recentMessages: history.slice(-8),
                 maxEntries: 32,
                 maxChars: 8000
             });
@@ -282,83 +320,29 @@
                 parts.push(section('世界书的自然使用原则',
                     '把设定当作角色真实生活的一部分，不要逐条背诵。只使用当前已触发、与角色有关且角色有理由知道的信息。日常习惯和偏好应自然体现在选择与细节里，不必每轮主动提起。未知、隐瞒或未发生的事情不可当成事实；关系与状态的变化必须有真实缘由。'));
             }
-        } catch (e) {}
+        }
 
-        // 3. 长期记忆
-        try {
-            var memories = Storage.getMemories(contactId);
-            if (memories && memories.length) {
-                var memText = memories.map(function (m) {
-                    if (typeof m === 'string') return m;
-                    var t = m.time ? ('(' + agoLabel(m.time) + ') ') : '';
-                    return t + (m.content || m.text || '');
-                }).slice(0, 15).join('\n');
-                parts.push(section('长期记忆', memText));
-            }
-        } catch (e) {}
+        var memories = readRoleMemories(contactId);
+        if (memories.length) {
+            var memText = memories.slice(0, 15).map(function (memory) {
+                if (typeof memory === 'string') return memory;
+                var time = memory.time ? '(' + agoLabel(memory.time) + ') ' : '';
+                return time + (memory.content || memory.text || '');
+            }).join('\n');
+            parts.push(section('长期记忆', memText));
+        }
+        if (history.length) {
+            var recent = history.slice(-30).map(function (message) {
+                var who = message.role === 'assistant' ? (role.name || 'TA') : '我';
+                return who + '：' + (message.content || message.text || '');
+            }).join('\n');
+            parts.push(section('近期聊天', recent));
+        }
 
-        // 4. 近期聊天（和我）
-        try {
-            var history = Storage.getChatHistory(contactId);
-            if (history && history.length) {
-                // 取最近 30 条
-                var recent = history.slice(-30).map(function (msg) {
-                    var who = msg.role === 'assistant' ? (role.name || 'TA') : '我';
-                    return who + '：' + (msg.content || msg.text || '');
-                }).join('\n');
-                parts.push(section('近期聊天', recent));
-            }
-        } catch (e) {}
-
-        // 5. 其他 App 数据快照（排除当前 App）
-        parts.push(section('其他 App 已有数据', gatherSnapshots(contactId, currentAppId)));
-
-        // 6. 当前时间
+        // Wallet and Moments require a verified, app-specific permission contract.
+        // The generic context builder must not read their stores by default.
         parts.push(section('当前设备时间', nowLabel()));
-
         return parts.join('');
     };
-
-    /* ========== 快照收集 ========== */
-
-    function gatherSnapshots(contactId, currentAppId) {
-        var chunks = [];
-
-        // 动态
-        if (currentAppId !== 'moments') {
-            try {
-                var moments = Storage.getMoments();
-                // 只保留属于该角色的动态（或所有人）
-                var mine = moments.filter(function (m) {
-                    return String(m.authorId || '') === String(contactId)
-                        || String(m.authorId || '') === 'me';
-                }).slice(-5);
-                if (mine.length) {
-                    chunks.push('【朋友圈动态】最近 ' + mine.length + ' 条：\n' + mine.map(function (m) {
-                        return '• ' + (m.content || '[图片]') + ' (' + agoLabel(m.time) + ')';
-                    }).join('\n'));
-                }
-            } catch (e) {}
-        }
-
-        // 财务
-        if (currentAppId !== 'finance' && currentAppId !== 'wallet') {
-            try {
-                var fin = Storage.getFinanceRecords();
-                if (fin.length) {
-                    chunks.push('【钱包/财务】最近 ' + Math.min(fin.length, 5) + ' 条：\n'
-                        + fin.slice(-5).map(function (r) {
-                            return '• ' + (r.title || r.desc || '') + ' '
-                                + (r.amount != null ? r.amount + '元' : '')
-                                + ' (' + agoLabel(r.time) + ')';
-                        }).join('\n'));
-                }
-            } catch (e) {}
-        }
-
-        // 记忆已经单独在上面列过，这里不要再重复
-
-        return chunks.join('\n\n');
-    }
 
 })(window);
