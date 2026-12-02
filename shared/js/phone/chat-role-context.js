@@ -307,6 +307,14 @@
     var role = options.role;
     var policy = options.contextPolicy || global.ChatContextPolicy;
     if (!store || !role || !String(role.id || '').trim()) return {ok:false,code:'role'};
+    var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+    if (identity && (global.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
+        global.__MAO_ACCOUNT_SCOPE__.accountId !== identity)) return {ok:false,code:'account-scope'};
+    var group = options.group;
+    if (group && (!group.id || !Array.isArray(group.members) ||
+        !group.members.some(function (member) { return member && String(member.id) === String(role.id); }))) {
+      return {ok:false,code:'group-speaker'};
+    }
     var minimalPersona = isPersonaIncomplete(role);
     var persona = minimalPersona ? MINIMAL_PERSONA_PROMPT
       : stripEncounterEditorNote(String(role.persona || role.prompt || '').trim(), role).trim();
@@ -334,7 +342,15 @@
         books = JSON.parse(rawBooks);
         if (!Array.isArray(books)) throw Error('books');
       }
-      var selected = bridge.filterBooks(String(options.conversationId || role.id), books, role);
+      var selected;
+      if (group) {
+        var speaker = bridge.read(String(role.id), role);
+        var conversation = bridge.read(String(group.id));
+        if (!speaker.ok || !conversation.ok) throw Error('binding-read');
+        selected = {ok:true, books:bridge.selectMountedBooks(books, conversation.ids.concat(speaker.ids))};
+      } else {
+        selected = bridge.filterBooks(String(options.conversationId || role.id), books, role);
+      }
       if (!selected || selected.ok !== true || !Array.isArray(selected.books))
         throw Error('binding-read');
       chosen = selected.books;

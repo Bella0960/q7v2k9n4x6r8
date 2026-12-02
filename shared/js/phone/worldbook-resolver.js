@@ -112,7 +112,14 @@
         var speakerContactId = options.speakerContactId == null ? '' : String(options.speakerContactId);
         var read = typeof options.readBindings === 'function'
             ? options.readBindings
-            : readBindingsFromStorage;
+            : global.RoleWorldbookBindings?.read
+                ? function (id) {
+                    var state = global.RoleWorldbookBindings.read(id);
+                    return state.ok
+                        ? { state: state.hasBinding ? 'bound' : 'missing', ids: state.ids }
+                        : { state: 'corrupt', ids: [] };
+                }
+                : readBindingsFromStorage;
 
         // R25-05/06: 读取器抛错或返回异步对象时 fail-closed，不能让异常冒泡
         // 打断整轮聊天，也不能把 Promise 当成"已挂载"放行局部书。
@@ -128,6 +135,10 @@
             ? safeReadBinding(speakerContactId)
             : { state: 'not_provided', ids: [] };
 
+        if (binding.state === 'corrupt' || speakerBinding.state === 'corrupt') {
+            return { ok: false, code: 'worldbook-storage', books: [],
+                diagnostics: { bindingState: binding.state, speakerBindingState: speakerBinding.state } };
+        }
         var mounted = Object.create(null);
         function addIds(ids) { ids.forEach(function (id) { mounted[id] = true; }); }
         if (binding.state === 'bound') addIds(binding.ids);
@@ -148,6 +159,9 @@
         var speakerOnlyIds = [];
         var emittedIds = Object.create(null);
 
+        var select = global.RoleWorldbookBindings?.selectMountedBooks;
+        var candidates = select ? select(books, Object.keys(mounted)) : books;
+        var selected = select ? new Set(candidates) : null;
         books.forEach(function (book) {
             if (!book || typeof book !== 'object') return;
             // R25-01/02: 禁用的书整本跳过，保留原库不变。
@@ -157,19 +171,14 @@
             if (id && emittedIds[id]) return;
             if (id) emittedIds[id] = true;
 
-            if (!isLocalOnly(book)) {
-                kept.push(book);
-                if (id) includedIds.push(id);
-                return;
-            }
             // 局部书：必须被本会话（或本轮发言成员本人）显式挂载
-            if (id && mounted[id]) {
+            if (id && mounted[id] && (!selected || selected.has(book))) {
                 kept.push(book);
                 includedIds.push(id);
                 if (!conversationIds[id] && speakerIds[id]) speakerOnlyIds.push(id);
                 return;
             }
-            if (id) excludedLocalIds.push(id);
+            if (id && isLocalOnly(book)) excludedLocalIds.push(id);
         });
 
         return {
@@ -181,7 +190,7 @@
                 bindingState: binding.state,
                 speakerBindingState: speakerBinding.state,
                 source: (binding.state === 'disabled' && speakerBinding.state === 'not_provided')
-                    ? 'global_only' : (anyBound ? 'bound' : 'global_only'),
+                    ? 'none' : (anyBound ? 'bound' : 'none'),
                 boundBy: conversationBound && speakerBound
                     ? 'both'
                     : (speakerBound ? 'speaker' : (conversationBound ? 'conversation' : 'none')),

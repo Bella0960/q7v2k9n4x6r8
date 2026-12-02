@@ -34,10 +34,10 @@ const LIB = [G, LEGACY, LA, LB];
 
 /* ---------- 派工列出的核心场景（现有基线已覆盖的回归） ---------- */
 
-test('global + legacy-no-scope always apply', () => {
+test('global and unscoped books require explicit mounts', () => {
   const { resolver } = createResolver();
   const r = resolver.resolve({ books: LIB, contactId: 'role_a' });
-  assert.deepEqual(idOf(r), ['g', 'legacy']);
+  assert.deepEqual(idOf(r), []);
 });
 
 test('local book never leaks to a role that did not mount it', () => {
@@ -47,13 +47,13 @@ test('local book never leaks to a role that did not mount it', () => {
 
 test('mounted local injected; corrupt / empty / object forms', () => {
   const a = createResolver({ 'chat_worldbooks_role_a': j(['la']) });
-  assert.deepEqual(idOf(a.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['g', 'legacy', 'la']);
+  assert.deepEqual(idOf(a.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['la']);
   const b = createResolver({ 'chat_worldbooks_role_a': '[]' });
-  assert.deepEqual(idOf(b.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['g', 'legacy']);
+  assert.deepEqual(idOf(b.resolver.resolve({ books: LIB, contactId: 'role_a' })), []);
   const c = createResolver({ 'chat_worldbooks_role_a': j({ worldbookIds: ['la'] }) });
-  assert.deepEqual(idOf(c.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['g', 'legacy', 'la']);
+  assert.deepEqual(idOf(c.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['la']);
   const d = createResolver({ 'chat_worldbooks_role_a': 'not-json{' });
-  assert.deepEqual(idOf(d.resolver.resolve({ books: LIB, contactId: 'role_a' })), ['g', 'legacy']);
+  assert.deepEqual(idOf(d.resolver.resolve({ books: LIB, contactId: 'role_a' })), []);
 });
 
 test('group speaker isolation: only speaking member own local book merges', () => {
@@ -62,7 +62,7 @@ test('group speaker isolation: only speaking member own local book merges', () =
     'chat_worldbooks_role_c': j(['lb'])
   });
   const r = resolver.resolve({ books: LIB, contactId: 'g1', speakerContactId: 'role_c' });
-  assert.deepEqual(idOf(r), ['g', 'legacy', 'la', 'lb']);
+  assert.deepEqual(idOf(r), ['la', 'lb']);
   assert.equal(r.diagnostics.boundBy, 'both');
 });
 
@@ -73,7 +73,7 @@ test('R25-01 disabled global book (enabled:false) must NOT be injected', () => {
   const { resolver } = createResolver();
   const r = resolver.resolve({ books: [G, disabled], contactId: 'role_a' });
   assert.ok(!idOf(r).includes('disabled_global'), 'enabled:false 的书不得进入注入');
-  assert.deepEqual(idOf(r), ['g']);
+  assert.deepEqual(idOf(r), []);
 });
 
 test('R25-02 disabled local book (enabled:false) must NOT be injected even if mounted', () => {
@@ -89,21 +89,23 @@ test('R25-03 object-form mount with enabled:false is explicit opt-out (match Rol
   });
   const r = resolver.resolve({ books: [G, LA], contactId: 'role_a' });
   assert.ok(!idOf(r).includes('la'), '显式禁用的 legacy 挂载对象不得放出局部书');
-  assert.deepEqual(idOf(r), ['g']);
+  assert.deepEqual(idOf(r), []);
 });
 
 test('R25-04 duplicate book ids in the library injected only once', () => {
   const dup = { id: 'g', title: 'global-copy', scope: 'global', content: 'dup' };
-  const { resolver } = createResolver();
+  const { resolver } = createResolver({ 'chat_worldbooks_role_a': j(['g']) });
   const r = resolver.resolve({ books: [G, dup, LA], contactId: 'role_a' });
   assert.equal(idOf(r).filter(id => id === 'g').length, 1, '同一 id 的重复书只注入一次');
 });
 
-test('R25-05 readBindings throwing must fail closed to global-only (no throw)', () => {
+test('R25-05 readBindings throwing must reject all lore (no throw)', () => {
   const { resolver } = createResolver({}, { throwOnGet: true });
   let r;
   assert.doesNotThrow(() => { r = resolver.resolve({ books: LIB, contactId: 'role_a' }); });
-  assert.deepEqual(idOf(r), ['g', 'legacy']);
+  assert.deepEqual(idOf(r), []);
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'worldbook-storage');
   assert.equal(r.diagnostics.bindingState, 'corrupt');
 });
 
@@ -114,7 +116,7 @@ test('R25-06 readBindings returning a Promise (async late result) fails closed',
     contactId: 'role_a',
     readBindings: () => Promise.resolve({ state: 'bound', ids: ['la'] })
   });
-  assert.deepEqual(idOf(r), ['g', 'legacy'], '异步迟到结果不得当作已挂载');
+  assert.deepEqual(idOf(r), [], '异步迟到结果不得当作已挂载');
 });
 
 test('R25-07 switch role / account on same resolver instance stays isolated', () => {
@@ -125,9 +127,9 @@ test('R25-07 switch role / account on same resolver instance stays isolated', ()
   const a = resolver.resolve({ books: LIB, contactId: 'role_a' });
   const b = resolver.resolve({ books: LIB, contactId: 'role_b' });
   const aAgain = resolver.resolve({ books: LIB, contactId: 'role_a' });
-  assert.deepEqual(idOf(a), ['g', 'legacy', 'la']);
-  assert.deepEqual(idOf(b), ['g', 'legacy', 'lb']);
-  assert.deepEqual(idOf(aAgain), ['g', 'legacy', 'la'], '切换角色后旧挂载不得残留');
+  assert.deepEqual(idOf(a), ['la']);
+  assert.deepEqual(idOf(b), ['lb']);
+  assert.deepEqual(idOf(aAgain), ['la'], '切换角色后旧挂载不得残留');
 });
 
 test('R25-08 no identity inference from display name', () => {

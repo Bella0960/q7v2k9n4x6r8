@@ -173,24 +173,27 @@
       return { ok: false, error: rollbackOk ? 'STORAGE_WRITE_FAILED' : 'ROLLBACK_FAILED' };
     }
   }
+  // Shared selector used by the live binding bridge and the resolver adapter.
+  function selectMountedBooks(books, ids) {
+    var allowed = new Set(ids.map(String));
+    var emitted = new Set();
+    return books.filter(function (book) {
+      if (!book || book.enabled === false || book.id == null) return false;
+      var id = String(book.id);
+      if (!allowed.has(id) || emitted.has(id)) return false;
+      emitted.add(id);
+      return true;
+    });
+  }
+
   function filterBooks(roleId, books, role) {
     var selected = getState(roleId, role);
     if (!selected.ok) return selected;
-    var idSet = Object.create(null);
-    selected.ids.forEach(function (id) { idSet[id] = true; });
-    var emitted = Object.create(null);
+    if (!Array.isArray(books)) return { ok: false, error: 'CORRUPT_WORLDBOOKS' };
     return { ok: true, ids: selected.ids, hasBinding: selected.hasBinding,
-      books: (Array.isArray(books) ? books : []).filter(function (book) {
-        if (!book || !idSet[String(book.id)]) return false;
-        // R28: 显式禁用的书即使被挂载也不进入本轮，避免它占用条数/字符预算。
-        if (book.enabled === false) return false;
-        // R28: 整库同 id 重复书只保留第一本，避免重复注入。
-        var id = String(book.id);
-        if (emitted[id]) return false;
-        emitted[id] = true;
-        return true;
-      }) };
+      books: selectMountedBooks(books, selected.ids) };
   }
+
   /**
    * R39-B: 把逻辑存储键解析成「当前页面账号真实的物理键」。
    *
@@ -217,6 +220,6 @@
   }
 
   global.RoleWorldbookBindings = Object.freeze({
-    read: getState, save: save, filterBooks: filterBooks, storageKey: storageKey
+    read: getState, save: save, filterBooks: filterBooks, selectMountedBooks: selectMountedBooks, storageKey: storageKey
   });
 })(window);

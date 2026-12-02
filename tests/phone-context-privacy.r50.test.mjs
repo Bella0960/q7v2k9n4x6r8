@@ -84,3 +84,34 @@ test('shared context never defaults to global lore and bounds Unicode context', 
   assert.equal(Array.from(context).length, 16000);
   assert.equal(context.isWellFormed(), true);
 });
+
+test('live binding bridge and resolver use the same persisted mounts', () => {
+  const data = new Map([
+    ['ai_custom_characters', JSON.stringify([{id: 'a', worldBookIds: ['a1']}])],
+    ['chat_worldbooks_a', '[]']
+  ]);
+  const localStorage = {getItem: key => data.get(key) ?? null};
+  const window = {localStorage};
+  for (const name of ['role-worldbook-bindings', 'worldbook-resolver']) {
+    runInNewContext(readFileSync('shared/js/phone/' + name + '.js', 'utf8'), {window, localStorage});
+  }
+  const books = [{id: 'a1'}, {id: 'a1'}, {id: 'g', scope: 'global'}];
+  for (const mount of ['[]', '["a1"]', '{broken']) {
+    data.set('chat_worldbooks_a', mount);
+    const direct = window.RoleWorldbookBindings.filterBooks('a', books);
+    const adapted = window.WorldbookResolver.resolve({contactId: 'a', books});
+    assert.equal(adapted.ok, direct.ok);
+    assert.deepEqual(Array.from(adapted.books, item => item.id),
+      Array.from(direct.books || [], item => item.id));
+  }
+});
+
+test('saved source API validates group membership before resolving lore', () => {
+  const window = {};
+  runInNewContext(readFileSync('shared/js/phone/chat-role-context.js', 'utf8'), {window});
+  const build = window.MAOMAOChatRoleContext.buildSavedSourceEnvelope;
+  const result = build({storage: {getItem() { assert.fail('read before membership check'); }},
+    role: {id: 'outsider'}, group: {id: 'g', members: [{id: 'speaker'}]}});
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'group-speaker');
+});
