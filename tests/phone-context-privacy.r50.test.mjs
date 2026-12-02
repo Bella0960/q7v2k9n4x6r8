@@ -6,6 +6,9 @@ import { runInNewContext } from 'node:vm';
 function fixture(overrides = {}) {
   const requests = [];
   const window = {
+    document: {querySelector: () => ({content: 'account-a'})},
+    __MAO_ACCOUNT_SCOPE__: {ready:true, accountId:'account-a'},
+    RoleWorldbookBindings: {filterBooks: () => ({ok:true, books:[]})},
     PhoneStorage: {
       getCharacters: () => [{id: 'a', name: '同名'}, {id: 'b', name: '同名'}],
       getWorldbooks: () => [],
@@ -203,4 +206,35 @@ test('PhoneEngine blocks a post revoked between assembly and dispatch', async ()
   await assert.rejects(window.PhoneEngine.refreshApp({contactId: 'a', appId: 'cafe', includeMoments: true}), /MOMENT_AUDIENCE_CHANGED/);
   assert.equal(reads, 2);
   assert.equal(requests.length, 0);
+});
+
+test('account and binding prerequisites are mandatory and stored roles are rechecked', () => {
+  const {window} = fixture();
+  const build = window.PhoneContext.buildPhoneRoleContext;
+  const document = window.document;
+  delete window.document;
+  assert.throws(() => build('a', 'cafe'), /作用域/);
+  window.document = document;
+  const bridge = window.RoleWorldbookBindings;
+  delete window.RoleWorldbookBindings;
+  assert.throws(() => build('a', 'cafe'), /WORLD_BOOK_BINDINGS_UNAVAILABLE/);
+  window.RoleWorldbookBindings = bridge;
+  const pending = window.PhoneContext.prepareAppPrompt('a', 'cafe', 'fixture task');
+  assert.ok(pending.ok);
+  window.PhoneStorage.getCharacters = () => [{id:'a',name:'changed'}];
+  assert.throws(() => pending.verify(), /CONTEXT_SOURCES_CHANGED/);
+});
+
+test('PhoneEngine discards a delayed generation after selected role switches', async () => {
+  let selected = 'a';
+  const writes = [];
+  const {window} = fixture({getCurrentContactId: () => selected, setData: (...args) => writes.push(args)});
+  let resolve;
+  window.PhoneAPI.completeJSON = () => new Promise(done => { resolve = done; });
+  const result = window.PhoneEngine.refreshApp({appId:'cafe'});
+  selected = 'b';
+  resolve({ok:true,data:{items:['old result']}});
+  await assert.rejects(result, /CONTEXT_TARGET_CHANGED/);
+  assert.equal(window.PhoneEngine.saveAppResult('cafe',{items:['unattributed']}), false);
+  assert.deepEqual(writes, []);
 });

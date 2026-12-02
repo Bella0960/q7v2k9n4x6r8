@@ -199,6 +199,15 @@
             }
 
             /* ---------- 主流程 ---------- */
+            var serialized;
+            try {
+                if (!global.PhoneAPI?.serializeChatRequest) throw new Error('REQUEST_GATE_UNAVAILABLE');
+                serialized = global.PhoneAPI.serializeChatRequest(body);
+            } catch (_) {
+                clearAllTimers();
+                finish({kind:'config', detail:'请求格式无效或超过容量限制'});
+                return;
+            }
             var requestUrl = baseUrl + '/chat/completions';
             try {
                 monitor = global.PhoneApiMonitor;
@@ -211,7 +220,7 @@
                     'Authorization': 'Bearer ' + apiKey
                 },
                 signal: controller.signal,
-                body: JSON.stringify(body)
+                body: serialized
             }).then(function (response) {
 
                 /* -- HTTP 层错误（401/404/429/5xx 等）：读 body 提取详情，不进入流解析 -- */

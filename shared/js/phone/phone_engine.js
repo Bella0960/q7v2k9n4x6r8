@@ -26,6 +26,39 @@
 
     var NS = global.PhoneEngine = {};
 
+    var owners = new WeakMap();
+
+    function accountId() {
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+        return scope?.ready === true && scope.accountId === identity ? identity : null;
+    }
+
+    async function requestForRole(contactId, prompt, appId) {
+        var owner = {accountId:accountId(), roleId:String(contactId), selected:Storage.getCurrentContactId?.(), appId:appId};
+        if (!owner.accountId) throw new Error('CONTEXT_ACCOUNT_CHANGED');
+        prompt.verify();
+        var result = await API.completeJSON({user:prompt.text});
+        if (!ownsCurrentContext(owner)) throw new Error('CONTEXT_TARGET_CHANGED');
+        if (result && typeof result === 'object') {
+            owners.set(result, owner);
+            if (!appId && result.ok && result.data && typeof result.data === 'object') {
+                owners.set(result.data, owner);
+                for (var id of Object.keys(result.data)) {
+                    var item = result.data[id];
+                    if (item && typeof item === 'object') owners.set(item, {...owner, appId:id});
+                }
+            }
+        }
+        return result;
+    }
+
+    function ownsCurrentContext(owner) {
+        return owner && owner.accountId === accountId() &&
+            owner.selected === Storage.getCurrentContactId?.() &&
+            Storage.getCharacters().some(function (role) { return String(role.id) === owner.roleId; });
+    }
+
     /* ========== 全局生成规则（所有 App 共用） ========== */
 
     var GLOBAL_RULES = `
@@ -94,8 +127,7 @@
 
         var prompt = Context.prepareAppPrompt(contactId, appId, required, opts);
         if (!prompt.ok) throw new Error(prompt.code);
-        prompt.verify();
-        return API.completeJSON({ user: prompt.text });
+        return requestForRole(contactId, prompt, appId);
     };
 
     /* ========== 整机刷新 ==========
@@ -143,8 +175,7 @@
 
         var prompt = Context.prepareAppPrompt(contactId, null, required, opts);
         if (!prompt.ok) throw new Error(prompt.code);
-        prompt.verify();
-        return API.completeJSON({ user: prompt.text });
+        return requestForRole(contactId, prompt, null);
     };
 
     /* ========== 保存解析结果到 storage ==========
@@ -153,6 +184,9 @@
      */
 
     NS.saveAppResult = function (appId, rawResult) {
+        var owner = owners.get(rawResult);
+        if (!ownsCurrentContext(owner) || appId !== owner.appId) return false;
+        if (rawResult.ok === true && rawResult.data) rawResult = rawResult.data;
         var app = Apps.get(appId);
         if (!app) return false;
         if (!Storage) return false;
@@ -176,7 +210,7 @@
                 break;
             default:
                 // 新 App：直接存 phoneData 层级
-                Storage.setData(Storage.getCurrentContactId(), appId, { items: items });
+                Storage.setData(owner.roleId, appId, { items: items });
         }
         return true;
     };
@@ -188,7 +222,7 @@
 
     NS.applyBundle = function (bundleData) {
         var results = {};
-        if (!bundleData || typeof bundleData !== 'object') return results;
+        if (!bundleData || typeof bundleData !== 'object' || !ownsCurrentContext(owners.get(bundleData))) return results;
         var appIds = Apps.list().map(function (a) { return a.id; });
         for (var i = 0; i < appIds.length; i++) {
             var id = appIds[i];

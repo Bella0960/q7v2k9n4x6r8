@@ -10,7 +10,7 @@
 <script src="../shared/js/native-feel.js?v=20261026-statusbar2"></script>
 <script src="../shared/js/phone/phone_storage.js?v=20261031-envelope1"></script>
 <script src="../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script><script src="../shared/js/phone/phone_api.js?v=20261031-envelope1"></script>
-<script src="../shared/js/phone/phone_context.js?v=20261102npc1"></script>
+<script src="../shared/js/phone/role-worldbook-bindings.js?v=r54"></script><script src="../shared/js/phone/phone_context.js?v=20261102npc1"></script>
 <style>
 :root{
   --bg:#F7F6F2;--paper:#FCFBF7;--ink:#292825;--muted:#898781;--line:#E5E1D8;
@@ -1530,7 +1530,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '\n标题：'+(letter.title||'未命名信件')+
       '\n正文：\n'+(letter.content||'（来信附有图片）')+
       '\n\n请以'+(currentRole.name||'角色本人')+'的身份，写一封自然、完整、有私人信件感觉的回信。';
+    var originalAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var originalRole=currentContactId;
+    var originalData=currentData;
+    var originalLetter=JSON.stringify(letter);
     PhoneAPI.complete({system:system,user:user,temperature:0.85,timeoutMs:30000}).then(function(text){
+      if (window.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
+          window.__MAO_ACCOUNT_SCOPE__.accountId !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData) return;
+      if (JSON.stringify(currentData.letters.find(item => item.id === letter.id)) !== originalLetter) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的回信内容');
       var incoming={
@@ -1571,7 +1579,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '不要编造重大共同经历，不要写成即时聊天，不要使用项目符号，不要解释生成过程。只输出信件正文。';
     var user='请以'+(currentRole.name||'角色本人')+'的身份，给'+currentUserName+'写一封自然、真诚、有私人信件感觉的信。'+
       '请结合你们已有的聊天、记忆与关系，不要使用固定模板。';
+    var originalAccount=window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var originalRole=currentContactId;
+    var originalData=currentData;
     PhoneAPI.complete({system:system,user:user,temperature:0.88,timeoutMs:30000}).then(function(text){
+      if (window.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
+          window.__MAO_ACCOUNT_SCOPE__.accountId !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的信件内容');
       var incoming={

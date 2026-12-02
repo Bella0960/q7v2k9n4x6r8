@@ -20,6 +20,57 @@
     }
 
     var NS = global.PhoneAPI = {};
+
+    function byteLength(value) {
+        var bytes = 0;
+        for (var character of value) {
+            var code = character.codePointAt(0);
+            bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+        }
+        return bytes;
+    }
+
+    function validateMessages(messages, requestFields) {
+        var text = 0;
+        var imageBytes = 0;
+        function count(value) {
+            if (typeof value !== 'string') return false;
+            text += Array.from(value).length;
+            return true;
+        }
+        if (!Array.isArray(messages) || !messages.length) return {ok:false,code:'INVALID_MESSAGES'};
+        for (var message of messages) {
+            if (!message || !count(message.role)) return {ok:false,code:'INVALID_MESSAGES'};
+            if (count(message.content)) continue;
+            if (!Array.isArray(message.content)) return {ok:false,code:'INVALID_MESSAGES'};
+            for (var part of message.content) {
+                if (part?.type === 'text' && count(part.text)) continue;
+                var url = part?.image_url?.url;
+                if (part?.type !== 'image_url' || typeof url !== 'string') return {ok:false,code:'INVALID_MESSAGES'};
+                if (url.startsWith('data:')) imageBytes += byteLength(url);
+                else count(url);
+            }
+        }
+        var bytes = byteLength(JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages));
+        return {ok:text <= 24000 && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
+            code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
+    }
+
+    NS.validateMessages = validateMessages;
+    NS.serializeChatRequest = function (body) {
+        if (!body || typeof body.model !== 'string' || !body.model.trim() ||
+            typeof body.stream !== 'boolean' || !Number.isFinite(body.temperature) ||
+            (body.top_p != null && (!Number.isFinite(body.top_p) || body.top_p <= 0 || body.top_p > 1)) ||
+            (body.max_tokens != null && (!Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1))) {
+            throw new Error('INVALID_REQUEST_BODY');
+        }
+        var serialized = JSON.stringify(body);
+        var snapshot = JSON.parse(serialized);
+        var result = validateMessages(snapshot.messages, snapshot);
+        if (!result.ok) throw new Error(result.code);
+        return serialized;
+    };
+
     // The existing complete()/completeJSON() path forwards opts.signal to fetch
     // and aborts on pagehide. Advertise that verified contract to NPC discovery.
     NS.supportsAbortSignal = true;
@@ -72,6 +123,10 @@
         var topP = Number(config.topP);
         if (topP > 0 && topP < 1) body.top_p = topP;
 
+        var serialized;
+        try { serialized = NS.serializeChatRequest(body); }
+        catch (error) { return Promise.reject(error); }
+
         var start = Date.now();
         var controller = new AbortController();
         var externalSignal = opts && opts.signal;
@@ -98,7 +153,7 @@
                 'Authorization': 'Bearer ' + apiKey
             },
             signal: controller.signal,
-            body: JSON.stringify(body)
+            body: serialized
         }).then(function (response) {
             if (!response.ok) {
                 httpStatus = response.status;
@@ -196,6 +251,12 @@
         };
         if (opts.quality) body.quality = String(opts.quality);
 
+        var serialized = JSON.stringify(body);
+        if (Array.from(prompt).length > 24000 || byteLength(serialized) > 128 * 1024) {
+            clearTimeout(timer);
+            return Promise.reject(new Error('IMAGE_REQUEST_BUDGET'));
+        }
+
         function decodeBase64Image(encoded, mimeType) {
             var binary;
             var cleanEncoded = '';
@@ -220,7 +281,7 @@
                 'Authorization': 'Bearer ' + apiKey
             },
             signal: controller.signal,
-            body: JSON.stringify(body)
+            body: serialized
         }).then(function (response) {
             if (!response.ok) {
                 httpStatus = response.status;

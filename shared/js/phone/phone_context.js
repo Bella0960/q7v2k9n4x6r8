@@ -72,29 +72,8 @@
     };
 
     NS.checkFinalMessages = function (messages, requestFields) {
-        var text = 0;
-        var imageBytes = 0;
-        function count(value) {
-            if (typeof value !== 'string') return false;
-            text += Array.from(value).length;
-            return true;
-        }
-        if (!Array.isArray(messages) || !messages.length) return {ok:false,code:'INVALID_MESSAGES'};
-        for (var message of messages) {
-            if (!message || !count(message.role)) return {ok:false,code:'INVALID_MESSAGES'};
-            if (count(message.content)) continue;
-            if (!Array.isArray(message.content)) return {ok:false,code:'INVALID_MESSAGES'};
-            for (var part of message.content) {
-                if (part?.type === 'text' && count(part.text)) continue;
-                var url = part?.image_url?.url;
-                if (part?.type !== 'image_url' || typeof url !== 'string') return {ok:false,code:'INVALID_MESSAGES'};
-                if (url.startsWith('data:')) imageBytes += new TextEncoder().encode(url).length;
-                else count(url);
-            }
-        }
-        var bytes = new TextEncoder().encode(JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages)).length;
-        return {ok:text <= PROMPT_LIMIT && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
-            code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
+        return global.PhoneAPI?.validateMessages?.(messages, requestFields) ||
+            {ok:false,code:'REQUEST_GATE_UNAVAILABLE'};
     };
 
     NS.fitChatMessages = function (messages, requestFields) {
@@ -118,8 +97,18 @@
 
     NS.prepareChatPrivacy = function (roleId, readGroup, timelineReaders) {
         var account = currentAccount();
-        if (!findCharacter(roleId) || (!account && global.document?.querySelector?.('meta[name="mao-account-id"]'))) {
+        if (!findCharacter(roleId) || !account) {
             throw new Error('CHAT_SCOPE_UNVERIFIED');
+        }
+        function sourceSnapshot(group) {
+            var role = findCharacter(roleId);
+            var books = Storage.getWorldbooks();
+            var bridge = global.RoleWorldbookBindings;
+            var speaker = bridge?.filterBooks(roleId, books, role);
+            var conversation = group ? bridge?.filterBooks(String(group.id), books) : null;
+            if (!speaker?.ok || (group && !conversation?.ok)) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
+            return JSON.stringify([role, speaker.books, conversation?.books, group?.id,
+                global.localStorage.getItem('chat_rp_protocol_')]);
         }
         function snapshot() {
             if (currentAccount() !== account || !findCharacter(roleId)) throw new Error('CHAT_SCOPE_CHANGED');
@@ -141,7 +130,7 @@
             var options = {accountId:account, viewerIds:[roleId], now:now};
             var text = timeline ? (group ? groupPrompt(group.members, posts, options)
                 : rolePrompt(roleId, posts, options)) : '';
-            return {permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
+            return {source:sourceSnapshot(group), permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
                 text:text + (wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '')};
         }
         var now = Date.now();
@@ -204,6 +193,7 @@
         options = options || {};
         roleId = String(roleId);
         var roleContext = NS.buildPhoneRoleContext(roleId, appId, true);
+        var originalSources = roleContext.source;
         var account = currentAccount();
         var wallet = options.includeWallet === true ? walletContext(roleId) : [];
         var moments = options.includeMoments === true ? momentContext(roleId, options) : '';
@@ -212,6 +202,9 @@
             (moments ? moments + '\n\n' : '') + roleContext.optional);
         if (prompt.ok) prompt.verify = function () {
             if (currentAccount() !== account) throw new Error('CONTEXT_ACCOUNT_CHANGED');
+            if (NS.buildPhoneRoleContext(roleId, appId, true).source !== originalSources) {
+                throw new Error('CONTEXT_SOURCES_CHANGED');
+            }
             if (options.includeWallet === true &&
                 JSON.stringify(walletContext(roleId)) !== JSON.stringify(wallet)) {
                 throw new Error('WALLET_PERMISSION_CHANGED');
@@ -432,9 +425,7 @@
 
     NS.buildPhoneRoleContext = function (contactId, currentAppId, splitForBudget) {
         if (!Storage) throw new Error('角色上下文存储不可用');
-        var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
-        if (identity && (global.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
-            global.__MAO_ACCOUNT_SCOPE__.accountId !== identity)) throw new Error('账号作用域未就绪');
+        if (!currentAccount()) throw new Error('账号作用域未就绪');
 
         var parts = [];
         var role = findCharacter(contactId);
@@ -476,35 +467,10 @@
             }
             var wbs = booksRead ? (booksRead.value || []) : Storage.getWorldbooks();
             if (!Array.isArray(wbs)) throw new Error('世界书格式损坏');
-            var selection = global.RoleWorldbookBindings &&
-                global.RoleWorldbookBindings.filterBooks(contactId, wbs, role);
-            // PhoneContext may also be used by non-chat pages that have not loaded
-            // the optional bridge; in that case use the role's explicit ID list.
-            if (selection) {
-                if (!selection.ok) throw new Error('世界书挂载读取失败');
-                wbs = selection.books;
-            } else {
-                var boundIds = Array.isArray(role.worldBookIds) ? role.worldBookIds.map(String) : [];
-                // Older PhoneContext callers do not necessarily load the shared bridge.
-                // Preserve chat-settings-only legacy bindings in those callers too.
-                try {
-                    var legacyRaw = localStorage.getItem('chat_worldbooks_' + contactId);
-                    if (legacyRaw != null) {
-                        var legacy = JSON.parse(legacyRaw);
-                        var legacyIds = Array.isArray(legacy) ? legacy :
-                            (legacy && Array.isArray(legacy.worldbookIds) ?
-                                (legacy.enabled === false ? [] : legacy.worldbookIds) : null);
-                        if (!legacyIds) throw new Error('Corrupt legacy worldbook binding');
-                        boundIds = (legacy && legacy.enabled === false) || legacyIds.length === 0 ? [] :
-                            boundIds.concat(legacyIds.map(String));
-                    }
-                } catch (legacyError) {
-                    throw new Error('世界书挂载读取失败');
-                }
-                wbs = (Array.isArray(wbs) ? wbs : []).filter(function (book) {
-                    return book && boundIds.indexOf(String(book.id)) !== -1;
-                });
-            }
+            if (!global.RoleWorldbookBindings) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
+            var selection = global.RoleWorldbookBindings.filterBooks(contactId, wbs, role);
+            if (!selection?.ok) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
+            wbs = selection.books;
 
             var wbText = NS.buildWorldbookInjectionText(wbs, {
                 recentMessages: history.slice(-8),
@@ -538,7 +504,7 @@
         // Wallet and Moments require a verified, app-specific permission contract.
         // The generic context builder must not read their stores by default.
         parts.push(section('当前设备时间', nowLabel()));
-        if (splitForBudget === true) return {identity: identitySection, optional: parts.join('')};
+        if (splitForBudget === true) return {identity: identitySection, optional: parts.join(''), source: JSON.stringify([role, wbs, memories, history])};
         return Array.from(identitySection + parts.join('')).slice(0, 16000).join('');
     };
 
