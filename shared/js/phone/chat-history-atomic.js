@@ -254,7 +254,13 @@
                     if (bucket && bucket.chat != null && (typeof bucket.chat !== 'object' || Array.isArray(bucket.chat))) return fail('CORRUPT_DATA');
                     var history = bucket && bucket.chat && bucket.chat.history;
                     if (history != null && !Array.isArray(history)) return fail('CORRUPT_DATA');
-                    latest = JSON.parse(JSON.stringify(history == null ? initial : history));
+                    if (history != null) {
+                        if (!history.every(validMessage)) return fail('CORRUPT_DATA');
+                        var failure = boundaryFailure();
+                        if (failure) return failure;
+                        return fail('BACKUP_VERIFICATION_REQUIRED');
+                    }
+                    latest = JSON.parse(JSON.stringify(initial));
                 } else {
                     if (raw === null) return fail('NOT_FOUND');
                     try { latest = JSON.parse(raw); }

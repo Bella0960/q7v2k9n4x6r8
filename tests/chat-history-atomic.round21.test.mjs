@@ -52,7 +52,22 @@ function coordinated({onQuery,onPrepare,onVisible,peer=true}={}) {
 test('R21-01 corrupt primary remains exact despite valid legacy duplicate',async()=>{for(const raw of ['{broken','{}','']){const d=storage({[key('r')]:raw,phone_data_v2:'{"r":{"chat":{"history":[{"mid":"legacy"}]}}}'});const out=await tab(d).api.appendIf('r',{mid:'new'},undefined,[]);assertError(out,'CORRUPT_DATA');assert.equal(d.bytes(key('r')),raw);assert.equal(d.writes(),0);}});
 test('R21-02 empty primary overrides old bucket; old bytes preserved',async()=>{const old='{"r":{"chat":{"history":[{"mid":"legacy"}]}}}';const d=storage({[key('r')]:'[]',phone_data_v2:old});const out=await tab(d).api.initializeIfAbsent('r',[{mid:'welcome'}]);assert.equal(out.ok,true);assert.equal(d.bytes(key('r')),'[]');assert.equal(d.bytes('phone_data_v2'),old);assert.equal(d.writes(),0);});
 test('R21-03 malformed legacy buckets are rejected without primary creation',async()=>{for(const old of ['{','[]','{"r":42}','{"r":{"chat":"x"}}','{"r":{"chat":{"history":{}}}}']){const d=storage({phone_data_v2:old});assertError(await tab(d).api.initializeIfAbsent('r',[]),'CORRUPT_DATA');assert.equal(d.bytes(key('r')),undefined);assert.equal(d.bytes('phone_data_v2'),old);assert.equal(d.writes(),0);}});
-test('R21-04 two initializers plus two appends preserve legacy and rich fields',async()=>{const old=JSON.stringify({r:{chat:{history:JSON.parse(rawA)}}});const d=storage({phone_data_v2:old});const l=locks();const a=tab(d,l).api,b=tab(d,l).api;const outs=await Promise.all([a.initializeIfAbsent('r',[{mid:'welcome-a'}]),b.initializeIfAbsent('r',[{mid:'welcome-b'}]),a.appendIf('r',{mid:'a'}),b.appendIf('r',{mid:'b',poll:{choice:2}})]);assert.ok(outs.every(o=>o.ok));assert.deepEqual(JSON.parse(d.bytes(key('r'))),[...JSON.parse(rawA),{mid:'a'},{mid:'b',poll:{choice:2}}]);assert.equal(d.bytes('phone_data_v2'),old);});
+test('R21-04 concurrent initializers and appends preserve legacy without migration', async () => {
+    const old = JSON.stringify({r: {chat: {history: JSON.parse(rawA)}}});
+    const data = storage({phone_data_v2: old});
+    const lock = locks();
+    const a = tab(data, lock).api;
+    const b = tab(data, lock).api;
+    const outcomes = await Promise.all([
+        a.initializeIfAbsent('r', []),
+        b.initializeIfAbsent('r', []),
+        a.appendIf('r', {mid: 'a'}, undefined, []),
+        b.appendIf('r', {mid: 'b'}, undefined, [])
+    ]);
+    for (const outcome of outcomes) assertError(outcome, 'BACKUP_VERIFICATION_REQUIRED');
+    assert.equal(data.writes(), 0);
+    assert.equal(data.bytes('phone_data_v2'), old);
+});
 test('R21-05 quota failure keeps bytes and never signals success',async()=>{const d=storage({[key('r')]:rawA},{write(){const e=new Error('full');e.name='QuotaExceededError';throw e;}});const out=await tab(d).api.appendIf('r',{mid:'new'});assertError(out,'QUOTA_EXCEEDED');assert.equal(out.meta?.writeMayHavePersisted,undefined);assert.equal(d.bytes(key('r')),rawA);});
 test('R21-06 silently dropped write is VERIFY_FAILED without uncertainty',async()=>{const d=storage({[key('r')]:rawA},{write(){}});const out=await tab(d).api.appendIf('r',{mid:'new'});assertError(out,'VERIFY_FAILED');assert.equal(out.meta?.writeMayHavePersisted,undefined);assert.equal(d.bytes(key('r')),rawA);});
 test('R21-07 committed write then throw is verified, not duplicated',async()=>{const d=storage({[key('r')]:rawA},{write(k,v,m){m.set(k,v);throw Error('after commit');}});const api=tab(d).api;const msg={mid:'new',assetId:'synthetic-blob'};const first=await api.appendIf('r',msg);assert.equal(first.ok,true);assert.equal(first.meta.verifiedAfterWriteError,true);const again=await api.appendIf('r',msg);assert.equal(again.ok,true);assert.equal(again.meta.alreadyPersisted,true);assert.equal(d.writes(),1);});
@@ -68,7 +83,17 @@ test('R21-16 account scope changes during prepare must not cross-write',async t=
 test('R21-17 pagehide during probe must not save after coordinator closes',async t=>{const f=coordinated({peer:false,onQuery:f=>f.hide()});t.after(()=>f.close());const out=await f.api.appendIf('r',{mid:'new'});assert.equal(out.ok,false);assert.equal(f.a.bytes(key('r')),rawA);assert.equal(f.a.writes(),0);});
 test('R21-18 declared account changes inside guard must reject write',async()=>{let meta='MAO-ACCOUNT000001';const d=storage({[key('r')]:rawA});const f=tab(d,locks(),{__MAO_ACCOUNT_SCOPE__:{ready:true,accountId:meta},document:{querySelector:()=>({content:meta})}});const out=await f.api.appendIf('r',{mid:'new'},()=>{meta='MAO-ACCOUNT000002';return true;});assertError(out,'ACCOUNT_SCOPE_UNAVAILABLE');assert.equal(d.bytes(key('r')),rawA);});
 test('R21-19 pagehide during peer prepare is a definite pre-write refusal',async t=>{const f=coordinated({onPrepare:f=>f.hide()});t.after(()=>f.close());const out=await f.api.appendIf('r',{mid:'new'});assert.equal(out.ok,false);assert.equal(out.meta?.writeMayHavePersisted,undefined);assert.equal(f.a.bytes(key('r')),rawA);assert.equal(f.a.writes(),0);});
-test('R21-20 legacy initialization refuses if old bucket changes during prepare',async t=>{const f=coordinated({onPrepare:f=>f.a.external('phone_data_v2',JSON.stringify({r:{chat:{history:[{mid:'legacy-new'}]}}}))});t.after(()=>f.close());f.a.external(key('r'),null);const prior=JSON.stringify({r:{chat:{history:[{mid:'legacy-old'}]}}});f.a.external('phone_data_v2',prior);const out=await f.api.initializeIfAbsent('r',[]);assert.equal(out.ok,false);assert.equal(f.a.bytes(key('r')),null);assert.equal(f.a.writes(),0);assert.equal(JSON.parse(f.a.bytes('phone_data_v2')).r.chat.history[0].mid,'legacy-new');});
+test('R21-20 fresh initialization refuses legacy history inserted during prepare', async t => {
+    const late = JSON.stringify({r: {chat: {history: [{mid: 'legacy-new'}]}}});
+    const f = coordinated({onPrepare: fixture => fixture.a.external('phone_data_v2', late)});
+    t.after(() => f.close());
+    f.a.external(key('r'), null);
+    const out = await f.api.initializeIfAbsent('r', []);
+    assertError(out, 'CONFLICT');
+    assert.equal(f.a.bytes(key('r')), null);
+    assert.equal(f.a.writes(), 0);
+    assert.equal(f.a.bytes('phone_data_v2'), late);
+});
 test('R21-21 replay must not report old stored state after guard changed history',async()=>{const d=storage({[key('r')]:rawA});const latest=JSON.stringify([{mid:'other'}]);const out=await tab(d).api.appendIf('r',JSON.parse(rawA)[0],()=>{d.external(key('r'),latest);return true;});assert.equal(out.ok,false);assert.equal(d.bytes(key('r')),latest);assert.equal(d.writes(),0);});
 
 test('damaged rows in primary or legacy history are preserved until repaired', async () => {
