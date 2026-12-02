@@ -466,52 +466,26 @@
   function canUseRoleCard(card, total) {
     return !!(window.RoleFamilyCards && window.RoleFamilyCards.canUse(card, total));
   }
-  function appendChatHistoryMessageLegacy(roleId, message) {
-    try {
-      var storage = window.PhoneStorage;
-      var history = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + roleId) || '[]');
-      if (!Array.isArray(history)) throw new Error('聊天记录格式无法识别');
-
-      var next = history.slice();
-      next.push(message);
-      var saved = false;
-      if (storage && typeof storage.saveChatHistory === 'function') {
-        saved = storage.saveChatHistory(roleId, next) === true;
-      } else {
-        localStorage.setItem('chat_history_' + roleId, JSON.stringify(next));
-        saved = true;
-      }
-      if (!saved) throw new Error('聊天记录写入失败');
-
-      var verified = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + roleId) || '[]');
-      var last = Array.isArray(verified) && verified.length ? verified[verified.length - 1] : null;
-      if (!Array.isArray(verified) || verified.length !== next.length ||
-          !last || last.role !== message.role || last.type !== message.type ||
-          last.time !== message.time || (message.text !== undefined && last.text !== message.text)) {
-        throw new Error('聊天记录写入后校验失败');
-      }
-      return true;
-    } catch (error) {
-      console.error('[Wallet:takeout] legacy chat history persistence failed:', error);
-      return false;
-    }
-  }
+  // R40：原「读整份历史→追加→覆盖整份」的无锁回退已移除。
+  // 缺少原子引擎或锁不可用时一律 fail-closed，绝不覆盖并发写入。
   function appendChatHistoryMessage(roleId, message, mid) {
     if (!roleId || !message) return false;
     var atomic = window.ChatHistoryAtomic;
     if (!atomic || typeof atomic.appendManyIf !== 'function') {
-      return appendChatHistoryMessageLegacy(roleId, message);
+      // R40：引擎未加载时不得退回「读整份历史→追加→覆盖整份」的无锁路径，
+      // 那会覆盖另一个标签页的并发写入。这里 fail-closed，由调用方如实提示。
+      console.error('[Wallet:takeout] atomic history engine unavailable; refusing unlocked overwrite');
+      return false;
     }
     var outbound = Object.assign({}, message);
     if (mid) outbound.mid = String(mid);
     return atomic.appendManyIf(roleId, [outbound], null, []).then(function (result) {
       if (result && result.ok === true) return true;
       if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
-        return appendChatHistoryMessageLegacy(roleId, message);
+        // R40：浏览器无法提供原子保证时，宁可通知失败也不能无锁覆盖历史。
+        // 支付/卡片状态已独立保存，调用方会把「通知未写入」单独提示给用户。
+        console.error('[Wallet:takeout] LOCK_UNAVAILABLE; chat notification skipped instead of unlocked overwrite');
+        return false;
       }
       console.error('[Wallet:takeout] chat notification not persisted:', result && result.error);
       return false;
