@@ -472,17 +472,9 @@
     if (busy) setButtonsDisabled(true);
   }
 
+  // The duplicated global stats strip was removed: the overview brief is the
+  // single source for these counts (B01-06 visual deduplication).
   function updateStats() {
-    const totals = accountSummary || {
-      total: accounts.length,
-      pending: 0,
-      active: 0,
-      restricted: 0
-    };
-    $('statTotal').textContent = String(totals.total);
-    $('statPending').textContent = String(totals.pending);
-    $('statActive').textContent = String(totals.active);
-    $('statDisabled').textContent = String(totals.restricted);
     renderOverviewSummary();
   }
 
@@ -678,8 +670,7 @@
         accountSummary = null;
         renderAccounts();
         renderOverviewSummary();
-        for (const id of ['statTotal', 'statPending', 'statActive', 'statDisabled',
-          'filterCountAll', 'filterCountPending', 'filterCountActive', 'filterCountRestricted']) {
+        for (const id of ['filterCountAll', 'filterCountPending', 'filterCountActive', 'filterCountRestricted']) {
           $(id).textContent = '—';
         }
       }
