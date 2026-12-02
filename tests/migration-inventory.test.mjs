@@ -234,3 +234,93 @@ test('恢复点校验：账本行数、版本与实际 schema 一致，无幽灵
     db.close();
   }
 });
+
+/* ---- R50 A3 补充差分：旧库业务数据保留、社交组尾部失败、门禁裁剪路径真实执行 ---- */
+
+test('上下文旧库（0001-0004）带业务数据行升级：既有行逐字段保留、账本原序追加', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const exec = createExec(db);
+    applyMigrations(exec, 1, null, MIGRATIONS.slice(0, 4));
+    // 合成上下文时代业务数据（不含任何真实用户数据）。
+    exec("INSERT INTO devices (id, secret_hash, label, platform, user_agent, ip_hash, created_at, last_seen_at) VALUES ('dev-synth-1', 'hash-synth-1', '合成设备A', 'android', 'ua-synth', 'ip-synth', 1000, 1100)");
+    exec("INSERT INTO devices (id, secret_hash, label, platform, user_agent, ip_hash, created_at, last_seen_at, revoked_at) VALUES ('dev-synth-2', 'hash-synth-2', '已撤销设备', 'ios', 'ua-synth-2', 'ip-synth-2', 1200, 1300, 1400)");
+    exec("INSERT INTO character_context_versions (user_id, character_id, version, updated_at) VALUES ('MAO-SYNTHUSER01', 'char-synth-a', 7, 1500)");
+    const deviceCols = 'id, secret_hash, label, platform, user_agent, ip_hash, created_at, last_seen_at, revoked_at, user_id';
+    const devicesBefore = exec(`SELECT ${deviceCols} FROM devices ORDER BY id`);
+    const versionsBefore = exec('SELECT user_id, character_id, version, updated_at FROM character_context_versions ORDER BY user_id, character_id');
+    assert.equal(devicesBefore.length, 2);
+    assert.equal(versionsBefore.length, 1);
+    // 升级到 0019：后续迁移不得改写既有行，也不得重建既有表。
+    assert.deepEqual(applyMigrations(exec, 2), MIGRATIONS.slice(4).map(m => m.version));
+    assert.deepEqual(exec(`SELECT ${deviceCols} FROM devices ORDER BY id`), devicesBefore,
+      'device rows must survive the 0005-0019 upgrade with identical original fields');
+    assert.deepEqual(exec('SELECT user_id, character_id, version, updated_at FROM character_context_versions ORDER BY user_id, character_id'), versionsBefore,
+      'context version rows must survive the 0005-0019 upgrade with identical original fields');
+    // 新增列必须是可空加列：旧行的新列取 null，不得有默认值回填或改写。
+    assert.equal(exec("SELECT updated_by_device_id FROM character_context_versions WHERE user_id = 'MAO-SYNTHUSER01' AND character_id = 'char-synth-a'")[0].updated_by_device_id, null,
+      'added columns stay NULL for pre-existing rows (additive schema change only)');
+    assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
+    assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
+    assert.deepEqual(exec('PRAGMA foreign_key_check'), []);
+  } finally {
+    db.close();
+  }
+});
+
+test('社交三连最后一个成员失败时整组回滚：0017/0018 不得残留', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const exec = createExec(db);
+    applyMigrations(exec, 1, null, MIGRATIONS.slice(0, 16));
+    const ledgerBefore = appliedVersions(exec);
+    let injected = 0;
+    const failingExec = (sql, ...params) => {
+      const normalized = String(sql).replace(/\s+/g, ' ');
+      if (/CREATE TABLE( IF NOT EXISTS)? mao_social_e2ee_media\b/i.test(normalized) && injected === 0) {
+        injected += 1;
+        throw new Error('synthetic 0019 tail interruption');
+      }
+      return exec(sql, ...params);
+    };
+    assert.throws(() => applyMigrations(failingExec, 2), /synthetic 0019 tail interruption/);
+    assert.equal(injected, 1, 'the failing statement runs exactly once');
+    assert.deepEqual(appliedVersions(failingExec), ledgerBefore,
+      'a failed 0019 leaves none of 0017/0018/0019 in the ledger');
+    assert.ok(!userTables(failingExec).includes('mao_social_messages'),
+      '0017 tables must roll back when the group tail fails');
+    assert.ok(!userTables(failingExec).includes('mao_social_e2ee_keys'),
+      '0018 tables must roll back when the group tail fails');
+    assert.ok(!userTables(failingExec).includes('mao_social_e2ee_media'),
+      'the failed 0019 table must not exist');
+    // 恢复后重放：整组一次性补齐。
+    assert.deepEqual(applyMigrations(exec, 3),
+      ['0017_mao_social', '0018_mao_social_e2ee', '0019_mao_social_e2ee_media']);
+    assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
+    assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
+  } finally {
+    db.close();
+  }
+});
+
+test('delegated 门禁裁剪集在空库真实执行：与生产委托路径一致且幂等', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const exec = createExec(db);
+    const trimmed = runtimeMigrations({ MAO_IDENTITY_MODE: 'delegated_preview', MAO_SOCIAL_ENABLED: 'true' });
+    assert.equal(trimmed.length, 16, 'delegated runtime keeps exactly the non-social chain');
+    assert.deepEqual(applyMigrations(exec, 1, null, trimmed), trimmed.map(m => m.version));
+    assert.deepEqual(appliedVersions(exec), trimmed.map(m => m.version),
+      'the delegated ledger must match the trimmed inventory exactly');
+    assert.ok(!userTables(exec).includes('mao_social_messages'),
+      'trimmed runtime must not create social tables');
+    assert.ok(userTables(exec).includes('mao_accounts'),
+      'delegated runtime still provisions the account tables');
+    assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
+    assert.deepEqual(exec('PRAGMA foreign_key_check'), []);
+    assert.deepEqual(applyMigrations(exec, 2, null, trimmed), [], 're-run is a no-op');
+    assert.deepEqual(appliedVersions(exec), trimmed.map(m => m.version));
+  } finally {
+    db.close();
+  }
+});
