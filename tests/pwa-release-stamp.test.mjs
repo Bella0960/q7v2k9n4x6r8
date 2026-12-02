@@ -66,7 +66,8 @@ function swHarness() {
   };
   const source=fs.readFileSync('sw.js','utf8')
     .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+current+"';")
-    .replace("const CACHE_NAME = 'phone-app-pwa-v311';","const CACHE_NAME = 'phone-app-pwa-v311-"+current+"';");
+    // 版本无关：真实 sw.js 的 CACHE_NAME 会随发布递增，不能依赖某个具体版本号
+    .replace(/const CACHE_NAME = 'phone-app-pwa-v\d+';/, "const CACHE_NAME = 'phone-app-pwa-v311-"+current+"';");
   vm.runInNewContext(source,{self,caches,fetch,URL,Request,Response,Headers,Map,Date,AbortController,setTimeout,clearTimeout,console});
   async function request(path) {
     const tasks=[];let response;
