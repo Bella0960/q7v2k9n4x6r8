@@ -36,7 +36,7 @@ test('overview actions are attached to existing server-gated screens, not fictio
 
 test('preview reads enforce the existing administrator account context and reject malformed directories', () => {
   const start = js.indexOf('  // WORKSPACE-002:');
-  const end = js.indexOf('  function updateStats() {', start);
+  const end = js.indexOf('  function updateAccountFilterCounts() {', start);
   assert.ok(start > 0 && end > start, 'isolated read-only dashboard implementation');
   const overview = js.slice(start, end);
   assert.match(overview, /verifiedDirectoryPayload\(payload, 'accounts'\)/);
@@ -78,8 +78,8 @@ test('design stays neutral, responsive and free of fake service health indicator
   assert.doesNotMatch(css, /linear-gradient|radial-gradient|#[a-fA-F0-9]{6}\b[^\n]*purple/i);
   assert.doesNotMatch(html, /MAO/);
   assert.match(html, /不代表所有云端服务的健康状态/);
-  assert.ok(html.includes('admin-workspace.css?v=20261126-v2'));
-  assert.ok(html.includes('admin-center.js?v=20261126-admin-overview1'));
+  assert.ok(html.includes('admin-workspace.css?v=20261202-dedupe1'));
+  assert.ok(html.includes('admin-center.js?v=20261202-dedupe1'));
 });
 
 // MAOMAO interface preference: only functional back-navigation arrows may appear.

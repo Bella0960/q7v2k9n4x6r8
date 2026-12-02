@@ -9,7 +9,6 @@ const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
 test('all five administration areas and transactional dialogs survive the visual redesign', () => {
   for (const id of [
-    'statTotal', 'statPending', 'statActive', 'statDisabled',
     'overviewView', 'usersView', 'invitesView', 'auditView', 'settingsView',
     'accountSearch', 'inviteSearch', 'globalAuditSearch',
     'accountsList', 'invitesList', 'globalAuditList',
@@ -28,8 +27,10 @@ test('admin screen keeps account IDs real but never uses the project signature a
   assert.doesNotMatch(html, /MAO|MAO\s*·/);
   assert.ok(html.includes('<h1>管理中心</h1>'));
   assert.ok(html.includes('CONTROL PANEL / 01'));
-  assert.ok(html.includes('admin-center-editorial.css?v=20261123-v1'));
-  assert.ok(html.includes('admin-workspace.css?v=20261126-v2'));
+  assert.ok(html.includes('admin-center-editorial.css?v=20261202-dedupe1'));
+  assert.ok(html.includes('admin-workspace.css?v=20261202-dedupe1'));
+  // B01-06 视觉去重：与总览重复的全局统计条已删除，不再回流。
+  assert.doesNotMatch(html, /stats-grid|stat-card|statTotal/);
   assert.ok(!/background\s*:\s*[^;]*gradient\(/i.test(layout));
   for (const token of ['--ink:', '--muted:', '--paper:', '--wash:', '--editorial-serif:']) {
     assert.ok(layout.includes(token), 'Missing design token: ' + token);
@@ -38,10 +39,11 @@ test('admin screen keeps account IDs real but never uses the project signature a
 
 test('editorial screen has responsive composition and keyboard-safe inputs', () => {
   for (const selector of [
-    '.admin-header', '.admin-intro', '.stats-grid', '.admin-tabs',
+    '.admin-header', '.admin-intro', '.section-caption', '.admin-tabs',
     '.view-heading', '.search-box', '.filter-button',
     '.records-card', '.policy-list', '.page-error', '.admin-confirm-dialog'
   ]) assert.ok(layout.includes(selector), 'Missing UI treatment: ' + selector);
+  // 总览网格的选择器在 admin-workspace.css 中，由 admin-workspace.test 单独断言。
   assert.match(layout, /@media \(max-width:620px\)/);
   assert.match(layout, /@media \(max-width:380px\)/);
   assert.match(layout, /@media \(prefers-reduced-motion:reduce\)/);
@@ -70,5 +72,5 @@ test('admin documents and scripts are not intercepted or precached by the common
   assert.ok(!sw.includes("'./admin/admin-center-editorial.css?"));
   const cacheVersion = Number((sw.match(/const CACHE_NAME = 'phone-app-pwa-v(\d+)'/) || [])[1]);
   assert.ok(Number.isInteger(cacheVersion) && cacheVersion >= 307, 'latest desktop wallpaper PWA cache must not be rolled back');
-  assert.ok(html.includes('./admin-center.js?v=20261126-admin-overview1'));
+  assert.ok(html.includes('./admin-center.js?v=20261202-dedupe1'));
 });

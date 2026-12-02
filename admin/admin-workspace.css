@@ -9,8 +9,6 @@
   padding:26px 28px 25px;border-radius:18px;background:#222225;color:#fff;
   box-shadow:0 8px 25px rgba(22,22,26,.045);
 }
-.overview-eyebrow{display:block;color:#9b9ba1;font-size:9px;font-weight:580;line-height:1.7;letter-spacing:.115em}
-.overview-feature .overview-eyebrow{color:#bdbdc2}
 .overview-display-number{display:block;margin:15px 0 4px;font:400 78px/.98 var(--editorial-serif);letter-spacing:-.075em;tab-size:2;font-variant-numeric:lining-nums tabular-nums}
 .overview-feature-copy{margin:0 0 auto;font-size:12px;line-height:1.6;color:#c6c6cb}
 .overview-plain-action{
@@ -33,7 +31,6 @@
   display:flex;align-items:flex-end;justify-content:space-between;gap:14px;
   margin:34px 0 14px;
 }
-.overview-section-head .overview-eyebrow{margin-bottom:5px}
 .overview-section-head h3{margin:0;font:480 24px/1.3 var(--editorial-serif);letter-spacing:-.035em;color:#272629}
 .overview-text-link{display:inline-flex;align-items:center;gap:9px;min-height:43px;padding:4px 0;border:0;background:transparent;color:#727178;font-size:11px;white-space:nowrap}
 .overview-text-link:hover,.overview-more:hover{color:#161619}
@@ -86,7 +83,6 @@ button.overview-entry:hover{background:#fafafa}
   .overview-sync{margin-bottom:15px}
   .overview-grid{gap:9px;grid-template-columns:minmax(0,1.04fr) minmax(0,.96fr);margin-bottom:22px}
   .overview-feature{min-height:210px;padding:18px 16px 16px;border-radius:15px}
-  .overview-feature .overview-eyebrow{font-size:8px;letter-spacing:.045em}
   .overview-display-number{font-size:59px;margin-top:15px}
   .overview-feature-copy{font-size:10px}
   .overview-plain-action{font-size:10px;margin-top:14px}

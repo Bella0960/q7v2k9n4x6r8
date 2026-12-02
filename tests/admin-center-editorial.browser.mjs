@@ -108,21 +108,22 @@ try {
     const result = await page.goto('http://127.0.0.1:' + server.address().port +
       '/admin/admin-center.html', { waitUntil: 'load' });
     assert.equal(result?.status(), 200);
-    await page.waitForFunction(() => document.getElementById('statTotal')?.textContent === '2');
+    await page.waitForFunction(() => document.getElementById('overviewTotalCount')?.textContent === '2');
     await page.waitForFunction(() => document.querySelectorAll('#overviewPendingList .overview-entry').length === 1 &&
       document.querySelectorAll('#overviewActivityList .overview-entry').length === 1);
     const details = await page.evaluate(() => {
       const title = document.querySelector('.admin-intro h2');
-      const stat = document.querySelector('.stats-grid');
+      const grid = document.querySelector('.overview-grid');
       const styles = getComputedStyle(title);
-      const grid = getComputedStyle(stat);
+      const gridStyle = getComputedStyle(grid);
       return {
         width: document.documentElement.scrollWidth,
         viewport: window.innerWidth,
         heading: title?.textContent,
         titleSize: parseFloat(styles.fontSize),
         serif: styles.fontFamily.toLowerCase(),
-        columns: grid.gridTemplateColumns.split(' ').filter(Boolean).length,
+        columns: gridStyle.gridTemplateColumns.split(' ').filter(Boolean).length,
+        duplicatedStatsStrip: Boolean(document.querySelector('.stats-grid')),
         links: [...document.querySelectorAll('link[rel="stylesheet"]')].map(el => el.href),
         accountCount: document.querySelectorAll('.account-row').length,
         navCount: document.querySelectorAll('[data-tab]').length
@@ -131,7 +132,7 @@ try {
     assert.ok(details.width <= details.viewport + 2, 'horizontal page overflow at ' + width);
     assert.ok(details.titleSize >= 29, 'editorial heading is too small');
     assert.match(details.serif, /georgia|songti|iowan/);
-    assert.equal(details.columns, 2, 'mobile account metrics must be two columns');
+    assert.equal(details.duplicatedStatsStrip, false, 'the duplicated global stats strip must stay removed');
     assert.equal(details.accountCount, 2);
     assert.equal(details.navCount, 5);
     assert.equal(await page.locator('#overviewView').isVisible(), true);

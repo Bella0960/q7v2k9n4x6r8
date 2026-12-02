@@ -105,6 +105,9 @@ jobs:
         run: |
           npm run test:chat:isolation
           npm run test:chat:isolation:browser
+
+      - name: Run admin center visual audit browser tests
+        run: npm run test:admin:visual:audit
       - name: Save fanwai browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
