@@ -312,6 +312,10 @@ function buildCtxFull(opts) {
         'base64ToBlob', 'blobToBase64', 'idbOpen',
         'dumpStore', 'dumpDatabase',
         'restoreStore', 'restoreDatabase',
+        // B04-05/B04-06 完整性清单与媒体配对校验
+        'currentAccountId', 'base64PayloadValid',
+        'base64DecodedLength', 'uniqueStrings',
+        'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
         'doExport'
     ];
     const fnSrcs = fnNames.map(n => extractFunction(backupSrc, n));

@@ -10,6 +10,7 @@
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
+<script src="../../shared/js/phone/phone_api.js?v=r55"></script>
 <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
 <script src="../../shared/js/phone/chat-context-policy.js?v=20261118groupvoice1"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
@@ -445,7 +446,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
     }
     var system=sources.expandedProtocol+'\n\n【当前发言者的完整角色档案】\n'+sources.persona+
       (sources.tone?'\n【保存的聊天语气】\n'+sources.tone:'')+
-      (sources.worldbook?'\n【本角色已激活的世界书】\n'+sources.worldbook:'')+
+      (sources.worldbook && !sources.protocol.includes('{{worldbook}}')?'\n【本角色已激活的世界书】\n'+sources.worldbook:'')+
       '\n【当前赴约场景】\n你正前往「'+state.scene+'」与对方见面。' +
       '根据本角色的生活背景、已发生的聊天内容和明确的语气习惯，写出四条简短路上消息：刚出门、在路上、途中动态、快到了。' +
       '不强制制造堵车或其他事件。不要模板化欢迎，不编造既成的共同经历，不要代替其他人说话。' +
@@ -464,20 +465,15 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
       document.getElementById('routeMetaLeft').textContent='角色资料未完整进入请求，途中消息已停止';
       return;
     }
-    var ctrl=new AbortController();
-    var timer=setTimeout(function(){ctrl.abort();},12000);
     try{
-      var base=String(cfg.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/,'');
-      var model=String(cfg.model || 'gpt-3.5-turbo').trim();
-      var response=await fetch(base+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+cfg.apiKey},signal:ctrl.signal,body:JSON.stringify({
-        model:model,
+      var raw=(await window.PhoneAPI.complete({
+        apiConfig:cfg,
         messages:requestMessages,
         temperature:typeof cfg.temperature==='number'?cfg.temperature:0.75,
-        max_tokens:180
-      })});
-      if(!response.ok) return;
-      var data=await response.json();
-      var raw=String(data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content || '').trim();
+        maxTokens:180,
+        timeoutMs:12000,
+        onDiagnostic:function(){}
+      })).trim();
       var normalized=window.AIResponseParser && typeof window.AIResponseParser.parseJSON==='function'
         ? window.AIResponseParser.parseJSON(raw,function(value){return Array.isArray(value);})
         : null;
@@ -492,7 +488,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:1px solid #777;
       if(state && state.status==='travelling' && String(state.startedAt)===String(startedJourneyId)){
         state.messages=next;saveState();
       }
-    }catch(e){}finally{clearTimeout(timer);}
+    }catch(e){}
   }
   var startedJourneyId = '';
   var beginButton=document.getElementById('beginJourney');

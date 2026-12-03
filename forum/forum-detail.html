@@ -7,6 +7,7 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/storage/repository.js"></script>
 <script src="../shared/js/phone/storage/media-repository.js"></script>
 <script src="forum-media.js"></script>
@@ -1363,7 +1364,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     }
   }
 
-  function sharePost() {
+  async function sharePost() {
     let roles = [];
     try { roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]'); } catch(e) {
       console.warn('[Forum] sharePost 解析 ai_custom_characters 失败', e);
@@ -1380,37 +1381,9 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     const message = { role: 'user', text: msg, time: Date.now(), type: 'text' };
 
     try {
-      const storage = window.PhoneStorage;
-      let history;
-      if (storage && typeof storage.getChatHistory === 'function') {
-        history = storage.getChatHistory(target.id);
-      } else {
-        const raw = localStorage.getItem('chat_history_' + target.id);
-        history = raw ? JSON.parse(raw) : [];
-      }
-      if (!Array.isArray(history)) throw new Error('聊天记录格式无法识别');
-
-      const next = history.slice();
-      next.push(message);
-      let saved = false;
-      if (storage && typeof storage.saveChatHistory === 'function') {
-        saved = storage.saveChatHistory(target.id, next) === true;
-      } else {
-        localStorage.setItem('chat_history_' + target.id, JSON.stringify(next));
-        saved = true;
-      }
-      if (!saved) throw new Error('聊天记录写入失败');
-
-      const verified = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(target.id)
-        : JSON.parse(localStorage.getItem('chat_history_' + target.id) || '[]');
-      const last = Array.isArray(verified) && verified.length ? verified[verified.length - 1] : null;
-      if (!Array.isArray(verified) || verified.length !== next.length ||
-          !last || last.role !== message.role || last.type !== message.type ||
-          last.time !== message.time || last.text !== message.text) {
-        throw new Error('聊天记录写入后校验失败');
-      }
-
+      const atomic = window.ChatHistoryAtomic;
+      const saved = atomic && await atomic.appendIf(target.id, message, null, []);
+      if (!saved || !saved.ok) throw new Error('聊天记录写入失败');
       alert('已分享给 ' + (target.name || '该联系人'));
     } catch (error) {
       console.error('[Forum] sharePost chat history persistence failed:', error);

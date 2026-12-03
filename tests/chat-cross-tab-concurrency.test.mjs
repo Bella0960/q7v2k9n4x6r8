@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { readFileSync } from 'node:fs';
 
 const page = readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
@@ -20,13 +21,17 @@ function makeShared(existing) {
 }
 function openTab(area) {
   const notices=[];
+  const window = { localStorage: area, navigator: {
+    locks: { request(name, options, run) { return Promise.resolve().then(run); } }
+  } };
+  runInNewContext(readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8'), { window, setTimeout });
   const create=new Function('localStorage','storageKey','currentCharacter','_storage',
-    'showToast','getInitialMessages','console',
+    'showToast','getInitialMessages','console','window',
     code+'\nreturn {loadMessages,saveMessages,_inheritChatBaseline,removeLegacyStickerCaptions};');
   const instance=create(area,'chat_history_role1',{id:'role1'},null,
     message=>notices.push(message),
     ()=>[{role:'received',mid:'welcome',text:'欢迎'}],
-    {warn(){}});
+    {warn(){}}, window);
   return {...instance,notices};
 }
 const msg=(mid,text)=>({role:'user',mid,time:Number(mid.replace(/\D/g,''))||1,text});
@@ -137,7 +142,7 @@ test('ordinary long message lists are not copied during obsolete sticker-caption
   assert.equal(records.length,1200);
 });
 
-test('a genuine legacy sticker-caption pair is cleaned once without deleting the sticker',()=>{
+test('a genuine legacy sticker-caption pair is cleaned once without deleting the sticker',async()=>{
   const records=[
     {role:'assistant',type:'sticker',mid:'sticker1',desc:'早安',img:'asset:1'},
     {role:'sent',mid:'caption1',text:'[发表情包：早安]'},
@@ -147,6 +152,7 @@ test('a genuine legacy sticker-caption pair is cleaned once without deleting the
   const a=openTab(area);
   const list=a.loadMessages();
   assert.deepEqual(list.map(m=>m.mid),['sticker1','m3']);
+  await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(map.get('chat_history_role1')).map(m=>m.mid),['sticker1','m3']);
   list.push(msg('m4','新的消息'));
   assert.equal(a.saveMessages(list),true,'cleaned list baseline must advance after verified save');

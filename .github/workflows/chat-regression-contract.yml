@@ -90,6 +90,9 @@ jobs:
           npm run test:desktop:layout
           npm run test:bugfix:blockers
           npm run test:media:backup
+          npm run test:backup:midimport:browser
+          npm run test:backup:b0406:media:complete
+          npm run test:backup:b0406:media:defect
           npm run test:forum:media
           npm run test:api:image
           npm run test:images
@@ -105,6 +108,8 @@ jobs:
         run: |
           npm run test:chat:isolation
           npm run test:chat:isolation:browser
+      - name: Run migration inventory tests
+        run: npm run test:migration:inventory
       - name: Save fanwai browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4
@@ -113,3 +118,64 @@ jobs:
           path: test-results/fanwai-browser/
           if-no-files-found: ignore
           retention-days: 5
+      - name: Verify model transport, role context and letter guards
+        run: |
+          node --test tests/phone-api-nonstream-outcome.test.mjs tests/phone-request.round22.test.mjs tests/phone-transport-gate.r54.test.mjs tests/phone-context-privacy.r50.test.mjs tests/chat-final-privacy.r53.test.mjs tests/envelope-context-guard.test.mjs
+      - name: Verify worldbook bindings and revocation in Chromium
+        run: |
+          python3 -m http.server 8899 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8899/chat/chat/chat-detail.html >/dev/null
+          node tests/chat-worldbook-e2e-injection.r34.test.mjs
+          node --test tests/envelope-async-ownership.browser.mjs tests/phone-app-transport.browser.mjs
+      - name: Verify model caller inventory and friendship contract
+        run: npm run test:b03:model-matrix
+      - name: Verify worldbook resolver and speaker isolation contracts
+        run: npm run test:worldbook:contracts
+      - name: Verify worldbook binding and PWA page matrix in Chromium
+        run: |
+          python3 -m http.server 8899 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8899/chat/chat/chat-detail.html >/dev/null
+          npm run test:worldbook:browser
+      - name: Verify Moments publication across mobile viewports
+        run: npm run test:moments:browser
+      - name: Verify every model caller page in Chromium
+        run: npm run test:model:callers
+      - name: Verify late request ownership after account and role switches
+        run: npm run test:late:ownership
+
+      - name: Verify QA encounter and role profile compatibility
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/r66/chat-core-final'
+        run: |
+          npm run test:tutorial
+          npm run test:encounter
+          npm run test:encounter:browser
+
+  isolated-workerd-regression:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/r66/chat-core-final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - tests/admin-cloud-workerd.runtime.mjs
+          - tests/mao-social-worker-e2e.mjs
+          - tests/account-identity-chain-workerd.runtime.mjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Run isolated Workerd behavior test
+        env:
+          WORKERD_TEST: ${{ matrix.test }}
+        run: node "$WORKERD_TEST"

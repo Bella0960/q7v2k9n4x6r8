@@ -34,6 +34,18 @@ try {
         });
         // No paid or external API request is allowed.
         await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+        const account='MAO-FOUNDER000001';
+        await context.route(origin+'/api/accounts/me',route=>route.fulfill({
+            json:{ok:true,account:{id:account,role:'super_admin',status:'active'}}
+        }));
+        await context.route(origin+'/chat/chat/*.html*',async route=>{
+            const response=await route.fetch();
+            const tags='<meta name="mao-account-id" content="'+account+'">'+
+                '<meta name="mao-account-role" content="super_admin">'+
+                '<script src="/shared/js/mao-account-scope.js"></script>';
+            const html=(await response.text()).replace(/<head[^>]*>/i,head=>head+tags);
+            return route.fulfill({response,body:html});
+        });
         const page=await context.newPage();
         const errors=[];
         page.on('pageerror',e=>errors.push(e.message));

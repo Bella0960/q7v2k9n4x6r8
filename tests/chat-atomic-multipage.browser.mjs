@@ -2,12 +2,19 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const source = fs.readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8');
-const repo = path.resolve(new URL('..', import.meta.url).pathname);
+const repo = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
+const testAccount = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/accounts/me') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, account: testAccount }));
+    return;
+  }
   if (url.pathname === '/v1/chat/completions') {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'checkpoint fixture text' } }] }) + '\n\n');
@@ -18,6 +25,13 @@ const server = http.createServer((req, res) => {
   const file = path.resolve(repo, '.' + url.pathname);
   if (file.startsWith(repo + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
     res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
+    if (url.pathname === '/chat/chat/chat-detail.html') {
+      const accountTags = `<meta name="mao-account-id" content="${testAccount.id}">` +
+        `<meta name="mao-account-role" content="${testAccount.role}">` +
+        '<script src="/shared/js/mao-account-scope.js"></script>';
+      res.end(fs.readFileSync(file, 'utf8').replace(/<head[^>]*>/i, head => head + accountTags));
+      return;
+    }
     res.end(fs.readFileSync(file));
     return;
   }
@@ -250,6 +264,329 @@ try {
     await a.waitForFunction(() => localStorage.getItem('chat_stream_checkpoint_role-a:discarded') === null, null, { polling: 50 });
     assert.deepEqual(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))), []);
 
+  });
+  await scenario('real chat retry marker waits for the conversation lock', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify([
+        { mid: 'pending', role: 'user', text: 'fixture message', time: 1 }
+      ]));
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    await a.waitForFunction(() => typeof window._markUserSendFailed === 'function');
+    await b.evaluate(account => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:' + encodeURIComponent(account) + ':role-a', () => new Promise(release => {
+        window.releaseFixtureLock = release;
+        resolve();
+      }));
+    }), testAccount.id);
+    try {
+      await a.evaluate(() => {
+        const list = loadMessages();
+        window.fixtureMarker = Promise.resolve(_markUserSendFailed(list, 'pending', 1, 'api-error'));
+      });
+      const persisted = await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0]);
+      assert.equal(persisted.sendFailed, undefined, 'the writer must wait for the shared Web Lock');
+    } finally {
+      await b.evaluate(() => window.releaseFixtureLock());
+    }
+    assert.equal(await a.evaluate(() => window.fixtureMarker), true);
+    assert.equal(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0].sendFailed), true);
+  });
+  await scenario('account change during peer discovery never writes the new account', async () => {
+    const result = await a.evaluate(async () => {
+      const accountA = { accountId: 'ACCOUNT-A', ready: true };
+      const accountB = { accountId: 'ACCOUNT-B', ready: true };
+      const locks = navigator.locks;
+      const query = locks.query.bind(locks);
+      const nativeStorage = window.localStorage;
+      const scope = () => window.__MAO_ACCOUNT_SCOPE__.accountId;
+      window.__MAO_ACCOUNT_SCOPE__ = accountA;
+      nativeStorage.setItem('ACCOUNT-A:chat_history_a', '[]');
+      nativeStorage.setItem('ACCOUNT-B:chat_history_a', '[]');
+      Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+        getItem(key) { return nativeStorage.getItem(scope() + ':' + key); },
+        setItem(key, value) { nativeStorage.setItem(scope() + ':' + key, value); }
+      } });
+      locks.query = async () => {
+        const state = await query();
+        window.__MAO_ACCOUNT_SCOPE__ = accountB;
+        return state;
+      };
+      try {
+        const saved = await ChatHistoryAtomic.appendIf('a', { mid: 'account-a-message' });
+        return { saved, historyA: nativeStorage.getItem('ACCOUNT-A:chat_history_a'),
+          historyB: nativeStorage.getItem('ACCOUNT-B:chat_history_a') };
+      } finally {
+        delete locks.query;
+        delete window.localStorage;
+        delete window.__MAO_ACCOUNT_SCOPE__;
+      }
+    });
+    assert.equal(result.saved.error?.code, 'ACCOUNT_SCOPE_UNAVAILABLE');
+    assert.equal(result.historyA, '[]');
+    assert.equal(result.historyB, '[]');
+  });
+  await scenario('real chat input dock remains usable at 375, 390, and 430 pixels', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify(Array.from({ length: 45 }, (_, i) => ({
+        mid: 'scroll-' + i, role: 'user', text: 'fixture message ' + i, time: i + 1
+      }))));
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    const dock = a.locator('.input-dock');
+    const stage = a.locator('#chat-messages');
+    for (const width of [375, 390, 430]) {
+      await a.setViewportSize({ width, height: 844 });
+      const scroll = await stage.evaluate(element => {
+        const dock = document.querySelector('.input-dock');
+        element.scrollTop = element.scrollHeight;
+        const from = element.scrollTop;
+        const before = dock.getBoundingClientRect().top;
+        element.scrollTop = 0;
+        return { from, to: element.scrollTop, shift: dock.getBoundingClientRect().top - before };
+      });
+      assert.ok(scroll.from > 0, 'the chat must contain scrollable history');
+      assert.equal(scroll.to, 0);
+      assert.ok(Math.abs(scroll.shift) < 1, 'scrolling history must keep the composer fixed');
+      await a.locator('#plus-action-btn').click();
+      await a.locator('#plusPanelOverlay.active').waitFor();
+      const sheet = await a.locator('#plusPanelOverlay .plus-panel-sheet').boundingBox();
+      const composer = await dock.boundingBox();
+      assert.ok(composer.y + composer.height <= sheet.y + 1);
+      await a.keyboard.press('Escape');
+      await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
+      await a.locator('#chat-input').fill('keyboard fixture');
+      await a.setViewportSize({ width, height: 490 });
+      const button = a.getByRole('button', { name: '发送', exact: true });
+      assert.equal(await button.isEnabled(), true);
+      const bounds = await button.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+      assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 490);
+      await a.locator('#chat-input').clear();
+    }
+  });
+  await scenario('forum share waits for the chat lock and preserves the other tab message', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', '[]');
+    });
+    await a.evaluate(() => localStorage.setItem('forum_posts', JSON.stringify([{ id: 'r64-fixture', title: 'fixture', body: 'fixture text', comments: [] }])));
+    await a.goto(root + '/forum/forum-detail.html?id=r64-fixture');
+    await a.waitForFunction(() => typeof window.sharePost === 'function');
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+        localStorage.setItem('chat_history_role-a', JSON.stringify([{ mid: 'other', text: 'other tab' }]));
+        window.releaseForumFixtureLock = release;
+        resolve();
+      }));
+    }));
+    a.on('dialog', dialog => dialog.dismiss());
+    try {
+      await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0]?.mid === 'other');
+      await a.evaluate(() => {
+        window.forumFixtureShare = Promise.resolve(sharePost());
+      });
+      assert.deepEqual((await history('role-a')).map(item => item.mid), ['other']);
+    } finally {
+      await b.evaluate(() => window.releaseForumFixtureLock());
+    }
+    await a.evaluate(() => window.forumFixtureShare);
+    const messages = await history('role-a');
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].mid, 'other');
+    assert.match(messages[1].text, /^【分享帖子】/);
+  });
+  for (const [app, writer, payload] of [
+    ['shop', 'appendChatHistoryMessage', { role: 'user', text: 'shop fixture', time: 1 }],
+    ['takeout', 'appendChatHistoryMessage', { role: 'user', text: 'takeout fixture', time: 1 }],
+    ['family-cards', 'appendRoleNotice', 'family fixture']
+  ]) {
+    await scenario(app + ' notification respects the active chat writer lock', async () => {
+      if (app === 'family-cards') await a.evaluate(() => {
+        localStorage.setItem('maomao_role_family_cards_v1', JSON.stringify([{
+          id: 'fixture-card', roleId: 'role-a', roleName: 'fixture', kind: 'family',
+          status: 'pending', monthlyLimit: 100, singleLimit: 50, history: []
+        }]));
+      });
+      await a.goto(root + '/wallet/' + app + '.html');
+      await b.evaluate(() => new Promise(resolve => {
+        navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+          localStorage.setItem('chat_history_role-a', '[{"mid":"existing","text":"other tab"}]');
+          window.releaseNotice = release;
+          resolve();
+        }));
+      }));
+      try {
+        await a.waitForFunction(() => localStorage.getItem('chat_history_role-a')?.includes('existing'));
+        if (app === 'family-cards') await a.locator('[data-action="accept"]').click();
+        else await a.evaluate(({ writer, payload }) => {
+          window.pendingNotice = Promise.resolve(window[writer]('role-a', payload));
+        }, { writer, payload });
+        assert.deepEqual((await history('role-a')).map(item => item.mid), ['existing']);
+      } finally {
+        await b.evaluate(() => window.releaseNotice());
+      }
+      if (app === 'family-cards') await a.waitForFunction(() =>
+        document.getElementById('toast').textContent.includes('已领取'));
+      else assert.equal(await a.evaluate(() => window.pendingNotice), true);
+      assert.equal((await history('role-a')).length, 2);
+    });
+  }
+  await scenario('group private delivery waits for the role lock and publishes only metadata', async () => {
+    await a.evaluate(() => {
+      const role = { id: 'role-a', name: 'fixture' };
+      localStorage.setItem('ai_custom_characters', JSON.stringify([role]));
+      localStorage.setItem('phone_groups', JSON.stringify([{
+        id: 'g-fixture', name: 'fixture group', ownerId: '__user', userMembership: 'joined',
+        members: [role], settings: { allowPrivateMessages: true }
+      }]));
+      localStorage.setItem('chat_history_g-fixture', '[]');
+      localStorage.setItem('chat_history_role-a', '[]');
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=g-fixture');
+    await a.waitForFunction(() => typeof window.processGroupInteractionMarkers === 'function');
+    await b.evaluate(account => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:' + encodeURIComponent(account) + ':role-a', () => new Promise(release => {
+        window.releasePrivateFixture = release;
+        resolve();
+      }));
+    }), testAccount.id);
+    try {
+      await a.evaluate(() => {
+        const effects = GroupTurnEffects.create();
+        processGroupInteractionMarkers('公开内容 [群私聊:role-a:合成私聊]',
+          { id: 'role-a', name: 'fixture' }, loadMessages(), false, false, true, '', () => {}, effects);
+        window.privateFixture = Promise.resolve(effects.finalize(true));
+      });
+      assert.deepEqual(await history('role-a'), []);
+      assert.deepEqual(await history('g-fixture'), []);
+    } finally {
+      await b.evaluate(() => window.releasePrivateFixture());
+    }
+    const result = await a.evaluate(() => window.privateFixture);
+    assert.equal(result.ok, true);
+    assert.equal(result.committed, 1);
+    const [dm] = await history('role-a');
+    const [card] = await history('g-fixture');
+    assert.equal(dm.text, '合成私聊');
+    assert.equal(card.text, '');
+    assert.equal(card.privateMessageId, dm.mid);
+  });
+  await scenario('group game receipts wait for the group lock and retry without duplicates', async () => {
+    await a.evaluate(() => {
+      const group = { id: 'g-fixture', name: 'fixture group', ownerId: '__user', userMembership: 'joined',
+        members: ['r1', 'r2', 'r3'].map(id => ({ id, name: id })) };
+      localStorage.setItem('phone_groups', JSON.stringify([group]));
+      localStorage.setItem('chat_history_g-fixture', '[{"mid":"existing","text":"other tab"}]');
+    });
+    await a.goto(root + '/chat/chat/group-play.html?id=g-fixture');
+    await a.waitForFunction(() => !!window.GroupGameChatReceipts);
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:g-fixture', () => new Promise(release => {
+        window.releaseGameFixture = release;
+        resolve();
+      }));
+    }));
+    try {
+      await a.evaluate(() => {
+        const [group] = JSON.parse(localStorage.getItem('phone_groups'));
+        if (!GroupGameSessions.start({ group, actorId: '__user', gameId: 'mystery', badRoleId: 'r2' }).ok)
+          throw new Error('fixture game failed to start');
+        const ended = GroupGameSessions.cancel({ group, groupId: group.id, actorId: '__user' });
+        if (!ended.ok) throw new Error('fixture game failed to cancel');
+        const request = { group, session: ended.session, actorId: '__user' };
+        window.savedGameFixture = Promise.all([
+          GroupGameChatReceipts.publish(request), GroupGameChatReceipts.publish(request)
+        ]);
+      });
+      assert.deepEqual((await history('g-fixture')).map(item => item.mid), ['existing']);
+    } finally {
+      await b.evaluate(() => window.releaseGameFixture());
+    }
+    const result = await a.evaluate(() => window.savedGameFixture);
+    assert.ok(result.every(item => item.ok));
+    assert.equal(result.filter(item => item.duplicate).length, 1);
+    const rows = await history('g-fixture');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].type, 'group_game_result');
+  });
+  await scenario('date page rejects a stale send after another tab commits', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', '[{"mid":"scene","role":"assistant","text":"fixture","time":1,"mode":"date"}]');
+    });
+    await a.goto(root + '/chat/date/date.html?id=role-a');
+    const input = a.locator('#dateInput');
+    await input.fill('date pending');
+    await b.evaluate(async () => {
+      await navigator.locks.request('maomao:chat-history:role-a', () => {
+        const rows = JSON.parse(localStorage.getItem('chat_history_role-a'));
+        rows.push({ mid: 'online', role: 'user', text: 'other tab', time: 2 });
+        localStorage.setItem('chat_history_role-a', JSON.stringify(rows));
+      });
+    });
+    await a.waitForFunction(() => localStorage.getItem('chat_history_role-a')?.includes('online'));
+    await a.locator('#dateSend').click();
+    await a.waitForFunction(() => !document.getElementById('dateSend').disabled);
+    assert.deepEqual((await history('role-a')).map(message => message.mid), ['scene', 'online']);
+    assert.equal(await input.inputValue(), 'date pending');
+  });
+  await scenario('cross-app welcome and invitation pages preserve per-role history', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([
+        { id: 'main-role', name: 'root fixture' }, { id: 'role-a', name: 'fixture A' }
+      ]));
+      localStorage.setItem('phone_current_contact', 'main-role');
+      localStorage.setItem('chat_history_role-a', '[{"mid":"existing","text":"existing"}]');
+      localStorage.setItem('npc_friend_requests_v2_main-role', JSON.stringify([{
+        id: 'req-fixture', mainRoleId: 'main-role', status: 'pending', createdAt: Date.now(),
+        npc: { id: 'npc-fixture', name: 'fixture NPC', greeting: 'fixture welcome', persona: 'fixture' }
+      }]));
+    });
+    await a.goto(root + '/couple/couple.html?id=main-role');
+    await a.locator('.top-set').click();
+    await a.locator('#setPartner').selectOption('role-a');
+    await a.locator('.save-set-btn').click();
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a')).length === 2);
+    assert.equal((await history('role-a'))[0].mid, 'existing');
+
+    await a.goto(root + '/chat/contacts/npc-friends.html');
+    await a.locator('[data-action="accept"]').click();
+    await a.waitForFunction(() => !!localStorage.getItem('chat_history_npc-fixture'));
+    assert.equal((await history('npc-fixture'))[0].text, 'fixture welcome');
+
+    await a.goto(root + '/chat/shake/shake.html');
+    await a.locator('#shakeStage').click();
+    await a.locator('#btnSayHi').click();
+    await a.waitForURL(/chat-detail.html\?id=shake_/);
+    const id = new URL(a.url()).searchParams.get('id');
+    assert.ok((await history(id))[0].text);
+  });
+  await scenario('legacy chat normalization waits for the conversation lock', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify([
+        { mid: 'sticker', role: 'user', type: 'sticker', desc: 'fixture', time: 1 },
+        { mid: 'caption', role: 'user', text: '[发表情包：fixture]', time: 2 }
+      ]));
+    });
+    await b.evaluate(account => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:' + encodeURIComponent(account) + ':role-a', () => new Promise(release => {
+        window.releaseCleanupFixture = release;
+        resolve();
+      }));
+    }), testAccount.id);
+    try {
+      await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+      await a.waitForFunction(() => typeof window.loadMessages === 'function');
+      assert.deepEqual((await history('role-a')).map(item => item.mid), ['sticker', 'caption']);
+    } finally {
+      await b.evaluate(() => window.releaseCleanupFixture());
+    }
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a')).length === 1);
+    assert.equal((await history('role-a'))[0].mid, 'sticker');
   });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

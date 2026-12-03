@@ -38,6 +38,30 @@ async function getAssetRelease(env, origin) {
   return releaseManifestByBinding.get(assets);
 }
 
+// The account protection script is not a versioned app asset: it must always be
+// the newest deployed guard, even for a tab whose HTML came from an older
+// release. Serving a 409 here would leave that page running without account
+// storage isolation, so this route never rejects on `mao_rev` and never caches.
+async function serveAccountScopeScript(request, env, url) {
+  if (!env.ASSETS) {
+    return new Response('Scope unavailable', {status:503,headers:{'cache-control':'no-store'}});
+  }
+  const requestHeaders = new Headers(request.headers);
+  for (const name of ['if-none-match','if-modified-since','if-range','range']) requestHeaders.delete(name);
+  const response = await env.ASSETS.fetch(new Request(request,{headers:requestHeaders}));
+  const type = response.headers.get('content-type') || '';
+  const correctType = /^(?:text|application)\/(?:javascript|ecmascript)(?:;|\s|$)/i.test(type);
+  if (!response.ok || response.redirected || !correctType) {
+    return new Response('Scope asset unavailable', {status: response.status === 404 ? 404 : 503,
+      headers:{'cache-control':'no-store','content-type':'text/plain; charset=UTF-8'}});
+  }
+  const headers = new Headers(response.headers);
+  headers.set('cache-control','no-store');
+  const deployed = await getAssetRelease(env, url.origin);
+  if (deployed) headers.set('x-mao-release', deployed);
+  return new Response(response.body,{status:response.status,headers});
+}
+
 async function serveVersionedAsset(request, env, url) {
   const requested = url.searchParams.get('mao_rev');
   const deployed = await getAssetRelease(env, url.origin);
@@ -103,7 +127,7 @@ function isVerifiedFounderSession(account, env) {
   return true;
 }
 
-async function injectAccountScope(response, account, env) {
+async function injectAccountScope(response, account, env, url) {
   if (!response || !response.ok || !String(response.headers.get('content-type') || '').toLowerCase().includes('text/html')) {
     return response;
   }
@@ -125,12 +149,13 @@ async function injectAccountScope(response, account, env) {
     '<meta name="mao-account-id" content="' + accountId + '">' +
     '<meta name="mao-account-role" content="' + (isVerifiedFounderSession(account, env) ? 'super_admin' : 'user') + '">' +
     '<script src="/shared/js/mao-account-scope.js?v=4" data-mao-account-scope></script>';
-  // The account runtime is injected after Vite's HTML stamp, so bind it
-  // explicitly to the document's exact release while retaining the legacy
-  // scope generation for unbuilt fixtures.
+  // The account runtime is injected after Vite's HTML stamp. Bind it to the
+  // deployed release even for pages that carry no build meta, so a fixed
+  // `?v=4` URL can never be reused across releases by any cache layer.
   const pageRelease = source.match(/<meta name="mao-build-release" content="([a-f0-9]{24})">/)?.[1];
-  const scopedTags = pageRelease
-    ? tags.replace(/(mao-account-scope\.js\?v=\d+)"/, '$1&mao_rev=' + pageRelease + '"')
+  const deployedRelease = pageRelease || (url ? await getAssetRelease(env, url.origin) : null);
+  const scopedTags = deployedRelease
+    ? tags.replace(/(mao-account-scope\.js\?v=\d+)"/, '$1&mao_rev=' + deployedRelease + '"')
     : tags;
   let injected = false;
   const html = source.replace(/<head\b[^>]*>/i, match => {
@@ -294,6 +319,9 @@ export default {
       const release = await getAssetRelease(env, url.origin);
       return Response.json({release}, {status:release?200:503,headers:{'cache-control':'no-store'}});
     }
+    if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/shared/js/mao-account-scope.js') {
+      return serveAccountScopeScript(request, env, url);
+    }
     if (request.method === 'GET' && url.searchParams.has('mao_rev') && /\.(?:js|mjs|css)$/i.test(url.pathname)) {
       return serveVersionedAsset(request, env, url);
     }
@@ -388,7 +416,7 @@ export default {
         if (!response.ok) {
           return new Response(null, { status: response.status, headers: { 'cache-control': 'no-store' } });
         }
-        const scoped = await injectAccountScope(response, authorizedAccount, env);
+        const scoped = await injectAccountScope(response, authorizedAccount, env, url);
         if (request.method === 'HEAD') {
           return new Response(null, { status: scoped.status, headers: scoped.headers });
         }

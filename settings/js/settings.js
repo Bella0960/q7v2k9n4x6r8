@@ -376,47 +376,29 @@ async function testConnection() {
         msgEl.textContent = '请输入有效的 HTTP(S) API 地址';
         msgEl.style.color = '#9A3333'; return;
     }
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
     const startedAt = Date.now();
     if (button) button.disabled = true;
     msgEl.textContent = '正在验证模型实际回复…';
     msgEl.style.color = '#666666';
     try {
-        const response = await fetch(baseUrl + '/chat/completions', {
-            method: 'POST',
-            headers: { Authorization:'Bearer ' + apiKey, 'Content-Type':'application/json' },
-            body: JSON.stringify({
-                model: model, messages:[{role:'user',content:'请回复：OK'}],
-                max_tokens:32, stream:false
-            }),
-            signal:controller.signal
+        const content = await window.PhoneAPI.complete({
+            apiConfig: {apiKey, baseUrl, model},
+            messages: [{role:'user',content:'请回复：OK'}],
+            maxTokens: 32,
+            timeoutMs: 15000,
+            onDiagnostic: function () {}
         });
-        if (!response.ok) {
-            var detail = '';
-            try {
-                var errorBody = await response.json();
-                detail = errorBody && errorBody.error && errorBody.error.message || '';
-            } catch (ignore) {}
-            throw Error(friendlyHttpError(response.status, detail));
-        }
-        var payload = await response.json();
-        var choice = payload && Array.isArray(payload.choices) && payload.choices[0];
-        var content = choice && choice.message && choice.message.content;
-        if (Array.isArray(content)) content = content.map(function (part) {
-            return part && part.text ? part.text : '';
-        }).join('');
         if (typeof content !== 'string' || !content.trim())
             throw Error('接口返回了 HTTP 200，但没有可用回复；请检查模型兼容性或输出额度');
         msgEl.textContent = '连接可用 · ' + (Date.now() - startedAt) + 'ms · ' + model;
         msgEl.style.color = '#333333';
     } catch (error) {
-        msgEl.textContent = error && error.name === 'AbortError'
-            ? '连接超时，请检查接口地址或网络'
-            : '测试失败：' + String(error && error.message || '网络或模型错误').slice(0, 120);
+        const message = error.status
+            ? friendlyHttpError(error.status, '')
+            : String(error.message || '网络或模型错误');
+        msgEl.textContent = '测试失败：' + message.slice(0, 120);
         msgEl.style.color = '#9A3333';
     } finally {
-        clearTimeout(timer);
         if (button) button.disabled = false;
     }
 }

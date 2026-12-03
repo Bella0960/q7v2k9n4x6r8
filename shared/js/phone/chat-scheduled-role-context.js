@@ -63,6 +63,7 @@
           eligible, mountedGroup.ids, {worldBookIds: personal.ids}
         );
         worldbook = context.buildWorldbookInjectionText(eligible, {
+          completeEntries: true,
           currentText: str(input.currentText), recentMessages: history.slice(-8),
           maxEntries: Math.max(1, eligible.reduce(function (total, book) {
             return total + (Array.isArray(book.entries) && book.entries.length ? book.entries.length : 1);
