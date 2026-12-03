@@ -7,14 +7,27 @@ on:
       - 'chat/**'
       - 'forum/**'
       - 'library/**'
+      - 'worldbook/**'
+      - 'worker.js'
+      - 'worker/**'
+      - 'wrangler.jsonc'
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
       - 'shared/js/wallpaper-store.js'
+      - 'beauty/beauty.html'
+      - 'settings/settings.html'
+      - 'settings/appearance.html'
+      - 'shared/js/statusbar-control.js'
+      - 'shared/js/native-feel.js'
+      - 'music/music.html'
+      - 'inspect-phone/phone.html'
+      - 'travel/dream-travel.html'
+      - 'tutorial/tutorial.js'
       - 'sw.js'
       - 'tests/**'
-      - '!tests/engineering-*.test.mjs'
       - 'docs/chat-architecture-contract.md'
       - 'docs/chat-regression-baseline.md'
+      - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/chat-regression-contract.yml'
   pull_request:
@@ -22,14 +35,27 @@ on:
       - 'chat/**'
       - 'forum/**'
       - 'library/**'
+      - 'worldbook/**'
+      - 'worker.js'
+      - 'worker/**'
+      - 'wrangler.jsonc'
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
       - 'shared/js/wallpaper-store.js'
+      - 'beauty/beauty.html'
+      - 'settings/settings.html'
+      - 'settings/appearance.html'
+      - 'shared/js/statusbar-control.js'
+      - 'shared/js/native-feel.js'
+      - 'music/music.html'
+      - 'inspect-phone/phone.html'
+      - 'travel/dream-travel.html'
+      - 'tutorial/tutorial.js'
       - 'sw.js'
       - 'tests/**'
-      - '!tests/engineering-*.test.mjs'
       - 'docs/chat-architecture-contract.md'
       - 'docs/chat-regression-baseline.md'
+      - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/chat-regression-contract.yml'
   workflow_dispatch:
@@ -43,105 +69,75 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Fetch exact PR commits
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git fetch --no-tags origin "$BASE_SHA" "$HEAD_SHA"
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install dependencies
-        id: npm
         run: npm ci
+      - name: Check global status bar wiring and preference behavior
+        run: node --test tests/global-statusbar-wiring.test.mjs
       - name: Install Chromium for mobile viewport checks
-        id: chromium
         run: npx playwright install --with-deps chromium
-      - name: Run test:chat:reply
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:chat:reply
-      - name: Run test:chat:bubbles
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:chat:bubbles
-      - name: Run test:desktop:layout
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:desktop:layout
-      - name: Run test:bugfix:blockers
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:bugfix:blockers
-      - name: Run test:media:backup
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:media:backup
-      - name: Run test:forum:media
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:forum:media
-      - name: Run test:api:image
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:api:image
-      - name: Run test:images
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run test:images
-      - name: Run build
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
-        run: npm run build
-      - name: Run test:forum:mobile
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:forum:mobile
-      - name: Run test:group:ui
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:group:ui
-      - name: Run test:group:invite-e2e
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:group:invite-e2e
-      - name: Run test:wechat:browser
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:wechat:browser
-      - name: Run test:chat:isolation:browser
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: npm run test:chat:isolation:browser
-      - name: Compare test:chat:contract at exact PR base and head
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Check global status bar DOM behavior in Chromium
+        run: node tests/global-statusbar-browser.mjs
+      - name: Run chat regression contract tests
         run: |
-          mkdir -p "$RUNNER_TEMP/chat-regression-tap"
-          node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA" test:chat:contract "$RUNNER_TEMP/chat-regression-tap"
-      - name: Run absolute test:chat:contract on main or manual dispatch
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' && github.event_name != 'pull_request' }}
-        run: npm run test:chat:contract
-      - name: Compare test:forum:seed at exact PR base and head
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          npm run test:chat:reply
+          npm run test:chat:bubbles
+          npm run test:chat:contract
+          npm run test:chat:atomic:browser
+          npm run test:desktop:layout
+          npm run test:bugfix:blockers
+          npm run test:media:backup
+          npm run test:forum:media
+          npm run test:api:image
+          npm run test:images
+          npm run test:forum:seed
+          npm run build
+          npm run test:fanwai:browser:build
+          npm run test:forum:mobile
+          npm run test:group:ui
+          npm run test:group:governance
+          npm run test:group:invite-e2e
+          npm run test:wechat:browser
+      - name: Run chat data isolation behavior tests
         run: |
-          mkdir -p "$RUNNER_TEMP/chat-regression-tap"
-          node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA" test:forum:seed "$RUNNER_TEMP/chat-regression-tap"
-      - name: Run absolute test:forum:seed on main or manual dispatch
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' && github.event_name != 'pull_request' }}
-        run: npm run test:forum:seed
-      - name: Compare test:chat:isolation at exact PR base and head
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/chat-regression-tap"
-          node scripts/engineering-chat-contract-diff.mjs "$BASE_SHA" "$HEAD_SHA" test:chat:isolation "$RUNNER_TEMP/chat-regression-tap"
-      - name: Run absolute test:chat:isolation on main or manual dispatch
-        if: ${{ !cancelled() && steps.npm.outcome == 'success' && github.event_name != 'pull_request' }}
-        run: npm run test:chat:isolation
-      - name: Save full base and head TAP
-        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+          npm run test:chat:isolation
+          npm run test:chat:isolation:browser
+      - name: Save fanwai browser failure diagnostics
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: chat-regression-tap
-          path: ${{ runner.temp }}/chat-regression-tap/*.tap
-          if-no-files-found: error
+          name: fanwai-browser-failure-${{ github.run_id }}
+          path: test-results/fanwai-browser/
+          if-no-files-found: ignore
+          retention-days: 5
+      - name: Verify model transport, role context and letter guards
+        run: |
+          node --test tests/phone-api-nonstream-outcome.test.mjs tests/phone-request.round22.test.mjs tests/phone-transport-gate.r54.test.mjs tests/phone-context-privacy.r50.test.mjs tests/chat-final-privacy.r53.test.mjs tests/envelope-context-guard.test.mjs
+      - name: Verify worldbook bindings and revocation in Chromium
+        run: |
+          python3 -m http.server 8899 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8899/chat/chat/chat-detail.html >/dev/null
+          node tests/chat-worldbook-e2e-injection.r34.test.mjs
+          node --test tests/envelope-async-ownership.browser.mjs tests/phone-app-transport.browser.mjs
+      - name: Verify model caller inventory and friendship contract
+        run: npm run test:b03:model-matrix
+      - name: Verify worldbook resolver and speaker isolation contracts
+        run: npm run test:worldbook:contracts
+      - name: Verify worldbook binding and PWA page matrix in Chromium
+        run: |
+          python3 -m http.server 8899 --bind 127.0.0.1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:8899/chat/chat/chat-detail.html >/dev/null
+          npm run test:worldbook:browser
+      - name: Verify Moments publication across mobile viewports
+        run: npm run test:moments:browser
+      - name: Verify every model caller page in Chromium
+        run: npm run test:model:callers
+      - name: Verify late request ownership after account and role switches
+        run: npm run test:late:ownership
