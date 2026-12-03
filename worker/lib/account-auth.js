@@ -156,6 +156,18 @@ function publicAccount(account) {
 export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   const delegated = usesDelegatedIdentity(env);
 
+  function assertIsolatedQaFounder(account) {
+    // Preserve the one fixed QA founder before any local identity/session is
+    // admitted. Legacy delegated deployments retain their existing contract.
+    if (!usesExistingAccountAuthority(env) ||
+        env.MAO_QA_AUTHORITY_WORKER !== 'maomao-identity-core') return;
+    const expectedFounderId = String(env.MAO_EXPECTED_FOUNDER_ID || '');
+    if (!ACCOUNT_ID_RE.test(expectedFounderId) ||
+        ((account.role === 'super_admin') !== (account.id === expectedFounderId))) {
+      throw new ApiError(403, 'QA_FOUNDER_MISMATCH', '管理员永久身份未通过校验');
+    }
+  }
+
   async function createSession(account, request, centralToken = null) {
     // The existing account authority supplies the token only through a
     // server-only Worker binding. Never accept a browser-selected token.
@@ -206,6 +218,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
           authority.status !== 'active' || session.status !== 'active') {
         throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '权威账号身份已变化，请重新登录');
       }
+      assertIsolatedQaFounder(authority);
     }
     // Revocation or account disable may race with the central issuer request.
     // Only the final conditional database write may authorize this request.
@@ -675,14 +688,6 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       identifier: String(body.identifier || '').trim(),
       password: String(body.password || '')
     });
-    // The authority never exports the real password hash, email or session.
-    // This unguessable local password placeholder cannot be used to sign in.
-    const imported = store.importMaoDelegatedAccount({
-      ...authority,
-      passwordSalt: randomToken(16),
-      passwordHash: await sha256Hex('mao-delegated-no-password|' + randomToken(32)),
-      now: now()
-    });
     const undoUnusedAuthoritySession = async () => {
       if (usesExistingAccountAuthority(env) && authority.authoritySessionToken) {
         // No browser received this token when local admission fails.
@@ -694,13 +699,21 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         } catch {}
       }
     };
-    if (!imported) {
-      await undoUnusedAuthoritySession();
-      throw new ApiError(409, 'DELEGATED_IDENTITY_CONFLICT', '测试库已有冲突身份，已拒绝覆盖，请联系管理员修复');
-    }
-    // Same authoritative session, different host-only HttpOnly cookie.
-    // This session remains valid only while the central Worker accepts it.
     try {
+      assertIsolatedQaFounder(authority);
+      // The authority never exports the real password hash, email or session.
+      // This unguessable local password placeholder cannot be used to sign in.
+      const imported = store.importMaoDelegatedAccount({
+        ...authority,
+        passwordSalt: randomToken(16),
+        passwordHash: await sha256Hex('mao-delegated-no-password|' + randomToken(32)),
+        now: now()
+      });
+      if (!imported) {
+        throw new ApiError(409, 'DELEGATED_IDENTITY_CONFLICT', '测试库已有冲突身份，已拒绝覆盖，请联系管理员修复');
+      }
+      // Same authoritative session, different host-only HttpOnly cookie.
+      // This session remains valid only while the central Worker accepts it.
       return await createSession(imported, request, authority.authoritySessionToken || null);
     } catch (error) {
       await undoUnusedAuthoritySession();
