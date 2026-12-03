@@ -1111,7 +1111,7 @@ test('offline date mode shares the existing history key and marks scene messages
   assert.match(date, /var HISTORY_KEY = 'chat_history_' \+ roleId/);
   assert.match(date, /mode: 'date'/);
   assert.match(date, /_storage\.getChatHistory\(roleId\)/);
-  assert.match(date, /_storage\.saveChatHistory\(roleId, list\)/);
+  assert.match(date, /await atomic\.replaceIfUnchanged\(roleId, rollback, list, \[\]\)/);
   assert.match(journey, /var historyKey = 'chat_history_' \+ roleId/);
   assert.match(journey, /await atomic\.appendIf\(roleId,entry,/);
   assert.doesNotMatch(journey, /PhoneStorage\.saveChatHistory\(/);

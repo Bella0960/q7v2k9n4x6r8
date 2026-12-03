@@ -498,5 +498,26 @@ try {
     assert.equal(rows.length, 2);
     assert.equal(rows[1].type, 'group_game_result');
   });
+  await scenario('date page rejects a stale send after another tab commits', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', '[{"mid":"scene","role":"assistant","text":"fixture","time":1,"mode":"date"}]');
+    });
+    await a.goto(root + '/chat/date/date.html?id=role-a');
+    const input = a.locator('#dateInput');
+    await input.fill('date pending');
+    await b.evaluate(async () => {
+      await navigator.locks.request('maomao:chat-history:role-a', () => {
+        const rows = JSON.parse(localStorage.getItem('chat_history_role-a'));
+        rows.push({ mid: 'online', role: 'user', text: 'other tab', time: 2 });
+        localStorage.setItem('chat_history_role-a', JSON.stringify(rows));
+      });
+    });
+    await a.waitForFunction(() => localStorage.getItem('chat_history_role-a')?.includes('online'));
+    await a.locator('#dateSend').click();
+    await a.waitForFunction(() => !document.getElementById('dateSend').disabled);
+    assert.deepEqual((await history('role-a')).map(message => message.mid), ['scene', 'online']);
+    assert.equal(await input.inputValue(), 'date pending');
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

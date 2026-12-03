@@ -370,8 +370,9 @@
         // For edits, removals or regenerated replies: reject changes when
         // any other tab has modified this conversation since it was read.
         // Do not silently merge destructive operations with newer messages.
-        replaceIfUnchanged: async function (contactId, expected, replacement) {
-            if (!Array.isArray(expected) || !Array.isArray(replacement)) {
+        replaceIfUnchanged: async function (contactId, expected, replacement, initial) {
+            if (!Array.isArray(expected) || !Array.isArray(replacement) ||
+                (initial !== undefined && !Array.isArray(initial))) {
                 return fail('VALIDATION_FAILED');
             }
             return withLatest(contactId, function (latest) {
@@ -381,7 +382,7 @@
                 return { ok: true, value: replacement, output: {
                     replaced: true
                 } };
-            });
+            }, initial);
         }
     };
 

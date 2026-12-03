@@ -513,83 +513,79 @@ test('名片：页面打开后角色 ID 变化不能将名片写入另一会话'
 function loadDateSaveHistory(storage, localStorage = createLocalStorage()) {
   const toasts = [];
   const sandbox = {
-    _storage: storage,
+    window: { ChatHistoryAtomic: storage },
+    historyMutationPending: false,
     roleId: 'roleA',
     HISTORY_KEY: 'chat_history_roleA',
     localStorage,
     toast: (message) => toasts.push(message),
     console: { error() {} }
   };
-  runInNewContext(extractFunction(datePageSource, 'saveHistory'), sandbox, {
+  runInNewContext('async ' + extractFunction(datePageSource, 'saveHistory'), sandbox, {
     filename: 'chat/date/date.html#saveHistory'
   });
   return { save: sandbox.saveHistory, toasts, localStorage };
 }
 
-test('赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功', () => {
+test('赴约历史：原子写入失败时回滚本次变更并提示，不冒充成功', async () => {
   const original = [{ role: 'user', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
   const sandbox = loadDateSaveHistory({
-    getChatHistory: () => original.slice(),
-    saveChatHistory: () => false
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'QUOTA_EXCEEDED' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original, '失败时必须恢复原数组，避免 UI 将未保存消息留作已完成状态');
   assert.equal(sandbox.toasts.length, 1);
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-test('赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚', () => {
+test('赴约历史：原子写入读回失败时回滚', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '待保存', time: 2 });
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: () => true,
-    getChatHistory: () => original.slice()
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'VERIFY_FAILED' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-test('赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败', () => {
+test('赴约历史：其他标签页修改历史时回滚本次写入', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '我刚发送的内容', time: 2, mode: 'date' });
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: () => true,
-    getChatHistory: () => [
-      { role: 'assistant', text: '旧回复', time: 1 },
-      { role: 'user', text: '被错误改写的内容', time: 2, mode: 'date' }
-    ]
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'CONFLICT' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
-  assert.match(sandbox.toasts[0], /保存失败/);
+  assert.match(sandbox.toasts[0], /其他窗口更新/);
 });
 
-test('赴约历史：成功写入后必须完整读回同一数组才返回成功', () => {
+test('赴约历史：成功写入后必须完整读回同一数组才返回成功', async () => {
   let persisted = [];
   const candidate = [{ role: 'user', text: '新消息', time: 2, mode: 'date', scene: '咖啡馆' }];
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: (id, list) => {
+    replaceIfUnchanged: async (id, expected, list, initial) => {
       assert.equal(id, 'roleA');
+      assert.equal(expected.length, 0);
+      assert.equal(initial.length, 0);
       persisted = JSON.parse(JSON.stringify(list));
-      return true;
-    },
-    getChatHistory: () => JSON.parse(JSON.stringify(persisted))
+      return { ok: true };
+    }
   });
 
-  assert.equal(sandbox.save(candidate, []), true);
+  assert.equal(await sandbox.save(candidate, []), true);
   assert.deepEqual(persisted, candidate);
   assert.deepEqual(sandbox.toasts, []);
 });
 
-test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚', () => {
+test('赴约历史：没有原子写入器时也会回滚', async () => {
   const original = [{ role: 'assistant', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
@@ -599,7 +595,7 @@ test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回�
   };
   const sandbox = loadDateSaveHistory(null, localStorage);
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
   assert.match(sandbox.toasts[0], /保存失败/);
 });

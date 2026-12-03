@@ -7,6 +7,7 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_stream.js?v=20261121global2"></script>
 <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
@@ -350,51 +351,6 @@
   }
   .story[data-break="space"] .msg-block { margin-bottom: 44px; }
 
-  /* ===== 剧情摘要区：两种展示模式 ===== */
-  .summary-box {
-    margin: 26px auto 4px;
-    max-width: 100%;
-    font-family: "Helvetica Neue", Arial, "PingFang SC", sans-serif;
-  }
-  .summary-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding-bottom: 8px;
-  }
-  .summary-title {
-    font-size: 9px;
-    letter-spacing: 0.28em;
-    text-transform: uppercase;
-    color: var(--weak);
-  }
-  .summary-toggle {
-    border: none;
-    background: transparent;
-    font-size: 9px;
-    letter-spacing: 0.16em;
-    color: var(--sub);
-    cursor: pointer;
-    padding: 2px 0;
-  }
-  .summary-toggle:active { color: var(--ink); }
-  .summary-body {
-    font-size: 11.5px;
-    line-height: 1.85;
-    color: var(--sub);
-    padding: 12px 14px;
-    border: 1px solid var(--hairline);
-    border-radius: 6px;
-    background: #FAFAFA;
-  }
-  /* 纯文字模式：去掉卡片边框与底色 */
-  .summary-box[data-mode="text"] .summary-body {
-    border: none;
-    background: transparent;
-    padding: 2px 0 0;
-  }
-  .summary-box[data-mode="text"] .summary-head { border-bottom: 1px solid var(--hairline); }
-
   .p-sys {
     text-align: center;
     color: var(--weak);
@@ -701,14 +657,6 @@ body{display:flex;justify-content:center;align-items:stretch;background:#fff;ove
   text-transform:none;line-height:1.5;
 }
 .scene-divider::before,.scene-divider::after{content:"";display:block;flex:1;min-width:12px;height:1px;background:#e1e1dd}
-.summary-box{margin:27px 0 7px;padding:13px 0 14px;border-top:1px solid #e2e2de;border-bottom:1px solid #e2e2de;max-width:none}
-.summary-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px;border-bottom:1px solid #ededeb}
-.summary-title{font-family:var(--sans);font-size:9px;letter-spacing:.13em;color:#999}
-.summary-toggle{font-family:var(--sans);font-size:10px;letter-spacing:0;color:#666}
-.summary-body,.summary-box[data-mode="text"] .summary-body{
-  border:0;background:transparent;border-radius:0;padding:9px 0 0;
-  font-family:var(--sans);font-size:11px;line-height:1.8;color:#777;
-}
 .quick-bar{
   flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
   border-top:1px solid #e6e6e3;background:rgba(255,255,255,.97);
@@ -791,16 +739,6 @@ body{display:flex;justify-content:center;align-items:stretch;background:#fff;ove
 .quick-bar button span{overflow:hidden;text-overflow:ellipsis}
 .quick-bar button:active:not(:disabled){background:rgba(0,0,0,.045);color:#111}
 .quick-bar button:disabled{opacity:.35}
-.summary-box{
-  margin:24px 0 7px;padding:12px 12px 13px;
-  border-top:1px solid rgba(50,50,45,.20);
-  border-bottom:1px solid rgba(50,50,45,.20);
-  background:rgba(255,255,255,.68);
-  -webkit-backdrop-filter:blur(10px);
-  backdrop-filter:blur(10px);
-}
-.summary-head{border-bottom:1px solid rgba(50,50,45,.10)}
-.summary-body,.summary-box[data-mode="text"] .summary-body{color:#555550}
 .composer{
   position:relative;z-index:5;
   background:rgba(255,255,255,.97);
@@ -1354,22 +1292,6 @@ body{display:flex;justify-content:center;align-items:stretch;background:#fff;ove
   color:#c5c5c5!important;font-style:normal!important;margin:1.6em 0!important;
 }
 
-/* 摘要区安静 */
-.summary-box{
-  margin:24px 0 8px!important;padding:14px 0!important;
-  border-top:1px solid #f0f0f0!important;border-bottom:1px solid #f0f0f0!important;
-  background:transparent!important;backdrop-filter:none!important;
-}
-.summary-head{border-bottom:1px solid #f3f3f3!important}
-.summary-title{
-  font-family:var(--sans)!important;font-size:10px!important;
-  letter-spacing:.1em!important;color:#bbb!important;text-transform:none!important;
-}
-.summary-toggle{font-family:var(--sans)!important;font-size:11px!important;color:#888!important}
-.summary-body,.summary-box[data-mode="text"] .summary-body{
-  font-family:var(--sans)!important;font-size:12px!important;line-height:1.8!important;color:#999!important;
-}
-
 /* 底部书写台：一个胶囊输入条 */
 .composer{
   display:flex!important;align-items:center!important;gap:8px!important;
@@ -1679,10 +1601,6 @@ body {
  <summary class="drawer-subaccordion-summary"><span>段落分隔</span><small>断屏效果</small><b>⌄</b></summary>
  <div class="drawer-subaccordion-panel"><div class="wp-group"><div class="wp-label">断屏</div><div class="wp-chips" id="breakChips"></div></div></div>
 </details>
-<details class="drawer-subaccordion" id="bgSummaryGroup">
- <summary class="drawer-subaccordion-summary"><span>剧情摘要</span><small>摘要显示方式</small><b>⌄</b></summary>
- <div class="drawer-subaccordion-panel"><div class="wp-group"><div class="wp-label">总结区展示</div><div class="wp-chips" id="summaryChips"></div></div></div>
-</details>
   </div>
 </details>
 <details class="drawer-accordion" id="drawerProfileCard">
@@ -1892,7 +1810,6 @@ body {
     var bgClearBtn = document.getElementById('bgClearBtn');
     var bgImageFile = document.getElementById('bgImageFile');
     var breakChips = document.getElementById('breakChips');
-    var summaryChips = document.getElementById('summaryChips');
     // 折叠菜单：同一时间只展开一个主分组和其中一个子分组。
     document.querySelectorAll('.drawer-accordion').forEach(function (section) {
         section.addEventListener('toggle', function () {
@@ -2306,14 +2223,6 @@ body {
         ], writingOpts.breakMode, function (k) {
             writingOpts.breakMode = k;
             applyReadingStyle();
-            appendSummary();
-        });
-        renderChips(summaryChips, [
-            { key: 'card', label: '卡片' },
-            { key: 'text', label: '纯文字' }
-        ], writingOpts.summaryMode, function (k) {
-            writingOpts.summaryMode = k;
-            appendSummary();
         });
         if (wordBase) wordBase.value = writingOpts.wordBase;
         if (wordRange) wordRange.textContent = wordRangeText(writingOpts.wordBase);
@@ -2776,7 +2685,7 @@ body {
     var composer = document.getElementById('dateForm');
     if (isPreview) roleId = 'preview';
     if (!roleId) {
-        storyEl.innerHTML = '<p class="story-hint">还没有可以约见的人。<br>先去<a href="../worldbook/characters/characters.html">角色库</a>创建一位，再回来续写你们的故事。</p>';
+        storyEl.innerHTML = '<p class="story-hint">还没有可以约见的人。<br>先去<a href="../../worldbook/characters/characters.html">角色库</a>创建一位，再回来续写你们的故事。</p>';
         if (composer) composer.style.display = 'none';
         if (quickBar) quickBar.style.display = 'none';
         return;
@@ -2830,60 +2739,35 @@ body {
     var HISTORY_KEY = 'chat_history_' + roleId;
     var _storage = window.PhoneStorage;
     function loadHistory() {
-        if (_storage) {
-            var arr = _storage.getChatHistory(roleId);
-            if (arr && arr.length) return arr;
-        }
         try {
             var raw = localStorage.getItem(HISTORY_KEY);
-            var parsed = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(parsed) && parsed.length) return parsed;
-        } catch (e) {}
-        return [];
+            if (raw !== null) {
+                var parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            }
+            var legacy = _storage && _storage.getChatHistory(roleId);
+            return Array.isArray(legacy) ? legacy : [];
+        } catch (error) { return []; }
     }
-    // 写入后只核对数组长度和本次变更位置，避免为包含大图片的整份历史重复序列化。
-    // 保存失败时恢复调用前的数组，禁止界面把未持久化操作当成成功。
-    function saveHistory(list, rollback, verifyIndex) {
+
+    async function saveHistory(list, rollback) {
+        var atomic = window.ChatHistoryAtomic;
+        historyMutationPending = true;
+        var result;
         try {
-            if (!Array.isArray(list)) throw new Error('聊天记录格式无效');
-            var wrote = false;
-            var verified;
-            if (_storage && typeof _storage.saveChatHistory === 'function') {
-                wrote = _storage.saveChatHistory(roleId, list) === true;
-                if (!wrote) throw new Error('PhoneStorage 写入失败');
-                if (typeof _storage.getChatHistory !== 'function') throw new Error('缺少聊天记录读回接口');
-                verified = _storage.getChatHistory(roleId);
-            } else {
-                localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-                wrote = true;
-                verified = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null');
-            }
-            if (!wrote || !Array.isArray(verified) || verified.length !== list.length) {
-                throw new Error('聊天记录写入后校验失败');
-            }
-            var indexToVerify = typeof verifyIndex === 'number' ? verifyIndex : list.length - 1;
-            if (indexToVerify >= 0) {
-                var expected = list[indexToVerify];
-                var actual = verified[indexToVerify];
-                var fields = ['role', 'type', 'time', 'text', 'content', 'mode', 'scene', 'mid', 'arrivalJourneyId'];
-                if (!expected || !actual || fields.some(function (field) {
-                    return expected[field] !== actual[field];
-                })) {
-                    throw new Error('聊天记录写入后校验失败');
-                }
-            }
-            return true;
+            result = atomic && await atomic.replaceIfUnchanged(roleId, rollback, list, []);
         } catch (error) {
-            if (Array.isArray(rollback) && Array.isArray(list)) {
-                list.length = 0;
-                for (var rollbackIndex = 0; rollbackIndex < rollback.length; rollbackIndex++) {
-                    list.push(rollback[rollbackIndex]);
-                }
-            }
-            console.error('[Date] chat history persistence failed:', error);
-            toast('聊天记录保存失败，本次操作没有完成，请检查存储空间后重试');
-            return false;
+            result = null;
+        } finally {
+            historyMutationPending = false;
         }
+        if (result && result.ok) return true;
+        list.length = 0;
+        rollback.forEach(function (message) { list.push(message); });
+        toast(result && result.error && result.error.code === 'CONFLICT'
+            ? '聊天记录已在其他窗口更新，请确认最新记录后重试'
+            : '聊天记录保存失败，本次操作没有完成，请检查存储空间后重试');
+        return false;
     }
 
     /* ---------- 本地内容生成（预览用，不依赖 API） ----------
@@ -2928,7 +2812,7 @@ body {
         }
         return out.join('\n\n');
     }
-    function initScene() {
+    async function initScene() {
         if (isPreview) {
             // 预览模式：固定 3 条示例（TA 开场 → 我的叙述+台词 → TA 大篇幅回复）
             var PREVIEW_KEY = 'date_preview_ver', PREVIEW_VER = '6';
@@ -2941,7 +2825,7 @@ body {
             history.push({ role: 'assistant', text: buildLocalOpening(), time: tp, mode: 'date', scene: sceneName || undefined });
             history.push({ role: 'user', text: buildLocalUserDemo(), time: tp + 1, mode: 'date', scene: sceneName || undefined });
             history.push({ role: 'assistant', text: buildLocalReply(), time: tp + 2, mode: 'date', scene: sceneName || undefined });
-            if (!saveHistory(history, previousHistory)) return;
+            if (!await saveHistory(history, previousHistory)) return;
             try { localStorage.setItem(PREVIEW_KEY, PREVIEW_VER); } catch (e) {}
             return;
         }
@@ -2962,7 +2846,7 @@ body {
                     arrivalStart: true,
                     arrivalJourneyId: arrivalKey
                 });
-                if (!saveHistory(history, previousHistory)) return;
+                if (!await saveHistory(history, previousHistory)) return;
             }
             return;
         }
@@ -2973,7 +2857,7 @@ body {
         if (hasDateMsg) return;
         var previousHistory = history.slice();
         history.push({ role: 'assistant', text: buildLocalOpening(), time: Date.now(), mode: 'date', scene: sceneName || undefined });
-        saveHistory(history, previousHistory);
+        await saveHistory(history, previousHistory);
     }
     // 本地模拟流式：逐字上屏，最终落库并渲染为气泡
     function localReplySim() {
@@ -2983,14 +2867,14 @@ body {
         streamingP = null;
         streamingRow = null;
         var i = 0;
-        var timer = setInterval(function () {
+        var timer = setInterval(async function () {
             i += 8;
             paintStream(text.slice(0, i));
             if (i >= text.length) {
                 clearInterval(timer);
                 var previousHistory = history.slice();
                 history.push({ role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined });
-                if (!saveHistory(history, previousHistory)) {
+                if (!await saveHistory(history, previousHistory)) {
                     appendSys('这段角色回复尚未保存，请先复制上方文字，再检查存储空间后重试。');
                     setSending(false);
                     scrollBottom();
@@ -3072,7 +2956,7 @@ body {
         storyEl.innerHTML = '';
         lastScene = '';
         sceneCount = 0;
-        var list = loadHistory();
+        var list = history = loadHistory();
         // 线上/线下界面隔离：只渲染 mode:'date' 的赴约剧情；
         // 线上聊天消息保留在数据里供 AI 上下文（记忆互通），但不进小说排版。
         list.forEach(function (m, i) {
@@ -3088,60 +2972,9 @@ body {
                 : '故事从这里开始。写下你们见面的第一幕。';
             storyEl.appendChild(hint);
         }
-        appendSummary();
         storyEl.scrollTop = storyEl.scrollHeight;
     }
 
-    /* ---------- 剧情摘要区：底部一条，支持「卡片 / 纯文字」两种展示 ---------- */
-    function appendSummary() {
-        var old = document.getElementById('summaryBox');
-        if (old) old.remove();
-
-        var scenes = [], seen = {}, lastLine = '', dateCount = 0;
-        history.forEach(function (m) {
-            if (!m || m.mode !== 'date') return;   // 只统计线下剧情，不混入线上聊天
-            dateCount++;
-            if (m.scene && !seen[m.scene]) { seen[m.scene] = 1; scenes.push(m.scene); }
-            var t = String(m.text || m.content || '').trim();
-            if (t && (m.role === 'assistant' || m.role === 'received')) lastLine = t;
-        });
-        if (!dateCount) return;   // 还没有任何线下剧情时不显示摘要框
-        lastLine = lastLine.replace(/\s+/g, ' ');
-        var text = (scenes.length ? '场景 · ' + scenes.join(' / ') + '　' : '') + '共 ' + dateCount + ' 条记录';
-        if (lastLine) text += '　｜　最新：' + lastLine.slice(0, 56) + (lastLine.length > 56 ? '…' : '');
-
-        var box = document.createElement('div');
-        box.className = 'summary-box';
-        box.id = 'summaryBox';
-        box.setAttribute('data-mode', writingOpts.summaryMode || 'card');
-
-        var head = document.createElement('div');
-        head.className = 'summary-head';
-        var title = document.createElement('span');
-        title.className = 'summary-title';
-        title.textContent = '剧情摘要';
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'summary-toggle';
-        btn.textContent = (writingOpts.summaryMode === 'text') ? '切换 · 卡片' : '切换 · 纯文字';
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            writingOpts.summaryMode = (writingOpts.summaryMode === 'text') ? 'card' : 'text';
-            saveWritingOpts();
-            appendSummary();
-            renderWritingUI();
-        });
-        head.appendChild(title);
-        head.appendChild(btn);
-
-        var body = document.createElement('div');
-        body.className = 'summary-body';
-        body.textContent = text;
-
-        box.appendChild(head);
-        box.appendChild(body);
-        storyEl.appendChild(box);
-    }
     function scrollBottom() { storyEl.scrollTop = storyEl.scrollHeight; }
 
     /* ---------- Prompt 组装（date 模式专属：小说叙事体 + 线下强指令） ---------- */
@@ -3266,7 +3099,10 @@ body {
         try { cfg = JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; } catch (e) {}
         if (!(cfg.apiKey || '').trim()) {
             if (isPreview) localReplySim();
-            else toast('尚未配置聊天 API，本轮没有生成角色回复');
+            else {
+                setSending(false);
+                toast('尚未配置聊天 API，本轮没有生成角色回复');
+            }
             return;
         }
         const currentRole = readRoles().find(function(item) {
@@ -3326,7 +3162,7 @@ body {
             maxTokens: cfg.maxTokens,
             topP: cfg.topP,
             onPaint: paintStream
-        }).then(function (result) {
+        }).then(async function (result) {
             var ind = document.getElementById('dateIndicator');
             if (ind) ind.remove();
             var fullText = (result.fullText || '').trim();
@@ -3349,7 +3185,7 @@ body {
                     var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
                     var previousHistory = history.slice();
                     history.push(aiPartial);
-                    if (!saveHistory(history, previousHistory)) {
+                    if (!await saveHistory(history, previousHistory)) {
                         appendSys('上方部分回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
                         setSending(false);
                         scrollBottom();
@@ -3381,7 +3217,7 @@ body {
             var aiMsg = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
             var previousHistory = history.slice();
             history.push(aiMsg);
-            if (!saveHistory(history, previousHistory)) {
+            if (!await saveHistory(history, previousHistory)) {
                 appendSys('上方角色回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
                 setSending(false);
                 scrollBottom();
@@ -3439,6 +3275,8 @@ body {
     }
 
     var history = loadHistory();
+    var historyReady = false;
+    var historyMutationPending = false;
     var replyOptionsBtn = document.getElementById('replyOptionsBtn');
     var replySuggestionsPanel = document.getElementById('replySuggestionsPanel');
     var replySuggestionsStatus = document.getElementById('replySuggestionsStatus');
@@ -3616,17 +3454,18 @@ body {
     if (refreshReplyOptions) refreshReplyOptions.addEventListener('click', generateReplyOptions);
     if (closeReplyOptions) closeReplyOptions.addEventListener('click', closeReplyOptionsPanel);
 
-    function send() {
+    async function send() {
         var text = (input.value || '').trim();
-        if (!text || sending || generatingReplyOptions) return;
+        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions) return;
         closeReplyOptionsPanel();
         setSending(true);
 
         var userMsg = { role: 'user', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
         var previousHistory = history.slice();
         history.push(userMsg);
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             setSending(false);
+            renderAll();
             return;
         }
         appendMessage(userMsg, history.length - 1);
@@ -3639,13 +3478,13 @@ body {
     /* ---------- 三颗行动钮 ---------- */
     // 让 TA 继续：不发用户新消息，以瞬态指令「(请继续)」让角色接着写
     function actContinue() {
-        if (sending) return;
+        if (!historyReady || historyMutationPending || sending) return;
         setSending(true);
         requestReply('(请继续当前剧情，自然地往下写)');
     }
     // 重 Roll：删掉最后一条 AI 回复（仅一条），基于之前的行动重新生成
-    function actReroll() {
-        if (sending) return;
+    async function actReroll() {
+        if (!historyReady || historyMutationPending || sending) return;
         var last = history[history.length - 1];
         if (!last || !(last.role === 'assistant' || last.role === 'received')) {
             toast('没有可以重写的回复');
@@ -3653,7 +3492,7 @@ body {
         }
         var previousHistory = history.slice();
         history.pop();
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             renderAll();
             scrollBottom();
             return;
@@ -3767,13 +3606,14 @@ body {
     }
 
     // 重写：删掉这条角色回复，基于之前的剧情重新生成
-    function rerollMsg(idx) {
+    async function rerollMsg(idx) {
+        if (!historyReady || historyMutationPending || sending) return;
         if (sending) return;
         var m = history[idx];
         if (!m || !(m.role === 'assistant' || m.role === 'received')) { toast('这条不是角色回复'); return; }
         var previousHistory = history.slice();
         history.splice(idx, 1);
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             renderAll();
             scrollBottom();
             return;
@@ -3811,14 +3651,13 @@ body {
         box.appendChild(actions);
         editAnchor.before(box);
 
-        btnSave.addEventListener('click', function () {
+        btnSave.addEventListener('click', async function () {
+            if (!historyReady || historyMutationPending || sending) return;
             var v = ta.value.trim();
             if (!v) { toast('内容不能为空'); return; }
             var previousHistory = history.slice();
-            var previousText = history[idx].text;
-            history[idx].text = v;
-            if (!saveHistory(history, previousHistory, idx)) {
-                history[idx].text = previousText;
+            history[idx] = Object.assign({}, history[idx], { text: v });
+            if (!await saveHistory(history, previousHistory)) {
                 renderAll();
                 scrollBottom();
                 return;
@@ -3834,11 +3673,12 @@ body {
     }
 
     // 删除：从剧情与聊天记录中移除这条回复
-    function deleteMsg(idx) {
+    async function deleteMsg(idx) {
+        if (!historyReady || historyMutationPending || sending) return;
         if (history[idx]) {
             var previousHistory = history.slice();
             history.splice(idx, 1);
-            if (!saveHistory(history, previousHistory, Math.min(idx, history.length - 1))) {
+            if (!await saveHistory(history, previousHistory)) {
                 renderAll();
                 scrollBottom();
                 return;
@@ -3882,25 +3722,28 @@ body {
 
     /* ---------- 初始化 ---------- */
     renderWritingUI();
-    initScene();   // 补全演示内容（已有真实对话时不做任何改动）
-    renderAll();
-    if (sceneName && !arrived) {
-        // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
-        input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
-        setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
-    }
-    if (arrived && !isPreview) {
-        var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
-        var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
-        if (lastArrivalMessage && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart) {
-            setTimeout(function () {
-                if (!sending) {
-                    setSending(true);
-                    requestReply(null);
-                }
-            }, 420);
+    (async function () {
+        await initScene();   // 补全演示内容（已有真实对话时不做任何改动）
+        historyReady = true;
+        renderAll();
+        if (sceneName && !arrived) {
+            // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
+            input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
+            setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
         }
-    }
+        if (arrived && !isPreview) {
+            var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
+            var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
+            if (lastArrivalMessage && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart) {
+                setTimeout(function () {
+                    if (!sending) {
+                        setSending(true);
+                        requestReply(null);
+                    }
+                }, 420);
+            }
+        }
+    })();
 })();
 </script>
 </body>
