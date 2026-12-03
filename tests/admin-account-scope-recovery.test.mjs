@@ -9,6 +9,14 @@ function makeInit({ scopedId = '', serverAccount = null, apiError = null, nextSc
   const start = admin.indexOf('  async function init() {');
   const end = admin.indexOf('\n\n  init();', start);
   assert.ok(start >= 0 && end > start, 'admin init contract exists');
+  // 行为级保真：直接执行 admin-center.js 里真实的 401 会话失效分类器，
+  // 而不是用 () => false 替身，这样撤销/过期会话的跳转是被真实代码驱动的。
+  const expiryStart = admin.indexOf('  function isConfirmedSessionExpired(error) {');
+  const expiryEnd = admin.indexOf('\n  }', expiryStart);
+  assert.ok(expiryStart >= 0 && expiryEnd > expiryStart, 'real session expiry classifier exists');
+  const isConfirmedSessionExpired = new Function(
+    'return (' + admin.slice(expiryStart, expiryEnd + 4) + ');'
+  )();
   const factory = new Function('pageAccountContext', 'api', '$', 'refreshAll',
     'loadOverviewDetails', 'hideError', 'showError', 'window', 'el', 'isConfirmedSessionExpired',
     'let initializing = false;\n' + admin.slice(start, end) + '\nreturn init;');
@@ -41,7 +49,7 @@ function makeInit({ scopedId = '', serverAccount = null, apiError = null, nextSc
       }
     },
     () => ({ textContent: '' }),
-    () => false
+    isConfirmedSessionExpired
   );
   return { init, apiCalls, errors, redirects,
     stats: () => ({ refreshes, overviews }) };
@@ -113,6 +121,80 @@ test('incomplete identity responses offer retry without redirecting or loading p
     assert.deepEqual(app.redirects, []);
     assert.deepEqual(app.stats(), { refreshes: 0, overviews: 0 });
     assert.match(app.errors.at(-1), /未返回可验证的登录状态/);
+  }
+});
+
+// ---- B01-05 追加：未登录、撤销会话、禁用账号、网络失败与审计脱敏的行为级覆盖 ----
+
+function authError(status, code) {
+  const error = new Error(code);
+  error.status = status;
+  error.code = code;
+  return error;
+}
+
+test('a not-logged-in session goes to the real sign-in instead of an admin error loop', async () => {
+  const id = 'MAO-SYNTHETICFOUNDER01';
+  const app = makeInit({ scopedId: id, apiError: authError(401, 'LOGIN_REQUIRED') });
+  await app.init();
+  assert.deepEqual(app.apiCalls, ['/api/accounts/me']);
+  assert.deepEqual(app.redirects, ['/account/index.html?admin=1']);
+  assert.equal(app.stats().refreshes, 0, 'a 401 must never load management data');
+});
+
+test('a revoked or expired session redirects to sign-in without private reads', async () => {
+  const id = 'MAO-SYNTHETICFOUNDER01';
+  const app = makeInit({ scopedId: id, apiError: authError(401, 'ACCOUNT_SESSION_REQUIRED') });
+  await app.init();
+  assert.deepEqual(app.redirects, ['/account/index.html?admin=1']);
+  assert.equal(app.stats().refreshes, 0);
+});
+
+test('a disabled or revoked account lands on the disabled notice, never the workspace', async () => {
+  const id = 'MAO-SYNTHETICFOUNDER01';
+  const app = makeInit({ scopedId: id, apiError: authError(403, 'ACCOUNT_DISABLED') });
+  await app.init();
+  assert.deepEqual(app.apiCalls, ['/api/accounts/me']);
+  assert.deepEqual(app.redirects, ['/account/index.html?disabled=1']);
+  assert.equal(app.stats().refreshes, 0);
+});
+
+test('a plain active account is redirected out before any management read', async () => {
+  const id = 'MAO-SYNTHETICREGULAR01';
+  const app = makeInit({
+    scopedId: id,
+    serverAccount: { id, role: 'user', status: 'active' }
+  });
+  await app.init();
+  assert.deepEqual(app.apiCalls, ['/api/accounts/me']);
+  assert.deepEqual(app.redirects, ['/account/index.html?admin=1']);
+  assert.deepEqual(app.stats(), { refreshes: 0, overviews: 0 });
+});
+
+test('a network failure keeps the page alive with retry and never redirects or loads data', async () => {
+  const id = 'MAO-SYNTHETICFOUNDER01';
+  const app = makeInit({ scopedId: id, apiError: new TypeError('Failed to fetch') });
+  await app.init();
+  assert.deepEqual(app.redirects, [], 'a transport failure is not a confirmed logout');
+  assert.deepEqual(app.stats(), { refreshes: 0, overviews: 0 });
+  assert.match(app.errors.at(-1), /管理员身份尚未重新验证|Failed to fetch/);
+});
+
+test('audit API responses stay a whitelisted projection without credentials or emails', () => {
+  const auth = readFileSync(new URL('../worker/lib/account-auth.js', import.meta.url), 'utf8');
+  const start = auth.indexOf('  async function adminAudit(request) {');
+  const end = auth.indexOf('  async function adminAccountAudit(request, accountId) {', start);
+  assert.ok(start >= 0 && end > start, 'global audit handler exists');
+  const globalAudit = auth.slice(start, end);
+  const accountAuditStart = auth.indexOf('  async function adminAccountAudit(request, accountId) {');
+  const accountAuditEnd = auth.indexOf('\n  async function accountAction(', accountAuditStart);
+  assert.ok(accountAuditStart >= 0 && accountAuditEnd > accountAuditStart, 'account audit handler exists');
+  const accountAudit = auth.slice(accountAuditStart, accountAuditEnd);
+  for (const [name, source] of [['global audit', globalAudit], ['account audit', accountAudit]]) {
+    assert.doesNotMatch(source, /password/i, name + ' must never expose password fields');
+    assert.doesNotMatch(source, /qq_email|email/i, name + ' must never expose email addresses');
+    assert.doesNotMatch(source, /token|secret/i, name + ' must never expose session or signing secrets');
+    assert.match(source, /requireActiveAdmin\(request\)/, name + ' stays admin-only');
   }
 });
 
