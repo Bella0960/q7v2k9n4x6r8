@@ -147,6 +147,13 @@ jobs:
       - name: Verify late request ownership after account and role switches
         run: npm run test:late:ownership
 
+      - name: Verify QA encounter and role profile compatibility
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/r66/chat-core-final'
+        run: |
+          npm run test:tutorial
+          npm run test:encounter
+          npm run test:encounter:browser
+
   isolated-workerd-regression:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/r66/chat-core-final'
     runs-on: ubuntu-latest

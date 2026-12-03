@@ -170,12 +170,13 @@ test('唯一超级管理员继续读取原始存储而不是被挪入另一个�
   const backing=makeStorage({ai_custom_characters:'[{"id":"owner-old"}]'});
   const admin=createScope({accountId:'MAO-CCCCCCCCCCCC',role:'super_admin',localStorageBacking:backing});
   const api=withEncounter(admin);
-  assert.equal(admin.window.localStorage,backing);
+  assert.equal(admin.window.localStorage.getItem('ai_custom_characters'),'[{"id":"owner-old"}]');
   assert.equal(api.checkAccountScope().ok,true);
   const card=api.generate();
   assert.equal(card.ok,true,card.error);
   assert.equal(api.saveCandidate(card.value).ok,true);
-  assert.equal(backing.getItem('maomao_encounter_card_v2:'+card.value.id)!==null,true);
+  assert.ok(backing.getItem('maomao_encounter_card_v2:'+card.value.id));
+  assert.equal(backing.getItem('__mao_account_v1__MAO-CCCCCCCCCCCC__maomao_encounter_card_v2:'+card.value.id),null);
   assert.equal(backing.getItem('ai_custom_characters'),'[{"id":"owner-old"}]');
 });
 
@@ -188,12 +189,12 @@ test('已绑定的页面 meta / 作用域不一致时拒绝抽卡、收藏与付
   assert.equal((await api.verifyLiveAccountContext()).ok,false);
 });
 
-test('Worker 与客户端作用域接口保持相同的注入版本和请求账号绑定',()=>{
+test('Worker 注入当前账号保护脚本，Service Worker 不从缓存读取，API 请求保留账号绑定',()=>{
   const workerVersions = [...new Set([...workerSource.matchAll(/mao-account-scope\.js\?v=(\d+)/g)].map(m => Number(m[1])))];
-  const shellVersions = [...new Set([...serviceWorkerSource.matchAll(/mao-account-scope\.js\?v=(\d+)/g)].map(m => Number(m[1])))];
   assert.equal(workerVersions.length,1,'Worker must inject exactly one account-scope generation');
   assert.ok(workerVersions[0]>=4,'must retain the current account-session safety baseline');
-  assert.deepEqual(shellVersions,workerVersions,'Worker and Service Worker must reference the same account-scope generation');
+  assert.doesNotMatch(serviceWorkerSource, /mao-account-scope\.js\?v=/);
+  assert.match(serviceWorkerSource, /url\.pathname === '\/shared\/js\/mao-account-scope\.js'\)\s*\{\s*event\.respondWith\(fetch\(req, \{ cache: 'no-store' \}\)/);
   assert.match(appSource,/ACCOUNT_CONTEXT_CHANGED/);
   assert.match(scopeSource,/headers\.set\('x-mao-account-context', accountId\)/);
   assert.match(fontLoaderSource,/fontAssetPath \+= encodeURIComponent\(maoScope\.accountId\)/);
