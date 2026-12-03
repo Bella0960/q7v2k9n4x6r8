@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+
+const root = '/chat/chat/chat.html';
+const contacts = '/chat/contacts/contacts.html';
+const server = await preview({preview:{host:'127.0.0.1',port:0}});
+const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
+
+async function checkDock(page, active, stage, rows) {
+  const nav = page.locator('.floating-nav');
+  await nav.waitFor();
+  assert.equal(await nav.count(),1);
+  assert.equal(await nav.locator('a').count(),4);
+  assert.equal(await nav.locator('.active').innerText(),active);
+  const box = await nav.boundingBox();
+  const shell = await page.locator('.phone-mockup').boundingBox();
+  assert.ok(Math.abs(box.x + box.width / 2 - shell.x - shell.width / 2) < 2);
+  assert.ok(box.x >= shell.x && box.x + box.width <= shell.x + shell.width + 1);
+  assert.ok(box.y + box.height <= shell.y + shell.height + 1);
+  const theme = await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset');
+  if (page.viewportSize().width < 500 && theme !== 'wechat') {
+    assert.ok(shell.y + shell.height - box.y - box.height >= 33, 'dock clears the simulated home safe area');
+  }
+  for (const link of await nav.locator('a').all()) {
+    const target = await link.boundingBox();
+    assert.ok(target.width >= 43.5 && target.height >= 43.5, `navigation target must be at least 44 × 44 CSS pixels, got ${target.width} × ${target.height}`);
+  }
+  assert.equal(await nav.locator('[aria-current="page"]').innerText({timeout:1000}),active);
+  if (!stage) return;
+  const scroll = page.locator(stage);
+  const before = await scroll.evaluate(el => ({height:el.clientHeight, content:el.scrollHeight}));
+  assert.ok(before.content > before.height);
+  await scroll.evaluate(el => {el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });});
+  const last = await page.locator(rows).last().boundingBox();
+  assert.ok(last.y + last.height <= box.y + 1,`last row can scroll above the dock (${theme}, row bottom ${last.y + last.height}, dock top ${box.y})`);
+  assert.deepEqual(await nav.boundingBox(),box);
+}
+
+test('bottom controls on real chat, contacts and standalone pages', async t => {
+  const browser = await chromium.launch();
+  t.after(async () => {await browser.close(); await new Promise(resolve => server.httpServer.close(resolve));});
+  for (const width of [375,390,430,1280]) {
+    await t.test(String(width), async () => {
+      const context = await browser.newContext({
+        viewport:{width,height:844}, hasTouch:width<500, isMobile:width<500,
+        serviceWorkers:'block', reducedMotion:'reduce'
+      });
+      try {
+        await context.addInitScript(() => {
+          if (location.origin === 'null' || localStorage.getItem('bottom-fixture')) return;
+          localStorage.setItem('bottom-fixture','1');
+          localStorage.setItem('ai_custom_characters',JSON.stringify(Array.from({length:35},(_,n) =>
+            ({id:'fixture-'+n,name:'联系人 '+String(n+1).padStart(2,'0'),persona:'Synthetic'}))));
+        });
+        await context.route('**/*',route => route.request().url().startsWith(origin+'/') ? route.continue() : route.abort());
+        const page = await context.newPage();
+        page.setDefaultTimeout(5000);
+        if (width < 500) {
+          const cdp = await context.newCDPSession(page);
+          await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets:{bottom:34}});
+        }
+        await page.goto(origin+root);
+        await checkDock(page,'聊天','.main-stage','.chat-slim-card');
+        await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
+        const group = page.locator('#silverGroupEntryBtn, #groupEntryBtn').filter({visible:true}).first();
+        if (await group.count()) {
+          await group.click();
+          if (await page.locator('#menuGroup').isVisible()) await page.locator('#menuGroup').click();
+          await page.locator('#groupModalBackdrop.show').waitFor();
+          const modalCoversDock = await page.locator('.floating-nav').evaluate(nav => {
+            const box = nav.getBoundingClientRect();
+            return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+              ?.closest('#groupModalBackdrop');
+          });
+          assert.ok(modalCoversDock, 'modal blocks clicks on the dock underneath');
+          await page.locator('#groupModalCancel').click();
+        }
+        await page.locator('.floating-nav a').nth(1).click();
+        await page.waitForURL('**'+contacts);
+        await checkDock(page,'联系人','.contact-stage','.contact-item');
+        await page.locator('#searchInput').fill('联系人 35');
+        assert.equal(await page.locator('.contact-item').count(),1);
+        await page.locator('#searchInput').clear();
+        assert.equal(await page.locator('.contact-item').count(),35);
+        const colors = () => page.evaluate(() => ['.phone-mockup','.contact-stage','.search-box','.contact-item']
+          .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor));
+        const normal = await colors();
+        assert.deepEqual(normal,['rgb(250, 250, 250)','rgb(250, 250, 250)','rgb(255, 255, 255)','rgb(255, 255, 255)']);
+        for (const theme of ['silver-butterfly','wechat']) {
+          await page.evaluate(theme=>localStorage.setItem('maomao_chat_theme_preset',theme),theme);
+          await page.reload();
+          assert.equal(await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset'),theme);
+          await checkDock(page,'联系人','.contact-stage','.contact-item');
+          assert.notDeepEqual(await colors(),normal,theme+' retains its surfaces');
+          await page.locator('.floating-nav a').first().click();
+          await page.waitForURL('**'+root);
+          await checkDock(page,'聊天','.main-stage','.chat-slim-card');
+          await page.goBack();
+          await checkDock(page,'联系人');
+        }
+        for (const [index,route,label] of [[2,'/chat/moments/moments.html','空间'],[3,'/profile/profile.html','我的']]) {
+          await page.locator('.floating-nav a').nth(index).click();
+          await page.waitForURL('**'+route);
+          assert.equal(await page.locator('.floating-nav [aria-current="page"]').innerText(),label);
+          await page.goBack();
+        }
+        for (const standalone of ['/cafe/cafe.html','/games/games.html','/chat/chat/chat-detail.html?id=fixture-0']) {
+          await page.goto(origin+standalone);
+          assert.equal(await page.locator('.floating-nav').count(),0,standalone);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+});
