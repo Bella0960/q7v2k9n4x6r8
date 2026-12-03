@@ -1330,3 +1330,14 @@ test('branch baseline dispatch can only run the owner-only read-only probe', () 
     ['node scripts/engineering-qa-queue.mjs resolve-baseline']);
   assert.doesNotMatch(probe, /assemble|publish|push|invalidate|upload-artifact|download-artifact|contents: write/);
 });
+
+test('candidate invalidation receives the dedicated QA read credential without widening its scope', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/engineering-ready-batch.yml', import.meta.url), 'utf8');
+  const step = workflow.split('      - name: Invalidate exact saved candidate (explicit coordinator action)\n')[1]?.split('\n      - name: ')[0];
+  assert.ok(step);
+  assert.ok(step.includes('if: inputs.invalidate_candidate_sha != \'\''));
+  assert.ok(step.includes('MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}'));
+  assert.ok(step.includes('GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'));
+  assert.ok(step.includes('--confirm-candidate=$CANDIDATE_SHA'));
+  assert.ok(step.includes('--delete-remote'));
+});

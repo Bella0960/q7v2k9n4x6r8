@@ -168,6 +168,7 @@ jobs:
       - name: Invalidate exact saved candidate (explicit coordinator action)
         if: inputs.invalidate_candidate_sha != ''
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QA_BASELINE: ${{ steps.baseline.outputs.sha }}
           CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
