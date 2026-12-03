@@ -38,6 +38,7 @@
     "test:chat:call": "node --test tests/chat-call-experience.test.mjs",
     "test:media:backup": "node --test tests/media-backup.test.mjs",
     "test:backup:modules": "node --test tests/backup-modules.test.mjs",
+    "test:backup:midimport:browser": "node tests/backup-restore-midimport-rollback.browser.mjs",
     "test:forum:media": "node --test tests/forum-media.test.mjs",
     "test:api:image": "node --test tests/phone-api-image-generation.test.mjs",
     "test:forum:seed": "node --test tests/forum-seed-comments.test.mjs",
@@ -82,7 +83,9 @@
     "test:admin:cloud": "node --test tests/admin-cloud-api.test.mjs tests/admin-cloud-sanitize.test.mjs tests/admin-cloud-contract.test.mjs tests/admin-cloud-ui-core.test.mjs",
     "test:admin:cloud:delegated": "node --test tests/admin-cloud-delegated-authority.test.mjs",
     "test:admin:cloud:browser": "node tests/admin-cloud-mobile.browser.mjs",
-    "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs"
+    "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs",
+    "test:backup:b0406:media:complete": "node tests/backup-b0406-media-complete.browser.mjs",
+    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",
