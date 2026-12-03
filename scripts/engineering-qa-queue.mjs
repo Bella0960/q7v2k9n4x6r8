@@ -21,6 +21,8 @@ const SHA = /^[0-9a-f]{40}$/;
 const TASK_ID = /^[A-Z][A-Z0-9-]{1,63}$/;
 const RISK = /^F[1-4]$/;
 const CHECK_NAME = /(test|build|verify|gate|regression|browser|contract|tools?)/i;
+// Exact existing CI job names that enforce specialized regression contracts.
+const SPECIALIZED_CHECK_NAMES = new Set(['account-identity-workerd', 'account-release-preflight', 'migration-workerd', 'inspect-phone']);
 const OWNER_APPROVAL_MARKER = /<!--\s*MAOMAO_OWNER_APPROVAL_V1\s*([\s\S]*?)-->/g;
 const PRODUCTION_WORKER_CHECK = 'Workers Builds: mao';
 const PRODUCTION_WORKER_BRANCH = '__maomao_release_after_checkpoint_only__';
@@ -47,7 +49,7 @@ function validateManifest(value) {
   }
   const checks = [...new Set(value.requiredChecks.map(x => clean(x, 120)))];
   if (checks.length !== value.requiredChecks.length ||
-      checks.some(x => !x || !CHECK_NAME.test(x))) {
+      checks.some(x => !x || (!CHECK_NAME.test(x) && !SPECIALIZED_CHECK_NAMES.has(x)))) {
     fail('Every required check must be a unique, exact GitHub test/build/verify/browser check name.');
   }
   const dependencies = value.dependsOn ?? [];
