@@ -2931,6 +2931,27 @@
             return list;
         }
 
+        let pendingHistoryCleanup = null;
+        function scheduleHistoryCleanup(list) {
+            const raw = _chatHistoryBaselines.get(list);
+            if (typeof raw !== 'string') return;
+            if (pendingHistoryCleanup && pendingHistoryCleanup.raw === raw) {
+                if (!pendingHistoryCleanup.started) pendingHistoryCleanup.list = list;
+                return;
+            }
+            const job = { raw, list, account: window.__MAO_ACCOUNT_SCOPE__, started: false };
+            pendingHistoryCleanup = job;
+            Promise.resolve().then(async function () {
+                if (pendingHistoryCleanup !== job || window.__MAO_ACCOUNT_SCOPE__ !== job.account) return;
+                job.started = true;
+                await saveMessagesAtomically(job.list);
+            }).catch(function () {
+                // Rendering can continue with the original stored history.
+            }).finally(function () {
+                if (pendingHistoryCleanup === job) pendingHistoryCleanup = null;
+            });
+        }
+
         function removeLegacyStickerCaptions(list, rawBaseline) {
             if (!Array.isArray(list)) return [];
             // Most modern conversations have no legacy sticker-caption duplicate.
@@ -2965,10 +2986,7 @@
             });
             // Even a legacy cleanup must not overwrite a concurrent tab's changes.
             _rememberChatBaseline(cleaned, rawBaseline);
-            if (changed && !saveMessages(cleaned)) {
-                // Do not pretend a cleanup succeeded if storage rejected it.
-                return _rememberChatBaseline(list, rawBaseline);
-            }
+            if (changed) scheduleHistoryCleanup(cleaned);
             return cleaned;
         }
 
@@ -4538,12 +4556,13 @@
                 }
                 if (!m.mid || !m.time) { ensureMid(m); midAdded = true; }
             });
-            if (midAdded || reasoningRemoved) saveMessages(list);
             const cleaned = list.filter(m => {
                 const t = String((m && (m.text || m.content)) || '');
                 return !(t.indexOf('定位失败') !== -1 || t.indexOf('Timeout expired') !== -1);
             });
-            if (cleaned.length !== list.length) saveMessages(_inheritChatBaseline(cleaned, list));
+            if (cleaned.length !== list.length || midAdded || reasoningRemoved) {
+                scheduleHistoryCleanup(_inheritChatBaseline(cleaned, list));
+            }
             return cleaned.filter(m => {
                 if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function') {
                     return !window.ChatMessagePolicy.isHiddenFromOnlineTimeline(m);

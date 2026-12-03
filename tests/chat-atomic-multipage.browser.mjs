@@ -519,5 +519,60 @@ try {
     assert.deepEqual((await history('role-a')).map(message => message.mid), ['scene', 'online']);
     assert.equal(await input.inputValue(), 'date pending');
   });
+  await scenario('cross-app welcome and invitation pages preserve per-role history', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([
+        { id: 'main-role', name: 'root fixture' }, { id: 'role-a', name: 'fixture A' }
+      ]));
+      localStorage.setItem('phone_current_contact', 'main-role');
+      localStorage.setItem('chat_history_role-a', '[{"mid":"existing","text":"existing"}]');
+      localStorage.setItem('npc_friend_requests_v2_main-role', JSON.stringify([{
+        id: 'req-fixture', mainRoleId: 'main-role', status: 'pending', createdAt: Date.now(),
+        npc: { id: 'npc-fixture', name: 'fixture NPC', greeting: 'fixture welcome', persona: 'fixture' }
+      }]));
+    });
+    await a.goto(root + '/couple/couple.html?id=main-role');
+    await a.locator('.top-set').click();
+    await a.locator('#setPartner').selectOption('role-a');
+    await a.locator('.save-set-btn').click();
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a')).length === 2);
+    assert.equal((await history('role-a'))[0].mid, 'existing');
+
+    await a.goto(root + '/chat/contacts/npc-friends.html');
+    await a.locator('[data-action="accept"]').click();
+    await a.waitForFunction(() => !!localStorage.getItem('chat_history_npc-fixture'));
+    assert.equal((await history('npc-fixture'))[0].text, 'fixture welcome');
+
+    await a.goto(root + '/chat/shake/shake.html');
+    await a.locator('#shakeStage').click();
+    await a.locator('#btnSayHi').click();
+    await a.waitForURL(/chat-detail.html\?id=shake_/);
+    const id = new URL(a.url()).searchParams.get('id');
+    assert.ok((await history(id))[0].text);
+  });
+  await scenario('legacy chat normalization waits for the conversation lock', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify([
+        { mid: 'sticker', role: 'user', type: 'sticker', desc: 'fixture', time: 1 },
+        { mid: 'caption', role: 'user', text: '[发表情包：fixture]', time: 2 }
+      ]));
+    });
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+        window.releaseCleanupFixture = release;
+        resolve();
+      }));
+    }));
+    try {
+      await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+      await a.waitForFunction(() => typeof window.loadMessages === 'function');
+      assert.deepEqual((await history('role-a')).map(item => item.mid), ['sticker', 'caption']);
+    } finally {
+      await b.evaluate(() => window.releaseCleanupFixture());
+    }
+    await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a')).length === 1);
+    assert.equal((await history('role-a'))[0].mid, 'sticker');
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }
