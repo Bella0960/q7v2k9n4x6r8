@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-04',
+      pr: 620,
+      taskId: 'R90-R87-R88-DELIVERY',
+      guideIds: ['chat-settings', 'desktop'],
+      title: '手机界面与桌面图标联合交付',
+      status: 'qa-pending',
+      highlights: ['沿用聊天加号菜单、手机界面修复及 Mao. Soft 桌面图标的既有教程；联合交付待正式手机 QA。']
+    },
+    {
       date: '2026-12-03',
       pr: 619,
       taskId: 'R88-MAO-SOFT-DESKTOP',
