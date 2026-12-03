@@ -362,7 +362,11 @@ try {
       const overlayBounds = await overlay.boundingBox();
       assert.ok(sheet.x >= overlayBounds.x && sheet.x + sheet.width <= overlayBounds.x + overlayBounds.width);
       assert.ok(sheet.y >= overlayBounds.y && sheet.y + sheet.height <= overlayBounds.y + overlayBounds.height);
-      assert.deepEqual(await dock.boundingBox(), composerBefore, 'opening actions must not shift the composer');
+      const composerAfter = await dock.boundingBox();
+      for (const key of ['x', 'y', 'width', 'height']) {
+        assert.ok(Math.abs(composerAfter[key] - composerBefore[key]) < 0.25,
+          'opening actions must keep composer ' + key + ' stable within subpixel precision');
+      }
       await a.keyboard.press('Escape');
       await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
       await a.locator('#chat-input').fill('keyboard fixture');
