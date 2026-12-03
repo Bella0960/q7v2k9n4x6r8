@@ -7441,6 +7441,9 @@
             };
             function checkpointStream(text) {
                 if (!streamCheckpoint) return;
+                // R60: a stream may outlive its account/role. Never persist a
+                // checkpoint for a context this page can no longer prove.
+                if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' && !chatPrivacy.stillAuthorized()) return;
                 inflightSnapshot = { text: sanitizeStreamSnapshot(text), voiceMode: presenceMode || 'online' };
                 writeStreamCheckpoint();
             }
@@ -7637,6 +7640,29 @@
             if (!isGroupChat && !stripInternalReasoning(fullText).trim()) {
                 fullText = '';
                 if (streamResult.ok) streamResult = { ok: false, error: { kind: 'empty' } };
+            }
+
+            // R60: the account session or speaking role may have changed while the
+            // stream was in flight. Commit nothing for a context this page can no
+            // longer prove; the late reply belongs to neither the new account nor
+            // the new role.
+            if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' &&
+                !chatPrivacy.stillAuthorized()) {
+                inflightSnapshot = null;
+                for (var staleNode = 0; staleNode < streamNodes.length; staleNode++) {
+                    if (streamNodes[staleNode] && streamNodes[staleNode].parentNode) {
+                        streamNodes[staleNode].parentNode.removeChild(streamNodes[staleNode]);
+                    }
+                }
+                streamNodes = [];
+                if (_vl) _vl.streaming = false;
+                aiSending = false;
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                if (_vl) vlRefresh(); else renderAllMessages();
+                if (typeof showToast === 'function') {
+                    showToast('账号或角色已切换，迟到的回复未保存');
+                }
+                return;
             }
 
             // Recheck live membership before committing the reply: a muted/removed role

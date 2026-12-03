@@ -201,6 +201,11 @@
         return {text:initial.text, verify:function () {
             friends.verify();
             if (JSON.stringify(snapshot()) !== JSON.stringify(initial)) throw new Error('CHAT_PERMISSION_CHANGED');
+        },
+        // Cheap late-response guard: the account session and the speaking role must
+        // still exist. Used while a stream is in flight and before committing a reply.
+        stillAuthorized:function () {
+            return currentAccount() === account && !!findCharacter(roleId);
         }};
     };
 
