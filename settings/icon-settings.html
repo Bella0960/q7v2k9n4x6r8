@@ -33,6 +33,7 @@
         overflow: hidden;
       }
       .icon-preview svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+      .icon-preview:has(svg image) { background-color: #C9C9C9; }
       .icon-info { flex: 1; min-width: 0; }
       .icon-name { font-size: 14px; color: var(--text, #111); }
       .icon-state { font-size: 11px; color: var(--aux, #888); margin-top: 2px; }
@@ -132,6 +133,7 @@
           if (!response.ok) throw new Error('桌面应用清单读取失败（HTTP ' + response.status + '）');
           return response.text();
         }).then(function (html) {
+          var desktopUrl = new URL('../index.html', location.href);
           var desktopDoc = new DOMParser().parseFromString(html, 'text/html');
           var elements = desktopDoc.querySelectorAll('button[data-drag^="app_"]');
           var seen = Object.create(null);
@@ -149,8 +151,10 @@
               throw new Error('桌面应用“' + (name || id) + '”缺少名称或默认图标，已停止加载以避免漏项。');
             }
 
+            var image = svgNode.querySelector('image[href]');
+            if (image) image.setAttribute('href', new URL(image.getAttribute('href'), desktopUrl));
             seen[id] = true;
-            apps.push({ id: id, name: name, svg: svgNode.innerHTML });
+            apps.push({ id: id, name: name, svg: svgNode.innerHTML, viewBox: svgNode.getAttribute('viewBox') });
           });
 
           if (!apps.length) throw new Error('没有在桌面找到可管理的应用图标。');
@@ -175,7 +179,7 @@
 
       function createDefaultIconSvg(app) {
         var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('viewBox', app.viewBox || '0 0 24 24');
         svg.setAttribute('aria-hidden', 'true');
         svg.innerHTML = app.svg;
         return svg;
