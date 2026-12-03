@@ -1,15 +1,18 @@
 /* ============================================================
  * backup.js — 全量数据备份与恢复（设置页 DATA 分组）
  *
- * 导出：localStorage 全部键 + 所有 IndexedDB object store 记录打包为 JSON 下载
- * 导入：严格 schema 校验 → 自动下载当前数据作安全备份 →
- *       localStorage 清空写入 → 逐 DB 恢复 IndexedDB → 刷新；
- *       任一步 localStorage 阶段失败自动回滚到导入前状态；
- *       IndexedDB 阶段失败单独提示，不影响 localStorage 已恢复部分。
+ * 导出：localStorage 全部键 + 所有 IndexedDB object store 记录打包为 JSON 下载，
+ *       并写入 __backup.manifest 完整性清单（键、库版本、store 记录数、账号归属、
+ *       音频/图片/字体字节与引用配对结果）。
+ * 导入：schema 校验 → 完整性校验 → 自动下载安全备份 →
+ *       为 localStorage 和将被覆盖的 IndexedDB 建立本机恢复点 →
+ *       localStorage 清空写入 → 逐 DB 严格恢复 IndexedDB → 刷新；
+ *       任一步失败都会回滚 localStorage 和已提交的 IndexedDB 库。
  *
  * 文件格式（schema 2）：
  * {
- *   __backup: { app: 'phone-app', schema: 2, exportedAt, count, indexedDB: { <db>: <total> } },
+ *   __backup: { app: 'phone-app', schema: 2, exportedAt, count, indexedDB: { <db>: <total> },
+ *               complete, manifest: { localStorage, databases, media, account } },
  *   data:      { key: 原始字符串值 }               // 与 localStorage 原样一致，零序列化损耗
  *   indexedDB: { <dbName>: { <storeName>: [records...] } }
  *              // keyPath 存在的 store：records 就是原始 value（主键字段内嵌）
@@ -46,13 +49,20 @@
     // blobMaxBytes：单条记录里 blobFields 字段的 Blob 体积上限（仅带 blobFields 的 store 生效）。
     // blobStoreMaxBytes：整个 store 的 blobFields 字段总 Blob 体积上限。
     var IDB_TARGETS = [
-        { db: 'maomao-moments-cover', version: 1, stores: [{ store: 'covers', keyPath: null }] },
+        {
+            db: 'maomao-moments-cover', version: 1,
+            // 全量恢复必须与备份状态一致：备份里该库为空时也要清掉旧封面。
+            // 分类恢复走 mergeOnly，不会触发 clear。
+            clearOnRestore: true,
+            stores: [{ store: 'covers', keyPath: null }]
+        },
         {
             db: 'maomao-media-store',
             version: 2,   // 保留原本的音频 ID 与存储结构
             // DATA-003: 任一音频 Blob 超限或损坏时，整库排除并把备份标为不完整；
             // 禁止只导出曲目 ID / 元数据，却误称音频已经可恢复。
             atomicExport: true,
+            clearOnRestore: true,
             stores: [
                 { store: 'wallpapers', keyPath: null },
                 { store: 'audio', keyPath: 'id', blobFields: ['blob'],
@@ -62,6 +72,7 @@
         {
             db: 'maomao_diary_photo_store_v1',
             version: 1,
+            clearOnRestore: true,
             stores: [
                 { store: 'photos', keyPath: 'key' }
             ]
@@ -69,6 +80,7 @@
         {
             db: 'maomao-reading-library',
             version: 1,
+            clearOnRestore: true,
             stores: [
                 { store: 'books',    keyPath: 'id' },
                 { store: 'comments', keyPath: 'id' }
@@ -77,6 +89,7 @@
         {
             db: 'maomao-font-presets',
             version: 1,
+            clearOnRestore: true,
             stores: [
                 { store: 'presets', keyPath: 'id', blobFields: ['blob'],
                   blobMaxBytes: FONT_BLOB_MAX_BYTES, blobStoreMaxBytes: FONT_STORE_MAX_BYTES }
@@ -308,6 +321,8 @@
             var dbWarnings = []; // 整个库读不到的（null）
             var allSkipped = []; // 体积超限 / 转换失败的细粒度跳过
             var dbOverview = {}; // 给 __backup.indexedDB 概览用
+            var manifestDatabases = {}; // 给 __backup.manifest 完整性清单用
+            var mediaDbErrors = []; // 整库被排除的媒体原因，也要写进清单
             var dbTotal = 0;
             var hasAudioMeta = false;
 
@@ -317,6 +332,7 @@
                 var part = await dumpDatabase(tgt.db, tgt.version, tgt.stores);
                 if (part === null) {
                     dbWarnings.push(tgt.db + '（读取失败）');
+                    manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'read-failed' };
                     continue;
                 }
                 // atomicExport 失败：blobs 有条目超限，整库排除以保持媒体数据一致性
@@ -326,14 +342,51 @@
                     (part.skipped || []).forEach(function (s) {
                         allSkipped.push({ db: tgt.db, store: s.store, id: s.id, reason: s.reason, bytes: s.bytes });
                     });
+                    manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'blob-limit' };
                     continue;
                 }
                 var stores = part.data;
-                if (!stores || !Object.keys(stores).length) continue;
+                if (!stores || !Object.keys(stores).length) {
+                    manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'empty' };
+                    continue;
+                }
+
+                // 图片/字体库在写进备份前先做引用配对检查。
+                // 只要有一项字节缺失或引用对不上，就整库排除并明确列出，
+                // 不允许生成"有元数据、无实际文件"的残缺备份。
+                if (tgt.db === 'maomao-assets') {
+                    var assetCheck = analyzeAssetIntegrity(stores);
+                    if (assetCheck.errors.length) {
+                        dbWarnings.push('maomao-assets（媒体引用或二进制不完整：'
+                            + assetCheck.errors.length + ' 项，整库未纳入备份）');
+                        assetCheck.errors.forEach(function (msg) {
+                            mediaDbErrors.push(msg);
+                            allSkipped.push({ db: tgt.db, store: '*', id: '', reason: msg, bytes: 0 });
+                        });
+                        manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'media-incomplete' };
+                        continue;
+                    }
+                }
+                if (tgt.db === 'maomao-font-presets') {
+                    var fontCheck = analyzeFontIntegrity(stores);
+                    if (fontCheck.errors.length) {
+                        dbWarnings.push('maomao-font-presets（字体二进制不完整：'
+                            + fontCheck.errors.length + ' 项，整库未纳入备份）');
+                        fontCheck.errors.forEach(function (msg) {
+                            mediaDbErrors.push(msg);
+                            allSkipped.push({ db: tgt.db, store: '*', id: '', reason: msg, bytes: 0 });
+                        });
+                        manifestDatabases[tgt.db] = { version: tgt.version, included: false, reason: 'font-incomplete' };
+                        continue;
+                    }
+                }
+
                 dbData[tgt.db] = stores;
                 var n = 0;
+                var storeCounts = {};
                 Object.keys(stores).forEach(function (sn) {
                     var cnt = stores[sn].length;
+                    storeCounts[sn] = cnt;
                     n += cnt;
                     if (tgt.db === 'maomao-media-store' && sn === 'audio' && cnt) {
                         var audioDef = tgt.stores.filter(function(def) { return def.store === 'audio'; })[0];
@@ -341,6 +394,7 @@
                             hasAudioMeta = true;
                     }
                 });
+                manifestDatabases[tgt.db] = { version: tgt.version, included: true, stores: storeCounts };
                 dbOverview[tgt.db] = n;
                 dbTotal += n;
                 (part.skipped || []).forEach(function (s) {
@@ -387,8 +441,13 @@
             musicCoverRefs.forEach(function(assetId) {
                 if (!exportedMusicAssets.has(assetId)) missingMusicMedia.push(assetId);
             });
+            // 对最终写入备份的数据再做一次跨库媒体配对检查
+            //（音频目录、封面引用、图片 assets/refs/blobs、字体预设）。
+            var mediaReport = analyzeBackupMedia(snap, dbData);
+            var allMediaErrors = uniqueStrings(mediaDbErrors.concat(mediaReport.errors));
             var backupComplete = dbWarnings.length === 0 && allSkipped.length === 0
-                && !hasAudioMeta && missingAudioIds.length === 0 && missingMusicMedia.length === 0;
+                && !hasAudioMeta && missingAudioIds.length === 0 && missingMusicMedia.length === 0
+                && allMediaErrors.length === 0;
             // localStorage 也没有任何数据时（纯 IndexedDB 备份）也允许导出，
             // 因为 wallpaper / books / photos 都可能只在 IndexedDB 里。
             if (!Object.keys(snap).length && !dbTotal) {
@@ -420,21 +479,43 @@
                 toast('备份文件较大（约 ' + estMB + ' MB），生成需要一点时间，请勿关闭页面');
             }
 
+            var exportedAt = new Date().toISOString();
+            var manifest = {
+                schema: BACKUP_SCHEMA,
+                exportedAt: exportedAt,
+                scope: scope || null,
+                account: { id: currentAccountId() || null },
+                localStorage: {
+                    count: Object.keys(snap).length,
+                    keys: Object.keys(snap).sort()
+                },
+                databases: manifestDatabases,
+                media: {
+                    errors: allMediaErrors,
+                    warnings: mediaReport.warnings,
+                    missingAudio: mediaReport.missingAudio,
+                    missingImages: mediaReport.missingImages,
+                    missingFonts: mediaReport.missingFonts
+                },
+                complete: backupComplete
+            };
             // 流式拼接 JSON —— 不一次性 JSON.stringify 整个大对象，避免峰值内存翻倍
             var headerObj = {
                 __backup: {
                     app: BACKUP_APP,
                     schema: BACKUP_SCHEMA,
-                    exportedAt: new Date().toISOString(),
+                    exportedAt: exportedAt,
                     count: Object.keys(snap).length,
                     indexedDB: dbOverview,
                     complete: backupComplete,
+                    manifest: manifest,
                     warnings: {
                         databasesSkipped: dbWarnings.length,
                         recordsSkipped: allSkipped.length,
                         audioMetadataOnly: hasAudioMeta,
                         missingMusicAudio: missingAudioIds.length,
-                        missingMusicMedia: missingMusicMedia.length
+                        missingMusicMedia: missingMusicMedia.length,
+                        mediaPairingErrors: allMediaErrors.length
                     },
                     ...(scope ? { scope: scope, moduleLabel: registry.get(scope).label,
                         sharedMedia: exportTargets.some(function(t) {
@@ -472,7 +553,9 @@
             var msg = parts.join('、');
             if (scope) msg += '（' + registry.get(scope).label + '分类备份）';
             if (withSecrets) msg += '，含 API 密钥';
-            if (dbWarnings.length) msg += '（' + dbWarnings.length + ' 个 IndexedDB 库读取失败已跳过）';
+            if (dbWarnings.length) msg += '（' + dbWarnings.length + ' 个 IndexedDB 库未完整纳入备份）';
+            if (allMediaErrors.length) msg += '（媒体完整性校验发现 '
+                + allMediaErrors.length + ' 项问题，备份不完整）';
             if (hasAudioMeta) msg += '（本地音频元数据已包含，音频文件本身未打包）';
             if (missingAudioIds.length) msg += '（' + missingAudioIds.length
                 + ' 首本地歌曲缺少可恢复音频，备份不完整且已禁止自动恢复）';
@@ -859,11 +942,14 @@
     // clearOnRestore 选项：空 store 仍写入 out[store] = []，
     //   使恢复时能执行 clear() 清空目标 store，而非因空数组被跳过。
     function dumpDatabase(dbName, version, storeDefs) {
+        var options = arguments[3] || {};
+        var includeEmptyStores = options.includeEmptyStores === true;
         var db = null;
         var targetDef = null;
-        // 从 IDB_TARGETS 中找到该库的顶层定义，获取 atomicExport / clearOnRestore 标记
-        for (var t = 0; t < IDB_TARGETS.length; t++) {
-            if (IDB_TARGETS[t].db === dbName) { targetDef = IDB_TARGETS[t]; break; }
+        // 已登记的扩展数据库和内置数据库使用同样的导出语义。
+        var allTargets = typeof backupTargets === 'function' ? backupTargets() : IDB_TARGETS;
+        for (var t = 0; t < allTargets.length; t++) {
+            if (allTargets[t].db === dbName) { targetDef = allTargets[t]; break; }
         }
         var atomicExport = targetDef && targetDef.atomicExport;
         var clearOnRestore = targetDef && targetDef.clearOnRestore;
@@ -879,7 +965,8 @@
                 var def = defs[i++];
                 return dumpStore(db, def).then(function (res) {
                     // clearOnRestore: 空 store 也写入 []，使恢复时能执行 clear()
-                    if (res.records.length || clearOnRestore) out[def.store] = res.records;
+                    if (res.records.length || clearOnRestore || includeEmptyStores)
+                        out[def.store] = res.records;
                     res.skipped.forEach(function (s) {
                         skippedAll.push({ store: def.store, id: s.id, reason: s.reason, bytes: s.bytes });
                     });
@@ -912,6 +999,9 @@
     // clearOnRestore: 空数组时也执行 clear()，确保恢复后 store 与备份状态完全一致。
     function restoreStore(db, storeDef, records, clearOnRestore) {
         var mergeOnly = arguments[4] === true;
+        // strict：导入正式数据时使用。任一条记录无效就 abort 整个事务，
+        // 让 clear() 和已排队的 put() 一起回滚，绝不留下"清空后只写了一半"的库。
+        var strict = arguments[5] === true;
         var blobFields = storeDef.blobFields || [];
         return new Promise(function (resolve, reject) {
             // 无 clearOnRestore 且记录为空 → 跳过（原有行为，不影响非媒体库）
@@ -932,7 +1022,9 @@
             }
             var written = 0;
             var skipped = 0;
-            records.forEach(function (rec) {
+            var invalidRecord = '';
+            for (var i = 0; i < records.length; i++) {
+                var rec = records[i];
                 try {
                     var value, key;
                     if (rec && Object.prototype.hasOwnProperty.call(rec, '__key')
@@ -943,13 +1035,23 @@
                         value = rec;
                         key = undefined;
                     } else {
+                        if (strict) { invalidRecord = '第 ' + i + ' 条不是有效记录'; break; }
                         skipped++;
-                        return;
+                        continue;
                     }
                     // blobFields 反向解码：base64 字符串 → Blob 实例；解码失败整条跳过。
                     // MIME 优先读伴生字段 __blobMime_<fieldName>（导出时写入），
                     // 无伴生字段时 fallback 到 value.format（字体预设兼容），
                     // 两者都没有才用 application/octet-stream。
+                    // 只有需要解码时才浅拷贝，避免把调用方传入的备份记录原地改写成 Blob。
+                    var skipRecord = false;
+                    var needsCopy = false;
+                    if (value && typeof value === 'object' && blobFields.length) {
+                        for (var c = 0; c < blobFields.length; c++) {
+                            if (typeof value[blobFields[c]] === 'string') { needsCopy = true; break; }
+                        }
+                        if (needsCopy) value = Object.assign({}, value);
+                    }
                     if (value && typeof value === 'object' && blobFields.length) {
                         for (var j = 0; j < blobFields.length; j++) {
                             var f = blobFields[j];
@@ -962,20 +1064,29 @@
                                     // 清理伴生字段，不写进 IndexedDB
                                     delete value[mimeKey];
                                 } catch (e) {
-                                    skipped++;
-                                    return;  // 整条跳过
+                                    if (strict) { invalidRecord = '第 ' + i + ' 条记录 ' + f + ' 解码失败'; break; }
+                                    skipRecord = true;
+                                    break;
                                 }
                             }
                             // 已经是 Blob 实例或 null/undefined → 不动
                         }
+                        if (invalidRecord) break;
+                        if (skipRecord) { skipped++; continue; }
                     }
                     if (key !== undefined) store.put(value, key);
                     else store.put(value);
                     written++;
                 } catch (e) {
+                    if (strict) { invalidRecord = '第 ' + i + ' 条写入失败：' + ((e && e.message) || '未知错误'); break; }
                     skipped++;
                 }
-            });
+            }
+            if (invalidRecord) {
+                try { tx.abort(); } catch (e) {}
+                reject(new Error('记录无效，已回滚整个 store：' + invalidRecord));
+                return;
+            }
             tx.oncomplete = function () { resolve({ written: written, skipped: skipped }); };
             tx.onerror = function () { reject(tx.error || new Error('Store write failed')); };
             tx.onabort = function () { reject(tx.error || new Error('Store write aborted')); };
@@ -987,6 +1098,7 @@
     // 返回 Promise<{ written: number, skipped: number, dbRestored: boolean }>
     function restoreDatabase(dbName, version, storeDefs, incomingDb) {
         var mergeOnly = arguments[4] === true;
+        var strict = arguments[5] === true;
         if (!incomingDb || typeof incomingDb !== 'object') return Promise.resolve({ written: 0, skipped: 0, dbRestored: true });
         var db = null;
         // 已登记的扩展数据库和内置数据库使用同样的恢复语义。
@@ -1011,7 +1123,7 @@
                 // clearOnRestore: 空数组也调用 restoreStore（会执行 clear()），确保恢复状态与备份一致
                 if (!Array.isArray(records) ||
                     (!records.length && (!clearOnRestore || mergeOnly))) return next();
-                return restoreStore(db, def, records, clearOnRestore, mergeOnly).then(function (res) {
+                return restoreStore(db, def, records, clearOnRestore, mergeOnly, strict).then(function (res) {
                     totalWritten += res.written;
                     totalSkipped += res.skipped;
                     return next();
@@ -1153,6 +1265,505 @@
             return track && track.id && track.source === 'local' && !validIds.has(String(track.id));
         });
     }
+    /* ===== 备份完整性校验（B04-05 / B04-06） =====
+     * 导出时把「清单」写进 __backup.manifest：localStorage 键、每个库/ store 的
+     * 记录数、库版本、账号归属以及媒体引用配对结果。
+     * 导入时在触碰任何本机数据之前，用清单 + 实际记录做一次完整校验：
+     * 主键缺失/重复、Blob base64 损坏、图片/音频/字体字节与引用不成对、
+     * 清单与数据数量不符、库版本比应用新，全部直接报错。
+     */
+
+    function currentAccountId() {
+        try {
+            var scope = typeof window !== 'undefined' && window.__MAO_ACCOUNT_SCOPE__;
+            var id = scope && scope.ready !== false && scope.accountId;
+            return typeof id === 'string' && /^MAO-[A-Z0-9]{12,24}$/.test(id) ? id : '';
+        } catch (e) { return ''; }
+    }
+
+    // 裸 base64（不含 data: 前缀）合法性：字符集、长度、尾部 padding。
+    // 不做 atob，避免校验大文件时产生一份额外二进制副本。
+    function base64PayloadValid(value) {
+        if (typeof value !== 'string' || value.length < 4 || value.length % 4 !== 0) return false;
+        if (!/^[A-Za-z0-9+/]*={0,2}$/.test(value)) return false;
+        var pad = value.slice(-2) === '==' ? 2 : (value.slice(-1) === '=' ? 1 : 0);
+        return (value.length / 4) * 3 - pad > 0;
+    }
+    function base64DecodedLength(value) {
+        if (typeof value !== 'string' || value.length % 4 !== 0) return -1;
+        var pad = value.slice(-2) === '==' ? 2 : (value.slice(-1) === '=' ? 1 : 0);
+        return (value.length / 4) * 3 - pad;
+    }
+    function uniqueStrings(list) {
+        var seen = Object.create(null), out = [];
+        (list || []).forEach(function (item) {
+            var key = String(item);
+            if (seen[key]) return;
+            seen[key] = true;
+            out.push(key);
+        });
+        return out;
+    }
+
+    // maomao-assets 内部一致性：
+    //   assets ↔ blobs 必须一一对应；refs / image_records 指向的 assetId
+    //   必须同时有元数据和二进制；assets.size 与解码后的字节数必须一致。
+    function analyzeAssetIntegrity(stores) {
+        var result = { errors: [], warnings: [],
+            missingBlobs: [], missingAssets: [], brokenRefs: [], sizeMismatch: [] };
+        stores = stores && typeof stores === 'object' ? stores : {};
+        var assets = Array.isArray(stores.assets) ? stores.assets : [];
+        var blobs = Array.isArray(stores.blobs) ? stores.blobs : [];
+        var refs = Array.isArray(stores.refs) ? stores.refs : [];
+        var images = Array.isArray(stores.image_records) ? stores.image_records : [];
+        var assetMap = Object.create(null);
+        var blobMap = Object.create(null);
+
+        assets.forEach(function (rec) {
+            if (rec && rec.assetId != null) assetMap[String(rec.assetId)] = rec;
+        });
+        blobs.forEach(function (rec) {
+            if (!rec || rec.assetId == null) return;
+            var id = String(rec.assetId);
+            if (base64PayloadValid(rec.blob)) blobMap[id] = rec;
+        });
+        assets.forEach(function (rec) {
+            if (!rec || rec.assetId == null) return;
+            var id = String(rec.assetId);
+            if (!blobMap[id]) { result.missingBlobs.push(id); return; }
+            if (typeof rec.size === 'number' && rec.size >= 0 &&
+                base64DecodedLength(blobMap[id].blob) !== rec.size) {
+                result.sizeMismatch.push(id);
+            }
+        });
+        blobs.forEach(function (rec) {
+            if (rec && rec.assetId != null && !assetMap[String(rec.assetId)])
+                result.missingAssets.push(String(rec.assetId));
+        });
+        refs.forEach(function (rec) {
+            if (!rec || rec.assetId == null) return;
+            var id = String(rec.assetId);
+            if (!assetMap[id] || !blobMap[id]) result.brokenRefs.push(id);
+        });
+        images.forEach(function (rec) {
+            if (!rec || rec.assetId == null) return;
+            var id = String(rec.assetId);
+            if (!assetMap[id] || !blobMap[id]) result.brokenRefs.push(id);
+        });
+
+        result.missingBlobs = uniqueStrings(result.missingBlobs);
+        result.missingAssets = uniqueStrings(result.missingAssets);
+        result.brokenRefs = uniqueStrings(result.brokenRefs);
+        result.sizeMismatch = uniqueStrings(result.sizeMismatch);
+        if (result.missingBlobs.length)
+            result.errors.push('图片元数据缺少二进制：' + result.missingBlobs.length + ' 项（'
+                + result.missingBlobs.slice(0, 5).join('、') + (result.missingBlobs.length > 5 ? ' 等' : '') + '）');
+        if (result.missingAssets.length)
+            result.errors.push('图片二进制缺少元数据：' + result.missingAssets.length + ' 项（'
+                + result.missingAssets.slice(0, 5).join('、') + (result.missingAssets.length > 5 ? ' 等' : '') + '）');
+        if (result.brokenRefs.length)
+            result.errors.push('图片引用指向缺失资源：' + result.brokenRefs.length + ' 项（'
+                + result.brokenRefs.slice(0, 5).join('、') + (result.brokenRefs.length > 5 ? ' 等' : '') + '）');
+        if (result.sizeMismatch.length)
+            result.errors.push('图片字节数与元数据不一致：' + result.sizeMismatch.length + ' 项（'
+                + result.sizeMismatch.slice(0, 5).join('、') + (result.sizeMismatch.length > 5 ? ' 等' : '') + '）');
+        return result;
+    }
+
+    function analyzeFontIntegrity(stores) {
+        var result = { missingBlobs: [], errors: [] };
+        stores = stores && typeof stores === 'object' ? stores : {};
+        var presets = Array.isArray(stores.presets) ? stores.presets : [];
+        presets.forEach(function (rec) {
+            if (!rec || rec.id == null) return;
+            if (!base64PayloadValid(rec.blob)) result.missingBlobs.push(String(rec.id));
+        });
+        result.missingBlobs = uniqueStrings(result.missingBlobs);
+        if (result.missingBlobs.length)
+            result.errors.push('字体预设缺少二进制：' + result.missingBlobs.length + ' 个（'
+                + result.missingBlobs.slice(0, 5).join('、')
+                + (result.missingBlobs.length > 5 ? ' 等' : '') + '）');
+        return result;
+    }
+
+    // 同时服务于导出（检查即将写进备份的内容）和导入（检查备份文件）。
+    function analyzeBackupMedia(snap, indexedDBData) {
+        snap = snap && typeof snap === 'object' ? snap : {};
+        var idb = indexedDBData && typeof indexedDBData === 'object' ? indexedDBData : {};
+        var result = { errors: [], warnings: [],
+            missingAudio: [], missingImages: [], missingFonts: [] };
+
+        var mediaStores = idb['maomao-media-store'] || {};
+        var audio = Array.isArray(mediaStores.audio) ? mediaStores.audio : [];
+        var audioIds = Object.create(null);
+        audio.forEach(function (rec) {
+            if (!rec || rec.id == null) return;
+            if (!base64PayloadValid(rec.blob)) {
+                result.missingAudio.push(String(rec.id));
+                return;
+            }
+            audioIds[String(rec.id)] = true;
+        });
+        if (snap.music_local_tracks) {
+            try {
+                var catalog = JSON.parse(snap.music_local_tracks);
+                if (!Array.isArray(catalog)) throw new Error('invalid catalog');
+                catalog.forEach(function (track) {
+                    if (track && track.id && track.source === 'local' && !audioIds[String(track.id)])
+                        result.missingAudio.push(String(track.id));
+                });
+            } catch (e) {
+                result.errors.push('music_local_tracks 无法解析，无法确认本地歌曲是否可恢复');
+            }
+        }
+
+        var assetStores = idb['maomao-assets'] || {};
+        var assetBlobs = Array.isArray(assetStores.blobs) ? assetStores.blobs : [];
+        var assetBlobIds = Object.create(null);
+        assetBlobs.forEach(function (rec) {
+            if (rec && rec.assetId != null && base64PayloadValid(rec.blob))
+                assetBlobIds[String(rec.assetId)] = true;
+        });
+        var coverRefs = [];
+        if (snap.music_cover_assets_v1) {
+            try {
+                var covers = JSON.parse(snap.music_cover_assets_v1);
+                if (!covers || typeof covers !== 'object' || Array.isArray(covers))
+                    throw new Error('invalid covers');
+                Object.keys(covers).forEach(function (key) {
+                    if (covers[key]) coverRefs.push(String(covers[key]));
+                });
+            } catch (e) {
+                result.errors.push('music_cover_assets_v1 无法解析，音乐封面引用不可验证');
+            }
+        }
+        if (snap.music_background_asset_v1) coverRefs.push(String(snap.music_background_asset_v1));
+        coverRefs.forEach(function (id) {
+            if (!assetBlobIds[id]) result.missingImages.push(id);
+        });
+
+        var assetCheck = analyzeAssetIntegrity(assetStores);
+        assetCheck.errors.forEach(function (msg) { result.errors.push(msg); });
+
+        var fontCheck = analyzeFontIntegrity(idb['maomao-font-presets'] || {});
+        fontCheck.missingBlobs.forEach(function (id) { result.missingFonts.push(id); });
+        fontCheck.errors.forEach(function (msg) { result.errors.push(msg); });
+
+        // 悬空的 active_font_preset_id 不阻断恢复（恢复后会清理），但必须列出来。
+        var activeFont = snap.active_font_preset_id;
+        if (activeFont) {
+            var presets = ((idb['maomao-font-presets'] || {}).presets) || [];
+            var presetIds = Object.create(null);
+            (Array.isArray(presets) ? presets : []).forEach(function (rec) {
+                if (rec && rec.id != null) presetIds[String(rec.id)] = true;
+            });
+            if (!presetIds[String(activeFont)]) {
+                result.warnings.push('active_font_preset_id 指向的字体预设不在备份中：' + String(activeFont));
+            }
+        }
+
+        result.missingAudio = uniqueStrings(result.missingAudio);
+        result.missingImages = uniqueStrings(result.missingImages);
+        result.missingFonts = uniqueStrings(result.missingFonts);
+        if (result.missingAudio.length)
+            result.errors.push('本地音频缺少可恢复的原始字节：' + result.missingAudio.length + ' 首（'
+                + result.missingAudio.slice(0, 5).join('、')
+                + (result.missingAudio.length > 5 ? ' 等' : '') + '）');
+        if (result.missingImages.length)
+            result.errors.push('音乐封面/背景缺少原始图片：' + result.missingImages.length + ' 项（'
+                + result.missingImages.slice(0, 5).join('、')
+                + (result.missingImages.length > 5 ? ' 等' : '') + '）');
+        result.errors = uniqueStrings(result.errors);
+        result.warnings = uniqueStrings(result.warnings);
+        return result;
+    }
+
+    // 在恢复任何数据之前执行。返回结构化报告，调用方必须在写入前检查 ok。
+    function validateBackupPayload(obj, scope) {
+        var report = {
+            ok: true, errors: [], warnings: [],
+            account: { backupId: '', currentId: '', mismatch: false },
+            stats: { localStorage: 0, databases: 0, records: 0, blobs: 0 }
+        };
+        function fail(msg) { report.errors.push(msg); }
+        function warn(msg) { report.warnings.push(msg); }
+
+        var meta = (obj && obj.__backup) || {};
+        var manifest = meta.manifest && typeof meta.manifest === 'object' ? meta.manifest : null;
+        if (!manifest) warn('备份缺少完整性清单，只能按文件内容校验');
+
+        var data = (obj && obj.data && typeof obj.data === 'object') ? obj.data : {};
+        var dataKeys = Object.keys(data);
+        dataKeys.forEach(function (key) {
+            if (typeof data[key] !== 'string') fail('localStorage 键 ' + key + ' 的值不是字符串');
+        });
+        report.stats.localStorage = dataKeys.length;
+        if (typeof meta.count === 'number' && meta.count !== dataKeys.length)
+            fail('备份元信息 count=' + meta.count + ' 与实际 ' + dataKeys.length + ' 项不一致');
+
+        if (manifest) {
+            if (manifest.localStorage && Array.isArray(manifest.localStorage.keys)) {
+                var expectedKeys = manifest.localStorage.keys.slice().sort();
+                var actualKeys = dataKeys.slice().sort();
+                var missingKeys = expectedKeys.filter(function (key) { return actualKeys.indexOf(key) < 0; });
+                var extraKeys = actualKeys.filter(function (key) { return expectedKeys.indexOf(key) < 0; });
+                if (missingKeys.length || extraKeys.length) {
+                    fail('备份清单与实际 localStorage 不一致（缺失 ' + missingKeys.length
+                        + ' 项，多出 ' + extraKeys.length + ' 项）');
+                }
+            }
+            var backupAccount = manifest.account;
+            if (backupAccount && typeof backupAccount === 'object') backupAccount = backupAccount.id;
+            report.account.backupId = typeof backupAccount === 'string' ? backupAccount : '';
+        }
+        report.account.currentId = currentAccountId();
+        report.account.mismatch = !!(report.account.backupId && report.account.currentId &&
+            report.account.backupId !== report.account.currentId);
+        if (manifest && !report.account.backupId)
+            warn('备份未记录账号归属，无法确认是否来自当前账号');
+
+        var idb = (obj && obj.indexedDB && typeof obj.indexedDB === 'object') ? obj.indexedDB : {};
+        var targets = backupTargets(scope);
+        var targetMap = Object.create(null);
+        targets.forEach(function (target) { targetMap[target.db] = target; });
+        var idbMeta = meta.indexedDB && typeof meta.indexedDB === 'object' ? meta.indexedDB : null;
+
+        Object.keys(idb).forEach(function (dbName) {
+            var target = targetMap[dbName];
+            if (!target) { fail('备份含未登记的 IndexedDB 库：' + dbName); return; }
+            var dbData = idb[dbName];
+            if (!dbData || typeof dbData !== 'object' || Array.isArray(dbData)) {
+                fail('IndexedDB 库 ' + dbName + ' 结构无效');
+                return;
+            }
+            var defs = Object.create(null);
+            target.stores.forEach(function (def) { defs[def.store] = def; });
+            var storeNames = Object.keys(dbData);
+
+            storeNames.forEach(function (storeName) {
+                var def = defs[storeName];
+                if (!def) { fail('数据库 ' + dbName + ' 含未登记的 store：' + storeName); return; }
+                var records = dbData[storeName];
+                if (!Array.isArray(records)) {
+                    fail(dbName + '.' + storeName + ' 不是记录数组');
+                    return;
+                }
+                var seen = Object.create(null);
+                records.forEach(function (rec, index) {
+                    var where = dbName + '.' + storeName + '[' + index + ']';
+                    if (!rec || typeof rec !== 'object' || Array.isArray(rec)) {
+                        fail(where + ' 不是有效记录');
+                        return;
+                    }
+                    var value = rec;
+                    var key;
+                    if (def.keyPath) {
+                        key = rec[def.keyPath];
+                    } else {
+                        if (!Object.prototype.hasOwnProperty.call(rec, '__key') ||
+                            !Object.prototype.hasOwnProperty.call(rec, '__value')) {
+                            fail(where + ' 缺少 __key/__value 包装');
+                            return;
+                        }
+                        key = rec.__key;
+                        value = rec.__value;
+                        if (!value || typeof value !== 'object' || Array.isArray(value)) {
+                            fail(where + ' 的 __value 不是有效对象');
+                            return;
+                        }
+                    }
+                    var keyValid = (typeof key === 'string' && key.length > 0) ||
+                        (typeof key === 'number' && isFinite(key));
+                    if (!keyValid) {
+                        fail(where + ' 缺少有效主键 ' + (def.keyPath || '__key'));
+                        return;
+                    }
+                    var keyId = typeof key + ':' + String(key);
+                    if (seen[keyId]) {
+                        fail(dbName + '.' + storeName + ' 主键重复：' + String(key));
+                        return;
+                    }
+                    seen[keyId] = true;
+                    (def.blobFields || []).forEach(function (field) {
+                        if (!Object.prototype.hasOwnProperty.call(value, field) || value[field] == null) {
+                            fail(where + ' 缺少二进制字段 ' + field);
+                            return;
+                        }
+                        if (!base64PayloadValid(value[field])) {
+                            fail(where + ' 的 ' + field + ' 不是有效 base64');
+                            return;
+                        }
+                        report.stats.blobs++;
+                        var mimeKey = '__blobMime_' + field;
+                        if (Object.prototype.hasOwnProperty.call(value, mimeKey) &&
+                            (typeof value[mimeKey] !== 'string' || !value[mimeKey])) {
+                            fail(where + ' 的 ' + mimeKey + ' 无效');
+                        }
+                    });
+                });
+                report.stats.records += records.length;
+            });
+
+            if (manifest && manifest.databases && manifest.databases[dbName]) {
+                var dbManifest = manifest.databases[dbName];
+                if (!dbManifest.included) fail('备份清单把 ' + dbName + ' 标记为未纳入，但文件中仍有该库');
+                if (typeof dbManifest.version === 'number' && target.version) {
+                    if (dbManifest.version > target.version) {
+                        fail('备份中 ' + dbName + ' 的版本 ' + dbManifest.version
+                            + ' 比当前应用（' + target.version + '）新，拒绝恢复');
+                    } else if (dbManifest.version < target.version) {
+                        warn('备份中 ' + dbName + ' 的版本 ' + dbManifest.version
+                            + ' 较旧（当前 ' + target.version + '），将按兼容结构恢复');
+                    }
+                }
+                if (dbManifest.stores && typeof dbManifest.stores === 'object') {
+                    var expectedStores = Object.keys(dbManifest.stores);
+                    var missingStores = expectedStores.filter(function (sn) { return storeNames.indexOf(sn) < 0; });
+                    var extraStores = storeNames.filter(function (sn) { return expectedStores.indexOf(sn) < 0; });
+                    if (missingStores.length || extraStores.length) {
+                        fail('备份清单与 ' + dbName + ' 的 store 不一致（缺失 '
+                            + (missingStores.join('、') || '无') + '；多出 '
+                            + (extraStores.join('、') || '无') + '）');
+                    } else {
+                        expectedStores.forEach(function (sn) {
+                            if (dbManifest.stores[sn] !== dbData[sn].length) {
+                                fail('备份清单与 ' + dbName + '.' + sn + ' 的记录数不一致（清单 '
+                                    + dbManifest.stores[sn] + '，实际 ' + dbData[sn].length + '）');
+                            }
+                        });
+                    }
+                }
+            }
+        });
+
+        if (manifest && manifest.databases && typeof manifest.databases === 'object') {
+            Object.keys(manifest.databases).forEach(function (dbName) {
+                var dbManifest = manifest.databases[dbName] || {};
+                if (!targetMap[dbName]) { fail('备份清单含未登记的数据库：' + dbName); return; }
+                if (dbManifest.included && !idb[dbName])
+                    fail('备份清单声明包含 ' + dbName + '，但文件中缺少该库');
+                if (!dbManifest.included && idb[dbName])
+                    fail('备份清单声明未包含 ' + dbName + '，但文件中存在该库');
+            });
+        }
+        if (idbMeta) {
+            Object.keys(idbMeta).forEach(function (dbName) {
+                var actual = 0;
+                if (idb[dbName]) Object.keys(idb[dbName]).forEach(function (sn) {
+                    actual += Array.isArray(idb[dbName][sn]) ? idb[dbName][sn].length : 0;
+                });
+                if (idbMeta[dbName] !== actual) {
+                    fail('备份元信息中 ' + dbName + ' 的记录数 ' + idbMeta[dbName]
+                        + ' 与实际 ' + actual + ' 不一致');
+                }
+            });
+        }
+
+        var media = analyzeBackupMedia(data, idb);
+        media.errors.forEach(fail);
+        media.warnings.forEach(warn);
+
+        report.stats.databases = Object.keys(idb).length;
+        report.ok = report.errors.length === 0;
+        return report;
+    }
+
+    function backupValidationMessage(report) {
+        var errors = report && report.errors ? report.errors : [];
+        if (!errors.length) return '';
+        var shown = errors.slice(0, 3).join('；');
+        return '备份校验失败（' + errors.length + ' 项）：' + shown
+            + (errors.length > 3 ? ' 等' : '');
+    }
+
+    // 先为每个将被覆盖的库建立 IndexedDB 恢复点，再逐个恢复。
+    // 任一库失败：已处理过的库全部按恢复点回滚，并保留恢复点供人工处理。
+    // 全部成功：删除本次恢复点。
+    async function prepareIndexedDBRestorePoint(targets, incomingIndexedDB) {
+        var result = { ok: true, entries: [], restorePointFailed: '' };
+        for (var i = 0; i < targets.length; i++) {
+            var target = targets[i];
+            if (!incomingIndexedDB || !incomingIndexedDB[target.db]) continue;
+            var dump = await dumpDatabase(target.db, target.version, target.stores,
+                { includeEmptyStores: true });
+            if (!dump || dump.atomicExportFailed) {
+                result.ok = false;
+                result.restorePointFailed = target.db + (dump && dump.atomicExportFailed
+                    ? '（当前媒体超出恢复点快照上限）' : '（当前数据读取失败）');
+                break;
+            }
+            var role = 'pre-import-idb:' + target.db;
+            try {
+                await rpWriteSnapshot({ db: target.db, version: target.version, data: dump.data }, role);
+                var readBack = await rpReadSnapshot(role);
+                if (!readBack || !readBack.snap || !readBack.snap.data ||
+                    typeof readBack.snap.data !== 'object') {
+                    throw new Error('恢复点回读校验失败');
+                }
+                result.entries.push({ role: role, target: target, snap: readBack.snap });
+            } catch (e) {
+                result.ok = false;
+                result.restorePointFailed = target.db + '（' + ((e && e.message) || '恢复点写入失败') + '）';
+                break;
+            }
+        }
+        if (!result.ok) {
+            result.entries.forEach(function (entry) { rpDeleteRole(entry.role); });
+            result.entries = [];
+        }
+        return result;
+    }
+
+    async function restoreIndexedDBWithRollback(targets, incomingIndexedDB, mergeOnly, prepared) {
+        var result = {
+            ok: true, written: 0, skipped: 0,
+            failed: [], rollbackErrors: [], restorePointFailed: '', entries: []
+        };
+        var prep = prepared || await prepareIndexedDBRestorePoint(targets, incomingIndexedDB);
+        if (!prep.ok) {
+            result.ok = false;
+            result.restorePointFailed = prep.restorePointFailed;
+            return result;
+        }
+        var entries = prep.entries;
+
+        var completed = [];
+        for (var j = 0; j < entries.length; j++) {
+            var entry = entries[j];
+            try {
+                var res = await restoreDatabase(entry.target.db, entry.target.version,
+                    entry.target.stores, incomingIndexedDB[entry.target.db], mergeOnly, true);
+                result.written += res.written;
+                result.skipped += res.skipped;
+                completed.push(entry);
+            } catch (e) {
+                result.ok = false;
+                result.failed.push(entry.target.db + '（' + ((e && e.message) || '未知错误') + '）');
+                // 当前库的事务已 abort，自身数据保持不变；
+                // 只需回滚此前已经提交的库。
+                break;
+            }
+        }
+
+        if (!result.ok) {
+            for (var r = completed.length - 1; r >= 0; r--) {
+                var rollback = completed[r];
+                try {
+                    await restoreDatabase(rollback.target.db, rollback.snap.version,
+                        rollback.target.stores, rollback.snap.data, false, true);
+                } catch (e) {
+                    result.rollbackErrors.push(rollback.target.db + '（'
+                        + ((e && e.message) || '未知错误') + '）');
+                }
+            }
+            // 保留恢复点：失败时用户仍可据此恢复或人工排查。
+        } else {
+            entries.forEach(function (item) { rpDeleteRole(item.role); });
+        }
+        result.entries = entries;
+        return result;
+    }
+
     function handleImportFile(file) {
         var requestedScope = arguments[1];
         if (!file) return;
@@ -1163,6 +1774,13 @@
             catch (e) { toast('导入失败：文件不是合法 JSON'); return; }
             var err = validateBackup(obj);
             if (err) { toast('导入失败：' + err); return; }
+            var scope = obj.__backup.scope || '';
+            if (requestedScope && scope !== requestedScope) {
+                toast('导入失败：文件分类与当前选择不一致'); return;
+            }
+            if (!requestedScope && scope) {
+                toast('分类备份请使用「恢复所选模块」，避免误覆盖全量数据'); return;
+            }
             if (obj.__backup.complete === false) {
                 toast('这份备份不完整，已阻止自动恢复。请先保存完整备份，避免覆盖现有数据'); return;
             }
@@ -1172,12 +1790,19 @@
             if (backupMissingMusicImages(obj)) {
                 toast('备份缺少音乐自定义封面或背景原图，已阻止恢复以保护原素材'); return;
             }
-            var scope = obj.__backup.scope || '';
-            if (requestedScope && scope !== requestedScope) {
-                toast('导入失败：文件分类与当前选择不一致'); return;
+
+            // B04-05：恢复前校验全部数据。此步骤在任何 confirm、恢复点写入
+            // 或 localStorage / IndexedDB 修改之前完成；校验失败直接退出，
+            // 目标库不会被清空或覆盖。
+            var payloadReport = validateBackupPayload(obj, scope);
+            if (!payloadReport.ok) {
+                toast(backupValidationMessage(payloadReport)); return;
             }
-            if (!requestedScope && scope) {
-                toast('分类备份请使用「恢复所选模块」，避免误覆盖全量数据'); return;
+            if (payloadReport.account.mismatch) {
+                var crossAccountOk = confirm('这份备份属于账号 ' + payloadReport.account.backupId
+                    + '，本机当前账号是 ' + payloadReport.account.currentId
+                    + '。\n\n继续会把另一个账号的数据恢复到本机当前账号。确定继续？');
+                if (!crossAccountOk) { toast('已取消导入，本机数据未改动'); return; }
             }
 
             // Never import auth/session secrets from an old or externally supplied archive.
@@ -1197,10 +1822,11 @@
                 ? '只恢复「' + backupRegistry().get(scope).label + '」模块（本机数据 ' + count + ' 项'
                   + (idbTotal ? '，共享媒体 ' + idbTotal + ' 项' : '') + '）' + label
                   + '。\\n\\n不会清空其他模块。共享图片和字体按记录合并，但同名记录可能更新。'
-                  + '本机恢复点只保障 localStorage；恢复前请另存一份完整备份。确定继续？'
+                  + '导入前会校验全部数据并为 localStorage 与将覆盖的 IndexedDB 建立本机恢复点。确定继续？'
                 : '将用备份覆盖当前全部数据（localStorage ' + count + ' 项'
                   + (idbTotal ? '，IndexedDB ' + idbTotal + ' 项' : '') + '）' + label
-                  + '。\\n\\n当前数据会先自动导出一份安全备份，localStorage 导入失败会自动回滚。确定继续？';
+                  + '。\\n\\n导入前会校验全部数据，并为 localStorage 与将覆盖的 IndexedDB 建立本机恢复点；'
+                  + '任一步失败会自动回滚。确定继续？';
             if (!confirm(promptText)) return;
 
             // 1. 建立本机恢复点：把当前 localStorage 快照写入独立 IndexedDB，
@@ -1231,6 +1857,21 @@
                 toast('已中止导入：恢复点校验失败（' + rpVerify.matched + '/' + rpVerify.total
                     + ' 项匹配），导入后可能无法完整恢复');
                 return;
+            }
+
+            // 1.5 为即将被覆盖的 IndexedDB 库建立恢复点。此步骤失败时
+            //     localStorage 和 IndexedDB 都还没动，直接中止。
+            var selectedTargets = backupTargets(scope);
+            var hasIncomingIdb = obj.__backup.schema >= 2 &&
+                obj.indexedDB && typeof obj.indexedDB === 'object';
+            var idbPrep = { ok: true, entries: [], restorePointFailed: '' };
+            if (hasIncomingIdb) {
+                idbPrep = await prepareIndexedDBRestorePoint(selectedTargets, obj.indexedDB);
+                if (!idbPrep.ok) {
+                    toast('已中止导入：无法为 ' + idbPrep.restorePointFailed
+                        + ' 建立 IndexedDB 恢复点，本机数据未改动');
+                    return;
+                }
             }
 
             // 额外便利：下载一份安全备份文件到本地。成功与否不再阻断流程——
@@ -1292,35 +1933,39 @@
                 }
             });
 
-            // 4. IndexedDB 恢复：schema < 2 的旧备份跳过并提示
+            // 4. IndexedDB 恢复：schema < 2 的旧备份跳过并提示。
+            //    严格模式 + 单库事务：任一记录无效会 abort 该库，并由恢复点回滚。
             var dbRestored = 0;
             var dbSkippedBlob = 0;  // blob 解码失败被跳过的记录数
             var dbFailed = [];
+            var idbRollbackErrors = [];
             var dbSkippedOld = false;
-            if (obj.__backup.schema >= 2 && obj.indexedDB && typeof obj.indexedDB === 'object') {
-                var selectedTargets = backupTargets(scope);
-                for (var i = 0; i < selectedTargets.length; i++) {
-                    var tgt = selectedTargets[i];
-                    var incomingDb = obj.indexedDB[tgt.db];
-                    if (!incomingDb || typeof incomingDb !== 'object') continue;
-                    try {
-                        var res = await restoreDatabase(tgt.db, tgt.version, tgt.stores, incomingDb, !!scope);
-                        dbRestored += res.written;
-                        dbSkippedBlob += res.skipped;
-                    } catch (e) {
-                        dbFailed.push(tgt.db + '（' + ((e && e.message) || '未知错误') + '）');
+            if (hasIncomingIdb) {
+                var idbResult = await restoreIndexedDBWithRollback(
+                    selectedTargets, obj.indexedDB, !!scope, idbPrep);
+                dbRestored = idbResult.written;
+                dbSkippedBlob = idbResult.skipped;
+                dbFailed = idbResult.failed;
+                idbRollbackErrors = idbResult.rollbackErrors;
+                if (!idbResult.ok) {
+                    // IndexedDB 已尝试按恢复点回滚；localStorage 也必须回到导入前。
+                    var lsRollbackOk = restore(rpSnap);
+                    var lsRollbackVerify = verifyRestore(rpSnap);
+                    var failureMsg = '导入失败：'
+                        + (idbResult.restorePointFailed || idbResult.failed.join('；') || 'IndexedDB 恢复未完成');
+                    if (lsRollbackOk && lsRollbackVerify.ok) {
+                        failureMsg += '；localStorage 与 IndexedDB 已回滚到导入前状态';
+                    } else {
+                        failureMsg += '；IndexedDB 已回滚，但 localStorage 回滚未完全成功（'
+                            + lsRollbackVerify.matched + '/' + lsRollbackVerify.total + ' 项匹配）';
                     }
+                    if (idbRollbackErrors.length)
+                        failureMsg += '；IndexedDB 回滚异常：' + idbRollbackErrors.join('；');
+                    toast(failureMsg);
+                    return;
                 }
             } else {
                 dbSkippedOld = true;
-            }
-
-            // A scoped import must not report success after a partial IDB
-            // failure, nor discard its pre-import localStorage recovery point.
-            if (scope && (dbFailed.length || dbSkippedBlob)) {
-                toast('分类恢复尚未完成：共享媒体有 ' + (dbFailed.length + dbSkippedBlob)
-                    + ' 处失败；已保留导入前的本机恢复点');
-                return;
             }
 
             // 4.5 字体兜底：active_font_preset_id 指向的预设可能因跳过 / 解码失败不存在了 → 清掉悬空 id
@@ -1341,6 +1986,11 @@
             if (dbFailed.length) parts.push('部分 IndexedDB 未恢复：' + dbFailed.join('；'));
             if (scope) parts.push('已单独恢复「' + backupRegistry().get(scope).label + '」');
             if (dbSkippedOld) parts.push('备份版本较旧，未包含媒体与书籍数据');
+            if (payloadReport.account.backupId && !payloadReport.account.mismatch)
+                parts.push('账号归属校验一致');
+            if (!obj.__backup.manifest) parts.push('备份无完整性清单，已按内容校验通过');
+            else if (payloadReport.warnings.length)
+                parts.push('校验提示：' + payloadReport.warnings[0]);
             if (fontOrphanCleaned) parts.push('自定义字体未随备份恢复，请重新上传');
             var tail = backupFileWarn || '';
             toast(parts.join('，') + tail + '，正在刷新…');
