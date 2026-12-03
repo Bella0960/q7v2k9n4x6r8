@@ -78,7 +78,7 @@ test('actual online System adds universal role seal before saved agreement and e
   assert.ok(begin>0&&end>begin,'actual outbound identity seal section must be present');
   const headStart=detail.indexOf('            const includesIdentitySeal = ');
   const headEnd=detail.indexOf('            // Mandatory preflight',headStart);
-  const build=new AsyncFunction'window','personaPolicy','personaIncomplete','turnSpeakerName',
+  const build=new AsyncFunction('window','personaPolicy','personaIncomplete','turnSpeakerName',
     'systemPrompt','stopForMissingRoleSource',
     detail.slice(begin,end)+'\nconst regexSystemHead = "";\n'+detail.slice(headStart,headEnd)+'\nreturn systemPrompt;');
   const reasons=[];
