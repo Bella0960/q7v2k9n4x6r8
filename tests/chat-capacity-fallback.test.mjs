@@ -4,13 +4,15 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../shared/js/phone/phone_stream.js', import.meta.url), 'utf8');
+const apiSource = readFileSync(new URL('../shared/js/phone/phone_api.js', import.meta.url), 'utf8');
 const capacity = () => Response.json({ error: { message: 'No capacity available for model gemini-3-flash on the server' } }, { status: 503 });
 const reply = () => new Response('data: {"choices":[{"delta":{"content":"在看书。"}}]}\n\ndata: [DONE]\n\n');
 
 function scenario(responses) {
     const requests = [];
-    const window = {};
-    runInNewContext(source, {
+    const window = {PhoneStorage:{}};
+    // Use the actual shared request guard, not a mock serializer.
+    runInNewContext(apiSource + '\n' + source, {
         window, AbortController, TextDecoder, setTimeout, clearTimeout,
         requestAnimationFrame: queueMicrotask,
         fetch: async (url, request) => {

@@ -117,7 +117,22 @@ test('derived write paths remain source-tracked in the real chat page',()=>{
   const singleEnd = page.indexOf('// ---------- 编辑消息', singleStart);
   assert.ok(singleStart >= 0 && singleEnd > singleStart);
   assert.doesNotMatch(page.slice(singleStart, singleEnd), /saveMessages\(/);
-  assert.match(page,/saveMessages\(_inheritChatBaseline\(cleaned, list\)\)/);
+  assert.match(page,/scheduleHistoryCleanup\(_inheritChatBaseline\(cleaned, list\)\)/);
+  const cleanupStart=page.indexOf('function scheduleHistoryCleanup(list)');
+  const cleanupEnd=page.indexOf('function removeLegacyStickerCaptions',cleanupStart);
+  assert.ok(cleanupStart>0 && cleanupEnd>cleanupStart);
+  const cleanup=page.slice(cleanupStart,cleanupEnd);
+  assert.match(cleanup,/_chatHistoryBaselines\.get\(list\)/);
+  assert.match(cleanup,/window\.__MAO_ACCOUNT_SCOPE__ !== job\.account/);
+  assert.match(cleanup,/await saveMessagesAtomically\(job\.list\)/);
+  const atomicStart=page.indexOf('async function saveMessagesAtomically(list)');
+  const atomicEnd=page.indexOf('function saveMessages(list)',atomicStart);
+  assert.ok(atomicStart>0 && atomicEnd>atomicStart);
+  const atomic=page.slice(atomicStart,atomicEnd);
+  assert.match(atomic,/if \(!_chatHistoryBaselines\.has\(list\)\) return false/);
+  assert.match(atomic,/expected = JSON\.parse\(raw\)/);
+  assert.match(atomic,/await replaceChatSafely\(expected, replacement\)/);
+  assert.match(atomic,/if \(saved\) _rememberChatBaseline\(list, serialized\)/);
   assert.match(page,/_inheritChatBaseline\(historyList, regenSource\)/);
 });
 

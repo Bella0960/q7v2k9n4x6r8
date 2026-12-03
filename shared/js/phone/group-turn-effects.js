@@ -30,17 +30,25 @@
           undoErrors:undoErrors, committed:0 };
       }
       var failed = 0, committed = 0;
-      after.forEach(function (action) {
-        try {
-          var result = action();
-          // Every handler must explicitly confirm success. An undefined, empty,
-          // or malformed return value is NOT proof that storage committed.
-          if (result === true || (result && result.ok === true)) committed++;
-          else failed++;
-        } catch (e) { failed++; }
-      });
-      return { ok:failed===0, saved:true, rolledBack:0, committed:committed,
-        postCommitFailures:failed };
+      function count(result) {
+        if (result === true || (result && result.ok === true)) committed++;
+        else failed++;
+      }
+      function runFrom(index) {
+        for (; index < after.length; index++) {
+          try {
+            var result = after[index]();
+            if (result && typeof result.then === 'function') {
+              return Promise.resolve(result).then(count, function () { failed++; })
+                .then(function () { return runFrom(index + 1); });
+            }
+            count(result);
+          } catch (e) { failed++; }
+        }
+        return { ok:failed===0, saved:true, rolledBack:0, committed:committed,
+          postCommitFailures:failed };
+      }
+      return runFrom(0);
     }
     return Object.freeze({
       registerUndo:registerUndo,

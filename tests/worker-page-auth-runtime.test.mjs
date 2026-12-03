@@ -6,6 +6,7 @@ import worker from '../worker.js';
 // and ASSETS binding. No real credentials, production data, or network calls.
 const ACCOUNT_ID = 'MAO-AAAAAAAAAAAA';
 const OTHER_ID = 'MAO-BBBBBBBBBBBB';
+const ASSET_RELEASE = 'a'.repeat(24);
 const html = '<!doctype html><html><head><title>Private page</title></head><body>private shell</body></html>';
 const site = 'https://qa.example.test';
 
@@ -23,6 +24,9 @@ function makeEnv(account = null, overrides = {}) {
       });
       if (overrides.conditional304 && request.headers.has('if-none-match')) {
         return new Response(null, { status: 304, headers: { etag: '"old-etag"' } });
+      }
+      if (new URL(request.url).pathname === '/pwa-release.json') {
+        return Response.json({ release: ASSET_RELEASE });
       }
       if (overrides.noHead) return new Response('<html><body>no head</body></html>', {
         headers: { 'content-type': 'text/html' }
@@ -150,13 +154,25 @@ test('conditional admin navigation cannot bypass founder scope injection through
     }
   }), env);
   assert.equal(r.status, 200, 'private HTML must not reuse a browser-cached 304 body');
-  assert.match(await r.text(), /meta name="mao-account-id" content="MAO-AAAAAAAAAAAA"/);
+  const body = await r.text();
+  assert.match(body, /meta name="mao-account-id" content="MAO-AAAAAAAAAAAA"/);
+  assert.match(body, /meta name="mao-account-role" content="super_admin"/);
+  assert.match(body, new RegExp('mao-account-scope\\.js\\?v=\\d+&mao_rev=' + ASSET_RELEASE + '" data-mao-account-scope'));
   assert.equal(r.headers.get('cache-control'), 'private, no-store, max-age=0');
-  assert.equal(calls.assets.length, 1);
-  assert.equal(calls.assets[0].ifNoneMatch, null);
-  assert.equal(calls.assets[0].ifModifiedSince, null);
-  assert.equal(calls.assets[0].range, null);
-  assert.equal(calls.assets[0].ifRange, null);
+  assert.equal(r.headers.get('vary'), 'Cookie');
+  assert.equal(r.headers.has('etag'), false);
+  assert.deepEqual(calls.assets.map(({ method, path }) => ({ method, path })), [
+    { method: 'GET', path: '/admin/admin-center.html' },
+    { method: 'GET', path: '/pwa-release.json' }
+  ]);
+  for (const call of calls.assets) {
+    assert.equal(call.ifNoneMatch, null, call.path);
+    assert.equal(call.ifModifiedSince, null, call.path);
+    assert.equal(call.range, null, call.path);
+    assert.equal(call.ifRange, null, call.path);
+  }
+  assert.equal(calls.auth.length, 1);
+  assert.equal(calls.auth[0].cookie, 'mao_session=fake-test');
 });
 
 test('pending and disabled accounts cannot open private HTML', async () => {
@@ -308,4 +324,7 @@ test('built private HTML binds the synchronously injected account runtime to its
   assert.match(body,new RegExp('mao-account-scope\\.js\\?v=\\d+&mao_rev='+release+'" data-mao-account-scope'));
   assert.ok(body.indexOf('name="mao-account-id"')<body.indexOf('data-mao-account-scope'));
   assert.equal(calls.auth.length,1);
+  assert.deepEqual(calls.assets.map(({ method, path }) => ({ method, path })), [
+    { method: 'GET', path: '/index.html' }
+  ], 'built HTML uses its own release without a manifest fetch');
 });

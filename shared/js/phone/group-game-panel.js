@@ -242,12 +242,12 @@
         }
       }
     }
-    form.addEventListener('submit',function(e){
+    form.addEventListener('submit',async function(e){
       e.preventDefault();group=currentGroup();
       if(!group||!isOwner){notice.textContent='只有群主可以决定本局规则。';return;}
       var oldGame=api.getPublic(gid);
       if(oldGame && (oldGame.status==='finished'||oldGame.status==='cancelled')) {
-        var savedReceipt=postResult(oldGame);
+        var savedReceipt=await postResult(oldGame);
         if(!savedReceipt.ok) {
           notice.textContent='上一局的群聊结果还没有保存：'+
             (savedReceipt.message||'请先修复存储并重试');
@@ -284,13 +284,13 @@
         (sent.activitySynced===false?' 私聊动向暂未同步。':'');
       renderPrivateConversation();
     });
-    cancelButton.addEventListener('click',function(){
+    cancelButton.addEventListener('click',async function(){
       group=currentGroup();
       if(!group||String(group.ownerId||'__user')!=='__user')return;
       if(!root.confirm('取消本局？未揭晓的身份牌、猜测票和游戏私聊将清除；原群聊消息不变。'))return;
       var ended=api.cancel({group:group,groupId:gid,actorId:'__user'});
       if(!ended.ok){notice.textContent=ended.message||'取消失败';return;}
-      var posted=postResult(ended.session);
+      var posted=await postResult(ended.session);
       notice.textContent='已取消本局，未揭晓身份。'+
         (posted.ok?' 群聊消息已同步。':' 群聊消息尚未保存：'+(posted.message||'请重试'))+
         (ended.cleanupComplete===false?' 临时记录未完全清除，请重试清理。':'');
@@ -304,22 +304,22 @@
         '仍有临时记录没有清理成功，请检查本机存储。';
       render();
     });
-    receiptButton.addEventListener('click',function(){
+    receiptButton.addEventListener('click',async function(){
       group=currentGroup();
       if(!group || String(group.ownerId||'__user')!=='__user')return;
       var previous=api.getPublic(gid);
-      var result=postResult(previous);
+      var result=await postResult(previous);
       notice.textContent=result.ok?'游戏结果已同步到原群聊。':
         '群聊消息尚未保存：'+(result.message||'请检查存储');
       render();
     });
-    finish.addEventListener('click',function(){
+    finish.addEventListener('click',async function(){
       group=currentGroup();
       if(!group||!isOwner)return;
       if(!root.confirm('结束当前游戏并公布坏人身份？'))return;
       var result=api.finish({group:group,groupId:gid,actorId:'__user'});
       if(!result.ok){notice.textContent=result.message||'结束失败';return;}
-      var chatReceipt=postResult(result.session);
+      var chatReceipt=await postResult(result.session);
       if(root.GroupMemoryEvents){
         var remembered=root.GroupMemoryEvents.recordGameClosure({group:group,session:result.session});
         notice.textContent=remembered.ok?'身份已揭晓，长期记忆已保存。':

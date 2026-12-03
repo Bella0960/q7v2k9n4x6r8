@@ -958,7 +958,7 @@ html,body{background:#f7f7f8}
     if(!Array.isArray(books))throw Error('世界书资料异常');
     var selected=binder.filterBooks(role.id,books,role);
     if(!selected||!selected.ok||!Array.isArray(selected.books))throw Error('角色世界书绑定读取失败');
-    var lore=policy.buildWorldbookInjectionText(selected.books,{currentText:topic||'',maxEntries:Math.max(1,selected.books.reduce(function(n,b){return n+(Array.isArray(b.entries)&&b.entries.length?b.entries.length:1);},0)),maxChars:1000000});
+    var lore=policy.buildWorldbookInjectionText(selected.books,{completeEntries:true,currentText:topic||'',maxEntries:Math.max(1,selected.books.reduce(function(n,b){return n+(Array.isArray(b.entries)&&b.entries.length?b.entries.length:1);},0)),maxChars:1000000});
     var primaryMemory=localStorage.getItem('chat_memories_'+role.id);
     if(primaryMemory!==null&&!Array.isArray(JSON.parse(primaryMemory)))throw Error('角色记忆资料异常，未发出请求');
     var memories=window.PhoneStorage&&typeof PhoneStorage.getMemories==='function'?PhoneStorage.getMemories(role.id):[];

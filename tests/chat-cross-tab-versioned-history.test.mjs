@@ -76,7 +76,7 @@ test('group private receipt recovery carries a loaded group-history version thro
     page.indexOf('                    readRoleHistory: function (roleId) {',page.indexOf('                var receiptOriginalGroupHistory = null;'))
   );
   assert.match(section,/receiptOriginalGroupHistory = versioned/);
-  assert.match(section,/saveMessages\(_inheritChatBaseline\(messages, receiptOriginalGroupHistory\)\)/);
+  assert.match(section,/return saveMessagesAtomically\(_inheritChatBaseline\(messages, receiptOriginalGroupHistory\)\)/);
   assert.doesNotMatch(section,/privateMsg\.text/);
 });
 

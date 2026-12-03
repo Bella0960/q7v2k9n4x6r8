@@ -5,14 +5,14 @@ import { readFileSync } from 'node:fs';
 const detail = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
 const markerStart = detail.indexOf('        function _locateUserMessageIndex(');
 const markerEnd = detail.indexOf('        // Retry is a read-only', markerStart);
-const helperStart = detail.indexOf('            function stopForMissingRoleSource(');
+const helperStart = detail.indexOf('            async function stopForMissingRoleSource(');
 const helperEnd = detail.indexOf('            if (retryTarget && !visionImageMids.length)', helperStart);
 assert.ok(markerStart > 0 && markerEnd > markerStart, 'real failure marker must exist');
 assert.ok(helperStart > 0 && helperEnd > helperStart, 'real source-stop handler must exist');
 const actualMark = detail.slice(markerStart, markerEnd);
 const actualStop = detail.slice(helperStart, helperEnd);
 const setup = new Function(
-  'sourceGateUser', 'historyList', 'saveMessages', '_vl', 'vlRefresh',
+  'sourceGateUser', 'historyList', 'saveMessagesAtomically', '_vl', 'vlRefresh',
   'renderAllMessages', 'showToast', 'retryTarget',
   actualMark + '\n' + actualStop + '\nreturn stopForMissingRoleSource;'
 );
@@ -41,9 +41,9 @@ function fixture(opts={}) {
     get rendered(){return renderCount;}, get saves(){return saveCount;}};
 }
 
-test('source failure updates exact original user message, without duplicating history', () => {
+test('source failure updates exact original user message, without duplicating history', async () => {
   const h=fixture();
-  h.stop('protocol-read','人设协议读取失败');
+  await h.stop('protocol-read','人设协议读取失败');
   assert.equal(h.saves,1);
   assert.equal(h.saved.length,2);
   assert.equal(h.saved[0].mid,h.previous.mid);
@@ -57,9 +57,9 @@ test('source failure updates exact original user message, without duplicating hi
   assert.match(h.notices[0],/感叹号重试/);
 });
 
-test('failed storage write rolls marker back, preserves original role dialogue, and warns', () => {
+test('failed storage write rolls marker back, preserves original role dialogue, and warns', async () => {
   const h=fixture({failSave:true});
-  h.stop('persona-sources-incomplete','设定校验失败');
+  await h.stop('persona-sources-incomplete','设定校验失败');
   assert.equal(h.saves,1);
   assert.equal(h.saved.length,2);
   assert.equal(h.saved[1].sendFailed,undefined);
@@ -69,23 +69,23 @@ test('failed storage write rolls marker back, preserves original role dialogue, 
   assert.doesNotMatch(h.notices[0],/感叹号重试/);
 });
 
-test('retry and regeneration without new message never generate a duplicate or clear failure state', () => {
+test('retry and regeneration without new message never generate a duplicate or clear failure state', async () => {
   const retry=fixture({newUser:false,retry:true});
   retry.user.sendFailed=true;
   retry.user.sendFailedReason='protocol-read';
-  retry.stop('protocol-missing','协议不存在');
+  await retry.stop('protocol-missing','协议不存在');
   assert.equal(retry.saves,0);
   assert.equal(retry.saved.length,2);
   assert.equal(retry.list[1].sendFailed,true);
   assert.match(retry.notices[0],/原失败消息已保留/);
   const regen=fixture({newUser:false});
-  regen.stop('persona-sources-incomplete','身份资料错误');
+  await regen.stop('persona-sources-incomplete','身份资料错误');
   assert.equal(regen.saves,0);
   assert.equal(regen.list.length,2);
   assert.doesNotMatch(regen.notices[0],/感叹号/);
 });
 
-test('all required-source aborts invoke one guarded failure handler, not a fake AI request', () => {
+test('all required-source aborts invoke one guarded failure handler, not a fake AI request', async () => {
   for(const [reason,excerpt] of [
     ['group-persona-too-long','群成员人设合计过长'],
     ['protocol-read','人设协议读取失败'],
@@ -104,10 +104,10 @@ test('all required-source aborts invoke one guarded failure handler, not a fake 
   assert.match(detail,/_markUserSendFailed\(\s*historyList, sourceGateUser\.mid, sourceGateUser\.time, reason/);
 });
 
-test('no old history or API config is mutated when the source is unavailable', () => {
+test('no old history or API config is mutated when the source is unavailable', async () => {
   const h=fixture();
   const initial=structuredClone(h.saved[0]);
-  h.stop('worldbook-too-long','世界书过长');
+  await h.stop('worldbook-too-long','世界书过长');
   assert.deepEqual(h.saved[0],initial);
   assert.equal(h.saved.filter(x=>x.role==='user').length,1);
 });

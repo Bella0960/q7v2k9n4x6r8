@@ -55,7 +55,7 @@ function simulateCreate(scenario) {
   [
     'groupModalBackdrop', 'groupNameInput', 'groupMembersList',
     'groupEntryBtn', 'silverGroupEntryBtn', 'wechatMenu',
-    'groupModalCancel', 'groupModalCreate'
+    'groupModalCancel', 'groupModalCreate', 'menuGroup'
   ].forEach(id => { elements[id] = element(id); });
   let memberMarkup = '';
   Object.defineProperty(elements.groupMembersList, 'innerHTML', {
@@ -94,7 +94,8 @@ function simulateCreate(scenario) {
     fakeDocument, storage, () => 0, () => { renderCount++; }, text => notices.push(text),
     helpers.escapeHtml, helpers.safeImgSrc
   );
-  elements.silverGroupEntryBtn.fire();
+  // Both existing entry routes use the actual creation script and DOM IDs.
+  (scenario === 'menu' ? elements.menuGroup : elements.silverGroupEntryBtn).fire();
   assert.equal(elements.groupModalBackdrop.visible, true, '点击入口应出现创建弹窗');
   elements.groupNameInput.value = '周末聊天群';
   rows[0].fire();
@@ -142,4 +143,14 @@ test('导入角色含引号、HTML 或非法头像 URL 不应破坏成员选择�
 test('群名缺失时显示清楚的错误，而不是点击无响应', () => {
   assert.match(chat, /if \(!name\) \{\s*showToast\('请输入群聊名称'\)/);
   assert.match(chat, /selected = Object\.create\(null\)/);
+});
+
+
+test('微信菜单的真实创建群入口也能持久化群数据', () => {
+  const result = simulateCreate('menu');
+  assert.equal(result.saved.length,1);
+  assert.equal(result.saved[0].members[0].id,'r_one');
+  assert.equal(result.visible,false);
+  assert.equal(result.renderCount,1);
+  assert.ok(result.notices.includes('群聊已创建'));
 });

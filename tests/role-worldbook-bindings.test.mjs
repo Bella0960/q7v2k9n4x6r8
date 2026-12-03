@@ -338,7 +338,8 @@ test('character save preserves newer worldbook mounts from another open page', (
   assert.deepEqual(localOnly.getRole().worldBookIds, ['c']);
 });
 
-test('chat AI context validation marks saved user bubble retryable without making an API request', () => {
+test('chat AI context validation marks saved user bubble retryable without making an API request', async () => {
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const detail = read('chat/chat/chat-detail.html');
   const start = detail.indexOf('            // 世界书：召回当前话题相关条目');
   const end = detail.indexOf('            // 协议变量替换', start);
@@ -355,7 +356,7 @@ test('chat AI context validation marks saved user bubble retryable without makin
     window: { RoleWorldbookBindings: binding },
     localStorage: storage, result
   };
-  const execute = new Function('environment', `
+  const execute = new AsyncFunction('environment', `
     const { window, localStorage, result } = environment;
     const console = { error() {} };
     const RoleWorldbookBindings = window.RoleWorldbookBindings;
@@ -376,7 +377,7 @@ test('chat AI context validation marks saved user bubble retryable without makin
     ${snippet}
     result.validated = true;
   `);
-  execute(environment);
+  await execute(environment);
   assert.equal(result.validated, undefined, 'failed context must return before AI construction');
   assert.deepEqual(result.failed, [{ mid: 'm1', time: 1, reason: 'worldbook-read' }]);
   assert.equal(result.rendered, true);
@@ -432,7 +433,8 @@ test('open character editor follows remote mount changes without losing local dr
   assert.match(state.notice(), /其他页面修改/);
 });
 
-test('latest QA AI prompt actually filters private/group lore and blocks bad storage before model', () => {
+test('latest QA AI prompt actually filters private/group lore and blocks bad storage before model', async () => {
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const detail = read('chat/chat/chat-detail.html');
   const policySource = read('shared/js/phone/chat-role-context.js');
   const start = detail.indexOf('            // 世界书：召回当前话题相关条目');
@@ -449,7 +451,7 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
     { id: 'localB', title: 'Secret B', scope: 'local' },
     { id: 'group', title: 'Shared Group', scope: 'local' }
   ];
-  function execute(opts = {}) {
+  async function execute(opts = {}) {
     const initial = {
       ai_custom_characters: json(roles),
       phone_worldbooks: json(books),
@@ -465,7 +467,7 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
     };
     vm.runInNewContext(policySource, { window });
     const result = { stopped: true, text: null, failures: [], notices: [] };
-    const task = new Function('env', `
+    const task = new AsyncFunction('env', `
       const { window, localStorage, roles, result, opts } = env;
       const console = { error() {} };
       const roleForTurn = roles[0], currentCharacter = roleForTurn;
@@ -487,18 +489,18 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
       result.stopped = false;
       result.text = worldbookText;
     `);
-    task({ window, localStorage: storage, roles, result, opts });
+    await task({ window, localStorage: storage, roles, result, opts });
     return result;
   }
-  const own = execute();
+  const own = await execute();
   assert.equal(own.stopped, false);
   assert.equal(own.text, 'Secret A');
-  const group = execute({ group: true, mounts: { chat_worldbooks_g1: json(['group']) } });
+  const group = await execute({ group: true, mounts: { chat_worldbooks_g1: json(['group']) } });
   assert.equal(group.stopped, false);
   assert.equal(group.text, 'Secret A|Shared Group');
-  const clear = execute({ mounts: { chat_worldbooks_role_a: '[]' } });
+  const clear = await execute({ mounts: { chat_worldbooks_role_a: '[]' } });
   assert.equal(clear.text, '');
-  const malformed = execute({ noBooks: true, mounts: { chat_worldbooks_role_a: '{broken' } });
+  const malformed = await execute({ noBooks: true, mounts: { chat_worldbooks_role_a: '{broken' } });
   assert.equal(malformed.stopped, true);
   assert.deepEqual(malformed.failures, [{ mid: 'm1', time: 1, reason: 'worldbook-read' }]);
   assert.match(malformed.notices[0], /本轮未请求 AI/);

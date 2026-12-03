@@ -107,6 +107,15 @@ function createHarness(options = {}) {
     localStorage,
     navigator: options.lockManager ? { locks: options.lockManager } : undefined,
     PhoneStorage: phoneStorage,
+    ChatHistoryAtomic: {
+      async replaceIfUnchanged(id, expected, next) {
+        const current = phoneStorage.result.getChatHistory(id);
+        const latest = current.ok ? current.value : [];
+        if (JSON.stringify(expected) !== JSON.stringify(latest)) return { ok: false };
+        if (!phoneStorage.saveChatHistory(id, next)) return { ok: false };
+        return { ok: true };
+      }
+    },
     PhoneAPI: {
       supportsAbortSignal: true,
       completeJSON: async (options) => {
@@ -299,7 +308,7 @@ test('manual NPC discovery creates a pending application, then acceptance create
   assert.match(h.capturedPrompt, /校园广播站每周制作读书分享节目/);
   assert.doesNotMatch(h.capturedPrompt, /未绑定的世界书|不应该进入 NPC 生成上下文/);
 
-  const accepted = h.context.NPCSocial.accept(result.request.id);
+  const accepted = await h.context.NPCSocial.accept(result.request.id);
   assert.equal(accepted.ok, true);
   assert.equal(h.roles.length, 2);
   const npc = h.roles.find(role => role.id === accepted.roleId);
@@ -310,7 +319,7 @@ test('manual NPC discovery creates a pending application, then acceptance create
   assert.equal(h.histories[accepted.roleId].length, 1);
   assert.equal(h.histories[accepted.roleId][0].npcFriendWelcome, true);
   assert.equal(h.histories[accepted.roleId][0].text, npc.greeting);
-  const repeated = h.context.NPCSocial.accept(result.request.id);
+  const repeated = await h.context.NPCSocial.accept(result.request.id);
   assert.equal(repeated.alreadyAccepted, true);
   assert.equal(h.histories[accepted.roleId].length, 1, 'repeated acceptance must not duplicate the greeting');
 
@@ -492,7 +501,7 @@ test('NPC acceptance stays pending until the first greeting is durable, then ret
   const result = await h.context.NPCSocial.discoverNow();
   h.setGreetingSaveFailure(true);
 
-  assert.throws(() => h.context.NPCSocial.accept(result.request.id), /首次问候保存失败/);
+  await assert.rejects(() => h.context.NPCSocial.accept(result.request.id), /首次问候保存失败/);
   assert.equal(h.roles.length, 2, 'the NPC role can be saved before greeting persistence');
   assert.equal(h.context.NPCSocial.getPendingCount(), 1, 'the request remains pending for retry');
 
@@ -500,7 +509,7 @@ test('NPC acceptance stays pending until the first greeting is durable, then ret
   assert.equal(h.context.NPCSocial.getPendingCount(), 1, 'startup reconciliation must not accept without the greeting');
 
   h.setGreetingSaveFailure(false);
-  const accepted = h.context.NPCSocial.accept(result.request.id);
+  const accepted = await h.context.NPCSocial.accept(result.request.id);
   assert.equal(accepted.ok, true);
   assert.equal(h.context.NPCSocial.getPendingCount(), 0);
   assert.equal(h.histories[accepted.roleId].length, 1);
@@ -546,7 +555,7 @@ test('accept refuses an existing NPC contact owned by another main role', async 
     id: request.npc.id, name: request.npc.name, npcSocialRole: true,
     npcFriendRequestId: request.id, npcOriginMainRoleId: 'second-role'
   });
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /所属主角色冲突/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /所属主角色冲突/);
   assert.equal(h.context.NPCSocial.getPendingCount(), 1);
   assert.equal(h.histories[request.npc.id], undefined, 'must not write a greeting into another role contact');
 });
@@ -574,19 +583,19 @@ test('already-accepted NPC requests verify original contact ownership before ide
   const h = createHarness();
   const generated = await h.context.NPCSocial.discoverNow();
   const request = generated.request;
-  const accepted = h.context.NPCSocial.accept(request.id);
+  const accepted = await h.context.NPCSocial.accept(request.id);
   assert.equal(accepted.ok, true);
-  assert.equal(h.context.NPCSocial.accept(request.id).alreadyAccepted, true);
+  assert.equal((await h.context.NPCSocial.accept(request.id)).alreadyAccepted, true);
   const greetingCount = h.histories[accepted.roleId].length;
 
   const contact = h.roles.find(role => role.id === accepted.roleId);
   contact.npcOriginMainRoleId = 'other-main-role';
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /所属主角色冲突/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /所属主角色冲突/);
   assert.equal(h.histories[accepted.roleId].length, greetingCount, 'do not write to foreign chat history');
 
   contact.npcOriginMainRoleId = 'main-role';
   h.roles.splice(h.roles.indexOf(contact), 1);
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /联系人缺失/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /联系人缺失/);
   assert.equal(h.roles.some(role => role.id === accepted.roleId), false, 'must not silently recreate a missing accepted contact');
 });
 
@@ -637,13 +646,13 @@ test('NPC acceptance never overwrites corrupt chat history with a welcome messag
   h.data.set(key, damaged);
   // Legacy getter would silently return [], even though the raw history exists.
   assert.deepEqual(h.context.PhoneStorage.getChatHistory(request.npc.id), []);
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /聊天记录读取失败或数据损坏/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /聊天记录读取失败或数据损坏/);
   assert.equal(h.data.get(key), damaged, 'do not replace corrupt user data');
   assert.equal(h.histories[request.npc.id], undefined, 'do not seed a replacement welcome');
   assert.equal(h.context.NPCSocial.getPendingCount(), 1, 'request remains retryable');
   // Once the user has recovered their history, the original request can finish.
   h.data.delete(key);
-  const recovered = h.context.NPCSocial.accept(request.id);
+  const recovered = await h.context.NPCSocial.accept(request.id);
   assert.equal(recovered.ok, true);
   assert.equal(h.histories[recovered.roleId].length, 1);
 });
@@ -654,7 +663,7 @@ test('NPC acceptance fails closed on unavailable chat history repository', async
   h.context.PhoneStorage.result.getChatHistory = () => ({
     ok: false, error: { code: 'DB_UNAVAILABLE' }
   });
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /聊天记录读取失败或数据损坏/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /聊天记录读取失败或数据损坏/);
   assert.equal(h.context.NPCSocial.getPendingCount(), 1);
   assert.equal(h.histories[request.npc.id], undefined);
 });
@@ -664,18 +673,18 @@ test('NPC acceptance refuses silently ignored welcome writes without losing prio
   const { request } = await h.context.NPCSocial.discoverNow();
   const original = [{ role: 'user', text: '此前的聊天记录', time: 1 }];
   h.histories[request.npc.id] = original.slice();
-  const realSave = h.context.PhoneStorage.saveChatHistory;
-  h.context.PhoneStorage.saveChatHistory = () => true; // legacy storage silently ignores write
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /首次问候未确认保存成功/);
+  const realSave = h.context.ChatHistoryAtomic.replaceIfUnchanged;
+  h.context.ChatHistoryAtomic.replaceIfUnchanged = async () => ({ ok: true }); // simulate a broken persistence adapter
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /首次问候未确认保存成功/);
   assert.equal(h.context.NPCSocial.getPendingCount(), 1);
   assert.deepEqual(h.histories[request.npc.id], original, 'original chat stays intact');
-  h.context.PhoneStorage.saveChatHistory = realSave;
-  const accepted = h.context.NPCSocial.accept(request.id);
+  h.context.ChatHistoryAtomic.replaceIfUnchanged = realSave;
+  const accepted = await h.context.NPCSocial.accept(request.id);
   assert.equal(accepted.ok, true);
   assert.equal(h.histories[accepted.roleId].length, 2, 'welcome is prepended without dropping old chat');
   assert.equal(h.histories[accepted.roleId][0].npcFriendWelcome, true);
   assert.deepEqual(h.histories[accepted.roleId][1], original[0]);
-  assert.equal(h.context.NPCSocial.accept(request.id).alreadyAccepted, true);
+  assert.equal((await h.context.NPCSocial.accept(request.id)).alreadyAccepted, true);
   assert.equal(h.histories[accepted.roleId].length, 2, 'retry never duplicates welcome');
 });
 
@@ -690,11 +699,11 @@ test('NPC acceptance remains retryable if saved welcome cannot be verified on re
     }
     return result;
   };
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /首次问候未确认保存成功/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /首次问候未确认保存成功/);
   assert.equal(h.context.NPCSocial.getPendingCount(), 1);
   assert.equal(h.histories[request.npc.id].length, 1, 'first write has happened but confirmation failed');
   h.context.PhoneStorage.result.getChatHistory = realRead;
-  const accepted = h.context.NPCSocial.accept(request.id);
+  const accepted = await h.context.NPCSocial.accept(request.id);
   assert.equal(accepted.ok, true);
   assert.equal(h.histories[accepted.roleId].length, 1, 'retry recognizes existing welcome');
 });
@@ -707,12 +716,12 @@ test('NPC welcome marker from a different request cannot accept a pending friend
     npcFriendRequestId: 'other-request'
   }];
   h.setGreetingSaveFailure(true);
-  assert.throws(() => h.context.NPCSocial.accept(request.id), /首次问候保存失败/);
+  await assert.rejects(() => h.context.NPCSocial.accept(request.id), /首次问候保存失败/);
   assert.equal(h.context.NPCSocial.getPendingCount(), 1);
   h.context.NPCSocial.reconcileAccepted();
   assert.equal(h.context.NPCSocial.getPendingCount(), 1, 'foreign marker cannot reconcile acceptance');
   h.setGreetingSaveFailure(false);
-  h.context.NPCSocial.accept(request.id);
+  await h.context.NPCSocial.accept(request.id);
   assert.equal(h.histories[request.npc.id].length, 2);
   assert.equal(h.histories[request.npc.id][0].npcFriendRequestId, request.id);
 });
@@ -723,7 +732,7 @@ test('NPC legacy welcome text remains compatible without a request ID', async ()
   h.histories[request.npc.id] = [{
     role: 'assistant', text: request.npc.greeting, npcFriendWelcome: true
   }];
-  const accepted = h.context.NPCSocial.accept(request.id);
+  const accepted = await h.context.NPCSocial.accept(request.id);
   assert.equal(accepted.ok, true);
   assert.equal(h.histories[request.npc.id].length, 1, 'legacy welcome must not duplicate');
 });
