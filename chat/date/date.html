@@ -7,8 +7,9 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
-    <script src="../../shared/js/phone/phone_stream.js?v=20261121global2"></script>
+    <script src="../../shared/js/phone/phone_api.js?v=r54"></script><script src="../../shared/js/phone/phone_stream.js?v=20261121global2"></script>
 <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
 <script src="../../shared/js/phone/chat-context-policy.js?v=20261118groupvoice1"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
@@ -2738,60 +2739,35 @@ body {
     var HISTORY_KEY = 'chat_history_' + roleId;
     var _storage = window.PhoneStorage;
     function loadHistory() {
-        if (_storage) {
-            var arr = _storage.getChatHistory(roleId);
-            if (arr && arr.length) return arr;
-        }
         try {
             var raw = localStorage.getItem(HISTORY_KEY);
-            var parsed = raw ? JSON.parse(raw) : [];
-            if (Array.isArray(parsed) && parsed.length) return parsed;
-        } catch (e) {}
-        return [];
+            if (raw !== null) {
+                var parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            }
+            var legacy = _storage && _storage.getChatHistory(roleId);
+            return Array.isArray(legacy) ? legacy : [];
+        } catch (error) { return []; }
     }
-    // 写入后只核对数组长度和本次变更位置，避免为包含大图片的整份历史重复序列化。
-    // 保存失败时恢复调用前的数组，禁止界面把未持久化操作当成成功。
-    function saveHistory(list, rollback, verifyIndex) {
+
+    async function saveHistory(list, rollback) {
+        var atomic = window.ChatHistoryAtomic;
+        historyMutationPending = true;
+        var result;
         try {
-            if (!Array.isArray(list)) throw new Error('聊天记录格式无效');
-            var wrote = false;
-            var verified;
-            if (_storage && typeof _storage.saveChatHistory === 'function') {
-                wrote = _storage.saveChatHistory(roleId, list) === true;
-                if (!wrote) throw new Error('PhoneStorage 写入失败');
-                if (typeof _storage.getChatHistory !== 'function') throw new Error('缺少聊天记录读回接口');
-                verified = _storage.getChatHistory(roleId);
-            } else {
-                localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-                wrote = true;
-                verified = JSON.parse(localStorage.getItem(HISTORY_KEY) || 'null');
-            }
-            if (!wrote || !Array.isArray(verified) || verified.length !== list.length) {
-                throw new Error('聊天记录写入后校验失败');
-            }
-            var indexToVerify = typeof verifyIndex === 'number' ? verifyIndex : list.length - 1;
-            if (indexToVerify >= 0) {
-                var expected = list[indexToVerify];
-                var actual = verified[indexToVerify];
-                var fields = ['role', 'type', 'time', 'text', 'content', 'mode', 'scene', 'mid', 'arrivalJourneyId'];
-                if (!expected || !actual || fields.some(function (field) {
-                    return expected[field] !== actual[field];
-                })) {
-                    throw new Error('聊天记录写入后校验失败');
-                }
-            }
-            return true;
+            result = atomic && await atomic.replaceIfUnchanged(roleId, rollback, list, []);
         } catch (error) {
-            if (Array.isArray(rollback) && Array.isArray(list)) {
-                list.length = 0;
-                for (var rollbackIndex = 0; rollbackIndex < rollback.length; rollbackIndex++) {
-                    list.push(rollback[rollbackIndex]);
-                }
-            }
-            console.error('[Date] chat history persistence failed:', error);
-            toast('聊天记录保存失败，本次操作没有完成，请检查存储空间后重试');
-            return false;
+            result = null;
+        } finally {
+            historyMutationPending = false;
         }
+        if (result && result.ok) return true;
+        list.length = 0;
+        rollback.forEach(function (message) { list.push(message); });
+        toast(result && result.error && result.error.code === 'CONFLICT'
+            ? '聊天记录已在其他窗口更新，请确认最新记录后重试'
+            : '聊天记录保存失败，本次操作没有完成，请检查存储空间后重试');
+        return false;
     }
 
     /* ---------- 本地内容生成（预览用，不依赖 API） ----------
@@ -2836,7 +2812,7 @@ body {
         }
         return out.join('\n\n');
     }
-    function initScene() {
+    async function initScene() {
         if (isPreview) {
             // 预览模式：固定 3 条示例（TA 开场 → 我的叙述+台词 → TA 大篇幅回复）
             var PREVIEW_KEY = 'date_preview_ver', PREVIEW_VER = '6';
@@ -2849,7 +2825,7 @@ body {
             history.push({ role: 'assistant', text: buildLocalOpening(), time: tp, mode: 'date', scene: sceneName || undefined });
             history.push({ role: 'user', text: buildLocalUserDemo(), time: tp + 1, mode: 'date', scene: sceneName || undefined });
             history.push({ role: 'assistant', text: buildLocalReply(), time: tp + 2, mode: 'date', scene: sceneName || undefined });
-            if (!saveHistory(history, previousHistory)) return;
+            if (!await saveHistory(history, previousHistory)) return;
             try { localStorage.setItem(PREVIEW_KEY, PREVIEW_VER); } catch (e) {}
             return;
         }
@@ -2870,7 +2846,7 @@ body {
                     arrivalStart: true,
                     arrivalJourneyId: arrivalKey
                 });
-                if (!saveHistory(history, previousHistory)) return;
+                if (!await saveHistory(history, previousHistory)) return;
             }
             return;
         }
@@ -2881,7 +2857,7 @@ body {
         if (hasDateMsg) return;
         var previousHistory = history.slice();
         history.push({ role: 'assistant', text: buildLocalOpening(), time: Date.now(), mode: 'date', scene: sceneName || undefined });
-        saveHistory(history, previousHistory);
+        await saveHistory(history, previousHistory);
     }
     // 本地模拟流式：逐字上屏，最终落库并渲染为气泡
     function localReplySim() {
@@ -2891,14 +2867,14 @@ body {
         streamingP = null;
         streamingRow = null;
         var i = 0;
-        var timer = setInterval(function () {
+        var timer = setInterval(async function () {
             i += 8;
             paintStream(text.slice(0, i));
             if (i >= text.length) {
                 clearInterval(timer);
                 var previousHistory = history.slice();
                 history.push({ role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined });
-                if (!saveHistory(history, previousHistory)) {
+                if (!await saveHistory(history, previousHistory)) {
                     appendSys('这段角色回复尚未保存，请先复制上方文字，再检查存储空间后重试。');
                     setSending(false);
                     scrollBottom();
@@ -2980,7 +2956,7 @@ body {
         storyEl.innerHTML = '';
         lastScene = '';
         sceneCount = 0;
-        var list = loadHistory();
+        var list = history = loadHistory();
         // 线上/线下界面隔离：只渲染 mode:'date' 的赴约剧情；
         // 线上聊天消息保留在数据里供 AI 上下文（记忆互通），但不进小说排版。
         list.forEach(function (m, i) {
@@ -3123,7 +3099,10 @@ body {
         try { cfg = JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; } catch (e) {}
         if (!(cfg.apiKey || '').trim()) {
             if (isPreview) localReplySim();
-            else toast('尚未配置聊天 API，本轮没有生成角色回复');
+            else {
+                setSending(false);
+                toast('尚未配置聊天 API，本轮没有生成角色回复');
+            }
             return;
         }
         const currentRole = readRoles().find(function(item) {
@@ -3183,7 +3162,7 @@ body {
             maxTokens: cfg.maxTokens,
             topP: cfg.topP,
             onPaint: paintStream
-        }).then(function (result) {
+        }).then(async function (result) {
             var ind = document.getElementById('dateIndicator');
             if (ind) ind.remove();
             var fullText = (result.fullText || '').trim();
@@ -3206,7 +3185,7 @@ body {
                     var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
                     var previousHistory = history.slice();
                     history.push(aiPartial);
-                    if (!saveHistory(history, previousHistory)) {
+                    if (!await saveHistory(history, previousHistory)) {
                         appendSys('上方部分回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
                         setSending(false);
                         scrollBottom();
@@ -3238,7 +3217,7 @@ body {
             var aiMsg = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
             var previousHistory = history.slice();
             history.push(aiMsg);
-            if (!saveHistory(history, previousHistory)) {
+            if (!await saveHistory(history, previousHistory)) {
                 appendSys('上方角色回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
                 setSending(false);
                 scrollBottom();
@@ -3296,6 +3275,8 @@ body {
     }
 
     var history = loadHistory();
+    var historyReady = false;
+    var historyMutationPending = false;
     var replyOptionsBtn = document.getElementById('replyOptionsBtn');
     var replySuggestionsPanel = document.getElementById('replySuggestionsPanel');
     var replySuggestionsStatus = document.getElementById('replySuggestionsStatus');
@@ -3473,17 +3454,18 @@ body {
     if (refreshReplyOptions) refreshReplyOptions.addEventListener('click', generateReplyOptions);
     if (closeReplyOptions) closeReplyOptions.addEventListener('click', closeReplyOptionsPanel);
 
-    function send() {
+    async function send() {
         var text = (input.value || '').trim();
-        if (!text || sending || generatingReplyOptions) return;
+        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions) return;
         closeReplyOptionsPanel();
         setSending(true);
 
         var userMsg = { role: 'user', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
         var previousHistory = history.slice();
         history.push(userMsg);
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             setSending(false);
+            renderAll();
             return;
         }
         appendMessage(userMsg, history.length - 1);
@@ -3496,13 +3478,13 @@ body {
     /* ---------- 三颗行动钮 ---------- */
     // 让 TA 继续：不发用户新消息，以瞬态指令「(请继续)」让角色接着写
     function actContinue() {
-        if (sending) return;
+        if (!historyReady || historyMutationPending || sending) return;
         setSending(true);
         requestReply('(请继续当前剧情，自然地往下写)');
     }
     // 重 Roll：删掉最后一条 AI 回复（仅一条），基于之前的行动重新生成
-    function actReroll() {
-        if (sending) return;
+    async function actReroll() {
+        if (!historyReady || historyMutationPending || sending) return;
         var last = history[history.length - 1];
         if (!last || !(last.role === 'assistant' || last.role === 'received')) {
             toast('没有可以重写的回复');
@@ -3510,7 +3492,7 @@ body {
         }
         var previousHistory = history.slice();
         history.pop();
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             renderAll();
             scrollBottom();
             return;
@@ -3624,13 +3606,14 @@ body {
     }
 
     // 重写：删掉这条角色回复，基于之前的剧情重新生成
-    function rerollMsg(idx) {
+    async function rerollMsg(idx) {
+        if (!historyReady || historyMutationPending || sending) return;
         if (sending) return;
         var m = history[idx];
         if (!m || !(m.role === 'assistant' || m.role === 'received')) { toast('这条不是角色回复'); return; }
         var previousHistory = history.slice();
         history.splice(idx, 1);
-        if (!saveHistory(history, previousHistory)) {
+        if (!await saveHistory(history, previousHistory)) {
             renderAll();
             scrollBottom();
             return;
@@ -3668,14 +3651,13 @@ body {
         box.appendChild(actions);
         editAnchor.before(box);
 
-        btnSave.addEventListener('click', function () {
+        btnSave.addEventListener('click', async function () {
+            if (!historyReady || historyMutationPending || sending) return;
             var v = ta.value.trim();
             if (!v) { toast('内容不能为空'); return; }
             var previousHistory = history.slice();
-            var previousText = history[idx].text;
-            history[idx].text = v;
-            if (!saveHistory(history, previousHistory, idx)) {
-                history[idx].text = previousText;
+            history[idx] = Object.assign({}, history[idx], { text: v });
+            if (!await saveHistory(history, previousHistory)) {
                 renderAll();
                 scrollBottom();
                 return;
@@ -3691,11 +3673,12 @@ body {
     }
 
     // 删除：从剧情与聊天记录中移除这条回复
-    function deleteMsg(idx) {
+    async function deleteMsg(idx) {
+        if (!historyReady || historyMutationPending || sending) return;
         if (history[idx]) {
             var previousHistory = history.slice();
             history.splice(idx, 1);
-            if (!saveHistory(history, previousHistory, Math.min(idx, history.length - 1))) {
+            if (!await saveHistory(history, previousHistory)) {
                 renderAll();
                 scrollBottom();
                 return;
@@ -3739,25 +3722,28 @@ body {
 
     /* ---------- 初始化 ---------- */
     renderWritingUI();
-    initScene();   // 补全演示内容（已有真实对话时不做任何改动）
-    renderAll();
-    if (sceneName && !arrived) {
-        // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
-        input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
-        setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
-    }
-    if (arrived && !isPreview) {
-        var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
-        var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
-        if (lastArrivalMessage && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart) {
-            setTimeout(function () {
-                if (!sending) {
-                    setSending(true);
-                    requestReply(null);
-                }
-            }, 420);
+    (async function () {
+        await initScene();   // 补全演示内容（已有真实对话时不做任何改动）
+        historyReady = true;
+        renderAll();
+        if (sceneName && !arrived) {
+            // 普通长线下入口携带场景时，预填一条可编辑的行动；短线下到达后直接自动开始剧情。
+            input.value = '来到了' + sceneName + '，远远就看到了' + charName + '的身影……';
+            setTimeout(function () { try { input.focus(); } catch (e) {} }, 300);
         }
-    }
+        if (arrived && !isPreview) {
+            var dateMessagesAfterArrival = history.filter(function (m) { return m && m.mode === 'date'; });
+            var lastArrivalMessage = dateMessagesAfterArrival[dateMessagesAfterArrival.length - 1];
+            if (lastArrivalMessage && lastArrivalMessage.role === 'user' && lastArrivalMessage.arrivalStart) {
+                setTimeout(function () {
+                    if (!sending) {
+                        setSending(true);
+                        requestReply(null);
+                    }
+                }, 420);
+            }
+        }
+    })();
 })();
 </script>
 </body>

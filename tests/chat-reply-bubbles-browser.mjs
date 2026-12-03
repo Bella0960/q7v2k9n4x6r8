@@ -17,6 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TEST_ACCOUNT = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -33,6 +34,11 @@ const MIME = {
 function startServer() {
   const server = http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (urlPath === '/api/accounts/me') {
+      res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, account: TEST_ACCOUNT }));
+      return;
+    }
     const filePath = path.resolve(ROOT, '.' + urlPath);
     if (!filePath.startsWith(ROOT)) {
       res.writeHead(403);
@@ -49,6 +55,13 @@ function startServer() {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-store'
       });
+      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(urlPath)) {
+        const accountTags = `<meta name="mao-account-id" content="${TEST_ACCOUNT.id}">` +
+          `<meta name="mao-account-role" content="${TEST_ACCOUNT.role}">` +
+          '<script src="/shared/js/mao-account-scope.js"></script>';
+        res.end(fs.readFileSync(filePath, 'utf8').replace(/<head[^>]*>/i, head => head + accountTags));
+        return;
+      }
       fs.createReadStream(filePath).pipe(res);
     });
   });
@@ -984,6 +997,9 @@ async function main() {
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
+  } catch (error) {
+    for (const issue of pageIssues.slice(-12)) console.error(issue);
+    throw error;
   } finally {
     await context.close();
     await browser.close();

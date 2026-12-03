@@ -39,6 +39,20 @@ test('release prerequisite: authenticated HTML must remain network-first after a
     'Non-navigation HTML loads must also bypass legacy CacheStorage after integrating PR #290');
 });
 
+test('R60: account protection script is never pinned to an old PWA cache generation', () => {
+  const sw = readFileSync(resolve(root, 'sw.js'), 'utf8');
+  assert.doesNotMatch(sw, /'\.\/shared\/js\/mao-account-scope\.js\?v=\d+'/,
+    'APP_SHELL 不得预缓存未绑定 release 的账号保护脚本');
+  assert.match(sw, /url\.pathname === '\/shared\/js\/mao-account-scope\.js'[\s\S]{0,200}fetch\(req, \{ cache: 'no-store' \}\)/,
+    'Service Worker 必须在 release 409 分支之前以 no-store 获取账号保护脚本');
+  assert.match(worker, /url\.pathname === '\/shared\/js\/mao-account-scope\.js'/,
+    'Worker 必须有账号保护脚本专属路由，旧 release 页面也不得 409');
+  assert.match(worker, /serveAccountScopeScript[\s\S]{0,900}cache-control'\s*:\s*'no-store'/,
+    '账号保护脚本必须 no-store 返回');
+  assert.match(worker, /pageRelease \|\| \(url \? await getAssetRelease/,
+    '无 build meta 的页面也必须注入部署 release，不能依赖固定 ?v=4');
+});
+
 
 test('release prerequisite: actual chat HTML loads fanwai entry and Vite publishes both JS and CSS', () => {
   const html = readFileSync(resolve(root, 'chat/chat/chat-detail.html'), 'utf8');

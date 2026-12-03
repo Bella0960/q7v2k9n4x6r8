@@ -10,14 +10,16 @@
  *   且 scope 字段在注入路径从未被读取 —— 结果是标记为「局部」的世界书
  *   会串进所有角色的对话，违反「禁止不同角色之间串人设」。
  *
- * 解析规则（唯一，单聊与群聊一致）：
- *   1. scope === 'global' 的世界书**始终生效** —— 这是它的定义，
- *      不因会话不同而消失（避免用户把书标成全局却被静默忽略）。
+ * 解析规则（唯一，单聊与群聊一致；R54 起统一为「显式挂载」契约）：
+ *   1. scope === 'global' 的世界书也只有被显式挂载到本会话时才生效 ——
+ *      不再无条件注入整库。未挂载的全局书与局部书一样不进入提示词，
+ *      保证「不复活旧挂载」且不同会话之间不串设定。
  *   2. scope === 'local' 的世界书，**只有被显式挂载到本会话时才生效**。
  *   3. 挂载记录缺失 / 损坏 / 无 contactId → 视为「未挂载」，
- *      只给全局书（fail-closed：宁可少注入，不可串角色）。
- *   4. 没有 scope 字段的旧数据按 'global' 处理 —— 与 worldbook.html 的
- *      normalizeBook 一致，保证老用户的书不会突然消失。
+ *      不注入任何书（fail-closed：宁可少注入，不可串角色）。
+ *   4. 没有 scope 字段的旧数据同样按「需显式挂载」处理 ——
+ *      与 worldbook.html 的 normalizeBook 兼容，老用户的书不会消失，
+ *      但也不会绕过挂载校验自动进入其他角色。
  *   5. 群聊额外允许「本轮发言成员」用自己的挂载集合：
  *      传 speakerContactId 时，该成员本人挂载的局部书会并入本轮上下文，
  *      其它成员的局部书一律不读。同一本书被两级都挂载时只出现一次。
@@ -57,6 +59,11 @@
             };
         }
         if (value && typeof value === 'object' && Array.isArray(value.worldbookIds)) {
+            // R25-03: 与 role-worldbook-bindings.getState 的 suspended 语义一致 ——
+            // 显式 enabled:false 是用户 opt-out，不是"忘记填 scope"，不得据此放行局部书。
+            if (value.enabled === false) {
+                return { state: 'disabled', ids: [] };
+            }
             return {
                 state: 'bound',
                 ids: value.worldbookIds
@@ -83,6 +90,13 @@
         return !!book && typeof book === 'object' && book.scope === 'local';
     }
 
+    // R25-01/02: 书本身被显式禁用时，无论 scope 或挂载状态都不进入注入。
+    // 与 ChatContextPolicy.buildWorldbookInjectionText 的 book.enabled === false 跳过
+    // 保持同一语义，让诊断 includedIds 与真实注入结果一致。
+    function isDisabledBook(book) {
+        return !!book && typeof book === 'object' && book.enabled === false;
+    }
+
     /**
      * @param {Object} options
      *   books             {Array}    世界书全库（phone_worldbooks 的值）
@@ -100,13 +114,33 @@
         var speakerContactId = options.speakerContactId == null ? '' : String(options.speakerContactId);
         var read = typeof options.readBindings === 'function'
             ? options.readBindings
-            : readBindingsFromStorage;
+            : global.RoleWorldbookBindings?.read
+                ? function (id) {
+                    var state = global.RoleWorldbookBindings.read(id);
+                    return state.ok
+                        ? { state: state.hasBinding ? 'bound' : 'missing', ids: state.ids }
+                        : { state: 'corrupt', ids: [] };
+                }
+                : readBindingsFromStorage;
 
-        var binding = normalizeBindingsResult(read(contactId));
+        // R25-05/06: 读取器抛错或返回异步对象时 fail-closed，不能让异常冒泡
+        // 打断整轮聊天，也不能把 Promise 当成"已挂载"放行局部书。
+        function safeReadBinding(id) {
+            try {
+                return normalizeBindingsResult(read(id));
+            } catch (e) {
+                return { state: 'corrupt', ids: [] };
+            }
+        }
+        var binding = safeReadBinding(contactId);
         var speakerBinding = (speakerContactId && speakerContactId !== contactId)
-            ? normalizeBindingsResult(read(speakerContactId))
+            ? safeReadBinding(speakerContactId)
             : { state: 'not_provided', ids: [] };
 
+        if (binding.state === 'corrupt' || speakerBinding.state === 'corrupt') {
+            return { ok: false, code: 'worldbook-storage', books: [],
+                diagnostics: { bindingState: binding.state, speakerBindingState: speakerBinding.state } };
+        }
         var mounted = Object.create(null);
         function addIds(ids) { ids.forEach(function (id) { mounted[id] = true; }); }
         if (binding.state === 'bound') addIds(binding.ids);
@@ -125,24 +159,28 @@
         var includedIds = [];
         var excludedLocalIds = [];
         var speakerOnlyIds = [];
+        var emittedIds = Object.create(null);
 
+        var select = global.RoleWorldbookBindings?.selectMountedBooks;
+        var candidates = select ? select(books, Object.keys(mounted)) : books;
+        var selected = select ? new Set(candidates) : null;
         books.forEach(function (book) {
             if (!book || typeof book !== 'object') return;
+            // R25-01/02: 禁用的书整本跳过，保留原库不变。
+            if (isDisabledBook(book)) return;
             var id = book.id === null || book.id === undefined ? '' : String(book.id);
+            // R25-04: 同一 id 即使重复出现在整库中，也只注入一次。
+            if (id && emittedIds[id]) return;
+            if (id) emittedIds[id] = true;
 
-            if (!isLocalOnly(book)) {
-                kept.push(book);
-                if (id) includedIds.push(id);
-                return;
-            }
             // 局部书：必须被本会话（或本轮发言成员本人）显式挂载
-            if (id && mounted[id]) {
+            if (id && mounted[id] && (!selected || selected.has(book))) {
                 kept.push(book);
                 includedIds.push(id);
                 if (!conversationIds[id] && speakerIds[id]) speakerOnlyIds.push(id);
                 return;
             }
-            if (id) excludedLocalIds.push(id);
+            if (id && isLocalOnly(book)) excludedLocalIds.push(id);
         });
 
         return {
@@ -153,7 +191,8 @@
                 speakerContactId: speakerContactId,
                 bindingState: binding.state,
                 speakerBindingState: speakerBinding.state,
-                source: anyBound ? 'bound' : 'global_only',
+                source: (binding.state === 'disabled' && speakerBinding.state === 'not_provided')
+                    ? 'none' : (anyBound ? 'bound' : 'none'),
                 boundBy: conversationBound && speakerBound
                     ? 'both'
                     : (speakerBound ? 'speaker' : (conversationBound ? 'conversation' : 'none')),

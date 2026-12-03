@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { probeExistingIdentityAuthority } from '../worker/lib/identity-bridge.js';
+import { callIdentityAuthority, probeExistingIdentityAuthority } from '../worker/lib/identity-bridge.js';
 
 const SECRET = 'qa-internal-bridge-key-'.padEnd(40, 'x');
 const OFFLINE = { connected: false, initialized: false, configured: false };
@@ -141,6 +141,32 @@ test('isolated QA readiness rejects wrong authority, wrong founder and malformed
   foreign.MAO_EXPECTED_FOUNDER_ID = founder;
   assert.deepEqual(await probeExistingIdentityAuthority(foreign), OFFLINE);
   assert.equal(calls, 0);
+});
+
+test('delegated logout requires explicit authority confirmation and a valid session token', async () => {
+  const token = 'A'.repeat(32);
+  let calls = 0;
+  const env = delegated({ fetch: async request => {
+    calls++;
+    assert.equal(request.url, 'https://mao520.com/api/accounts/logout');
+    assert.equal(request.method, 'POST');
+    assert.equal(request.headers.get('authorization'), 'Bearer ' + token);
+    return Response.json({ ok: true });
+  } });
+  env.MAO_IDENTITY_AUTHORITY_MODE = 'existing_worker';
+  await assert.rejects(callIdentityAuthority(env, 'logout', { sessionToken: token }),
+    error => error.status === 503 && error.code === 'IDENTITY_AUTHORITY_UNAVAILABLE');
+
+  const before = calls;
+  await assert.rejects(callIdentityAuthority(env, 'logout', { sessionToken: 'short' }),
+    error => error.status === 401 && error.code === 'LOGIN_REQUIRED');
+  assert.equal(calls, before, 'invalid session tokens must fail before contacting the authority');
+
+  env.MAO_IDENTITY_AUTHORITY = {
+    fetch: async () => Response.json({ ok: true, loggedOut: true })
+  };
+  assert.deepEqual(await callIdentityAuthority(env, 'logout', { sessionToken: token }),
+    { loggedOut: true });
 });
 
 test('isolated QA proof includes founder identity after successful verified bootstrap probe', async () => {

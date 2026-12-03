@@ -768,7 +768,7 @@ test('AI moderator reveal directives stay hidden and use verified-save effects',
   assert.match(detail,/GroupGameSessions\.finish\(\{/);
   assert.match(detail,/GroupGameChatReceipts\.publish\(\{/);
   assert.match(detail,/GroupMemoryEvents\.recordGameClosure\(\{/);
-  assert.match(detail,/turnEffects\.afterSave\(function\(\)\{/);
+  assert.match(detail,/turnEffects\.afterSave\(async function\(\)\{/);
   assert.match(detail,/session\.hostId!==hostId/);
   assert.match(detail,/groupAutoRevealReceipt/);
   assert.match(detail,/replySaved/);

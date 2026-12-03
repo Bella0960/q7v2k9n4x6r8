@@ -87,6 +87,8 @@ test('contacts page keeps the neutral background continuous through the bottom s
 });
 
 
+
+
 test('synthetic fixture set covers the compatibility-critical message families', () => {
   const ids = fixtures.cases.map((item) => item.id);
   assert.equal(new Set(ids).size, ids.length, 'fixture case IDs must be unique');
@@ -1111,7 +1113,7 @@ test('offline date mode shares the existing history key and marks scene messages
   assert.match(date, /var HISTORY_KEY = 'chat_history_' \+ roleId/);
   assert.match(date, /mode: 'date'/);
   assert.match(date, /_storage\.getChatHistory\(roleId\)/);
-  assert.match(date, /_storage\.saveChatHistory\(roleId, list\)/);
+  assert.match(date, /await atomic\.replaceIfUnchanged\(roleId, rollback, list, \[\]\)/);
   assert.match(journey, /var historyKey = 'chat_history_' \+ roleId/);
   assert.match(journey, /await atomic\.appendIf\(roleId,entry,/);
   assert.doesNotMatch(journey, /PhoneStorage\.saveChatHistory\(/);
@@ -1121,8 +1123,8 @@ test('offline date mode omits the redundant bottom summary UI while preserving s
   assert.doesNotMatch(date, /id="bgSummaryGroup"|id="summaryChips"|id="summaryBox"|appendSummary\s*\(|剧情摘要|\.summary-box/);
   assert.match(date, /var HISTORY_KEY = 'chat_history_' \+ roleId/);
   assert.match(date, /mode: 'date'/);
-  assert.match(date, /_storage\.getChatHistory\(roleId\)/);
-  assert.match(date, /_storage\.saveChatHistory\(roleId, list\)/);
+  assert.match(date, /localStorage\.getItem\(HISTORY_KEY\)/);
+  assert.match(date, /atomic\.replaceIfUnchanged\(roleId, rollback, list, \[\]\)/);
 });
 
 test('PhoneStorage remains backward-compatible and only compacts after a successful primary save', () => {
@@ -1134,14 +1136,29 @@ test('PhoneStorage remains backward-compatible and only compacts after a success
   assert.match(storage, /NS\.saveMemories = function \(contactId, list\)/);
 });
 
+test('forum shares await the authoritative history writer and verify its receipt', () => {
+  const source = read('forum/forum-detail.html');
+  const start = source.indexOf('async function sharePost()');
+  const end = source.indexOf('function deletePost()', start);
+  assert.ok(start >= 0 && end > start);
+  const share = source.slice(start, end);
+  assert.match(source, /chat-history-atomic\.js/);
+  assert.match(share, /await atomic\.appendIf\(target\.id, message, null, \[\]\)/);
+  assert.match(share, /if \(!saved \|\| !saved\.ok\) throw/);
+  assert.doesNotMatch(share, /saveChatHistory|localStorage\.setItem/);
+});
+
+test('wallet notices await the shared writer without legacy history writes', () => {
+  for (const caller of ['wallet/shop.html', 'wallet/takeout.html', 'wallet/family-cards.html']) {
+    const source = read(caller);
+    assert.match(source, /chat-history-atomic\.js/);
+    assert.match(source, /await window\.ChatHistoryAtomic\.appendIf\(/);
+    assert.doesNotMatch(source, /saveChatHistory\(|setItem\(['"]chat_history_/);
+  }
+});
+
 test('known external history writers remain on the migration inventory', () => {
-  const callers = [
-    'chat/call/call.html',
-    'wallet/shop.html',
-    'wallet/takeout.html',
-    'wallet/family-cards.html',
-    'forum/forum-detail.html'
-  ];
+  const callers = ['chat/call/call.html'];
   for (const caller of callers) {
     const source = read(caller);
     // Group calls now append through the guarded writer, never a stale array.
@@ -1367,7 +1384,7 @@ test('chat detail stages multi-bubble replies and preserves the existing stream 
   assert.match(detail, /activeChatModeForPrompt !== 'narration'/);
   assert.match(detail, /PhoneStream\.chat\(\{/);
   assert.match(detail, /inflightSnapshot = null/);
-  assert.match(detail, /saveMessages\(historyList\)/);
+  assert.match(detail, /await saveMessagesAtomically\(historyList\)/);
 });
 
 
@@ -1880,11 +1897,11 @@ test('role public timeline shares only the role own recent public or friends-vis
     { id: 'e', authorId: 'role-a', visibility: 'friends', content: '我最近在学做甜点。', time: now - 30 * 60 * 1000 },
     { id: 'f', authorId: 'role-a', visibility: 'public', content: '这条动态已经过期。', time: now - 20 * 24 * 60 * 60 * 1000 }
   ];
-  const entries = rolePublicTimeline.collectRolePublicMoments('role-a', moments, { now, maxEntries: 5 });
+  const entries = rolePublicTimeline.collectRolePublicMoments('role-a', moments, { now, accountId: 'fixture-account', maxEntries: 5, viewerIds: ['role-b'], isFriend: (author, viewer) => author === 'role-a' && viewer === 'role-b' });
   assert.equal(entries.length, 2);
   assert.equal(entries[0].text, '我最近在学做甜点。');
   assert.equal(entries[1].text, '我明天准备去海边散步。');
-  const prompt = rolePublicTimeline.buildRolePrompt('role-a', moments, { now });
+  const prompt = rolePublicTimeline.buildRolePrompt('role-a', moments, { now, accountId: 'fixture-account', viewerIds: ['role-b'], isFriend: () => true });
   assert.ok(prompt.includes('角色跨场景公开近况'));
   assert.ok(prompt.includes('我最近在学做甜点。'));
   assert.ok(prompt.includes('不包含一对一私聊'));
@@ -2412,14 +2429,11 @@ test('chat detail: payment ledger success is independent from chat-card status p
 });
 
 test('chat detail: group private messages require both the target history and group entry to persist', () => {
-  // The old full-history PhoneStorage write would resurrect stale legacy data.
-  // The actual group-private receipt now uses a verified append-only adapter.
-  assert.match(detail, /versioned\.appendChatHistory\(id, message\)/);
-  assert.match(detail, /var verifiedRaw = localStorage\.getItem\(key\)/);
-  assert.match(detail, /matches\.length === 1/);
+  assert.match(detail, /await atomic\.appendIf\(roleId, message, null, \[\]\)/);
+  assert.match(detail, /await appendChatSafely\(\[groupPrivateMessage\]/);
   assert.doesNotMatch(detail, /privateSaved = window\.PhoneStorage\.saveChatHistory\(targetId, privateHistory\)/);
   assert.match(detail, /if \(!privateSaved\)[\s\S]*?未显示已发送状态[\s\S]*?return ''/);
-  assert.match(detail, /if \(!saveMessages\(historyList\)\)[\s\S]*?群聊中的私聊入口没有保存成功/);
+  assert.match(detail, /await appendChatSafely\(\[groupPrivateMessage\][\s\S]*?群聊中的私聊入口没有保存成功/);
   assert.match(detail, /showGroupPrivatePopup\(displayName, targetId, privateMessageText\)/);
 });
 
@@ -2506,7 +2520,7 @@ test('chat detail: group interaction state and private-message entry require ver
   assert.match(detail, /groupHistoryRollback\.length-1/);
   assert.match(detail, /var replySaved = await saveMessagesAtomically\(historyList\)/);
   assert.match(detail, /groupTurnEffects\.finalize\(replySaved && streamResult\.ok\)/);
-  assert.match(detail, /var privateSaved = saveGroupPrivateRoleMessageSafely\(targetId, privateMsg\)/);
+  assert.match(detail, /var privateSaved = await saveGroupPrivateRoleMessageSafely\(targetId, privateMsg\)/);
   assert.match(detail, /if \(!privateSaved\)[\s\S]*?未显示已发送状态/);
 });
 

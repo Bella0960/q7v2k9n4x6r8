@@ -1,0 +1,50 @@
+name: Chat Foundation
+
+on:
+  pull_request:
+    paths:
+      - 'chat/chat/chat-detail.html'
+      - 'shared/js/phone/chat-history-atomic.js'
+      - 'shared/js/phone/phone_storage.js'
+      - 'shared/js/chat-notifier.js'
+      - 'chat/call/call-overlay.js'
+      - 'chat/date/journey.html'
+      - 'tests/chat-atomic-multipage.browser.mjs'
+      - 'tests/chat-*.test.mjs'
+      - '.github/workflows/chat-foundation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  chat-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify chat history contracts
+        run: >-
+          node --test
+          tests/chat-history-atomic.test.mjs
+          tests/chat-history-corruption-guard.test.mjs
+          tests/chat-journey-atomic.test.mjs
+          tests/chat-retry-transaction.test.mjs
+          tests/chat-primary-send-lock.test.mjs
+          tests/chat-forward-media-rollback.test.mjs
+          tests/chat-regression-contract.test.mjs
+          tests/group-turn-effects.test.mjs
+          tests/group-turn-integration.test.mjs
+          tests/group-private-receipt-recovery.test.mjs
+          tests/group-game-chat-receipts.test.mjs
+          tests/group-game-boundary.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise chat in real Chromium tabs
+        run: node tests/chat-atomic-multipage.browser.mjs
+      - name: Build and verify production assets
+        run: npm run build

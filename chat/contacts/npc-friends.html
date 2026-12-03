@@ -8,6 +8,7 @@
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/phone_api.js?v=20261108v1"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script src="../../shared/js/phone/npc-social.js?v=20261108i"></script>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <style>
@@ -145,7 +146,7 @@ button,select{font:inherit}
     finally { $('discoverNow').disabled = false; }
   });
   $('refresh').addEventListener('click', function () { render(); setStatus('申请列表已刷新。'); });
-  $('requestList').addEventListener('click', function (event) {
+  $('requestList').addEventListener('click', async function (event) {
     var button = event.target.closest('[data-action]');
     if (!button) return;
     var card = button.closest('[data-id]');
@@ -154,7 +155,8 @@ button,select{font:inherit}
     var action = button.getAttribute('data-action');
     try {
       if (action === 'accept') {
-        var result = NPCSocial.accept(id);
+        button.disabled = true;
+        var result = await NPCSocial.accept(id);
         setStatus('已接受好友申请。现在可以在通讯录中找到 TA。');
         button.textContent = '已接受';
         setTimeout(function () { location.href = '../chat/chat-detail.html?id=' + encodeURIComponent(result.roleId); }, 500);
@@ -163,7 +165,7 @@ button,select{font:inherit}
         setStatus(action === 'block' ? '已屏蔽该申请。' : '已拒绝该申请。');
         render();
       }
-    } catch (error) { setStatus(error.message || '处理失败。', true); }
+    } catch (error) { button.disabled = false; setStatus(error.message || '处理失败。', true); }
   });
   document.addEventListener('mao:npc-friend-request', function () { render(); });
   document.addEventListener('mao:npc-social-ready', render);
