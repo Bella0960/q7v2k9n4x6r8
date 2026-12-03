@@ -1036,3 +1036,10 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Local git checkout unavailable (GitHub DNS resolution failed). Changes are not yet verified by Node/Playwright/full gate 49. Existing PR CI must report actual results; no QA release or approval, no archive invalidation. Retain prior candidate and all assertions.
 
 - R80-A follow-up: run 47184346489 / job 144532033366 reports gate 49: 2703 passed, 1 failed file, 1 skipped; the real-page worldbook E2E passed. The remaining file failed to parse because the R80 patch omitted the opening parenthesis of AsyncFunction at line 81. Restore only that parenthesis; all original assertions remain. Further CI verification required.
+
+## R88 · Mao. Soft 桌面默认图标
+
+- 基于 QA #120 源码 `e0b6291e6e802e7d4d45c770591cbdee512ee4ba`，在独立分支 `r88/mao-soft-desktop-icons` 实施。素材来自 `design/mao-soft-library-001` 的 `1a95508bd6de9152e6b02fb635b28ca782d37846`，41 款 82 个源文件齐全。运行时选用的 33 个白实心 SVG 与原件逐字节一致。
+- 复用原 28 项分配，包括已定稿的聊天、音乐、日记。其余一次抽选并固定。主题工作台对应浆果，管理中心对应牛奶，一点运气对应刺猬，邂逅对应牛角包，店铺对应星星。
+- 维持桌面入口、顺序、尺寸和现有外观偏好，默认底色为 `#C9C9C9`。图标设置从桌面沿用 SVG 画布比例与资源路径。自定义图覆盖及清除后恢复默认图均通过浏览器检查。无数据迁移。回退可撤销本任务提交。
+- Vite 构建、桌面布局和图标预设契约通过。Chromium 375/390/430px 图标几何共 15 组，33 个桌面路由和启用 Service Worker 的导航回归通过。技术验收使用本地浏览器。未合并或发布。

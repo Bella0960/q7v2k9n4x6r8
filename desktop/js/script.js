@@ -33,10 +33,11 @@ function showToast(msg) {
   try {
     var root = document.documentElement;
     var customBg = localStorage.getItem('home_custom_icon_bg');
-    var style = localStorage.getItem('home_icon_style') || 'glass';
+    var style = localStorage.getItem('home_icon_style');
     var isClean = style === 'clean';
-    // 底色：自定义色卡优先，否则按风格推导
-    root.style.setProperty('--icon-bg', customBg || (isClean ? '#F2F2F7' : 'rgba(255, 255, 255, 0.6)'));
+    // 默认衬底沿用 Mao. Soft 素材的配色，已保存的外观选择优先。
+    var iconBg = style ? (isClean ? '#F2F2F7' : 'rgba(255, 255, 255, 0.6)') : '#C9C9C9';
+    root.style.setProperty('--icon-bg', customBg || iconBg);
     // 模糊：毛玻璃开 blur，纯净关掉（此前 CSS 写死 none，毛玻璃一直不生效）
     root.style.setProperty('--icon-blur', isClean ? 'none' : 'blur(14px)');
   } catch (e) {}
