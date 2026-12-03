@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,35 +42,15 @@ function harness(options = {}) {
     getItem(key){return data.has(key)?data.get(key):null},
     setItem(key,value){
       if (options.failPrivateWrite && key === 'chat_history_r1') throw Error('QuotaExceededError');
-      data.set(key,String(value));
+      if (!(options.fakeResultSuccess && key === 'chat_history_r1')) data.set(key,String(value));
     }
   };
   if (Object.prototype.hasOwnProperty.call(options, 'initialPrivateRaw'))
     data.set('chat_history_r1', options.initialPrivateRaw);
-  const window = {GroupGovernance:governance, GroupGameSessions:null};
-  if (options.storageMode === 'legacy') {
-    window.PhoneStorage = {
-      getChatHistory() { return [{mid:'stale',text:'旧版历史副本'}]; },
-      saveChatHistory() { throw Error('legacy whole-history overwrite must not execute'); }
-    };
-  } else if (options.storageMode === 'result') {
-    window.PhoneStorage = {
-      getChatHistory() { throw Error('legacy getter must not execute'); },
-      result: {
-        appendChatHistory(id, message) {
-          const key = 'chat_history_' + id;
-          const raw = storage.getItem(key);
-          let arr;
-          try { arr = raw === null ? [] : JSON.parse(raw); }
-          catch { return {ok:false,error:{code:'CORRUPT_DATA'}}; }
-          if (!Array.isArray(arr)) return {ok:false,error:{code:'CORRUPT_DATA'}};
-          if (options.fakeResultSuccess) return {ok:true};
-          storage.setItem(key, JSON.stringify(arr.concat([message])));
-          return {ok:true};
-        }
-      }
-    };
-  }
+  const window = {GroupGovernance:governance, GroupGameSessions:null, localStorage: storage,
+    navigator: { locks: { request(name, options, run) { return Promise.resolve().then(run); } } }
+  };
+  vm.runInNewContext(read('shared/js/phone/chat-history-atomic.js'), {window, setTimeout});
   new Function('window',gameSource)(window);
   const environment = {
     window, currentGroup:group, currentRoleId:'g1', isGroupChat:true,
@@ -88,7 +69,7 @@ function harness(options = {}) {
       events.push('relation:'+fromId+':'+targetId);
       return {ok:true};
     },
-    saveMessages(){groupWrites.push('history');return options.failGroupCardWrite !== true;},
+    async appendChatSafely(){groupWrites.push('history');return options.failGroupCardWrite !== true;},
     showToast(){},
     showGroupPrivatePopup(){privatePopupCount++;},
     console
@@ -100,10 +81,10 @@ function harness(options = {}) {
 }
 
 const actions = '正常回复 [群投票:p1:2] [群接龙:c1:续写] [群关系互动:r2:讨论了话题] [群动作:禁言:r3]';
-test('no governance, relationships or private messaging execute during marker parsing', () => {
+test('no governance, relationships or private messaging execute during marker parsing', async () => {
   const h = harness(), tx = h.createTurn();
   const visible = h.parse(actions, h.group.members[0], h.history,
-    false, false, true, '', () => {}, tx);
+    false, false, true, '', async () => {}, tx);
   assert.match(visible, /正常回复/);
   assert.doesNotMatch(visible, /群投票|群接龙|群动作|群关系互动/);
   assert.equal(h.history[0].poll.votes.r1, 1);
@@ -112,23 +93,23 @@ test('no governance, relationships or private messaging execute during marker pa
   assert.equal(h.groupWrites.length, 0);
 });
 
-test('failed AI reply returns exact vote/chain state and performs no group actions', () => {
+test('failed AI reply returns exact vote/chain state and performs no group actions', async () => {
   const h = harness(), tx = h.createTurn();
   const before = JSON.stringify(h.history);
-  h.parse(actions, h.group.members[0], h.history, false, false, true, '', () => {}, tx);
-  const result = tx.finalize(false);
+  h.parse(actions, h.group.members[0], h.history, false, false, true, '', async () => {}, tx);
+  const result = (await tx.finalize(false));
   assert.equal(result.saved, false);
   assert.equal(JSON.stringify(h.history), before);
   assert.deepEqual(h.events, []);
   assert.deepEqual(h.groupWrites, []);
 });
 
-test('verified AI reply commits moderation and relationships once; vote/chain retained', () => {
+test('verified AI reply commits moderation and relationships once; vote/chain retained', async () => {
   const h = harness(), tx = h.createTurn();
-  h.parse(actions, h.group.members[0], h.history, false, false, true, '', () => {}, tx);
+  h.parse(actions, h.group.members[0], h.history, false, false, true, '', async () => {}, tx);
   // The real caller first saves the modified reply+poll+chain history in one write.
   h.groupWrites.push('verified-reply');
-  const result = tx.finalize(true);
+  const result = (await tx.finalize(true));
   assert.equal(result.ok, true);
   assert.equal(h.history[0].poll.votes.r1, 1);
   assert.equal(h.history[1].chain.entries.length, 2);
@@ -137,23 +118,23 @@ test('verified AI reply commits moderation and relationships once; vote/chain re
     'direct admin instruction and equivalent AI marker must not apply twice');
   assert.ok(h.events.some((event) => event.startsWith('relation:')));
   assert.ok(h.groupWrites.indexOf('verified-reply') < h.groupWrites.indexOf('group'));
-  assert.equal(tx.finalize(true).code, 'ALREADY_FINALIZED');
+  assert.equal((await tx.finalize(true)).code, 'ALREADY_FINALIZED');
 });
 
-test('ordinary private group DM cannot write to role chat until reply is saved', () => {
+test('ordinary private group DM cannot write to role chat until reply is saved', async () => {
   const h = harness(), tx = h.createTurn();
   const visible = h.parse('说点悄悄话 [群私聊:r1:只有角色单聊能看到]',
-    h.group.members[0], h.history, false, false, true, '', () => {}, tx);
+    h.group.members[0], h.history, false, false, true, '', async () => {}, tx);
   assert.doesNotMatch(visible, /只有角色单聊能看到/);
   assert.equal(h.data.has('chat_history_r1'), false);
   assert.equal(h.privatePopupCount, 0);
-  tx.finalize(false);
+  (await tx.finalize(false));
   assert.equal(h.data.has('chat_history_r1'), false);
   const h2 = harness(), tx2 = h2.createTurn();
   h2.parse('正常文字 [群私聊:r1:角色限定私聊]', h2.group.members[0],
-    h2.history, false, false, true, '', () => {}, tx2);
+    h2.history, false, false, true, '', async () => {}, tx2);
   assert.equal(h2.data.has('chat_history_r1'), false);
-  assert.equal(tx2.finalize(true).ok, true);
+  assert.equal((await tx2.finalize(true)).ok, true);
   assert.match(h2.data.get('chat_history_r1'), /角色限定私聊/);
   const publicCard = h2.history.find((item) => item && item.type === 'group_private');
   assert.ok(publicCard, 'group entry remains usable after private delivery');
@@ -165,14 +146,14 @@ test('ordinary private group DM cannot write to role chat until reply is saved',
   assert.equal(h2.privatePopupCount, 1);
 });
 
-test('multiple private markers can only deliver the first one per saved turn', () => {
+test('multiple private markers can only deliver the first one per saved turn', async () => {
   const h = harness(), tx = h.createTurn();
   const text = '回复 [群私聊:r1:第一条] [群私聊:r1:第二条]';
   const visible = h.parse(text, h.group.members[0], h.history,
-    false, false, true, '', () => {}, tx);
+    false, false, true, '', async () => {}, tx);
   assert.doesNotMatch(visible, /第一条|第二条|群私聊/);
   assert.equal(h.data.has('chat_history_r1'), false);
-  const settled = tx.finalize(true);
+  const settled = (await tx.finalize(true));
   assert.equal(settled.ok, true);
   assert.equal(h.events.filter((event) => event.startsWith('admin:')).length, 1,
     'the fixture also contains one independent admin instruction');
@@ -183,11 +164,11 @@ test('multiple private markers can only deliver the first one per saved turn', (
   assert.equal(h.privatePopupCount, 1);
 });
 
-test('recipient history write failure never creates a public private card', () => {
+test('recipient history write failure never creates a public private card', async () => {
   const h = harness({failPrivateWrite:true}), tx = h.createTurn();
   h.parse('公开回复 [群私聊:r1:不要进入群记录的内容]', h.group.members[0],
-    h.history, false, false, true, '', () => {}, tx);
-  const result = tx.finalize(true);
+    h.history, false, false, true, '', async () => {}, tx);
+  const result = (await tx.finalize(true));
   assert.equal(result.ok, false, 'post-save failure must be reported');
   assert.equal(result.postCommitFailures, 1);
   assert.equal(h.data.has('chat_history_r1'), false);
@@ -195,11 +176,11 @@ test('recipient history write failure never creates a public private card', () =
   assert.equal(h.privatePopupCount, 0);
 });
 
-test('failed group-card write reports partial delivery and keeps private text outside public history', () => {
+test('failed group-card write reports partial delivery and keeps private text outside public history', async () => {
   const h = harness({failGroupCardWrite:true}), tx = h.createTurn();
   h.parse('公开回复 [群私聊:r1:只给角色的文本]', h.group.members[0],
-    h.history, false, false, true, '', () => {}, tx);
-  const result = tx.finalize(true);
+    h.history, false, false, true, '', async () => {}, tx);
+  const result = (await tx.finalize(true));
   assert.equal(result.saved, true, 'the public AI reply was already saved');
   assert.equal(result.ok, false, 'private event as a whole was only partly written');
   assert.equal(result.postCommitFailures, 1);
@@ -208,30 +189,30 @@ test('failed group-card write reports partial delivery and keeps private text ou
   assert.equal(h.privatePopupCount, 0);
 });
 
-test('incomplete AI response does not even stage vote/chain or governance', () => {
+test('incomplete AI response does not even stage vote/chain or governance', async () => {
   const h = harness(), tx = h.createTurn(), before = JSON.stringify(h.history);
   const stripped = h.parse(actions, h.group.members[0], h.history,
-    false, false, false, '', () => {}, tx);
+    false, false, false, '', async () => {}, tx);
   assert.doesNotMatch(stripped, /群投票|群动作/);
   assert.equal(JSON.stringify(h.history), before);
-  assert.equal(tx.finalize(false).saved, false);
+  assert.equal((await tx.finalize(false)).saved, false);
   assert.deepEqual(h.events, []);
 });
 
-test('exception halfway through marker parsing rolls back an earlier staged vote', () => {
+test('exception halfway through marker parsing rolls back an earlier staged vote', async () => {
   const h = harness({failChain:true}), tx = h.createTurn();
   const before = JSON.stringify(h.history);
   assert.throws(() => h.parse(actions, h.group.members[0], h.history,
-    false, false, true, '', () => {}, tx), /Injected parser failure/);
+    false, false, true, '', async () => {}, tx), /Injected parser failure/);
   assert.equal(h.history[0].poll.votes.r1, 1, 'vote was staged before the exception');
-  const result = tx.finalize(false);
+  const result = (await tx.finalize(false));
   assert.equal(result.saved, false);
   assert.equal(JSON.stringify(h.history), before);
   assert.equal(h.events.length, 0);
   assert.equal(h.groupWrites.length, 0);
 });
 
-test('malformed nested private directives cannot escape into saved group replies', () => {
+test('malformed nested private directives cannot escape into saved group replies', async () => {
   const h = harness(), tx = h.createTurn();
   const speaker = h.group.members[0];
   let queued = 0;
@@ -243,26 +224,26 @@ test('malformed nested private directives cannot escape into saved group replies
   ];
   examples.forEach((source) => {
     const visible = h.parse(source, speaker, h.history,
-      false, false, true, 's1', () => { queued++; }, tx);
+      false, false, true, 's1', async () => { queued++; }, tx);
     assert.equal(visible, '公开回复', 'entire ambiguous suffix is hidden');
   });
   assert.equal(queued, 0, 'malformed game private actions cannot be scheduled');
   assert.equal(h.data.has('chat_history_r1'), false);
   assert.equal(h.history.some(m => m.type === 'group_private'), false);
-  const saved = tx.finalize(true);
+  const saved = (await tx.finalize(true));
   assert.equal(saved.ok, true, 'independent valid post-save effects are unaffected');
   assert.equal(h.data.has('chat_history_r1'), false,
     'malformed ordinary DMs must not reach the character private history');
   assert.equal(h.history.some(m => m.type === 'group_private'), false);
 });
 
-test('corrupt private primary is never overwritten using a stale legacy history', () => {
+test('corrupt private primary is never overwritten using a stale legacy history', async () => {
   for (const value of ['{corrupted-primary', '{"history":[{"text":"original"}]}']) {
     const h = harness({initialPrivateRaw:value,storageMode:'legacy'});
     const tx = h.createTurn();
     h.parse('回复 [群私聊:r1:秘密]', h.group.members[0],
-      h.history, false, false, true, '', () => {}, tx);
-    const result = tx.finalize(true);
+      h.history, false, false, true, '', async () => {}, tx);
+    const result = (await tx.finalize(true));
     assert.equal(result.ok,false);
     assert.equal(h.data.get('chat_history_r1'),value);
     assert.equal(h.history.filter(m=>m.type==='group_private').length,0);
@@ -270,14 +251,14 @@ test('corrupt private primary is never overwritten using a stale legacy history'
   }
 });
 
-test('verified adapter appends to current primary without resurrecting stale v2 duplicate', () => {
+test('verified adapter appends to current primary without resurrecting stale v2 duplicate', async () => {
   const prior = {mid:'legacy-preserved',type:'image',assetId:'keep-media',
     quote:{mid:'q1'},text:'原始记录'};
   const h = harness({initialPrivateRaw:JSON.stringify([prior]),storageMode:'result'});
   const tx=h.createTurn();
   h.parse('回复 [群私聊:r1:新私聊]',h.group.members[0],
     h.history,false,false,true,'',()=>{},tx);
-  assert.equal(tx.finalize(true).ok,true);
+  assert.equal((await tx.finalize(true)).ok,true);
   const saved=JSON.parse(h.data.get('chat_history_r1'));
   assert.deepEqual(saved[0],prior);
   assert.equal(saved[1].text,'新私聊');
@@ -286,43 +267,43 @@ test('verified adapter appends to current primary without resurrecting stale v2 
   assert.equal(h.history.filter(m=>m.type==='group_private').length,1);
 });
 
-test('result adapter rejects non-array or damaged primary without fake sent status', () => {
+test('result adapter rejects non-array or damaged primary without fake sent status', async () => {
   for (const value of ['{damaged','{"history":[]}']) {
     const h=harness({initialPrivateRaw:value,storageMode:'result'});
     const tx=h.createTurn();
     h.parse('回复 [群私聊:r1:不要覆盖原记录]',h.group.members[0],
       h.history,false,false,true,'',()=>{},tx);
-    assert.equal(tx.finalize(true).ok,false);
+    assert.equal((await tx.finalize(true)).ok,false);
     assert.equal(h.data.get('chat_history_r1'),value);
     assert.equal(h.privatePopupCount,0);
   }
 });
 
-test('an adapter reporting success without primary readback cannot generate a private receipt', () => {
+test('an adapter reporting success without primary readback cannot generate a private receipt', async () => {
   const raw='[]';
   const h=harness({initialPrivateRaw:raw,storageMode:'result',fakeResultSuccess:true});
   const tx=h.createTurn();
   h.parse('回复 [群私聊:r1:没有真正保存]',h.group.members[0],
     h.history,false,false,true,'',()=>{},tx);
-  assert.equal(tx.finalize(true).ok,false);
+  assert.equal((await tx.finalize(true)).ok,false);
   assert.equal(h.data.get('chat_history_r1'),raw);
   assert.equal(h.history.filter(m=>m.type==='group_private').length,0);
   assert.equal(h.privatePopupCount,0);
 });
 
-test('existing valid empty primary stays authoritative without importing old duplicate', () => {
+test('existing valid empty primary stays authoritative without importing old duplicate', async () => {
   const h=harness({initialPrivateRaw:'[]',storageMode:'result'});
   const tx=h.createTurn();
   h.parse('回复 [群私聊:r1:只追加这一条]',h.group.members[0],
     h.history,false,false,true,'',()=>{},tx);
-  assert.equal(tx.finalize(true).ok,true);
+  assert.equal((await tx.finalize(true)).ok,true);
   const saved=JSON.parse(h.data.get('chat_history_r1'));
   assert.equal(saved.length,1);
   assert.equal(saved[0].text,'只追加这一条');
   assert.equal(h.privatePopupCount,1);
 });
 
-test('explicit group mentions bypass hours while keeping mute and live persona checks', () => {
+test('explicit group mentions bypass hours while keeping mute and live persona checks', async () => {
   const start = html.indexOf('        function getAvailableGroupMembers(');
   const end = html.indexOf('        function saveCurrentGroupObject(', start);
   const members = [{id:'awake'}, {id:'sleep'}, {id:'muted', muted:true}, {id:'deleted'}];

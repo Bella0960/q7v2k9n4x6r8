@@ -7808,7 +7808,7 @@
                         groupAutoRevealReceipt = receipt;
                         if (receipt && !historyList.some(function(m){return m && m.mid === receipt.mid;}))
                             historyList.push(receipt);
-                    });
+                    }, contextOnly);
                     // Game-only whisper is an ordinary deferred effect: it must
                     // share the same verified reply barrier as every other action.
                     if (pendingGameWhisper && groupTurnEffects && window.GroupGameSessions) {
@@ -8051,7 +8051,7 @@
                         // the AI reply. Deferred governance/relationships/DMs run
                         // strictly afterwards, not during marker parsing.
                         if (groupTurnEffects) {
-                            var settledGroupTurn = groupTurnEffects.finalize(replySaved && streamResult.ok);
+                            var settledGroupTurn = await groupTurnEffects.finalize(replySaved && streamResult.ok);
                             groupTurnFinalized = true;
                             if (replySaved && !settledGroupTurn.ok && typeof showToast === 'function') {
                                 showToast(isGroupChat
@@ -9197,41 +9197,43 @@
         if (isGroupChat && currentGroup && window.GroupPrivateReceiptRecovery &&
             !window.__groupPrivateReceiptRecoveryRunning) {
             window.__groupPrivateReceiptRecoveryRunning = true;
-            try {
-                var receiptOriginalGroupHistory = null;
-                var privateReceiptRepair = window.GroupPrivateReceiptRecovery.reconcile({
-                    group: currentGroup,
-                    readGroupHistory: function () {
-                        // loadMessages attaches the exact raw snapshot; _readBackHistory
-                        // alone returns an untracked array and fail-closed writes reject it.
-                        var versioned = loadMessages();
-                        if (receiptOriginalGroupHistory === null && Array.isArray(versioned))
-                            receiptOriginalGroupHistory = versioned;
-                        return versioned;
-                    },
-                    saveGroupHistory: function (messages) {
-                        if (!receiptOriginalGroupHistory || !Array.isArray(messages)) return false;
-                        return saveMessages(_inheritChatBaseline(messages, receiptOriginalGroupHistory));
-                    },
-                    readRoleHistory: function (roleId) {
-                        try {
-                            if (window.PhoneStorage && typeof window.PhoneStorage.getChatHistory === 'function') {
-                                var roleItems = window.PhoneStorage.getChatHistory(roleId);
-                                if (Array.isArray(roleItems) && roleItems.length) return roleItems;
-                            }
-                            var raw = localStorage.getItem('chat_history_' + roleId);
-                            if (raw === null) return [];
-                            var parsed = JSON.parse(raw);
-                            return Array.isArray(parsed) ? parsed : null;
-                        } catch(e) { return null; }
-                    }
-                });
-                if (privateReceiptRepair && privateReceiptRepair.repaired > 0) renderAllMessages();
-            } catch (e) {
-                console.warn('[GroupChat] private receipt recovery paused:', e);
-            } finally {
-                window.__groupPrivateReceiptRecoveryRunning = false;
-            }
+            (async function () {
+                try {
+                    var receiptOriginalGroupHistory = null;
+                    var privateReceiptRepair = await window.GroupPrivateReceiptRecovery.reconcile({
+                        group: currentGroup,
+                        readGroupHistory: function () {
+                            // loadMessages attaches the exact raw snapshot; _readBackHistory
+                            // alone returns an untracked array and fail-closed writes reject it.
+                            var versioned = loadMessages();
+                            if (receiptOriginalGroupHistory === null && Array.isArray(versioned))
+                                receiptOriginalGroupHistory = versioned;
+                            return versioned;
+                        },
+                        saveGroupHistory: function (messages) {
+                            if (!receiptOriginalGroupHistory || !Array.isArray(messages)) return false;
+                            return saveMessagesAtomically(_inheritChatBaseline(messages, receiptOriginalGroupHistory));
+                        },
+                        readRoleHistory: function (roleId) {
+                            try {
+                                if (window.PhoneStorage && typeof window.PhoneStorage.getChatHistory === 'function') {
+                                    var roleItems = window.PhoneStorage.getChatHistory(roleId);
+                                    if (Array.isArray(roleItems) && roleItems.length) return roleItems;
+                                }
+                                var raw = localStorage.getItem('chat_history_' + roleId);
+                                if (raw === null) return [];
+                                var parsed = JSON.parse(raw);
+                                return Array.isArray(parsed) ? parsed : null;
+                            } catch(e) { return null; }
+                        }
+                    });
+                    if (privateReceiptRepair && privateReceiptRepair.repaired > 0) renderAllMessages();
+                } catch (e) {
+                    console.warn('[GroupChat] private receipt recovery paused:', e);
+                } finally {
+                    window.__groupPrivateReceiptRecoveryRunning = false;
+                }
+            })();
         }
         highlightMessageFromUrl();
 
@@ -9656,7 +9658,7 @@
 
 
         // ===== 群投票 / 群接龙 / 角色群管理标记 =====
-        function processGroupInteractionMarkers(rawText, speaker, historyList, isRegeneration, isGroupFollowup, isCompleted, expectedGameSessionId, queueGameWhisper, turnEffects, queueGameReveal) {
+        function processGroupInteractionMarkers(rawText, speaker, historyList, isRegeneration, isGroupFollowup, isCompleted, expectedGameSessionId, queueGameWhisper, turnEffects, queueGameReveal, contextOnly) {
             var text = String(rawText || '');
             if (!isGroupChat || !currentGroup || !Array.isArray(historyList)) return text;
             // Hidden private actions must be complete, flat end-of-reply tokens.
@@ -9953,47 +9955,11 @@
             // CHAT-HISTORY-001: the target role's primary history is authoritative.
             // Never trust a stale phone_data_v2 duplicate or rewrite a detached
             // whole-history snapshot when a group member sends a private receipt.
-            function saveGroupPrivateRoleMessageSafely(roleId, message) {
-                var id = String(roleId || '').trim();
-                if (!id || !message || !message.mid || !message.privateGroupReceiptV1) return false;
-                var key = 'chat_history_' + id;
-                try {
-                    var versioned = window.PhoneStorage && window.PhoneStorage.result;
-                    if (versioned && typeof versioned.appendChatHistory === 'function') {
-                        // The existing storage adapter verifies the primary JSON,
-                        // checks the old-key baseline and confirms the write.
-                        var appended = versioned.appendChatHistory(id, message);
-                        if (!appended || appended.ok !== true) return false;
-                    } else {
-                        // Never use PhoneStorage's legacy read-first API: its cached
-                        // v2 copy could mask a corrupt or concurrently changed key.
-                        if (window.PhoneStorage) return false;
-                        // Standalone legacy/browser harness fallback; still fail
-                        // closed on damaged data and require matching raw baseline.
-                        var original = localStorage.getItem(key);
-                        var history = original === null ? [] : JSON.parse(original);
-                        if (!Array.isArray(history)) return false;
-                        if (localStorage.getItem(key) !== original) return false;
-                        localStorage.setItem(key, JSON.stringify(history.concat([message])));
-                    }
-                    // Never accept the legacy duplicate as proof of success.
-                    var verifiedRaw = localStorage.getItem(key);
-                    var verified = verifiedRaw === null ? null : JSON.parse(verifiedRaw);
-                    if (!Array.isArray(verified)) return false;
-                    var matches = verified.filter(function (item) {
-                        return item && String(item.mid || '') === String(message.mid);
-                    });
-                    return matches.length === 1 &&
-                        matches[0].role === message.role &&
-                        matches[0].text === message.text &&
-                        matches[0].time === message.time &&
-                        matches[0].fromGroupId === message.fromGroupId &&
-                        matches[0].privateGroupReceiptV1 === true;
-                } catch (err) {
-                    // Do not print content from a private conversation.
-                    console.warn('[GroupChat] private history append was not verified');
-                    return false;
-                }
+            async function saveGroupPrivateRoleMessageSafely(roleId, message) {
+                var atomic = window.ChatHistoryAtomic;
+                if (!roleId || !message || !message.mid || !message.privateGroupReceiptV1 || !atomic) return false;
+                var saved = await atomic.appendIf(roleId, message, null, []);
+                return !!(saved && saved.ok);
             }
             var regularPrivateMarkerSeen = false;
             text = text.replace(/\[群私聊[:：]([^:：\]]+)[:：]([^\]]{1,300})\]/g, function (marker, targetKey, privateText) {
@@ -10003,7 +9969,7 @@
                 regularPrivateMarkerSeen = true;
                 // Persistent role DMs are deferred; no private data is written
                 // before the public AI reply has been durably saved.
-                turnEffects.afterSave(function () {
+                turnEffects.afterSave(async function () {
                 var liveGroup = loadGroupById(currentRoleId);
                 if (!liveGroup || !window.GroupGovernance ||
                     !window.GroupGovernance.userIsInGroup(liveGroup))
@@ -10041,7 +10007,8 @@
                 ensureMid(privateMsg);
                 // Append only one receipt through the guarded primary-key adapter.
                 // No legacy getter and no detached array rewriting.
-                var privateSaved = saveGroupPrivateRoleMessageSafely(targetId, privateMsg);
+                var privateAccountScope = window.__MAO_ACCOUNT_SCOPE__;
+                var privateSaved = await saveGroupPrivateRoleMessageSafely(targetId, privateMsg);
                 if (!privateSaved) {
                     if (typeof showToast === 'function') showToast('群私聊消息没有保存成功，未显示已发送状态');
                     return '';
@@ -10053,16 +10020,21 @@
                     role: 'assistant', type: 'group_private', text: '',
                     privateMessageId: String(privateMsg.mid),
                     senderId: targetId, privateRoleId: targetId, senderName: displayName,
-                    name: displayName, fromGroupId: String(currentGroup.id), time: Date.now()
+                    name: displayName, fromGroupId: privateMsg.fromGroupId, time: privateMsg.time,
+                    mid: 'grp_receipt_' + targetId + '_' + privateMsg.mid
                 };
-                ensureMid(groupPrivateMessage);
-                var previousGroupLength = historyList.length;
-                historyList.push(groupPrivateMessage);
-                if (!saveMessages(historyList)) {
-                    historyList.length = previousGroupLength;
+                if (window.__MAO_ACCOUNT_SCOPE__ !== privateAccountScope ||
+                    !await appendChatSafely([groupPrivateMessage], function (latest) {
+                    return !latest.some(function (item) {
+                        return item && item.type === 'group_private' &&
+                            item.privateMessageId === groupPrivateMessage.privateMessageId &&
+                            item.privateRoleId === targetId && item.mid !== groupPrivateMessage.mid;
+                    });
+                })) {
                     if (typeof showToast === 'function') showToast('私聊已保存，但群聊中的私聊入口没有保存成功');
                     return '';
                 }
+                historyList.push(groupPrivateMessage);
                 window.__groupPrivateCardPending = true;
                 showGroupPrivatePopup(displayName, targetId, privateMessageText);
                 return { ok:true };

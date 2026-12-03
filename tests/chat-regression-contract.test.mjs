@@ -1371,7 +1371,7 @@ test('chat detail stages multi-bubble replies and preserves the existing stream 
   assert.match(detail, /activeChatModeForPrompt !== 'narration'/);
   assert.match(detail, /PhoneStream\.chat\(\{/);
   assert.match(detail, /inflightSnapshot = null/);
-  assert.match(detail, /saveMessages\(historyList\)/);
+  assert.match(detail, /await saveMessagesAtomically\(historyList\)/);
 });
 
 
@@ -2416,14 +2416,11 @@ test('chat detail: payment ledger success is independent from chat-card status p
 });
 
 test('chat detail: group private messages require both the target history and group entry to persist', () => {
-  // The old full-history PhoneStorage write would resurrect stale legacy data.
-  // The actual group-private receipt now uses a verified append-only adapter.
-  assert.match(detail, /versioned\.appendChatHistory\(id, message\)/);
-  assert.match(detail, /var verifiedRaw = localStorage\.getItem\(key\)/);
-  assert.match(detail, /matches\.length === 1/);
+  assert.match(detail, /await atomic\.appendIf\(roleId, message, null, \[\]\)/);
+  assert.match(detail, /await appendChatSafely\(\[groupPrivateMessage\]/);
   assert.doesNotMatch(detail, /privateSaved = window\.PhoneStorage\.saveChatHistory\(targetId, privateHistory\)/);
   assert.match(detail, /if \(!privateSaved\)[\s\S]*?未显示已发送状态[\s\S]*?return ''/);
-  assert.match(detail, /if \(!saveMessages\(historyList\)\)[\s\S]*?群聊中的私聊入口没有保存成功/);
+  assert.match(detail, /await appendChatSafely\(\[groupPrivateMessage\][\s\S]*?群聊中的私聊入口没有保存成功/);
   assert.match(detail, /showGroupPrivatePopup\(displayName, targetId, privateMessageText\)/);
 });
 
@@ -2510,7 +2507,7 @@ test('chat detail: group interaction state and private-message entry require ver
   assert.match(detail, /groupHistoryRollback\.length-1/);
   assert.match(detail, /var replySaved = await saveMessagesAtomically\(historyList\)/);
   assert.match(detail, /groupTurnEffects\.finalize\(replySaved && streamResult\.ok\)/);
-  assert.match(detail, /var privateSaved = saveGroupPrivateRoleMessageSafely\(targetId, privateMsg\)/);
+  assert.match(detail, /var privateSaved = await saveGroupPrivateRoleMessageSafely\(targetId, privateMsg\)/);
   assert.match(detail, /if \(!privateSaved\)[\s\S]*?未显示已发送状态/);
 });
 

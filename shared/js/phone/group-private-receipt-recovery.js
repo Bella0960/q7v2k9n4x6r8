@@ -9,7 +9,7 @@
   function str(x) { return String(x == null ? '' : x).trim(); }
   function validId(x) { return /^[A-Za-z0-9_-]{1,120}$/.test(str(x)); }
   function fail(code) { return { ok:false, code:code, repaired:0 }; }
-  function reconcile(req) {
+  async function reconcile(req) {
     req=req||{};
     var group=req.group, gid=str(group&&group.id);
     if(!validId(gid)||!group||group.userMembership==='left'||
@@ -59,7 +59,7 @@
       code:unreadable?'ROLE_READ_FAILED':'NOTHING_TO_REPAIR'};
     // Atomic for this single group-history key; the caller must verify readback.
     try {
-      if(req.saveGroupHistory(history.concat(proposed))!==true)
+      if(await req.saveGroupHistory(history.concat(proposed))!==true)
         return {ok:false,code:'SAVE_FAILED',repaired:0,unreadable:unreadable};
       var readback=req.readGroupHistory();
       if(!Array.isArray(readback))return fail('VERIFY_FAILED');

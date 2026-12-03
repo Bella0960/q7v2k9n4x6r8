@@ -39,6 +39,8 @@ jobs:
           tests/chat-forward-media-rollback.test.mjs
           tests/chat-regression-contract.test.mjs
           tests/group-turn-effects.test.mjs
+          tests/group-turn-integration.test.mjs
+          tests/group-private-receipt-recovery.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Exercise chat in real Chromium tabs
         run: node tests/chat-atomic-multipage.browser.mjs

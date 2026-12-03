@@ -420,5 +420,45 @@ try {
       assert.equal((await history('role-a')).length, 2);
     });
   }
+  await scenario('group private delivery waits for the role lock and publishes only metadata', async () => {
+    await a.evaluate(() => {
+      const role = { id: 'role-a', name: 'fixture' };
+      localStorage.setItem('ai_custom_characters', JSON.stringify([role]));
+      localStorage.setItem('phone_groups', JSON.stringify([{
+        id: 'g-fixture', name: 'fixture group', ownerId: '__user', userMembership: 'joined',
+        members: [role], settings: { allowPrivateMessages: true }
+      }]));
+      localStorage.setItem('chat_history_g-fixture', '[]');
+      localStorage.setItem('chat_history_role-a', '[]');
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=g-fixture');
+    await a.waitForFunction(() => typeof window.processGroupInteractionMarkers === 'function');
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+        window.releasePrivateFixture = release;
+        resolve();
+      }));
+    }));
+    try {
+      await a.evaluate(() => {
+        const effects = GroupTurnEffects.create();
+        processGroupInteractionMarkers('公开内容 [群私聊:role-a:合成私聊]',
+          { id: 'role-a', name: 'fixture' }, loadMessages(), false, false, true, '', () => {}, effects);
+        window.privateFixture = Promise.resolve(effects.finalize(true));
+      });
+      assert.deepEqual(await history('role-a'), []);
+      assert.deepEqual(await history('g-fixture'), []);
+    } finally {
+      await b.evaluate(() => window.releasePrivateFixture());
+    }
+    const result = await a.evaluate(() => window.privateFixture);
+    assert.equal(result.ok, true);
+    assert.equal(result.committed, 1);
+    const [dm] = await history('role-a');
+    const [card] = await history('g-fixture');
+    assert.equal(dm.text, '合成私聊');
+    assert.equal(card.text, '');
+    assert.equal(card.privateMessageId, dm.mid);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }
