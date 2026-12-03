@@ -61,6 +61,11 @@ try {
         }))));
       }, theme);
       const page = await context.newPage();
+      const safeBottom = width <= 430 ? 34 : 0;
+      if (safeBottom) {
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: safeBottom } });
+      }
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       try {
@@ -119,8 +124,12 @@ try {
         const panel = page.locator('.plus-panel-sheet');
         await panel.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
         const sheet = await panel.boundingBox();
-        assert.ok(sheet.x > shellBox.x && sheet.x - shellBox.x <= 20, 'menu is anchored to the left');
-        assert.ok(sheet.y + sheet.height <= shellBox.y + shellBox.height - 12, 'menu clears the bottom edge');
+        const firstAction = panel.locator('[data-feat="img"]');
+        const initial = await firstAction.boundingBox();
+        assert.ok(initial.x > shellBox.x && initial.x - shellBox.x <= 40, 'menu actions align near the left edge');
+        assert.ok(initial.y >= shellBox.y + shellBox.height * .4, 'the opening list starts in the lower half');
+        assert.ok(sheet.y + sheet.height <= shellBox.y + shellBox.height - safeBottom + 1,
+          'the scroll viewport clears the bottom safe area');
         const layout = await panel.evaluate(el => {
           const buttons = [...el.querySelectorAll('.plus-action-row > button')];
           const rects = buttons.map(button => button.getBoundingClientRect());
@@ -138,6 +147,8 @@ try {
         assert.ok(layout.vertical && layout.fits && layout.touchTargets, 'actions form one usable vertical list');
         assert.ok(await page.locator('[data-plus-section="group"]').isDisabled(), 'group actions are disabled in direct chat');
         const more = page.locator('[data-plus-section="more"]');
+        await more.scrollIntoViewIfNeeded();
+        assert.ok((await firstAction.boundingBox()).y < initial.y, 'scrolling lifts the first action as more items enter view');
         await more.click();
         await page.locator('#plusMoreActions [data-feat="regenerate"]').waitFor({state:'visible'});
         await page.keyboard.press('Escape');
