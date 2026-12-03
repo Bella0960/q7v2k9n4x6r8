@@ -13,7 +13,8 @@ import {
   evaluateTaskEvidence,
   isActiveRegisteredConflictTask,
   selectCandidateArchive,
-  readQaApi
+  readQaApi,
+  getLatestSuccessfulQaReleaseReceipt
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -1340,4 +1341,64 @@ test('candidate invalidation receives the dedicated QA read credential without w
   assert.ok(step.includes('GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}'));
   assert.ok(step.includes('--confirm-candidate=$CANDIDATE_SHA'));
   assert.ok(step.includes('--delete-remote'));
+});
+
+test('manual failure reconciliation requires exact owner-reviewed run, job, attempt and previous publication evidence', async t => {
+  const ledger = JSON.parse(readFileSync(new URL('../docs/engineering/QA_PREDEPLOYMENT_RECONCILIATIONS.json', import.meta.url), 'utf8'));
+  const r = ledger.records[0];
+  const workflow = '.github/workflows/reusable-qa-request.yml';
+  const releaseStep = 'Automatically select scope, validate and publish QA once';
+  const owner = { login: 'Bella0960' };
+  const oldToken = process.env.MAOMAO_QA_READ_TOKEN;
+  process.env.MAOMAO_QA_READ_TOKEN = 'qa-test-token';
+  t.after(() => {
+    if (oldToken === undefined) delete process.env.MAOMAO_QA_READ_TOKEN;
+    else process.env.MAOMAO_QA_READ_TOKEN = oldToken;
+  });
+  for (const variant of ['exact', 'unknown', 'rerun', 'wrong-job', 'artifact', 'prior-mismatch', 'active', 'successful-manual']) {
+    const run = {
+      id: variant === 'unknown' ? r.runId + 1 : r.runId, run_number: r.runNumber,
+      run_attempt: variant === 'rerun' ? 2 : 1, head_sha: r.runHeadSha,
+      path: workflow, head_branch: 'main', event: 'workflow_dispatch',
+      status: variant === 'active' ? 'in_progress' : 'completed',
+      conclusion: variant === 'successful-manual' ? 'success' : 'failure',
+      actor: owner, triggering_actor: owner, updated_at: '2026-12-03T17:58:32Z'
+    };
+    const prior = {
+      id: r.priorRunId, run_number: 111, run_attempt: 1, head_sha: 'a'.repeat(40),
+      path: workflow, head_branch: 'main', event: 'push', status: 'completed',
+      conclusion: 'success', updated_at: '2026-11-29T16:54:24Z'
+    };
+    const job = {
+      id: variant === 'wrong-job' ? r.jobId + 1 : r.jobId, run_id: run.id,
+      run_attempt: run.run_attempt, head_sha: run.head_sha, status: 'completed',
+      conclusion: run.conclusion, name: 'QA request ' + r.candidateSha,
+      steps: [
+        { name: releaseStep, status: 'completed', conclusion: run.conclusion },
+        { name: 'Write public scheduled publication receipt', conclusion: 'skipped' },
+        { name: 'Archive public scheduled publication receipt', conclusion: 'skipped' }
+      ]
+    };
+    const mock = t.mock.method(globalThis, 'fetch', async (input, options) => {
+      assert.equal(options.headers.authorization, 'Bearer qa-test-token');
+      const url = new URL(input);
+      const json = data => new Response(JSON.stringify(data), { status: 200 });
+      if (url.pathname.endsWith('/workflows/428897690/runs')) return json({workflow_runs:[prior, run]});
+      if (url.pathname.endsWith('/runs/' + run.id + '/jobs')) return json({jobs:[job]});
+      if (url.pathname.endsWith('/runs/' + run.id + '/artifacts')) return json({artifacts:variant === 'artifact' ? [{id:1}] : []});
+      if (url.pathname.endsWith('/contents/.github/qa-release-request.json')) return json({encoding:'base64',
+        content:Buffer.from(JSON.stringify({operation:'release',confirmation:'qa-only',candidate:variant === 'prior-mismatch' ? 'b'.repeat(40) : r.priorSourceSha})).toString('base64')});
+      if (url.pathname.endsWith('/runs/' + prior.id + '/jobs')) return json({jobs:[{steps:[{name:releaseStep,conclusion:'success'}]}]});
+      throw Error('Unexpected fixture request');
+    });
+    try {
+      if (variant === 'exact') {
+        const receipt = await getLatestSuccessfulQaReleaseReceipt();
+        assert.equal(receipt.runId, r.priorRunId);
+        assert.equal(receipt.sourceSha, r.priorSourceSha);
+      } else {
+        await assert.rejects(getLatestSuccessfulQaReleaseReceipt(), /uncertain|reconciliation|artifacts|still active|workflow_dispatch/i, variant);
+      }
+    } finally { mock.mock.restore(); }
+  }
 });

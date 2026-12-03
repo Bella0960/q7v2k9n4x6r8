@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "runId": 47168353825,
+      "runNumber": 119,
+      "runAttempt": 1,
+      "runHeadSha": "c28ae0855bfe575c17b2fad3df88d0b8ef9b449a",
+      "jobId": 144474711421,
+      "candidateSha": "92ce99ec5cffba684ebe926591ea3a1cfbed98b3",
+      "priorRunId": 46285710964,
+      "priorSourceSha": "70f89001ebc4f1f523efbb470b054012736a6804",
+      "failureStage": "gate-3-of-51-tests",
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/47168353825/job/144474711421",
+      "note": "Independent sealed log inspection: preflight and regression stage only; terminal Candidate validation stopped at gate-3-of-51-tests; no upload stage; publication receipt steps skipped. Prior QA #111 source receipt also matched owner-provided live receipt. This narrowly scoped historical reconciliation requires owner approval of the integrating PR."
+    }
+  ]
+}
