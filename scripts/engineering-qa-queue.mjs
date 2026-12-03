@@ -277,14 +277,70 @@ function equalPaths(a, b) {
   return JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 }
 
-async function api(path, { method = 'GET', body, publicReadOnly = false } = {}) {
+const QA_READ_PREFIX = '/repos/' + QA_REPOSITORY + '/';
+const QA_PAGE = 'per_page=100&page=(?:[1-9]|[12][0-9]|30)';
+const QA_READ_PATHS = [
+  new RegExp('^actions/workflows/' + QA_WORKFLOW_ID + '/runs[?]branch=main&' + QA_PAGE + '$'),
+  new RegExp('^actions/runs/[1-9][0-9]*/jobs[?](?:filter=all&)?' + QA_PAGE + '$'),
+  new RegExp('^actions/runs/[1-9][0-9]*/artifacts[?]' + QA_PAGE + '$'),
+  /^contents\/\.github\/qa-release-request\.json[?]ref=[0-9a-f]{40}$/
+];
+
+export async function readQaApi(path, { method = 'GET', body } = {}) {
+  if (method !== 'GET' || body !== undefined) fail('QA API access is read-only.');
+  if (typeof path !== 'string' || /[\x00-\x20\x7f]/.test(path) ||
+      !path.startsWith(QA_READ_PREFIX) ||
+      !QA_READ_PATHS.some(pattern => pattern.test(path.slice(QA_READ_PREFIX.length)))) {
+    fail('QA read attempted outside the fixed read-only API allowlist.');
+  }
+  const token = process.env.MAOMAO_QA_READ_TOKEN?.trim();
+  if (!token) fail('Missing MAOMAO_QA_READ_TOKEN for authenticated QA repository reads.');
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response;
+    try {
+      response = await fetch(API + path, {
+        method,
+        headers: { accept: 'application/vnd.github+json', authorization: 'Bearer ' + token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch {
+      fail('QA GitHub read failed for ' + path + '.');
+    }
+
+    if (response.ok) {
+      try { return await response.json(); }
+      catch { fail('QA GitHub read returned invalid JSON for ' + path + '.'); }
+    }
+
+    const retryAfter = response.headers.get('retry-after');
+    const reset = response.headers.get('x-ratelimit-reset');
+    const quota = response.headers.get('x-ratelimit-remaining') === '0';
+    const limited = response.status === 429 || (response.status === 403 && (quota || retryAfter !== null));
+    if (!limited) {
+      fail('QA GitHub read HTTP ' + response.status + ' for ' + path + '; check QA Actions and Contents read permissions.');
+    }
+    const retryMs = retryAfter === null ? 0 : /^\d+$/.test(retryAfter)
+      ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now();
+    const resetMs = quota && reset !== null ? Number(reset) * 1000 - Date.now() : 0;
+    const delay = Math.max(250 * 2 ** attempt, retryMs, resetMs);
+    if (attempt === 2 || !Number.isFinite(delay) || delay > 2000) {
+      fail('QA GitHub read HTTP ' + response.status + ' for ' + path + '; rate-limit retry budget exhausted.');
+    }
+    await new Promise(resolve => setTimeout(resolve, delay));
+  }
+}
+
+async function api(path, { method = 'GET', body, qaRead = false } = {}) {
+  if (qaRead) return readQaApi(path, { method, body });
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
-  if (!publicReadOnly && !token) fail('Set GH_TOKEN or run inside GitHub Actions with GITHUB_TOKEN; the queue fails closed without authenticated API access.');
+  if (!token) fail('Set GH_TOKEN or run inside GitHub Actions with GITHUB_TOKEN; the queue fails closed without authenticated API access.');
   const response = await fetch(API + path, {
     method,
     headers: {
       accept: 'application/vnd.github+json',
-      ...(publicReadOnly ? {} : { authorization: 'Bearer ' + token }),
+      authorization: 'Bearer ' + token,
       'x-github-api-version': '2022-11-28',
       'user-agent': 'maomao-ready-task-registry',
       ...(body ? { 'content-type': 'application/json' } : {})
@@ -347,7 +403,7 @@ async function fetchPrEvidence(repository, pr) {
 async function readQaRequestAtRun(run) {
   const response = await api(
     '/repos/' + QA_REPOSITORY + '/contents/' + QA_REQUEST_PATH + '?ref=' + encodeURIComponent(run.head_sha),
-    { publicReadOnly: true }
+    { qaRead: true }
   );
   if (response?.encoding !== 'base64' || typeof response.content !== 'string') {
     fail('QA run #' + run.run_number + ' has no readable immutable request-file receipt.');
@@ -364,13 +420,13 @@ async function qaRunJobs(run) {
     '/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/jobs',
     'jobs',
     3000,
-    { publicReadOnly: true }
+    { qaRead: true }
   );
 }
 
 async function readScheduledQaRelease(run) {
   const jobs = await pagedArray('/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/jobs?filter=all',
-    'jobs', 3000, { publicReadOnly: true });
+    'jobs', 3000, { qaRead: true });
   const releases = jobs.filter(job => /^QA request [0-9a-f]{40}$/.test(job.name ?? '') &&
     job.steps?.some(step => step.name === QA_RELEASE_STEP && step.started_at && step.conclusion !== 'skipped'));
   if (!releases.length) return null;
@@ -380,7 +436,7 @@ async function readScheduledQaRelease(run) {
     fail('Scheduled QA run #' + run.run_number + ' may have published without a successful receipt; reconcile QA before assembling.');
   }
   const artifacts = await pagedArray('/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/artifacts',
-    'artifacts', 3000, { publicReadOnly: true });
+    'artifacts', 3000, { qaRead: true });
   const matches = artifacts.filter(item => item.expired === false &&
     /^qa-published-[0-9a-f]{40}-[0-9a-f]{40}-[1-9][0-9]*-[1-9][0-9]*$/.test(item.name ?? ''));
   const sourceSha = releases[0].name.slice('QA request '.length);
@@ -405,7 +461,7 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
     '/repos/' + QA_REPOSITORY + '/actions/workflows/' + QA_WORKFLOW_ID + '/runs?branch=main',
     'workflow_runs',
     3000,
-    { publicReadOnly: true }
+    { qaRead: true }
   );
   const ordered = runs
     .filter(run => run?.path === QA_WORKFLOW_PATH && run?.head_branch === 'main' &&
@@ -417,6 +473,7 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
         (Number(b?.run_number) || 0) - (Number(a?.run_number) || 0);
     });
 
+  const requestsByCommit = new Map();
   for (const run of ordered) {
     if (!Number.isSafeInteger(run?.id) || run.id < 1 ||
         !Number.isSafeInteger(run?.run_number) || run.run_number < 1 ||
@@ -425,13 +482,17 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
     }
 
     if (run.event === 'schedule') {
+      if (run.status !== 'completed') fail('Scheduled QA run #' + run.run_number + ' is still active; wait for it to finish.');
       const receipt = await readScheduledQaRelease(run);
       if (receipt) return receipt;
       continue;
     }
 
     if (run.event === 'push') {
-      const request = await readQaRequestAtRun(run);
+      if (!requestsByCommit.has(run.head_sha)) {
+        requestsByCommit.set(run.head_sha, await readQaRequestAtRun(run));
+      }
+      const request = requestsByCommit.get(run.head_sha);
       if (!request || typeof request !== 'object' || Array.isArray(request) ||
           Object.keys(request).some(key => !['operation', 'candidate', 'confirmation'].includes(key)) ||
           !['verify', 'release'].includes(request.operation) || !SHA.test(request.candidate ?? '')) {
@@ -492,7 +553,9 @@ async function requireCurrentQaBaseline(baseline) {
     signal: AbortSignal.timeout(15000)
   });
   if (!response.ok) fail('Live QA source receipt returned HTTP ' + response.status + '.');
-  const live = await response.json();
+  let live;
+  try { live = await response.json(); }
+  catch { fail('Live QA source receipt returned invalid JSON.'); }
   if (live?.sourceCommit !== receipt.sourceSha) {
     fail('Live QA source receipt disagrees with release run #' + receipt.runNumber +
       '; wait for the release to settle or investigate the deployment.');

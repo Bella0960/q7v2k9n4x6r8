@@ -12,7 +12,8 @@ import {
   pathSetFromPrFiles,
   evaluateTaskEvidence,
   isActiveRegisteredConflictTask,
-  selectCandidateArchive
+  selectCandidateArchive,
+  readQaApi
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -524,7 +525,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
   const stub = [
     'const fixture = ' + JSON.stringify({ repository, qaRepository, prs, evidence }) + ';',
     'const json = value => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });',
-    'let qaRunListCalls = 0;',
+    'let qaRunListCalls = 0; let qaReadAttempts = 0; const contentReads = new Set();',
     'const releaseSequence = ' + JSON.stringify(qaReleaseSequence) + ';',
     'const releaseForCall = call => releaseSequence[Math.min(call, releaseSequence.length - 1)];',
     'const buildQaRuns = release => {',
@@ -536,6 +537,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '    { id: 952, run_number: 92, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: "push", head_branch: "main", status: "completed", conclusion: "failure", head_sha: "d".repeat(40), created_at: "2026-11-26T09:29:11Z", updated_at: "2026-11-26T09:29:11Z" },',
     '    { id: release.runId || 45785677703, run_number: release.runNumber || 91, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: release.event || "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: requestCommit, created_at: release.createdAt || "2026-11-26T08:44:11Z", updated_at: release.updatedAt || release.createdAt || "2026-11-26T08:44:11Z" }',
     '  ];',
+    '  if (release.duplicateRequest) runs.push({ ...runs[0], id: 951, run_number: 96 });',
+    '  if (release.activeSchedule) runs.push({ ...runs[0], id: 953, run_number: 97, event: "schedule", status: "queued" });',
     '  if (release.rerunOlderRelease) runs.push({ id: 45784272072, run_number: 90, workflow_id: 428897690, path: ".github/workflows/reusable-qa-request.yml", event: "push", head_branch: "main", status: "completed", conclusion: "success", head_sha: "b".repeat(40), run_attempt: 2, created_at: "2026-11-26T08:34:11Z", updated_at: "2026-11-26T16:30:00Z" });',
     '  return runs;',
     '};',
@@ -546,12 +549,18 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  const path = url.pathname;',
     '  if (url.href === "https://preview.mao520.com/qa-build-receipt.json") {',
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
+    '    if (release.invalidLive) return new Response("invalid receipt");',
     '    return json({ sourceCommit: release.liveSha ?? release.sourceSha });',
     '  }',
     '  const sourceBase = "/repos/" + fixture.repository;',
     '  const qaBase = "/repos/" + fixture.qaRepository;',
     '  const suffix = path.startsWith(sourceBase) ? path.slice(sourceBase.length) : "";',
+    '  if (path.startsWith(qaBase + "/") && init.headers?.authorization !== "Bearer qa-test-token") throw new Error("QA read used the wrong credential");',
     '  if (path === qaBase + "/actions/workflows/428897690/runs") {',
+    '    const failures = JSON.parse(process.env.MAOMAO_TEST_QA_FAILURES || "[]");',
+    '    const failure = failures[qaReadAttempts++];',
+    '    if (failure) return new Response("qa-test-token", { status: failure.status, headers: failure.headers });',
+    '    contentReads.clear();',
     '    const release = releaseForCall(qaRunListCalls++);',
     '    return json({ workflow_runs: buildQaRuns(release) });',
     '  }',
@@ -574,6 +583,8 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  }',
     '  if (path === qaBase + "/contents/.github/qa-release-request.json") {',
     '    const ref = url.searchParams.get("ref");',
+    '    if (contentReads.has(ref)) throw new Error("Duplicate immutable QA request lookup");',
+    '    contentReads.add(ref);',
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
     '    const requestCommit = release.runHeadSha || String(release.runId || 91).padStart(40, "0");',
     '    let request;',
@@ -626,12 +637,13 @@ function runQueueAssembleCli(t, specs, options = {}) {
       MAOMAO_TEST_REMOTE_PATH: remotePath,
       GH_TOKEN: 'test-token',
       GITHUB_TOKEN: 'test-token',
+      MAOMAO_QA_READ_TOKEN: 'qa-test-token',
       GITHUB_REPOSITORY: repository,
       ...extraEnv
     }
   });
   const initialArgs = [command, ...(options.autoBaseline ? [] : [baseline]), ...(options.push ? ['--push'] : [])];
-  const result = runQueue(initialArgs);
+  const result = runQueue(initialArgs, options.env);
   const remoteSha = () => {
     const remote = spawnSync('git', ['ls-remote', '--heads', remotePath, candidateRef], { cwd, encoding: 'utf8' });
     assert.equal(remote.status, 0, remote.stderr || remote.stdout);
@@ -661,6 +673,73 @@ function runQueueAssembleCli(t, specs, options = {}) {
     candidateDeployedFile, candidateMainOnlyFile, cwd, candidateRef, receiptPath, remotePath, remoteSha, runQueue, git: gitCommand
   };
 }
+
+test('dedicated QA reads reject every non-allowlisted request before fetch', async t => {
+  const prefix = '/repos/Bella0960/web-runtime-lab/';
+  const valid = prefix + 'actions/workflows/428897690/runs?branch=main&per_page=100&page=1';
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('Rejected requests must not reach fetch');
+  });
+  for (const path of [
+    valid.replace('web-runtime-lab', 'other'), prefix + 'actions/secrets',
+    prefix + 'actions/runs/1/artifacts?per_page=100&page=31',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1&extra=1',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1#fragment',
+    prefix + 'actions/runs/1/jobs?per_page=100&page=1\n',
+    prefix + 'contents/.github/qa-release-request.json?ref=main',
+    prefix + 'contents/.github/%2e%2e/qa-release-request.json?ref=' + 'a'.repeat(40)
+  ]) {
+    await assert.rejects(readQaApi(path), /allowlist/);
+  }
+  for (const options of [{ method: 'POST' }, { method: 'DELETE' }, { body: {} }]) {
+    await assert.rejects(readQaApi(valid, options), /read-only/);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('QA baseline reads use a dedicated token and retry only rate limits within budget', t => {
+  const cases = [
+    { env: { MAOMAO_QA_READ_TOKEN: '' }, error: /Missing MAOMAO_QA_READ_TOKEN/ },
+    { failures: [{ status: 403 }], error: /HTTP 403.*permissions/ },
+    { failures: [{ status: 403, headers: { 'x-ratelimit-remaining': '0' } }, { status: 429 }] },
+    { failures: Array.from({ length: 3 }, () => ({ status: 429 })), error: /retry budget exhausted/ },
+    { failures: [{ status: 429, headers: { 'retry-after': '60' } }], error: /retry budget exhausted/ }
+  ];
+  for (const { failures = [], env, error } of cases) {
+    const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+      command: 'resolve-baseline', autoBaseline: true,
+      env: { MAOMAO_TEST_QA_FAILURES: JSON.stringify(failures), ...env }
+    });
+    if (error) {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, error);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.doesNotMatch(result.stdout + result.stderr, /qa-test-token/);
+    assert.equal(candidateExists, false);
+  }
+});
+
+test('QA baseline deduplicates immutable requests and blocks uncertain live or scheduled state', t => {
+  for (const [release, error] of [
+    [{ duplicateRequest: true }, null],
+    [{ invalidLive: true }, /receipt returned invalid JSON/],
+    [{ activeSchedule: true }, /Scheduled QA run #97 is still active/]
+  ]) {
+    const { result, candidateExists } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
+      command: 'resolve-baseline', autoBaseline: true,
+      qaReleaseSequence: [{ source: 'latest', ...release }]
+    });
+    if (error) {
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, error);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+    }
+    assert.equal(candidateExists, false);
+  }
+});
 
 test('scheduled QA publication with matching live receipt becomes the automatic baseline', t => {
   const { result, receipt, latestQaSha } = runQueueAssembleCli(t, [{ id: 'TASK-10' }], {
@@ -1230,4 +1309,24 @@ test('a failed chat differential or any other applicable check still blocks a ba
   assert.equal(evaluate(chat, applicable).ready, true);
   assert.equal(evaluate({ ...chat, conclusion: 'failure' }, applicable).ready, false);
   assert.equal(evaluate(chat, { ...applicable, conclusion: 'failure' }).ready, false);
+});
+
+test('branch baseline dispatch can only run the owner-only read-only probe', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/engineering-ready-batch.yml', import.meta.url), 'utf8');
+  const [assemble, probe] = workflow.split('\n  baseline-only:\n');
+  assert.ok(probe);
+  assert.match(assemble, /github\.ref == 'refs\/heads\/main'/);
+  assert.ok(probe.includes("github.event_name == 'workflow_dispatch' &&"));
+  assert.ok(probe.includes("github.repository == 'Bella0960/q7v2k9n4x6r8' &&"));
+  assert.ok(probe.includes("github.ref == 'refs/heads/fix/w01-b00-01-qa-read' &&"));
+  assert.ok(probe.includes('github.actor == github.repository_owner &&'));
+  assert.match(probe, /github\.triggering_actor == github\.repository_owner\n    permissions:\n      contents: read\n/);
+  assert.ok(probe.includes('ref: ${{ github.sha }}'));
+  assert.match(probe, /persist-credentials: false/);
+  assert.deepEqual([...probe.matchAll(/^      - uses: (.+)$/gm)].map(match => match[1]),
+    ['actions/checkout@v4', 'actions/setup-node@v4']);
+  assert.deepEqual([...probe.matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]), ['MAOMAO_QA_READ_TOKEN']);
+  assert.deepEqual([...probe.matchAll(/^        run: (.+)$/gm)].map(match => match[1]),
+    ['node scripts/engineering-qa-queue.mjs resolve-baseline']);
+  assert.doesNotMatch(probe, /assemble|publish|push|invalidate|upload-artifact|download-artifact|contents: write/);
 });

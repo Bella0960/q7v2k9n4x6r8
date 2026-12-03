@@ -77,6 +77,7 @@ jobs:
       - name: Resolve and cross-check the current QA baseline
         id: baseline
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           PINNED_BASELINE: ${{ inputs.qa_baseline_sha }}
           INVALIDATE_CANDIDATE_SHA: ${{ inputs.invalidate_candidate_sha }}
         run: |
@@ -177,6 +178,7 @@ jobs:
         id: assemble
         if: inputs.invalidate_candidate_sha == '' && steps.recovery.outputs.skip != 'true'
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           QA_BASELINE: ${{ steps.baseline.outputs.sha }}
@@ -218,6 +220,7 @@ jobs:
         id: push
         if: steps.assemble.outputs.candidate_ready == 'true'
         env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           QA_BASELINE: ${{ steps.baseline.outputs.sha }}
         run: |
@@ -242,3 +245,27 @@ jobs:
           path: ${{ runner.temp }}/qa-release-request.json
           if-no-files-found: error
           retention-days: 90
+
+  baseline-only:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.repository == 'Bella0960/q7v2k9n4x6r8' &&
+      github.ref == 'refs/heads/fix/w01-b00-01-qa-read' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve the QA baseline with the read-only credential
+        env:
+          MAOMAO_QA_READ_TOKEN: ${{ secrets.MAOMAO_QA_READ_TOKEN }}
+        run: node scripts/engineering-qa-queue.mjs resolve-baseline
