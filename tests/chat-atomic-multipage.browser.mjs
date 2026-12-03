@@ -460,5 +460,43 @@ try {
     assert.equal(card.text, '');
     assert.equal(card.privateMessageId, dm.mid);
   });
+  await scenario('group game receipts wait for the group lock and retry without duplicates', async () => {
+    await a.evaluate(() => {
+      const group = { id: 'g-fixture', name: 'fixture group', ownerId: '__user', userMembership: 'joined',
+        members: ['r1', 'r2', 'r3'].map(id => ({ id, name: id })) };
+      localStorage.setItem('phone_groups', JSON.stringify([group]));
+      localStorage.setItem('chat_history_g-fixture', '[{"mid":"existing","text":"other tab"}]');
+    });
+    await a.goto(root + '/chat/chat/group-play.html?id=g-fixture');
+    await a.waitForFunction(() => !!window.GroupGameChatReceipts);
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:g-fixture', () => new Promise(release => {
+        window.releaseGameFixture = release;
+        resolve();
+      }));
+    }));
+    try {
+      await a.evaluate(() => {
+        const [group] = JSON.parse(localStorage.getItem('phone_groups'));
+        if (!GroupGameSessions.start({ group, actorId: '__user', gameId: 'mystery', badRoleId: 'r2' }).ok)
+          throw new Error('fixture game failed to start');
+        const ended = GroupGameSessions.cancel({ group, groupId: group.id, actorId: '__user' });
+        if (!ended.ok) throw new Error('fixture game failed to cancel');
+        const request = { group, session: ended.session, actorId: '__user' };
+        window.savedGameFixture = Promise.all([
+          GroupGameChatReceipts.publish(request), GroupGameChatReceipts.publish(request)
+        ]);
+      });
+      assert.deepEqual((await history('g-fixture')).map(item => item.mid), ['existing']);
+    } finally {
+      await b.evaluate(() => window.releaseGameFixture());
+    }
+    const result = await a.evaluate(() => window.savedGameFixture);
+    assert.ok(result.every(item => item.ok));
+    assert.equal(result.filter(item => item.duplicate).length, 1);
+    const rows = await history('g-fixture');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].type, 'group_game_result');
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

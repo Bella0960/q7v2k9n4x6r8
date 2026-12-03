@@ -9860,7 +9860,7 @@
                     session.hostId!==hostId || hostId==='__user' ||
                     session.voteError || session.voteCount!==session.players.length)return '';
                 var ownGroupId=String(currentGroup.id), roundId=expectedGameSessionId;
-                turnEffects.afterSave(function(){
+                turnEffects.afterSave(async function(){
                     var liveGroup=loadGroupById(ownGroupId);
                     var now=window.GroupGameSessions.getPublic(ownGroupId);
                     if(!liveGroup || !now || now.status!=='active' ||
@@ -9871,7 +9871,7 @@
                     });
                     if(!finished.ok)return finished;
                     var receipt=window.GroupGameChatReceipts &&
-                        window.GroupGameChatReceipts.publish({
+                        await window.GroupGameChatReceipts.publish({
                             group:liveGroup,session:finished.session,actorId:'__user'
                         });
                     if(receipt && receipt.ok && receipt.record)queueGameReveal(receipt.record);

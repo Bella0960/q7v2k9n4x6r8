@@ -27,7 +27,9 @@ function createHarness(randomOverride = null) {
     },
     removeItem(key) { records.delete(key); }
   };
-  const window = { localStorage: storage };
+  const window = { localStorage: storage, navigator: {
+    locks: { request(name, options, run) { return Promise.resolve().then(run); } }
+  } };
   const context = { window, localStorage: storage, console };
   // Deterministic regression: opaque session IDs can accidentally contain a role ID.
   if (typeof randomOverride === 'number') {
@@ -37,6 +39,7 @@ function createHarness(randomOverride = null) {
   }
   for (const script of [
     'shared/js/phone/phone_storage.js',
+    'shared/js/phone/chat-history-atomic.js',
     'shared/js/phone/group-game-session.js',
     'shared/js/phone/group-game-chat-receipts.js',
     'shared/js/phone/chat-context-policy.js'
@@ -59,7 +62,7 @@ function history(h, id = 'g1') {
   return JSON.parse(h.storage.getItem('chat_history_' + id) || '[]');
 }
 
-test('verified finish publishes once to original group chat; private votes never leak', () => {
+test('verified finish publishes once to original group chat; private votes never leak', async () => {
   const h = createHarness();
   const original = [{ mid: 'old1', time: 1700000000000,
     role: 'user', text: '旧群消息必须保留' }];
@@ -75,10 +78,10 @@ test('verified finish publishes once to original group chat; private votes never
   assert.equal(ended.ok, true);
   assert.equal(h.receipts.check({ group: group(), session: ended.session,
     actorId: '__user' }).exists, false);
-  const created = post(h, ended.session);
+  const created = await post(h, ended.session);
   assert.equal(created.ok, true);
   assert.equal(created.duplicate, false);
-  const again = post(h, ended.session);
+  const again = await post(h, ended.session);
   assert.equal(again.ok, true);
   assert.equal(again.duplicate, true);
   assert.equal(history(h).length, 2);
@@ -104,13 +107,13 @@ test('verified finish publishes once to original group chat; private votes never
     actorId: '__user' }).exists, true);
 });
 
-test('cancelled session generates a no-reveal receipt with no secret fields', () => {
+test('cancelled session generates a no-reveal receipt with no secret fields', async () => {
   const h = createHarness();
   const started = start(h);
   assert.equal(started.ok, true);
   const cancelled = h.games.cancel({ group: group(), groupId: 'g1', actorId: '__user' });
   assert.equal(cancelled.ok, true);
-  const created = post(h, cancelled.session);
+  const created = await post(h, cancelled.session);
   assert.equal(created.ok, true);
   const record = history(h)[0];
   assert.equal(record.groupGame.status, 'cancelled');
@@ -129,12 +132,12 @@ test('cancelled session generates a no-reveal receipt with no secret fields', ()
     assert.equal(Object.hasOwn(record.groupGame, privateField), false,
       privateField + ' must not enter the public cancellation receipt');
   }
-  assert.equal(post(h, cancelled.session).duplicate, true);
+  assert.equal((await post(h, cancelled.session)).duplicate, true);
   assert.equal(start(h).ok, true, 'the next round can start after posting cancellation');
 });
 
 
-test('opaque cancellation session ID containing r2 must not look like a private role leak', () => {
+test('opaque cancellation session ID containing r2 must not look like a private role leak', async () => {
   const forcedRandom = Number.parseInt('7r2abcde', 36) / (36 ** 8);
   const h = createHarness(forcedRandom);
   const started = start(h);
@@ -142,7 +145,7 @@ test('opaque cancellation session ID containing r2 must not look like a private 
   assert.match(started.session.sessionId, /r2/, 'fixture must contain role-like bytes');
   const cancelled = h.games.cancel({ group: group(), groupId: 'g1', actorId: '__user' });
   assert.equal(cancelled.ok, true);
-  assert.equal(post(h, cancelled.session).ok, true);
+  assert.equal((await post(h, cancelled.session)).ok, true);
   const receipt = history(h)[0];
   assert.equal(receipt.groupGame.sessionId, cancelled.session.sessionId);
   assert.equal(receipt.groupGame.revealedRoleId, '');
@@ -153,12 +156,12 @@ test('opaque cancellation session ID containing r2 must not look like a private 
   assert.equal(Object.hasOwn(receipt.groupGame, 'privateVotes'), false);
 });
 
-test('malformed or non-array history is protected, with no replacement', () => {
+test('malformed or non-array history is protected, with no replacement', async () => {
   for (const corrupt of ['{', '{}', '{"messages":[]}']) {
     const h = createHarness();
     const ended = finishAfterStart(h);
     h.storage.setItem('chat_history_g1', corrupt);
-    const result = post(h, ended.session);
+    const result = await post(h, ended.session);
     assert.equal(result.ok, false);
     assert.equal(result.code, 'HISTORY_CORRUPT');
     assert.equal(h.storage.getItem('chat_history_g1'), corrupt);
@@ -172,73 +175,73 @@ function finishAfterStart(h) {
   return result;
 }
 
-test('save failure leaves prior messages untouched, then retry adds exactly one card', () => {
+test('save failure leaves prior messages untouched, then retry adds exactly one card', async () => {
   const h = createHarness();
   h.storage.setItem('chat_history_g1',
     JSON.stringify([{ mid: 'm-old', role: 'assistant', text: '先前聊天', time: 1000 }]));
   const ended = finishAfterStart(h);
   h.storage.failWrite = true;
-  const failure = post(h, ended.session);
+  const failure = await post(h, ended.session);
   assert.equal(failure.ok, false);
   assert.equal(failure.code, 'SAVE_FAILED');
   assert.equal(history(h).length, 1);
   h.storage.failWrite = false;
-  assert.equal(post(h, ended.session).ok, true);
-  assert.equal(post(h, ended.session).duplicate, true);
+  assert.equal((await post(h, ended.session)).ok, true);
+  assert.equal((await post(h, ended.session)).duplicate, true);
   assert.equal(history(h).length, 2);
 });
 
-test('former legacy chat history in phone_data_v2 survives result projection', () => {
+test('former legacy chat history in phone_data_v2 survives result projection', async () => {
   const h = createHarness();
   const legacy = [{ mid: 'legacy1', time: 1020, role: 'user', text: '来自旧存储的消息' }];
   h.storage.setItem('phone_data_v2', JSON.stringify({
     g1: { chat: { history: legacy } }
   }));
   const ended = finishAfterStart(h);
-  assert.equal(post(h, ended.session).ok, true);
+  assert.equal((await post(h, ended.session)).ok, true);
   assert.deepEqual(history(h)[0], legacy[0]);
   assert.equal(history(h).length, 2);
 });
 
-test('a renamed member does not make the historical receipt duplicate conflict', () => {
+test('a renamed member does not make the historical receipt duplicate conflict', async () => {
   const h = createHarness();
   const ended = finishAfterStart(h);
-  assert.equal(post(h, ended.session).ok, true);
+  assert.equal((await post(h, ended.session)).ok, true);
   const firstName = history(h)[0].groupGame.revealedName;
   const renamed = group();
   renamed.members[1].nickname = '新群头衔昵称';
-  const result = post(h, ended.session, renamed);
+  const result = await post(h, ended.session, renamed);
   assert.equal(result.ok, true);
   assert.equal(result.duplicate, true);
   assert.equal(history(h).length, 1);
   assert.equal(history(h)[0].groupGame.revealedName, firstName);
 });
 
-test('the active, stale, unauthorized or tampered session is rejected', () => {
+test('the active, stale, unauthorized or tampered session is rejected', async () => {
   const h = createHarness();
   const active = start(h);
   assert.equal(active.ok, true);
-  assert.equal(post(h, active.session).code, 'NOT_CLOSED');
-  assert.equal(h.receipts.publish({ group: group(), session: active.session,
-    actorId: 'r1' }).code, 'NO_PERMISSION');
+  assert.equal((await post(h, active.session)).code, 'NOT_CLOSED');
+  assert.equal((await h.receipts.publish({ group: group(), session: active.session,
+    actorId: 'r1' })).code, 'NO_PERMISSION');
   const ended = finish(h);
   assert.equal(ended.ok, true);
-  assert.equal(h.receipts.publish({ group: group(), session: {
+  assert.equal((await h.receipts.publish({ group: group(), session: {
     ...ended.session, sessionId: 'old_session'
-  }, actorId: '__user' }).code, 'UNVERIFIED_RESULT');
+  }, actorId: '__user' })).code, 'UNVERIFIED_RESULT');
 
   const key = 'phone_group_game_v1_g1';
   const saved = JSON.parse(h.storage.getItem(key));
   saved.voteCount = 2; // contradictory: no ballots/tally were cast
   h.storage.setItem(key, JSON.stringify(saved));
-  assert.equal(post(h, ended.session).code, 'INVALID_TALLY');
+  assert.equal((await post(h, ended.session)).code, 'INVALID_TALLY');
   assert.equal(history(h).length, 0);
 });
 
-test('game result is a non-AI system receipt and page uses a genuine chat card', () => {
+test('game result is a non-AI system receipt and page uses a genuine chat card', async () => {
   const h = createHarness();
   const ended = finishAfterStart(h);
-  assert.equal(post(h, ended.session).ok, true);
+  assert.equal((await post(h, ended.session)).ok, true);
   const dialogue = h.window.ChatContextPolicy.mapHistoryToApiMessages(history(h),
     text => text, { isGroupChat: true });
   assert.equal(dialogue.some(item => String(item.content).includes('坏人是')), false,
@@ -263,7 +266,7 @@ test('game result is a non-AI system receipt and page uses a genuine chat card',
 });
 
 
-test('game pane is mounted only after its five-category settings container exists', () => {
+test('game pane is mounted only after its five-category settings container exists', async () => {
   const page = read('chat/chat/group-play.html');
   const settingsScript = page.search(/group-settings-layout\.js\?v=[\w-]+[^>]*\bdefer\b/);
   const gameScript = page.indexOf('group-game-panel.js?v=20261116gpanel6');
@@ -276,7 +279,7 @@ test('game pane is mounted only after its five-category settings container exist
 });
 
 
-test('appointed role moderator stays credited after group nickname changes', () => {
+test('appointed role moderator stays credited after group nickname changes', async () => {
   const h=createHarness();
   const selected=h.games.start({group:group(),actorId:'__user',
     gameId:'mystery',hostId:'r3',badRoleId:'r2',allowPrivate:false});
@@ -288,7 +291,7 @@ test('appointed role moderator stays credited after group nickname changes', () 
     targetId:'r1',eventId:'mod-r2'}).ok,true);
   const closed=h.games.finish({group:group(),groupId:'g1',sessionId:sid,actorId:'r3'});
   assert.equal(closed.ok,true);
-  const saved=post(h,closed.session);
+  const saved=await post(h,closed.session);
   assert.equal(saved.ok,true);
   const previous=history(h)[0];
   assert.equal(previous.groupGame.hostId,'r3');
@@ -302,9 +305,21 @@ test('appointed role moderator stays credited after group nickname changes', () 
   }
   const renamed=group();
   renamed.members[2].nickname='改了名字的主持人';
-  assert.equal(post(h,closed.session,renamed).duplicate,true);
+  assert.equal((await post(h,closed.session,renamed)).duplicate,true);
   assert.equal(history(h).length,1);
   assert.equal(history(h)[0].groupGame.hostName,'沈知');
   const chat=read('chat/chat/chat-detail.html');
   assert.match(chat,/gameResult\.hostName/);
+});
+
+test('publishing a game receipt waits for the atomic history writer', async () => {
+  const h = createHarness();
+  const ended = finishAfterStart(h);
+  let release;
+  h.window.ChatHistoryAtomic = { appendIf() { return new Promise(resolve => { release = resolve; }); } };
+  const pending = post(h, ended.session);
+  assert.equal(typeof release, 'function');
+  assert.deepEqual(history(h), []);
+  release({ ok: false, error: { code: 'QUOTA_EXCEEDED' } });
+  assert.equal((await pending).ok, false);
 });
