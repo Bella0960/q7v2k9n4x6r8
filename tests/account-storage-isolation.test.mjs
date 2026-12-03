@@ -531,3 +531,62 @@ test('管理中心桌面入口只为超级管理员加入个人布局', () => {
   assert.match(home, /currentLayout\.pages\[pageIndex\]\.splice/);
   assert.match(home, /currentLayout\.pages = \(currentLayout\.pages \|\| \[\]\)\.map/);
 });
+
+test('未知账号角色在解析阶段显示阻断页', () => {
+  const local = makeStorage();
+  const window = { localStorage: local, sessionStorage: makeStorage(), indexedDB: null, caches: null, stop() {} };
+  const document = {
+    querySelector(selector) {
+      if (selector.includes('mao-account-id')) return { content: 'MAO-DDDDDDDDDDDD' };
+      if (selector.includes('mao-account-role')) return { content: 'unknown' };
+      return null;
+    },
+    documentElement: { innerHTML: '' }
+  };
+  vm.runInNewContext(scopeSource, { window, document, console, Object, Array, Proxy, Reflect, Promise, encodeURIComponent, Symbol });
+  assert.match(document.documentElement.innerHTML, /账号数据隔离暂不可用/);
+  assert.equal(window.__MAO_ACCOUNT_SCOPE__, undefined,
+    'failure must never expose a falsely ready account namespace marker');
+});
+
+test('会话失效后旧页面的存储、IndexedDB 与 Cache 访问都会被拒绝', async () => {
+  const accountId = 'MAO-AAAAAAAAAAAA';
+  let probes = 0;
+  const a = createScope({
+    accountId,
+    role: 'user',
+    fetchImpl: async () => {
+      probes += 1;
+      if (probes === 1) {
+        return {
+          ok: true, status: 200,
+          json: async () => ({ account: { id: accountId, role: 'user', status: 'active' } })
+        };
+      }
+      return {
+        ok: false, status: 401,
+        json: async () => ({ error: { code: 'ACCOUNT_SESSION_REQUIRED' } })
+      };
+    }
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, true);
+  a.window.localStorage.setItem('profile', 'A');
+  assert.equal(a.window.localStorage.getItem('profile'), 'A');
+
+  // 推进探针节流时间，再触发一次 focus 会话复核（401）。
+  a.clock.now += 2000;
+  const focus = a.storageListeners.find(item => item.type === 'focus');
+  assert.ok(focus, 'session probe focus listener must be registered');
+  focus.listener();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(a.window.redirectedTo, '/account/index.html');
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, false, '失效后 ready 必须立即变为 false');
+  assert.equal(a.window.localStorage.getItem('profile'), null, '失效后不得继续读取旧账号数据');
+  assert.equal(a.window.localStorage.length, 0);
+  assert.throws(() => a.window.localStorage.setItem('profile', 'B'), /存储访问被拒绝/);
+  assert.throws(() => a.window.localStorage.removeItem('profile'), /存储访问被拒绝/);
+  assert.throws(() => a.window.indexedDB.open('private-db'), /存储访问被拒绝/);
+  await assert.rejects(a.window.caches.open('private-cache'), /存储访问被拒绝/);
+});
