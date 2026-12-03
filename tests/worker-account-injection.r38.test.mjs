@@ -182,7 +182,56 @@ test('W12 页面缺少 <head>：拒绝注入而不是下发未隔离页面', asy
   assert.ok(!html.includes('no head'), '阻断页不得包含原始页面内容');
 });
 
-/* ================= 三、公开页面不受影响 ================= */
+/* ================= 三、R60：账号保护脚本与发布版本统一 ================= */
+
+const RELEASE = 'a'.repeat(24);
+
+/** 带真实发布清单的 env：/pwa-release.json 返回 release，scope 脚本返回真实 JS。 */
+function envWithRelease({ auth = activeUser, body = PAGE, release = RELEASE } = {}) {
+  const env = envWith({ auth, body });
+  const assetFetch = env.ASSETS.fetch;
+  env.ASSETS.fetch = async request => {
+    const path = new URL(request.url).pathname;
+    if (path === '/pwa-release.json') return Response.json({ release });
+    if (path === '/shared/js/mao-account-scope.js') {
+      return new Response('window.__MAO_ACCOUNT_SCOPE__={ready:false};', {
+        headers: {
+          'content-type': 'application/javascript; charset=utf-8',
+          'cache-control': 'public, max-age=31536000, immutable'
+        }
+      });
+    }
+    return assetFetch(request);
+  };
+  return env;
+}
+
+test('W14 页面没有 build meta 时，注入的 scope 脚本仍绑定当前部署 release', async () => {
+  const html = await (await fetchDoc(URL_PROTECTED, envWithRelease())).text();
+  assert.match(html,
+    new RegExp('mao-account-scope\\.js\\?v=4&mao_rev=' + RELEASE),
+    'scope 脚本必须带上部署 release，不能只靠固定 ?v=4');
+});
+
+test('W15 旧发布页面请求 scope 脚本不会被 409：始终返回当前账号保护脚本', async () => {
+  const env = envWithRelease();
+  const res = await fetchDoc(
+    'https://mao.test/shared/js/mao-account-scope.js?v=4&mao_rev=' + 'b'.repeat(24), env);
+  assert.equal(res.status, 200, '旧 release 也必须拿到账号保护脚本，不得 409');
+  const cacheControl = String(res.headers.get('cache-control') || '').toLowerCase();
+  assert.ok(cacheControl.includes('no-store'), '账号保护脚本不得缓存：' + cacheControl);
+  assert.equal(res.headers.get('x-mao-release'), RELEASE);
+  assert.match(await res.text(), /__MAO_ACCOUNT_SCOPE__/);
+});
+
+test('W16 无 mao_rev 的 scope 请求同样 no-store 且不返回旧缓存头', async () => {
+  const env = envWithRelease();
+  const res = await fetchDoc('https://mao.test/shared/js/mao-account-scope.js?v=4', env);
+  assert.equal(res.status, 200);
+  assert.equal(String(res.headers.get('cache-control') || '').toLowerCase(), 'no-store');
+});
+
+/* ================= 四、公开页面不受影响 ================= */
 
 test('W13 登录入口是公开页：不需要账号注入也能打开', async () => {
   const env = envWith({

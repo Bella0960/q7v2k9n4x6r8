@@ -46,7 +46,6 @@ const APP_SHELL = [
   './account/settings-link.js?v=1',
   './account/manage.js',
   './account/manage.css',
-  './shared/js/mao-account-scope.js?v=4',
   './tutorial/tutorial.html',
   './forum/forum.html',
   './forum/forum-detail.html',
@@ -360,6 +359,14 @@ self.addEventListener('fetch', event => {
   // Release manifest must never come from a previous shell cache.
   if (url.pathname === '/pwa-release.json') {
     event.respondWith(fetch(req, { cache: 'no-store' }));
+    return;
+  }
+  // The account protection script is always the current deployment's guard.
+  // It must never be served from this or any previous shell cache, and an old
+  // release's page must not receive a 409 that would leave it unprotected.
+  if (url.pathname === '/shared/js/mao-account-scope.js') {
+    event.respondWith(fetch(req, { cache: 'no-store' }).catch(() =>
+      new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } })));
     return;
   }
   // Build-stamped JS/CSS has an exact cache key. Do this before all legacy
