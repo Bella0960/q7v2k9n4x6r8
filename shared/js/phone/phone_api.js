@@ -20,6 +20,81 @@
     }
 
     var NS = global.PhoneAPI = {};
+
+    function byteLength(value) {
+        var bytes = 0;
+        for (var character of value) {
+            var code = character.codePointAt(0);
+            bytes += code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+        }
+        return bytes;
+    }
+
+    function validateMessages(messages, requestFields) {
+        var text = 0;
+        var imageBytes = 0;
+        function count(value) {
+            if (typeof value !== 'string') return false;
+            text += Array.from(value).length;
+            return true;
+        }
+        if (!Array.isArray(messages) || !messages.length) return {ok:false,code:'INVALID_MESSAGES'};
+        for (var message of messages) {
+            if (!message || !count(message.role)) return {ok:false,code:'INVALID_MESSAGES'};
+            if (count(message.content)) continue;
+            if (!Array.isArray(message.content)) return {ok:false,code:'INVALID_MESSAGES'};
+            for (var part of message.content) {
+                if (part?.type === 'text' && count(part.text)) continue;
+                var url = part?.image_url?.url;
+                if (part?.type !== 'image_url' || typeof url !== 'string') return {ok:false,code:'INVALID_MESSAGES'};
+                if (url.startsWith('data:')) imageBytes += byteLength(url);
+                else count(url);
+            }
+        }
+        var bytes = byteLength(JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages));
+        return {ok:text <= 24000 && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
+            code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
+    }
+
+    NS.validateMessages = validateMessages;
+
+    // Central dispatch guard shared by every model outlet (PhoneAPI + PhoneStream).
+    // Pages protected by the Worker carry a `mao-account-id` meta plus the account
+    // scope script. If the page declares an account but the scope failed to load
+    // (or points at a different account), refuse to spend a model request: the
+    // prompt was assembled for an identity the page can no longer prove.
+    // Unprotected local/offline pages have neither marker and stay unchanged.
+    NS.assertDispatchAllowed = function () {
+        var doc = global.document;
+        var meta = doc && typeof doc.querySelector === 'function'
+            ? doc.querySelector('meta[name="mao-account-id"]') : null;
+        var pageAccount = meta && typeof meta.getAttribute === 'function'
+            ? String(meta.getAttribute('content') || '').trim() : '';
+        if (!pageAccount) return;
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var error = new Error('ACCOUNT_SCOPE_UNAVAILABLE');
+        error.code = 'ACCOUNT_SCOPE_UNAVAILABLE';
+        if (!scope || scope.ready !== true) throw error;
+        if (String(scope.accountId || '').trim() !== pageAccount) {
+            var mismatch = new Error('ACCOUNT_SCOPE_MISMATCH');
+            mismatch.code = 'ACCOUNT_SCOPE_MISMATCH';
+            throw mismatch;
+        }
+    };
+    NS.serializeChatRequest = function (body) {
+        if (!body || typeof body.model !== 'string' || !body.model.trim() ||
+            typeof body.stream !== 'boolean' || !Number.isFinite(body.temperature) ||
+            (body.top_p != null && (!Number.isFinite(body.top_p) || body.top_p <= 0 || body.top_p > 1)) ||
+            (body.max_tokens != null && (!Number.isSafeInteger(body.max_tokens) || body.max_tokens < 1))) {
+            throw new Error('INVALID_REQUEST_BODY');
+        }
+        var serialized = JSON.stringify(body);
+        var snapshot = JSON.parse(serialized);
+        var result = validateMessages(snapshot.messages, snapshot);
+        if (!result.ok) throw new Error(result.code);
+        return serialized;
+    };
+
     // The existing complete()/completeJSON() path forwards opts.signal to fetch
     // and aborts on pagehide. Advertise that verified contract to NPC discovery.
     NS.supportsAbortSignal = true;
@@ -41,12 +116,25 @@
     /* ========== 单次 completion ========== */
 
     NS.complete = function (opts) {
+        return completeRequest(opts, false);
+    };
+
+    // One business terminal per request, including structured-output validation (#533).
+    async function completeRequest(opts, structured) {
+        opts = opts || {};
         // opts: { system, user, messages, temperature, model, timeoutMs, signal? }
         var config = opts.apiConfig || (Storage ? Storage.getApiConfig() : {});
         var apiKey = (config.apiKey || '').trim();
+        var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+        var attemptId;
+        function reportTerminal(kind, status) {
+            reportDiagnostic(opts, { stage: 'request-terminal', requestId: requestId,
+                attemptId: attemptId, kind: kind, status: status });
+        }
         if (!apiKey) {
+            reportTerminal('config');
             var err = new Error('未配置 API Key');
-            log('error', opts.model || config.model, 0, err.message);
+            log('error', opts.model || config.model, 0, err.message, requestId);
             return Promise.reject(err);
         }
 
@@ -67,82 +155,158 @@
             stream: false
         };
         // 高级参数（API 设置多方案升级）：仅在明确设置时发送，留空 = 用服务商默认值
-        var maxTokens = Number(config.maxTokens);
+        var maxTokens = Number(opts.maxTokens ?? config.maxTokens);
         if (maxTokens > 0) body.max_tokens = Math.floor(maxTokens);
         var topP = Number(config.topP);
         if (topP > 0 && topP < 1) body.top_p = topP;
 
+        var serialized;
+        try { serialized = NS.serializeChatRequest(body); }
+        catch (error) { reportTerminal('config'); throw error; }
+
         var start = Date.now();
         var controller = new AbortController();
-        var externalSignal = opts && opts.signal;
+        var externalSignal = opts.signal;
         var cancelledByCaller = false;
         var timedOut = false;
-        function onCallerAbort() {
-            cancelledByCaller = true;
+        var terminal = false;
+        var timer;
+        var httpStatus;
+        var observe;
+        var responseText = '';
+        var usage;
+        var rejectAbort;
+        var abortPromise = new Promise(function (_, reject) { rejectAbort = reject; });
+        // A pre-aborted request may not enter a race at all.
+        abortPromise.catch(function () {});
+        function abortError() {
+            var error = new Error(cancelledByCaller ? '请求已取消' : '请求超时（' + timeoutMs + 'ms）');
+            if (cancelledByCaller) error.name = 'AbortError';
+            return error;
+        }
+        function abortRequest(caller) {
+            if (terminal || controller.signal.aborted) return;
+            cancelledByCaller = caller;
+            timedOut = !caller;
+            rejectAbort(abortError());
             controller.abort();
         }
-        // 可选取消接口，供番外暂停等调用方使用；旧 API 调用不传 signal 时行为不变。
-        if (externalSignal && typeof externalSignal.addEventListener === 'function') {
-            if (externalSignal.aborted) onCallerAbort();
-            else externalSignal.addEventListener('abort', onCallerAbort, { once: true });
+        function onCallerAbort() { abortRequest(true); }
+        function ensureActive() { if (controller.signal.aborted) throw abortError(); }
+        function bounded(promise) { return Promise.race([promise, abortPromise]); }
+        function httpError(detail) {
+            var error = new Error('HTTP ' + httpStatus + (opts.onDiagnostic || !detail ? '' : ' ' + String(detail).slice(0, 200)));
+            error.status = httpStatus;
+            return error;
         }
-        var timer = setTimeout(function () { timedOut = true; controller.abort(); }, timeoutMs);
-
+        var canListen = externalSignal && typeof externalSignal.addEventListener === 'function';
+        var canListenPage = typeof global.addEventListener === 'function' && typeof global.removeEventListener === 'function';
         var requestUrl = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
-        var observe = observeRequest(requestUrl, body.messages);
-        var httpStatus;
-        return fetch(requestUrl, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + apiKey
-            },
-            signal: controller.signal,
-            body: JSON.stringify(body)
-        }).then(function (response) {
+        try {
+            if (externalSignal && externalSignal.aborted) onCallerAbort();
+            ensureActive(); // Do not start or record a network request after cancellation.
+            if (canListen) externalSignal.addEventListener('abort', onCallerAbort, { once: true });
+            if (canListenPage) global.addEventListener('pagehide', onCallerAbort, { once: true });
+            timer = setTimeout(function () { abortRequest(false); }, timeoutMs);
+            try { opts.verifyDispatch?.(); } catch (_) {
+                var denied = new Error('请求授权已变化');
+                denied.code = 'DISPATCH_DENIED';
+                throw denied;
+            }
+            // Shared identity guard: every caller inherits it, including pages
+            // that never pass verifyDispatch.
+            try { NS.assertDispatchAllowed(); } catch (guardError) {
+                var guardDenied = new Error('页面身份已失效');
+                guardDenied.code = guardError.code || 'ACCOUNT_SCOPE_UNAVAILABLE';
+                throw guardDenied;
+            }
+            observe = observeRequest(requestUrl, body.messages);
+            ensureActive();
+            attemptId = requestId + ':1';
+            var fetchPromise = Promise.resolve(fetch(requestUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + apiKey
+                },
+                signal: controller.signal,
+                body: serialized
+            }));
+            // A non-cooperating fetch adapter can resolve after our terminal.
+            fetchPromise.then(function (late) {
+                if (controller.signal.aborted && late?.body && typeof late.body.cancel === 'function') {
+                    try { Promise.resolve(late.body.cancel()).catch(function () {}); } catch (_) {}
+                }
+            }, function () {});
+            var response = await bounded(fetchPromise);
+            ensureActive();
             if (!response.ok) {
                 httpStatus = response.status;
-                return response.text().then(function (txt) {
-                    var e = new Error('HTTP ' + response.status + (opts.onDiagnostic ? '' : ' ' + txt.slice(0, 200)));
-                    e.status = response.status;
-                    log('error', model, start, e.message);
-                    throw e;
-                });
+                var detail = '';
+                try { detail = await bounded(response.text()); }
+                catch (error) { if (cancelledByCaller || (timedOut && httpStatus >= 500)) throw abortError(); }
+                if (cancelledByCaller) throw abortError();
+                throw httpError(detail);
             }
-            return response.json();
-        }).then(function (data) {
+            var data = await bounded(response.json());
+            ensureActive();
             var choice = data?.choices?.[0];
             var content = choice?.message?.content;
             var text = typeof content === 'string' ? content : Array.isArray(content)
                 ? content.map(function (part) { return typeof part?.text === 'string' ? part.text : ''; }).join('')
                 : '';
+            responseText = text;
+            usage = data?.usage;
             reportDiagnostic(opts, {
                 stage: 'response', characters: text.length, fenced: /\x60\x60\x60/.test(text),
                 finish: choice?.finish_reason === 'length' ? 'length' : choice?.finish_reason === 'stop' ? 'stop' : 'other',
                 reasoningOnly: !text && Boolean(choice?.message?.reasoning_content || choice?.message?.reasoning)
             });
-            observe?.(text, null, data?.usage);
-            log('success', model, start);
-            return text;
-        }).catch(function (err) {
-            observe?.('', httpStatus ? { kind: 'http', status: httpStatus }
-                : timedOut ? { kind: 'abort', reason: 'connect' }
-                : { kind: err?.name === 'AbortError' ? 'cancelled' : 'network' });
-            reportDiagnostic(opts, { stage: 'request-error', status: httpStatus || 0, timedOut: timedOut });
-            if (err && err.name === 'AbortError') {
-                err = new Error(cancelledByCaller ? '请求已取消' :
-                    (timedOut ? '请求超时（' + timeoutMs + 'ms）' : '请求已中断'));
-                if (cancelledByCaller) err.name = 'AbortError';
+            ensureActive();
+            if (structured) {
+                var parsed = cleanJSON(text);
+                reportDiagnostic(opts, { stage: 'parse', ok: parsed.ok });
+                ensureActive();
+                terminal = true;
+                observe?.(text, parsed.ok ? null : { kind: 'stream' }, usage);
+                reportTerminal(parsed.ok ? 'success' : 'stream');
+                log(parsed.ok ? 'success' : 'error', model, start, parsed.ok ? '' : '模型返回的 JSON 格式无效', requestId, attemptId);
+                return parsed;
             }
-            log('error', model, start, err && err.message ? err.message : String(err));
+            if (!text.trim()) throw new Error('API 已连接，但没有返回可用的聊天正文');
+            terminal = true;
+            observe?.(text, null, usage);
+            reportTerminal('success');
+            log('success', model, start, '', requestId, attemptId);
+            return text;
+        } catch (err) {
+            terminal = true;
+            if (cancelledByCaller) err = abortError();
+            else if (timedOut && (!httpStatus || httpStatus >= 500)) {
+                err = abortError();
+                httpStatus = null;
+            } else if (httpStatus && err?.status !== httpStatus) err = httpError('');
+            else if (err && err.name === 'AbortError') err = new Error('请求已中断');
+            var outcome = cancelledByCaller ? { kind: 'cancelled' }
+                : httpStatus ? { kind: 'http', status: httpStatus }
+                : timedOut ? { kind: 'abort', reason: 'connect' }
+                : { kind: err?.code === 'DISPATCH_DENIED' ? 'config' : 'network' };
+            observe?.(responseText, outcome, usage);
+            reportTerminal(outcome.kind, outcome.status);
+            reportDiagnostic(opts, { stage: 'request-error', status: httpStatus || 0, timedOut: timedOut });
+            // Keep raw provider errors out of persistent diagnostic logs.
+            log('error', model, start, cancelledByCaller ? '请求已取消'
+                : httpStatus ? 'HTTP ' + httpStatus
+                : timedOut ? '请求超时（' + timeoutMs + 'ms）' : 'API 请求或响应解析失败', requestId, attemptId);
             throw err;
-        }).finally(function () {
+        } finally {
             clearTimeout(timer);
-            if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+            if (canListen && typeof externalSignal.removeEventListener === 'function') {
                 externalSignal.removeEventListener('abort', onCallerAbort);
             }
-        });
-    };
+            if (canListenPage) global.removeEventListener('pagehide', onCallerAbort);
+        }
+    }
 
 
     /* ========== 图片生成（OpenAI-compatible Images API） ========== */
@@ -196,6 +360,12 @@
         };
         if (opts.quality) body.quality = String(opts.quality);
 
+        var serialized = JSON.stringify(body);
+        if (Array.from(prompt).length > 24000 || byteLength(serialized) > 128 * 1024) {
+            clearTimeout(timer);
+            return Promise.reject(new Error('IMAGE_REQUEST_BUDGET'));
+        }
+
         function decodeBase64Image(encoded, mimeType) {
             var binary;
             var cleanEncoded = '';
@@ -220,7 +390,7 @@
                 'Authorization': 'Bearer ' + apiKey
             },
             signal: controller.signal,
-            body: JSON.stringify(body)
+            body: serialized
         }).then(function (response) {
             if (!response.ok) {
                 httpStatus = response.status;
@@ -287,11 +457,7 @@
     }
 
     NS.completeJSON = function (opts) {
-        return NS.complete(opts).then(function (raw) {
-            var parsed = cleanJSON(raw);
-            if (opts.onDiagnostic) reportDiagnostic(opts, { stage: 'parse', ok: parsed.ok });
-            return parsed;
-        });
+        return completeRequest(opts, true);
     };
 
     /* ========== JSON 清洗 ========== */
@@ -340,15 +506,16 @@
 
     /* ========== 日志 ========== */
 
-    function log(status, model, startMs, errorMsg) {
+    function log(status, model, startMs, errorMsg, requestId, attemptId) {
         if (!Storage) return;
         try {
             Storage.pushApiLog({
                 id: Date.now().toString(36) + Math.floor(Math.random() * 1000),
+                ...(requestId ? { requestId: requestId, attemptId: attemptId } : {}),
                 time: Date.now(),
                 model: model || 'unknown',
                 status: status,
-                duration: Date.now() - startMs,
+                duration: startMs > 0 ? Math.max(0, Date.now() - startMs) : 0,
                 errorMsg: (status === 'error' && errorMsg) ? String(errorMsg).slice(0, 200) : ''
             });
         } catch (e) {}

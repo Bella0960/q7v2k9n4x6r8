@@ -6,8 +6,14 @@ import { chromium } from 'playwright';
 
 const source = fs.readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8');
 const repo = path.resolve(new URL('..', import.meta.url).pathname);
+const testAccount = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/accounts/me') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ ok: true, account: testAccount }));
+    return;
+  }
   if (url.pathname === '/v1/chat/completions') {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'checkpoint fixture text' } }] }) + '\n\n');
@@ -18,6 +24,13 @@ const server = http.createServer((req, res) => {
   const file = path.resolve(repo, '.' + url.pathname);
   if (file.startsWith(repo + path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) {
     res.writeHead(200, { 'content-type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
+    if (url.pathname === '/chat/chat/chat-detail.html') {
+      const accountTags = `<meta name="mao-account-id" content="${testAccount.id}">` +
+        `<meta name="mao-account-role" content="${testAccount.role}">` +
+        '<script src="/shared/js/mao-account-scope.js"></script>';
+      res.end(fs.readFileSync(file, 'utf8').replace(/<head[^>]*>/i, head => head + accountTags));
+      return;
+    }
     res.end(fs.readFileSync(file));
     return;
   }

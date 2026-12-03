@@ -46,6 +46,27 @@
     return Math.max(1, Math.floor(elapsed / (24 * 60 * 60 * 1000))) + '天前';
   }
 
+  function canRead(post, options) {
+    if (post.deleted || post.revoked || post.deletedAt || post.revokedAt ||
+        post.retracted || post.retractedAt || post.active === false) return false;
+    if (post.accountId != null && post.accountId !== options.accountId) return false;
+    if (post.visibility === 'public') return true;
+    var viewers = options.viewerIds;
+    if (!Array.isArray(viewers) || !viewers.length ||
+        !viewers.every(function (id) { return typeof id === 'string' && id.length > 0; })) return false;
+    if (post.visibility === 'custom') {
+      return Array.isArray(post.visibleTo) && post.visibleTo.every(function (id) {
+        return typeof id === 'string' && id.length > 0;
+      }) && viewers.every(function (id) { return post.visibleTo.includes(id); });
+    }
+    if (post.visibility === 'friends' && typeof options.isFriend === 'function') {
+      return viewers.every(function (id) {
+        try { return options.isFriend(post.authorId, id) === true; } catch (_) { return false; }
+      });
+    }
+    return false;
+  }
+
   function collectRolePublicMoments(roleId, moments, options) {
     options = options && typeof options === 'object' ? options : {};
     var id = String(roleId == null ? '' : roleId).trim();
@@ -64,9 +85,7 @@
       if (!post || typeof post !== 'object') return;
       if (String(post.authorId == null ? '' : post.authorId) !== id) return;
 
-      // Only content visible to friends or the public is a cross-scene source.
-      var visibility = String(post.visibility || 'public').toLowerCase();
-      if (visibility !== 'public' && visibility !== 'friends') return;
+      if (!canRead(post, options)) return;
 
       var time = normalizeTimestamp(post.time || post.timestamp || post.createdAt);
       if (!time || time > now + 5 * 60 * 1000 || now - time > maxAge) return;
@@ -117,6 +136,10 @@
     list.slice(0, maxMembers).forEach(function (member) {
       if (!member || member.id == null) return;
       var entries = collectRolePublicMoments(member.id, moments, {
+        accountId: options.accountId,
+        viewerIds: list.every(function (member) { return member?.id != null; })
+          ? list.map(function (member) { return String(member.id); }) : [],
+        isFriend: options.isFriend,
         now: options.now,
         maxAgeMs: options.maxAgeMs,
         maxEntries: 1,
