@@ -325,10 +325,17 @@ try {
     const stage = a.locator('#chat-messages');
     for (const width of [375, 390, 430]) {
       await a.setViewportSize({ width, height: 844 });
-      const before = await dock.boundingBox();
-      await stage.evaluate(element => { element.scrollTop = 0; });
-      assert.equal(await stage.evaluate(element => element.scrollTop), 0);
-      assert.ok(Math.abs((await dock.boundingBox()).y - before.y) < 1);
+      const scroll = await stage.evaluate(element => {
+        const dock = document.querySelector('.input-dock');
+        element.scrollTop = element.scrollHeight;
+        const from = element.scrollTop;
+        const before = dock.getBoundingClientRect().top;
+        element.scrollTop = 0;
+        return { from, to: element.scrollTop, shift: dock.getBoundingClientRect().top - before };
+      });
+      assert.ok(scroll.from > 0, 'the chat must contain scrollable history');
+      assert.equal(scroll.to, 0);
+      assert.ok(Math.abs(scroll.shift) < 1, 'scrolling history must keep the composer fixed');
       await a.locator('#plus-action-btn').click();
       await a.locator('#plusPanelOverlay.active').waitFor();
       const sheet = await a.locator('#plusPanelOverlay .plus-panel-sheet').boundingBox();
