@@ -731,14 +731,8 @@ test('群通话：锁不可用时保留原聊天并明确提示', async () => {
 
 test('情侣绑定：邀请消息持久化结果与资料保存提示保持区分', () => {
   assert.match(couplePageSource, /let invitationSaved = true/);
-  // v156 prefers the result-bearing storage API; the legacy boolean API
-  // is still a strict fallback. Both require acknowledged writes and a
-  // subsequent full history readback, not merely a successful UI action.
-  assert.match(couplePageSource, /storage\.result\.saveChatHistory\(profile\.partnerId,\s*next\)/);
-  assert.match(couplePageSource, /saved\s*=\s*!!\(result\s*&&\s*result\.ok\)/);
-  assert.match(couplePageSource, /saved\s*=\s*storage\.saveChatHistory\(profile\.partnerId,\s*next\)\s*===\s*true/);
-  assert.match(couplePageSource, /JSON\.stringify\(verified\)\s*!==\s*JSON\.stringify\(next\)/);
-  assert.match(couplePageSource, /聊天记录写入后校验失败/);
+  assert.match(couplePageSource, /await atomic\.appendIf\(nextProfile\.partnerId, message, null, \[\]\)/);
+  assert.match(couplePageSource, /invitationSaved = !!\(saved && saved\.ok\)/);
   assert.match(couplePageSource, /资料已保存，但邀请消息没有写入聊天记录/);
 });
 
@@ -925,14 +919,15 @@ test('赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
 function loadShakeCharacterWriter(storage) {
   const sandbox = {
     PhoneStorage: storage,
+    window: { ChatHistoryAtomic: storage },
     console: { error() {} }
   };
-  const source = extractFunction(shakePageSource, 'persistShakeCharacter') + '\npersistShakeCharacter;';
+  const source = 'async ' + extractFunction(shakePageSource, 'persistShakeCharacter') + '\npersistShakeCharacter;';
   const persist = runInNewContext(source, sandbox, { filename: 'chat/shake/shake.html#persistShakeCharacter' });
   return persist;
 }
 
-test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息', () => {
+test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息', async () => {
   let characters = [];
   let history = [];
   const persist = loadShakeCharacterWriter({
@@ -947,13 +942,13 @@ test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息',
     },
     getCharacters: () => JSON.parse(JSON.stringify(characters)),
     getChatHistory: () => JSON.parse(JSON.stringify(history)),
-    saveChatHistory: (id, list) => {
+    replaceIfUnchanged: async (id, expected, list) => {
       assert.equal(id, 'shake_new');
       history = JSON.parse(JSON.stringify(list));
-      return true;
+      return { ok: true };
     }
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_new', name: '新联系人' },
     { role: 'assistant', text: '你好，很高兴认识你。', time: '12:30' }
   );
@@ -966,7 +961,7 @@ test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息',
   assert.equal(history[0].text, '你好，很高兴认识你。');
 });
 
-test('摇一摇：联系人列表写入失败时不继续生成聊天记录', () => {
+test('摇一摇：联系人列表写入失败时不继续生成聊天记录', async () => {
   let historyWrites = 0;
   const persist = loadShakeCharacterWriter({
     result: {
@@ -975,9 +970,9 @@ test('摇一摇：联系人列表写入失败时不继续生成聊天记录', ()
     },
     getCharacters: () => [],
     getChatHistory: () => [],
-    saveChatHistory: () => { historyWrites += 1; return true; }
+    replaceIfUnchanged: async () => { historyWrites += 1; return { ok: true }; }
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_failed', name: '未保存联系人' },
     { role: 'assistant', text: '你好', time: '12:31' }
   );
@@ -987,7 +982,7 @@ test('摇一摇：联系人列表写入失败时不继续生成聊天记录', ()
   assert.equal(historyWrites, 0);
 });
 
-test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态', () => {
+test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态', async () => {
   let characters = [];
   const persist = loadShakeCharacterWriter({
     result: {
@@ -1001,9 +996,9 @@ test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态',
     },
     getCharacters: () => JSON.parse(JSON.stringify(characters)),
     getChatHistory: () => [],
-    saveChatHistory: () => false
+    replaceIfUnchanged: async () => ({ ok: false })
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_no_greeting', name: '未写入欢迎消息' },
     { role: 'assistant', text: '你好', time: '12:32' }
   );
