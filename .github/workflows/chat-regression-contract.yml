@@ -146,3 +146,29 @@ jobs:
         run: npm run test:model:callers
       - name: Verify late request ownership after account and role switches
         run: npm run test:late:ownership
+
+  isolated-workerd-regression:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/r66/chat-core-final'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        test:
+          - tests/admin-cloud-workerd.runtime.mjs
+          - tests/mao-social-worker-e2e.mjs
+          - tests/account-identity-chain-workerd.runtime.mjs
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - name: Run isolated Workerd behavior test
+        env:
+          WORKERD_TEST: ${{ matrix.test }}
+        run: node "$WORKERD_TEST"

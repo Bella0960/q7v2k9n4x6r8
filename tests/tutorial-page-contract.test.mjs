@@ -150,7 +150,7 @@ test('manual is book-first: chapter index, readable sheets, official-only releas
   assert.match(guideHtml, /class="test-notebook"/);
   assert.match(guideHtml, /id="guideSearch"/);
   assert.match(guideHtml, /id="walkthroughModal"/);
-  assert.match(guideHtml, /tutorial\.js\?v=20261118book2/);
+  assert.match(guideHtml, /tutorial\.js\?v=20261203-r72/);
   assert.match(guideScript, /<details class="guide-sheet">/);
   assert.match(guideScript, /<summary class="guide-top">/);
   assert.match(guideScript, /NO PUBLIC RELEASE YET/);
@@ -233,7 +233,7 @@ test('PWA app shell caches the full guide bundle and has a matching test command
   assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v[0-9]+'/,
     'PWA shell must use a versioned cache without hard-coding an old release');
   assert.ok(serviceWorker.includes("'./tutorial/tutorial.html'"));
-  assert.ok(serviceWorker.includes("'./tutorial/tutorial.js?v=20261118book2'"));
+  assert.ok(serviceWorker.includes("'./tutorial/tutorial.js?v=20261203-r72'"));
   assert.equal(packageJson.scripts['test:tutorial'], 'node --test tests/tutorial-page-contract.test.mjs');
 });
 
@@ -262,4 +262,33 @@ test('fanwai tutorial exposes hidden story preferences without claiming producti
   assert.match(guideScript, /短篇 40 条、中篇 80 条、长篇 100 条/);
   assert.match(guideScript, /不能当作成功/);
   assert.match(guideScript, /不允许写入原聊天、长期记忆或钱包/);
+});
+
+
+test('role profile encounter history is numbered 06 and matches the existing editorial list row', () => {
+  const profilePage = read('worldbook/characters/characters.html');
+  const roleManager = read('worldbook/characters/js/characters-manager.js');
+  const branchRule = profilePage.match(/\.profile-branch\s*\{([^}]*)\}/);
+  const rootRule = profilePage.match(/\.eco-profile-history\s*\{([^}]*)\}/);
+  assert.ok(branchRule && rootRule, 'profile and encounter row styles must exist');
+  assert.match(rootRule[1], /background:\s*transparent/);
+  assert.match(rootRule[1], /border-radius:\s*0/);
+  assert.doesNotMatch(rootRule[1], /background:\s*#F7F7F8/i);
+
+  const summaryRule = profilePage.match(/\.eco-profile-history summary\s*\{([^}]*)\}/);
+  assert.ok(summaryRule, 'encounter history disclosure row style must exist');
+  assert.match(branchRule[1], /min-height:\s*74px/);
+  assert.match(branchRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) 18px/);
+  assert.match(summaryRule[1], /display:\s*grid/);
+  assert.match(summaryRule[1], /grid-template-columns:\s*34px minmax\(0,1fr\) auto/);
+  assert.match(summaryRule[1], /gap:\s*12px/);
+  assert.match(summaryRule[1], /min-height:\s*74px/);
+  assert.match(summaryRule[1], /padding:\s*12px 0/);
+  assert.match(summaryRule[1], /border-bottom:\s*1px solid #E7E7E2/);
+  assert.match(summaryRule[1], /font:\s*inherit/);
+  assert.match(roleManager, /profile-branch-index">06<\/span>/);
+  assert.match(roleManager, /profile-branch-title">相遇经历<\/span>/);
+  assert.match(roleManager, /eco-profile-history-count/);
+  assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\[open\] summary::before/);
+  assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
 });
