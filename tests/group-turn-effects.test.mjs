@@ -76,7 +76,7 @@ test('failed post-commit effects are reported while later independent actions co
   assert.equal(events.length, 3);
 });
 
-test('empty, malformed or unresolved post-save receipts are failures, not successes', () => {
+test('empty and malformed post-save receipts fail while successful asynchronous receipts count', async () => {
   const tx = makeTurn(), executed = [];
   tx.afterSave(() => { executed.push('undefined'); });
   tx.afterSave(() => { executed.push('empty'); return ''; });
@@ -84,11 +84,11 @@ test('empty, malformed or unresolved post-save receipts are failures, not succes
   tx.afterSave(() => { executed.push('null'); return null; });
   tx.afterSave(() => { executed.push('pending'); return Promise.resolve({ok:true}); });
   tx.afterSave(() => { executed.push('verified'); return {ok:true}; });
-  const result = tx.finalize(true);
+  const result = await tx.finalize(true);
   assert.equal(result.saved, true);
   assert.equal(result.ok, false);
-  assert.equal(result.committed, 1, 'only an explicit successful receipt counts');
-  assert.equal(result.postCommitFailures, 5);
+  assert.equal(result.committed, 2, 'only an explicit successful receipt counts');
+  assert.equal(result.postCommitFailures, 4);
   assert.equal(executed.length, 6);
 });
 
@@ -204,4 +204,18 @@ test('role-DM old/new group invitations are deferred until the AI reply save is 
     blocked.tx.finalize(true);
     assert.equal(blocked.calls.length, 0, 'incomplete or disallowed turns cannot invite');
   }
+});
+
+test('a second group action waits for the first verified asynchronous receipt', async () => {
+  const tx = makeTurn();
+  let release;
+  let following = false;
+  tx.afterSave(() => new Promise(resolve => { release = resolve; }));
+  tx.afterSave(() => { following = true; return true; });
+  const pending = tx.finalize(true);
+  assert.equal(following, false);
+  release({ ok: true });
+  const result = await pending;
+  assert.equal(result.committed, 2);
+  assert.equal(following, true);
 });

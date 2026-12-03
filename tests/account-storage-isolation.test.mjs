@@ -34,6 +34,14 @@ function createNativeCacheStorage() {
       if (!entries.has(key)) {
         entries.set(key, {
           name: key,
+          async put(request, response) {
+            calls.push(['cache.put', key, request]);
+            return true;
+          },
+          async delete(request) {
+            calls.push(['cache.delete', key, request]);
+            return true;
+          },
           async match(request, options) {
             calls.push(['cache.match', key, options || null]);
             return 'cache-response:' + key;
@@ -64,12 +72,12 @@ function createNativeCacheStorage() {
   return storage;
 }
 
-function createScope({ accountId, role = 'user', fetchImpl = null, caches = null, localStorageBacking = null }) {
+function createScope({ accountId, role = 'user', fetchImpl = null, caches = null, localStorageBacking = null, indexedDB = null }) {
   const local = localStorageBacking || makeStorage({ ai_custom_characters: '[{"id":"legacy-owner"}]' });
   const session = makeStorage({ active_tab: 'home' });
   const openCalls = [];
   const nativeCaches = caches || createNativeCacheStorage();
-  const nativeIndexedDB = {
+  const nativeIndexedDB = indexedDB || {
     open(name, version) { openCalls.push(['open', name, version]); return { name, version }; },
     deleteDatabase(name) { openCalls.push(['delete', name]); return { name }; },
     databases() { return Promise.resolve([{ name: 'public-db', version: 1 }, { name: '__mao_account_v1__' + encodeURIComponent(accountId) + '__private-db', version: 2 }]); }
@@ -414,11 +422,19 @@ test('不同 MAO 永久 ID 的 localStorage、IndexedDB 与 CacheStorage 相互�
 });
 test('唯一超级管理员继续使用创作者现有本地数据，不迁移或清空旧数据', () => {
   const admin = createScope({ accountId: 'MAO-CCCCCCCCCCCC', role: 'super_admin' });
-  assert.equal(admin.window.localStorage, admin.local);
-  assert.equal(admin.window.sessionStorage, admin.session);
-  assert.equal(admin.window.indexedDB, admin.nativeIndexedDB);
-  assert.equal(admin.window.caches, admin.nativeCaches);
-  assert.equal(admin.local.getItem('ai_custom_characters'), '[{"id":"legacy-owner"}]');
+  // R59：super_admin 不再直接暴露原生存储对象，而是加失效守卫代理；
+  // 但键名与数据保持创作者原样——不加前缀、不迁移、不清空。
+  assert.equal(admin.window.localStorage.getItem('ai_custom_characters'), '[{"id":"legacy-owner"}]');
+  admin.window.localStorage.setItem('creator_pref', 'kept');
+  assert.equal(admin.local.getItem('creator_pref'), 'kept', 'super_admin 写入必须落在原始键');
+  assert.equal(admin.local.getItem('__mao_account_v1__' + encodeURIComponent('MAO-CCCCCCCCCCCC') + '__creator_pref'), null,
+    'super_admin 不得产生账号前缀键');
+  assert.equal(admin.window.sessionStorage.getItem('active_tab'), 'home');
+  admin.window.indexedDB.open('creator-db', 3);
+  assert.deepEqual(admin.openCalls[0], ['open', 'creator-db', 3], 'super_admin 不得给 IndexedDB 加前缀');
+  admin.window.caches.open('creator-cache');
+  assert.equal(admin.nativeCaches.calls.some(c => c[0] === 'open' && c[1] === 'creator-cache'), true,
+    'super_admin 不得给 Cache 加前缀');
 });
 
 test('无法安装账号存储命名空间时阻止继续加载页面', () => {
@@ -461,8 +477,8 @@ test('Worker 只对已授权账号页面注入数据命名空间，并禁止缓�
   assert.ok(workerSource.includes('shared/js/mao-account-scope.js'));
   assert.match(workerSource, /mao-account-scope\.js\?v=4/,
     'Worker 注入的账号隔离脚本必须使用本次更新版本，避免旧 PWA 缓存继续加载 v1');
-  assert.match(serviceWorkerSource, /mao-account-scope\.js\?v=4/,
-    'Service Worker 预缓存必须与 Worker 注入版本一致');
+  assert.match(serviceWorkerSource, /if \(url\.pathname === '\/shared\/js\/mao-account-scope\.js'\)[\s\S]*?fetch\(req, \{ cache: 'no-store' \}/,
+    'Service Worker 必须读取当前账号隔离脚本且绕过旧缓存');
   assert.doesNotMatch(workerSource, /mao-account-scope\.js\?v=2/);
   assert.doesNotMatch(serviceWorkerSource, /mao-account-scope\.js\?v=2/);
   assert.match(scopeSource, /fetch\('\/api\/accounts\/me'/);
@@ -530,4 +546,196 @@ test('管理中心桌面入口只为超级管理员加入个人布局', () => {
   assert.match(home, /roleMeta\.content === 'super_admin'/);
   assert.match(home, /currentLayout\.pages\[pageIndex\]\.splice/);
   assert.match(home, /currentLayout\.pages = \(currentLayout\.pages \|\| \[\]\)\.map/);
+});
+
+test('未知账号角色在解析阶段显示阻断页', () => {
+  const local = makeStorage();
+  const window = { localStorage: local, sessionStorage: makeStorage(), indexedDB: null, caches: null, stop() {} };
+  const document = {
+    querySelector(selector) {
+      if (selector.includes('mao-account-id')) return { content: 'MAO-DDDDDDDDDDDD' };
+      if (selector.includes('mao-account-role')) return { content: 'unknown' };
+      return null;
+    },
+    documentElement: { innerHTML: '' }
+  };
+  vm.runInNewContext(scopeSource, { window, document, console, Object, Array, Proxy, Reflect, Promise, encodeURIComponent, Symbol });
+  assert.match(document.documentElement.innerHTML, /账号数据隔离暂不可用/);
+  assert.equal(window.__MAO_ACCOUNT_SCOPE__, undefined,
+    'failure must never expose a falsely ready account namespace marker');
+});
+
+test('会话失效后旧页面的存储、IndexedDB 与 Cache 访问都会被拒绝', async () => {
+  const accountId = 'MAO-AAAAAAAAAAAA';
+  let probes = 0;
+  const a = createScope({
+    accountId,
+    role: 'user',
+    fetchImpl: async () => {
+      probes += 1;
+      if (probes === 1) {
+        return {
+          ok: true, status: 200,
+          json: async () => ({ account: { id: accountId, role: 'user', status: 'active' } })
+        };
+      }
+      return {
+        ok: false, status: 401,
+        json: async () => ({ error: { code: 'ACCOUNT_SESSION_REQUIRED' } })
+      };
+    }
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, true);
+  a.window.localStorage.setItem('profile', 'A');
+  assert.equal(a.window.localStorage.getItem('profile'), 'A');
+
+  // 推进探针节流时间，再触发一次 focus 会话复核（401）。
+  a.clock.now += 2000;
+  const focus = a.storageListeners.find(item => item.type === 'focus');
+  assert.ok(focus, 'session probe focus listener must be registered');
+  focus.listener();
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(a.window.redirectedTo, '/account/index.html');
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, false, '失效后 ready 必须立即变为 false');
+  assert.equal(a.window.localStorage.getItem('profile'), null, '失效后不得继续读取旧账号数据');
+  assert.equal(a.window.localStorage.length, 0);
+  assert.throws(() => a.window.localStorage.setItem('profile', 'B'), /存储访问被拒绝/);
+  assert.throws(() => a.window.localStorage.removeItem('profile'), /存储访问被拒绝/);
+  assert.throws(() => a.window.indexedDB.open('private-db'), /存储访问被拒绝/);
+  await assert.rejects(a.window.caches.open('private-cache'), /存储访问被拒绝/);
+});
+
+/* ===== R59：失效前已持有句柄必须在会话失效后被撤销（super_admin 与普通账号） ===== */
+
+function createGuardedIdb() {
+  const openCalls = [];
+  const operations = [];
+  function makeRequest(name, version) {
+    const listeners = {};
+    const request = {
+      name, version, result: null,
+      addEventListener(type, fn) { (listeners[type] || (listeners[type] = [])).push(fn); },
+      _fire(type) { (listeners[type] || []).forEach(fn => fn({ target: request })); }
+    };
+    setTimeout(() => {
+      const store = {
+        put(...args) { operations.push(['put', ...args]); return { ok: true }; },
+        get(...args) { operations.push(['get', ...args]); return { ok: true }; },
+        getAll() { operations.push(['getAll']); return { ok: true }; }
+      };
+      const db = {
+        closed: false,
+        close() { db.closed = true; },
+        transaction() { return { objectStore() { return store; } }; }
+      };
+      request.result = db;
+      request._fire('success');
+    }, 0);
+    return request;
+  }
+  return {
+    openCalls, operations,
+    open(name, version) { openCalls.push(['open', name, version]); return makeRequest(name, version); },
+    deleteDatabase(name) { return { name }; },
+    databases() { return Promise.resolve([]); }
+  };
+}
+
+function sessionProbeSequence(accountId, role, okProbes) {
+  let probes = 0;
+  return async () => {
+    probes += 1;
+    if (probes <= okProbes) {
+      return { ok: true, status: 200, json: async () => ({ account: { id: accountId, role, status: 'active' } }) };
+    }
+    return { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) };
+  };
+}
+
+const tick = (ms = 10) => new Promise(resolve => setTimeout(resolve, ms));
+
+test('R59 super_admin 会话失效后不得再用已持有存储/IndexedDB/Cache 句柄', async () => {
+  const accountId = 'MAO-CCCCCCCCCCCC';
+  const idb = createGuardedIdb();
+  const a = createScope({
+    accountId, role: 'super_admin', indexedDB: idb,
+    fetchImpl: sessionProbeSequence(accountId, 'super_admin', 1)
+  });
+  await tick();
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, true);
+
+  // 失效前：原始键可读写、可打开 DB、可拿 Cache
+  a.window.localStorage.setItem('creator_key', 'v1');
+  assert.equal(a.local.getItem('creator_key'), 'v1');
+  const request = a.window.indexedDB.open('creator-db', 1);
+  await tick();
+  const db = request.result;
+  assert.deepEqual(idb.openCalls[0], ['open', 'creator-db', 1], 'super_admin 打开原始库名');
+  db.transaction().objectStore().put({ id: 1 });
+  const cache = await a.window.caches.open('creator-cache');
+  await cache.put('r1', 'resp');
+
+  // 触发会话失效
+  a.clock.now += 2000;
+  a.storageListeners.find(i => i.type === 'focus').listener();
+  await tick();
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, false);
+
+  // 失效后：存储、已持有 DB、已持有 Cache 全部拒绝
+  assert.equal(a.window.localStorage.getItem('creator_key'), null);
+  assert.throws(() => a.window.localStorage.setItem('creator_key', 'v2'), /存储访问被拒绝/);
+  assert.equal(db.closed, true, '失效时必须关闭已打开的 IndexedDB 连接');
+  assert.throws(() => db.transaction().objectStore().put({ id: 2 }), /存储访问被拒绝/);
+  await assert.rejects(cache.put('r2', 'resp'), /存储访问被拒绝/);
+  await assert.rejects(cache.match('r1'), /存储访问被拒绝/);
+});
+
+test('R59 普通账号失效后已打开的 IndexedDB 句柄与 Cache 句柄均被撤销', async () => {
+  const accountId = 'MAO-AAAAAAAAAAAA';
+  const idb = createGuardedIdb();
+  const a = createScope({
+    accountId, role: 'user', indexedDB: idb,
+    fetchImpl: sessionProbeSequence(accountId, 'user', 1)
+  });
+  await tick();
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, true);
+
+  const request = a.window.indexedDB.open('private-db', 1);
+  await tick();
+  const db = request.result;
+  assert.deepEqual(idb.openCalls[0], ['open', '__mao_account_v1__' + encodeURIComponent(accountId) + '__private-db', 1],
+    '普通账号 IndexedDB 必须加账号前缀');
+  const cache = await a.window.caches.open('private-cache');
+  await cache.put('r1', 'resp');
+
+  a.clock.now += 2000;
+  a.storageListeners.find(i => i.type === 'focus').listener();
+  await tick();
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, false);
+
+  assert.equal(db.closed, true, '失效时必须关闭已打开的 IndexedDB 连接');
+  assert.throws(() => db.transaction().objectStore().get('k'), /存储访问被拒绝/);
+  await assert.rejects(cache.put('r2', 'resp'), /存储访问被拒绝/);
+  await assert.rejects(cache.match('r1'), /存储访问被拒绝/);
+});
+
+test('R59 会话仍有效时已持有句柄保持可读写（不误伤）', async () => {
+  const accountId = 'MAO-DDDDDDDDDDDD';
+  const idb = createGuardedIdb();
+  const a = createScope({
+    accountId, role: 'user', indexedDB: idb,
+    fetchImpl: sessionProbeSequence(accountId, 'user', 99)
+  });
+  await tick();
+  const request = a.window.indexedDB.open('ok-db', 1);
+  await tick();
+  const db = request.result;
+  db.transaction().objectStore().put({ id: 1 });
+  assert.equal(idb.operations.some(op => op[0] === 'put'), true, '会话有效时 DB 写入必须放行');
+  const cache = await a.window.caches.open('ok-cache');
+  await cache.put('r1', 'resp');
+  assert.equal(a.window.__MAO_ACCOUNT_SCOPE__.ready, true);
+  assert.equal(a.window.localStorage !== null, true);
 });

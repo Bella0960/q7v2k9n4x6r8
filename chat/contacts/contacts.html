@@ -70,7 +70,8 @@
     background: #FFFFFF;
   }
   .search-box {
-    background: #F0F0F0;
+    background: #FFFFFF;
+    border: 1px solid #E8E8E8;
     border-radius: 6px;
     display: flex;
     align-items: center;
@@ -94,7 +95,7 @@
     flex: 1;
     overflow-y: auto;
     background: #FAFAFA;
-    padding-bottom: 110px;
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
     scrollbar-width: none;
   }
   .contact-stage::-webkit-scrollbar { display: none; }
@@ -220,6 +221,11 @@
 <link rel="stylesheet" href="../../shared/css/atmosphere-theme.css?v=20261124qa158">
 <script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-theme.js?v=20261124qa158"></script>
+<style>
+  .phone-mockup[data-chat-theme-preset="silver-butterfly"] #contactStage {
+    padding-bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+  }
+</style>
 </head>
 <body>
 

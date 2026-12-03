@@ -7,6 +7,7 @@
     <script src="../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../shared/js/native-feel.js"></script>
     <script src="../shared/js/phone/phone_storage.js"></script>
+    <script src="../shared/js/phone/phone_api.js?v=r55"></script>
     <style>
         :root{
             color-scheme:light;
@@ -591,7 +592,6 @@
             var apiKey = (config.apiKey || '').trim();
             if (!apiKey) return;
 
-            var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
             var model = (config.model || 'gpt-3.5-turbo').trim();
             var content = post.content || '[图片动态]';
 
@@ -612,31 +612,15 @@
                     '只输出评论正文本身，不要加引号或解释。';
 
                 var start = Date.now();
-                var controller = new AbortController();
-                var timeoutId = setTimeout(function () { controller.abort(); }, 15000);
-
-                fetch(baseUrl + '/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': 'Bearer ' + apiKey
-                    },
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        model: model,
-                        messages: [
-                            { role: 'system', content: systemPrompt },
-                            { role: 'user', content: userPrompt }
-                        ],
-                        temperature: config.temperature != null ? config.temperature : 0.8,
-                        stream: false
-                    })
-                }).then(function (response) {
-                    if (!response.ok) throw new Error('HTTP ' + response.status);
-                    return response.json();
-                }).then(function (data) {
-                    var text = (((data || {}).choices || [])[0] || {}).message
-                        ? data.choices[0].message.content : '';
+                var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                window.PhoneAPI.complete({
+                    apiConfig: config,
+                    system: systemPrompt,
+                    user: userPrompt,
+                    timeoutMs: 15000,
+                    onDiagnostic: function () {}
+                }).then(function (text) {
+                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount) return;
                     text = String(text || '').replace(/^["""]+|["""]+$/g, '').replace(/^评论[:：]\s*/, '').trim();
                     if (!text) throw new Error('返回为空');
                     if (text.length > 120) text = text.slice(0, 120);
@@ -676,8 +660,6 @@
                     logApiCall(model, 'success', start);
                 }).catch(function (err) {
                     logApiCall(model, 'error', start, (err && err.message) ? err.message : '');
-                }).finally(function () {
-                    clearTimeout(timeoutId);
                 });
             });
         }

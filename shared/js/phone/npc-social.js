@@ -549,7 +549,8 @@
     } catch (error) { return false; }
   }
 
-  NS.accept = function (requestId) {
+  NS.accept = async function (requestId) {
+    var accountScope = global.__MAO_ACCOUNT_SCOPE__;
     var roleId = activeRoleId();
     var requests = readRequests(roleId);
     var request = requests.find(function (row) { return row && String(row.id) === String(requestId); });
@@ -609,7 +610,7 @@
     var greeting = cleanText(request.npc.greeting, 180);
     if (greeting) {
       if (typeof global.PhoneStorage.getChatHistory !== 'function' ||
-          typeof global.PhoneStorage.saveChatHistory !== 'function') {
+          !global.ChatHistoryAtomic) {
         throw new Error('聊天记录仓储暂不可用。NPC 已加入通讯录，但申请仍待完成；请稍后重试。');
       }
       var initialHistory = readGreetingHistory(request.npc.id);
@@ -623,8 +624,8 @@
           npcFriendWelcome: true,
           npcFriendRequestId: request.id
         });
-        var greetingSaved = global.PhoneStorage.saveChatHistory(request.npc.id, nextHistory);
-        if (greetingSaved !== true) {
+        var greetingSaved = await global.ChatHistoryAtomic.replaceIfUnchanged(request.npc.id, initialHistory, nextHistory, []);
+        if (!greetingSaved || !greetingSaved.ok) {
           throw new Error('NPC 已加入通讯录，但首次问候保存失败。请重试接受申请以完成初始化。');
         }
         // The legacy saveChatHistory can report true when storage ignores a write.
@@ -637,6 +638,16 @@
       }
     }
 
+    if (global.__MAO_ACCOUNT_SCOPE__ !== accountScope || activeRoleId() !== roleId)
+      throw new Error('当前账号或主角色已切换，请返回原申请列表后重试。');
+    requests = readRequests(roleId);
+    var latestRequest = requests.find(function (row) {
+      return row && String(row.id) === String(request.id) &&
+        row.npc && row.npc.id === request.npc.id && row.mainRoleId === roleId;
+    });
+    if (!latestRequest || (latestRequest.status !== 'pending' && latestRequest.status !== 'accepted'))
+      throw new Error('申请状态已变化，请刷新列表。');
+    request = latestRequest;
     request.status = 'accepted';
     request.acceptedAt = Date.now();
     request.updatedAt = Date.now();

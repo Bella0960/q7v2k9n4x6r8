@@ -319,7 +319,7 @@ function roleContextFor(role) {
       return PhoneContext.buildPhoneRoleContext(role.id, 'luck-room');
     }
   } catch (error) {}
-  return '';
+  return null;
 }
 function requestRoleStart(game, actorType) {
   var target = $('rolePrompt');
@@ -334,6 +334,7 @@ function requestRoleStart(game, actorType) {
   target.textContent = fallback;
   if (!window.PhoneAPI || typeof PhoneAPI.complete !== 'function') return;
   var context = roleContextFor(role);
+  if (context === null) return;
   var system = '你正在 MAOMAO 的轻量娱乐互动应用里与用户一起参与小游戏。严格保持所选角色的人设、语气、称呼和表达习惯。现在是揭晓前的准备阶段，还没有产生任何随机结果。不要替用户做选择、猜测结果、操纵概率或提前编造牌面。只用一句简短自然的话表示你正在参与、准备好了，或向用户问一句轻松的话。不要输出分析报告。' + (context ? '\n\n' + context : '');
   var actionLine = roleDraw ? '这一轮由你代替用户抽签，请自然表达“我来抽”或类似意思，但不要选择、猜测或编造签文。' : '现在还没有结果，请以角色身份自然地说一句揭晓前的参与话语。';
   PhoneAPI.complete({
@@ -358,8 +359,9 @@ function askRole(game, detail, targetId, actorType) {
   target.textContent = localLine;
   if (!window.PhoneAPI || typeof PhoneAPI.complete !== 'function') return;
   var token = ++roleRequestToken;
-  target.textContent = roleName(role) + ' 正在想怎么回应……';
   var context = roleContextFor(role);
+  if (context === null) return;
+  target.textContent = roleName(role) + ' 正在想怎么回应……';
   var system = '你正在 MAOMAO 的轻量娱乐互动应用里与用户一起玩。请严格保持所选角色的人设、语气、称呼和表达习惯。你只是在独立随机机制已经确定结果后自然回应，不得改变、质疑、重抽或操纵结果。不要把塔罗、运势、抽签说成真实预言，不对健康、法律、财务或重大人生决定作判断或指令。回复简短自然，像真实聊天，不要输出分析报告。' + (context ? '\n\n' + context : '');
   PhoneAPI.complete({
     system: system,

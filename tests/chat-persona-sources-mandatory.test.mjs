@@ -22,12 +22,13 @@ function extract(after, before) {
 
 const protocolSource = extract("            let rpProtocol = '';", '            // 世界书：');
 const loreSource = extract('            // 世界书：', '            // 协议变量替换：');
-const protocolRead = new Function('localStorage', 'window', 'aliasRoleId', 'currentCharacter', 'roleId', 'showToast',
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+const protocolRead = new AsyncFunction('localStorage', 'window', 'aliasRoleId', 'currentCharacter', 'roleId', 'showToast',
   'const currentRoleId = roleId;\n' +
   'const personaIncomplete = false, personaPolicy = window.MAOMAOChatRoleContext;\n' +
   'const stopForMissingRoleSource = (reason, message) => showToast(message);\n' +
   protocolSource + '\nreturn rpProtocol;');
-const loreRead = new Function('localStorage', 'window', 'aliasRoleId', 'roleForTurn', 'isGroupChat',
+const loreRead = new AsyncFunction('localStorage', 'window', 'aliasRoleId', 'roleForTurn', 'isGroupChat',
   'historyList', 'roleModelHistory', 'text', 'showToast',
   "const groupReplyPick = isGroupChat ? { id: roleForTurn.id } : null;" +
   "const getRoleById = id => String(id) === String(roleForTurn.id) ? roleForTurn : null;" +
@@ -41,7 +42,7 @@ function storage(values) {
   return { getItem: key => map.get(key) ?? null, setItem: (key, val) => map.set(key, val),
     snapshot: () => JSON.stringify([...map.entries()]) };
 }
-function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['local_a'] },
+async function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['local_a'] },
                    group = false, text = '深圳的地铁', faults = {}, alerts = [] } = {}) {
   const raw = faults.raw ?? JSON.stringify(books || []);
   const initial = { phone_worldbooks: raw };
@@ -54,18 +55,19 @@ function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['local_a'] 
     vm.runInNewContext(read('shared/js/phone/role-worldbook-bindings.js'),
       { window: policyWindow, localStorage: db });
   }
-  const result = loreRead(db, policyWindow, group ? 'group' : 'a', speaker, group,
+  const before = db.snapshot();
+  const result = await loreRead(db, policyWindow, group ? 'group' : 'a', speaker, group,
     [], [], text, msg => alerts.push(msg));
-  return { result, alerts, before: db.snapshot(), after: db.snapshot() };
+  return { result, alerts, before, after: db.snapshot() };
 }
 
-test('the saved global protocol is loaded verbatim and used for every role', () => {
+test('the saved global protocol is loaded verbatim and used for every role', async () => {
   assert.match(settings, /var STORAGE_KEY = 'chat_rp_protocol_';/);
   const raw = '用户保存的协议\n' + '遵照人设。'.repeat(1700) + '\n{{persona}} {{worldbook}}';
   const db = storage({ chat_rp_protocol_: raw });
   const alerts = [];
-  const resultA = protocolRead(db, { MAOMAO_RP_DEFAULT_PROTOCOL: '系统默认' }, 'a', { id: 'a' }, 'a', x => alerts.push(x));
-  const resultB = protocolRead(db, { MAOMAO_RP_DEFAULT_PROTOCOL: '系统默认' }, 'b', { id: 'b' }, 'b', x => alerts.push(x));
+  const resultA = await protocolRead(db, { MAOMAO_RP_DEFAULT_PROTOCOL: '系统默认' }, 'a', { id: 'a' }, 'a', x => alerts.push(x));
+  const resultB = await protocolRead(db, { MAOMAO_RP_DEFAULT_PROTOCOL: '系统默认' }, 'b', { id: 'b' }, 'b', x => alerts.push(x));
   assert.equal(resultA, raw);
   assert.equal(resultB, raw);
   assert.deepEqual(alerts, []);
@@ -73,15 +75,15 @@ test('the saved global protocol is loaded verbatim and used for every role', () 
   assert.match(detail, /personaPolicy\.MINIMAL_PERSONA_PROMPT/);
 });
 
-test('old per-character protocol remains untouched and cannot be silently promoted globally', () => {
+test('old per-character protocol remains untouched and cannot be silently promoted globally', async () => {
   const db = storage({
     chat_rp_protocol_role_a: 'A专属旧规则',
     chat_rp_protocol_role_b: 'B专属旧规则'
   });
   const before = db.snapshot();
   const def = {MAOMAO_RP_DEFAULT_PROTOCOL: '应用默认共用协议'};
-  const a = protocolRead(db, def, 'role_a', {id:'role_a'}, 'role_a', () => {});
-  const b = protocolRead(db, def, 'role_b', {id:'role_b'}, 'role_b', () => {});
+  const a = await protocolRead(db, def, 'role_a', {id:'role_a'}, 'role_a', () => {});
+  const b = await protocolRead(db, def, 'role_b', {id:'role_b'}, 'role_b', () => {});
   assert.equal(a, '应用默认共用协议');
   assert.equal(b, '应用默认共用协议');
   assert.equal(db.snapshot(), before, 'opening two chats never writes global or legacy keys');
@@ -99,15 +101,15 @@ test('old per-character protocol remains untouched and cannot be silently promot
   assert.equal(db.getItem('chat_rp_protocol_'), null);
 });
 
-test('missing protocol or blocked local storage stops generation instead of silently using an unrelated default', () => {
+test('missing protocol or blocked local storage stops generation instead of silently using an unrelated default', async () => {
   const alerts = [];
   const broken = { getItem() { throw new Error('storage blocked'); } };
-  const result = protocolRead(broken, { MAOMAO_RP_DEFAULT_PROTOCOL: 'fallback' }, 'a',
+  const result = await protocolRead(broken, { MAOMAO_RP_DEFAULT_PROTOCOL: 'fallback' }, 'a',
     { id: 'a' }, 'a', m => alerts.push(m));
   assert.equal(result, undefined);
   assert.match(alerts[0], /协议读取失败/);
   const missing = [];
-  const none = protocolRead(storage({}), {}, 'a', { id: 'a' }, 'a', m => missing.push(m));
+  const none = await protocolRead(storage({}), {}, 'a', { id: 'a' }, 'a', m => missing.push(m));
   assert.equal(none, undefined);
   assert.match(missing[0], /协议未加载/);
 });
@@ -128,7 +130,7 @@ test('single-chat full persona and group selected-speaker persona are never sile
   assert.equal(select(true, {id:'a'}, {persona}, '仅公开成员目录'), persona);
 });
 
-test('only explicitly mounted global and local books enter the selected role turn', () => {
+test('only explicitly mounted global and local books enter the selected role turn', async () => {
   const books = [
     { id: 'global', scope: 'global', title: '公共深圳背景',
       entries: [
@@ -139,32 +141,33 @@ test('only explicitly mounted global and local books enter the selected role tur
     { id: 'local_a', scope: 'local', title: 'A的私有世界书', content: 'A经营花店' },
     { id: 'local_b', scope: 'local', title: 'B的私有世界书', content: 'B住在山上' }
   ];
-  const a = getLore({ books, mount: ['global', 'local_a'] });
+  const a = await getLore({ books, mount: ['global', 'local_a'] });
   assert.match(a.result, /深圳在广东省/);
   assert.match(a.result, /地铁正在运营/);
   assert.match(a.result, /A经营花店/);
   assert.doesNotMatch(a.result, /B住在山上|隐藏剧情/);
-  const b = getLore({ books, speaker: { id: 'b', worldBookIds: [] },
+  assert.equal(a.before,a.after,'reading worldbook mounts cannot mutate saved storage');
+  const b = await getLore({ books, speaker: { id: 'b', worldBookIds: [] },
     text: '今天好热' });
   assert.equal(b.result, '');
   assert.doesNotMatch(b.result, /A经营花店|B住在山上|地铁正在运营/);
-  const group = getLore({ books, group: true, speaker: { id: 'b', worldBookIds: [] }, mount: ['local_b'] });
+  const group = await getLore({ books, group: true, speaker: { id: 'b', worldBookIds: [] }, mount: ['local_b'] });
   assert.doesNotMatch(group.result, /深圳在广东省|地铁正在运营/);
   assert.match(group.result, /B住在山上/);
   assert.doesNotMatch(group.result, /A经营花店/);
 });
 
-test('worldbook parse and activation errors block a turn; overbudget lore is reported instead of clipped', () => {
+test('worldbook parse and activation errors block a turn; overbudget lore is reported instead of clipped', async () => {
   const books = [{ id: 'global', scope: 'global', title: '长篇设定', content: '字'.repeat(33000) }];
   const alerts = [];
-  const badJson = getLore({ books, faults: { raw: '{invalid json' }, alerts });
+  const badJson = await getLore({ books, faults: { raw: '{invalid json' }, alerts });
   assert.equal(badJson.result, undefined);
   assert.match(alerts[0], /世界书读取失败/);
-  const missing = getLore({ books: [{ id: 'g', scope: 'global', content: '存在内容' }],
+  const missing = await getLore({ books: [{ id: 'g', scope: 'global', content: '存在内容' }],
     faults: { moduleMissing: true } });
   assert.equal(missing.result, undefined);
   assert.match(missing.alerts[0], /世界书读取失败/);
-  const tooLong = getLore({ books, mount: ['global'] });
+  const tooLong = await getLore({ books, mount: ['global'] });
   assert.equal(tooLong.result, undefined);
   assert.match(tooLong.alerts[0], /世界书过长/);
   assert.match(detail, /maxEntries: Math\.max\(1, wbList\.reduce/);

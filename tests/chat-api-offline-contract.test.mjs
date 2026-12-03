@@ -3,19 +3,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source=readFileSync(new URL('../shared/js/phone/phone_stream.js',import.meta.url),'utf8');
+const apiSource=readFileSync(new URL('../shared/js/phone/phone_api.js',import.meta.url),'utf8');
 const detail=readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
 const policy=readFileSync(new URL('../shared/js/phone/chat-context-policy.js',import.meta.url),'utf8');
 
 function client(mockFetch) {
-  const window={};
-  const FakeDecoder=class {
-    decode(bytes) {return String.fromCharCode(...bytes);}
-  };
+  // Load the real shared serializer and identity guard. Use Node's actual
+  // decoder as the new streaming engine flushes incomplete UTF-8 on EOF.
+  const window={PhoneStorage:{}};
+  new Function('window',apiSource)(window);
   let id=0;
   const noTimer=()=>++id;
   new Function('window','fetch','setTimeout','clearTimeout','AbortController','TextDecoder','requestAnimationFrame',
-    source)(window,mockFetch,noTimer,()=>{},AbortController,FakeDecoder,callback=>callback());
-  return window.PhoneStream.chat;
+    source)(window,mockFetch,noTimer,()=>{},AbortController,TextDecoder,callback=>callback());
+  return opts=>window.PhoneStream.chat({messages:[{role:'user',content:'fixture request'}],...opts});
 }
 function response(status, body) {
   const text=body || '';
@@ -57,7 +58,7 @@ test('API transport retains final role system and recent history; no real model 
 test('401 / 429 / 400 context-length failures remain errors, never become blank successful replies',async()=>{
   for(const status of [401,429,400]){
     const run=client(async()=>response(status,JSON.stringify({error:{message:'Mock HTTP failure'}})));
-    const result=await run({baseUrl:'https://example.invalid/v1',apiKey:'FAKE',model:'mock',messages:[]});
+    const result=await run({baseUrl:'https://example.invalid/v1',apiKey:'FAKE',model:'mock',messages:[{role:'user',content:'fixture request'}]});
     assert.equal(result.ok,false, String(status));
     assert.equal(result.error.kind,'http');
     assert.equal(result.error.status,status);
@@ -127,4 +128,14 @@ test('finish_reason length and content_filter remain explicit errors even with [
     assert.equal(result.error.kind,'stream');
     assert.equal(result.fullText,'partial retained');
   }
+});
+
+
+test('shared request gate rejects an empty message list before network dispatch',async()=>{
+  let calls=0;
+  const run=client(async()=>{calls++;throw Error('Should not fetch');});
+  const result=await run({baseUrl:'https://example.invalid/v1',apiKey:'FAKE',messages:[]});
+  assert.equal(calls,0);
+  assert.equal(result.ok,false);
+  assert.equal(result.error.kind,'config');
 });

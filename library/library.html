@@ -1740,7 +1740,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
     var books=PhoneStorage.getWorldbooks();
     if (!Array.isArray(books)) throw new Error('角色世界书读取失败');
     var selected=books.filter(function(b){return b && ids.map(String).indexOf(String(b.id))>=0;});
-    return ChatContextPolicy.buildWorldbookInjectionText(selected,{currentText:target.previous+'\n'+target.paragraph+'\n'+reply,maxEntries:8,maxChars:2400});
+    return ChatContextPolicy.buildWorldbookInjectionText(selected,{completeEntries:true,currentText:target.previous+'\n'+target.paragraph+'\n'+reply,maxEntries:8,maxChars:2400});
   }
   function updateReadingPreview(target, roleId) {
     if(!state.book||state.book.id!==target.bookId||!settings.comments)return;

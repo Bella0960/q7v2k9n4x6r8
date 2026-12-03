@@ -37,8 +37,9 @@ test('PWA refreshes the edited resources and notification headings use neutral n
   assert.ok(cacheVersion >= 289, 'do not regress the previously validated PWA cache baseline');
   assert.ok(html.includes('character-card-client.js?v=20261122-neutral-v1'));
   assert.ok(sw.includes('character-card-client.js?v=20261122-neutral-v1'));
-  assert.ok(html.includes('characters-manager.js?v=20261122-inline-v2'));
-  assert.ok(sw.includes('characters-manager.js?v=20261122-inline-v2'));
+  const managerVersion=html.match(/characters-manager\.js\?v=(\d{8}-[A-Za-z0-9-]+)/)?.[1];
+  assert.ok(managerVersion && Number(managerVersion.slice(0,8))>=20261203,'R72 role editor must not regress to its old resource version');
+  assert.ok(sw.includes('characters-manager.js?v='+managerVersion),'page and PWA must reference the exact same manager version');
   // Use the validated role name and one persisted message; never render
   // arbitrary server URLs or raw payload directly in the OS notification.
   assert.match(sw, /showNotification\('推送测试'/);

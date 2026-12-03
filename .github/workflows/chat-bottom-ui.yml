@@ -1,0 +1,36 @@
+name: Chat Bottom UI
+
+on:
+  push:
+    branches:
+      - UI-CONTACT-001-unify-contacts-background
+  pull_request:
+    paths:
+      - 'shared/js/nav.js'
+      - 'chat/chat/chat.html'
+      - 'chat/contacts/contacts.html'
+      - 'shared/css/mobile-fit.css'
+      - 'shared/css/*theme*.css'
+      - 'tests/chat-bottom-ui.browser.mjs'
+      - '.github/workflows/chat-bottom-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chat-bottom-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Test chat and contacts in Chromium
+        run: node --test tests/chat-bottom-ui.browser.mjs

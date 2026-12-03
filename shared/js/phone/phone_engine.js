@@ -26,6 +26,39 @@
 
     var NS = global.PhoneEngine = {};
 
+    var owners = new WeakMap();
+
+    function accountId() {
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+        return scope?.ready === true && scope.accountId === identity ? identity : null;
+    }
+
+    async function requestForRole(contactId, prompt, appId) {
+        var owner = {accountId:accountId(), roleId:String(contactId), selected:Storage.getCurrentContactId?.(), appId:appId};
+        if (!owner.accountId) throw new Error('CONTEXT_ACCOUNT_CHANGED');
+        prompt.verify();
+        var result = await API.completeJSON({user:prompt.text, verifyDispatch:prompt.verify});
+        if (!ownsCurrentContext(owner)) throw new Error('CONTEXT_TARGET_CHANGED');
+        if (result && typeof result === 'object') {
+            owners.set(result, owner);
+            if (!appId && result.ok && result.data && typeof result.data === 'object') {
+                owners.set(result.data, owner);
+                for (var id of Object.keys(result.data)) {
+                    var item = result.data[id];
+                    if (item && typeof item === 'object') owners.set(item, {...owner, appId:id});
+                }
+            }
+        }
+        return result;
+    }
+
+    function ownsCurrentContext(owner) {
+        return owner && owner.accountId === accountId() &&
+            owner.selected === Storage.getCurrentContactId?.() &&
+            Storage.getCharacters().some(function (role) { return String(role.id) === owner.roleId; });
+    }
+
     /* ========== 全局生成规则（所有 App 共用） ========== */
 
     var GLOBAL_RULES = `
@@ -69,7 +102,7 @@
      * 返回 Promise<{ ok: true/false, data, error }>
      */
 
-    NS.refreshApp = function (opts) {
+    NS.refreshApp = async function (opts) {
         opts = opts || {};
         var contactId = opts.contactId || Storage.getCurrentContactId();
         var appId     = opts.appId;
@@ -78,18 +111,23 @@
         if (!contactId) return Promise.reject(new Error('未选择角色'));
         if (!app)       return Promise.reject(new Error('未注册的 App：' + appId));
         if (!API)       return Promise.reject(new Error('PhoneAPI 未加载'));
+        if (!Context) throw new Error('PhoneContext 未加载');
 
+        if (typeof app.jsonSchema !== 'string' || !app.jsonSchema.trim()) {
+            throw new Error('App 缺少 JSON schema');
+        }
         // 1. 上下文
-        var roleContext = Context.buildPhoneRoleContext(contactId, appId);
+
 
         // 2. 最终 prompt
-        var finalUserPrompt = roleContext
-            + '\n' + GLOBAL_RULES
+        var required = '\n' + GLOBAL_RULES
             + '\n\n【当前 App：' + app.name + '】\n' + (app.prompt || '')
             + '\n\n【必须返回的 JSON 结构】\n' + (app.jsonSchema || '')
             + '\n\n现在直接返回 JSON，不要任何解释。';
 
-        return API.completeJSON({ user: finalUserPrompt });
+        var prompt = Context.prepareAppPrompt(contactId, appId, required, opts);
+        if (!prompt.ok) throw new Error(prompt.code);
+        return requestForRole(contactId, prompt, appId);
     };
 
     /* ========== 整机刷新 ==========
@@ -100,24 +138,29 @@
      * 返回 Promise<{ ok: true/false, data: { appId: {...}, ... }, error }>
      */
 
-    NS.refreshAll = function (opts) {
+    NS.refreshAll = async function (opts) {
         opts = opts || {};
         var contactId = opts.contactId || Storage.getCurrentContactId();
 
         if (!contactId) return Promise.reject(new Error('未选择角色'));
         if (!API)       return Promise.reject(new Error('PhoneAPI 未加载'));
+        if (!Context) throw new Error('PhoneContext 未加载');
 
         // 1. 上下文
-        var roleContext = Context.buildPhoneRoleContext(contactId, null);
+
 
         // 2. 各 App 的 schema 列表
-        var appIds = Apps.list().map(function (a) { return a.id; });
-        var appSchemas = Apps.list().map(function (a) {
-            return '- ' + a.id + '（' + a.name + '）:\n' + (a.jsonSchema || '');
+        var registered = Apps?.list?.();
+        if (!Array.isArray(registered) || !registered.length ||
+            registered.some(function (app) {
+                return !app?.id || typeof app.jsonSchema !== 'string' || !app.jsonSchema.trim();
+            })) throw new Error('App 注册或 JSON schema 不完整');
+        var appIds = registered.map(function (a) { return a.id; });
+        var appSchemas = registered.map(function (a) {
+            return '- ' + a.id + '（' + a.name + '）:\n' + (a.jsonSchema || '') + '\n' + (a.prompt || '');
         }).join('\n\n');
 
-        var finalUserPrompt = roleContext
-            + '\n' + GLOBAL_RULES
+        var required = '\n' + GLOBAL_RULES
             + '\n\n【整机刷新指令】'
             + '\n请先在内部构建一条统一的生活事件时间线（几点/在哪里/和谁/做了什么/花了多少钱），'
             + '\n然后根据这条时间线，为每个 App 生成对应的数据。'
@@ -130,7 +173,9 @@
             + '\n}'
             + '\n\n现在直接返回最外层 JSON，不要任何解释或 markdown。';
 
-        return API.completeJSON({ user: finalUserPrompt });
+        var prompt = Context.prepareAppPrompt(contactId, null, required, opts);
+        if (!prompt.ok) throw new Error(prompt.code);
+        return requestForRole(contactId, prompt, null);
     };
 
     /* ========== 保存解析结果到 storage ==========
@@ -139,6 +184,9 @@
      */
 
     NS.saveAppResult = function (appId, rawResult) {
+        var owner = owners.get(rawResult);
+        if (!ownsCurrentContext(owner) || appId !== owner.appId) return false;
+        if (rawResult.ok === true && rawResult.data) rawResult = rawResult.data;
         var app = Apps.get(appId);
         if (!app) return false;
         if (!Storage) return false;
@@ -162,7 +210,7 @@
                 break;
             default:
                 // 新 App：直接存 phoneData 层级
-                Storage.setData(Storage.getCurrentContactId(), appId, { items: items });
+                Storage.setData(owner.roleId, appId, { items: items });
         }
         return true;
     };
@@ -174,7 +222,7 @@
 
     NS.applyBundle = function (bundleData) {
         var results = {};
-        if (!bundleData || typeof bundleData !== 'object') return results;
+        if (!bundleData || typeof bundleData !== 'object' || !ownsCurrentContext(owners.get(bundleData))) return results;
         var appIds = Apps.list().map(function (a) { return a.id; });
         for (var i = 0; i < appIds.length; i++) {
             var id = appIds[i];
