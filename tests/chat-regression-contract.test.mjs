@@ -1126,13 +1126,24 @@ test('PhoneStorage remains backward-compatible and only compacts after a success
   assert.match(storage, /NS\.saveMemories = function \(contactId, list\)/);
 });
 
+test('forum shares await the authoritative history writer and verify its receipt', () => {
+  const source = read('forum/forum-detail.html');
+  const start = source.indexOf('async function sharePost()');
+  const end = source.indexOf('function deletePost()', start);
+  assert.ok(start >= 0 && end > start);
+  const share = source.slice(start, end);
+  assert.match(source, /chat-history-atomic\.js/);
+  assert.match(share, /await atomic\.appendIf\(target\.id, message, null, \[\]\)/);
+  assert.match(share, /if \(!saved \|\| !saved\.ok\) throw/);
+  assert.doesNotMatch(share, /saveChatHistory|localStorage\.setItem/);
+});
+
 test('known external history writers remain on the migration inventory', () => {
   const callers = [
     'chat/call/call.html',
     'wallet/shop.html',
     'wallet/takeout.html',
-    'wallet/family-cards.html',
-    'forum/forum-detail.html'
+    'wallet/family-cards.html'
   ];
   for (const caller of callers) {
     const source = read(caller);
