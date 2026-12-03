@@ -20,6 +20,18 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-04',
+      pr: 614,
+      taskId: 'CHAT-CORE-INTEGRATION-R74',
+      guideIds: ['role-profile', 'reply-bubbles', 'backup-integrity'],
+      title: '聊天、角色档案与备份整合',
+      status: 'qa-pending',
+      highlights: [
+        '可在角色档案展开「06 相遇经历」，查看该角色已有的真实记录。',
+        '可在对话设置切换回复气泡模式，在备份入口核对导出完整性。'
+      ]
+    },
+    {
       date: '2026-12-02',
       pr: 608,
       taskId: 'B04-05-06',
