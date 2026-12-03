@@ -350,11 +350,19 @@ try {
       assert.ok(scroll.from > 0, 'the chat must contain scrollable history');
       assert.equal(scroll.to, 0);
       assert.ok(Math.abs(scroll.shift) < 1, 'scrolling history must keep the composer fixed');
+      const composerBefore = await dock.boundingBox();
       await a.locator('#plus-action-btn').click();
-      await a.locator('#plusPanelOverlay.active').waitFor();
-      const sheet = await a.locator('#plusPanelOverlay .plus-panel-sheet').boundingBox();
-      const composer = await dock.boundingBox();
-      assert.ok(composer.y + composer.height <= sheet.y + 1);
+      const overlay = a.locator('#plusPanelOverlay.active');
+      await overlay.waitFor();
+      const panel = overlay.locator('.plus-panel-sheet');
+      await panel.evaluate(async element => {
+        await Promise.all(element.getAnimations().map(animation => animation.finished));
+      });
+      const sheet = await panel.boundingBox();
+      const overlayBounds = await overlay.boundingBox();
+      assert.ok(sheet.x >= overlayBounds.x && sheet.x + sheet.width <= overlayBounds.x + overlayBounds.width);
+      assert.ok(sheet.y >= overlayBounds.y && sheet.y + sheet.height <= overlayBounds.y + overlayBounds.height);
+      assert.deepEqual(await dock.boundingBox(), composerBefore, 'opening actions must not shift the composer');
       await a.keyboard.press('Escape');
       await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
       await a.locator('#chat-input').fill('keyboard fixture');
