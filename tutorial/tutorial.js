@@ -21,6 +21,15 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-04',
+      pr: 618,
+      taskId: 'R87-MOBILE-QA',
+      guideIds: ['chat-settings'],
+      title: '手机界面与聊天加号菜单',
+      status: 'qa-pending',
+      highlights: ['点输入栏左侧「＋」打开纵向功能列表。点「更多」展开其他工具，点列表外侧收起。']
+    },
+    {
+      date: '2026-12-04',
       pr: 614,
       taskId: 'CHAT-CORE-INTEGRATION-R74',
       guideIds: ['reply-bubbles', 'backup-integrity'],
