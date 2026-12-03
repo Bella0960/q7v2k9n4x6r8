@@ -90,6 +90,9 @@ jobs:
           npm run test:desktop:layout
           npm run test:bugfix:blockers
           npm run test:media:backup
+          npm run test:backup:midimport:browser
+          npm run test:backup:b0406:media:complete
+          npm run test:backup:b0406:media:defect
           npm run test:forum:media
           npm run test:api:image
           npm run test:images
@@ -105,6 +108,8 @@ jobs:
         run: |
           npm run test:chat:isolation
           npm run test:chat:isolation:browser
+      - name: Run migration inventory tests
+        run: npm run test:migration:inventory
       - name: Save fanwai browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

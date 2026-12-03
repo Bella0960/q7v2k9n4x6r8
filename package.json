@@ -38,6 +38,7 @@
     "test:chat:call": "node --test tests/chat-call-experience.test.mjs",
     "test:media:backup": "node --test tests/media-backup.test.mjs",
     "test:backup:modules": "node --test tests/backup-modules.test.mjs",
+    "test:backup:midimport:browser": "node tests/backup-restore-midimport-rollback.browser.mjs",
     "test:forum:media": "node --test tests/forum-media.test.mjs",
     "test:api:image": "node --test tests/phone-api-image-generation.test.mjs",
     "test:forum:seed": "node --test tests/forum-seed-comments.test.mjs",
@@ -57,6 +58,7 @@
     "test:role:visible-labels": "node --test tests/character-visible-labels.test.mjs",
     "test:chat:image-vision": "node --test tests/chat-image-vision.test.mjs",
     "postbuild": "npm run test:pwa:release && node --test tests/production-assets-isolation.test.mjs && node scripts/record-encounter-build.mjs",
+    "test:migration:inventory": "node --test tests/migration-inventory.test.mjs",
     "test:account:ui-candidate": "node --test tests/admin-center-ui.test.mjs tests/admin-center-mobile-release.test.mjs tests/account-bootstrap-runtime.test.mjs tests/account-password-kdf.test.mjs tests/account-session-expiry.test.mjs tests/worker-page-auth-runtime.test.mjs tests/account-storage-isolation.test.mjs && npm run test:account:release-gate && npm run test:account:registration-persistence",
     "test:account:release-gate": "node --test tests/account-cutover-guard.test.mjs tests/account-identity-bridge-probe.test.mjs tests/qa-identity-bootstrap.test.mjs tests/account-qa-bootstrap-route.test.mjs tests/account-qa-admin-proxy.test.mjs",
     "test:account:registration-persistence": "node --test tests/account-registration-persistence.test.mjs",
@@ -82,7 +84,9 @@
     "test:admin:cloud": "node --test tests/admin-cloud-api.test.mjs tests/admin-cloud-sanitize.test.mjs tests/admin-cloud-contract.test.mjs tests/admin-cloud-ui-core.test.mjs",
     "test:admin:cloud:delegated": "node --test tests/admin-cloud-delegated-authority.test.mjs",
     "test:admin:cloud:browser": "node tests/admin-cloud-mobile.browser.mjs",
-    "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs"
+    "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs",
+    "test:backup:b0406:media:complete": "node tests/backup-b0406-media-complete.browser.mjs",
+    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",

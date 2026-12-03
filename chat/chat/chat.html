@@ -67,7 +67,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    padding: 44px 0 110px 0;
+    padding: 44px 0 calc(110px + env(safe-area-inset-bottom, 0px)) 0;
     position: relative;
     isolation: isolate;
     scrollbar-width: none;
@@ -780,6 +780,17 @@
 <script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-theme.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>
+<style>
+  body .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body .phone-mockup[data-chat-theme-preset="wechat"] .main-stage {
+    padding-bottom: 0 !important;
+  }
+  .phone-mockup[data-chat-theme-preset="wechat"] .main-stage #chatListContainer {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+</style>
 </head>
 <body class="chat-light-list">
 
@@ -1671,6 +1682,10 @@
           if (menu) menu.style.display = 'none';
           openModal();
         });
+      });
+      document.getElementById('menuGroup').addEventListener('click', function () {
+        document.getElementById('wechatMenu').style.display = 'none';
+        openModal();
       });
       document.getElementById('groupModalCancel').addEventListener('click', closeModal);
       backdrop.addEventListener('click', function(e) {

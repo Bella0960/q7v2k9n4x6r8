@@ -72,7 +72,7 @@ test('actual online System adds universal role seal before saved agreement and e
   vm.runInNewContext(protocolSource,{window:defaultWin});
   const globalSeal=defaultWin.MAOMAO_RP_IDENTITY_GUARD;
   const begin=detail.indexOf('            const globalIdentitySeal = ');
-  const end=detail.indexOf('            // 角色主动邀请只针对确实退出过的群。',begin);
+  const end=detail.indexOf('            // Resolve the current mode before any mode-dependent prompt or reply decisions.',begin);
   assert.ok(begin>0&&end>begin,'actual outbound identity seal section must be present');
   const headStart=detail.indexOf('            const includesIdentitySeal = ');
   const headEnd=detail.indexOf('            // Mandatory preflight',headStart);
