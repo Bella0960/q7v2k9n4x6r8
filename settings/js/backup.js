@@ -313,6 +313,7 @@
                     '仅在你要把这份备份导入到自己另一台设备时才勾选。\n\n确定继续？');
                 if (!goOn) return;
             }
+            var exportAccountId = currentAccountId();
             var snap = snapshot(true, !withSecrets);
             if (scope) snap = registry.selectSnapshot(scope, snap);
 
@@ -479,12 +480,24 @@
                 toast('备份文件较大（约 ' + estMB + ' MB），生成需要一点时间，请勿关闭页面');
             }
 
+            // IndexedDB is read asynchronously, so the account or the selected
+            // localStorage data can change after the first snapshot.
+            var latest = snapshot(true, !withSecrets);
+            if (scope) latest = registry.selectSnapshot(scope, latest);
+            var snapshotKeys = Object.keys(snap);
+            if (currentAccountId() !== exportAccountId
+                    || Object.keys(latest).length !== snapshotKeys.length
+                    || snapshotKeys.some(function (key) { return latest[key] !== snap[key]; })) {
+                toast('导出期间账号或本机数据发生变化，请重新导出');
+                return;
+            }
+
             var exportedAt = new Date().toISOString();
             var manifest = {
                 schema: BACKUP_SCHEMA,
                 exportedAt: exportedAt,
                 scope: scope || null,
-                account: { id: currentAccountId() || null },
+                account: { id: exportAccountId || null },
                 localStorage: {
                     count: Object.keys(snap).length,
                     keys: Object.keys(snap).sort()
@@ -806,7 +819,7 @@
                 var store = tx.objectStore(storeDef.store);
                 var req = store.get(key);
                 req.onerror = function () { reject(req.error || new Error('get(' + key + ') failed')); };
-                req.onsuccess = function () { resolve(req.result === undefined ? null : req.result); };
+                req.onsuccess = function () { resolve(req.result); };
             });
         }
 
@@ -830,16 +843,20 @@
                     idx++;
                     continue;
                 }
-                if (!rawValue) { idx++; continue; }
+                if (rawValue === undefined) {
+                    skipped.push({ id: String(rawKey), reason: '记录在读取期间消失或无法序列化', bytes: 0 });
+                    idx++;
+                    continue;
+                }
 
                 // id 标识（用于 skipped 报告）
                 var idForReport;
-                if (rawValue.id != null) idForReport = rawValue.id;       // inline keyPath 的 id 字段
+                if (rawValue != null && rawValue.id != null) idForReport = rawValue.id;       // inline keyPath 的 id 字段
                 else idForReport = rawKey != null ? String(rawKey) : '#' + idx;
 
                 // DATA-003：禁止将缺少音频二进制的记录当成可恢复歌曲。
                 if (storeDef.store === 'audio' && blobFields.indexOf('blob') !== -1
-                        && !(rawValue.blob instanceof Blob)) {
+                        && !(rawValue && rawValue.blob instanceof Blob)) {
                     skipped.push({ id: idForReport, reason: '音频原文件不存在', bytes: 0 });
                     idx++;
                     continue;
@@ -853,7 +870,7 @@
                 if (blobFields.length) {
                     // 单条上限
                     for (var f = 0; f < blobFields.length; f++) {
-                        var v = rawValue[blobFields[f]];
+                        var v = rawValue && rawValue[blobFields[f]];
                         if (!(v instanceof Blob)) continue;
                         var bytes = v.size || 0;
                         if (bytes > blobMax) {
@@ -867,7 +884,7 @@
                     if (!skipThis) {
                         var thisBlobTotal = 0;
                         for (var f2 = 0; f2 < blobFields.length; f2++) {
-                            var v2 = rawValue[blobFields[f2]];
+                            var v2 = rawValue && rawValue[blobFields[f2]];
                             if (v2 instanceof Blob) thisBlobTotal += (v2.size || 0);
                         }
                         if (totalBlob + thisBlobTotal > blobStoreMax) {
@@ -1693,10 +1710,11 @@
             if (!incomingIndexedDB || !incomingIndexedDB[target.db]) continue;
             var dump = await dumpDatabase(target.db, target.version, target.stores,
                 { includeEmptyStores: true });
-            if (!dump || dump.atomicExportFailed) {
+            if (!dump || dump.atomicExportFailed || dump.skipped.length) {
                 result.ok = false;
-                result.restorePointFailed = target.db + (dump && dump.atomicExportFailed
-                    ? '（当前媒体超出恢复点快照上限）' : '（当前数据读取失败）');
+                result.restorePointFailed = target.db + (dump && dump.skipped.length
+                    ? '（当前记录未能完整读取：' + dump.skipped[0].reason + '）'
+                    : '（当前数据读取失败）');
                 break;
             }
             var role = 'pre-import-idb:' + target.db;

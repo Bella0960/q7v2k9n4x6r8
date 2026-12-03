@@ -201,7 +201,8 @@ async function newSettingsPage(ctx, { acceptDialog = true, accountId = '' } = {}
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:8951)/, r => r.abort());
   page.on('dialog', async d => {
     console.log('    [dialog]', d.type(), d.message().slice(0, 60).replace(/\n/g, ' '));
-    if (acceptDialog) await d.accept();
+    const accepted = typeof acceptDialog === 'function' ? acceptDialog(d.message()) : acceptDialog;
+    if (accepted) await d.accept();
     else await d.dismiss();
   });
   page.on('pageerror', e => console.log('    [pageerror]', e.message.slice(0, 160)));
@@ -442,6 +443,26 @@ async function main() {
       const after = await readLocal(pageB, 'chat_history_role_a');
       check('3b 账号不一致取消后本机数据零改动', after === before, { before: !!before, after: !!after });
       await ctxB.close();
+
+      const ctxSecond = await browser.newContext({ acceptDownloads: true });
+      const prompts = [];
+      const pageSecond = await newSettingsPage(ctxSecond, {
+        accountId: ACC_B,
+        acceptDialog(message) {
+          prompts.push(message);
+          return prompts.length === 1;
+        }
+      });
+      const untouched = 'destination value';
+      await pageSecond.evaluate(value => localStorage.setItem('chat_history_role_a', value), untouched);
+      await importBackup(pageSecond, JSON.stringify(obj));
+      const createdRestorePoint = await pageSecond.evaluate(async () =>
+        (await indexedDB.databases()).some(db => db.name === 'maomao-restore-point'));
+      check('3c 接受跨账号提示后仍可在覆盖确认取消，且未创建恢复点',
+        prompts.length === 2 && prompts[0].includes(ACC_A) && prompts[1].includes('覆盖') &&
+        !createdRestorePoint && await readLocal(pageSecond, 'chat_history_role_a') === untouched,
+        { prompts, createdRestorePoint });
+      await ctxSecond.close();
     }
 
     /* ---- 场景 4：旧 schema 1 备份兼容（跳过 IndexedDB，localStorage 仍可读） ---- */
@@ -462,6 +483,29 @@ async function main() {
       const lsAfter = await readLocal(page, 'chat_history_role_a');
       check('4 旧 schema 1 备份仍恢复 localStorage',
         lsAfter === SEED.localStorage.chat_history_role_a, lsAfter);
+      await ctx.close();
+    }
+    {
+      const ctx = await browser.newContext({ acceptDownloads: true });
+      const page = await newSettingsPage(ctx);
+      const archive = JSON.parse((await exportBackup(page)).text);
+      delete archive.__backup.manifest;
+      delete archive.__backup.complete;
+      await clearAll(page);
+      await importBackup(page, JSON.stringify(archive));
+      const history = await readLocal(page, 'chat_history_role_a');
+      const photos = await page.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('maomao_diary_photo_store_v1', 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const count = db.transaction('photos').objectStore('photos').count();
+          count.onsuccess = () => { db.close(); resolve(count.result); };
+          count.onerror = () => { db.close(); reject(count.error); };
+        };
+      }));
+      check('5 旧 schema 2 无 manifest 时仍恢复本地数据和 IndexedDB',
+        history === SEED.localStorage.chat_history_role_a && photos > 0, { history, photos });
       await ctx.close();
     }
   } finally {

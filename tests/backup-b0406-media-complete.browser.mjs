@@ -362,6 +362,127 @@ async function main() {
       await ctx.close();
     }
 
+    for (const change of ['account', 'localStorage']) {
+      const ctx = await browser.newContext({ acceptDownloads: true });
+      const page = await newSettingsPage(ctx, MEDIA_SEED_IDB);
+      await page.evaluate(change => {
+        window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-AAAAAAAAAAAA', ready: true };
+        const open = IDBFactory.prototype.open;
+        IDBFactory.prototype.open = function (name, ...args) {
+          const request = open.call(this, name, ...args);
+          if (name === 'maomao-moments-cover') {
+            IDBFactory.prototype.open = open;
+            request.addEventListener('success', () => {
+              if (change === 'account') {
+                window.__MAO_ACCOUNT_SCOPE__ = { accountId: 'MAO-BBBBBBBBBBBB', ready: true };
+              } else {
+                localStorage.setItem('chat_history_role_a', '[]');
+              }
+            }, { once: true });
+          }
+          return request;
+        };
+      }, change);
+      const outcome = Promise.race([
+        page.waitForEvent('download').then(async download => ({
+          downloaded: JSON.parse(await readFile(await download.path(), 'utf8')).__backup
+        })),
+        page.locator('#toastMsg').filter({ hasText: '请重新导出' }).waitFor({ timeout: 10000 })
+          .then(() => ({ stopped: true }))
+      ]);
+      await page.click('#rowExportData', { force: true });
+      const result = await outcome;
+      check('D 导出期间 ' + change + ' 变化时中止下载', result.stopped === true, result.downloaded && {
+        complete: result.downloaded.complete,
+        account: result.downloaded.manifest.account.id
+      });
+      await ctx.close();
+    }
+
+    {
+      const ctx = await browser.newContext({ acceptDownloads: true });
+      const page = await newSettingsPage(ctx, []);
+      await page.evaluate(async () => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('maomao-moments-cover', 1);
+          request.onupgradeneeded = () => request.result.createObjectStore('covers');
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('covers', 'readwrite');
+          tx.objectStore('covers').put('cover bytes', 'changing-cover');
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+
+        const getAllKeys = IDBObjectStore.prototype.getAllKeys;
+        IDBObjectStore.prototype.getAllKeys = function (...args) {
+          const request = getAllKeys.apply(this, args);
+          if (this.transaction.db.name === 'maomao-moments-cover') {
+            IDBObjectStore.prototype.getAllKeys = getAllKeys;
+            request.addEventListener('success', () => {
+              const tx = this.transaction.db.transaction('covers', 'readwrite');
+              tx.objectStore('covers').delete('changing-cover');
+            }, { once: true });
+          }
+          return request;
+        };
+      });
+      const archive = JSON.parse((await exportBackup(page)).text);
+      check('E 导出中途删除 IndexedDB 记录时标记不完整',
+        archive.__backup.complete === false && archive.__backup.manifest.complete === false,
+        { complete: archive.__backup.complete, covers: archive.indexedDB['maomao-moments-cover'] });
+      await ctx.close();
+    }
+
+    {
+      const ctx = await browser.newContext({ acceptDownloads: true });
+      const page = await newSettingsPage(ctx, MEDIA_SEED_IDB);
+      const backup = await exportBackup(page);
+      const oversized = 30 * 1024 * 1024 + 1;
+      await page.evaluate(async size => {
+        localStorage.setItem('chat_history_role_a', '[]');
+        await new Promise((resolve, reject) => {
+          const request = indexedDB.open('maomao-assets', 2);
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => {
+            const db = request.result;
+            const tx = db.transaction('blobs', 'readwrite');
+            tx.objectStore('blobs').put({
+              assetId: 'asset_1', blob: new Blob([new Uint8Array(size)], { type: 'image/png' })
+            });
+            tx.oncomplete = () => { db.close(); resolve(); };
+            tx.onabort = () => { db.close(); reject(tx.error); };
+          };
+        });
+      }, oversized);
+      await page.locator('#importFileInput').setInputFiles({
+        name: 'oversize-restore-point.json', mimeType: 'application/json', buffer: Buffer.from(backup.text)
+      });
+      const toast = page.locator('#toastMsg').filter({ hasText: '已中止导入' });
+      await toast.waitFor();
+      const message = await toast.textContent();
+      const unchanged = await page.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('maomao-assets', 2);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const read = db.transaction('blobs').objectStore('blobs').get('asset_1');
+          read.onsuccess = () => {
+            db.close();
+            resolve({ bytes: read.result.blob.size, history: localStorage.getItem('chat_history_role_a') });
+          };
+          read.onerror = () => { db.close(); reject(read.error); };
+        };
+      }));
+      check('F 恢复点有超过 30 MiB 的现有媒体时中止且业务数据零写入',
+        message.includes('maomao-assets') && message.includes('上限') &&
+        unchanged.bytes === oversized && unchanged.history === '[]', { message, unchanged });
+      await ctx.close();
+    }
+
     const failed = results.filter(r => !r.ok);
     console.log('# tests ' + results.length);
     console.log('# pass ' + (results.length - failed.length));
