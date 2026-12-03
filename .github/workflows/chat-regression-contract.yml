@@ -137,3 +137,7 @@ jobs:
           npm run test:worldbook:browser
       - name: Verify Moments publication across mobile viewports
         run: npm run test:moments:browser
+      - name: Verify every model caller page in Chromium
+        run: npm run test:model:callers
+      - name: Verify late request ownership after account and role switches
+        run: npm run test:late:ownership
