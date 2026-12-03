@@ -69,6 +69,28 @@ export function validateAuthorityAccount(raw) {
  */
 export const EXISTING_AUTHORITY_MODE = 'existing_worker';
 const SESSION_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+// A hung identity authority must never keep a protected request open forever.
+// Callers map the abort to IDENTITY_AUTHORITY_OFFLINE, so an unconfirmed
+// identity always fails closed instead of being treated as authenticated.
+const AUTHORITY_TIMEOUT_DEFAULT_MS = 5000;
+const AUTHORITY_TIMEOUT_MIN_MS = 100;
+const AUTHORITY_TIMEOUT_MAX_MS = 30000;
+
+export function identityAuthorityTimeoutMs(env = {}) {
+  const configured = Number(env.MAO_IDENTITY_AUTHORITY_TIMEOUT_MS);
+  if (!Number.isFinite(configured)) return AUTHORITY_TIMEOUT_DEFAULT_MS;
+  return Math.min(AUTHORITY_TIMEOUT_MAX_MS, Math.max(AUTHORITY_TIMEOUT_MIN_MS, Math.floor(configured)));
+}
+
+async function fetchIdentityAuthority(binding, request, env) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), identityAuthorityTimeoutMs(env));
+  try {
+    return await binding.fetch(new Request(request, { signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function usesExistingAccountAuthority(env = {}) {
   return usesDelegatedIdentity(env) &&
@@ -118,7 +140,7 @@ async function callExistingAccountWorker(env, operation, body) {
   });
   let response;
   try {
-    response = await binding.fetch(request);
+    response = await fetchIdentityAuthority(binding, request, env);
   } catch {
     throw new ApiError(503, 'IDENTITY_AUTHORITY_OFFLINE', '原账号认证服务暂时无法连接');
   }
@@ -136,7 +158,12 @@ async function callExistingAccountWorker(env, operation, body) {
     }
     throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认登录状态');
   }
-  if (operation === 'logout') return { loggedOut: true };
+  if (operation === 'logout') {
+    if (payload.loggedOut !== true) {
+      throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认退出状态');
+    }
+    return { loggedOut: true };
+  }
   const account = validateAuthorityAccount(payload.account);
   if (operation === 'status') {
     if (account.id !== body?.accountId) {
@@ -173,7 +200,7 @@ export async function callIdentityAuthority(env, operation, body) {
   });
   let response;
   try {
-    response = await env.MAO_IDENTITY_AUTHORITY.fetch(request);
+    response = await fetchIdentityAuthority(env.MAO_IDENTITY_AUTHORITY, request, env);
   } catch {
     throw new ApiError(503, 'IDENTITY_AUTHORITY_OFFLINE', '统一账号暂时不可用，请稍后重试');
   }
