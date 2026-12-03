@@ -168,33 +168,25 @@
     return {ok:true,exists:false,record:message};
   }
 
-  function publish(req) {
+  async function publish(req) {
     var status=check(req);
     if (!status.ok) return status;
     if (status.exists) return {ok:true,duplicate:true,record:status.record};
-    var record=status.record, gid=record.groupGame.groupId,
-      history=readHistory(gid,req);
-    if (!history.ok) return history;
-    var raw=JSON.stringify(history.list);
-    var next=history.list.concat([record]);
-    var lastCheck=readHistory(gid,req);
-    if (!lastCheck.ok) return lastCheck;
-    if (JSON.stringify(lastCheck.list)!==raw)
-      return problem('HISTORY_CHANGED','保存过程中聊天记录发生变化，请重试');
-    var storage=source(req), phone=adapter(req), written=false;
-    try {
-      if (phone && typeof phone.saveChatHistory==='function')
-        written=phone.saveChatHistory(gid,next)===true;
-      else {
-        storage.setItem('chat_history_'+gid,JSON.stringify(next));
-        written=true;
-      }
-    } catch(e) { written=false; }
-    if (!written) return problem('SAVE_FAILED','游戏结果卡没有保存成功，请检查本机存储');
-    var after=readHistory(gid,req);
-    if (!after.ok || JSON.stringify(after.list)!==JSON.stringify(next))
-      return problem('NOT_VERIFIED','游戏结果写入未能读回确认，请检查聊天记录');
-    return {ok:true,duplicate:false,record:record};
+    if (!root.ChatHistoryAtomic || source(req)!==root.localStorage)
+      return problem('STORAGE_UNAVAILABLE','无法锁定原群聊记录');
+    var record=status.record;
+    var saved=await root.ChatHistoryAtomic.appendIf(record.groupGame.groupId, record, function(latest) {
+      var official=canonical(req);
+      return official.ok && stableResultSignature(official.record)===stableResultSignature(record) &&
+        !latest.some(function(item){return item && asId(item.mid)===record.mid;});
+    }, []);
+    if (saved.ok) return {ok:true,duplicate:false,record:record};
+    if (saved.error && saved.error.code==='STALE_CONTEXT') {
+      var settled=check(req);
+      if (!settled.ok) return settled;
+      if (settled.exists) return {ok:true,duplicate:true,record:settled.record};
+    }
+    return problem('SAVE_FAILED','游戏结果卡没有保存成功，请检查本机存储');
   }
 
   root.GroupGameChatReceipts=Object.freeze({
