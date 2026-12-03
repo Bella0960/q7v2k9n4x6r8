@@ -34,7 +34,7 @@ test('opt-in NPC AI runs only on foreground chat or Contacts', () => {
 test('existing authenticated MAO Worker scopes NPC HTML and local data per account', () => {
   assert.match(worker, /url\.pathname\.toLowerCase\(\)\.endsWith\('\.html'\)/);
   // Account metadata is now scoped by the trusted Worker environment too.
-  assert.match(worker, /injectAccountScope\(response, authorizedAccount, env\)/);
+  assert.match(worker, /await injectAccountScope\(response, authorizedAccount, env, url\)/);
   assert.match(worker, /isVerifiedFounderSession\(account, env\)/);
   assert.match(worker, /isVerifiedFounderSession\(authorizedAccount, env\)/);
   assert.match(worker, /mao-account-scope\.js/);
@@ -55,9 +55,14 @@ test('PWA includes NPC assets and preserves secured account navigation', () => {
 
 test('QA PhoneAPI truthfully advertises abort support required by NPC discovery', () => {
   assert.match(api, /NS\.supportsAbortSignal = true/);
-  assert.match(api, /var externalSignal = opts && opts\.signal/);
+  assert.match(api, /async function completeRequest\(opts, structured\) \{\s*opts = opts \|\| \{\};/);
+  assert.match(api, /var externalSignal = opts\.signal/);
   assert.match(api, /externalSignal\.addEventListener\('abort', onCallerAbort/);
   assert.match(api, /NS\.completeJSON = function \(opts\)/);
-  assert.match(api, /return NS\.complete\(opts\)/);
+  assert.match(api, /NS\.complete = function \(opts\) \{\s*return completeRequest\(opts, false\)/);
+  assert.match(api, /NS\.completeJSON = function \(opts\) \{\s*return completeRequest\(opts, true\)/);
+  assert.match(api, /signal: controller\.signal/);
+  assert.match(api, /global\.addEventListener\('pagehide', onCallerAbort/);
+  assert.match(api, /externalSignal\.removeEventListener\('abort', onCallerAbort/);
   assert.match(npc, /supportsAbortSignal === true/);
 });

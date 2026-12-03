@@ -9,8 +9,38 @@
  * 运行：node tests/chat-worldbook-e2e-injection.r34.test.mjs
  */
 import { chromium } from 'playwright';
+import http from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
+// Standalone node --test must not depend on a separately started fixed-port server.
+// Serve the real checkout on a random loopback port; Playwright still intercepts
+// every model request and injects the same synthetic account metadata.
+const root = fileURLToPath(new URL('../', import.meta.url));
+let BASE = process.env.WB_BASE;
+let localServer;
+async function startLocalServer() {
+  const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.woff':'font/woff','.woff2':'font/woff2'};
+  const repo = path.resolve(root);
+  localServer = http.createServer(async (req,res) => {
+    try {
+      const pathname = decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);
+      const file = path.resolve(repo,'.'+pathname);
+      if (!file.startsWith(repo+path.sep) || !(await stat(file)).isFile()) {
+        res.writeHead(404); res.end(); return;
+      }
+      const body = await readFile(file);
+      res.writeHead(200,{'Content-Type':types[path.extname(file).toLowerCase()] || 'application/octet-stream','Cache-Control':'no-store'});
+      res.end(body);
+    } catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise((resolve,reject) => {
+    localServer.once('error',reject);
+    localServer.listen(0,'127.0.0.1',resolve);
+  });
+  BASE = 'http://127.0.0.1:'+localServer.address().port;
+}
 const results = [];
 const check = (name, cond, detail) => {
   results.push({ name, ok: !!cond, detail });
@@ -145,6 +175,7 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
 }
 
 async function main() {
+  if (!BASE) await startLocalServer();
   const browser = await chromium.launch({ headless: true });
   try {
     /* 1. 单聊：角色 A 挂载 la → 提示词只含 la，不含 lb/lc */
@@ -225,7 +256,12 @@ async function main() {
   }
   const pass = results.filter(r => r.ok).length;
   console.log(`\n# tests ${results.length}\n# pass ${pass}\n# fail ${results.length - pass}`);
-  process.exit(pass === results.length ? 0 : 1);
+  process.exitCode = pass === results.length ? 0 : 1;
 }
 
-main().catch(e => { console.error('FATAL', e); process.exit(2); });
+main().catch(e => { console.error('FATAL', e); process.exitCode=2; }).finally(async () => {
+  if (localServer) {
+    localServer.closeAllConnections();
+    await new Promise(resolve => localServer.close(resolve));
+  }
+});

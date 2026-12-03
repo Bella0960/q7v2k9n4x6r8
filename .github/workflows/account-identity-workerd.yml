@@ -125,6 +125,14 @@ jobs:
           fi
           echo '::endgroup::'
           run_extra 'R79 fixed worker page authorization' node --test tests/worker-page-auth-runtime.test.mjs
+          # R80: first retest all 11 affected Node fixture files; keep gate 49
+          # and all other standard gates intact. Browser fixture runs after install.
+          run_extra 'R80 focused Node regressions' node --test --test-concurrency=1 \
+            tests/chat-api-offline-contract.test.mjs tests/chat-capacity-fallback.test.mjs \
+            tests/chat-persona-sources-mandatory.test.mjs tests/chat-protocol-worldbook-priority.test.mjs \
+            tests/chat-rp-identity-runtime.test.mjs tests/group-create-entry-persistence.test.mjs \
+            tests/chat-cross-tab-snapshot.test.mjs tests/chat-cross-tab-versioned-history.test.mjs \
+            tests/character-visible-labels.test.mjs tests/market-collection.test.mjs tests/npc-qa-integration.test.mjs
           run_gate 'npm' 'run' 'test:storage:reliability'
           run_gate 'npm' 'run' 'test:account:ui-candidate'
           run_gate 'npm' 'run' 'test:encounter:account'
@@ -144,6 +152,7 @@ jobs:
           run_gate 'npm' 'run' 'test:eco:node'
           run_gate 'npm' 'run' 'test:pwa:navigation'
           run_gate 'npx' 'playwright' 'install' '--with-deps' 'chromium'
+          run_extra 'R80 real-page worldbook injection' node --test tests/chat-worldbook-e2e-injection.r34.test.mjs
           if [ -f tests/moments-publication.browser.mjs ]; then
             run_extra 'Standard conditional moments publication' node tests/moments-publication.browser.mjs
           fi

@@ -66,7 +66,9 @@ test('custom protocol without a {{worldbook}} placeholder still gets activated l
   assert.match(detail, /const apiMessages = \[[\s\S]*?role: 'system', content: systemPrompt/);
 });
 
-test('actual online System adds universal role seal before saved agreement and exact weak name',()=>{
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+
+test('actual online System adds universal role seal before saved agreement and exact weak name',async()=>{
   const protocolSource = read('shared/js/phone/rp-default-protocol.js');
   const defaultWin={};
   vm.runInNewContext(protocolSource,{window:defaultWin});
@@ -76,26 +78,26 @@ test('actual online System adds universal role seal before saved agreement and e
   assert.ok(begin>0&&end>begin,'actual outbound identity seal section must be present');
   const headStart=detail.indexOf('            const includesIdentitySeal = ');
   const headEnd=detail.indexOf('            // Mandatory preflight',headStart);
-  const build=new Function('window','personaPolicy','personaIncomplete','turnSpeakerName',
+  const build=new AsyncFunction'window','personaPolicy','personaIncomplete','turnSpeakerName',
     'systemPrompt','stopForMissingRoleSource',
     detail.slice(begin,end)+'\nconst regexSystemHead = "";\n'+detail.slice(headStart,headEnd)+'\nreturn systemPrompt;');
   const reasons=[];
   const stopForMissingRoleSource=reason=>reasons.push(reason);
   const custom='用户已保存的独立协议：{{char}} {{persona}}';
-  const complete=build(defaultWin,roles,false,'测试一号',custom,stopForMissingRoleSource);
+  const complete=await build(defaultWin,roles,false,'测试一号',custom,stopForMissingRoleSource);
   assert.ok(complete.startsWith('【角色扮演最高优先级】'));
   assert.ok(complete.indexOf(globalSeal) < complete.indexOf(custom));
   assert.ok(complete.endsWith(custom),'never delete or rewrite saved agreement');
   assert.equal(complete.split(custom).length-1,1,'custom agreement appears only once');
-  const incomplete=build(defaultWin,roles,true,'测试一号',custom,stopForMissingRoleSource);
+  const incomplete=await build(defaultWin,roles,true,'测试一号',custom,stopForMissingRoleSource);
   assert.ok(incomplete.indexOf(roles.buildWeakPersonaNameGuard('测试一号')) < incomplete.indexOf(custom));
   assert.ok(incomplete.includes(roles.buildWeakPersonaNameGuard('测试一号')));
   assert.match(incomplete,/你的名字就是测试一号/);
   assert.ok(incomplete.indexOf(globalSeal)<incomplete.indexOf(custom));
-  assert.equal(build(defaultWin,roles,false,'张三',globalSeal+'\n\n'+custom,
-    stopForMissingRoleSource).split(globalSeal).length-1,1,'do not duplicate default seal');
+  assert.equal((await build(defaultWin,roles,false,'张三',globalSeal+'\n\n'+custom,
+    stopForMissingRoleSource)).split(globalSeal).length-1,1,'do not duplicate default seal');
   assert.deepEqual(reasons,[]);
-  const missing=build({},roles,true,'测试一号',custom,stopForMissingRoleSource);
+  const missing=await build({},roles,true,'测试一号',custom,stopForMissingRoleSource);
   assert.equal(missing,undefined);
   assert.deepEqual(reasons,['identity-guard-missing']);
 });
@@ -180,7 +182,7 @@ test('source-first system stack preserves complete protocol, selected persona an
   assert.equal(b.split(lore).length - 1, 1);
 });
 
-test('enabled regex follows the identity rules; invalid rules fail without sending', () => {
+test('enabled regex follows the identity rules; invalid rules fail without sending', async () => {
   const policySource = read('shared/js/phone/chat-regex-policy.js');
   const global = {window:{}};
   vm.runInNewContext(policySource,global);
@@ -188,7 +190,7 @@ test('enabled regex follows the identity rules; invalid rules fail without sendi
   const start=detail.indexOf("            let regexSystemHead = '';");
   const end=detail.indexOf('            // Mandatory preflight for every single/group/continue/regenerate AI turn.',start);
   assert.ok(start>0 && end>start, 'actual regex preflight section must exist');
-  const render = new Function('window','localStorage','systemPrompt','stopForMissingRoleSource','console','turnSpeakerName','nameSeal','globalIdentitySeal',
+  const render = new AsyncFunction('window','localStorage','systemPrompt','stopForMissingRoleSource','console','turnSpeakerName','nameSeal','globalIdentitySeal',
     detail.slice(start,end)+'\nreturn {systemPrompt,regexSystemHead};');
   const stored = JSON.stringify([
     {id:'format',name:'输出前缀',enabled:true,pattern:'^\\[output\\]',replacement:''},
@@ -196,7 +198,7 @@ test('enabled regex follows the identity rules; invalid rules fail without sendi
   ]);
   const enabledStore={getItem:key=>key==='regex_rules'?stored:null};
   const notices=[];
-  const got=render({ChatRegexPolicy:regexPolicy},enabledStore,'【全局伴侣协议】\n用户自己的原文',
+  const got=await render({ChatRegexPolicy:regexPolicy},enabledStore,'【全局伴侣协议】\n用户自己的原文',
     (reason,message)=>notices.push([reason,message]),console,'测试一号','','身份规则');
   assert.ok(got.systemPrompt.startsWith('【角色扮演最高优先级】'));
   assert.ok(got.systemPrompt.includes('身份规则\n\n【启用的全局正则'));
@@ -208,7 +210,7 @@ test('enabled regex follows the identity rules; invalid rules fail without sendi
     'deterministic reply cleanup still executes actual regex');
   const malformedStore={getItem:key=>key==='regex_rules'?'{"bad":true}':null};
   const errors=[];
-  const denied=render({ChatRegexPolicy:regexPolicy},malformedStore,'【全局伴侣协议】',
+  const denied=await render({ChatRegexPolicy:regexPolicy},malformedStore,'【全局伴侣协议】',
     (reason,message)=>errors.push(reason), {error(){}});
   assert.equal(denied,undefined,'corrupt saved regex cannot silently send incomplete prompt');
   assert.deepEqual(errors,['regex-read']);

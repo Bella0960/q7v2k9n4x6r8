@@ -1028,3 +1028,9 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - **QA release:** [run 45785677703](https://github.com/Bella0960/web-runtime-lab/actions/runs/45785677703) succeeded with `qa-only`. Cloudflare Worker `maomao-aw-qa-20261114` is now v178; deployment `0229a215-f166-43ee-8da0-94a319f89143`, version `15803b11-18b2-4521-922d-a87b4b2fdebb`, 100% traffic, created 2026-11-26 09:02:38 UTC. The release's `origin-check` passed for the tested candidate SHA.
 - **Release boundary:** no merge to `main`, no production deployment, no identity-core deployment, and no APK update.
 - **Status:** QA v178 DEPLOYED; owner visual confirmation after refreshing the contacts page remains pending.
+
+
+### R80-A — gate 49 concentrated compatibility repair (CI pending)
+- Scope: existing #614 / qa/chat-core-integration-r74, parent c30d6e0bb282af791b2a275acf7fe339619980a7. R79 full preflight job 144484358671 reproduced old gate 3 and passed its repair; gate 49 alone failed (2677 pass / 28 fail / 1 skipped).
+- Compared actual QA baseline 70f89001ebc4f1f523efbb470b054012736a6804 against R79. Repairs target real test harness contracts: 12 transport cases load actual PhoneAPI guard with valid synthetic messages; async source extraction awaits real source blocks; group-create fixtures supply real menu ID; history assertions retain baseline ownership and atomic writer; E2E owns loopback source server; resource/Worker/abort assertions follow current runtime while preserving security. Added empty-message denial and menu-entry persistence coverage. No runtime product, storage, identity, SW or release-script edits.
+- Local git checkout unavailable (GitHub DNS resolution failed). Changes are not yet verified by Node/Playwright/full gate 49. Existing PR CI must report actual results; no QA release or approval, no archive invalidation. Retain prior candidate and all assertions.
