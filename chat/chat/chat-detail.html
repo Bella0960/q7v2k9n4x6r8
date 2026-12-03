@@ -3623,7 +3623,7 @@
             return timeIndex;
         }
 
-        function _markUserSendFailed(list, mid, time, reason) {
+        async function _markUserSendFailed(list, mid, time, reason) {
             var idx = _locateUserMessageIndex(list, mid, time);
             if (idx === -1) return false;
             var message = list[idx];
@@ -3631,7 +3631,7 @@
             var previousReason = message.sendFailedReason;
             message.sendFailed = true;
             message.sendFailedReason = reason || 'api-error';
-            if (!saveMessages(list)) {
+            if (!await saveMessagesAtomically(list)) {
                 // 标记只在真正落库后才生效；写失败就回滚内存状态，交由调用方继续按既有规则处理错误提示。
                 if (previousFailed) message.sendFailed = true;
                 else delete message.sendFailed;
@@ -5912,8 +5912,8 @@
             let sourceGateUser = null;
             // 重玩模式：不新增用户消息，直接基于现有历史重新请求
             let historyList = loadMessages();
-            function stopForMissingRoleSource(reason, message) {
-                var marked = !!(sourceGateUser && _markUserSendFailed(
+            async function stopForMissingRoleSource(reason, message) {
+                var marked = !!(sourceGateUser && await _markUserSendFailed(
                     historyList, sourceGateUser.mid, sourceGateUser.time, reason
                 ));
                 if (marked) {
@@ -6223,7 +6223,7 @@
             // Other group members' backgrounds must not be silently truncated; fail with
             // an actionable message if a roster cannot fit the configured context.
             if (isGroupChat && rolePersona.length > 24000) {
-                stopForMissingRoleSource('group-persona-too-long',
+                await stopForMissingRoleSource('group-persona-too-long',
                     '群成员人设合计过长，无法完整加载，本轮已停止');
                 return;
             }
@@ -6398,7 +6398,7 @@
                 // historical keys without reads or writes for explicit user recovery.
             } catch (e) {
                 console.error('[ChatPersonaSources] saved global protocol unavailable:', e);
-                stopForMissingRoleSource('protocol-read', '人设协议读取失败，本轮已停止。请检查本机存储');
+                await stopForMissingRoleSource('protocol-read', '人设协议读取失败，本轮已停止。请检查本机存储');
                 return;
             }
             // 设置页展示的默认协议，即使尚未显式保存，聊天也应真实使用。
@@ -6406,7 +6406,7 @@
             // NEVER replaces the global protocol (the editor shows this same default).
             rpProtocol = rpProtocol.trim() || String(window.MAOMAO_RP_DEFAULT_PROTOCOL || '').trim();
             if (!rpProtocol.trim()) {
-                stopForMissingRoleSource('protocol-missing', '人设协议未加载，本轮已停止。请检查设置');
+                await stopForMissingRoleSource('protocol-missing', '人设协议未加载，本轮已停止。请检查设置');
                 return;
             }
 
@@ -6516,7 +6516,7 @@
                         }
                     }
                 }
-                const wbMarked = !!(wbFailureTarget && _markUserSendFailed(
+                const wbMarked = !!(wbFailureTarget && await _markUserSendFailed(
                     historyList, wbFailureTarget.mid, wbFailureTarget.time, 'worldbook-read'
                 ));
                 if (wbMarked) {
@@ -6529,7 +6529,7 @@
                 return;
             }
             if (worldbookText.length > 32000) {
-                stopForMissingRoleSource('worldbook-too-long', '当前触发的世界书过长，无法完整发送；请调整条目后重试');
+                await stopForMissingRoleSource('worldbook-too-long', '当前触发的世界书过长，无法完整发送；请调整条目后重试');
                 return;
             }
 
@@ -6570,7 +6570,7 @@
             // the seal is added to this turn's effective System only.
             const globalIdentitySeal = String(window.MAOMAO_RP_IDENTITY_GUARD || '').trim();
             if (!globalIdentitySeal) {
-                stopForMissingRoleSource('identity-guard-missing', '全局身份约束未加载，请刷新后重试');
+                await stopForMissingRoleSource('identity-guard-missing', '全局身份约束未加载，请刷新后重试');
                 return;
             }
             let nameSeal = '';
@@ -6578,7 +6578,7 @@
                 nameSeal = personaPolicy && typeof personaPolicy.buildWeakPersonaNameGuard === 'function'
                     ? personaPolicy.buildWeakPersonaNameGuard(turnSpeakerName) : '';
                 if (!nameSeal) {
-                    stopForMissingRoleSource('speaker-name-missing', '当前角色姓名读取失败，本轮未请求 AI');
+                    await stopForMissingRoleSource('speaker-name-missing', '当前角色姓名读取失败，本轮未请求 AI');
                     return;
                 }
             }
@@ -7009,7 +7009,7 @@
                 regexSystemHead = window.ChatRegexPolicy.buildSystemRules(localStorage);
             } catch (regexSourceError) {
                 console.error('[ChatPersonaSources] regex rules unavailable:', regexSourceError);
-                stopForMissingRoleSource('regex-read', '全局正则读取失败，本轮未请求 AI；请检查正则设置');
+                await stopForMissingRoleSource('regex-read', '全局正则读取失败，本轮未请求 AI；请检查正则设置');
                 return;
             }
             const includesIdentitySeal = systemPrompt.startsWith(globalIdentitySeal);
@@ -7044,7 +7044,7 @@
                 : { ok: false, missing: ['validator'] };
             if (!personaAudit.ok) {
                 console.error('[ChatPersonaSources] mandatory source check failed:', personaAudit.missing);
-                stopForMissingRoleSource('persona-sources-incomplete',
+                await stopForMissingRoleSource('persona-sources-incomplete',
                     '角色人设、世界书或设置协议未完整载入，本轮已停止。请检查对应资料');
                 return;
             }
@@ -7358,13 +7358,13 @@
             let storedProtocolAtSend = '';
             try { storedProtocolAtSend = localStorage.getItem('chat_rp_protocol_') || ''; }
             catch (protocolReadErr) {
-                stopForMissingRoleSource('protocol-recheck', '无法复核全局伴侣协议，本轮已停止');
+                await stopForMissingRoleSource('protocol-recheck', '无法复核全局伴侣协议，本轮已停止');
                 return;
             }
             const canonicalProtocolAtSend = storedProtocolAtSend.trim() ||
                 String(window.MAOMAO_RP_DEFAULT_PROTOCOL || '').trim();
             if (canonicalProtocolAtSend !== rpProtocol) {
-                stopForMissingRoleSource('protocol-updated', '伴侣协议在聊天期间已变更，本轮已停止；请重试加载最新版');
+                await stopForMissingRoleSource('protocol-updated', '伴侣协议在聊天期间已变更，本轮已停止；请重试加载最新版');
                 return;
             }
             const finalRoleContract = window.MAOMAOChatRoleContext;
@@ -7392,7 +7392,7 @@
                     missingRegex ? ['enabled-regex-system'] : []
                 );
                 console.error('[ChatPersonaSources] outbound request refused, missing:', missingSources);
-                stopForMissingRoleSource('final-source-audit',
+                await stopForMissingRoleSource('final-source-audit',
                     '聊天资料未完整进入请求（' + missingSources.join('、') + '），本轮已停止');
                 return;
             }
@@ -7752,7 +7752,7 @@
 
             var firstFailureMarked = false;
             if (!isGroupChat && !silent && !streamResult.ok && !fullText && !retryTarget && sourceGateUser) {
-                firstFailureMarked = _markUserSendFailed(historyList, sourceGateUser.mid, sourceGateUser.time,
+                firstFailureMarked = await _markUserSendFailed(historyList, sourceGateUser.mid, sourceGateUser.time,
                     streamResult.error && streamResult.error.kind === 'empty' ? 'empty-reply' : 'api-error');
             }
 

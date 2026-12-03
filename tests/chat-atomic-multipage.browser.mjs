@@ -251,5 +251,100 @@ try {
     assert.deepEqual(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))), []);
 
   });
+  await scenario('real chat retry marker waits for the conversation lock', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify([
+        { mid: 'pending', role: 'user', text: 'fixture message', time: 1 }
+      ]));
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    await a.waitForFunction(() => typeof window._markUserSendFailed === 'function');
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+        window.releaseFixtureLock = release;
+        resolve();
+      }));
+    }));
+    try {
+      await a.evaluate(() => {
+        const list = loadMessages();
+        window.fixtureMarker = Promise.resolve(_markUserSendFailed(list, 'pending', 1, 'api-error'));
+      });
+      const persisted = await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0]);
+      assert.equal(persisted.sendFailed, undefined, 'the writer must wait for the shared Web Lock');
+    } finally {
+      await b.evaluate(() => window.releaseFixtureLock());
+    }
+    assert.equal(await a.evaluate(() => window.fixtureMarker), true);
+    assert.equal(await a.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0].sendFailed), true);
+  });
+  await scenario('account change during peer discovery never writes the new account', async () => {
+    const result = await a.evaluate(async () => {
+      const accountA = { accountId: 'ACCOUNT-A', ready: true };
+      const accountB = { accountId: 'ACCOUNT-B', ready: true };
+      const locks = navigator.locks;
+      const query = locks.query.bind(locks);
+      const nativeStorage = window.localStorage;
+      const scope = () => window.__MAO_ACCOUNT_SCOPE__.accountId;
+      window.__MAO_ACCOUNT_SCOPE__ = accountA;
+      nativeStorage.setItem('ACCOUNT-A:chat_history_a', '[]');
+      nativeStorage.setItem('ACCOUNT-B:chat_history_a', '[]');
+      Object.defineProperty(window, 'localStorage', { configurable: true, value: {
+        getItem(key) { return nativeStorage.getItem(scope() + ':' + key); },
+        setItem(key, value) { nativeStorage.setItem(scope() + ':' + key, value); }
+      } });
+      locks.query = async () => {
+        const state = await query();
+        window.__MAO_ACCOUNT_SCOPE__ = accountB;
+        return state;
+      };
+      try {
+        const saved = await ChatHistoryAtomic.appendIf('a', { mid: 'account-a-message' });
+        return { saved, historyA: nativeStorage.getItem('ACCOUNT-A:chat_history_a'),
+          historyB: nativeStorage.getItem('ACCOUNT-B:chat_history_a') };
+      } finally {
+        delete locks.query;
+        delete window.localStorage;
+        delete window.__MAO_ACCOUNT_SCOPE__;
+      }
+    });
+    assert.equal(result.saved.error?.code, 'ACCOUNT_SCOPE_UNAVAILABLE');
+    assert.equal(result.historyA, '[]');
+    assert.equal(result.historyB, '[]');
+  });
+  await scenario('real chat input dock remains usable at 375, 390, and 430 pixels', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', JSON.stringify(Array.from({ length: 45 }, (_, i) => ({
+        mid: 'scroll-' + i, role: 'user', text: 'fixture message ' + i, time: i + 1
+      }))));
+    });
+    await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    const dock = a.locator('.input-dock');
+    const stage = a.locator('#chat-messages');
+    for (const width of [375, 390, 430]) {
+      await a.setViewportSize({ width, height: 844 });
+      const before = await dock.boundingBox();
+      await stage.evaluate(element => { element.scrollTop = 0; });
+      assert.equal(await stage.evaluate(element => element.scrollTop), 0);
+      assert.ok(Math.abs((await dock.boundingBox()).y - before.y) < 1);
+      await a.locator('#plus-action-btn').click();
+      await a.locator('#plusPanelOverlay.active').waitFor();
+      const sheet = await a.locator('#plusPanelOverlay .plus-panel-sheet').boundingBox();
+      const composer = await dock.boundingBox();
+      assert.ok(composer.y + composer.height <= sheet.y + 1);
+      await a.keyboard.press('Escape');
+      await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
+      await a.locator('#chat-input').fill('keyboard fixture');
+      await a.setViewportSize({ width, height: 490 });
+      const button = a.getByRole('button', { name: '发送', exact: true });
+      assert.equal(await button.isEnabled(), true);
+      const bounds = await button.boundingBox();
+      assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
+      assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 490);
+      await a.locator('#chat-input').clear();
+    }
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }
