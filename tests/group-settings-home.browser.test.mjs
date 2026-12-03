@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
-const origin = 'http://group-settings.local';
+// Group writes require the account-scope contract; 127.0.0.1 is the supported
+// single-account local origin (file:// and plain loopback are equally trusted).
+const origin = 'http://127.0.0.1:8788';
 const root = new URL('../', import.meta.url);
 const group = {id:'g-test', name:'每周碰面', ownerId:'__user', members:[
   {id:'a',name:'甲'},{id:'b',name:'乙'}
@@ -50,22 +52,36 @@ test('group settings support extension tiles, member controls and persisted pref
         continue;
       }
       const member=page.locator('.group-dialog-member').filter({has:page.getByText('甲',{exact:true})});
+      const waitGroup = (source, label) => page.waitForFunction((fn) => {
+        try { return new Function('group', 'return (' + fn + ')(group);')(JSON.parse(localStorage.phone_groups)[0]) === true; }
+        catch (e) { return false; }
+      }, source.toString(), { timeout: 8000 }).catch((error) => {
+        throw new Error((label || 'group write') + ' was not persisted: ' + error.message);
+      });
       await member.getByRole('button',{name:'设为管理员'}).click();
+      await waitGroup((group) => group.members[0].memberRole === 'admin', 'promote');
       await member.getByRole('button',{name:'禁言',exact:true}).click();
+      await waitGroup((group) => group.members[0].isMuted === true, 'mute');
       let saved=await page.evaluate(()=>JSON.parse(localStorage.phone_groups)[0]);
       assert.equal(saved.members[0].memberRole,'admin');
       assert.equal(saved.members[0].isMuted,true);
       await member.getByRole('button',{name:'解除禁言'}).click();
+      await waitGroup((group) => group.members[0].isMuted === false, 'unmute');
       await member.getByRole('button',{name:'取消管理员'}).click();
+      await waitGroup((group) => group.members[0].memberRole === 'member', 'demote');
       await page.getByRole('button',{name:'返回群聊设置'}).click();
       await page.getByRole('switch',{name:'保存到通讯录'}).click();
+      await waitGroup((group) => group.preferences && group.preferences.savedToContacts === true, 'contacts preference');
       await page.getByRole('switch',{name:'消息免打扰'}).click();
+      await waitGroup((group) => group.preferences && group.preferences.muted === true, 'mute preference');
       await page.getByRole('switch',{name:'置顶聊天'}).click();
       await page.getByRole('button',{name:'邀请成员'}).click();
       await page.locator('dialog').getByRole('button',{name:'邀请',exact:true}).click();
+      await waitGroup((group) => group.members.some((m) => m.id === 'outside'), 'invite');
       await page.getByRole('button',{name:'移除成员'}).click();
       await page.locator('dialog .group-dialog-member').filter({hasText:'新角色'}).getByRole('button',{name:'移除',exact:true}).click();
       await page.getByRole('button',{name:'确认移除'}).click();
+      await waitGroup((group) => !group.members.some((m) => m.id === 'outside'), 'remove');
       await page.reload();
       const reloadExpand = page.locator('[data-group-action="expand"]');
       await reloadExpand.waitFor({state:'visible'});

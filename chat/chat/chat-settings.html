@@ -7,7 +7,8 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/wallpaper-store.js?v=20261026v2"></script>
-<script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/group-governance.js?v=20261202guard1"></script>
+<script src="../../shared/js/phone/group-write-guard.js?v=20261202guard1"></script>
 <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
 <style>
@@ -2066,20 +2067,26 @@
       } catch (e) {}
       return null;
     }
-    function saveCurrentGroup(group) {
-      if (window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) return false;
-      try {
-        var raw = localStorage.getItem('phone_groups');
-        var arr = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(arr)) arr = [];
-        var hit = false;
-        for (var i = 0; i < arr.length; i++) {
-          if (String(arr[i].id) === String(group.id)) { arr[i] = group; hit = true; break; }
-        }
-        if (!hit) arr.push(group);
-        localStorage.setItem('phone_groups', JSON.stringify(arr));
-        return true;
-      } catch (e) { return false; }
+        // Every group write below runs under the account+group cross-tab lock and
+    // only commits when the stored group is still the one this page rendered.
+    function groupSerialized() {
+      if (!window.MAOGroupWriteGuard) return null;
+      var fresh = window.MAOGroupWriteGuard.read(String(roleId));
+      return fresh.ok ? fresh.serialized : null;
+    }
+    function saveGroupChange(base, task) {
+      if (!window.MAOGroupWriteGuard) {
+        showToast('当前页面无法安全保存群资料，请重新打开群设置');
+        return Promise.resolve({ ok: false, code: 'LOCK_UNAVAILABLE' });
+      }
+      return window.MAOGroupWriteGuard.run({
+        groupId: String(roleId),
+        expect: base == null ? undefined : base,
+        task: task
+      }).then(function (result) {
+        if (!result.ok && result.message) showToast(result.message);
+        return result;
+      });
     }
 
     // ===== 邀请角色（群管理面板内，默认收起） =====
@@ -2194,16 +2201,19 @@
         btn.addEventListener('click', function () {
           var row = btn.closest('.gp-member-row');
           var mid = row.getAttribute('data-mid');
-          var g2 = loadCurrentGroup();
-          if (!g2) return;
-          g2.members = Array.isArray(g2.members) ? g2.members.filter(function (m) { return String(m.id) !== String(mid); }) : [];
-          if (!saveCurrentGroup(g2)) {
-            showToast('移除失败，请重试');
-            return;
-          }
-          renderGroupInfo();
-          renderInviteCandidates();
-          showToast('已移除成员');
+          var base = groupSerialized();
+          if (base == null) { showToast('群资料读取失败，未执行移除'); return; }
+          saveGroupChange(base, function (latest, commit) {
+            return window.GroupGovernance.apply({
+              group: latest, actorId: '__user', action: 'remove', target: String(mid),
+              save: function () { return commit(latest); }
+            });
+          }).then(function (result) {
+            if (!result.ok) return;
+            renderGroupInfo();
+            renderInviteCandidates();
+            showToast(result.message || '已移除成员');
+          });
         });
       });
     }
@@ -2246,25 +2256,23 @@
         var btn = event.target.closest('[data-invite-role]');
         if (!btn) return;
         var rid = btn.getAttribute('data-invite-role');
-        var g = loadCurrentGroup();
-        if (!g) { showToast('群聊已不存在，邀请失败'); return; }
-        if (!Array.isArray(g.members)) g.members = [];
-        if (g.members.some(function (m) { return String(m.id) === String(rid); })) {
-          showToast('该角色已在群中');
+        var base = groupSerialized();
+        if (base == null) { showToast('群资料读取失败，邀请未执行'); return; }
+        saveGroupChange(base, function (latest, commit) {
+          return window.GroupGovernance.apply({
+            group: latest, actorId: '__user', action: 'invite', target: String(rid),
+            options: { roles: readRolePool() },
+            save: function () { return commit(latest); }
+          });
+        }).then(function (result) {
+          renderGroupInfo();
           renderInviteCandidates();
-          return;
-        }
-        var target = readRolePool().filter(function (r) { return String(r.id) === String(rid); })[0];
-        if (!target) { showToast('角色不存在，邀请失败'); renderInviteCandidates(); return; }
-        g.members.push(defaultGroupMember(target));
-        if (!saveCurrentGroup(g)) {
-          showToast('邀请失败，本地存储写入失败');
-          renderInviteCandidates();
-          return;
-        }
-        renderGroupInfo();
-        renderInviteCandidates();
-        showToast('已邀请 ' + (target.name || '角色') + ' 入群');
+          if (result.ok) {
+            var invited = (result.group && Array.isArray(result.group.members))
+              ? result.group.members.filter(function (m) { return String(m.id) === String(rid); })[0] : null;
+            showToast('已邀请 ' + ((invited && invited.name) || '角色') + ' 入群');
+          }
+        });
       });
     }
 
@@ -2286,15 +2294,18 @@
             canvas.height = 200;
             canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 200, 200);
             var dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-            var g = loadCurrentGroup();
-            if (!g) return;
-            g.avatar = dataUrl;
-            if (saveCurrentGroup(g)) {
-              renderGroupInfo();
-              showToast('群头像已更新');
-            } else {
-              showToast('保存失败，请重试');
-            }
+            var base = groupSerialized();
+            if (base == null) { showToast('群资料读取失败，头像未保存'); return; }
+            saveGroupChange(base, function (latest, commit) {
+              if (window.GroupGovernance.rank(latest, '__user') < 3)
+                return { ok: false, code: 'NO_PERMISSION', message: '只有群主可以修改群资料' };
+              latest.avatar = dataUrl;
+              return commit(latest)
+                ? { ok: true, message: '群头像已更新' }
+                : { ok: false, code: 'SAVE_FAILED', message: '保存失败，请重试' };
+            }).then(function (result) {
+              if (result.ok) renderGroupInfo();
+            });
           } catch (err) {
             showToast('图片处理失败，请更换图片');
           }
@@ -2310,16 +2321,22 @@
     document.getElementById('gpInfoSaveBtn').addEventListener('click', function () {
       var name = gpNameInput.value.trim();
       if (!name) { showToast('群名称不能为空'); return; }
-      var g = loadCurrentGroup();
-      if (!g) return;
-      g.name = name;
-      if (saveCurrentGroup(g)) {
+      var base = groupSerialized();
+      if (base == null) { showToast('群资料读取失败，群名未保存'); return; }
+      saveGroupChange(base, function (latest, commit) {
+        if (window.GroupGovernance.rank(latest, '__user') < 3)
+          return { ok: false, code: 'NO_PERMISSION', message: '只有群主可以修改群资料' };
+        var renamed = window.GroupGovernance.apply({
+          group: latest, actorId: '__user', action: 'rename', target: name,
+          save: function () { return commit(latest); }
+        });
+        return renamed;
+      }).then(function (result) {
+        if (!result.ok) return;
         renderGroupInfo();
         document.getElementById('gpInfoCard').classList.remove('is-open');
-        showToast('群名称已更新');
-      } else {
-        showToast('保存失败，请重试');
-      }
+        showToast(result.message || '群名称已更新');
+      });
     });
 
     // 保存群备注
@@ -2349,19 +2366,26 @@
 
     // 解散群聊（置底卡片）
     document.getElementById('actionGpDismiss').addEventListener('click', function () {
-      if (window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) { showToast('只有群主可以解散群聊'); return; }
+      if (!window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) {
+        showToast('只有群主可以解散群聊，请刷新后重试');
+        return;
+      }
       if (!window.confirm('解散群聊后将清空该群的聊天记录，且不可恢复。确定解散吗？')) return;
-      try {
-        var raw = localStorage.getItem('phone_groups');
-        var arr = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(arr)) {
-          localStorage.setItem('phone_groups', JSON.stringify(arr.filter(function (g) { return String(g.id) !== String(roleId); })));
-        }
-      } catch (e) {}
-      try { localStorage.removeItem('chat_history_' + roleId); } catch (e) {}
-      try { localStorage.removeItem(GP_ALIAS_KEY); } catch (e) {}
-      try { localStorage.removeItem(GP_NOTICE_KEY); } catch (e) {}
-      window.location.href = 'chat.html';
+      var base = groupSerialized();
+      if (base == null) { showToast('群资料读取失败，解散未执行'); return; }
+      saveGroupChange(base, function (latest, commit, context) {
+        if (window.GroupGovernance.rank(latest, '__user') < 3)
+          return { ok: false, code: 'NO_PERMISSION', message: '只有群主可以解散群聊' };
+        return context.remove()
+          ? { ok: true, message: '群聊已解散' }
+          : { ok: false, code: 'SAVE_FAILED', message: '解散失败，请重试' };
+      }).then(function (result) {
+        if (!result.ok) return;
+        try { localStorage.removeItem('chat_history_' + roleId); } catch (e) {}
+        try { localStorage.removeItem(GP_ALIAS_KEY); } catch (e) {}
+        try { localStorage.removeItem(GP_NOTICE_KEY); } catch (e) {}
+        window.location.href = 'chat.html';
+      });
     });
 
     var gpAdvancedEntry = document.getElementById('gpAdvancedEntry');

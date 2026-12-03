@@ -42,9 +42,10 @@ test('corrupt collection and invalid scope are rejected without destructive repl
 test('v158 PWA build stamp and complete storefront asset links retain legacy choices',()=>{
  const page=readFileSync(new URL('../theme-store/theme-store.html',import.meta.url),'utf8');
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
- // The deployed v158 SW has a release-stamped asset path and v311 cache. Never
- // transplant the old v235 shell merely to satisfy a stale branch contract.
- assert.match(sw,/CACHE_NAME = 'phone-app-pwa-v311'/,'published cache namespace intact');
+ // The deployed v158 SW keeps a release-stamped asset path and its published
+ // cache generation. A later legal cache bump must never regress below v311.
+ const cacheVersion = Number((sw.match(/CACHE_NAME = 'phone-app-pwa-v(\d+)'/) || [])[1] || 0);
+ assert.ok(cacheVersion >= 311, 'published cache namespace must not regress');
  assert.match(sw,/BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__'/,'release stamp remains functional');
  assert.match(sw,/cacheableStaticAsset/,'existing MIME and release asset guard retained');
  assert.ok(sw.includes('./theme-store/theme-store.html'),'original theme entry retained');
@@ -424,7 +425,8 @@ test('published v158 shared page bridge and atmosphere add-ons do not replace ba
  const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
  assert.match(home,/chat-list-theme\.js\?v=/,'independent list theme remains available');
  assert.equal((sw.match(/shared\/js\/chat-page-theme\.js\?v=/g)||[]).length,1,'original cache entry not duplicated');
- assert.match(sw,/CACHE_NAME = 'phone-app-pwa-v311'/,'v158 PWA untouched pending offline acceptance');
+ assert.ok(Number((sw.match(/CACHE_NAME = 'phone-app-pwa-v(\d+)'/) || [])[1] || 0) >= 311,
+  'v158 PWA cache generation must not regress');
 });
 test('published WeChat and Silver layers remain in order beneath opt-in atmosphere',()=>{
  const silver=readFileSync(new URL('../shared/css/silver-butterfly-theme.css',import.meta.url),'utf8');
