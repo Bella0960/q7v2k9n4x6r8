@@ -7,6 +7,7 @@
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
     <script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
     <style>
         /* 全局重置 */
@@ -1217,8 +1218,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const apiKey = (config.apiKey || '').trim();
         if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
         if (!historySlice.length) { alert('没有可总结的消息'); return; }
-        const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        const apiModel = (config.model || 'gpt-3.5-turbo').trim();
         const cats = getSelectedCats();
         const catNames = cats.map(c => CAT_LABEL[c]).join('、');
         let transcript = historySlice.map(m => {
@@ -1233,29 +1232,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const oldText = btn.textContent;
         btn.textContent = '正在总结...';
         try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 30000);
-            const resp = await fetch(baseUrl + '/chat/completions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model: apiModel,
-                    temperature: 0.3,
-                    stream: false,
-                    max_tokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
-                    messages: [
-                        { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
-                        { role: 'user', content: '聊天记录：\n' + transcript }
-                    ]
-                })
-            });
-            clearTimeout(timer);
-            if (!resp.ok) { alert('总结失败（HTTP ' + resp.status + '）'); return; }
-            const data = await resp.json();
-            if (_storage.getMemoryArchive(summaryId).revision !== revision) return;
-            const text = data.choices && data.choices[0] && data.choices[0].message
-                ? (data.choices[0].message.content || '').trim() : '';
+            const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+            const text = (await window.PhoneAPI.complete({
+                apiConfig: config,
+                temperature: 0.3,
+                timeoutMs: 30000,
+                onDiagnostic: () => {},
+                maxTokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
+                messages: [
+                    { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
+                    { role: 'user', content: '聊天记录：\n' + transcript }
+                ]
+            })).trim();
+            if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || _storage.getMemoryArchive(summaryId).revision !== revision) return;
             const jsonMatch = text.match(/\[[\s\S]*\]/);
             if (!jsonMatch) throw new Error('memory-json-invalid');
             let items;
@@ -1448,8 +1437,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const config = getAiConfig();
         const apiKey = (config.apiKey || '').trim();
         if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
-        const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        const apiModel = (config.model || 'gpt-3.5-turbo').trim();
         const totalFrom = est.reduce((s, e) => s + e.from, 0);
         const totalTo = est.reduce((s, e) => s + e.to, 0);
         box.innerHTML = '<div class="merge-est">合并预估：<br>' +
@@ -1471,26 +1458,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                         && m.category !== 'key' && m.category !== 'anniversary');
                     if (pool.length < 3) continue;
                     const src = pool.map(m => m.content).join('\n');
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 30000);
-                    const resp = await fetch(baseUrl + '/chat/completions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                        signal: controller.signal,
-                        body: JSON.stringify({
-                            model: apiModel,
-                            temperature: 0.3,
-                            stream: false,
-                            messages: [
-                                { role: 'system', content: '你是记忆压缩助手。把零散的记忆浓缩成精炼的概括，去掉重复信息。输出 JSON 数组，每条 {"content":"概括内容","importance":1到5}，数量不超过 ' + e.to + ' 条，importance 取其中最高。不要解释。' },
-                                { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
-                            ]
-                        })
-                    });
-                    clearTimeout(timer);
-                    if (!resp.ok) { alert('合并失败（HTTP ' + resp.status + '）'); return; }
-                    const data = await resp.json();
-                    const text = data.choices[0].message.content.trim();
+                    const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                    const sourceSnapshot = JSON.stringify(mems);
+                    const text = (await window.PhoneAPI.complete({
+                        apiConfig: config,
+                        temperature: 0.3,
+                        timeoutMs: 30000,
+                        onDiagnostic: () => {},
+                        messages: [
+                            { role: 'system', content: '你是记忆压缩助手。把零散的记忆浓缩成精炼的概括，去掉重复信息。输出 JSON 数组，每条 {"content":"概括内容","importance":1到5}，数量不超过 ' + e.to + ' 条，importance 取其中最高。不要解释。' },
+                            { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
+                        ]
+                    })).trim();
+                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || JSON.stringify(loadMemories(mergeRoleId)) !== sourceSnapshot) return;
                     const jsonMatch = text.match(/\[[\s\S]*\]/);
                     let items = [];
                     if (jsonMatch) { try { items = JSON.parse(jsonMatch[0]); } catch (err2) {} }

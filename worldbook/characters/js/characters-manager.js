@@ -139,10 +139,32 @@ if (worldBookBindListEl) {
 // Keep an already open character editor in sync with a chat-settings tab.
 // The user may be editing the persona at the same time: update ONLY the
 // worldbook selection, and never discard a locally edited selection or draft.
+//
+// R39-B: 普通账号的 localStorage 被 mao-account-scope.js 映射到账号命名空间，
+// 原生 StorageEvent.key 是物理键（__mao_account_v1__<accountId>__<逻辑键>）。
+// 继续按逻辑键比较会导致同一账号两个标签页之间永远收不到同步事件。
+// 因此统一由桥接解析「当前页面账号 + 当前编辑角色」对应的真实键。
+function worldbookStorageKeys() {
+    const roleId = String(document.getElementById('editRoleId').value || '');
+    const logical = ['ai_custom_characters', 'phone_worldbooks'];
+    if (roleId) logical.push('chat_worldbooks_' + roleId);
+    const bridge = window.RoleWorldbookBindings;
+    // 桥未加载（旧缓存脚本）时退回逻辑键，保持既有行为。
+    if (!bridge || typeof bridge.storageKey !== 'function') return logical;
+    const keys = [];
+    logical.forEach(function (key) {
+        const physical = bridge.storageKey(key);
+        // storageKey 在 scope 缺失/未就绪/身份不符时返回 null：这里直接跳过，
+        // 让事件无法命中，避免拿创作者无前缀键去比较。
+        if (physical) keys.push(physical);
+    });
+    return keys;
+}
+
 window.addEventListener('storage', function (event) {
-    if (event && event.key !== null && event.key !== 'ai_custom_characters' &&
-        event.key !== 'phone_worldbooks' &&
-        event.key !== 'chat_worldbooks_' + String(document.getElementById('editRoleId').value || '')) return;
+    // clear() 的 key 为 null，保留原有处理。
+    if (event && event.key !== null &&
+        worldbookStorageKeys().indexOf(event.key) === -1) return;
     const editor = document.getElementById('editorView');
     const roleId = String(document.getElementById('editRoleId').value || '').trim();
     if (!roleId || !editor || editor.classList.contains('hidden') ||

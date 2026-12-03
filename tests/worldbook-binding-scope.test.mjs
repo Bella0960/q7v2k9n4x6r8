@@ -37,12 +37,12 @@ const ALL = [GLOBAL_BOOK, LOCAL_A, LOCAL_B, LEGACY_BOOK];
 const list = (value) => Array.from(value || []);
 const idsOf = (result) => Array.from(result.books, (book) => String(book.id));
 
-test('global worldbooks always apply, including legacy records without a scope field', () => {
+test('global and legacy books require explicit mounts', () => {
   const resolver = createResolver();
   const result = resolver.resolve({ books: ALL, contactId: 'role-a' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), []);
   assert.equal(result.diagnostics.bindingState, 'missing');
-  assert.equal(result.diagnostics.source, 'global_only');
+  assert.equal(result.diagnostics.source, 'none');
   assert.deepEqual(list(result.diagnostics.excludedLocalIds), ['wb_local_a', 'wb_local_b']);
 });
 
@@ -55,21 +55,21 @@ test('a local worldbook never reaches a character that did not mount it', () => 
   assert.deepEqual(list(result.diagnostics.excludedLocalIds), ['wb_local_a', 'wb_local_b']);
 });
 
-test('a mounted local worldbook is injected alongside the global ones', () => {
+test('a mounted local worldbook is injected without unmounted books', () => {
   const storage = makeStorage({ 'chat_worldbooks_role-a': JSON.stringify(['wb_local_a']) });
   const resolver = createResolver(storage);
   const result = resolver.resolve({ books: ALL, contactId: 'role-a' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_local_a', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), ['wb_local_a']);
   assert.equal(result.diagnostics.source, 'bound');
   assert.equal(result.diagnostics.mountedCount, 1);
   assert.deepEqual(list(result.diagnostics.excludedLocalIds), ['wb_local_b']);
 });
 
-test('an explicitly emptied mount list keeps only the global books', () => {
+test('an explicitly emptied mount list selects no books', () => {
   const storage = makeStorage({ 'chat_worldbooks_role-a': '[]' });
   const resolver = createResolver(storage);
   const result = resolver.resolve({ books: ALL, contactId: 'role-a' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), []);
   assert.equal(result.diagnostics.bindingState, 'bound');
   assert.equal(result.diagnostics.mountedCount, 0);
 });
@@ -80,10 +80,10 @@ test('object-shaped mount records are honoured, not silently dropped', () => {
   });
   const resolver = createResolver(storage);
   const result = resolver.resolve({ books: ALL, contactId: 'role-a' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_local_a', 'wb_local_b', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), ['wb_local_a', 'wb_local_b']);
 });
 
-test('corrupt, unparsable or id-less mount records fail closed to global books only', () => {
+test('corrupt, unparsable or id-less mount records reject the complete selection', () => {
   const cases = [
     ['not-json{', 'corrupt'],
     [JSON.stringify({ something: 'else' }), 'corrupt'],
@@ -93,29 +93,30 @@ test('corrupt, unparsable or id-less mount records fail closed to global books o
     const storage = makeStorage({ 'chat_worldbooks_role-a': raw });
     const resolver = createResolver(storage);
     const result = resolver.resolve({ books: ALL, contactId: 'role-a' });
+    assert.equal(result.ok, false);
     assert.equal(result.diagnostics.bindingState, expectedState, `记录 ${raw} 应按损坏处理`);
-    assert.deepEqual(idsOf(result), ['wb_global', 'wb_legacy'], `记录 ${raw} 不能放出局部书`);
+    assert.deepEqual(idsOf(result), [], `记录 ${raw} 不能放出局部书`);
   }
 });
 
-test('missing contact id resolves to global books instead of the whole library', () => {
+test('missing contact id does not expose any books', () => {
   const resolver = createResolver();
   const withEmpty = resolver.resolve({ books: ALL, contactId: '' });
   const withoutId = resolver.resolve({ books: ALL });
   for (const result of [withEmpty, withoutId]) {
-    assert.deepEqual(idsOf(result), ['wb_global', 'wb_legacy']);
-    assert.equal(result.diagnostics.source, 'global_only');
+    assert.deepEqual(idsOf(result), []);
+    assert.equal(result.diagnostics.source, 'none');
   }
 });
 
 test('book order and non-array input are handled without throwing', () => {
   const resolver = createResolver();
   assert.deepEqual(idsOf(resolver.resolve({ books: [LEGACY_BOOK, GLOBAL_BOOK], contactId: 'x' })),
-    ['wb_legacy', 'wb_global']);
+    []);
   assert.equal(resolver.resolve({ books: null, contactId: 'x' }).books.length, 0);
   assert.equal(resolver.resolve(null).books.length, 0);
   assert.deepEqual(idsOf(resolver.resolve({ books: [null, GLOBAL_BOOK, 'junk'], contactId: 'x' })),
-    ['wb_global']);
+    []);
 });
 
 test('chat detail routes single-chat and group worldbooks through the same resolver', () => {
@@ -142,7 +143,7 @@ test('a group turn may use the speaking member own local worldbook', () => {
     contactId: 'g1',
     speakerContactId: 'role-c'
   });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_local_a', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), ['wb_local_a']);
   assert.ok(!idsOf(result).includes('wb_local_c'), '发言成员未挂载的书不进入上下文');
 });
 
@@ -157,7 +158,7 @@ test('the speaking member own binding is merged with the group binding', () => {
     contactId: 'g1',
     speakerContactId: 'role-c'
   });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_local_a', 'wb_local_c', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), ['wb_local_a', 'wb_local_c']);
   assert.equal(result.diagnostics.boundBy, 'both');
   assert.deepEqual(list(result.diagnostics.speakerOnlyIds), ['wb_local_c']);
   assert.deepEqual(list(result.diagnostics.excludedLocalIds), ['wb_local_b']);
@@ -183,16 +184,16 @@ test('without a speaker id a group turn falls back to the group binding only', (
   const storage = makeStorage({ 'chat_worldbooks_role-c': JSON.stringify(['wb_local_c']) });
   const resolver = createResolver(storage);
   const result = resolver.resolve({ books: GROUP_ALL, contactId: 'g1', speakerContactId: '' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), []);
   assert.equal(result.diagnostics.speakerBindingState, 'not_provided');
-  assert.equal(result.diagnostics.source, 'global_only');
+  assert.equal(result.diagnostics.source, 'none');
 });
 
 test('a speaker id equal to the conversation id is not read twice', () => {
   const storage = makeStorage({ 'chat_worldbooks_g1': JSON.stringify(['wb_local_a']) });
   const resolver = createResolver(storage);
   const result = resolver.resolve({ books: GROUP_ALL, contactId: 'g1', speakerContactId: 'g1' });
-  assert.deepEqual(idsOf(result), ['wb_global', 'wb_local_a', 'wb_legacy']);
+  assert.deepEqual(idsOf(result), ['wb_local_a']);
   assert.equal(result.diagnostics.speakerBindingState, 'not_provided');
 });
 

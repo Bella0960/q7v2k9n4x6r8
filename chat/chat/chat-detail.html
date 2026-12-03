@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
     <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
@@ -5520,46 +5521,21 @@
         async function callAiNonStream(systemPrompt, userPrompt) {
             const cfg = getAiConfig();
             const apiKey = (cfg.apiKey || '').trim();
-            const baseUrl = (cfg.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-            const apiModel = (cfg.model || 'gpt-3.5-turbo').trim();
             if (!apiKey) {
                 if (typeof showToast === 'function') showToast('请先到【设置页 → API 设置】配置 API Key');
                 return null;
             }
-            const start = Date.now();
-            const controller = new AbortController();
-            const timeoutId = setTimeout(function () { controller.abort(); }, 15000);
             try {
-                const resp = await fetch(baseUrl + '/chat/completions', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        model: apiModel,
-                        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-                        temperature: 0.3,
-                        stream: false
-                    })
+                const text = await window.PhoneAPI.complete({
+                    apiConfig: cfg,
+                    system: systemPrompt,
+                    user: userPrompt,
+                    temperature: 0.3,
+                    timeoutMs: 15000,
+                    onDiagnostic: function () {}
                 });
-                clearTimeout(timeoutId);
-                if (!resp.ok) {
-                    let raw = '';
-                    try { raw = await resp.text(); } catch (e) {}
-                    let detail = raw;
-                    try { detail = (JSON.parse(raw).error && JSON.parse(raw).error.message) || raw; } catch (e) {}
-                    logApiCall(apiModel, 'error', start, friendlyHttpError(resp.status, detail));
-                    return null;
-                }
-                const data = await resp.json();
-                let out = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-                out = String(out || '').trim();
-                if (!out) { logApiCall(apiModel, 'error', start, '空响应'); return null; }
-                logApiCall(apiModel, 'success', start, '');
-                return out;
+                return text.trim() || null;
             } catch (e) {
-                clearTimeout(timeoutId);
-                const em = (e && e.name === 'AbortError') ? '请求超时（15秒）' : ('连接失败：' + ((e && e.message) || ''));
-                logApiCall(apiModel, 'error', start, em);
                 return null;
             }
         }
@@ -6512,6 +6488,7 @@
                 if (window.ChatContextPolicy &&
                     typeof window.ChatContextPolicy.buildWorldbookInjectionText === 'function') {
                   worldbookText = window.ChatContextPolicy.buildWorldbookInjectionText(wbList, {
+                    completeEntries: true,
                     currentText: text,
                     recentMessages: (isGroupChat ? historyList.filter(function (m) {
                         return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
@@ -6576,6 +6553,7 @@
                     (_, key) => values[key]);
             }
 
+            const optionalPromptSections = [];
             let systemPrompt = applyProtocolVars(rpProtocol);
             // Persona/protocol/worldbook are all placed before dynamic feature rules.
             // A {{persona}} expansion already contains the authored text; avoid
@@ -6584,7 +6562,8 @@
             if (!rpProtocol.includes('{{persona}}')) {
                 systemPrompt += '\n' + turnSpeakerPersona;
             }
-            systemPrompt += '\n\n【已经记录的用户信息】\n' + userMemoryText;
+            const userMemorySection = '\n\n【已经记录的用户信息】\n' + userMemoryText;
+            systemPrompt += userMemorySection;
             systemPrompt += '\n\n【最终设定优先级】角色身份、性格与语气以当前角色档案和全局伴侣协议为准；世界事实以当前激活的世界书为准。以下功能说明仅定义消息标记、权限和形式；冲突时以用户保存的协议为准。';
             // Put activated lore ahead of group/transport instructions, including
             // custom protocols without a {{worldbook}} placeholder.
@@ -6953,32 +6932,30 @@
             }
 
             // 跨场景只同步角色本人公开/好友可见的动态；私聊、群聊记录仍留在各自会话内。
-            var sharedTimelineRoleId = isGroupChat
-                ? ''
-                : String(currentRoleId || currentCharacter.id || '');
-            var sharedTimelinePrompt = '';
-            var sharedTimelineMoments = [];
+            let chatPrivacy;
             try {
-                sharedTimelineMoments = window.PhoneStorage && typeof window.PhoneStorage.getMoments === 'function'
-                    ? window.PhoneStorage.getMoments()
-                    : JSON.parse(localStorage.getItem('moments') || '[]');
-            } catch (e) { sharedTimelineMoments = []; }
-            if (window.RolePublicTimeline) {
-                if (isGroupChat && currentGroup && typeof window.RolePublicTimeline.buildGroupPrompt === 'function') {
-                    sharedTimelinePrompt = window.RolePublicTimeline.buildGroupPrompt(
-                        currentGroup.members || [],
-                        sharedTimelineMoments,
-                        { maxMembers: 8, maxChars: 100 }
-                    );
-                } else if (sharedTimelineRoleId && typeof window.RolePublicTimeline.buildRolePrompt === 'function') {
-                    sharedTimelinePrompt = window.RolePublicTimeline.buildRolePrompt(
-                        sharedTimelineRoleId,
-                        sharedTimelineMoments,
-                        { maxEntries: 3, maxChars: 120 }
-                    );
+                const speakerId = String(isGroupChat ? groupReplyPick?.id || '' : aliasRoleId);
+                chatPrivacy = window.PhoneContext.prepareChatPrivacy(speakerId, isGroupChat ? function () {
+                    const latest = loadGroupById(currentRoleId);
+                    return latest && window.GroupGovernance?.userIsInGroup(latest) ? latest : null;
+                } : null, {
+                    read: function () { return window.PhoneStorage.getMoments(); },
+                    role: function (id, posts, options) {
+                        return window.RolePublicTimeline.buildRolePrompt(id, posts, options);
+                    },
+                    group: function (members, posts, options) {
+                        return window.RolePublicTimeline.buildGroupPrompt(members, posts, options);
+                    }
+                });
+                if (chatPrivacy.text) {
+                    const section = '\n\n' + chatPrivacy.text;
+                    systemPrompt += section;
+                    optionalPromptSections.push(section);
                 }
+            } catch (_) {
+                await stopForMissingRoleSource('context-access', '角色上下文无法安全读取');
+                return;
             }
-            if (sharedTimelinePrompt) systemPrompt += '\n\n' + sharedTimelinePrompt;
 
             // 只在单人线上聊天、普通可见回复中提供本角色已收藏的表情目录。
             // 群聊、旁白、静默任务、重玩和后台 context-only 回合都不触发自动表情。
@@ -7258,7 +7235,11 @@
                 if (isGroupChat) recallOptions.groupMembers =
                     currentGroup && Array.isArray(currentGroup.members) ? currentGroup.members : [];
                 const recalledText = window.MemoryRecall.buildHistoricalRecallText(recallableHistory, recallQuery, recallOptions);
-                if (recalledText) apiMessages[0].content += '\n\n' + recalledText;
+                if (recalledText) {
+                    const section = '\n\n' + recalledText;
+                    apiMessages[0].content += section;
+                    optionalPromptSections.unshift(section);
+                }
             }
 
             if (!isGroupChat && !isRegen && !contextOnly && (!silent || visionImageMids.length) &&
@@ -7375,6 +7356,28 @@
             var originalTitleText = chatTitleEl ? chatTitleEl.textContent : '';
             if (isGroupChat && !isManualContinue && chatTitleEl) chatTitleEl.textContent = '对方正在输入...';
 
+            // Mirror PhoneStream's serialized request fields, including the
+            // longest selectable model so capacity fallback has the same bound.
+            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
+                ? config.fallbackModels.filter(model => typeof model === 'string')
+                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
+            const encoder = new TextEncoder();
+            const requestFields = {
+                model: budgetModels.reduce((longest, model) =>
+                    encoder.encode(JSON.stringify(model)).length > encoder.encode(JSON.stringify(longest)).length
+                        ? model : longest),
+                temperature: config.temperature != null ? config.temperature : 0.7,
+                stream: true
+            };
+            if (Number(config.maxTokens) > 0) requestFields.max_tokens = Math.floor(Number(config.maxTokens));
+            if (Number(config.topP) > 0 && Number(config.topP) < 1) requestFields.top_p = Number(config.topP);
+            optionalPromptSections.push(userMemorySection);
+            if (!window.PhoneContext.fitChatMessages(apiMessages, requestFields, optionalPromptSections).ok) {
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                await stopForMissingRoleSource('context-budget', '必要提示词或当前消息超限，未发送请求');
+                return;
+            }
+
             // Final delivery barrier: verify what the model will actually receive.
             // This is intentionally AFTER context selection / memory retrieval / history
             // mapping, and BEFORE calling PhoneStream. No generic fallback is allowed.
@@ -7457,6 +7460,9 @@
             };
             function checkpointStream(text) {
                 if (!streamCheckpoint) return;
+                // R60: a stream may outlive its account/role. Never persist a
+                // checkpoint for a context this page can no longer prove.
+                if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' && !chatPrivacy.stillAuthorized()) return;
                 inflightSnapshot = { text: sanitizeStreamSnapshot(text), voiceMode: presenceMode || 'online' };
                 writeStreamCheckpoint();
             }
@@ -7583,12 +7589,21 @@
                 pinToBottom();
             }
 
-            // QA owner-opt-in: inspect EXACT final messages before the HTTP POST.
-            // Lock the send during the preview, so no second user bubble is added.
             aiSending = true;
-            if (window.MAOMAOPromptDiagnostic &&
-                window.MAOMAOPromptDiagnostic.isEnabled()) {
-                await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
+            try {
+                if (!window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('FINAL_PAYLOAD_BUDGET');
+                const inspected = JSON.stringify(apiMessages);
+                if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
+                    await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
+                }
+                if (JSON.stringify(apiMessages) !== inspected ||
+                    !window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('PAYLOAD_CHANGED');
+                chatPrivacy.verify();
+            } catch (_) {
+                aiSending = false;
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                await stopForMissingRoleSource('context-access', '提示词超限或授权已变化，未发送请求');
+                return;
             }
 
             // 流式请求：核心引擎已抽离至 shared/js/phone/phone_stream.js
@@ -7609,6 +7624,7 @@
                     topP: config.topP,
                     connectMs: chatResponseTimeoutMs,
                     watchdogMs: chatResponseTimeoutMs,
+                    verifyDispatch: chatPrivacy.verify,
                     onCheckpoint: checkpointStream,
                     onPaint: paintStreamLive
                 });
@@ -7643,6 +7659,29 @@
             if (!isGroupChat && !stripInternalReasoning(fullText).trim()) {
                 fullText = '';
                 if (streamResult.ok) streamResult = { ok: false, error: { kind: 'empty' } };
+            }
+
+            // R60: the account session or speaking role may have changed while the
+            // stream was in flight. Commit nothing for a context this page can no
+            // longer prove; the late reply belongs to neither the new account nor
+            // the new role.
+            if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' &&
+                !chatPrivacy.stillAuthorized()) {
+                inflightSnapshot = null;
+                for (var staleNode = 0; staleNode < streamNodes.length; staleNode++) {
+                    if (streamNodes[staleNode] && streamNodes[staleNode].parentNode) {
+                        streamNodes[staleNode].parentNode.removeChild(streamNodes[staleNode]);
+                    }
+                }
+                streamNodes = [];
+                if (_vl) _vl.streaming = false;
+                aiSending = false;
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                if (_vl) vlRefresh(); else renderAllMessages();
+                if (typeof showToast === 'function') {
+                    showToast('账号或角色已切换，迟到的回复未保存');
+                }
+                return;
             }
 
             // Recheck live membership before committing the reply: a muted/removed role
@@ -7682,7 +7721,8 @@
                 } else {
                     errText = '连接失败: ' + (e.detail || '请检查 API 设置是否正确（可能是跨域或地址不正确）');
                 }
-                logApiCall(apiModel, 'error', apiCallStart, errText);
+                logApiCall(apiModel, 'error', apiCallStart,
+                    e.kind === 'http' ? 'HTTP ' + e.status : 'AI 请求失败');
             } else {
                 logApiCall(apiModel, 'success', apiCallStart);
             }
@@ -10815,8 +10855,6 @@
       var config = {};
       try { config = JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) {}
       var apiKey = (config.apiKey || '').trim();
-      var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-      var apiModel = (config.model || 'gpt-3.5-turbo').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 
       var history = getHistory(), startIndex = getProcessedCount();
@@ -10857,25 +10895,23 @@
         sumToast('这批没有可整理的文字消息');
         return;
       }
-      var controller = new AbortController();
-      var timer = setTimeout(function () { controller.abort(); }, 20000);
-      var resp = await fetch(baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: apiModel, temperature: 0.3, stream: false, max_tokens: 600,
+      var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+      var text = (await window.PhoneAPI.complete({
+          apiConfig: config,
+          temperature: 0.3,
+          maxTokens: 600,
+          timeoutMs: 20000,
+          onDiagnostic: function () {},
           messages: [
             { role: 'system', content: '你是长期记忆整理助手。只整理当前这小批对话，不要把多件事压缩成空泛人格摘要。尽量保留具体人物、时间、专有名词、承诺、事件因果和未完成话题；没有证据的内容不要补造。输出 JSON 数组，每条格式为 {"content":"具体记忆","category":"key|plot|detail|anniversary|preference","importance":1到5的整数}。只输出 JSON 数组，没有值得长期保留的内容就输出 []。' },
             { role: 'user', content: '本批原始对话（消息序号 ' + startIndex + ' 至 ' + (endIndex - 1) + '）：\n' + transcript }
           ]
-        })
-      });
-      clearTimeout(timer);
-      if (!resp.ok) { sumToast(friendlyHttpError(resp.status, '')); overlay.style.display = 'none'; return; }
-      var data = await resp.json();
-      if (window.PhoneStorage?.getMemoryArchive(rid).revision !== revision) return;
-      var text = data && data.choices && data.choices[0] && data.choices[0].message ? (data.choices[0].message.content || '').trim() : '';
+      })).trim();
+      if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount ||
+          window.PhoneStorage?.getMemoryArchive(rid).revision !== revision) {
+        overlay.style.display = 'none';
+        return;
+      }
       var jsonMatch = text.match(/\[[\s\S]*\]/);
       if (!jsonMatch) throw new Error('memory-json-invalid');
       var items = JSON.parse(jsonMatch[0]);

@@ -1889,11 +1889,11 @@ test('role public timeline shares only the role own recent public or friends-vis
     { id: 'e', authorId: 'role-a', visibility: 'friends', content: '我最近在学做甜点。', time: now - 30 * 60 * 1000 },
     { id: 'f', authorId: 'role-a', visibility: 'public', content: '这条动态已经过期。', time: now - 20 * 24 * 60 * 60 * 1000 }
   ];
-  const entries = rolePublicTimeline.collectRolePublicMoments('role-a', moments, { now, maxEntries: 5 });
+  const entries = rolePublicTimeline.collectRolePublicMoments('role-a', moments, { now, accountId: 'fixture-account', maxEntries: 5, viewerIds: ['role-b'], isFriend: (author, viewer) => author === 'role-a' && viewer === 'role-b' });
   assert.equal(entries.length, 2);
   assert.equal(entries[0].text, '我最近在学做甜点。');
   assert.equal(entries[1].text, '我明天准备去海边散步。');
-  const prompt = rolePublicTimeline.buildRolePrompt('role-a', moments, { now });
+  const prompt = rolePublicTimeline.buildRolePrompt('role-a', moments, { now, accountId: 'fixture-account', viewerIds: ['role-b'], isFriend: () => true });
   assert.ok(prompt.includes('角色跨场景公开近况'));
   assert.ok(prompt.includes('我最近在学做甜点。'));
   assert.ok(prompt.includes('不包含一对一私聊'));

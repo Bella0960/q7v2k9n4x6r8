@@ -118,7 +118,9 @@ test('Worker routes real requests and ignores conditional ranges only for protec
   await worker.fetch(request('/api/accounts/me'), env);
   assert.deepEqual(seen, [
     ['api', '/api/accounts/me'], ['asset', '/index.html', false, false],
+    ['asset', '/pwa-release.json', false, false],
     ['api', '/api/accounts/me'], ['asset', '/chat/chat/chat-detail.html', false, false],
+    ['asset', '/pwa-release.json', false, false],
     ['asset', '/account/index.html', true, true], ['api', '/api/accounts/me'],
   ]);
   const unauthenticated = await worker.fetch(request('/chat/chat/chat.html'), { ASSETS: env.ASSETS });
@@ -155,7 +157,7 @@ test('protected documents keep HEAD bodyless and failures out of caches', async 
   assert.equal(head.status, 200);
   assert.equal(await head.text(), '');
   assert.match(head.headers.get('cache-control'), /no-store/);
-  assert.deepEqual(assets, [['GET', '/index.html']]);
+  assert.deepEqual(assets, [['GET', '/index.html'], ['GET', '/pwa-release.json']]);
 
   const method = await worker.fetch(new Request(root, { method: 'POST' }), env);
   assert.equal(method.status, 405);

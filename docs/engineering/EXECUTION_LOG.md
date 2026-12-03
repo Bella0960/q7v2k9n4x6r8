@@ -1,5 +1,15 @@
 # MAOMAO Execution Log
 
+## 2026-12-03 · GOV-006 / B03-03-R61 桌面真实操作验收冲刺（#606 B 轨）
+
+- 基线：#606 head `289d3c4b4b2c4ef2019e750f34f263277f57e81b`（开工时与派工一致，树干净）。本轮**产品代码零改动**，仅新增 `scripts/local-desktop-server.mjs`（R61 桌面验收基础设施，可复现）。
+- 桌面真实点击验收（TRAE CN 桌面环境，桌面 Edge 1280x680，合成数据 + 本地 Worker 模拟器 mock，全程无真实付费模型调用）：17 项入口/页面完成 9 项证据采集（页面+按钮、浏览器+视口、点击前状态、触发出口、请求次数+关键字段、正向恰好预期、负向零发包或 N/A、页面最终状态与落库、失败证据）。约 24 次真实模型请求全部留痕于本地请求日志。
+- 已验收入口：cafe askPartnerOpinion/askPlan；rituals inviteRoleReply；shake generateMatch（点击 mockup 触发）；wallet maybeAutoPeek（含 0 条账单零发包负向）；npc-friends runDiscovery（create 契约默认拒绝验证）；settings testConnection；image-generation 双段生图链路；footprint refreshToday（含结构校验拒绝写入负向 + 补齐后正向，先失败后通过）；envelope 请 TA 来信/请 TA 回信（含 direction 条件渲染验证）；library generateParagraphComment；luck-room requestRoleStart+askRole（角色代抽双请求）；games roleLine；games generateDetectiveCase（先失败后通过，案件落库 0/7→0/8）；chat-detail PhoneStream.chat 主链路（stream=true，{{char}} 身份锁定契约）；chat-settings actionMemory 记忆总结；chat-detail /photo（外貌缺失守卫零发包负向）。
+- 未完成桌面点击（轮次预算所限，均已有 R60 Chromium 矩阵宿主页请求级覆盖）：moments 三入口、forum refreshFeed/aiReply、post-create @提及、diary 三入口、memory runSummary/doMerge、characters btnSaveRole/AI 草稿、novel 各 AI 按钮、cooking requestReaction、interrogation showAnswer、date requestReply/replyOptions、journey 自动、live callHostAI、index chat-notifier 自动、chat-detail 番外/翻译/总结弹窗入口。已如实标注，不冒充完成。
+- 发现并登记的代码疑点（未改动，待后续修复）：`games/games.html` L1069 markdown 围栏清理正则疑似缺 `\s`（`/^```(?:json)?s*/i`），影响带代码围栏的模型输出清理，不影响纯 JSON。
+- 验收基础设施要点（写入脚本注释）：fixture seed 必须在 mao-account-scope.js 代理安装后写逻辑键（手写前缀会被二次加前缀）；JSON 契约请求返回字段超集合法 JSON，文本请求返回纯文本；`/v1/images/generations` 返回 1x1 PNG b64。
+- 回归：`tests/model-caller-inventory.test.mjs` fail 0、`tests/context-consumer-contract.test.mjs` fail 0（worktree head 本地复跑）；R60 四项检查与全部既有 step 未改动。远端 CI 以精确 head 核验，见总控回帖。
+
 ## 2026-11-29 · GOV-006 / CHAT-CORE-QA-RECONCILIATION-001
 
 - 基线是在线 QA #101 源码 `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`。QA 历史含 `b7422238`、`8455cc02`、`4ab37c82`。对比 #562 的已审 SHA 范围 `5512689cb842d38441a96e23beeb3f8a5d2622b8..d5777bb6310d1fc6915a0629ebec6e4e7d761ba7`。以 QA 分支为 PR 基线，原有 QA 历史不进入 PR 差异。产品文件均属于原 #562 路径，另外仅更新四个受影响的 QA 测试夹具和原执行日志。

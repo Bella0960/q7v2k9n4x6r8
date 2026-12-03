@@ -477,8 +477,8 @@ test('Worker 只对已授权账号页面注入数据命名空间，并禁止缓�
   assert.ok(workerSource.includes('shared/js/mao-account-scope.js'));
   assert.match(workerSource, /mao-account-scope\.js\?v=4/,
     'Worker 注入的账号隔离脚本必须使用本次更新版本，避免旧 PWA 缓存继续加载 v1');
-  assert.match(serviceWorkerSource, /mao-account-scope\.js\?v=4/,
-    'Service Worker 预缓存必须与 Worker 注入版本一致');
+  assert.match(serviceWorkerSource, /if \(url\.pathname === '\/shared\/js\/mao-account-scope\.js'\)[\s\S]*?fetch\(req, \{ cache: 'no-store' \}/,
+    'Service Worker 必须读取当前账号隔离脚本且绕过旧缓存');
   assert.doesNotMatch(workerSource, /mao-account-scope\.js\?v=2/);
   assert.doesNotMatch(serviceWorkerSource, /mao-account-scope\.js\?v=2/);
   assert.match(scopeSource, /fetch\('\/api\/accounts\/me'/);

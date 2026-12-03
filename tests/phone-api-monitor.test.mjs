@@ -11,6 +11,10 @@ const monitorSource = read('shared/js/phone/phone_api_monitor.js');
 const streamSource = read('shared/js/phone/phone_stream.js');
 const enabledKey = 'phone_api_monitor_enabled_v1';
 const ledgerKey = 'phone_api_monitor_ledger_v1';
+const chatRequest = {
+    baseUrl: 'https://example.test', apiKey: 'fixture', model: 'test-model',
+    messages: [{ role: 'user', content: 'hello' }]
+};
 
 function runtime(fetch) {
     const entries = new Map();
@@ -59,7 +63,7 @@ test('shared non-stream completion collects usage before the ball is enabled', a
         choices: [{ message: { content: 'hello' } }],
         usage: { prompt_tokens: 8, completion_tokens: 2 }
     }));
-    const result = await window.PhoneAPI.complete({ messages: [] });
+    const result = await window.PhoneAPI.complete(chatRequest);
     assert.equal(result, 'hello');
     const data = JSON.parse(entries.get(ledgerKey));
     assert.deepEqual([data.requests, data.input, data.output], [1, 8, 2]);
@@ -86,7 +90,7 @@ test('storage failure does not change a successful chat result', async () => {
     const { window, entries } = runtime(async () => new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n'));
     entries.set(enabledKey, '1');
     window.localStorage.setItem = () => { throw new Error('storage full'); };
-    const result = await window.PhoneStream.chat({ baseUrl: 'https://example.test', apiKey: 'fixture' });
+    const result = await window.PhoneStream.chat(chatRequest);
     assert.equal(result.ok, true);
     assert.equal(result.fullText, 'ok');
 });
@@ -105,7 +109,7 @@ test('the global build hook injects both assets at root and nested routes', () =
 test('request is persisted as pending before response and updates after it settles', async () => {
     let respond;
     const { window, entries } = runtime(() => new Promise(resolve => { respond = resolve; }));
-    const send = window.PhoneStream.chat({ baseUrl: 'https://example.test', apiKey: 'fixture' });
+    const send = window.PhoneStream.chat(chatRequest);
     assert.deepEqual(JSON.parse(entries.get(ledgerKey)).logs.map(log => log.code), ['请求中']);
     respond(new Response('unavailable', { status: 503 }));
     await send;

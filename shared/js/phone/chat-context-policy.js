@@ -409,6 +409,19 @@
         a.bookIndex - b.bookIndex ||
         a.entryIndex - b.entryIndex;
     });
+    if (options.completeEntries) {
+      var entriesWithinBudget = [];
+      var remainingChars = maxChars;
+      for (var entry of selected) {
+        if (entriesWithinBudget.length >= maxEntries) break;
+        var cost = Array.from(entry.text).length + (entriesWithinBudget.length ? 2 : 0);
+        if (cost > remainingChars) continue;
+        entriesWithinBudget.push(entry.text);
+        remainingChars -= cost;
+      }
+      return entriesWithinBudget.join('\n\n');
+    }
+
     selected = selected.slice(0, maxEntries);
 
     var chunks = [];
