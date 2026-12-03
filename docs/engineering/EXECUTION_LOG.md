@@ -1,5 +1,12 @@
 # MAOMAO Execution Log
 
+## 2026-12-04 · R79 / #614 · QA gate 3 compatibility repair
+
+- 原候选 92ce99ec5cffba684ebe926591ea3a1cfbed98b3 / QA run 47168353825 在 worker-page-auth-runtime.test.mjs:155 停止。旧夹具未模拟新版保护脚本的 /pwa-release.json；本轮只改测试夹具、精确断言及已有账号专项 CI，不改 Worker、身份、存储或发布入口。
+- 保留 304 防护、HTML 200、账号 meta、private no-store、四种条件/范围请求头清除；校验 HTML 与 manifest 各一次、顺序、版本 token，构建 HTML 使用自身 token 不额外取 manifest。
+- 既有 Account Identity Workerd 添加仅 #614 运行的无部署凭据预检，真实复现旧断言、复测新断言并依现行标准 51 门禁逐项执行，包含条件 moments 测试；汇总失败并阻断。此记录仅说明提交内容，CI 结果待精确新 head 回读。普通窗口本地 Git DNS 失败，未冒称本地通过。保留旧归档、禁止本窗口发布或作废候选。
+
+
 ## 2026-12-03 · GOV-006 / B03-03-R61 桌面真实操作验收冲刺（#606 B 轨）
 
 - 基线：#606 head `289d3c4b4b2c4ef2019e750f34f263277f57e81b`（开工时与派工一致，树干净）。本轮**产品代码零改动**，仅新增 `scripts/local-desktop-server.mjs`（R61 桌面验收基础设施，可复现）。

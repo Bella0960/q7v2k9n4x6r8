@@ -12,6 +12,7 @@ on:
       - 'worker/lib/qa-identity-bootstrap.js'
       - 'tests/account-delegated-identity-chain.test.mjs'
       - 'tests/account-identity-bridge-probe.test.mjs'
+      - 'tests/worker-page-auth-runtime.test.mjs'
       - 'tests/account-identity-chain-workerd.runtime.mjs'
       - '.github/workflows/account-identity-workerd.yml'
   workflow_dispatch:
@@ -61,3 +62,122 @@ jobs:
           path: .runtime-account-*/logs/
           if-no-files-found: ignore
           retention-days: 5
+
+  # R79 only: run the existing release test sequence without release credentials or deployment.
+  account-release-preflight:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 614
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Check out exact PR head and original test history
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Reproduce original failure and run all standard test gates (no deployment)
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          gate=0
+          run_extra() {
+            local label="$1"; shift
+            echo "::group::$label"
+            if "$@"; then
+              printf -- '- %s: PASS\n' "$label" >> "$GITHUB_STEP_SUMMARY"
+            else
+              local rc=$?
+              printf -- '- %s: FAIL (exit %s)\n' "$label" "$rc" >> "$GITHUB_STEP_SUMMARY"
+              failed=$((failed + 1))
+            fi
+            echo '::endgroup::'
+          }
+          run_gate() {
+            gate=$((gate + 1))
+            run_extra "Gate $gate/51: $*" "$@"
+          }
+          echo 'R79 non-deploy preflight: exact PR head, standard TESTS list.' >> "$GITHUB_STEP_SUMMARY"
+          run_gate 'npm' 'ci' '--no-audit' '--no-fund'
+          if [ "$failed" -ne 0 ]; then exit 1; fi
+          # The original failing test runs against the unchanged actual Worker, not a mock replacement.
+          original_test=tests/.r79-original-worker-page-auth.mjs
+          original_log="$RUNNER_TEMP/r79-original-worker-page-auth.log"
+          trap 'rm -f "$original_test"' EXIT
+          git show 4ed443e9a2e6e043962cac23b86340b7de2f7657:tests/worker-page-auth-runtime.test.mjs > "$original_test"
+          echo '::group::R79 original failing assertion reproduction'
+          set +e
+          node --test --test-name-pattern='conditional admin navigation' "$original_test" > "$original_log" 2>&1
+          original_rc=$?
+          set -e
+          cat "$original_log"
+          rm -f "$original_test"
+          if [ "$original_rc" -ne 0 ] && grep -Eq '2 !== 1' "$original_log" && grep -q 'ERR_ASSERTION' "$original_log"; then
+            echo '- Original test: reproduced 2 !== 1' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '- Original test: expected assertion not reproduced; investigate' >> "$GITHUB_STEP_SUMMARY"
+            failed=$((failed + 1))
+          fi
+          echo '::endgroup::'
+          run_extra 'R79 fixed worker page authorization' node --test tests/worker-page-auth-runtime.test.mjs
+          run_gate 'npm' 'run' 'test:storage:reliability'
+          run_gate 'npm' 'run' 'test:account:ui-candidate'
+          run_gate 'npm' 'run' 'test:encounter:account'
+          run_gate 'npm' 'run' 'test:integration:account-fanwai'
+          run_gate 'npm' 'run' 'test:tutorial'
+          run_gate 'npm' 'run' 'test:chat:contract'
+          run_gate 'node' '--test' 'tests/api-config-tools.test.mjs'
+          run_gate 'node' '--test' 'tests/api-settings-editorial.test.mjs'
+          run_gate 'node' '--test' 'tests/chat-light-surfaces.test.mjs'
+          run_gate 'npm' 'run' 'test:group:governance'
+          run_gate 'node' '--test' 'tests/qa-cloud-settings-integration.test.mjs'
+          run_gate 'npm' 'run' 'build'
+          run_gate 'node' '--test' 'tests/admin-center-editorial.test.mjs'
+          run_gate 'node' '--test' 'tests/admin-workspace.test.mjs'
+          run_gate 'node' 'tests/admin-cloud-workerd.runtime.mjs'
+          run_gate 'npm' 'run' 'test:encounter'
+          run_gate 'npm' 'run' 'test:eco:node'
+          run_gate 'npm' 'run' 'test:pwa:navigation'
+          run_gate 'npx' 'playwright' 'install' '--with-deps' 'chromium'
+          if [ -f tests/moments-publication.browser.mjs ]; then
+            run_extra 'Standard conditional moments publication' node tests/moments-publication.browser.mjs
+          fi
+          run_gate 'node' '--test' 'tests/cafe-app-contract.test.mjs' 'tests/cafe-archive-entry.test.mjs' 'tests/cafe-growth-claim.test.mjs' 'tests/envelope-write-safety.test.mjs'
+          run_gate 'node' 'tests/cafe-partner-decision.browser.mjs'
+          run_gate 'node' 'tests/envelope-draft.browser.mjs'
+          run_gate 'node' '--test' 'tests/story-storage-trust.test.mjs'
+          run_gate 'node' 'tests/story-save.browser.mjs'
+          run_gate 'node' '--test' 'tests/travel-storage-trust.test.mjs' 'tests/cafe-save-reliability.test.mjs' 'tests/cafe-stock-writes.test.mjs'
+          run_gate 'node' 'tests/travel-storage.browser.mjs'
+          run_gate 'node' '--test' 'tests/cooking-interaction-guard.test.mjs'
+          run_gate 'node' 'tests/cooking-interaction.browser.mjs'
+          run_gate 'node' 'tests/admin-cloud-mobile.browser.mjs'
+          run_gate 'node' 'tests/admin-center-editorial.browser.mjs'
+          run_gate 'node' 'tests/desktop-wallpaper-hd.browser.mjs'
+          run_gate 'node' 'tests/desktop-personalization.browser.mjs'
+          run_gate 'node' 'tests/desktop-app-navigation.browser.mjs'
+          run_gate 'node' 'tests/pwa-route-cache-recovery.browser.mjs'
+          run_gate 'node' 'tests/pwa-cross-release-upgrade.browser.mjs'
+          run_gate 'node' 'tests/desktop-icon-geometry.browser.mjs'
+          run_gate 'npx' 'playwright' 'install' '--with-deps' 'webkit'
+          run_gate 'node' 'tests/admin-cloud-ios-webkit.mjs'
+          run_gate 'node' '--input-type=module' '-e' 'process.env.ADMIN_BROWSER='\''webkit'\'';await import('\''./tests/admin-center-editorial.browser.mjs'\'')'
+          run_gate 'node' 'tests/api-config-mobile.browser.mjs'
+          run_gate 'node' 'tests/api-settings-editorial-browser.mjs'
+          run_gate 'npm' 'run' 'test:encounter:browser'
+          run_gate 'npm' 'run' 'test:eco:browser'
+          run_gate 'npm' 'run' 'test:role:avatars:browser'
+          run_gate 'node' 'tests/music-mobile-browser.mjs'
+          run_gate 'node' 'tests/reading-coreading-mobile.browser.mjs'
+          run_gate 'node' 'tests/chat-light-surfaces-browser.mjs'
+          run_gate 'node' '--test' '--test-concurrency=1'
+          run_gate 'npm' 'run' 'gate:encounter'
+          run_gate 'npm' 'run' 'test:fanwai:browser:build'
+          test "$gate" -eq 51
+          printf '\nStandard gates attempted: %s/51; total failed checks: %s\n' "$gate" "$failed" >> "$GITHUB_STEP_SUMMARY"
+          test "$failed" -eq 0
