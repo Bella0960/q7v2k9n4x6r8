@@ -8,6 +8,7 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js?v=20261118statusbar1"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
 <style>
 :root{color-scheme:light;--ink:#111;--muted:#8e8e93;--line:#e5e5ea;--paper:#f7f7f9;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -271,8 +272,7 @@ button,a{font:inherit}
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
   }
-  function appendRoleNotice(card, message) {
-    if (!card || !card.roleId) return false;
+  function appendRoleNoticeLegacy(card, message) {
     try {
       var storage = window.PhoneStorage;
       var history = storage && typeof storage.getChatHistory === 'function'
@@ -303,11 +303,31 @@ button,a{font:inherit}
       }
       return true;
     } catch (error) {
-      console.error('[Wallet:family-cards] chat history persistence failed:', error);
+      console.error('[Wallet:family-cards] legacy chat history persistence failed:', error);
       return false;
     }
   }
-  function runAction(action, id) {
+  function appendRoleNotice(card, message, mid) {
+    if (!card || !card.roleId) return false;
+    var atomic = window.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendManyIf !== 'function') {
+      return appendRoleNoticeLegacy(card, message);
+    }
+    var notice = { role:'user', type:'text', text:message, time:Date.now() };
+    if (mid) notice.mid = String(mid);
+    return atomic.appendManyIf(card.roleId, [notice], null, []).then(function (result) {
+      if (result && result.ok === true) return true;
+      if (result && result.error && result.error.code === 'LOCK_UNAVAILABLE') {
+        return appendRoleNoticeLegacy(card, message);
+      }
+      console.error('[Wallet:family-cards] chat notification not persisted:', result && result.error);
+      return false;
+    }).catch(function (error) {
+      console.error('[Wallet:family-cards] atomic chat append failed:', error);
+      return false;
+    });
+  }
+  async function runAction(action, id) {
     if (!api) return;
     var before = api.find(id);
     var result = api.update(id, action);
@@ -322,7 +342,8 @@ button,a{font:inherit}
       pause:'我先把你给我的卡暂停使用了。',
       resume:'我恢复使用你给我的卡了。'
     })[action];
-    var noticeSaved = !verb || appendRoleNotice(card, verb);
+    var noticeSaved = !verb || await appendRoleNotice(card, verb,
+      verb ? 'family_card_' + String(id) + '_' + String(action) : '');
     render();
     toast(noticeSaved
       ? (({accept:'已领取，可以在商店和外卖结算使用',reject:'已婉拒这张卡',pause:'卡片已暂停',resume:'卡片已恢复使用'})[action] || '已更新')

@@ -7,7 +7,7 @@ import vm from 'node:vm';
 // No network, UI accounts, media upload, or database access is required.
 const page = readFileSync(new URL('../forum/forum-detail.html', import.meta.url), 'utf8');
 const start = page.indexOf('  async function sendComment() {');
-const end = page.indexOf('\n\n  function sharePost()', start);
+const end = page.indexOf('\n\n  async function sharePost()', start);
 assert.ok(start >= 0 && end > start, 'forum sendComment() source must remain discoverable');
 const sendSource = page.slice(start, end);
 
