@@ -1,6 +1,9 @@
 name: Chat Bottom UI
 
 on:
+  push:
+    branches:
+      - UI-CONTACT-001-unify-contacts-background
   pull_request:
     paths:
       - 'shared/js/nav.js'
