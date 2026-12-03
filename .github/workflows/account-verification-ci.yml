@@ -1,0 +1,99 @@
+name: Account verification CI
+
+on:
+  push:
+    branches:
+      - feature/account-verify-001-cloud-runner-20261129
+  pull_request:
+    paths:
+      - 'worker/lib/account-auth.js'
+      - 'worker/lib/store.js'
+      - 'worker/lib/app.js'
+      - 'worker/migrations/**'
+      - 'account/**'
+      - 'tests/*account*'
+      - 'tests/*auth*'
+      - 'tests/*invite*'
+      - '.github/workflows/account-verification-ci.yml'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: account-verification-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  account-verification:
+    name: account-verification-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Record exact source identity
+        run: |
+          echo "Checked out: $(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Node: $(node --version)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Scan exact file ownership against all open PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          npm run --silent eng:conflicts -- --json > "$RUNNER_TEMP/account-ownership.json"
+          scan_status=$?
+          set -e
+          if [ "$scan_status" -ne 0 ] && [ "$scan_status" -ne 2 ]; then
+            cat "$RUNNER_TEMP/account-ownership.json"
+            exit "$scan_status"
+          fi
+          node --input-type=module - "$RUNNER_TEMP/account-ownership.json" "$scan_status" <<'NODE'
+          import { readFileSync, appendFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+          const status = Number(process.argv[3]);
+          if (report.scanPerformed !== true ||
+              !Number.isSafeInteger(report.openPullRequestCount) ||
+              !/^[0-9a-f]{40}$/.test(report.currentSha || '') ||
+              !Array.isArray(report.findings)) {
+            throw new Error('Ownership scan evidence is incomplete; refusing to continue.');
+          }
+          const exact = report.findings.filter(item => Array.isArray(item.exactPaths) && item.exactPaths.length);
+          if ((report.exactOverlapCount > 0) !== (status === 2)) {
+            throw new Error('Ownership scan exit status does not match its report.');
+          }
+          const summary = [
+            '### Account task file-ownership scan',
+            '',
+            '- Exact checked-out SHA: `' + report.currentSha + '`',
+            '- Open PRs scanned: ' + report.openPullRequestCount,
+            '- Exact path overlaps: ' + report.exactOverlapCount,
+            '- Shared hotspots: ' + report.sharedHotspotCount,
+            '- Same-module overlaps: ' + report.moduleOverlapCount,
+            '- Disposition: ' + (status === 2 ? 'completed with advisory overlaps; review required before integration' : 'completed with no overlap'),
+            '',
+            ...exact.slice(0, 20).map(item => '- PR #' + item.number + ': ' + item.exactPaths.join(', ')),
+            exact.length > 20 ? '- Additional exact-overlap PRs: ' + (exact.length - 20) : ''
+          ].filter(Boolean).join('\\n') + '\\n';
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+          console.log('Ownership scan completed; exact overlaps are advisory and will be reviewed before integration.');
+          NODE
+      - name: QQ email verification tests
+        run: npm run test:account:email
+      - name: Account and admin cloud contract tests
+        run: npm run test:admin:cloud
+      - name: Production build
+        run: npm run build
+      - name: Account Worker runtime tests
+        run: node --test tests/admin-cloud-workerd.runtime.mjs
