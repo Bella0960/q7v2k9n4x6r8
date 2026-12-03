@@ -100,7 +100,10 @@
 
   function openPlusPanel() {
     if (!panelOverlay) return;
+    const active = document.activeElement;
+    if (active && active.matches('#chat-form textarea, #chat-form input')) active.blur();
     panelOverlay.classList.add('active');
+    panelOverlay.querySelector('.plus-panel-sheet').scrollTop = 0;
     if (plusBtn) plusBtn.setAttribute('aria-expanded', 'true');
   }
   function closePlusPanel() {
@@ -130,6 +133,11 @@
       });
     });
     document.addEventListener('click', function (event) {
+      if (event.target === panelOverlay) {
+        closePlusPanel();
+        if (plusBtn) plusBtn.focus();
+        return;
+      }
       if (panelOverlay.classList.contains('active') &&
           !panelOverlay.contains(event.target) && !event.target.closest('#chat-form')) {
         closePlusPanel();

@@ -1036,3 +1036,17 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Local git checkout unavailable (GitHub DNS resolution failed). Changes are not yet verified by Node/Playwright/full gate 49. Existing PR CI must report actual results; no QA release or approval, no archive invalidation. Retain prior candidate and all assertions.
 
 - R80-A follow-up: run 47184346489 / job 144532033366 reports gate 49: 2703 passed, 1 failed file, 1 skipped; the real-page worldbook E2E passed. The remaining file failed to parse because the R80 patch omitted the opening parenthesis of AsyncFunction at line 81. Restore only that parenthesis; all original assertions remain. Further CI verification required.
+
+## R87 · QA #120 手机布局修复
+
+- 基线 `e0b6291e6e802e7d4d45c770591cbdee512ee4ba`。修复默认主题的朋友圈工具栏和通讯录索引串出、聊天首页无封面时的占位、单行语音气泡、个人页新封面清晰度及签名对比度。
+- 聊天加号改为左侧纵向菜单，沿用原功能分派、群聊分区和更多入口。白灰外观与项目统一。封面保留原有存储方式，旧图按原样读取。
+- 源码基线差量冲突扫描覆盖 208 个开放 PR，记录 66 个 PR 的文件交集。正式组批仍须按当前已批准任务范围运行硬审计。
+- 本地构建、47 项定向断言、默认及微信主题 375/390/430px 浏览器检查通过。真机及正式 QA 发布由总控另行验收。
+
+### R87 BUG-006 — 加号菜单交接修复
+
+- 以 #618 的 `daf591cd5787df4579e3dd5a22e3fc08e7c9f6c9` 为父提交。参考原视频核对初次展开、上滑和收起。菜单使用底部起始的透明滚动列表、局部背景虚化和白灰细线图标。
+- 样式限定在聊天详情页的加号菜单。现有单聊、群聊、更多入口与功能分派沿用原实现。无数据迁移。需要回退时可撤销本分支提交。
+- 本地构建通过。聊天契约 30 个测试文件全过，多页原子场景 30/30。Chromium 的 375/390/430/1280 CSS px 与默认、iMessage、微信主题共 12 组通过，覆盖列表滚动、收起、输入恢复和群投票入口，另核对手机视口缩高和模拟底部安全区。
+- 390px 录屏待所有者视觉验收。原生系统键盘和 Android PWA 真机待验证。此次未合并或发布。

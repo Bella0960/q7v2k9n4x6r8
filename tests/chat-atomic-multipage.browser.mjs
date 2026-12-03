@@ -330,11 +330,16 @@ try {
   await scenario('real chat input dock remains usable at 375, 390, and 430 pixels', async () => {
     await a.evaluate(() => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_summary_auto_role-a', '0');
       localStorage.setItem('chat_history_role-a', JSON.stringify(Array.from({ length: 45 }, (_, i) => ({
         mid: 'scroll-' + i, role: 'user', text: 'fixture message ' + i, time: i + 1
       }))));
     });
     await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    await a.waitForFunction(() => {
+      const root = document.documentElement;
+      return !root.classList.contains('nf-enter') && !root.classList.contains('nf-hide');
+    });
     const dock = a.locator('.input-dock');
     const stage = a.locator('#chat-messages');
     for (const width of [375, 390, 430]) {
@@ -350,13 +355,41 @@ try {
       assert.ok(scroll.from > 0, 'the chat must contain scrollable history');
       assert.equal(scroll.to, 0);
       assert.ok(Math.abs(scroll.shift) < 1, 'scrolling history must keep the composer fixed');
+      const composerBefore = await dock.boundingBox();
       await a.locator('#plus-action-btn').click();
-      await a.locator('#plusPanelOverlay.active').waitFor();
-      const sheet = await a.locator('#plusPanelOverlay .plus-panel-sheet').boundingBox();
-      const composer = await dock.boundingBox();
-      assert.ok(composer.y + composer.height <= sheet.y + 1);
+      const overlay = a.locator('#plusPanelOverlay.active');
+      await overlay.waitFor();
+      const panel = overlay.locator('.plus-panel-sheet');
+      await panel.evaluate(async element => {
+        await Promise.all(element.getAnimations().map(animation => animation.finished));
+      });
+      const sheet = await panel.boundingBox();
+      const overlayBounds = await overlay.boundingBox();
+      assert.ok(sheet.x >= overlayBounds.x && sheet.x + sheet.width <= overlayBounds.x + overlayBounds.width);
+      assert.ok(sheet.y >= overlayBounds.y && sheet.y + sheet.height <= overlayBounds.y + overlayBounds.height);
+      const firstAction = panel.locator('[data-feat="img"]');
+      const initialAction = await firstAction.boundingBox();
+      assert.ok(initialAction.y >= overlayBounds.y + overlayBounds.height * .4,
+        'the opening list starts in the lower half of the chat');
+      assert.equal(await panel.evaluate(element => getComputedStyle(element).backgroundColor),
+        'rgba(0, 0, 0, 0)', 'the scrolling list has no card surface');
+      await panel.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      assert.ok((await firstAction.boundingBox()).y < initialAction.y,
+        'scrolling lifts the primary rows to reveal more actions');
+      await panel.locator('[data-plus-section="more"]').click();
+      assert.equal(await panel.locator('#plusMoreActions').isVisible(), true);
+      const composerAfter = await dock.boundingBox();
+      for (const key of ['x', 'y', 'width', 'height']) {
+        assert.ok(Math.abs(composerAfter[key] - composerBefore[key]) < 0.25,
+          'opening actions must keep composer ' + key + ' stable within subpixel precision');
+      }
       await a.keyboard.press('Escape');
       await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
+      await a.locator('#plus-action-btn').click();
+      assert.equal(await panel.evaluate(element => element.scrollTop), 0);
+      assert.equal(await panel.locator('#plusMoreActions').isVisible(), false);
+      await a.mouse.click(overlayBounds.x + 32, overlayBounds.y + 20);
+      await overlay.waitFor({ state: 'detached' });
       await a.locator('#chat-input').fill('keyboard fixture');
       await a.setViewportSize({ width, height: 490 });
       const button = a.getByRole('button', { name: '发送', exact: true });
