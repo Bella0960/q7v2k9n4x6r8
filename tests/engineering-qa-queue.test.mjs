@@ -1402,3 +1402,26 @@ test('manual failure reconciliation requires exact owner-reviewed run, job, atte
     } finally { mock.mock.restore(); }
   }
 });
+
+test('exact specialized account, migration and device checks are registrable and still require success', () => {
+  const requiredChecks = ['chat-regression-contract', 'tutorial-contract', 'perf-gate',
+    'account-identity-workerd', 'account-release-preflight', 'migration-workerd', 'inspect-phone'];
+  const registered = parseTaskManifest(renderTaskManifest(manifest({ requiredChecks })));
+  assert.deepEqual(registered.requiredChecks, requiredChecks);
+  for (const invalid of ['account-identity-workerd-unknown', 'account-release-preflight-extra',
+    'migration-workerd-other', 'inspect-phone-preview', 'Deploy Preview']) {
+    assert.throws(() => renderTaskManifest(manifest({ requiredChecks: [invalid] })), /exact GitHub/);
+  }
+  const runs = requiredChecks.map(name => ({name, head_sha: sha(2), status: 'completed',
+    conclusion: 'success', started_at: '2026-12-03T19:00:00Z'}));
+  const evaluate = checks => evaluateTaskEvidence({
+    pr: pr(), manifest: registered, reviews: [], ownerComments: ownerComments(), checkRuns: checks, status
+  });
+  assert.equal(evaluate(runs).ready, true);
+  for (const name of requiredChecks) {
+    assert.equal(evaluate(runs.filter(run => run.name !== name)).ready, false, name);
+    for (const conclusion of ['failure', 'skipped', 'neutral']) {
+      assert.equal(evaluate(runs.map(run => run.name === name ? {...run, conclusion} : run)).ready, false, name);
+    }
+  }
+});
