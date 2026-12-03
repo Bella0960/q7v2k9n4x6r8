@@ -229,6 +229,10 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             padding: 14px 0;
             border-bottom: 1px solid rgba(0,0,0,0.05);
         }
+        .phone-mockup:not([data-chat-theme-preset="wechat"]):not([data-chat-theme-preset="atmosphere"]) .wechat-moments-toolbar,
+        .phone-mockup:not([data-chat-theme-preset="wechat"]) .wechat-cover-name { display: none; }
+        .wechat-moments-toolbar svg { display: block; width: 21px; height: 21px; }
+        .wechat-moments-back { color: inherit; }
         .post-item:first-child { padding-top: 0; }
         .post-item:last-child { border-bottom: none; padding-bottom: 0; }
 
