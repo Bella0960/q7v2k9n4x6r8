@@ -278,7 +278,14 @@ try {
   const offline = await request(previewOrigin, '/api/accounts/me', { cookie: liveCookie });
   assert.equal(offline.status, 503, 'an unreachable authority must fail closed: ' +
     offline.status + ' ' + offline.text.slice(0, 300));
-  assert.equal(offline.json?.error?.code, 'IDENTITY_AUTHORITY_OFFLINE');
+  // 权威不可达在真实 Workerd 下有两种等价细分：
+  //   OFFLINE     —— service binding 连接层失败（本地直连常见）
+  //   UNAVAILABLE —— 绑定返回但无法确认登录状态（同 runtime 内停掉对端常见）
+  // 两者都是 503 fail-closed；除此之外的错误码或任何 2xx 都视为失败。
+  const offlineCode = offline.json?.error?.code;
+  assert.ok(offlineCode === 'IDENTITY_AUTHORITY_OFFLINE' || offlineCode === 'IDENTITY_AUTHORITY_UNAVAILABLE',
+    'unreachable authority must fail closed with OFFLINE or UNAVAILABLE, got: ' + String(offlineCode));
+  assert.ok(!(offline.json && offline.json.account), 'an unreachable authority must not return account data');
   console.log('WORKERD_PASS offline identity authority fails closed');
   console.log('WORKERD_ACCOUNT_IDENTITY_PASS synthetic accounts only');
 } catch (error) {
