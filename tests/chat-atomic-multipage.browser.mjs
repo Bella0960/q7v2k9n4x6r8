@@ -335,6 +335,10 @@ try {
       }))));
     });
     await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    await a.waitForFunction(() => {
+      const root = document.documentElement;
+      return !root.classList.contains('nf-enter') && !root.classList.contains('nf-hide');
+    });
     const dock = a.locator('.input-dock');
     const stage = a.locator('#chat-messages');
     for (const width of [375, 390, 430]) {
