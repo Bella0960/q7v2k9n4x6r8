@@ -54,7 +54,10 @@ async function start({ name, config, port, vars }) {
   delete environment.CLOUDFLARE_ACCOUNT_ID;
   const child = spawn(npxCommand, [...npxPrefix, ...args], {
     cwd: root, env: environment,
-    stdio: ['ignore', logfile.fd, logfile.fd]
+    stdio: ['ignore', logfile.fd, logfile.fd],
+    // Linux/macOS：独立进程组，后续可用负 PID 整组终止 npx → wrangler → workerd。
+    // Windows 无进程组语义，沿用 taskkill /T。
+    detached: process.platform !== 'win32'
   });
   const entry = { child, logfile, name, port };
   children.push(entry);
@@ -113,7 +116,12 @@ async function stop(entry) {
     // Wrangler 的 workerd 有时会脱离父进程组；按监听端口补一次精确清理。
     await killPort(entry.port);
   } else {
+    // workerd 可能已脱离父进程组；先整组 TERM，再整组 KILL 兜底。
     try { process.kill(-entry.child.pid, 'SIGTERM'); } catch { /* 已退出。 */ }
+    try { entry.child.kill('SIGTERM'); } catch { /* 已退出。 */ }
+    await new Promise(resolve => setTimeout(resolve, 300));
+    try { process.kill(-entry.child.pid, 'SIGKILL'); } catch { /* 已退出。 */ }
+    try { entry.child.kill('SIGKILL'); } catch { /* 已退出。 */ }
   }
   try { await entry.logfile.close(); } catch { /* 已关闭。 */ }
   const index = children.indexOf(entry);
@@ -280,4 +288,7 @@ try {
   while (children.length) await stop(children[children.length - 1]);
   await rm(join(root, 'wrangler.runtime.preview.jsonc'), { force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => {});
+  // 兜底：即使个别 workerd 子进程未被回收，也不让它把 Node 事件循环挂住，
+  // 避免 CI job 跑到 timeout。延迟 100ms 让 stdout 先 flush（PASS 日志是验收证据）。
+  setTimeout(() => process.exit(process.exitCode || 0), 100);
 }

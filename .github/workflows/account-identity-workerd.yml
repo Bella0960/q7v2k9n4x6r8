@@ -50,6 +50,7 @@ jobs:
         run: node --test tests/account-identity-bridge-probe.test.mjs
 
       - name: Native Workerd identity chain (wrangler 4.166.0, service binding, SQLite DO)
+        timeout-minutes: 20
         run: node tests/account-identity-chain-workerd.runtime.mjs
 
       - name: Upload Wrangler/runtime logs on failure
