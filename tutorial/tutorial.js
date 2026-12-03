@@ -23,7 +23,7 @@
       date: '2026-12-04',
       pr: 614,
       taskId: 'CHAT-CORE-INTEGRATION-R74',
-      guideIds: ['role-profile', 'reply-bubbles', 'backup-integrity'],
+      guideIds: ['reply-bubbles', 'backup-integrity'],
       title: '聊天、角色档案与备份整合',
       status: 'qa-pending',
       highlights: [
