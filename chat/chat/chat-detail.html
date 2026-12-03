@@ -11269,48 +11269,70 @@
 #plusPanelOverlay {
   position: absolute !important;
   inset: 0 !important;
-  display: none;
+  display: block;
   z-index: 160;
-  background: rgba(255, 255, 255, .82);
+  visibility: hidden;
+  opacity: 0;
+  background: rgba(255, 255, 255, .76);
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+  transition: opacity .2s ease, visibility 0s linear .2s;
 }
-#plusPanelOverlay.active { display: block; }
+#plusPanelOverlay.active {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
 body #plusPanelOverlay .plus-panel-sheet {
   position: absolute !important;
-  inset: auto auto max(16px, env(safe-area-inset-bottom, 0px)) 16px !important;
-  width: min(248px, calc(100% - 32px)) !important;
-  max-height: calc(100% - 32px - env(safe-area-inset-bottom, 0px)) !important;
+  inset: 0 auto env(safe-area-inset-bottom, 0px) 0 !important;
+  width: min(260px, 85%) !important;
+  max-height: none !important;
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 8px !important;
+  scrollbar-width: none;
+  padding: 0 8px 16px clamp(20px, 8%, 32px) !important;
+  pointer-events: none;
   color: #222;
-  background: rgba(255, 255, 255, .96) !important;
-  border: 1px solid #ededf0 !important;
-  border-radius: 22px !important;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, .07) !important;
-  transform: none !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transform-origin: 24px calc(100% - 32px);
+  transform: translateY(30px) scale(.92) !important;
   opacity: 1 !important;
-  animation: chat-action-sheet-in .2s ease-out;
+  transition: transform .24s cubic-bezier(.2, .75, .28, 1) !important;
 }
-@keyframes chat-action-sheet-in {
-  from { translate: 0 18px; opacity: 0; }
-  to { translate: 0 0; opacity: 1; }
+body #plusPanelOverlay.active .plus-panel-sheet {
+  transform: none !important;
+}
+/* Keep the opening offset in the scroll content so lifting the list reveals more rows. */
+#plusPanelOverlay .plus-panel-sheet::before {
+  content: "";
+  display: block;
+  height: 45%;
 }
 #plusPanelOverlay :is(.plus-action-row, .plus-action-list, .plus-grid) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) !important;
   gap: 2px;
 }
+#plusPanelOverlay.active :is(.plus-action-row, .plus-action-list, .plus-grid) {
+  pointer-events: auto;
+}
 #plusPanelOverlay .plus-item {
   display: flex !important;
   flex-direction: row !important;
   align-items: center;
   justify-content: flex-start !important;
-  gap: 12px !important;
+  gap: 20px !important;
   width: 100% !important;
-  min-height: 44px !important;
+  min-height: clamp(44px, 7.1dvh, 64px) !important;
   margin: 0 !important;
-  padding: 4px 10px !important;
+  padding: 4px 0 !important;
   border: 0 !important;
   border-radius: 12px !important;
   background: transparent !important;
@@ -11328,9 +11350,9 @@ body #plusPanelOverlay .plus-panel-sheet {
 #plusPanelOverlay .plus-icon-circle {
   display: grid !important;
   place-items: center;
-  flex: 0 0 32px;
-  width: 32px !important;
-  height: 32px !important;
+  flex: 0 0 36px;
+  width: 36px !important;
+  height: 36px !important;
   margin: 0 !important;
   border: 0 !important;
   border-radius: 50%;
@@ -11339,10 +11361,11 @@ body #plusPanelOverlay .plus-panel-sheet {
   color: inherit !important;
 }
 #plusPanelOverlay .plus-icon-circle svg { width: 17px !important; height: 17px !important; }
-#plusPanelOverlay .plus-label { font-size: 14px !important; color: inherit !important; }
+#plusPanelOverlay .plus-label { font-size: 17px !important; color: inherit !important; }
 #plusPanelOverlay .plus-action-list { padding-left: 14px; }
 @media (prefers-reduced-motion: reduce) {
-  #plusPanelOverlay .plus-panel-sheet { animation: none; }
+  #plusPanelOverlay,
+  body #plusPanelOverlay .plus-panel-sheet { transition: none !important; }
 }
 </style>
 </body></html>
