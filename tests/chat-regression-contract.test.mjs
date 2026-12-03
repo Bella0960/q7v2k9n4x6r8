@@ -1138,13 +1138,17 @@ test('forum shares await the authoritative history writer and verify its receipt
   assert.doesNotMatch(share, /saveChatHistory|localStorage\.setItem/);
 });
 
+test('wallet notices await the shared writer without legacy history writes', () => {
+  for (const caller of ['wallet/shop.html', 'wallet/takeout.html', 'wallet/family-cards.html']) {
+    const source = read(caller);
+    assert.match(source, /chat-history-atomic\.js/);
+    assert.match(source, /await window\.ChatHistoryAtomic\.appendIf\(/);
+    assert.doesNotMatch(source, /saveChatHistory\(|setItem\(['"]chat_history_/);
+  }
+});
+
 test('known external history writers remain on the migration inventory', () => {
-  const callers = [
-    'chat/call/call.html',
-    'wallet/shop.html',
-    'wallet/takeout.html',
-    'wallet/family-cards.html'
-  ];
+  const callers = ['chat/call/call.html'];
   for (const caller of callers) {
     const source = read(caller);
     // Group calls now append through the guarded writer, never a stale array.

@@ -384,5 +384,41 @@ try {
     assert.equal(messages[0].mid, 'other');
     assert.match(messages[1].text, /^【分享帖子】/);
   });
+  for (const [app, writer, payload] of [
+    ['shop', 'appendChatHistoryMessage', { role: 'user', text: 'shop fixture', time: 1 }],
+    ['takeout', 'appendChatHistoryMessage', { role: 'user', text: 'takeout fixture', time: 1 }],
+    ['family-cards', 'appendRoleNotice', 'family fixture']
+  ]) {
+    await scenario(app + ' notification respects the active chat writer lock', async () => {
+      if (app === 'family-cards') await a.evaluate(() => {
+        localStorage.setItem('maomao_role_family_cards_v1', JSON.stringify([{
+          id: 'fixture-card', roleId: 'role-a', roleName: 'fixture', kind: 'family',
+          status: 'pending', monthlyLimit: 100, singleLimit: 50, history: []
+        }]));
+      });
+      await a.goto(root + '/wallet/' + app + '.html');
+      await b.evaluate(() => new Promise(resolve => {
+        navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+          localStorage.setItem('chat_history_role-a', '[{"mid":"existing","text":"other tab"}]');
+          window.releaseNotice = release;
+          resolve();
+        }));
+      }));
+      try {
+        await a.waitForFunction(() => localStorage.getItem('chat_history_role-a')?.includes('existing'));
+        if (app === 'family-cards') await a.locator('[data-action="accept"]').click();
+        else await a.evaluate(({ writer, payload }) => {
+          window.pendingNotice = Promise.resolve(window[writer]('role-a', payload));
+        }, { writer, payload });
+        assert.deepEqual((await history('role-a')).map(item => item.mid), ['existing']);
+      } finally {
+        await b.evaluate(() => window.releaseNotice());
+      }
+      if (app === 'family-cards') await a.waitForFunction(() =>
+        document.getElementById('toast').textContent.includes('已领取'));
+      else assert.equal(await a.evaluate(() => window.pendingNotice), true);
+      assert.equal((await history('role-a')).length, 2);
+    });
+  }
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }
