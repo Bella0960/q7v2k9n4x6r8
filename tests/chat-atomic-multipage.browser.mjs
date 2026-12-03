@@ -353,5 +353,36 @@ try {
       await a.locator('#chat-input').clear();
     }
   });
+  await scenario('forum share waits for the chat lock and preserves the other tab message', async () => {
+    await a.evaluate(() => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture' }]));
+      localStorage.setItem('chat_history_role-a', '[]');
+    });
+    await a.evaluate(() => localStorage.setItem('forum_posts', JSON.stringify([{ id: 'r64-fixture', title: 'fixture', body: 'fixture text', comments: [] }])));
+    await a.goto(root + '/forum/forum-detail.html?id=r64-fixture');
+    await a.waitForFunction(() => typeof window.sharePost === 'function');
+    await b.evaluate(() => new Promise(resolve => {
+      navigator.locks.request('maomao:chat-history:role-a', () => new Promise(release => {
+        localStorage.setItem('chat_history_role-a', JSON.stringify([{ mid: 'other', text: 'other tab' }]));
+        window.releaseForumFixtureLock = release;
+        resolve();
+      }));
+    }));
+    a.on('dialog', dialog => dialog.dismiss());
+    try {
+      await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a'))[0]?.mid === 'other');
+      await a.evaluate(() => {
+        window.forumFixtureShare = Promise.resolve(sharePost());
+      });
+      assert.deepEqual((await history('role-a')).map(item => item.mid), ['other']);
+    } finally {
+      await b.evaluate(() => window.releaseForumFixtureLock());
+    }
+    await a.evaluate(() => window.forumFixtureShare);
+    const messages = await history('role-a');
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].mid, 'other');
+    assert.match(messages[1].text, /^【分享帖子】/);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

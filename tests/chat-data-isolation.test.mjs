@@ -604,47 +604,45 @@ test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回�
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-function loadForumSharePost(storage, localStorage = createLocalStorage()) {
+function loadForumSharePost(atomic, localStorage = createLocalStorage()) {
   const alerts = [];
   const sandbox = {
-    window: { PhoneStorage: storage },
+    window: { ChatHistoryAtomic: atomic },
     localStorage,
     alert: (message) => alerts.push(message),
     console: { warn() {}, error() {} },
     postBody: () => '测试帖子正文',
     postTitle: () => '测试帖子标题'
   };
-  runInNewContext(extractFunction(forumDetailSource, 'sharePost'), sandbox, {
+  runInNewContext('async ' + extractFunction(forumDetailSource, 'sharePost'), sandbox, {
     filename: 'forum/forum-detail.html#sharePost'
   });
   localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'roleA', name: '角色甲' }]));
   return { share: sandbox.sharePost, alerts, localStorage };
 }
 
-test('论坛分享：PhoneStorage 保存失败时不显示分享成功', () => {
+test('论坛分享：PhoneStorage 保存失败时不显示分享成功', async () => {
   const sandbox = loadForumSharePost({
-    getChatHistory: () => [],
-    saveChatHistory: () => false
+    appendIf: async () => ({ ok: false })
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(sandbox.alerts.length, 1);
   assert.match(sandbox.alerts[0], /分享失败/);
   assert.doesNotMatch(sandbox.alerts[0], /已分享给/);
 });
 
-test('论坛分享：保存并读回目标角色消息后才显示成功', () => {
+test('论坛分享：保存并读回目标角色消息后才显示成功', async () => {
   let persisted = [];
   const sandbox = loadForumSharePost({
-    getChatHistory: () => JSON.parse(JSON.stringify(persisted)),
-    saveChatHistory: (id, list) => {
+    appendIf: async (id, message) => {
       assert.equal(id, 'roleA');
-      persisted = JSON.parse(JSON.stringify(list));
-      return true;
+      persisted.push(message);
+      return { ok: true };
     }
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].role, 'user');
   assert.match(persisted[0].text, /测试帖子正文/);
