@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-03',
+      pr: 619,
+      taskId: 'R88-MAO-SOFT-DESKTOP',
+      guideIds: ['desktop'],
+      title: 'Mao. Soft 桌面图标',
+      status: 'qa-pending',
+      highlights: ['桌面默认图标换成 Mao. Soft 灰白图案。按原位置点击图标进入应用，也可在设置里继续使用自定义图标。']
+    },
+    {
       date: '2026-12-04',
       pr: 614,
       taskId: 'CHAT-CORE-INTEGRATION-R74',
