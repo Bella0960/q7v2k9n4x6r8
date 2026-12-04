@@ -932,8 +932,19 @@
     } catch (error) {}
   }
 
-  ready(init);
+  function isTargetPage() {
+    var pathname = String(global.location && global.location.pathname || '');
+    return pathname.endsWith('/chat.html') ||
+      pathname.endsWith('/chat-detail.html') ||
+      pathname.endsWith('/contacts/contacts.html') ||
+      pathname.endsWith('/moments/moments.html') ||
+      pathname.endsWith('/moments/my-moments.html') ||
+      pathname.endsWith('/profile/profile.html');
+  }
+
+  ready(function () { if (isTargetPage()) init(); });
   global.addEventListener('pageshow', function () {
+    if (!isTargetPage()) return;
     applyBunnyAvatars(document);
     initCoverPlaceholders();
   });
