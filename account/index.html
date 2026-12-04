@@ -7,7 +7,7 @@
   <meta name="description" content="MAO 私人空间账号入口">
   <title>MAO · 私人空间</title>
   <link rel="stylesheet" href="/account/account.css?v=20261129-verify1">
-  <script src="/account/account.js?v=20261129-verify1" defer></script>
+  <script src="/account/account.js?v=20261205-qa-enrollment" defer></script>
 </head>
 <body>
   <main class="account-shell">
@@ -77,6 +77,19 @@
         <p class="form-error" id="loginError" role="alert" aria-live="polite"></p>
       </form>
       <button class="text-button" type="button" data-panel="registerPanel">还没有账号？创建账号</button>
+      <details id="qaEnrollment" hidden>
+        <summary>验证测试邀请码</summary>
+        <form id="qaEnrollmentForm">
+          <label for="qaEnrollmentIdentifier">账号</label>
+          <input id="qaEnrollmentIdentifier" name="identifier" autocomplete="username" required>
+          <label for="qaEnrollmentPassword">登录密码</label>
+          <input id="qaEnrollmentPassword" name="password" type="password" autocomplete="current-password" required>
+          <label for="qaEnrollmentInvite">邀请码</label>
+          <input id="qaEnrollmentInvite" name="inviteCode" required>
+          <button class="button button-primary submit-button" type="submit">验证邀请码</button>
+          <p class="form-error" id="qaEnrollmentStatus" role="status"></p>
+        </form>
+      </details>
       <a class="text-button" id="creatorBootstrapLink" href="/account/bootstrap.html" hidden>设置 QA 独立账号密码</a>
     </section>
 

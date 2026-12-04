@@ -77,6 +77,9 @@ const statusEnd = source.indexOf("\n      if (path === '/api/internal/identity/a
 assert.ok(statusStart >= 0 && statusEnd > statusStart,
   'the real bootstrap status route must remain accessible');
 const statusRoute = source.slice(statusStart, statusEnd);
+const readinessStart = source.indexOf('  function qaGatewayEnrollmentReady(');
+const readinessEnd = source.indexOf('  async function qaEnrollment(', readinessStart);
+const enrollmentReadiness = source.slice(readinessStart, readinessEnd);
 
 function runStatusRoute(env, authority, delegated = true) {
   const run = vm.runInNewContext(`(async function (env, authority, delegated) {
@@ -89,6 +92,7 @@ function runStatusRoute(env, authority, delegated = true) {
       env.MAO_QA_IDENTITY_SETUP === 'isolated_authority';
     const isolatedQaAuthorityFounderId = () => null;
     const ok = result => result;
+    ${enrollmentReadiness}
     ${statusRoute}
     return null;
   })`);
@@ -345,13 +349,15 @@ test('QA stale signup form never sends password or invokes FormData', async () =
   const start = source.indexOf("  byId('registerForm').addEventListener('submit'");
   const end = source.indexOf("\n\n  byId('loginForm').addEventListener('submit'", start);
   assert.ok(start >= 0 && end > start, 'real registration submission handler must exist');
-  const handler = source.slice(start, end);
+  const readinessStart = source.indexOf('  function canUseQaEnrollment(');
+  const readinessEnd = source.indexOf('  function syncRegistrationAvailability(', readinessStart);
+  const handler = source.slice(readinessStart, readinessEnd) + source.slice(start, end);
   for (const [knownQa, delegated] of [[true, true], [true, false], [false, true]]) {
     const simulate = vm.runInNewContext(
       '(async function () {\n' +
       '  let prevented = 0, formReads = 0, requests = 0, message = "";\n' +
       '  const isKnownQaHost = ' + knownQa + ', delegatedIdentity = ' + delegated + ';\n' +
-      '  const authBusy = false, qaEnrollmentReady = false;\n' +
+      '  const busy = false, qaIdentityCore = false, delegatedSignInReady = false, qaEnrollmentReady = false;\n' +
       '  const FormData = function () { formReads++; throw Error("should not read"); };\n' +
       '  const api = async () => { requests++; throw Error("must not network"); };\n' +
       '  const setError = (_, value) => { message = value; };\n' +

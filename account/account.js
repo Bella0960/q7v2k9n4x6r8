@@ -37,16 +37,20 @@
       node.disabled = disabled;
     });
   }
+  function canUseQaEnrollment() {
+    return delegatedIdentity && qaIdentityCore && delegatedSignInReady && qaEnrollmentReady;
+  }
+
+  function registrationAvailable() {
+    return (!isKnownQaHost && !delegatedIdentity) || canUseQaEnrollment();
+  }
+
   function syncRegistrationAvailability() {
-    // Ordinary production hosts always get the register form. Known QA
-    // hosts hide it by default, but explicitly authorized isolated QA
-    // enrollment (qaIdentityCore + signInReady + qaEnrollmentReady) restores
-    // the historical sign-up path for the dedicated QA cohort.
-    const allowQaEnrollment = delegatedIdentity && qaIdentityCore &&
-      delegatedSignInReady && qaEnrollmentReady;
     document.querySelectorAll('[data-panel="registerPanel"]').forEach(node => {
-      node.hidden = isKnownQaHost || (delegatedIdentity && !allowQaEnrollment);
+      node.hidden = !registrationAvailable();
     });
+    const enrollment = byId('qaEnrollment');
+    if (enrollment) enrollment.hidden = !canUseQaEnrollment();
   }
   let sendCooldownTimer = null;
   let sendCooldown = 0;
@@ -244,7 +248,7 @@
 
   document.querySelectorAll('[data-panel]').forEach(button => {
     button.addEventListener('click', () => {
-      if (busy || ((isKnownQaHost || delegatedIdentity) && button.dataset.panel === 'registerPanel')) return;
+      if (busy || (!registrationAvailable() && button.dataset.panel === 'registerPanel')) return;
       for (const id of ['registerError', 'loginError', 'inviteError']) {
         if (id !== 'loginError' || !delegatedIdentity || delegatedSignInReady) setError(id);
       }
@@ -253,7 +257,7 @@
   });
 
   byId('sendEmailCodeButton').addEventListener('click', async () => {
-    if (isKnownQaHost || delegatedIdentity || busy || sendCooldown > 0) return;
+    if (!registrationAvailable() || busy || sendCooldown > 0) return;
     setError('registerError');
     setError('emailCodeHint');
     const email = String(byId('registerEmail').value || '').trim();
@@ -266,7 +270,7 @@
     button.disabled = true;
     button.textContent = '发送中…';
     try {
-      const result = await api('/api/accounts/email-verification/send', 'POST', { qqEmail: email });
+      const result = await api(canUseQaEnrollment() ? '/api/accounts/enrollment/email-verification/send' : '/api/accounts/email-verification/send', 'POST', { qqEmail: email });
       setError('emailCodeHint', '如果邮箱地址有效，验证码邮件会很快送达。请检查收件箱。');
       startSendCooldown(result.retryAfter || 60);
     } catch (error) {
@@ -278,7 +282,7 @@
 
   byId('registerForm').addEventListener('submit', async event => {
     event.preventDefault();
-    if (isKnownQaHost || delegatedIdentity) {
+    if (!registrationAvailable()) {
       setError('registerError', 'QA 测试版不允许重复注册，请使用原账号登录。');
       return;
     }
@@ -315,8 +319,16 @@
     const submittedForm = event.currentTarget;
     setBusy(true);
     try {
-      const created = await api('/api/accounts/register', 'POST', body);
+      const qaEnrollment = canUseQaEnrollment();
+      const created = await api(qaEnrollment ? '/api/accounts/enrollment/register' : '/api/accounts/register', 'POST', body);
       submittedForm.reset();
+      if (qaEnrollment) {
+        setPanel('loginPanel');
+        byId('qaEnrollment').open = true;
+        byId('qaEnrollmentIdentifier').value = created.account.id;
+        setError('qaEnrollmentStatus', '账号已创建。MAO 永久 ID：' + created.account.id + '。收到邀请码后在这里验证。');
+        return;
+      }
       let login;
       try {
         login = await api('/api/accounts/login', 'POST', {
@@ -362,6 +374,26 @@
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
       else setError('loginError', error.message || '登录未成功，请检查账号和密码。');
     } finally {
+      setBusy(false);
+    }
+  });
+
+  byId('qaEnrollmentForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (busy || !canUseQaEnrollment()) return;
+    const form = event.currentTarget;
+    const body = Object.fromEntries(new FormData(form));
+    setBusy(true);
+    try {
+      await api('/api/accounts/enrollment/activate', 'POST', body);
+      byId('loginIdentifier').value = body.identifier;
+      form.reset();
+      byId('qaEnrollment').open = false;
+      setError('loginError', '邀请码已验证，请登录。');
+    } catch (error) {
+      setError('qaEnrollmentStatus', error.message || '邀请码验证未成功。');
+    } finally {
+      form.elements.password.value = '';
       setBusy(false);
     }
   });

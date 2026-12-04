@@ -528,3 +528,9 @@ Base `89309d6915331d7ef20900bdac7f5b251177d1a6`: 9/9 historical CI success. Add 
 
 
 CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in existing friends page (shared scoped device and subscription; no implicit consent); bind final delivery to the exact consented session, permit server opt-out even when the browser subscription is absent. Extend existing Chromium/Workerd fixture to run in delegated two-Worker mode with independent SQLite and real Service Binding; synthetic model/Web Push receiver only; central revocation after closing all pages must block further model calls. Both same-store and delegated tests are wired into existing account verification CI. Tests awaiting exact-head remote execution, no real external delivery claimed.
+
+## CORE-JOINT-017 — isolated QA enrollment compatibility
+
+- The delegated app forwards enrollment only to the explicitly enabled isolated authority after checking its configured founder and readiness. The authority reuses QQ email verification, atomic pending-account creation, and the targeted one-use invite transaction. The flow issues no browser session until a separate login. Production configuration and standard registration retain their existing entry points.
+- The account CI includes the SQLite enrollment scenario. A synthetic delivery supplies the real generated challenge through the normal send endpoint. Tests cover incorrect and consumed codes, rollback after a duplicate-username insert, wrong-account and reused invites, and credential isolation.
+- QA preparation uses the existing preview origin and separate authority/app SQLite namespaces. Enable enrollment on both components only after confirming the expected initialized founder and the isolated authority's mail binding. Keep production bindings and configuration untouched. Actual QQ delivery, external model, lock-screen notification and cross-device sync require separate acceptance.

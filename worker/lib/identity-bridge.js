@@ -271,6 +271,7 @@ export async function probeExistingIdentityAuthority(env) {
         // The private service-bound response was already validated above.
         // Admin operations require this exact proof, not merely connectivity.
         qaIsolatedAuthority: data.qaIsolatedAuthority === true,
+        ...(data.qaEnrollmentReady === true ? { qaEnrollmentReady: true } : {}),
         qaExpectedFounderId: data.qaExpectedFounderId
       } : {})
     };

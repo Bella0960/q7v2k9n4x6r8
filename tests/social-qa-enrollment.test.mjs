@@ -6,6 +6,17 @@ const F='MAO-SYNTHFOUNDER001';
 const paths={register:'/api/accounts/enrollment/register',activate:'/api/accounts/enrollment/activate'};
 const post=(body,extra={})=>({method:'POST',body,...extra});
 const registerBody=username=>({username,password:SENTINELS.password,confirmPassword:SENTINELS.password});
+async function verifiedRegistration(core, gateway, username) {
+  const qqEmail = username + '@qq.com';
+  const sent = await gateway.call('/api/accounts/enrollment/email-verification/send',post({qqEmail}));
+  assert.equal(sent.status,200);
+  const message = core.sentEmails.at(-1);
+  assert.equal(message.to,qqEmail);
+  const emailCode = message.text.match(/你的邮箱验证码是：(\d{6})/)?.[1];
+  assert.match(emailCode || '',/^\d{6}$/);
+  assert.ok(!sent.text.includes(emailCode));
+  return {...registerBody(username),qqEmail,emailCode};
+}
 const activation=(identifier,inviteCode,password=SENTINELS.password)=>({identifier,password,inviteCode});
 const count=(h,table)=>h.exec('SELECT COUNT(*) AS n FROM '+table)[0].n;
 async function setup() {
@@ -38,15 +49,30 @@ test('actual core and delegated app: pending registration, target-bound one-use 
     assert.equal(ready.json.qaEnrollmentReady,true);
     assert.equal((await gateway.call('/api/accounts/register',post(registerBody('blocked_legacy')))).status,403);
     const before=count(core,'mao_account_sessions');
-    const a=await gateway.call(paths.register,post(registerBody('synthetic_alice')));
-    const b=await gateway.call(paths.register,post(registerBody('synthetic_bob')));
+    const alice=await verifiedRegistration(core,gateway,'synthetic_alice');
+    const bob=await verifiedRegistration(core,gateway,'synthetic_bob');
+    const incorrect = await gateway.call(paths.register,post({...alice,emailCode:alice.emailCode === '000000' ? '000001' : '000000'}));
+    assert.equal(incorrect.status,400);
+    assert.equal(incorrect.json.error.code,'EMAIL_CODE_INVALID');
+    const a=await gateway.call(paths.register,post(alice));
+    const collision=await gateway.call(paths.register,post({...bob,username:alice.username}));
+    assert.equal(collision.status,409);
+    assert.equal(collision.json.error.code,'ACCOUNT_ALREADY_EXISTS');
+    assert.equal(count(core,'mao_accounts'),2);
+    // The transaction must roll back consumption when the insert fails.
+    const b=await gateway.call(paths.register,post(bob));
     assert.equal(a.status,201);assert.equal(b.status,201);
+    const persisted = core.store.getMaoAccountById(a.json.account.id);
+    assert.equal(persisted.qq_email, alice.qqEmail);
+    assert.ok(persisted.qq_email_verified_at);
+    const replay = await gateway.call(paths.register,post({...alice, username:'replayed_challenge'}));
+    assert.equal(replay.json.error.code,'EMAIL_VERIFICATION_EXPIRED');
     assert.equal(a.json.account.status,'pending_invite');
     assert.equal(a.json.account.role,'user');
     assert.equal(a.headers.get('set-cookie'),null);
     assert.equal(count(gateway,'mao_accounts'),0);
     assert.equal(count(core,'mao_account_sessions'),before);
-    assert.equal((await gateway.call('/api/social/friends')).status,401);
+    assert.equal((await gateway.call('/api/accounts/me')).status,401);
     const issued=await core.admin('/api/admin/invites',session,post({targetAccountId:a.json.account.id}));
     assert.equal(issued.status,201);
     const code=issued.json.invite.code;
@@ -69,10 +95,10 @@ test('actual core and delegated app: pending registration, target-bound one-use 
     assert.equal(logged.json.account.id,a.json.account.id);
     const cookie=gateway.cookieFrom(logged);
     assert.ok(cookie);
-    const social=await gateway.call('/api/social/friends',{cookie,accountId:a.json.account.id});
-    assert.equal(social.status,200);
-    assert.equal(social.json.ownerAccountId,a.json.account.id);
-    assert.equal((await gateway.call('/api/social/friends',{cookie,accountId:b.json.account.id})).status,409);
+    const account=await gateway.call('/api/accounts/me',{cookie,accountId:a.json.account.id});
+    assert.equal(account.status,200);
+    assert.equal(account.json.account.id,a.json.account.id);
+    assert.equal((await gateway.call('/api/accounts/me',{cookie,accountId:b.json.account.id})).status,409);
     assert.equal((await gateway.call(paths.register,post(registerBody('must_not_create'),{cookie}))).status,409);
     assert.ok(calls.every(x=>!x.hasCookie));
   }finally{core.db.close();gateway.db.close();}
