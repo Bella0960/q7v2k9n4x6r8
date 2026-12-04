@@ -8,7 +8,7 @@
   var scriptUrl = currentScript && currentScript.src ? currentScript.src : new URL('r91-chat-ui.js', document.baseURI).href;
   var bunnyUrl = new URL('../../assets/avatar-bunny.svg', scriptUrl).href;
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
-  var wallpaperStoreUrl = new URL('wallpaper-store.js', scriptUrl).href;
+  var wallpaperStoreUrl = new URL('wallpaper-store.js?v=20261204r91v1', scriptUrl).href;
   var cssUrl = new URL('../css/r91-chat-ui.css', scriptUrl).href;
 
   function addStyles() {
@@ -86,8 +86,11 @@
   }
 
   function ensureWallpaperStore() {
-    if (global.MAOMAOWallpaperStore) return Promise.resolve(global.MAOMAOWallpaperStore);
-    return loadScript(wallpaperStoreUrl);
+    if (global.MAOMAOWallpaperStore && typeof global.MAOMAOWallpaperStore.saveByKeyStrict === 'function') return Promise.resolve(global.MAOMAOWallpaperStore);
+    return loadScript(wallpaperStoreUrl).then(function (store) {
+      if (!store || typeof store.saveByKeyStrict !== 'function') throw new Error('安全图片存储不可用');
+      return store;
+    });
   }
 
   function readFileAsDataUrl(file) {
@@ -188,8 +191,8 @@
         if (!file || !slot) return;
         compressImage(file).then(function (dataUrl) {
           return ensureWallpaperStore().then(function (store) {
-            if (!store || typeof store.saveByKey !== 'function') throw new Error('图片存储不可用');
-            return store.saveByKey(keyMap[kind], dataUrl);
+            if (!store || typeof store.saveByKeyStrict !== 'function') throw new Error('安全图片存储不可用');
+            return store.saveByKeyStrict(keyMap[kind], dataUrl);
           }).then(function () { paint(slot, dataUrl); toast('图片已保存'); });
         }).catch(function (error) {
           toast(error && error.message ? error.message : '图片保存失败');
