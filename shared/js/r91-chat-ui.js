@@ -633,7 +633,7 @@
     manageButton.className = 'r91-contact-group-manage';
     manageButton.textContent = '管理分组';
     manageButton.setAttribute('aria-label', '管理联系人分组');
-    if (top) top.appendChild(manageButton);
+    
 
     var overlay = document.createElement('div');
     overlay.className = 'r91-contact-group-overlay';
@@ -689,6 +689,7 @@
           escapeHtml(group.name) + '<span class="count">' + group.memberIds.length + '</span></button>';
       });
       bar.innerHTML = html;
+      bar.appendChild(manageButton);
     }
 
     function escapeHtml(value) {
@@ -855,10 +856,13 @@
   function initProfileSimplification() {
     var avatar = document.getElementById('profileAvatar') || document.getElementById('avatarBox') || document.querySelector('.profile-avatar');
     if (!avatar) return;
+    var profileSuffix = '/profile/profile.html';
+    if (String(global.location.pathname || '').slice(-profileSuffix.length) !== profileSuffix) return;
     avatar.removeAttribute('onclick');
     avatar.removeAttribute('role');
     avatar.removeAttribute('tabindex');
     avatar.style.cursor = 'default';
+    avatar.addEventListener('click', function (event) { event.preventDefault(); event.stopImmediatePropagation(); }, true);
   }
 
   function initGlobalPressFeedback() {
