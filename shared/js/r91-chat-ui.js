@@ -71,15 +71,22 @@
     return new Promise(function (resolve, reject) {
       var existing = Array.prototype.find.call(document.scripts, function (item) { return item.src === src; });
       if (existing) {
-        if (global.MAOMAOWallpaperStore) return resolve(global.MAOMAOWallpaperStore);
-        existing.addEventListener('load', function () { resolve(global.MAOMAOWallpaperStore); }, { once: true });
+        if (global.MAOMAOWallpaperStore && typeof global.MAOMAOWallpaperStore.saveByKeyStrict === 'function') return resolve(global.MAOMAOWallpaperStore);
+        if (existing.dataset.r91Loaded === '1') return reject(new Error('安全图片存储不可用'));
+        existing.addEventListener('load', function () {
+          existing.dataset.r91Loaded = '1';
+          resolve(global.MAOMAOWallpaperStore);
+        }, { once: true });
         existing.addEventListener('error', reject, { once: true });
         return;
       }
       var script = document.createElement('script');
       script.src = src;
       script.async = false;
-      script.onload = function () { resolve(global.MAOMAOWallpaperStore); };
+      script.onload = function () {
+        script.dataset.r91Loaded = '1';
+        resolve(global.MAOMAOWallpaperStore);
+      };
       script.onerror = reject;
       document.head.appendChild(script);
     });
