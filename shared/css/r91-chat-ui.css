@@ -56,3 +56,5 @@
 @media(prefers-reduced-motion:reduce){
   .r91-chat-row>.chat-slim-card,.r91-chat-actions button{transition:none!important;animation:none!important}
 }
+
+.plus-item[data-feat="video"] .r91-video-icon{display:block;width:25px;height:25px;object-fit:contain;filter:grayscale(1) brightness(.58)!important}
