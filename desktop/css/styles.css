@@ -916,11 +916,43 @@ button { color: inherit; font: inherit; }
 .ds-postcard .pc-bg-top {
   position: absolute; top: 0; left: 0; right: 0;
   height: 67%;
-  background: linear-gradient(135deg, #E8E8EC 0%, #D5D5DB 100%);
+  background: linear-gradient(135deg, #EEEEEC 0%, #E3E3E0 100%);
   background-size: cover;
   background-position: center;
   transition: background 0.3s;
+  filter: none !important;
+  cursor: pointer;
 }
+.ds-postcard .pc-bg-top .r91-home-photo-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 12px;
+  box-sizing: border-box;
+  color: #9b9b97;
+  font-size: 10px;
+  letter-spacing: .1px;
+  pointer-events: none;
+}
+.r91-home-photo-placeholder img {
+  display: block;
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  opacity: .72;
+  filter: grayscale(1) brightness(.72);
+}
+.ds-postcard .pc-bg-top.has-image .r91-home-photo-placeholder,
+.po-img.has-image .r91-home-photo-placeholder {
+  display: none;
+}
+.ds-postcard .pc-body { pointer-events: none; }
+.ds-postcard .pc-avatar,
+.ds-postcard .pc-name,
+.ds-postcard .pc-sign { pointer-events: auto; }
 .ds-postcard .pc-bg-bottom {
   position: absolute; top: 60%; left: 0; right: 0; bottom: 0;
   background: linear-gradient(to bottom, transparent, #F0F0F3 20%);
@@ -1000,16 +1032,32 @@ button { color: inherit; font: inherit; }
   flex: 1;
   width: 100%;
   aspect-ratio: 1/1;
-  background: #F4F4F6;
+  position: relative;
+  background: #E9E9E7;
   background-size: cover;
   background-position: center;
-  background-image: linear-gradient(135deg, #E8E8EC, #D5D5DB);
+  background-image: linear-gradient(135deg, #EEEEEC, #E3E3E0);
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 2px;
-  color: #C0C0C5;
+  color: #A3A39F;
   font-size: 1.5rem;
+  filter: none !important;
+}
+.po-img.has-image { background-image: none; }
+.po-img .r91-home-photo-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #9b9b97;
+  font-size: 10px;
+  letter-spacing: .1px;
+  pointer-events: none;
 }
 .po-text {
   position: absolute;

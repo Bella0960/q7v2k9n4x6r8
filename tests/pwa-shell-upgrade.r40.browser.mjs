@@ -14,8 +14,8 @@
 import { chromium } from 'playwright';
 
 const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
-const CACHE = 'phone-app-pwa-v312';
-const OLD_CACHE = 'phone-app-pwa-v311';
+const CACHE = 'phone-app-pwa-v313';
+const OLD_CACHE = 'phone-app-pwa-v312';
 const MANAGER = '/worldbook/characters/js/characters-manager.js?v=20261203-r72';
 const SCOPE_ACCOUNT = 'MAO-AAAAAAAAAAAA';
 

@@ -792,3 +792,19 @@
         } catch (e) {}
     })();
 })(window);
+
+
+/* MAOMAO R91: load the additive chat UI layer; the desktop Theme Studio remains the sole theme editor. */
+;(function loadR91ChatUi(){
+  // ChatBeauty is also exercised in a non-DOM VM for storage-isolation tests.
+  // Do not claim the loader slot unless a real browser document is available.
+  if (typeof document === 'undefined' || !document.createElement || !document.head) return;
+  if (window.__MAOMAO_R91_CHAT_UI_LOADER__) return;
+  window.__MAOMAO_R91_CHAT_UI_LOADER__ = true;
+  var current = document.currentScript;
+  var src = current && current.src ? new URL('r91-chat-ui.js?v=20261204r91v1', current.src).href : '../../shared/js/r91-chat-ui.js';
+  var script = document.createElement('script');
+  script.src = src;
+  script.async = false;
+  document.head.appendChild(script);
+})();
