@@ -1057,3 +1057,15 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 复用原 28 项分配，包括已定稿的聊天、音乐、日记。其余一次抽选并固定。主题工作台对应浆果，管理中心对应牛奶，一点运气对应刺猬，邂逅对应牛角包，店铺对应星星。
 - 维持桌面入口、顺序、尺寸和现有外观偏好，默认底色为 `#C9C9C9`。图标设置从桌面沿用 SVG 画布比例与资源路径。自定义图覆盖及清除后恢复默认图均通过浏览器检查。无数据迁移。回退可撤销本任务提交。
 - Vite 构建、桌面布局和图标预设契约通过。Chromium 375/390/430px 图标几何共 15 组，33 个桌面路由和启用 Service Worker 的导航回归通过。技术验收使用本地浏览器。未合并或发布。
+
+
+## R91 · Accepted chat UI and interaction implementation
+
+- Owner-authorized task `R91-CHAT-UI-01`. Branch `r91/chat-visual-final` is stacked on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`; it does not rewrite main or replace R90.
+- Added an additive chat UI runtime and scoped CSS, loaded through the existing chat beauty layer. The desktop Theme Studio remains the only theme editor; no chat-local workbench or store was added.
+- Missing avatars now use the repository's original monochrome `assets/avatar-bunny.svg`; user images remain untouched. The chat composer receives a white Mao. Soft flower photo shortcut, and the header video-call shortcut is removed while existing call/attachment handlers remain available.
+- Added two empty, non-blurred grey home image slots. User images are compressed to a bounded JPEG and saved through `MAOMAOWallpaperStore.saveByKeyStrict` in IndexedDB; strict save never falls back to localStorage. Default slots contain no sample photos. Existing profile and Moments covers remain user-editable and are shown clearly without blur/veil.
+- Added mobile chat-list swipe actions for pin, unread, mute and remove. Remove is pale red, requires confirmation, and removes only the list entry while retaining chat history. Added user-created AI-role contact groups; no groups are pre-seeded and corrupt group storage is not overwritten.
+- The Moments feed remains sourced from real user data only; no preview/demo posts are introduced or deleted. The old redundant contact tagline is removed if present; profile avatar no longer acts as a second edit-profile shortcut.
+- Added `tests/r91-chat-ui-contract.test.mjs` and `tests/r91-chat-ui.browser.mjs`, registered in the chat regression workflow. PWA cache advances to v313. CI has not yet run; local checkout is unavailable in this environment, so do not claim build/browser gates passed until the PR checks report results.
+- Known follow-up: contact groups currently manage AI-role contacts. Moments audience permissions for real users/groups (who can see / who cannot see) are not completed by this UI task and require a separate identity/data-path integration. No QA publish, merge, or production release has been performed.
