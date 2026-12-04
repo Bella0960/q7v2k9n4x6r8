@@ -113,16 +113,6 @@
     });
   }
 
-  /* R91: strict IndexedDB write for feature-owned image slots.
-   * Unlike the legacy saveByKey fallback, this never writes Base64 to localStorage. */
-  function saveByKeyStrict(key, dataUrl) {
-    key = String(key || WALLPAPER_KEY);
-    if (typeof dataUrl !== 'string' || !/^data:image\\//i.test(dataUrl)) {
-      return Promise.reject(new Error('Invalid wallpaper image'));
-    }
-    return writeDB(key, dataUrl).then(function () { return true; });
-  }
-
   function removeByKey(key) {
     key = String(key || WALLPAPER_KEY);
     return openDB().then(function (db) {
@@ -225,7 +215,6 @@
     key: WALLPAPER_KEY,
     getByKey: getByKey,
     saveByKey: saveByKey,
-    saveByKeyStrict: saveByKeyStrict,
     removeByKey: removeByKey
   };
 })(window, document);
