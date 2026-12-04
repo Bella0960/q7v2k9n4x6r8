@@ -1943,7 +1943,8 @@ test('PWA manifest is referenced from the deployment root so relative icon and s
   assert.ok(serviceWorker.includes("'./manifest.json'"));
 });
 
-test('Service Worker navigation preserves slow mobile requests and retries only bounded transport failures', () => {
+// Preserve the base contract identity; assertions also cover bounded transport retries.
+test('Service Worker navigation does not abort slow mobile page requests', () => {
   assert.match(serviceWorker, /req\.mode === 'navigate'/, 'navigation must have explicit handling');
   assert.match(serviceWorker, /return await fetchProtectedNavigation\(req\)/);
   const navigation = serviceWorker.slice(serviceWorker.indexOf('async function fetchProtectedNavigation('), serviceWorker.indexOf('// Bounded in-memory cooldown'));
