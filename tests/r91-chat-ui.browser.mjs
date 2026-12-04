@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = fs.readFileSync(path.join(root, 'shared/js/r91-chat-ui.js'), 'utf8');
-const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=', 'base64');
+const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 
 function createServer() {
   return http.createServer((request, response) => {
@@ -44,7 +44,7 @@ async function openPage(browser, url, html) {
     window.confirm = () => true;
   });
   await page.addScriptTag({ content: runtime });
-  await page.waitForFunction(() => !!document.querySelector('link[data-r91-chat-ui-css]'));
+  await page.waitForFunction(() => !!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
   return page;
 }
 
@@ -104,13 +104,13 @@ test('R91 mobile interactions: grey upload slots, swipe actions and persistent c
     const detail = await openPage(browser, origin + '/chat/chat/chat-detail.html',
       '<button id="btn-header-video" aria-label="视频通话"></button>' +
       '<form id="chat-form" class="input-dock"><div class="input-capsule"><textarea id="chat-input"></textarea></div><button class="send-icon-btn" type="submit">发送</button></form>' +
-      '<div id="plusPanelOverlay"><button class="plus-item" data-feat="img" type="button"><span class="plus-icon-circle"><svg></svg></span><span class="plus-label">相片</span></button></div>' +
+      '<div id="plusPanelOverlay"><button class="plus-item" data-feat="img" type="button" onclick="this.dataset.clicked=\'yes\'"><span class="plus-icon-circle"><svg></svg></span><span class="plus-label">相片</span></button></div>' +
       '<div id="chat-messages"><div class="msg-row received"><div class="msg-avatar"><svg></svg></div><div class="msg-bubble">你好</div></div></div>');
     assert.equal(await detail.locator('#btn-header-video').count(), 0);
     assert.equal(await detail.locator('.r91-photo-shortcut img').getAttribute('src').then((src) => src.includes('flower-white.svg')), true);
     assert.equal(await detail.locator('.msg-avatar img').getAttribute('src').then((src) => src.includes('avatar-bunny.svg')), true);
     await detail.locator('.r91-photo-shortcut').click();
-    assert.equal(await detail.locator('.plus-item[data-feat="img"]').evaluate((el) => el.dataset.clicked === 'yes').catch(() => false), false);
+    assert.equal(await detail.locator('.plus-item[data-feat="img"]').evaluate((el) => el.dataset.clicked === 'yes'), true);
     await detail.close();
   } finally {
     await browser.close();
