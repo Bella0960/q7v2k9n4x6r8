@@ -459,3 +459,19 @@ Do not parallelize:
 5. Agent E: PERF-001 — image asset inventory and safe optimization recommendations, no replacements yet.
 
 Only after these reports are reviewed should implementation tasks be assigned.
+
+
+## R91-CHAT-UI-01 — Final accepted chat UI and interaction pass
+**Priority:** P1 · **Status:** IN PROGRESS · **Authorization:** owner request, 2026-12-04
+
+- Base from the latest R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`; keep the R90 candidate as the parent and do not overwrite main.
+- Apply the accepted white/grey low-saturation defaults without adding a chat-local Theme Studio or Theme Store. Desktop Theme Studio remains the single source of theme configuration.
+- Use the original monochrome bunny only as a missing-avatar fallback; preserve all user-uploaded avatars. Use the approved white Mao. Soft SVG for the photo shortcut; keep other accepted icons unchanged.
+- Remove the header video-call shortcut while preserving existing call functionality in the attachment/action surface. Keep only the explicit profile-edit entry.
+- Add two empty, clear grey image slots to the chat home (Today Fragments / Share Moment). Tapping opens the image picker. Persist these user-selected images only through the existing wallpaper IndexedDB store's strict write API; never seed sample images and never blur uploaded images.
+- Add mobile chat-list swipe actions (pin, unread, mute, remove). The remove action uses a restrained pale red and only removes the list entry after confirmation; it must not delete chat history or original data.
+- Add user-created contact groups without seeded groups. Preserve unknown/legacy group references and fail closed on corrupt group storage.
+- Moments must remain empty when the user has no posts. Do not carry any preview/demo posts into production or clear existing user posts.
+- Acceptance: Node contract tests, Chromium mobile interaction tests, existing chat regression/build gates, and later QA verification at 375/390/430px. No merge, QA publish, or production release is included in this task.
+
+**Known follow-up:** the contact-group UI currently groups AI-role contacts; real-user audience permissions for Moments (who can see / who cannot see) require a separate end-to-end data/identity integration and are not claimed as complete by this UI task.
