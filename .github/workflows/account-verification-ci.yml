@@ -105,5 +105,6 @@ jobs:
           export MAO_SOCIAL_MINIFLARE="$RUNNER_TEMP/mao-social/node_modules/miniflare/dist/src/index.js"
           node tests/mao-social-workerd-e2e.mjs
           node tests/cloud-message-workerd.runtime.mjs
+          node tests/cloud-message-workerd.runtime.mjs --delegated
       - name: Verify cloud generation and revoked-session isolation
         run: node --test tests/cloud-role-executor.test.mjs tests/account-background-identity.test.mjs

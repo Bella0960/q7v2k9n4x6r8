@@ -17,7 +17,9 @@ push.get('https://push.example.com').intercept({
 const vapid = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
 const browserKey = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
 const raw = async key => Buffer.from(await crypto.subtle.exportKey('raw', key)).toString('base64url');
-const mf = new Miniflare({
+const delegated = process.argv.includes('--delegated');
+const bridgeSecret = 'synthetic-only-background-fixture-secret-123456';
+const workerOptions = {
   fetchMock: push,
   serviceBindings: {
     async ASSETS(request) {
@@ -43,7 +45,24 @@ const mf = new Miniflare({
     AUTONOMY_LEASE_MS: '120000', AUTONOMY_TICK_LIMIT: '4', AUTONOMY_RETRY_BACKOFF_MS: '1000',
     AUTONOMY_HEARTBEAT_TTL_MS: '60000', AUTONOMY_DEVICE_LEASE_MS: '120000', AUTONOMY_DEVICE_GRACE_MS: '0'
   }
-});
+};
+const mf = new Miniflare(delegated ? {
+  workers: [
+    {
+      ...workerOptions, name: 'fixture-app',
+      serviceBindings: { ...workerOptions.serviceBindings, MAO_IDENTITY_AUTHORITY: 'fixture-identity' },
+      bindings: { ...workerOptions.bindings, MAO_IDENTITY_MODE:'delegated_preview',
+        MAO_IDENTITY_AUTHORITY_MODE:'existing_worker', MAO_BACKGROUND_IDENTITY_SECRET:bridgeSecret }
+    },
+    {
+      name:'fixture-identity', modules:workerOptions.modules, modulesRoot:workerOptions.modulesRoot,
+      modulesRules:workerOptions.modulesRules, scriptPath:workerOptions.scriptPath,
+      compatibilityDate:workerOptions.compatibilityDate, compatibilityFlags:workerOptions.compatibilityFlags,
+      durableObjects:workerOptions.durableObjects,
+      bindings:{ MAO_BACKGROUND_IDENTITY_ISSUER:'true', MAO_BACKGROUND_IDENTITY_SECRET:bridgeSecret }
+    }
+  ]
+} : workerOptions);
 let browser;
 try {
   const base = await mf.ready;
@@ -101,7 +120,30 @@ try {
   const { subscriptions } = await call('/api/push/subscriptions');
   assert.equal(subscriptions.length, 1);
   assert.ok(subscriptions[0].disabledAt);
-  console.log('Workerd scheduled entry generated and persisted once without a foreground client; ACK stopped redelivery.');
+  if (delegated) {
+    assert.equal((await call('/fixture-state')).modelCalls, 1);
+    await call('/fixture-age');
+    await page.goto(new URL('/chat/chat/cloud-inbox.html?id=test-role-revoked', base).href);
+    await page.locator('[name=description]').fill('Another fictional guide');
+    await page.locator('[name=start]').fill(hour(-2));
+    await page.locator('[name=end]').fill(hour(2));
+    await page.locator('#consent button').click();
+    await page.getByText('问候已排队。你可以关闭网页。').waitFor({ timeout: 12000 });
+    await page.close();
+    assert.equal(context.pages().length,0);
+    await call('/fixture-revoke');
+    await call('/fixture-tick');
+    const state=await call('/fixture-state');
+    assert.equal(state.modelCalls,1,'central revocation must prevent a second model invocation');
+    assert.ok(state.tasks.some(task=>task.character_id==='test-role-revoked'&&task.status==='failed'),
+      'revoked central session must be rejected even while the preview mirror remains active');
+    const denied=await fetch(new URL(role+'/outbound',base),{
+      headers:{authorization:'Bearer '+'x'.repeat(48),'x-mao-account-context':'MAO-CLOUDROLE0001',
+        'x-device-auth':deviceId+'.'+secret}
+    });
+    assert.equal(denied.status,401);
+  }
+  console.log((delegated?'Delegated two-Worker ':'Local ')+'Workerd scheduled entry generated and persisted once without a foreground client; ACK stopped redelivery.');
 } finally {
   await browser?.close();
   await mf.dispose();

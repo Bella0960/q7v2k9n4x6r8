@@ -11,3 +11,11 @@
 | 生产边界 | 现有 app 网关的 MAO_APP_BACKEND 指向 QA Worker。目标配置差分是将 app 网关的同名服务绑定指向经批准的生产应用 Worker，QA 域继续指向其自身 Worker。生产应用绑定独立 CLOUD_DB、生产身份权威和专属推送配置。域名与资源由所有者批准后切换，禁止自动复制数据库或密钥。 |
 
 邮箱实测所需操作：选择 Resend 后验证发件域，给隔离注册权威设置 MAO_EMAIL_PROVIDER=resend 与 MAO_EMAIL_FROM，把发送权限的 MAO_EMAIL_API_KEY 作为 Worker secret 注入。获准后用一个本人控制的 QQ 测试邮箱跑收件及注册。QQ 平台账户归属需另接官方授权。回滚时关闭社交开关即可停止路由和调度，保留迁移和密钥数据。
+
+
+## CORE-CLOSEOUT-005 — isolated connection plan (not applied)
+
+- Keep the application Worker and the authoritative account Worker on distinct Durable Object SQLite namespaces. Existing `MAO_IDENTITY_AUTHORITY` Service Binding stays the authority path; `MAO_IDENTITY_MODE=delegated_preview` and `MAO_IDENTITY_AUTHORITY_MODE=existing_worker` are retained for isolated QA.
+- Review and deploy the new authority endpoint on the isolated identity Worker only through the approved identity release process. Set `MAO_BACKGROUND_IDENTITY_ISSUER=true` there; install one newly generated, separate `MAO_BACKGROUND_IDENTITY_SECRET` in the isolated authority and isolated app via Worker secret management. Do not copy production secrets or put values in the repository. Missing/mismatched secret, revocation or unavailable authority fails closed. Keep the role executor disabled until the authority test passes.
+- On isolated QA application Worker only, connect approved AI binding `AI`, a supported `MAO_CLOUD_ROLE_MODEL`, existing VAPID keypair/subject, scheduler variables and existing Cron; leave `MAO_CLOUD_ROLE_EXECUTOR` disabled until acceptance. Configure mail on isolated authority using existing single-provider selection. Verify actual QQ receipt with an owner-controlled test address and actual browser/lock-screen delivery separately from synthetic tests. No paid service activation or production deployment authorized.
+- Production isolation: create/reuse a production application Worker with its own CLOUD_DB namespace, separate production identity binding and production-scoped credentials. Only after backup/restore and exact production candidate validation may the app gateway binding `MAO_APP_BACKEND` switch to that approved production Worker. Keep QA gateway targeting its isolated app; never repoint either gateway during this task. Rollback uses prior approved Worker binding and disables background issuer/executor; no database copy or deletion.

@@ -501,7 +501,7 @@ export async function dispatchSocialPushes({ store, env, now = Date.now, fetchIm
     async send({ accountId, device, payload, beforeSend }) {
       const stillOptedIn = () => beforeSend() &&
         store.exec(consent + ' AND s.id=? AND s.updated_at=?', accountId, now(), device.id, device.updated_at)
-          .some(isActive);
+          .some(row => row.session_id === device.session_id && isActive(row));
       if (!stillOptedIn() || !isSafePushEndpointUrl(new URL(device.endpoint))) return 'gone';
       const result = await sendWebPush({ endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth_key }, JSON.stringify(payload), keys, {
         nowMs: now(), fetchImpl, beforeSend: stillOptedIn,
@@ -853,9 +853,23 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const device = await authenticate(request);
     const session = await accountAuth.getAuthenticatedAccount(request);
     const body = await readJsonBody(request);
-    if (typeof body.enabled !== 'boolean' || typeof body.endpoint !== 'string' ||
+    if (typeof body.enabled !== 'boolean' ||
+        (body.enabled && typeof body.endpoint !== 'string') ||
+        (body.endpoint !== undefined && typeof body.endpoint !== 'string') ||
         !session || session.account_id !== device.user_id) {
       throw new ApiError(400, 'INVALID_SOCIAL_PUSH_CONSENT', '无法确认该账号的推送订阅');
+    }
+    if (!body.enabled) {
+      // Opt out of social notifications without disabling other uses of Web Push.
+      // A missing browser subscription must not prevent revocation on the server.
+      if (body.endpoint) {
+        const subscription = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+        if (subscription) store.exec('DELETE FROM mao_social_push_consent WHERE subscription_id=? AND account_id=? AND device_id=?',
+          subscription.id, device.user_id, device.id);
+      } else {
+        store.exec('DELETE FROM mao_social_push_consent WHERE account_id=? AND device_id=?', device.user_id, device.id);
+      }
+      return ok({ enabled: false });
     }
     const subscription = store.getSubscriptionByEndpoint(device.id, body.endpoint);
     if (!subscription || subscription.disabled_at != null ||
@@ -868,14 +882,18 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         !store.isActivePushSubscription(subscription.id, device.id)) {
         throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '后台通知身份授权暂不可用');
       }
+      const current = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+      if (!current || current.id !== subscription.id || current.updated_at !== subscription.updated_at ||
+          current.disabled_at != null ||
+          !store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
+        throw new ApiError(409, 'SOCIAL_PUSH_SUBSCRIPTION_INACTIVE', '推送订阅或账号会话已变化');
+      }
       store.exec(`INSERT OR REPLACE INTO mao_social_push_consent
         (subscription_id, device_id, account_id, session_id, subscription_updated_at)
         VALUES (?, ?, ?, ?, ?)`, subscription.id, device.id, device.user_id,
       session.session_id, subscription.updated_at);
-    } else {
-      store.exec('DELETE FROM mao_social_push_consent WHERE subscription_id = ?', subscription.id);
     }
-    return ok({ enabled: body.enabled });
+    return ok({ enabled: true });
   }
 
   async function listSubscriptions(request) {

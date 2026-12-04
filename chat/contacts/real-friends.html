@@ -59,6 +59,7 @@ section[hidden],[hidden]{display:none!important}
 </section>
 <section id="approvalSection" hidden><h2>001 管理员审批</h2><div id="approvals"></div></section>
 <p id="notificationPermission" class="fine" aria-live="polite"></p>
+<div id="notificationControls" class="row" hidden><button id="enableSocialPush" type="button">开启真人消息通知</button><button id="disableSocialPush" type="button">关闭真人消息通知</button></div>
 <section id="friendsSection" hidden><h2>已审批的真人好友</h2><div id="friends"></div></section>
 </main>
 <script type="module">
@@ -82,12 +83,13 @@ var node=el(key);if(node){if('value' in node)node.value='';else node.textContent
 for(var section of ['inviteSection','requestsSection','friendsSection','approvalSection'])el(section).hidden=true;
 el('accountLabel').textContent='登录状态已变化，请重新进入。';
 }
-async function api(path,method,body){
+async function api(path,method,body,device){
 var authContext=account&&account.id;
 // All authenticated MAO endpoints require the page account namespace,
 // not just the session cookie. /api/accounts/me works without it on first load.
 var headers={Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})};
 if(authContext)headers['X-MAO-Account-Context']=authContext;
+if(device)headers['x-device-auth']=device.deviceId+'.'+device.secret;
 var response=await fetch(path,{method:method||'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
 headers:headers,...(body?{body:JSON.stringify(body)}:{})});
 var result;try{result=await response.json()}catch(e){throw new Error('服务器没有返回合法 JSON。');}
@@ -252,8 +254,59 @@ window.addEventListener('pagehide',function(){clearPrivateSession();});
 window.addEventListener('pageshow',function(event){
 if(event&&event.persisted)location.reload();
 });
+function notificationScope(){
+var scope=window.__MAO_ACCOUNT_SCOPE__;
+return account&&scope?.ready&&scope.accountId===account.id&&navigator.locks&&navigator.serviceWorker;
+}
+async function notificationDevice(create){
+if(!notificationScope())throw new Error('请重新进入当前账号后设置通知。');
+var owner=account.id;
+return navigator.locks.request('mao-cloud-device:'+owner,async()=>{
+if(!notificationScope()||account.id!==owner)throw new Error('账号已切换，请重新进入。');
+var device=JSON.parse(localStorage.getItem('mao.cloud.device')||'null');
+if(!device&&!create)return null;
+if(!device){
+var nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
+device={deviceId:nonce(),secret:nonce()};
+localStorage.setItem('mao.cloud.device',JSON.stringify(device));
+}
+await api('/api/devices/register','POST',device);
+if(!notificationScope()||account.id!==owner)throw new Error('账号已切换，请重新进入。');
+return device;
+});
+}
+el('enableSocialPush').onclick=async function(){
+var btn=el('enableSocialPush');if(btn.disabled)return;buttonBusy(btn,true);
+try{
+if(!notificationScope()||!window.Notification)throw new Error('当前浏览器不支持安全通知。');
+if(await Notification.requestPermission()!=='granted')throw new Error('浏览器尚未允许通知。');
+var device=await notificationDevice(true);
+var config=await api('/api/push/config');
+var registration=await navigator.serviceWorker.register('/sw.js');
+await navigator.serviceWorker.ready;
+var subscription=await registration.pushManager.getSubscription()||
+await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:config.publicKey});
+await api('/api/push/subscriptions','POST',{subscription:subscription.toJSON()},device);
+var result=await api('/api/push/social-consent','PUT',{enabled:true,endpoint:subscription.endpoint},device);
+if(result.enabled!==true)throw new Error('服务器尚未确认通知授权。');
+status('真人消息通知已开启。锁屏时仅显示通用提醒，不显示私聊内容。');
+}catch(e){status(explain(e))}
+finally{showNotificationPermission();buttonBusy(btn,false);}
+};
+el('disableSocialPush').onclick=async function(){
+var btn=el('disableSocialPush');if(btn.disabled)return;buttonBusy(btn,true);
+try{
+var device=await notificationDevice(false);
+if(!device)throw new Error('当前浏览器没有已登记的通知设备。');
+var result=await api('/api/push/social-consent','PUT',{enabled:false},device);
+if(result.enabled!==false)throw new Error('服务器尚未确认关闭通知。');
+status('该设备的真人消息通知已关闭，其他通知不受影响。');
+}catch(e){status(explain(e))}
+finally{showNotificationPermission();buttonBusy(btn,false);}
+};
 function showNotificationPermission(){
 var label=el('notificationPermission');
+el('notificationControls').hidden=!notificationScope();
 if(!account){label.textContent='';return;}
 var permission=window.Notification?.permission;
 label.textContent=permission==='granted'?'浏览器已允许通知':permission==='denied'?'浏览器已屏蔽通知':permission==='default'?'浏览器尚未授权通知':'当前浏览器不支持通知';
