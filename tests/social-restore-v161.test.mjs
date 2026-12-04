@@ -148,3 +148,152 @@ test('social block (0018+0019) rolls back together on late failure and retries c
   }finally{db.close()}
  }
 });
+
+// Archived QA #120 migration SQL (exact published source e0b6291e6e802e7d4d45c770591cbdee512ee4ba).
+const QA120_SOCIAL_MIGRATIONS = [
+  // Original blob 84e8a689b7372a82a4d3f5680199a5ffc03de016
+  {version: "0017_mao_social", sql: `
+CREATE TABLE IF NOT EXISTS mao_social_codes (
+  code_hash TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  revoked_at INTEGER
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mao_social_one_live_code
+  ON mao_social_codes(owner_id) WHERE used_at IS NULL AND revoked_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_mao_social_code_expiry ON mao_social_codes(expires_at);
+
+CREATE TABLE IF NOT EXISTS mao_social_requests (
+  id TEXT PRIMARY KEY,
+  requester_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  recipient_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  pair_low TEXT NOT NULL,
+  pair_high TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN
+    ('pending_peer','pending_admin','approved','declined','cancelled','rejected')),
+  note TEXT NOT NULL DEFAULT '',
+  submitted_code_hash TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  responded_at INTEGER,
+  reviewed_at INTEGER,
+  reviewed_by TEXT REFERENCES mao_accounts(id),
+  CHECK (requester_id <> recipient_id),
+  CHECK (pair_low < pair_high)
+);
+CREATE INDEX IF NOT EXISTS idx_mao_social_request_inbox
+  ON mao_social_requests(recipient_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mao_social_request_outbox
+  ON mao_social_requests(requester_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_mao_social_admin_queue
+  ON mao_social_requests(status, responded_at, id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_mao_social_pending_pair
+  ON mao_social_requests(pair_low, pair_high)
+  WHERE status IN ('pending_peer','pending_admin');
+
+CREATE TABLE IF NOT EXISTS mao_social_friends (
+  pair_low TEXT NOT NULL REFERENCES mao_accounts(id),
+  pair_high TEXT NOT NULL REFERENCES mao_accounts(id),
+  source_request_id TEXT NOT NULL REFERENCES mao_social_requests(id),
+  status TEXT NOT NULL CHECK (status IN ('accepted','removed')),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (pair_low, pair_high),
+  CHECK (pair_low < pair_high)
+);
+CREATE TABLE IF NOT EXISTS mao_social_blocks (
+  blocker_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  blocked_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+);
+CREATE TABLE IF NOT EXISTS mao_social_messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL UNIQUE,
+  pair_low TEXT NOT NULL,
+  pair_high TEXT NOT NULL,
+  source_request_id TEXT NOT NULL REFERENCES mao_social_requests(id),
+  sender_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  recipient_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  client_message_id TEXT NOT NULL,
+  body TEXT NOT NULL CHECK (length(body) > 0 AND length(body) <= 2000),
+  created_at INTEGER NOT NULL,
+  UNIQUE (sender_id, client_message_id),
+  CHECK (sender_id <> recipient_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mao_social_messages_pair
+  ON mao_social_messages(pair_low, pair_high, source_request_id, seq);
+`},
+  // Original blob e79697cdc55170f0b05aa5f186ce97548433e059
+  {version: "0018_mao_social_e2ee", sql: `
+CREATE TABLE IF NOT EXISTS mao_social_e2ee_keys (
+  account_id TEXT PRIMARY KEY REFERENCES mao_accounts(id),
+  public_key TEXT NOT NULL UNIQUE,
+  key_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mao_social_e2ee_key_id
+  ON mao_social_e2ee_keys(key_id);
+`},
+  // Original blob e2c3623765edbeddc32831c9b5d09ee4a982280e
+  {version: "0019_mao_social_e2ee_media", sql: `
+CREATE TABLE IF NOT EXISTS mao_social_e2ee_media (
+  id TEXT PRIMARY KEY,
+  message_id TEXT NOT NULL UNIQUE REFERENCES mao_social_messages(id),
+  pair_low TEXT NOT NULL,
+  pair_high TEXT NOT NULL,
+  source_request_id TEXT NOT NULL REFERENCES mao_social_requests(id),
+  sender_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  recipient_id TEXT NOT NULL REFERENCES mao_accounts(id),
+  client_message_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('image','voice')),
+  mime TEXT NOT NULL,
+  iv TEXT NOT NULL,
+  ciphertext TEXT NOT NULL CHECK(length(ciphertext) BETWEEN 22 AND 560000),
+  sender_key_id TEXT NOT NULL,
+  recipient_key_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  CHECK(sender_id <> recipient_id),
+  CHECK(pair_low < pair_high),
+  UNIQUE(sender_id,client_message_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mao_social_e2ee_media_scope
+ON mao_social_e2ee_media(pair_low,pair_high,source_request_id,created_at);
+CREATE INDEX IF NOT EXISTS idx_mao_social_e2ee_media_rate
+ON mao_social_e2ee_media(sender_id,created_at);
+`}
+];
+
+test('upgrade the published QA120 social schema and preserve historical ledger and data', () => {
+ const db=new DatabaseSync(':memory:');
+ try {
+  db.exec('PRAGMA foreign_keys=ON');
+  const exec=(sql,...args)=>{const st=db.prepare(sql);if(/^\s*(SELECT|PRAGMA)\b/i.test(sql))return st.all(...args);st.run(...args);return [];};
+  const baseline=MIGRATIONS.filter(m=>Number(m.version.slice(0,4))<=16).concat(QA120_SOCIAL_MIGRATIONS);
+  applyMigrations(exec,1,null,baseline);
+  const oldLedger=exec('SELECT * FROM schema_migrations ORDER BY version');
+  const account='MAO-AAAAAAAAAAAA';
+  exec("INSERT INTO mao_accounts (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at) VALUES (?,?,?,?,?,'user','active',?,?)",
+    account,'synthetic-old-social','synthetic-old-social','synthetic-fixture-salt','synthetic-fixture-hash',1,1);
+  exec('INSERT INTO mao_social_e2ee_keys (account_id,public_key,key_id,created_at) VALUES (?,?,?,?)',
+    account,'synthetic-public-key','synthetic-key-id',1);
+  const tables=exec("SELECT name,sql FROM sqlite_master WHERE type='table' AND name LIKE 'mao_social_%' ORDER BY name");
+  const before=exec('SELECT * FROM mao_social_e2ee_keys');
+  assert.equal(tables.length,7);
+  assert.deepEqual(applyMigrations(exec,2),[
+   '0017_mao_email_verification','0018_mao_social_encrypted',
+   '0019_mao_social_push_consent','0020_cloud_role_context'
+  ]);
+  const afterLedger=exec('SELECT * FROM schema_migrations ORDER BY version');
+  const oldVersions=new Set(oldLedger.map(row=>row.version));
+  assert.deepEqual(afterLedger.filter(row=>oldVersions.has(row.version)),oldLedger);
+  for(const table of tables) assert.deepEqual(exec("SELECT name,sql FROM sqlite_master WHERE type='table' AND name=?",table.name),[table]);
+  assert.deepEqual(exec('SELECT * FROM mao_social_e2ee_keys'),before);
+  assert.deepEqual(applyMigrations(exec,3),[]);
+  assert.deepEqual(exec('SELECT * FROM schema_migrations ORDER BY version'),afterLedger);
+  assert.equal(exec('PRAGMA integrity_check')[0].integrity_check,'ok');
+  assert.deepEqual(exec('PRAGMA foreign_key_check'),[]);
+ } finally { db.close(); }
+});
