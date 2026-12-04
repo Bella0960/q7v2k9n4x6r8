@@ -21,6 +21,15 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-04',
+      pr: 625,
+      taskId: 'CORE-JOINT-007',
+      guideIds: ['account-qa', 'fanwai-story-qa'],
+      title: 'R90+R91+CORE-INTEGRATION-002 联合整合',
+      status: 'qa-pending',
+      highlights: ['三 PR 联合整合，账号通信、真人社交与白灰聊天视觉统一交付；待手机与真人环境正式验收。']
+    },
+    {
+      date: '2026-12-04',
       pr: 621,
       taskId: 'R91-CHAT-UI-01',
       guideIds: ['chat-list-actions', 'image-vision', 'home-photo-widgets'],
