@@ -33,7 +33,7 @@ function createServer() {
 async function openPage(browser, url, html) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await page.goto(url);
-  await page.setContent(html);
+  await page.setContent('<!doctype html><html lang="zh-CN"><head><base href="/shared/js/"></head><body>' + html + '</body></html>');
   await page.evaluate(() => {
     window.__savedWallpaperKeys = [];
     window.MAOMAOWallpaperStore = {
