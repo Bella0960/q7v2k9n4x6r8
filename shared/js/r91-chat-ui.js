@@ -9,7 +9,7 @@
   var bunnyUrl = new URL('../../assets/avatar-bunny.svg', scriptUrl).href;
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var wallpaperStoreUrl = new URL('wallpaper-store.js?v=20261204r91v1', scriptUrl).href;
-  var cssUrl = new URL('../css/r91-chat-ui.css', scriptUrl).href;
+  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261204r91v1', scriptUrl).href;
 
   function addStyles() {
     if (document.querySelector('link[data-r91-chat-ui-css]')) return;
