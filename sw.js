@@ -139,7 +139,7 @@ self.addEventListener('install', event => {
         if (response.ok) {
           const entries = await response.json();
           if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') &&
+            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !entry.endsWith('/cloud-inbox.html') &&
               !/\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(entry));
           }
         }
@@ -172,6 +172,27 @@ self.addEventListener('message', event => {
 self.addEventListener('push', event => {
   let data;
   try { data = event.data?.json(); } catch { return; }
+  if (data?.type === 'chat_message' && /^maomao-chat-[A-Za-z0-9_-]{16,128}$/.test(data.tag) &&
+      /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
+    const source = new URL(data.url || '/', self.location.origin);
+    const role = source.searchParams.get('id');
+    if (source.origin !== self.location.origin || source.pathname !== '/chat/chat/chat-detail.html' ||
+        !role || role.length > 96) return;
+    event.waitUntil((async () => {
+      try {
+        const response = await fetch(new URL('/api/accounts/me', self.location.origin), {
+          credentials: 'same-origin', cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const { account } = await response.json();
+        if (account?.status !== 'active' || account.id !== data.accountId) return;
+        await self.registration.showNotification('角色消息', {
+          body: '打开查看新消息', tag: data.tag, data: { cloudRole: role, accountId: data.accountId, cloudInbox: data.cloudInbox === true }
+        });
+      } catch { /* The inbox remains available after reconnecting. */ }
+    })());
+    return;
+  }
   if (data?.type !== 'mao-social-message' || !/^msg_[A-Za-z0-9_-]{16,64}$/.test(data.eventId)) return;
   event.waitUntil(self.registration.showNotification('真人消息', {
     body: '你收到了一条新消息',
@@ -181,6 +202,15 @@ self.addEventListener('push', event => {
 });
 
 self.addEventListener('notificationclick', event => {
+  const data = event.notification.data;
+  if (data?.cloudRole && /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
+    event.notification.close();
+    const target = new URL(data.cloudInbox ? '/chat/chat/cloud-inbox.html' : '/chat/chat/chat-detail.html', self.location.origin);
+    target.searchParams.set('id', data.cloudRole);
+    target.searchParams.set('account', data.accountId);
+    event.waitUntil(self.clients.openWindow(target.href));
+    return;
+  }
   const id = event.notification.data?.socialMessageId;
   if (!/^msg_[A-Za-z0-9_-]{16,64}$/.test(id)) return;
   event.notification.close();
@@ -193,7 +223,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') ||
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/chat/chat/cloud-inbox.html' ||
       /\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)) return;
 
   // Administrator pages and diagnostics must always reach the server's session gate.

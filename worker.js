@@ -177,6 +177,7 @@ export class CloudDatabase {
           config: readSchedulePolicyConfig(this.env)
         })
       });
+      if (result.generated) await dispatchPendingOutboundPushes({ store: this.store, env: this.env });
       return Response.json({ ok: true, result });
     }
     return new Response('Not found', { status: 404 });

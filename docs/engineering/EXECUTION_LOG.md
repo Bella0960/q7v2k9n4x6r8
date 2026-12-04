@@ -511,3 +511,8 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 基于 #624 head 95522e9。追加角色简介及版本 CAS 接口和服务端主动联系执行器。默认关闭；当前只接受同库账号、明确提供的角色简介和已绑定设备会话，沿用队列、调度 gate、现有出站及恢复路径。测试使用 SQLite 与合成模型输出。
 - 情侣历史成功判断断言与已有严格布尔判断对齐，保留写后回读和失败提示。
 - 待接入角色授权客户端、委托中央会话及推送、真实 Workerd 关页生成、联合 R90/R91、通用同步和真机。无生产或 QA 写入。
+
+## 2026-12-04 · CORE-FINAL-004
+- 角色单聊接入独立云端消息页，用户明确填写简介与时段后排队。存储同账号/设备作用域，SQLite 出站使用现有回执协议。
+- Chromium 关闭全部前台后，真实 Workerd scheduled 调用隔离模型替身，消息进 SQLite，再用 VAPID 加密投递到网络替身，重开两次仅有一条消息。修复 Workerd 不支持 Web Push redirect:error，使用 manual 并按状态拒绝重定向。
+- 当前验收为同库账号、独立角色收件箱。中央委托环境的后台会话接口、真实模型/VAPID 服务及真机与真实邮箱待验；通用同步和联合组批冻结。

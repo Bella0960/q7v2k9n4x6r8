@@ -61,7 +61,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         id: task.id, owner: task.device_id, leaseOwner: owner, attemptCount: task.attempt_count,
         now: now(), serverMessageId: 'autonomy_' + task.id + '_' + task.attempt_count,
         dedupeKey: 'autonomy:' + task.id + ':' + task.attempt_count,
-        payload: { type: 'text', text: message }
+        payload: { type: 'text', text: message, cloudContextRevision: snapshot.revision }
       });
       if (completed) result.generated++;
     } catch {

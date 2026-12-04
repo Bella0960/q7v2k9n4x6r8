@@ -196,7 +196,7 @@ export async function sendWebPush(
     }
     response = await fetchImpl(endpoint, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: {
         Authorization: authorization,
         'Content-Encoding': 'aes128gcm',

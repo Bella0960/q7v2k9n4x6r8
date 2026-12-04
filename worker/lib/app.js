@@ -297,6 +297,21 @@ export async function dispatchPendingOutboundPushes({
   const deliveryLeaseMs = 60000;
 
   for (const candidate of candidates) {
+    let revision;
+    try { revision = JSON.parse(candidate.payload_json).cloudContextRevision; } catch {}
+    function canSend() {
+      if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
+      if (revision == null) return true;
+      if (candidate.source_device_id !== candidate.device_id || env.MAO_IDENTITY_MODE === 'delegated_preview') return false;
+      const context = store.exec(`SELECT session_id FROM cloud_role_context
+        WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
+      candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
+      return Boolean(context && store.isActiveAccountDeviceSession(
+        candidate.target_account_id, candidate.device_id, context.session_id,
+        Number(typeof now === 'function' ? now() : Date.now())
+      ));
+    }
+    if (!canSend()) continue;
     const deliveryTimestamp = Number(typeof now === 'function' ? now() : timestamp);
     const dedupeKey = 'outbound:' + String(candidate.server_message_id);
     const deliveryOwner = randomToken(12);
@@ -331,6 +346,7 @@ export async function dispatchPendingOutboundPushes({
         serverMessageId: candidate.server_message_id,
         timestamp: Number(candidate.created_at || timestamp)
       });
+      if (revision != null) payload.cloudInbox = true;
       outcome = await sendWebPush(
         {
           endpoint: candidate.endpoint,
@@ -342,10 +358,7 @@ export async function dispatchPendingOutboundPushes({
         {
           nowMs: deliveryTimestamp,
           fetchImpl,
-          beforeSend: () => store.isActivePushSubscription(
-            candidate.subscription_id,
-            candidate.device_id
-          )
+          beforeSend: canSend
         }
       );
     } catch (error) {
