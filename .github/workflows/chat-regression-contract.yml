@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'index.html'
+      - 'desktop/css/styles.css'
       - 'chat/**'
       - 'forum/**'
       - 'library/**'
@@ -13,7 +15,6 @@ on:
       - 'wrangler.jsonc'
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
-      - 'shared/js/chat-notifier.js'
       - 'shared/js/chat-notifier.js'
       - 'shared/js/r91-chat-ui.js'
       - 'shared/css/r91-chat-ui.css'
