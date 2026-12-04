@@ -1,4 +1,5 @@
 import { createAccountAuth } from './account-auth.js';
+import { createMaoSocial } from './mao-social.js';
 import {
   ApiError, fail, ok, readJsonBody
 } from './http.js';
@@ -226,7 +227,21 @@ function validateScheduleInput(body) {
  * Build a privacy-safe notification for an already-persisted chat outbox row.
  * Message text is intentionally omitted so lock-screen previews reveal no chat content.
  */
-export function buildOutboundPushPayload({ characterId, serverMessageId, timestamp, accountId = OWNER_USER_ID }) {
+export function safePushPreview(value, limit = 100) {
+  if (typeof value !== 'string') return '';
+  const clean = value
+    .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, ' ')
+    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|cn|me|xyz)(?:\/[^\s]*)?/gi, ' ')
+    .replace(/\bMAO-[A-Z0-9]{12,24}\b/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return Array.from(clean).slice(0, limit).join('');
+}
+
+export function buildOutboundPushPayload({
+  characterId, serverMessageId, timestamp, accountId = OWNER_USER_ID,
+  characterName = '', messageText = ''
+}) {
   const roleId = String(characterId || '');
   const messageId = String(serverMessageId || '');
   const maoAccountId = String(accountId || OWNER_USER_ID);
@@ -238,9 +253,9 @@ export function buildOutboundPushPayload({ characterId, serverMessageId, timesta
   return {
     type: 'chat_message',
     accountId: maoAccountId,
-    title: '新消息',
-    body: '有一位角色刚刚联系你，打开聊天查看。',
-    url: './chat/chat/chat-detail.html?id=' + encodeURIComponent(roleId),
+    title: safePushPreview(characterName, 48) || '新消息',
+    body: safePushPreview(messageText, 120) || '发来一条新消息',
+    roleId,
     tag: 'maomao-chat-' + messageId,
     dedupeKey: ('outbound:' + messageId).slice(0, 96),
     timestamp: Number(timestamp)
@@ -323,11 +338,19 @@ export async function dispatchPendingOutboundPushes({
     summary.attempted += 1;
     let outcome;
     try {
+      // Message preview must come from the immutable stored outbox, not
+      // from an incoming notification request or another role's profile.
+      let persisted = null;
+      try { persisted = JSON.parse(candidate.payload_json); } catch {}
+      const validText = persisted && persisted.type === 'text' &&
+        typeof persisted.text === 'string';
       const payload = buildOutboundPushPayload({
         accountId: candidate.target_account_id || OWNER_USER_ID,
         characterId: candidate.character_id,
         serverMessageId: candidate.server_message_id,
-        timestamp: Number(candidate.created_at || timestamp)
+        timestamp: Number(candidate.created_at || timestamp),
+        characterName: validText ? persisted.characterName : '',
+        messageText: validText ? persisted.text : ''
       });
       outcome = await sendWebPush(
         {
@@ -460,6 +483,7 @@ export async function dispatchPendingOutboundPushes({
 
 export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl = fetch }) {
   const accountAuth = createAccountAuth({ store, env, now });
+  const maoSocial = createMaoSocial({ store, accountAuth, env, now });
   // Read-only cloud diagnostics; retain the unified super_admin session guard.
   const adminCloud = createAdminCloud({ store, env, now, requireAdmin: createAdminGuard(accountAuth) });
 
@@ -806,6 +830,11 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   async function testPush(request) {
     const device = await authenticate(request);
     const body = await readJsonBody(request);
+    // 旧客户端缺省仍发送正常加密测试；空载诊断只在显式请求时启用。
+    if (body.deliveryMode != null && !['encrypted', 'no_payload'].includes(body.deliveryMode)) {
+      throw new ApiError(400, 'INVALID_DELIVERY_MODE', '测试投递模式无效');
+    }
+    const deliveryMode = body.deliveryMode === 'no_payload' ? 'no_payload' : 'encrypted';
     const timestamp = now();
     let keys;
     try {
@@ -842,9 +871,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const payload = JSON.stringify({
       type: 'test',
       accountId: String(device.user_id || OWNER_USER_ID),
-      title: 'MAOMAO 云端连接测试',
-      body: '如果你看到这条通知，说明推送链路已经打通。',
-      url: './settings/settings.html',
+      // Test notices use a fixed route created by the Service Worker.
       tag: 'cloud-test',
       dedupeKey,
       timestamp
@@ -906,11 +933,12 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       try {
         outcome = await sendWebPush(
           { endpoint: subscription.endpoint, p256dh: subscription.p256dh, auth: subscription.auth_key },
-          payload,
+          deliveryMode === 'no_payload' ? null : payload,
           keys,
           {
             nowMs: timestamp,
             fetchImpl,
+            deliveryMode,
             beforeSend: () => store.isActivePushSubscription(
               subscription.id,
               device.id
@@ -918,17 +946,23 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           }
         );
       } catch (error) {
-        // A network failure can happen after the push service accepted the
-        // request but before the Worker received its response. Treat it as
-        // retryable (at-least-once), never as a confirmed delivery.
+        // 不回传原始异常/订阅地址/加密材料，仅返回稳定的故障类别。
+        // 网络响应丢失时仍可能已送达，保持原有的 at-least-once 重试策略。
         outcome = {
           ok: false,
-          // Invalid local VAPID/crypto/subscription data is not a transient
-          // network failure and should not be retried five times.
           statusCode: error instanceof PushConfigError
             ? 400
             : Number(error?.statusCode || 0),
-          gone: false
+          gone: false,
+          failurePhase: ['vapid', 'encrypt', 'transport'].includes(error?.failurePhase)
+            ? error.failurePhase : 'unknown',
+          failureKind: error?.failureKind === 'request_timeout' ? 'request_timeout'
+            : error?.failureKind === 'network_error' ? 'network_error'
+              : error instanceof PushConfigError ? 'invalid_push_key_or_subscription' : 'unclassified_error',
+          // Whitelisted diagnostic only: never return raw causes or endpoint URLs.
+          transportReason: error?.failurePhase === 'transport' &&
+            ['tls', 'dns', 'redirect', 'egress', 'connection'].includes(error?.transportReason)
+              ? error.transportReason : null
         };
       }
 
@@ -1017,7 +1051,13 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           subscriptionId: subscription.id,
           status: canRetry ? 'retry_scheduled' : 'failed',
           httpStatus: statusCode,
-          nextAttemptAt
+          nextAttemptAt,
+          failurePhase: outcome.failurePhase || 'provider_http',
+          failureKind: outcome.failureKind || (statusCode ? 'http_' + statusCode : 'unknown'),
+          failureDiagnostic: outcome.failurePhase === 'transport' && outcome.transportReason
+            ? 'PUSH_CLIENT_TRANSPORT_' + outcome.transportReason.toUpperCase()
+            : outcome.failurePhase ? 'PUSH_CLIENT_' + outcome.failurePhase.toUpperCase()
+              : statusCode ? 'PUSH_PROVIDER_HTTP_' + statusCode : 'PUSH_UNKNOWN'
         });
       }
     }
@@ -1586,13 +1626,22 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const device = await authenticate(request);
     const body = await readJsonBody(request);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['attemptCount', 'text'].includes(key)) ||
+        Object.keys(body).some(key => !['attemptCount', 'text', 'characterName'].includes(key)) ||
         !Object.prototype.hasOwnProperty.call(body, 'attemptCount') ||
         !Object.prototype.hasOwnProperty.call(body, 'text')) {
       throw new ApiError(400, 'INVALID_ACTIVITY_RESULT', '完成请求只允许包含 attemptCount 和 text');
     }
     const attemptCount = Number(body.attemptCount);
     const messageText = String(body.text || '').trim();
+    const hasCharacterName = Object.prototype.hasOwnProperty.call(body, 'characterName');
+    const rawCharacterName = hasCharacterName ? body.characterName : '';
+    if (hasCharacterName && (typeof rawCharacterName !== 'string' ||
+        Array.from(rawCharacterName.trim()).length > 48 ||
+        /[<>\u0000-\u001F\u007F\u2028\u2029]/.test(rawCharacterName) ||
+        /(?:https?:\/\/|www\.|\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|cn|me|xyz)\b)/i.test(rawCharacterName))) {
+      throw new ApiError(400, 'INVALID_CHARACTER_NAME', '角色名称不是安全的通知文本');
+    }
+    const characterName = rawCharacterName.trim();
     if (!Number.isSafeInteger(attemptCount) || attemptCount < 1 ||
         messageText.length < 2 || Array.from(messageText).length > 220 ||
         /[<>\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(messageText) ||
@@ -1604,12 +1653,19 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const activity = await store.getActivity(activityId);
     const serverMessageId = 'autonomy_' + activityId + '_' + attemptCount;
     const outboundDedupeKey = 'autonomy:' + activityId + ':' + attemptCount;
-    const outboundPayload = { type: 'text', text: messageText };
+    const outboundPayload = {
+      type: 'text', text: messageText,
+      ...(characterName ? { characterName } : {})
+    };
 
     // A retry after a lost HTTP response is accepted only when it is byte-for-byte
     // the same completed message; different text cannot replace the first result.
     if (activity && activity.device_id === device.id && activity.status === 'completed' &&
         Number(activity.attempt_count) === attemptCount) {
+      let existingResult = null;
+      try { existingResult = JSON.parse(activity.result_json); } catch {}
+      const repeatPayload = existingResult && existingResult.type === 'text' &&
+        existingResult.text === messageText ? existingResult : outboundPayload;
       const repeated = await store.completeActivityWithOutbound({
         id: activityId,
         owner: device.id,
@@ -1617,7 +1673,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         now: timestamp,
         serverMessageId,
         dedupeKey: outboundDedupeKey,
-        payload: outboundPayload
+        payload: repeatPayload
       });
       if (repeated) {
         let pushDispatch = null;
@@ -1962,6 +2018,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     const pageAccountId = String(request.headers.get('x-mao-account-context') || '').trim();
     const contextOptionalPaths = new Set([
       '/api/accounts/register',
+      '/api/accounts/enrollment/register',
+      '/api/accounts/enrollment/activate',
       '/api/accounts/login',
       '/api/accounts/logout',
       '/api/accounts/me',
@@ -2002,12 +2060,17 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     try {
       assertSameOriginMutation(request);
       await assertAccountPageContext(request, path);
+<<<<<<< HEAD
       // Place the dedicated, internally authorized /api/admin/cloud route before
       // accountAuth's delegated-preview blanket /api/admin/* handler.
+=======
+>>>>>>> pr-621
       const adminCloudResponse = await adminCloud.handle(request, path, method);
       if (adminCloudResponse) return adminCloudResponse;
       const accountResponse = await accountAuth.handle(request, path, method);
       if (accountResponse) return accountResponse;
+      const socialResponse = await maoSocial.handle(request, path, method);
+      if (socialResponse) return socialResponse;
 
       if (path === '/api/health' && method === 'GET') {
         const counts = await store.counts();
@@ -2088,6 +2151,23 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           readCharacterId(outboundReadMatch[1]),
           outboundReadMatch[2]
         );
+      }
+
+      const mockContact = /^\/api\/autonomy\/characters\/([^/]+)\/mock-contact$/.exec(path);
+      if (mockContact && method === 'POST' && readCharacterId(mockContact[1]) &&
+          env.MAOMAO_QA_MOCK_CONTACT === 'true') {
+        const device = await authenticate(request);
+        const userId = device.user_id;
+        if (!userId || userId === OWNER_USER_ID) {
+          throw new ApiError(401, 'ACCOUNT_SESSION_REQUIRED', '请先登录 MAO 账号');
+        }
+        const status = store.queueQaMockContact({
+          id: randomToken(16), userId, deviceId: device.id,
+          characterId: readCharacterId(mockContact[1]), now: now()
+        });
+        if (status === 'disabled') throw new ApiError(403, 'AUTONOMY_NOT_AUTHORIZED', '请先开启主动联系并授权此角色');
+        if (status === 'limited') throw new ApiError(429, 'ACTIVITY_QUEUE_FULL', '已有测试待执行，或距离上次测试不足五分钟');
+        return ok({ queued: true });
       }
 
       const autonomyActivityMatch = /^\/api\/autonomy\/characters\/([^/]+)\/activities$/.exec(path);

@@ -9,8 +9,8 @@
     // 咖啡馆是独立经营界面：无论通过 cafe/cafe.html、目录路由或带部署前缀访问，
     // 都不应出现聊天模块的悬浮底部导航。
     var pathParts = path.split('/').filter(Boolean);
-    var lastPathPart = pathParts.length ? pathParts[pathParts.length - 1] : '';
-    var isCafePage = pathParts.indexOf('cafe') !== -1 || lastPathPart === 'cafe.html';
+    var currentPage = pathParts.length ? pathParts[pathParts.length - 1] : '';
+    var isCafePage = pathParts.indexOf('cafe') !== -1 || currentPage === 'cafe.html';
     if (isCafePage) {
         document.querySelectorAll('.floating-nav, .bottom-nav, .chat-bottom-bar').forEach(function (el) {
             el.remove();
@@ -18,8 +18,10 @@
         return;
     }
     for (var i = 0; i < SKIP_PAGES.length; i++) {
-        if (path.indexOf(SKIP_PAGES[i]) !== -1) return;
+        if (path.endsWith('/' + SKIP_PAGES[i])) return;
     }
+
+    if (document.querySelector('.floating-nav')) return;
 
     // Tab 配置（key 用于高亮匹配，href 为跳转目标）
     var TABS = [
@@ -57,7 +59,7 @@
     var css = [
         '.floating-nav {',
         '    position: absolute;',
-        '    bottom: 20px;',
+        '    bottom: calc(20px + env(safe-area-inset-bottom, 0px));',
         '    left: 0 !important;',
         '    right: 0 !important;',
         '    width: fit-content !important;',
@@ -78,6 +80,8 @@
         '}',
         '.nav-tab {',
         '    flex: 0 0 auto !important;',
+        '    min-width: 44px;',
+        '    min-height: 44px;',
         '    display: flex;',
         '    flex-direction: column;',
         '    align-items: center;',
@@ -87,7 +91,7 @@
         '    border-radius: 999px;',
         '    color: #777777;',
         '    text-decoration: none;',
-        '    font-size: 8px !important;',
+        '    font-size: 10px !important;',
         '    font-weight: 500;',
         '    line-height: 1;',
         '    white-space: nowrap;',
@@ -138,16 +142,15 @@
     document.head.appendChild(style);
 
     // 生成导航 HTML 并根据当前页面高亮
-    var currentPage = location.pathname.split('/').pop().toLowerCase();
     var tabsHTML = TABS.map(function (t) {
-        var isActive = currentPage.indexOf(t.key) !== -1;
-        return '<a class="nav-tab' + (isActive ? ' active' : '') + '" href="' + t.href + '">' +
+        var isActive = path === t.href.toLowerCase();
+        return '<a class="nav-tab' + (isActive ? ' active' : '') + '" href="' + t.href + '"' + (isActive ? ' aria-current="page"' : '') + '>' +
             '<span class="nav-ico">' + t.svg + '</span>' +
             '<span>' + t.label + '</span>' +
             (t.badge ? '<span class="nav-badge"></span>' : '') +
             '</a>';
     }).join('');
-    var navHTML = '<nav class="floating-nav">' + tabsHTML + '</nav>';
+    var navHTML = '<nav class="floating-nav" aria-label="底部导航">' + tabsHTML + '</nav>';
 
     // 删除 chat.html 旧版底部导航
     var oldNav = document.querySelector('.bottom-nav');
@@ -181,6 +184,14 @@
 
     // 注入跨页未读角标 + 顶部消息弹窗模块（它会自己判断是否需要轮询）
     var notifierScript = document.createElement('script');
-    notifierScript.src = appBase + 'shared/js/chat-notifier.js?v=20261102v3';
+    notifierScript.src = appBase + 'shared/js/chat-notifier.js?v=20261119scheduled1';
     document.head.appendChild(notifierScript);
+
+    // NPC discovery is opt-in and runs only on foreground chat/Contacts pages.
+    // Authenticated MAO pages receive the existing account-scoped storage bootstrap.
+    if (currentPage === 'chat.html' || currentPage === 'contacts.html') {
+        var npcSocialScript = document.createElement('script');
+        npcSocialScript.src = appBase + 'shared/js/phone/npc-social.js?v=20261108i';
+        document.head.appendChild(npcSocialScript);
+    }
 })();

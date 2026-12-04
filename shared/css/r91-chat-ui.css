@@ -1,0 +1,60 @@
+
+/* MAOMAO R91 · white/grey, low-saturation interaction layer.
+   This file is additive: theme-studio values and existing page logic remain authoritative. */
+/* A clear, neutral placeholder replaces the dark gradient when no cover exists.
+   Uploaded images are shown as-is: no blur and no fog overlay. */
+.main-stage.r91-empty-cover>.cover-gradient-banner{
+  display:block!important;background:var(--chat-placeholder-surface, #e9e9e7)!important;background-image:none!important;
+}
+.main-stage.r91-empty-cover>.cover-spacer{height:135px!important;flex-basis:135px!important}
+.main-stage.r91-empty-cover>.cover-click-area{
+  top:0!important;left:12px!important;right:12px!important;width:auto!important;height:135px!important;
+  display:flex!important;align-items:center;justify-content:center;gap:7px;color:#999;background:transparent;
+}
+.main-stage.r91-empty-cover>.cover-click-area svg{display:block!important;width:21px;height:21px;opacity:.65}
+.main-stage.r91-empty-cover>.cover-click-area:after{content:"点击添加背景";font-size:11px;color:#999;letter-spacing:.2px}
+.cover-gradient-banner:after{display:none!important}
+.cover-gradient-banner,.cover-gradient-banner img,.profile-cover img,.cover-block,.page-wallpaper img{filter:none!important;-webkit-filter:none!important}
+.profile-cover.r91-empty-cover{background:#e9e9e7!important;background-image:none!important}
+.profile-cover.r91-empty-cover:after{content:"点击添加封面";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;letter-spacing:.2px;color:#999;pointer-events:none;white-space:nowrap}
+.profile-cover:not(.r91-empty-cover):after{display:none}
+.profile-cover .cover-placeholder{color:#aaa!important}
+.cover-block.r91-empty-cover{background:#e9e9e7!important;background-image:none!important}
+.cover-block.r91-empty-cover:after{content:"点击添加封面";position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);font-size:11px;color:#999;pointer-events:none;white-space:nowrap}
+.cover-block:not(.r91-empty-cover):after{pointer-events:none}
+.page-wallpaper.r91-clear-wallpaper .wallpaper-veil{display:none!important}
+.page-wallpaper.r91-empty-wallpaper{background:#e9e9e7!important}
+.page-wallpaper.r91-empty-wallpaper:after{content:"点击添加背景";position:absolute;top:190px;left:50%;transform:translateX(-50%);font-size:11px;color:#999;pointer-events:none;white-space:nowrap}
+.page-wallpaper img{filter:none!important;-webkit-filter:none!important}
+
+.nav-circle-btn .r91-header-icon{display:block;width:20px;height:20px;object-fit:contain;filter:grayscale(1) brightness(.58)}
+.plus-item[data-feat="img"] .plus-icon-circle{background:var(--chat-icon-tile, #d5d5d2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.plus-item[data-feat="img"] .r91-photo-icon{display:block;width:25px;height:25px;object-fit:contain;filter:none!important}
+
+/* Swipe actions: soft grey for ordinary actions, pale red only for delete. */
+.r91-chat-row{--r91-actions-width:248px;position:relative;width:100%;overflow:hidden;border-radius:14px;isolation:isolate;touch-action:pan-y}
+.r91-chat-row .r91-chat-actions{
+  position:absolute;inset:0 0 0 auto;width:var(--r91-actions-width);display:grid;grid-template-columns:repeat(4,1fr);
+  align-items:stretch;z-index:1;background:#f0f0ee;border-radius:14px;overflow:hidden;
+}
+.r91-chat-actions button{
+  min-width:0;border:0;padding:0;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  background:#efefed;color:#777;font-size:10px;font-weight:500;transition:background .16s ease,transform .2s ease;
+}
+.r91-chat-actions button:active{transform:scale(.94);background:#e5e5e2}
+.r91-chat-actions button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
+.r91-chat-actions button.r91-delete-action{background:var(--chat-danger-soft, #f6e8e7);color:#b87875}
+.r91-chat-actions button.r91-delete-action:active{background:var(--chat-danger-soft-active, #f0d9d7)}
+.r91-chat-row>.chat-slim-card{position:relative;z-index:2;width:100%;transition:transform .24s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.r91-chat-row.revealed>.chat-slim-card{transform:translateX(calc(0px - var(--r91-actions-width)))}
+.r91-chat-row.r91-dragging>.chat-slim-card{transition:none}
+.r91-unread-badge{display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;margin-left:6px;vertical-align:middle}
+.r91-muted-badge{font-size:9px;color:#aaa;margin-left:5px}
+.r91-chat-row.r91-hidden{display:none!important}
+
+@media(max-width:360px){.r91-chat-row{--r91-actions-width:224px}}
+@media(prefers-reduced-motion:reduce){
+  .r91-chat-row>.chat-slim-card,.r91-chat-actions button{transition:none!important;animation:none!important}
+}
+
+.plus-item[data-feat="video"] .r91-video-icon{display:block;width:25px;height:25px;object-fit:contain;filter:grayscale(1) brightness(.58)!important}
