@@ -13,6 +13,8 @@ on:
       - 'wrangler.jsonc'
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
+      - 'shared/js/r91-chat-ui.js'
+      - 'shared/css/r91-chat-ui.css'
       - 'shared/js/wallpaper-store.js'
       - 'beauty/beauty.html'
       - 'settings/settings.html'
@@ -86,6 +88,8 @@ jobs:
           npm run test:chat:reply
           npm run test:chat:bubbles
           npm run test:chat:contract
+          npm run test:r91:chat-ui
+          npm run test:r91:chat-ui:browser
           npm run test:chat:atomic:browser
           npm run test:desktop:layout
           npm run test:bugfix:blockers
