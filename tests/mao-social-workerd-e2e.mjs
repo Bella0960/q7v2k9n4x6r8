@@ -79,12 +79,21 @@ try {
   const initialPermission = await a.page.evaluate(() => Notification.permission);
   const labels = { default: '浏览器尚未授权通知', denied: '浏览器已屏蔽通知', granted: '浏览器已允许通知' };
   await a.page.getByText(labels[initialPermission], { exact: true }).waitFor({ timeout: 5000 });
-  await a.context.grantPermissions(['notifications'], { origin: base.origin });
-  await a.page.reload();
-  const grantedPermission = await a.page.evaluate(() => Notification.permission);
-  await a.page.getByText(labels[grantedPermission], { exact: true }).waitFor({ timeout: 5000 });
-  if (process.env.MAO_SOCIAL_CHROMIUM) console.log('Headless notification permission: ' + grantedPermission);
-  else assert.equal(grantedPermission, 'granted');
+  // Exercise every UI label independently of the headless OS notification policy.
+  for (const permission of Object.keys(labels)) {
+    const statusContext = await browser.newContext();
+    try {
+      await statusContext.addCookies([{ name: 'MAO_SESSION', value: alice.token, url: base.origin }]);
+      await statusContext.addInitScript(value => {
+        Object.defineProperty(Notification, 'permission', { get: () => value });
+      }, permission);
+      const statusPage = await statusContext.newPage();
+      await statusPage.goto(friends);
+      await statusPage.getByText(labels[permission], { exact: true }).waitFor({ timeout: 5000 });
+    } finally {
+      await statusContext.close();
+    }
+  }
   await a.page.getByRole('link', { name: '扫描好友二维码' }).click();
   await a.page.waitForURL('**/scan-friend.html');
   await a.page.locator('#code').fill(qrCode);
