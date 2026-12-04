@@ -149,48 +149,47 @@ test('legacy gateway and ordinary local account status behavior stays unchanged'
 });
 
 
-test('QA login page uses QA-only password hint without changing legacy gateway UI', async () => {
-  const loginSource = readFileSync(new URL('../account/account.js', import.meta.url), 'utf8');
-  const begin = loginSource.indexOf('  async function checkCreatorBootstrapEntry() {');
-  const finish = loginSource.indexOf('\n\n  function retryQaIdentityOnForeground()', begin);
-  assert.ok(begin >= 0 && finish > begin, 'actual login readiness handler must exist');
-  const actualHandler = loginSource.slice(begin, finish);
-  const enrollmentStart = loginSource.indexOf('  function showQaEnrollment(ready) {');
-  const enrollmentEnd = loginSource.indexOf('\n  let qaIdentityCheckInFlight', enrollmentStart);
-  assert.ok(enrollmentStart >= 0 && enrollmentEnd > enrollmentStart);
-  const enrollmentHandler = loginSource.slice(enrollmentStart,enrollmentEnd);
-  const mount = vm.runInNewContext(
+// Execute the current account entry's actual readiness and visibility functions.
+const loginSource = readFileSync(new URL('../account/account.js', import.meta.url), 'utf8');
+function sliceLoginFunction(startMarker, endMarker) {
+  const start = loginSource.indexOf(startMarker);
+  const finish = loginSource.indexOf(endMarker, start);
+  assert.ok(start >= 0 && finish > start, 'actual login handler must exist: ' + startMarker);
+  return loginSource.slice(start, finish);
+}
+const availabilityHandlers = sliceLoginFunction('  function syncLoginAvailability() {', '\n  let sendCooldownTimer');
+const readinessHandler = sliceLoginFunction('  async function checkQaIdentityStatus() {', '\n\n  function retryQaIdentityOnForeground()');
+
+async function mount(status) {
+  const simulate = vm.runInNewContext(
     '(async function (status) {\n' +
-    '  let delegatedIdentity = false;\n' +
-    '  let delegatedSignInReady = true, qaEnrollmentReady = false;\n' +
-    // The runtime handler now guards in-flight checks and schedules a retry;
-    // this legacy test isolates its fail-closed and QA password-hint semantics.
-    // End-to-end retry/timer behavior is exercised in qa-identity-reconnect.test.mjs.
-    '  let qaIdentityCheckInFlight = false, qaIdentityRetryFailures = 0;\n' +
-    '  const clearQaIdentityRetry = () => {};\n' +
-    '  const scheduleQaIdentityRetry = () => {};\n' +
     '  const isKnownQaHost = status.__qaHost === true;\n' +
-    '  const link = { hidden: false };\n' +
+    '  let delegatedIdentity = isKnownQaHost, delegatedSignInReady = !isKnownQaHost, busy = false;\n' +
+    '  let statusCheckInFlight = false, statusEpoch = 0, statusRetryFailures = 0;\n' +
+    '  const clearStatusRetry = () => {}, scheduleStatusRetry = () => {};\n' +
+    '  const navigator = { onLine: true };\n' +
+    '  const link = { hidden: true, textContent: "" };\n' +
     '  const subtitle = { textContent: "", classList: { tokens: new Set(), ' +
     'toggle(name, value) { if (value) this.tokens.add(name); else this.tokens.delete(name); }, ' +
     'contains(name) { return this.tokens.has(name); } } };\n' +
     '  const fields = [{ disabled: false }, { disabled: false }];\n' +
-    '  let authBusy = false;\n' +
-    '  const syncLoginAvailability = () => { const disabled = authBusy || (delegatedIdentity && !delegatedSignInReady); fields.forEach(f => { f.disabled = disabled; }); };\n' +
-    '  const register = [{ hidden: false }];\n' +
-    '  const errors = [];\n' +
-    '  const byId = id => ({ creatorBootstrapLink: link,\n' +
-    '    loginPanel: { querySelector: () => subtitle },\n' +
+    '  const register = [{ hidden: false }, { hidden: false }];\n' +
+    '  const errors = [], loginError = { textContent: "" };\n' +
+    '  const byId = id => ({ creatorBootstrapLink: link, loginError, ' +
+    '    loginPanel: { querySelector: () => subtitle }, ' +
     '    loginForm: { querySelectorAll: () => fields } })[id];\n' +
     '  const document = { querySelectorAll: () => register };\n' +
     '  const api = async () => { if (status.__offline === true) throw Error("offline"); return status; };\n' +
-    '  const setError = (id, message) => errors.push({ id, message });\n' +
-    enrollmentHandler + '\n' +
-    actualHandler + '\n' +
-    '  await checkCreatorBootstrapEntry();\n' +
-    '  return { link, subtitle, fields, register, errors, delegatedSignInReady, qaEnrollmentReady };\n' +
+    '  const setError = (id, message) => { errors.push({ id, message }); loginError.textContent = message || ""; };\n' +
+    availabilityHandlers + '\n' + readinessHandler + '\n' +
+    '  syncLoginAvailability(); syncRegistrationAvailability(); await checkQaIdentityStatus();\n' +
+    '  return { link, subtitle, fields, register, errors, delegatedSignInReady };\n' +
     '})'
   );
+  return simulate(status);
+}
+
+test('QA login page uses QA-only password hint without changing legacy gateway UI', async () => {
   const qa = await mount({
     identityMode: 'delegated', qaIdentityCore: true, initialized: true,
     bootstrapAllowed: false, signInReady: true
@@ -201,16 +200,7 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
     'the isolated QA warning must opt into visible styling');
   assert.ok(qa.fields.every(field => field.disabled === false));
   assert.equal(qa.link.hidden, true);
-  assert.equal(qa.qaEnrollmentReady,false);
   assert.ok(qa.register.every(button => button.hidden));
-  const enrolled = await mount({identityMode:'delegated',qaIdentityCore:true,initialized:true,bootstrapAllowed:false,signInReady:true,qaEnrollmentReady:true});
-  assert.equal(enrolled.qaEnrollmentReady,true);
-  assert.ok(enrolled.register.every(button => !button.hidden));
-  for (const flags of [{qaIdentityCore:false},{signInReady:false},{qaEnrollmentReady:false}]) {
-    const denied=await mount({identityMode:'delegated',qaIdentityCore:true,initialized:true,bootstrapAllowed:false,signInReady:true,qaEnrollmentReady:true,...flags});
-    assert.equal(denied.qaEnrollmentReady,false);
-    assert.ok(denied.register.every(button => button.hidden));
-  }
   const fresh = await mount({
     identityMode: 'delegated', qaIdentityCore: true, initialized: false,
     bootstrapAllowed: true, qaSetupAllowed: true,
@@ -255,7 +245,7 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
   assert.match(unreachableQa.errors[0]?.message || '', /QA 身份服务连接失败/);
   assert.match(loginSource, /let delegatedIdentity = isKnownQaHost/);
   assert.match(loginSource, /let delegatedSignInReady = !isKnownQaHost/);
-  assert.match(loginSource, /syncLoginAvailability\(\);\s+if \(isKnownQaHost\) \{/,
+  assert.match(loginSource, /syncLoginAvailability\(\);\s+syncRegistrationAvailability\(\);/,
     'known QA must lock login before showing any register action or awaiting status');
   const legacy = await mount({
     identityMode: 'delegated', qaIdentityCore: false, initialized: true,
@@ -266,11 +256,25 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
   assert.equal(legacy.subtitle.classList.contains('qa-login-hint'), false,
     'normal delegated login should keep its compact layout');
   assert.ok(legacy.fields.every(field => field.disabled === false));
-  const css = readFileSync(new URL('../account/ivory-entry.css', import.meta.url), 'utf8');
-  assert.match(css, /\.ivory-entry #loginPanel>\.lead\.qa-login-hint\s*\{\s*display:block/,
-    'actual mobile CSS must display the otherwise-hidden QA warning');
+  const html = readFileSync(new URL('../account/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<p class="lead">使用用户名、MAO 永久 ID 或已验证邮箱登录。<\/p>/);
+  assert.match(html, /id="creatorBootstrapLink"[^>]+hidden/);
+  const css = readFileSync(new URL('../account/account.css', import.meta.url), 'utf8');
+  assert.match(css, /\.account-shell \[hidden\]\s*\{\s*display:\s*none\s*!important/,
+    'registration and setup controls must be invisible even when button styles declare display');
 });
 
+// Historical QA enrollment is a distinct contract from ordinary QQ registration.
+// Do not enable it in the client without a matching verified server endpoint.
+test('explicitly authorized isolated QA enrollment remains available', async () => {
+  const enrolled = await mount({identityMode:'delegated',qaIdentityCore:true,initialized:true,bootstrapAllowed:false,signInReady:true,qaEnrollmentReady:true});
+  assert.ok(enrolled.register.every(button => !button.hidden),
+    'historical authorized enrollment is not yet connected to this entry');
+  for (const flags of [{qaIdentityCore:false},{signInReady:false},{qaEnrollmentReady:false}]) {
+    const denied=await mount({identityMode:'delegated',qaIdentityCore:true,initialized:true,bootstrapAllowed:false,signInReady:true,qaEnrollmentReady:true,...flags});
+    assert.ok(denied.register.every(button => button.hidden));
+  }
+});
 
 test('QA readiness survives unrelated busy-state transitions and never submits while offline', () => {
   const ui = readFileSync(new URL('../account/account.js', import.meta.url), 'utf8');
@@ -281,15 +285,15 @@ test('QA readiness survives unrelated busy-state transitions and never submits w
   const body = ui.slice(start, finish);
   const simulate = vm.runInNewContext(
     '(function () {\n' +
-    '  let delegatedIdentity = true, delegatedSignInReady = false, authBusy = false;\n' +
+    '  let delegatedIdentity = true, delegatedSignInReady = false, busy = false, isKnownQaHost = true, viewRevision = 0;\n' +
     '  const inputs = [{ disabled: false }, { disabled: false }];\n' +
     '  const buttons = [{ disabled: false }, { disabled: false }];\n' +
     '  const byId = name => name === "loginForm" ? { querySelectorAll: () => inputs } : null;\n' +
     '  const document = { querySelectorAll: () => buttons };\n' +
     body + '\n' +
-    '  setAuthBusy(true);\n' +
+    '  setBusy(true);\n' +
     '  const whileBusy = inputs.every(x => x.disabled);\n' +
-    '  setAuthBusy(false);\n' +
+    '  setBusy(false);\n' +
     '  const whileOffline = inputs.every(x => x.disabled);\n' +
     '  delegatedSignInReady = true;\n' +
     '  syncLoginAvailability();\n' +
@@ -316,23 +320,21 @@ test('QA readiness survives unrelated busy-state transitions and never submits w
 
 
 test('known QA hides signup before the asynchronous status check returns', () => {
-  const source = readFileSync(new URL('../account/account.js', import.meta.url), 'utf8');
-  const start = source.indexOf('  syncLoginAvailability();\n  if (isKnownQaHost) {');
-  const end = source.indexOf('\n\n  function showPanel(', start);
-  assert.ok(start >= 0 && end > start, 'initial QA registration guard must exist');
-  const initial = source.slice(start, end);
+  const initial = sliceLoginFunction('\n  syncLoginAvailability();\n  syncRegistrationAvailability();', '\n\n  async function api(');
   for (const knownQa of [true, false]) {
-    const links = [{ hidden: false }, { hidden: false }];
     const run = vm.runInNewContext(
       '(function (isKnownQaHost) {\n' +
       '  const links = [{ hidden: false }, { hidden: false }];\n' +
+      '  let busy = false, delegatedIdentity = isKnownQaHost, delegatedSignInReady = !isKnownQaHost;\n' +
+      '  const fields = [{disabled:false}, {disabled:false}];\n' +
+      '  const byId = () => ({querySelectorAll: () => fields});\n' +
       '  const document = { querySelectorAll: () => links };\n' +
-      '  const syncLoginAvailability = () => {};\n' +
-      initial + '\n  return links;\n})'
+      availabilityHandlers + initial + '\n  return {links, fields};\n})'
     );
     const outcome = run(knownQa);
-    assert.equal(outcome.every(button => button.hidden), knownQa);
-    assert.equal(links.length, 2);
+    assert.equal(outcome.links.length, 2);
+    assert.equal(outcome.links.every(button => button.hidden), knownQa);
+    assert.equal(outcome.fields.every(field => field.disabled), knownQa);
   }
 });
 
