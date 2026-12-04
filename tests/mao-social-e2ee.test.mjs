@@ -1,11 +1,10 @@
+import { SQL as socialSql } from '../worker/migrations/0018_mao_social_encrypted.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {webcrypto} from 'node:crypto';
 import {createMaoSocialE2EE} from '../worker/lib/mao-social-e2ee.js';
-import {SQL as SOCIAL_SQL} from '../worker/migrations/0017_mao_social.js';
-import {SQL as E2EE_SQL} from '../worker/migrations/0018_mao_social_e2ee.js';
-import {SQL as MEDIA_SQL} from '../worker/migrations/0019_mao_social_e2ee_media.js';
+import {createMaoSocialPush} from '../worker/lib/mao-social-push.js';
 import {MAX_MEDIA_BYTES,encryptMedia,decryptMedia,makeMediaMarker,parseMediaMarker} from '../chat/contacts/real-chat-media.mjs';
 import {createDeviceIdentity,conversationKey,encryptText,decryptText,idForPublicKey}
   from '../chat/contacts/real-chat-crypto.mjs';
@@ -26,7 +25,7 @@ function setup({enabled=true}={}){
     db.prepare('INSERT INTO mao_accounts VALUES(?,?,?,?,?)').run(id,name,'user','active',TIME);
     db.prepare('INSERT INTO mao_account_sessions VALUES(?,?,?,NULL)').run(id+'-session',id,TIME+86400000);
   }
-  db.exec(SOCIAL_SQL);db.exec(E2EE_SQL);db.exec(MEDIA_SQL);
+  db.exec(socialSql);
   db.prepare("INSERT INTO mao_social_requests (id,requester_id,recipient_id,pair_low,pair_high,status,note,submitted_code_hash,created_at,updated_at) VALUES(?,?,?,?,?,'approved','','hash',?,?)").run(F,A,B,A,B,TIME,TIME);
   db.prepare("INSERT INTO mao_social_friends(pair_low,pair_high,source_request_id,status,updated_at) VALUES(?,?,?,'accepted',?)").run(A,B,F,TIME);
   const exec=(sql,...args)=>{
@@ -49,7 +48,7 @@ function setup({enabled=true}={}){
       return {status:response.status,body:await response.json()};
     }catch(error){return {status:error.status||500,body:{error:{code:error.code||'INTERNAL',message:error.message}}}}
   }
-  return {db,exec,call,close:()=>db.close()};
+  return {db,exec,store,call,close:()=>db.close()};
 }
 const K='/api/social/e2ee/keys',M='/api/social/e2ee/chats/'+B+'/messages';
 
@@ -248,81 +247,90 @@ test('only two compact image and microphone controls are added to the existing p
   assert.match(server,/E2EE_PLAINTEXT_REJECTED/);
 });
 
-
-test('home chat list is scoped to approved friends, sorted by latest encrypted-message metadata only',async t=>{
-  const x=setup();t.after(x.close);
-  const route='/api/social/e2ee/conversations';
-  const first=await x.call(A,route);
-  assert.equal(first.status,200,JSON.stringify(first.body));
-  assert.equal(first.body.ownerAccountId,A);
-  assert.deepEqual(first.body.conversations.map(r=>r.id),[B]);
-  assert.equal(first.body.conversations[0].lastMessageAt,null);
-  assert.deepEqual((await x.call(C,route)).body.conversations,[],
-    'stranger may not see approved conversations');
-  const a=await createDeviceIdentity(subtle);
-  const b=await createDeviceIdentity(subtle);
-  await x.call(A,K,'POST',{publicKey:a.publicKey});
-  await x.call(B,K,'POST',{publicKey:b.publicKey});
-  const key=await conversationKey(a.privateKey,b.publicKey,F,A,B,subtle);
-  const mid='msg_home_chat_list_0000001';
-  const envelope=await encryptText('不应出现在列表里的真实消息明文',key,{
-    friendshipId:F,senderId:A,recipientId:B,clientMessageId:mid,sk:a.keyId,rk:b.keyId
-  },subtle,webcrypto.getRandomValues.bind(webcrypto));
-  const posted=await x.call(A,M,'POST',{friendshipId:F,clientMessageId:mid,envelope});
-  assert.equal(posted.status,200);
-  const updated=await x.call(B,route);
-  assert.equal(updated.status,200);
-  assert.equal(updated.body.ownerAccountId,B);
-  assert.deepEqual(updated.body.conversations.map(r=>r.id),[A]);
-  assert.equal(updated.body.conversations[0].lastMessageAt,TIME);
-  const payload=JSON.stringify(updated.body);
-  assert.ok(!payload.includes('不应出现在列表里'));
-  assert.ok(!payload.includes(envelope.ct));
-  assert.ok(!payload.includes('publicKey'));
-  assert.equal((await x.call(C,route)).body.conversations.length,0);
-  x.exec('UPDATE mao_social_friends SET status=? WHERE pair_low=? AND pair_high=?','removed',A,B);
-  assert.deepEqual((await x.call(B,route)).body.conversations,[],
-    'removed friendship must disappear regardless of old messages');
-  x.exec('UPDATE mao_social_friends SET status=? WHERE pair_low=? AND pair_high=?','accepted',A,B);
-  x.exec('INSERT INTO mao_social_blocks(blocker_id,blocked_id,created_at) VALUES(?,?,?)',A,B,TIME);
-  assert.deepEqual((await x.call(B,route)).body.conversations,[],
-    'blocked peer must not remain visible');
-  x.exec('DELETE FROM mao_social_blocks');
-  x.exec('UPDATE mao_accounts SET status=? WHERE id=?','disabled',B);
-  assert.deepEqual((await x.call(A,route)).body.conversations,[],
-    'disabled friend must not remain visible');
-  x.exec('UPDATE mao_accounts SET status=? WHERE id=?','active',B);
-  x.exec('UPDATE mao_accounts SET status=? WHERE id=?','disabled',A);
-  const off=await x.call(A,route);
-  assert.equal(off.status,401,'disabled account must not enumerate former friendships');
+test('social push retries only the failed recipient device and suppresses revoked conversations', async t => {
+  const x = setup();
+  t.after(x.close);
+  const alice = await createDeviceIdentity(subtle);
+  const bob = await createDeviceIdentity(subtle);
+  await x.call(A, K, 'POST', { publicKey: alice.publicKey });
+  await x.call(B, K, 'POST', { publicKey: bob.publicKey });
+  const key = await conversationKey(alice.privateKey, bob.publicKey, F, A, B, subtle);
+  const post = async clientMessageId => {
+    const envelope = await encryptText('仅合成私聊内容', key, {
+      friendshipId: F, senderId: A, recipientId: B, clientMessageId,
+      sk: alice.keyId, rk: bob.keyId
+    }, subtle);
+    const result = await x.call(A, M, 'POST', { clientMessageId, friendshipId: F, envelope });
+    assert.equal(result.status, 200);
+    return result.body.message;
+  };
+  const first = await post('push_retry_example');
+  let time = TIME;
+  const calls = [];
+  const push = createMaoSocialPush({
+    store: x.store,
+    now: () => time,
+    listDevices: async accountId => {
+      assert.equal(accountId, B);
+      return [
+        { id: 'first', accountId: B },
+        { id: 'second', accountId: B },
+        { id: 'other', accountId: C }
+      ];
+    },
+    send: async ({ accountId, eventId, device, payload }) => {
+      assert.equal(accountId, B);
+      assert.deepEqual(payload, {
+        type: 'mao-social-message', title: '真人消息', body: '你收到了一条新消息', eventId
+      });
+      calls.push(device.id);
+      return device.id === 'second' && time === TIME ? 'retry' : 'sent';
+    }
+  });
+  await Promise.all([push.dispatch(), push.dispatch()]);
+  assert.deepEqual(calls, ['first', 'second']);
+  await push.dispatch();
+  assert.equal(calls.length, 2);
+  time += 30_000;
+  await push.dispatch();
+  await push.dispatch();
+  assert.deepEqual(calls, ['first', 'second', 'second']);
+  assert.equal(x.exec('SELECT COUNT(*) AS n FROM mao_social_push_deliveries WHERE message_id=?', first.id)[0].n, 2);
+  await post('push_blocked_example');
+  x.exec("UPDATE mao_social_friends SET status='removed'");
+  await push.dispatch();
+  assert.equal(calls.length, 3);
 });
 
-
-test('new voice durations are encrypted inside marker; all historical media markers remain readable',async()=>{
-  const id='med_test_duration_0000000000000001';
-  const oldVoice=makeMediaMarker(id,'voice');
-  const oldImage=makeMediaMarker(id,'image');
-  assert.deepEqual(parseMediaMarker(oldVoice),{kind:'voice',id});
-  assert.deepEqual(parseMediaMarker(oldImage),{kind:'image',id});
-  const marker=makeMediaMarker(id,'voice',2);
-  assert.equal(marker,'MAO_MEDIA:voice:'+id+':2');
-  assert.deepEqual(parseMediaMarker(marker),{kind:'voice',id,durationSeconds:2});
-  assert.deepEqual(parseMediaMarker(makeMediaMarker(id,'voice',20)),{kind:'voice',id,durationSeconds:20});
-  assert.throws(()=>makeMediaMarker(id,'image',2));
-  assert.throws(()=>makeMediaMarker(id,'voice',0));
-  assert.throws(()=>makeMediaMarker(id,'voice',2.3));
-  assert.equal(parseMediaMarker('MAO_MEDIA:image:'+id+':2'),null);
-  assert.equal(parseMediaMarker('MAO_MEDIA:voice:'+id+':999'),null);
-  const alice=await createDeviceIdentity(subtle);
-  const bob=await createDeviceIdentity(subtle);
-  const shared=await conversationKey(alice.privateKey,bob.publicKey,F,A,B,subtle);
-  const idempotency='voice_recording_seconds_000001';
-  const meta={friendshipId:F,senderId:A,recipientId:B,clientMessageId:idempotency,
-    sk:alice.keyId,rk:bob.keyId};
-  const encrypted=await encryptText(marker,shared,meta,subtle,webcrypto.getRandomValues.bind(webcrypto));
-  assert.ok(!JSON.stringify(encrypted).includes('MAO_MEDIA:'));
-  const received=await conversationKey(bob.privateKey,alice.publicKey,F,B,A,subtle);
-  const decoded=parseMediaMarker(await decryptText(encrypted,received,meta,subtle));
-  assert.equal(decoded.durationSeconds,2);
-  assert.equal(decoded.id,id);
+test('offline pagination and read receipts are bound to recipient and friendship generation', async t => {
+  const x = setup();
+  t.after(x.close);
+  const alice = await createDeviceIdentity(subtle);
+  const bob = await createDeviceIdentity(subtle);
+  await x.call(A, K, 'POST', { publicKey: alice.publicKey });
+  await x.call(B, K, 'POST', { publicKey: bob.publicKey });
+  const key = await conversationKey(alice.privateKey, bob.publicKey, F, A, B, subtle);
+  for (let i = 0; i < 51; i++) {
+    const clientMessageId = 'pagination_message_' + i;
+    const envelope = await encryptText('分页', key, {
+      friendshipId: F, senderId: A, recipientId: B, clientMessageId, sk: alice.keyId, rk: bob.keyId
+    }, subtle);
+    assert.equal((await x.call(A, M, 'POST', { friendshipId: F, clientMessageId, envelope })).status, 200);
+  }
+  const route = '/api/social/e2ee/chats/' + A;
+  const first = (await x.call(B, route + '/messages')).body;
+  assert.equal(first.messages.length, 50);
+  assert.equal(first.hasMore, true);
+  const last = (await x.call(B, route + '/messages?after=' + first.nextCursor + '&generation=' + F)).body;
+  assert.equal(last.messages.length, 1);
+  assert.equal(last.hasMore, false);
+  assert.equal((await x.call(B, route + '/messages?after=10000&generation=unrelated')).body.messages.length, 50);
+  const ids = [last.messages[0].id];
+  assert.equal((await x.call(C, route + '/receipts', 'POST', { ids, friendshipId: F, state: 'read' })).status, 403);
+  assert.equal((await x.call(A, '/api/social/e2ee/chats/' + B + '/receipts', 'POST', { ids, friendshipId: F, state: 'read' })).status, 404);
+  for (const state of ['delivered', 'read', 'delivered']) {
+    assert.equal((await x.call(B, route + '/receipts', 'POST', { ids, friendshipId: F, state })).status, 200);
+  }
+  assert.deepEqual(x.exec('SELECT delivered_at,read_at FROM mao_social_receipts').map(row => ({...row})),
+    [{ delivered_at: TIME, read_at: TIME }]);
 });

@@ -45,26 +45,8 @@ button{cursor:pointer}
 .compose button.media-action:focus-visible{outline:2px solid #777;outline-offset:2px}
 .bubble.media-photo{padding:4px;overflow:hidden;max-width:min(75%,260px)}
 .bubble.media-photo img{display:block;max-width:100%;max-height:310px;border-radius:9px;object-fit:contain;cursor:zoom-in}
-.bubble.media-voice{padding:0;min-width:0;max-width:min(72vw,225px);position:relative;white-space:normal;background:#fff;border:1px solid #e5e5e6;color:#242424;box-shadow:0 1px 3px rgba(0,0,0,.025)}
-.bubble-wrap.mine .bubble.media-voice{background:#111;color:#fff;border:1px solid #111;box-shadow:none}
-.voice-play{appearance:none;border:0;background:transparent;color:inherit;display:flex;align-items:center;gap:10px;width:var(--voice-width,105px);max-width:100%;height:42px;padding:0 12px;cursor:pointer;text-align:left;border-radius:inherit;outline-offset:3px;-webkit-tap-highlight-color:transparent}
-.voice-play:focus-visible{outline:2px solid #777}
-.voice-play:disabled{opacity:.72;cursor:default}
-.bubble-wrap.mine .voice-play{flex-direction:row-reverse}
-.voice-play .voice-wave{width:22px;height:22px;flex:0 0 22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.bubble-wrap.mine .voice-wave{transform:scaleX(-1)}
-.voice-play .voice-seconds{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500;letter-spacing:.015em}
-.voice-unread{position:absolute;right:-12px;top:50%;transform:translateY(-50%);width:5px;height:5px;border-radius:50%;background:#777}
-.voice-wave .voice-arc-middle,.voice-wave .voice-arc-outer{opacity:1}
-.voice-play[data-state="playing"] .voice-arc-middle{animation:mao-voice-mid .95s linear infinite}
-.voice-play[data-state="playing"] .voice-arc-outer{animation:mao-voice-out .95s linear infinite}
-.voice-play[data-state="sending"] .voice-wave{animation:mao-voice-send 1s ease-in-out infinite}
-.voice-play[data-state="failed"] .voice-seconds{text-decoration:underline;text-underline-offset:3px}
-.voice-play .voice-audio{display:none!important}
-@keyframes mao-voice-mid{0%,25%{opacity:.12}40%,100%{opacity:1}}
-@keyframes mao-voice-out{0%,50%{opacity:.12}65%,100%{opacity:1}}
-@keyframes mao-voice-send{0%,100%{opacity:.48}50%{opacity:1}}
-@media(prefers-reduced-motion:reduce){.voice-play[data-state] .voice-wave,.voice-play[data-state] .voice-arc-middle,.voice-play[data-state] .voice-arc-outer{animation:none!important;opacity:1}}
+.bubble.media-voice{padding:9px 11px;min-width:180px}
+.bubble.media-voice audio{display:block;width:min(230px,60vw);max-width:100%;height:37px}
 .voice-state{margin:8px 3px 0;font-size:11px;letter-spacing:.025em;color:#565656}
 .voice-state:before{content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#555}
 .retry-media{border:1px solid #d8d8d8;background:white;border-radius:10px;padding:8px 12px;color:#444;font-size:11px;display:block;margin:8px auto 0}
@@ -110,88 +92,68 @@ import {
 import {MAX_MEDIA_BYTES,validateMediaKind,encryptMedia,decryptMedia,makeMediaMarker,parseMediaMarker}
   from './real-chat-media.mjs';
 
+window.addEventListener('online',()=>fetchMessages());
 const $=id=>document.getElementById(id);
 const ID=/^MAO-[A-Z0-9]{12,24}$/;
-const peer=new URLSearchParams(location.search).get('peer');
+const params=new URLSearchParams(location.search);
+let peer=params.get('peer');
 let owner=null,device=null,peerKey=null,db=null,key=null,friendshipId=null;
 let cursor=0,seen=new Set(),polling=false,sending=false,closed=false,pending=null;
-let friendLabel='',timer=null,identityEpoch=0,starting=false;
+const receiptQueue=new Map();
+let friendLabel='',timer=null,identityEpoch=0;
 let pendingMedia=null,recording=null,recordingStopping=false,activeUrls=new Set();
-let activeVoicePlayers=new Set(),playingVoice=null,voicePlayed=new Set(),pendingVoiceWrap=null;
 const setStatus=(msg,error=false)=>{$('status').textContent=msg;$('status').classList.toggle('error',!!error);};
 const reqId=()=> 'e2e_'+crypto.randomUUID().replace(/-/g,'');
 function resetVisible() {
   discardRecording();
-  // Pause and detach every decrypted player before freeing private blob URLs.
-  if(playingVoice){playingVoice.pause();playingVoice=null;}
-  activeVoicePlayers.forEach(player=>{player.pause();player.removeAttribute('src');});
-  activeVoicePlayers.clear();
-  voicePlayed.clear();
-  pendingVoiceWrap=null;
   for(const url of activeUrls)URL.revokeObjectURL(url);
   activeUrls.clear();
   $('log').textContent='';$('input').value='';$('input').disabled=true;$('send').disabled=true;
   $('photoBtn').disabled=true;$('voiceBtn').disabled=true;
   $('retryMedia').hidden=true;
-  cursor=0;seen.clear();friendshipId=null;key=null;pending=null;pendingMedia=null;
+  cursor=0;seen.clear();receiptQueue.clear();friendshipId=null;key=null;pending=null;pendingMedia=null;
 }
 function stop() {
   closed=true;identityEpoch++;if(timer){clearInterval(timer);timer=null;}
   resetVisible();owner=null;device=null;peerKey=null;db?.close();db=null;
-  friendLabel='';
-  $('peerTitle').textContent='私人对话';
-  $('peerState').textContent='会话已关闭';
 }
 async function api(path,{method='GET',body}={}){
-  if(closed)throw new Error('会话已关闭');
-  const epoch=identityEpoch;
   const headers={accept:'application/json'};
   if(owner)headers['x-mao-account-context']=owner.id;
   if(body)headers['content-type']='application/json';
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),12000);
-  let res,data;
-  try{
-    res=await fetch(path,{method,headers,credentials:'same-origin',
-      cache:'no-store',redirect:'error',signal:controller.signal,...(body?{body:JSON.stringify(body)}:{})});
-    data=await res.json().catch(()=>null);
-  }catch{
-    throw Object.assign(new Error('聊天连接暂不可用，请检查网络'),{retryable:true});
-  }finally{clearTimeout(timeout);}
-  if(closed||epoch!==identityEpoch)throw new Error('会话已关闭');
+  const res=await fetch(path,{method,headers,credentials:'same-origin',
+    cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  const data=await res.json().catch(()=>null);
   if(!res.ok||data?.ok!==true){
     const code=data?.error?.code||'NETWORK_ERROR';
-    if(res.status===401||['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_DISABLED','INVITE_REQUIRED',
-      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED','SOCIAL_NOT_APPROVED',
-      'SOCIAL_BLOCKED','SOCIAL_ACCOUNT_NOT_ACTIVE','SOCIAL_FRIENDSHIP_CHANGED',
-      'E2EE_KEY_CHANGED'].includes(code)){
+    if(['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_DISABLED','LOGIN_REQUIRED','SOCIAL_SESSION_EXPIRED',
+      'SOCIAL_NOT_APPROVED','SOCIAL_BLOCKED','SOCIAL_ACCOUNT_NOT_ACTIVE','SOCIAL_LOGIN_REQUIRED',
+      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED'].includes(code)){
       stop();setStatus('登录或好友关系已变化，请返回好友列表核对。',true);
     }
-    throw Object.assign(new Error(data?.error?.message||'聊天服务器暂不可用'),
-      {retryable:res.status>=500||res.status===429||controller.signal.aborted});
+    throw new Error(data?.error?.message||'聊天服务器暂不可用');
   }
   return data;
 }
 async function setupDevice(){
   if(!globalThis.crypto?.subtle||!globalThis.indexedDB||!globalThis.isSecureContext)
     throw new Error('该浏览器不支持网页加密存储，请使用更新的 HTTPS 浏览器。');
-  if(!db){
-    const opened=await openDeviceKeyStore();
-    if(closed){opened.close();return;}
-    db=opened;
-  }
+  db=await openDeviceKeyStore();
   let local=await loadDeviceIdentity(db,owner.id);
+  if(closed)return;
   const issued=await api('/api/social/e2ee/keys');
+  if(closed)return;
   if(issued.ownerAccountId!==owner.id)throw new Error('服务器返回的密钥所属账号不符');
   if(issued.key){
     if(!local||local.publicKey!==issued.key.publicKey||local.keyId!==issued.key.keyId)
       throw new Error('此账号的聊天密钥位于原先启用的浏览器。本设备不能覆盖它或读取旧消息。');
   } else {
     if(!local){
-      local=await createDeviceIdentity();
+      const generated=await createDeviceIdentity();
       if(closed)return;
-      await saveDeviceIdentity(db,owner.id,local);
+      local=await saveDeviceIdentity(db,owner.id,generated);
     }
+    if(closed)return;
     const reg=await api('/api/social/e2ee/keys',{method:'POST',body:{publicKey:local.publicKey}});
     if(reg.keyId!==local.keyId)throw new Error('设备密钥登记结果与本机不一致');
   }
@@ -218,8 +180,9 @@ async function fetchMessages(){
   polling=true;
   const epoch=identityEpoch;
   try{
-    if(!await ensurePeerKey())return;
-    const result=await api('/api/social/e2ee/chats/'+encodeURIComponent(peer)+'/messages?after='+cursor);
+    if(!await ensurePeerKey()||closed||epoch!==identityEpoch)return;
+    const route='/api/social/e2ee/chats/'+encodeURIComponent(peer);
+    const result=await api(route+'/messages?after='+cursor+'&generation='+encodeURIComponent(friendshipId||''));
     if(closed||epoch!==identityEpoch)return;
     if(result.ownerAccountId!==owner.id||result.peerId!==peer||!/^[A-Za-z0-9_-]{8,96}$/.test(result.friendshipId))
       throw new Error('返回的聊天范围不正确');
@@ -268,194 +231,31 @@ async function fetchMessages(){
         new Date(message.createdAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}):'';
       wrap.append(bubble,time);$('log').appendChild(wrap);
       seen.add(message.seq);
+      if(!own&&!message.readAt)receiptQueue.set(message.id,Boolean(message.deliveredAt));
     }
     cursor=Math.max(cursor,result.nextCursor);
-    $('log').scrollTop=$('log').scrollHeight;
+    if(result.messages.length)$('log').scrollTop=$('log').scrollHeight;
+    const visible=document.visibilityState==='visible';
+    const ids=Array.from(receiptQueue).filter(([,delivered])=>visible||!delivered)
+      .slice(0,50).map(([id])=>id);
+    if(ids.length){
+      await api(route+'/receipts',{method:'POST',body:{friendshipId,ids,state:visible?'read':'delivered'}});
+      if(closed||epoch!==identityEpoch)return;
+      for(const id of ids){
+        if(visible)receiptQueue.delete(id);
+        else receiptQueue.set(id,true);
+      }
+    }
+    if(result.hasMore)setTimeout(fetchMessages,0);
     setStatus('已连接 · 仅双方设备可解密 · 前台约每 3 秒检查新消息');
   } catch(e){
     if(!closed)setStatus(e.message||'加载加密消息失败',true);
   } finally{polling=false;}
 }
-// Voice messages share the existing text/photo bubble pipeline, but render as
-// compact WeChat-style controls. Media never leaves the E2EE path or reaches AI.
-const voiceSvgNS='http://www.w3.org/2000/svg';
-function voiceGlyph(){
-  const svg=document.createElementNS(voiceSvgNS,'svg');
-  svg.setAttribute('viewBox','0 0 24 24');
-  svg.classList.add('voice-wave');
-  svg.setAttribute('aria-hidden','true');
-  const dot=document.createElementNS(voiceSvgNS,'circle');
-  dot.setAttribute('cx','6.7');dot.setAttribute('cy','12');dot.setAttribute('r','1.4');
-  const arcs=[
-    ['M10.3 8.2a5.2 5.2 0 0 1 0 7.6','voice-arc-middle'],
-    ['M14.2 4.9a9.5 9.5 0 0 1 0 14.2','voice-arc-outer']
-  ];
-  svg.appendChild(dot);
-  arcs.forEach(([d,klass])=>{
-    const arc=document.createElementNS(voiceSvgNS,'path');
-    arc.setAttribute('d',d);arc.classList.add(klass);svg.appendChild(arc);
-  });
-  return svg;
-}
-function voiceSeconds(value){
-  if(!Number.isFinite(value)||value<=0)return '00:00';
-  const total=Math.min(3599,Math.max(1,Math.ceil(value)));
-  return String(Math.floor(total/60)).padStart(2,'0')+':'+
-    String(total%60).padStart(2,'0');
-}
-function setVoiceLength(pill,secondsElement,value){
-  secondsElement.textContent=voiceSeconds(value);
-  if(Number.isFinite(value)&&value>0){
-    const secs=Math.max(1,Math.min(30,Math.ceil(value)));
-    pill.style.setProperty('--voice-width',(99+secs*4)+'px');
-    pill.setAttribute('aria-label','播放 '+secs+' 秒语音');
-  }
-}
-function makeVoicePill({mine=false,sending=false}={}){
-  const pill=document.createElement('button');
-  pill.type='button';pill.className='voice-play';
-  pill.dataset.state=sending?'sending':'unplayed';
-  const wave=voiceGlyph();
-  const seconds=document.createElement('span');
-  seconds.className='voice-seconds';
-  seconds.textContent=sending?'发送中':'00:00';
-  pill.append(wave,seconds);
-  pill.setAttribute('aria-label',sending?'语音发送中':'播放语音');
-  if(sending){pill.disabled=true;pill.setAttribute('aria-busy','true');}
-  return {pill,seconds};
-}
-function showPendingVoice(messageId){
-  if(closed||pendingVoiceWrap)return;
-  const wrap=document.createElement('div');
-  wrap.className='bubble-wrap mine';
-  wrap.dataset.pendingVoice=messageId;
-  const bubble=document.createElement('div');
-  bubble.className='bubble media-voice';
-  const {pill,seconds}=makeVoicePill({mine:true,sending:true});
-  bubble.appendChild(pill);
-  const time=document.createElement('span');
-  time.className='time';time.textContent='发送中';
-  wrap.append(bubble,time);
-  $('log').appendChild(wrap);
-  $('log').scrollTop=$('log').scrollHeight;
-  pendingVoiceWrap={wrap,pill,seconds,time,id:messageId};
-}
-function pendingVoiceStatus(state){
-  const view=pendingVoiceWrap;
-  if(!view)return;
-  if(state==='sent'){
-    view.wrap.remove();pendingVoiceWrap=null;return;
-  }
-  view.pill.dataset.state=state;
-  view.pill.disabled=state==='sending';
-  view.pill.setAttribute('aria-busy',state==='sending'?'true':'false');
-  view.seconds.textContent=state==='failed'?'重试':'发送中';
-  view.time.textContent=state==='failed'?'发送失败':'发送中';
-  view.pill.setAttribute('aria-label',state==='failed'?'语音发送失败，点击重试':'语音发送中');
-  if(state==='failed')view.pill.onclick=()=>{if(pendingMedia)transmitMedia();};
-}
-async function recoverLegacyVoiceDuration(bytes){
-  const AudioContextClass=window.AudioContext||window.webkitAudioContext;
-  if(!AudioContextClass)return null;
-  let context;
-  try{
-    context=new AudioContextClass();
-    const data=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
-    const audio=await context.decodeAudioData(data);
-    return Number.isFinite(audio.duration)&&audio.duration>0?audio.duration:null;
-  }catch{return null}
-  finally{
-    if(context && typeof context.close==='function')context.close().catch(()=>{});
-  }
-}
-function mountVoicePlayer(bubble,url,message,recordedSeconds=null,legacyBytes=null){
-  const mine=message.senderId===owner.id;
-  const {pill,seconds}=makeVoicePill({mine});
-  // New messages carry authenticated recording duration inside the E2EE marker.
-  // Some mobile WebM/M4A recordings report audio.duration=Infinity; do not
-  // replace a known real recording duration with that browser metadata.
-  const knownDuration=Number.isInteger(recordedSeconds)&&recordedSeconds>0?recordedSeconds:null;
-  if(knownDuration)setVoiceLength(pill,seconds,knownDuration);
-  const unread=document.createElement('span');
-  unread.className='voice-unread';
-  unread.setAttribute('aria-label','未播放');
-  unread.hidden=mine||voicePlayed.has(message.id);
-  // An invisible native audio element is retained only as the codec engine.
-  // It never exposes the browser's stock controls, scrub bar or more menu.
-  const audio=document.createElement('audio');
-  audio.className='voice-audio';
-  audio.hidden=true;audio.controls=false;audio.preload='metadata';audio.src=url;
-  activeVoicePlayers.add(audio);
-  const state=value=>{
-    pill.dataset.state=value;
-    pill.setAttribute('aria-pressed',value==='playing'?'true':'false');
-  };
-  let lastPlayedPosition=0;
-  const refreshDuration=()=>{
-    if(!knownDuration && Number.isFinite(audio.duration)&&audio.duration>0){
-      setVoiceLength(pill,seconds,audio.duration);
-    }
-    if(!audio.paused)pill.setAttribute('aria-label','暂停语音');
-  };
-  audio.addEventListener('loadedmetadata',refreshDuration);
-  audio.addEventListener('durationchange',refreshDuration);
-  audio.addEventListener('loadeddata',refreshDuration);
-  audio.addEventListener('timeupdate',()=>{
-    if(Number.isFinite(audio.currentTime))
-      lastPlayedPosition=Math.max(lastPlayedPosition,audio.currentTime);
-  });
-  // Old recordings had no encrypted duration marker. Web Audio can often
-  // recover the duration when a phone's native media element says Infinity.
-  if(!knownDuration && legacyBytes){
-    recoverLegacyVoiceDuration(legacyBytes).then(duration=>{
-      if(!closed && bubble.contains(pill) && duration>0){
-        setVoiceLength(pill,seconds,duration);
-      }
-    });
-  }
-  audio.addEventListener('play',()=>{
-    if(playingVoice&&playingVoice!==audio)playingVoice.pause();
-    playingVoice=audio;
-    state('playing');
-    voicePlayed.add(message.id);
-    unread.hidden=true;
-    pill.setAttribute('aria-label','暂停语音');
-  });
-  audio.addEventListener('pause',()=>{
-    state('unplayed');
-    if(playingVoice===audio)playingVoice=null;
-    refreshDuration();
-  });
-  audio.addEventListener('ended',()=>{
-    state('unplayed');
-    if(playingVoice===audio)playingVoice=null;
-    refreshDuration();
-    if(!knownDuration && seconds.textContent==='00:00' && lastPlayedPosition>0)
-      setVoiceLength(pill,seconds,lastPlayedPosition);
-  });
-  audio.addEventListener('error',()=>{
-    state('failed');
-    pill.setAttribute('aria-label','语音播放出错，请重试');
-  });
-  pill.addEventListener('click',()=>{
-    if(closed)return;
-    if(!audio.paused){audio.pause();return;}
-    if(playingVoice&&playingVoice!==audio)playingVoice.pause();
-    // Must start directly inside a user gesture for iOS Safari.
-    const result=audio.play();
-    if(result&&typeof result.catch==='function'){
-      result.catch(()=>{state('failed');setStatus('语音暂时无法播放，请检查手机音量或录音格式。',true);});
-    }
-  });
-  bubble.classList.add('media-voice');
-  bubble.replaceChildren(pill,unread,audio);
-  try{audio.load();}catch{}
-}
 // The attachment fetch is authorized again on every media request, and its
 // account, friendship generation, sender and client-message binding are checked
 // before using a local blob URL. No third-party media URL or AI call is used.
 async function loadMediaForBubble(marker,message,bubble,epoch,relation,conversation){
-  if(closed||epoch!==identityEpoch||relation!==friendshipId)return;
   try{
     const data=await api('/api/social/e2ee/chats/'+encodeURIComponent(peer)+
       '/media/'+encodeURIComponent(marker.id));
@@ -477,34 +277,22 @@ async function loadMediaForBubble(marker,message,bubble,epoch,relation,conversat
     if(closed||epoch!==identityEpoch||relation!==friendshipId)return;
     const url=URL.createObjectURL(new Blob([bytes],{type:item.mime}));
     activeUrls.add(url);
+    const element=document.createElement(item.kind==='image'?'img':'audio');
+    element.src=url;
     if(item.kind==='image'){
-      const image=document.createElement('img');
-      image.src=url;
-      image.alt='好友发送的图片';
-      image.loading='lazy';
+      element.alt='好友发送的图片';
+      element.loading='lazy';
       bubble.classList.add('media-photo');
-      bubble.replaceChildren(image);
     }else{
-      mountVoicePlayer(bubble,url,message,marker.durationSeconds,
-        marker.durationSeconds?null:bytes);
+      element.controls=true;element.preload='none';
+      element.setAttribute('aria-label','好友发送的语音消息');
+      bubble.classList.add('media-voice');
     }
+    bubble.replaceChildren(element);
   }catch(error){
     if(!closed&&epoch===identityEpoch&&relation===friendshipId){
       bubble.textContent=marker.kind==='image'?'图片暂时无法加载':'语音暂时无法播放';
       bubble.title=String(error?.message||'解密失败').slice(0,130);
-      if(error?.retryable){
-        const retry=document.createElement('button');
-        retry.type='button';
-        retry.className='retry-media';
-        retry.textContent=marker.kind==='image'?'重新加载图片':'重新加载语音';
-        retry.addEventListener('click',()=>{
-          if(closed||epoch!==identityEpoch||relation!==friendshipId)return;
-          bubble.title='';
-          bubble.textContent='正在重新加载…';
-          loadMediaForBubble(marker,message,bubble,epoch,relation,conversation);
-        },{once:true});
-        bubble.appendChild(retry);
-      }
     }
   }
 }
@@ -524,7 +312,6 @@ async function transmitMedia(){
   if(!pendingMedia||closed||sending)return;
   const task=pendingMedia;
   sending=true;updateMediaBusy(true);
-  if(task.payload.attachment.kind==='voice')pendingVoiceStatus('sending');
   try{
     const response=await api('/api/social/e2ee/chats/'+encodeURIComponent(peer)+'/media',{
       method:'POST',body:task.payload
@@ -539,13 +326,11 @@ async function transmitMedia(){
     if(closed||task.epoch!==identityEpoch||friendshipId!==task.friendshipId||
        owner?.id!==task.senderId)return;
     pendingMedia=null;
-    if(task.payload.attachment.kind==='voice')pendingVoiceStatus('sent');
     $('retryMedia').hidden=true;
     setStatus('图片或语音已安全送达服务器。');
     await fetchMessages();
   }catch(error){
     if(!closed){
-      if(task.payload.attachment.kind==='voice')pendingVoiceStatus('failed');
       $('retryMedia').hidden=false;
       setStatus('发送尚未确认：'+String(error?.message||'网络错误')+'，可点击重试。',true);
     }
@@ -555,7 +340,7 @@ async function transmitMedia(){
   }
 }
 
-async function sendMediaBlob(blob,kind,mime,recordedDuration=null){
+async function sendMediaBlob(blob,kind,mime){
   if(!mediaReady())throw new Error('请先等待双方加密聊天连接完成');
   if(pendingMedia)throw new Error('还有一条未确认的媒体消息，请先点击重试');
   if(!validateMediaKind(kind,mime))throw new Error('当前浏览器输出的语音格式不受支持');
@@ -568,13 +353,10 @@ async function sendMediaBlob(blob,kind,mime,recordedDuration=null){
     mediaId,kind,mime,sk:device.keyId,rk:peerKey.keyId};
   const bytes=new Uint8Array(await blob.arrayBuffer());
   const attachment=await encryptMedia(bytes,key,meta);
-  const seconds=kind==='voice'&&Number.isFinite(recordedDuration)&&recordedDuration>0
-    ? Math.max(1,Math.min(60,Math.ceil(recordedDuration))):null;
-  const envelope=await encryptText(makeMediaMarker(mediaId,kind,seconds),key,meta);
+  const envelope=await encryptText(makeMediaMarker(mediaId,kind),key,meta);
   if(closed||epoch!==identityEpoch||relation!==friendshipId||owner?.id!==senderId)return;
   pendingMedia={mediaId,clientMessageId,senderId,friendshipId:relation,epoch,
     payload:{friendshipId:relation,clientMessageId,attachment,envelope}};
-  if(kind==='voice')showPendingVoice(clientMessageId);
   await transmitMedia();
 }
 
@@ -696,10 +478,7 @@ async function startRecording(){
         // Stop callbacks run after the recorder goes inactive; no raw audio
         // bytes ever leave the browser before encryption.
         recordingStopping=false;
-        // Use recorder wall-clock duration: reliable on Android and Safari,
-        // including audio containers with Infinity/NaN native duration.
-        const recordedSeconds=Math.max(.01,(Date.now()-state.start)/1000);
-        await sendMediaBlob(captured,'voice',type,recordedSeconds);
+        await sendMediaBlob(captured,'voice',type);
       }catch(error){
         if(!closed)setStatus(String(error?.message||'语音发送失败'),true);
       }finally{
@@ -752,15 +531,22 @@ $('voiceBtn').addEventListener('click',()=>{
 $('retryMedia').addEventListener('click',()=>{if(pendingMedia)transmitMedia();});
 
 async function start(){
-  if(closed||starting||device)return;
-  starting=true;
   try{
-    if(!ID.test(peer))throw new Error('未选择有效的真人好友');
     const session=await api('/api/accounts/me');
+    if(closed)return;
     owner=session.account;
-    if(!owner||!ID.test(owner.id)||owner.status!=='active'||owner.id===peer)
+    if(!owner||!ID.test(owner.id)||owner.status!=='active')
       throw new Error('当前账号无权进入该会话');
+    const eventId=params.get('notification');
+    if(eventId){
+      if(!/^msg_[A-Za-z0-9_-]{16,64}$/.test(eventId))throw new Error('通知编号无效');
+      const target=await api('/api/social/e2ee/notifications/'+eventId);
+      if(target.ownerAccountId!==owner.id)throw new Error('通知不属于当前账号');
+      peer=target.peerId;
+    }
+    if(!ID.test(peer)||owner.id===peer)throw new Error('未选择有效的真人好友');
     const list=await api('/api/social/friends');
+    if(closed)return;
     if(list.ownerAccountId!==owner.id||!Array.isArray(list.friends))throw new Error('好友列表身份异常');
     const person=list.friends.find(item=>item.id===peer);
     if(!person)throw new Error('只有双方同意并经过 001 审批的好友才能聊天');
@@ -768,18 +554,10 @@ async function start(){
     $('peerTitle').textContent=friendLabel;
     await setupDevice();
     await fetchMessages();
-  }catch(e){
-    if(!closed){
-      if(!e.retryable)stop();
-      setStatus(e.message||'聊天初始化失败',true);
-    }
-  }
-  finally{starting=false;}
-}
-function synchronize(){
-  if(closed||document.visibilityState!=='visible'||navigator.onLine===false)return;
-  if(device)fetchMessages();
-  else start();
+    if(!closed)timer=setInterval(()=>{
+      if(document.visibilityState==='visible')fetchMessages();
+    },3000);
+  }catch(e){if(!closed)setStatus(e.message||'聊天初始化失败',true);}
 }
 $('back').addEventListener('click',()=>{stop();location.assign('./real-friends.html');});
 $('compose').addEventListener('submit',async e=>{
@@ -794,9 +572,9 @@ $('compose').addEventListener('submit',async e=>{
       const envelope=await encryptText(text,key,{friendshipId:relation,
         senderId:ownerId,recipientId:peer,clientMessageId,
         sk:device.keyId,rk:peerKey.keyId});
-      if(closed||identityEpoch!==stamp||friendshipId!==relation)return;
       pending={text,friendshipId:relation,clientMessageId,envelope};
     }
+    if(closed||identityEpoch!==stamp||owner?.id!==ownerId||friendshipId!==relation)return;
     const result=await api('/api/social/e2ee/chats/'+encodeURIComponent(peer)+'/messages',
       {method:'POST',body:{clientMessageId:pending.clientMessageId,
         friendshipId:relation,envelope:pending.envelope}});
@@ -811,14 +589,11 @@ $('compose').addEventListener('submit',async e=>{
   }catch(e){if(!closed)setStatus('消息未确认：'+(e.message||'发送失败'),true);}
   finally{sending=false;if(!closed)$('send').disabled=!key;}
 });
-document.addEventListener('visibilitychange',synchronize);
-window.addEventListener('online',synchronize);
-window.addEventListener('pagehide',stop);
-window.addEventListener('pageshow',event=>{
-  if(event.persisted)location.reload();
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&!closed)fetchMessages();
 });
-timer=setInterval(synchronize,3000);
-synchronize();
+window.addEventListener('pagehide',stop);
+start();
 </script>
 </body>
 </html>

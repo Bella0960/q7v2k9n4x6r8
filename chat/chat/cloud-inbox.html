@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色云端消息</title>
+<style>body{max-width:34rem;margin:2rem auto;padding:0 1rem;background:#fff;color:#222;font:16px system-ui}h1{font:2rem Georgia,serif}label{display:block;margin:1rem 0}textarea{width:100%;box-sizing:border-box}button,input,textarea{font:inherit;padding:.45rem}li{padding:.5rem;white-space:pre-wrap}</style>
+</head><body>
+<a id="back" href="./chat.html">返回聊天</a>
+<h1>角色云端消息</h1>
+<form id="consent">
+<label>允许上传的角色简介<textarea name="description" maxlength="1000" required></textarea></label>
+<p>只上传这里填写的简介。服务器可在关闭网页后生成一条角色问候。</p>
+<label>允许时段 <input name="start" type="time" value="09:00" required> 至 <input name="end" type="time" value="21:00" required></label>
+<button>开启并安排一条问候</button>
+</form>
+<button id="disable" type="button">关闭云端生成</button>
+<button id="subscribe" type="button">开启通知</button>
+<button id="unsubscribe" type="button">关闭通知</button>
+<p id="status" role="status"></p>
+<ul id="messages"></ul>
+<script type="module" src="./cloud-inbox.js"></script>
+</body></html>

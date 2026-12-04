@@ -23,7 +23,6 @@ const registry = join(temp, 'registry');
 const password = 'synthetic-runtime-password-12345';
 const bootstrapSecret = randomBytes(32).toString('hex');
 const pepper = randomBytes(32).toString('hex');
-const founderId = 'MAO-OXHBDBWCOIHPBBYN';
 const version = '4.166.0';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const children = [];
@@ -173,12 +172,21 @@ function sessionToken(response) {
   return match ? match[1] : '';
 }
 
+const baseConfig = JSON.parse(await readFile(join(root, 'wrangler.jsonc'), 'utf8'));
+delete baseConfig.send_email;
+delete baseConfig.vars;
+const coreConfigPath = join(temp, 'identity.json');
+const previewConfigPath = join(temp, 'preview.json');
+baseConfig.main = join(root, 'worker.js');
+baseConfig.assets.directory = join(root, 'dist');
+await writeFile(coreConfigPath, JSON.stringify({ ...baseConfig, name: 'identity-test-core' }));
+
 let core = null;
 let preview = null;
 try {
   core = await start({
     name: 'identity-core',
-    config: 'wrangler.qa-identity-core.jsonc',
+    config: coreConfigPath,
     port: 8791,
     vars: {
       MAO_SUPER_ADMIN_BOOTSTRAP_SECRET: bootstrapSecret,
@@ -197,7 +205,8 @@ try {
     }
   });
   assert.equal(bootstrapped.status, 200, 'synthetic founder bootstrap: ' + bootstrapped.text.slice(0, 200));
-  assert.equal(bootstrapped.json?.account?.id, founderId, 'fixed synthetic founder id');
+  const founderId = bootstrapped.json?.account?.id;
+  assert.match(founderId, /^MAO-[A-Z0-9]+$/);
   assert.equal(bootstrapped.json?.account?.founderNumber, '001');
   console.log('WORKERD_PASS identity core bootstrap + unique synthetic founder 001');
 
@@ -215,11 +224,16 @@ try {
     'a second founder must never be created: ' + duplicate.status);
   console.log('WORKERD_PASS duplicate founder 001 is refused');
 
-  const previewConfig = JSON.parse(await readFile(join(root, 'wrangler.qa.jsonc'), 'utf8'));
-  delete previewConfig.ai;
-  delete previewConfig.triggers;
-  previewConfig.name = 'maomao-aw-qa-20261114';
-  const previewConfigPath = join(root, 'wrangler.runtime.preview.jsonc');
+  const previewConfig = {
+    ...baseConfig,
+    name: 'identity-test-preview',
+    services: [{ binding: 'MAO_IDENTITY_AUTHORITY', service: 'identity-test-core' }],
+    vars: {
+      MAO_IDENTITY_MODE: 'delegated_preview',
+      MAO_IDENTITY_AUTHORITY_MODE: 'existing_worker',
+      MAO_IDENTITY_CANONICAL_ADMIN_REQUIRED: 'true'
+    }
+  };
   await writeFile(previewConfigPath, JSON.stringify(previewConfig, null, 2));
   preview = await start({
     name: 'qa-preview',
@@ -293,7 +307,6 @@ try {
   process.exitCode = 1;
 } finally {
   while (children.length) await stop(children[children.length - 1]);
-  await rm(join(root, 'wrangler.runtime.preview.jsonc'), { force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
   await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }).catch(() => {});
   // 兜底：即使个别 workerd 子进程未被回收，也不让它把 Node 事件循环挂住，
   // 避免 CI job 跑到 timeout。延迟 100ms 让 stdout 先 flush（PASS 日志是验收证据）。

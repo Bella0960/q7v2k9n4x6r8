@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { applyMigrations, runtimeMigrations } from '../worker/lib/migrations.js';
+import { applyMigrations } from '../worker/lib/migrations.js';
 import { createStore } from '../worker/lib/store.js';
 import { createAccountAuth } from '../worker/lib/account-auth.js';
 
@@ -83,7 +83,7 @@ function createHarness(authority, envOverrides = {}) {
     MAO_IDENTITY_AUTHORITY: authority,
     ...envOverrides
   };
-  applyMigrations(exec, now(), null, runtimeMigrations(env));
+  applyMigrations(exec, now());
   const store = createStore(exec);
   const auth = createAccountAuth({ store, env, now });
   return { db, exec, store, auth, env, clock };

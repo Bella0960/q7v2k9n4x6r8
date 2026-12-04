@@ -59,12 +59,9 @@ function startServer() {
         return;
       }
       const data = await readFile(filePath);
-      // Mirror the Worker response policy: only the two public sign-in documents
-      // may be stored as HTML; all private app documents remain no-store.
-      const publicAccountHtml = urlPath === '/account/index.html' || urlPath === '/account/bootstrap.html';
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': path.extname(filePath) === '.html' && !publicAccountHtml ? 'no-store' : 'public, max-age=600'
+        'Cache-Control': path.extname(filePath) === '.html' ? 'no-store' : 'public, max-age=600'
       });
       res.end(data);
     } catch (error) {
@@ -120,8 +117,16 @@ const readClickMetrics = () => {
   };
 };
 
-async function cacheStats(page, expectedUrls = []) {
-  return page.evaluate(async (expected) => {
+// Independent expected policy: ordinary HTML remains available offline,
+// while authenticated pages must never be served from app-shell caches.
+function isProtectedPage(page) {
+  return page.startsWith('admin/') ||
+    page === 'chat/chat/cloud-inbox.html' ||
+    /^chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(page);
+}
+
+async function cacheStats(page, expectedUrls = [], protectedUrls = []) {
+  return page.evaluate(async ({ expected, protectedUrls }) => {
     const keys = await caches.keys();
     const appCaches = keys.filter((key) => key.startsWith('phone-app-pwa-')).sort();
     const cacheName = appCaches[appCaches.length - 1] || '';
@@ -131,10 +136,14 @@ async function cacheStats(page, expectedUrls = []) {
     for (const url of expected) {
       if (!cache || !(await cache.match(url))) missing.push(url);
     }
-    const allowedPublicHtml = new Set(['/account/index.html', '/account/bootstrap.html']);
-    const forbiddenHtml = entries
-      .map(entry => new URL(entry.url).pathname)
-      .filter(path => /\.html$/i.test(path) && !allowedPublicHtml.has(path));
+    const protectedPaths = new Set(protectedUrls.map(url => new URL(url).pathname));
+    const cachedProtected = [];
+    for (const key of appCaches) {
+      const appCache = await caches.open(key);
+      for (const entry of await appCache.keys()) {
+        if (protectedPaths.has(new URL(entry.url).pathname)) cachedProtected.push(entry.url);
+      }
+    }
     const registrations = await navigator.serviceWorker.getRegistrations();
     const registration = registrations.find((item) => item.active && item.active.scriptURL.includes('/sw.js')) || null;
     return {
@@ -145,9 +154,9 @@ async function cacheStats(page, expectedUrls = []) {
       activeState: registration && registration.active ? registration.active.state : 'missing',
       expectedCount: expected.length,
       missing,
-      forbiddenHtml
+      cachedProtected
     };
-  }, expectedUrls);
+  }, { expected: expectedUrls, protectedUrls });
 }
 
 async function waitForServiceWorkerControl(page) {
@@ -175,7 +184,7 @@ async function waitForPrecache(page, minEntries) {
   }, minEntries, { timeout: 20000 });
 }
 
-async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
+async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(() => {
     if (localStorage.getItem('__seeded')) return;
@@ -192,54 +201,36 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
   await sleep(100);
 
   const navEntries = await page.evaluate(() => performance.getEntriesByType('navigation').map((entry) => entry.type));
-  const stats = await cacheStats(page, expectedPrecacheUrls);
+  const stats = await cacheStats(page, expectedPrecacheUrls, protectedUrls);
   const navCountAtSwReady = mainFrameNavigations;
 
   const checks = [];
   checks.push(['首访只有一次文档导航', navCountAtSwReady === 1, { navigations: navCountAtSwReady }]);
   checks.push(['首访文档未被 reload', navEntries.length === 1 && navEntries[0] === 'navigate', { navEntries }]);
   checks.push(['首访页面已受 SW 控制', stats.controlled === true, { controlled: stats.controlled }]);
-  checks.push(['活动 SW 缓存完整覆盖允许离线的 APP_SHELL 资源与公开账号页', stats.missing.length === 0,
+  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与所有允许离线缓存的 HTML 页面', stats.missing.length === 0,
     { cacheName: stats.cacheName, entries: stats.entries, expected: stats.expectedCount, activeState: stats.activeState, missing: stats.missing }]);
-  checks.push(['共享 PWA 缓存不包含受保护应用 HTML', stats.forbiddenHtml.length === 0,
-    { forbiddenHtml: stats.forbiddenHtml }]);
 
-  // Private chat HTML is deliberately network-only: offline navigation must fail closed,
-  // while an already-loaded chat view can remain visible in the current document.
-  await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
-  await page.waitForSelector('#chatListContainer', { timeout: 10000 });
-  const privateHtmlCached = await page.evaluate(async () => {
-    const url = new URL('/chat/chat/chat.html', location.origin).href;
-    return !!(await caches.match(url));
-  });
+  checks.push(['鉴权 HTML 不得进入任何应用离线缓存', protectedUrls.length > 0 && stats.cachedProtected.length === 0,
+    { protectedCount: protectedUrls.length, cachedProtected: stats.cachedProtected }]);
+
+  // 离线仍能打开聊天页
+  await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
+  await sleep(400);
   await context.setOffline(true);
   let offlineOk = false;
   let offlineDetail = null;
   try {
-    const loadedViewRemains = await page.locator('#chatListContainer').count() === 1;
-    const response = await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded', timeout: 10000 });
-    const state = await page.evaluate(() => ({
-      heading: document.querySelector('h1')?.textContent || '',
-      bodyText: document.body.textContent || '',
-      chatListVisible: !!document.getElementById('chatListContainer'),
-      path: location.pathname
-    }));
-    offlineOk = loadedViewRemains && !privateHtmlCached && response?.status() === 503 &&
-      !state.chatListVisible && state.heading.includes('连接暂时中断') &&
-      state.bodyText.includes('登录状态尚未确认');
-    offlineDetail = {
-      loadedViewRemains,
-      privateHtmlCached,
-      status: response?.status() ?? null,
-      heading: state.heading,
-      chatListVisible: state.chatListVisible,
-      path: state.path
-    };
+    await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded', timeout: 10000 });
+    await page.waitForSelector('#chatListContainer', { timeout: 6000 });
+    const textLength = await page.evaluate(() => (document.body.textContent || '').trim().length);
+    offlineOk = textLength > 0 && page.url().includes('/chat/chat/chat.html');
+    offlineDetail = { textLength, url: page.url() };
   } catch (error) {
-    offlineDetail = { privateHtmlCached, error: String(error).slice(0, 240) };
+    offlineDetail = { error: String(error).slice(0, 120) };
   }
   await context.setOffline(false);
-  checks.push(['离线时受保护聊天页不会绕过 Worker 身份核验', offlineOk, offlineDetail]);
+  checks.push(['离线仍能打开聊天页', offlineOk, offlineDetail]);
 
   report.A = { checks, navCount: navCountAtSwReady, precache: stats, offline: offlineDetail, requests: null };
   await context.close();
@@ -392,19 +383,19 @@ const appShellMatch = swSource.match(/const APP_SHELL = \[([\s\S]*?)\n\];/);
 if (!appShellMatch) throw new Error('Unable to read APP_SHELL from sw.js');
 const appShellPaths = Array.from(appShellMatch[1].matchAll(/['"]([^'"]+)['"]/g), (match) => match[1]);
 const expectedPrecacheUrls = Array.from(new Set(
-  appShellPaths.concat(pages.map((page) => './' + page))
-    .filter((path) => path !== './' && path !== '/' &&
-      (path === './account/index.html' || path === './account/bootstrap.html' ||
-        !/\.html(?:\?|$)/i.test(path)))
+  appShellPaths
+    .concat(pages.filter(page => !isProtectedPage(page)).map((page) => './' + page))
+    .filter((path) => path !== './')
     .map((path) => new URL(path, baseUrl + '/').href)
 ));
+const protectedUrls = pages.filter(isProtectedPage).map(page => new URL(page, baseUrl + '/').href);
 const report = {};
 let browser;
 let failed = false;
 const failures = [];
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
-  await sectionA(browser, baseUrl, report, expectedPrecacheUrls);
+  await sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls);
   await sectionB(browser, baseUrl, report);
   await sectionC(browser, baseUrl, report);
   for (const key of ['A', 'B', 'C']) {

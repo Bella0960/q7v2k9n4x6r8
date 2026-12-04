@@ -49,7 +49,7 @@ const env = {
   ASSETS: {
     async fetch(request) {
       const path = new URL(request.url).pathname;
-      if (path === '/shared/js/mao-account-scope.js') {
+      if (path === '/account/account-scope.js') {
         // Referenced by worker.js but not part of the supplied snapshot; serve an empty stand-in.
         return new Response('/* stand-in for mao-account-scope.js */', { headers: { 'content-type': 'text/javascript' } });
       }

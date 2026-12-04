@@ -1,4 +1,5 @@
 import {ApiError, ok, readJsonBody} from './http.js';
+import {enqueueSocialPush} from './mao-social-push.js';
 import {randomToken, sha256Hex} from './crypto.js';
 
 const ACCOUNT = /^MAO-[A-Z0-9]{12,24}$/;
@@ -8,7 +9,7 @@ const KEY_ID = /^[a-f0-9]{32}$/;
 const IV = /^[A-Za-z0-9_-]{16}$/;
 const CIPHER = /^[A-Za-z0-9_-]{22,1800}$/;
 const MEDIA_ID = /^med_[A-Za-z0-9_-]{16,64}$/;
-const MEDIA_CIPHER = /^[A-Za-z0-9_-]{24,560000}$/;
+const MEDIA_CIPHER = /^[A-Za-z0-9_-]{24,546155}$/;
 const MEDIA_MIME = {
   image: new Set(['image/jpeg']),
   voice: new Set(['audio/mp4','audio/webm','audio/ogg','audio/aac','audio/wav'])
@@ -58,7 +59,7 @@ function validateMedia(value) {
   requireString(value.ct,MEDIA_CIPHER,'E2EE_MEDIA_CIPHERTEXT_INVALID');
   requireString(value.sk,KEY_ID,'E2EE_MEDIA_SENDER_KEY_INVALID');
   requireString(value.rk,KEY_ID,'E2EE_MEDIA_RECIPIENT_KEY_INVALID');
-  if(!MEDIA_MIME[value.kind]?.has(value.mime)) {
+  if(!Object.hasOwn(MEDIA_MIME,value.kind)||!MEDIA_MIME[value.kind].has(value.mime)) {
     reject('E2EE_MEDIA_TYPE_INVALID','只允许加密 JPEG 图片和语音文件');
   }
   return value;
@@ -99,36 +100,6 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
     return {low,high,friendshipId:friend.source_request_id};
   }
 
-  // Server-authoritative chat list: approved, active, unblocked friends only.
-  // Return metadata, NEVER message bodies, key material or old approvals.
-  // The friendship generation in this query also prevents old conversations
-  // from resurfacing after remove + re-approve.
-  function conversations(actor) {
-    return transaction(()=>{
-      assertSession(actor,now());
-      const list=rows(
-        "SELECT peer.id AS id, peer.username AS display_name, "+
-        "(SELECT MAX(m.created_at) FROM mao_social_messages m "+
-        " WHERE m.pair_low=f.pair_low AND m.pair_high=f.pair_high "+
-        " AND m.source_request_id=f.source_request_id) AS last_at "+
-        "FROM mao_social_friends f "+
-        "JOIN mao_accounts peer ON peer.id=CASE WHEN f.pair_low=? THEN f.pair_high ELSE f.pair_low END "+
-        "WHERE (f.pair_low=? OR f.pair_high=?) AND f.status='accepted' "+
-        "AND peer.status='active' AND (peer.role='super_admin' OR peer.authorized_at IS NOT NULL) "+
-        "AND NOT EXISTS (SELECT 1 FROM mao_social_blocks b WHERE "+
-        "(b.blocker_id=f.pair_low AND b.blocked_id=f.pair_high) OR "+
-        "(b.blocker_id=f.pair_high AND b.blocked_id=f.pair_low)) "+
-        "ORDER BY (last_at IS NULL),last_at DESC,peer.username COLLATE NOCASE LIMIT 100",
-        actor.account_id,actor.account_id,actor.account_id
-      );
-      return ok({ownerAccountId:actor.account_id,
-        conversations:list.map(row=>({
-          id:row.id,displayName:row.display_name,
-          lastMessageAt:row.last_at===null?null:Number(row.last_at)
-        }))});
-    });
-  }
-
   function publicKey(actor,id) {
     const record=query('SELECT account_id,public_key,key_id,created_at FROM mao_social_e2ee_keys WHERE account_id=?',id);
     return ok({ownerAccountId:actor.account_id,accountId:id,
@@ -160,23 +131,28 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
 
   function messages(request,actor,peer,method) {
     if(method==='GET') {
-      const after=Number(new URL(request.url).searchParams.get('after')||0);
+      const params=new URL(request.url).searchParams;
+      const after=Number(params.get('after')||0);
       if(!Number.isSafeInteger(after)||after<0)reject('SOCIAL_CURSOR_INVALID');
       return transaction(()=>{
         assertSession(actor,now());
         const {low,high,friendshipId}=relation(actor,peer);
-        const list=rows("SELECT seq,id,sender_id,recipient_id,client_message_id,body,created_at "+
-          "FROM mao_social_messages WHERE pair_low=? AND pair_high=? "+
-          "AND source_request_id=? AND seq>? ORDER BY seq LIMIT 50",low,high,friendshipId,after);
-        return ok({ownerAccountId:actor.account_id,peerId:peer,friendshipId,
+        const cursor=params.get('generation')===friendshipId ? after : 0;
+        const list=rows("SELECT m.*,r.delivered_at,r.read_at "+
+          "FROM mao_social_messages m LEFT JOIN mao_social_receipts r ON r.message_id=m.id WHERE pair_low=? AND pair_high=? "+
+          "AND source_request_id=? AND seq>? ORDER BY seq LIMIT 51",low,high,friendshipId,cursor);
+        const hasMore=list.length>50;
+        if(hasMore)list.pop();
+        return ok({ownerAccountId:actor.account_id,peerId:peer,friendshipId,hasMore,
           messages:list.map(row=>{
             let envelope;
             try{envelope=JSON.parse(row.body);validateEnvelope(envelope)}
             catch{throw new ApiError(503,'E2EE_MESSAGE_FORMAT_ERROR','聊天记录含无法验证的旧消息格式');}
             return {seq:Number(row.seq),id:row.id,senderId:row.sender_id,
               recipientId:row.recipient_id,clientMessageId:row.client_message_id,
-              envelope,createdAt:Number(row.created_at)};
-          }),nextCursor:list.length?Number(list[list.length-1].seq):after});
+              envelope,createdAt:Number(row.created_at),
+              deliveredAt:row.delivered_at,readAt:row.read_at};
+          }),nextCursor:list.length?Number(list[list.length-1].seq):cursor});
       });
     }
     throw new Error('Encrypted POST requires prevalidated JSON');
@@ -186,7 +162,7 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
     const body=await readJsonBody(request,3400);
     const clientMessageId=requireString(body.clientMessageId,CLIENT_MESSAGE_ID,'SOCIAL_MESSAGE_ID_INVALID');
     const expectedFriendshipId=requireString(body.friendshipId,CLIENT_MESSAGE_ID,'SOCIAL_FRIENDSHIP_ID_REQUIRED');
-    if('text' in body || 'plaintext' in body)reject('E2EE_PLAINTEXT_REJECTED','服务端拒绝明文消息');
+    if(Object.keys(body).sort().join(',')!=='clientMessageId,envelope,friendshipId')reject('E2EE_PLAINTEXT_REJECTED','服务端拒绝明文消息');
     const serialized=validateEnvelope(body.envelope);
     return transaction(()=>{
       const time=now();
@@ -204,7 +180,7 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
       const old=query('SELECT * FROM mao_social_messages WHERE sender_id=? AND client_message_id=?',
         actor.account_id,clientMessageId);
       if(old){
-        if(old.recipient_id!==peer||old.source_request_id!==friendshipId||old.body!==serialized)
+        if(query('SELECT 1 FROM mao_social_e2ee_media WHERE message_id=?',old.id)||old.recipient_id!==peer||old.source_request_id!==friendshipId||old.body!==serialized)
           throw new ApiError(409,'SOCIAL_MESSAGE_ID_REUSED','消息编号已绑定另一条加密消息');
         return ok({friendshipId,replay:true,message:{id:old.id,seq:Number(old.seq),
           senderId:actor.account_id,recipientId:peer,clientMessageId,
@@ -218,6 +194,7 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
         '(id,pair_low,pair_high,source_request_id,sender_id,recipient_id,client_message_id,body,created_at) '+
         'VALUES(?,?,?,?,?,?,?,?,?) RETURNING seq',id,low,high,friendshipId,
         actor.account_id,peer,clientMessageId,serialized,time);
+      enqueueSocialPush(store,id,time);
       return ok({friendshipId,message:{id,seq:Number(inserted[0].seq),senderId:actor.account_id,
         recipientId:peer,clientMessageId,envelope:body.envelope,createdAt:time}});
     });
@@ -227,7 +204,7 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
   // ciphertext attachment, so failed uploads cannot publish an orphaned item.
   async function sendMedia(request,actor,peer) {
     const body=await readJsonBody(request,600000);
-    if('text' in body || 'plaintext' in body || 'bytes' in body) {
+    if(Object.keys(body).sort().join(',')!=='attachment,clientMessageId,envelope,friendshipId') {
       reject('E2EE_PLAINTEXT_REJECTED','服务器只接收加密后的媒体');
     }
     const clientMessageId=requireString(body.clientMessageId,CLIENT_MESSAGE_ID,'SOCIAL_MESSAGE_ID_INVALID');
@@ -287,9 +264,35 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
         'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
         attachment.id,id,low,high,friendshipId,actor.account_id,peer,clientMessageId,
         attachment.kind,attachment.mime,attachment.iv,attachment.ct,attachment.sk,attachment.rk,time);
+      enqueueSocialPush(store,id,time);
       return ok({friendshipId,mediaId:attachment.id,message:{
         id,seq:Number(saved[0].seq),clientMessageId,senderId:actor.account_id,
         recipientId:peer,envelope:body.envelope,createdAt:time}});
+    });
+  }
+
+  async function acknowledge(request,actor,peer) {
+    const {friendshipId: expected,ids,state}=await readJsonBody(request,4096);
+    requireString(expected,CLIENT_MESSAGE_ID,'SOCIAL_FRIENDSHIP_ID_REQUIRED');
+    if(!Array.isArray(ids)||!ids.length||ids.length>50||!['delivered','read'].includes(state)){
+      reject('SOCIAL_RECEIPT_INVALID');
+    }
+    return transaction(()=>{
+      const time=now();
+      assertSession(actor,time);
+      const {friendshipId}=relation(actor,peer);
+      if(friendshipId!==expected)throw new ApiError(409,'SOCIAL_FRIENDSHIP_CHANGED','好友关系已更新');
+      for(const id of new Set(ids)){
+        requireString(id,CLIENT_MESSAGE_ID,'SOCIAL_RECEIPT_INVALID');
+        if(!query('SELECT 1 FROM mao_social_messages WHERE id=? AND sender_id=? AND recipient_id=? AND source_request_id=?',
+          id,peer,actor.account_id,friendshipId)){
+          throw new ApiError(404,'SOCIAL_MESSAGE_MISSING','找不到该消息');
+        }
+        rows(`INSERT INTO mao_social_receipts(message_id,delivered_at,read_at) VALUES(?,?,?)
+          ON CONFLICT(message_id) DO UPDATE SET read_at=coalesce(mao_social_receipts.read_at,excluded.read_at)`,
+          id,time,state==='read'?time:null);
+      }
+      return ok({friendshipId,state});
     });
   }
 
@@ -314,7 +317,16 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
       if(env.MAO_SOCIAL_E2EE_ENABLED!=='true'){
         throw new ApiError(503,'E2EE_CHAT_NOT_ENABLED','加密真人聊天仍处于测试关闭状态');
       }
-      if(path==='/api/social/e2ee/conversations' && method==='GET')return conversations(actor);
+      const target=/^\/api\/social\/e2ee\/notifications\/(msg_[A-Za-z0-9_-]{16,64})$/.exec(path);
+      if(target&&method==='GET')return transaction(()=>{
+        assertSession(actor,now());
+        const message=query('SELECT sender_id,source_request_id FROM mao_social_messages WHERE id=? AND recipient_id=?',
+          target[1],actor.account_id);
+        if(!message)throw new ApiError(404,'SOCIAL_MESSAGE_MISSING','找不到该消息');
+        const {friendshipId}=relation(actor,message.sender_id);
+        if(friendshipId!==message.source_request_id)throw new ApiError(404,'SOCIAL_MESSAGE_MISSING','找不到该消息');
+        return ok({ownerAccountId:actor.account_id,peerId:message.sender_id});
+      });
       const k='/api/social/e2ee/keys';
       if(path===k && method==='GET')return transaction(()=>{
         assertSession(actor,now());return publicKey(actor,actor.account_id);
@@ -328,6 +340,8 @@ export function createMaoSocialE2EE({store,env={},now=()=>Date.now()}) {
       if(upload&&method==='POST')return sendMedia(request,actor,upload[1]);
       const media=/^\/api\/social\/e2ee\/chats\/(MAO-[A-Z0-9]{12,24})\/media\/(med_[A-Za-z0-9_-]{16,64})$/.exec(path);
       if(media&&method==='GET')return getMedia(actor,media[1],media[2]);
+      const receipt=/^\/api\/social\/e2ee\/chats\/(MAO-[A-Z0-9]{12,24})\/receipts$/.exec(path);
+      if(receipt&&method==='POST')return acknowledge(request,actor,receipt[1]);
       const chat=/^\/api\/social\/e2ee\/chats\/(MAO-[A-Z0-9]{12,24})\/messages$/.exec(path);
       if(chat&&method==='GET')return messages(request,actor,chat[1],method);
       if(chat&&method==='POST')return send(request,actor,chat[1]);

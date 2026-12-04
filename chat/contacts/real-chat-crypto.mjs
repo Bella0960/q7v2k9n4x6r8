@@ -99,8 +99,14 @@ export async function loadDeviceIdentity(db,accountId){
 export async function saveDeviceIdentity(db,accountId,identity){
   return new Promise((resolve,reject)=>{
     const tx=db.transaction('keys','readwrite');
-    tx.objectStore('keys').put(serializeDeviceKey(accountId,identity));
-    tx.oncomplete=resolve;
+    const keys=tx.objectStore('keys');
+    const get=keys.get(accountId);
+    let selected;
+    get.onsuccess=()=>{
+      selected=get.result||serializeDeviceKey(accountId,identity);
+      if(!get.result)keys.add(selected);
+    };
+    tx.oncomplete=()=>resolve(selected);
     tx.onerror=()=>reject(new Error('本机无法持久保存聊天密钥，已停止发送'));
     tx.onabort=()=>reject(new Error('设备密钥存储被取消'));
   });

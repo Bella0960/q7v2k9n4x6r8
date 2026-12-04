@@ -1,8 +1,6 @@
 import { ApiError, ok, readJsonBody } from './http.js';
 import { randomToken, sha256Hex } from './crypto.js';
 import { createMaoSocialE2EE } from './mao-social-e2ee.js';
-import { proxySocialAuthority } from './social-authority-proxy.js';
-import { isolatedQaAuthorityFounderId } from './qa-identity-bootstrap.js';
 
 const ID = /^MAO-[A-Z0-9]{12,24}$/;
 const REQUEST_ID = /^[A-Za-z0-9_-]{8,96}$/;
@@ -32,9 +30,7 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
     }
   }
   function assertAdmin(actor, time) {
-    const qaFounder = isolatedQaAuthorityFounderId(env);
     if (actor.role !== 'super_admin' ||
-        (env.MAO_QA_ISOLATED_IDENTITY_CORE === 'true' && (!qaFounder || actor.account_id !== qaFounder)) ||
         !store.isActiveMaoSuperAdminSession(actor.account_id, actor.session_id, time)) {
       throw new ApiError(403, 'SOCIAL_ADMIN_ONLY', '仅 001 管理员有审批权限');
     }
@@ -50,21 +46,13 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
       "(blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1",
       a, b, b, a)) throw new ApiError(403, 'SOCIAL_BLOCKED', '双方无法联系');
   }
-  function friendship(a, b) {
-    if (a === b) throw new ApiError(400, 'SOCIAL_SELF', '不能添加自己');
-    eligible(a); eligible(b); notBlocked(a, b);
-    const [low, high] = pair(a, b);
-    const relation = one("SELECT source_request_id FROM mao_social_friends " +
-      "WHERE pair_low = ? AND pair_high = ? AND status = 'accepted' LIMIT 1", low, high);
-    if (!relation) {
-      throw new ApiError(403, 'SOCIAL_NOT_APPROVED', '尚未通过 001 管理员好友审批');
-    }
-    return [low, high, relation.source_request_id];
-  }
-
   async function actorOf(request) {
     const actor = await accountAuth.getAuthenticatedAccount(request);
     if (!actor) throw new ApiError(401, 'SOCIAL_LOGIN_REQUIRED', '请登录正式 MAO 账号');
+    valid(actor.account_id, ID, 'SOCIAL_IDENTITY_INVALID');
+    if (request.headers.get('x-mao-account-context') !== actor.account_id) {
+      throw new ApiError(409, 'ACCOUNT_CONTEXT_CHANGED', '当前页面账号已切换，请重新进入');
+    }
     if (actor.status !== 'active' || (actor.role !== 'super_admin' && !actor.authorized_at)) {
       throw new ApiError(403, 'SOCIAL_INVITE_REQUIRED', '请先完成一人一码授权');
     }
@@ -126,6 +114,9 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
         "AND status IN ('pending_peer','pending_admin')", low, high)) {
         throw new ApiError(409, 'SOCIAL_PENDING', '已有待处理申请');
       }
+      const recent = one("SELECT COUNT(*) AS n FROM mao_social_requests WHERE requester_id = ? AND created_at > ?",
+        actor.account_id, time - 3600000);
+      if (Number(recent.n) >= 20) throw new ApiError(429, 'SOCIAL_REQUEST_RATE_LIMIT', '申请过于频繁');
       const pending = one("SELECT COUNT(*) AS n FROM mao_social_requests WHERE requester_id = ? " +
         "AND status IN ('pending_peer','pending_admin')", actor.account_id);
       if (Number(pending.n) >= 20) throw new ApiError(429, 'SOCIAL_PENDING_LIMIT', '待处理申请过多');
@@ -252,6 +243,14 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
           time, low, high);
         return ok({ removed: changed.length === 1 });
       }
+      if (action === 'report') {
+        if (!one("SELECT id FROM mao_social_requests WHERE pair_low=? AND pair_high=? LIMIT 1", low, high)) {
+          throw new ApiError(404, 'SOCIAL_REQUEST_MISSING', '未找到相关好友申请');
+        }
+        rows("INSERT OR IGNORE INTO mao_social_reports (reporter_id,reported_id,created_at) VALUES (?,?,?)",
+          actor.account_id, peer, time);
+        return ok({ reported: true });
+      }
       if (action === 'block') {
         rows("INSERT OR IGNORE INTO mao_social_blocks (blocker_id,blocked_id,created_at) VALUES (?,?,?)",
           actor.account_id, peer, time);
@@ -266,74 +265,13 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
     });
   }
 
-  async function chat(request, actor, peer, method) {
-    if (method === 'GET') {
-      const after = Number(new URL(request.url).searchParams.get('after') || 0);
-      if (!Number.isSafeInteger(after) || after < 0) {
-        throw new ApiError(400, 'SOCIAL_CURSOR_INVALID', '消息游标不合法');
-      }
-      return transaction(() => {
-        const time = now();
-        assertSession(actor, time);
-        const [low, high, sourceRequestId] = friendship(actor.account_id, peer);
-        const list = rows("SELECT seq,id,sender_id,recipient_id,body,created_at FROM mao_social_messages " +
-          "WHERE pair_low=? AND pair_high=? AND source_request_id=? AND seq>? ORDER BY seq ASC LIMIT 50",
-          low, high, sourceRequestId, after);
-        return ok({ ownerAccountId: actor.account_id, peerId: peer, friendshipId: sourceRequestId,
-          messages: list.map(m => ({ seq: Number(m.seq), id: m.id, senderId: m.sender_id,
-            recipientId: m.recipient_id, text: m.body, createdAt: Number(m.created_at) })),
-          nextCursor: list.length ? Number(list[list.length - 1].seq) : after });
-      });
-    }
-    const body = await readJsonBody(request, 5000);
-    const text = String(body.text || '').trim();
-    const clientMessageId = valid(body.clientMessageId, REQUEST_ID, 'SOCIAL_MESSAGE_ID_INVALID');
-    const expectedFriendshipId = valid(body.friendshipId, REQUEST_ID, 'SOCIAL_FRIENDSHIP_ID_REQUIRED');
-    if (!text || Array.from(text).length > 2000) {
-      throw new ApiError(400, 'SOCIAL_MESSAGE_INVALID', '消息内容长度不符合要求');
-    }
-    return transaction(() => {
-      const time = now();
-      assertSession(actor, time);
-      const [low, high, sourceRequestId] = friendship(actor.account_id, peer);
-      if (expectedFriendshipId !== sourceRequestId) {
-        throw new ApiError(409, 'SOCIAL_FRIENDSHIP_CHANGED', '好友关系已经变化，请重新打开聊天');
-      }
-      const old = one("SELECT * FROM mao_social_messages WHERE sender_id=? AND client_message_id=?",
-        actor.account_id, clientMessageId);
-      if (old) {
-        if (old.recipient_id !== peer || old.body !== text ||
-            old.source_request_id !== sourceRequestId) {
-          throw new ApiError(409, 'SOCIAL_MESSAGE_ID_REUSED', '消息编号已经使用');
-        }
-        return ok({ friendshipId: sourceRequestId, message: { id: old.id, seq: Number(old.seq),
-          senderId: actor.account_id, recipientId: peer, text, createdAt: Number(old.created_at) },
-          replay: true });
-      }
-      // Per-account abuse boundary is checked in the same SQLite transaction as the insert.
-      const recent = one("SELECT COUNT(*) AS n FROM mao_social_messages WHERE sender_id = ? AND created_at > ?",
-        actor.account_id, time - 60000);
-      if (Number(recent.n) >= 60) throw new ApiError(429, 'SOCIAL_MESSAGE_RATE_LIMIT', '发送过于频繁，请稍后再试');
-      const id = 'msg_' + randomToken(18);
-      const result = rows("INSERT INTO mao_social_messages " +
-        "(id,pair_low,pair_high,source_request_id,sender_id,recipient_id,client_message_id,body,created_at) " +
-        "VALUES (?,?,?,?,?,?,?,?,?) RETURNING seq",
-        id, low, high, sourceRequestId, actor.account_id, peer, clientMessageId, text, time);
-      return ok({ friendshipId: sourceRequestId, message: { id, seq: Number(result[0].seq),
-        senderId: actor.account_id, recipientId: peer, text, createdAt: time } });
-    });
-  }
-
   return { handle: async (request, path, method) => {
     if (!path.startsWith('/api/social/') && !path.startsWith('/api/admin/social/')) return null;
     if (env.MAO_SOCIAL_ENABLED !== 'true') {
       throw new ApiError(503, 'SOCIAL_NOT_ENABLED', '真人好友服务尚未通过完整验收');
     }
-    // Never authorize peers from the gateway's stale account mirror.
-    if (env.MAO_IDENTITY_MODE === 'delegated_preview') {
-      return proxySocialAuthority({request,path,method,env,accountAuth});
-    }
     const actor = await actorOf(request);
+    if (path === '/api/social/status' && method === 'GET') return ok({ enabled: true });
     if (path.startsWith('/api/social/e2ee/')) return secureChat.handle(request,path,method,actor);
     if (path === '/api/social/friend-codes' && method === 'POST') return rotate(actor);
     if (path === '/api/social/friend-requests' && method === 'POST') return apply(request, actor);
@@ -348,18 +286,11 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
     if (path === '/api/social/friends' && method === 'GET') return listFriends(actor);
     const remove = /^\/api\/social\/friends\/(MAO-[A-Z0-9]{12,24})$/.exec(path);
     if (remove && method === 'DELETE') return manageFriend(actor, remove[1], 'remove');
+    const report = /^\/api\/social\/friends\/(MAO-[A-Z0-9]{12,24})\/report$/.exec(path);
+    if (report && method === 'POST') return manageFriend(actor, report[1], 'report');
     const block = /^\/api\/social\/friends\/(MAO-[A-Z0-9]{12,24})\/block$/.exec(path);
     if (block && (method === 'POST' || method === 'DELETE')) {
       return manageFriend(actor, block[1], method === 'POST' ? 'block' : 'unblock');
-    }
-    const messages = /^\/api\/social\/chats\/(MAO-[A-Z0-9]{12,24})\/messages$/.exec(path);
-    if (messages && (method === 'GET' || method === 'POST')) {
-      // Isolated QA-only plaintext transport. Do not enable before key exchange,
-      // end-to-end encryption and cross-device recovery have passed acceptance.
-      if (env.MAO_SOCIAL_CHAT_ENABLED !== 'true') {
-        throw new ApiError(503, 'SOCIAL_CHAT_NOT_ENABLED', '真人私聊尚未完成端到端加密验收');
-      }
-      return chat(request, actor, messages[1], method);
     }
     throw new ApiError(404, 'SOCIAL_ROUTE_NOT_FOUND', '真人好友接口不存在');
   } };

@@ -7,25 +7,12 @@ import {parseFriendQr, friendRequestUrl} from '../chat/contacts/friend-qr-scan.m
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const get = name => readFileSync(resolve(root, name), 'utf8');
-const chat = get('chat/chat/chat.html');
-const contacts = get('chat/contacts/contacts.html');
 const scanner = get('chat/contacts/scan-friend.html');
-const origin = 'https://preview.example.test';
+const origin = 'https://qa-phone-founder-001-keyreset-20261111.preview.mao520.com';
 const code = 'af'.repeat(32);
 
-test('restored friend actions stay in the existing menu and preserve group entry',()=>{
-  assert.match(chat,/id="menuRealFriends" style="display:none;"/);
-  assert.match(chat,/id="menuRealScan" style="display:none;"/);
-  assert.match(chat,/MAOMAORealChatList\.owner\(\)/);
-  assert.match(chat,/document\.getElementById\('groupEntryBtn'\)\.click\(\)/);
-  assert.match(chat,/real-friends\.html/);
-  assert.match(chat,/scan-friend\.html/);
-});
-
-test('contacts restores its uncluttered AI-role entry without a duplicate real-friends tile', () => {
-  assert.doesNotMatch(contacts, /id="goRealFriends"|真人好友 · 申请与聊天/);
-  assert.match(contacts, /id="goManageRole"/);
-  assert.match(contacts, /id="contactList"/);
+test('the independently owned friends page links to the QR scanner', () => {
+  assert.match(get('chat/contacts/real-friends.html'), /href="\.\/scan-friend\.html"/);
 });
 
 test('friend QR parser accepts only a current-origin exact QR invite or raw code', () => {

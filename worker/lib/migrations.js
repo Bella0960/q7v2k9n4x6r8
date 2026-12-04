@@ -1,3 +1,6 @@
+import { VERSION as CLOUD_VERSION, SQL as CLOUD_SQL } from '../migrations/0020_cloud_role_context.js';
+import { VERSION as SOCIAL_PUSH_VERSION, SQL as SOCIAL_PUSH_SQL } from '../migrations/0019_mao_social_push_consent.js';
+import { VERSION as SOCIAL_VERSION, SQL as SOCIAL_SQL } from '../migrations/0018_mao_social_encrypted.js';
 import { SQL as INIT_SQL, VERSION as INIT_VERSION } from '../migrations/0001_init.js';
 import { SQL as AUTONOMY_SQL, VERSION as AUTONOMY_VERSION } from '../migrations/0002_autonomy_metadata.js';
 import { SQL as DEVICE_PAIRING_SQL, VERSION as DEVICE_PAIRING_VERSION } from '../migrations/0003_device_pairing.js';
@@ -13,9 +16,7 @@ import { SQL as MAO_ACCOUNT_RESTORE_STATE_SQL, VERSION as MAO_ACCOUNT_RESTORE_ST
 import { SQL as MAO_ADMIN_DIRECTORY_INDEXES_SQL, VERSION as MAO_ADMIN_DIRECTORY_INDEXES_VERSION } from '../migrations/0014_mao_admin_directory_indexes.js';
 import { SQL as MAO_ACCOUNT_AUDIT_CURSOR_SQL, VERSION as MAO_ACCOUNT_AUDIT_CURSOR_VERSION } from '../migrations/0015_mao_account_audit_cursor.js';
 import { SQL as MAO_GLOBAL_AUDIT_CURSOR_SQL, VERSION as MAO_GLOBAL_AUDIT_CURSOR_VERSION } from '../migrations/0016_mao_global_audit_cursor.js';
-import { SQL as MAO_SOCIAL_SQL, VERSION as MAO_SOCIAL_VERSION } from '../migrations/0017_mao_social.js';
-import { SQL as MAO_SOCIAL_E2EE_SQL, VERSION as MAO_SOCIAL_E2EE_VERSION } from '../migrations/0018_mao_social_e2ee.js';
-import { SQL as MAO_SOCIAL_MEDIA_SQL, VERSION as MAO_SOCIAL_MEDIA_VERSION } from '../migrations/0019_mao_social_e2ee_media.js';
+import { SQL as MAO_EMAIL_VERIFICATION_SQL, VERSION as MAO_EMAIL_VERIFICATION_VERSION } from '../migrations/0017_mao_email_verification.js';
 import { SQL as OUTBOUND_INBOX_SQL, VERSION as OUTBOUND_INBOX_VERSION } from '../migrations/0006_outbound_inbox_index.js';
 
 /**
@@ -39,9 +40,10 @@ export const MIGRATIONS = [
   { version: MAO_ADMIN_DIRECTORY_INDEXES_VERSION, sql: MAO_ADMIN_DIRECTORY_INDEXES_SQL },
   { version: MAO_ACCOUNT_AUDIT_CURSOR_VERSION, sql: MAO_ACCOUNT_AUDIT_CURSOR_SQL },
   { version: MAO_GLOBAL_AUDIT_CURSOR_VERSION, sql: MAO_GLOBAL_AUDIT_CURSOR_SQL },
-  { version: MAO_SOCIAL_VERSION, sql: MAO_SOCIAL_SQL },
-  { version: MAO_SOCIAL_E2EE_VERSION, sql: MAO_SOCIAL_E2EE_SQL },
-  { version: MAO_SOCIAL_MEDIA_VERSION, sql: MAO_SOCIAL_MEDIA_SQL }
+  { version: MAO_EMAIL_VERIFICATION_VERSION, sql: MAO_EMAIL_VERIFICATION_SQL },
+  { version: SOCIAL_VERSION, sql: SOCIAL_SQL },
+  { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL },
+  { version: CLOUD_VERSION, sql: CLOUD_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */
@@ -64,7 +66,7 @@ export function splitSql(sql) {
   return statements;
 }
 
-export function applyMigrations(exec, now = Date.now(), transaction = null, migrations = MIGRATIONS) {
+export function applyMigrations(exec, now = Date.now(), transaction = null) {
   exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
   const rows = exec('SELECT version FROM schema_migrations');
   const applied = new Set(rows.map(row => String(row.version)));
@@ -83,29 +85,15 @@ export function applyMigrations(exec, now = Date.now(), transaction = null, migr
         }
       };
 
-  const pending = migrations.filter(migration => !applied.has(migration.version));
-  const isSocial = migration => /^001[789]_mao_social(?:_|$)/.test(migration.version);
-  for (let index = 0; index < pending.length;) {
-    const group = [pending[index++]];
-    // These three additive social migrations form one release unit. Do not
-    // leave a partially enabled schema if a later DDL or version write fails.
-    // Already applied versions remain untouched, including on old installations.
-    if (isSocial(group[0])) {
-      while (index < pending.length && isSocial(pending[index])) group.push(pending[index++]);
-    }
+  for (const migration of MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    // Use Durable Object transactionSync in production; the local SQLite test
+    // adapter uses explicit BEGIN/COMMIT. The DDL and version marker commit as one.
     runTransaction(() => {
-      for (const migration of group) {
-        for (const statement of splitSql(migration.sql)) exec(statement);
-        exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, now);
-      }
+      for (const statement of splitSql(migration.sql)) exec(statement);
+      exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, now);
     });
-    results.push(...group.map(migration => migration.version));
+    results.push(migration.version);
   }
   return results;
-}
-
-// Gateway and non-opt-in runtime must never initialize the social schema.
-export function runtimeMigrations(env = {}) {
-  const social = env.MAO_IDENTITY_MODE !== 'delegated_preview' && env.MAO_SOCIAL_ENABLED === 'true';
-  return social ? MIGRATIONS : MIGRATIONS.filter(m => !/^001[789]_mao_social/.test(m.version));
 }
