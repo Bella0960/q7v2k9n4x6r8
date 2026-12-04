@@ -139,11 +139,12 @@ test('R91 keeps video and photo actions, replaces only their icons, and preserve
   try {
     const page = await openPage(browser, origin, '/chat/chat/chat-detail.html',
       '<button id="btn-header-video" onclick="window.__videoClicked=true"><svg></svg></button>' +
-      '<div class="plus-panel-overlay"><button class="plus-item" data-feat="img" type="button"><span class="plus-icon-circle"><svg></svg></span></button></div>' +
+      '<div class="plus-panel-overlay"><button class="plus-item" data-feat="img" type="button"><span class="plus-icon-circle"><svg></svg></span></button><button class="plus-item" data-feat="video" type="button"><span class="plus-icon-circle"><svg></svg></span></button></div>' +
       '<div id="chat-messages"><div class="msg-row received"><div class="msg-avatar"><svg></svg></div><div class="msg-bubble">你好</div></div></div>');
     assert.equal(await page.locator('#btn-header-video').count(), 1);
     assert.match(await page.locator('#btn-header-video img').getAttribute('src'), /star-white\.svg/);
     assert.match(await page.locator('.plus-item[data-feat="img"] img').getAttribute('src'), /flower-white\.svg/);
+    assert.match(await page.locator('.plus-item[data-feat="video"] img').getAttribute('src'), /moon-white\.svg/);
     assert.match(await page.locator('.msg-avatar img').getAttribute('src'), /avatar-bunny\.svg/);
     await page.locator('#btn-header-video').click();
     assert.equal(await page.evaluate(() => !!window.__videoClicked), true);
