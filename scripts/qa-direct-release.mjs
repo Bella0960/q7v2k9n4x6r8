@@ -778,11 +778,30 @@ async function main() {
         ['npx',['playwright','install','--with-deps','chromium']],
         ...releasePlan.tests.map(file => ['node',['tests/'+file]])
       ] : TESTS;
+  // The fixed QA verify runner requests a full diagnostic sweep without
+  // deployment credentials. Never collect/continue on a deploy path.
+  const collectGates = !deploy && releasePlan.mode === 'standard' &&
+    process.env.SEALED_VERIFY_COLLECT_GATES === '1';
+  const failedGates = [];
+  let gateNumber = 0;
   for (const [command, args] of selected) {
-    run(command, args);
-    if (releasePlan.mode === 'standard' && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
-      run('node', ['tests/moments-publication.browser.mjs']);
+    gateNumber++;
+    try {
+      run(command, args);
+      if (releasePlan.mode === 'standard' && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
+        run('node', ['tests/moments-publication.browser.mjs']);
+      }
+    } catch (error) {
+      if (!collectGates) throw error;
+      failedGates.push(gateNumber);
+      // Raw subprocess output stays in the sealed runner. A failed gate
+      // is never converted into success or permission to deploy.
+      console.error('QA diagnostic gate ' + gateNumber + ' failed: ' + error.message);
     }
+  }
+  if (failedGates.length) {
+    console.error('QA_DIAGNOSTIC_FAILED_GATES:' + failedGates.join(','));
+    throw new Error('Required QA gates failed during diagnostic verification');
   }
   console.log('Node, Vite and Chromium tests passed.');
   if (!deploy) {
