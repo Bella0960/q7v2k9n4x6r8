@@ -799,7 +799,7 @@
   if (window.__MAOMAO_R91_CHAT_UI_LOADER__) return;
   window.__MAOMAO_R91_CHAT_UI_LOADER__ = true;
   var current = document.currentScript;
-  var src = current && current.src ? new URL('r91-chat-ui.js', current.src).href : '../../shared/js/r91-chat-ui.js';
+  var src = current && current.src ? new URL('r91-chat-ui.js?v=20261204r91v1', current.src).href : '../../shared/js/r91-chat-ui.js';
   var script = document.createElement('script');
   script.src = src;
   script.async = false;
