@@ -844,7 +844,11 @@
         else openEditor('');
       }
     });
-    overlay.querySelector('[data-r91-primary]').addEventListener('click', function (event) { event.stopPropagation(); });
+    overlay.querySelector('[data-r91-primary]').addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (editorOpen) saveEditor();
+      else openEditor('');
+    });
     overlay.querySelector('#r91GroupName').addEventListener('keydown', function (event) {
       if (event.key === 'Enter') { event.preventDefault(); saveEditor(); }
     });
