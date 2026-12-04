@@ -43,6 +43,8 @@ on:
       - 'wrangler.jsonc'
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
+      - 'shared/js/r91-chat-ui.js'
+      - 'shared/css/r91-chat-ui.css'
       - 'shared/js/wallpaper-store.js'
       - 'beauty/beauty.html'
       - 'settings/settings.html'
