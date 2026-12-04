@@ -60,6 +60,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   padding: 34px 0;
 }
 .panel[hidden] { display: none; }
+/* hidden must override button display rules, including QA registration controls. */
+.account-shell [hidden] { display: none !important; }
 .eyebrow {
   margin: 0 0 12px;
   color: #999ba2;
