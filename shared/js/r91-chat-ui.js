@@ -339,7 +339,8 @@
           var next = safeGet(key) !== 'true';
           safeSet(key, next ? 'true' : 'false');
           action.innerHTML = action.innerHTML.replace(next ? '置顶' : '取消置顶', next ? '取消置顶' : '置顶');
-          if (next) container.insertBefore(row, container.firstElementChild);
+          if (typeof global.renderChatList === 'function') global.renderChatList();
+          else if (next) container.insertBefore(row, container.firstElementChild);
           toast(next ? '已置顶' : '已取消置顶');
         } else if (kind === 'unread') {
           var unread = safeGet('r91_unread_' + id) !== '1';
