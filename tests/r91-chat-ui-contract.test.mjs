@@ -14,6 +14,8 @@ test('R91 runtime parses and loads only through the existing chat beauty layer',
   assert.match(loader, /r91-chat-ui\.js\?v=20261204r91v1/);
   assert.match(runtime, /new URL\('\.\.\/css\/r91-chat-ui\.css\?v=20261204r91v1'/);
   assert.doesNotMatch(runtime, /主题工作台|主题商城/);
+  assert.match(runtime, /function isTargetPage/);
+  assert.match(runtime, /pathname\.endsWith\('\/chat\.html'\)/);
 });
 
 test('default avatar is the original monochrome bunny and photo shortcut uses the white Mao Soft asset', () => {
