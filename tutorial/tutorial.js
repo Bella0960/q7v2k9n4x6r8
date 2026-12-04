@@ -21,6 +21,33 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-04',
+      pr: 620,
+      taskId: 'R90-R87-R88-DELIVERY',
+      guideIds: ['chat-settings', 'desktop'],
+      title: '手机界面与桌面图标联合交付',
+      status: 'qa-pending',
+      highlights: ['沿用聊天加号菜单、手机界面修复及 Mao. Soft 桌面图标的既有教程；联合交付待正式手机 QA。']
+    },
+    {
+      date: '2026-12-03',
+      pr: 619,
+      taskId: 'R88-MAO-SOFT-DESKTOP',
+      guideIds: ['desktop'],
+      title: 'Mao. Soft 桌面图标',
+      status: 'qa-pending',
+      highlights: ['桌面默认图标换成 Mao. Soft 灰白图案。按原位置点击图标进入应用，也可在设置里继续使用自定义图标。']
+    },
+    {
+      date: '2026-12-04',
+      pr: 618,
+      taskId: 'R87-MOBILE-QA',
+      guideIds: ['chat-settings'],
+      title: '手机界面与聊天加号菜单',
+      status: 'qa-pending',
+      highlights: ['点输入栏左侧「＋」打开纵向功能列表。点「更多」展开其他工具，点列表外侧收起。']
+    },
+    {
+      date: '2026-12-04',
       pr: 614,
       taskId: 'CHAT-CORE-INTEGRATION-R74',
       guideIds: ['reply-bubbles', 'backup-integrity'],

@@ -52,6 +52,7 @@ try {
           ? route.continue() : route.abort());
       await context.addInitScript(themePreset => {
         localStorage.setItem('maomao_chat_theme_preset', themePreset);
+        localStorage.setItem('chat_summary_auto_light-qa', '0');
         localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'light-qa', name: '测试角色' }]));
         localStorage.setItem('chat_history_light-qa', JSON.stringify(Array.from({ length: 30 }, (_, i) => ({
           role: i % 2 ? 'user' : 'received',
@@ -60,6 +61,11 @@ try {
         }))));
       }, theme);
       const page = await context.newPage();
+      const safeBottom = width <= 430 ? 34 : 0;
+      if (safeBottom) {
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: safeBottom } });
+      }
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       try {
@@ -117,47 +123,32 @@ try {
         await page.locator('.plus-panel-sheet').waitFor({ state: 'visible' });
         const panel = page.locator('.plus-panel-sheet');
         await panel.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
-        const openForm = await page.locator('#chat-form').boundingBox();
         const sheet = await panel.boundingBox();
-        assert.ok(openForm.y + openForm.height <= sheet.y + 1, 'sheet stays below the composer');
-        assert.ok(Math.abs(sheet.y + sheet.height - (shellBox.y + shellBox.height)) <= 2, 'sheet meets the bottom edge');
+        const firstAction = panel.locator('[data-feat="img"]');
+        const initial = await firstAction.boundingBox();
+        assert.ok(initial.x > shellBox.x && initial.x - shellBox.x <= 40, 'menu actions align near the left edge');
+        assert.ok(initial.y >= shellBox.y + shellBox.height * .4, 'the opening list starts in the lower half');
+        assert.ok(sheet.y + sheet.height <= shellBox.y + shellBox.height - safeBottom + 1,
+          'the scroll viewport clears the bottom safe area');
         const layout = await panel.evaluate(el => {
-          const styles = getComputedStyle(el);
-          const rows = [...el.querySelectorAll('.plus-action-row')].map(row => {
-            const buttons = [...row.children];
-            return {
-              labels: buttons.map(button => button.innerText.trim()),
-              oneLine: buttons.every(button => button.offsetTop === buttons[0].offsetTop),
-              fits: buttons.every(button => button.scrollWidth <= button.clientWidth + 1)
-            };
-          });
-          const primary = el.querySelector('.plus-primary-actions');
-          const primaryStyle = getComputedStyle(primary);
-          const buttons = [...primary.children];
-          const firstWidth = buttons[0].getBoundingClientRect().width;
-          return { rows, primary: {
-            display: primaryStyle.display, distribution: primaryStyle.justifyContent,
-            background: primaryStyle.backgroundColor, radius: parseFloat(primaryStyle.borderTopLeftRadius),
-            transparent: buttons.every(button => getComputedStyle(button).backgroundColor === 'rgba(0, 0, 0, 0)'),
-            iconSpacing: buttons.every(button => parseFloat(getComputedStyle(button).gap) >= 7),
-            equalWidths: buttons.every(button => Math.abs(button.getBoundingClientRect().width - firstWidth) <= 1)
-          }, blur: styles.backdropFilter, background: styles.backgroundColor, shadow: styles.boxShadow };
+          const buttons = [...el.querySelectorAll('.plus-action-row > button')];
+          const rects = buttons.map(button => button.getBoundingClientRect());
+          return {
+            labels: buttons.map(button => button.innerText.trim()),
+            vertical: rects.every((rect, index) => index === 0 || rect.top >= rects[index - 1].bottom),
+            fits: buttons.every(button => button.scrollWidth <= button.clientWidth + 1),
+            touchTargets: rects.every(rect => rect.height >= 44)
+          };
         });
-        assert.deepEqual(layout.rows.map(row => row.labels), [
-          ['相片', '位置', '红包', '转账', '语音通话'],
-          ['礼物', '语音输入', '收藏', '群组工具', '更多']
+        assert.deepEqual(layout.labels, [
+          '相片', '位置', '红包', '转账', '语音通话',
+          '礼物', '语音输入', '收藏', '群组工具', '更多'
         ]);
-        assert.ok(layout.rows.every(row => row.oneLine && row.fits), 'both rows stay single line and unclipped');
-        assert.deepEqual(layout.primary, {
-          display: 'flex', distribution: 'space-around', background: 'rgb(245, 245, 247)',
-          radius: 14, transparent: true, iconSpacing: true, equalWidths: true
-        }, 'first row is one continuous rounded strip with transparent buttons');
-        assert.equal(layout.blur, 'none');
-        assert.equal(layout.shadow, 'none');
-        assert.equal(layout.background, 'rgb(255, 255, 255)');
-        await send.click({ trial: true });
+        assert.ok(layout.vertical && layout.fits && layout.touchTargets, 'actions form one usable vertical list');
         assert.ok(await page.locator('[data-plus-section="group"]').isDisabled(), 'group actions are disabled in direct chat');
         const more = page.locator('[data-plus-section="more"]');
+        await more.scrollIntoViewIfNeeded();
+        assert.ok((await firstAction.boundingBox()).y < initial.y, 'scrolling lifts the first action as more items enter view');
         await more.click();
         await page.locator('#plusMoreActions [data-feat="regenerate"]').waitFor({state:'visible'});
         await page.keyboard.press('Escape');

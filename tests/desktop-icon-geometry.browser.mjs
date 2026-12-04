@@ -12,6 +12,32 @@ try{
       await page.goto(fixture.origin+'/index.html',{waitUntil:'load',timeout:30000});
       const original=await page.evaluate(()=>localStorage.getItem('ds_layout_v14'));
       assert.ok(original,'default layout must exist');
+      const defaults = await page.evaluate(async () => {
+        const tiles = Array.from(document.querySelectorAll('.app-tile[data-drag^="app_"][data-href]'));
+        const graphics = await Promise.all(tiles.map(async tile => {
+          const href = tile.querySelector('.app-icon svg image')?.getAttribute('href');
+          const image = new Image();
+          if (href) {
+            image.src = href;
+            await image.decode();
+          }
+          return [tile.dataset.drag, href];
+        }));
+        return { graphics, background: getComputedStyle(document.querySelector('.dock-bar .app-icon')).backgroundColor };
+      });
+      assert.equal(defaults.background, 'rgb(201, 201, 201)');
+      assert.ok(defaults.graphics.length >= 30, 'desktop exposes the current launcher inventory');
+      assert.ok(defaults.graphics.every(([, href]) => href), 'every launcher entry has a Mao. Soft image');
+      assert.equal(new Set(defaults.graphics.map(([, href]) => href)).size, defaults.graphics.length);
+      await page.goto(fixture.origin+'/settings/icon-settings.html');
+      const preview=page.locator('.icon-preview[data-id="app_chat"] svg');
+      await preview.waitFor();
+      assert.equal(await preview.getAttribute('viewBox'),'0 0 32 32');
+      assert.equal(await preview.locator('image').getAttribute('href'),
+        defaults.graphics.find(([app])=>app==='app_chat')[1]);
+      await page.goto(fixture.origin+'/index.html');
+
+
       for(const [theme,iconSize,font,edge,dockEdge] of [
         ['classic','medium',14,54,50],
         ['classic','medium',20,54,50],

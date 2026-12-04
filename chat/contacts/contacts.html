@@ -50,13 +50,14 @@
   /* mobile fullscreen: no rounded shell */
   .top-nav {
     flex: 0 0 auto;
-    padding: 52px 14px 6px 14px;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 6px;
     background: #FFFFFF;
     border-bottom: 0.5px solid rgba(0,0,0,0.05);
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
+  .phone-mockup:not([data-chat-theme-preset="wechat"]) .wechat-contact-index { display: none; }
   .top-nav-title {
     font-size: 16px;
     font-weight: 500;
