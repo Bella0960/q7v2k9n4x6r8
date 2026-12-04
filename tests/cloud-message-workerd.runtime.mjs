@@ -42,6 +42,7 @@ const workerOptions = {
     VAPID_SUBJECT: 'mailto:fixture@example.com',
     DEVICE_SECRET_PEPPER: 'local-fixture-pepper'.repeat(3),
     MAO_CLOUD_ROLE_EXECUTOR: 'true', MAO_CLOUD_ROLE_MODEL: '@cf/synthetic-fixture',
+    MAOMAO_QA_MOCK_CONTACT: 'true',
     AUTONOMY_LEASE_MS: '120000', AUTONOMY_TICK_LIMIT: '4', AUTONOMY_RETRY_BACKOFF_MS: '1000',
     AUTONOMY_HEARTBEAT_TTL_MS: '60000', AUTONOMY_DEVICE_LEASE_MS: '120000', AUTONOMY_DEVICE_GRACE_MS: '0'
   }
@@ -120,6 +121,56 @@ try {
   const { subscriptions } = await call('/api/push/subscriptions');
   assert.equal(subscriptions.length, 1);
   assert.ok(subscriptions[0].disabledAt);
+  // A second browser profile starts with no shared storage or device enrollment.
+  const second = await browser.newContext({ timezoneId: 'UTC' });
+  await second.addCookies([{ name: 'MAO_SESSION', value: 'x'.repeat(48), url: base.origin }]);
+  const secondPage = await second.newPage();
+  await secondPage.goto(inbox);
+  assert.equal(await secondPage.locator('#messages li').count(), 0);
+  await secondPage.locator('#sync').click();
+  await secondPage.getByText('Synthetic cloud greeting', { exact: true }).waitFor();
+  const secondDevice = await secondPage.evaluate(() => JSON.parse(localStorage.getItem('mao.cloud.device')));
+  assert.notEqual(secondDevice.deviceId, deviceId);
+  const secondHeaders = {
+    origin: base.origin, authorization: 'Bearer ' + 'x'.repeat(48),
+    'x-mao-account-context': 'MAO-CLOUDROLE0001',
+    'x-device-auth': secondDevice.deviceId + '.' + secondDevice.secret,
+    'content-type': 'application/json'
+  };
+  const secondCall = (path, options={}) => fetch(new URL(path,base),{headers:secondHeaders,...options});
+  const contextState = await (await secondCall(role + '/cloud-context')).json();
+  assert.ok(contextState.revision > 0);
+  const stale = await secondCall(role + '/cloud-context', {
+    method:'PUT',body:JSON.stringify({baseRevision:0,contextVersion:0,description:''})
+  });
+  assert.equal(stale.status,409);
+  assert.equal((await stale.json()).error.code,'CLOUD_CONTEXT_CONFLICT');
+  await secondPage.reload();
+  await secondPage.getByText('Synthetic cloud greeting', { exact: true }).waitFor();
+  assert.equal(await secondPage.locator('#messages li').count(), 1);
+  const secondInbox = await (await secondCall(role + '/outbound')).json();
+  assert.deepEqual(secondInbox.messages,[]);
+  await second.setOffline(true);
+  await call('/api/autonomy/characters/test-role/mock-contact','POST',{});
+  await call('/fixture-tick');
+  assert.equal(await secondPage.locator('#messages li').count(),1);
+  await second.setOffline(false);
+  await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).waitFor();
+  await secondPage.reload();
+  assert.equal(await secondPage.getByText('这是一条免费的云端联系测试消息。', {exact:true}).count(),1);
+
+  const peer = await browser.newContext();
+  await peer.addCookies([{ name:'MAO_SESSION',value:'y'.repeat(48),url:base.origin }]);
+  const peerPage = await peer.newPage();
+  await peerPage.goto(inbox);
+  await peerPage.locator('#sync').click();
+  await peerPage.getByText('云端消息已同步。').waitFor();
+  assert.equal(await peerPage.locator('#messages li').count(),0);
+  await peer.close();
+  assert.equal((await secondCall('/api/devices/revoke',{method:'POST'})).status,200);
+  assert.equal((await secondCall(role + '/outbound')).status,401);
+  assert.equal((await call(role + '/cloud-context')).revision,contextState.revision);
+  await second.close();
   if (delegated) {
     assert.equal((await call('/fixture-state')).modelCalls, 1);
     await call('/fixture-age');

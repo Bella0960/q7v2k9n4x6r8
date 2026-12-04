@@ -36,16 +36,23 @@ async function refresh() {
   await navigator.locks.request('mao-cloud-inbox:' + scope.accountId + ':' + roleId, async () => {
     const key = 'mao.cloud.inbox:' + roleId;
     const saved = JSON.parse(localStorage.getItem(key) || '{}');
-    const { messages } = await api(role + '/outbound');
-    for (const message of messages) {
-      if (!/^[A-Za-z0-9_-]{16,128}$/.test(message.serverMessageId) ||
-          message.payload?.type !== 'text' || typeof message.payload.text !== 'string') continue;
-      if (!Object.hasOwn(saved, message.serverMessageId)) {
-        saved[message.serverMessageId] = message.payload.text;
-        localStorage.setItem(key, JSON.stringify(saved));
+    let cursor = null;
+    do {
+      const query = cursor ? '?' + new URLSearchParams({
+        afterCreatedAt: cursor.createdAt, afterId: cursor.id
+      }) : '';
+      const { messages, nextCursor } = await api(role + '/outbound' + query);
+      for (const message of messages) {
+        if (!/^[A-Za-z0-9_-]{16,128}$/.test(message.serverMessageId) ||
+            message.payload?.type !== 'text' || typeof message.payload.text !== 'string') continue;
+        if (!Object.hasOwn(saved, message.serverMessageId)) {
+          saved[message.serverMessageId] = message.payload.text;
+          localStorage.setItem(key, JSON.stringify(saved));
+        }
+        await api(role + '/outbound/' + message.serverMessageId + '/ack', 'POST');
       }
-      await api(role + '/outbound/' + message.serverMessageId + '/ack', 'POST');
-    }
+      cursor = nextCursor;
+    } while (cursor);
     document.querySelector('#messages').replaceChildren(...Object.values(saved).map(text => {
       const item = document.createElement('li');
       item.textContent = text;
@@ -109,6 +116,14 @@ if (!scope?.ready || !roleId || !navigator.locks || (targetAccount && targetAcco
     const registration = await navigator.serviceWorker.getRegistration('/');
     await (await registration?.pushManager.getSubscription())?.unsubscribe();
     status.textContent = '已关闭该设备的通知。';
+  });
+  document.querySelector('#sync').onclick = () => perform(async () => {
+    await enroll();
+    await refresh();
+    status.textContent = '云端消息已同步。';
+  });
+  window.addEventListener('online', () => {
+    if (device && scope.ready) perform(refresh);
   });
   perform(async () => {
     device = JSON.parse(localStorage.getItem('mao.cloud.device') || 'null');

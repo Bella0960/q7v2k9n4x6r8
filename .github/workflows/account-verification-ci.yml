@@ -90,7 +90,7 @@ jobs:
           console.log('Ownership scan completed; exact overlaps are advisory and will be reviewed before integration.');
           NODE
       - name: QQ email verification tests
-        run: node --test tests/account*.test.mjs tests/social-qa-enrollment.test.mjs
+        run: node --test tests/account*.test.mjs tests/social-qa-enrollment.test.mjs tests/qa-mock-contact.test.mjs
       - name: Account and admin cloud contract tests
         run: npm run test:admin:cloud
       - name: Production build

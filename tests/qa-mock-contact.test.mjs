@@ -19,6 +19,7 @@ test('QA Cron stores one free message, exposes it only to its account and cancel
       exec('INSERT INTO push_subscriptions(id,device_id,endpoint,p256dh,auth_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
         id,id,'https://example.test/'+id,'fixture','fixture',now,now);
     }
+    const migrations = exec("SELECT version, applied_at FROM schema_migrations ORDER BY version");
     const task = {id:'task01',userId:'a',deviceId:'a',characterId:'r',now};
     assert.equal(store.queueQaMockContact(task),'disabled');
     store.setUserAutonomy('a',true,now,'a');
@@ -38,7 +39,7 @@ test('QA Cron stores one free message, exposes it only to its account and cancel
     store.setUserAutonomy('a',true,now+300002,'a');
     store.runQaMockContacts(now+300003);
     assert.equal(inbox('a').length,1);
-    assert.equal(exec("SELECT COUNT(*) AS total FROM schema_migrations WHERE version LIKE '0020_%'")[0].total,0);
+    assert.deepEqual(exec("SELECT version, applied_at FROM schema_migrations ORDER BY version"), migrations);
   } finally {
     db.close();
   }
