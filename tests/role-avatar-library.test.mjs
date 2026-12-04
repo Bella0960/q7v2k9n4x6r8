@@ -641,6 +641,37 @@ test('portrait studio can add a cropped Blob without automatically replacing the
   assert.ok(managerSource.includes("portraitPurpose = 'profile'"));
 });
 
+test('current avatar changes are persisted with a compatibility DataURL and roll back on save failure', async () => {
+  const options = {};
+  const { api, values } = createLibrary({
+    ai_custom_characters: JSON.stringify([{ id: 'role-a', avatar: 'previous' }, { id: 'role-b', avatar: 'untouched' }])
+  }, options);
+  const a = await api.add('role-a', 'data:image/jpeg;base64,FIRST');
+  const b = await api.add('role-a', 'data:image/jpeg;base64,SECOND');
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal((await api.applyToCharacter('role-a', a.value.id)).ok, true);
+  const before = values.get('ai_custom_characters');
+  const saved = JSON.parse(before);
+  assert.match(saved[0].avatar, /^data:image\//);
+  assert.equal(saved[0].avatarAssetId, a.value.assetId);
+  assert.equal(saved[1].avatar, 'untouched');
+  assert.equal(api.getActive('role-a').id, a.value.id);
+  options.failCharacterWrite = true;
+  const failed = await api.applyToCharacter('role-a', b.value.id);
+  assert.equal(failed.ok, false);
+  assert.equal(failed.error.code, 'STORAGE_FAILED');
+  assert.equal(values.get('ai_custom_characters'), before);
+  assert.equal(api.getActive('role-a').id, a.value.id);
+  options.failCharacterWrite = false;
+  assert.equal((await api.applyToCharacter('role-a', b.value.id)).ok, true);
+  const updated = JSON.parse(values.get('ai_custom_characters'));
+  assert.equal(updated[0].avatarAssetId, b.value.assetId);
+  assert.match(updated[0].avatar, /^data:image\//);
+  assert.equal(updated[1].avatar, 'untouched');
+  assert.equal(api.getActive('role-a').id, b.value.id);
+});
+
 test('current avatar changes atomically persist the compatibility DataURL and roll back on save failure', () => {
   assert.ok(managerSource.includes('library.applyToCharacter(roleId, item.id, {'));
   assert.ok(source.includes('async function applyToCharacter(roleId, avatarId, options)'));
