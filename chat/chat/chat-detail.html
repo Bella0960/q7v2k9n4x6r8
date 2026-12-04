@@ -3513,12 +3513,18 @@
             var roleId = String(aliasRoleId || currentCharacter.id || '');
             var library = window.RoleAvatarLibrary;
             if (isGroupChat || !library || typeof library.getChatPairUserSelection !== 'function') return;
-            var selected = library.getChatPairUserSelection(roleId);
+            // The last applied image is display-only after an A/B swap.
+            var readDisplayedSelection = function () {
+                return typeof library.getChatPairDisplayedUserSelection === 'function'
+                    ? library.getChatPairDisplayedUserSelection(roleId)
+                    : library.getChatPairUserSelection(roleId);
+            };
+            var selected = readDisplayedSelection();
             var nextUrl = '';
             if (selected && typeof library.toDataUrl === 'function') {
                 try {
                     var resolved = await library.toDataUrl(selected.assetId);
-                    var fresh = library.getChatPairUserSelection(roleId);
+                    var fresh = readDisplayedSelection();
                     if (resolved && resolved.ok && /^data:image\//i.test(resolved.value || '') &&
                         fresh && fresh.assetId === selected.assetId && fresh.pairId === selected.pairId) {
                         nextUrl = resolved.value;
