@@ -61,7 +61,9 @@ function startServer() {
       const data = await readFile(filePath);
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': path.extname(filePath) === '.html' ? 'no-store' : 'public, max-age=600'
+        'Cache-Control': path.extname(filePath) === '.html'
+          ? (isProtectedPage(rel) ? 'no-store' : 'no-cache, must-revalidate')
+          : 'public, max-age=600'
       });
       res.end(data);
     } catch (error) {
@@ -117,12 +119,13 @@ const readClickMetrics = () => {
   };
 };
 
-// Independent expected policy: ordinary HTML remains available offline,
-// while authenticated pages must never be served from app-shell caches.
+// Independent expected policy: Worker gates every app document except the
+// two public account entry pages. The fixture mirrors the real response cache
+// headers; the browser assertion independently inspects all app caches.
 function isProtectedPage(page) {
-  return page.startsWith('admin/') ||
-    page === 'chat/chat/cloud-inbox.html' ||
-    /^chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(page);
+  const rel = page.replace(/^\.\//, '').replace(/^\//, '');
+  return rel !== 'account/index.html' && rel !== 'account/bootstrap.html' &&
+    (rel === '' || /\.html$/i.test(rel));
 }
 
 async function cacheStats(page, expectedUrls = [], protectedUrls = []) {
@@ -214,23 +217,55 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protecte
   checks.push(['鉴权 HTML 不得进入任何应用离线缓存', protectedUrls.length > 0 && stats.cachedProtected.length === 0,
     { protectedCount: protectedUrls.length, cachedProtected: stats.cachedProtected }]);
 
-  // 离线仍能打开聊天页
+  // The online identity gate is mandatory. Offline must retain the public
+  // sign-in shell, but never expose a cached private document or fake logout.
   await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
   await sleep(400);
   await context.setOffline(true);
   let offlineOk = false;
   let offlineDetail = null;
+  let publicOfflineOk = false;
+  let publicOfflineDetail = null;
   try {
-    await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded', timeout: 10000 });
-    await page.waitForSelector('#chatListContainer', { timeout: 6000 });
-    const textLength = await page.evaluate(() => (document.body.textContent || '').trim().length);
-    offlineOk = textLength > 0 && page.url().includes('/chat/chat/chat.html');
-    offlineDetail = { textLength, url: page.url() };
+    const response = await page.goto(baseUrl + '/chat/chat/chat.html',
+      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    const body = await page.evaluate(() => ({
+      text: document.body.textContent || '',
+      hasChat: !!document.querySelector('#chatListContainer')
+    }));
+    offlineOk = response?.status() === 503 && !body.hasChat &&
+      body.text.includes('连接暂时中断') &&
+      page.url() === baseUrl + '/chat/chat/chat.html';
+    offlineDetail = { status: response?.status(), hasChat: body.hasChat, url: page.url() };
   } catch (error) {
     offlineDetail = { error: String(error).slice(0, 120) };
   }
-  await context.setOffline(false);
-  checks.push(['离线仍能打开聊天页', offlineOk, offlineDetail]);
+  try {
+    const response = await page.goto(baseUrl + '/account/index.html',
+      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    const hasLogin = await page.locator('#loginForm').count() === 1;
+    publicOfflineOk = response?.status() === 200 && hasLogin &&
+      page.url() === baseUrl + '/account/index.html';
+    publicOfflineDetail = { status: response?.status(), hasLogin, url: page.url() };
+  } catch (error) {
+    publicOfflineDetail = { error: String(error).slice(0, 120) };
+  } finally {
+    await context.setOffline(false);
+  }
+  checks.push(['离线私有聊天页面保留原 URL 并明确拒绝未核验访问', offlineOk, offlineDetail]);
+  checks.push(['离线公共登录页面仍可打开', publicOfflineOk, publicOfflineDetail]);
+  let recoveryOk = false;
+  let recoveryDetail = null;
+  try {
+    const response = await page.goto(baseUrl + '/chat/chat/chat.html',
+      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    await page.waitForSelector('#chatListContainer', { timeout: 6000 });
+    recoveryOk = response?.status() === 200 && page.url() === baseUrl + '/chat/chat/chat.html';
+    recoveryDetail = { status: response?.status(), url: page.url() };
+  } catch (error) {
+    recoveryDetail = { error: String(error).slice(0, 120) };
+  }
+  checks.push(['恢复网络后聊天页正常加载', recoveryOk, recoveryDetail]);
 
   report.A = { checks, navCount: navCountAtSwReady, precache: stats, offline: offlineDetail, requests: null };
   await context.close();
@@ -385,10 +420,10 @@ const appShellPaths = Array.from(appShellMatch[1].matchAll(/['"]([^'"]+)['"]/g),
 const expectedPrecacheUrls = Array.from(new Set(
   appShellPaths
     .concat(pages.filter(page => !isProtectedPage(page)).map((page) => './' + page))
-    .filter((path) => path !== './')
+    .filter((path) => !isProtectedPage(path))
     .map((path) => new URL(path, baseUrl + '/').href)
 ));
-const protectedUrls = pages.filter(isProtectedPage).map(page => new URL(page, baseUrl + '/').href);
+const protectedUrls = [baseUrl + '/', ...pages.filter(isProtectedPage).map(page => new URL(page, baseUrl + '/').href)];
 const report = {};
 let browser;
 let failed = false;
