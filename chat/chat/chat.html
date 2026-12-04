@@ -1323,11 +1323,22 @@
       return [];
     }
 
+    function getHiddenChatGroupIds() {
+      try {
+        var raw = localStorage.getItem('hidden_chat_group_ids');
+        if (!raw) return [];
+        var ids = JSON.parse(raw);
+        return Array.isArray(ids) ? ids.map(String) : [];
+      } catch (e) { return []; }
+    }
+
     function loadGroups() {
       try {
         var raw = localStorage.getItem('phone_groups');
         var arr = raw ? JSON.parse(raw) : [];
+        var hidden = getHiddenChatGroupIds();
         return Array.isArray(arr) ? arr.filter(function (g) {
+          if (!g || g.id == null || hidden.indexOf(String(g.id)) !== -1) return false;
           return !window.GroupGovernance || window.GroupGovernance.userIsInGroup(g);
         }) : [];
       } catch (e) { return []; }
