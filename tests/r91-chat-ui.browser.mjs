@@ -18,6 +18,11 @@ function createServer() {
       response.writeHead(403).end();
       return;
     }
+    if (pathname.endsWith('.html')) {
+      response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="/shared/js/"></head><body></body></html>');
+      return;
+    }
     if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
       const ext = path.extname(candidate).toLowerCase();
       const type = ext === '.css' ? 'text/css' : ext === '.svg' ? 'image/svg+xml' : ext === '.js' ? 'text/javascript' : 'application/octet-stream';
