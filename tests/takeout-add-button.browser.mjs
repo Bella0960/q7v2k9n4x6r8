@@ -327,8 +327,9 @@ async function runBottomBarChecks(page, baseUrl, check) {
   await page.waitForSelector('.input-dock');
   await settle(page);
   const inputDock = await measureElement(page, '.input-dock');
-  check('聊天详情输入区贴底且未被撑高', inputDock && Math.abs(inputDock.width - viewport.width) <= 0.5 &&
-    Math.abs(inputDock.bottom - viewport.height) <= 1 && inputDock.height > 30 && inputDock.height < 90,
+  // The accepted light-surface composer has 12px horizontal insets and an 8px bottom inset.
+  check('聊天详情输入区保持新版底部留白且未被撑高', inputDock && Math.abs(inputDock.width - (viewport.width - 24)) <= 0.5 &&
+    Math.abs(inputDock.x - 12) <= 1 && Math.abs(inputDock.bottom - (viewport.height - 8)) <= 1 && inputDock.height >= 48 && inputDock.height < 90,
     { width: inputDock ? round(inputDock.width) : null, bottom: inputDock ? round(inputDock.bottom) : null, height: inputDock ? round(inputDock.height) : null });
 
   // 设置页返回栏（顶部 header 内的返回按钮）
@@ -337,7 +338,7 @@ async function runBottomBarChecks(page, baseUrl, check) {
   await settle(page);
   const settingsBack = await measureElement(page, '.header .back-btn');
   check('设置页返回按钮未位移且尺寸正常', settingsBack && settingsBack.y > 0 && settingsBack.y < 100 &&
-    settingsBack.width >= 28 && settingsBack.width <= 40 && Math.abs(settingsBack.width - settingsBack.height) <= 1,
+    Math.abs(settingsBack.width - 34) <= 0.5 && Math.abs(settingsBack.height - 38) <= 0.5,
     { y: settingsBack ? round(settingsBack.y) : null, width: settingsBack ? round(settingsBack.width) : null, height: settingsBack ? round(settingsBack.height) : null });
 }
 
