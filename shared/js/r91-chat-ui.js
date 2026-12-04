@@ -264,6 +264,11 @@
     if (!element || element.dataset.r91Bunny === '1') return;
     if (element.classList.contains('group-avatar')) return;
     if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
+    var contactItem = element.closest('.contact-item');
+    if (contactItem) {
+      var savedGroups = safeJson('phone_groups', []);
+      if (Array.isArray(savedGroups) && savedGroups.some(function (group) { return String(group && group.id || '') === String(contactItem.getAttribute('data-id') || ''); })) return;
+    }
     if (element.querySelector('img')) return;
     var background = String(element.style && element.style.backgroundImage || '');
     if (background && background !== 'none' && /url\(/i.test(background)) return;
