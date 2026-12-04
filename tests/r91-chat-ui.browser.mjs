@@ -112,6 +112,17 @@ test('R91 mobile interactions: grey upload slots, swipe actions and persistent c
     await detail.locator('.r91-photo-shortcut').click();
     assert.equal(await detail.locator('.plus-item[data-feat="img"]').evaluate((el) => el.dataset.clicked === 'yes'), true);
     await detail.close();
+
+    const profile = await openPage(browser, origin + '/profile/profile.html',
+      '<div id="profileAvatar" onclick="window.__avatarClicked=true"><svg></svg></div>' +
+      '<button id="editProfile" type="button" onclick="window.__editClicked=true">编辑资料</button>' +
+      '<div class="profile-cover"></div>');
+    await profile.locator('#profileAvatar').click();
+    assert.equal(await profile.evaluate(() => !!window.__avatarClicked), false);
+    await profile.locator('#editProfile').click();
+    assert.equal(await profile.evaluate(() => !!window.__editClicked), true);
+    assert.equal(await profile.locator('.profile-cover').evaluate((el) => el.classList.contains('r91-empty-cover')), true);
+    await profile.close();
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
