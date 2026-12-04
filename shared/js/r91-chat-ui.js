@@ -9,6 +9,7 @@
   var bunnyUrl = new URL('../../assets/avatar-bunny.svg', scriptUrl).href;
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
+  var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
   var cssUrl = new URL('../css/r91-chat-ui.css?v=20261204r91v1', scriptUrl).href;
 
   function addStyles() {
@@ -175,6 +176,16 @@
       videoButton.replaceChildren(videoIcon);
       videoButton.setAttribute('aria-label', '视频通话');
       videoButton.title = '视频通话';
+    }
+
+    var videoAction = document.querySelector('.plus-item[data-feat="video"] .plus-icon-circle');
+    if (videoAction && !videoAction.querySelector('.r91-video-icon')) {
+      var menuVideoIcon = document.createElement('img');
+      menuVideoIcon.src = videoUrl;
+      menuVideoIcon.alt = '';
+      menuVideoIcon.setAttribute('aria-hidden', 'true');
+      menuVideoIcon.className = 'r91-video-icon';
+      videoAction.replaceChildren(menuVideoIcon);
     }
 
     var imageAction = document.querySelector('.plus-item[data-feat="img"] .plus-icon-circle');
