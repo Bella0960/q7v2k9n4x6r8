@@ -562,6 +562,41 @@ test('赴约历史：写入返回成功但读回内容不一致时仍判失败�
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
+test('赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败', async () => {
+  const key = 'chat_history_roleA';
+  const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
+  const candidate = original.concat([{ role: 'user', text: '待保存', time: 2, mode: 'date' }]);
+  const expectedLength = candidate.length;
+  const storage = createLocalStorage({ [key]: JSON.stringify(original) });
+  let attemptedWrites = 0;
+  const adapter = {
+    getItem: key => storage.getItem(key),
+    setItem(key, raw) {
+      attemptedWrites++;
+      const list = JSON.parse(raw);
+      assert.equal(list.length, expectedLength);
+      list[list.length - 1].text = '被错误改写的内容';
+      storage.setItem(key, JSON.stringify(list));
+    }
+  };
+  const win = {
+    localStorage: adapter,
+    navigator: { locks: { request: async (_name, _opts, callback) => callback() } }
+  };
+  runInNewContext(atomicCallSource, { window: win }, {
+    filename: 'shared/js/phone/chat-history-atomic.js'
+  });
+  const sandbox = loadDateSaveHistory(win.ChatHistoryAtomic, adapter);
+  assert.equal(await sandbox.save(candidate, original), false,
+    'the real atomic writer must reject equal-length altered readback');
+  assert.deepEqual(candidate, original, 'restore only the in-memory candidate');
+  assert.equal(attemptedWrites, 1, 'do not overwrite uncertain persisted data');
+  const readback = JSON.parse(storage.getItem(key));
+  assert.equal(readback.length, expectedLength);
+  assert.equal(readback[1].text, '被错误改写的内容');
+  assert.match(sandbox.toasts[0], /保存失败/);
+});
+
 test('赴约历史：其他标签页修改历史时回滚本次写入', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
