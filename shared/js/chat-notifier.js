@@ -166,6 +166,14 @@
         return { count: count, newest: newest };
     }
 
+    function isMuted(contact) {
+        if (safeGet('chat_mute_' + contact.id) === 'true') return true;
+        if (!contact.isGroup) return false;
+        var groups = readGroups();
+        var group = groups.find(function (item) { return item && String(item.id) === String(contact.id); });
+        return !!(group && group.preferences && group.preferences.muted === true);
+    }
+
     /* ---------- 聊天详情页调用：打开会话 = 全部已读 ---------- */
     ChatNotifier.markOpen = function (roleId) {
         if (!roleId) return;
@@ -346,8 +354,8 @@
             var u = unreadOf(contact);
             if (u.count > 0) {
                 total += u.count;
-                // 不把自己正在看的会话算作"需要弹窗"的新消息
-                if (id !== detailId && u.newest) {
+                // 免打扰会话保留未读计数，但不触发顶部弹窗。
+                if (!isMuted(contact) && id !== detailId && u.newest) {
                     var t = Number(u.newest.time) || 0;
                     if (!newest || t > newest.time) {
                         newest = { contact: contact, message: u.newest, time: t };

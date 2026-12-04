@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+
+test('R91 runtime parses and loads through the existing chat beauty layer', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  assert.doesNotThrow(() => new Function(runtime));
+  const loader = read('shared/js/chat-beauty.js');
+  assert.match(loader, /r91-chat-ui\.js\?v=20261204r91v1/);
+  assert.match(runtime, /r91-chat-ui\.css\?v=20261204r91v1/);
+  assert.doesNotMatch(runtime, /initHomeFeatureSlots|initContactGroups|r91-photo-shortcut/);
+  assert.doesNotMatch(runtime, /videoButton\.remove\(\)/);
+});
+
+test('chat camera actions stay functional and use the approved Mao Soft icons', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  const detail = read('chat/chat/chat-detail.html');
+  const css = read('shared/css/r91-chat-ui.css');
+  assert.match(detail, /id="btn-header-video"/);
+  assert.match(detail, /data-feat="img"/);
+  assert.match(runtime, /star-white\.svg/);
+  assert.match(runtime, /flower-white\.svg/);
+  assert.match(runtime, /videoButton\.replaceChildren\(videoIcon\)/);
+  assert.match(runtime, /imageAction\.replaceChildren\(photoIcon\)/);
+  assert.match(css, /\.nav-circle-btn \.r91-header-icon/);
+  assert.match(css, /\.r91-photo-icon/);
+});
+
+test('empty covers are clear grey upload targets and uploaded photos are never blurred', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  const css = read('shared/css/r91-chat-ui.css');
+  const chatHome = read('chat/chat/chat.html');
+  const profile = read('profile/profile.html');
+  const moments = read('chat/moments/moments.html');
+  const myMoments = read('chat/moments/my-moments.html');
+  assert.match(runtime, /r91-empty-cover/);
+  assert.match(css, /\.main-stage\.r91-empty-cover/);
+  assert.match(css, /\.cover-gradient-banner:after\{display:none!important\}/);
+  assert.match(css, /filter:none!important/);
+  assert.doesNotMatch(css, /blur\(/i);
+  assert.match(chatHome, /getElementById\('coverClickArea'\)\.addEventListener\('click'/);
+  assert.match(profile, /getElementById\('profileCover'\)\.addEventListener\('click'/);
+  assert.match(moments, /coverBlock\.addEventListener\('click'/);
+  assert.match(myMoments, /class="cover-upload-label"/);
+});
+
+test('chat-list swipe actions use pale red for delete and never delete chat history', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  const css = read('shared/css/r91-chat-ui.css');
+  const chatHome = read('chat/chat/chat.html');
+  assert.match(runtime, /class="r91-delete-action"/);
+  assert.match(runtime, /仅从聊天列表移除？聊天记录和原始数据会保留/);
+  assert.match(runtime, /hidden_chat_dialog_ids/);
+  assert.match(runtime, /hidden_chat_group_ids/);
+  assert.match(chatHome, /hidden_chat_group_ids/);
+  assert.match(css, /--chat-danger-soft/);
+  assert.match(css, /\.r91-delete-action/);
+  assert.doesNotMatch(runtime, /removeItem\(['"]chat_history_/);
+});
+
+test('unread and mute actions use existing read pointers and suppress muted popups', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  const notifier = read('shared/js/chat-notifier.js');
+  assert.match(runtime, /chat_lastread_['"]? \+ id/);
+  assert.match(runtime, /chat_group_read_['"]? \+ id/);
+  assert.match(runtime, /chat_mute_['"]? \+ id/);
+  assert.match(runtime, /targetGroup\.preferences\.muted = muted/);
+  assert.match(notifier, /function isMuted\(contact\)/);
+  assert.match(notifier, /!isMuted\(contact\) && id !== detailId/);
+});
+
+test('contacts removes the redundant tagline without adding a second group system', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  assert.match(runtime, /把重要的人放进自己的分组/);
+  assert.match(runtime, /removeRedundantContactCopy\(node\)/);
+  assert.doesNotMatch(runtime, /initContactGroups|contact_groups_v1/);
+});
+
+test('Moments strips only preview/test seed records and preserves real posts', () => {
+  const moments = read('chat/moments/moments.html');
+  assert.match(moments, /id\.indexOf\('m_seed_'\) === 0/);
+  assert.match(moments, /id\.indexOf\('m_test_'\) === 0/);
+  assert.match(moments, /cleaned\.push\(item\)/);
+  assert.match(moments, /if \(changed\) saveMoments\(cleaned\)/);
+  assert.doesNotMatch(moments, /localStorage\.clear\(\)/);
+});
+
+test('missing avatars use the original bunny while real and group avatars are preserved', () => {
+  const runtime = read('shared/js/r91-chat-ui.js');
+  const bunny = read('assets/avatar-bunny.svg');
+  assert.match(runtime, /avatar-bunny\.svg/);
+  assert.match(runtime, /element\.classList\.contains\('group-avatar'\)/);
+  assert.match(runtime, /if \(element\.querySelector\('img'\)\) return/);
+  assert.match(bunny, /fill="#e8e8ea"/);
+  assert.match(bunny, /fill="#f5f5f6"/);
+});
+
+test('desktop postcard and polaroid photos reset to grey once and remain user-uploadable', () => {
+  const index = read('index.html');
+  const css = read('desktop/css/styles.css');
+  const tutorial = read('tutorial/tutorial.js');
+  assert.match(index, /ds_r91_home_photo_reset_v1/);
+  assert.match(index, /postcardReset\.bgTop = ''/);
+  assert.match(index, /polaroidReset\.img = ''/);
+  assert.match(index, /postcardEl\.addEventListener\('click'/);
+  assert.match(index, /imgEl\.addEventListener\('click'/);
+  assert.match(index, /点击添加背景/);
+  assert.match(index, /点击添加照片/);
+  assert.match(index, /分享时刻/);
+  assert.match(css, /\.pc-bg-top \.r91-home-photo-placeholder/);
+  assert.match(css, /\.po-img \.r91-home-photo-placeholder/);
+  assert.match(css, /filter: none !important/);
+  assert.match(tutorial, /id: 'home-photo-widgets'/);
+  assert.match(tutorial, /pr: 621/);
+});
+
+test('PWA cache generation advances for the new chat UI assets', () => {
+  const serviceWorker = read('sw.js');
+  assert.match(serviceWorker, /phone-app-pwa-v313/);
+  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261204r91v1/);
+  assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261204r91v1/);
+});
