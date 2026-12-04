@@ -19,9 +19,15 @@ function slice(from, to) {
   return page.slice(start, end);
 }
 
-const persistBlock = slice('  function persist(){', '  function hydratePhotos(');
+const archiveBlock = slice('  function diaryArchiveIsCurrent(){', '  function persist(){') +
+  slice('  function persist(){', '  function hydratePhotos(');
+const identityBlock = slice('  function diaryStableId(', '  function personalRemarkText(entry){');
+const accountBlock = slice('  function diaryAccountToken(){', '  function diaryWithRequestLock(');
+const lockBlock = slice('  function diaryWithRequestLock(', '  function diaryCommentTarget(');
+const commentBlock = slice('  function diaryCommentTarget(', '  function diaryCharacters(){') +
+  slice('  function diaryCommentSource(entry){', '  function diaryRoleReplyValid(');
 const flagBlock = slice('  function toggleEntryFlag(', '  function renderPhotoPreview(');
-const autoWriteBlock = slice('  function maybeAutoWriteCharEntry(){', '  setTimeout(maybeAutoWriteCharEntry,3000);');
+const autoWriteBlock = slice('  function generatePersonRecord(', '  function closePersonOptions(');
 const autoPeekBlock = slice('  function maybeAutoPeek(){', '  setTimeout(maybeAutoPeek,1800);');
 
 function makeStore(seed = {}) {
@@ -43,6 +49,8 @@ function makeSandbox({ store, entries = [], role = { id: 'roleA', name: '阿岚'
   const toasts = [];
   const sandbox = {
     localStorage: store,
+    location: { hostname: '127.0.0.1' },
+    document: { querySelector: () => null },
     STORAGE_KEY: 'maomao_diary_entries_v1',
     entries,
     peekBusy: false,
@@ -53,6 +61,7 @@ function makeSandbox({ store, entries = [], role = { id: 'roleA', name: '阿岚'
     peekCurrentRole: () => role,
     diaryCharacters: () => [role],
     sorted: (list) => list.slice(),
+    navigator: { locks: { request: (_name, _options, run) => Promise.resolve().then(() => run({ name: 'test-lock' })) } },
     console,
     JSON,
     Object,
@@ -66,8 +75,21 @@ function makeSandbox({ store, entries = [], role = { id: 'roleA', name: '阿岚'
   };
   sandbox.window = sandbox;
   sandbox.PhoneAPI = { complete: () => Promise.resolve(aiText) };
+  Object.assign(sandbox, {
+    diaryRoleContext: () => 'deterministic-role-context',
+    diaryWritingPrompt: () => 'deterministic-writing-prompt',
+    diaryRoleContextStillCurrent: () => true,
+    diaryRoleReplyValid: () => true,
+    diaryAutoWriteOnCooldown: () => false,
+    diaryRecentOwnWriting: () => [],
+    diarySharedRemarksForWriting: () => '',
+  });
   vm.createContext(sandbox);
-  vm.runInContext(persistBlock + '\n' + flagBlock + '\n' + autoWriteBlock + '\n' + autoPeekBlock, sandbox);
+  vm.runInContext(identityBlock + '\n' + accountBlock + '\n' + lockBlock + '\n' + commentBlock + '\n' +
+    archiveBlock + '\n' + flagBlock + '\n' + autoWriteBlock + '\n' + autoPeekBlock, sandbox);
+  // Mirror page startup: loadEntries records the initial archive and account token.
+  sandbox.diaryArchiveSnapshot = store.getItem(sandbox.STORAGE_KEY);
+  sandbox.diaryPageAccount = sandbox.diaryAccountToken();
   return { sb: sandbox, toasts };
 }
 
@@ -80,6 +102,17 @@ test('persist：成功返回 true 且不把照片写进文字存档', () => {
   assert.equal(saved[0].title, '标题');
   assert.equal('photo' in saved[0], false, 'photos must stay out of the text store');
   assert.equal('photos' in saved[0], false);
+});
+
+test('外部已修改同一归档时拒绝覆盖，并提示刷新而不是静默写入', () => {
+  const store = makeStore();
+  const entries = [{ id: 'd1', date: '2026-11-23', pinned: false }];
+  const { sb, toasts } = makeSandbox({ store, entries });
+  store.setItem(sb.STORAGE_KEY, JSON.stringify([...entries, { id: 'other-tab', date: '2026-11-23' }]));
+  const before = store.getItem(sb.STORAGE_KEY);
+  assert.equal(sb.persist(), false);
+  assert.equal(store.getItem(sb.STORAGE_KEY), before);
+  assert.ok(toasts.some(message => message.includes('刷新')));
 });
 
 test('置顶：写成功才生效并提示', () => {

@@ -19,9 +19,11 @@ function slice(from, to) {
   return page.slice(start, end);
 }
 
-const toastBlock = slice('  var musicToastTimer = null;', '  function removeTrackFromRecent(');
-const listBlock = slice('  function saveRecentIds(ids) {', '  function removeTrackFromRecent(');
-const profileBlock = slice('  function persistProfileFields(fields) {', "  document.getElementById('musicImport')");
+const toastBlock = slice('  let musicToastTimer = null;', '  function musicSafeText(') +
+  slice('  function musicWarnOnce(', '  function musicSafeText(');
+const listBlock = slice('  function musicSaveIdList(', '  function removeTrackFromRecent(');
+const profileBlock = slice('  function persistProfileFields(fields) {', '  function saveProfileEdit() {') +
+  slice('  function saveProfileEdit() {', '  // Android/SAF/cloud-drive pickers');
 
 function makeStore(seed = {}) {
   const raw = { ...seed };
@@ -44,6 +46,9 @@ function makeSandbox({ store, fields = {} }) {
   const sandbox = {
     localStorage: store,
     LOCAL_TRACKS_KEY: 'music_local_tracks_meta',
+    musicWarnedStorage: new Set(),
+    musicRecentReadError: null,
+    musicFavReadError: null,
     JSON,
     Object,
     String,
@@ -51,9 +56,12 @@ function makeSandbox({ store, fields = {} }) {
     Array,
     Math,
     Date,
+    Set,
+    Map,
     clearTimeout,
     setTimeout,
     document: {
+      querySelector: () => null,
       getElementById: (id) => fields[id] || null,
       createElement: (tag) => {
         const el = {
@@ -61,6 +69,7 @@ function makeSandbox({ store, fields = {} }) {
           id: '',
           className: '',
           textContent: '',
+          setAttribute() {},
           classList: { _on: false, add() { this._on = true; }, remove() { this._on = false; }, contains() { return this._on; } },
         };
         created.push(el);
@@ -99,47 +108,46 @@ test('toast 复用同一个节点，连续提示不堆叠', () => {
   assert.equal(fields.musicToast.textContent, '第二条');
 });
 
-test('saveLocal：成功返回 true，失败返回 false 且不抛异常', () => {
+test('音乐 ID 列表：成功写入并读回，失败返回 false 且不抛异常', () => {
   const store = makeStore();
   const { sb } = makeSandbox({ store });
 
-  assert.equal(sb.saveLocal('k', 'v'), true);
-  assert.equal(store.raw.k, 'v');
-
+  assert.equal(sb.saveFavIds(['a']), true);
+  assert.equal(store.raw.music_fav_list, JSON.stringify(['a']));
   store.failWrites(true);
-  assert.doesNotThrow(() => sb.saveLocal('k2', 'v2'));
-  assert.equal(sb.saveLocal('k2', 'v2'), false);
+  assert.doesNotThrow(() => assert.equal(sb.saveFavIds(['b']), false));
+  assert.equal(store.raw.music_fav_list, JSON.stringify(['a']));
 });
 
-test('写入失败只提示一次，不刷屏', () => {
+test('同类写入失败只提示一次，不刷屏', () => {
   const store = makeStore();
   const toastCalls = [];
   const { sb } = makeSandbox({ store });
   sb.toast = (t) => toastCalls.push(t);
 
   store.failWrites(true);
-  sb.saveLocal('a', '1');
-  sb.saveLocal('b', '2');
-  sb.saveLocal('c', '3');
+  sb.saveFavIds(['a']);
+  sb.saveFavIds(['b']);
   assert.equal(toastCalls.length, 1);
-  assert.ok(toastCalls[0].includes('没能保存'));
+  assert.ok(toastCalls[0].includes('保存失败'));
 });
 
-test('quiet 写入失败不打扰，但仍返回 false', () => {
+test('最近播放与收藏使用各自的错误状态和存储键', () => {
   const store = makeStore();
-  const toastCalls = [];
   const { sb } = makeSandbox({ store });
-  sb.toast = (t) => toastCalls.push(t);
-
   store.failWrites(true);
-  assert.equal(sb.saveLocal('a', '1', true), false);
-  assert.equal(toastCalls.length, 0);
+  sb.saveFavIds(['a']);
+  sb.saveRecentIds(['b']);
+  assert.equal(sb.musicFavReadError, null);
+  assert.equal(sb.musicRecentReadError, null);
+  assert.equal('music_fav_list' in store.raw, false);
+  assert.equal('music_recent' in store.raw, false);
 });
 
 test('saveFavIds / saveRecentIds 失败可检测', () => {
   const store = makeStore();
   const { sb } = makeSandbox({ store });
-  sb.saveLocal = () => false;
+  store.failWrites(true);
   assert.equal(sb.saveFavIds(['a']), false);
   assert.equal(sb.saveRecentIds(['a']), false);
 });
@@ -211,10 +219,19 @@ test('个人资料三字段：第三项写失败时原三项全部回滚', () =>
   assert.ok(calls.warnings.some((msg) => msg.includes('旧资料已恢复')));
 });
 
-test('源码守卫：toast 已定义，且播放计数/收藏计数不再裸写', () => {
-  assert.ok(page.includes('function toast(text)'), 'toast must be defined');
+test('源码守卫：toast 已定义，计数和个人资料写入都有读回校验', () => {
+  assert.ok(/function toast\((?:text|message)\)/.test(page), 'toast must be defined');
   assert.ok(page.includes("id = 'musicToast'"), 'toast must own a node');
-  assert.equal(page.includes("localStorage.setItem('music_played_count'"), false, 'played count must go through saveLocal');
-  assert.equal(page.includes("localStorage.setItem('music_fav_count'"), false, 'fav count must go through saveLocal');
-  assert.equal(page.includes("localStorage.setItem('music_profile_name'"), false, 'profile writes must go through saveLocal');
+  for (const key of ['music_played_count', 'music_fav_count']) {
+    const at = page.indexOf("localStorage.setItem('" + key + "'");
+    assert.ok(at > 0, key + ' write must exist');
+    const block = page.slice(at, at + 500);
+    assert.match(block, /localStorage\.getItem\(['"]/);
+    assert.match(block, /throw new Error/);
+  }
+  const profile = page.slice(page.indexOf('  function persistProfileFields(fields) {'),
+    page.indexOf('  function saveProfileEdit() {'));
+  assert.match(profile, /localStorage\.setItem\(pair\[0\], next\)/);
+  assert.match(profile, /localStorage\.getItem\(pair\[0\]\) !== next/);
+  assert.match(profile, /旧资料已恢复/);
 });
