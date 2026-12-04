@@ -82,7 +82,9 @@ export default defineConfig({
       // This keeps all app routes reachable from cache on unreliable mobile networks.
       const pageList = Object.keys(htmlFiles)
         // Role-restricted admin HTML must never be precached on ordinary phones.
-        .filter(page => !page.startsWith('admin/'))
+        .filter(page => !page.startsWith('admin/') &&
+          page !== 'chat/chat/cloud-inbox' &&
+          !/^chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)$/.test(page))
         .map(page => page + '.html')
         .sort();
       this.emitFile({
