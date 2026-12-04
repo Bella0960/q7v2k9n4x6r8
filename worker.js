@@ -11,7 +11,7 @@
  *  随部署自动创建，属于同一套持久化能力）。
  */
 
-import { createApp, dispatchPendingOutboundPushes } from './worker/lib/app.js';
+import { createApp, dispatchPendingOutboundPushes, dispatchSocialPushes } from './worker/lib/app.js';
 import { createStore } from './worker/lib/store.js';
 import { applyMigrations } from './worker/lib/migrations.js';
 import { runTick } from './worker/lib/scheduler.js';
@@ -153,6 +153,7 @@ export class CloudDatabase {
       } catch (error) {
         pushDispatch = { configured: false, reason: 'dispatch_deferred' };
       }
+      await dispatchSocialPushes({ store: this.store, env: this.env }).catch(() => {});
       return Response.json({
         ok: true,
         removed,

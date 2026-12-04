@@ -244,6 +244,7 @@
 
       <!-- 快捷入口 -->
       <div class="quick-entry-list">
+        <a class="quick-entry" id="realFriendsEntry" style="display:none" href="./real-friends.html" hidden>真人好友</a>
         <div class="quick-entry" id="goManageRole">
           <div class="quick-entry-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -315,6 +316,16 @@
       var right = String(b.pinyin || b.py || b.sortName || b.name || '');
       if (contactNameCollator) return contactNameCollator.compare(left,right);
       return left.localeCompare(right,'zh-CN');
+    }
+
+    if (document.querySelector('meta[name="mao-account-id"]')) {
+      fetch('/api/social/status', { cache: 'no-store' }).then(function (response) {
+        if (response.ok) {
+          var entry = document.getElementById('realFriendsEntry');
+          entry.hidden = false;
+          entry.style.removeProperty('display');
+        }
+      }).catch(function () {});
     }
 
     function renderList(filter) {

@@ -1,3 +1,5 @@
+import { createMaoSocialPush } from './mao-social-push.js';
+import { createMaoSocial } from './mao-social.js';
 import { createAccountAuth } from './account-auth.js';
 import {
   ApiError, fail, ok, readJsonBody
@@ -458,8 +460,37 @@ export async function dispatchPendingOutboundPushes({
   return summary;
 }
 
+export async function dispatchSocialPushes({ store, env, now = Date.now, fetchImpl = fetch }) {
+  if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
+      env.MAO_IDENTITY_MODE === 'delegated_preview' || !vapidSummary(env).configured) return;
+  const keys = parseVapidKeys(env);
+  const consent = `SELECT s.*, c.account_id AS accountId, c.session_id
+    FROM mao_social_push_consent c JOIN push_subscriptions s
+      ON s.id=c.subscription_id AND s.device_id=c.device_id AND s.updated_at=c.subscription_updated_at
+    WHERE c.account_id=? AND s.disabled_at IS NULL AND (s.expiration_time IS NULL OR s.expiration_time>?)`;
+  const isActive = row => store.isActiveAccountDeviceSession(row.accountId, row.device_id, row.session_id, now());
+  const push = createMaoSocialPush({
+    store, now,
+    listDevices: accountId => store.exec(consent, accountId, now()).filter(isActive),
+    async send({ accountId, device, payload, beforeSend }) {
+      const stillOptedIn = () => beforeSend() &&
+        store.exec(consent + ' AND s.id=? AND s.updated_at=?', accountId, now(), device.id, device.updated_at)
+          .some(isActive);
+      if (!stillOptedIn() || !isSafePushEndpointUrl(new URL(device.endpoint))) return 'gone';
+      const result = await sendWebPush({ endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth_key }, JSON.stringify(payload), keys, {
+        nowMs: now(), fetchImpl, beforeSend: stillOptedIn
+      });
+      if (result.gone && stillOptedIn()) store.disableSubscriptionById(device.id, 'gone', now());
+      if (result.ok) return 'sent';
+      return result.gone || result.skipped ? 'gone' : 'retry';
+    }
+  });
+  await push.dispatch();
+}
+
 export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl = fetch }) {
   const accountAuth = createAccountAuth({ store, env, now });
+  const social = createMaoSocial({ store, accountAuth, env, now });
   // Read-only cloud diagnostics; retain the unified super_admin session guard.
   const adminCloud = createAdminCloud({ store, env, now, requireAdmin: createAdminGuard(accountAuth) });
 
@@ -784,6 +815,34 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     }
     await store.disableAllSubscriptions(device.id, 'user', timestamp);
     return ok({ disabled: 'all' });
+  }
+
+  async function setSocialPushConsent(request) {
+    if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
+        env.MAO_IDENTITY_MODE === 'delegated_preview') {
+      throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '真人通知暂未开通');
+    }
+    const device = await authenticate(request);
+    const session = await accountAuth.getAuthenticatedAccount(request);
+    const body = await readJsonBody(request);
+    if (typeof body.enabled !== 'boolean' || typeof body.endpoint !== 'string' ||
+        !session || session.account_id !== device.user_id) {
+      throw new ApiError(400, 'INVALID_SOCIAL_PUSH_CONSENT', '无法确认该账号的推送订阅');
+    }
+    const subscription = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+    if (!subscription || subscription.disabled_at != null ||
+        !store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
+      throw new ApiError(409, 'SOCIAL_PUSH_SUBSCRIPTION_INACTIVE', '推送订阅或账号会话已失效');
+    }
+    if (body.enabled) {
+      store.exec(`INSERT OR REPLACE INTO mao_social_push_consent
+        (subscription_id, device_id, account_id, session_id, subscription_updated_at)
+        VALUES (?, ?, ?, ?, ?)`, subscription.id, device.id, device.user_id,
+      session.session_id, subscription.updated_at);
+    } else {
+      store.exec('DELETE FROM mao_social_push_consent WHERE subscription_id = ?', subscription.id);
+    }
+    return ok({ enabled: body.enabled });
   }
 
   async function listSubscriptions(request) {
@@ -2007,6 +2066,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       // accountAuth's delegated-preview blanket /api/admin/* handler.
       const adminCloudResponse = await adminCloud.handle(request, path, method);
       if (adminCloudResponse) return adminCloudResponse;
+      const socialResponse = await social.handle(request, path, method);
+      if (socialResponse) return socialResponse;
       const accountResponse = await accountAuth.handle(request, path, method);
       if (accountResponse) return accountResponse;
 
@@ -2022,6 +2083,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           time: now()
         });
       }
+      if (path === '/api/push/social-consent' && method === 'PUT') return await setSocialPushConsent(request);
       if (path === '/api/push/config' && method === 'GET') {
         const vapid = vapidSummary(env);
         if (!vapid.configured) {

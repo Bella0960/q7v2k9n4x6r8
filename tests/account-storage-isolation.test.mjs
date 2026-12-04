@@ -461,7 +461,7 @@ test('private HTML requires an active account and loads its isolated storage bef
     assert.ok(html.indexOf('account-scope.js') < html.indexOf('app.js'));
   }
 });
- 
+
 test('localStorage 的键枚举只返回当前账号键，跨账号 storage 事件不会泄漏 payload', () => {
   const account = createScope({ accountId: 'MAO-EEEEEEEEEEEE', role: 'user' });
   account.window.localStorage.setItem('own-key', 'own-value');

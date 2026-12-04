@@ -1,3 +1,4 @@
+import { selectVerificationEmailDelivery } from './verification-email-delivery.js';
 import { pbkdf2 as nativePbkdf2, createHmac } from 'node:crypto';
 import { ApiError, ok, json, readJsonBody } from './http.js';
 import { randomToken, sha256Hex, base64UrlToBytes, timingSafeEqualHex } from './crypto.js';
@@ -316,7 +317,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '统一账号系统不支持在此测试入口重新注册');
     }
-    const delivery = env.EMAIL;
+    const delivery = selectVerificationEmailDelivery(env);
     if (!delivery || typeof delivery.send !== 'function') {
       throw new ApiError(503, 'EMAIL_DELIVERY_NOT_CONFIGURED', '邮箱发送服务尚未接通，暂时无法发送验证码');
     }
@@ -358,7 +359,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     });
     const message = buildMaoVerificationEmail({ code, expiresMinutes: 5 });
     try {
-      const response = await delivery.send({
+      const emailMessage = {
         from: {
           email: String(env.MAO_EMAIL_FROM || 'no-reply@mail.mao520.com'),
           name: 'Mao'
@@ -367,7 +368,10 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         subject: message.subject,
         html: message.html,
         text: message.text
-      });
+      };
+      const response = env.MAO_EMAIL_PROVIDER === 'resend'
+        ? await delivery.send(emailMessage, { challengeId: id })
+        : await delivery.send(emailMessage);
       if (!response || typeof response.messageId !== 'string' || !response.messageId) {
         throw new Error('delivery_rejected');
       }

@@ -139,7 +139,8 @@ self.addEventListener('install', event => {
         if (response.ok) {
           const entries = await response.json();
           if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html'));
+            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') &&
+              !/\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(entry));
           }
         }
       } catch (error) {
@@ -168,11 +169,32 @@ self.addEventListener('message', event => {
   }
 });
 
+self.addEventListener('push', event => {
+  let data;
+  try { data = event.data?.json(); } catch { return; }
+  if (data?.type !== 'mao-social-message' || !/^msg_[A-Za-z0-9_-]{16,64}$/.test(data.eventId)) return;
+  event.waitUntil(self.registration.showNotification('真人消息', {
+    body: '你收到了一条新消息',
+    tag: 'mao-social-' + data.eventId,
+    data: { socialMessageId: data.eventId }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  const id = event.notification.data?.socialMessageId;
+  if (!/^msg_[A-Za-z0-9_-]{16,64}$/.test(id)) return;
+  event.notification.close();
+  const target = new URL('/chat/contacts/real-chat.html', self.location.origin);
+  target.searchParams.set('notification', id);
+  event.waitUntil(self.clients.openWindow(target.href));
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') ||
+      /\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)) return;
 
   // Administrator pages and diagnostics must always reach the server's session gate.
   if (url.pathname.startsWith('/admin/') || url.pathname === '/api/admin/cloud' ||
@@ -203,7 +225,7 @@ self.addEventListener('fetch', event => {
       var cachedPromise = caches.match(req).catch(function () { return null; });
       var cacheWritePromise = null;
       var networkPromise = fetch(req).then(function (response) {
-        if (response && response.ok) {
+        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
           var copy = response.clone();
           // 写回缓存单独成 Promise：失败只影响缓存，不影响已成功的网络响应。
           cacheWritePromise = caches.open(CACHE_NAME)
@@ -253,7 +275,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     caches.match(req).then(cached => {
       const fresh = fetch(req).then(response => {
-        if (response && response.ok) {
+        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
         }

@@ -503,3 +503,6 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 本地账号及管理专项 117 项通过。构建和产物隔离 3 项通过。真实本地 Workerd 两套专项通过，环境仅对 Node 的网络接口枚举使用回环适配，Worker 无运行补丁。邮件发送使用 Wrangler 本地模拟。
 - Cloudflare 只读核验：应用入口代理到预览后端，预览 Worker 委托 `maomao-identity-core`，两者使用独立 SQLite namespace。预览 Cron 每五分钟，根域及身份相关域的 `mao-auth-preview` 每分钟，独立身份核心无 Cron。三个身份/后台 Worker 均未见 EMAIL 绑定，Email Sending 当前 `verified_only`。QA 变更待单独批准。在拟定的隔离身份权威接入 `EMAIL.send` 绑定与 `MAO_EMAIL_FROM` 前，仍需核对获准的测试收件地址与发件域状态。
 - 云端续接仍待 Codex 真人模块、接口回执及公共集成。当前 main 的调度器可排任务，现有生成执行依赖已配对前台设备。关闭页面后服务器端生成、云端同步冲突恢复、真人消息通知和 Android/iOS 锁屏均待完整验证。服务器端生成需要明确的用户同意及云端角色上下文与模型执行契约。真实 QQ 邮件待验，QQ 账号归属待官方授权条件。无合并、发布、生产写入或真实数据迁移。
+
+## 2026-12-04 · CORE-INTEGRATION-002
+- 整合账号与真人模块、迁移、教程、通知接线和单发件适配。运行与剩余事项见 CORE_INTEGRATION_002.md。
