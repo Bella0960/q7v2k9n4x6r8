@@ -10,6 +10,24 @@
   let delegatedIdentity = isKnownQaHost;
   let delegatedSignInReady = !isKnownQaHost;
   let statusCheckInFlight = false;
+  let statusRetryTimer = null;
+  let statusRetryFailures = 0;
+  let statusEpoch = 0;
+  let viewRevision = 0;
+
+  function clearStatusRetry() {
+    if (statusRetryTimer !== null) clearTimeout(statusRetryTimer);
+    statusRetryTimer = null;
+  }
+  function scheduleStatusRetry() {
+    if (!isKnownQaHost || delegatedSignInReady || statusRetryTimer !== null ||
+        document.visibilityState === 'hidden') return;
+    const delay = Math.min(30000, 1000 * (2 ** Math.min(statusRetryFailures, 5)));
+    statusRetryTimer = setTimeout(() => {
+      statusRetryTimer = null;
+      void checkQaIdentityStatus();
+    }, delay);
+  }
 
   function syncLoginAvailability() {
     const disabled = busy || (delegatedIdentity && !delegatedSignInReady);
@@ -26,6 +44,7 @@
   let sendCooldown = 0;
 
   function setPanel(id) {
+    viewRevision += 1;
     for (const panelId of panels) {
       const panel = byId(panelId);
       if (panel) panel.hidden = panelId !== id;
@@ -90,49 +109,89 @@
   async function checkQaIdentityStatus() {
     if (statusCheckInFlight) return;
     statusCheckInFlight = true;
+    const epoch = statusEpoch;
+    const link = byId('creatorBootstrapLink');
     try {
       const status = await api('/api/admin/bootstrap/status');
+      if (epoch !== statusEpoch || (isKnownQaHost && navigator.onLine === false)) return;
+      clearStatusRetry();
+      statusRetryFailures = 0;
       const reportedDelegated = status.identityMode === 'delegated';
       delegatedIdentity = isKnownQaHost || reportedDelegated;
       delegatedSignInReady = !delegatedIdentity || (reportedDelegated &&
         status.signInReady === true && (!isKnownQaHost || status.qaIdentityCore === true));
+      const canQaSetup = reportedDelegated && status.qaIdentityCore === true &&
+        status.qaSetupAllowed === true && status.bootstrapAllowed === true &&
+        status.identityAuthorityConnected === true && status.configured === true &&
+        status.initialized === false;
+      if (link) {
+        link.hidden = !canQaSetup;
+        link.textContent = '设置 QA 独立账号密码';
+      }
       syncRegistrationAvailability();
       syncLoginAvailability();
       const subtitle = byId('loginPanel')?.querySelector('.lead');
       if (subtitle && delegatedIdentity) {
-        subtitle.textContent = status.qaIdentityCore === true
+        const isolated = reportedDelegated && status.qaIdentityCore === true;
+        subtitle.textContent = isolated
           ? 'QA 测试版：使用原管理员用户名或永久 ID，以及为 QA 单独设置的密码。不要输入正式版密码。'
-          : '请使用原账号登录，不需要重复注册。';
+          : '用你原来的 MAO 账号登录，不需要重复注册。';
+        subtitle.classList.toggle('qa-login-hint', isolated);
       }
       if (delegatedIdentity && !delegatedSignInReady) {
-        setError('loginError', 'QA 身份服务尚未就绪，登录暂时暂停，请勿输入正式版密码。');
+        setError('loginError', isKnownQaHost && !reportedDelegated
+          ? 'QA 身份状态异常，已暂停登录。不要输入正式版密码或重新注册。'
+          : canQaSetup
+            ? 'QA 独立身份服务已就绪。请先点击「设置 QA 独立账号密码」，不要使用正式版密码。'
+            : 'QA 独立身份服务尚未就绪，登录暂时暂停，请勿输入正式版密码。');
       } else if (isKnownQaHost) {
-        setError('loginError');
+        const errorText = String(byId('loginError')?.textContent || '');
+        if (/^QA (身份服务连接失败|独立身份服务|身份状态异常)/.test(errorText)) setError('loginError');
       }
     } catch {
+      if (epoch !== statusEpoch) return;
       if (isKnownQaHost || delegatedIdentity) {
         delegatedIdentity = true;
         delegatedSignInReady = false;
+        if (link) link.hidden = true;
         syncRegistrationAvailability();
         syncLoginAvailability();
-        setError('loginError', 'QA 身份服务连接失败，登录暂时暂停，请恢复网络后重试。');
+        statusRetryFailures += 1;
+        setError('loginError', 'QA 身份服务连接失败，正在自动重试。登录暂时暂停，请勿提交密码。');
       }
     } finally {
       statusCheckInFlight = false;
+      if (!delegatedSignInReady) scheduleStatusRetry();
     }
   }
+
+  function retryQaIdentityOnForeground() {
+    if (!isKnownQaHost || delegatedSignInReady || statusCheckInFlight ||
+        document.visibilityState === 'hidden') return;
+    clearStatusRetry();
+    void checkQaIdentityStatus();
+  }
+
   if (isKnownQaHost) {
-    window.addEventListener('online', () => { void checkQaIdentityStatus(); });
-    window.addEventListener('pageshow', () => { void checkQaIdentityStatus(); });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') void checkQaIdentityStatus();
+    window.addEventListener('offline', () => {
+      statusEpoch += 1;
+      delegatedSignInReady = false;
+      const link = byId('creatorBootstrapLink');
+      if (link) link.hidden = true;
+      syncLoginAvailability();
+      setError('loginError', 'QA 身份服务连接失败，登录暂时暂停，请勿提交密码。');
+      scheduleStatusRetry();
     });
+    window.addEventListener('online', retryQaIdentityOnForeground);
+    window.addEventListener('pageshow', retryQaIdentityOnForeground);
+    window.addEventListener('focus', retryQaIdentityOnForeground);
+    document.addEventListener('visibilitychange', retryQaIdentityOnForeground);
   }
 
   function presentAccount(account) {
     currentAccount = account || null;
     if (!account) {
-      setPanel('welcomePanel');
+      setPanel(delegatedIdentity ? 'loginPanel' : 'welcomePanel');
       return;
     }
     if (account.status === 'disabled' || account.status === 'revoked') {
@@ -353,15 +412,19 @@
       setPanel('blockedPanel');
       return;
     }
+    const revision = viewRevision;
     await checkQaIdentityStatus();
+    if (revision !== viewRevision) return;
     if (delegatedIdentity && !delegatedSignInReady) {
       setPanel('loginPanel');
       return;
     }
     try {
       const result = await api('/api/accounts/me');
+      if (revision !== viewRevision) return;
       presentAccount(result.account);
     } catch (error) {
+      if (revision !== viewRevision) return;
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
       else setPanel(delegatedIdentity ? 'loginPanel' : 'welcomePanel');
     }
