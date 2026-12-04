@@ -46,7 +46,7 @@
 .r91-chat-actions button.r91-delete-action{background:var(--chat-danger-soft, #f6e8e7);color:#b87875}
 .r91-chat-actions button.r91-delete-action:active{background:var(--chat-danger-soft-active, #f0d9d7)}
 .r91-chat-row>.chat-slim-card{position:relative;z-index:2;width:100%;transition:transform .24s cubic-bezier(.2,.8,.2,1);will-change:transform}
-.r91-chat-row.revealed>.chat-slim-card{transform:translateX(calc(-1 * var(--r91-actions-width)))}
+.r91-chat-row.revealed>.chat-slim-card{transform:translateX(calc(0px - var(--r91-actions-width)))}
 .r91-chat-row.r91-dragging>.chat-slim-card{transition:none}
 .r91-unread-badge{display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;margin-left:6px;vertical-align:middle}
 .r91-muted-badge{font-size:9px;color:#aaa;margin-left:5px}
