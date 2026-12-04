@@ -221,6 +221,11 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protecte
   // sign-in shell, but never expose a cached private document or fake logout.
   await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
   await sleep(400);
+  // Use an independent controlled tab for the public page so its navigation
+  // cannot cancel the private offline page's online-event recovery.
+  const publicPage = await context.newPage();
+  await publicPage.goto(baseUrl + '/index.html', { waitUntil: 'load' });
+  await waitForServiceWorkerControl(publicPage);
   await context.setOffline(true);
   let offlineOk = false;
   let offlineDetail = null;
@@ -241,24 +246,28 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protecte
     offlineDetail = { error: String(error).slice(0, 120) };
   }
   try {
-    const response = await page.goto(baseUrl + '/account/index.html',
+    const response = await publicPage.goto(baseUrl + '/account/index.html',
       { waitUntil: 'domcontentloaded', timeout: 10000 });
-    const hasLogin = await page.locator('#loginForm').count() === 1;
+    await publicPage.locator('#loginForm').waitFor({ state: 'attached', timeout: 6000 });
+    const hasLogin = await publicPage.locator('#loginForm').count() === 1;
     publicOfflineOk = response?.status() === 200 && hasLogin &&
-      page.url() === baseUrl + '/account/index.html';
-    publicOfflineDetail = { status: response?.status(), hasLogin, url: page.url() };
+      publicPage.url() === baseUrl + '/account/index.html';
+    publicOfflineDetail = { status: response?.status(), hasLogin, url: publicPage.url() };
   } catch (error) {
     publicOfflineDetail = { error: String(error).slice(0, 120) };
   } finally {
-    await context.setOffline(false);
+    await publicPage.close();
   }
+  const recoveredResponse = page.waitForResponse(response => response.url() === baseUrl + '/chat/chat/chat.html' && response.status() === 200, { timeout: 15000 }).catch(() => null);
+  await context.setOffline(false);
   checks.push(['离线私有聊天页面保留原 URL 并明确拒绝未核验访问', offlineOk, offlineDetail]);
   checks.push(['离线公共登录页面仍可打开', publicOfflineOk, publicOfflineDetail]);
   let recoveryOk = false;
   let recoveryDetail = null;
   try {
-    const response = await page.goto(baseUrl + '/chat/chat/chat.html',
-      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    // The existing reconnect document reloads itself on the online event.
+    // Observe the actual recovery instead of racing it with an explicit goto.
+    const response = await recoveredResponse;
     await page.waitForSelector('#chatListContainer', { timeout: 6000 });
     recoveryOk = response?.status() === 200 && page.url() === baseUrl + '/chat/chat/chat.html';
     recoveryDetail = { status: response?.status(), url: page.url() };
