@@ -157,6 +157,7 @@ const APP_SHELL = [
   'shared/js/phone/chat-send-policy.js?v=20261122-draftfix1',
   'shared/js/phone/chat-context-policy.js?v=20261118historybudget1',
   './shared/js/phone/chat-presence-policy.js?v=20261119scheduled1',
+  './shared/js/phone/chat-heart-policy.js?v=20261126mind1',
   './shared/js/phone/role-public-timeline.js?v=20261102v1',
   './shared/js/phone/group-chat-policy.js?v=20261118groupvoice1',
   './shared/js/phone/rp-default-protocol.js?v=20261120identity2',
