@@ -101,6 +101,7 @@ test('R91 mobile interactions: grey upload slots, swipe actions and persistent c
     await contacts.locator('.r91-contact-group-member input[value="role-a"]').check();
     await contacts.locator('[data-r91-primary]').click();
     await contacts.waitForFunction(() => JSON.parse(localStorage.getItem('contact_groups_v1') || '[]').length === 1);
+    await contacts.locator('.r91-contact-group-head button[data-r91-close]').click();
     await contacts.locator('.r91-contact-group-chip').filter({ hasText: '亲友' }).click();
     assert.equal(await contacts.locator('.contact-item[data-id="role-a"]').evaluate((el) => getComputedStyle(el).display !== 'none'), true);
     assert.equal(await contacts.locator('.contact-item[data-id="role-b"]').evaluate((el) => getComputedStyle(el).display === 'none'), true);
