@@ -520,3 +520,8 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 ## 2026-12-04 · CORE-FINAL-004 续接（Work 额度耗尽）
 - 基线 #624 `0868c0c39a3ea7a0356ff3a1ab272ab1f33cbe51`。原 head 9 项 CI 中 8 项通过，Performance Budget Gate 的 P0-02 浏览器断言要求预缓存全部 HTML，缺少需在线鉴权的 cloud-inbox。源码清单还存在相对真人页面路径未被 SW 排除的问题。
 - 统一 SW 预缓存、请求绕过和激活清理的鉴权页面判断；测试保留普通页面完整预缓存和离线聊天断言，增加受保护页面不进入应用缓存的负向断言。模拟清单仍提供所有 HTML，用于验证 SW 独立防御。未改变账号、消息数据格式或权限，不合并、不发布。新 head CI 与完整冲突扫描仍待核证。
+
+
+## CORE-CLOSEOUT-005 — delegated background identity wiring (candidate, not accepted)
+
+Base `89309d6915331d7ef20900bdac7f5b251177d1a6`: 9/9 historical CI success. Add opt-in central background session digest verification over the existing identity Service Binding, with a separate shared secret and explicit issuer flag; no raw browser token stored or returned. Check exact local device/account/session and fresh authority before generation and persistence, and after Web Push crypto before network dispatch. Keep local synchronous final guards, opt-out and legacy paths. Account/background synthetic two-SQLite regression added to existing CI. No migrations, production configuration, releases or real credentials changed. Not locally executed (container cannot resolve GitHub); new exact-head CI, two-Worker browser/close-page delegated test, social notification client and full conflict/registration/QA acceptance remain required. Owner-controlled configuration: set `MAO_BACKGROUND_IDENTITY_ISSUER=true` on isolated identity core and the same separately generated `MAO_BACKGROUND_IDENTITY_SECRET` on it and the isolated app worker via secret management; do not enable before review or copy production secrets. Rollback: disable executor/issuer, remove secret from isolated app; retain all existing data.

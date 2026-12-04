@@ -278,3 +278,77 @@ export async function probeExistingIdentityAuthority(env) {
     return unavailable;
   }
 }
+
+
+// Background execution cannot recover a browser's opaque session token. The
+// existing authority and preview store share its SHA-256 digest, never the raw
+// token. A separate, explicitly enabled service-only protocol checks that exact
+// digest against the authoritative session on every sensitive background step.
+export const BACKGROUND_IDENTITY_HEADER = 'x-mao-background-identity';
+export const BACKGROUND_IDENTITY_PATH = '/api/internal/identity/background-session';
+
+export function backgroundIdentityConfigured(env = {}) {
+  return !usesDelegatedIdentity(env) || (usesExistingAccountAuthority(env) &&
+    typeof env.MAO_IDENTITY_AUTHORITY?.fetch === 'function' &&
+    String(env.MAO_BACKGROUND_IDENTITY_SECRET || '').length >= 32);
+}
+
+export async function assertBackgroundIdentityIssuer(request, env = {}) {
+  if (usesDelegatedIdentity(env) || env.MAO_BACKGROUND_IDENTITY_ISSUER !== 'true') {
+    throw new ApiError(404, 'BACKGROUND_IDENTITY_DISABLED', '后台身份接口未启用');
+  }
+  const configured = String(env.MAO_BACKGROUND_IDENTITY_SECRET || '');
+  const supplied = String(request.headers.get(BACKGROUND_IDENTITY_HEADER) || '');
+  if (configured.length < 32 || supplied.length < 32 || supplied.length > 512 ||
+      request.headers.has('cookie') || request.headers.has('authorization')) {
+    throw new ApiError(403, 'BACKGROUND_IDENTITY_FORBIDDEN', '后台身份校验被拒绝');
+  }
+  const [a, b] = await Promise.all([
+    sha256Hex('mao-background-identity|' + configured),
+    sha256Hex('mao-background-identity|' + supplied)
+  ]);
+  if (!timingSafeEqualHex(a, b)) {
+    throw new ApiError(403, 'BACKGROUND_IDENTITY_FORBIDDEN', '后台身份校验被拒绝');
+  }
+}
+
+// Invalid/revoked authority session returns false. Transport/protocol failures
+// throw so callers may defer/retry; neither condition authorizes generation.
+export async function verifyBackgroundAccountDeviceSession({ store, env = {}, accountId, deviceId, sessionId, now = Date.now }) {
+  const localActive = () => store.isActiveAccountDeviceSession(accountId, deviceId, sessionId, now());
+  if (!localActive()) return false;
+  if (!usesDelegatedIdentity(env)) return true;
+  if (!backgroundIdentityConfigured(env)) return false;
+  const local = () => store.exec(`SELECT s.token_hash,a.username,a.role
+    FROM mao_account_sessions s JOIN mao_accounts a ON a.id=s.account_id
+    WHERE s.id=? AND s.account_id=? AND a.status='active'`, sessionId, accountId)[0];
+  const row = local();
+  if (!row || !/^[0-9a-f]{64}$/.test(row.token_hash) || !ACCOUNT_ID.test(accountId)) return false;
+  let response;
+  try {
+    response = await fetchIdentityAuthority(env.MAO_IDENTITY_AUTHORITY,
+      new Request(INTERNAL_ORIGIN + BACKGROUND_IDENTITY_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', origin: INTERNAL_ORIGIN,
+          [BACKGROUND_IDENTITY_HEADER]: String(env.MAO_BACKGROUND_IDENTITY_SECRET) },
+        body: JSON.stringify({ accountId, sessionHash: row.token_hash })
+      }), env);
+  } catch {
+    throw new ApiError(503, 'BACKGROUND_IDENTITY_OFFLINE', '后台身份权威暂不可用');
+  }
+  let data;
+  try { data = await response.json(); } catch {}
+  if (!response.ok || data?.ok !== true || typeof data.active !== 'boolean') {
+    throw new ApiError(503, 'BACKGROUND_IDENTITY_UNAVAILABLE', '后台身份权威未确认会话');
+  }
+  if (!data.active) return false;
+  const account = validateAuthorityAccount(data.account);
+  const current = local();
+  const expectedFounder = String(env.MAO_EXPECTED_FOUNDER_ID || '');
+  if (env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core' &&
+      (!ACCOUNT_ID.test(expectedFounder) ||
+       ((account.role === 'super_admin') !== (account.id === expectedFounder)))) return false;
+  return Boolean(localActive() && current && current.token_hash === row.token_hash &&
+    current.role === row.role && current.username === row.username &&
+    account.id === accountId && account.role === row.role && account.username === row.username);
+}

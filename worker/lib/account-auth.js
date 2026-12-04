@@ -5,7 +5,7 @@ import { randomToken, sha256Hex, base64UrlToBytes, timingSafeEqualHex } from './
 import {
   usesDelegatedIdentity, callIdentityAuthority,
   assertTrustedIdentityIssuerRequest, probeExistingIdentityAuthority,
-  usesExistingAccountAuthority
+  usesExistingAccountAuthority, assertBackgroundIdentityIssuer, BACKGROUND_IDENTITY_PATH
 } from './identity-bridge.js';
 import { buildMaoVerificationEmail } from './mao-email-template.js';
 
@@ -619,6 +619,28 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return ok({ account: publicAccount(account) });
   }
 
+  async function issuerBackgroundSession(request) {
+    await assertBackgroundIdentityIssuer(request, env);
+    const body = await readJsonBody(request, 256);
+    if (typeof body.accountId !== 'string' || !ACCOUNT_ID_RE.test(body.accountId) ||
+        typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash) ||
+        Object.keys(body).some(key => !['accountId', 'sessionHash'].includes(key))) {
+      throw new ApiError(400, 'INVALID_BACKGROUND_SESSION', '后台会话标识无效');
+    }
+    const session = store.getMaoAccountSession(body.sessionHash);
+    const expiresAt = Number(session?.expires_at);
+    if (!session || session.account_id !== body.accountId || session.session_revoked_at != null ||
+        session.status !== 'active' || !Number.isSafeInteger(expiresAt) || expiresAt <= now() ||
+        (session.role !== 'super_admin' && session.authorized_at == null)) {
+      return ok({ active: false });
+    }
+    // Return only the identity fields needed for exact mirror comparison.
+    return ok({ active: true, account: {
+      id: session.account_id, username: session.username, role: session.role, status: 'active',
+      ...(session.role === 'super_admin' ? { founderNumber: '001' } : {})
+    } });
+  }
+
   async function currentAccount(request) {
     const account = await getAuthenticatedAccount(request);
     if (!account) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
@@ -1116,6 +1138,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       }
       if (path === '/api/internal/identity/authenticate' && method === 'POST') return await issuerAuthenticate(request);
       if (path === '/api/internal/identity/status' && method === 'POST') return await issuerStatus(request);
+      if (path === BACKGROUND_IDENTITY_PATH && method === 'POST') return await issuerBackgroundSession(request);
       // Preview account settings are read from the central identity authority.
       // Social testing remains local; account registration/management does not.
       if (delegated && (

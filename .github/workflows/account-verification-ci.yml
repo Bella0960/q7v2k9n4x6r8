@@ -106,4 +106,4 @@ jobs:
           node tests/mao-social-workerd-e2e.mjs
           node tests/cloud-message-workerd.runtime.mjs
       - name: Verify cloud generation and revoked-session isolation
-        run: node --test tests/cloud-role-executor.test.mjs
+        run: node --test tests/cloud-role-executor.test.mjs tests/account-background-identity.test.mjs

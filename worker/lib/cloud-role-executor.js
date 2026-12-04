@@ -1,8 +1,9 @@
 import { runTick, nextRetryAt } from './scheduler.js';
+import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 
 export async function executeCloudTick({ store, env, now = Date.now, config, policy }) {
   const enabled = env.MAO_CLOUD_ROLE_EXECUTOR === 'true' &&
-    env.MAO_IDENTITY_MODE !== 'delegated_preview' &&
+    backgroundIdentityConfigured(env) &&
     typeof env.AI?.run === 'function' && typeof env.MAO_CLOUD_ROLE_MODEL === 'string' &&
     env.MAO_CLOUD_ROLE_MODEL.startsWith('@cf/');
   const owner = 'cloud:' + crypto.randomUUID();
@@ -38,8 +39,17 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
     const snapshot = context(task);
     const valid = () => task.locked_until > now() && snapshot &&
       context(task)?.revision === snapshot.revision && policy(task).autonomyAllowed;
+    let denied = false;
+    async function authorized() {
+      if (!valid()) return false;
+      const active = await verifyBackgroundAccountDeviceSession({
+        store, env, accountId: task.user_id, deviceId: task.device_id,
+        sessionId: snapshot.session_id, now
+      });
+      return active && valid();
+    }
     try {
-      if (!valid()) throw new Error('authorization_changed');
+      if (!(await authorized())) { denied = true; throw new Error('authorization_changed'); }
       if (recentlyGenerated(task.user_id)) {
         store.failActivity({
           id: task.id, owner, attemptCount: task.attempt_count, now: now(),
@@ -55,7 +65,8 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
         max_tokens: 100
       });
       const message = typeof output?.response === 'string' ? output.response.trim() : '';
-      if (!valid() || message.length < 2 || Array.from(message).length > 220 ||
+      if (!(await authorized())) { denied = true; throw new Error('authorization_changed'); }
+      if (message.length < 2 || Array.from(message).length > 220 ||
           /[<>\u0000-\u001F]|https?:\/\//i.test(message)) throw new Error('result_rejected');
       const completed = store.completeActivityWithOutbound({
         id: task.id, owner: task.device_id, leaseOwner: owner, attemptCount: task.attempt_count,
@@ -68,7 +79,7 @@ export async function executeCloudTick({ store, env, now = Date.now, config, pol
       const timestamp = now();
       store.failActivity({
         id: task.id, owner, attemptCount: task.attempt_count, now: timestamp,
-        nextAttemptAt: valid() ? nextRetryAt({ now: timestamp, attemptCount: task.attempt_count, retryBackoffMs: config.retryBackoffMs, maxAttempts: task.max_attempts }) : null
+        nextAttemptAt: !denied && valid() ? nextRetryAt({ now: timestamp, attemptCount: task.attempt_count, retryBackoffMs: config.retryBackoffMs, maxAttempts: task.max_attempts }) : null
       });
     }
   }

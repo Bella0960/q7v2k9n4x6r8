@@ -1,6 +1,7 @@
 import { createMaoSocialPush } from './mao-social-push.js';
 import { createMaoSocial } from './mao-social.js';
 import { createAccountAuth } from './account-auth.js';
+import { backgroundIdentityConfigured, verifyBackgroundAccountDeviceSession } from './identity-bridge.js';
 import {
   ApiError, fail, ok, readJsonBody
 } from './http.js';
@@ -299,17 +300,28 @@ export async function dispatchPendingOutboundPushes({
   for (const candidate of candidates) {
     let revision;
     try { revision = JSON.parse(candidate.payload_json).cloudContextRevision; } catch {}
+    const clock = () => Number(typeof now === 'function' ? now() : Date.now());
+    function cloudConsent() {
+      return store.exec(`SELECT session_id FROM cloud_role_context
+        WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
+      candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
+    }
     function canSend() {
       if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
       if (revision == null) return true;
-      if (candidate.source_device_id !== candidate.device_id || env.MAO_IDENTITY_MODE === 'delegated_preview') return false;
-      const context = store.exec(`SELECT session_id FROM cloud_role_context
-        WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
-      candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
+      if (candidate.source_device_id !== candidate.device_id || !backgroundIdentityConfigured(env)) return false;
+      const context = cloudConsent();
       return Boolean(context && store.isActiveAccountDeviceSession(
-        candidate.target_account_id, candidate.device_id, context.session_id,
-        Number(typeof now === 'function' ? now() : Date.now())
+        candidate.target_account_id, candidate.device_id, context.session_id, clock()
       ));
+    }
+    async function authorizeSend() {
+      if (revision == null) return true;
+      const context = cloudConsent();
+      return Boolean(context && await verifyBackgroundAccountDeviceSession({
+        store, env, accountId: candidate.target_account_id,
+        deviceId: candidate.device_id, sessionId: context.session_id, now: clock
+      }));
     }
     if (!canSend()) continue;
     const deliveryTimestamp = Number(typeof now === 'function' ? now() : timestamp);
@@ -358,7 +370,8 @@ export async function dispatchPendingOutboundPushes({
         {
           nowMs: deliveryTimestamp,
           fetchImpl,
-          beforeSend: canSend
+          beforeSend: canSend,
+          authorizeSend
         }
       );
     } catch (error) {
@@ -475,7 +488,7 @@ export async function dispatchPendingOutboundPushes({
 
 export async function dispatchSocialPushes({ store, env, now = Date.now, fetchImpl = fetch }) {
   if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
-      env.MAO_IDENTITY_MODE === 'delegated_preview' || !vapidSummary(env).configured) return;
+      !backgroundIdentityConfigured(env) || !vapidSummary(env).configured) return;
   const keys = parseVapidKeys(env);
   const consent = `SELECT s.*, c.account_id AS accountId, c.session_id
     FROM mao_social_push_consent c JOIN push_subscriptions s
@@ -491,7 +504,10 @@ export async function dispatchSocialPushes({ store, env, now = Date.now, fetchIm
           .some(isActive);
       if (!stillOptedIn() || !isSafePushEndpointUrl(new URL(device.endpoint))) return 'gone';
       const result = await sendWebPush({ endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth_key }, JSON.stringify(payload), keys, {
-        nowMs: now(), fetchImpl, beforeSend: stillOptedIn
+        nowMs: now(), fetchImpl, beforeSend: stillOptedIn,
+        authorizeSend: () => verifyBackgroundAccountDeviceSession({
+          store, env, accountId, deviceId: device.device_id, sessionId: device.session_id, now
+        })
       });
       if (result.gone && stillOptedIn()) store.disableSubscriptionById(device.id, 'gone', now());
       if (result.ok) return 'sent';
@@ -831,8 +847,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   }
 
   async function setSocialPushConsent(request) {
-    if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
-        env.MAO_IDENTITY_MODE === 'delegated_preview') {
+    if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true') {
       throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '真人通知暂未开通');
     }
     const device = await authenticate(request);
@@ -848,6 +863,11 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       throw new ApiError(409, 'SOCIAL_PUSH_SUBSCRIPTION_INACTIVE', '推送订阅或账号会话已失效');
     }
     if (body.enabled) {
+      if (!(await verifyBackgroundAccountDeviceSession({ store, env, accountId: device.user_id,
+        deviceId: device.id, sessionId: session.session_id, now })) ||
+        !store.isActivePushSubscription(subscription.id, device.id)) {
+        throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '后台通知身份授权暂不可用');
+      }
       store.exec(`INSERT OR REPLACE INTO mao_social_push_consent
         (subscription_id, device_id, account_id, session_id, subscription_updated_at)
         VALUES (?, ?, ?, ?, ?)`, subscription.id, device.id, device.user_id,
@@ -1241,10 +1261,15 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   async function syncCloudRoleContext(request, characterId, method) {
     const device = await authenticate(request);
     const session = await accountAuth.getAuthenticatedAccount(request);
-    if (env.MAO_IDENTITY_MODE === 'delegated_preview' || !session || session.account_id !== device.user_id) {
+    if (!session || session.account_id !== device.user_id) {
       throw new ApiError(403, 'CLOUD_CONTEXT_UNAVAILABLE', '当前会话不能授权云端角色运行');
     }
     const body = method === 'PUT' ? await readJsonBody(request) : null;
+    if (method === 'PUT' && typeof body?.description === 'string' && body.description.trim() &&
+        !(await verifyBackgroundAccountDeviceSession({ store, env, accountId: device.user_id,
+          deviceId: device.id, sessionId: session.session_id, now }))) {
+      throw new ApiError(503, 'CLOUD_CONTEXT_UNAVAILABLE', '后台身份授权暂不可用');
+    }
     return store.transaction(() => {
       if (!store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
         throw new ApiError(401, 'LOGIN_REQUIRED', '登录状态已变化');
