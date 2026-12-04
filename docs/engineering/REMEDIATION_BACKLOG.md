@@ -461,16 +461,16 @@ Do not parallelize:
 Only after these reports are reviewed should implementation tasks be assigned.
 
 
-## R91-CHAT-UI-01 — Chat visual and interaction finish
+## R91-CHAT-UI-01 — Chat and desktop photo visual finish
 **Priority:** P1 · **Status:** IN PROGRESS · **Authorization:** owner request, 2026-12-04
 
 - Stack on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`; do not rewrite main, merge, or publish QA from this task.
 - Keep the existing video-call and photo-picker actions. Replace their camera/image glyphs with approved Mao. Soft SVG assets; do not remove the call button or add another composer button.
-- When covers have no user image, show a clear light-grey upload target. Preserve the existing click-to-upload handlers. Uploaded images stay sharp; no blur, fog veil, or generated sample image is applied.
+- When chat/profile/Moments covers have no user image, show a clear light-grey upload target. Preserve existing click-to-upload handlers. Uploaded images stay sharp; no blur or fog veil.
+- On the desktop home, the two image areas are the postcard background and polaroid photo. Reset only these two preview/default image values once, preserve avatar/name/signature and all other data, and show neutral grey placeholders. Both areas open the user's image picker; uploads remain sharp.
 - Add mobile chat-list swipe actions for pin, unread, mute and remove. Delete is pale red, requires confirmation, and hides only the list entry; chat history and group records remain intact. Use existing pin/read-pointer contracts and make mute suppress notification popups.
 - Remove the redundant contact-list tagline if it is rendered, including late-rendered copies. Do not add a second contact-group system.
 - Keep the original monochrome bunny only as the missing-avatar fallback; preserve uploaded and group avatars.
 - Moments source already removes preview/test IDs beginning `m_seed_` and `m_test_`, plus SVG placeholder images, while preserving real records. Do not clear all user posts.
-- **Unresolved visual target:** the two homepage image areas described as “今日碎片” and “分享时刻” have not been located in the current source markup. Do not inject replacement cards into chat home. Confirm their exact page/component from a screenshot before changing them.
 - Acceptance: Node contract tests, Chromium mobile interaction tests, existing chat regression/build gates, and later QA verification at 375/390/430px. No merge, QA publish, or production release is included.
 
