@@ -1059,13 +1059,15 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Vite 构建、桌面布局和图标预设契约通过。Chromium 375/390/430px 图标几何共 15 组，33 个桌面路由和启用 Service Worker 的导航回归通过。技术验收使用本地浏览器。未合并或发布。
 
 
-## R91 · Accepted chat UI and interaction implementation
+## R91 · Chat visual and interaction finish
 
-- Owner-authorized task `R91-CHAT-UI-01`. Branch `r91/chat-visual-final` is stacked on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`; it does not rewrite main or replace R90.
-- Added an additive chat UI runtime and scoped CSS, loaded through the existing chat beauty layer. The desktop Theme Studio remains the only theme editor; no chat-local workbench or store was added.
-- Missing avatars now use the repository's original monochrome `assets/avatar-bunny.svg`; user images remain untouched. The chat composer receives a white Mao. Soft flower photo shortcut, and the header video-call shortcut is removed while existing call/attachment handlers remain available.
-- Added two empty, non-blurred grey home image slots. User images are compressed to a bounded JPEG and saved through `MAOMAOWallpaperStore.saveByKeyStrict` in IndexedDB; strict save never falls back to localStorage. Default slots contain no sample photos. Existing profile and Moments covers remain user-editable and are shown clearly without blur/veil.
-- Added mobile chat-list swipe actions for pin, unread, mute and remove. Remove is pale red, requires confirmation, and removes only the list entry while retaining chat history. Added user-created AI-role contact groups; no groups are pre-seeded and corrupt group storage is not overwritten.
-- The Moments feed remains sourced from real user data only; no preview/demo posts are introduced or deleted. The old redundant contact tagline is removed if present; profile avatar no longer acts as a second edit-profile shortcut.
-- Added `tests/r91-chat-ui-contract.test.mjs` and `tests/r91-chat-ui.browser.mjs`, registered in the chat regression workflow. PWA cache advances to v313. CI has not yet run; local checkout is unavailable in this environment, so do not claim build/browser gates passed until the PR checks report results.
-- Known follow-up: contact groups currently manage AI-role contacts. Moments audience permissions for real users/groups (who can see / who cannot see) are not completed by this UI task and require a separate identity/data-path integration. No QA publish, merge, or production release has been performed.
+- Owner-authorized task `R91-CHAT-UI-01`, branch `r91/chat-visual-final`, stacked on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`.
+- Added the R91 runtime through the existing `chat-beauty.js` entry and a scoped stylesheet. No chat-local Theme Studio, extra composer button, or second contact-group manager was added.
+- The existing header video-call button and attachment photo-picker button remain functional. Their camera/image glyphs are replaced with the approved Mao. Soft star and flower SVGs. The original video-call action is not removed.
+- Empty chat/profile/Moments cover states use clear light-grey placeholders and retain their original upload handlers. Cover overlays/veils are removed; user-uploaded images are not blurred.
+- Added left-swipe chat-list actions: pin, unread, mute and remove. Pin uses the existing `chat_pin_<id>` sort contract; unread updates existing read pointers; mute is honored by `chat-notifier.js` while unread counts remain; remove only hides the row using a separate hidden-ID list and retains chat history/group records. Delete styling is restrained pale red.
+- The exact redundant contact tagline is removed on initial and late DOM insertion. Original bunny fallback remains limited to missing avatars; existing image/group avatars are preserved.
+- Verified the Moments source already removes `m_seed_` and `m_test_` preview records and fake SVG image placeholders while retaining other records. No blanket clearing of Moments data was added.
+- The two homepage image targets described as “今日碎片” and “分享时刻” were not found in the current page markup. The earlier experimental injection into chat home was removed. Their exact target remains open pending a screenshot/page identification.
+- Added `tests/r91-chat-ui-contract.test.mjs` and `tests/r91-chat-ui.browser.mjs`, registered in the chat regression workflow. PWA cache generation is v313. CI has not run yet; do not claim the build/browser gates passed until PR checks return green.
+- No merge, QA publish, or production release has been performed.
