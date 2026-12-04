@@ -100,6 +100,25 @@ test('missing avatars use the original bunny while real and group avatars are pr
   assert.match(bunny, /fill="#f5f5f6"/);
 });
 
+test('desktop postcard and polaroid photos reset to grey once and remain user-uploadable', () => {
+  const index = read('index.html');
+  const css = read('desktop/css/styles.css');
+  const tutorial = read('tutorial/tutorial.js');
+  assert.match(index, /ds_r91_home_photo_reset_v1/);
+  assert.match(index, /postcardReset\.bgTop = ''/);
+  assert.match(index, /polaroidReset\.img = ''/);
+  assert.match(index, /postcardEl\.addEventListener\('click'/);
+  assert.match(index, /imgEl\.addEventListener\('click'/);
+  assert.match(index, /点击添加背景/);
+  assert.match(index, /点击添加照片/);
+  assert.match(index, /分享时刻/);
+  assert.match(css, /\.pc-bg-top \.r91-home-photo-placeholder/);
+  assert.match(css, /\.po-img \.r91-home-photo-placeholder/);
+  assert.match(css, /filter: none !important/);
+  assert.match(tutorial, /id: 'home-photo-widgets'/);
+  assert.match(tutorial, /pr: 621/);
+});
+
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
   assert.match(serviceWorker, /phone-app-pwa-v313/);
