@@ -1316,9 +1316,18 @@ test('swapping a pair keeps the applied chat user avatar until re-application, u
   const previousAssignment = values.get(savedSelectionKey);
 
   assert.equal(api.swapPair('role-a', pair.value.id).ok, true);
-  assert.equal(api.getChatPairUserSelection('role-a').assetId, b.value.assetId,
+  assert.equal(api.getChatPairUserSelection('role-a'), null,
+    'the old assignment is invalid after changing the A/B order');
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a').assetId, b.value.assetId,
     'changing A/B order cannot silently replace a chat user avatar');
-  assert.equal(values.get(savedSelectionKey), previousAssignment);
+  assert.deepEqual(JSON.parse(values.get(savedSelectionKey)), {
+    ...JSON.parse(previousAssignment), needsReapply: true
+  });
+  assert.equal(api.swapPair('role-a', pair.value.id).ok, true);
+  assert.equal(api.getChatPairUserSelection('role-a'), null,
+    'swapping twice must not resurrect an old assignment');
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a').assetId, b.value.assetId);
+  assert.equal(api.swapPair('role-a', pair.value.id).ok, true);
   assert.equal((await api.applyPairToChat('role-a', pair.value.id)).ok, true);
   assert.equal(api.getChatPairUserSelection('role-a').assetId, a.value.assetId,
     'reapplying the swapped pair intentionally selects the new B portrait');
@@ -1331,6 +1340,51 @@ test('swapping a pair keeps the applied chat user avatar until re-application, u
   assert.equal(api.linkPair('role-a', a.value.id, b.value.id).ok, true);
   assert.equal(api.getChatPairUserSelection('role-a'), null,
     're-linking the same deterministic pair ID must not revive previous selection');
+});
+
+test('unlinking or swapping a pair invalidates its old chat user assignment', async () => {
+  const { api } = createLibrary({
+    ai_custom_characters: JSON.stringify([{ id: 'role-a', avatar: 'old' }])
+  });
+  const a = await api.add('role-a', 'data:image/jpeg;base64,PAIR_A');
+  const b = await api.add('role-a', 'data:image/jpeg;base64,PAIR_B');
+  const pair = api.linkPair('role-a', a.value.id, b.value.id);
+  assert.equal((await api.applyPairToChat('role-a', pair.value.id)).ok, true);
+  assert.ok(api.getChatPairUserSelection('role-a'));
+  assert.equal(api.swapPair('role-a', pair.value.id).ok, true);
+  assert.equal(api.getChatPairUserSelection('role-a'), null);
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a').assetId, b.value.assetId);
+  assert.equal(api.getChatPairDisplayedUserSelection('role-b'), null);
+  assert.equal((await api.applyPairToChat('role-a', pair.value.id)).ok, true);
+  assert.equal(api.getChatPairUserSelection('role-a').assetId, a.value.assetId);
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a').assetId, a.value.assetId);
+  assert.equal(api.unlinkPair('role-a', pair.value.id).ok, true);
+  assert.equal(api.getChatPairUserSelection('role-a'), null);
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a'), null);
+});
+
+test('failed swap restores pair order and preserves the prior displayed and effective assignment', async () => {
+  const options = {};
+  const { api, values } = createLibrary({
+    ai_custom_characters: JSON.stringify([{ id: 'role-a', avatar: 'old' }])
+  }, options);
+  const a = await api.add('role-a', 'data:image/jpeg;base64,PAIR_A');
+  const b = await api.add('role-a', 'data:image/jpeg;base64,PAIR_B');
+  const pair = api.linkPair('role-a', a.value.id, b.value.id);
+  assert.equal((await api.applyPairToChat('role-a', pair.value.id)).ok, true);
+  const beforeIndex = values.get(api._storageKey('role-a'));
+  const beforeSelection = values.get('maomao_chat_pair_user_avatar_v1_role-a');
+  const beforeRole = values.get('ai_custom_characters');
+  options.failChatPairWrite = true;
+  assert.equal(api.swapPair('role-a', pair.value.id).error.code, 'STORAGE_FAILED');
+  assert.equal(values.get(api._storageKey('role-a')), beforeIndex);
+  assert.equal(values.get('maomao_chat_pair_user_avatar_v1_role-a'), beforeSelection);
+  assert.equal(values.get('ai_custom_characters'), beforeRole);
+  assert.equal(api.getChatPairUserSelection('role-a').assetId, b.value.assetId);
+  assert.equal(api.getChatPairDisplayedUserSelection('role-a').assetId, b.value.assetId);
+  options.failChatPairWrite = false;
+  assert.equal(api.swapPair('role-a', pair.value.id).ok, true);
+  assert.equal(api.getChatPairUserSelection('role-a'), null);
 });
 
 test('unlink never removes another role or another pair chat assignment', async () => {
