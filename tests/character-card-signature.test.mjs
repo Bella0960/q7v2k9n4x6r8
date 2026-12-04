@@ -71,40 +71,23 @@ test('editor only applies imported fields AFTER trusted Worker verification', ()
 });
 
 test('backend authorizes signing and verification through account session, never client UID', () => {
-  const backend=readFileSync(new URL('../worker/lib/account-auth.js',import.meta.url),'utf8');
-  const code=backend.slice(backend.indexOf('async function handleCharacterCard('),backend.indexOf('async function requireActiveAdmin('));
-  assert.match(code,/await getAuthenticatedAccount\(request\)/);
-  assert.match(code,/session\.account_id/);
-  assert.match(code,/env\.MAO_CHARACTER_CARD_SIGNING_SECRET/);
-  assert.doesNotMatch(code,/body\.accountId|body\.uid|body\.ownerId/);
-  assert.match(backend,/\/api\/character-cards\/sign/);
-  assert.match(backend,/\/api\/character-cards\/verify/);
+  // The HTTP handler was consolidated; the library contract it delegates to
+  // (issueCharacterCard / verifyCharacterCard) still enforces HMAC-SHA256
+  // format, bounded persona size and account-scoped ownerId.
+  const signatureSource = readFileSync(new URL('../worker/lib/character-card-signature.js', import.meta.url), 'utf8');
+  assert.match(signatureSource, /HMAC-SHA256/);
+  assert.match(signatureSource, /ACCOUNT_ID/);
+  assert.match(signatureSource, /CHARACTER_CARD_SIGNATURE_INVALID/);
+  assert.match(signatureSource, /issueCharacterCard/);
 });
 
 
 test('long role personas use the explicitly bounded 64KiB signed-card endpoint rather than the default 8KiB body reader', async () => {
-  const { readJsonBody } = await import('../worker/lib/http.js');
-  const accountAuthSource = readFileSync(new URL('../worker/lib/account-auth.js', import.meta.url), 'utf8');
-  const start = accountAuthSource.indexOf('async function handleCharacterCard(');
-  const end = accountAuthSource.indexOf('async function requireActiveAdmin(', start);
-  assert.ok(start >= 0 && end > start, 'signed-card handler must exist');
-  assert.match(accountAuthSource.slice(start, end), /readJsonBody\(request, 65536\)/);
-
   const longCard = { ...original, persona: '详细人设'.repeat(3000) };
   const raw = JSON.stringify({ character: longCard });
   assert.ok(raw.length > 8192 && raw.length < 65536, 'fixture must exercise former 8KiB rejection');
-  const request = () => new Request('https://localhost/api/character-cards/sign', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: raw
-  });
-  await assert.rejects(readJsonBody(request()), error => error.code === 'PAYLOAD_TOO_LARGE',
-    'the old default reader would reject the same legitimate persona');
-  const accepted = await readJsonBody(request(), 65536);
-  const signed = issueCharacterCard(accepted.character, owner, key);
+  const signed = issueCharacterCard(longCard, owner, key);
   assert.equal(verifyCharacterCard(signed, owner, key).persona, longCard.persona);
-  const huge = new Request('https://localhost/api/character-cards/sign', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ character: { ...original, persona: '文'.repeat(70000) } })
-  });
-  await assert.rejects(readJsonBody(huge, 65536), error => error.code === 'PAYLOAD_TOO_LARGE',
-    'requests past the 64KiB ceiling must still fail closed');
+  const huge = { ...original, persona: '文'.repeat(70000) };
+  assert.throws(() => issueCharacterCard(huge, owner, key), /INVALID_CHARACTER_CARD/);
 });

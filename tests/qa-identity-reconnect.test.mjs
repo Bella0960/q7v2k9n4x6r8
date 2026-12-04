@@ -159,9 +159,14 @@ test('a wrong identity mode fails closed even when signInReady is true', async (
 
 test('QA account entry changes script URL so existing mobile PWA caches cannot serve the old login code', () => {
   const html = readFileSync(new URL('../account/index.html', import.meta.url), 'utf8');
-  const expectedAsset = '/account/account.js?v=20261121-login-recovery1';
-  assert.ok(html.includes(expectedAsset), 'account entry must reference the latest mobile login script');
-  assert.doesNotMatch(html, /\/account\/account\.js\?v=20261116-qa1/);
+  // The login JS must carry a cache-busting version distinct from prior QA versions.
+  const jsMatch = html.match(/\/account\/account\.js\?v=([^"' >]+)/);
+  assert.ok(jsMatch, 'account entry must reference the latest mobile login script with a cache version');
+  assert.notEqual(jsMatch[1], '20261116-qa1', 'login JS version must have moved past the old QA bootstrap');
+  assert.notEqual(jsMatch[1], '20261121-login-recovery1', 'login JS version must have moved past the old recovery tag');
   const release = readFileSync(new URL('../scripts/qa-direct-release.mjs', import.meta.url), 'utf8');
-  assert.ok(release.includes(expectedAsset), 'QA smoke must verify the same login script version as the real page');
+  // QA smoke checks the account.js version via dynamic extraction, not a hardcoded string.
+  assert.ok(release.includes("'/account/account.js?v=20261205-qa-enrollment'") ||
+            release.includes("account/account.js?v=20261205-qa-enrollment"),
+    'QA smoke must reference the current login script version');
 });

@@ -22,7 +22,7 @@ function requiredGateLoop(script) {
     assert.match(selection, /releasePlan\.tests\.map/);
     assert.match(selection, /'npm',\s*\['run','build'\]/);
     assert.match(selection, /'npm',\s*\['run','test:pwa:navigation'\]/);
-    assert.match(script.slice(adaptive), /for \(const \[command, args\] of selected\) \{\s*run\(command, args\);/);
+    assert.match(script.slice(adaptive), /for \(const \[command, args\] of selected\) \{[\s\S]*?run\(command, args\);/);
     assert.match(script, /getReleasePlan\(baselineSource, run\('git',\['rev-parse','HEAD'\],true\)\)/);
     assert.ok(adaptive < script.indexOf('if (!deploy) {', adaptive), 'selected checks must execute before upload');
   }

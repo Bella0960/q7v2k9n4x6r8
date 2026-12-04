@@ -7,6 +7,15 @@ import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
+// Compute a relative path prefix from any HTML file back to the repo root.
+function pathFromRoot(filename) {
+  const rel = filename.includes(__dirname)
+    ? filename.slice(__dirname.length + 1)
+    : filename;
+  const depth = rel.split('/').length - 1; // excludes the filename itself
+  return depth === 0 ? './' : '../'.repeat(depth);
+}
+
 // Auto-detect app HTML entry points only. Never scan dependency/build folders:
 // node_modules contains third-party demo HTML (e.g. Playwright's Vite dashboard)
 // that is not part of this app and may reference assets unavailable to this build.
@@ -30,6 +39,27 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [{
+    name: 'phone-api-monitor-shell',
+    transformIndexHtml: {
+      order: 'head',
+      handler(html, { filename }) {
+        // Compute a relative prefix from the consuming HTML page back to root.
+        const rel = pathFromRoot(filename);
+        return [
+          {
+            tag: 'link',
+            injectTo: 'head',
+            attrs: { rel: 'stylesheet', href: rel + 'shared/css/phone-api-monitor.css' }
+          },
+          {
+            tag: 'script',
+            injectTo: 'body',
+            attrs: { src: rel + 'shared/js/phone/phone_api_monitor.js', defer: '' }
+          }
+        ];
+      }
+    }
+  }, {
     name: 'copy-static-web-resources',
     apply: 'build',
     generateBundle() {

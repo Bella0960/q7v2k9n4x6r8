@@ -46,7 +46,26 @@ button{cursor:pointer}
 .bubble.media-photo{padding:4px;overflow:hidden;max-width:min(75%,260px)}
 .bubble.media-photo img{display:block;max-width:100%;max-height:310px;border-radius:9px;object-fit:contain;cursor:zoom-in}
 .bubble.media-voice{padding:9px 11px;min-width:180px}
-.bubble.media-voice audio{display:block;width:min(230px,60vw);max-width:100%;height:37px}
+.bubble.media-voice audio{display:none;width:min(230px,60vw);max-width:100%;height:37px}
+.bubble-wrap.mine .bubble.media-voice{background:#111;color:#fff}
+.bubble.media-voice{background:#fff}
+.voice-play{display:flex;align-items:center;gap:8px;padding:6px 0;border:0;background:transparent;--voice-width:107px;width:var(--voice-width);cursor:pointer;color:inherit}
+.bubble-wrap.mine .voice-play{flex-direction:row-reverse}
+.voice-play .voice-arc{display:flex;gap:2px;align-items:center;height:22px}
+.voice-play .voice-arc-left,.voice-play .voice-arc-right{width:18px;height:22px;border-radius:22px;background:currentColor;opacity:.5}
+.voice-play .voice-arc-middle{width:12px;height:22px;border-radius:12px;background:currentColor}
+.voice-play[data-state="playing"] .voice-arc-middle{animation:voiceArc 1s linear infinite}
+.voice-play[data-state="playing"] .voice-arc-left,.voice-play[data-state="playing"] .voice-arc-right{opacity:.75}
+.voice-play .voice-seconds{font-size:11px;letter-spacing:.03em;font-variant-numeric:tabular-nums;opacity:.85}
+.voice-play[aria-busy="true"]{opacity:.75;pointer-events:none}
+.voice-play[data-state="failed"]{color:#c00}
+.bubble-wrap.mine .voice-play .voice-arc-middle{animation:voiceArcMine 1s linear infinite}
+@keyframes voiceArc{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.4)}}
+@keyframes voiceArcMine{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.4)}}
+.unread-dot{width:6px;height:6px;border-radius:50%;background:#c00;position:absolute;top:4px;right:4px;opacity:.8}
+.bubble-wrap.mine .unread-dot{display:none}
+.voice-fail-label{font-size:10px;color:#c00;margin-top:2px;text-align:right}
+@media(prefers-reduced-motion:reduce){.voice-play[data-state="playing"] .voice-arc-middle{animation:none}@keyframes voiceArc{}@keyframes voiceArcMine{}}
 .voice-state{margin:8px 3px 0;font-size:11px;letter-spacing:.025em;color:#565656}
 .voice-state:before{content:"";display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:50%;background:#555}
 .retry-media{border:1px solid #d8d8d8;background:white;border-radius:10px;padding:8px 12px;color:#444;font-size:11px;display:block;margin:8px auto 0}
@@ -102,6 +121,9 @@ let cursor=0,seen=new Set(),polling=false,sending=false,closed=false,pending=nul
 const receiptQueue=new Map();
 let friendLabel='',timer=null,identityEpoch=0;
 let pendingMedia=null,recording=null,recordingStopping=false,activeUrls=new Set();
+const voicePlayed = new Set();
+const activeVoicePlayers = new Set();
+// playingVoice and pendingVoiceWrap are hoisted from the enclosing page scope
 const setStatus=(msg,error=false)=>{$('status').textContent=msg;$('status').classList.toggle('error',!!error);};
 const reqId=()=> 'e2e_'+crypto.randomUUID().replace(/-/g,'');
 function resetVisible() {
@@ -111,27 +133,34 @@ function resetVisible() {
   $('log').textContent='';$('input').value='';$('input').disabled=true;$('send').disabled=true;
   $('photoBtn').disabled=true;$('voiceBtn').disabled=true;
   $('retryMedia').hidden=true;
+  $('peerTitle').textContent='私人对话';
   cursor=0;seen.clear();receiptQueue.clear();friendshipId=null;key=null;pending=null;pendingMedia=null;
 }
 function stop() {
   closed=true;identityEpoch++;if(timer){clearInterval(timer);timer=null;}
+  voicePlayed.clear();for(const p of activeVoicePlayers){try{p.pause();p.src='';}catch(e){}}
+  activeVoicePlayers.clear();playingVoice=null;pendingVoiceWrap=null;
   resetVisible();owner=null;device=null;peerKey=null;db?.close();db=null;
 }
 async function api(path,{method='GET',body}={}){
+  if(closed)throw new Error('会话已关闭');
   const headers={accept:'application/json'};
   if(owner)headers['x-mao-account-context']=owner.id;
   if(body)headers['content-type']='application/json';
   const res=await fetch(path,{method,headers,credentials:'same-origin',
     cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  if(closed)throw new Error('会话已关闭');
   const data=await res.json().catch(()=>null);
   if(!res.ok||data?.ok!==true){
     const code=data?.error?.code||'NETWORK_ERROR';
     if(['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_DISABLED','LOGIN_REQUIRED','SOCIAL_SESSION_EXPIRED',
       'SOCIAL_NOT_APPROVED','SOCIAL_BLOCKED','SOCIAL_ACCOUNT_NOT_ACTIVE','SOCIAL_LOGIN_REQUIRED',
-      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED'].includes(code)){
+      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED','SOCIAL_FRIENDSHIP_CHANGED',
+      'E2EE_KEY_CHANGED'].includes(code)){
       stop();setStatus('登录或好友关系已变化，请返回好友列表核对。',true);
     }
-    throw new Error(data?.error?.message||'聊天服务器暂不可用');
+    const transient = !res.ok && res.status >= 500;
+    throw Object.assign(new Error(data?.error?.message||'聊天服务器暂不可用'), { retryable: transient });
   }
   return data;
 }
@@ -252,6 +281,116 @@ async function fetchMessages(){
     if(!closed)setStatus(e.message||'加载加密消息失败',true);
   } finally{polling=false;}
 }
+// Voice messages share the existing text/photo bubble pipeline. They are
+// recorded locally, end-to-end encrypted at upload time, and replayed through a
+// custom pill UI that never exposes the browser's native controls.
+function voiceSeconds(n){
+  if(!isFinite(Number(n))||n<0)return '00:00';
+  const total=Math.floor(n),m=String(Math.floor(total/60)).padStart(2,'0'),s=String(total%60).padStart(2,'0');
+  return m+':'+s;
+}
+function setVoiceLength(pill,secondsEl,duration){
+  secondsEl.textContent=voiceSeconds(duration||0);
+  pill.style.setProperty('--voice-width',Math.min(219,100+Math.floor((Math.min(duration||0,55))*4)-1)+'px');
+}
+function makeVoicePill(opts={}){
+  const pill=document.createElement('button');
+  pill.className='voice-play';
+  pill.dataset.state=opts.state||'idle';
+  pill.disabled=!!opts.disabled;
+  pill.setAttribute('aria-busy',opts.busy?'true':'false');
+  pill.setAttribute('aria-label','语音消息');
+  pill.setAttribute('aria-pressed','false');
+  const arc=document.createElement('span');arc.className='voice-arc';
+  const arcL=document.createElement('span');arcL.className='voice-arc-left';
+  const arcM=document.createElement('span');arcM.className='voice-arc-middle';
+  const arcR=document.createElement('span');arcR.className='voice-arc-right';
+  arc.append(arcL,arcM,arcR);
+  const seconds=document.createElement('span');seconds.className='voice-seconds';
+  pill.append(arc,seconds);
+  return {pill,seconds};
+}
+function mountVoicePlayer(bubble,url,message,durationFallback){
+  if(bubble?.classList?.add)bubble.classList.add('media-voice');
+  bubble.replaceChildren();
+  const mine=owner?.id===message.senderId;
+  const {pill,seconds}=makeVoicePill({});
+  pill.dataset.state='unplayed';
+  const dot=document.createElement('span');dot.className='unread-dot';dot.hidden=mine;
+  const audio=document.createElement('audio');
+  audio.controls=false;audio.hidden=true;audio.preload='none';
+  audio.src=url;
+  audio.dataset.senderId=message.senderId||'';
+  audio._pill = pill;
+  bubble.append(pill,dot,audio);
+  const marker=typeof parseMediaMarker==='function'?parseMediaMarker(message?.envelope||''):null;
+  let initialDur;
+  if(marker?.durationSeconds&&marker.durationSeconds>0){initialDur=marker.durationSeconds;}
+  else if(typeof durationFallback==='number'&&isFinite(durationFallback)&&durationFallback>0){initialDur=durationFallback;}
+  else if(isFinite(audio.duration)&&audio.duration>0){initialDur=audio.duration;}
+  else{initialDur=Infinity;}
+  setVoiceLength(pill,seconds,initialDur);
+  audio.addEventListener('loadedmetadata',()=>{
+    if(!isFinite(audio.duration)||audio.duration<=0){audio.duration=initialDur;}
+    setVoiceLength(pill,seconds,audio.duration);
+  });
+  let observedFiniteDuration=(Number.isFinite(initialDur)&&initialDur>0)?initialDur:null;
+  audio.addEventListener('durationchange',()=>{
+    if(Number.isFinite(audio.duration)&&audio.duration>0){
+      observedFiniteDuration=audio.duration;
+      setVoiceLength(pill,seconds,audio.duration);
+    }else if(observedFiniteDuration!==null){
+      setVoiceLength(pill,seconds,observedFiniteDuration);
+    }else{
+      setVoiceLength(pill,seconds,audio.duration);
+    }
+  });
+  audio.addEventListener('timeupdate',()=>{});
+  audio.addEventListener('ended',()=>{
+    pill.dataset.state='unplayed';pill.setAttribute('aria-pressed','false');
+    if(playingVoice===audio){playingVoice=null;}
+  });
+  pill.addEventListener('click',async()=>{
+    if(pill.disabled)return;
+    if(playingVoice&&playingVoice!==audio){try{playingVoice.pause();
+      const prevPill=playingVoice._pill;
+      if(prevPill){prevPill.dataset.state='unplayed';prevPill.setAttribute('aria-pressed','false');}
+    }catch(e){}}
+    if(pill.dataset.state==='playing'){
+      await audio.pause();pill.dataset.state='unplayed';pill.setAttribute('aria-pressed','false');
+      if(typeof playingVoice!=='undefined'&&playingVoice===audio)playingVoice=null;
+      return;
+    }
+    pill.dataset.state='playing';pill.setAttribute('aria-pressed','true');
+    if(!mine){dot.hidden=true;if(typeof voicePlayed!=='undefined')voicePlayed.add(message.id||message.clientMessageId);}
+    try{await audio.play();if(typeof activeVoicePlayers!=='undefined')activeVoicePlayers.add(audio);playingVoice=audio;audio.hidden=false;}
+    catch(e){pill.dataset.state='unplayed';pill.setAttribute('aria-pressed','false');}
+  });
+}
+function showPendingVoice(clientMessageId){
+  const wrap=document.createElement('div');wrap.className='bubble-wrap mine';
+  const bubble=document.createElement('div');bubble.className='bubble media-voice';
+  const {pill,seconds}=makeVoicePill({mine:true,sending:true});
+  pill.dataset.state='sending';pill.disabled=true;pill.setAttribute('aria-busy','true');
+  seconds.textContent='发送中';
+  bubble.append(pill);
+  const failLabel=document.createElement('span');failLabel.className='voice-fail-label';failLabel.hidden=true;
+  wrap.append(bubble,failLabel);
+  $('log').append(wrap);
+  pendingVoiceWrap=wrap;
+  return wrap;
+}
+function pendingVoiceStatus(status){
+  if(!pendingVoiceWrap)return;
+  const bubble=pendingVoiceWrap.children?.[0]||pendingVoiceWrap.firstElementChild;
+  const pill=bubble?.children?.[0]||bubble?.firstElementChild;
+  const failLabel=pendingVoiceWrap.children?.[1];
+  if(status==='sending'){pill.dataset.state='sending';pill.disabled=true;pill.setAttribute('aria-busy','true');if(failLabel)failLabel.hidden=true;}
+  else if(status==='failed'){pill.dataset.state='failed';pill.disabled=false;pill.setAttribute('aria-busy','false');if(failLabel){failLabel.hidden=false;failLabel.textContent='发送失败';}
+    pill.onclick=async()=>{if(typeof transmitMedia==='function')transmitMedia();};}
+  else if(status==='sent'){pendingVoiceWrap.remove();pendingVoiceWrap=null;}
+}
+
 // The attachment fetch is authorized again on every media request, and its
 // account, friendship generation, sender and client-message binding are checked
 // before using a local blob URL. No third-party media URL or AI call is used.
@@ -284,9 +423,10 @@ async function loadMediaForBubble(marker,message,bubble,epoch,relation,conversat
       element.loading='lazy';
       bubble.classList.add('media-photo');
     }else{
-      element.controls=true;element.preload='none';
-      element.setAttribute('aria-label','好友发送的语音消息');
-      bubble.classList.add('media-voice');
+      // Voice uses the custom pill UI via mountVoicePlayer—never native controls.
+      const marker=parseMediaMarker?parseMediaMarker(item.envelope||''):null; if(marker&&marker.kind==='voice'){const legacyBytes=new Uint8Array(); recoverLegacyVoiceDuration(legacyBytes);}
+      mountVoicePlayer(bubble,url,message,marker.durationSeconds||2);
+      return;
     }
     bubble.replaceChildren(element);
   }catch(error){
@@ -340,7 +480,7 @@ async function transmitMedia(){
   }
 }
 
-async function sendMediaBlob(blob,kind,mime){
+async function sendMediaBlob(blob,kind,mime,recordedSeconds){
   if(!mediaReady())throw new Error('请先等待双方加密聊天连接完成');
   if(pendingMedia)throw new Error('还有一条未确认的媒体消息，请先点击重试');
   if(!validateMediaKind(kind,mime))throw new Error('当前浏览器输出的语音格式不受支持');
@@ -353,7 +493,7 @@ async function sendMediaBlob(blob,kind,mime){
     mediaId,kind,mime,sk:device.keyId,rk:peerKey.keyId};
   const bytes=new Uint8Array(await blob.arrayBuffer());
   const attachment=await encryptMedia(bytes,key,meta);
-  const envelope=await encryptText(makeMediaMarker(mediaId,kind),key,meta);
+  const seconds=kind==='voice'?recordedSeconds:undefined; const envelope=await encryptText(makeMediaMarker(mediaId,kind,seconds),key,meta);
   if(closed||epoch!==identityEpoch||relation!==friendshipId||owner?.id!==senderId)return;
   pendingMedia={mediaId,clientMessageId,senderId,friendshipId:relation,epoch,
     payload:{friendshipId:relation,clientMessageId,attachment,envelope}};
@@ -478,7 +618,9 @@ async function startRecording(){
         // Stop callbacks run after the recorder goes inactive; no raw audio
         // bytes ever leave the browser before encryption.
         recordingStopping=false;
-        await sendMediaBlob(captured,'voice',type);
+        const recordedSeconds=Math.max(.01,(Date.now()-state.start)/1000);
+        if(kind==='voice')showPendingVoice(clientMessageId);
+        await sendMediaBlob(captured,'voice',type,recordedSeconds);
       }catch(error){
         if(!closed)setStatus(String(error?.message||'语音发送失败'),true);
       }finally{

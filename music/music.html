@@ -1076,6 +1076,19 @@
   const musicWarnedStorage = new Set();
   let musicRecentReadError = null;
   let musicFavReadError = null;
+  function saveLocal(key, value, isQuiet) {
+    try {
+      localStorage.setItem(key, value);
+      if (localStorage.getItem(key) !== value) {
+        if (!isQuiet) musicWarnOnce('saveLocal-failed', '没能保存');
+        return false;
+      }
+      return true;
+    } catch (err) {
+      if (!isQuiet) musicWarnOnce('saveLocal-failed', '没能保存');
+      return false;
+    }
+  }
   function toast(message) {
     var el = document.getElementById('musicToast');
     if (!el) {
@@ -1403,15 +1416,12 @@
       musicWarnOnce('music-'+kind+'-preserve',kind+'记录异常，未覆盖原数据');
       return false;
     }
-    try {
-      var json = JSON.stringify(ids || []);
-      localStorage.setItem(key, json);
-      if (localStorage.getItem(key) !== json) throw new Error('readback mismatch');
+    var json = JSON.stringify(ids || []);
+    if (saveLocal(key, json, true)) {
       return true;
-    } catch (err) {
-      musicWarnOnce('music-'+kind+'-write',kind+'保存失败，请检查本机存储空间');
-      return false;
     }
+    musicWarnOnce('music-'+kind+'-write',kind+'保存失败，请检查本机存储空间');
+    return false;
   }
   function saveRecentIds(ids) {
     return musicSaveIdList('music_recent', ids, musicRecentReadError, '最近播放');
@@ -1694,9 +1704,7 @@
     saveRecentIds(recent);
     // 更新播放计数
     var played = parseInt(localStorage.getItem('music_played_count') || '0', 10) + 1;
-    try { localStorage.setItem('music_played_count', String(played));
-      if(localStorage.getItem('music_played_count')!==String(played))throw new Error('Playback count not persisted'); }
-    catch (err) { musicWarnOnce('music-played-count','播放已开始，播放次数暂未保存'); }
+    saveLocal('music_played_count', String(played));
     // 保存断点
     saveState();
     showNP();
@@ -1869,9 +1877,7 @@
     if (!saveFavIds(next)) { updateHeartIcon(); return; }
     window.isHeart = newState;
     updateHeartIcon();
-    try { localStorage.setItem('music_fav_count', String(next.length));
-      if(localStorage.getItem('music_fav_count')!==String(next.length))throw new Error('Favorites count not persisted'); }
-    catch (err) { musicWarnOnce('music-fav-count','收藏已保存，但统计更新失败'); }
+    saveLocal('music_fav_count', String(next.length));
     var btn = document.getElementById('btnHeart');
     btn.style.transform = 'scale(1.2)';
     setTimeout(function () { btn.style.transform = ''; }, 200);

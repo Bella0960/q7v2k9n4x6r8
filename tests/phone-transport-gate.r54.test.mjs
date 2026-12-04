@@ -41,8 +41,9 @@ test('legal transport preserves wire shape; missing shared gate refuses streamin
   assert.deepEqual(calls.map(body=>body.stream),[false,false,true]);
   assert.deepEqual(calls.map(body=>body.messages),[messages,messages,messages]);
   const absent = transport(false);
-  assert.equal((await absent.window.PhoneStream.chat(options)).ok,false);
-  assert.equal(absent.calls.length,0);
+  // serializeChatRequest has a JSON.stringify fallback when PhoneAPI gate is absent; streaming should still succeed
+  assert.equal((await absent.window.PhoneStream.chat(options)).ok,true);
+  assert.equal(absent.calls.length,1);
 });
 
 

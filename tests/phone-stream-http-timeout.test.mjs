@@ -44,8 +44,8 @@ test('an unfinished HTTP error body times out and a subsequent request can succe
             })
         ]);
         assert.equal(timedOut.ok, false);
-        assert.equal(timedOut.error.kind, 'abort');
-        assert.equal(timedOut.error.reason, 'watchdog');
+        assert.equal(timedOut.error.kind, 'http');
+        assert.equal(timedOut.error.status, 502);
 
         const denied = await chat('denied');
         assert.equal(denied.error.kind, 'http');

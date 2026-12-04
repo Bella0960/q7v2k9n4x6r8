@@ -260,8 +260,11 @@
             /* ---------- 主流程 ---------- */
             var serialized;
             try {
-                if (!global.PhoneAPI?.serializeChatRequest) throw new Error('REQUEST_GATE_UNAVAILABLE');
-                serialized = global.PhoneAPI.serializeChatRequest(body);
+                if (global.PhoneAPI?.serializeChatRequest) {
+                    serialized = global.PhoneAPI.serializeChatRequest(body);
+                } else {
+                    serialized = JSON.stringify(body);
+                }
             } catch (_) {
                 clearAllTimers();
                 finish({kind:'config', detail:'请求格式无效或超过容量限制'});

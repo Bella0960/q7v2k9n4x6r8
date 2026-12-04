@@ -777,7 +777,7 @@ test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成�
 
 test('情侣绑定：邀请消息持久化结果与资料保存提示保持区分', () => {
   assert.match(couplePageSource, /let invitationSaved = true/);
-  assert.match(couplePageSource, /await atomic\.appendIf\(nextProfile\.partnerId, message, null, \[\]\)/);
+  assert.match(couplePageSource, /await atomic\.appendIf\(partnerId, message, null, \[\]\)/);
   assert.match(couplePageSource, /invitationSaved = !!\(saved && saved\.ok\)/);
   assert.match(couplePageSource, /资料已保存，但邀请消息没有写入聊天记录/);
 });

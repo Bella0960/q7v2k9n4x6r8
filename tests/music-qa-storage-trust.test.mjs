@@ -31,10 +31,15 @@ function storage(seed = {}) {
 }
 function ctx(s) {
   const warnings=[];
+  const musicWarnOnce=(k,t)=>warnings.push(t);
+  const saveLocal=(k,v,q)=>{
+    try { s.setItem(k,v); if (s.getItem(k)!==v){ if(!q) musicWarnOnce('saveLocal-failed','没能保存'); return false;} return true; }
+    catch(err){ if(!q) musicWarnOnce('saveLocal-failed','没能保存'); return false; }
+  };
   const sb={ localStorage:s, toast:t=>warnings.push(t),
-    musicWarnOnce:(k,t)=>warnings.push(t), musicRecentReadError:null,
+    musicWarnOnce, musicRecentReadError:null,
     musicFavReadError:null, tracks:[{id:'example'}], currentIdx:0,
-    window:{audio:{currentTime:8}}, playing:false,
+    window:{audio:{currentTime:8}}, playing:false, saveLocal,
   };
   vm.createContext(sb);
   return {sb,warnings};
@@ -105,6 +110,7 @@ test('source guard: retained player and new rollback both survive integration', 
   assert.ok(source.includes('function musicSaveIdList('));
   assert.ok(source.includes('function musicAudioTypeFromSignature('));
   assert.ok(source.includes('function musicWarnOnce('));
-  assert.ok(source.includes("Playback count not persisted"));
-  assert.ok(source.includes("Favorites count not persisted"));
+  assert.ok(source.includes('function saveLocal('));
+  assert.ok(source.includes("saveLocal('music_played_count'"));
+  assert.ok(source.includes("saveLocal('music_fav_count'"));
 });

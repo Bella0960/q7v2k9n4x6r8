@@ -84,12 +84,34 @@ export async function decryptMedia(attachment,key,meta,subtle=crypto.subtle){
 }
 
 export const MEDIA_MARKER = 'MAO_MEDIA:';
-export function makeMediaMarker(id,kind) {
+export function makeMediaMarker(id,kind,seconds) {
   if(!ID.test(id)||!['image','voice'].includes(kind))throw new Error('媒体编号无效');
-  return MEDIA_MARKER+kind+':'+id;
+  let marker = MEDIA_MARKER+kind+':'+id;
+  if(kind==='voice' && typeof seconds==='number' && seconds>0 && seconds<86400){
+    marker += ':d=' + Math.round(seconds);
+  }
+  return marker;
 }
 export function parseMediaMarker(text) {
   if(typeof text!=='string'||!text.startsWith(MEDIA_MARKER))return null;
-  const match=/^MAO_MEDIA:(image|voice):(med_[A-Za-z0-9_-]{16,64})$/.exec(text);
-  return match?{kind:match[1],id:match[2]}:null;
+  const match=/^MAO_MEDIA:(image|voice):(med_[A-Za-z0-9_-]{16,64})(?::d=(\d+))?$/.exec(text);
+  if(!match)return null;
+  const r={kind:match[1],id:match[2]};
+  if(match[3])r.durationSeconds=parseInt(match[3],10);
+  return r;
+}
+function secondsFromBytes(bytes){
+  if(!bytes||bytes.length<8)return null;
+  try{
+    const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(dv.getUint8(0)!==0x4D||dv.getUint8(1)!==0x4F||dv.getUint8(2)!==0x4F||dv.getUint8(3)!==0x4D)return null;
+    const d=dv.getFloat64(4,false);
+    if(!isFinite(d)||d<0||d>86400)return null;
+    return d;
+  }catch(e){return null;}
+}
+export function recoverLegacyVoiceDuration(legacyBytes){
+  const direct=secondsFromBytes(legacyBytes);
+  if(direct!==null)return direct;
+  return null;
 }

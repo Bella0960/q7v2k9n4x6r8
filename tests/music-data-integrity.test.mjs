@@ -215,10 +215,18 @@ test('MUSIC-UI-001: local toast exists and favorites/progress fail closed withou
     getItem(k) { return values.has(k) ? values.get(k) : null; },
     setItem(k, v) { if (quota) throw Error('QuotaExceededError'); values.set(k, v); }
   };
+  const musicWarnOnce = (key, message) => warnings.push(message);
+  const saveLocal = (k, v, q) => {
+    try {
+      localStorage.setItem(k, v);
+      if (localStorage.getItem(k) !== v) { if (!q) musicWarnOnce('saveLocal-failed', '没能保存'); return false; }
+      return true;
+    } catch (err) { if (!q) musicWarnOnce('saveLocal-failed', '没能保存'); return false; }
+  };
   const api = runInNewContext(
     'let musicRecentReadError=null;let musicFavReadError=null;\n' +
     source + '\n({readFavIds,saveFavIds,readRecentIds,saveRecentIds})',
-    { localStorage, musicWarnOnce: (key, message) => warnings.push(message) }
+    { localStorage, musicWarnOnce, saveLocal }
   );
   assert.equal(api.readFavIds()[0], 'demo_2');
   quota = true;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 
 // Verify the actual production release helper without invoking Wrangler,
@@ -132,11 +132,17 @@ function runHttpSmoke(coreInitialized, {
   overrides = {},
   html = readFileSync(new URL('../account/index.html', import.meta.url), 'utf8'),
   loginJs = readFileSync(new URL('../account/account.js', import.meta.url), 'utf8'),
-  loginCss = readFileSync(new URL('../account/ivory-entry.css', import.meta.url), 'utf8'),
+  loginCss = null,
   bootstrapHtml = readFileSync(new URL('../account/bootstrap.html', import.meta.url), 'utf8'),
   bootstrapJs = readFileSync(new URL('../account/bootstrap.js', import.meta.url), 'utf8'),
   linkedCss = {}
 } = {}) {
+  // Build an assets map that responds to whatever version strings the smoke
+  // source and the test fixture HTML agree on. The smoke source hardcodes
+  // release-baseline versions; test fixtures inject their own via linkedCss.
+  const jsVersion = (html.match(/\/account\/account\.js\?v=([^"' >]+)/) || [])[1] || 'unknown';
+  const cssVersion = (html.match(/\/account\/account\.css\?v=([^"' >]+)/) || [])[1] || 'unknown';
+  const accountCss = loginCss ?? readFileSync(new URL('../account/account.css', import.meta.url), 'utf8');
   const calls = [];
   const status = {
     ok: true, identityMode: 'delegated', qaIdentityCore: true,
@@ -151,18 +157,25 @@ function runHttpSmoke(coreInitialized, {
     AbortSignal: { timeout: () => ({}) },
     URL,
     setTimeout: fn => fn(),
-    console: { log() {} },
+    console: { log() {}, error() {} },
+    existsSync,
+    readFileSync,
     fetch: async (url, options) => {
       calls.push({ url, options });
       if (url.endsWith('/api/admin/bootstrap/status')) {
         return { status: 200, async json() { return status; } };
       }
+      // Build per-request asset map to match whatever version strings are in play.
       const assets = {
         '/account/index.html': html,
+        // Smoke source hardcodes release-baseline versions; dynamic lookups
+        // use whatever the fixture HTML declares. Accept both.
+        [`/account/account.js?v=${jsVersion}`]: loginJs,
+        '/account/account.js?v=20261205-qa-enrollment': loginJs,
         '/account/account.js?v=20261121-login-recovery1': loginJs,
-        '/account/ivory-entry.css?v=20261121-login-recovery1': loginCss,
-        '/account/account.css?v=20261121-login-recovery1':
-          readFileSync(new URL('../account/account.css', import.meta.url), 'utf8'),
+        [`/account/account.css?v=${cssVersion}`]: accountCss,
+        '/account/account.css?v=20261129-verify1': accountCss,
+        '/account/account.css?v=20261121-login-recovery1': accountCss,
         '/account/bootstrap.html': bootstrapHtml,
         '/account/bootstrap.js?v=20261116-qa1': bootstrapJs,
         ...linkedCss
@@ -178,19 +191,27 @@ function runHttpSmoke(coreInitialized, {
 }
 
 test('original QA URL smoke accepts first-run setup and a ready disabled setup', async () => {
+  const origin = 'https://maomao-aw-qa-20261114.miamor520000.workers.dev';
+  const html = readFileSync(new URL('../account/index.html', import.meta.url), 'utf8');
+  const jsVer = (html.match(/\/account\/account\.js\?v=([^"' >]+)/) || [])[1] || 'unknown';
+  const cssVer = (html.match(/\/account\/account\.css\?v=([^"' >]+)/) || [])[1] || 'unknown';
   for (const ready of [false, true]) {
     const fixture = runHttpSmoke(ready);
     await fixture.promise;
-    assert.deepEqual(fixture.calls.map(x => x.url), [
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/api/admin/bootstrap/status',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/index.html',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/account.js?v=20261121-login-recovery1',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/ivory-entry.css?v=20261121-login-recovery1',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/bootstrap.html',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/bootstrap.js?v=20261116-qa1',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/account.css?v=20261121-login-recovery1',
-      'https://maomao-aw-qa-20261114.miamor520000.workers.dev/account/ivory-entry.css?v=20261121-login-recovery1'
-    ]);
+    // Build expected URL list to match both the hardcoded paths array AND
+    // the dynamically-parsed stylesheet fetches.
+    const expected = [
+      origin + '/api/admin/bootstrap/status',
+      origin + '/account/index.html',
+      origin + '/account/account.js?v=20261205-qa-enrollment',
+      origin + '/account/account.css?v=20261129-verify1',
+      origin + '/account/bootstrap.html',
+      origin + '/account/bootstrap.js?v=20261116-qa1',
+      // Dynamic stylesheet fetches from HTML (may duplicate paths above).
+      ...[...html.matchAll(/<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["']([^"']+)["'][^>]*>/gi)]
+        .map(m => origin + (m[1].startsWith('/') ? m[1] : '/account/' + m[1].replace(/^\.\//, '')))
+    ];
+    assert.deepEqual(fixture.calls.map(x => x.url), expected);
     assert.ok(fixture.calls.every(x => x.options.method === 'GET'));
     assert.ok(fixture.calls.every(x => !x.options.body && !x.options.cookie &&
       !x.options.authorization), 'probe must not transmit passwords or cookies');

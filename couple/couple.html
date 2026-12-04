@@ -685,15 +685,34 @@
     // 新绑定：资料保存与聊天邀请分开确认，不能把消息写入失败伪装成完整成功。
     let invitationSaved = true;
     if(!hadPartner && profile.partnerId){
-      const msg = '♡ 邀请你绑定我们的情侣空间，从此以后，我们的纪念日、回忆、心愿清单，都存在这里啦。';
-      const message = { role: 'user', text: msg, time: Date.now(), type: 'text' };
+      const partnerId = nextProfile.partnerId;
+      // Guard: never append an invitation over corrupted chat history.
+      let historyUnsafe = false;
       try {
-        const atomic = window.ChatHistoryAtomic;
-        const saved = atomic && await atomic.appendIf(nextProfile.partnerId, message, null, []);
-        invitationSaved = !!(saved && saved.ok);
-      } catch(error) {
+        const direct = localStorage.getItem('chat_history_' + partnerId);
+        if (direct != null) {
+          const parsed = JSON.parse(direct);
+          if (!Array.isArray(parsed)) historyUnsafe = true;
+        }
+      } catch (e) { historyUnsafe = true; }
+      const atomic = window.ChatHistoryAtomic;
+      let atomicSafe = true;
+      if (atomic && typeof atomic.chatHistorySafe === 'function') {
+        try { atomicSafe = await atomic.chatHistorySafe(partnerId, null, []); } catch (e) { atomicSafe = false; }
+      }
+      if (historyUnsafe || !atomicSafe) {
         invitationSaved = false;
-        console.error('[Couple] partner invitation history persistence failed:', error);
+        console.warn('[Couple] partner chat history corrupted or unavailable; skipping invitation write');
+      } else {
+        const msg = '♡ 邀请你绑定我们的情侣空间，从此以后，我们的纪念日、回忆、心愿清单，都存在这里啦。';
+        const message = { role: 'user', text: msg, time: Date.now(), type: 'text' };
+        try {
+          const saved = atomic && await atomic.appendIf(partnerId, message, null, []);
+          invitationSaved = !!(saved && saved.ok);
+        } catch(error) {
+          invitationSaved = false;
+          console.error('[Couple] partner invitation history persistence failed:', error);
+        }
       }
     }
 
