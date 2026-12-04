@@ -1664,7 +1664,7 @@ class CloudStore {
   }
 
   completeActivityWithOutbound({
-    id, owner, attemptCount, now, serverMessageId, dedupeKey, payload
+    id, owner, attemptCount, now, serverMessageId, dedupeKey, payload, leaseOwner = owner
   }) {
     const payloadJson = serializeStoreJson(payload, 12000, 'outbound.payload');
     const existingTask = this.exec(
@@ -1712,7 +1712,7 @@ class CloudStore {
        WHERE q.id = ? AND q.device_id = ? AND q.status = 'running'
          AND q.locked_by = ? AND q.attempt_count = ? AND q.locked_until > ?
          AND d.revoked_at IS NULL`,
-      id, owner, owner, attemptCount, now
+      id, owner, leaseOwner, attemptCount, now
     )[0];
     if (!task) return null;
 
@@ -1728,7 +1728,7 @@ class CloudStore {
          AND locked_by = ? AND attempt_count = ? AND locked_until > ?
        RETURNING id`,
       now, payloadJson, serverMessageId, dedupeKey,
-      id, owner, owner, attemptCount, now
+      id, owner, leaseOwner, attemptCount, now
     )[0];
     if (!completed) return null;
 

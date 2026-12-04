@@ -103,3 +103,5 @@ jobs:
           npx playwright install --with-deps chromium
           npm install --prefix "$RUNNER_TEMP/mao-social" --no-save miniflare@4.20260730.0
           MAO_SOCIAL_MINIFLARE="$RUNNER_TEMP/mao-social/node_modules/miniflare/dist/src/index.js" node tests/mao-social-workerd-e2e.mjs
+      - name: Verify cloud generation and revoked-session isolation
+        run: node --test tests/cloud-role-executor.test.mjs

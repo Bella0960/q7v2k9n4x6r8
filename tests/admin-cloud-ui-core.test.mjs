@@ -149,7 +149,7 @@ test('renders REAL API output from the Worker: complete, readable, and free of i
   for (const [name, html] of [['health', health], ['tasks', tasks], ['errors', errors]]) assertOnlyOurMarkup(html, name);
 
   assert.ok(health.includes('云端存储（SQLite）') && health.includes('Cloudflare 平台指标') && health.includes('无法观测'));
-  assert.ok(health.includes('已应用迁移 19'));
+  assert.ok(health.includes('已应用迁移 20'));
   assert.ok(tasks.includes('执行器未接入') && tasks.includes('降级') && tasks.includes('定期清理与修复') && tasks.includes('该任务不留存运行记录'));
   assert.ok(tasks.includes('已到期待执行') && tasks.includes('3 小时'));
   assert.ok(errors.includes('推送投递失败') && errors.includes('HTTP 410') && errors.includes('已隐去'));

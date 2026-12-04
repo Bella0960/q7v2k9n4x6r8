@@ -1,3 +1,4 @@
+import { VERSION as CLOUD_VERSION, SQL as CLOUD_SQL } from '../migrations/0020_cloud_role_context.js';
 import { VERSION as SOCIAL_PUSH_VERSION, SQL as SOCIAL_PUSH_SQL } from '../migrations/0019_mao_social_push_consent.js';
 import { VERSION as SOCIAL_VERSION, SQL as SOCIAL_SQL } from '../migrations/0018_mao_social_encrypted.js';
 import { SQL as INIT_SQL, VERSION as INIT_VERSION } from '../migrations/0001_init.js';
@@ -41,7 +42,8 @@ export const MIGRATIONS = [
   { version: MAO_GLOBAL_AUDIT_CURSOR_VERSION, sql: MAO_GLOBAL_AUDIT_CURSOR_SQL },
   { version: MAO_EMAIL_VERIFICATION_VERSION, sql: MAO_EMAIL_VERIFICATION_SQL },
   { version: SOCIAL_VERSION, sql: SOCIAL_SQL },
-  { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL }
+  { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL },
+  { version: CLOUD_VERSION, sql: CLOUD_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */

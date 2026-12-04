@@ -14,7 +14,7 @@
 import { createApp, dispatchPendingOutboundPushes, dispatchSocialPushes } from './worker/lib/app.js';
 import { createStore } from './worker/lib/store.js';
 import { applyMigrations } from './worker/lib/migrations.js';
-import { runTick } from './worker/lib/scheduler.js';
+import { executeCloudTick } from './worker/lib/cloud-role-executor.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
 
 const INSTANCE_NAME = 'maomao-global';
@@ -167,11 +167,11 @@ export class CloudDatabase {
     if (url.pathname === '/internal/tick' && request.method === 'POST') {
       // 真实 gate 已接入；缺少显式授权/作息/lease 配置或可信上下文版本时仍 fail-closed。
       const timestamp = Date.now();
-      const result = runTick({
+      const result = await executeCloudTick({
         store: this.store,
-        now: timestamp,
+        env: this.env,
         config: readSchedulerConfig(this.env),
-        gate: createSchedulerGate({
+        policy: createSchedulerGate({
           store: this.store,
           now: () => timestamp,
           config: readSchedulePolicyConfig(this.env)
