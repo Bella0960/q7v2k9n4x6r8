@@ -103,4 +103,6 @@ test('missing avatars use the original bunny while real and group avatars are pr
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
   assert.match(serviceWorker, /phone-app-pwa-v313/);
+  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261204r91v1/);
+  assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261204r91v1/);
 });
