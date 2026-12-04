@@ -210,16 +210,19 @@ const APP_SHELL = [
 function requiresOnlineAuthPage(entry) {
   try {
     const url = new URL(entry, self.registration.scope);
-    return url.origin === self.location.origin && (
-      /(?:^|\/)admin\//.test(url.pathname) ||
-      /(?:^|\/)chat\/chat\/cloud-inbox\.html$/.test(url.pathname) ||
-      /(?:^|\/)chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)
-    );
+    if (url.origin !== self.location.origin) return false;
+    const root = new URL('./', self.registration.scope).pathname;
+    const accountPath = new URL('account/', self.registration.scope).pathname;
+    const isPublicAccountPage = url.pathname === accountPath ||
+      url.pathname === accountPath.slice(0, -1) ||
+      url.pathname === accountPath + 'index.html' ||
+      url.pathname === accountPath + 'bootstrap.html';
+    return !isPublicAccountPage && (url.pathname === root ||
+      url.pathname === root.slice(0, -1) || /\.html$/i.test(url.pathname));
   } catch {
     return true;
   }
 }
-;
 
 // Optional prefetch must never prevent the new Worker from becoming active.
 // A stalled connection can otherwise leave navigator.serviceWorker.ready
@@ -250,7 +253,7 @@ self.addEventListener('install', event => {
           for (let i=0; i<core.length && !signal.aborted; i+=4) {
             await Promise.all(core.slice(i,i+4).map(async url => {
               try {
-                if (signal.aborted) return;
+                if (signal.aborted || requiresOnlineAuthPage(url)) return;
                 const request = new Request(new URL(url, self.registration.scope), {cache:'no-store',signal});
                 const response = await fetch(request);
                 if (signal.aborted) return;
@@ -372,7 +375,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || requiresOnlineAuthPage(url.href)) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   // A cached complete asset does not satisfy a range or an explicit HTTP precondition.
   if (isPublicStaticRequest(req) && req.headers &&
       ['range', 'if-range', 'if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since']
@@ -502,6 +505,7 @@ self.addEventListener('fetch', event => {
   // that impersonates a logout and breaks relative resource resolution.
   const accountPath = new URL('account/', self.registration.scope).pathname;
   const isPublicAccountPage = url.pathname === accountPath ||
+    url.pathname === accountPath.slice(0, -1) ||
     url.pathname === accountPath + 'index.html' ||
     url.pathname === accountPath + 'bootstrap.html';
   if (req.mode === 'navigate' && !isPublicAccountPage) {
