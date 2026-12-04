@@ -447,8 +447,9 @@ export default {
     if (!env.CLOUD_DB) return;
     ctx.waitUntil((async () => {
       const stub = env.CLOUD_DB.get(env.CLOUD_DB.idFromName(INSTANCE_NAME));
-      await stub.fetch(new Request('https://maomao.internal/internal/maintenance', { method: 'POST' }));
+      // Persist this tick's outbox before maintenance dispatches pending notifications.
       await stub.fetch(new Request('https://maomao.internal/internal/tick', { method: 'POST' }));
+      await stub.fetch(new Request('https://maomao.internal/internal/maintenance', { method: 'POST' }));
     })());
   }
 };

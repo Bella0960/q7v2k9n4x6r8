@@ -710,6 +710,12 @@ function pushTargetUrl(data) {
     var roleId = String(data && data.roleId || '');
     if (roleId && roleId.length <= 96 &&
         !/[\u0000-\u001f\u007f]/.test(roleId)) {
+      if (data.cloudInbox === true) {
+        var inbox = new URL('./chat/chat/cloud-inbox.html', scopeUrl);
+        inbox.searchParams.set('id', roleId);
+        inbox.searchParams.set('account', String(data.accountId || ''));
+        return inbox.href;
+      }
       return new URL('./chat/chat/chat-detail.html?id=' +
         encodeURIComponent(roleId), scopeUrl).href;
     }
@@ -796,10 +802,11 @@ self.addEventListener('push', event => {
     var incomingTag = String(payload.tag || '');
     var tag = /^[A-Za-z0-9_-]{1,160}$/.test(incomingTag)
       ? incomingTag : 'maomao-message';
-    await self.registration.showNotification(visiblePushText(payload.title, 48) || '新消息', {
-      body: visiblePushText(payload.body, 120) || '发来一条新消息',
+    var cloudInbox = payload.cloudInbox === true;
+    await self.registration.showNotification(cloudInbox ? '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
+      body: cloudInbox ? '打开查看新消息' : visiblePushText(payload.body, 120) || '发来一条新消息',
       tag: tag,
-      data: { kind: 'chat_message', roleId: roleId, accountId: accountId },
+      data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
       icon: './assets/mao-bunny-192.png',
       badge: './assets/icon-192.png',
       renotify: false, silent: false

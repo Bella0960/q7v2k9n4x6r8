@@ -343,6 +343,32 @@ export async function dispatchPendingOutboundPushes({
   const deliveryLeaseMs = 60000;
 
   for (const candidate of candidates) {
+    let revision;
+    try { revision = JSON.parse(candidate.payload_json).cloudContextRevision; } catch {}
+    const clock = () => Number(typeof now === 'function' ? now() : Date.now());
+    function cloudConsent() {
+      return store.exec(`SELECT session_id FROM cloud_role_context
+        WHERE account_id=? AND character_id=? AND device_id=? AND revision=? AND role_description!=''`,
+      candidate.target_account_id, candidate.character_id, candidate.device_id, revision)[0];
+    }
+    function canSend() {
+      if (!store.isActivePushSubscription(candidate.subscription_id, candidate.device_id)) return false;
+      if (revision == null) return true;
+      if (candidate.source_device_id !== candidate.device_id || !backgroundIdentityConfigured(env)) return false;
+      const context = cloudConsent();
+      return Boolean(context && store.isActiveAccountDeviceSession(
+        candidate.target_account_id, candidate.device_id, context.session_id, clock()
+      ));
+    }
+    async function authorizeSend() {
+      if (revision == null) return true;
+      const context = cloudConsent();
+      return Boolean(context && await verifyBackgroundAccountDeviceSession({
+        store, env, accountId: candidate.target_account_id,
+        deviceId: candidate.device_id, sessionId: context.session_id, now: clock
+      }));
+    }
+    if (!canSend()) continue;
     const deliveryTimestamp = Number(typeof now === 'function' ? now() : timestamp);
     const dedupeKey = 'outbound:' + String(candidate.server_message_id);
     const deliveryOwner = randomToken(12);
@@ -385,6 +411,7 @@ export async function dispatchPendingOutboundPushes({
         characterName: validText ? persisted.characterName : '',
         messageText: validText ? persisted.text : ''
       });
+      if (revision != null) payload.cloudInbox = true;
       outcome = await sendWebPush(
         {
           endpoint: candidate.endpoint,
@@ -396,10 +423,8 @@ export async function dispatchPendingOutboundPushes({
         {
           nowMs: deliveryTimestamp,
           fetchImpl,
-          beforeSend: () => store.isActivePushSubscription(
-            candidate.subscription_id,
-            candidate.device_id
-          )
+          beforeSend: canSend,
+          authorizeSend
         }
       );
     } catch (error) {
@@ -843,6 +868,56 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     return ok({ disabled: 'all' });
   }
 
+  async function setSocialPushConsent(request) {
+    if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true') {
+      throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '真人通知暂未开通');
+    }
+    const device = await authenticate(request);
+    const session = await accountAuth.getAuthenticatedAccount(request);
+    const body = await readJsonBody(request);
+    if (typeof body.enabled !== 'boolean' ||
+        (body.enabled && typeof body.endpoint !== 'string') ||
+        (body.endpoint !== undefined && typeof body.endpoint !== 'string') ||
+        !session || session.account_id !== device.user_id) {
+      throw new ApiError(400, 'INVALID_SOCIAL_PUSH_CONSENT', '无法确认该账号的推送订阅');
+    }
+    if (!body.enabled) {
+      // Opt out of social notifications without disabling other uses of Web Push.
+      // A missing browser subscription must not prevent revocation on the server.
+      if (body.endpoint) {
+        const subscription = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+        if (subscription) store.exec('DELETE FROM mao_social_push_consent WHERE subscription_id=? AND account_id=? AND device_id=?',
+          subscription.id, device.user_id, device.id);
+      } else {
+        store.exec('DELETE FROM mao_social_push_consent WHERE account_id=? AND device_id=?', device.user_id, device.id);
+      }
+      return ok({ enabled: false });
+    }
+    const subscription = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+    if (!subscription || subscription.disabled_at != null ||
+        !store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
+      throw new ApiError(409, 'SOCIAL_PUSH_SUBSCRIPTION_INACTIVE', '推送订阅或账号会话已失效');
+    }
+    if (body.enabled) {
+      if (!(await verifyBackgroundAccountDeviceSession({ store, env, accountId: device.user_id,
+        deviceId: device.id, sessionId: session.session_id, now })) ||
+        !store.isActivePushSubscription(subscription.id, device.id)) {
+        throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '后台通知身份授权暂不可用');
+      }
+      const current = store.getSubscriptionByEndpoint(device.id, body.endpoint);
+      if (!current || current.id !== subscription.id || current.updated_at !== subscription.updated_at ||
+          current.disabled_at != null ||
+          !store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
+        throw new ApiError(409, 'SOCIAL_PUSH_SUBSCRIPTION_INACTIVE', '推送订阅或账号会话已变化');
+      }
+      store.exec(`INSERT OR REPLACE INTO mao_social_push_consent
+        (subscription_id, device_id, account_id, session_id, subscription_updated_at)
+        VALUES (?, ?, ?, ?, ?)`, subscription.id, device.id, device.user_id,
+      session.session_id, subscription.updated_at);
+    }
+    return ok({ enabled: true });
+  }
+
   async function listSubscriptions(request) {
     const device = await authenticate(request);
     const rows = await store.listSubscriptions(device.id, { includeDisabled: true });
@@ -1236,6 +1311,54 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       enabled: row.enabled == null ? null : row.enabled === 1,
       inherited: row.enabled == null,
       updatedAt: Number(row.updated_at)
+    });
+  }
+
+  async function syncCloudRoleContext(request, characterId, method) {
+    const device = await authenticate(request);
+    const session = await accountAuth.getAuthenticatedAccount(request);
+    if (!session || session.account_id !== device.user_id) {
+      throw new ApiError(403, 'CLOUD_CONTEXT_UNAVAILABLE', '当前会话不能授权云端角色运行');
+    }
+    const body = method === 'PUT' ? await readJsonBody(request) : null;
+    if (method === 'PUT' && typeof body?.description === 'string' && body.description.trim() &&
+        !(await verifyBackgroundAccountDeviceSession({ store, env, accountId: device.user_id,
+          deviceId: device.id, sessionId: session.session_id, now }))) {
+      throw new ApiError(503, 'CLOUD_CONTEXT_UNAVAILABLE', '后台身份授权暂不可用');
+    }
+    return store.transaction(() => {
+      if (!store.isActiveAccountDeviceSession(device.user_id, device.id, session.session_id, now())) {
+        throw new ApiError(401, 'LOGIN_REQUIRED', '登录状态已变化');
+      }
+      const row = store.exec('SELECT * FROM cloud_role_context WHERE account_id=? AND character_id=?',
+        device.user_id, characterId)[0];
+      const revision = row?.revision ?? 0;
+      if (method === 'GET') return ok({ revision, enabled: Boolean(row?.role_description), contextVersion: row?.context_version ?? 0 });
+      const description = typeof body?.description === 'string' ? body.description.trim() : null;
+      if (description === null || description.length > 1000 || !Number.isSafeInteger(body.baseRevision) ||
+          body.baseRevision < 0 || !Number.isSafeInteger(body.contextVersion) || body.contextVersion < 0 ||
+          Object.keys(body).some(key => !['description', 'baseRevision', 'contextVersion'].includes(key))) {
+        throw new ApiError(400, 'INVALID_CLOUD_CONTEXT', '只允许同步角色简介、版本及授权状态');
+      }
+      if (revision !== body.baseRevision) {
+        if (revision === body.baseRevision + 1 && row.role_description === description &&
+            row.device_id === device.id && row.session_id === session.session_id &&
+            row.context_version === (description ? body.contextVersion : 0)) {
+          return ok({ revision, enabled: Boolean(description) });
+        }
+        throw new ApiError(409, 'CLOUD_CONTEXT_CONFLICT', '云端版本已变化，请重新读取后确认');
+      }
+      const current = store.getCharacterContextVersion(device.user_id, characterId);
+      if (description && (!current || current.version !== body.contextVersion || current.updated_by_device_id !== device.id)) {
+        throw new ApiError(409, 'STALE_CONTEXT', '角色上下文已变化');
+      }
+      store.exec(`INSERT INTO cloud_role_context VALUES (?,?,?,?,?,?,?)
+        ON CONFLICT(account_id, character_id) DO UPDATE SET revision=excluded.revision,
+          context_version=excluded.context_version, device_id=excluded.device_id,
+          session_id=excluded.session_id, role_description=excluded.role_description`,
+      device.user_id, characterId, revision + 1, description ? body.contextVersion : 0,
+      device.id, session.session_id, description);
+      return ok({ revision: revision + 1, enabled: Boolean(description) });
     });
   }
 
@@ -2114,6 +2237,7 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
           time: now()
         });
       }
+      if (path === '/api/push/social-consent' && method === 'PUT') return await setSocialPushConsent(request);
       if (path === '/api/push/config' && method === 'GET') {
         const vapid = vapidSummary(env);
         if (!vapid.configured) {
@@ -2133,6 +2257,11 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
         const characterId = readCharacterId(characterAutonomyMatch[1]);
         if (method === 'GET') return await getCharacterAutonomy(request, characterId);
         if (method === 'PUT') return await setCharacterAutonomy(request, characterId);
+      }
+
+      const cloudContext = /^\/api\/characters\/([^/]+)\/cloud-context$/.exec(path);
+      if (cloudContext && readCharacterId(cloudContext[1]) && ['GET', 'PUT'].includes(method)) {
+        return await syncCloudRoleContext(request, readCharacterId(cloudContext[1]), method);
       }
 
       const characterContextVersionMatch = /^\/api\/characters\/([^/]+)\/context-version$/.exec(path);
