@@ -119,7 +119,7 @@ test('R91 mobile interactions: grey upload slots, swipe actions and persistent c
     await detail.close();
 
     const profile = await openPage(browser, origin + '/profile/profile.html',
-      '<div id="profileAvatar" onclick="window.__avatarClicked=true"><svg></svg></div>' +
+      '<style>#profileAvatar{width:76px;height:76px} .profile-cover{height:180px}</style><div id="profileAvatar" onclick="window.__avatarClicked=true"><svg></svg></div>' +
       '<button id="editProfile" type="button" onclick="window.__editClicked=true">编辑资料</button>' +
       '<div class="profile-cover"></div>');
     await profile.locator('#profileAvatar').click();
