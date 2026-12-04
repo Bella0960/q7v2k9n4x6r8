@@ -81,7 +81,7 @@ test('R91 mobile chat row actions: pin, unread, mute and safe remove', async () 
     await page.locator('#coverClickArea').click();
     assert.equal(await page.evaluate(() => !!window.__coverClicked), true);
 
-    const roleRow = page.locator('.r91-chat-row').filter({ has: page.locator('[data-id="role-a"]') });
+    const roleRow = page.locator('.r91-chat-row:has([data-id="role-a"])');
     await swipeLeft(page, roleRow);
     await roleRow.locator('[data-r91-action="mute"]').click();
     assert.equal(await page.evaluate(() => localStorage.getItem('chat_mute_role-a')), 'true');
@@ -103,7 +103,7 @@ test('R91 mobile chat row actions: pin, unread, mute and safe remove', async () 
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('hidden_chat_dialog_ids'))), ['role-a']);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-a'))), [{ role: 'assistant', time: 100, text: '历史消息' }]);
 
-    const groupRow = page.locator('.r91-chat-row').filter({ has: page.locator('[data-gid="group-a"]') });
+    const groupRow = page.locator('.r91-chat-row:has([data-gid="group-a"])');
     await swipeLeft(page, groupRow);
     await groupRow.locator('[data-r91-action="delete"]').click();
     await page.waitForFunction(() => !document.querySelector('[data-gid="group-a"]'));
