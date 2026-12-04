@@ -46,12 +46,16 @@ test('发布门禁识别安全账号注入脚本 v2 和 v3，拒绝缺失保护�
   assert.ok(to>from,'发布门禁必须保留明确的 Worker 注入检查描述');
   const pattern=vm.runInThisContext(line.slice(from,to));
   assert.match(workerSource,pattern,'原账号注入代码必须匹配发布检查');
-  const nextVersion=workerSource.replace(/scope\.js\?v=[1-9]\d*/, 'scope.js?v=3');
+  // The Worker now injects two account scripts. Mutate only the shared
+  // scope script checked by the release gate, not the first generic match.
+  const nextVersion=workerSource.replace(/(\/shared\/js\/mao-account-scope\.js\?v=)[1-9]\d*/, (_, prefix)=>prefix+'3');
   assert.match(nextVersion,pattern,'账号版本升级到 v3 不能错误拦截已保护的页面');
-  assert.doesNotMatch(nextVersion.replace(' data-mao-account-scope',''),pattern,
-    '缺少账号保护标记必须拒绝');
-  assert.doesNotMatch(nextVersion.replace('scope.js?v=3','scope.js?v=invalid'),pattern,
-    '无效账号脚本版本必须拒绝');
+  const missingMarker=nextVersion.replace(/(\/shared\/js\/mao-account-scope\.js\?v=3") data-mao-account-scope/,'$1');
+  assert.notEqual(missingMarker,nextVersion,'必须实际移除正式隔离脚本保护标记');
+  assert.doesNotMatch(missingMarker,pattern,'缺少账号保护标记必须拒绝');
+  const invalidVersion=nextVersion.replace(/(\/shared\/js\/mao-account-scope\.js\?v=)3/,'$1invalid');
+  assert.notEqual(invalidVersion,nextVersion,'必须实际修改正式隔离脚本版本');
+  assert.doesNotMatch(invalidVersion,pattern,'无效账号脚本版本必须拒绝');
 });
 
 test('发布门禁拒绝 QA 旧版假系统栏，避免旧页面被误报完整交付', () => {
