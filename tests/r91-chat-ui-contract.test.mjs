@@ -24,8 +24,10 @@ test('default avatar is the original monochrome bunny and photo shortcut uses th
   assert.match(runtime, /flower-white\.svg/);
   assert.match(bunny, /fill="#e8e8ea"/);
   assert.match(bunny, /fill="#f5f5f6"/);
-  assert.doesNotMatch(bunny, /#[0-9a-f]{6}/i);
-  assert.match(flower, /fill="#fff"/i);
+  const fills = Array.from(bunny.matchAll(/fill="([^"]+)"/g), (match) => match[1]);
+  assert.deepEqual(Array.from(new Set(fills)).sort(), ['#555', '#e8e8ea', '#f5f5f6'].sort());
+  assert.match(flower, /color="#ffffff"/i);
+  assert.match(flower, /fill="currentColor"/i);
   assert.match(runtime, /getElementById\('btn-header-video'\)[\s\S]*?videoButton\.remove\(\)/);
   assert.match(runtime, /plus-item\[data-feat="img"\]/);
 });
