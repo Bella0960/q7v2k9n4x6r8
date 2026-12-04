@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -92,6 +93,9 @@ export default defineConfig({
         fileName: 'pwa-pages.json',
         source: JSON.stringify(pageList)
       });
+    },
+    closeBundle() {
+      stampPwaRelease(resolve(__dirname, 'dist'));
     }
   }],
   server: {
