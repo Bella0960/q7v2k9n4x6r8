@@ -473,7 +473,12 @@
       if (!pointer) return;
       var row = pointer.row;
       var dx = event.clientX - pointer.x;
+      var completedSwipe = pointer.moved && Math.abs(dx) > 50;
       row.classList.remove('r91-dragging');
+      if (completedSwipe) {
+        row.dataset.r91JustSwiped = '1';
+        setTimeout(function () { delete row.dataset.r91JustSwiped; }, 350);
+      }
       if (dx < -58) row.classList.add('revealed');
       else if (dx > 48) row.classList.remove('revealed');
       else if (pointer.moved && Math.abs(dx) > 10) {
@@ -556,6 +561,12 @@
       }
 
       var row = event.target.closest('.r91-chat-row');
+      if (row && row.dataset.r91JustSwiped === '1') {
+        delete row.dataset.r91JustSwiped;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (row && row.classList.contains('revealed')) {
         event.preventDefault();
         event.stopImmediatePropagation();
