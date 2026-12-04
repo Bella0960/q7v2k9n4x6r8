@@ -1059,15 +1059,15 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Vite 构建、桌面布局和图标预设契约通过。Chromium 375/390/430px 图标几何共 15 组，33 个桌面路由和启用 Service Worker 的导航回归通过。技术验收使用本地浏览器。未合并或发布。
 
 
-## R91 · Chat visual and interaction finish
+## R91 · Chat and desktop photo visual finish
 
-- Owner-authorized task `R91-CHAT-UI-01`, branch `r91/chat-visual-final`, stacked on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`.
+- Owner-authorized task `R91-CHAT-UI-01`, branch `r91/chat-visual-final-squashed`, stacked on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`.
 - Added the R91 runtime through the existing `chat-beauty.js` entry and a scoped stylesheet. No chat-local Theme Studio, extra composer button, or second contact-group manager was added.
-- The existing header video-call button and attachment photo-picker button remain functional. Their camera/image glyphs are replaced with the approved Mao. Soft star and flower SVGs. The original video-call action is not removed.
+- The existing header video-call button and attachment photo-picker button remain functional. Their camera/image glyphs are replaced with approved Mao. Soft star and flower SVGs. The original video-call action is not removed.
 - Empty chat/profile/Moments cover states use clear light-grey placeholders and retain their original upload handlers. Cover overlays/veils are removed; user-uploaded images are not blurred.
+- Desktop home image areas were identified as the postcard background and polaroid photo. On first R91 load, only `ds_postcard_v1.bgTop` and `ds_polaroid_v1.img` are reset to empty; the postcard avatar/name/signature and all other local data remain. Both image areas show soft grey placeholders, open the image picker, and retain sharp user uploads.
 - Added left-swipe chat-list actions: pin, unread, mute and remove. Pin uses the existing `chat_pin_<id>` sort contract; unread updates existing read pointers; mute is honored by `chat-notifier.js` while unread counts remain; remove only hides the row using a separate hidden-ID list and retains chat history/group records. Delete styling is restrained pale red.
 - The exact redundant contact tagline is removed on initial and late DOM insertion. Original bunny fallback remains limited to missing avatars; existing image/group avatars are preserved.
 - Verified the Moments source already removes `m_seed_` and `m_test_` preview records and fake SVG image placeholders while retaining other records. No blanket clearing of Moments data was added.
-- The two homepage image targets described as “今日碎片” and “分享时刻” were not found in the current page markup. The earlier experimental injection into chat home was removed. Their exact target remains open pending a screenshot/page identification.
-- Added `tests/r91-chat-ui-contract.test.mjs` and `tests/r91-chat-ui.browser.mjs`, registered in the chat regression workflow. PWA cache generation is v313. CI has not run yet; do not claim the build/browser gates passed until PR checks return green.
+- Added `tests/r91-chat-ui-contract.test.mjs` and `tests/r91-chat-ui.browser.mjs`, registered in the chat regression workflow. Updated the tutorial catalog for chat-list actions and desktop photo widgets. PWA cache generation is v313 and precaches the new runtime/styles. CI is pending; do not claim the build/browser gates passed until PR checks return green.
 - No merge, QA publish, or production release has been performed.
