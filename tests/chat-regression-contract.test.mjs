@@ -2526,7 +2526,8 @@ test('chat detail: group interaction state and private-message entry require ver
 });
 
 
-test('chat extras: plus-menu cards persist through the atomic append bridge', async () => {
+// Historical regression identifier retained; the atomic writer owns the snapshot and readback.
+test('chat extras: plus-menu cards persist only with a versioned history snapshot', async () => {
   const start = extras.indexOf('  async function insertChatMessage(msg) {');
   const end = extras.indexOf('\n  // 隐藏指令', start);
   assert.ok(start >= 0 && end > start, 'extension message insertion helper must exist');
@@ -2584,7 +2585,8 @@ test('chat extras: plus-menu cards persist through the atomic append bridge', as
   assert.equal(rendered.length, 1);
 });
 
-test('chat extras: image batches preserve history and release assets only after a confirmed failure', async () => {
+// Historical regression identifier retained; the atomic writer owns the snapshot and readback.
+test('chat extras: image batches retain the versioned history, roll back errors and release unused assets', async () => {
   const start = extras.indexOf('  async function saveChatImageBatch(files) {');
   const end = extras.indexOf('\n  function openChatImagePicker()', start);
   assert.ok(start >= 0 && end > start, 'batch sender must remain in chat-extras');
