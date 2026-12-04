@@ -386,7 +386,7 @@
   }
 
   function actionButton(action, label, icon) {
-    return '<button type="button" data-r91-action="' + action + '">' +
+    return '<button type="button" class="' + (action === 'delete' ? 'r91-delete-action' : '') + '" data-r91-action="' + action + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span>' + label + '</span></button>';
   }
 
