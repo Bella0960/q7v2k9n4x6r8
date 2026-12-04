@@ -151,8 +151,9 @@
     var phrase = '把重要的人放进自己的分组';
     root = root || document;
     function removeFrom(element) {
-      if (!element || element.nodeType !== 1) return;
-      if (element.matches && element.matches('p,small,span,div') && element.children.length === 0 && String(element.textContent || '').trim() === phrase) {
+      if (!element) return;
+      if (element.nodeType === 1 && element.matches && element.matches('p,small,span,div') &&
+          element.children.length === 0 && String(element.textContent || '').trim() === phrase) {
         element.remove();
         return;
       }
