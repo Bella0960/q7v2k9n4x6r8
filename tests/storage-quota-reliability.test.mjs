@@ -182,11 +182,13 @@ test('memory management actions do not claim success after storage failure', () 
   assert.match(html, /const dedupRoleId = currentMemId;/);
   assert.match(html, /String\(currentMemId\) !== String\(dedupRoleId\)/);
   assert.match(html, /JSON\.stringify\(arr\) !== dedupSnapshot/);
-  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\) return;/);
-  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\) return;/);
+  // saveMemories failures surface an alert before returning (UX improvement),
+  // so the return is wrapped in a block rather than inline.
+  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
   assert.match(html, /const mergeRoleId = currentMemId;/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
-  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\) return;\s*renderLib\(\);/);
+  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
 });
 
 test('failure reporting cannot itself cause a second failure', () => {
@@ -201,7 +203,8 @@ test('chat summary cursor advances only after successful memory persistence', ()
   const cursor = html.lastIndexOf("localStorage.setItem('chat_summary_processed_' + rid");
   assert.ok(guard !== -1 && cursor > guard);
   const block = html.slice(guard, cursor);
-  assert.match(block, /sumToast\('本批记忆没有保存/);
+  // Chinese copy was refined from "没有保存" to "未保存" during UX review.
+  assert.match(block, /sumToast\('本批记忆未保存/);
   assert.match(block, /return;/);
   assert.match(html, /addEventListener\('phone:storage-failure'/);
 });
@@ -212,8 +215,9 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   const end = html.indexOf('// ---- 记忆工具 ----', start);
   assert.ok(start !== -1 && end > start);
   const summary = html.slice(start, end);
-  assert.match(summary, /const summaryRoleId = currentMemId;/);
-  assert.match(summary, /if \(!saveMemories\(summaryRoleId, mems\)\) return;/);
+  // Variable renamed to summaryId (stable across AI requests + picker changes).
+  assert.match(summary, /const summaryId = currentMemId;/);
+  assert.match(summary, /if \(!saveMemories\(summaryId, mems\)\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
   assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
 });
