@@ -431,7 +431,7 @@
                     // successful empty character reply. Never erase partial text.
                     if (!fullText.trim()) {
                         var emptyStreamError = new Error('API 已连接，但没有返回可用的聊天正文');
-                        emptyStreamError.__streamError = true;
+                        emptyStreamError.__emptyReply = true;
                         throw emptyStreamError;
                     }
                     if (!doneMarkerSeen && finishReason !== 'stop') {
@@ -454,6 +454,8 @@
                     e = { kind: 'http', status: httpStatus };
                 } else if (err && err.name === 'AbortError') {
                     e = { kind: 'abort', reason: abortReason };
+                } else if (err && err.__emptyReply) {
+                    e = { kind: 'empty', detail: err.message };
                 } else if (err && err.__streamError) {
                     e = { kind: 'stream', detail: err.message || '流式响应异常' };
                 } else {
