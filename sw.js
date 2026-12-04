@@ -129,6 +129,21 @@ const APP_SHELL = [
   './assets/avatar-cat-dark.svg'
 ];
 
+// Protected HTML must reach the server's session gate, even if a stale
+// or relative-path manifest accidentally includes it.
+function requiresOnlineAuthPage(entry) {
+  try {
+    const url = new URL(entry, self.registration.scope);
+    return url.origin === self.location.origin && (
+      /(?:^|\/)admin\//.test(url.pathname) ||
+      /(?:^|\/)chat\/chat\/cloud-inbox\.html$/.test(url.pathname) ||
+      /(?:^|\/)chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)
+    );
+  } catch {
+    return true;
+  }
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
@@ -139,15 +154,14 @@ self.addEventListener('install', event => {
         if (response.ok) {
           const entries = await response.json();
           if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !entry.endsWith('/cloud-inbox.html') &&
-              !/\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(entry));
+            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
           }
         }
       } catch (error) {
         // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
       }
 
-      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)));
+      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry));
       await Promise.all(resources.map(url => cache.add(url).catch(() => undefined)));
     }).then(() => self.skipWaiting())
   );
@@ -158,6 +172,11 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(key => key.startsWith('phone-app-') && key !== CACHE_NAME)
         .map(key => caches.delete(key))))
+      .then(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const entries = await cache.keys();
+        await Promise.all(entries.filter(entry => requiresOnlineAuthPage(entry.url)).map(entry => cache.delete(entry)));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -223,8 +242,7 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname === '/chat/chat/cloud-inbox.html' ||
-      /\/chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || requiresOnlineAuthPage(url.href)) return;
 
   // Administrator pages and diagnostics must always reach the server's session gate.
   if (url.pathname.startsWith('/admin/') || url.pathname === '/api/admin/cloud' ||

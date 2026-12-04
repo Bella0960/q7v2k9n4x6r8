@@ -516,3 +516,7 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 角色单聊接入独立云端消息页，用户明确填写简介与时段后排队。存储同账号/设备作用域，SQLite 出站使用现有回执协议。
 - Chromium 关闭全部前台后，真实 Workerd scheduled 调用隔离模型替身，消息进 SQLite，再用 VAPID 加密投递到网络替身，重开两次仅有一条消息。修复 Workerd 不支持 Web Push redirect:error，使用 manual 并按状态拒绝重定向。
 - 当前验收为同库账号、独立角色收件箱。中央委托环境的后台会话接口、真实模型/VAPID 服务及真机与真实邮箱待验；通用同步和联合组批冻结。
+
+## 2026-12-04 · CORE-FINAL-004 续接（Work 额度耗尽）
+- 基线 #624 `0868c0c39a3ea7a0356ff3a1ab272ab1f33cbe51`。原 head 9 项 CI 中 8 项通过，Performance Budget Gate 的 P0-02 浏览器断言要求预缓存全部 HTML，缺少需在线鉴权的 cloud-inbox。源码清单还存在相对真人页面路径未被 SW 排除的问题。
+- 统一 SW 预缓存、请求绕过和激活清理的鉴权页面判断；测试保留普通页面完整预缓存和离线聊天断言，增加受保护页面不进入应用缓存的负向断言。模拟清单仍提供所有 HTML，用于验证 SW 独立防御。未改变账号、消息数据格式或权限，不合并、不发布。新 head CI 与完整冲突扫描仍待核证。
