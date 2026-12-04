@@ -13,7 +13,7 @@
 
 import { createApp, dispatchPendingOutboundPushes, dispatchSocialPushes } from './worker/lib/app.js';
 import { createStore } from './worker/lib/store.js';
-import { applyMigrations } from './worker/lib/migrations.js';
+import { applyMigrations, runtimeMigrations } from './worker/lib/migrations.js';
 import { executeCloudTick } from './worker/lib/cloud-role-executor.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
 
@@ -238,7 +238,7 @@ export class CloudDatabase {
     this.store = store;
     this.handleApi = createApp({ store, env });
     ctx.blockConcurrencyWhile(async () => {
-      applyMigrations(this.exec, Date.now(), this.transaction);
+      applyMigrations(this.exec, Date.now(), this.transaction, runtimeMigrations(env));
     });
   }
 

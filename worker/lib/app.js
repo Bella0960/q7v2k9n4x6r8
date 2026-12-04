@@ -270,7 +270,7 @@ export function buildOutboundPushPayload({
  * immediate attempt can race safely.
  */
 export async function dispatchSocialPushes({ store, env, now = Date.now, fetchImpl = fetch }) {
-  if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
+  if (env.MAO_IDENTITY_MODE === 'delegated_preview' || env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true' ||
       !backgroundIdentityConfigured(env) || !vapidSummary(env).configured) return;
   const keys = parseVapidKeys(env);
   const consent = `SELECT s.*, c.account_id AS accountId, c.session_id
@@ -869,7 +869,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
   }
 
   async function setSocialPushConsent(request) {
-    if (env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true') {
+    if (env.MAO_IDENTITY_MODE === 'delegated_preview' ||
+        env.MAO_SOCIAL_ENABLED !== 'true' || env.MAO_SOCIAL_E2EE_ENABLED !== 'true') {
       throw new ApiError(503, 'SOCIAL_PUSH_NOT_ENABLED', '真人通知暂未开通');
     }
     const device = await authenticate(request);

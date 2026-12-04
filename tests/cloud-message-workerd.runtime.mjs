@@ -53,7 +53,8 @@ const mf = new Miniflare(delegated ? {
       ...workerOptions, name: 'fixture-app',
       serviceBindings: { ...workerOptions.serviceBindings, MAO_IDENTITY_AUTHORITY: 'fixture-identity' },
       bindings: { ...workerOptions.bindings, MAO_IDENTITY_MODE:'delegated_preview',
-        MAO_IDENTITY_AUTHORITY_MODE:'existing_worker', MAO_BACKGROUND_IDENTITY_SECRET:bridgeSecret }
+        MAO_IDENTITY_AUTHORITY_MODE:'existing_worker', MAO_BACKGROUND_IDENTITY_SECRET:bridgeSecret,
+        MAO_SOCIAL_ENABLED:'true', MAO_SOCIAL_E2EE_ENABLED:'true' }
     },
     {
       name:'fixture-identity', modules:workerOptions.modules, modulesRoot:workerOptions.modulesRoot,
@@ -172,7 +173,15 @@ try {
   assert.equal((await call(role + '/cloud-context')).revision,contextState.revision);
   await second.close();
   if (delegated) {
-    assert.equal((await call('/fixture-state')).modelCalls, 1);
+    const initialized = await call('/fixture-state');
+    assert.equal(initialized.modelCalls, 1);
+    assert.deepEqual(initialized.socialTables, [], 'delegated Worker must not install authority social tables');
+    const consent = await fetch(new URL('/api/push/social-consent',base), {
+      method:'PUT',headers:{...secondHeaders,'x-device-auth':deviceId+'.'+secret},
+      body:JSON.stringify({enabled:false})
+    });
+    assert.equal(consent.status,503);
+    assert.equal((await consent.json()).error.code,'SOCIAL_PUSH_NOT_ENABLED');
     await call('/fixture-age');
     await page.goto(new URL('/chat/chat/cloud-inbox.html?id=test-role-revoked', base).href);
     await page.locator('[name=description]').fill('Another fictional guide');

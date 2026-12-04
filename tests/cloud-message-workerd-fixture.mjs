@@ -23,6 +23,7 @@ export class TestCloud extends CloudDatabase {
     if (path === '/fixture-state') {
       this.exec('CREATE TABLE IF NOT EXISTS fixture_model_calls (id INTEGER PRIMARY KEY)');
       return Response.json({
+        socialTables: this.exec("SELECT name FROM sqlite_schema WHERE type='table' AND name LIKE 'mao_social_%'").map(row => row.name),
         modelCalls:this.exec('SELECT count(*) AS n FROM fixture_model_calls')[0].n,
         tasks:this.exec('SELECT character_id,status FROM activity_queue ORDER BY character_id')
       });
