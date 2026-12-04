@@ -5,6 +5,23 @@
   const byId = id => document.getElementById(id);
   let currentAccount = null;
   let busy = false;
+  const isKnownQaHost = window.location.hostname === 'preview.mao520.com' ||
+    window.location.hostname === 'maomao-aw-qa-20261114.miamor520000.workers.dev';
+  let delegatedIdentity = isKnownQaHost;
+  let delegatedSignInReady = !isKnownQaHost;
+  let statusCheckInFlight = false;
+
+  function syncLoginAvailability() {
+    const disabled = busy || (delegatedIdentity && !delegatedSignInReady);
+    byId('loginForm')?.querySelectorAll('input, button[type="submit"]').forEach(node => {
+      node.disabled = disabled;
+    });
+  }
+  function syncRegistrationAvailability() {
+    document.querySelectorAll('[data-panel="registerPanel"]').forEach(node => {
+      node.hidden = isKnownQaHost || delegatedIdentity;
+    });
+  }
   let sendCooldownTimer = null;
   let sendCooldown = 0;
 
@@ -26,7 +43,11 @@
     document.querySelectorAll('form button[type="submit"], [data-panel]').forEach(button => {
       button.disabled = value;
     });
+    syncLoginAvailability();
   }
+
+  syncLoginAvailability();
+  syncRegistrationAvailability();
 
   async function api(path, method = 'GET', body = null, accountId = '') {
     const headers = {};
@@ -63,6 +84,49 @@
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  // Never use a guessed local identity when the known QA authority is offline.
+  async function checkQaIdentityStatus() {
+    if (statusCheckInFlight) return;
+    statusCheckInFlight = true;
+    try {
+      const status = await api('/api/admin/bootstrap/status');
+      const reportedDelegated = status.identityMode === 'delegated';
+      delegatedIdentity = isKnownQaHost || reportedDelegated;
+      delegatedSignInReady = !delegatedIdentity || (reportedDelegated &&
+        status.signInReady === true && (!isKnownQaHost || status.qaIdentityCore === true));
+      syncRegistrationAvailability();
+      syncLoginAvailability();
+      const subtitle = byId('loginPanel')?.querySelector('.lead');
+      if (subtitle && delegatedIdentity) {
+        subtitle.textContent = status.qaIdentityCore === true
+          ? 'QA 测试版：使用原管理员用户名或永久 ID，以及为 QA 单独设置的密码。不要输入正式版密码。'
+          : '请使用原账号登录，不需要重复注册。';
+      }
+      if (delegatedIdentity && !delegatedSignInReady) {
+        setError('loginError', 'QA 身份服务尚未就绪，登录暂时暂停，请勿输入正式版密码。');
+      } else if (isKnownQaHost) {
+        setError('loginError');
+      }
+    } catch {
+      if (isKnownQaHost || delegatedIdentity) {
+        delegatedIdentity = true;
+        delegatedSignInReady = false;
+        syncRegistrationAvailability();
+        syncLoginAvailability();
+        setError('loginError', 'QA 身份服务连接失败，登录暂时暂停，请恢复网络后重试。');
+      }
+    } finally {
+      statusCheckInFlight = false;
+    }
+  }
+  if (isKnownQaHost) {
+    window.addEventListener('online', () => { void checkQaIdentityStatus(); });
+    window.addEventListener('pageshow', () => { void checkQaIdentityStatus(); });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void checkQaIdentityStatus();
+    });
   }
 
   function presentAccount(account) {
@@ -111,14 +175,16 @@
 
   document.querySelectorAll('[data-panel]').forEach(button => {
     button.addEventListener('click', () => {
-      if (busy) return;
-      for (const id of ['registerError', 'loginError', 'inviteError']) setError(id);
+      if (busy || ((isKnownQaHost || delegatedIdentity) && button.dataset.panel === 'registerPanel')) return;
+      for (const id of ['registerError', 'loginError', 'inviteError']) {
+        if (id !== 'loginError' || !delegatedIdentity || delegatedSignInReady) setError(id);
+      }
       setPanel(button.dataset.panel);
     });
   });
 
   byId('sendEmailCodeButton').addEventListener('click', async () => {
-    if (busy || sendCooldown > 0) return;
+    if (isKnownQaHost || delegatedIdentity || busy || sendCooldown > 0) return;
     setError('registerError');
     setError('emailCodeHint');
     const email = String(byId('registerEmail').value || '').trim();
@@ -143,6 +209,10 @@
 
   byId('registerForm').addEventListener('submit', async event => {
     event.preventDefault();
+    if (isKnownQaHost || delegatedIdentity) {
+      setError('registerError', 'QA 测试版不允许重复注册，请使用原账号登录。');
+      return;
+    }
     if (busy) return;
     setError('registerError');
     const form = new FormData(event.currentTarget);
@@ -200,6 +270,10 @@
 
   byId('loginForm').addEventListener('submit', async event => {
     event.preventDefault();
+    if (delegatedIdentity && !delegatedSignInReady) {
+      setError('loginError', 'QA 身份服务尚未就绪，请勿提交密码。');
+      return;
+    }
     if (busy) return;
     setError('loginError');
     const form = new FormData(event.currentTarget);
@@ -279,12 +353,17 @@
       setPanel('blockedPanel');
       return;
     }
+    await checkQaIdentityStatus();
+    if (delegatedIdentity && !delegatedSignInReady) {
+      setPanel('loginPanel');
+      return;
+    }
     try {
       const result = await api('/api/accounts/me');
       presentAccount(result.account);
     } catch (error) {
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
-      else setPanel('welcomePanel');
+      else setPanel(delegatedIdentity ? 'loginPanel' : 'welcomePanel');
     }
   })();
 })();
