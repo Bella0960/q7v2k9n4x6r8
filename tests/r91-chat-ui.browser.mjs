@@ -52,15 +52,25 @@ async function swipeLeft(page, rowLocator) {
   const row = rowLocator;
   const box = await row.boundingBox();
   assert.ok(box, 'chat row must have a visible bounding box');
-  await page.mouse.move(box.x + box.width - 12, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 190, box.y + box.height / 2, { steps: 4 });
-  await page.mouse.move(box.x + 22, box.y + box.height / 2, { steps: 5 });
-  await page.mouse.up();
-  await page.waitForFunction((selector) => {
-    const node = document.querySelector(selector);
-    return !!(node && node.classList.contains('revealed'));
-  }, await row.evaluate((el) => '.' + el.className.split(/\s+/).find((name) => name === 'r91-chat-row')));
+  const startX = box.x + box.width - 12;
+  const endX = box.x + 22;
+  const y = box.y + box.height / 2;
+  await row.evaluate((element, points) => {
+    const send = (type, clientX) => element.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch',
+      isPrimary: true, clientX, clientY: points.y, button: 0, buttons: type === 'pointerup' ? 0 : 1
+    }));
+    send('pointerdown', points.startX);
+    send('pointermove', points.startX - 30);
+    send('pointermove', points.endX);
+    send('pointerup', points.endX);
+  }, { startX, endX, y });
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.r91-chat-row');
+    if (!row || !row.classList.contains('revealed')) return false;
+    const card = row.querySelector('.chat-slim-card');
+    return !!card && getComputedStyle(card).transform !== 'none';
+  });
 }
 
 test('R91 mobile chat row actions: pin, unread, mute and safe remove', async () => {
@@ -172,7 +182,7 @@ test('R91 keeps profile editing and makes an empty cover a clear grey upload tar
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await openPage(browser, origin, '/profile/profile.html',
-      '<div class="profile-cover" id="profileCover" onclick="window.__coverClicked=true"></div>' +
+      '<style>.profile-cover{display:block;position:relative;width:100%;height:180px}</style><div class="profile-cover" id="profileCover" onclick="window.__coverClicked=true"></div>' +
       '<div class="profile-avatar" id="profileAvatar" onclick="window.__avatarClicked=true"><svg></svg></div>');
     assert.equal(await page.locator('#profileCover').evaluate((el) => el.classList.contains('r91-empty-cover')), true);
     await page.locator('#profileCover').click();
