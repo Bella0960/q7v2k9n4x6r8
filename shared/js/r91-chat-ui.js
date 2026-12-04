@@ -278,7 +278,10 @@
   function applyBunnyAvatars(root) {
     root = root || document;
     var selector = '.chat-avatar:not(.group-avatar),.msg-avatar,.chat-header-avatar,.contact-avatar,.profile-avatar,.avatar-circle,.cover-avatar-left,.moment-avatar,#profileAvatar,#avatarBox';
-    Array.prototype.forEach.call(root.querySelectorAll(selector), function (element) {
+    var elements = [];
+    if (root.matches && root.matches(selector)) elements.push(root);
+    Array.prototype.forEach.call(root.querySelectorAll(selector), function (element) { elements.push(element); });
+    elements.forEach(function (element) {
       if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
       replaceDefaultAvatar(element);
     });
@@ -372,6 +375,8 @@
   }
 
   function addHiddenRoleId(id) {
+    var raw = safeGet('hidden_chat_dialog_ids');
+    if (raw) { try { var parsed = JSON.parse(raw); if (!Array.isArray(parsed)) return false; } catch (error) { return false; } }
     var values = readHiddenRoleIds();
     if (values.indexOf(String(id)) === -1) values.push(String(id));
     try { global.localStorage.setItem('hidden_chat_dialog_ids', JSON.stringify(values)); return true; } catch (error) { return false; }
@@ -452,10 +457,11 @@
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
       pointer.moved = true;
       pointer.row.classList.add('r91-dragging');
+      var width = parseFloat(getComputedStyle(pointer.row).getPropertyValue('--r91-actions-width')) || 248;
       if (dx < 0) {
-        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.max(-248, dx) + 'px)';
+        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.max(-width, dx) + 'px)';
       } else if (pointer.row.classList.contains('revealed')) {
-        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.min(0, -248 + dx) + 'px)';
+        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.min(0, -width + dx) + 'px)';
       }
       if (event.cancelable) event.preventDefault();
     }, { passive: false });
@@ -531,6 +537,8 @@
           if (!confirmed) return;
           var ok = type === 'group'
             ? (function () {
+                var rawHidden = safeGet('r91_hidden_chat_group_ids_v1');
+                if (rawHidden) { try { if (!Array.isArray(JSON.parse(rawHidden))) return false; } catch (error) { return false; } }
                 var values = hiddenGroupIds();
                 if (values.indexOf(id) === -1) values.push(id);
                 try { global.localStorage.setItem('r91_hidden_chat_group_ids_v1', JSON.stringify(values)); return true; } catch (error) { return false; }
