@@ -604,6 +604,13 @@
           .map(function (group) {
             var memberIds = Array.isArray(group.memberIds) ? group.memberIds.map(String) : [];
             var refs = Array.isArray(group.memberRefs) ? group.memberRefs.map(String) : [];
+            refs.forEach(function (ref) {
+              if (ref.indexOf('ai_role:') !== 0) return;
+              try {
+                var id = decodeURIComponent(ref.slice('ai_role:'.length));
+                if (id && memberIds.indexOf(id) === -1) memberIds.push(id);
+              } catch (error) {}
+            });
             return Object.assign({}, group, { id: String(group.id), name: String(group.name).slice(0, 24), memberIds: memberIds, memberRefs: refs });
           })
       };
