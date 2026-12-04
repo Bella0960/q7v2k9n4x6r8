@@ -453,7 +453,36 @@
             items: state.items,
             pairs: state.pairs.map(function (item) { return item.id === pairId ? swapped : item; })
         };
+        // Preserve the last displayed portrait, but invalidate its assignment
+        // until an explicit apply succeeds (including after a second swap).
+        var libraryKey = storageKey(roleId);
+        var selectionKey = chatPairKey(roleId);
+        var previousLibrary, previousSelection, selection;
+        try {
+            previousLibrary = global.localStorage.getItem(libraryKey);
+            previousSelection = global.localStorage.getItem(selectionKey);
+            if (previousSelection) {
+                try { selection = JSON.parse(previousSelection); }
+                catch (parseError) { selection = null; }
+            }
+        } catch (error) {
+            return failure('STORAGE_FAILED', 'pair selection could not be read');
+        }
         if (!writeState(roleId, next)) return failure('STORAGE_FAILED', 'pair order could not be saved');
+        if (selection && selection.pairId === pairId && selection.needsReapply !== true) {
+            try {
+                selection.needsReapply = true;
+                global.localStorage.setItem(selectionKey, JSON.stringify(selection));
+            } catch (error) {
+                try {
+                    if (previousLibrary == null) global.localStorage.removeItem(libraryKey);
+                    else global.localStorage.setItem(libraryKey, previousLibrary);
+                } catch (rollbackError) {
+                    return failure('PARTIAL_ROLLBACK', 'pair swap could not fully restore its metadata');
+                }
+                return failure('STORAGE_FAILED', 'pair assignment could not be invalidated');
+            }
+        }
         return { ok: true, value: copyPair(swapped, next), meta: { swapped: true } };
     }
 
@@ -529,7 +558,17 @@
         return CHAT_PAIR_KEY_PREFIX + encodeURIComponent(String(roleId));
     }
 
+    // Legacy assignment getter validates current B and requires explicit apply
+    // after a swap. Display consumers opt into the last applied portrait.
     function getChatPairUserSelection(roleId) {
+        return readChatPairSelection(roleId, false);
+    }
+
+    function getChatPairDisplayedUserSelection(roleId) {
+        return readChatPairSelection(roleId, true);
+    }
+
+    function readChatPairSelection(roleId, displayOnly) {
         if (!validRoleId(roleId)) return null;
         var stateResult = readStateResult(roleId);
         if (!stateResult.ok) return null;
@@ -539,10 +578,9 @@
             var selected = JSON.parse(raw);
             if (!selected || !ASSET_RE.test(String(selected.assetId || ''))) return null;
             var pair = stateResult.value.pairs.find(function (entry) {
-                // A/B swapping is a draft ordering change, not an implicit
-                // re-application of the chat's already-selected user picture.
-                return entry.id === selected.pairId &&
-                    entry.avatarIds.indexOf(selected.avatarId) >= 0;
+                return entry.id === selected.pairId && (displayOnly
+                    ? entry.avatarIds.indexOf(selected.avatarId) >= 0
+                    : selected.needsReapply !== true && entry.avatarIds[1] === selected.avatarId);
             });
             var userItem = stateResult.value.items.find(function (entry) {
                 return entry.id === selected.avatarId && entry.assetId === selected.assetId;
@@ -1146,6 +1184,7 @@
         applyToCharacter: applyToCharacter,
         applyPairToChat: applyPairToChat,
         getChatPairUserSelection: getChatPairUserSelection,
+        getChatPairDisplayedUserSelection: getChatPairDisplayedUserSelection,
         toDataUrl: toDataUrl,
         toObjectUrl: toObjectUrl,
         remove: remove,
