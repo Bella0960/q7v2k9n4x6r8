@@ -7,10 +7,33 @@ import { createAccountAuth } from '../worker/lib/account-auth.js';
 const PASSWORD='synthetic-registered-account-password-123';
 const PEPPER='synthetic-registrations-test-pepper-1234567890-AB';
 const url='https://account-integration.test/api/accounts/register';
+const EMAIL='synthetic-register@qq.com';
+const EMAIL_CODE='123456';
+
 function createFakeStore({readMode='saved',returnMode='saved'}={}) {
   let stored=null,creates=0,reads=0;
   const store={
     countMaoAccountsByRegistrationIp:()=>0,
+    // register() now goes through createMaoAccountWithVerifiedEmail (QQ email
+    // verification gate added in #624), not the legacy createMaoAccount.
+    getLatestMaoEmailVerificationChallenge(){
+      return {id:'CHALLENGE_SENTINEL_01',codeHash:'c'.repeat(64)};
+    },
+    verifyMaoEmailVerificationCode(){ return 'valid'; },
+    createMaoAccountWithVerifiedEmail({account}) {
+      creates++;
+      if(returnMode==='null')return 'rate_limited';
+      stored={
+        id:account.id,username:account.username,
+        username_key:account.usernameKey,role:'user',
+        status:'pending_invite',qq_email:account.qqEmail,
+        qq_email_verified_at:account.now,
+        password_hash:account.passwordHash,
+        password_salt:account.passwordSalt
+      };
+      return {...stored};
+    },
+    // Legacy helper kept for other test paths.
     createMaoAccount(input) {
       creates++;
       if(returnMode==='null')return null;
@@ -40,7 +63,7 @@ async function register(fake) {
   const request=new Request(url,{
     method:'POST',
     headers:{'content-type':'application/json','cf-connecting-ip':'127.0.0.1'},
-    body:JSON.stringify({username:'SyntheticRegister',password:PASSWORD,confirmPassword:PASSWORD})
+    body:JSON.stringify({username:'SyntheticRegister',password:PASSWORD,confirmPassword:PASSWORD,qqEmail:EMAIL,emailCode:EMAIL_CODE})
   });
   return auth.handle(request,'/api/accounts/register','POST');
 }

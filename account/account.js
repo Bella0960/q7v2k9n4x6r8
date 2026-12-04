@@ -9,6 +9,8 @@
     window.location.hostname === 'maomao-aw-qa-20261114.miamor520000.workers.dev';
   let delegatedIdentity = isKnownQaHost;
   let delegatedSignInReady = !isKnownQaHost;
+  let qaIdentityCore = false;
+  let qaEnrollmentReady = false;
   let statusCheckInFlight = false;
   let statusRetryTimer = null;
   let statusRetryFailures = 0;
@@ -36,8 +38,14 @@
     });
   }
   function syncRegistrationAvailability() {
+    // Ordinary production hosts always get the register form. Known QA
+    // hosts hide it by default, but explicitly authorized isolated QA
+    // enrollment (qaIdentityCore + signInReady + qaEnrollmentReady) restores
+    // the historical sign-up path for the dedicated QA cohort.
+    const allowQaEnrollment = delegatedIdentity && qaIdentityCore &&
+      delegatedSignInReady && qaEnrollmentReady;
     document.querySelectorAll('[data-panel="registerPanel"]').forEach(node => {
-      node.hidden = isKnownQaHost || delegatedIdentity;
+      node.hidden = isKnownQaHost || (delegatedIdentity && !allowQaEnrollment);
     });
   }
   let sendCooldownTimer = null;
@@ -118,8 +126,10 @@
       statusRetryFailures = 0;
       const reportedDelegated = status.identityMode === 'delegated';
       delegatedIdentity = isKnownQaHost || reportedDelegated;
+      qaIdentityCore = reportedDelegated && status.qaIdentityCore === true;
+      qaEnrollmentReady = reportedDelegated && status.qaEnrollmentReady === true;
       delegatedSignInReady = !delegatedIdentity || (reportedDelegated &&
-        status.signInReady === true && (!isKnownQaHost || status.qaIdentityCore === true));
+        status.signInReady === true && (!isKnownQaHost || qaIdentityCore));
       const canQaSetup = reportedDelegated && status.qaIdentityCore === true &&
         status.qaSetupAllowed === true && status.bootstrapAllowed === true &&
         status.identityAuthorityConnected === true && status.configured === true &&

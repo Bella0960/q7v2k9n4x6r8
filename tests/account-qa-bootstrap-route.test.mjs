@@ -165,6 +165,7 @@ async function mount(status) {
     '(async function (status) {\n' +
     '  const isKnownQaHost = status.__qaHost === true;\n' +
     '  let delegatedIdentity = isKnownQaHost, delegatedSignInReady = !isKnownQaHost, busy = false;\n' +
+    '  let qaIdentityCore = false, qaEnrollmentReady = false;\n' +
     '  let statusCheckInFlight = false, statusEpoch = 0, statusRetryFailures = 0;\n' +
     '  const clearStatusRetry = () => {}, scheduleStatusRetry = () => {};\n' +
     '  const navigator = { onLine: true };\n' +
@@ -326,6 +327,7 @@ test('known QA hides signup before the asynchronous status check returns', () =>
       '(function (isKnownQaHost) {\n' +
       '  const links = [{ hidden: false }, { hidden: false }];\n' +
       '  let busy = false, delegatedIdentity = isKnownQaHost, delegatedSignInReady = !isKnownQaHost;\n' +
+      '  let qaIdentityCore = false, qaEnrollmentReady = false;\n' +
       '  const fields = [{disabled:false}, {disabled:false}];\n' +
       '  const byId = () => ({querySelectorAll: () => fields});\n' +
       '  const document = { querySelectorAll: () => links };\n' +
