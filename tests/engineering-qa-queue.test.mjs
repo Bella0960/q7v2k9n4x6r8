@@ -66,6 +66,15 @@ test('rejects duplicate, malformed, unsafe, and incomplete task manifests', () =
   assert.throws(() => renderTaskManifest(manifest({ requiredChecks: ['Deploy Preview'] })), /exact GitHub/);
   assert.deepEqual(renderTaskManifest(manifest({ requiredChecks: ['engineering-tools'] })).includes('"engineering-tools"'), true);
 });
+test('accepts only the exact chat foundation and bottom UI regression check names', () => {
+  const requiredChecks = ['chat-foundation', 'chat-bottom-ui'];
+  const parsed = parseTaskManifest(renderTaskManifest(manifest({ requiredChecks })));
+  assert.deepEqual(parsed.requiredChecks, requiredChecks);
+  for (const invalid of ['chat-foundation-extra', 'chat-bottom-ui-old', 'chat-bottom', 'Deploy Preview']) {
+    assert.throws(() => renderTaskManifest(manifest({ requiredChecks: [invalid] })), /exact GitHub/);
+  }
+});
+
 test('updates the existing registry block without duplicating it', () => {
   const original = 'Task summary\n\n' + renderTaskManifest(manifest());
   const updated = replaceTaskManifest(original, manifest({ head: sha(3) }));
