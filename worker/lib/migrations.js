@@ -66,7 +66,18 @@ export function splitSql(sql) {
   return statements;
 }
 
-export function applyMigrations(exec, now = Date.now(), transaction = null) {
+// Gateway and non-opt-in runtime must never initialize the social schema.
+// #624 social migrations share 0018/0019 version namespace with pr-621; the
+// 0017 slot was repurposed for email verification (not social).
+export function runtimeMigrations(env = {}) {
+  const social = env.MAO_IDENTITY_MODE !== 'delegated_preview' && env.MAO_SOCIAL_ENABLED === 'true';
+  // 0018_mao_social_encrypted, 0019_mao_social_push_consent form the social block.
+  // 0017_mao_email_verification and 0020_cloud_role_context are always included.
+  const socialVersions = /^(0018_mao_social|0019_mao_social_push_consent)/;
+  return social ? MIGRATIONS : MIGRATIONS.filter(m => !socialVersions.test(m.version));
+}
+
+export function applyMigrations(exec, now = Date.now(), transaction = null, migrations = MIGRATIONS) {
   exec('CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)');
   const rows = exec('SELECT version FROM schema_migrations');
   const applied = new Set(rows.map(row => String(row.version)));
@@ -85,15 +96,22 @@ export function applyMigrations(exec, now = Date.now(), transaction = null) {
         }
       };
 
-  for (const migration of MIGRATIONS) {
-    if (applied.has(migration.version)) continue;
-    // Use Durable Object transactionSync in production; the local SQLite test
-    // adapter uses explicit BEGIN/COMMIT. The DDL and version marker commit as one.
+  // Social migrations 0018/0019 are an atomic release unit; do not leave a
+  // partially enabled schema if a later DDL or version write fails.
+  const pending = migrations.filter(migration => !applied.has(migration.version));
+  const isSocial = migration => /^(0018_mao_social|0019_mao_social_push_consent)/.test(migration.version);
+  for (let index = 0; index < pending.length;) {
+    const group = [pending[index++]];
+    if (isSocial(group[0])) {
+      while (index < pending.length && isSocial(pending[index])) group.push(pending[index++]);
+    }
     runTransaction(() => {
-      for (const statement of splitSql(migration.sql)) exec(statement);
-      exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, now);
+      for (const migration of group) {
+        for (const statement of splitSql(migration.sql)) exec(statement);
+        exec('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)', migration.version, now);
+      }
     });
-    results.push(migration.version);
+    results.push(...group.map(migration => migration.version));
   }
   return results;
 }
