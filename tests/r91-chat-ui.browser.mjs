@@ -8,6 +8,11 @@ import { chromium } from 'playwright';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const runtime = fs.readFileSync(path.join(root, 'shared/js/r91-chat-ui.js'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const homeWidgetStart = indexHtml.indexOf('(function () {', indexHtml.indexOf('// ===== 四个桌面组件交互 ====='));
+const homeWidgetEnd = indexHtml.indexOf('// ===== 时钟组件', homeWidgetStart);
+if (homeWidgetStart < 0 || homeWidgetEnd < 0) throw new Error('Desktop home photo widget script boundaries not found');
+const homeWidgetScript = indexHtml.slice(homeWidgetStart, homeWidgetEnd);
 
 function createServer() {
   return http.createServer((request, response) => {
@@ -175,6 +180,64 @@ test('R91 keeps profile editing and makes an empty cover a clear grey upload tar
     await page.locator('#profileAvatar').click();
     assert.equal(await page.evaluate(() => !!window.__avatarClicked), true);
     assert.equal(await page.locator('#profileAvatar img').count(), 1);
+    await page.close();
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('R91 desktop postcard and polaroid start grey, reset only preview photos, and accept user uploads', async () => {
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.goto(origin + '/index.html');
+    await page.setContent('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="/desktop/css/styles.css"></head><body>' +
+      '<div class="ds-postcard"><div class="pc-bg-top" id="pcBgTop"><span class="r91-home-photo-placeholder"><img src="/assets/mao-soft/round02/flower-white.svg"><span>点击添加背景</span></span></div>' +
+      '<div class="pc-bg-bottom"></div><div class="pc-body"><div class="pc-avatar" id="pcAvatar"></div><div class="pc-name" id="pcName">关于我</div><div class="pc-sign" id="pcSign">保持微笑 每一刻都值得被记录</div></div></div>' +
+      '<div class="po-wrapper"><div class="po-card po-front"><div class="po-img" id="poImg"><span class="r91-home-photo-placeholder"><img src="/assets/mao-soft/round02/star-white.svg"><span>点击添加照片</span></span></div><span class="po-text">分享时刻</span></div></div>' +
+      '</body></html>');
+    await page.evaluate(() => {
+      localStorage.setItem('ds_postcard_v1', JSON.stringify({ bgTop: 'data:image/png;base64,AAAA', avatar: 'avatar-kept', name: '保留昵称', sign: '保留签名' }));
+      localStorage.setItem('ds_polaroid_v1', JSON.stringify({ img: 'data:image/png;base64,BBBB' }));
+      window.load = (key) => { try { return JSON.parse(localStorage.getItem(key)) || null; } catch (error) { return null; } };
+      window.save = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+    });
+    await page.addScriptTag({ content: homeWidgetScript });
+    const postcard = await page.evaluate(() => JSON.parse(localStorage.getItem('ds_postcard_v1')));
+    const polaroid = await page.evaluate(() => JSON.parse(localStorage.getItem('ds_polaroid_v1')));
+    assert.equal(postcard.bgTop, '');
+    assert.equal(postcard.avatar, 'avatar-kept');
+    assert.equal(postcard.name, '保留昵称');
+    assert.equal(postcard.sign, '保留签名');
+    assert.equal(polaroid.img, '');
+    assert.equal(await page.evaluate(() => localStorage.getItem('ds_r91_home_photo_reset_v1')), '1');
+    assert.equal(await page.locator('#pcBgTop').evaluate((el) => el.classList.contains('has-image')), false);
+    assert.equal(await page.locator('#poImg').evaluate((el) => el.classList.contains('has-image')), false);
+    assert.equal(await page.locator('#pcBgTop .r91-home-photo-placeholder').isVisible(), true);
+    assert.equal(await page.locator('#poImg .r91-home-photo-placeholder').isVisible(), true);
+    assert.equal(await page.locator('.pc-bg-top').evaluate((el) => getComputedStyle(el).filter), 'none');
+    assert.equal(await page.locator('.po-img').evaluate((el) => getComputedStyle(el).filter), 'none');
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
+    const postcardPicker = page.waitForEvent('filechooser');
+    await page.locator('#pcBgTop').click({ position: { x: 12, y: 12 } });
+    const postcardChooser = await postcardPicker;
+    await postcardChooser.setFiles({ name: 'today-fragment.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('ds_postcard_v1')).bgTop.startsWith('data:image/'));
+    assert.equal(await page.locator('#pcBgTop').evaluate((el) => el.classList.contains('has-image')), true);
+    assert.equal(await page.locator('#pcBgTop .r91-home-photo-placeholder').isVisible(), false);
+
+    const polaroidPicker = page.waitForEvent('filechooser');
+    await page.locator('#poImg').click();
+    const polaroidChooser = await polaroidPicker;
+    await polaroidChooser.setFiles({ name: 'share-moment.png', mimeType: 'image/png', buffer: png });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('ds_polaroid_v1')).img.startsWith('data:image/'));
+    assert.equal(await page.locator('#poImg').evaluate((el) => el.classList.contains('has-image')), true);
+    assert.equal(await page.locator('#poImg .r91-home-photo-placeholder').count(), 0);
     await page.close();
   } finally {
     await browser.close();
