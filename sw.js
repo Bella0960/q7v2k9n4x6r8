@@ -203,7 +203,7 @@ const APP_SHELL = [
   './assets/avatar-bunny.svg',
   './assets/avatar-cat.svg',
   './assets/avatar-cat-dark.svg'
-];
+]
 
 // Protected HTML must reach the server's session gate, even if a stale
 // or relative-path manifest accidentally includes it.
@@ -217,6 +217,26 @@ function requiresOnlineAuthPage(entry) {
     );
   } catch {
     return true;
+  }
+}
+;
+
+// Optional prefetch must never prevent the new Worker from becoming active.
+// A stalled connection can otherwise leave navigator.serviceWorker.ready
+// pending indefinitely, including after a mobile network change.
+async function boundedReleasePrefetch(task, budgetMs = 6000) {
+  const controller = new AbortController();
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => task(controller.signal)).catch(() => undefined),
+      new Promise(resolve => {
+        timer = setTimeout(() => { controller.abort(); resolve(); }, budgetMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
 }
 
@@ -259,9 +279,20 @@ self.addEventListener('install', event => {
         // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
       }
 
-      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry));
-      await Promise.all(resources.map(url => cache.add(url).catch(() => undefined)));
-    }).then(() => self.skipWaiting())
+      // Only public sign-in/first-time setup HTML may be cached.
+      // Private app documents must always pass the Worker identity gate.
+      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry))
+        .filter(url => url === './account/index.html' || url === './account/bootstrap.html' ||
+          (url !== './' && url !== '/' && !/\.html(?:\?|$)/i.test(url)));
+      await Promise.all(resources.map(function (url) {
+        if (url === './account/index.html' || url === './account/bootstrap.html') {
+          return fetch(url, { cache: 'no-store' }).then(function (response) {
+            return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
+          }).catch(function () { return undefined; });
+        }
+        return cache.add(url).catch(function () { return undefined; });
+      }));
+    }).catch(() => undefined).then(() => self.skipWaiting())
   );
 });
 
@@ -275,8 +306,11 @@ self.addEventListener('activate', event => {
         .map(key => caches.delete(key))))
       .then(async () => {
         const cache = await caches.open(CACHE_NAME);
-        const entries = await cache.keys();
-        await Promise.all(entries.filter(entry => requiresOnlineAuthPage(entry.url)).map(entry => cache.delete(entry)));
+        if (typeof cache.keys !== 'function') return;
+        try {
+          const entries = await cache.keys();
+          await Promise.all(entries.filter(entry => requiresOnlineAuthPage(entry.url)).map(entry => cache.delete(entry)));
+        } catch { /* Mock environments may not expose cache.keys during activation */ }
       })
       .then(() => self.clients.claim())
   );
@@ -289,61 +323,60 @@ self.addEventListener('message', event => {
   }
 });
 
-self.addEventListener('push', event => {
-  let data;
-  try { data = event.data?.json(); } catch { return; }
-  if (data?.type === 'chat_message' && /^maomao-chat-[A-Za-z0-9_-]{16,128}$/.test(data.tag) &&
-      /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
-    const source = new URL(data.url || '/', self.location.origin);
-    const role = source.searchParams.get('id');
-    if (source.origin !== self.location.origin || source.pathname !== '/chat/chat/chat-detail.html' ||
-        !role || role.length > 96) return;
-    event.waitUntil((async () => {
-      try {
-        const response = await fetch(new URL('/api/accounts/me', self.location.origin), {
-          credentials: 'same-origin', cache: 'no-store'
-        });
-        if (!response.ok) return;
-        const { account } = await response.json();
-        if (account?.status !== 'active' || account.id !== data.accountId) return;
-        await self.registration.showNotification('角色消息', {
-          body: '打开查看新消息', tag: data.tag, data: { cloudRole: role, accountId: data.accountId, cloudInbox: data.cloudInbox === true }
-        });
-      } catch { /* The inbox remains available after reconnecting. */ }
-    })());
-    return;
+// Retry only idempotent, same-origin document GETs after a transport failure.
+// Never substitute private HTML or retry an authoritative authorization response.
+async function fetchProtectedNavigation(req) {
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (req.signal && req.signal.aborted) throw lastError || new Error('Navigation cancelled');
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (req.signal) req.signal.addEventListener('abort', abort, { once: true });
+    if (req.signal && req.signal.aborted) controller.abort();
+    // Do not mistake a slow but valid mobile navigation for a broken connection.
+    // Give the initial request a generous deadline; the one transport retry
+    // has its own shorter budget. HTTP responses, including 401/503, never retry.
+    const timeout = setTimeout(abort, attempt === 0 ? 25000 : 15000);
+    try {
+      return await fetch(req, { cache: 'no-store', signal: controller.signal });
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timeout);
+      if (req.signal) req.signal.removeEventListener('abort', abort);
+    }
+    if (attempt === 0 && !(req.signal && req.signal.aborted)) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
   }
-  if (data?.type !== 'mao-social-message' || !/^msg_[A-Za-z0-9_-]{16,64}$/.test(data.eventId)) return;
-  event.waitUntil(self.registration.showNotification('真人消息', {
-    body: '你收到了一条新消息',
-    tag: 'mao-social-' + data.eventId,
-    data: { socialMessageId: data.eventId }
-  }));
-});
+  throw lastError;
+}
 
-self.addEventListener('notificationclick', event => {
-  const data = event.notification.data;
-  if (data?.cloudRole && /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
-    event.notification.close();
-    const target = new URL(data.cloudInbox ? '/chat/chat/cloud-inbox.html' : '/chat/chat/chat-detail.html', self.location.origin);
-    target.searchParams.set('id', data.cloudRole);
-    target.searchParams.set('account', data.accountId);
-    event.waitUntil(self.clients.openWindow(target.href));
-    return;
-  }
-  const id = event.notification.data?.socialMessageId;
-  if (!/^msg_[A-Za-z0-9_-]{16,64}$/.test(id)) return;
-  event.notification.close();
-  const target = new URL('/chat/contacts/real-chat.html', self.location.origin);
-  target.searchParams.set('notification', id);
-  event.waitUntil(self.clients.openWindow(target.href));
-});
+// Bounded in-memory cooldown for public static assets. The versioned cache
+// still rotates on release; revalidation never serves account HTML or APIs.
+const staticRevalidations = new Map();
+const STATIC_REVALIDATE_MS = 60000;
+function isPublicStaticRequest(req) {
+  const path = new URL(req.url).pathname.toLowerCase();
+  return /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|avif|ico|woff2?|ttf|otf)$/.test(path);
+}
+function shouldRevalidateStatic(key, now) {
+  const previous = staticRevalidations.get(key);
+  if (previous !== undefined && now - previous < STATIC_REVALIDATE_MS) return false;
+  if (staticRevalidations.size >= 512) staticRevalidations.delete(staticRevalidations.keys().next().value);
+  staticRevalidations.set(key, now);
+  return true;
+}
 
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || requiresOnlineAuthPage(url.href)) return;
+  // A cached complete asset does not satisfy a range or an explicit HTTP precondition.
+  if (isPublicStaticRequest(req) && req.headers &&
+      ['range', 'if-range', 'if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since']
+        .some(name => req.headers.has(name))) return;
 
   // Administrator documents AND their versioned UI assets are always network-served.
   // Do not read/write them in the app-shell cache (even after an older PWA install).
@@ -510,8 +543,8 @@ self.addEventListener('fetch', event => {
   if (req.mode === 'navigate' && isPublicAccountPage) {
     event.respondWith((async function () {
       var cacheWritePromise = null;
-      var networkPromise = fetch(req).then(function (response) {
-        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
+      var networkPromise = fetch(req, { cache: 'no-store' }).then(function (response) {
+        if (cacheablePublicNavigationHtml(response)) {
           var copy = response.clone();
           cacheWritePromise = caches.open(CACHE_NAME)
             .then(function (cache) { return cache.put(req, copy); })
@@ -557,11 +590,38 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 静态文件缓存优先，并在后台更新缓存。
-  event.respondWith(
-    caches.match(req).then(cached => {
-      const fresh = fetch(req).then(response => {
-        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
+  // Welcome page artwork/styles only: network-first, cached fallback when offline.
+  // All other app assets keep the existing cache-first strategy below.
+  // The welcome page's Vite CSS may be emitted under /assets with a content hash,
+  // so scope that stylesheet by its SAME-ORIGIN welcome document referrer.
+  const welcomePagePath = accountPath + 'index.html';
+  let fromWelcomePage = false;
+  if (req.destination === 'style' && req.referrer) {
+    try {
+      const referringPage = new URL(req.referrer);
+      fromWelcomePage = referringPage.origin === self.location.origin &&
+        (referringPage.pathname === welcomePagePath ||
+          referringPage.pathname === accountPath);
+    } catch (error) {
+      fromWelcomePage = false;
+    }
+  }
+  const isWelcomeStyle = (url.pathname === accountPath + 'account.css' ||
+    url.pathname === accountPath + 'ivory-entry.css') ||
+    (req.destination === 'style' && fromWelcomePage && /\.css$/i.test(url.pathname));
+  const welcomeArtPath = new URL('assets/ivory-mao/', self.registration.scope).pathname;
+  const isWelcomeArtwork = url.pathname === welcomeArtPath + 'hero.webp' ||
+    url.pathname === welcomeArtPath + 'ornament.webp' ||
+    url.pathname === welcomeArtPath + 'leafshadow.webp';
+  if (isWelcomeStyle || isWelcomeArtwork) {
+    event.respondWith((async function () {
+      var cacheWritePromise = null;
+      var networkPromise = fetch(req, { cache: 'no-store' }).then(function (response) {
+        const type = String(response.headers && response.headers.get('content-type') || '');
+        const correctType = isWelcomeStyle
+          ? /^\s*text\/css\s*(?:;|$)/i.test(type)
+          : /^\s*image\/webp\s*(?:;|$)/i.test(type);
+        if (correctType && cacheablePublicResponse(response)) {
           const copy = response.clone();
           cacheWritePromise = caches.open(CACHE_NAME)
             .then(function (cache) { return cache.put(req, copy); })
@@ -711,6 +771,17 @@ self.addEventListener('push', event => {
       await showUnlinkedTestNotification();
       return;
     }
+
+    if (payload.type === 'mao-social-message' && /^msg_[A-Za-z0-9_-]{16,64}$/.test(String(payload.eventId || ''))) {
+      event.waitUntil((async function () {
+        await self.registration.showNotification('真人消息', {
+          body: '你收到了一条新消息',
+          tag: 'mao-social-' + payload.eventId,
+          data: { socialMessageId: payload.eventId }
+        });
+      })());
+      return;
+    }
     if (payload.type !== 'chat_message') return;
     var accountId = String(payload.accountId || '');
     var roleId = String(payload.roleId || '');
@@ -732,6 +803,15 @@ self.addEventListener('push', event => {
 });
 
 self.addEventListener('notificationclick', event => {
+  var data = event.notification.data || {};
+  var socialId = String(data.socialMessageId || '');
+  if (/^msg_[A-Za-z0-9_-]{16,64}$/.test(socialId)) {
+    event.notification.close();
+    var socialTarget = new URL('/chat/contacts/real-chat.html', self.location.origin);
+    socialTarget.searchParams.set('notification', socialId);
+    event.waitUntil(self.clients.openWindow(socialTarget.href));
+    return;
+  }
   event.notification.close();
   var notice = event.notification.data || {};
   event.waitUntil((async function () {
