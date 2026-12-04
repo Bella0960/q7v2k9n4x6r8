@@ -267,6 +267,9 @@ export function createMaoSocial({ store, accountAuth, env = {}, now = () => Date
 
   return { handle: async (request, path, method) => {
     if (!path.startsWith('/api/social/') && !path.startsWith('/api/admin/social/')) return null;
+    if (env.MAO_IDENTITY_MODE === 'delegated_preview') {
+      throw new ApiError(503, 'SOCIAL_AUTHORITY_NOT_READY', '真人好友服务依赖本地 peer 记录，代理预览模式尚未接入');
+    }
     if (env.MAO_SOCIAL_ENABLED !== 'true') {
       throw new ApiError(503, 'SOCIAL_NOT_ENABLED', '真人好友服务尚未通过完整验收');
     }

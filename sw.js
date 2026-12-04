@@ -203,7 +203,7 @@ const APP_SHELL = [
   './assets/avatar-bunny.svg',
   './assets/avatar-cat.svg',
   './assets/avatar-cat-dark.svg'
-]
+];
 
 // Protected HTML must reach the server's session gate, even if a stale
 // or relative-path manifest accidentally includes it.
