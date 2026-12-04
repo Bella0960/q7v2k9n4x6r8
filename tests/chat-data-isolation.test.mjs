@@ -392,6 +392,7 @@ test('封面：两套独立封面都存在时，编辑 myProfile.cover 不改变
 /* ---------- 名片：真实执行 chat-detail.html 的历史读写函数 ---------- */
 
 function loadHistoryFunctions(storageSlots, contactId = 'roleA', sharedStorage) {
+  const warnings = [];
   // Real chat pages bind storageKey to the role opened at page load. A role
   // switch requires a new page; changing the global role must never reroute
   // reads or writes to a different conversation.
@@ -406,7 +407,8 @@ function loadHistoryFunctions(storageSlots, contactId = 'roleA', sharedStorage) 
     isGroupChat: false,
     singleChatTurnSnapshots: new WeakMap(),
     _chatHistoryUnreadable: false,
-    console,
+    console: { ...console, warn(message, ...args) { warnings.push([message, ...args]); } },
+    warnings,
     localStorage,
     currentCharacter: { id: contactId },
     storageKey: 'chat_history_' + contactId,
@@ -508,6 +510,7 @@ test('名片：页面打开后角色 ID 变化不能将名片写入另一会话'
   ]), false);
   assert.equal(shared.getItem('chat_history_roleB'), originalB);
   assert.equal(JSON.stringify(slots.roleB).includes('不应串写的名片'), false);
+  assert.ok(roleA.warnings.some(([message]) => String(message).includes('聊天角色标识发生变化')), 'role switch must emit the isolation warning');
 });
 
 
@@ -530,7 +533,8 @@ function loadDateSaveHistory(storage, localStorage = createLocalStorage()) {
   return { save: sandbox.saveHistory, toasts, localStorage };
 }
 
-test('赴约历史：原子写入失败时回滚本次变更并提示，不冒充成功', async () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功', async () => {
   const original = [{ role: 'user', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
@@ -544,7 +548,8 @@ test('赴约历史：原子写入失败时回滚本次变更并提示，不冒�
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-test('赴约历史：原子写入读回失败时回滚', async () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '待保存', time: 2 });
@@ -588,7 +593,8 @@ test('赴约历史：成功写入后必须完整读回同一数组才返回成�
   assert.deepEqual(sandbox.toasts, []);
 });
 
-test('赴约历史：没有原子写入器时也会回滚', async () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚', async () => {
   const original = [{ role: 'assistant', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
@@ -701,7 +707,8 @@ function loadGroupCallEndCall(options = {}) {
   };
 }
 
-test('群通话：安全追加通话卡片，保留原消息及媒体字段', async () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('群通话：保存并读回通话卡片后才视为聊天记录已保存', async () => {
   const sandbox = loadGroupCallEndCall();
   await sandbox.endCall();
   const history = sandbox.history();
@@ -721,7 +728,8 @@ test('群通话：重复点击挂断只产生一张通话卡片', async () => {
   assert.equal(sandbox.history().length, 2);
 });
 
-test('群通话：锁不可用时保留原聊天并明确提示', async () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成功', async () => {
   const sandbox = loadGroupCallEndCall({ withLocks: false });
   await sandbox.endCall();
   assert.deepEqual(sandbox.history(), [
