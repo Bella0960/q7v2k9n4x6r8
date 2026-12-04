@@ -458,9 +458,9 @@ async function readScheduledQaRelease(run) {
   };
 }
 
-// Historical manual failures may be reconciled only by a reviewed, owner-approved
+// Historical failures may be reconciled only by a reviewed, owner-approved
 // record in source main. Never infer non-deployment from failure alone.
-async function readReconciledManualFailure(run, jobs) {
+async function readReconciledPredeploymentFailure(run, jobs, request = null) {
   if (run.status !== 'completed' || run.conclusion !== 'failure') return null;
   const file = new URL('../docs/engineering/QA_PREDEPLOYMENT_RECONCILIATIONS.json', import.meta.url);
   let ledger;
@@ -471,17 +471,24 @@ async function readReconciledManualFailure(run, jobs) {
   if (!records.length) return null;
   if (records.length !== 1) fail('Duplicate QA predeployment reconciliation for run #' + run.run_number + '.');
   const r = records[0];
+  const event = r.event ?? 'workflow_dispatch';
+  const requestMatches = event === 'push' && request &&
+    Object.keys(request).length === 3 && request.operation === 'release' &&
+    request.confirmation === 'qa-only' && request.candidate === r.candidateSha;
   const job = jobs.find(item => item?.id === r.jobId);
   const releaseJobs = jobs.filter(item => item?.steps?.some(step => step.name === QA_RELEASE_STEP));
   const steps = job?.steps ?? [];
   const release = steps.filter(step => step.name === QA_RELEASE_STEP);
   const receiptSteps = ['Write public scheduled publication receipt', 'Archive public scheduled publication receipt'];
-  if (run.event !== 'workflow_dispatch' || run.run_number !== r.runNumber ||
-      run.run_attempt !== 1 || r.runAttempt !== 1 || run.head_sha !== r.runHeadSha ||
+  if (!['workflow_dispatch', 'push'].includes(event) || run.event !== event ||
+      (event === 'push' ? !requestMatches : request !== null) ||
+      run.run_number !== r.runNumber || run.run_attempt !== 1 || r.runAttempt !== 1 ||
+      run.head_sha !== r.runHeadSha ||
       run.actor?.login !== 'Bella0960' || run.triggering_actor?.login !== 'Bella0960' ||
       !SHA.test(r.candidateSha ?? '') || !SHA.test(r.priorSourceSha ?? '') ||
       r.candidateSha === r.priorSourceSha || !Number.isSafeInteger(r.priorRunId) ||
-      !/^gate-[1-9][0-9]*-of-[1-9][0-9]*-tests$/.test(r.failureStage ?? '') ||
+      !/^(?:initial-safety-gate|gate-[1-9][0-9]*-of-[1-9][0-9]*-tests)$/.test(r.failureStage ?? '') ||
+      r.evidence !== 'https://github.com/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/job/' + r.jobId ||
       releaseJobs.length !== 1 || releaseJobs[0] !== job ||
       job?.run_id !== run.id || job?.run_attempt !== 1 || job?.head_sha !== run.head_sha ||
       job?.status !== 'completed' || job?.conclusion !== 'failure' ||
@@ -552,10 +559,15 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
       if (request.operation !== 'release' || request.confirmation !== 'qa-only') {
         fail('QA push run #' + run.run_number + ' has an unknown or invalid operation; refusing to use an older release baseline.');
       }
-      if (run.status !== 'completed' || run.conclusion !== 'success') {
-        fail('A newer QA release attempt #' + run.run_number + ' did not complete successfully. Its deployment state is uncertain; do not assemble from an older baseline.');
-      }
       const jobs = await qaRunJobs(run);
+      if (run.status !== 'completed' || run.conclusion !== 'success') {
+        const reconciliation = await readReconciledPredeploymentFailure(run, jobs, request);
+        if (reconciliation) {
+          reconciled.push(reconciliation);
+          continue;
+        }
+        fail('A newer QA release attempt #' + run.run_number + ' did not complete successfully and has no exact reviewed predeployment reconciliation. Its deployment state is uncertain; do not assemble from an older baseline.');
+      }
       const releaseSteps = jobs.flatMap(job => Array.isArray(job?.steps) ? job.steps : [])
         .filter(step => step?.name === QA_RELEASE_STEP);
       if (releaseSteps.length !== 1 || releaseSteps[0].conclusion !== 'success') {
@@ -582,7 +594,7 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
       fail('Cannot determine whether manual QA run #' + run.run_number + ' published a candidate.');
     }
     if (releaseSteps[0].conclusion === 'skipped') continue;
-    const reconciliation = await readReconciledManualFailure(run, jobs);
+    const reconciliation = await readReconciledPredeploymentFailure(run, jobs);
     if (reconciliation) {
       reconciled.push(reconciliation);
       continue;
