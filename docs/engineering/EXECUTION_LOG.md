@@ -487,3 +487,11 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - Exact comparison of base `1651b5afc5cc8ccf955122ebb1e83c5a1c997623` and head `acd7b2fc3849965ff9fc74cbfef800f2ade903bf`: 269 tests at each revision, 248 pass and 21 historical failures at each revision, zero new and zero fixed failures.
 - After the updated workflow is available on the target branch, obtain a fresh pull-request event and verify the check summary against the current GitHub base/head before re-registering #582. GitHub reruns reuse the original event and workflow revision. Re-registration leaves the owner authorization bound to its original head.
 - Follow-up for #583 adds the workflow's own path to its PR trigger and tests that routing and the existing gates at the workflow level. #583 targets `main`; #578 targets `integration/qa102-chat-core-base-20261129`. Candidate integration must retain #578's `test:chat:atomic:browser` and `test:group:governance` steps.
+
+
+## 2026-11-30 | GOV-006-DEPLOYED-CONFLICT-AUDIT-001
+
+- 从 main 独立修复新候选及恢复候选共用的硬冲突范围。复用集成记录查找，只有当前 QA 基线历史中 Task ID、实际 PR merge-base 和批准 head 完全匹配，且 QA 来源记录可验证，才将重叠降为 advisory-only。
+- 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
+- 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
+- 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。

@@ -224,6 +224,7 @@ export async function runConflictAudit({
  head='HEAD',
  ignorePullRequestNumbers=[],
  checkContentConflicts=false,
+ deployedPullRequests=new Map(),
  contentConflictPullRequestNumbers
 }={}){
  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo))throw new Error('Repository must use owner/name form');
@@ -248,6 +249,13 @@ export async function runConflictAudit({
  const report=buildConflictReport({repository:repo,currentBranch:branch,currentSha:sha,currentPaths:mine,pullRequests,ignorePullRequestNumbers});
  if(!checkContentConflicts)return {...report,contentConflictChecksPerformed:false,contentConflictCount:null};
  const byNumber=new Map(pullRequests.map(pr=>[pr.number,pr]));
+ for(const [number, verified] of deployedPullRequests){
+  const current=byNumber.get(number);
+  if(!current||current.head.sha!==verified.head.sha||current.base.sha!==verified.base.sha||
+     current.body!==verified.body||current.draft!==verified.draft){
+   throw new Error('Deployed PR #'+number+' changed during conflict audit; rerun the scan.');
+  }
+ }
  const hardBlockScope=requestedContentScope??new Set(
   report.findings.filter(finding=>finding.exactPaths.length&&Number.isSafeInteger(finding.number))
    .map(finding=>finding.number)
