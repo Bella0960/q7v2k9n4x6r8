@@ -13,6 +13,34 @@
       "failureStage": "gate-3-of-51-tests",
       "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/47168353825/job/144474711421",
       "note": "Independent sealed log inspection: preflight and regression stage only; terminal Candidate validation stopped at gate-3-of-51-tests; no upload stage; publication receipt steps skipped. Prior QA #111 source receipt also matched owner-provided live receipt. This narrowly scoped historical reconciliation requires owner approval of the integrating PR."
+    },
+    {
+      "event": "push",
+      "runId": 47401672632,
+      "runNumber": 125,
+      "runAttempt": 1,
+      "runHeadSha": "db89a749b5e2dd979b30fa10841a6ab82560d370",
+      "jobId": 145281503407,
+      "candidateSha": "b6f45e8f67dabc793013df3779cd3bcb2f877d66",
+      "priorRunId": 47200342942,
+      "priorSourceSha": "e0b6291e6e802e7d4d45c770591cbdee512ee4ba",
+      "failureStage": "initial-safety-gate",
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/47401672632/job/145281503407",
+      "note": "2026-12-05 read-only evidence: immutable request was release/qa-only for b6f45e8f; sealed log stopped in preflight at qa-baseline-mismatch before regression, upload or deployment; both publication receipt steps skipped; zero run artifacts. Prior QA #120 release step succeeded. Requires exact-head owner approval of the integrating PR."
+    },
+    {
+      "event": "push",
+      "runId": 47403207079,
+      "runNumber": 127,
+      "runAttempt": 1,
+      "runHeadSha": "39cd859b2949600668f40e0821d2d941c5125905",
+      "jobId": 145287010487,
+      "candidateSha": "b6f45e8f67dabc793013df3779cd3bcb2f877d66",
+      "priorRunId": 47200342942,
+      "priorSourceSha": "e0b6291e6e802e7d4d45c770591cbdee512ee4ba",
+      "failureStage": "gate-3-of-51-tests",
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/47403207079/job/145287010487",
+      "note": "2026-12-05 read-only evidence: immutable request was release/qa-only for b6f45e8f; sealed log reached regression and stopped at gate-3-of-51-tests before post-test guard, upload or deployment; both publication receipt steps skipped; zero run artifacts. Prior QA #120 release step succeeded. Requires exact-head owner approval of the integrating PR."
     }
   ]
 }

@@ -148,6 +148,7 @@ npm run eng:batch:auto -- [current-deployed-QA-source-SHA] [--push]
 - 先查看实际失败 job 和阶段日志，定位到基线预检、PR 证据、某个 Node/browser 测试、构建、上传或部署后就绪检查。
 - 产品缺陷：修复最小根因、产生新提交、重新登记 PR head，只重跑受影响的本地检查；必要时由协调者形成新候选。
 - 环境失败：先核对 QA Worker 版本和在线源码回执，确认是否已经上传；不得盲目重复 release。
+- 部署前失败核销只读取 `QA_PREDEPLOYMENT_RECONCILIATIONS.json` 中经所有者批准的精确记录：run ID/编号/attempt/head、job、候选 SHA、失败阶段、证据链接、上一次成功发布和零 artifact 必须全部匹配；push 请求还必须与不可变 request-file 的 `release`/`qa-only`/candidate 完全一致。初始安全检查或测试阶段失败也必须有实际阶段证据。重跑、状态变化、出现上传/产物、请求变化或上次成功基线不一致时继续阻断；未知失败和任何可能已部署的状态不得核销。
 - 组批 workflow 失败：下次运行自动复用唯一未作废的原 bundle/receipt。只有协调者处理归档歧义时才需要指定 `resume_run_id`。
 - `invalidate` 仅由协调者在核对准确 baseline、候选 SHA 和队列状态后使用；远端候选删除需要精确 SHA 确认和明确授权。
 - 已推送候选需要作废时，只能由协调者通过 `.github/workflows/engineering-ready-batch.yml` 提交同一 `qa_baseline_sha`、原始 `resume_run_id` 和精确 `invalidate_candidate_sha`。工作流先恢复该运行的 Git bundle/receipt，再按精确 SHA 调用队列的 `invalidate ... --delete-remote` 命令。远端删除与完整 SHA 作废标记通过同一 Git 原子事务完成。后续调度可忽略该 SHA 的所有归档。历史作废仅采用已经核对的所有者运行记录。禁止手动删除或覆盖候选分支。

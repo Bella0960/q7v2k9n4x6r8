@@ -633,7 +633,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
     '  if (qaJobs) {',
     '    const id = Number(qaJobs[1]);',
     '    const release = releaseForCall(Math.max(0, qaRunListCalls - 1));',
-    '    const expectedRunId = release.rerunOlderRelease ? 45784272072 : (release.runId || 45785677703);',
+    '    const expectedRunId = release.newerRunOperation === "release" ? 950 : (release.rerunOlderRelease ? 45784272072 : (release.runId || 45785677703));',
     '    if (id !== expectedRunId) throw new Error("Unexpected QA jobs request: " + id);',
     '    if (release.event === "schedule") {',
     '      const steps = [{ name: "Automatically select scope, validate and publish QA once", started_at: "now", conclusion: release.scheduledFailure ? "failure" : "success" },',
@@ -1552,6 +1552,99 @@ test('manual failure reconciliation requires exact owner-reviewed run, job, atte
       }
     } finally { mock.mock.restore(); }
   }
+});
+
+test('push failure reconciliation binds the immutable request and exact predecessor, but never a possible deployment', async t => {
+  const ledger = JSON.parse(readFileSync(new URL('../docs/engineering/QA_PREDEPLOYMENT_RECONCILIATIONS.json', import.meta.url), 'utf8'));
+  const releaseStep = 'Automatically select scope, validate and publish QA once';
+  const owner = { login: 'Bella0960' };
+  const oldToken = process.env.MAOMAO_QA_READ_TOKEN;
+  process.env.MAOMAO_QA_READ_TOKEN = 'qa-test-token';
+  t.after(() => {
+    if (oldToken === undefined) delete process.env.MAOMAO_QA_READ_TOKEN;
+    else process.env.MAOMAO_QA_READ_TOKEN = oldToken;
+  });
+
+  async function runCase(record, variant = 'exact') {
+    const priorSource = variant === 'prior-mismatch' ? sha(9) : record.priorSourceSha;
+    const run = {
+      id: variant === 'unknown' ? record.runId + 1 : record.runId,
+      run_number: record.runNumber,
+      run_attempt: variant === 'rerun' ? 2 : 1,
+      head_sha: variant === 'wrong-head' ? sha(8) : record.runHeadSha,
+      path: '.github/workflows/reusable-qa-request.yml', head_branch: 'main',
+      event: variant === 'wrong-event' ? 'workflow_dispatch' : 'push',
+      status: variant === 'active' ? 'in_progress' : 'completed',
+      conclusion: variant === 'successful-push' ? 'success' : 'failure',
+      actor: owner, triggering_actor: owner, updated_at: '2026-12-04T18:58:17Z'
+    };
+    const prior = {
+      id: record.priorRunId, run_number: 120, run_attempt: 1, head_sha: sha(7),
+      path: run.path, head_branch: 'main', event: 'push', status: 'completed',
+      conclusion: 'success', updated_at: '2026-12-03T21:19:20Z'
+    };
+    const job = {
+      id: variant === 'wrong-job' ? record.jobId + 1 : record.jobId,
+      run_id: run.id, run_attempt: run.run_attempt, head_sha: run.head_sha,
+      status: 'completed', conclusion: run.conclusion,
+      name: 'QA request ' + record.candidateSha,
+      steps: [
+        { name: releaseStep, status: 'completed', conclusion: run.conclusion },
+        { name: 'Write public scheduled publication receipt', conclusion: 'skipped' },
+        { name: 'Archive public scheduled publication receipt', conclusion: 'skipped' }
+      ]
+    };
+    const request = {
+      operation: 'release',
+      confirmation: 'qa-only',
+      candidate: variant === 'request-candidate' ? sha(6) : record.candidateSha,
+      ...(variant === 'request-extra' ? { unexpected: true } : {})
+    };
+    const mock = t.mock.method(globalThis, 'fetch', async (input, options) => {
+      assert.equal(options.headers.authorization, 'Bearer qa-test-token');
+      const url = new URL(input);
+      const json = data => new Response(JSON.stringify(data), { status: 200 });
+      if (url.pathname.endsWith('/workflows/428897690/runs')) return json({ workflow_runs: [run, prior] });
+      if (url.pathname.endsWith('/runs/' + run.id + '/jobs')) return json({ jobs: [job] });
+      if (url.pathname.endsWith('/runs/' + prior.id + '/jobs')) {
+        return json({ jobs: [{ steps: [{ name: releaseStep, conclusion: 'success' }] }] });
+      }
+      if (url.pathname.endsWith('/runs/' + run.id + '/artifacts')) {
+        return json({ artifacts: variant === 'artifact' ? [{ id: 1 }] : [] });
+      }
+      if (url.pathname.endsWith('/contents/.github/qa-release-request.json')) {
+        const body = url.searchParams.get('ref') === prior.head_sha
+          ? { operation: 'release', confirmation: 'qa-only', candidate: priorSource }
+          : request;
+        return json({ encoding: 'base64', content: Buffer.from(JSON.stringify(body)).toString('base64') });
+      }
+      throw Error('Unexpected fixture request: ' + url.pathname);
+    });
+    try {
+      return await getLatestSuccessfulQaReleaseReceipt();
+    } finally {
+      mock.mock.restore();
+    }
+  }
+
+  for (const runNumber of [125, 127]) {
+    const record = ledger.records.find(item => item.runNumber === runNumber);
+    assert.ok(record, 'missing exact fixture for QA #' + runNumber);
+    const receipt = await runCase(record);
+    assert.equal(receipt.runId, record.priorRunId);
+    assert.equal(receipt.sourceSha, record.priorSourceSha);
+  }
+
+  const record = ledger.records.find(item => item.runNumber === 127);
+  for (const variant of ['unknown', 'request-candidate', 'request-extra',
+    'rerun', 'wrong-head', 'wrong-event', 'wrong-job', 'artifact', 'prior-mismatch', 'active']) {
+    await assert.rejects(runCase(record, variant),
+      /uncertain|reconciliation|artifacts|still active|invalid immutable request|different from the exact/i, variant);
+  }
+
+  const success = await runCase(record, 'successful-push');
+  assert.equal(success.sourceSha, record.candidateSha,
+    'a genuinely successful newer release must become the baseline instead of being reconciled away');
 });
 
 test('exact specialized account, migration and device checks are registrable and still require success', () => {
