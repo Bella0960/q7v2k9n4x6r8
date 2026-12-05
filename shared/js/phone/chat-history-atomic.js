@@ -287,6 +287,76 @@
         }
     }
 
+    // One-key memory archive transaction, using the existing cross-tab
+    // visibility coordinator and an account/role-specific exclusive lock.
+    // Only callers using this entry point cooperate; synchronous compatibility
+    // writers and multi-key clears are not covered by this transaction.
+    async function hideMemoryArchiveEntry(contactId, entryKey, guard) {
+        var id = String(contactId == null ? '' : contactId);
+        if (!id || id !== id.trim() || typeof entryKey !== 'string' || !entryKey ||
+            (guard != null && typeof guard !== 'function')) return fail('VALIDATION_FAILED');
+        var storage = global.PhoneStorage;
+        if (!storage || typeof storage.planMemoryArchiveHide !== 'function') return fail('VALIDATION_FAILED');
+        var manager = global.navigator && global.navigator.locks;
+        if (!manager || typeof manager.request !== 'function') return fail('LOCK_UNAVAILABLE');
+        var identityMeta = global.document && typeof global.document.querySelector === 'function'
+            ? global.document.querySelector('meta[name="mao-account-id"]') : null;
+        var declared = identityMeta && String(identityMeta.content || '').trim();
+        var account = global.__MAO_ACCOUNT_SCOPE__, accountId = account && account.accountId;
+        function authorized() {
+            if (account) {
+                if (global.__MAO_ACCOUNT_SCOPE__ !== account || account.ready !== true ||
+                    !accountId || account.accountId !== accountId || (declared && declared !== accountId)) return false;
+            } else if (declared || global.__MAO_ACCOUNT_SCOPE__) return false;
+            try { return !guard || guard() === true; } catch (_) { return false; }
+        }
+        if (!authorized()) return fail('STALE_CONTEXT');
+        var scope = accountId ? encodeURIComponent(String(accountId)) + ':' : '';
+        var key = 'chat_memory_archive_v1_' + id;
+        try {
+            var coordinator = await historyCoordinator(manager,scope);
+            return await manager.request('maomao:memory-archive:' + scope + id,{mode:'exclusive'},async function() {
+                if (!authorized()) return fail('STALE_CONTEXT');
+                var peers = coordinator ? await coordinator.probe(key) : [];
+                if (!authorized()) return fail('STALE_CONTEXT');
+                var raw;
+                try { raw = global.localStorage.getItem(key); }
+                catch (_) { return fail('DB_UNAVAILABLE'); }
+                var plan = storage.planMemoryArchiveHide(raw,entryKey);
+                if (!plan.ok) return plan;
+                if (!plan.changed) {
+                    if (!authorized() || global.localStorage.getItem(key) !== raw) return fail('CONFLICT');
+                    return {ok:true,meta:{alreadyPersisted:true}};
+                }
+                var barrier = null, attempted = false;
+                try {
+                    barrier = coordinator ? await coordinator.prepare(key,plan.bytes,peers) : null;
+                    if (!authorized() || global.localStorage.getItem(key) !== raw) {
+                        if (barrier) barrier.abort();
+                        return fail('CONFLICT');
+                    }
+                    attempted = true;
+                    global.localStorage.setItem(key,plan.bytes);
+                    var observed = global.localStorage.getItem(key);
+                    if (observed !== plan.bytes) {
+                        if (barrier) barrier.abort();
+                        if (observed === raw) return fail('VERIFY_FAILED');
+                        if (coordinator) coordinator.block();
+                        return fail('VERIFY_FAILED',{writeMayHavePersisted:true});
+                    }
+                    if (barrier) await barrier.verified();
+                    if (!authorized()) return fail('STALE_CONTEXT',{writeMayHavePersisted:true});
+                    return {ok:true,meta:{written:key}};
+                } catch (error) {
+                    if (barrier) barrier.abort();
+                    if (attempted && coordinator) coordinator.block();
+                    var code = error && error.name === 'QuotaExceededError' ? 'QUOTA_EXCEEDED' : 'DB_UNAVAILABLE';
+                    return fail(code,attempted ? {writeMayHavePersisted:true} : null);
+                }
+            });
+        } catch (_) { return fail('LOCK_FAILED'); }
+    }
+
     function guardAllows(guard, latest) {
         if (!guard) return true;
         try {
@@ -298,6 +368,7 @@
 
     var ChatHistoryAtomic = {
         writerId: writerId,
+        hideMemoryArchiveEntry: hideMemoryArchiveEntry,
         observeLegacyWrite: function (key, value) {
             if (coordinatorPromise) coordinatorPromise.then(function (coordinator) {
                 coordinator.observe(key, value);

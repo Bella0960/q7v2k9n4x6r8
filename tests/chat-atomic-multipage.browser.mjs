@@ -623,5 +623,23 @@ try {
     await a.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_role-a')).length === 1);
     assert.equal((await history('role-a'))[0].mid, 'sticker');
   });
+  await scenario('two real tabs hide different memory archive entries without lost updates', async () => {
+    const phoneStorageSource = fs.readFileSync(new URL('../shared/js/phone/phone_storage.js', import.meta.url), 'utf8');
+    for (const page of [a,b]) await page.addScriptTag({content:phoneStorageSource});
+    await a.evaluate(() => localStorage.setItem('chat_history_a',JSON.stringify([{mid:'one',text:'one'},{mid:'two',text:'two'}])));
+    await b.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_a') || '[]').length===2);
+    const results = await Promise.all([
+      a.evaluate(() => PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1')),
+      b.evaluate(() => PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:two:1'))
+    ]);
+    assert.ok(results.every(r=>r.ok),JSON.stringify(results));
+    for (const page of [a,b]) {
+      const state=await page.evaluate(()=>({archive:PhoneStorage.getMemoryArchive('a'),visible:PhoneStorage.getMemoryArchiveEntries('a').length,history:PhoneStorage.getChatHistory('a').length}));
+      assert.deepEqual(state.archive.hidden.slice().sort(),['id:one:1','id:two:1']);
+      assert.equal(state.visible,0); assert.equal(state.history,2);
+    }
+    const replay=await a.evaluate(()=>PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1'));
+    assert.equal(replay.meta.alreadyPersisted,true);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

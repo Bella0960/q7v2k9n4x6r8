@@ -589,25 +589,42 @@
         } catch (_) { return []; } // Unknown hidden state must not expose old entries.
     };
 
+    // Pure archive update planner shared by the compatibility and locked writers.
+    NS.planMemoryArchiveHide = function (raw, entryKey) {
+        if (typeof entryKey !== 'string' || !entryKey) return {ok:false,error:{code:'VALIDATION_FAILED'}};
+        try {
+            var state = parseMemoryArchive(raw);
+            if (state.hidden.includes(entryKey)) return {ok:true,bytes:raw,changed:false};
+            state.hidden.push(entryKey);
+            state.revision = newArchiveRevision();
+            return {ok:true,bytes:JSON.stringify(state),changed:true};
+        } catch (_) { return {ok:false,error:{code:'CORRUPT_DATA'}}; }
+    };
+
     NS.hideMemoryArchiveEntry = function (contactId, entryKey) {
         if (!contactId || typeof entryKey !== 'string' || !entryKey) return false;
         var key = archiveKey(contactId), authorized = memoryAccountGuard();
         try {
             if (!authorized()) return false;
-            var raw = localStorage.getItem(key), state = parseMemoryArchive(raw);
-            if (state.hidden.includes(entryKey)) return authorized() && localStorage.getItem(key) === raw;
-            state.hidden.push(entryKey);
-            state.revision = newArchiveRevision();
-            var next = JSON.stringify(state);
+            var raw = localStorage.getItem(key), plan = NS.planMemoryArchiveHide(raw,entryKey);
+            if (!plan.ok) { emitStorageFailure(key,'ArchiveUnavailable'); return false; }
             if (!authorized() || localStorage.getItem(key) !== raw) {
                 emitStorageFailure(key,'RevisionConflict'); return false;
             }
-            if (!NS.rawSet(key,next)) return false;
-            if (!authorized() || localStorage.getItem(key) !== next) {
+            if (!plan.changed) return true;
+            if (!NS.rawSet(key,plan.bytes)) return false;
+            if (!authorized() || localStorage.getItem(key) !== plan.bytes) {
                 emitStorageFailure(key,'WriteNotPersisted'); return false;
             }
             return true;
         } catch (_) { emitStorageFailure(key,'ArchiveUnavailable'); return false; }
+    };
+
+    NS.hideMemoryArchiveEntryAtomic = async function (contactId, entryKey, guard) {
+        var coordinator = global.ChatHistoryAtomic;
+        if (!coordinator || typeof coordinator.hideMemoryArchiveEntry !== 'function')
+            return {ok:false,error:{code:'LOCK_UNAVAILABLE'}};
+        return coordinator.hideMemoryArchiveEntry(contactId,entryKey,guard);
     };
 
     function newArchiveRevision() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }

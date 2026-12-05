@@ -178,14 +178,23 @@
     }
     updateDashboard();
   }
-  function onArchiveClick(event) {
+  async function onArchiveClick(event) {
     var button = event.target.closest('button[data-action]');
     if (!button || button.disabled) return;
     var entry = fullHistory[Number(button.dataset.index)];
     if (!roleId || !entry) return;
     if (button.dataset.action === 'delete') {
       if (!confirm('从记忆空间删除这条时间流记录？聊天原文会保留。')) return;
-      if (!window.PhoneStorage.hideMemoryArchiveEntry(roleId, entry.key)) { alert('删除失败，请重试'); return; }
+      var targetRole = roleId, targetKey = entry.key;
+      button.disabled = true;
+      var result;
+      try {
+        result = await window.PhoneStorage.hideMemoryArchiveEntryAtomic(targetRole,targetKey,function() {
+          return roleId === targetRole;
+        });
+      } catch (_) { result = null; }
+      finally { button.disabled = false; }
+      if (!result || !result.ok) { alert('删除失败，请检查记忆记录后重试'); return; }
     } else {
       var m = entry.message;
       var result = window.MemoryRecall.upsertMemory(roleId, {

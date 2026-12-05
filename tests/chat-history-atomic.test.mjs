@@ -440,3 +440,43 @@ test('identical repeated mid within a batch is stored once and conflicting paylo
     assert.equal(result.error.code, 'CONFLICT');
     assert.equal(store.dump(key('a')), before);
 });
+
+
+const phoneStorageSource = readFileSync(new URL('../shared/js/phone/phone_storage.js', import.meta.url),'utf8');
+function archiveTab(localStorage,lockManager,account) {
+    const window = {localStorage,setTimeout,navigator:lockManager?{locks:lockManager}:{},__MAO_ACCOUNT_SCOPE__:account};
+    const ctx={window,localStorage,setTimeout,console};
+    runInNewContext(phoneStorageSource,ctx);
+    runInNewContext(source,ctx);
+    return window;
+}
+test('cooperating archive writers serialize concurrent distinct hides and idempotent replay',async()=>{
+    const s=storage(), lock=locks(), a=archiveTab(s,lock), b=archiveTab(s,lock);
+    const outcomes=await Promise.all([
+        a.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1'),
+        b.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:two:1')
+    ]);
+    assert.ok(outcomes.every(x=>x.ok));
+    const key='chat_memory_archive_v1_a', bytes=s.dump(key);
+    assert.deepEqual(JSON.parse(bytes).hidden,['id:one:1','id:two:1']);
+    assert.equal((await b.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1')).meta.alreadyPersisted,true);
+    assert.equal(s.dump(key),bytes);
+});
+test('archive lock failure, corruption, stale context and account switch refuse writes',async()=>{
+    const key='chat_memory_archive_v1_a', s=storage({[key]:'{broken'}), lock=locks();
+    const a=archiveTab(s,lock);
+    assert.equal((await a.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1')).error.code,'CORRUPT_DATA');
+    assert.equal(s.dump(key),'{broken');
+    const b=archiveTab(storage(),null);
+    assert.equal((await b.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1')).error.code,'LOCK_UNAVAILABLE');
+    const fresh=storage(), account={accountId:'account-a',ready:true}, c=archiveTab(fresh,lock,account);
+    let release, entered;
+    const held=new Promise(resolve=>{entered=resolve;});
+    const holding=lock.request('maomao:memory-archive:account-a:a',{mode:'exclusive'},()=>new Promise(resolve=>{release=resolve;entered();}));
+    await held;
+    const pending=c.PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1');
+    c.__MAO_ACCOUNT_SCOPE__={accountId:'account-b',ready:true};
+    release(); await holding;
+    assert.equal((await pending).error.code,'STALE_CONTEXT');
+    assert.equal(fresh.dump(key),undefined);
+});
