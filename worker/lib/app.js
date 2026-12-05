@@ -2008,10 +2008,10 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
       // accountAuth's delegated-preview blanket /api/admin/* handler.
       const adminCloudResponse = await adminCloud.handle(request, path, method);
       if (adminCloudResponse) return adminCloudResponse;
-      const accountResponse = await accountAuth.handle(request, path, method);
-      if (accountResponse) return accountResponse;
       const communityResponse = await community.handle(request, path, method);
       if (communityResponse) return communityResponse;
+      const accountResponse = await accountAuth.handle(request, path, method);
+      if (accountResponse) return accountResponse;
 
       if (path === '/api/health' && method === 'GET') {
         const counts = await store.counts();
