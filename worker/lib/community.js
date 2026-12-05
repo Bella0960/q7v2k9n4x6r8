@@ -108,6 +108,43 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
   const rows=sql("SELECT id,reporter_account_id,target_type,target_id,reason,details,status,resolution,created_at,updated_at FROM community_reports WHERE (?='all' OR status=?) ORDER BY created_at DESC LIMIT 100",status,status);
   return ok({reports:rows.map(row=>({...row,createdAt:Number(row.created_at),updatedAt:Number(row.updated_at)}))});
  }
+ function pairKey(one,two){return [one,two].sort().join(':');}
+ function conversationFor(accountId,conversationId){
+  const row=sql('SELECT * FROM community_conversations WHERE id=? AND (participant_a=? OR participant_b=?)',conversationId,accountId,accountId)[0];
+  if(!row)throw new ApiError(404,'CONVERSATION_NOT_FOUND','会话不存在');
+  if(row.status!=='active')throw new ApiError(403,'CONVERSATION_UNAVAILABLE','会话当前不可用');
+  const other=row.participant_a===accountId?row.participant_b:row.participant_a;
+  if(sql('SELECT 1 FROM community_blocks WHERE (blocker_account_id=? AND blocked_account_id=?) OR (blocker_account_id=? AND blocked_account_id=?) LIMIT 1',accountId,other,other,accountId)[0])throw new ApiError(403,'CONVERSATION_BLOCKED','双方屏蔽关系使会话不可用');
+  return {row,other};
+ }
+ async function openConversation(request){
+  const actor=await joined(request),body=await readJsonBody(request,2048),other=String(body.accountId||'');
+  if(!other||other===actor.account_id)throw new ApiError(400,'INVALID_CONVERSATION_MEMBER','会话成员无效');
+  if(!sql("SELECT account_id FROM community_members WHERE account_id=? AND status='active'",other)[0])throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
+  if(sql('SELECT 1 FROM community_blocks WHERE (blocker_account_id=? AND blocked_account_id=?) OR (blocker_account_id=? AND blocked_account_id=?) LIMIT 1',actor.account_id,other,other,actor.account_id)[0])throw new ApiError(403,'CONVERSATION_BLOCKED','双方屏蔽关系使会话不可用');
+  const mutual=sql('SELECT 1 FROM community_follows WHERE follower_account_id=? AND followed_account_id=?',actor.account_id,other)[0]&&sql('SELECT 1 FROM community_follows WHERE follower_account_id=? AND followed_account_id=?',other,actor.account_id)[0];
+  if(!mutual)throw new ApiError(403,'MUTUAL_FOLLOW_REQUIRED','双方互相关注后才能发起私信');
+  const timestamp=now(),key=pairKey(actor.account_id,other);let conversation=sql('SELECT id FROM community_conversations WHERE pair_key=?',key)[0];
+  if(!conversation){const conversationId=id();transaction(()=>{sql("INSERT OR IGNORE INTO community_conversations(id,pair_key,participant_a,participant_b,created_at,updated_at) VALUES(?,?,?,?,?,?)",conversationId,key,[actor.account_id,other].sort()[0],[actor.account_id,other].sort()[1],timestamp,timestamp);sql('INSERT OR IGNORE INTO community_conversation_reads(conversation_id,account_id,last_read_at) VALUES(?,?,0)',conversationId,actor.account_id);sql('INSERT OR IGNORE INTO community_conversation_reads(conversation_id,account_id,last_read_at) VALUES(?,?,0)',conversationId,other);});conversation=sql('SELECT id FROM community_conversations WHERE pair_key=?',key)[0];}
+  return ok({conversation:{id:conversation.id,accountId:other}});
+ }
+ async function listConversations(request){
+  const actor=await joined(request);
+  const rows=sql("SELECT c.id,c.updated_at,c.last_message_at,CASE WHEN c.participant_a=? THEN c.participant_b ELSE c.participant_a END AS other_id,a.username AS other_username,(SELECT m.body FROM community_messages m WHERE m.conversation_id=c.id AND m.status='published' ORDER BY m.created_at DESC,m.id DESC LIMIT 1) AS last_message,(SELECT COUNT(*) FROM community_messages m WHERE m.conversation_id=c.id AND m.status='published' AND m.sender_account_id<>? AND m.created_at>COALESCE(r.last_read_at,0)) AS unread_count FROM community_conversations c JOIN mao_accounts a ON a.id=CASE WHEN c.participant_a=? THEN c.participant_b ELSE c.participant_a END LEFT JOIN community_conversation_reads r ON r.conversation_id=c.id AND r.account_id=? WHERE (c.participant_a=? OR c.participant_b=?) AND c.status='active' AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=CASE WHEN c.participant_a=? THEN c.participant_b ELSE c.participant_a END) OR (b.blocker_account_id=CASE WHEN c.participant_a=? THEN c.participant_b ELSE c.participant_a END AND b.blocked_account_id=?)) ORDER BY COALESCE(c.last_message_at,c.created_at) DESC LIMIT 100",actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id,actor.account_id);
+  return ok({conversations:rows.map(row=>({...row,updatedAt:Number(row.updated_at),lastMessageAt:row.last_message_at==null?null:Number(row.last_message_at),unreadCount:Number(row.unread_count)}))});
+ }
+ async function conversationMessages(request,match,method){
+  const actor=await joined(request),conversationId=match[1],access=conversationFor(actor.account_id,conversationId);
+  if(method==='GET'){const url=new URL(request.url),rawLimit=Number(url.searchParams.get('limit')||30),limit=Math.min(100,Math.max(1,rawLimit)),before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);if(!Number.isSafeInteger(before)||before<0)throw new ApiError(400,'INVALID_MESSAGE_CURSOR','消息游标无效');const rows=sql("SELECT id,sender_account_id,body,status,created_at FROM community_messages WHERE conversation_id=? AND status='published' AND created_at<? ORDER BY created_at DESC,id DESC LIMIT ?",conversationId,before,limit);return ok({messages:rows.reverse().map(row=>({...row,createdAt:Number(row.created_at),mine:row.sender_account_id===actor.account_id}))});}
+  const body=await readJsonBody(request,8192),content=String(body.body||'').trim();if(!content||content.length>2000)throw new ApiError(400,'INVALID_MESSAGE','私信不能为空且不能超过 2000 字');
+  const timestamp=now(),allowed=transaction(()=>{sql('INSERT INTO community_message_rate_limits(account_id,window_started_at,message_count) VALUES(?,?,1) ON CONFLICT(account_id) DO UPDATE SET window_started_at=CASE WHEN excluded.window_started_at-community_message_rate_limits.window_started_at>=60000 THEN excluded.window_started_at ELSE community_message_rate_limits.window_started_at END,message_count=CASE WHEN excluded.window_started_at-community_message_rate_limits.window_started_at>=60000 THEN 1 ELSE community_message_rate_limits.message_count+1 END',actor.account_id,timestamp);const count=sql('SELECT message_count FROM community_message_rate_limits WHERE account_id=?',actor.account_id)[0];return Number(count.message_count)<=30;});
+  if(!allowed)throw new ApiError(429,'MESSAGE_RATE_LIMITED','发送过于频繁，请稍后再试');
+  const messageId=id();sql("INSERT INTO community_messages(id,conversation_id,sender_account_id,body,created_at) VALUES(?,?,?,?,?)",messageId,conversationId,actor.account_id,content,timestamp);sql('UPDATE community_conversations SET updated_at=?,last_message_at=? WHERE id=?',timestamp,timestamp,conversationId);
+  return ok({message:{id:messageId,body:content,createdAt:timestamp,mine:true}});
+ }
+ async function markConversationRead(request,match){
+  const actor=await joined(request),conversationId=match[1];conversationFor(actor.account_id,conversationId);const timestamp=now();sql('UPDATE community_conversation_reads SET last_read_at=? WHERE conversation_id=? AND account_id=?',timestamp,conversationId,actor.account_id);return ok({readAt:timestamp});
+ }
  async function handle(request,path,method) {
   try {
    if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
@@ -119,6 +156,12 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
    if(reaction&&['POST','DELETE'].includes(method))return await react(request,reaction,method,reaction[2]);
    const reportMatch=/^\/api\/community\/reports\/(post|comment|member)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(reportMatch&&method==='POST')return await report(request,reportMatch);
+   if(path==='/api/community/conversations'&&method==='GET')return await listConversations(request);
+   if(path==='/api/community/conversations'&&method==='POST')return await openConversation(request);
+   const conversationMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/messages$/.exec(path);
+   if(conversationMatch&&['GET','POST'].includes(method))return await conversationMessages(request,conversationMatch,method);
+   const readMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/read$/.exec(path);
+   if(readMatch&&method==='POST')return await markConversationRead(request,readMatch);
    if(path==='/api/community/invites/redeem'&&method==='POST')return await redeem(request);
    if(path==='/api/community/me'&&method==='GET'){
     const account=await signedIn(request), row=sql('SELECT status,joined_at FROM community_members WHERE account_id=?',account.account_id)[0]||null;
