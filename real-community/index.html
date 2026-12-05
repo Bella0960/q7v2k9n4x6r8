@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fff">
+<title>真人社区</title>
+<style>
+:root{--ink:#181818;--body:#4d4d4d;--muted:#999;--line:#e9e9e9;--wash:#f7f7f6;--paper:#fff;--serif:Georgia,"Songti SC",serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#f0f0ef;color:var(--ink);font-family:var(--sans)}button,input,textarea,select{font:inherit}button{cursor:pointer;color:inherit}.app{width:min(100%,460px);height:100dvh;min-height:600px;margin:auto;background:#fff;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 0 40px #00000008}.top{height:62px;flex:none;padding:0 23px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #00000008}.brand{font:22px var(--serif);letter-spacing:.04em}.sub{font-size:10px;letter-spacing:.18em;color:#aaa;margin-top:4px}.screen{flex:1;min-height:0;overflow:auto;padding:22px 23px 32px}.gate{max-width:340px;margin:18vh auto 0}.eyebrow{font-size:10px;letter-spacing:.2em;color:#999}.title{font:34px/1.2 var(--serif);margin:14px 0 10px}.desc{font-size:13px;line-height:1.9;color:#888}.field{width:100%;border:0;border-bottom:1px solid #bbb;border-radius:0;padding:16px 2px;background:transparent;outline:none;font-size:15px;letter-spacing:.12em}.primary{border:0;background:#191919;color:#fff;padding:14px 20px;border-radius:3px;font-size:13px;width:100%;margin-top:22px}.ghost{border:1px solid var(--line);background:#fff;padding:9px 13px;border-radius:3px;font-size:12px}.section{display:flex;align-items:end;justify-content:space-between;margin-bottom:20px}.section h1{font:28px var(--serif);margin:0}.muted{font-size:11px;color:#999}.tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:18px}.tab{padding:10px 0;border:0;background:none;color:#999;font-size:13px}.tab.active{color:#171717;border-bottom:1px solid #171717}.post{padding:18px 0;border-bottom:1px solid var(--line)}.post h3{font:20px/1.45 var(--serif);margin:0 0 8px}.post p{font-size:13px;line-height:1.85;color:#555;white-space:pre-wrap;margin:0 0 12px}.meta,.actions{display:flex;align-items:center;gap:14px;color:#999;font-size:11px}.actions{margin-top:14px}.action{border:0;background:none;color:#888;padding:3px 0;font-size:11px}.action.on{color:#222}.bottom{height:60px;flex:none;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;background:#fff}.bottom button{border:0;background:none;color:#999;font-size:11px;padding:8px}.bottom button.active{color:#171717}.compose textarea{width:100%;min-height:190px;border:0;resize:vertical;outline:none;font-size:14px;line-height:1.9}.compose input{width:100%;border:0;border-bottom:1px solid var(--line);padding:13px 0;outline:none;font:20px var(--serif)}.row{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-bottom:1px solid var(--line)}.row strong{font-size:13px;font-weight:500}.row small{display:block;color:#999;font-size:11px;margin-top:5px}.empty{text-align:center;padding:65px 0;color:#aaa;font:17px var(--serif)}.error{font-size:12px;color:#a45b5b;margin-top:12px;min-height:18px}.hidden{display:none!important}.message{padding:15px 0;border-bottom:1px solid var(--line)}.bubble{background:#f6f6f5;padding:12px 14px;font-size:13px;line-height:1.8;margin-top:8px;white-space:pre-wrap}.right{text-align:right}.message-input{display:flex;gap:8px;padding-top:12px}.message-input input{flex:1;min-width:0;border:1px solid var(--line);padding:11px}.message-input button{border:0;background:#191919;color:#fff;padding:0 17px}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="top"><div><div class="brand">真人社区</div><div class="sub">PRIVATE COMMUNITY</div></div><button class="ghost hidden" id="exitBtn">退出</button></header>
+<main class="screen" id="screen">
+<section class="gate" id="gate">
+<div class="eyebrow">INVITATION ONLY</div><h1 class="title">只向受邀成员开放。</h1>
+<p class="desc">输入邀请码，验证通过后进入独立社区。这里的成员、帖子和消息与原论坛分开。</p>
+<input class="field" id="invite" autocomplete="one-time-code" placeholder="输入邀请码">
+<button class="primary" id="redeem">验证并进入</button><div class="error" id="gateError"></div>
+</section>
+<section id="community" class="hidden">
+<div class="section"><div><div class="eyebrow">A PLACE TO TALK</div><h1 id="heading">讨论</h1></div><button class="ghost" id="newPost">写帖子</button></div>
+<div class="tabs"><button class="tab active" data-topic="">全部</button><button class="tab" data-topic="日常">日常</button><button class="tab" data-topic="讨论">讨论</button><button class="tab" data-topic="作品">作品</button></div>
+<div id="feed"></div>
+</section>
+<section id="editor" class="hidden compose">
+<div class="section"><h1>写一篇帖子</h1><button class="ghost" id="cancelPost">取消</button></div>
+<input id="postTitle" maxlength="120" placeholder="标题">
+<div style="height:18px"></div><textarea id="postBody" maxlength="5000" placeholder="写下你想分享的内容……"></textarea>
+<select id="postTopic" class="field"><option>日常</option><option>讨论</option><option>作品</option></select>
+<button class="primary" id="publish">发布</button><div class="error" id="postError"></div>
+</section>
+<section id="inbox" class="hidden"><div class="section"><h1>私信</h1><span class="muted">MEMBERS</span></div><div id="conversations"></div></section>
+<section id="chat" class="hidden"><div class="section"><button class="ghost" id="backInbox">返回</button><h1>会话</h1></div><div id="messages"></div><div class="message-input"><input id="messageText" maxlength="2000" placeholder="发送消息"><button id="sendMessage">发送</button></div></section>
+<section id="profile" class="hidden"><div class="section"><h1>我的社区</h1></div><div class="desc">这是独立的真人社区身份空间。</div><div class="row"><div><strong>社区成员身份</strong><small>已通过邀请码加入</small></div><span class="muted">有效</span></div></section>
+</main>
+<nav class="bottom hidden" id="nav"><button class="active" data-view="community">讨论</button><button data-view="inbox">私信</button><button data-view="profile">我的</button></nav>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const state={topic:'',conversation:null,other:null,view:'community'};
+const screens=['community','editor','inbox','chat','profile'];
+function show(name){screens.forEach(x=>$(x).classList.toggle('hidden',x!==name));$('gate').classList.add('hidden');$('nav').classList.remove('hidden');$('exitBtn').classList.remove('hidden');state.view=name;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===name));}
+async function api(path,options={}){const response=await fetch('/api/community'+path,{credentials:'include',...options,headers:{...(options.body instanceof FormData?{}:{'content-type':'application/json'}),...(options.headers||{})}});let data={};try{data=await response.json()}catch(e){}if(!response.ok)throw new Error(data.message||data.error||'请求未成功');return data;}
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function redeem(){const code=$('invite').value.trim();if(!code){$('gateError').textContent='请先输入邀请码';return;} $('redeem').disabled=true;$('gateError').textContent='正在验证……';try{await api('/invites/redeem',{method:'POST',body:JSON.stringify({code})});show('community');await loadFeed();}catch(e){$('gateError').textContent=e.message;}finally{$('redeem').disabled=false;}}
+async function loadFeed(){const q=state.topic?'?topic='+encodeURIComponent(state.topic):'';try{const data=await api('/posts'+q);const posts=data.posts||[];$('feed').innerHTML=posts.length?posts.map(p=>'<article class="post"><h3>'+esc(p.title)+'</h3><p>'+esc(p.body)+'</p><div class="meta"><span>'+esc(p.author||'社区成员')+'</span><span>'+new Date(Number(p.createdAt||Date.now())).toLocaleDateString()+'</span><span>'+Number(p.commentCount||0)+' 条评论</span></div><div class="actions"><button class="action '+(p.liked?'on':'')+'" data-react="like" data-id="'+esc(p.id)+'">'+(p.liked?'已赞':'赞')+' · '+Number(p.likeCount||0)+'</button><button class="action '+(p.bookmarked?'on':'')+'" data-react="bookmark" data-id="'+esc(p.id)+'">'+(p.bookmarked?'已收藏':'收藏')+'</button><button class="action" data-report="'+esc(p.id)+'">举报</button></div></article>').join(''):'<div class="empty">这里还没有帖子<br><span class="muted">写下第一段分享</span></div>';}catch(e){$('feed').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}}
+async function publish(){const body={title:$('postTitle').value.trim(),body:$('postBody').value.trim(),topic:$('postTopic').value};$('publish').disabled=true;try{await api('/posts',{method:'POST',body:JSON.stringify(body)});$('postTitle').value='';$('postBody').value='';show('community');await loadFeed();}catch(e){$('postError').textContent=e.message;}finally{$('publish').disabled=false;}}
+async function loadInbox(){try{const d=await api('/conversations');const rows=d.conversations||[];$('conversations').innerHTML=rows.length?rows.map(c=>'<button class="row" style="width:100%;text-align:left;background:none;border:0" data-conversation="'+esc(c.id)+'" data-other="'+esc(c.other_id)+'"><span><strong>'+esc(c.other_username||'社区成员')+'</strong><small>'+esc(c.last_message||'开始聊天')+'</small></span><span class="muted">'+(c.unreadCount?c.unreadCount+' 条未读':'')+'</span></button>').join(''):'<div class="empty">还没有私信会话</div>';}catch(e){$('conversations').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}}
+async function openChat(id,other){state.conversation=id;state.other=other;show('chat');await loadMessages();}
+async function loadMessages(){try{const d=await api('/conversations/'+encodeURIComponent(state.conversation)+'/messages');$('messages').innerHTML=(d.messages||[]).map(m=>'<div class="message '+(m.mine?'right':'')+'"><div class="muted">'+(m.mine?'我':'对方')+'</div><div class="bubble">'+esc(m.body)+'</div></div>').join('')||'<div class="empty">发送第一条消息</div>';await api('/conversations/'+encodeURIComponent(state.conversation)+'/read',{method:'POST',body:'{}'});}catch(e){$('messages').innerHTML='<div class="empty">'+esc(e.message)+'</div>';}}
+async function send(){const body=$('messageText').value.trim();if(!body)return;try{await api('/conversations/'+encodeURIComponent(state.conversation)+'/messages',{method:'POST',body:JSON.stringify({body})});$('messageText').value='';await loadMessages();}catch(e){alert(e.message);}}
+$('redeem').addEventListener('click',redeem);$('invite').addEventListener('keydown',e=>{if(e.key==='Enter')redeem()});
+$('newPost').addEventListener('click',()=>show('editor'));$('cancelPost').addEventListener('click',()=>show('community'));$('publish').addEventListener('click',publish);
+document.querySelectorAll('[data-topic]').forEach(b=>b.addEventListener('click',()=>{state.topic=b.dataset.topic;document.querySelectorAll('[data-topic]').forEach(x=>x.classList.toggle('active',x===b));loadFeed();}));
+$('feed').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{if(b.dataset.react){await api('/posts/'+encodeURIComponent(b.dataset.id)+'/'+b.dataset.react,{method:b.classList.contains('on')?'DELETE':'POST',body:'{}'});await loadFeed();}if(b.dataset.report){const reason=prompt('举报原因：垃圾信息、骚扰、冒充、隐私或其他');if(reason)await api('/reports/post/'+encodeURIComponent(b.dataset.report),{method:'POST',body:JSON.stringify({reason:'other',details:reason})});}}catch(err){alert(err.message);}});
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{show(b.dataset.view);if(b.dataset.view==='inbox')loadInbox();}));
+$('conversations').addEventListener('click',e=>{const b=e.target.closest('[data-conversation]');if(b)openChat(b.dataset.conversation,b.dataset.other);});
+$('sendMessage').addEventListener('click',send);$('messageText').addEventListener('keydown',e=>{if(e.key==='Enter')send()});$('backInbox').addEventListener('click',()=>{show('inbox');loadInbox()});
+$('exitBtn').addEventListener('click',()=>{state.topic='';screens.forEach(x=>$(x).classList.add('hidden'));$('nav').classList.add('hidden');$('exitBtn').classList.add('hidden');$('gate').classList.remove('hidden');$('gateError').textContent='';$('invite').value='';});
+})();
+</script>
+</body>
+</html>
