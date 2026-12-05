@@ -137,14 +137,43 @@ test('unreadable post-write memory readback blocks legacy cleanup', () => {
   const legacy = JSON.stringify({ a: { memories: { items: [{ content: 'old' }] } } });
   localStorage.setItem('phone_data_v2', legacy);
   const normalGet = localStorage.getItem;
-  let reads = 0;
+  const normalSet = localStorage.setItem;
+  let wrotePrimary = false;
+  localStorage.setItem = (key, value) => {
+    normalSet(key, value);
+    if (key === 'chat_memories_a') wrotePrimary = true;
+  };
   localStorage.getItem = key => {
-    if (key === 'chat_memories_a' && ++reads > 1) throw new Error('readback unavailable');
+    if (key === 'chat_memories_a' && wrotePrimary) throw new Error('readback unavailable');
     return normalGet(key);
   };
   assert.equal(win.PhoneStorage.saveMemories('a', [{ content: 'new' }]), false);
+  assert.equal(wrotePrimary, true);
+  assert.equal(JSON.parse(normalGet('chat_memories_a'))[0].content, 'new');
   assert.equal(localStorage.getItem('phone_data_v2'), legacy);
   assert.equal(events.at(-1).detail.error, 'ReadbackUnavailable');
+});
+
+test('unreadable second primary preflight refuses the write and preserves legacy data', () => {
+  const { win, localStorage, events } = environment();
+  const legacy = JSON.stringify({ a: { memories: { items: [{ content: 'old' }] } } });
+  localStorage.setItem('phone_data_v2', legacy);
+  const normalGet = localStorage.getItem;
+  const normalSet = localStorage.setItem;
+  let reads = 0, writes = 0;
+  localStorage.getItem = key => {
+    if (key === 'chat_memories_a' && ++reads === 2) throw new Error('preflight unavailable');
+    return normalGet(key);
+  };
+  localStorage.setItem = (key, value) => {
+    if (key === 'chat_memories_a') writes++;
+    normalSet(key, value);
+  };
+  assert.equal(win.PhoneStorage.saveMemories('a', [{ content: 'new' }]), false);
+  assert.equal(writes, 0);
+  assert.equal(normalGet('chat_memories_a'), null);
+  assert.equal(normalGet('phone_data_v2'), legacy);
+  assert.equal(events.at(-1).detail.error, 'PrimaryUnavailable');
 });
 
 test('corrupt primary memories are never silently overwritten', () => {

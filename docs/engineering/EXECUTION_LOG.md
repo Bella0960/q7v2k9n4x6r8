@@ -565,3 +565,9 @@ CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in
 - QA 登录验收恢复对实际加载的精确版本脚本和密码提示规则的检查，定向用例 23/23。保留原版 QQ 信函和 R91 界面。
 - 门禁全量复测、受影响 CI 和候选登记仍需以对应提交的结果为准。本记录未授予 QA 发布或生产部署权限。
 - 承接 #630 与 #633 重叠部分。真人聊天在响应正文解析期间关闭时拒绝迟到结果，429 和网络错误按重试条件处理。加密聊天增加有效会话下缺失及错配账号上下文的拒绝断言，并接入现有账号 CI。
+
+
+## 2026-12-06 · ARCH-001 — memory snapshot regression correction
+- Exact predecessor `8f165e51c657f129d398b253b5546e0676e464b0`, run 47547368612: chat contract 286/287 and memory/storage 230/231. Engineering, worldbook, cross-app consent, isolation, build and Chromium/R91 passed; historical PR overlap gate remains blocked.
+- Align static contract with the optional expectedSnapshot parameter while preserving legacy two-argument behavior tests. The readback fixture now injects failure only after an actual primary write, verifies the attempted value and preserved legacy bytes, and retains the ReadbackUnavailable assertion. Added separate fail-closed second-preflight test verifying zero primary writes and unchanged legacy data.
+- No product behavior, data keys, UI, release workflow or main change. Local git checkout unavailable (DNS); exact new-head remote checks not yet verified. No QA release or 95-point acceptance. Actual cross-tab atomicity, categorized backup compatibility, cloud integration, and historical PR ownership remain open.

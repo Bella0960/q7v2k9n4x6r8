@@ -1133,7 +1133,8 @@ test('PhoneStorage remains backward-compatible and only compacts after a success
   assert.match(storage, /bucket\.chat\.history/);
   assert.match(storage, /NS\.saveChatHistory = function \(contactId, list\)/);
   assert.match(storage, /if \(!saved\) return false/);
-  assert.match(storage, /NS\.saveMemories = function \(contactId, list\)/);
+  assert.match(storage, /NS\.saveMemories = function \(contactId, list, expectedSnapshot\)/);
+  assert.match(storage, /expectedSnapshot !== undefined && JSON\.stringify\(oldList\) !== expectedSnapshot/);
 });
 
 test('forum shares await the authoritative history writer and verify its receipt', () => {
