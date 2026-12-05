@@ -163,3 +163,23 @@ test('private community files can be uploaded, listed, attached, downloaded and 
  const invalid=await upload(alice,'payload.html',[60,104,116,109,108,62],'text/html');
  assert.equal(invalid.status,415);
 });
+
+
+test('admin console directories require administrator authentication and list moderation targets', async () => {
+ const h=createHarness();
+ const admin=await h.bootstrapAdmin('community_console_admin');
+ const alice=await h.createActiveUser('console_member');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ const created=await h.admin('/api/community/posts',alice,{method:'POST',body:{title:'待管理帖子',body:'后台应能找到这条帖子。',topic:'讨论'}});
+ assert.equal(created.status,200,created.text);
+ const deniedPosts=await h.admin('/api/admin/community/posts',alice);
+ const deniedMembers=await h.admin('/api/admin/community/members',alice);
+ assert.equal(deniedPosts.status,403);
+ assert.equal(deniedMembers.status,403);
+ const posts=await h.admin('/api/admin/community/posts?status=published',admin);
+ assert.equal(posts.status,200,posts.text);
+ assert.equal(posts.json.posts.some(post=>post.id===created.json.post.id),true);
+ const members=await h.admin('/api/admin/community/members?status=active',admin);
+ assert.equal(members.status,200,members.text);
+ assert.equal(members.json.members.some(member=>member.account_id===alice.accountId),true);
+});
