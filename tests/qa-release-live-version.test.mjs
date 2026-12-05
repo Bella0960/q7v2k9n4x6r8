@@ -247,8 +247,8 @@ test('QA URL smoke blocks a disconnected core, inconsistent setup, or missing lo
   }).promise);
 });
 
-test('accepts Vite fingerprinted stylesheet when the actual linked CSS contains QA warning', async () => {
-  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
+test('accepts build-fingerprinted login assets with the exact version and QA warning', async () => {
+  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment&mao_rev=build-fingerprint"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
   const href = '/account/assets/qa-abcdef.css';
   const probe = runHttpSmoke(false, {
     html,

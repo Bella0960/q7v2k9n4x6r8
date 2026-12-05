@@ -407,9 +407,12 @@ async function qaHttpSmoke(coreInitialized) {
   assert.ok(/<form\b[^>]*\bid=["']loginForm["']/i.test(loginHtml),
     'The existing QA login form is missing from the served HTML');
   const loginScriptRefs = [...loginHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)];
+  const expectedLoginScript = new URL(paths[2], origin);
   assert.ok(loginScriptRefs.some(([, href]) => {
     const url = new URL(href, origin + '/account/index.html');
-    return url.origin === origin && url.pathname + url.search === paths[2];
+    const versions = url.searchParams.getAll('v');
+    return url.origin === origin && url.pathname === expectedLoginScript.pathname &&
+      versions.length === 1 && versions[0] === expectedLoginScript.searchParams.get('v');
   }), 'QA login HTML is still referencing cached older JavaScript');
   // Vite may fingerprint or merge stylesheets. Verify what the login HTML
   // actually loads rather than requiring the pre-build CSS href to survive.
