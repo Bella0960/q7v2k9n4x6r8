@@ -162,6 +162,8 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
  async function connectConversation(request,match){
   const actor=await joined(request),conversationId=match[1];
   conversationFor(actor.account_id,conversationId);
+  const requestOrigin=request.headers.get('origin');
+  if(!requestOrigin||requestOrigin!==new URL(request.url).origin)throw new ApiError(403,'WEBSOCKET_ORIGIN_DENIED','实时连接来源无效');
   if(request.headers.get('Upgrade')!=='websocket')throw new ApiError(426,'WEBSOCKET_REQUIRED','需要使用 WebSocket 建立实时连接');
   const namespace=env.COMMUNITY_REALTIME;
   if(!namespace||typeof namespace.idFromName!=='function'||typeof namespace.get!=='function')throw new ApiError(503,'COMMUNITY_REALTIME_NOT_CONFIGURED','社区实时消息服务尚未绑定');
