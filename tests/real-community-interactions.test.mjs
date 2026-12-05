@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Script } from 'node:vm';
 import { createHarness, fullEnv, ORIGIN } from './fixtures/admin-cloud-harness.mjs';
 
 test('real community interactions are idempotent, block-aware and admin-moderated', async () => {
@@ -182,4 +184,14 @@ test('admin console directories require administrator authentication and list mo
  const members=await h.admin('/api/admin/community/members?status=active',admin);
  assert.equal(members.status,200,members.text);
  assert.equal(members.json.members.some(member=>member.account_id===alice.accountId),true);
+});
+
+
+test('member and admin HTML inline scripts pass JavaScript syntax checks', () => {
+ for (const path of ['real-community/index.html','admin/real-community.html']) {
+  const html=readFileSync(new URL('../'+path,import.meta.url),'utf8');
+  const scripts=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].map(match=>match[1]).filter(code=>code.trim());
+  assert.ok(scripts.length>0,path+' should contain an inline application script');
+  scripts.forEach((code,index)=>new Script(code,{filename:path+'#script-'+index}));
+ }
 });
