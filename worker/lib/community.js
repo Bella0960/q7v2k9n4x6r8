@@ -180,6 +180,68 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   const bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.delete!=='function')throw new ApiError(503,'COMMUNITY_MEDIA_NOT_CONFIGURED','社区图片存储尚未启用');
   await bucket.delete(row.object_key);sql("UPDATE community_media SET status='deleted',deleted_at=? WHERE id=?",now(),mediaId);return ok({deleted:true});
  }
+ const MAX_COMMUNITY_FILE_BYTES=10*1024*1024;
+ const FILE_TYPES={
+  '.pdf':{type:'application/pdf',magic:bytes=>bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='%PDF-'},
+  '.txt':{type:'text/plain',text:true},
+  '.md':{type:'text/markdown',text:true,declared:['text/markdown','text/plain']},
+  '.csv':{type:'text/csv',text:true,declared:['text/csv','text/plain','application/vnd.ms-excel']},
+  '.rtf':{type:'application/rtf',magic:bytes=>bytes.length>=5&&String.fromCharCode(...bytes.slice(0,5))==='{\\rtf'},
+  '.docx':{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',zip:true},
+  '.xlsx':{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',zip:true},
+  '.pptx':{type:'application/vnd.openxmlformats-officedocument.presentationml.presentation',zip:true}
+ };
+ function fileDescriptor(file,bytes){
+  const raw=String(file.name||'').replace(/\\/g,'/').split('/').pop().replace(/[\u0000-\u001f\u007f]/g,'').trim();
+  if(!raw||raw.length>120)throw new ApiError(400,'INVALID_FILE_NAME','文件名无效或过长');
+  const dot=raw.lastIndexOf('.'),ext=dot>=0?raw.slice(dot).toLowerCase():'',spec=FILE_TYPES[ext];
+  if(!spec)throw new ApiError(415,'FILE_TYPE_NOT_ALLOWED','仅支持 PDF、TXT、MD、CSV、RTF、DOCX、XLSX、PPTX 文件');
+  const declared=String(file.type||'').toLowerCase();
+  if(declared&&declared!=='application/octet-stream'&&declared!==spec.type&&!(spec.declared||[]).includes(declared))
+   throw new ApiError(415,'FILE_TYPE_MISMATCH','文件扩展名与文件类型不匹配');
+  if(spec.magic&&!spec.magic(bytes))throw new ApiError(415,'FILE_SIGNATURE_INVALID','文件内容校验未通过');
+  if(spec.zip&&!(bytes.length>=4&&bytes[0]===0x50&&bytes[1]===0x4b&&bytes[2]===0x03&&bytes[3]===0x04))
+   throw new ApiError(415,'FILE_SIGNATURE_INVALID','Office 文件内容校验未通过');
+  if(spec.text){try{const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);if(text.includes('\u0000'))throw new Error('binary');}catch{throw new ApiError(415,'FILE_TEXT_INVALID','文本文件必须是有效的 UTF-8 文本');}}
+  return {name:raw,type:spec.type};
+ }
+ async function uploadCommunityFile(request){
+  const actor=await joined(request),bucket=env.COMMUNITY_MEDIA;
+  if(!bucket||typeof bucket.put!=='function')throw new ApiError(503,'COMMUNITY_FILE_STORAGE_NOT_CONFIGURED','社区文件存储尚未启用');
+  let form;try{form=await request.formData();}catch{throw new ApiError(400,'INVALID_FILE_FORM','上传表单格式无效');}
+  const file=form.get('file');if(!file||typeof file.arrayBuffer!=='function')throw new ApiError(400,'COMMUNITY_FILE_REQUIRED','请选择文件');
+  if(file.size<1||file.size>MAX_COMMUNITY_FILE_BYTES)throw new ApiError(413,'COMMUNITY_FILE_SIZE_LIMIT','单个文件不能超过 10 MB');
+  const bytes=new Uint8Array(await file.arrayBuffer()),descriptor=fileDescriptor(file,bytes);
+  const fileId=id(),objectKey='community-files/'+actor.account_id+'/'+fileId,timestamp=now();
+  await bucket.put(objectKey,bytes,{httpMetadata:{contentType:'application/octet-stream',cacheControl:'private, no-store'},customMetadata:{fileId,ownerAccountId:actor.account_id,fileName:descriptor.name}});
+  try{sql('INSERT INTO community_files(id,owner_account_id,object_key,file_name,content_type,byte_size,created_at) VALUES(?,?,?,?,?,?,?)',fileId,actor.account_id,objectKey,descriptor.name,descriptor.type,bytes.length,timestamp);}
+  catch(error){await bucket.delete(objectKey);throw error;}
+  return ok({file:{id:fileId,name:descriptor.name,contentType:descriptor.type,byteSize:bytes.length,createdAt:timestamp}});
+ }
+ async function listCommunityFiles(request){
+  const actor=await joined(request);
+  const rows=sql("SELECT f.id,f.file_name,f.content_type,f.byte_size,f.created_at,(SELECT COUNT(*) FROM community_post_files pf WHERE pf.file_id=f.id) AS use_count FROM community_files f WHERE f.owner_account_id=? AND f.status='active' ORDER BY f.created_at DESC LIMIT 100",actor.account_id);
+  return ok({files:rows.map(row=>({id:row.id,name:row.file_name,contentType:row.content_type,byteSize:Number(row.byte_size),createdAt:Number(row.created_at),useCount:Number(row.use_count)}))});
+ }
+ async function downloadCommunityFile(request,match){
+  const actor=await joined(request),fileId=match[1],row=sql("SELECT * FROM community_files WHERE id=? AND status='active'",fileId)[0];
+  if(!row)throw new ApiError(404,'COMMUNITY_FILE_NOT_FOUND','文件不存在');
+  const shared=sql("SELECT 1 FROM community_post_files pf JOIN community_posts p ON p.id=pf.post_id WHERE pf.file_id=? AND p.status='published' AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=p.author_account_id) OR (b.blocker_account_id=p.author_account_id AND b.blocked_account_id=?)) LIMIT 1",fileId,actor.account_id,actor.account_id)[0];
+  if(row.owner_account_id!==actor.account_id&&!shared)throw new ApiError(403,'COMMUNITY_FILE_ACCESS_DENIED','无权下载此文件');
+  const bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.get!=='function')throw new ApiError(503,'COMMUNITY_FILE_STORAGE_NOT_CONFIGURED','社区文件存储尚未启用');
+  const object=await bucket.get(row.object_key);if(!object)throw new ApiError(404,'COMMUNITY_FILE_OBJECT_MISSING','文件对象不存在');
+  const encoded=encodeURIComponent(row.file_name).replace(/['()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase());
+  return new Response(object.body,{status:200,headers:{'content-type':'application/octet-stream','content-length':String(row.byte_size),'content-disposition':"attachment; filename=\"download\"; filename*=UTF-8''"+encoded,'cache-control':'private, no-store','x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox"}});
+ }
+ async function deleteCommunityFile(request,match){
+  const actor=await joined(request),fileId=match[1],row=sql("SELECT * FROM community_files WHERE id=? AND status='active'",fileId)[0];
+  if(!row)throw new ApiError(404,'COMMUNITY_FILE_NOT_FOUND','文件不存在');
+  if(row.owner_account_id!==actor.account_id)throw new ApiError(403,'COMMUNITY_FILE_ACCESS_DENIED','只能删除自己上传的文件');
+  if(sql('SELECT 1 FROM community_post_files WHERE file_id=? LIMIT 1',fileId)[0])throw new ApiError(409,'COMMUNITY_FILE_IN_USE','文件已关联帖子，不能直接删除');
+  const bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.delete!=='function')throw new ApiError(503,'COMMUNITY_FILE_STORAGE_NOT_CONFIGURED','社区文件存储尚未启用');
+  await bucket.delete(row.object_key);sql("UPDATE community_files SET status='deleted',deleted_at=? WHERE id=?",now(),fileId);
+  return ok({deleted:true});
+ }
  async function handle(request,path,method) {
   try {
    if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
@@ -191,6 +253,11 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
    if(reaction&&['POST','DELETE'].includes(method))return await react(request,reaction,method,reaction[2]);
    const reportMatch=/^\/api\/community\/reports\/(post|comment|member|message)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(reportMatch&&method==='POST')return await report(request,reportMatch);
+   if(path==='/api/community/files'&&method==='POST')return await uploadCommunityFile(request);
+   if(path==='/api/community/files'&&method==='GET')return await listCommunityFiles(request);
+   const communityFileMatch=/^\/api\/community\/files\/([A-Za-z0-9_-]{8,80})$/.exec(path);
+   if(communityFileMatch&&method==='GET')return await downloadCommunityFile(request,communityFileMatch);
+   if(communityFileMatch&&method==='DELETE')return await deleteCommunityFile(request,communityFileMatch);
    if(path==='/api/community/media'&&method==='POST')return await uploadMedia(request);
    const mediaMatch=/^\/api\/community\/media\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(mediaMatch&&method==='GET')return await getMedia(request,mediaMatch);
@@ -216,13 +283,14 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
     const viewer=await joined(request),url=new URL(request.url),limit=Math.min(50,Math.max(1,Number(url.searchParams.get('limit')||20))),topic=String(url.searchParams.get('topic')||'');
     if(topic&&!TOPICS.has(topic))throw new ApiError(400,'INVALID_TOPIC','分类无效');
     const rows=sql("SELECT p.id,p.title,p.body,p.topic,p.pinned,p.featured,p.created_at,a.username AS author,(SELECT COUNT(*) FROM community_post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id AND c.status='published') AS comment_count,EXISTS(SELECT 1 FROM community_post_likes l WHERE l.post_id=p.id AND l.account_id=?) AS liked,EXISTS(SELECT 1 FROM community_bookmarks b WHERE b.post_id=p.id AND b.account_id=?) AS bookmarked FROM community_posts p JOIN mao_accounts a ON a.id=p.author_account_id WHERE p.status='published' AND (?='' OR p.topic=?) AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=p.author_account_id) OR (b.blocker_account_id=p.author_account_id AND b.blocked_account_id=?)) ORDER BY p.pinned DESC,p.created_at DESC,p.id DESC LIMIT ?",viewer.account_id,viewer.account_id,topic,topic,viewer.account_id,viewer.account_id,limit);
-    return ok({posts:rows.map(p=>({...p,pinned:Boolean(p.pinned),featured:Boolean(p.featured),liked:Boolean(p.liked),bookmarked:Boolean(p.bookmarked),likeCount:Number(p.like_count),commentCount:Number(p.comment_count),createdAt:Number(p.created_at),mediaIds:sql('SELECT media_id FROM community_post_media WHERE post_id=? ORDER BY position',p.id).map(item=>item.media_id)}))});
+    return ok({posts:rows.map(p=>({...p,pinned:Boolean(p.pinned),featured:Boolean(p.featured),liked:Boolean(p.liked),bookmarked:Boolean(p.bookmarked),likeCount:Number(p.like_count),commentCount:Number(p.comment_count),createdAt:Number(p.created_at),mediaIds:sql('SELECT media_id FROM community_post_media WHERE post_id=? ORDER BY position',p.id).map(item=>item.media_id),files:sql("SELECT f.id,f.file_name,f.byte_size FROM community_post_files pf JOIN community_files f ON f.id=pf.file_id WHERE pf.post_id=? AND f.status='active' ORDER BY pf.position",p.id).map(item=>({id:item.id,name:item.file_name,byteSize:Number(item.byte_size)}))}))});
    }
    if(path==='/api/community/posts'&&method==='POST'){
-    const actor=await joined(request),body=await readJsonBody(request,12000),title=String(body.title||'').trim(),content=String(body.body||'').trim(),topic=String(body.topic||'日常'),mediaIds=Array.isArray(body.mediaIds)?body.mediaIds:[];
-    if(title.length>120||!content||content.length>5000||!TOPICS.has(topic)||mediaIds.length>6||new Set(mediaIds).size!==mediaIds.length)throw new ApiError(400,'INVALID_POST','帖子标题、正文、分类或图片数量无效');
+    const actor=await joined(request),body=await readJsonBody(request,12000),title=String(body.title||'').trim(),content=String(body.body||'').trim(),topic=String(body.topic||'日常'),mediaIds=Array.isArray(body.mediaIds)?body.mediaIds:[],fileIds=Array.isArray(body.fileIds)?body.fileIds:[];
+    if(title.length>120||!content||content.length>5000||!TOPICS.has(topic)||mediaIds.length>6||new Set(mediaIds).size!==mediaIds.length||fileIds.length>4||new Set(fileIds).size!==fileIds.length)throw new ApiError(400,'INVALID_POST','帖子标题、正文、分类或图片数量无效');
     for(const mediaId of mediaIds){const media=sql("SELECT id FROM community_media WHERE id=? AND owner_account_id=? AND status='active'",mediaId,actor.account_id)[0];if(!media)throw new ApiError(400,'INVALID_POST_MEDIA','帖子只能使用自己上传且有效的图片');}
-    const postId=id(),timestamp=now();transaction(()=>{sql('INSERT INTO community_posts(id,author_account_id,title,body,topic,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',postId,actor.account_id,title,content,topic,timestamp,timestamp);mediaIds.forEach((mediaId,index)=>sql('INSERT INTO community_post_media(post_id,media_id,position) VALUES(?,?,?)',postId,mediaId,index));});
+    for(const fileId of fileIds){const file=sql("SELECT id FROM community_files WHERE id=? AND owner_account_id=? AND status='active'",fileId,actor.account_id)[0];if(!file)throw new ApiError(400,'INVALID_POST_FILE','帖子只能关联自己上传且有效的文件');}
+    const postId=id(),timestamp=now();transaction(()=>{sql('INSERT INTO community_posts(id,author_account_id,title,body,topic,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',postId,actor.account_id,title,content,topic,timestamp,timestamp);mediaIds.forEach((mediaId,index)=>sql('INSERT INTO community_post_media(post_id,media_id,position) VALUES(?,?,?)',postId,mediaId,index));fileIds.forEach((fileId,index)=>sql('INSERT INTO community_post_files(post_id,file_id,position) VALUES(?,?,?)',postId,fileId,index));});
     return ok({post:{id:postId,title,body:content,topic,createdAt:timestamp}});
    }
    const match=/^\/api\/community\/posts\/([A-Za-z0-9_-]{16,64})\/comments$/.exec(path);
