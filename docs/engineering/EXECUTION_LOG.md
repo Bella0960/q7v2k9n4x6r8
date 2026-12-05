@@ -4,6 +4,13 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-06 · R91-V11-DELIVERY-036 统一候选收口
+
+- 总控裁决 `7446324611` 指定本窗口为 #635/#637/#638 重叠路径唯一写入者，交接 checkpoint 分别为 `199e08865b30bd3267a83e3c0887b78f13415f93`、`10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`、`3b6643bd317155e7ee901f06a8922b6981bb7c0a`。本地合并 `2f64eee549d375b3eac857efc69fcdaae493e412` 保留两套 build 后浏览器测试和两条教程更新；相对 #635 为 10 文件，相对 QA 基线 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b` 为 32 文件。
+- 本地实测：全量顺序 Node 2837 项，2836 pass、0 fail、1 skipped；唯一 skip 是 `memory-space-cleanup.browser.test.mjs` 中 `5c8e1c56` 已批准并持续存在的 memory-space 浏览器 E2E quarantine，本候选未改该测试或对应 UI/存储，不能计为通过。`test:chat:contract` 280/280、定向联合 Node 203/203、build 成功；通话标题和图片恢复真实浏览器通过；媒体备份 21/21、聊天表面 8 组、底栏 5/5、V11 专项 3/3。
+- `test:chat:bubbles` 在本地合并树 40/40 共四次。#638 远端失败 `47568913243` 的 503 是测试自身首次 HTTP 503 重试注入；`3b6643bd` 与此前成功的 `62b8b806` 产品树相同，说明长按超时是同代码时序不稳定，具体取消事件/根因尚未证实。未放宽 4000ms、未删断言、未盲目修改长按产品逻辑。
+- 边界：完整固定 QA 51 道远端 verify、真机、真实 bfcache、虚拟列表及 >500 条长会话、旧白色视觉全量退役仍未完成；不得把本地全量 Node 或单 PR CI 等同于 QA 发布通过。没有合并 main、没有生产部署、没有 QA-only release；发布需所有者对最终精确 SHA 另行授权。
+
 ## 2026-12-06 · R91-V11-TRAE-035 自审加固（#637/#638）
 
 - 以独立审查视角复查两笔小修复，发现并纠正：①初始视频通话的“切换视频”按钮文案仍反向；②图片回归最初只有源码正则、证明力不足；③浏览器测试误接入 build 前的 `test:images`/`test:chat:call`，导致 CI 找不到 dist（已拆出 `:browser` 脚本并放在 Chat Foundation build 后）；④图片 Object URL 在 pagehide 后迟到结果、同 asset 并发读取和 bfcache 恢复时缺少代次/去重处理。
