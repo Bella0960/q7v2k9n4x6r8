@@ -405,6 +405,21 @@
         });
     }
 
+    function reviewMemoryRevision(contactId,operation,expected,replacement,options) {
+        var storage=global.PhoneStorage;
+        if (!storage || typeof storage.planMemoryRevision!=='function' || typeof storage.memoryRevisionGuard!=='function' ||
+            typeof contactId!=='string' || !expected || !options || !['revise','undo'].includes(operation))
+            return Promise.resolve(fail('VALIDATION_FAILED'));
+        var captured;
+        try { captured=JSON.parse(JSON.stringify(expected)); } catch (_) { return Promise.resolve(fail('VALIDATION_FAILED')); }
+        var opts={confirmed:options.confirmed,accountId:options.accountId,getCurrentRoleId:options.getCurrentRoleId};
+        var guard=storage.memoryRevisionGuard(contactId,opts);
+        if (!guard()) return Promise.resolve({ok:false,reason:'invalid-scope'});
+        return mutateMemoryKey(contactId,'chat_memories_',guard,function(raw,id) {
+            return storage.planMemoryRevision(id,operation,captured,replacement,raw,guard);
+        });
+    }
+
     function guardAllows(guard, latest) {
         if (!guard) return true;
         try {
@@ -419,6 +434,7 @@
         hideMemoryArchiveEntry: hideMemoryArchiveEntry,
         upsertMemory: upsertMemory,
         replaceMemories: replaceMemories,
+        reviewMemoryRevision: reviewMemoryRevision,
         observeLegacyWrite: function (key, value) {
             if (coordinatorPromise) coordinatorPromise.then(function (coordinator) {
                 coordinator.observe(key, value);

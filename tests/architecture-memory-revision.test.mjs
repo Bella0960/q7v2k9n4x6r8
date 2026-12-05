@@ -63,8 +63,13 @@ test('divergent legacy recovery bytes are preserved by both generic save paths',
  const result=legacy?f.storage.saveMemories('A',[original,{id:'new'}]):f.storage.result.saveMemories('A',[original,{id:'new'}]).ok;
  assert.equal(result,true);assert.equal(f.data.get(ROOT),raw);}
 });
-function uiFixture(cancel=false){
- const f=fixture();let html='',handler,events=0;const node={get innerHTML(){return html},set innerHTML(v){html=v},addEventListener:(n,fn)=>{handler=fn}};
+function uiFixture(cancel=false,withLock=true){
+ const f=fixture();
+ if(withLock){
+   f.window.navigator={locks:{request(_name,options,work){assert.equal(options.mode,'exclusive');return Promise.resolve().then(work);}}};
+   new Function('window',read('shared/js/phone/chat-history-atomic.js'))(f.window);
+ }
+ let html='',handler,events=0;const node={get innerHTML(){return html},set innerHTML(v){html=v},addEventListener:(n,fn)=>{handler=fn}};
  const start=page.indexOf('    let renderedMemories = []'),end=page.indexOf('    // ---- 手动总结 ----',start);
  const a=page.indexOf('    // 记忆库操作（事件委托）'),b=page.indexOf('    // 记忆工具',a);
  f.window.prompt=()=>cancel?null:'门票周日领取';
@@ -72,11 +77,11 @@ function uiFixture(cancel=false){
  const render=new Function('window','document','currentMemId','loadMemories','saveMemories','refreshLibSub','escapeHtml','STATUS_LABEL','CAT_LABEL','alert','confirm','_storage','Event',page.slice(start,end)+'\n'+page.slice(a,b)+'\nreturn renderLib;')(f.window,doc,'A',()=>f.list(),(id,list)=>f.storage.saveMemories(id,list),()=>{},String,{}, {},()=>{},()=>true,f.storage,function(){});
  render();return {...f,html:()=>html,events:()=>events,click:(act,i)=>handler({target:{closest:()=>({getAttribute:k=>k==='data-act'?act:String(i)})}})};
 }
-test('real memory library action revises and undoes without ordinary save',()=>{const f=uiFixture();assert.ok(f.html().includes('修订'));f.click('revise',0);assert.equal(f.list()[0].status,'superseded-fixed');assert.ok(f.html().includes('撤销修订'));f.click('undo-revision',1);assert.deepEqual(f.list()[0],original);assert.equal(f.events(),2);});
-test('cancelled or stale UI actions leave data untouched',()=>{const f=uiFixture(true);f.click('revise',0);assert.equal(f.writes.length,0);const g=uiFixture();g.data.set(K,JSON.stringify([{...original,content:'changed'}]));g.click('revise',0);assert.equal(g.writes.length,0);});
+test('real memory library action revises and undoes without ordinary save',async()=>{const f=uiFixture();assert.ok(f.html().includes('修订'));await f.click('revise',0);assert.equal(f.list()[0].status,'superseded-fixed');assert.ok(f.html().includes('撤销修订'));await f.click('undo-revision',1);assert.deepEqual(f.list()[0],original);assert.equal(f.events(),2);});
+test('cancelled or stale UI actions leave data untouched',async()=>{const f=uiFixture(true);await f.click('revise',0);assert.equal(f.writes.length,0);const g=uiFixture();g.data.set(K,JSON.stringify([{...original,content:'changed'}]));await g.click('revise',0);assert.equal(g.writes.length,0);});
 
 test('actual library ordinary delete refuses unavailable lock and emits no success event',async()=>{
- const f=uiFixture();
+ const f=uiFixture(false,false);
  await f.click('del',0);
  assert.deepEqual(f.list(),[original]);
  assert.equal(f.writes.length,0);
@@ -100,3 +105,5 @@ test('actual library ordinary state edit and delete use the atomic API and verif
  assert.equal(g.events(),1);
  assert.equal(g.writes.length,1);
 });
+
+test('actual library revision refuses unavailable lock without a success event',async()=>{const f=uiFixture(false,false);await f.click('revise',0);assert.deepEqual(f.list(),[original]);assert.equal(f.writes.length,0);assert.equal(f.events(),0);});

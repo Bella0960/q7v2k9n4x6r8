@@ -515,3 +515,19 @@ test('atomic memory replacement rejects stale snapshots and protected revisions,
     assert.equal((await c.PhoneStorage.replaceMemoriesAtomic('a',[],JSON.stringify(protectedList))).error.code,'CONFLICT');
     assert.deepEqual(JSON.parse(protectedStorage.dump(key)),protectedList);
 });
+
+test('competing revision and ordinary memory append preserve both; stale second revision is refused',async()=>{
+ const key='chat_memories_a', original={id:'old',content:'old',status:'confirmed',sourceRoleId:'a'};
+ const s=storage({[key]:JSON.stringify([original]),ai_custom_characters:'[{"id":"a"}]'}),lock=locks();
+ const a=memoryTab(s,lock,{accountId:'fixture',ready:true}),b=memoryTab(s,lock,{accountId:'fixture',ready:true});
+ const opts={confirmed:true,accountId:'fixture',getCurrentRoleId:()=> 'a'};
+ const [r,w]=await Promise.all([a.MemoryRecall.confirmMemoryCorrectionAtomic('a',original,'corrected',opts),b.MemoryRecall.upsertMemoryAtomic('a',{content:'fresh'})]);
+ assert.ok(r.ok && w.ok,JSON.stringify([r,w]));
+ assert.equal(JSON.parse(s.dump(key)).length,3);
+ assert.equal((await b.MemoryRecall.confirmMemoryCorrectionAtomic('a',original,'another',opts)).ok,false);
+ assert.equal((await b.MemoryRecall.undoMemoryCorrectionAtomic('a',r.memory,opts)).ok,true);
+ const result=JSON.parse(s.dump(key));
+ assert.deepEqual(result[0],original);
+ assert.equal(result.find(x=>x.id===r.memory.id).status,'withdrawn');
+ assert.ok(result.some(x=>x.content==='fresh'));
+});

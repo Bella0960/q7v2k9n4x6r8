@@ -458,26 +458,30 @@
         return true;
     };
 
-    NS.reviewMemoryRevision = function (contactId, operation, expected, replacement, options) {
-        function fail(reason) { return {ok:false,reason:reason}; }
+    NS.memoryRevisionGuard = function(contactId,options) {
         var account = global.__MAO_ACCOUNT_SCOPE__;
         var accountId = account && account.accountId;
-        function authorized() {
+        return function authorized() {
             try {
                 return !!(account && account.ready === true && typeof account.accountId === 'string' &&
                     accountId && account.accountId === accountId && global.__MAO_ACCOUNT_SCOPE__ === account &&
                     options && options.confirmed === true && options.accountId === account.accountId &&
-                    typeof options.getCurrentRoleId === 'function' && String(options.getCurrentRoleId()) === contactId);
+                    typeof options.getCurrentRoleId === 'function' && String(options.getCurrentRoleId()) === contactId &&
+                    validRevisionRole(contactId));
             } catch (_) { return false; }
-        }
+        };
+    };
+    function validRevisionRole(contactId) {
+        var roles = NS.result.getCharacters();
+        return roles.ok && roles.value.some(function(role) { return role && String(role.id) === contactId; });
+    }
+    NS.planMemoryRevision = function(contactId, operation, expected, replacement, raw, authorized) {
+        function fail(reason) { return {ok:false,reason:reason}; }
         if (typeof contactId !== 'string' || !contactId.trim() || contactId !== contactId.trim() ||
             ['__proto__','prototype','constructor'].includes(contactId) ||
             !authorized() || !['revise','undo'].includes(operation)) return fail('invalid-scope');
-        var roles = NS.result.getCharacters();
-        if (!roles.ok || !roles.value.some(function(role) { return role && String(role.id) === contactId; })) return fail('invalid-scope');
-        var key = 'chat_memories_' + contactId, raw, records;
+        var records;
         try {
-            raw = localStorage.getItem(key);
             if (typeof raw !== 'string') return fail('primary-unavailable');
             records = JSON.parse(raw);
         } catch (_) { return fail('read-failed'); }
@@ -554,13 +558,29 @@
             next[index] = Object.assign({},target,{status:'withdrawn'});
         }
         if (!inspectChain(next)) return fail('revision-conflict');
+        return {ok:true,bytes:JSON.stringify(next),changed:true,output:{ok:true,memory:result}};
+    };
+
+    NS.reviewMemoryRevision = function(contactId,operation,expected,replacement,options) {
+        var authorized = NS.memoryRevisionGuard(contactId,options);
+        if (!authorized()) return {ok:false,reason:'invalid-scope'};
+        var key = 'chat_memories_' + contactId,raw;
+        try { raw=localStorage.getItem(key); } catch (_) { return {ok:false,reason:'read-failed'}; }
+        var plan=NS.planMemoryRevision(contactId,operation,expected,replacement,raw,authorized);
+        if (!plan.ok) return plan;
         try {
-            if (!authorized() || localStorage.getItem(key) !== raw) return fail('stale-memory');
-            var serialized = JSON.stringify(next);
-            localStorage.setItem(key,serialized);
-            if (localStorage.getItem(key) !== serialized) return fail('readback-failed');
-        } catch (_) { return fail('save-failed'); }
-        return {ok:true,memory:result};
+            if (!authorized() || localStorage.getItem(key)!==raw) return {ok:false,reason:'stale-memory'};
+            localStorage.setItem(key,plan.bytes);
+            if (localStorage.getItem(key)!==plan.bytes) return {ok:false,reason:'readback-failed'};
+        } catch (_) { return {ok:false,reason:'save-failed'}; }
+        return plan.output;
+    };
+
+    NS.reviewMemoryRevisionAtomic = async function(contactId,operation,expected,replacement,options) {
+        var atomic=global.ChatHistoryAtomic;
+        if (!atomic || typeof atomic.reviewMemoryRevision !== 'function') return {ok:false,reason:'lock-unavailable'};
+        var result=await atomic.reviewMemoryRevision(contactId,operation,expected,replacement,options);
+        return result.ok ? result.value : {ok:false,reason:result.reason || (result.error && result.error.code) || 'save-failed',meta:result.meta};
     };
 
     NS.deleteMemoryEntry = function (contactId, expected) {

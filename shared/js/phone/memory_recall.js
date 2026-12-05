@@ -526,6 +526,19 @@
     if (!storage || typeof storage.reviewMemoryRevision !== 'function') return {ok:false,reason:'storage-unavailable'};
     return storage.reviewMemoryRevision(roleId,'undo',expected,null,options);
   }
+  async function confirmMemoryCorrectionAtomic(roleId,expected,replacement,options) {
+    var storage=global.PhoneStorage;
+    if (!storage || typeof storage.reviewMemoryRevisionAtomic!=='function') return {ok:false,reason:'storage-unavailable'};
+    if (typeof replacement!=='string' || replacement.length>600) return {ok:false,reason:'invalid-content'};
+    var cleaned=cleanText(replacement);
+    if (!cleaned) return {ok:false,reason:'invalid-content'};
+    return storage.reviewMemoryRevisionAtomic(roleId,'revise',expected,cleaned,options);
+  }
+  async function undoMemoryCorrectionAtomic(roleId,expected,options) {
+    var storage=global.PhoneStorage;
+    if (!storage || typeof storage.reviewMemoryRevisionAtomic!=='function') return {ok:false,reason:'storage-unavailable'};
+    return storage.reviewMemoryRevisionAtomic(roleId,'undo',expected,null,options);
+  }
   global.MemoryRecall = {
     cleanText:cleanText, normalize:normalize, tokensOf:tokensOf,
     getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory, planMemoryUpsert:planMemoryUpsert, upsertMemoryAtomic:upsertMemoryAtomic,
@@ -533,6 +546,7 @@
     memoryValue:memoryValue, appendPendingSummary:appendPendingSummary,
     createHistoryIndex:createHistoryIndex, recallForModelHistory:recallForModelHistory,
     appendReviewCandidates:appendReviewCandidates,
-    confirmMemoryCorrection:confirmMemoryCorrection, undoMemoryCorrection:undoMemoryCorrection
+    confirmMemoryCorrection:confirmMemoryCorrection, undoMemoryCorrection:undoMemoryCorrection,
+    confirmMemoryCorrectionAtomic:confirmMemoryCorrectionAtomic, undoMemoryCorrectionAtomic:undoMemoryCorrectionAtomic
   };
 })(window);

@@ -6,10 +6,10 @@
     <title>记忆空间 · 小手机</title>
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
-    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock2"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock2"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock3"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock3"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock2"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock3"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1603,16 +1603,18 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             const api = window.MemoryRecall;
             if (!api || !account || account.ready !== true) { alert('记忆组件或账号尚未就绪'); return; }
             const opts = { confirmed:true, accountId:account.accountId, getCurrentRoleId:()=>currentMemId };
-            let result;
+            let result, text;
             if (act === 'revise') {
-                const text = window.prompt('修订记忆（原版本会保留）', expected.content || expected.text || '');
+                text = window.prompt('修订记忆（原版本会保留）', expected.content || expected.text || '');
                 if (text === null || !text.trim()) return;
                 if (!confirm('确认保存修订？旧版本将保留，但不再参与聊天。')) return;
-                result = api.confirmMemoryCorrection(role,expected,text,opts);
-            } else {
-                if (!confirm('撤销这次修订并恢复上一版本？')) return;
-                result = api.undoMemoryCorrection(role,expected,opts);
-            }
+            } else if (!confirm('撤销这次修订并恢复上一版本？')) return;
+            btn.disabled=true;
+            try {
+                result = act==='revise' ? await api.confirmMemoryCorrectionAtomic(role,expected,text,opts)
+                    : await api.undoMemoryCorrectionAtomic(role,expected,opts);
+            } catch (_) { result=null; }
+            finally { btn.disabled=false; }
             if (!result || !result.ok) { alert('修订未保存，请检查记录后重试'); renderLib(); return; }
             document.dispatchEvent(new Event('memory-space-change'));
             renderLib(); return;
@@ -1701,6 +1703,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 
 })();
 </script>
-<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock2"></script>
+<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock3"></script>
 </body>
 </html>

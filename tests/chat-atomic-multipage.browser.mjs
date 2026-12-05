@@ -662,5 +662,27 @@ try {
     assert.equal(conflict.error.code,'CONFLICT');
     assert.equal(await a.evaluate(()=>PhoneStorage.getMemories('a').length),3);
   });
+  await scenario('real tabs serialize explicit revision and ordinary append with preserved undo history',async()=>{
+    const phoneStorageSource=fs.readFileSync(new URL('../shared/js/phone/phone_storage.js',import.meta.url),'utf8');
+    const recallSource=fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8');
+    const original={id:'old',content:'old',status:'confirmed',sourceRoleId:'a'};
+    for(const page of [a,b]){
+      await page.addScriptTag({content:phoneStorageSource});
+      await page.addScriptTag({content:recallSource});
+      await page.evaluate(()=>{window.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:'fixture'};});
+    }
+    await a.evaluate(original=>{localStorage.setItem('chat_memories_a',JSON.stringify([original]));localStorage.setItem('ai_custom_characters','[{"id":"a"}]');},original);
+    await b.waitForFunction(()=>!!localStorage.getItem('chat_memories_a')&&!!localStorage.getItem('ai_custom_characters'));
+    const [r,w]=await Promise.all([
+      a.evaluate(original=>MemoryRecall.confirmMemoryCorrectionAtomic('a',original,'corrected',{confirmed:true,accountId:'fixture',getCurrentRoleId:()=> 'a'}),original),
+      b.evaluate(()=>MemoryRecall.upsertMemoryAtomic('a',{content:'fresh'}))
+    ]);
+    assert.ok(r.ok&&w.ok,JSON.stringify([r,w]));
+    assert.equal(await a.evaluate(()=>PhoneStorage.getMemories('a').length),3);
+    const undo=await b.evaluate(memory=>MemoryRecall.undoMemoryCorrectionAtomic('a',memory,{confirmed:true,accountId:'fixture',getCurrentRoleId:()=> 'a'}),r.memory);
+    assert.ok(undo.ok,JSON.stringify(undo));
+    assert.deepEqual(await a.evaluate(()=>PhoneStorage.getMemories('a')[0]),original);
+    assert.equal(await a.evaluate(()=>PhoneStorage.getMemories('a').filter(x=>x.status==='withdrawn').length),1);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }
