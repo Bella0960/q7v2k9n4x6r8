@@ -78,3 +78,72 @@ test('single memory deletion uses the selected record even when it came from the
     assert.equal(storage.getMemories('solo').length, 1);
     assert.equal(storage.getChatHistory('group').length, 1);
 });
+
+
+test('corrupt archive fails closed for display and cannot be silently reset by hide',()=>{
+    const {storage,data}=fixture();
+    const key='chat_memory_archive_v1_solo';
+    for (const raw of ['{broken','{"hidden":[1]}','{"hidden":[],"revision":2}']) {
+        data.set(key,raw);
+        assert.equal(storage.getMemoryArchiveEntries('solo').length,0);
+        assert.equal(storage.hideMemoryArchiveEntry('solo','id:old:1'),false);
+        assert.equal(data.get(key),raw);
+    }
+});
+test('hide rejects a stale archive snapshot and a silent write drop',()=>{
+    const {storage,data,localStorage}=fixture();
+    const key='chat_memory_archive_v1_solo',get=localStorage.getItem;
+    let reads=0;
+    data.set(key,'{"revision":"first","hidden":[]}');
+    const newer='{"revision":"other","hidden":["id:other:1"]}';
+    localStorage.getItem=k=>{
+        if(k===key && ++reads===2)data.set(key,newer);
+        return get(k);
+    };
+    assert.equal(storage.hideMemoryArchiveEntry('solo','id:old:1'),false);
+    assert.equal(data.get(key),newer);
+    localStorage.getItem=get;
+    const set=localStorage.setItem;
+    localStorage.setItem=(k,v)=>{if(k!==key)set(k,v);};
+    assert.equal(storage.hideMemoryArchiveEntry('solo','id:old:1'),false);
+    assert.equal(data.get(key),newer);
+});
+test('clear aborts if the legacy root changes after its snapshot',()=>{
+    const {storage,data,localStorage}=fixture();
+    const original=Object.fromEntries(data),get=localStorage.getItem;
+    const root=JSON.parse(original.phone_data_v2);
+    root.solo.diary.newEntry=true;
+    const newer=JSON.stringify(root);
+    let reads=0;
+    localStorage.getItem=k=>{
+        if(k==='phone_data_v2' && ++reads===2)data.set(k,newer);
+        return get(k);
+    };
+    assert.equal(storage.clearConversationMemory('solo',true),false);
+    assert.deepEqual(Object.fromEntries(data),{...original,phone_data_v2:newer});
+});
+test('clear rollback preserves bytes changed by another page and restores unaffected keys',()=>{
+    const {storage,data,localStorage}=fixture();
+    const original=Object.fromEntries(data),remove=localStorage.removeItem;
+    const newer=JSON.stringify([fresh]);
+    localStorage.removeItem=k=>{
+        remove(k);
+        if(k==='chat_memories_solo')data.set(k,newer);
+    };
+    assert.equal(storage.clearConversationMemory('solo',true),false);
+    assert.deepEqual(Object.fromEntries(data),{...original,chat_memories_solo:newer});
+});
+test('clear rolls back a commit-then-throw adapter and refuses corrupt history for memory-only clear',()=>{
+    const {storage,data,localStorage}=fixture();
+    const original=Object.fromEntries(data),remove=localStorage.removeItem;
+    localStorage.removeItem=k=>{
+        remove(k);
+        if(k==='chat_memories_solo')throw Error('adapter threw after commit');
+    };
+    assert.equal(storage.clearConversationMemory('solo',true),false);
+    assert.deepEqual(Object.fromEntries(data),original);
+    localStorage.removeItem=remove;
+    data.set('chat_history_solo','{broken');
+    assert.equal(storage.clearConversationMemory('solo',false),false);
+    assert.deepEqual(Object.fromEntries(data),{...original,chat_history_solo:'{broken'});
+});

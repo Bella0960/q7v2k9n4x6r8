@@ -537,9 +537,26 @@
 
     function archiveKey(contactId) { return 'chat_memory_archive_v1_' + contactId; }
 
+    function parseMemoryArchive(raw) {
+        if (raw === null) return { revision: '', hidden: [] };
+        var state = JSON.parse(raw);
+        if (!state || typeof state !== 'object' || Array.isArray(state) ||
+            !Array.isArray(state.hidden) || state.hidden.some(function(k) { return typeof k !== 'string'; }) ||
+            (state.revision != null && typeof state.revision !== 'string')) throw Error('invalid archive');
+        return state;
+    }
+
+    function memoryAccountGuard() {
+        var scope = global.__MAO_ACCOUNT_SCOPE__, id = scope && scope.accountId;
+        return function () {
+            return scope ? global.__MAO_ACCOUNT_SCOPE__ === scope && scope.ready === true &&
+                !!id && scope.accountId === id : !global.__MAO_ACCOUNT_SCOPE__;
+        };
+    }
+
     NS.getMemoryArchive = function (contactId) {
-        var state = NS.rawGet(archiveKey(contactId), null);
-        return state && Array.isArray(state.hidden) ? state : { revision: '', hidden: [] };
+        try { return parseMemoryArchive(localStorage.getItem(archiveKey(contactId))); }
+        catch (_) { return { revision: '', hidden: [] }; }
     };
 
     function archiveEntries(history) {
@@ -564,69 +581,113 @@
 
     NS.getMemoryArchiveEntries = function (contactId, history) {
         if (!contactId) return [];
-        var hidden = new Set(NS.getMemoryArchive(contactId).hidden);
-        return archiveEntries(history || NS.getChatHistory(contactId)).filter(function (entry) {
-            return !hidden.has(entry.key);
-        });
+        try {
+            var hidden = new Set(parseMemoryArchive(localStorage.getItem(archiveKey(contactId))).hidden);
+            return archiveEntries(history || NS.getChatHistory(contactId)).filter(function (entry) {
+                return !hidden.has(entry.key);
+            });
+        } catch (_) { return []; } // Unknown hidden state must not expose old entries.
     };
 
     NS.hideMemoryArchiveEntry = function (contactId, entryKey) {
-        if (!contactId || !entryKey) return false;
-        var state = NS.getMemoryArchive(contactId);
-        if (state.hidden.includes(entryKey)) return true;
-        state.hidden.push(entryKey);
-        state.revision = newArchiveRevision();
-        return NS.rawSet(archiveKey(contactId), state);
+        if (!contactId || typeof entryKey !== 'string' || !entryKey) return false;
+        var key = archiveKey(contactId), authorized = memoryAccountGuard();
+        try {
+            if (!authorized()) return false;
+            var raw = localStorage.getItem(key), state = parseMemoryArchive(raw);
+            if (state.hidden.includes(entryKey)) return authorized() && localStorage.getItem(key) === raw;
+            state.hidden.push(entryKey);
+            state.revision = newArchiveRevision();
+            var next = JSON.stringify(state);
+            if (!authorized() || localStorage.getItem(key) !== raw) {
+                emitStorageFailure(key,'RevisionConflict'); return false;
+            }
+            if (!NS.rawSet(key,next)) return false;
+            if (!authorized() || localStorage.getItem(key) !== next) {
+                emitStorageFailure(key,'WriteNotPersisted'); return false;
+            }
+            return true;
+        } catch (_) { emitStorageFailure(key,'ArchiveUnavailable'); return false; }
     };
 
     function newArchiveRevision() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
 
-    // Clear primary keys and their legacy fallback as a single synchronous operation.
-    // Restore already-written keys if a later localStorage call fails.
+    // Explicit clear keeps the existing synchronous API and key formats.
+    // Snapshot every dependency first; conditional rollback must not overwrite a
+    // value written by another page. This is not a cross-tab atomic transaction.
     NS.clearConversationMemory = function (contactId, includeChat) {
         if (contactId == null || String(contactId).trim() === '') return false;
-        var changes = new Map();
-        var before = new Map();
-        var applied = [];
+        var changes = new Map(), before = new Map(), applied = [];
+        var authorized = memoryAccountGuard();
+        var historyKey = 'chat_history_' + contactId, memoryKey = 'chat_memories_' + contactId;
+        var lastKey = 'chat_last_summary_' + contactId, cursorKey = 'chat_summary_processed_' + contactId;
+        var hiddenKey = archiveKey(contactId);
+        function matches() {
+            if (!authorized()) return false;
+            for (var pair of before) {
+                var key = pair[0], expected = applied.indexOf(key) >= 0 ? changes.get(key) : pair[1];
+                if (localStorage.getItem(key) !== expected) return false;
+            }
+            return true;
+        }
         try {
-            var raw = localStorage.getItem(PHONE_DATA_KEY);
-            var root = raw == null ? {} : JSON.parse(raw);
+            if (!authorized()) return false;
+            [PHONE_DATA_KEY,historyKey,memoryKey,lastKey,cursorKey,hiddenKey].forEach(function(key) {
+                before.set(key,localStorage.getItem(key));
+            });
+            var raw = before.get(PHONE_DATA_KEY);
+            var root = raw === null ? {} : JSON.parse(raw);
             if (!root || typeof root !== 'object' || Array.isArray(root)) return false;
-            var bucket = Object.hasOwn(root, contactId) ? root[contactId] : null;
-            if (bucket && typeof bucket === 'object') {
+            var bucket = Object.hasOwn(root,contactId) ? root[contactId] : null;
+            if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return false;
+            var history = [];
+            if (!includeChat) {
+                var primary = before.get(historyKey);
+                if (primary !== null) history = JSON.parse(primary);
+                else if (bucket && bucket.chat != null) history = bucket.chat.history;
+                if (!Array.isArray(history)) return false;
+            }
+            if (bucket) {
                 delete bucket.memories;
                 if (includeChat) delete bucket.chat;
                 if (!Object.keys(bucket).length) delete root[contactId];
                 changes.set(PHONE_DATA_KEY, JSON.stringify(root));
             }
-            changes.set('chat_memories_' + contactId, null);
-            if (includeChat) changes.set('chat_history_' + contactId, null);
-            changes.set('chat_last_summary_' + contactId, null);
-            var history = includeChat ? [] : NS.getChatHistory(contactId);
-            changes.set('chat_summary_processed_' + contactId, includeChat ? null : String(history.length));
-            changes.set(archiveKey(contactId), JSON.stringify({
+            changes.set(memoryKey, null);
+            if (includeChat) changes.set(historyKey, null);
+            changes.set(lastKey, null);
+            changes.set(cursorKey, includeChat ? null : String(history.length));
+            changes.set(hiddenKey, JSON.stringify({
                 revision: newArchiveRevision(),
-                hidden: archiveEntries(history).map(function (entry) { return entry.key; })
+                hidden: archiveEntries(history).map(function(entry) { return entry.key; })
             }));
-            changes.forEach(function (_, key) { before.set(key, localStorage.getItem(key)); });
-            changes.forEach(function (value, key) {
-                if (before.get(key) === value) return;
-                if (value === null) localStorage.removeItem(key);
-                else localStorage.setItem(key, value);
+            for (var change of changes) {
+                if (!matches()) throw Error('memory clear snapshot changed');
+                var key = change[0], value = change[1];
+                if (before.get(key) === value) continue;
+                // Record the attempt before calling the adapter: a write may
+                // commit and then throw. Verify actual bytes during rollback.
                 applied.push(key);
-                if (localStorage.getItem(key) !== value) throw new Error('Storage did not apply the change');
-            });
+                if (value === null) localStorage.removeItem(key);
+                else localStorage.setItem(key,value);
+                if (!matches()) throw Error('memory clear not verified');
+            }
+            if (!matches()) throw Error('memory clear not verified');
             return true;
         } catch (error) {
             while (applied.length) {
-                var key = applied.pop();
-                var original = before.get(key);
+                var key = applied.pop(), original = before.get(key);
                 try {
+                    if (!authorized()) { emitStorageFailure(key,'RollbackAccountChanged'); continue; }
+                    var current = localStorage.getItem(key);
+                    if (current === original) continue;
+                    if (current !== changes.get(key)) {
+                        emitStorageFailure(key,'RollbackConflict'); continue;
+                    }
                     if (original === null) localStorage.removeItem(key);
-                    else localStorage.setItem(key, original);
-                } catch (rollbackError) {
-                    console.warn('[PhoneStorage] Conversation memory rollback failed');
-                }
+                    else localStorage.setItem(key,original);
+                    if (localStorage.getItem(key) !== original) throw Error('rollback not verified');
+                } catch (_) { emitStorageFailure(key,'RollbackFailed'); }
             }
             return false;
         }
