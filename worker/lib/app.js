@@ -461,7 +461,7 @@ export async function dispatchPendingOutboundPushes({
 
 export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl = fetch }) {
   const accountAuth = createAccountAuth({ store, env, now });
-  const community = createCommunity({ store, accountAuth, now });
+  const community = createCommunity({ store, accountAuth, env, now });
   // Read-only cloud diagnostics; retain the unified super_admin session guard.
   const adminCloud = createAdminCloud({ store, env, now, requireAdmin: createAdminGuard(accountAuth) });
 
