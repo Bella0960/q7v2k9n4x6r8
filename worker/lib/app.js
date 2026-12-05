@@ -1978,7 +1978,8 @@ export function createApp({ store, env = {}, now = () => Date.now(), fetchImpl =
     // authenticated account scope. Every other request carrying a valid MAO
     // session must prove which account namespace its page was opened for.
     if (!pageAccountId) {
-      if (contextOptionalPaths.has(path)) return;
+      const communityLivePath = /^\/api\/community\/conversations\/[A-Za-z0-9_-]{8,80}\/live$/.test(path);
+      if (contextOptionalPaths.has(path) || communityLivePath) return;
       const session = await accountAuth.getAuthenticatedAccount(request);
       if (session) {
         throw new ApiError(409, 'ACCOUNT_CONTEXT_REQUIRED', '当前请求缺少 MAO 账号上下文，请重新进入页面');
