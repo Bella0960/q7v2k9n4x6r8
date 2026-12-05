@@ -220,7 +220,10 @@ test('memory management actions do not claim success after storage failure', () 
   assert.match(merge, /if \(!result\.ok\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(merge, /saveMemories\(mergeRoleId/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
-  assert.match(html, /if \(!saveMemories\(currentMemId, arr, memorySnapshot\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
+  const actions=html.slice(html.indexOf('// 记忆库操作（事件委托）'),html.indexOf('// 记忆工具'));
+  assert.match(actions, /await _storage\.replaceMemoriesAtomic\(role,arr,memorySnapshot,\(\)=>currentMemId===role\)/);
+  assert.match(actions, /if \(!result \|\| !result\.ok\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
+  assert.doesNotMatch(actions, /saveMemories\(currentMemId|deleteMemoryEntry\(/);
 });
 
 test('failure reporting cannot itself cause a second failure', () => {

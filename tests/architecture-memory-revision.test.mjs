@@ -74,3 +74,29 @@ function uiFixture(cancel=false){
 }
 test('real memory library action revises and undoes without ordinary save',()=>{const f=uiFixture();assert.ok(f.html().includes('修订'));f.click('revise',0);assert.equal(f.list()[0].status,'superseded-fixed');assert.ok(f.html().includes('撤销修订'));f.click('undo-revision',1);assert.deepEqual(f.list()[0],original);assert.equal(f.events(),2);});
 test('cancelled or stale UI actions leave data untouched',()=>{const f=uiFixture(true);f.click('revise',0);assert.equal(f.writes.length,0);const g=uiFixture();g.data.set(K,JSON.stringify([{...original,content:'changed'}]));g.click('revise',0);assert.equal(g.writes.length,0);});
+
+test('actual library ordinary delete refuses unavailable lock and emits no success event',async()=>{
+ const f=uiFixture();
+ await f.click('del',0);
+ assert.deepEqual(f.list(),[original]);
+ assert.equal(f.writes.length,0);
+ assert.equal(f.events(),0);
+});
+test('actual library ordinary state edit and delete use the atomic API and verified success event',async()=>{
+ const f=uiFixture();
+ f.window.navigator={locks:{request(_name,options,work){assert.equal(options.mode,'exclusive');return Promise.resolve().then(work);}}};
+ new Function('window',read('shared/js/phone/chat-history-atomic.js'))(f.window);
+ await f.click('unfix',0);
+ assert.equal(f.list()[0].status,'confirmed');
+ assert.equal(f.events(),1);
+ assert.equal(f.writes.length,1);
+ // The real page listens for memory-space-change to render the new snapshot;
+ // build another fixture to exercise deletion from its original snapshot.
+ const g=uiFixture();
+ g.window.navigator=f.window.navigator;
+ new Function('window',read('shared/js/phone/chat-history-atomic.js'))(g.window);
+ await g.click('del',0);
+ assert.deepEqual(g.list(),[]);
+ assert.equal(g.events(),1);
+ assert.equal(g.writes.length,1);
+});
