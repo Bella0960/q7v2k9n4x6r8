@@ -69,6 +69,28 @@ export function validateAuthorityAccount(raw) {
  */
 export const EXISTING_AUTHORITY_MODE = 'existing_worker';
 const SESSION_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+// A hung identity authority must never keep a protected request open forever.
+// Callers map the abort to IDENTITY_AUTHORITY_OFFLINE, so an unconfirmed
+// identity always fails closed instead of being treated as authenticated.
+const AUTHORITY_TIMEOUT_DEFAULT_MS = 5000;
+const AUTHORITY_TIMEOUT_MIN_MS = 100;
+const AUTHORITY_TIMEOUT_MAX_MS = 30000;
+
+export function identityAuthorityTimeoutMs(env = {}) {
+  const configured = Number(env.MAO_IDENTITY_AUTHORITY_TIMEOUT_MS);
+  if (!Number.isFinite(configured)) return AUTHORITY_TIMEOUT_DEFAULT_MS;
+  return Math.min(AUTHORITY_TIMEOUT_MAX_MS, Math.max(AUTHORITY_TIMEOUT_MIN_MS, Math.floor(configured)));
+}
+
+async function fetchIdentityAuthority(binding, request, env) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), identityAuthorityTimeoutMs(env));
+  try {
+    return await binding.fetch(new Request(request, { signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function usesExistingAccountAuthority(env = {}) {
   return usesDelegatedIdentity(env) &&
@@ -118,7 +140,7 @@ async function callExistingAccountWorker(env, operation, body) {
   });
   let response;
   try {
-    response = await binding.fetch(request);
+    response = await fetchIdentityAuthority(binding, request, env);
   } catch {
     throw new ApiError(503, 'IDENTITY_AUTHORITY_OFFLINE', '原账号认证服务暂时无法连接');
   }
@@ -136,7 +158,12 @@ async function callExistingAccountWorker(env, operation, body) {
     }
     throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认登录状态');
   }
-  if (operation === 'logout') return { loggedOut: true };
+  if (operation === 'logout') {
+    if (payload.loggedOut !== true) {
+      throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '原账号服务未能确认退出状态');
+    }
+    return { loggedOut: true };
+  }
   const account = validateAuthorityAccount(payload.account);
   if (operation === 'status') {
     if (account.id !== body?.accountId) {
@@ -173,7 +200,7 @@ export async function callIdentityAuthority(env, operation, body) {
   });
   let response;
   try {
-    response = await env.MAO_IDENTITY_AUTHORITY.fetch(request);
+    response = await fetchIdentityAuthority(env.MAO_IDENTITY_AUTHORITY, request, env);
   } catch {
     throw new ApiError(503, 'IDENTITY_AUTHORITY_OFFLINE', '统一账号暂时不可用，请稍后重试');
   }
@@ -197,24 +224,57 @@ export async function callIdentityAuthority(env, operation, body) {
  * A Worker Preview's Service Binding targets the authority's deployed Worker.
  */
 export async function probeExistingIdentityAuthority(env) {
-  if (!usesDelegatedIdentity(env) || typeof env.MAO_IDENTITY_AUTHORITY?.fetch !== 'function') {
-    return { connected: false, initialized: false, configured: false };
+  const unavailable = { connected: false, initialized: false, configured: false };
+  // The isolated QA core has its own account system and provides a read-only
+  // bootstrap status. It does NOT require the retired gateway's bridge secret.
+  // Keep this selector after the one-time QA setup flag is disabled.
+  const expectedQaFounder = String(env?.MAO_EXPECTED_FOUNDER_ID || '');
+  const isolatedQaCore = usesExistingAccountAuthority(env) &&
+    env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core' &&
+    ACCOUNT_ID.test(expectedQaFounder);
+  const secret = String(env?.MAO_IDENTITY_BRIDGE_SECRET || '');
+  if (!usesDelegatedIdentity(env) ||
+      typeof env.MAO_IDENTITY_AUTHORITY?.fetch !== 'function' ||
+      (!isolatedQaCore && secret.length < 32)) {
+    return unavailable;
   }
   try {
-    const response = await env.MAO_IDENTITY_AUTHORITY.fetch(
-      new Request('https://mao520.com/api/admin/bootstrap/status', {
-        method: 'GET', headers: { accept: 'application/json' }
-      })
+    // The legacy gateway still needs its private header; do not weaken it.
+    // The isolated QA core can be probed without copying an old gateway key.
+    const headers = isolatedQaCore
+      ? { accept: 'application/json' }
+      : { accept: 'application/json', [BRIDGE_AUTH_HEADER]: secret };
+    const response = await fetchIdentityAuthority(env.MAO_IDENTITY_AUTHORITY,
+      new Request(INTERNAL_ORIGIN + '/api/admin/bootstrap/status', {
+        method: 'GET', headers
+      }), env
     );
-    if (!response.ok) return { connected: false, initialized: false, configured: false };
+    if (!response.ok) return unavailable;
     const data = await response.json();
     if (data?.ok !== true ||
         typeof data.initialized !== 'boolean' ||
         typeof data.configured !== 'boolean') {
-      return { connected: false, initialized: false, configured: false };
+      return unavailable;
     }
-    return { connected: true, initialized: data.initialized, configured: data.configured };
+    // Wrong service bindings must never be reported as a ready QA authority.
+    if (isolatedQaCore && (
+      data.identityMode !== 'local' ||
+      data.bootstrapAllowed !== true ||
+      data.qaIsolatedAuthority !== true ||
+      data.qaExpectedFounderId !== expectedQaFounder
+    )) return unavailable;
+    return {
+      connected: true,
+      initialized: data.initialized,
+      configured: data.configured,
+      ...(isolatedQaCore ? {
+        // The private service-bound response was already validated above.
+        // Admin operations require this exact proof, not merely connectivity.
+        qaIsolatedAuthority: data.qaIsolatedAuthority === true,
+        qaExpectedFounderId: data.qaExpectedFounderId
+      } : {})
+    };
   } catch {
-    return { connected: false, initialized: false, configured: false };
+    return unavailable;
   }
 }
