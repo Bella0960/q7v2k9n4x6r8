@@ -193,15 +193,20 @@
 
     function snapshot(dropCaches, dropSecrets) {
         var includePrivateLocalKeys = arguments[2] === true;
-        var out = {};
+        var out = Object.create(null);
         var keys = [];
-        try { keys = Object.keys(localStorage); } catch (e) {}
+        try { keys = Object.keys(localStorage); } catch (e) { if (includePrivateLocalKeys) throw e; }
         keys.forEach(function (k) {
             if (dropCaches && EXCLUDE_KEYS.indexOf(k) !== -1) return;
             if (!includePrivateLocalKeys && typeof neverBackupKey === 'function' && neverBackupKey(k)) return;
             if (dropSecrets && SECRET_KEYS.indexOf(k) !== -1) return;
-            try { out[k] = localStorage.getItem(k); } catch (e) {}
+            try {
+                var value = localStorage.getItem(k);
+                if (includePrivateLocalKeys && typeof value!=='string') throw Error('snapshot value unavailable');
+                out[k] = value;
+            } catch (e) { if (includePrivateLocalKeys) throw e; }
         });
+        if (includePrivateLocalKeys && !dropCaches && !dropSecrets && !verifyRestore(out,true).ok) throw Error('snapshot changed during capture');
         return out;
     }
 
@@ -665,7 +670,7 @@
     // 校验当前 localStorage 与快照是否一致。返回结构化结果，不要只给 boolean。
     // 用法：rollback = restore(snapshot) 之后调用 verifyRestore(snapshot)
     // 判定依据：snapshot 的每个 key 都存在，且值严格相等。
-    function verifyRestore(snap) {
+    function verifyRestore(snap, exact) {
         var snapKeys = Object.keys(snap);
         var curKeys = [];
         try { curKeys = Object.keys(localStorage); } catch (e) {}
@@ -678,8 +683,10 @@
                 if (curVal !== snap[k]) mismatchedKeys.push(k);
             } catch (e) { mismatchedKeys.push(k); }
         });
+        var extraKeys = exact ? curKeys.filter(function(k){return !Object.prototype.hasOwnProperty.call(snap,k);}) : [];
         return {
-            ok: missingKeys.length === 0 && mismatchedKeys.length === 0,
+            ok: missingKeys.length === 0 && mismatchedKeys.length === 0 && extraKeys.length === 0,
+            extra: extraKeys,
             total: snapKeys.length,
             matched: snapKeys.length - missingKeys.length - mismatchedKeys.length,
             missing: missingKeys,
@@ -1577,6 +1584,13 @@
             if (key.indexOf('chat_memories_')===0) {
                 try { checkMemoryRecords(JSON.parse(data[key]),key.slice('chat_memories_'.length),key); }
                 catch(e) { fail(key+' 记忆 JSON 损坏'); }
+            } else if(key.indexOf('chat_memory_archive_v1_')===0) {
+                try {
+                    var archive=JSON.parse(data[key]);
+                    if (!archive || typeof archive!=='object' || Array.isArray(archive) || !Array.isArray(archive.hidden) || archive.hidden.some(function(v){return typeof v!=='string';}) || (archive.revision!=null && typeof archive.revision!=='string')) fail(key+' 隐藏档案结构无效');
+                } catch(e) { fail(key+' 隐藏档案 JSON 损坏'); }
+            } else if(key.indexOf('chat_summary_processed_')===0) {
+                if (!/^[0-9]+$/.test(data[key]) || !Number.isSafeInteger(Number(data[key]))) fail(key+' 整理进度无效');
             } else if(key==='phone_data_v2') {
                 try {
                     var root=JSON.parse(data[key]);
@@ -1927,14 +1941,19 @@
             // 1. 建立本机恢复点：把当前 localStorage 快照写入独立 IndexedDB，
             //    写完立即读回并用 verifyRestore 对 localStorage 实际内容做校验。
             //    恢复点 DB 独立于三个业务库的 version，localStorage.clear() 炸不到它。
-            var current = snapshot(false, false, true);
+            var importAccount=window.__MAO_ACCOUNT_SCOPE__, importAccountId=importAccount && importAccount.accountId;
+            function sameAccount() { return !importAccount ? !window.__MAO_ACCOUNT_SCOPE__ : window.__MAO_ACCOUNT_SCOPE__===importAccount && importAccount.ready===true && importAccount.accountId===importAccountId; }
+            var current;
+            try { if (!sameAccount()) throw Error('account unavailable'); current=snapshot(false,false,true); }
+            catch(e) { toast('已中止导入：无法完整读取当前数据，本机数据未改动'); return; }
             var rpSnap = null;       // 从恢复点读回的真正快照
             var rpReady = false;
             try {
                 await rpWriteSnapshot(current, RP_ROLE_PRE);
                 var rpRec = await rpReadSnapshot(RP_ROLE_PRE);
                 if (rpRec && rpRec.snap && typeof rpRec.snap === 'object'
-                        && Object.keys(rpRec.snap).length === Object.keys(current).length) {
+                        && Object.keys(rpRec.snap).length === Object.keys(current).length
+                        && Object.keys(current).every(function(k){return Object.prototype.hasOwnProperty.call(rpRec.snap,k) && rpRec.snap[k]===current[k];})) {
                     rpSnap = rpRec.snap;
                     rpReady = true;
                 }
@@ -1947,7 +1966,7 @@
             }
             // 恢复点建立后，额外做一次 verifyRestore——用从 DB 读回的快照对当前 localStorage 做实际比对。
             // 理论上此时 localStorage 就是 current 本身，应该 ok；若不 ok 说明 DB 存坏了，不能继续。
-            var rpVerify = verifyRestore(rpSnap);
+            var rpVerify = verifyRestore(rpSnap,true);
             if (!rpVerify.ok) {
                 toast('已中止导入：恢复点校验失败（' + rpVerify.matched + '/' + rpVerify.total
                     + ' 项匹配），导入后可能无法完整恢复');
@@ -1981,6 +2000,9 @@
             }
 
             // 2. localStorage 覆盖写入；失败则从恢复点回滚后结束（IndexedDB 还没动）
+            if (!sameAccount() || !verifyRestore(rpSnap,true).ok) {
+                toast('已中止导入：账号或本机数据在准备期间发生变化，请重新导入'); return;
+            }
             var ok = restoreIncoming(incoming, scope, rpSnap);
             if (!ok) {
                 // 回滚：直接用恢复点里读回来的快照，而不是内存里的 current
@@ -1996,7 +2018,7 @@
                 var verify = null;
                 if (rpRollback) {
                     rollbackOk = restore(rpRollback);
-                    verify = verifyRestore(rpRollback);
+                    verify = verifyRestore(rpRollback,true);
                 } else {
                     verify = { ok: false, matched: 0, total: Object.keys(current).length, missing: Object.keys(current), mismatched: [] };
                 }
@@ -2045,7 +2067,7 @@
                 if (!idbResult.ok) {
                     // IndexedDB 已尝试按恢复点回滚；localStorage 也必须回到导入前。
                     var lsRollbackOk = restore(rpSnap);
-                    var lsRollbackVerify = verifyRestore(rpSnap);
+                    var lsRollbackVerify = verifyRestore(rpSnap,true);
                     var failureMsg = '导入失败：'
                         + (idbResult.restorePointFailed || idbResult.failed.join('；') || 'IndexedDB 恢复未完成');
                     if (lsRollbackOk && lsRollbackVerify.ok) {
