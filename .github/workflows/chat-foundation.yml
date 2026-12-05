@@ -22,7 +22,7 @@ permissions:
 jobs:
   chat-foundation:
     if: >-
-      ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'diagnostic ownership scan') }}
+      ${{ github.event_name != 'push' || (!startsWith(github.event.head_commit.message, 'diagnostic ownership scan') && !startsWith(github.event.head_commit.message, 'diagnostic product acceptance')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -136,3 +136,47 @@ jobs:
           }));
           if (!result.scanPerformed || result.changedPathCount < 25 || result.openPullRequestCount < 1) process.exit(1);
           NODE
+
+
+  r91-product-acceptance:
+    if: >-
+      ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'diagnostic product acceptance') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Real V11 settings and unread tests
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5174 --strictPort >/dev/null 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5174/chat/chat/chat-settings.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5174/chat/chat/chat-settings.html >/dev/null
+          node --test --test-name-pattern='V11 real settings persistence|V11 real unread semantics' tests/r91-v11-product.browser.mjs
+      - name: Real worldbook binding regression on built pages
+        if: '!cancelled()'
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5174 --strictPort >/dev/null 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5174/chat/chat/chat-settings.html >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:5174/chat/chat/chat-settings.html >/dev/null
+          WB_BASE=http://127.0.0.1:5174 node tests/worldbook-bindings.browser.mjs
