@@ -16,6 +16,7 @@ import { createStore } from './worker/lib/store.js';
 import { applyMigrations } from './worker/lib/migrations.js';
 import { runTick } from './worker/lib/scheduler.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
+export { CommunityRealtime } from './worker/lib/community-realtime.js';
 
 const INSTANCE_NAME = 'maomao-global';
 
