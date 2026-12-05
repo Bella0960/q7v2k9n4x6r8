@@ -111,4 +111,6 @@ test('admin suspension closes only the suspended member websocket', async () => 
  const suspended=await h.admin('/api/admin/community/members/'+bob.accountId,admin,{method:'PATCH',body:{status:'suspended'}});
  assert.equal(suspended.status,200,suspended.text);
  assert.deepEqual(closed,[bob.accountId]);
+ const deniedRead=await h.admin('/api/community/conversations/'+conversation.json.conversation.id+'/messages',alice);
+ assert.equal(deniedRead.status,403);
 });
