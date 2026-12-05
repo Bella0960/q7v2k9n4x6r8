@@ -67,16 +67,16 @@ test('realtime Durable Object rejects malformed broadcasts and non-upgrade socke
 
 
 test('blocking a member revokes existing conversation sockets immediately', async () => {
- const closed=[];
- const sockets=[
-  {deserializeAttachment(){return {accountId:'MAO-ALICE-000000000001'};},close(code,reason){closed.push({accountId:'MAO-ALICE-000000000001',code,reason});}},
-  {deserializeAttachment(){return {accountId:'MAO-BOB-0000000000001'};},close(code,reason){closed.push({accountId:'MAO-BOB-0000000000001',code,reason});}}
- ];
+ const closed=[],sockets=[];
  const realtime=new CommunityRealtime({getWebSockets(){return sockets;}},{});
  const namespace={idFromName(name){return name;},get(){return {fetch(request){return realtime.fetch(request);}};}};
  const h=createHarness({env:fullEnv({COMMUNITY_REALTIME:namespace})});
  const alice=await h.createActiveUser('revoke_alice');
  const bob=await h.createActiveUser('revoke_bob');
+ sockets.push(
+  {deserializeAttachment(){return {accountId:alice.accountId};},close(code,reason){closed.push({accountId:alice.accountId,code,reason});}},
+  {deserializeAttachment(){return {accountId:bob.accountId};},close(code,reason){closed.push({accountId:bob.accountId,code,reason});}}
+ );
  h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
  h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
  await h.admin('/api/community/members/'+bob.accountId+'/follow',alice,{method:'POST'});
@@ -87,4 +87,24 @@ test('blocking a member revokes existing conversation sockets immediately', asyn
  assert.equal(blocked.status,200,blocked.text);
  assert.equal(closed.length,2);
  assert.ok(closed.every(item=>item.code===1008));
+});
+
+
+test('admin suspension closes only the suspended member websocket', async () => {
+ const closed=[],sockets=[];
+ const realtime=new CommunityRealtime({getWebSockets(){return sockets;}},{});
+ const namespace={idFromName(name){return name;},get(){return {fetch(request){return realtime.fetch(request);}};}};
+ const h=createHarness({env:fullEnv({COMMUNITY_REALTIME:namespace})});
+ const admin=await h.bootstrapAdmin('realtime_moderator');
+ const alice=await h.createActiveUser('suspend_alice');
+ const bob=await h.createActiveUser('suspend_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ sockets.push(
+  {deserializeAttachment(){return {accountId:alice.accountId};},close(code){closed.push(alice.accountId);}},
+  {deserializeAttachment(){return {accountId:bob.accountId};},close(code){closed.push(bob.accountId);}}
+ );
+ const suspended=await h.admin('/api/admin/community/members/'+bob.accountId,admin,{method:'PATCH',body:{status:'suspended'}});
+ assert.equal(suspended.status,200,suspended.text);
+ assert.deepEqual(closed,[bob.accountId]);
 });
