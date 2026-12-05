@@ -163,3 +163,50 @@ test('private community files can be uploaded, listed, attached, downloaded and 
  const invalid=await upload(alice,'payload.html',[60,104,116,109,108,62],'text/html');
  assert.equal(invalid.status,415);
 });
+
+
+test('private community files can be uploaded, listed, attached, downloaded and protected', async () => {
+ const objects=new Map();
+ const bucket={
+  async put(key,value,options){objects.set(key,{bytes:new Uint8Array(value),options});},
+  async get(key){const item=objects.get(key);return item?{body:new Blob([item.bytes]).stream()}:null;},
+  async delete(key){objects.delete(key);}
+ };
+ const h=createHarness({env:fullEnv({COMMUNITY_MEDIA:bucket})});
+ const alice=await h.createActiveUser('file_alice');
+ const bob=await h.createActiveUser('file_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ async function upload(session,name,bytes,type){
+  const form=new FormData();form.append('file',new File([new Uint8Array(bytes)],name,{type}));
+  const request=new Request(ORIGIN+'/api/community/files',{method:'POST',headers:{cookie:session.cookie,'x-mao-account-context':session.accountId,origin:ORIGIN},body:form});
+  const response=await h.handleApi(request),text=await response.text();
+  let json=null;try{json=JSON.parse(text)}catch{}
+  return {status:response.status,text,json,headers:response.headers};
+ }
+ const uploaded=await upload(alice,'社区资料.pdf',[37,80,68,70,45,49,46,55,10,37,37,69,79,70,10],'application/pdf');
+ assert.equal(uploaded.status,200,uploaded.text);
+ const fileId=uploaded.json.file.id;
+ const library=await h.admin('/api/community/files',alice);
+ assert.equal(library.status,200);
+ assert.equal(library.json.files[0].id,fileId);
+ const privateUpload=await upload(alice,'私人笔记.txt',Array.from(new TextEncoder().encode('仅自己可见')),'text/plain');
+ assert.equal(privateUpload.status,200,privateUpload.text);
+ const privateRead=await h.admin('/api/community/files/'+privateUpload.json.file.id,bob);
+ assert.equal(privateRead.status,403);
+ const created=await h.admin('/api/community/posts',alice,{method:'POST',body:{title:'分享资料',body:'这份资料可以下载。',topic:'资源',fileIds:[fileId]}});
+ assert.equal(created.status,200,created.text);
+ const feed=await h.admin('/api/community/posts',bob);
+ assert.equal(feed.status,200);
+ assert.equal(feed.json.posts[0].files[0].id,fileId);
+ const request=new Request(ORIGIN+'/api/community/files/'+fileId,{headers:{cookie:bob.cookie,'x-mao-account-context':bob.accountId}});
+ const downloaded=await h.handleApi(request);
+ assert.equal(downloaded.status,200);
+ assert.equal(downloaded.headers.get('content-type'),'application/octet-stream');
+ assert.match(downloaded.headers.get('content-disposition'),/attachment/);
+ assert.equal(await downloaded.text(),'%PDF-1.7\n%%EOF\n');
+ const inUse=await h.admin('/api/community/files/'+fileId,alice,{method:'DELETE'});
+ assert.equal(inUse.status,409);
+ const invalid=await upload(alice,'payload.html',[60,104,116,109,108,62],'text/html');
+ assert.equal(invalid.status,415);
+});
