@@ -103,6 +103,20 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   }else return null;
   audit(actor,'moderate_'+kind,targetId,timestamp);return ok({updated:true});
  }
+ async function listModerationPosts(request){
+  await accountAuth.requireActiveAdmin(request);
+  const url=new URL(request.url),status=String(url.searchParams.get('status')||'published');
+  if(!['published','hidden','deleted','all'].includes(status))throw new ApiError(400,'INVALID_MODERATION_STATUS','帖子筛选状态无效');
+  const rows=sql("SELECT p.id,p.title,p.body,p.topic,p.status,p.pinned,p.featured,p.created_at,a.username AS author,(SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id AND c.status='published') AS comment_count FROM community_posts p JOIN mao_accounts a ON a.id=p.author_account_id WHERE (?='all' OR p.status=?) ORDER BY p.pinned DESC,p.featured DESC,p.created_at DESC LIMIT 100",status,status);
+  return ok({posts:rows.map(row=>({...row,pinned:Boolean(row.pinned),featured:Boolean(row.featured),createdAt:Number(row.created_at),commentCount:Number(row.comment_count)}))});
+ }
+ async function listModerationMembers(request){
+  await accountAuth.requireActiveAdmin(request);
+  const url=new URL(request.url),status=String(url.searchParams.get('status')||'active');
+  if(!['active','suspended','removed','all'].includes(status))throw new ApiError(400,'INVALID_MEMBER_STATUS','成员筛选状态无效');
+  const rows=sql("SELECT m.account_id,a.username,m.status,m.joined_at,(SELECT COUNT(*) FROM community_posts p WHERE p.author_account_id=m.account_id) AS post_count FROM community_members m JOIN mao_accounts a ON a.id=m.account_id WHERE (?='all' OR m.status=?) ORDER BY m.joined_at DESC LIMIT 100",status,status);
+  return ok({members:rows.map(row=>({...row,joinedAt:Number(row.joined_at),postCount:Number(row.post_count)}))});
+ }
  async function listReports(request){
   await accountAuth.requireActiveAdmin(request);const url=new URL(request.url),status=String(url.searchParams.get('status')||'open');
   if(!['open','reviewing','resolved','rejected','all'].includes(status))throw new ApiError(400,'INVALID_REPORT_STATUS','举报筛选状态无效');
@@ -244,7 +258,9 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
  }
  async function handle(request,path,method) {
   try {
-   if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
+   if(path==='/api/admin/community/posts'&&method==='GET')return await listModerationPosts(request);
+  if(path==='/api/admin/community/members'&&method==='GET')return await listModerationMembers(request);
+  if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
    const moderation=/^\/api\/admin\/community\/(posts|members|reports)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(moderation&&method==='PATCH')return await moderate(request,moderation);
    const relation=/^\/api\/community\/members\/([A-Za-z0-9_-]{8,80})\/(follow|block)$/.exec(path);
