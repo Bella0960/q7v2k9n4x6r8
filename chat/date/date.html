@@ -3049,9 +3049,8 @@ body {
         var memLines = [];
         try {
             var mems = _storage ? _storage.getMemories(roleId) : [];
-            var usable = (Array.isArray(mems) ? mems : []).filter(function (m) {
-                return m && m.content && (m.status === 'fixed' || !m.status || m.status === 'confirmed');
-            });
+            var usable = _storage && typeof _storage.selectActiveMemories === 'function'
+                ? _storage.selectActiveMemories(mems, roleId).filter(function (m) { return !!m.content; }) : [];
             usable.sort(function (a, b) { return (Number(b.importance) || 3) - (Number(a.importance) || 3); });
             usable.slice(0, 12).forEach(function (m) { memLines.push('· ' + m.content); });
         } catch (e) {}

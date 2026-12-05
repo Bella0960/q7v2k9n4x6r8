@@ -483,11 +483,13 @@
         var memories = result ? result.value : Storage.getMemories(contactId);
         var roleScoped = result?.ok && (result.meta?.source === 'chat_memories_' + contactId ||
             result.meta?.source === 'phone_data_v2');
-        return (Array.isArray(memories) ? memories : []).filter(function (memory) {
+        var scoped = (Array.isArray(memories) ? memories : []).filter(function (memory) {
             if (!memory || isPrivateGroupRecord(memory)) return false;
             var owner = memory.sourceRoleId;
             return owner != null ? String(owner) === String(contactId) : roleScoped;
         });
+        if (typeof Storage.selectActiveMemories !== 'function') throw new Error('记忆过滤接口不可用');
+        return Storage.selectActiveMemories(scoped, contactId);
     }
 
     NS.buildPhoneRoleContext = function (contactId, currentAppId, splitForBudget) {

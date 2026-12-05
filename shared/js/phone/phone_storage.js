@@ -305,6 +305,22 @@
         return [];
     };
 
+    // Prompt projection is read-only: keep raw records for memory management and backup.
+    NS.selectActiveMemories = function (list, contactId) {
+        if (contactId == null || !String(contactId).trim()) return [];
+        var owner = String(contactId);
+        return (Array.isArray(list) ? list : []).filter(function (m) {
+            if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+            if ((m.sourceRoleId != null && String(m.sourceRoleId) !== owner) ||
+                (m.roleId != null && String(m.roleId) !== owner)) return false;
+            if (m.privateFromGroup === true || m.type === 'group_private' ||
+                m.type === 'group_game_private' || m.visibility === 'private' ||
+                m.visibility === 'role_only') return false;
+            return (m.status == null || m.status === 'confirmed' || m.status === 'fixed') &&
+                typeof (m.content || m.text) === 'string' && !!(m.content || m.text).trim();
+        });
+    };
+
     NS.saveMemories = function (contactId, list) {
         // A missing primary may be initialized; a malformed primary must not be overwritten.
         if (contactId == null || !String(contactId).trim() || !Array.isArray(list)) return false;
