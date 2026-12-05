@@ -226,6 +226,9 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   const file=form.get('file');if(!file||typeof file.arrayBuffer!=='function')throw new ApiError(400,'COMMUNITY_FILE_REQUIRED','请选择文件');
   if(file.size<1||file.size>MAX_COMMUNITY_FILE_BYTES)throw new ApiError(413,'COMMUNITY_FILE_SIZE_LIMIT','单个文件不能超过 10 MB');
   const bytes=new Uint8Array(await file.arrayBuffer()),descriptor=fileDescriptor(file,bytes);
+  const usage=sql("SELECT COUNT(*) AS file_count,COALESCE(SUM(byte_size),0) AS total_bytes FROM community_files WHERE owner_account_id=? AND status='active'",actor.account_id)[0];
+  if(Number(usage.file_count)>=100)throw new ApiError(429,'COMMUNITY_FILE_COUNT_LIMIT','个人资源库最多保存 100 个文件');
+  if(Number(usage.total_bytes)+bytes.length>100*1024*1024)throw new ApiError(413,'COMMUNITY_FILE_QUOTA_EXCEEDED','个人资源库总容量不能超过 100 MB');
   const fileId=id(),objectKey='community-files/'+actor.account_id+'/'+fileId,timestamp=now();
   await bucket.put(objectKey,bytes,{httpMetadata:{contentType:'application/octet-stream',cacheControl:'private, no-store'},customMetadata:{fileId,ownerAccountId:actor.account_id,fileName:descriptor.name}});
   try{sql('INSERT INTO community_files(id,owner_account_id,object_key,file_name,content_type,byte_size,created_at) VALUES(?,?,?,?,?,?,?)',fileId,actor.account_id,objectKey,descriptor.name,descriptor.type,bytes.length,timestamp);}
