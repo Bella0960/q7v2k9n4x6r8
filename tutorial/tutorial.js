@@ -21,12 +21,21 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-06',
+      pr: 638,
+      taskId: 'R91-V11-TRAE-035',
+      guideIds: ['chat-history-recovery', 'chat-list-actions'],
+      title: '聊天图片刷新后恢复',
+      status: 'qa-pending',
+      highlights: ['聊天图片在刷新、整页重渲染或从设置页返回后会从本机媒体库重新恢复；发送失败时不会留下无引用的图片资源。']
+    },
+    {
+      date: '2026-12-06',
       pr: 637,
       taskId: 'R91-V11-TRAE-035',
       guideIds: ['chat-settings', 'chat-list-actions'],
       title: '视频通话初始标题修正',
       status: 'qa-pending',
-      highlights: ['从加号菜单进入视频通话时，打开即显示“视频通话”，不再在连接前短暂误显“语音通话”；语音与群通话标题保持正确。']
+      highlights: ['从加号菜单进入视频通话时，打开即显示“视频通话”和“切换语音”，不再在连接前短暂误显语音模式；语音与群通话标题保持正确。']
     },
     {
       date: '2026-12-05',

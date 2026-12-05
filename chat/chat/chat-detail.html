@@ -2795,7 +2795,9 @@
         refreshChatTitle();
         // 从对话设置页/线下剧情页 history.back() 返回时（bfcache 恢复），
         // 重新读取备注刷新标题，并重新渲染消息列表（过滤掉线下模式消息）
+        var _chatImagePageActive = true;
         window.addEventListener('pageshow', function (e) {
+            _chatImagePageActive = true;
             refreshChatTitle();
             if (e.persisted && typeof renderAllMessages === 'function') {
                 renderAllMessages();
@@ -3910,12 +3912,20 @@
         var _chatImageMediaRepo = (window.PhoneStorage && window.PhoneStorage.MediaRepository)
             ? new window.PhoneStorage.MediaRepository() : null;
         var _chatImageObjectUrls = Object.create(null);
+        var _chatImagePendingObjectUrls = Object.create(null);
+        var _chatImageGeneration = 0;
+        // pagehide revokes these URLs; the existing pageshow handler flips
+        // _chatImagePageActive back before re-rendering bfcache restores.
         function resolveGeneratedImage(bubble, assetId, description) {
             if (!assetId || !_chatImageMediaRepo) return;
             var box = bubble.querySelector('.vimg-box');
             if (!box) return;
             function attach(url) {
-                if (!box.isConnected) return;
+                // Batch history rendering assembles rows in a DocumentFragment before
+                // mounting. Do NOT bail out when box.isConnected is false: doing so for
+                // a cached object URL left the image as a permanent placeholder after
+                // reload, because nothing retried after the fragment was appended.
+                // Rendering into a detached box is safe; discarded stale boxes are GC'd.
                 box.innerHTML = '';
                 var image = document.createElement('img');
                 image.className = 'msg-media-img';
@@ -3943,15 +3953,44 @@
             }
             var cached = _chatImageObjectUrls[assetId];
             if (cached) { attach(cached.url); return; }
-            _chatImageMediaRepo.toObjectUrl(assetId).then(function (result) {
-                if (!result || !result.ok || !result.value) return;
-                _chatImageObjectUrls[assetId] = result.value;
-                attach(result.value.url);
-            }).catch(function (error) {
-                console.warn('[ChatImage] 图片资源读取失败:', error && error.message ? error.message : 'unknown');
+            var generation = _chatImageGeneration;
+            var pending = _chatImagePendingObjectUrls[assetId];
+            if (!pending) {
+                pending = _chatImageMediaRepo.toObjectUrl(assetId).then(function (result) {
+                    if (_chatImagePendingObjectUrls[assetId] === pending) {
+                        delete _chatImagePendingObjectUrls[assetId];
+                    }
+                    if (!result || !result.ok || !result.value) return null;
+                    return result.value;
+                }).catch(function (error) {
+                    if (_chatImagePendingObjectUrls[assetId] === pending) {
+                        delete _chatImagePendingObjectUrls[assetId];
+                    }
+                    console.warn('[ChatImage] 图片资源读取失败:', error && error.message ? error.message : 'unknown');
+                    return null;
+                });
+                _chatImagePendingObjectUrls[assetId] = pending;
+            }
+            pending.then(function (value) {
+                if (!value) return;
+                // A pagehide may have revoked URLs while IDB was reading. Stale
+                // generations must not cache or attach their late URL; revoke it.
+                if (!_chatImagePageActive || generation !== _chatImageGeneration) {
+                    try { value.revoke(); } catch (e) {}
+                    return;
+                }
+                // Multiple rows may reference the same asset in one generation.
+                // Share one URL and attach it to every requesting box.
+                if (!_chatImageObjectUrls[assetId]) _chatImageObjectUrls[assetId] = value;
+                attach(value.url);
             });
         }
         window.addEventListener('pagehide', function () {
+            _chatImagePageActive = false;
+            _chatImageGeneration += 1;
+            // Detach waiters from the next page generation; their late results
+            // are revoked by the generation check above.
+            _chatImagePendingObjectUrls = Object.create(null);
             Object.keys(_chatImageObjectUrls).forEach(function (assetId) {
                 try { _chatImageObjectUrls[assetId].revoke(); } catch (e) {}
                 delete _chatImageObjectUrls[assetId];

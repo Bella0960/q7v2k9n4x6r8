@@ -4,6 +4,14 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-06 · R91-V11-TRAE-035 自审加固（#637/#638）
+
+- 以独立审查视角复查两笔小修复，发现并纠正：①初始视频通话的“切换视频”按钮文案仍反向；②图片回归最初只有源码正则、证明力不足；③浏览器测试误接入 build 前的 `test:images`/`test:chat:call`，导致 CI 找不到 dist（已拆出 `:browser` 脚本并放在 Chat Foundation build 后）；④图片 Object URL 在 pagehide 后迟到结果、同 asset 并发读取和 bfcache 恢复时缺少代次/去重处理。
+- #637 最终 head `10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`：`call-overlay.js` 初始化标题、aria-label 与反向切换文案；新增真实 Chromium `tests/chat-call-title.browser.test.mjs`（单聊视频/语音、群语音），旧代码回退验证会失败；Node 通话契约 8/8；Chat Foundation 在 build 后执行。六项 PR 检查最终全绿。
+- #638 最终 head `62b8b8067cc3c256f0aa45983a78e44434268cad`：移除离屏 box 的 isConnected 早退；新增真实 Chromium `tests/chat-image-reload.browser.test.mjs`，覆盖上传、缓存整表重渲染、刷新 IDB 恢复、bfcache 式 pagehide/pageshow；同 asset 并发请求去重、pagehide generation 失效并 revoke 迟到 URL、复用既有 pageshow 重渲染避免双重渲染；旧代码回退验证会失败。Node 图片管线 8/8、相关聊天契约 175/175、教程 19/19、build 成功；六项 PR 检查最终全绿。
+- 验证边界：bfcache 用 PageTransitionEvent 模拟，不等同真实手机浏览器往返；虚拟列表默认关闭，未做 >500 条虚拟窗口专项；未做真机、QA release、生产部署。两 PR 均 Draft，未合并/组批/发布。`chat-detail.html` 属 W05 路径，仍需总控协调纳入统一候选。
+- 自评：功能正确性与回归证据较初版明显提高，但未达到可宣称 95 分整体交付的程度；主要扣分项是历史集成/真机/QA 未覆盖、测试仍有静态契约部分、两分支教程插入需合并协调。禁止把单 PR 六项绿等同于 QA 51 道全绿或发布成功。
+
 ## 2026-12-06 · R91-V11-FINAL
 
 - 从 V11 施工 head `7456a23ad29a2b2c70bb546095453b4b5258556e` 收尾。已确认现有心跳属于用户设备前台租约，不能解释为联系人在线。聊天详情继续显示真实正在输入状态，静默时只显示线上聊天模式，停用将模式显示成在线绿点的规则。首页仅显示真实未读。
