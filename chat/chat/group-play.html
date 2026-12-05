@@ -291,7 +291,7 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
         if(String(groups[i]&&groups[i].id)===String(group.id)){groups[i]=group;found=true;break;}
       }
       if(!found){notify('群聊已不存在，保存失败');return false;}
-      try{var encoded=JSON.stringify(groups);localStorage.setItem('phone_groups',encoded);if(localStorage.getItem('phone_groups')!==encoded)return false;if(message)notify(message);return true;}
+      try{var encoded=JSON.stringify(groups);localStorage.setItem('phone_groups',encoded);if(localStorage.getItem('phone_groups')!==encoded){notify('设置保存失败，请重试');return false;}if(message)notify(message);return true;}
       catch(e){notify('保存失败：本地存储空间不足');return false;}
     }
     if (!group.ownerId) group.ownerId='__user';
@@ -335,23 +335,34 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       button.style.opacity=isCurrent?'.58':'1';
       button.style.cursor=isCurrent?'default':'pointer';
     });
+    // Keep the existing storage and settings contract. A rejected write must
+    // restore the control, and dependent cleanup must only follow a saved change.
+    function commitGroupSetting(key,value,message){
+      var previous=group.settings[key];
+      group.settings[key]=value;
+      if(!persist(message)){
+        group.settings[key]=previous;
+        renderSettings();
+        return false;
+      }
+      return true;
+    }
     document.querySelectorAll('[data-setting]').forEach(function(input){
       input.addEventListener('change',function(){
-        group.settings[input.getAttribute('data-setting')]=!!input.checked;
-        if(input.getAttribute('data-setting')==='followUpEnabled'&&!input.checked){
+        var key=input.getAttribute('data-setting');
+        var value=!!input.checked;
+        if(commitGroupSetting(key,value,'设置已保存')&&key==='followUpEnabled'&&!value){
           try{localStorage.removeItem('chat_followup_state_group_'+groupId);}catch(e){}
         }
-        persist('设置已保存');
       });
     });
     document.getElementById('groupChatMode').addEventListener('change',function(){
-      group.settings.chatMode=this.value==='offline'?'offline':'online';
-      persist(group.settings.chatMode==='offline'?'已切换为线下群聊':'已切换为线上群聊');
+      var mode=this.value==='offline'?'offline':'online';
+      commitGroupSetting('chatMode',mode,mode==='offline'?'已切换为线下群聊':'已切换为线上群聊');
     });
     document.getElementById('autoTalkRounds').addEventListener('change',function(){
       var rounds=parseInt(this.value,10);
-      group.settings.autoTalkRounds=[0,1,2].indexOf(rounds)!==-1?rounds:1;
-      persist('自动接话次数已保存');
+      commitGroupSetting('autoTalkRounds',[0,1,2].indexOf(rounds)!==-1?rounds:1,'自动接话次数已保存');
     });
     var expandedMembers={};
     var CHEVRON_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
