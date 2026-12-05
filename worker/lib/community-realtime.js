@@ -15,8 +15,13 @@ export class CommunityRealtime {
       if (request.headers.get('Upgrade') !== 'websocket') {
         return new Response('WebSocket upgrade required', { status: 426 });
       }
+      const accountId = String(request.headers.get('x-community-account-id') || '');
+      if (!/^[A-Za-z0-9_-]{8,80}$/.test(accountId)) {
+        return Response.json({ ok: false, error: 'ACCOUNT_REQUIRED' }, { status: 403 });
+      }
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
+      server.serializeAttachment({ accountId });
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment({ accountId: String(new URL(request.url).searchParams.get('accountId') || '') });
       return new Response(null, { status: 101, webSocket: client });
@@ -37,6 +42,22 @@ export class CommunityRealtime {
         } catch {}
       }
       return Response.json({ ok: true, closed });
+    }
+
+    if (url.pathname === '/revoke' && request.method === 'POST') {
+      let payload;
+      try { payload = await request.json(); }
+      catch { return Response.json({ ok: false, error: 'INVALID_REQUEST' }, { status: 400 }); }
+      const accountId = String(payload?.accountId || '');
+      let revoked = 0;
+      for (const socket of this.ctx.getWebSockets()) {
+        const attachment = socket.deserializeAttachment() || {};
+        if (!accountId || attachment.accountId === accountId) {
+          try { socket.close(4001, 'community access revoked'); } catch {}
+          revoked += 1;
+        }
+      }
+      return Response.json({ ok: true, revoked });
     }
 
     if (url.pathname === '/broadcast' && request.method === 'POST') {
