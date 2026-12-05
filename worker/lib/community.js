@@ -50,8 +50,75 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
   sql('INSERT INTO community_audit(id,actor_account_id,action,target_id,created_at) VALUES(?,?,?,?,?)',id(),actor.account_id,'invite_create',inviteId,timestamp);
   return ok({invite:{code,id:inviteId,maxUses,expiresAt:timestamp+expiresInDays*86400000}});
  }
+ function audit(actor,action,targetId,timestamp){sql('INSERT INTO community_audit(id,actor_account_id,action,target_id,created_at) VALUES(?,?,?,?,?)',id(),actor.account_id,action,targetId,timestamp);}
+ function targetExists(type,targetId){
+  if(type==='post')return Boolean(sql("SELECT id FROM community_posts WHERE id=? AND status<>'deleted'",targetId)[0]);
+  if(type==='comment')return Boolean(sql("SELECT id FROM community_comments WHERE id=? AND status<>'deleted'",targetId)[0]);
+  if(type==='member')return Boolean(sql("SELECT account_id FROM community_members WHERE account_id=?",targetId)[0]);
+  return false;
+ }
+ async function relationship(request,match,method,kind){
+  const actor=await joined(request),other=match[1];
+  if(other===actor.account_id)throw new ApiError(400,'INVALID_RELATIONSHIP','不能对自己执行此操作');
+  if(!sql("SELECT account_id FROM community_members WHERE account_id=? AND status='active'",other)[0])throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
+  const table=kind==='follow'?'community_follows':'community_blocks',left=kind==='follow'?'follower_account_id':'blocker_account_id',right=kind==='follow'?'followed_account_id':'blocked_account_id';
+  if(method==='POST'){sql('INSERT OR IGNORE INTO '+table+'('+left+','+right+',created_at) VALUES(?,?,?)',actor.account_id,other,now());if(kind==='block')sql('DELETE FROM community_follows WHERE (follower_account_id=? AND followed_account_id=?) OR (follower_account_id=? AND followed_account_id=?)',actor.account_id,other,other,actor.account_id);}
+  else sql('DELETE FROM '+table+' WHERE '+left+'=? AND '+right+'=?',actor.account_id,other);
+  return ok({active:method==='POST'});
+ }
+ async function react(request,match,method,kind){
+  const actor=await joined(request),postId=match[1];
+  if(!sql("SELECT id FROM community_posts WHERE id=? AND status='published'",postId)[0])throw new ApiError(404,'POST_NOT_FOUND','帖子不存在或不可见');
+  const table=kind==='like'?'community_post_likes':'community_bookmarks';
+  if(method==='POST')sql('INSERT OR IGNORE INTO '+table+'(post_id,account_id,created_at) VALUES(?,?,?)',postId,actor.account_id,now());
+  else sql('DELETE FROM '+table+' WHERE post_id=? AND account_id=?',postId,actor.account_id);
+  return ok({active:method==='POST'});
+ }
+ async function report(request,match){
+  const actor=await joined(request),body=await readJsonBody(request,4096),type=match[1],targetId=match[2],reason=String(body.reason||'').trim(),details=String(body.details||'').trim();
+  if(!['spam','harassment','impersonation','unsafe','privacy','other'].includes(reason)||details.length>1000)throw new ApiError(400,'INVALID_REPORT','举报原因无效或补充说明过长');
+  if(!targetExists(type,targetId))throw new ApiError(404,'REPORT_TARGET_NOT_FOUND','举报对象不存在');
+  const reportId=id(),timestamp=now();
+  try{sql('INSERT INTO community_reports(id,reporter_account_id,target_type,target_id,reason,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',reportId,actor.account_id,type,targetId,reason,details,timestamp,timestamp);}catch(error){if(String(error?.message||'').includes('UNIQUE'))throw new ApiError(409,'REPORT_ALREADY_EXISTS','你已举报过此内容');throw error;}
+  return ok({report:{id:reportId,status:'open'}});
+ }
+ async function moderate(request,match,method){
+  const actor=await accountAuth.requireActiveAdmin(request),body=await readJsonBody(request,4096),kind=match[1],targetId=match[2],timestamp=now();
+  if(kind==='posts'){
+   const status=body.status==null?null:String(body.status),pinned=body.pinned,featured=body.featured;
+   if(status!==null&&!['published','hidden','deleted'].includes(status))throw new ApiError(400,'INVALID_MODERATION_STATUS','帖子状态无效');
+   if(pinned!==undefined&&typeof pinned!=='boolean'||featured!==undefined&&typeof featured!=='boolean')throw new ApiError(400,'INVALID_MODERATION_FLAG','管理标记必须是布尔值');
+   const post=sql('SELECT id FROM community_posts WHERE id=?',targetId)[0];if(!post)throw new ApiError(404,'POST_NOT_FOUND','帖子不存在');
+   sql('UPDATE community_posts SET status=COALESCE(?,status),pinned=COALESCE(?,pinned),featured=COALESCE(?,featured),updated_at=? WHERE id=?',status,pinned===undefined?null:Number(pinned),featured===undefined?null:Number(featured),timestamp,targetId);
+  }else if(kind==='members'){
+   const status=String(body.status||'');if(!['active','suspended','removed'].includes(status))throw new ApiError(400,'INVALID_MEMBER_STATUS','成员状态无效');
+   if(targetId===actor.account_id)throw new ApiError(400,'CANNOT_MODERATE_SELF','不能处置当前管理员账号');
+   const member=sql('SELECT account_id FROM community_members WHERE account_id=?',targetId)[0];if(!member)throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
+   sql('UPDATE community_members SET status=? WHERE account_id=?',status,targetId);
+  }else if(kind==='reports'){
+   const status=String(body.status||''),resolution=String(body.resolution||'').trim();if(!['reviewing','resolved','rejected'].includes(status)||resolution.length>1000)throw new ApiError(400,'INVALID_REPORT_STATUS','举报处理状态或说明无效');
+   const item=sql('SELECT id FROM community_reports WHERE id=?',targetId)[0];if(!item)throw new ApiError(404,'REPORT_NOT_FOUND','举报记录不存在');
+   sql('UPDATE community_reports SET status=?,resolution=?,updated_at=? WHERE id=?',status,resolution,timestamp,targetId);
+  }else return null;
+  audit(actor,'moderate_'+kind,targetId,timestamp);return ok({updated:true});
+ }
+ async function listReports(request){
+  await accountAuth.requireActiveAdmin(request);const url=new URL(request.url),status=String(url.searchParams.get('status')||'open');
+  if(!['open','reviewing','resolved','rejected','all'].includes(status))throw new ApiError(400,'INVALID_REPORT_STATUS','举报筛选状态无效');
+  const rows=sql("SELECT id,reporter_account_id,target_type,target_id,reason,details,status,resolution,created_at,updated_at FROM community_reports WHERE (?='all' OR status=?) ORDER BY created_at DESC LIMIT 100",status,status);
+  return ok({reports:rows.map(row=>({...row,createdAt:Number(row.created_at),updatedAt:Number(row.updated_at)}))});
+ }
  async function handle(request,path,method) {
   try {
+   if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
+   const moderation=/^\/api\/admin\/community\/(posts|members|reports)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
+   if(moderation&&method==='PATCH')return await moderate(request,moderation,method);
+   const relation=/^\/api\/community\/members\/([A-Za-z0-9_-]{8,80})\/(follow|block)$/.exec(path);
+   if(relation&&['POST','DELETE'].includes(method))return await relationship(request,relation,method,relation[2]);
+   const reaction=/^\/api\/community\/posts\/([A-Za-z0-9_-]{8,80})\/(like|bookmark)$/.exec(path);
+   if(reaction&&['POST','DELETE'].includes(method))return await react(request,reaction,method,reaction[2]);
+   const reportMatch=/^\/api\/community\/reports\/(post|comment|member)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
+   if(reportMatch&&method==='POST')return await report(request,reportMatch);
    if(path==='/api/community/invites/redeem'&&method==='POST')return await redeem(request);
    if(path==='/api/community/me'&&method==='GET'){
     const account=await signedIn(request), row=sql('SELECT status,joined_at FROM community_members WHERE account_id=?',account.account_id)[0]||null;
