@@ -26,6 +26,11 @@ test('real community interactions are idempotent, block-aware and admin-moderate
  const handled=await h.admin('/api/admin/community/reports/'+report.json.report.id,admin,{method:'PATCH',body:{status:'resolved',resolution:'已核查'}});assert.equal(handled.status,200,handled.text);
  const blocked=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});assert.equal(blocked.status,200);
  const feed=await h.admin('/api/community/posts',bob);assert.equal(feed.status,200);assert.equal(feed.json.posts.some(item=>item.id===postId),false);
+ const directComments=await h.admin('/api/community/posts/'+postId+'/comments',bob);assert.equal(directComments.status,404);
+ const directReply=await h.admin('/api/community/posts/'+postId+'/comments',bob,{method:'POST',body:{body:'blocked'}});assert.equal(directReply.status,404);
+ const directLike=await h.admin('/api/community/posts/'+postId+'/like',bob,{method:'POST'});assert.equal(directLike.status,404);
+ const directBookmark=await h.admin('/api/community/posts/'+postId+'/bookmark',bob,{method:'POST'});assert.equal(directBookmark.status,404);
+ const refollow=await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});assert.equal(refollow.status,403);
  const hidden=await h.admin('/api/admin/community/posts/'+postId,admin,{method:'PATCH',body:{status:'hidden',pinned:true,featured:true}});assert.equal(hidden.status,200,hidden.text);
  const feedAfter=await h.admin('/api/community/posts',alice);assert.equal(feedAfter.status,200);assert.equal(feedAfter.json.posts.some(item=>item.id===postId),false);
  assert.equal(h.exec('SELECT status FROM community_reports WHERE id=?',report.json.report.id)[0].status,'resolved');
