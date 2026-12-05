@@ -8,7 +8,7 @@
     <script src="../../shared/js/native-feel.js"></script>
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archreview1"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1051,7 +1051,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     let currentMemId = null;
 
     const CAT_LABEL = { key: '关键事件', plot: '剧情', detail: '生活细节', anniversary: '纪念日', preference: '互动偏好' };
-    const STATUS_LABEL = { pending: '待确认', confirmed: '已确认', fixed: '已固定' };
+    const STATUS_LABEL = { pending: '待确认', confirmed: '已确认', fixed: '已固定', 'superseded-fixed':'旧版本', 'superseded-confirmed':'旧版本', withdrawn:'已撤销' };
 
     var _storage = window.PhoneStorage;
 
@@ -1158,9 +1158,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         if (fixed) parts.push(fixed + '条已固定');
         el.textContent = parts.join(' · ');
     }
-    let renderedMemories = [];
+    let renderedMemories = [], renderedMemoryRole = null;
+    function revisionProtected(m, list) {
+        return !!(m && (m.source === 'user-correction' || ['superseded-fixed','superseded-confirmed','withdrawn'].includes(m.status) ||
+            list.some(item => item && item.source === 'user-correction' && Array.isArray(item.sourceMemoryIds) && item.sourceMemoryIds.includes(m.id))));
+    }
     function renderLib() {
         const list = document.getElementById('libList');
+        renderedMemoryRole = currentMemId;
         renderedMemories = loadMemories(currentMemId);
         const arr = renderedMemories.map((memory, index) => ({ memory, index })).filter(entry => entry.memory);
         refreshLibSub();
@@ -1185,10 +1190,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                 btns = '<button type="button" class="lib-btn" data-act="unfix" data-i="' + i + '">取消钉住</button>' +
                        '<button type="button" class="lib-btn ghost" data-act="del" data-i="' + i + '">删除</button>';
             }
+            const api = window.MemoryRecall;
+            const canRevise = !!(m.id && String(m.sourceRoleId || '') === String(currentMemId) &&
+                (m.roleId == null || String(m.roleId) === String(currentMemId)) &&
+                ['fixed','confirmed'].includes(m.status) && api && typeof api.confirmMemoryCorrection === 'function' &&
+                window.__MAO_ACCOUNT_SCOPE__?.ready === true);
+            if (revisionProtected(m, renderedMemories)) btns = '';
+            if (canRevise) {
+                btns += '<button type="button" class="lib-btn" data-act="revise" data-i="' + i + '">修订</button>';
+                if (m.source === 'user-correction') btns += '<button type="button" class="lib-btn" data-act="undo-revision" data-i="' + i + '">撤销修订</button>';
+            }
             return '<div class="lib-item">' +
                 '<div class="lib-text">' + escapeHtml(m.content || m.text) + '</div>' +
                 '<div class="lib-meta">' +
-                    '<span class="lib-tag ' + tagCls + '">' + (STATUS_LABEL[st] || '已确认') + '</span>' +
+                    '<span class="lib-tag ' + tagCls + '">' + (STATUS_LABEL[st] || '状态待核对') + '</span>' +
                     '<span class="lib-tag">' + (CAT_LABEL[m.category] || '生活细节') + '</span>' +
                     '<span class="lib-tag">重要性 ' + (m.importance || 3) + '/5</span>' +
                 '</div>' +
@@ -1599,7 +1614,28 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const act = btn.getAttribute('data-act');
         const idx = parseInt(btn.getAttribute('data-i'), 10);
         const arr = loadMemories(currentMemId);
-        if (isNaN(idx) || !renderedMemories[idx]) return;
+        if (isNaN(idx) || !renderedMemories[idx] || renderedMemoryRole !== currentMemId) return;
+        if (JSON.stringify(arr[idx]) !== JSON.stringify(renderedMemories[idx])) { renderLib(); return; }
+        if (act === 'revise' || act === 'undo-revision') {
+            const role = currentMemId, expected = renderedMemories[idx], account = window.__MAO_ACCOUNT_SCOPE__;
+            const api = window.MemoryRecall;
+            if (!api || !account || account.ready !== true) { alert('记忆组件或账号尚未就绪'); return; }
+            const opts = { confirmed:true, accountId:account.accountId, getCurrentRoleId:()=>currentMemId };
+            let result;
+            if (act === 'revise') {
+                const text = window.prompt('修订记忆（原版本会保留）', expected.content || expected.text || '');
+                if (text === null || !text.trim()) return;
+                if (!confirm('确认保存修订？旧版本将保留，但不再参与聊天。')) return;
+                result = api.confirmMemoryCorrection(role,expected,text,opts);
+            } else {
+                if (!confirm('撤销这次修订并恢复上一版本？')) return;
+                result = api.undoMemoryCorrection(role,expected,opts);
+            }
+            if (!result || !result.ok) { alert('修订未保存，请检查记录后重试'); renderLib(); return; }
+            document.dispatchEvent(new Event('memory-space-change'));
+            renderLib(); return;
+        }
+        if (revisionProtected(arr[idx],arr)) { alert('修订记录请使用修订或撤销入口'); return; }
         if (act === 'del') {
             if (!confirm('删除这条记忆？')) return;
             if (!_storage.deleteMemoryEntry(currentMemId, renderedMemories[idx])) { alert('删除失败，请重试'); return; }
