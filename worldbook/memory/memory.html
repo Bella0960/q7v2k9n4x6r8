@@ -8,7 +8,7 @@
     <script src="../../shared/js/native-feel.js"></script>
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archreview1"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archwriters1"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1227,8 +1227,34 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         try { return JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) { return {}; }
     }
     async function runSummary(historySlice, isAll, processedTo) {
-        const summaryId = currentMemId;
-        const revision = _storage.getMemoryArchive(summaryId).revision;
+        const summaryId=String(currentMemId||''), recall=window.MemoryRecall, account=window.__MAO_ACCOUNT_SCOPE__;
+        const accountId=account && account.accountId;
+        if (!summaryId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidates!=='function') { alert('记忆组件或账号未就绪'); return; }
+        const roles=_storage.result.getCharacters();
+        if (!roles.ok || !roles.value.some(role=>role && String(role.id)===summaryId && role.type!=='group' && role.isGroup!==true)) { alert('当前角色不可用'); return; }
+        const historyKey='chat_history_'+summaryId, archiveKey='chat_memory_archive_v1_'+summaryId, cursorKey='chat_summary_processed_'+summaryId;
+        let rawHistory,rawArchive,rawCursor;
+        try {
+            rawHistory=localStorage.getItem(historyKey);rawArchive=localStorage.getItem(archiveKey);rawCursor=localStorage.getItem(cursorKey);
+            if (rawHistory===null) throw Error('missing history');
+            const history=JSON.parse(rawHistory), archive=rawArchive===null?{hidden:[]}:JSON.parse(rawArchive);
+            if (!Array.isArray(history) || !archive || !Array.isArray(archive.hidden)) throw Error('invalid history');
+            const visible=_storage.getMemoryArchiveEntries(summaryId,history);
+            let selected;
+            if (isAll) {
+                let start=rawCursor===null?0:Number(rawCursor);
+                if (!Number.isSafeInteger(start) || start<0) throw Error('invalid cursor');
+                if (start>history.length) start=0;
+                if (!Number.isSafeInteger(processedTo) || processedTo<start || processedTo>history.length) throw Error('invalid range');
+                selected=visible.filter(entry=>entry.index>=start && entry.index<processedTo).map(entry=>entry.message);
+            } else selected=visible.slice(-historySlice.length).map(entry=>entry.message);
+            if (JSON.stringify(selected)!==JSON.stringify(historySlice)) throw Error('stale selection');
+        } catch (_) { alert('聊天存档或整理范围已变化，请重试'); return; }
+        const currentSource=()=>{try{return window.__MAO_ACCOUNT_SCOPE__===account && account.ready===true &&
+            account.accountId===accountId && String(currentMemId)===summaryId &&
+            localStorage.getItem(historyKey)===rawHistory && localStorage.getItem(archiveKey)===rawArchive &&
+            localStorage.getItem(cursorKey)===rawCursor;}catch(_){return false;}};
+        if (!currentSource()) return;
         const config = getAiConfig();
         const apiKey = (config.apiKey || '').trim();
         if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
@@ -1236,18 +1262,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const cats = getSelectedCats();
         const catNames = cats.map(c => CAT_LABEL[c]).join('、');
         let transcript = historySlice.map(m => {
-            if (!m || m.isError || m.role === 'system_error') return '';
+            if (!m || m.isError || m.sendFailed || m.silent || m.privateFromGroup || !['sent','user','received','assistant'].includes(m.role) || m.groupId!=null || m.memberId!=null || ['group_private','group_game_private'].includes(m.type) || ['private','role_only'].includes(m.visibility) || (m.sourceRoleId!=null && String(m.sourceRoleId)!==summaryId) || (m.roleId!=null && String(m.roleId)!==summaryId)) return '';
             const who = (m.role === 'sent' || m.role === 'user') ? '用户' : '角色';
-            return who + '：' + String(m.text || m.content || m.desc || '').trim();
+            const content=recall.cleanText(m.text || m.content || m.desc || '');
+            return content ? who + '：' + content : '';
         }).filter(Boolean).join('\n');
         // Keep summary input bounded. The original messages are never changed or deleted.
-        if (transcript.length > 4000) transcript = transcript.slice(0, 3800) + '\n…（摘要输入达到上限，原文仍完整保留）';
+        if (!transcript.trim() || transcript.length>4000) { alert('可整理内容为空或过长，请缩小范围'); return; }
         const btn = isAll ? document.getElementById('btnManualAll') : document.getElementById('btnManualRecent');
+        if (btn.disabled) return;
         btn.disabled = true;
         const oldText = btn.textContent;
         btn.textContent = '正在总结...';
         try {
-            const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
             const text = (await window.PhoneAPI.complete({
                 apiConfig: config,
                 temperature: 0.3,
@@ -1259,60 +1286,22 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                     { role: 'user', content: '聊天记录：\n' + transcript }
                 ]
             })).trim();
-            if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || _storage.getMemoryArchive(summaryId).revision !== revision) return;
+            if (!currentSource()) { alert('原始聊天已变化，本次未保存'); return; }
             const jsonMatch = text.match(/\[[\s\S]*\]/);
             if (!jsonMatch) throw new Error('memory-json-invalid');
             let items;
             try { items = JSON.parse(jsonMatch[0]); } catch (e) { throw new Error('memory-json-invalid'); }
             if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-            const mems = loadMemories(summaryId);
-            const now = Date.now();
-            let autoN = 0, pendingN = 0, reinforcedN = 0;
-            items.forEach(it => {
-                if (!it || !it.content) return;
-                const content = String(it.content).trim().slice(0, 240);
-                const key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                const duplicate = mems.find(e => {
-                    const old = String(e && e.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                    return old && old === key;
-                });
-                const imp = Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3));
-                if (duplicate) {
-                    duplicate.reinforcementCount = Math.max(1, Number(duplicate.reinforcementCount) || 1) + 1;
-                    duplicate.lastReinforcedAt = now;
-                    duplicate.updatedAt = now;
-                    duplicate.importance = Math.max(Number(duplicate.importance) || 3, imp);
-                    reinforcedN++;
-                    return;
-                }
-                const st = imp >= 4 ? 'confirmed' : 'pending';
-                if (st === 'confirmed') autoN++; else pendingN++;
-                mems.push({
-                    id: 'mem_' + now.toString(36) + '_' + mems.length.toString(36),
-                    content: content,
-                    category: ['key', 'plot', 'detail', 'anniversary', 'preference'].indexOf(it.category) !== -1 ? it.category : 'detail',
-                    importance: imp,
-                    status: st,
-                    createdAt: now,
-                    lastReinforcedAt: now,
-                    reinforcementCount: 1,
-                    source: 'manual-summary',
-                    sourceRoleId: String(summaryId),
-                    sourceMessageCount: historySlice.length
-                });
-            });
-            if (!saveMemories(summaryId, mems)) { alert('记忆保存失败，请重试'); return; }
-            // Only chronological "next batch" summaries advance this cursor.
-            // Summarizing recent N messages must never mark older history as processed.
-            if (isAll && Number.isFinite(Number(processedTo))) {
-                try { localStorage.setItem('chat_summary_processed_' + summaryId, String(Number(processedTo))); } catch (e) {}
+            const result=recall.appendReviewCandidates(summaryId,items,{source:'manual-summary',sourceMessageCount:historySlice.length,isCurrent:currentSource});
+            if (!result.ok) { alert('整理未保存，原记忆和进度仍保留'); return; }
+            if (!currentSource()) { alert('记忆已保存，但进度未更新'); return; }
+            if (isAll) {
+                localStorage.setItem(cursorKey,String(processedTo));
+                if (localStorage.getItem(cursorKey)!==String(processedTo)) { alert('记忆已保存，但进度未更新'); return; }
             }
-            try { localStorage.setItem('chat_last_summary_' + summaryId, String(now)); } catch (e) {}
-            let msg = '已整理：' + autoN + ' 条新记忆';
-            if (pendingN > 0) msg += '，' + pendingN + ' 条待确认';
-            if (reinforcedN > 0) msg += '，强化旧记忆 ' + reinforcedN + ' 条';
-            alert(msg);
+            localStorage.setItem('chat_last_summary_'+summaryId,String(Date.now()));
+            alert('已新增 '+result.added+' 条待确认记忆，原记录保留');
             refreshManual();
             renderLib();
         } catch (err) {
@@ -1424,11 +1413,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         });
     }
     // 智能合并预估
+    function mergeEligible(m,arr,roleId) {
+        return !!(m && m.status==='confirmed' && typeof m.id==='string' && m.sourceRoleId===String(roleId) && !revisionProtected(m,arr) && !['key','anniversary'].includes(m.category) && _storage.selectActiveMemories([m],roleId).length);
+    }
     function mergeEstimate() {
         const arr = loadMemories(currentMemId);
         const pools = { plot: [], detail: [], preference: [] };
         arr.forEach(m => {
-            if (m.status === 'fixed' || m.status === 'pending') return;
+            if (!mergeEligible(m,arr,currentMemId)) return;
             if (m.category === 'key' || m.category === 'anniversary') return;
             if (pools[m.category]) pools[m.category].push(m);
         });
@@ -1441,8 +1433,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         return est;
     }
     async function doMerge() {
-        const mergeRoleId = currentMemId; // Stable target across AI requests and picker changes.
-        if (!mergeRoleId) return;
+        const mergeRoleId=String(currentMemId||''), recall=window.MemoryRecall, account=window.__MAO_ACCOUNT_SCOPE__, accountId=account && account.accountId;
+        if (!mergeRoleId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidates!=='function') { alert('记忆组件或账号未就绪'); return; }
+        const validScope=()=>window.__MAO_ACCOUNT_SCOPE__===account && account.ready===true && account.accountId===accountId && String(currentMemId)===mergeRoleId;
+        const preview=JSON.stringify(loadMemories(mergeRoleId));
         const est = mergeEstimate();
         const box = document.getElementById('toolResult');
         if (!est.length) {
@@ -1455,8 +1449,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const totalFrom = est.reduce((s, e) => s + e.from, 0);
         const totalTo = est.reduce((s, e) => s + e.to, 0);
         box.innerHTML = '<div class="merge-est">合并预估：<br>' +
-            est.map(e => CAT_LABEL[e.cat] + '：' + e.from + ' 条 → ' + e.to + ' 条').join('<br>') +
-            '<br><br>合计 ' + totalFrom + ' 条 → ' + totalTo + ' 条，固定记忆与关键事件、纪念日不会被合并。</div>' +
+            est.map(e => CAT_LABEL[e.cat] + '：' + e.from + ' 条 → 生成 ' + e.to + ' 条待确认提案').join('<br>') +
+            '<br><br>合计 ' + totalFrom + ' 条 → ' + totalTo + ' 条提案，原始记录全部保留。</div>' +
             '<div style="display:flex;gap:10px;margin-top:12px;">' +
                 '<button type="button" class="btn-ghost" id="btnMergeCancel">取消</button>' +
                 '<button type="button" class="btn-primary" id="btnMergeConfirm">确认合并</button>' +
@@ -1464,17 +1458,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         document.getElementById('btnMergeCancel').addEventListener('click', () => { box.innerHTML = ''; });
         document.getElementById('btnMergeConfirm').addEventListener('click', async () => {
             const btn = document.getElementById('btnMergeConfirm');
+            if (btn.disabled || !validScope() || JSON.stringify(loadMemories(mergeRoleId))!==preview) { alert('记忆或角色已变化，请重新预览'); return; }
             btn.disabled = true;
             btn.textContent = '合并中...';
             try {
+                let added=0;
                 for (const e of est) {
+                    if (!validScope()) { alert('会话已变化，停止整理'); return; }
                     const mems = loadMemories(mergeRoleId);
-                    const pool = mems.filter(m => m.status === 'confirmed' && m.category === e.cat
-                        && m.category !== 'key' && m.category !== 'anniversary');
+                    const pool=mems.filter(m=>mergeEligible(m,mems,mergeRoleId) && m.category===e.cat);
                     if (pool.length < 3) continue;
                     const src = pool.map(m => m.content).join('\n');
-                    const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
-                    const sourceSnapshot = JSON.stringify(mems);
+                    const sourceSnapshot=JSON.stringify(mems);
+                    const currentSource=()=>validScope() && JSON.stringify(loadMemories(mergeRoleId))===sourceSnapshot;
                     const text = (await window.PhoneAPI.complete({
                         apiConfig: config,
                         temperature: 0.3,
@@ -1485,36 +1481,21 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                             { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
                         ]
                     })).trim();
-                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || JSON.stringify(loadMemories(mergeRoleId)) !== sourceSnapshot) return;
+                    if (!currentSource()) { alert('原记忆已变化，停止整理'); return; }
                     const jsonMatch = text.match(/\[[\s\S]*\]/);
                     let items = [];
                     if (jsonMatch) { try { items = JSON.parse(jsonMatch[0]); } catch (err2) {} }
                     if (!Array.isArray(items) || !items.length) continue;
-                    let arr = loadMemories(mergeRoleId);
-                    // 删除该类原已确认记忆
-                    arr = arr.filter(m => !(m.status === 'confirmed' && m.category === e.cat));
-                    // 追加合并结果
-                    items.forEach(it => {
-                        if (!it || !it.content) return;
-                        arr.push({
-                            content: String(it.content).slice(0, 160),
-                            category: e.cat,
-                            importance: Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3)),
-                            status: 'confirmed',
-                            createdAt: Date.now()
-                        });
-                    });
-                    if (!saveMemories(mergeRoleId, arr)) {
-                        alert('记忆保存失败，合并进度未继续。请检查存储空间后重试');
-                        return;
-                    }
+                    const result=recall.appendReviewCandidates(mergeRoleId,items.map(it=>({...it,category:e.cat})),{source:'merge-candidate',sourceMemoryIds:pool.map(m=>m.id),isCurrent:currentSource});
+                    if (!result.ok) { alert('本批提案未保存，原记录保留'); return; }
+                    added+=result.added;
                 }
                 box.innerHTML = '';
-                alert('合并完成');
+                alert('已生成 '+added+' 条待确认提案，原记忆全部保留');
                 renderLib();
             } catch (err) {
                 alert('合并失败：' + (err.name === 'AbortError' ? '请求超时' : '网络错误'));
-            }
+            } finally { btn.disabled=false; btn.textContent='确认合并'; }
         });
     }
 
