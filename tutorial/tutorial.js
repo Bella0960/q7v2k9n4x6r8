@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-06',
+      pr: 638,
+      taskId: 'R91-V11-TRAE-035',
+      guideIds: ['chat-list-actions'],
+      title: '聊天图片刷新后恢复',
+      status: 'qa-pending',
+      highlights: ['聊天图片在刷新或整页重渲染后会从本机媒体库恢复显示；发送失败时不会留下无引用的图片资源。']
+    },
+    {
       date: '2026-12-05',
       pr: 635,
       taskId: 'R91-V11-FINAL',
