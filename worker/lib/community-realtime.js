@@ -15,7 +15,7 @@ export class CommunityRealtime {
       if (request.headers.get('Upgrade') !== 'websocket') {
         return new Response('WebSocket upgrade required', { status: 426 });
       }
-      const accountId = String(request.headers.get('x-community-account-id') || '');
+      const accountId = String(request.headers.get('x-community-account-id') || url.searchParams.get('accountId') || '');
       if (!/^[A-Za-z0-9_-]{8,80}$/.test(accountId)) {
         return Response.json({ ok: false, error: 'ACCOUNT_REQUIRED' }, { status: 403 });
       }
