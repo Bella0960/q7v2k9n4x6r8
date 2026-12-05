@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createMaoSocial } from '../worker/lib/mao-social.js';
-import { SQL } from '../worker/migrations/0017_mao_social.js';
+import { SQL } from '../worker/migrations/0018_mao_social_encrypted.js';
 
 const alice = 'MAO-AAAAAAAAAAAA';
 const bob = 'MAO-BBBBBBBBBBBB';
@@ -93,7 +93,11 @@ function setup({ enabled = true, chatEnabled = true, nowFn = () => now } = {}) {
     }
     const request = new Request('https://mao.example' + path, {
       method,
-      headers: { 'x-test-session': who, ...(outgoing ? {'content-type':'application/json'} : {}) },
+      headers: {
+        'x-test-session': who,
+        ...(sessions.get(who)?.account_id ? {'x-mao-account-context': sessions.get(who).account_id} : {}),
+        ...(outgoing ? {'content-type':'application/json'} : {})
+      },
       ...(outgoing ? { body: JSON.stringify(outgoing) } : {})
     });
     try {
@@ -119,7 +123,7 @@ test('MAO social migrations apply to real SQLite without a D1 or duplicate accou
   const ctx = setup();
   try {
     const tableNames = ctx.exec("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'mao_social_%'");
-    assert.equal(tableNames.length, 5);
+    assert.equal(tableNames.length, 11);
     assert.equal(ctx.exec("SELECT COUNT(*) AS n FROM mao_accounts")[0].n, 4);
     assert.equal(ctx.exec("SELECT COUNT(*) AS n FROM mao_social_friends")[0].n, 0);
   } finally { ctx.close(); }
@@ -245,7 +249,8 @@ test('integration keeps MAO account identity, origin checks and AI chat isolated
   assert.match(app, /assertSameOriginMutation\(request\);[\s\S]*?await assertAccountPageContext\(request, path\);[\s\S]*?await accountAuth.handle\(request, path, method\);[\s\S]*?await maoSocial.handle\(request, path, method\)/);
   assert.match(social, /MAO_SOCIAL_ENABLED !== 'true'/);
   assert.doesNotMatch(social, /REAL_USER_AUTH_ENABLED|REAL_USER_FRIENDS_ENABLED|D1|real_user_sessions/);
-  assert.match(migrations, /0017_mao_social/);
+  assert.match(migrations, /0018_mao_social_encrypted/);
+  assert.match(migrations, /0017_mao_email_verification/);
   const chatHome = fs.readFileSync(path.join(root, 'chat/chat/chat.html'), 'utf8');
   assert.doesNotMatch(contacts, /id="goRealFriends"/, 'real-friends must not clutter the contact list');
   const provider = fs.readFileSync(path.join(root, 'shared/js/social-chat-list.js'), 'utf8');
@@ -317,7 +322,11 @@ test('late session expiration cannot write a message after an async body read', 
     const route = '/api/social/chats/' + bob + '/messages';
     const message = new Request('https://mao.example' + route, {
       method: 'POST',
-      headers: { 'x-test-session': 'alice-session', 'content-type': 'application/json' },
+      headers: {
+        'x-test-session': 'alice-session',
+        'x-mao-account-context': alice,
+        'content-type': 'application/json'
+      },
       body: JSON.stringify({ clientMessageId: 'expiry_msg_0001', friendshipId:id,
         text: 'Must be rejected' })
     });
