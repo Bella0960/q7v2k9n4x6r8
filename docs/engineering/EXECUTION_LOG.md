@@ -540,3 +540,11 @@ CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in
 - Restored the #614 QA-only canned message path from enqueue through Cron and outbox. It stays out of ordinary model queues, observes opt-out and the existing rate limit, and retains the current migration ledger. The older release preflight job was bound to #614; #625 uses its current recurring account, migration, chat and PWA gates.
 - The cloud inbox now exposes explicit sync on a fresh signed-in device, reads all cursor pages, and retries on reconnect for already enrolled devices. Its Workerd/Chromium fixture covers separate browser storage, offline recovery, stale-version rejection, revocation and a separate account. Shared local data and ordinary chat history are outside this inbox protocol.
 - The production Worker again honors the mode-aware social migration inventory. A fresh delegated gateway skips the authority social tables even when feature flags are set. Existing tables and ledger entries are retained. The Workerd fixture checks the actual Worker constructor and the unavailable social consent response.
+
+### 2026-12-05 · CORE-JOINT-023
+
+- 从诊断分支已上传的 TRAE 备份 `caa15b77` 继续修复。在 Chromium 和 WebKit 下，后台云端诊断各通过 10/10。测试单独检查共享账号的只读会话探测，并继续要求每次后台诊断请求携带当前管理员账号上下文。
+- 共读浏览器门禁在 375、390、430 像素通过。测试通过空段落入口打开段评，展开角色邀请，分别验证个人发表和邀请角色回复，同时保留未读内容隔离、异步结果归属、刷新恢复及写入失败时停止请求的检查。
+- QA 登录验收恢复对实际加载的精确版本脚本和密码提示规则的检查，定向用例 23/23。保留原版 QQ 信函和 R91 界面。
+- 门禁全量复测、受影响 CI 和候选登记仍需以对应提交的结果为准。本记录未授予 QA 发布或生产部署权限。
+- 承接 #630 与 #633 重叠部分。真人聊天在响应正文解析期间关闭时拒绝迟到结果，429 和网络错误按重试条件处理。加密聊天增加有效会话下缺失及错配账号上下文的拒绝断言，并接入现有账号 CI。

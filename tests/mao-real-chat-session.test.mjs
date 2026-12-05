@@ -52,6 +52,31 @@ test('a transient failure can be retried, and a response arriving after close is
   await assert.rejects(retry, /会话已关闭/);
 });
 
+test('transient transport errors preserve the session and late response bodies cannot reach callers', async () => {
+  const throttled = session(async () => Response.json({ok:false}, {status:429}));
+  await assert.rejects(throttled.api('/api/social/e2ee/keys'), error => error.retryable === true);
+  const offline = session(async () => { throw new TypeError('network fixture'); });
+  await assert.rejects(offline.api('/api/social/e2ee/keys'), error => error.retryable === true);
+  assert.equal(offline.nodes.get('log').textContent, '已解密消息');
+
+  let finishBody;
+  let startBody;
+  const bodyStarted = new Promise(resolve => { startBody = resolve; });
+  const client = session(async () => ({
+    ok:true,
+    json() {
+      startBody();
+      return new Promise(resolve => { finishBody = resolve; });
+    }
+  }));
+  const pending = client.api('/api/social/e2ee/keys');
+  await bodyStarted;
+  client.stop();
+  finishBody({ok:true});
+  await assert.rejects(pending, /会话已关闭/);
+  assert.equal(client.nodes.get('log').textContent, '');
+});
+
 test('visible online recovery retries initial setup or resumes the current conversation', () => {
   // Old synchronize() merged into start() + visibilitychange/online handlers.
   assert.ok(page.includes("document.addEventListener('visibilitychange',") &&

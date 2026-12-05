@@ -147,10 +147,17 @@ async function api(path,{method='GET',body}={}){
   const headers={accept:'application/json'};
   if(owner)headers['x-mao-account-context']=owner.id;
   if(body)headers['content-type']='application/json';
-  const res=await fetch(path,{method,headers,credentials:'same-origin',
-    cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  let res;
+  try {
+    res=await fetch(path,{method,headers,credentials:'same-origin',
+      cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  } catch(error) {
+    if(closed)throw new Error('会话已关闭');
+    throw Object.assign(new Error('聊天服务器暂不可用',{cause:error}),{retryable:true});
+  }
   if(closed)throw new Error('会话已关闭');
   const data=await res.json().catch(()=>null);
+  if(closed)throw new Error('会话已关闭');
   if(!res.ok||data?.ok!==true){
     const code=data?.error?.code||'NETWORK_ERROR';
     if(['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_DISABLED','LOGIN_REQUIRED','SOCIAL_SESSION_EXPIRED',
@@ -159,7 +166,7 @@ async function api(path,{method='GET',body}={}){
       'E2EE_KEY_CHANGED'].includes(code)){
       stop();setStatus('登录或好友关系已变化，请返回好友列表核对。',true);
     }
-    const transient = !res.ok && res.status >= 500;
+    const transient = !closed && (res.status === 429 || res.status >= 500);
     throw Object.assign(new Error(data?.error?.message||'聊天服务器暂不可用'), { retryable: transient });
   }
   return data;

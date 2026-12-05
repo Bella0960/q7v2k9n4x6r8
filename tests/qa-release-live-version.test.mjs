@@ -234,15 +234,21 @@ test('QA URL smoke blocks a disconnected core, inconsistent setup, or missing lo
   await assert.rejects(runHttpSmoke(false, { html: '<html>No login form</html>' }).promise);
   await assert.rejects(runHttpSmoke(false, { loginJs: 'stale login script' }).promise);
   await assert.rejects(runHttpSmoke(false, { loginCss: 'stale login CSS' }).promise);
+  await assert.rejects(runHttpSmoke(false, {
+    loginCss: '.lead { display: block; }'.repeat(8)
+  }).promise, /source stylesheet/);
+  await assert.rejects(runHttpSmoke(false, {
+    html: '<form id="loginForm"></form><script src="/account/account.js?v=obsolete"></script><link rel="stylesheet" href="/account/account.css?v=20261129-verify1">'
+  }).promise, /cached older JavaScript/);
   await assert.rejects(runHttpSmoke(false, { bootstrapHtml: 'stale setup HTML' }).promise);
   await assert.rejects(runHttpSmoke(false, { bootstrapJs: 'stale setup script' }).promise);
   await assert.rejects(runHttpSmoke(false, {
-    html: '<form id="loginForm"></form><script src="/account/account.js?v=20261121-login-recovery1"></script><link rel="stylesheet" href="https://external.example.test/css.css">'
+    html: '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment"></script><link rel="stylesheet" href="https://external.example.test/css.css">'
   }).promise);
 });
 
 test('accepts Vite fingerprinted stylesheet when the actual linked CSS contains QA warning', async () => {
-  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261121-login-recovery1"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
+  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
   const href = '/account/assets/qa-abcdef.css';
   const probe = runHttpSmoke(false, {
     html,

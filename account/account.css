@@ -83,6 +83,7 @@ h1 {
   font-size: 13px;
   line-height: 1.9;
 }
+#loginPanel>.lead.qa-login-hint { display: block; }
 .actions { display: grid; gap: 11px; margin-top: 30px; }
 .button {
   min-height: 49px;

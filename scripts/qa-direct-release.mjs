@@ -406,8 +406,11 @@ async function qaHttpSmoke(coreInitialized) {
   const loginHtml = await loginResponse.text();
   assert.ok(/<form\b[^>]*\bid=["']loginForm["']/i.test(loginHtml),
     'The existing QA login form is missing from the served HTML');
-  assert.ok(loginHtml.includes('/account/account.js?v='),
-    'QA login HTML must reference the latest JavaScript bundle');
+  const loginScriptRefs = [...loginHtml.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)];
+  assert.ok(loginScriptRefs.some(([, href]) => {
+    const url = new URL(href, origin + '/account/index.html');
+    return url.origin === origin && url.pathname + url.search === paths[2];
+  }), 'QA login HTML is still referencing cached older JavaScript');
   // Vite may fingerprint or merge stylesheets. Verify what the login HTML
   // actually loads rather than requiring the pre-build CSS href to survive.
   const cssRefs = [...loginHtml.matchAll(
@@ -440,13 +443,10 @@ async function qaHttpSmoke(coreInitialized) {
   ]);
   assert.ok(loginJs.includes("subtitle.classList.toggle('qa-login-hint'"),
     'QA-only password warning JavaScript is stale or missing');
-  // Source-stylesheet sanity check: ensure the fetched CSS is actually CSS
-  // (not garbage or a stale string literal). Real CSS has { } rule blocks.
-  assert.ok(typeof loginCss === 'string' && loginCss.includes('{') && loginCss.includes('}') &&
-    loginCss.length > 100, 'QA login source stylesheet is stale or missing');
-  // Dynamic rendered CSS fetched from the HTML must also look valid.
-  assert.ok(renderedCss.every(css => typeof css === 'string' && css.includes('{') && css.includes('}') && css.length > 50),
-    'QA linked stylesheet response is invalid or empty');
+  const loginWarningRule = /#loginPanel\s*>\s*\.lead\.qa-login-hint\s*\{[^}]*\bdisplay\s*:\s*block\b/;
+  assert.match(loginCss, loginWarningRule, 'QA login source stylesheet is stale or missing');
+  assert.ok(renderedCss.some(css => loginWarningRule.test(css)),
+    'QA login HTML does not actually load the password warning style');
   assert.ok(bootstrapHtml.includes('id="bootstrapUsernameLabel"') &&
     bootstrapHtml.includes('./bootstrap.js?v=20261116-qa1'),
     'QA founder setup form or versioned script is stale or missing');

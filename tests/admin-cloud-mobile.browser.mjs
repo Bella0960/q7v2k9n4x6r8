@@ -170,11 +170,18 @@ await step('read-only on the wire: only GET requests, always with the account-co
   await page.selectOption('[data-filter="window"]', '1h');
   await page.waitForFunction(() => /近 1 小时/.test(document.querySelector('#ca-panel').innerText));
   const api = requests.slice(before).filter(r => r.path.startsWith('/api/'));
-  assert.ok(api.length >= 2);
+  const diagnostics = api.filter(r => r.path.startsWith('/api/admin/cloud/'));
+  assert.ok(diagnostics.length >= 2);
+  assert.ok(api.some(r => r.path === '/api/accounts/me'), 'shared account scope must verify the session');
   for (const r of api) {
     assert.equal(r.method, 'GET', r.path);
+    if (r.path === '/api/accounts/me') {
+      // This endpoint derives identity from the session cookie. Admin
+      // diagnostics must also send the account context enforced by the Worker.
+      continue;
+    }
+    assert.ok(r.path.startsWith('/api/admin/cloud/'), r.path);
     assert.equal(r.headers['x-mao-account-context'], adminSession.accountId, r.path);
-    assert.ok(r.path.startsWith('/api/admin/cloud'), r.path);
   }
   const content = await page.content();
   for (const secret of [SENTINELS.pepper, SENTINELS.vapidPrivate, SENTINELS.bootstrap, SENTINELS.chat, SENTINELS.device, SENTINELS.character]) {

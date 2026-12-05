@@ -507,6 +507,24 @@ test('current fixed QA release retains full regression including social acceptan
   }
 });
  
+test('encrypted messages require a matching account context even with a valid session', async () => {
+  const ctx = setup();
+  try {
+    const id = 'ctx_guard_0001';
+    await invite(ctx, 'alice-session', 'bob-session', id);
+    await ctx.call('bob-session', '/api/social/friend-requests/' + id + '/accept', 'POST');
+    await ctx.call('founder-session', '/api/admin/social/friend-approvals/' + id + '/approve', 'POST');
+    const route = '/api/social/e2ee/chats/' + bob + '/messages';
+    for (const context of [null, bob]) {
+      const headers = { 'x-test-session': 'alice-session' };
+      if (context !== null) headers['x-mao-account-context'] = context;
+      const request = new Request('https://mao.example' + route, { headers });
+      await assert.rejects(ctx.service.handle(request, route, 'GET'),
+        error => error.status === 409 && error.code === 'ACCOUNT_CONTEXT_CHANGED');
+    }
+  } finally { ctx.close(); }
+});
+
 test('social chat remains unavailable without a separate E2EE QA opt-in', async () => {
   // E2EE is gated by MAO_SOCIAL_E2EE_ENABLED. When false, E2EE handler returns 503.
   const ctx = setup({ e2eeEnabled: false });

@@ -14,6 +14,7 @@ on:
       - 'tests/*account*'
       - 'tests/*auth*'
       - 'tests/*invite*'
+      - 'tests/mao-social-approval.test.mjs'
       - '.github/workflows/account-verification-ci.yml'
 
 permissions:
@@ -99,7 +100,7 @@ jobs:
         run: node --test tests/admin-cloud-workerd.runtime.mjs
       - name: Verify integrated social APIs and browser flows
         run: |
-          node --test tests/friend-qr-entry.test.mjs tests/mao-social-e2ee.test.mjs tests/verification-email-delivery.test.mjs
+          node --test tests/friend-qr-entry.test.mjs tests/mao-social-approval.test.mjs tests/mao-social-e2ee.test.mjs tests/verification-email-delivery.test.mjs
           npx playwright install --with-deps chromium
           npm install --prefix "$RUNNER_TEMP/mao-social" --no-save miniflare@4.20260730.0
           export MAO_SOCIAL_MINIFLARE="$RUNNER_TEMP/mao-social/node_modules/miniflare/dist/src/index.js"
