@@ -135,8 +135,8 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   if(!row)throw new ApiError(404,'CONVERSATION_NOT_FOUND','会话不存在');
   if(row.status!=='active')throw new ApiError(403,'CONVERSATION_UNAVAILABLE','会话当前不可用');
   const other=row.participant_a===accountId?row.participant_b:row.participant_a;
-  const otherMember=sql("SELECT status FROM community_members WHERE account_id=?",other)[0];
-  if(!otherMember||otherMember.status!=='active')throw new ApiError(403,'CONVERSATION_MEMBER_INACTIVE','对方社区成员身份当前不可用');
+  const otherMember=sql("SELECT m.status,a.status AS account_status FROM community_members m JOIN mao_accounts a ON a.id=m.account_id WHERE m.account_id=?",other)[0];
+  if(!otherMember||otherMember.status!=='active'||otherMember.account_status!=='active')throw new ApiError(403,'CONVERSATION_MEMBER_INACTIVE','对方社区成员身份当前不可用');
   if(sql('SELECT 1 FROM community_blocks WHERE (blocker_account_id=? AND blocked_account_id=?) OR (blocker_account_id=? AND blocked_account_id=?) LIMIT 1',accountId,other,other,accountId)[0])throw new ApiError(403,'CONVERSATION_BLOCKED','双方屏蔽关系使会话不可用');
   return {row,other};
  }
