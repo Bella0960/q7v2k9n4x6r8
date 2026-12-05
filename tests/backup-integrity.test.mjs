@@ -322,6 +322,7 @@ const EXTRACT_FUNCTIONS = [
     'neverBackupKey', 'includeSecretsEnabled', 'stringifyIndexedDB',
     'base64PayloadValid', 'base64DecodedLength', 'uniqueStrings',
     'analyzeAssetIntegrity', 'analyzeFontIntegrity', 'analyzeBackupMedia',
+    'memoryCompanionRole', 'validateScopedMemoryRestore',
     'validateBackupPayload', 'backupValidationMessage',
     'base64ToBlob', 'blobToBase64', 'idbOpen',
     'dumpStore', 'dumpDatabase', 'restoreStore', 'restoreDatabase',
