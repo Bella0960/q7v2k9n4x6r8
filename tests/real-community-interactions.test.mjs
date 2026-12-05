@@ -15,7 +15,7 @@ test('real community interactions are idempotent, block-aware and admin-moderate
  const like1=await h.admin('/api/community/posts/'+postId+'/like',bob,{method:'POST'});
  const like2=await h.admin('/api/community/posts/'+postId+'/like',bob,{method:'POST'});
  assert.equal(like1.status,200);assert.equal(like2.status,200);
- assert.equal(h.exec('SELECT COUNT(*) AS n FROM community_post_likes WHERE post_id=?',[postId])[0].n,1);
+ assert.equal(h.exec('SELECT COUNT(*) AS n FROM community_post_likes WHERE post_id=?',postId)[0].n,1);
  const bookmark=await h.admin('/api/community/posts/'+postId+'/bookmark',bob,{method:'POST'});assert.equal(bookmark.status,200);
  const follow=await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});assert.equal(follow.status,200);
  const report=await h.admin('/api/community/reports/post/'+postId,bob,{method:'POST',body:{reason:'other',details:'测试举报'}});assert.equal(report.status,200,report.text);
@@ -26,7 +26,7 @@ test('real community interactions are idempotent, block-aware and admin-moderate
  const feed=await h.admin('/api/community/posts',bob);assert.equal(feed.status,200);assert.equal(feed.json.posts.some(item=>item.id===postId),false);
  const hidden=await h.admin('/api/admin/community/posts/'+postId,admin,{method:'PATCH',body:{status:'hidden',pinned:true,featured:true}});assert.equal(hidden.status,200,hidden.text);
  const feedAfter=await h.admin('/api/community/posts',alice);assert.equal(feedAfter.status,200);assert.equal(feedAfter.json.posts.some(item=>item.id===postId),false);
- assert.equal(h.exec('SELECT status FROM community_reports WHERE id=?',[report.json.report.id])[0].status,'resolved');
+ assert.equal(h.exec('SELECT status FROM community_reports WHERE id=?',report.json.report.id)[0].status,'resolved');
 });
 
 test('community moderation rejects non-admin users and self-follow attempts', async () => {
