@@ -329,6 +329,10 @@
         setError('qaEnrollmentStatus', '账号已创建。MAO 永久 ID：' + created.account.id + '。收到邀请码后在这里验证。');
         return;
       }
+      if (created.account?.status === 'pending_invite') {
+        presentAccount(created.account);
+        return;
+      }
       let login;
       try {
         login = await api('/api/accounts/login', 'POST', {
