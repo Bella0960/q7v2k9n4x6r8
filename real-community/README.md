@@ -1,0 +1,53 @@
+# 真人社区独立模块
+
+本目录是 MAOMAO 真人社区的独立前端，不复用 AI 论坛的帖子、用户、消息或权限数据，也不修改 `forum/` 现有页面的视觉和交互。
+
+## 页面
+
+- `/real-community/index.html`：邀请码入口、真人帖子流、分类、评论、图片和文件附件、成员搜索、关注、私信、个人资源库。
+- `/admin/real-community.html`：管理员邀请码生成、举报处理、帖子管理、成员管理。由 Worker 的 `/admin/*` 页面权限门禁保护。
+- `/real-community/admin.html`：兼容跳转页，跳转至受保护的管理员页面。
+
+成员首次进入时输入邀请码；已经加入的成员重新打开页面时，前端通过 `GET /api/community/me` 恢复成员状态，不要求重复使用邀请码。
+
+## API 范围
+
+- 邀请：`POST /api/community/invites/redeem`、管理员 `POST /api/admin/community/invites`
+- 成员：`GET /api/community/me`、`GET /api/community/members`、关注/屏蔽关系
+- 帖子：`GET|POST /api/community/posts`、`GET|POST /api/community/posts/:id/comments`
+- 互动：点赞、收藏、举报
+- 图片：`POST /api/community/media`、`GET|DELETE /api/community/media/:id`
+- 文件：`GET|POST /api/community/files`、`GET|DELETE /api/community/files/:id`
+- 私信：会话、消息、已读游标；实时连接 `GET /api/community/conversations/:id/live`
+- 管理：邀请码创建、举报列表、帖子列表、成员列表及对应 PATCH 管理操作
+
+所有成员 API 都在 Worker 中校验 MAO 登录身份和真人社区成员状态；管理员列表与管理操作要求现有 `super_admin` 权限。
+
+## 存储与限制
+
+- SQLite 迁移：`0017_real_community` 至 `0021_real_community_files`。
+- 私有对象存储 binding：`COMMUNITY_MEDIA`，供图片和文件共用；不配置公开桶访问。
+- 图片：JPEG、PNG、GIF、WebP，单张最多 5 MB；帖子最多关联 6 张。
+- 文件：PDF、TXT、MD、CSV、RTF、DOCX、XLSX、PPTX；单个最多 10 MB，每个成员最多 100 个文件、累计最多 100 MB。下载响应强制 attachment。
+- 私信实时推送：独立 `CommunityRealtime` Durable Object，按会话 ID 分区。浏览器 WebSocket 握手先经过 Worker 会话、成员和会话参与权限校验；客户端保留轮询回退。
+
+## 部署前置条件
+
+当前 Wrangler 配置声明以下 R2 bucket，必须在对应 Cloudflare 账户启用 R2 并创建桶后才能做真实上传验收：
+
+- `mao520-real-community-media`
+- `mao520-real-community-media-preview`
+
+配置中还声明 `CommunityRealtime` Durable Object 新类迁移。部署前必须确认 Cloudflare 控制台中 R2 和 Durable Object 迁移条件均满足。
+
+## 当前未做的事
+
+- 尚未把邀请码入口接入现有社区选择页：当前 main 分支中没有找到与用户所说“社区选择页”对应的独立页面，不能猜测页面位置或改动 AI 论坛入口。
+- 尚未在真实 Cloudflare R2 桶上上传/下载验收。
+- 尚未合并、部署或发布到 QA；本 PR 保持 Draft，原 AI 论坛保持不变。
+
+## 回归
+
+`tests/real-community-interactions.test.mjs` 覆盖 SQLite/API、邀请、互动、私信、媒体、文件、评论、成员目录和管理权限。`tests/real-community-realtime.test.mjs` 覆盖 Durable Object 广播、消息写入后广播及实时路由身份门禁。
+
+专用 GitHub Actions 运行真实 SQLite 测试、内联脚本语法检查、静态资源构建和 Worker Wrangler dry-run。
