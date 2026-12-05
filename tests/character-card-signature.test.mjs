@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { issueCharacterCard, verifyCharacterCard, normalizeCharacterCard } from '../worker/lib/character-card-signature.js';
+import { createHarness, fullEnv } from './fixtures/admin-cloud-harness.mjs';
 
 const owner = 'MAO-ABCDEF123456';
 const stranger = 'MAO-ZYXWVU654321';
@@ -81,6 +82,71 @@ test('backend authorizes signing and verification through account session, never
   assert.match(backend,/\/api\/character-cards\/verify/);
 });
 
+
+test('real router binds card ownership to the authenticated session and rejects cross-account or forged cards', async t => {
+  const h = createHarness({ env: fullEnv({ MAO_CHARACTER_CARD_SIGNING_SECRET: key }) });
+  t.after(() => h.db.close());
+  const alice = await h.createActiveUser('card_alice');
+  const bob = await h.createActiveUser('card_bob');
+  const sign = (session, body) => h.call('/api/character-cards/sign', {
+    method: 'POST', cookie: session?.cookie, accountId: session?.accountId, body
+  });
+  const verify = (session, card) => h.call('/api/character-cards/verify', {
+    method: 'POST', cookie: session.cookie, accountId: session.accountId, body: { card }
+  });
+
+  const anonymous = await sign(null, { character: original });
+  assert.equal(anonymous.status, 401);
+  const noContext = await h.call('/api/character-cards/sign', {
+    method: 'POST', cookie: alice.cookie, body: { character: original }
+  });
+  assert.equal(noContext.status, 409, 'the existing account-context guard still applies');
+
+  const signed = await sign(alice, { character: original, ownerId: bob.accountId, accountId: bob.accountId });
+  assert.equal(signed.status, 200, signed.text);
+  assert.equal(signed.json.card.ownerId, alice.accountId, 'browser-supplied owner fields are ignored');
+  assert.deepEqual((await verify(alice, signed.json.card)).json.character, original);
+
+  const bobRejects = await verify(bob, signed.json.card);
+  assert.equal(bobRejects.status, 400);
+  assert.equal(bobRejects.json.error.code, 'CHARACTER_CARD_SIGNATURE_INVALID');
+  const forged = structuredClone(signed.json.card);
+  forged.character.persona = '被篡改的人设';
+  const tampered = await verify(alice, forged);
+  assert.equal(tampered.status, 400);
+
+  const otherKeyCard = issueCharacterCard(original, alice.accountId, 'different-synthetic-signing-key-123456');
+  assert.equal((await verify(alice, otherKeyCard)).status, 400);
+  assert.equal((await sign(bob, { character: original })).status, 200);
+});
+
+test('character card routes fail closed without signing configuration and preserve the 64KiB ceiling', async t => {
+  const h = createHarness();
+  t.after(() => h.db.close());
+  const alice = await h.createActiveUser('card_unconfigured');
+  const unavailable = await h.call('/api/character-cards/sign', {
+    method: 'POST', cookie: alice.cookie, accountId: alice.accountId, body: { character: original }
+  });
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.json.error.code, 'CHARACTER_CARD_SIGNING_NOT_CONFIGURED');
+
+  const configured = createHarness({ env: fullEnv({ MAO_CHARACTER_CARD_SIGNING_SECRET: key }) });
+  t.after(() => configured.db.close());
+  const user = await configured.createActiveUser('card_limit');
+  const longCharacter = { ...original, persona: '详细人设'.repeat(3000) };
+  const accepted = await configured.call('/api/character-cards/sign', {
+    method: 'POST', cookie: user.cookie, accountId: user.accountId, body: { character: longCharacter }
+  });
+  assert.equal(accepted.status, 200, accepted.text);
+  assert.equal(accepted.json.card.character.persona, longCharacter.persona);
+  const huge = await configured.call('/api/character-cards/sign', {
+    method: 'POST', cookie: user.cookie, accountId: user.accountId,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ character: { ...original, persona: '文'.repeat(70000) } })
+  });
+  assert.equal(huge.status, 413);
+  assert.equal(huge.json.error.code, 'PAYLOAD_TOO_LARGE');
+});
 
 test('long role personas use the explicitly bounded 64KiB signed-card endpoint rather than the default 8KiB body reader', async () => {
   const { readJsonBody } = await import('../worker/lib/http.js');
