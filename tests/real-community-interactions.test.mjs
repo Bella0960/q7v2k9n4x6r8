@@ -98,3 +98,21 @@ test('community member directory only exposes active, unblocked members to joine
  assert.equal(hidden.status,200);
  assert.equal(hidden.json.members.length,0);
 });
+
+
+test('community post comments can be listed and replied to by joined members', async () => {
+ const h=createHarness();
+ const alice=await h.createActiveUser('comment_alice');
+ const bob=await h.createActiveUser('comment_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ const created=await h.admin('/api/community/posts',{...alice},{method:'POST',body:{title:'评论测试',body:'正文',topic:'讨论'}});
+ assert.equal(created.status,200,created.text);
+ const postId=created.json.post.id;
+ const reply=await h.admin('/api/community/posts/'+postId+'/comments',bob,{method:'POST',body:{body:'这是一条真实评论'}});
+ assert.equal(reply.status,200,reply.text);
+ const listed=await h.admin('/api/community/posts/'+postId+'/comments',alice);
+ assert.equal(listed.status,200);
+ assert.equal(listed.json.comments.length,1);
+ assert.equal(listed.json.comments[0].body,'这是一条真实评论');
+});
