@@ -167,7 +167,7 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   try{const namespace=env.COMMUNITY_REALTIME;if(namespace){const stub=namespace.get(namespace.idFromName(conversationId));await stub.fetch(new Request('https://community-realtime/broadcast',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'message',conversationId,message})}));}}catch(error){console.warn('[community-realtime] broadcast deferred',error?.message||String(error));}
   return ok({message:{...message,mine:true}});
  }
- async async function connectConversation(request,match){
+ async function connectConversation(request,match){
   const actor=await joined(request),conversationId=match[1];
   conversationFor(actor.account_id,conversationId);
   const requestOrigin=request.headers.get('origin');
