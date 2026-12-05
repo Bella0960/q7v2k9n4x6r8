@@ -202,6 +202,11 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
    const readMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/read$/.exec(path);
    if(readMatch&&method==='POST')return await markConversationRead(request,readMatch);
    if(path==='/api/community/invites/redeem'&&method==='POST')return await redeem(request);
+   if(path==='/api/community/members'&&method==='GET'){
+    const viewer=await joined(request),url=new URL(request.url),q=String(url.searchParams.get('q')||'').trim().slice(0,40);
+    const rows=sql("SELECT a.id AS account_id,a.username FROM community_members m JOIN mao_accounts a ON a.id=m.account_id WHERE m.status='active' AND a.id<>? AND (?='' OR a.username LIKE ? ESCAPE '\\\\') AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=a.id) OR (b.blocker_account_id=a.id AND b.blocked_account_id=?)) ORDER BY a.username COLLATE NOCASE LIMIT 50",viewer.account_id,q,'%'+q.replace(/[\\%_]/g,'\\\\   if(path==='/api/community/me'&&method==='GET'){')+'%',viewer.account_id,viewer.account_id);
+    return ok({members:rows});
+   }
    if(path==='/api/community/me'&&method==='GET'){
     const account=await signedIn(request), row=sql('SELECT status,joined_at FROM community_members WHERE account_id=?',account.account_id)[0]||null;
     return ok({member:row?{status:row.status,joinedAt:Number(row.joined_at)}:null});
