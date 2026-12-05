@@ -71,6 +71,7 @@ test('private video/voice and group calls initialize the correct title', async (
       return {
         title: layer.querySelector('[data-call-title]')?.textContent,
         aria: layer.getAttribute('aria-label'),
+        switchLabel: layer.querySelector('[data-switch-label]')?.textContent,
         video: layer.classList.contains('is-video'),
         group: layer.classList.contains('is-group')
       };
@@ -78,13 +79,13 @@ test('private video/voice and group calls initialize the correct title', async (
   }
 
   const video = await openCall('call-r1', 'video');
-  assert.deepEqual(video, { title: '视频通话', aria: '视频通话', video: true, group: false });
+  assert.deepEqual(video, { title: '视频通话', aria: '视频通话', switchLabel: '切换语音', video: true, group: false });
 
   const voice = await openCall('call-r1', 'voice');
-  assert.deepEqual(voice, { title: '语音通话', aria: '语音通话', video: false, group: false });
+  assert.deepEqual(voice, { title: '语音通话', aria: '语音通话', switchLabel: '切换视频', video: false, group: false });
 
   const group = await openCall('g1', 'group');
-  assert.deepEqual(group, { title: '群语音通话', aria: '群语音通话', video: false, group: true });
+  assert.deepEqual(group, { title: '群语音通话', aria: '群语音通话', switchLabel: '切换视频', video: false, group: true });
 
   assert.deepEqual(errors, [], 'no page errors');
 });

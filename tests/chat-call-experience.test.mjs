@@ -72,6 +72,7 @@ test('initial call title matches voice/video mode before any connect or switch e
   assert.match(beforeGroup, /type === 'video' \? '群视频通话' : '群语音通话'/);
   assert.match(beforeGroup, /type === 'video' \? '视频通话' : '语音通话'/);
   assert.match(beforeGroup, /layer\.setAttribute\('aria-label', titleEl\.textContent\)/);
+  assert.match(beforeGroup, /switchLabel\.textContent = type === 'video' \? '切换语音' : '切换视频'/);
 });
 
 

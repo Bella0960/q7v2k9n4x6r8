@@ -231,6 +231,10 @@
       ? (type === 'video' ? '群视频通话' : '群语音通话')
       : (type === 'video' ? '视频通话' : '语音通话');
     layer.setAttribute('aria-label', titleEl.textContent);
+    var switchLabel = layer.querySelector('[data-switch-label]');
+    // The template defaults to a voice call ("切换视频"); video entry must offer
+    // the actual inverse action immediately, before the first updateMode().
+    if (switchLabel) switchLabel.textContent = type === 'video' ? '切换语音' : '切换视频';
     var timerEl = layer.querySelector('[data-call-timer]');
     var stateEl = layer.querySelector('[data-call-state]');
     var roleNameEl = layer.querySelector('[data-role-name]');
@@ -239,7 +243,6 @@
     var form = layer.querySelector('[data-call-form]');
     var input = layer.querySelector('[data-call-input]');
     var sendButton = layer.querySelector('[data-call-send]');
-    var switchLabel = layer.querySelector('[data-switch-label]');
     var groupView = layer.querySelector('[data-group-view]');
     var groupGrid = layer.querySelector('[data-group-grid]');
     var groupCount = layer.querySelector('[data-group-count]');
