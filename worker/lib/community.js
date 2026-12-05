@@ -55,6 +55,7 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
   if(type==='post')return Boolean(sql("SELECT id FROM community_posts WHERE id=? AND status<>'deleted'",targetId)[0]);
   if(type==='comment')return Boolean(sql("SELECT id FROM community_comments WHERE id=? AND status<>'deleted'",targetId)[0]);
   if(type==='member')return Boolean(sql("SELECT account_id FROM community_members WHERE account_id=?",targetId)[0]);
+  if(type==='message')return Boolean(sql("SELECT id FROM community_messages WHERE id=? AND status='published'",targetId)[0]);
   return false;
  }
  async function relationship(request,match,method,kind){
@@ -154,7 +155,7 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
    if(relation&&['POST','DELETE'].includes(method))return await relationship(request,relation,method,relation[2]);
    const reaction=/^\/api\/community\/posts\/([A-Za-z0-9_-]{8,80})\/(like|bookmark)$/.exec(path);
    if(reaction&&['POST','DELETE'].includes(method))return await react(request,reaction,method,reaction[2]);
-   const reportMatch=/^\/api\/community\/reports\/(post|comment|member)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
+   const reportMatch=/^\/api\/community\/reports\/(post|comment|member|message)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(reportMatch&&method==='POST')return await report(request,reportMatch);
    if(path==='/api/community/conversations'&&method==='GET')return await listConversations(request);
    if(path==='/api/community/conversations'&&method==='POST')return await openConversation(request);
