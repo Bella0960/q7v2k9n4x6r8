@@ -108,7 +108,8 @@ function resetVisible() {
   discardRecording();
   for(const url of activeUrls)URL.revokeObjectURL(url);
   activeUrls.clear();
-  $('log').textContent='';$('input').value='';$('input').disabled=true;$('send').disabled=true;
+  $('log').textContent='';$('peerTitle').textContent='私人对话';
+  $('input').value='';$('input').disabled=true;$('send').disabled=true;
   $('photoBtn').disabled=true;$('voiceBtn').disabled=true;
   $('retryMedia').hidden=true;
   cursor=0;seen.clear();receiptQueue.clear();friendshipId=null;key=null;pending=null;pendingMedia=null;
@@ -118,20 +119,33 @@ function stop() {
   resetVisible();owner=null;device=null;peerKey=null;db?.close();db=null;
 }
 async function api(path,{method='GET',body}={}){
+  if(closed)throw Object.assign(new Error('会话已关闭'),{code:'SOCIAL_SESSION_CLOSED'});
   const headers={accept:'application/json'};
   if(owner)headers['x-mao-account-context']=owner.id;
   if(body)headers['content-type']='application/json';
-  const res=await fetch(path,{method,headers,credentials:'same-origin',
-    cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  let res;
+  try {
+    res=await fetch(path,{method,headers,credentials:'same-origin',
+      cache:'no-store',redirect:'error',...(body?{body:JSON.stringify(body)}:{})});
+  } catch(error) {
+    if(closed)throw Object.assign(new Error('会话已关闭'),{code:'SOCIAL_SESSION_CLOSED'});
+    error.retryable=true;
+    throw error;
+  }
   const data=await res.json().catch(()=>null);
+  if(closed)throw Object.assign(new Error('会话已关闭'),{code:'SOCIAL_SESSION_CLOSED'});
   if(!res.ok||data?.ok!==true){
     const code=data?.error?.code||'NETWORK_ERROR';
     if(['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_DISABLED','LOGIN_REQUIRED','SOCIAL_SESSION_EXPIRED',
       'SOCIAL_NOT_APPROVED','SOCIAL_BLOCKED','SOCIAL_ACCOUNT_NOT_ACTIVE','SOCIAL_LOGIN_REQUIRED',
-      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED'].includes(code)){
-      stop();setStatus('登录或好友关系已变化，请返回好友列表核对。',true);
+      'IDENTITY_AUTHORITY_CHANGED','SOCIAL_INVITE_REQUIRED','SOCIAL_FRIENDSHIP_CHANGED',
+      'E2EE_KEY_CHANGED'].includes(code)){
+      stop();setStatus('登录、好友关系或加密密钥已变化，请返回好友列表核对。',true);
     }
-    throw new Error(data?.error?.message||'聊天服务器暂不可用');
+    const error=new Error(data?.error?.message||'聊天服务器暂不可用');
+    error.code=code;
+    error.retryable=res.status===429||res.status>=500;
+    throw error;
   }
   return data;
 }
