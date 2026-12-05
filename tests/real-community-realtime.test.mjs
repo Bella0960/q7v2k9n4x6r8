@@ -64,3 +64,27 @@ test('realtime Durable Object rejects malformed broadcasts and non-upgrade socke
  const upgrade=await realtime.fetch(new Request('https://community-realtime/connect'));
  assert.equal(upgrade.status,426);
 });
+
+
+test('blocking a member revokes existing conversation sockets immediately', async () => {
+ const closed=[];
+ const sockets=[
+  {deserializeAttachment(){return {accountId:'MAO-ALICE-000000000001'};},close(code,reason){closed.push({accountId:'MAO-ALICE-000000000001',code,reason});}},
+  {deserializeAttachment(){return {accountId:'MAO-BOB-0000000000001'};},close(code,reason){closed.push({accountId:'MAO-BOB-0000000000001',code,reason});}}
+ ];
+ const realtime=new CommunityRealtime({getWebSockets(){return sockets;}},{});
+ const namespace={idFromName(name){return name;},get(){return {fetch(request){return realtime.fetch(request);}};}};
+ const h=createHarness({env:fullEnv({COMMUNITY_REALTIME:namespace})});
+ const alice=await h.createActiveUser('revoke_alice');
+ const bob=await h.createActiveUser('revoke_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ await h.admin('/api/community/members/'+bob.accountId+'/follow',alice,{method:'POST'});
+ await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});
+ const opened=await h.admin('/api/community/conversations',alice,{method:'POST',body:{accountId:bob.accountId}});
+ assert.equal(opened.status,200,opened.text);
+ const blocked=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});
+ assert.equal(blocked.status,200,blocked.text);
+ assert.equal(closed.length,2);
+ assert.ok(closed.every(item=>item.code===1008));
+});
