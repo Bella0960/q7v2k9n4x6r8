@@ -30,11 +30,13 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   sql("INSERT INTO community_invite_attempts(account_id,window_started_at,attempt_count) VALUES(?,?,1) ON CONFLICT(account_id) DO UPDATE SET window_started_at=CASE WHEN excluded.window_started_at-community_invite_attempts.window_started_at>=3600000 THEN excluded.window_started_at ELSE community_invite_attempts.window_started_at END,attempt_count=CASE WHEN excluded.window_started_at-community_invite_attempts.window_started_at>=3600000 THEN 1 ELSE community_invite_attempts.attempt_count+1 END",account.account_id,timestamp);
   const hash=await sha256Hex(code);
   const accepted=transaction(()=>{
+   const existing=sql('SELECT status FROM community_members WHERE account_id=?',account.account_id)[0];
+   if(existing){if(existing.status==='active')return true;throw new ApiError(403,'COMMUNITY_MEMBERSHIP_RESTRICTED','社区成员资格已受限，请联系管理员');}
    const invite=sql("SELECT id FROM community_invites WHERE token_hash=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses",hash,timestamp)[0];
    if(!invite)return false;
    const updated=sql("UPDATE community_invites SET used_count=used_count+1 WHERE id=? AND revoked_at IS NULL AND expires_at>? AND used_count<max_uses RETURNING id",invite.id,timestamp)[0];
    if(!updated)return false;
-   sql("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?) ON CONFLICT(account_id) DO UPDATE SET status='active'",account.account_id,timestamp);
+   sql("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?) ON CONFLICT(account_id) DO NOTHING",account.account_id,timestamp);
    return true;
   });
   if(!accepted) throw new ApiError(403,'COMMUNITY_INVITE_INVALID','邀请码无效、已使用或已失效');
@@ -84,6 +86,7 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
  async function report(request,match){
   const actor=await joined(request),body=await readJsonBody(request,4096),type=match[1],targetId=match[2],reason=String(body.reason||'').trim(),details=String(body.details||'').trim();
   if(!['spam','harassment','impersonation','unsafe','privacy','other'].includes(reason)||details.length>1000)throw new ApiError(400,'INVALID_REPORT','举报原因无效或补充说明过长');
+  if(type==='message'&&!sql("SELECT m.id FROM community_messages m JOIN community_conversations c ON c.id=m.conversation_id WHERE m.id=? AND (c.participant_a=? OR c.participant_b=?)",targetId,actor.account_id,actor.account_id)[0])throw new ApiError(404,'REPORT_TARGET_NOT_FOUND','举报对象不存在');
   if(!targetExists(type,targetId))throw new ApiError(404,'REPORT_TARGET_NOT_FOUND','举报对象不存在');
   const reportId=id(),timestamp=now();
   try{sql('INSERT INTO community_reports(id,reporter_account_id,target_type,target_id,reason,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)',reportId,actor.account_id,type,targetId,reason,details,timestamp,timestamp);}catch(error){if(String(error?.message||'').includes('UNIQUE'))throw new ApiError(409,'REPORT_ALREADY_EXISTS','你已举报过此内容');throw error;}
