@@ -173,10 +173,19 @@ test('V11 real settings persistence, isolation and failed writes', {timeout:9000
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=fixture-b');
     for (const [,control] of controls) assert.equal(await page.locator('#'+control).isChecked(),false,control+' isolated');
     assert.equal(await page.locator('#bubbleModeOptions [data-mode="single"]').getAttribute('aria-checked'),'true');
-    await page.waitForFunction(()=>!!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
+    // The settings route links its stylesheet directly; Vite may bundle
+    // or strip the original link attribute. Verify actual rendered tokens.
+    await page.waitForFunction(() => !!getComputedStyle(document.body).getPropertyValue('--r91-surface').trim());
+    assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+    // Chat home is the route that actually uses the R91 runtime loader.
+    await page.goto(origin + '/chat/chat/chat.html');
+    await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__ === true &&
+      !!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
     const script = await page.locator('script[src*="r91-chat-ui.js"]').first().getAttribute('src');
+    const rows = await page.locator('.r91-chat-row').count();
     await page.addScriptTag({url:new URL(script,page.url()).href});
     assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1,'old/new loader must not initialize twice');
+    assert.equal(await page.locator('.r91-chat-row').count(),rows,'repeat loader does not create extra rows');
     await ctx.close();
   } finally { await browser.close(); }
 });

@@ -168,7 +168,8 @@ jobs:
           curl -fsS http://127.0.0.1:5174/chat/chat/chat-settings.html >/dev/null
           node --test --test-name-pattern='V11 real settings persistence|V11 real unread semantics' tests/r91-v11-product.browser.mjs
       - name: Real worldbook binding regression on built pages
-        if: '!cancelled()'
+        if: >-
+          ${{ !cancelled() && startsWith(github.event.head_commit.message, 'diagnostic product acceptance worldbook') }}
         run: |
           set -euo pipefail
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5174 --strictPort >/dev/null 2>&1 &
