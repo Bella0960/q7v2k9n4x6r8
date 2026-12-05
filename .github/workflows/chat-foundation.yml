@@ -113,7 +113,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/r91-clean"
           git worktree add --detach "$work" f9821b0041d9abda1e70f2cc853ec5f4ee8747f2
-          for p in tests/chat-light-surfaces-browser.mjs chat/chat/group-play.html tests/group-settings-home.browser.test.mjs; do
+          for p in tests/chat-light-surfaces-browser.mjs chat/chat/group-play.html tests/group-settings-home.browser.test.mjs chat/chat/chat.html shared/js/r91-chat-ui.js chat/chat/chat-settings.html tests/r91-v11-product.browser.mjs; do
             git show "$GITHUB_SHA:$p" > "$work/$p"
           done
           cd "$work"
@@ -124,8 +124,7 @@ jobs:
             head: 'HEAD',
             ignorePullRequestNumbers: [635]
           });
-          const paths = ['tests/chat-light-surfaces-browser.mjs', 'chat/chat/group-play.html',
-            'tests/group-settings-home.browser.test.mjs'];
+          const paths = ["tests/chat-light-surfaces-browser.mjs","chat/chat/group-play.html","tests/group-settings-home.browser.test.mjs","chat/chat/chat.html","shared/js/r91-chat-ui.js","chat/chat/chat-settings.html","tests/r91-v11-product.browser.mjs"];
           console.log('R91_SCAN:' + JSON.stringify({
             scanPerformed: result.scanPerformed,
             openPullRequestCount: result.openPullRequestCount,
