@@ -269,7 +269,7 @@
     }
 
     function addUnreadBadge(card) {
-      if (card.querySelector('.r91-unread-badge')) return;
+      if (card.querySelector('.r91-unread-badge,.group-unread-dot')) return;
       var title = card.querySelector('.chat-time') || card.querySelector('.chat-name,.chat-title,.chat-slim-name,strong,.contact-name');
       if (!title) title = card;
       var badge = document.createElement('span');

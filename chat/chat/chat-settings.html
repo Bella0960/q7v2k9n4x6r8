@@ -105,10 +105,15 @@
   .cs-title {
     flex: 1;
     text-align: left;
+    line-height: 1.1;
+  }
+  /* Legacy appearance remains available for rollback only. V11 owns the
+     active title typography and theme color; do not let old !important
+     declarations override its approved design. */
+  body:not(.r91-v11-settings) .cs-title {
     font-size: 24px !important;
     font-weight: 800 !important;
     letter-spacing: -0.3px !important;
-    line-height: 1.1;
     color: #111111 !important;
   }
 

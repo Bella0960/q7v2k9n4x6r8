@@ -1416,6 +1416,17 @@
       return { preview:preview, time:isFinite(time) ? time : 0, incoming: last?.role === 'assistant' };
     }
 
+    // ChatNotifier owns the canonical read cursor. Retain the older group
+    // cursor for migrated installations, but never invent a read at Date.now().
+    function conversationReadCursor(id, isGroup) {
+      function read(key) {
+        var value = Number(localStorage.getItem(key));
+        return isFinite(value) && value > 0 ? value : 0;
+      }
+      var current = read('chat_lastread_' + id);
+      return isGroup ? Math.max(current, read('chat_group_read_' + id)) : current;
+    }
+
     function formatConversationTime(timestamp) {
       var time = Number(timestamp || 0);
       if (!time || !isFinite(time)) return '';
@@ -1521,7 +1532,7 @@
         } catch (e) {}
         var isCustomAv = !!(g && g.avatar);
         var groupMeta = cachedMeta(gid);
-        var showUnread = groupMeta.incoming && g.preferences?.muted !== true && groupMeta.time > Number(localStorage.getItem('chat_group_read_' + gid) || Date.now());
+        var showUnread = groupMeta.incoming && g.preferences?.muted !== true && groupMeta.time > conversationReadCursor(gid, true);
         var groupPreview = groupMeta.time ? groupMeta.preview : (g.members || []).map(function(m) { return m.name; }).join('、');
         return '' +
           '<div class="chat-slim-card chat-group-card" data-gid="' + escapeHtml(gid) + '">' +
@@ -1543,7 +1554,7 @@
           : USER_SVG_SMALL;
         var messageMeta = cachedMeta(role.id);
         var showUnread = messageMeta.incoming &&
-          messageMeta.time > (Number(localStorage.getItem('chat_lastread_' + role.id)) || 0);
+          messageMeta.time > conversationReadCursor(role.id, false);
 
         return '' +
           '<div class="chat-slim-card" data-id="' + escapeHtml(role.id) + '">' +
