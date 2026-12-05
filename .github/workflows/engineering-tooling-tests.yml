@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: beaab55572d66fbd6c26eabdc81db8a4b605d743
+          ref: 0d12bb60a0d2a31aaf99e08337a2f9484ac52c4f
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
           node-version: '22'
       - name: Verify exact isolated architecture candidate
         run: |
-          test "$(git rev-parse HEAD)" = "beaab55572d66fbd6c26eabdc81db8a4b605d743"
+          test "$(git rev-parse HEAD)" = "0d12bb60a0d2a31aaf99e08337a2f9484ac52c4f"
           node --check shared/js/phone/memory_recall.js
           node --check shared/js/phone/phone_storage.js
           node --check shared/js/phone/storage/memory-repository.js
@@ -103,7 +103,7 @@ jobs:
           tests/chat-phone-storage-primary-guard.test.mjs
           tests/memory-space-cleanup.test.mjs
           tests/chat-legacy-memory-prompt.test.mjs
-      - name: Scan all open PR paths against the twenty-six-file architecture delta
+      - name: Scan all open PR paths against the twenty-seven-file architecture delta
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -112,7 +112,7 @@ jobs:
           import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
           const report = await runConflictAudit({
             base: '199e08865b30bd3267a83e3c0887b78f13415f93',
-            head: 'beaab55572d66fbd6c26eabdc81db8a4b605d743'
+            head: '0d12bb60a0d2a31aaf99e08337a2f9484ac52c4f'
           });
           console.log(JSON.stringify({
             changedPathCount: report.changedPathCount,
@@ -120,7 +120,7 @@ jobs:
             exactOverlapCount: report.exactOverlapCount,
             findings: report.findings.filter(f => f.exactPaths.length).map(f => ({number:f.number,branch:f.branch,exactPaths:f.exactPaths}))
           }));
-          if (!report.scanPerformed || report.changedPathCount !== 26 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
+          if (!report.scanPerformed || report.changedPathCount !== 27 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
           else if (report.exactOverlapCount) process.exitCode=2;
           NODE
 
@@ -131,14 +131,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: beaab55572d66fbd6c26eabdc81db8a4b605d743
+          ref: 0d12bb60a0d2a31aaf99e08337a2f9484ac52c4f
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Verify exact combined source identity
-        run: test "$(git rev-parse HEAD)" = "beaab55572d66fbd6c26eabdc81db8a4b605d743"
+        run: test "$(git rev-parse HEAD)" = "0d12bb60a0d2a31aaf99e08337a2f9484ac52c4f"
       - name: Install dependencies
         id: npm
         run: npm ci
