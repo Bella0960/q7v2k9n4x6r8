@@ -1,3 +1,6 @@
+import { VERSION as CLOUD_VERSION, SQL as CLOUD_SQL } from '../migrations/0020_cloud_role_context.js';
+import { VERSION as SOCIAL_PUSH_VERSION, SQL as SOCIAL_PUSH_SQL } from '../migrations/0019_mao_social_push_consent.js';
+import { VERSION as SOCIAL_VERSION, SQL as SOCIAL_SQL } from '../migrations/0018_mao_social_encrypted.js';
 import { SQL as INIT_SQL, VERSION as INIT_VERSION } from '../migrations/0001_init.js';
 import { SQL as AUTONOMY_SQL, VERSION as AUTONOMY_VERSION } from '../migrations/0002_autonomy_metadata.js';
 import { SQL as DEVICE_PAIRING_SQL, VERSION as DEVICE_PAIRING_VERSION } from '../migrations/0003_device_pairing.js';
@@ -13,6 +16,7 @@ import { SQL as MAO_ACCOUNT_RESTORE_STATE_SQL, VERSION as MAO_ACCOUNT_RESTORE_ST
 import { SQL as MAO_ADMIN_DIRECTORY_INDEXES_SQL, VERSION as MAO_ADMIN_DIRECTORY_INDEXES_VERSION } from '../migrations/0014_mao_admin_directory_indexes.js';
 import { SQL as MAO_ACCOUNT_AUDIT_CURSOR_SQL, VERSION as MAO_ACCOUNT_AUDIT_CURSOR_VERSION } from '../migrations/0015_mao_account_audit_cursor.js';
 import { SQL as MAO_GLOBAL_AUDIT_CURSOR_SQL, VERSION as MAO_GLOBAL_AUDIT_CURSOR_VERSION } from '../migrations/0016_mao_global_audit_cursor.js';
+import { SQL as MAO_EMAIL_VERIFICATION_SQL, VERSION as MAO_EMAIL_VERIFICATION_VERSION } from '../migrations/0017_mao_email_verification.js';
 import { SQL as OUTBOUND_INBOX_SQL, VERSION as OUTBOUND_INBOX_VERSION } from '../migrations/0006_outbound_inbox_index.js';
 
 /**
@@ -35,7 +39,11 @@ export const MIGRATIONS = [
   { version: MAO_ACCOUNT_RESTORE_STATE_VERSION, sql: MAO_ACCOUNT_RESTORE_STATE_SQL },
   { version: MAO_ADMIN_DIRECTORY_INDEXES_VERSION, sql: MAO_ADMIN_DIRECTORY_INDEXES_SQL },
   { version: MAO_ACCOUNT_AUDIT_CURSOR_VERSION, sql: MAO_ACCOUNT_AUDIT_CURSOR_SQL },
-  { version: MAO_GLOBAL_AUDIT_CURSOR_VERSION, sql: MAO_GLOBAL_AUDIT_CURSOR_SQL }
+  { version: MAO_GLOBAL_AUDIT_CURSOR_VERSION, sql: MAO_GLOBAL_AUDIT_CURSOR_SQL },
+  { version: MAO_EMAIL_VERIFICATION_VERSION, sql: MAO_EMAIL_VERIFICATION_SQL },
+  { version: SOCIAL_VERSION, sql: SOCIAL_SQL },
+  { version: SOCIAL_PUSH_VERSION, sql: SOCIAL_PUSH_SQL },
+  { version: CLOUD_VERSION, sql: CLOUD_SQL }
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */

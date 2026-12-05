@@ -715,7 +715,7 @@
           const result=storage.result.saveChatHistory(profile.partnerId,next);
           saved=!!(result&&result.ok);
         }else if(storage&&typeof storage.saveChatHistory==='function'){
-          saved=storage.saveChatHistory(profile.partnerId,next)===true;
+          saved=storage.saveChatHistory(profile.partnerId, next) === true;
         }else{
           localStorage.setItem(authoritativeKey,JSON.stringify(next));
           saved=true;

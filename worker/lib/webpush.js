@@ -173,11 +173,17 @@ export async function sendWebPush(
   subscription,
   payloadText,
   keys,
-  { nowMs = Date.now(), fetchImpl = fetch, beforeSend = null } = {}
+  { nowMs = Date.now(), fetchImpl = fetch, beforeSend = null, authorizeSend = null } = {}
 ) {
   const endpoint = subscription.endpoint;
   const authorization = await buildVapidAuthorization(endpoint, keys, nowMs);
   const body = await encryptPayload(subscription, payloadText);
+
+  // A delegated caller may need fresh authority confirmation after crypto.
+  // The existing synchronous local guard still runs immediately before fetch.
+  if (typeof authorizeSend === 'function' && !(await authorizeSend())) {
+    return { ok: false, statusCode: 0, gone: false, skipped: true };
+  }
 
   // This callback must be synchronous: it runs after asynchronous crypto work
   // and immediately before fetchImpl is invoked, with no intervening await.
@@ -196,7 +202,7 @@ export async function sendWebPush(
     }
     response = await fetchImpl(endpoint, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: {
         Authorization: authorization,
         'Content-Encoding': 'aes128gcm',

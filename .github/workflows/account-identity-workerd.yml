@@ -1,0 +1,63 @@
+name: Account Identity Workerd
+
+# B01-01 专属验收：委托账号身份链（Node + 真实本地 Workerd）。
+# 独立于共享 chat-regression-contract.yml，不改动它。
+# 只用合成账号与随机密钥，不接触真实 001 凭据或生产数据库。
+
+on:
+  pull_request:
+    paths:
+      - 'worker/lib/account-auth.js'
+      - 'worker/lib/identity-bridge.js'
+      - 'worker/lib/qa-identity-bootstrap.js'
+      - 'tests/account-delegated-identity-chain.test.mjs'
+      - 'tests/account-identity-bridge-probe.test.mjs'
+      - 'tests/account-identity-chain-workerd.runtime.mjs'
+      - '.github/workflows/account-identity-workerd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: account-identity-workerd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  account-identity-workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static assets for Wrangler assets.directory
+        run: npm run build
+
+      - name: Delegated identity chain (node:sqlite, synthetic accounts)
+        run: node --test tests/account-delegated-identity-chain.test.mjs
+
+      - name: Identity bridge probe contracts
+        run: node --test tests/account-identity-bridge-probe.test.mjs
+
+      - name: Native Workerd identity chain (wrangler 4.166.0, service binding, SQLite DO)
+        timeout-minutes: 20
+        run: node tests/account-identity-chain-workerd.runtime.mjs
+
+      - name: Upload Wrangler/runtime logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: account-identity-workerd-logs-${{ github.run_id }}
+          path: .runtime-account-*/logs/
+          if-no-files-found: ignore
+          retention-days: 5

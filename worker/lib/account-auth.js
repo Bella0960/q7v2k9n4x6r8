@@ -1,11 +1,13 @@
+import { selectVerificationEmailDelivery } from './verification-email-delivery.js';
 import { pbkdf2 as nativePbkdf2, createHmac } from 'node:crypto';
 import { ApiError, ok, json, readJsonBody } from './http.js';
 import { randomToken, sha256Hex, base64UrlToBytes, timingSafeEqualHex } from './crypto.js';
 import {
   usesDelegatedIdentity, callIdentityAuthority,
   assertTrustedIdentityIssuerRequest, probeExistingIdentityAuthority,
-  usesExistingAccountAuthority
+  usesExistingAccountAuthority, assertBackgroundIdentityIssuer, BACKGROUND_IDENTITY_PATH
 } from './identity-bridge.js';
+import { buildMaoVerificationEmail } from './mao-email-template.js';
 
 const SESSION_COOKIE = 'MAO_SESSION';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -13,10 +15,18 @@ const LOGIN_RATE_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_IP_MAX_ATTEMPTS = 120;
 const LOGIN_ACCOUNT_IP_MAX_ATTEMPTS = 8;
 const LOGIN_RATE_RETENTION_MS = 60 * 60 * 1000;
+const EMAIL_VERIFICATION_TTL_MS = 5 * 60 * 1000;
+const EMAIL_VERIFICATION_WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD_ITERATIONS = 210000;
 const USERNAME_RE = /^[\p{L}\p{N}_-]{2,24}$/u;
 const ACCOUNT_ID_RE = /^MAO-[A-Z0-9]{12,24}$/;
 const INVITE_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+function createEmailVerificationCode() {
+  const values = new Uint32Array(1);
+  crypto.getRandomValues(values);
+  return String(values[0] % 1000000).padStart(6, '0');
+}
 
 function toHex(bytes) {
   return Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
@@ -154,6 +164,18 @@ function publicAccount(account) {
 export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   const delegated = usesDelegatedIdentity(env);
 
+  function assertIsolatedQaFounder(account) {
+    // Preserve the one fixed QA founder before any local identity/session is
+    // admitted. Legacy delegated deployments retain their existing contract.
+    if (!usesExistingAccountAuthority(env) ||
+        env.MAO_QA_AUTHORITY_WORKER !== 'maomao-identity-core') return;
+    const expectedFounderId = String(env.MAO_EXPECTED_FOUNDER_ID || '');
+    if (!ACCOUNT_ID_RE.test(expectedFounderId) ||
+        ((account.role === 'super_admin') !== (account.id === expectedFounderId))) {
+      throw new ApiError(403, 'QA_FOUNDER_MISMATCH', '管理员永久身份未通过校验');
+    }
+  }
+
   async function createSession(account, request, centralToken = null) {
     // The existing account authority supplies the token only through a
     // server-only Worker binding. Never accept a browser-selected token.
@@ -204,6 +226,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
           authority.status !== 'active' || session.status !== 'active') {
         throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '权威账号身份已变化，请重新登录');
       }
+      assertIsolatedQaFounder(authority);
     }
     // Revocation or account disable may race with the central issuer request.
     // Only the final conditional database write may authorize this request.
@@ -290,12 +313,102 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return await createSession(store.getMaoAccountById(account.id), request);
   }
 
+  async function sendEmailVerification(request) {
+    if (delegated) {
+      throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '统一账号系统不支持在此测试入口重新注册');
+    }
+    const delivery = selectVerificationEmailDelivery(env);
+    if (!delivery || typeof delivery.send !== 'function') {
+      throw new ApiError(503, 'EMAIL_DELIVERY_NOT_CONFIGURED', '邮箱发送服务尚未接通，暂时无法发送验证码');
+    }
+    const body = await readJsonBody(request);
+    const email = normalizedEmail(body.qqEmail);
+    if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入 QQ 邮箱地址');
+    const timestamp = now();
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (pepper.length < 32) {
+      throw new ApiError(503, 'ACCOUNT_SECURITY_NOT_CONFIGURED', '账号安全服务尚未完成配置');
+    }
+    const ip = String(request.headers.get('cf-connecting-ip') || 'unavailable');
+    const emailHash = await sha256Hex('mao-email-verification-email|' + pepper + '|' + email);
+    const ipHash = await sha256Hex('mao-email-verification-ip|' + pepper + '|' + ip);
+    store.cleanupMaoLoginRateLimits(timestamp, LOGIN_RATE_RETENTION_MS);
+    if (store.getMaoLoginRateLimit(emailHash, timestamp, EMAIL_VERIFICATION_WINDOW_MS).blocked ||
+        store.getMaoLoginRateLimit(ipHash, timestamp, EMAIL_VERIFICATION_WINDOW_MS).blocked) {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', '验证码请求过于频繁，请稍后再试');
+    }
+    const emailAttempt = store.recordMaoLoginFailure(emailHash, timestamp, {
+      windowMs: EMAIL_VERIFICATION_WINDOW_MS, maxAttempts: 4, blockMs: EMAIL_VERIFICATION_WINDOW_MS
+    });
+    const ipAttempt = store.recordMaoLoginFailure(ipHash, timestamp, {
+      windowMs: EMAIL_VERIFICATION_WINDOW_MS, maxAttempts: 21, blockMs: EMAIL_VERIFICATION_WINDOW_MS
+    });
+    if (emailAttempt.blocked || ipAttempt.blocked) {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', '验证码请求过于频繁，请稍后再试');
+    }
+
+    const id = randomToken(18);
+    const code = createEmailVerificationCode();
+    const codeHash = await sha256Hex(
+      'mao-email-verification-code|' + pepper + '|' + emailHash + '|' + id + '|' + code
+    );
+    store.createMaoEmailVerificationChallenge({
+      id, emailHash, codeHash, ipHash,
+      now: timestamp,
+      expiresAt: timestamp + EMAIL_VERIFICATION_TTL_MS
+    });
+    const message = buildMaoVerificationEmail({ code, expiresMinutes: 5 });
+    try {
+      const emailMessage = {
+        from: {
+          email: String(env.MAO_EMAIL_FROM || 'no-reply@mail.mao520.com'),
+          name: 'Mao'
+        },
+        to: email,
+        subject: message.subject,
+        html: message.html,
+        text: message.text
+      };
+      const response = env.MAO_EMAIL_PROVIDER === 'resend'
+        ? await delivery.send(emailMessage, { challengeId: id })
+        : await delivery.send(emailMessage);
+      if (!response || typeof response.messageId !== 'string' || !response.messageId) {
+        throw new Error('delivery_rejected');
+      }
+    } catch (error) {
+      store.deleteMaoEmailVerificationChallenge(id);
+      const deliveryCode = String(error?.code || '');
+      if (deliveryCode === 'E_RECIPIENT_PLAN_RESTRICTED' ||
+          deliveryCode === 'E_RECIPIENT_NOT_ALLOWED') {
+        throw new ApiError(
+          503,
+          'EMAIL_RECIPIENT_NOT_ALLOWED',
+          '当前免费邮件服务只允许向已验证的收件邮箱发送；这个邮箱尚未完成验证。'
+        );
+      }
+      if (['E_SENDER_DOMAIN_NOT_AVAILABLE', 'E_SENDER_DOMAIN_NOT_CONFIGURED', 'E_EMAIL_SENDING_NOT_READY'].includes(deliveryCode)) {
+        throw new ApiError(503, 'EMAIL_SENDER_NOT_READY', 'MAO 邮件发送域名尚未完成配置，请稍后重试');
+      }
+      if (deliveryCode === 'E_RATE_LIMIT_EXCEEDED' || deliveryCode === 'E_DAILY_LIMIT_EXCEEDED') {
+        throw new ApiError(429, 'EMAIL_DELIVERY_RATE_LIMITED', '邮件发送次数已达到服务限制，请稍后重试');
+      }
+      throw new ApiError(503, 'EMAIL_DELIVERY_FAILED', '验证码邮件暂时发送失败，请稍后重试');
+    }
+    return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
+  }
+
   async function register(request) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '测试版与统一账号共用身份，请使用原账号登录，不需要重新注册');
     }
     const body = await readJsonBody(request);
     const identity = normalizedUsername(body.username);
+    const email = normalizedEmail(body.qqEmail);
+    if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '注册 MAO 账号必须绑定 QQ 邮箱');
+    const emailCode = String(body.emailCode || '').trim();
+    if (!/^\d{6}$/.test(emailCode)) {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', '请输入邮箱收到的 6 位验证码');
+    }
     const password = String(body.password || '');
     if (password.length < 10 || password.length > 128) {
       throw new ApiError(400, 'INVALID_PASSWORD', '密码长度需要为 10–128 位');
@@ -313,6 +426,26 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (store.countMaoAccountsByRegistrationIp(registrationIpHash, timestamp - 60 * 60 * 1000) >= 8) {
       throw new ApiError(429, 'ACCOUNT_REGISTRATION_RATE_LIMITED', '当前网络注册次数过多，请稍后再试');
     }
+    const emailHash = await sha256Hex('mao-email-verification-email|' + pepper + '|' + email);
+    // The challenge ID is included in the code digest, so the store performs a
+    // constant-time comparison against the latest unexpired challenge for this
+    // mailbox and increments the bounded attempt counter on every bad code.
+    const pending = store.getLatestMaoEmailVerificationChallenge?.(emailHash, timestamp);
+    if (!pending) {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_EXPIRED', '验证码已过期或不存在，请重新获取');
+    }
+    const codeHash = await sha256Hex(
+      'mao-email-verification-code|' + pepper + '|' + emailHash + '|' + pending.id + '|' + emailCode
+    );
+    const verified = store.verifyMaoEmailVerificationCode({ emailHash, codeHash, now: timestamp });
+    if (verified === 'attempts_exceeded') {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED', '验证码错误次数过多，请重新获取');
+    }
+    if (verified !== 'valid') {
+      throw new ApiError(400, verified === 'not_found' ? 'EMAIL_VERIFICATION_EXPIRED' : 'EMAIL_CODE_INVALID',
+        verified === 'not_found' ? '验证码已过期或不存在，请重新获取' : '邮箱验证码不正确');
+    }
+
     const salt = randomToken(16);
     const passwordHash = await passwordDigest(password, salt);
     const account = {
@@ -321,16 +454,25 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       usernameKey: identity.usernameKey,
       passwordSalt: salt,
       passwordHash,
-      qqEmail: normalizedEmail(body.qqEmail),
+      qqEmail: email,
       registrationIpHash,
       now: timestamp
     };
     try {
-      const created = store.createMaoAccount(account);
-      if (!created) {
+      const created = store.createMaoAccountWithVerifiedEmail({ account, emailHash, codeHash });
+      if (created === 'rate_limited') {
         throw new ApiError(429, 'ACCOUNT_REGISTRATION_RATE_LIMITED', '当前网络注册次数过多，请稍后再试');
       }
-      return json({ ok: true, account: publicAccount(created), nextStep: 'invite_required' }, 201);
+      if (created === 'verification_invalid' || !created) {
+        throw new ApiError(409, 'EMAIL_VERIFICATION_EXPIRED', '邮箱验证状态已失效，请重新获取验证码');
+      }
+      const persisted = store.getMaoAccountById(account.id);
+      if (!persisted || persisted.id !== account.id || persisted.role !== 'user' ||
+          persisted.status !== 'pending_invite' || persisted.qq_email !== email ||
+          !persisted.qq_email_verified_at) {
+        throw new ApiError(500, 'ACCOUNT_SAVE_UNVERIFIED', '账号保存结果无法确认，请先尝试登录，不要重复注册');
+      }
+      return json({ ok: true, account: publicAccount(persisted), nextStep: 'invite_required' }, 201);
     } catch (error) {
       if (/unique|constraint/i.test(String(error?.message || error))) {
         throw new ApiError(409, 'ACCOUNT_ALREADY_EXISTS', '用户名或邮箱已被使用');
@@ -420,14 +562,6 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       identifier: String(body.identifier || '').trim(),
       password: String(body.password || '')
     });
-    // The authority never exports the real password hash, email or session.
-    // This unguessable local password placeholder cannot be used to sign in.
-    const imported = store.importMaoDelegatedAccount({
-      ...authority,
-      passwordSalt: randomToken(16),
-      passwordHash: await sha256Hex('mao-delegated-no-password|' + randomToken(32)),
-      now: now()
-    });
     const undoUnusedAuthoritySession = async () => {
       if (usesExistingAccountAuthority(env) && authority.authoritySessionToken) {
         // No browser received this token when local admission fails.
@@ -439,13 +573,21 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         } catch {}
       }
     };
-    if (!imported) {
-      await undoUnusedAuthoritySession();
-      throw new ApiError(409, 'DELEGATED_IDENTITY_CONFLICT', '测试库已有冲突身份，已拒绝覆盖，请联系管理员修复');
-    }
-    // Same authoritative session, different host-only HttpOnly cookie.
-    // This session remains valid only while the central Worker accepts it.
     try {
+      assertIsolatedQaFounder(authority);
+      // The authority never exports the real password hash, email or session.
+      // This unguessable local password placeholder cannot be used to sign in.
+      const imported = store.importMaoDelegatedAccount({
+        ...authority,
+        passwordSalt: randomToken(16),
+        passwordHash: await sha256Hex('mao-delegated-no-password|' + randomToken(32)),
+        now: now()
+      });
+      if (!imported) {
+        throw new ApiError(409, 'DELEGATED_IDENTITY_CONFLICT', '测试库已有冲突身份，已拒绝覆盖，请联系管理员修复');
+      }
+      // Same authoritative session, different host-only HttpOnly cookie.
+      // This session remains valid only while the central Worker accepts it.
       return await createSession(imported, request, authority.authoritySessionToken || null);
     } catch (error) {
       await undoUnusedAuthoritySession();
@@ -475,6 +617,28 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       throw new ApiError(403, 'ACCOUNT_DISABLED', '账号不存在或已失效');
     }
     return ok({ account: publicAccount(account) });
+  }
+
+  async function issuerBackgroundSession(request) {
+    await assertBackgroundIdentityIssuer(request, env);
+    const body = await readJsonBody(request, 256);
+    if (typeof body.accountId !== 'string' || !ACCOUNT_ID_RE.test(body.accountId) ||
+        typeof body.sessionHash !== 'string' || !/^[0-9a-f]{64}$/.test(body.sessionHash) ||
+        Object.keys(body).some(key => !['accountId', 'sessionHash'].includes(key))) {
+      throw new ApiError(400, 'INVALID_BACKGROUND_SESSION', '后台会话标识无效');
+    }
+    const session = store.getMaoAccountSession(body.sessionHash);
+    const expiresAt = Number(session?.expires_at);
+    if (!session || session.account_id !== body.accountId || session.session_revoked_at != null ||
+        session.status !== 'active' || !Number.isSafeInteger(expiresAt) || expiresAt <= now() ||
+        (session.role !== 'super_admin' && session.authorized_at == null)) {
+      return ok({ active: false });
+    }
+    // Return only the identity fields needed for exact mirror comparison.
+    return ok({ active: true, account: {
+      id: session.account_id, username: session.username, role: session.role, status: 'active',
+      ...(session.role === 'super_admin' ? { founderNumber: '001' } : {})
+    } });
   }
 
   async function currentAccount(request) {
@@ -957,6 +1121,11 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
             String(env.DEVICE_SECRET_PEPPER || '').length >= 32,
           identityMode: delegated ? 'delegated' : 'local',
           bootstrapAllowed: !delegated,
+          ...(!delegated && env.MAO_QA_ISOLATED_IDENTITY_CORE === 'true' &&
+              ACCOUNT_ID_RE.test(String(env.MAO_QA_FOUNDER_ID || '')) ? {
+            qaIsolatedAuthority: true,
+            qaExpectedFounderId: env.MAO_QA_FOUNDER_ID
+          } : {}),
           identityAuthorityConnected: delegated ? authority.connected : undefined,
           identityAuthorityInitialized: delegated ? authority.initialized : undefined,
           signInReady: !delegated || (
@@ -969,16 +1138,19 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       }
       if (path === '/api/internal/identity/authenticate' && method === 'POST') return await issuerAuthenticate(request);
       if (path === '/api/internal/identity/status' && method === 'POST') return await issuerStatus(request);
+      if (path === BACKGROUND_IDENTITY_PATH && method === 'POST') return await issuerBackgroundSession(request);
       // Preview account settings are read from the central identity authority.
       // Social testing remains local; account registration/management does not.
       if (delegated && (
         path === '/api/accounts/register' ||
+        path === '/api/accounts/email-verification/send' ||
         path === '/api/accounts/invites/redeem' ||
         path === '/api/accounts/password/change' ||
         (path.startsWith('/api/admin/') && !path.startsWith('/api/admin/social/'))
       )) {
         throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '账号和管理员身份只能在统一账号系统中管理');
       }
+      if (path === '/api/accounts/email-verification/send' && method === 'POST') return await sendEmailVerification(request);
       if (path === '/api/accounts/register' && method === 'POST') return await register(request);
       if (path === '/api/accounts/login' && method === 'POST') return await login(request);
       if (path === '/api/accounts/logout' && method === 'POST') return await logout(request);
