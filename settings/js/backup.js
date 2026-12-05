@@ -642,23 +642,90 @@
         return !failed;
     }
 
+    // Historical schema-2 exports classified archive visibility and the summary cursor
+    // as "other", while their source history/memories are in separate categories.
+    // Do not apply or delete detached metadata, or replace its source records separately.
+    // A full backup can still restore all of those bytes together.
+    function memoryCompanionRole(key) {
+        var prefixes = ['chat_memory_archive_v1_', 'chat_summary_processed_'];
+        for (var i = 0; i < prefixes.length; i++) {
+            if (key.indexOf(prefixes[i]) === 0) return key.slice(prefixes[i].length);
+        }
+        return null;
+    }
+
+    function validateScopedMemoryRestore(snap, scope) {
+        if (['other','chats','characters'].indexOf(scope) < 0) return '';
+        var error = '分类备份与现有记忆档案或整理进度不一致，已阻止覆盖。请使用包含聊天和记忆的完整备份恢复';
+        var own = function(o,k) { return Object.prototype.hasOwnProperty.call(o,k); };
+        function incoming(k) { return own(snap,k) ? snap[k] : null; }
+        function root(raw) {
+            if (raw === null) return Object.create(null);
+            var value = JSON.parse(raw);
+            if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('invalid legacy root');
+            return value;
+        }
+        function legacyDomain(data, role, domain) {
+            var bucket = own(data,role) ? data[role] : null;
+            if (!bucket) return null;
+            if (typeof bucket !== 'object' || Array.isArray(bucket)) throw Error('invalid legacy role');
+            if (domain === 'history') return JSON.stringify(bucket.chat && bucket.chat.history);
+            return JSON.stringify(bucket.memories);
+        }
+        try {
+            var roles = new Set();
+            Object.keys(localStorage).forEach(function(k) {
+                var role = memoryCompanionRole(k);
+                if (role === null) return;
+                if (!role || typeof localStorage.getItem(k) !== 'string') throw Error('unreadable memory metadata');
+                roles.add(role);
+            });
+            if (scope === 'other') {
+                // Old files remain compatible if their companion bytes already match.
+                // Missing keys are preserved; detached, different metadata is not imported.
+                for (var key of Object.keys(snap)) {
+                    var roleId = memoryCompanionRole(key);
+                    if (roleId !== null && (!roleId || typeof snap[key] !== 'string' || localStorage.getItem(key) !== snap[key])) return error;
+                }
+                return '';
+            }
+            if (!roles.size) return '';
+            var beforeRoot = scope === 'characters' ? root(localStorage.getItem('phone_data_v2')) : null;
+            var afterRoot = scope === 'characters' ? root(incoming('phone_data_v2')) : null;
+            for (var role of roles) {
+                var key = (scope === 'chats' ? 'chat_history_' : 'chat_memories_') + role;
+                if (localStorage.getItem(key) !== incoming(key)) return error;
+                if (scope === 'characters' && (
+                    legacyDomain(beforeRoot,role,'history') !== legacyDomain(afterRoot,role,'history') ||
+                    legacyDomain(beforeRoot,role,'memories') !== legacyDomain(afterRoot,role,'memories'))) return error;
+            }
+        } catch(e) { return error; }
+        return '';
+    }
+
     // Scoped restore changes ONLY the chosen module's keys, not every app key.
     // IDB references are restored in non-destructive merge mode separately.
     function restoreScoped(snap, scope) {
         var registry = backupRegistry();
         if (!registry || !registry.get(scope)) return false;
+        if (validateScopedMemoryRestore(snap,scope)) return false;
         var failed = false;
         if (Object.keys(snap).some(function(k) { return !registry.belongsTo(scope,k) || neverBackupKey(k) || SECRET_KEYS.indexOf(k)>=0; })) return false;
         Object.keys(localStorage).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
                 SECRET_KEYS.indexOf(k) >= 0) return;
             if (PRESERVE_ON_MISSING_KEYS.indexOf(k) >= 0) return;
+            if (scope === 'other' && memoryCompanionRole(k) !== null) return;
             if (Object.prototype.hasOwnProperty.call(snap,k)) return;
             try { localStorage.removeItem(k); if(localStorage.getItem(k)!==null) failed=true; } catch(e) { failed = true; }
         });
         Object.keys(snap).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
                 SECRET_KEYS.indexOf(k) >= 0) { failed = true; return; }
+            if (scope === 'other' && memoryCompanionRole(k) !== null) {
+                try { if (localStorage.getItem(k) !== snap[k]) failed = true; } catch(e) { failed = true; }
+                return;
+            }
             try {
                 localStorage.setItem(k,String(snap[k]));
                 if (localStorage.getItem(k) !== String(snap[k])) failed = true;
@@ -1602,6 +1669,8 @@
                 } catch(e) { fail('旧版角色数据 JSON 损坏'); }
             }
         });
+        var memoryScopeError = validateScopedMemoryRestore(data,scope);
+        if (memoryScopeError) fail(memoryScopeError);
         report.stats.localStorage = dataKeys.length;
         if (typeof meta.count === 'number' && meta.count !== dataKeys.length)
             fail('备份元信息 count=' + meta.count + ' 与实际 ' + dataKeys.length + ' 项不一致');
@@ -2003,6 +2072,8 @@
             if (!sameAccount() || !verifyRestore(rpSnap,true).ok) {
                 toast('已中止导入：账号或本机数据在准备期间发生变化，请重新导入'); return;
             }
+            var memoryScopeError = validateScopedMemoryRestore(incoming,scope);
+            if (memoryScopeError) { toast(memoryScopeError); return; }
             var ok = restoreIncoming(incoming, scope, rpSnap);
             if (!ok) {
                 // 回滚：直接用恢复点里读回来的快照，而不是内存里的 current

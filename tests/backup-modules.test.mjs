@@ -27,7 +27,7 @@ function browser(initial={},writeHook=null) {
     console,Date,Promise,Blob,setTimeout,clearTimeout,URL,confirm:()=>true};
   runInNewContext(registrySource,ctx,{filename:'backup-modules.js'});
   const source=backupSource.replace(injection,
-    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore };\n'+injection);
+    '    window.__probe = { snapshot, validateBackup, restoreScoped, restore, restoreStore, backupTargets, neverBackupKey, restoreIncoming, verifyRestore, validateScopedMemoryRestore, validateBackupPayload };\n'+injection);
   runInNewContext(source,ctx,{filename:'backup.js'});
   return {reg:win.MAOMAOBackupRegistry,tools:win.__probe,storage};
 }
@@ -258,4 +258,65 @@ test('scoped explicit tone restores and unrelated module restore leaves tone unt
   assert.equal(storage.getItem(key),'light');
   assert.equal(tools.restoreIncoming({diary_entry_001:'new'},'diary',{}),true);
   assert.equal(storage.getItem(key),'light');
+});
+
+
+const ARCHIVE_A='chat_memory_archive_v1_A', CURSOR_A='chat_summary_processed_A';
+const ARCHIVE_BYTES='{"revision":"r1","hidden":["id:1:1"]}';
+test('legacy other restore preserves omitted memory companions and accepts matching companion bytes',()=>{
+  const {reg,tools,storage}=browser({[ARCHIVE_A]:ARCHIVE_BYTES,[CURSOR_A]:'5',future_old:'old'});
+  assert.equal(reg.belongsTo('other',ARCHIVE_A),true);
+  assert.equal(reg.belongsTo('other',CURSOR_A),true);
+  assert.equal(tools.restoreScoped({[ARCHIVE_A]:ARCHIVE_BYTES,future_new:'new'},'other'),true);
+  assert.equal(storage.getItem(ARCHIVE_A),ARCHIVE_BYTES);
+  assert.equal(storage.getItem(CURSOR_A),'5');
+  assert.equal(storage.getItem('future_new'),'new');
+  assert.equal(storage.getItem('future_old'),null);
+});
+test('legacy other restore cannot import detached archive or cursor bytes, including into an empty device',()=>{
+  for(const seed of [{[ARCHIVE_A]:ARCHIVE_BYTES,[CURSOR_A]:'5',future_old:'old'},{future_old:'old'}]){
+    const {tools,storage}=browser(seed);
+    for(const incoming of [{[ARCHIVE_A]:'{"hidden":[]}',future_new:'new'},{[CURSOR_A]:'9',future_new:'new'}]){
+      const report=tools.validateBackupPayload(validPackage('other',incoming),'other');
+      assert.equal(report.ok,false);
+      assert.match(report.errors.join(' '),/记忆档案或整理进度不一致/);
+      assert.equal(tools.restoreScoped(incoming,'other'),false);
+      assert.deepEqual({...storage},seed);
+    }
+  }
+});
+test('chat scoped restore refuses changed or omitted source history before any mutation',()=>{
+  const seed={chat_history_A:'[{"id":1}]',[ARCHIVE_A]:ARCHIVE_BYTES,[CURSOR_A]:'5',chat_history_B:'[]'};
+  const {tools,storage}=browser(seed);
+  for(const incoming of [{chat_history_A:'[]'},{chat_history_B:'[]'}]){
+    assert.equal(tools.restoreScoped(incoming,'chats'),false);
+    assert.deepEqual({...storage},seed);
+  }
+  assert.equal(tools.restoreScoped({chat_history_A:seed.chat_history_A,chat_history_B:'[{"id":2}]'},'chats'),true);
+  assert.equal(storage.getItem(ARCHIVE_A),ARCHIVE_BYTES);
+  assert.equal(storage.getItem(CURSOR_A),'5');
+  assert.equal(storage.getItem('chat_history_B'),'[{"id":2}]');
+});
+test('character scoped restore refuses memory changes and protects the old root history',()=>{
+  const root={A:{memories:{items:[{content:'old'}]},chat:{history:[{id:1}]}},B:{memories:{items:[]}}};
+  const seed={chat_memories_A:'[{"content":"old"}]',phone_data_v2:JSON.stringify(root),[CURSOR_A]:'5'};
+  const {tools,storage}=browser(seed);
+  for(const incoming of [{chat_memories_A:'[]',phone_data_v2:seed.phone_data_v2},
+    {chat_memories_A:seed.chat_memories_A},
+    {chat_memories_A:seed.chat_memories_A,phone_data_v2:JSON.stringify({...root,A:{...root.A,chat:{history:[]}}})}]){
+    assert.equal(tools.restoreScoped(incoming,'characters'),false);
+    assert.deepEqual({...storage},seed);
+  }
+  const next={...root,B:{memories:{items:[{content:'new'}]}}};
+  assert.equal(tools.restoreScoped({chat_memories_A:seed.chat_memories_A,phone_data_v2:JSON.stringify(next)},'characters'),true);
+  assert.equal(storage.getItem(CURSOR_A),'5');
+  assert.equal(storage.getItem('phone_data_v2'),JSON.stringify(next));
+});
+test('unrelated scoped imports and full restore retain existing behavior',()=>{
+  const {tools,storage}=browser({[ARCHIVE_A]:ARCHIVE_BYTES,[CURSOR_A]:'5',beauty_presets:'old',chat_history_A:'[]'});
+  assert.equal(tools.restoreScoped({beauty_presets:'new'},'themes'),true);
+  assert.equal(storage.getItem(ARCHIVE_A),ARCHIVE_BYTES);
+  assert.equal(tools.restoreIncoming({chat_history_A:'[{"id":2}]',[ARCHIVE_A]:'{"hidden":[]}',[CURSOR_A]:'0'},'',{}),true);
+  assert.equal(storage.getItem(ARCHIVE_A),'{"hidden":[]}');
+  assert.equal(storage.getItem(CURSOR_A),'0');
 });
