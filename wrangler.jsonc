@@ -11,6 +11,9 @@
     "html_handling": "none",
     "run_worker_first": true
   },
+  "r2_buckets": [
+    { "binding": "COMMUNITY_MEDIA", "bucket_name": "mao520-real-community-media", "preview_bucket_name": "mao520-real-community-media-preview" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "CLOUD_DB", "class_name": "CloudDatabase" }
