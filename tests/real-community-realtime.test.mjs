@@ -104,6 +104,10 @@ test('admin suspension closes only the suspended member websocket', async () => 
   {deserializeAttachment(){return {accountId:alice.accountId};},close(code){closed.push(alice.accountId);}},
   {deserializeAttachment(){return {accountId:bob.accountId};},close(code){closed.push(bob.accountId);}}
  );
+ await h.admin('/api/community/members/'+bob.accountId+'/follow',alice,{method:'POST'});
+ await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});
+ const conversation=await h.admin('/api/community/conversations',alice,{method:'POST',body:{accountId:bob.accountId}});
+ assert.equal(conversation.status,200,conversation.text);
  const suspended=await h.admin('/api/admin/community/members/'+bob.accountId,admin,{method:'PATCH',body:{status:'suspended'}});
  assert.equal(suspended.status,200,suspended.text);
  assert.deepEqual(closed,[bob.accountId]);
