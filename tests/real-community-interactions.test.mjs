@@ -195,3 +195,16 @@ test('member and admin HTML inline scripts pass JavaScript syntax checks', () =>
   scripts.forEach((code,index)=>new Script(code,{filename:path+'#script-'+index}));
  }
 });
+
+
+test('joined community membership is recoverable after a page reload', async () => {
+ const h=createHarness();
+ const member=await h.createActiveUser('membership_resume');
+ const before=await h.admin('/api/community/me',member);
+ assert.equal(before.status,200);
+ assert.equal(before.json.member,null);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",member.accountId,h.clock.t);
+ const after=await h.admin('/api/community/me',member);
+ assert.equal(after.status,200);
+ assert.equal(after.json.member.status,'active');
+});
