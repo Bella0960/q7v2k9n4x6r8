@@ -56,6 +56,9 @@ test('private messaging requires mutual follow, enforces membership and supports
  const received=await h.admin('/api/community/conversations/'+conversationId+'/messages',bob);assert.equal(received.status,200,received.text);assert.equal(received.json.messages.length,1);assert.equal(received.json.messages[0].mine,false);
  const listed=await h.admin('/api/community/conversations',bob);assert.equal(listed.status,200);assert.equal(listed.json.conversations[0].unreadCount,1);
  const read=await h.admin('/api/community/conversations/'+conversationId+'/read',bob,{method:'POST'});assert.equal(read.status,200);
+ const outsider=await h.createActiveUser('message_outsider');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",outsider.accountId,h.clock.t);
+ const forbiddenReport=await h.admin('/api/community/reports/message/'+sent.json.message.id,outsider,{method:'POST',body:{reason:'other'}});assert.equal(forbiddenReport.status,404);
  const report=await h.admin('/api/community/reports/message/'+sent.json.message.id,bob,{method:'POST',body:{reason:'other',details:'私信举报测试'}});assert.equal(report.status,200,report.text);
  const blocked=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});assert.equal(blocked.status,200);
  const blockedRead=await h.admin('/api/community/conversations/'+conversationId+'/messages',bob);assert.equal(blockedRead.status,403);
@@ -228,4 +231,17 @@ test('administrator-created invitations are hashed, limited and consumed once', 
  assert.equal(replay.status,403);
  const me=await h.admin('/api/community/me',alice);
  assert.equal(me.json.member.status,'active');
+});
+
+test('a fresh invitation cannot restore a suspended community membership', async()=>{
+ const h=createHarness();
+ const admin=await h.bootstrapAdmin('suspend_invite_admin');
+ const member=await h.createActiveUser('suspend_invite_member');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'suspended',?)",member.accountId,h.clock.t);
+ const created=await h.admin('/api/admin/community/invites',admin,{method:'POST',body:{maxUses:1,expiresInDays:7}});
+ assert.equal(created.status,200,created.text);
+ const attempt=await h.admin('/api/community/invites/redeem',member,{method:'POST',body:{code:created.json.invite.code}});
+ assert.equal(attempt.status,403,attempt.text);
+ assert.equal(h.exec('SELECT used_count FROM community_invites WHERE id=?',created.json.invite.id)[0].used_count,0);
+ assert.equal(h.exec('SELECT status FROM community_members WHERE account_id=?',member.accountId)[0].status,'suspended');
 });
