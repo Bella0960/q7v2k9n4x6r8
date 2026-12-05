@@ -82,3 +82,6 @@ jobs:
           }
           console.log('CHAT_SURFACE_GATE:passed');
           NODE
+
+      - name: Verify group settings actual saves and rollback
+        run: node --test tests/group-settings-home.browser.test.mjs tests/group-social-settings-contract.test.mjs tests/group-governance.test.mjs
