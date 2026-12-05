@@ -59,10 +59,10 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
    }
    if(path==='/api/admin/community/invites'&&method==='POST')return await createInvite(request);
    if(path==='/api/community/posts'&&method==='GET'){
-    await joined(request);const url=new URL(request.url),limit=Math.min(50,Math.max(1,Number(url.searchParams.get('limit')||20))),topic=String(url.searchParams.get('topic')||'');
+    const viewer=await joined(request),url=new URL(request.url),limit=Math.min(50,Math.max(1,Number(url.searchParams.get('limit')||20))),topic=String(url.searchParams.get('topic')||'');
     if(topic&&!TOPICS.has(topic))throw new ApiError(400,'INVALID_TOPIC','分类无效');
-    const rows=sql("SELECT p.id,p.title,p.body,p.topic,p.pinned,p.featured,p.created_at,a.username AS author FROM community_posts p JOIN mao_accounts a ON a.id=p.author_account_id WHERE p.status='published' AND (?='' OR p.topic=?) ORDER BY p.pinned DESC,p.created_at DESC,p.id DESC LIMIT ?",topic,topic,limit);
-    return ok({posts:rows.map(p=>({...p,pinned:Boolean(p.pinned),featured:Boolean(p.featured),createdAt:Number(p.created_at)}))});
+    const rows=sql("SELECT p.id,p.title,p.body,p.topic,p.pinned,p.featured,p.created_at,a.username AS author,(SELECT COUNT(*) FROM community_post_likes l WHERE l.post_id=p.id) AS like_count,(SELECT COUNT(*) FROM community_comments c WHERE c.post_id=p.id AND c.status='published') AS comment_count,EXISTS(SELECT 1 FROM community_post_likes l WHERE l.post_id=p.id AND l.account_id=?) AS liked,EXISTS(SELECT 1 FROM community_bookmarks b WHERE b.post_id=p.id AND b.account_id=?) AS bookmarked FROM community_posts p JOIN mao_accounts a ON a.id=p.author_account_id WHERE p.status='published' AND (?='' OR p.topic=?) AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=p.author_account_id) OR (b.blocker_account_id=p.author_account_id AND b.blocked_account_id=?)) ORDER BY p.pinned DESC,p.created_at DESC,p.id DESC LIMIT ?",viewer.account_id,viewer.account_id,topic,topic,viewer.account_id,viewer.account_id,limit);
+    return ok({posts:rows.map(p=>({...p,pinned:Boolean(p.pinned),featured:Boolean(p.featured),liked:Boolean(p.liked),bookmarked:Boolean(p.bookmarked),likeCount:Number(p.like_count),commentCount:Number(p.comment_count),createdAt:Number(p.created_at)}))});
    }
    if(path==='/api/community/posts'&&method==='POST'){
     const actor=await joined(request),body=await readJsonBody(request,12000),title=String(body.title||'').trim(),content=String(body.body||'').trim(),topic=String(body.topic||'日常');
