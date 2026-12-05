@@ -52,55 +52,43 @@ test('a transient failure can be retried, and a response arriving after close is
   await assert.rejects(retry, /会话已关闭/);
 });
 
-test('visible online recovery retries initial setup or resumes the current conversation', () => {
-  const start = page.indexOf('function synchronize()');
-  const end = page.indexOf("\n$('back')", start);
-  assert.ok(start > 0 && end > start);
-  const calls = [];
-  const context = {
-    closed:false, device:null, document:{visibilityState:'visible'},
-    navigator:{onLine:false}, start(){calls.push('initialize');},
-    fetchMessages(){calls.push('sync');}
-  };
-  const sync = runInNewContext(page.slice(start, end) + '\nsynchronize', context);
-  sync();
-  context.navigator.onLine = true;
-  sync();
-  context.device = {};
-  sync();
-  context.document.visibilityState = 'hidden';
-  sync();
-  context.document.visibilityState = 'visible';
-  context.closed = true;
-  sync();
-  assert.deepEqual(calls, ['initialize', 'sync']);
+test('online and visible-page recovery uses the same closed-session-guarded message sync', () => {
+  assert.match(page, /window\.addEventListener\('online',\(\)=>fetchMessages\(\)\)/);
+  assert.match(page, /document\.addEventListener\('visibilitychange',\(\)=>\{\s*if\(document\.visibilityState==='visible'&&!closed\)fetchMessages\(\);\s*\}\)/);
+  const start = page.indexOf('async function fetchMessages(){');
+  const end = page.indexOf('\n// The attachment fetch', start);
+  assert.ok(start >= 0 && end > start);
+  const source = page.slice(start, end);
+  assert.match(source, /if\(closed\|\|!owner\|\|!device\|\|polling\)return/);
+  assert.match(source, /if\(closed\|\|epoch!==identityEpoch\)return/);
 });
 
-test('received media offers a scoped retry only for transient errors', async () => {
+test('received media failures stay scoped to the active epoch and friendship', async () => {
   const start = page.indexOf('async function loadMediaForBubble(');
   const end = page.indexOf('function mediaReady()', start);
   assert.ok(start >= 0 && end > start);
   let attempts = 0;
-  let retry;
   const context = {
     closed:false, identityEpoch:1, friendshipId:'friendship', peer:'peer',
     async api() {
       attempts++;
       throw Object.assign(new Error('fixture'), {retryable: attempts === 1});
-    },
-    document:{createElement(){return {addEventListener(_event, listener){retry=listener;}};}}
+    }
   };
-  const bubble = {appendChild(button){this.button=button;}};
+  const bubble = { textContent:'', title:'' };
   const load = runInNewContext(page.slice(start,end) + '\nloadMediaForBubble',context);
   await load({id:'image1',kind:'image'}, {}, bubble, 1, 'friendship', {});
-  assert.equal(bubble.button.textContent,'重新加载图片');
-  const original = retry;
-  context.identityEpoch = 2;
-  retry();
   assert.equal(attempts,1);
+  assert.equal(bubble.textContent,'图片暂时无法加载');
+
+  context.identityEpoch = 2;
+  const staleBubble = { textContent:'unchanged', title:'' };
+  await load({id:'image2',kind:'image'}, {}, staleBubble, 1, 'friendship', {});
+  assert.equal(staleBubble.textContent,'unchanged', 'a stale epoch must not replace visible media');
+
   context.identityEpoch = 1;
-  retry();
-  await Promise.resolve();
-  assert.equal(attempts,2);
-  assert.equal(retry,original);
+  const otherBubble = { textContent:'unchanged', title:'' };
+  await load({id:'image3',kind:'image'}, {}, otherBubble, 1, 'other-friendship', {});
+  assert.equal(otherBubble.textContent,'unchanged',
+    'a different friendship relation must not write into the active conversation');
 });
