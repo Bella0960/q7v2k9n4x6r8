@@ -1,12 +1,51 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v206';
+const CACHE_NAME = 'phone-app-pwa-v313';
+const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
+const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
+function cacheablePublicResponse(response) {
+  return !!(response && response.ok && response.status !== 206 && !response.redirected &&
+    !/(?:^|[,\s])(?:no-store|private)(?:[,\s]|$)/i.test(
+      String(response.headers && response.headers.get('cache-control') || '')));
+}
+// Navigation HTML must not cache a JSON/API/error payload with a 200 status.
+// Keep static image, script and style caching on its existing independent path.
+// Do not retain a stale HTML fallback in a JavaScript, CSS or image cache entry.
+function cacheableStaticAsset(response, request) {
+  if (!cacheablePublicResponse(response)) return false;
+  const path = new URL(request.url).pathname.toLowerCase();
+  const type = String(response.headers && response.headers.get('content-type') || '').toLowerCase();
+  if (/\.css$/.test(path) || request.destination === 'style') return /^text\/css(?:;|\s|$)/.test(type);
+  if (/\.(?:js|mjs)$/.test(path) || request.destination === 'script') {
+    return /^(?:text|application)\/(?:javascript|ecmascript)(?:;|\s|$)/.test(type);
+  }
+  if (/\.(?:png|jpe?g|webp|gif|svg|avif|ico)$/.test(path) || request.destination === 'image') {
+    return /^image\//.test(type);
+  }
+  if (/\.(?:woff2?|ttf|otf)$/.test(path)) {
+    return /^(?:font\/|application\/(?:font-|x-font-|vnd\.ms-fontobject|octet-stream))/.test(type);
+  }
+  return false;
+}
+function cacheablePublicNavigationHtml(response) {
+  return cacheablePublicResponse(response) && /^\s*text\/html\s*(?:;|$)/i.test(
+    String(response.headers && response.headers.get('content-type') || ''));
+}
 // v196 release: sweep orphaned role-owned media refs during avatar cleanup.
 const APP_SHELL = [
   './',
   './index.html',
+  './account/account.js',
+  './account/ivory-entry.css',
+  './account/account.css',
+  './account/bootstrap.js',
+  './account/bootstrap.html',
+  './account/index.html',
+  './account/settings-link.js?v=1',
+  './account/manage.js',
+  './account/manage.css',
   './tutorial/tutorial.html',
   './forum/forum.html',
   './forum/forum-detail.html',
@@ -15,12 +54,15 @@ const APP_SHELL = [
   './forum/forum-world-events.js?v=20261111v1',
   './inspect-phone/select.html',
   './inspect-phone/phone.html',
-  './inspect-phone/inspect-feature.js?v=20261111v1',
-  './tutorial/tutorial.js?v=20261111v3',
+  './inspect-phone/inspect-feature.js?v=20261121v11',
+  './inspect-phone/inspect-native.css?v=20261121v6',
+  './tutorial/tutorial.js?v=20261203-r72',
   './beauty/beauty.html',
   './theme-store/theme-store.html',
   './chat/chat/chat.html',
   './chat/contacts/contacts.html',
+  './chat/contacts/npc-friends.html',
+  './shared/js/phone/npc-social.js?v=20261108i',
   './chat/moments/moments.html',
   './chat/footprint/footprint.html',
   './wallet/takeout.html',
@@ -46,6 +88,9 @@ const APP_SHELL = [
   './assets/takeout/d15-croissant.jpg',
   './assets/takeout/d16-bento.jpg',
   './shared/js/chat-beauty.js?v=20261102v3',
+  './shared/js/chat-beauty.js?v=20261124qa158',
+  './shared/js/r91-chat-ui.js?v=20261204r91v1',
+  './shared/css/r91-chat-ui.css?v=20261204r91v1',
   './shared/js/chat-page-theme.js?v=20261102v1',
   './shared/js/wallpaper-store.js?v=20261026v2',
   './shared/css/chat-beauty-runtime.css?v=20261031v1',
@@ -66,9 +111,21 @@ const APP_SHELL = [
   './chat/date/journey.html',
   './chat/chat/chat-detail.html',
   './chat/chat/chat-settings.html',
-  './chat/chat/js/chat-extras.js?t=20261107imagevision1',
+  './chat/chat/avatar-manager.html',
+  './chat/chat/avatar-manager.js?v=20261117v1',
+  './chat/chat/js/chat-extras.js?t=20261129cards5',
   './worldbook/characters/characters.html',
-  './worldbook/characters/js/characters-manager.js?v=20261107v11',
+  './chat/footprint/footprint.html',
+  './chat/footprint/footprint-ai.js?v=20261123-persona-json-v1',
+  './shared/js/phone/character-card-client.js?v=20261122-neutral-v1',
+  './worldbook/characters/js/characters-manager.js?v=20261203-r72',
+  './worldbook/characters/js/character-ai-json.js?v=20261122-json-v3',
+  './worldbook/characters/js/character-ai-drafts.js?v=20261123-activeprofile-v1',
+  './shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1',
+  './shared/js/phone/chat-regex-policy.js?v=20261119regex1',
+  './shared/js/phone/chat-history-atomic.js?v=20261129atomic1',
+  './worldbook/settings/regex-editor.css?v=20261119regex1',
+  './worldbook/settings/regex-editor.js?v=20261119regex1',
   './travel/dream-travel.html',
   './novel/novel.html',
   './novel/novel-detail.html',
@@ -92,25 +149,45 @@ const APP_SHELL = [
   'shared/js/font-loader.js',
   'shared/js/native-feel.js',
   'shared/js/phone/phone_storage.js',
+  'shared/js/phone/phone_storage.js?v=20261121memory1',
   './shared/js/phone/phone_context.js?v=20261102npc1',
   'shared/js/phone/chat-message-policy.js?v=20261029v5',
+  'shared/js/phone/chat-message-policy.js?v=20261122search1',
   './shared/js/phone/chat-image-vision.js?v=20261113v1',
-  'shared/js/phone/chat-send-policy.js?v=20261029v2',
-  'shared/js/phone/chat-context-policy.js?v=20261107vision1',
-  './shared/js/phone/chat-presence-policy.js?v=20261102v17',
+  'shared/js/phone/chat-send-policy.js?v=20261122-draftfix1',
+  'shared/js/phone/chat-context-policy.js?v=20261118historybudget1',
+  './shared/js/phone/chat-presence-policy.js?v=20261119scheduled1',
   './shared/js/phone/chat-heart-policy.js?v=20261126mind1',
   './shared/js/phone/role-public-timeline.js?v=20261102v1',
-  './shared/js/phone/group-chat-policy.js?v=20261102v5',
-  './shared/js/phone/chat-followup-policy.js?v=20261102v1',
+  './shared/js/phone/group-chat-policy.js?v=20261118groupvoice1',
+  './shared/js/phone/rp-default-protocol.js?v=20261120identity2',
+  './shared/js/phone/chat-role-context.js?v=20261120identity2',
+  './shared/js/phone/chat-scheduled-role-context.js?v=20261119scheduled1',
+  './shared/js/group-governance.js?v=20261121group1',
+  './shared/js/phone/group-game-session.js?v=20261116game11',
+  './shared/js/phone/group-turn-effects.js?v=20261115gte2',
+  './shared/js/phone/group-private-receipt-recovery.js?v=20261115gpr1',
+  './shared/js/phone/group-memory-events.js?v=20261116gme4',
+  './shared/js/phone/group-game-panel.js?v=20261116gpanel6',
+  './shared/js/phone/group-game-chat-receipts.js?v=20261116receipt2',
+  './shared/js/group-settings-layout.js?v=20261121group1',
+  './shared/js/group-settings-home.js?v=20261121group1',
+  './shared/css/group-settings-home.css?v=20261121group1',
+  './shared/js/phone/group_memory_view.js?v=20261121memory1',
+  './shared/js/phone/chat-followup-policy.js?v=20261122stop1',
   'shared/js/phone/phone_stream.js',
-  'shared/js/phone/memory_recall.js?v=20261024v2',
-  'shared/js/phone/memory_space_v2.js?v=20261024v1',
-  './shared/js/chat-notifier.js?v=20261102v3',
+  'shared/js/phone/phone_api_monitor.js',
+  'shared/css/phone-api-monitor.css',
+  'shared/js/phone/memory_recall.js?v=20261118groupmemory1',
+  'shared/js/phone/memory_space_v2.js?v=20261121v2',
+  './shared/js/chat-notifier.js?v=20261119scheduled1',
   'shared/js/phone/storage/repository.js',
   'shared/js/phone/storage/media-repository.js?v=20261107v2',
   './shared/js/phone/role-sticker-library.js?v=20261107v2',
-  './shared/js/phone/role-avatar-library.js?v=20261113v1',
+  './shared/js/phone/role-avatar-library.js?v=20261121avatar1',
+  './shared/js/phone/role-avatar-choice.js?v=20261113v1',
   'shared/js/phone/phone_api.js?v=20261106v1',
+  'shared/js/phone/phone_api.js?v=20261121inspect1',
   'shared/js/phone/image-generation.js?v=20261106v1',
   './shared/js/phone/role-gallery-image-autonomy.js?v=20261111v2',
   'desktop/js/script.js',
@@ -129,9 +206,69 @@ const APP_SHELL = [
   './assets/avatar-cat-dark.svg'
 ];
 
+// Protected HTML must reach the server's session gate, even if a stale
+// or relative-path manifest accidentally includes it.
+function requiresOnlineAuthPage(entry) {
+  try {
+    const url = new URL(entry, self.registration.scope);
+    if (url.origin !== self.location.origin) return false;
+    const root = new URL('./', self.registration.scope).pathname;
+    const accountPath = new URL('account/', self.registration.scope).pathname;
+    const isPublicAccountPage = url.pathname === accountPath ||
+      url.pathname === accountPath.slice(0, -1) ||
+      url.pathname === accountPath + 'index.html' ||
+      url.pathname === accountPath + 'bootstrap.html';
+    return !isPublicAccountPage && (url.pathname === root ||
+      url.pathname === root.slice(0, -1) || /\.html$/i.test(url.pathname));
+  } catch {
+    return true;
+  }
+}
+
+// Optional prefetch must never prevent the new Worker from becoming active.
+// A stalled connection can otherwise leave navigator.serviceWorker.ready
+// pending indefinitely, including after a mobile network change.
+async function boundedReleasePrefetch(task, budgetMs = 6000) {
+  const controller = new AbortController();
+  let timer;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => task(controller.signal)).catch(() => undefined),
+      new Promise(resolve => {
+        timer = setTimeout(() => { controller.abort(); resolve(); }, budgetMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
+      if (/^[a-f0-9]{24}$/.test(BUILD_RELEASE)) {
+        await boundedReleasePrefetch(async signal => {
+          const core = [...new Set(BUILD_CORE_ASSETS.concat(
+            ['./account/index.html','./account/bootstrap.html']))];
+          for (let i=0; i<core.length && !signal.aborted; i+=4) {
+            await Promise.all(core.slice(i,i+4).map(async url => {
+              try {
+                if (signal.aborted || requiresOnlineAuthPage(url)) return;
+                const request = new Request(new URL(url, self.registration.scope), {cache:'no-store',signal});
+                const response = await fetch(request);
+                if (signal.aborted) return;
+                const served = response.headers.get('x-mao-release');
+                if (served && served !== BUILD_RELEASE) return;
+                if (/\.html$/.test(url) ? cacheablePublicNavigationHtml(response) : cacheableStaticAsset(response, request)) {
+                  await cache.put(request,response);
+                }
+              } catch (_) {}
+            }));
+          }
+        });
+        return;
+      }
       // Vite 在构建时生成全部 HTML 页面清单，避免手机端只缓存少数入口。
       let pageEntries = [];
       try {
@@ -139,24 +276,46 @@ self.addEventListener('install', event => {
         if (response.ok) {
           const entries = await response.json();
           if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html'));
+            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
           }
         }
       } catch (error) {
         // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
       }
 
-      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)));
-      await Promise.all(resources.map(url => cache.add(url).catch(() => undefined)));
-    }).then(() => self.skipWaiting())
+      // Only public sign-in/first-time setup HTML may be cached.
+      // Private app documents must always pass the Worker identity gate.
+      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry))
+        .filter(url => url === './account/index.html' || url === './account/bootstrap.html' ||
+          (url !== './' && url !== '/' && !/\.html(?:\?|$)/i.test(url)));
+      await Promise.all(resources.map(function (url) {
+        if (url === './account/index.html' || url === './account/bootstrap.html') {
+          return fetch(url, { cache: 'no-store' }).then(function (response) {
+            return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
+          }).catch(function () { return undefined; });
+        }
+        return cache.add(url).catch(function () { return undefined; });
+      }));
+    }).catch(() => undefined).then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', event => {
+  // Remove every obsolete app-shell generation before controlling any page.
+  // Leave imported user media, font assets and account-scoped caches untouched.
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key.startsWith('phone-app-') && key !== CACHE_NAME)
+      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME &&
+        (key.startsWith('phone-app-') || key.startsWith('maomao-app-shell-')))
         .map(key => caches.delete(key))))
+      .then(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        if (typeof cache.keys !== 'function') return;
+        try {
+          const entries = await cache.keys();
+          await Promise.all(entries.filter(entry => requiresOnlineAuthPage(entry.url)).map(entry => cache.delete(entry)));
+        } catch { /* Mock environments may not expose cache.keys during activation */ }
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -168,62 +327,249 @@ self.addEventListener('message', event => {
   }
 });
 
+// Retry only idempotent, same-origin document GETs after a transport failure.
+// Never substitute private HTML or retry an authoritative authorization response.
+async function fetchProtectedNavigation(req) {
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (req.signal && req.signal.aborted) throw lastError || new Error('Navigation cancelled');
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (req.signal) req.signal.addEventListener('abort', abort, { once: true });
+    if (req.signal && req.signal.aborted) controller.abort();
+    // Do not mistake a slow but valid mobile navigation for a broken connection.
+    // Give the initial request a generous deadline; the one transport retry
+    // has its own shorter budget. HTTP responses, including 401/503, never retry.
+    const timeout = setTimeout(abort, attempt === 0 ? 25000 : 15000);
+    try {
+      return await fetch(req, { cache: 'no-store', signal: controller.signal });
+    } catch (error) {
+      lastError = error;
+    } finally {
+      clearTimeout(timeout);
+      if (req.signal) req.signal.removeEventListener('abort', abort);
+    }
+    if (attempt === 0 && !(req.signal && req.signal.aborted)) {
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+  }
+  throw lastError;
+}
+
+// Bounded in-memory cooldown for public static assets. The versioned cache
+// still rotates on release; revalidation never serves account HTML or APIs.
+const staticRevalidations = new Map();
+const STATIC_REVALIDATE_MS = 60000;
+function isPublicStaticRequest(req) {
+  const path = new URL(req.url).pathname.toLowerCase();
+  return /\.(?:js|mjs|css|png|jpe?g|webp|gif|svg|avif|ico|woff2?|ttf|otf)$/.test(path);
+}
+function shouldRevalidateStatic(key, now) {
+  const previous = staticRevalidations.get(key);
+  if (previous !== undefined && now - previous < STATIC_REVALIDATE_MS) return false;
+  if (staticRevalidations.size >= 512) staticRevalidations.delete(staticRevalidations.keys().next().value);
+  staticRevalidations.set(key, now);
+  return true;
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // A cached complete asset does not satisfy a range or an explicit HTTP precondition.
+  if (isPublicStaticRequest(req) && req.headers &&
+      ['range', 'if-range', 'if-none-match', 'if-modified-since', 'if-match', 'if-unmodified-since']
+        .some(name => req.headers.has(name))) return;
 
-  // Administrator pages and diagnostics must always reach the server's session gate.
-  if (url.pathname.startsWith('/admin/') || url.pathname === '/api/admin/cloud' ||
-      url.pathname.startsWith('/api/admin/cloud/')) return;
+  // Administrator documents AND their versioned UI assets are always network-served.
+  // Do not read/write them in the app-shell cache (even after an older PWA install).
+  if (url.pathname.startsWith('/admin/')) return;
+  // Authenticated API responses are account-private; never store them in the shared origin cache.
+  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+  // Release manifest must never come from a previous shell cache.
+  if (url.pathname === '/pwa-release.json') {
+    event.respondWith(fetch(req, { cache: 'no-store' }));
+    return;
+  }
+  // The account protection script is always the current deployment's guard.
+  // It must never be served from this or any previous shell cache, and an old
+  // release's page must not receive a 409 that would leave it unprotected.
+  if (url.pathname === '/shared/js/mao-account-scope.js') {
+    event.respondWith(fetch(req, { cache: 'no-store' }).catch(() =>
+      new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } })));
+    return;
+  }
+  // Build-stamped JS/CSS has an exact cache key. Do this before all legacy
+  // font/welcome aliases. A cache miss goes to the authoritative Worker.
+  const requestedRelease = url.searchParams.get('mao_rev');
+  if (requestedRelease && /\.(?:js|mjs|css)$/i.test(url.pathname)) {
+    const result = (async () => {
+      const cache = await caches.open(CACHE_NAME).catch(() => null);
+      // Only this release's cache may be used. A previous tab must not obtain
+      // current code under its old release's URL.
+      if (cache && requestedRelease === BUILD_RELEASE) {
+        const hit = await cache.match(req).catch(() => null);
+        if (cacheableStaticAsset(hit, req) && (!hit.headers.get('x-mao-release') ||
+            hit.headers.get('x-mao-release') === requestedRelease)) return { response: hit };
+      }
+      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
+        new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
+      const servedRelease = response.headers.get('x-mao-release');
+      if (servedRelease && servedRelease !== requestedRelease) {
+        return { response: new Response('', {status: 409, headers: {'Cache-Control':'no-store'}}) };
+      }
+      const write = cache && requestedRelease === BUILD_RELEASE && cacheableStaticAsset(response, req)
+        ? cache.put(req, response.clone()).catch(() => undefined) : Promise.resolve();
+      return { response, write };
+    })();
+    event.respondWith(result.then(value => value.response));
+    event.waitUntil(result.then(value => value.write).catch(() => undefined));
+    return;
+  }
 
   // User-imported fonts are cached once by font-loader.js and served as same-origin
   // font resources. Keep this cache separate from the versioned app-shell cache.
   const fontAssetPrefix = new URL('__maomao_fonts/', self.registration.scope).pathname;
   if (url.pathname.startsWith(fontAssetPrefix)) {
-    event.respondWith(
-      caches.open(FONT_ASSET_CACHE).then(function (cache) {
-        return cache.match(req).then(function (cached) {
-          return cached || new Response('', {
+    // CSS font requests do not carry custom fetch headers. The account ID is
+    // therefore part of ordinary-account font URLs and is matched against the
+    // current HttpOnly session before opening any account's CacheStorage.
+    event.respondWith((async function () {
+      try {
+        const relativeFontPath = url.pathname.slice(fontAssetPrefix.length);
+        const firstSegment = relativeFontPath.split('/')[0] || '';
+        let requestedAccountId = '';
+        try { requestedAccountId = decodeURIComponent(firstSegment); } catch (error) {
+          return new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+        }
+        const hasAccountPath = /^MAO-[A-Z0-9]{12,24}$/.test(requestedAccountId);
+        const authHeaders = new Headers({ 'accept': 'application/json' });
+        const pageAccountContext = req.headers.get('x-mao-account-context');
+        if (pageAccountContext) authHeaders.set('x-mao-account-context', pageAccountContext);
+        if (hasAccountPath) authHeaders.set('x-mao-account-context', requestedAccountId);
+
+        const authResponse = await fetch('/api/accounts/me', {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: authHeaders
+        });
+        if (!authResponse.ok) {
+          return new Response('', {
             status: 404,
             headers: { 'Cache-Control': 'no-store' }
           });
+        }
+        const payload = await authResponse.json();
+        const account = payload && payload.account;
+        if (!account || !/^MAO-[A-Z0-9]{12,24}$/.test(String(account.id || ''))) {
+          return new Response('', {
+            status: 404,
+            headers: { 'Cache-Control': 'no-store' }
+          });
+        }
+
+        let cacheName;
+        if (account.role === 'super_admin') {
+          // Preserve the creator's existing unqualified font URLs and cache.
+          if (hasAccountPath) {
+            return new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+          }
+          cacheName = FONT_ASSET_CACHE;
+        } else {
+          // A stale tab A must never resolve its font URL through account B's cookie.
+          if (!hasAccountPath || requestedAccountId !== account.id) {
+            return new Response('', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+          }
+          cacheName = '__mao_account_v1__' + encodeURIComponent(account.id) + '__' + FONT_ASSET_CACHE;
+        }
+
+        const cache = await caches.open(cacheName);
+        return await cache.match(req) || new Response('', {
+          status: 404,
+          headers: { 'Cache-Control': 'no-store' }
         });
-      })
-    );
+      } catch (error) {
+        return new Response('', {
+          status: 503,
+          headers: { 'Cache-Control': 'no-store' }
+        });
+      }
+    })());
     return;
   }
 
-  // 页面导航采用“缓存优先、后台更新”：
-  // 已缓存的应用立即打开，不让慢网络/VPN 阻塞页面；缓存未命中时才等待网络。
-  // 绝不把 index.html 当作其他应用的兜底页面，避免点开应用却重新显示桌面。
-  if (req.mode === 'navigate') {
+  // Protected app documents must reach the Worker on every navigation so
+  // account disable/revocation cannot be bypassed by a stale offline HTML cache.
+  // Never replace a protected URL with a cached login page when the network drops:
+  // that impersonates a logout and breaks relative resource resolution.
+  const accountPath = new URL('account/', self.registration.scope).pathname;
+  const isPublicAccountPage = url.pathname === accountPath ||
+    url.pathname === accountPath.slice(0, -1) ||
+    url.pathname === accountPath + 'index.html' ||
+    url.pathname === accountPath + 'bootstrap.html';
+  if (req.mode === 'navigate' && !isPublicAccountPage) {
     event.respondWith((async function () {
-      var cachedPromise = caches.match(req).catch(function () { return null; });
+      try {
+        // Always reach the Worker account guard; never reuse a previous 302.
+        return await fetchProtectedNavigation(req);
+      } catch {
+        // No private HTML may be read from CacheStorage. Equally, do not inject
+        // public sign-in HTML into a private route just because fetch failed.
+        return new Response(
+          '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
+          '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
+          '<title>暂时无法连接</title><body style="margin:0;padding:12vh 8vw;background:#fafafa;color:#333;' +
+          'font:15px/1.8 -apple-system,BlinkMacSystemFont,sans-serif">' +
+          '<h1 style="font-size:19px;font-weight:500">连接暂时中断</h1>' +
+          '<p>登录状态尚未确认，没有退出账号。请恢复网络后重新打开当前页面。</p>' +
+          '<button onclick="location.reload()" style="padding:9px 20px;border:1px solid #bbb;' +
+          'border-radius:9px;background:#fff;color:#333">重新连接</button>' +
+          '<script>window.addEventListener("online",function(){location.reload()},{once:true})</script></body></html>',
+          { status: 503, headers: { 'Content-Type': 'text/html; charset=UTF-8',
+            'Cache-Control': 'no-store', 'Retry-After': '5' } }
+        );
+      }
+    })());
+    return;
+  }
+
+  // The public sign-in pages are network-first to prevent stale layouts after
+  // an update. Offline fallback is limited to these public pages; never app HTML.
+  // Non-navigation HTML must still pass the Worker account gate. A script
+  // may fetch app HTML without a navigation, and cached account-injected meta
+  // tags from a different login must never be reused across users.
+  if (!isPublicAccountPage && (url.pathname === '/' || /\.html$/i.test(url.pathname))) {
+    event.respondWith(fetch(req));
+    return;
+  }
+
+  if (req.mode === 'navigate' && isPublicAccountPage) {
+    event.respondWith((async function () {
       var cacheWritePromise = null;
-      var networkPromise = fetch(req).then(function (response) {
-        if (response && response.ok) {
+      var networkPromise = fetch(req, { cache: 'no-store' }).then(function (response) {
+        if (cacheablePublicNavigationHtml(response)) {
           var copy = response.clone();
-          // 写回缓存单独成 Promise：失败只影响缓存，不影响已成功的网络响应。
           cacheWritePromise = caches.open(CACHE_NAME)
             .then(function (cache) { return cache.put(req, copy); })
             .catch(function () { return undefined; });
         }
         return response;
-      }).catch(function () {
-        return null;
-      });
+      }).catch(function () { return null; });
 
-      // 后台生命周期必须覆盖“取网络 + 打开缓存 + 写入缓存”的完整异步过程。
-      var updatePromise = networkPromise.then(function () { return cacheWritePromise; });
-      event.waitUntil(updatePromise.then(function () { return undefined; }));
-
-      var cached = await cachedPromise;
-      if (cached) return cached;
+      // Keep a successful cache write alive, but show fresh HTML immediately.
+      event.waitUntil(networkPromise.then(function () { return cacheWritePromise; })
+        .then(function () { return undefined; }));
 
       var fresh = await networkPromise;
       if (fresh) return fresh;
+
+      // Only when the network genuinely fails, show a cached public sign-in.
+      var cached = await caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(req);
+      }).catch(function () { return null; });
+      if (cacheablePublicNavigationHtml(cached)) return cached;
 
       return new Response('此页面暂时无法连接，请检查网络后重试。', {
         status: 503,
@@ -237,7 +583,7 @@ self.addEventListener('fetch', event => {
   }
 
   // 所有历史版本参数的 font-loader 请求统一读取当前版本，避免旧 query URL 命中旧脚本。
-  if (url.pathname.endsWith('/shared/js/font-loader.js')) {
+  if (url.pathname.endsWith('/shared/js/font-loader.js') && !/^[a-f0-9]{24}$/.test(BUILD_RELEASE)) {
     event.respondWith(
       caches.open(CACHE_NAME).then(function (cache) {
         var currentLoaderUrl = new URL('shared/js/font-loader.js', self.registration.scope).href;
@@ -249,18 +595,255 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 静态文件缓存优先，并在后台更新缓存。
-  event.respondWith(
-    caches.match(req).then(cached => {
-      const fresh = fetch(req).then(response => {
-        if (response && response.ok) {
+  // Welcome page artwork/styles only: network-first, cached fallback when offline.
+  // All other app assets keep the existing cache-first strategy below.
+  // The welcome page's Vite CSS may be emitted under /assets with a content hash,
+  // so scope that stylesheet by its SAME-ORIGIN welcome document referrer.
+  const welcomePagePath = accountPath + 'index.html';
+  let fromWelcomePage = false;
+  if (req.destination === 'style' && req.referrer) {
+    try {
+      const referringPage = new URL(req.referrer);
+      fromWelcomePage = referringPage.origin === self.location.origin &&
+        (referringPage.pathname === welcomePagePath ||
+          referringPage.pathname === accountPath);
+    } catch (error) {
+      fromWelcomePage = false;
+    }
+  }
+  const isWelcomeStyle = (url.pathname === accountPath + 'account.css' ||
+    url.pathname === accountPath + 'ivory-entry.css') ||
+    (req.destination === 'style' && fromWelcomePage && /\.css$/i.test(url.pathname));
+  const welcomeArtPath = new URL('assets/ivory-mao/', self.registration.scope).pathname;
+  const isWelcomeArtwork = url.pathname === welcomeArtPath + 'hero.webp' ||
+    url.pathname === welcomeArtPath + 'ornament.webp' ||
+    url.pathname === welcomeArtPath + 'leafshadow.webp';
+  if (isWelcomeStyle || isWelcomeArtwork) {
+    event.respondWith((async function () {
+      var cacheWritePromise = null;
+      var networkPromise = fetch(req, { cache: 'no-store' }).then(function (response) {
+        const type = String(response.headers && response.headers.get('content-type') || '');
+        const correctType = isWelcomeStyle
+          ? /^\s*text\/css\s*(?:;|$)/i.test(type)
+          : /^\s*image\/webp\s*(?:;|$)/i.test(type);
+        if (correctType && cacheablePublicResponse(response)) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
+          cacheWritePromise = caches.open(CACHE_NAME)
+            .then(function (cache) { return cache.put(req, copy); })
+            .catch(function () { return undefined; });
         }
         return response;
-      }).catch(() => cached);
-      return cached || fresh;
-    })
-  );
+      }).catch(function () { return null; });
+      event.waitUntil(networkPromise.then(function () { return cacheWritePromise; })
+        .then(function () { return undefined; }));
+
+      const fresh = await networkPromise;
+      if (fresh) return fresh;
+      const cached = await caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(req).then(function (hit) {
+          // Welcome-only offline compatibility for previous versioned asset URLs.
+          return hit || cache.match(req, { ignoreSearch: true });
+        });
+      }).catch(function () { return null; });
+      const cachedType = String(cached && cached.headers && cached.headers.get('content-type') || '');
+      if (cacheablePublicResponse(cached) && (isWelcomeStyle
+        ? /^\s*text\/css\s*(?:;|$)/i.test(cachedType)
+        : /^\s*image\/webp\s*(?:;|$)/i.test(cachedType))) return cached;
+      return new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    })());
+    return;
+  }
+
+  // Read only this SW generation, not other CacheStorage namespaces: an older
+  // image/CSS response must never hijack a newer asset URL.
+  // Unclassified requests (including non-navigation HTML) are not shared assets.
+  if (!isPublicStaticRequest(req)) return;
+  // Legacy/dynamically inserted executable URLs cannot prove release identity.
+  // Fetch fresh rather than allowing an old cache hit to override a new deploy.
+  // The imported-user-font route above retains its separate account guard.
+  if (/\.(?:js|mjs|css)$/i.test(url.pathname)) {
+    event.respondWith(fetch(req, { cache: 'no-store' }));
+    return;
+  }
+  const lookup = caches.open(CACHE_NAME).then(async cache => {
+    let cached = await cache.match(req).catch(() => null);
+    if (cached && !cacheableStaticAsset(cached, req)) {
+      await cache.delete(req).catch(() => undefined);
+      cached = null;
+    }
+    return { cache, cached };
+  }).catch(() => ({ cache: null, cached: null }));
+  const result = lookup.then(({ cache, cached }) => {
+    if (cached && !shouldRevalidateStatic(req.url, Date.now())) {
+      return { response: cached, update: Promise.resolve() };
+    }
+    if (!cached) shouldRevalidateStatic(req.url, Date.now());
+    let cacheWrite = Promise.resolve();
+    const fresh = fetch(req).then(response => {
+      if (cache && cacheableStaticAsset(response, req)) {
+        cacheWrite = cache.put(req, response.clone()).catch(() => undefined);
+      } else {
+        staticRevalidations.delete(req.url);
+      }
+      return response;
+    }).catch(() => {
+      // Allow a later online request to recover instead of suppressing it.
+      staticRevalidations.delete(req.url);
+      return cached || new Response('', {
+        status: 503, headers: { 'Cache-Control': 'no-store' }
+      });
+    });
+    return { response: cached || fresh, update: fresh.then(() => cacheWrite) };
+  });
+  event.respondWith(result.then(value => value.response));
+  event.waitUntil(result.then(value => value.update).catch(() => undefined));
 });
 
+// Android/iOS Home Screen Web Push. No remote URL is trusted or stored in
+// a notification: the app constructs a fixed same-origin route only on click.
+// Note: Android/iOS may independently display a browser/site attribution label.
+// 只允许点击时在 Service Worker 内生成固定的本站同源路由。
+function pushTargetUrl(data) {
+  var scopeUrl = new URL(self.registration.scope);
+  var kind = String(data && data.kind || '');
+  if (kind === 'chat_message') {
+    var roleId = String(data && data.roleId || '');
+    if (roleId && roleId.length <= 96 &&
+        !/[\u0000-\u001f\u007f]/.test(roleId)) {
+      if (data.cloudInbox === true) {
+        var inbox = new URL('./chat/chat/cloud-inbox.html', scopeUrl);
+        inbox.searchParams.set('id', roleId);
+        inbox.searchParams.set('account', String(data.accountId || ''));
+        return inbox.href;
+      }
+      return new URL('./chat/chat/chat-detail.html?id=' +
+        encodeURIComponent(roleId), scopeUrl).href;
+    }
+  }
+  return new URL(kind === 'test'
+    ? './settings/cloud-push.html' : './index.html', scopeUrl).href;
+}
+
+async function pushAccountActive(accountId) {
+  if (!/^MAO-[A-Z0-9]{12,24}$/.test(accountId)) return false;
+  var response;
+  try {
+    response = await fetch('/api/accounts/me', {
+      method: 'GET', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'accept': 'application/json', 'x-mao-account-context': accountId }
+    });
+  } catch (error) { return false; }
+  if (!response || !response.ok) return false;
+  var authPayload;
+  try { authPayload = await response.json(); }
+  catch (error) { return false; }
+  var currentAccount = authPayload && authPayload.account;
+  return !!currentAccount && currentAccount.id === accountId &&
+    currentAccount.status === 'active';
+}
+
+async function showUnlinkedTestNotification() {
+  // Empty test pushes deliberately remain valid with no active browser
+  // session; otherwise a sleeping Android/iOS PWA cannot diagnose transport.
+  // No remote URL, profile or message text is attached to the OS notification.
+  await self.registration.showNotification('推送测试', {
+    body: '测试通知已送达，打开小手机查看。',
+    tag: 'maomao-test',
+    data: { kind: 'test' },
+    icon: './assets/mao-bunny-192.png',
+    badge: './assets/icon-192.png',
+    renotify: false,
+    silent: false
+  });
+}
+
+function visiblePushText(value, limit) {
+  if (typeof value !== 'string') return '';
+  var cleaned = value
+    .replace(/(?:https?:\/\/|www\.)[^\s<>]+/gi, ' ')
+    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|app|dev|cn|me|xyz)(?:\/[^\s]*)?/gi, ' ')
+    .replace(/\bMAO-[A-Z0-9]{12,24}\b/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F<>\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return Array.from(cleaned).slice(0, limit).join('');
+}
+
+self.addEventListener('push', event => {
+  var payload = {};
+  try { payload = event.data ? event.data.json() : {}; }
+  catch (error) { payload = {}; }
+  event.waitUntil((async function () {
+    if (!event.data) {
+      await showUnlinkedTestNotification();
+      return;
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+    if (payload.type === 'test') {
+      await showUnlinkedTestNotification();
+      return;
+    }
+
+    if (payload.type === 'mao-social-message' && /^msg_[A-Za-z0-9_-]{16,64}$/.test(String(payload.eventId || ''))) {
+      event.waitUntil((async function () {
+        await self.registration.showNotification('真人消息', {
+          body: '你收到了一条新消息',
+          tag: 'mao-social-' + payload.eventId,
+          data: { socialMessageId: payload.eventId }
+        });
+      })());
+      return;
+    }
+    if (payload.type !== 'chat_message') return;
+    var accountId = String(payload.accountId || '');
+    var roleId = String(payload.roleId || '');
+    if (!roleId || roleId.length > 96 ||
+        /[\u0000-\u001f\u007f]/.test(roleId)) return;
+    if (!await pushAccountActive(accountId)) return;
+    var incomingTag = String(payload.tag || '');
+    var tag = /^[A-Za-z0-9_-]{1,160}$/.test(incomingTag)
+      ? incomingTag : 'maomao-message';
+    var cloudInbox = payload.cloudInbox === true;
+    await self.registration.showNotification(cloudInbox ? '角色消息' : visiblePushText(payload.title, 48) || '新消息', {
+      body: cloudInbox ? '打开查看新消息' : visiblePushText(payload.body, 120) || '发来一条新消息',
+      tag: tag,
+      data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
+      icon: './assets/mao-bunny-192.png',
+      badge: './assets/icon-192.png',
+      renotify: false, silent: false
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  var data = event.notification.data || {};
+  var socialId = String(data.socialMessageId || '');
+  if (/^msg_[A-Za-z0-9_-]{16,64}$/.test(socialId)) {
+    event.notification.close();
+    var socialTarget = new URL('/chat/contacts/real-chat.html', self.location.origin);
+    socialTarget.searchParams.set('notification', socialId);
+    event.waitUntil(self.clients.openWindow(socialTarget.href));
+    return;
+  }
+  event.notification.close();
+  var notice = event.notification.data || {};
+  event.waitUntil((async function () {
+    var kind = String(notice.kind || '');
+    if (kind !== 'test' && !await pushAccountActive(String(notice.accountId || ''))) return;
+    var target = pushTargetUrl(notice);
+    var clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (var i = 0; i < clients.length; i += 1) {
+      if (clients[i].url === target && 'focus' in clients[i]) return clients[i].focus();
+    }
+    for (var j = 0; j < clients.length; j += 1) {
+      var client = clients[j];
+      if (client.url.indexOf(self.registration.scope) === 0 && 'navigate' in client) {
+        try {
+          const navigated = await client.navigate(target);
+          if (navigated) return navigated.focus ? navigated.focus() : undefined;
+        } catch (error) {}
+      }
+    }
+    if (self.clients.openWindow) return self.clients.openWindow(target);
+    return undefined;
+  })());
+});

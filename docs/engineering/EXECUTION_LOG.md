@@ -495,3 +495,56 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## 2026-12-04 · CORE-AUTH-001 / CORE-CLOUD-001
+
+- 基线 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。择取 #584 邮箱与入口、#600 委托身份保护和测试，沿用现有账号与邀请码表。#585 的独立发件 Worker 保留在历史 PR，候选只接 Cloudflare 原生 Email Sending。普通账号 HTML 的隔离脚本沿用历史实现，放在账号专项目录并匹配 Worker 注入路径。没有动 R90/R91 候选。
+- 迁移 `0017_mao_email_verification` 为追加式，运行测试使用隔离 SQLite。回滚候选使用代码回退，保留已存在的迁移记录与账号数据。
+- 本地账号及管理专项 117 项通过。构建和产物隔离 3 项通过。真实本地 Workerd 两套专项通过，环境仅对 Node 的网络接口枚举使用回环适配，Worker 无运行补丁。邮件发送使用 Wrangler 本地模拟。
+- Cloudflare 只读核验：应用入口代理到预览后端，预览 Worker 委托 `maomao-identity-core`，两者使用独立 SQLite namespace。预览 Cron 每五分钟，根域及身份相关域的 `mao-auth-preview` 每分钟，独立身份核心无 Cron。三个身份/后台 Worker 均未见 EMAIL 绑定，Email Sending 当前 `verified_only`。QA 变更待单独批准。在拟定的隔离身份权威接入 `EMAIL.send` 绑定与 `MAO_EMAIL_FROM` 前，仍需核对获准的测试收件地址与发件域状态。
+- 云端续接仍待 Codex 真人模块、接口回执及公共集成。当前 main 的调度器可排任务，现有生成执行依赖已配对前台设备。关闭页面后服务器端生成、云端同步冲突恢复、真人消息通知和 Android/iOS 锁屏均待完整验证。服务器端生成需要明确的用户同意及云端角色上下文与模型执行契约。真实 QQ 邮件待验，QQ 账号归属待官方授权条件。无合并、发布、生产写入或真实数据迁移。
+
+## 2026-12-04 · CORE-INTEGRATION-002
+- 整合账号与真人模块、迁移、教程、通知接线和单发件适配。运行与剩余事项见 CORE_INTEGRATION_002.md。
+
+## 2026-12-04 · CORE-CLOUD-003
+- 基于 #624 head 95522e9。追加角色简介及版本 CAS 接口和服务端主动联系执行器。默认关闭；当前只接受同库账号、明确提供的角色简介和已绑定设备会话，沿用队列、调度 gate、现有出站及恢复路径。测试使用 SQLite 与合成模型输出。
+- 情侣历史成功判断断言与已有严格布尔判断对齐，保留写后回读和失败提示。
+- 待接入角色授权客户端、委托中央会话及推送、真实 Workerd 关页生成、联合 R90/R91、通用同步和真机。无生产或 QA 写入。
+
+## 2026-12-04 · CORE-FINAL-004
+- 角色单聊接入独立云端消息页，用户明确填写简介与时段后排队。存储同账号/设备作用域，SQLite 出站使用现有回执协议。
+- Chromium 关闭全部前台后，真实 Workerd scheduled 调用隔离模型替身，消息进 SQLite，再用 VAPID 加密投递到网络替身，重开两次仅有一条消息。修复 Workerd 不支持 Web Push redirect:error，使用 manual 并按状态拒绝重定向。
+- 当前验收为同库账号、独立角色收件箱。中央委托环境的后台会话接口、真实模型/VAPID 服务及真机与真实邮箱待验；通用同步和联合组批冻结。
+
+## 2026-12-04 · CORE-FINAL-004 续接（Work 额度耗尽）
+- 基线 #624 `0868c0c39a3ea7a0356ff3a1ab272ab1f33cbe51`。原 head 9 项 CI 中 8 项通过，Performance Budget Gate 的 P0-02 浏览器断言要求预缓存全部 HTML，缺少需在线鉴权的 cloud-inbox。源码清单还存在相对真人页面路径未被 SW 排除的问题。
+- 统一 SW 预缓存、请求绕过和激活清理的鉴权页面判断；测试保留普通页面完整预缓存和离线聊天断言，增加受保护页面不进入应用缓存的负向断言。模拟清单仍提供所有 HTML，用于验证 SW 独立防御。未改变账号、消息数据格式或权限，不合并、不发布。新 head CI 与完整冲突扫描仍待核证。
+
+
+## CORE-CLOSEOUT-005 — delegated background identity wiring (candidate, not accepted)
+
+Base `89309d6915331d7ef20900bdac7f5b251177d1a6`: 9/9 historical CI success. Add opt-in central background session digest verification over the existing identity Service Binding, with a separate shared secret and explicit issuer flag; no raw browser token stored or returned. Check exact local device/account/session and fresh authority before generation and persistence, and after Web Push crypto before network dispatch. Keep local synchronous final guards, opt-out and legacy paths. Account/background synthetic two-SQLite regression added to existing CI. No migrations, production configuration, releases or real credentials changed. Not locally executed (container cannot resolve GitHub); new exact-head CI, two-Worker browser/close-page delegated test, social notification client and full conflict/registration/QA acceptance remain required. Owner-controlled configuration: set `MAO_BACKGROUND_IDENTITY_ISSUER=true` on isolated identity core and the same separately generated `MAO_BACKGROUND_IDENTITY_SECRET` on it and the isolated app worker via secret management; do not enable before review or copy production secrets. Rollback: disable executor/issuer, remove secret from isolated app; retain all existing data.
+
+
+CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in existing friends page (shared scoped device and subscription; no implicit consent); bind final delivery to the exact consented session, permit server opt-out even when the browser subscription is absent. Extend existing Chromium/Workerd fixture to run in delegated two-Worker mode with independent SQLite and real Service Binding; synthetic model/Web Push receiver only; central revocation after closing all pages must block further model calls. Both same-store and delegated tests are wired into existing account verification CI. Tests awaiting exact-head remote execution, no real external delivery claimed.
+
+## CORE-JOINT-017 — isolated QA enrollment compatibility
+
+- The delegated app forwards enrollment only to the explicitly enabled isolated authority after checking its configured founder and readiness. The authority reuses QQ email verification, atomic pending-account creation, and the targeted one-use invite transaction. The flow issues no browser session until a separate login. Production configuration and standard registration retain their existing entry points.
+- The account CI includes the SQLite enrollment scenario. A synthetic delivery supplies the real generated challenge through the normal send endpoint. Tests cover incorrect and consumed codes, rollback after a duplicate-username insert, wrong-account and reused invites, and credential isolation.
+- QA preparation uses the existing preview origin and separate authority/app SQLite namespaces. Enable enrollment on both components only after confirming the expected initialized founder and the isolated authority's mail binding. Keep production bindings and configuration untouched. Actual QQ delivery, external model, lock-screen notification and cross-device sync require separate acceptance.
+
+## CORE-JOINT-018 — conflict preservation and cross-device checks
+
+- Restored the #614 QA-only canned message path from enqueue through Cron and outbox. It stays out of ordinary model queues, observes opt-out and the existing rate limit, and retains the current migration ledger. The older release preflight job was bound to #614; #625 uses its current recurring account, migration, chat and PWA gates.
+- The cloud inbox now exposes explicit sync on a fresh signed-in device, reads all cursor pages, and retries on reconnect for already enrolled devices. Its Workerd/Chromium fixture covers separate browser storage, offline recovery, stale-version rejection, revocation and a separate account. Shared local data and ordinary chat history are outside this inbox protocol.
+- The production Worker again honors the mode-aware social migration inventory. A fresh delegated gateway skips the authority social tables even when feature flags are set. Existing tables and ledger entries are retained. The Workerd fixture checks the actual Worker constructor and the unavailable social consent response.
+
+### 2026-12-05 · CORE-JOINT-023
+
+- 从诊断分支已上传的 TRAE 备份 `caa15b77` 继续修复。在 Chromium 和 WebKit 下，后台云端诊断各通过 10/10。测试单独检查共享账号的只读会话探测，并继续要求每次后台诊断请求携带当前管理员账号上下文。
+- 共读浏览器门禁在 375、390、430 像素通过。测试通过空段落入口打开段评，展开角色邀请，分别验证个人发表和邀请角色回复，同时保留未读内容隔离、异步结果归属、刷新恢复及写入失败时停止请求的检查。
+- QA 登录验收恢复对实际加载的精确版本脚本和密码提示规则的检查，定向用例 23/23。保留原版 QQ 信函和 R91 界面。
+- 门禁全量复测、受影响 CI 和候选登记仍需以对应提交的结果为准。本记录未授予 QA 发布或生产部署权限。
+- 承接 #630 与 #633 重叠部分。真人聊天在响应正文解析期间关闭时拒绝迟到结果，429 和网络错误按重试条件处理。加密聊天增加有效会话下缺失及错配账号上下文的拒绝断言，并接入现有账号 CI。
