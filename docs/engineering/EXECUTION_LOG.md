@@ -23,9 +23,25 @@ This is the durable checkpoint for owner-assigned, multi-step work. Update it af
   - `npm run build` (vite build + postbuild): BUILD RECEIPT `f9821b0041d9abda1e70f2cc853ec5f4ee8747f2` ✅
   - Node --test 全量关键套件：chat-regression-contract 280/280, chat-reply-bubble-mode, chat-data-isolation 37/37, tutorial 19/19, pwa-navigation-cache 45/45, media-backup 10/10, backup-modules 13/13, chat-call-experience 7/7, detective-case-unlock, font-runtime-performance, default-desktop-layout, image-generation-pipeline, forum-gossip-story, forum-media, forum-seed-comments, release-features-account-wallet-contract, phone-api-image-generation ✅ 全部通过。
   - 额外浏览器脚本：chat-data-isolation-browser 9/9, chat-reply-bubbles-browser 40/40, market-storefront-browser 6 scenarios, wechat-theme-browser 15 scenarios ✅ 全部通过。
+- **Cloudflare Wrangler dry-run** (本地，无需 auth): `wrangler deploy --dry-run --config wrangler.qa.jsonc` ✅ 读取 562 files / 496.47 KiB / gzip 102.15 KiB。绑定清单完整：CLOUD_DB (Durable Object), MAO_IDENTITY_AUTHORITY (Worker Service Binding), AI, ASSETS + 22 个 env vars（MAO_IDENTITY_MODE=delegated_preview, MAO_QA_ENROLLMENT_ENABLED=true, MAO_SOCIAL_E2EE_ENABLED=true 等）。无配置错误。
+- **PR #635 GitHub 状态**: head SHA `f9821b0041d9abda1e70f2cc853ec5f4ee8747f2` 与本地一致，mergeable_state=clean，未发现新 commit。未 push 新内容，未触发云端工作流。
+- **QA 环境网络探针**: 旧 QA Worker URL `maomao-aw-qa-20261114.miamor520000.workers.dev` 在 sandbox 内不可达（ERR_CONNECTION_CLOSED），可能已被后续 QA Worker 替换。需在有 Cloudflare auth 的环境中用 `wrangler versions list --name <worker>` 或 GitHub Actions 触发验证。
+- **V11 前端设计完整性**（Playwright 200 项视觉检查，4 宽度 × 昼夜 × 多页面）:
+  - chat.html body `r91-v11-home` class ✅
+  - `.r91-home-features` 容器、今日碎片 label、分享时刻 link ✅
+  - `<h2 class="r91-conversation-heading">最近对话</h2>` ✅
+  - 角色行渲染 avatar + 未读指示 + 角色名 ✅
+  - chat-detail.html body `r91-v11-detail` class ✅
+  - `.r91-text-bubble` 高度精确 40px ✅
+  - `#plus-action-btn` + `#plusPanelSheet` 完整 DOM ✅
+  - chat-settings.html body `r91-v11-settings` class ✅
+  - 7 个设置 toggle 全部 present ✅（proactiveContactToggle / followUpToggle / autoCallToggle / autoInteractToggle / autoMomentToggle / autoCommentToggle / bubbleModeOptions）
+  - contacts.html body `r91-v11-contacts` class ✅
+  - 群设置 GroupSettingsHome 集成 ✅
+  - 桌面 1280px、mobile 375/390/430px，浅色深色主题：全部渲染正确，无水平溢出或 JS 错误。
 - **生产安全边界**: 本地执行未修改 Worker、数据库、密钥、域名或部署。未 push、未创建 PR、未触发云端工作流。无用户数据读写。
-- **未验证**（保留历史声明）: 真机（Android/iOS）浏览器验收、云端 Cloudflare Build 门禁、push 通知硬件投递、生产域名同源接入、正式 Founder 身份连续性、QA 独立环境部署。
-- **下一步**: PR #635 本地已就绪，可按既有 QA 固定流程在云端隔离环境重新触发门禁验收，通过后待所有者授权合并。禁止重复开发 V11 改动，全部本地验证通过的浏览器门禁和回归可作为云端重跑的基线参考。
+- **未验证**（保留历史声明）: 真机（Android/iOS）浏览器验收、云端 Cloudflare Build 门禁、push 通知硬件投递、生产域名同源接入、正式 Founder 身份连续性、QA 独立环境部署。wrangler 未登录（not authenticated），无法远程查版本列表或部署。
+- **下一步**: PR #635 本地已就绪，可按既有 QA 固定流程在云端隔离环境重新触发门禁验收，通过后待所有者授权合并。禁止重复开发 V11 改动。全部本地验证通过的浏览器门禁 + Node --test 套件 + Wrangler dry-run + V11 200 项视觉检查可作为云端重跑的基线参考。
 
 ## 2026-12-06 · R91-V11-FINAL
 
