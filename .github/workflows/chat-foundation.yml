@@ -1,6 +1,8 @@
 name: Chat Foundation
 
 on:
+  push:
+    branches: ['diagnostic/r91-gate48-chat-037']
   pull_request:
     paths:
       - 'chat/chat/chat-detail.html'
@@ -10,6 +12,7 @@ on:
       - 'chat/call/call-overlay.js'
       - 'chat/date/journey.html'
       - 'tests/chat-atomic-multipage.browser.mjs'
+      - 'tests/chat-light-surfaces-browser.mjs'
       - 'tests/chat-*.test.mjs'
       - '.github/workflows/chat-foundation.yml'
 
@@ -22,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -48,3 +51,34 @@ jobs:
         run: node tests/chat-atomic-multipage.browser.mjs
       - name: Build and verify production assets
         run: npm run build
+      - name: Run QA chat surface browser gate with safe diagnostics
+        run: |
+          node --input-type=module <<'NODE'
+          import { spawnSync } from 'node:child_process';
+          const result = spawnSync(process.execPath,
+            ['tests/chat-light-surfaces-browser.mjs'], {
+              encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+              stdio: ['ignore', 'pipe', 'pipe']
+            });
+          const output = String(result.stdout || '') + '\n' + String(result.stderr || '');
+          const cases = [375, 390, 430, 1280].flatMap(width =>
+            ['default', 'imessage'].map(theme => width + '/' + theme));
+          const completed = [...new Set([...output.matchAll(
+            /^(375|390|430|1280)px \/ (default|imessage): header, status bar, overflow, input and features passed$/gm
+          )].map(match => match[1] + '/' + match[2]))];
+          console.log('CHAT_SURFACE_COMPLETED:' + (completed.join(',') || 'none'));
+          if (result.status !== 0 || result.error) {
+            const next = cases.find(item => !completed.includes(item));
+            console.error('CHAT_SURFACE_FIRST_UNCONFIRMED:' + (next || 'after-cases'));
+            const categories = ['AssertionError', 'TimeoutError', 'TypeError', 'ReferenceError', 'SyntaxError'];
+            const category = result.error ? 'spawn-error' :
+              (categories.find(value => output.includes(value)) || 'other-error');
+            console.error('CHAT_SURFACE_FAILURE_CATEGORY:' + category);
+            const locations = [...new Set([...output.matchAll(
+              /tests[\\/]chat-light-surfaces-browser\.mjs:(\d{1,4}):(\d{1,4})/g
+            )].map(match => match[1] + ':' + match[2]))].slice(0, 12);
+            console.error('CHAT_SURFACE_FAILURE_LOCATIONS:' + (locations.join(',') || 'unavailable'));
+            process.exit(1);
+          }
+          console.log('CHAT_SURFACE_GATE:passed');
+          NODE
