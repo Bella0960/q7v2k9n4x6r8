@@ -4,7 +4,7 @@ import { randomToken, sha256Hex } from './crypto.js';
 const TOPICS = new Set(['日常','讨论','资源','求助','作品']);
 const ID = /^[A-Za-z0-9_-]{16,64}$/;
 
-export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
+export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
  const sql=(query,...params)=>store.exec(query,...params);
  const transaction=fn=>store.transaction(fn);
  async function signedIn(request) {
@@ -146,6 +146,40 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
  async function markConversationRead(request,match){
   const actor=await joined(request),conversationId=match[1];conversationFor(actor.account_id,conversationId);const timestamp=now();sql('UPDATE community_conversation_reads SET last_read_at=? WHERE conversation_id=? AND account_id=?',timestamp,conversationId,actor.account_id);return ok({readAt:timestamp});
  }
+ const MAX_MEDIA_BYTES=5*1024*1024;
+ function imageType(bytes){
+  if(bytes.length>=8&&bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10)return 'image/png';
+  if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
+  if(bytes.length>=6&&String.fromCharCode(...bytes.slice(0,6)).match(/^GIF8[79]a$/))return 'image/gif';
+  if(bytes.length>=12&&String.fromCharCode(...bytes.slice(0,4))==='RIFF'&&String.fromCharCode(...bytes.slice(8,12))==='WEBP')return 'image/webp';
+  return '';
+ }
+ async function uploadMedia(request){
+  const actor=await joined(request),bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.put!=='function')throw new ApiError(503,'COMMUNITY_MEDIA_NOT_CONFIGURED','社区图片存储尚未启用');
+  let form;try{form=await request.formData();}catch{throw new ApiError(400,'INVALID_MEDIA_FORM','上传表单格式无效');}
+  const file=form.get('file');if(!file||typeof file.arrayBuffer!=='function')throw new ApiError(400,'MEDIA_FILE_REQUIRED','请选择图片文件');
+  if(file.size<1||file.size>MAX_MEDIA_BYTES)throw new ApiError(413,'MEDIA_SIZE_LIMIT','图片大小不能超过 5 MB');
+  const bytes=new Uint8Array(await file.arrayBuffer()),detected=imageType(bytes);if(!detected||detected!==String(file.type||'').toLowerCase())throw new ApiError(415,'MEDIA_TYPE_INVALID','仅支持真实的 JPEG、PNG、GIF、WebP 图片');
+  const mediaId=id(),objectKey='community/'+actor.account_id+'/'+mediaId,timestamp=now();
+  await bucket.put(objectKey,bytes,{httpMetadata:{contentType:detected,cacheControl:'private, no-store'},customMetadata:{mediaId,ownerAccountId:actor.account_id}});
+  try{sql('INSERT INTO community_media(id,owner_account_id,object_key,content_type,byte_size,created_at) VALUES(?,?,?,?,?,?)',mediaId,actor.account_id,objectKey,detected,bytes.length,timestamp);}catch(error){await bucket.delete(objectKey);throw error;}
+  return ok({media:{id:mediaId,contentType:detected,byteSize:bytes.length}});
+ }
+ async function getMedia(request,match){
+  const actor=await joined(request),mediaId=match[1],row=sql("SELECT * FROM community_media WHERE id=? AND status='active'",mediaId)[0];if(!row)throw new ApiError(404,'MEDIA_NOT_FOUND','图片不存在');
+  const shared=sql("SELECT 1 FROM community_post_media pm JOIN community_posts p ON p.id=pm.post_id WHERE pm.media_id=? AND p.status='published' AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=p.author_account_id) OR (b.blocker_account_id=p.author_account_id AND b.blocked_account_id=?)) LIMIT 1",mediaId,actor.account_id,actor.account_id)[0];
+  if(row.owner_account_id!==actor.account_id&&!shared)throw new ApiError(403,'MEDIA_ACCESS_DENIED','无权查看此图片');
+  const bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.get!=='function')throw new ApiError(503,'COMMUNITY_MEDIA_NOT_CONFIGURED','社区图片存储尚未启用');
+  const object=await bucket.get(row.object_key);if(!object)throw new ApiError(404,'MEDIA_OBJECT_MISSING','图片文件不存在');
+  return new Response(object.body,{status:200,headers:{'content-type':row.content_type,'content-length':String(row.byte_size),'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+ }
+ async function deleteMedia(request,match){
+  const actor=await joined(request),mediaId=match[1],row=sql("SELECT * FROM community_media WHERE id=? AND status='active'",mediaId)[0];if(!row)throw new ApiError(404,'MEDIA_NOT_FOUND','图片不存在');
+  if(row.owner_account_id!==actor.account_id)throw new ApiError(403,'MEDIA_ACCESS_DENIED','只能删除自己上传的图片');
+  if(sql('SELECT 1 FROM community_post_media WHERE media_id=? LIMIT 1',mediaId)[0])throw new ApiError(409,'MEDIA_IN_USE','图片已用于帖子，不能直接删除');
+  const bucket=env.COMMUNITY_MEDIA;if(!bucket||typeof bucket.delete!=='function')throw new ApiError(503,'COMMUNITY_MEDIA_NOT_CONFIGURED','社区图片存储尚未启用');
+  await bucket.delete(row.object_key);sql("UPDATE community_media SET status='deleted',deleted_at=? WHERE id=?",now(),mediaId);return ok({deleted:true});
+ }
  async function handle(request,path,method) {
   try {
    if(path==='/api/admin/community/reports'&&method==='GET')return await listReports(request);
@@ -157,6 +191,10 @@ export function createCommunity({store,accountAuth,now=()=>Date.now()}) {
    if(reaction&&['POST','DELETE'].includes(method))return await react(request,reaction,method,reaction[2]);
    const reportMatch=/^\/api\/community\/reports\/(post|comment|member|message)\/([A-Za-z0-9_-]{8,80})$/.exec(path);
    if(reportMatch&&method==='POST')return await report(request,reportMatch);
+   if(path==='/api/community/media'&&method==='POST')return await uploadMedia(request);
+   const mediaMatch=/^\/api\/community\/media\/([A-Za-z0-9_-]{8,80})$/.exec(path);
+   if(mediaMatch&&method==='GET')return await getMedia(request,mediaMatch);
+   if(mediaMatch&&method==='DELETE')return await deleteMedia(request,mediaMatch);
    if(path==='/api/community/conversations'&&method==='GET')return await listConversations(request);
    if(path==='/api/community/conversations'&&method==='POST')return await openConversation(request);
    const conversationMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/messages$/.exec(path);
