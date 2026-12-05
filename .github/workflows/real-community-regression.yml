@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - 'worker/lib/community.js'
+      - 'worker/lib/community-realtime.js'
+      - 'worker.js'
+      - 'wrangler.jsonc'
       - 'worker/lib/app.js'
       - 'worker/lib/migrations.js'
       - 'worker/migrations/0017_real_community.js'
       - 'worker/migrations/0018_real_community_interactions.js'
       - 'worker/migrations/0020_real_community_media.js'
       - 'worker/migrations/0021_real_community_files.js'
+      - 'tests/real-community-realtime.test.mjs'
       - 'tests/real-community-*.test.mjs'
       - 'real-community/**'
       - '.github/workflows/real-community-regression.yml'
@@ -31,7 +35,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Run real SQLite community API tests
-        run: node --test tests/real-community-interactions.test.mjs
+        run: node --test tests/real-community-*.test.mjs
       - name: Build static assets
         run: npm run build
       - name: Build worker bundle
