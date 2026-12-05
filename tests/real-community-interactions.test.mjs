@@ -80,3 +80,21 @@ test('private R2 media uploads are validated, member-gated and attachable to pos
  const downloaded=await h.handleApi(getRequest);assert.equal(downloaded.status,200);assert.equal(downloaded.headers.get('content-type'),'image/png');
  const blockedDelete=await h.admin('/api/community/media/'+mediaId,alice,{method:'DELETE'});assert.equal(blockedDelete.status,409);
 });
+
+test('community member directory only exposes active, unblocked members to joined users', async () => {
+ const h=createHarness();
+ const alice=await h.createActiveUser('directory_alice');
+ const bob=await h.createActiveUser('directory_bob');
+ const carol=await h.createActiveUser('directory_carol');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",carol.accountId,h.clock.t);
+ const found=await h.admin('/api/community/members?q=directory_b',alice);
+ assert.equal(found.status,200,found.text);
+ assert.deepEqual(found.json.members.map(x=>x.account_id),[bob.accountId]);
+ const block=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});
+ assert.equal(block.status,200);
+ const hidden=await h.admin('/api/community/members?q=directory_b',alice);
+ assert.equal(hidden.status,200);
+ assert.equal(hidden.json.members.length,0);
+});
