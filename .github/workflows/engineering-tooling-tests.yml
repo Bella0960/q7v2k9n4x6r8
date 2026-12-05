@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 26a0399177abfd61e6c2c09bc06e9c71b30b521d
+          ref: 03e46594609d8839ec0603b918a8a581c201168d
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
           node-version: '22'
       - name: Verify exact isolated architecture candidate
         run: |
-          test "$(git rev-parse HEAD)" = "26a0399177abfd61e6c2c09bc06e9c71b30b521d"
+          test "$(git rev-parse HEAD)" = "03e46594609d8839ec0603b918a8a581c201168d"
           node --check shared/js/phone/memory_recall.js
           node --check shared/js/phone/phone_storage.js
           node --check shared/js/phone/storage/memory-repository.js
@@ -112,7 +112,7 @@ jobs:
           import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
           const report = await runConflictAudit({
             base: '199e08865b30bd3267a83e3c0887b78f13415f93',
-            head: '26a0399177abfd61e6c2c09bc06e9c71b30b521d'
+            head: '03e46594609d8839ec0603b918a8a581c201168d'
           });
           console.log(JSON.stringify({
             changedPathCount: report.changedPathCount,
@@ -131,14 +131,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 26a0399177abfd61e6c2c09bc06e9c71b30b521d
+          ref: 03e46594609d8839ec0603b918a8a581c201168d
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Verify exact combined source identity
-        run: test "$(git rev-parse HEAD)" = "26a0399177abfd61e6c2c09bc06e9c71b30b521d"
+        run: test "$(git rev-parse HEAD)" = "03e46594609d8839ec0603b918a8a581c201168d"
       - name: Install dependencies
         id: npm
         run: npm ci
