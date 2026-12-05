@@ -23,7 +23,7 @@
       date: '2026-12-06',
       pr: 637,
       taskId: 'R91-V11-TRAE-035',
-      guideIds: ['chat-list-actions'],
+      guideIds: ['chat-settings', 'chat-list-actions'],
       title: '视频通话初始标题修正',
       status: 'qa-pending',
       highlights: ['从加号菜单进入视频通话时，打开即显示“视频通话”，不再在连接前短暂误显“语音通话”；语音与群通话标题保持正确。']

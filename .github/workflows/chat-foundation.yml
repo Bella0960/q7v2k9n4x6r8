@@ -8,6 +8,7 @@ on:
       - 'shared/js/phone/phone_storage.js'
       - 'shared/js/chat-notifier.js'
       - 'chat/call/call-overlay.js'
+      - 'tests/chat-call-title.browser.test.mjs'
       - 'chat/date/journey.html'
       - 'tests/chat-atomic-multipage.browser.mjs'
       - 'tests/chat-*.test.mjs'
@@ -48,3 +49,5 @@ jobs:
         run: node tests/chat-atomic-multipage.browser.mjs
       - name: Build and verify production assets
         run: npm run build
+      - name: Verify initial call titles in Chromium
+        run: node --test tests/chat-call-title.browser.test.mjs

@@ -46,7 +46,7 @@
     "test:cloud:mobile:qa:browser": "node tests/cloud-push-mobile-qa.browser.mjs",
     "test:pwa:navigation": "node --test tests/pwa-navigation-cache.test.mjs tests/icon-presets-contract.test.mjs tests/account-fanwai-pwa-runtime.test.mjs tests/release-account-assets-gate.test.mjs tests/sw-navigation-cache-lifecycle.test.mjs tests/desktop-network-performance.test.mjs tests/pwa-release-stamp.test.mjs",
     "test:font:runtime": "node --test tests/font-runtime-performance.test.mjs",
-    "test:chat:call": "node --test tests/chat-call-experience.test.mjs",
+    "test:chat:call": "node --test tests/chat-call-experience.test.mjs && node --test tests/chat-call-title.browser.test.mjs",
     "test:media:backup": "node --test tests/media-backup.test.mjs",
     "test:backup:modules": "node --test tests/backup-modules.test.mjs",
     "test:backup:midimport:browser": "node tests/backup-restore-midimport-rollback.browser.mjs",
