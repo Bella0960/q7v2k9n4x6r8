@@ -9,6 +9,7 @@ on:
       - 'worker/migrations/0017_real_community.js'
       - 'worker/migrations/0018_real_community_interactions.js'
       - 'tests/real-community-*.test.mjs'
+      - 'real-community/**'
       - '.github/workflows/real-community-regression.yml'
   workflow_dispatch:
 
