@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
+import { readJsonc } from './support/text-encoding.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (relativePath) => readFileSync(resolve(root, relativePath), 'utf8');
@@ -1906,9 +1907,7 @@ test('Service Worker navigation does not abort slow mobile page requests', () =>
 });
 
 test('Cloudflare Worker preserves explicit HTML routes and maps only the root to the desktop index', () => {
-  const wranglerRaw = read('wrangler.jsonc');
-  // Strip BOM and normalize Windows line endings before removing the JSONC comment.
-  const wranglerConfig = JSON.parse(wranglerRaw.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/^\/\/.*\n/, ''));
+  const wranglerConfig = readJsonc(resolve(root, 'wrangler.jsonc'));
   const worker = read('worker.js');
 
   assert.equal(wranglerConfig.main, 'worker.js');
