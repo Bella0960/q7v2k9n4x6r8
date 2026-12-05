@@ -4,6 +4,17 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-06 · R91-V11-PRODUCT · 施工检查点
+
+- 派工 [总控 #10](https://github.com/Bella0960/web-runtime-lab/issues/10#issuecomment-7438152728)。开工 main 为 `51f6facc18799891e5f16894a4abc2c588a0ad29`。[#625](https://github.com/Bella0960/q7v2k9n4x6r8/pull/625) head 与在线 QA 回执均为 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b`。分支 `r91-v11-product` 从该 QA 基线分出，预定 PR base 为 `integration/core-joint-006`，当前 merge-base 与部署基线相同。与 main 的 merge-base 为 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。#621 的 R91 head 已在 #625 祖先链内。
+- V11 HTML 和功能清单校验分别匹配 `bcf0b98c4dcb835dcdded1324cf33ba3a42b9b1695192a3d7d51f1161908507b` 和 `942e5c3c70492447c1a21b20ec776a61ab8b0c904c4937e79074a3d7150b8eef`。
+- 首页沿用搜索、群聊、角色和真人会话路由，灰色封面分别读取原聊天封面与朋友圈封面；朋友圈封面在原页面更换。消息未读用真实会话和读取指针渲染，手动未读沿用原快捷操作。首页没有已验证的角色实时在线数据源，在线标记待接线。
+- 单聊和群聊共享原消息渲染及 `#plusPanelOverlay`、`data-feat`、`data-plus-section` 事件。新面板复用原附件隐私确认和文件选择链路。将视频入口收进原更多功能。语音与一行文字达到 40px，文本仍可自然换行。
+- 单聊设置保留主动联系、自然追问、自动来电、自动动态和评论、角色互动、世界书、记忆、回复模式及原字段。群设置复用 GroupSettingsHome、分类布局、群管理权限和扩展钩子。联系人、朋友圈、我的及发表页沿用原数据和入口，施加 V11 样式。QQ 验证、账号和聊天存储保持原消费者。
+- V11 沿用既有 R91 加载入口和正式路由，V11 页面上的旧面板视觉被替换。同一运行时处理主界面和扩展，背景及自定义主题字段继续由现有配置控制。PWA 外壳升至 v314。回滚可以在新的修正提交撤回该差异，历史数据、存储键和账号权限无需迁移。旧视觉规则及其他兼容主题仍在仓库中，尚未完成全量退役核验。
+- 本地构建和产物隔离检查通过。浏览器以真实路由运行 375/390/430/1280 px、浅色和深色，覆盖会话跳转、未读、附件权限确认、群工具和群设置，另完成 WeChat 五页三宽度 15 项验证。原群设置、R91 交互与朋友圈发布浏览器测试共 7 项通过。Node 聊天契约 280/280、聊天隔离 37/37、群治理 103/103、云端移动 QA 契约 8/8、账号候选及其子门禁 143/143、PWA 导航 45/45。真机待测。
+- 风险暂定 F3。拟登记检查 `chat-bottom-ui`、`chat-foundation`、`chat-regression-contract`、`verify-pwa-navigation`。本地 GOV-006 全量扫描收到 GitHub API 限流，文件所有权及候选冲突仍待完整核验。该分支是施工检查点，当前未进入 QA 队列。没有合并、部署或改写 #625。
+
 ## 2026-11-29 · GOV-006 / ENGINEERING-DELIVERY-002 / P0-5-2
 
 - 主线 `9d4f8321c60341d5fb9f7ce921ecc36db304aec4`，修复分支 `gov-006/p0-5-2-candidate-assembly`。已核对线上源码回执和 [QA #101](https://github.com/Bella0960/web-runtime-lab/actions/runs/46149537392)，源码为 `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`。已读 [失败运行](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/46177773321) 的组装日志。

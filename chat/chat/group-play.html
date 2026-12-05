@@ -148,23 +148,23 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
 @media(min-width:431px){.phone{min-height:calc(100dvh - 24px);margin:12px 0;border-radius:28px;box-shadow:0 12px 45px #0000000c}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261205r91v11" data-r91-chat-ui-css="1">
 </head>
-<body>
+<body class="r91-v11-group">
 <div class="phone">
   <header class="top">
     <button class="back" id="backBtn" type="button" aria-label="返回">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
-    <div class="top-copy"><div class="kicker">GROUP / SETTINGS</div><h1>群聊玩法设置</h1></div>
+    <div class="top-copy"><h1>群聊玩法设置</h1></div>
   </header>
   <main class="content" id="mainContent">
     <div class="hero">
-      <div class="hero-label">A SMALL WORLD OF CHARACTERS</div>
       <h2 id="groupTitle">群聊设置</h2>
       <p>给群成员安排身份、作息与行动边界，让每一场群聊更像一群真实的人在相处。</p>
       <div class="meta"><span class="meta-dot"></span><span id="memberCount">读取群成员中</span><span>·</span><span>自动保存</span></div>
     </div>
-    <div class="section"><h3>群聊机制</h3><span>BEHAVIOR</span></div>
+    <div class="section"><h3>群聊机制</h3></div>
     <div class="settings" id="settingsList">
       <label class="setting">
         <span class="setting-copy"><span class="setting-title">作息感知</span><span class="setting-desc">开启后，休息时段的成员不会主动接话。发消息时 @ 指定成员可临时叫醒，禁言仍有效。</span></span>

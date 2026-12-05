@@ -2061,7 +2061,7 @@
 <script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-composer.js?v=20261124qa158"></script>
 </head>
-<body class="chat-light-detail">
+<body class="chat-light-detail r91-v11-detail">
     <div class="phone-mockup">
         <div class="status-bar">
             <span>4:41</span>
@@ -2092,7 +2092,7 @@
         <div class="detail-toast" id="detailToast"></div>
 
         <!-- 消息列表 -->
-        <div class="chat-stage" id="chat-messages"><div class="message-time">Just now</div><div class="msg-row received" data-idx="0" data-time="1792518876947" data-mid="m1792518876947ffp"><div class="msg-avatar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div class="msg-bubble">你好，我是聊天！很高兴和你聊天。</div></div></div>
+        <div class="chat-stage" id="chat-messages"></div>
 
         <!-- 引用条 -->
         <div id="quoteBar" style="display:none;position:relative;padding:8px 16px;background:#F7F7F9;border-top:1px solid #ECECF0;font-size:0.75rem;color:#666;">
@@ -2108,7 +2108,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
             <div class="input-capsule">
-                <button class="voice-input-btn" id="voice-input-btn" type="button" data-action="continue-chat" aria-label="继续聊天" title="继续聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2.8 10.8 8.2 16.2 10l-5.4 1.8L9 17.2l-1.8-5.4L1.8 10l5.4-1.8L9 2.8Z"></path><path d="m18.5 13.2 1 2.4 2.5 1-2.5 1-1 2.4-1-2.4-2.5-1 2.5-1 1-2.4Z"></path></svg></button>
+                <button class="voice-input-btn" id="voice-input-btn" type="button" data-action="continue-chat" aria-label="继续聊天" title="继续聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.7 6.2.8-4.6 4.4 1.2 6.2-5.4-3.1-5.4 3.1 1.2-6.2-4.6-4.4 6.2-.8Z"/></svg></button>
                 <textarea class="real-input" id="chat-input" rows="1" placeholder="发送消息…" autocomplete="off" enterkeyhint="send" style="height: 31px;"></textarea>
             </div>
             <button class="send-icon-btn disabled" type="submit" aria-label="发送" disabled="">
@@ -2125,7 +2125,7 @@
 
         <!-- 加号功能面板 -->
         <div class="plus-panel-overlay" id="plusPanelOverlay">
-            <section class="plus-panel-sheet" aria-label="聊天功能">
+            <section class="plus-panel-sheet" id="plusPanelSheet" aria-label="聊天功能">
                 <div class="plus-action-row plus-primary-actions" role="group" aria-label="常用功能">
                     <button class="plus-item" data-feat="img" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.8"></circle><path d="M21 15l-5-5L5 21"></path></svg></span><span class="plus-label">相片</span></button>
                     <button class="plus-item" data-feat="location" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg></span><span class="plus-label">位置</span></button>
@@ -2820,7 +2820,7 @@
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
-            chatStatusSub.textContent = state === 'typing' ? '正在输入…' : (state === 'narration' ? '旁白' : '');
+            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : '');
             chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
         }
@@ -4335,6 +4335,7 @@
                     '<div class="card-label">个人名片</div></div>' +
                     '</div>';
             } else {
+                bubble.classList.add('r91-text-bubble');
                 var rawText = msg.text || msg.content || '';
                 // AI 消息：解析思维链、旁白、双回车多气泡
                 var isAiMsg = !isSent && !isError &&
@@ -4366,7 +4367,7 @@
                             extraRow.dataset.bubbleId = bubbleIdFor(msgMid, bi, parsed.bubbles.length);
                             extraRow.dataset.bubbleIndex = String(bi);
                             var extraBubble = document.createElement('div');
-                            extraBubble.className = 'msg-bubble';
+                            extraBubble.className = 'msg-bubble r91-text-bubble';
                             extraBubble.textContent = parsed.bubbles[bi];
                             if (parsed.translations && parsed.translations[bi]) {
                                 var trN = document.createElement('div');
