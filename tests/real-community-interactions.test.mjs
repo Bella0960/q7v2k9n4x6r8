@@ -39,3 +39,22 @@ test('community moderation rejects non-admin users and self-follow attempts', as
  const allowed=await h.admin('/api/admin/community/members/'+alice.accountId,admin,{method:'PATCH',body:{status:'suspended'}});assert.equal(allowed.status,200);
  const after=await h.admin('/api/community/posts',alice);assert.equal(after.status,403);
 });
+test('private messaging requires mutual follow, enforces membership and supports read/report/block', async () => {
+ const h=createHarness();
+ const alice=await h.createActiveUser('message_alice');
+ const bob=await h.createActiveUser('message_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ const denied=await h.admin('/api/community/conversations',alice,{method:'POST',body:{accountId:bob.accountId}});assert.equal(denied.status,403);
+ await h.admin('/api/community/members/'+bob.accountId+'/follow',alice,{method:'POST'});
+ await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});
+ const opened=await h.admin('/api/community/conversations',alice,{method:'POST',body:{accountId:bob.accountId}});assert.equal(opened.status,200,opened.text);
+ const conversationId=opened.json.conversation.id;
+ const sent=await h.admin('/api/community/conversations/'+conversationId+'/messages',alice,{method:'POST',body:{body:'你好，这是一条真人社区私信。'}});assert.equal(sent.status,200,sent.text);
+ const received=await h.admin('/api/community/conversations/'+conversationId+'/messages',bob);assert.equal(received.status,200,received.text);assert.equal(received.json.messages.length,1);assert.equal(received.json.messages[0].mine,false);
+ const listed=await h.admin('/api/community/conversations',bob);assert.equal(listed.status,200);assert.equal(listed.json.conversations[0].unreadCount,1);
+ const read=await h.admin('/api/community/conversations/'+conversationId+'/read',bob,{method:'POST'});assert.equal(read.status,200);
+ const report=await h.admin('/api/community/reports/message/'+sent.json.message.id,bob,{method:'POST',body:{reason:'other',details:'私信举报测试'}});assert.equal(report.status,200,report.text);
+ const blocked=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});assert.equal(blocked.status,200);
+ const blockedRead=await h.admin('/api/community/conversations/'+conversationId+'/messages',bob);assert.equal(blockedRead.status,403);
+});
