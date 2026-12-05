@@ -16,11 +16,13 @@
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "CLOUD_DB", "class_name": "CloudDatabase" }
+      { "name": "CLOUD_DB", "class_name": "CloudDatabase" },
+      { "name": "COMMUNITY_REALTIME", "class_name": "CommunityRealtime" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["CloudDatabase"] }
+    { "tag": "v1", "new_sqlite_classes": ["CloudDatabase"] },
+    { "tag": "v2-community-realtime", "new_classes": ["CommunityRealtime"] }
   ],
   "previews": {}
 }
