@@ -8,6 +8,8 @@ on:
       - 'worker/lib/migrations.js'
       - 'worker/migrations/0017_real_community.js'
       - 'worker/migrations/0018_real_community_interactions.js'
+      - 'worker/migrations/0020_real_community_media.js'
+      - 'worker/migrations/0021_real_community_files.js'
       - 'tests/real-community-*.test.mjs'
       - 'real-community/**'
       - '.github/workflows/real-community-regression.yml'
