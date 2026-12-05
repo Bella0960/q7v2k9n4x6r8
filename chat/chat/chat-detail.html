@@ -3915,7 +3915,11 @@
             var box = bubble.querySelector('.vimg-box');
             if (!box) return;
             function attach(url) {
-                if (!box.isConnected) return;
+                // Batch history rendering assembles rows in a DocumentFragment before
+                // mounting. Do NOT bail out when box.isConnected is false: doing so for
+                // a cached object URL left the image as a permanent placeholder after
+                // reload, because nothing retried after the fragment was appended.
+                // Rendering into a detached box is safe; discarded stale boxes are GC'd.
                 box.innerHTML = '';
                 var image = document.createElement('img');
                 image.className = 'msg-media-img';
