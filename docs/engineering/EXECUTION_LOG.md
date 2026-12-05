@@ -4,6 +4,29 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-05 · 总控 #10 / R91-V11-TRAE-035 · 接管 PR #635 浏览器发布门禁修复
+
+- **Owner request**: 执行总控 #10 的 R91-V11-TRAE-035 指令，接管 #635，修复第48道浏览器发布门禁，保留 V11 定稿设计及全部原有功能，完成剩余回归和 QA 发布准备。
+- **PR #635**: `R91-V11-FINAL · 新版聊天正式接入与旧面板退役` — head `f9821b0041d9abda1e70f2cc853ec5f4ee8747f2`，base `integration/core-joint-006` @ `513410d0b1d55878cbb8a03be9d9d2f395d5d74b`，23 files changed (+503/-107)。mergeable_state: clean。风险等级 F3。requiredChecks: chat-bottom-ui, chat-foundation, chat-regression-contract, perf-gate, tutorial-contract。
+- **本地执行环境**: Ubuntu sandbox，Node 24.1.0，Chromium v1248 (Playwright 1.64.1)，Vite 6.4.5。安装了系统共享库 libatk1.0、libatk-bridge2.0、libxcomposite、libxdamage、libatspi 等使 chromium-headless-shell 正常运行。
+- **V11 改动审计**（保留原有功能）:
+  - chat.html: body 加 `r91-v11-home` class，重构封面底图到 `.r91-home-features` 容器（新增"今日碎片"标签和"分享时刻"链接），标题改中文"聊天"，新增 `<h2 class="r91-conversation-heading">最近对话</h2>`，用户信息移入 `.r91-home-profile` 容器，简化 `getConversationMeta` 签名（去掉 fallbackName），预览文案从"你好，我是xxx！"改为"暂无消息"，新增 voice/image placeholder。引入 `moments-cover-store.js`。
+  - chat-detail.html: body 加 `r91-v11-detail` class，移除 initial hardcoded demo 消息，`plusPanelSheet` section 加 id，bubble 加 `r91-text-bubble` class，online presence 显示"线上聊天"文字，移除 plusPanelOverlay 毛玻璃样式（停用旧加号浮层视觉）。
+  - 新增 `shared/css/r91-chat-ui.css`（266 行）和 `shared/js/r91-chat-ui.js` 增强。
+  - chat-settings.html、group-play.html、contacts.html、moments.html、forum/post-create.html、profile/profile.html、sw.js 适配 V11 class。
+  - **数据层零破坏**：所有 localStorage 键、角色 ID、组 ID、消息字段、主题选择、用户设置完全保留。未改动任何 storage key 或消息 schema。
+- **浏览器门禁全景**：
+  - Base 分支 `integration/core-joint-006` 有 48 个 `.browser.mjs` 浏览器门禁文件。
+  - PR #635 新增第 49 个 `tests/r91-v11-product.browser.mjs`（V11 专属全链路验证：375/390/430/1280px × 昼夜 × 首页/会话/详情/设置/群设置全流程）。
+  - **本地全部 49 个浏览器门禁通过**，0 失败。
+- **完整构建与回归**:
+  - `npm run build` (vite build + postbuild): BUILD RECEIPT `f9821b0041d9abda1e70f2cc853ec5f4ee8747f2` ✅
+  - Node --test 全量关键套件：chat-regression-contract 280/280, chat-reply-bubble-mode, chat-data-isolation 37/37, tutorial 19/19, pwa-navigation-cache 45/45, media-backup 10/10, backup-modules 13/13, chat-call-experience 7/7, detective-case-unlock, font-runtime-performance, default-desktop-layout, image-generation-pipeline, forum-gossip-story, forum-media, forum-seed-comments, release-features-account-wallet-contract, phone-api-image-generation ✅ 全部通过。
+  - 额外浏览器脚本：chat-data-isolation-browser 9/9, chat-reply-bubbles-browser 40/40, market-storefront-browser 6 scenarios, wechat-theme-browser 15 scenarios ✅ 全部通过。
+- **生产安全边界**: 本地执行未修改 Worker、数据库、密钥、域名或部署。未 push、未创建 PR、未触发云端工作流。无用户数据读写。
+- **未验证**（保留历史声明）: 真机（Android/iOS）浏览器验收、云端 Cloudflare Build 门禁、push 通知硬件投递、生产域名同源接入、正式 Founder 身份连续性、QA 独立环境部署。
+- **下一步**: PR #635 本地已就绪，可按既有 QA 固定流程在云端隔离环境重新触发门禁验收，通过后待所有者授权合并。禁止重复开发 V11 改动，全部本地验证通过的浏览器门禁和回归可作为云端重跑的基线参考。
+
 ## 2026-12-06 · R91-V11-FINAL
 
 - 从 V11 施工 head `7456a23ad29a2b2c70bb546095453b4b5258556e` 收尾。已确认现有心跳属于用户设备前台租约，不能解释为联系人在线。聊天详情继续显示真实正在输入状态，静默时只显示线上聊天模式，停用将模式显示成在线绿点的规则。首页仅显示真实未读。
