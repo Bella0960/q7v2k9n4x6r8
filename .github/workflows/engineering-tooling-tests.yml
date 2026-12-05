@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 801bbac39c6ffca54a8eeed7ee368982c4557861
+          ref: ad3d568b8a16c1e8347d4a49f6afd693634e91c8
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
           node-version: '22'
       - name: Verify exact isolated architecture candidate
         run: |
-          test "$(git rev-parse HEAD)" = "801bbac39c6ffca54a8eeed7ee368982c4557861"
+          test "$(git rev-parse HEAD)" = "ad3d568b8a16c1e8347d4a49f6afd693634e91c8"
           node --check shared/js/phone/memory_recall.js
           node --check shared/js/phone/phone_storage.js
           node --check shared/js/phone/storage/memory-repository.js
@@ -88,12 +88,13 @@ jobs:
           tests/memory-repository-compatibility.test.mjs
           tests/memory-recall-projection.test.mjs
           tests/architecture-active-memory-consumers.test.mjs
+          tests/architecture-summary-batch.test.mjs
           tests/phone-context-privacy.r50.test.mjs
           tests/storage-quota-reliability.test.mjs
           tests/chat-phone-storage-primary-guard.test.mjs
           tests/memory-space-cleanup.test.mjs
           tests/chat-legacy-memory-prompt.test.mjs
-      - name: Scan all open PR paths against the twelve-file architecture delta
+      - name: Scan all open PR paths against the thirteen-file architecture delta
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -102,7 +103,7 @@ jobs:
           import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
           const report = await runConflictAudit({
             base: '939aac40edc6881161bbb1f8a6530a4e59a772de',
-            head: '801bbac39c6ffca54a8eeed7ee368982c4557861'
+            head: 'ad3d568b8a16c1e8347d4a49f6afd693634e91c8'
           });
           console.log(JSON.stringify({
             changedPathCount: report.changedPathCount,
@@ -110,6 +111,6 @@ jobs:
             exactOverlapCount: report.exactOverlapCount,
             findings: report.findings.filter(f => f.exactPaths.length).map(f => ({number:f.number,branch:f.branch,exactPaths:f.exactPaths}))
           }));
-          if (!report.scanPerformed || report.changedPathCount !== 12 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
+          if (!report.scanPerformed || report.changedPathCount !== 13 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
           else if (report.exactOverlapCount) process.exitCode=2;
           NODE
