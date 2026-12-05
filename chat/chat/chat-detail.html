@@ -33,7 +33,7 @@
     <script src="../../shared/js/phone/image-generation.js?v=20261106v1"></script>
     <script src="../../shared/js/phone/role-gallery-image-autonomy.js?v=20261111v2"></script>
     <script src="../../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261118groupmemory1"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archindex1"></script>
     <script src="../../shared/js/phone/phone_stream.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
     <script src="../../shared/js/phone/chat-send-policy.js?v=20261122-draftfix1"></script>
@@ -7234,6 +7234,7 @@
                 }
             }
 
+            let historicalRecallGuard = null;
             // Search older saved conversation locally. This adds no separate API call and only
             // injects a few relevant source excerpts when the current message matches.
             if (window.MemoryRecall && typeof window.MemoryRecall.buildHistoricalRecallText === 'function') {
@@ -7275,7 +7276,52 @@
                 if (isGroupChat) recallOptions.groupPublicOnly = true;
                 if (isGroupChat) recallOptions.groupMembers =
                     currentGroup && Array.isArray(currentGroup.members) ? currentGroup.members : [];
-                const recalledText = window.MemoryRecall.buildHistoricalRecallText(recallableHistory, recallQuery, recallOptions);
+                let recalledText = '';
+                if (isGroupChat) {
+                    recalledText = window.MemoryRecall.buildHistoricalRecallText(recallableHistory, recallQuery, recallOptions);
+                } else if (typeof window.MemoryRecall.recallForModelHistory === 'function') {
+                    const account = window.__MAO_ACCOUNT_SCOPE__;
+                    const accountId = account && account.accountId;
+                    const rawBaseline = _chatHistoryBaselines.get(historyList);
+                    const roleId = String(roleForTurn.id);
+                    const roleSnapshot = JSON.stringify(roleForTurn);
+                    const initialHref = window.location.href;
+                    const archiveKey = 'chat_memory_archive_v1_' + roleId;
+                    let archiveRaw, archiveValid = false, archiveHasHidden = true;
+                    try {
+                        archiveRaw = localStorage.getItem(archiveKey);
+                        const archive = archiveRaw === null ? {hidden:[]} : JSON.parse(archiveRaw);
+                        archiveValid = !!archive && Array.isArray(archive.hidden);
+                        archiveHasHidden = !archiveValid || archive.hidden.length !== 0;
+                    } catch (_) {}
+                    historicalRecallGuard = function () {
+                        try {
+                            return !!accountId && account && account.ready === true &&
+                                account.accountId === accountId && window.__MAO_ACCOUNT_SCOPE__ === account &&
+                                window.location.href === initialHref && String(currentCharacter.id) === roleId &&
+                                storageKey === 'chat_history_' + roleId && typeof rawBaseline === 'string' &&
+                                localStorage.getItem(storageKey) === rawBaseline &&
+                                JSON.stringify(getRoleById(roleId)) === roleSnapshot &&
+                                archiveValid && localStorage.getItem(archiveKey) === archiveRaw;
+                        } catch (_) { return false; }
+                    };
+                    // Optional recall never sees a raw, unprojected archive. With hidden entries,
+                    // omit recall rather than reintroduce a source that cannot be mapped safely.
+                    if (historicalRecallGuard() && !archiveHasHidden) {
+                        const allowExtended = !isRegen && !retryTarget && !contextOnly && !silent;
+                        const recallResult = await window.MemoryRecall.recallForModelHistory(recallableHistory, recallQuery, recallOptions, {
+                            scope: {kind:'role', accountId:String(accountId), conversationId:roleId, revision:'current-turn'},
+                            isCurrent:historicalRecallGuard, allowExtended:allowExtended
+                        });
+                        if (!recallResult.ok || !historicalRecallGuard()) {
+                            await stopForMissingRoleSource('recall-source-changed', '历史记录或角色资料已变化，本轮已停止');
+                            return;
+                        }
+                        recalledText = recallResult.text;
+                    } else {
+                        historicalRecallGuard = null;
+                    }
+                }
                 if (recalledText) {
                     const section = '\n\n' + recalledText;
                     apiMessages[0].content += section;
@@ -7419,6 +7465,11 @@
                 return;
             }
 
+            if (historicalRecallGuard && !historicalRecallGuard()) {
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                await stopForMissingRoleSource('recall-source-changed', '历史记录已更新，本轮已停止');
+                return;
+            }
             // Final delivery barrier: verify what the model will actually receive.
             // This is intentionally AFTER context selection / memory retrieval / history
             // mapping, and BEFORE calling PhoneStream. No generic fallback is allowed.
