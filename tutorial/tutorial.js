@@ -20,6 +20,24 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-05',
+      pr: 631,
+      taskId: 'CORE-SOCIAL-004',
+      guideIds: ['real-chat-session-safety'],
+      title: '真人聊天语音气泡',
+      status: 'qa-pending',
+      highlights: ['加密语音可在聊天气泡里播放和暂停。发送失败可点气泡重试，同一时间只播放一条语音。']
+    },
+    {
+      date: '2026-12-05',
+      pr: 630,
+      taskId: 'CORE-SOCIAL-003',
+      guideIds: ['real-chat-session-safety'],
+      title: '真人聊天的身份变化保护',
+      status: 'qa-pending',
+      highlights: ['登录、好友关系或加密密钥发生变化时，页面会立即清空已解密内容并停止当前会话；网络和服务端临时错误可在恢复后重试。']
+    },
+    {
       date: '2026-12-04',
       pr: 625,
       taskId: 'CORE-JOINT-007',
@@ -263,6 +281,19 @@
       ],
       test: '用测试角色检查中断后返回原会话的恢复行为，并在第二个标签页确认之前的消息仍然存在。',
       href: '../chat/chat/chat.html', action: '打开聊天'
+    },
+    {
+      id: 'real-chat-session-safety', category: '聊天', title: '真人聊天的身份变化与临时失败',
+      summary: '账号、好友关系或加密密钥变化时，已解密内容会立即从当前页面清除；网络或服务器临时故障不会被当成身份失效。',
+      location: '桌面 → 真人好友 → 打开加密对话。',
+      steps: [
+        '看到“登录、好友关系或加密密钥已变化”提示时，返回好友列表重新核对身份和关系；不要继续等待旧对话恢复。',
+        '页面清空消息、图片和语音后，标题会恢复为“私人对话”。这是为了避免把旧好友的解密内容留给已变化的会话。',
+        '网络中断、429 或 5xx 属于可重试的临时错误；恢复网络或服务后重新进入会话。4xx 身份或权限错误需要先按提示重新登录或核对好友关系。',
+        '关闭或离开页面后，迟到的响应不会继续显示消息或媒体。'
+      ],
+      test: '仅用两个测试账号验证：停用/恢复账号、改变好友关系或测试密钥状态时，当前页是否清空；再模拟一次临时网络失败，确认不会误清正常会话。不要使用真实私人对话做测试。',
+      href: '../chat/contacts/real-friends.html', action: '打开真人好友'
     },
     {
       id: 'stickers', category: '角色', title: '角色专属表情收藏与自动发送',

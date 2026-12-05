@@ -189,6 +189,18 @@ test('unknown-duration historical voice no longer displays a literal voice label
   assert.equal(button.children[1].textContent,'00:02');
 });
 
+test('encrypted media marker keeps legacy IDs and accepts only bounded voice duration',async()=>{
+  const {makeMediaMarker,parseMediaMarker}=await import('../chat/contacts/real-chat-media.mjs');
+  const id='med_'+'a'.repeat(24);
+  assert.deepEqual(parseMediaMarker(makeMediaMarker(id,'voice')),{kind:'voice',id});
+  assert.deepEqual(parseMediaMarker(makeMediaMarker(id,'voice',2)),
+    {kind:'voice',id,durationSeconds:2});
+  assert.deepEqual(parseMediaMarker(makeMediaMarker(id,'image')),{kind:'image',id});
+  assert.equal(parseMediaMarker('MAO_MEDIA:voice:'+id+':0'),null);
+  assert.equal(parseMediaMarker('MAO_MEDIA:voice:'+id+':61'),null);
+  assert.equal(parseMediaMarker('MAO_MEDIA:image:'+id+':2'),null);
+});
+
 test('real client records elapsed seconds and stores them inside encrypted media marker',()=>{
   assert.match(page,/const recordedSeconds=Math\.max\(\.01,\(Date\.now\(\)-state\.start\)\/1000\)/);
   assert.match(page,/sendMediaBlob\(captured,'voice',type,recordedSeconds\)/);
