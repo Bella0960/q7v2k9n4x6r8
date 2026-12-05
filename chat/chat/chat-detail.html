@@ -1986,7 +1986,6 @@
   letter-spacing:.09em;color:#85858a;text-align:left;cursor:pointer;
   transition:opacity .16s ease,color .16s ease;
 }
-.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#42b96b;vertical-align:middle}
 .chat-status-sub.chat-mode-trigger[data-presence="typing"]{letter-spacing:0;color:#85858a}
 .chat-status-sub.chat-mode-trigger:active{opacity:.55}
 .voice-input-btn[aria-busy="true"]{opacity:.55}
@@ -2820,7 +2819,7 @@
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
-            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : '');
+            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : '线上聊天');
             chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
         }
@@ -11352,9 +11351,6 @@
   z-index: 160;
   visibility: hidden;
   opacity: 0;
-  background: rgba(255, 255, 255, .76);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
   transition: opacity .2s ease, visibility 0s linear .2s;
 }
 #plusPanelOverlay.active {
@@ -11364,19 +11360,13 @@
 }
 body #plusPanelOverlay .plus-panel-sheet {
   position: absolute !important;
-  inset: 0 auto env(safe-area-inset-bottom, 0px) 0 !important;
-  width: min(260px, 85%) !important;
-  max-height: none !important;
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 0 8px 16px clamp(20px, 8%, 32px) !important;
   pointer-events: none;
   color: #222;
-  background: transparent !important;
   border: 0 !important;
-  border-radius: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -11388,15 +11378,13 @@ body #plusPanelOverlay .plus-panel-sheet {
 body #plusPanelOverlay.active .plus-panel-sheet {
   transform: none !important;
 }
-/* Keep the opening offset in the scroll content so lifting the list reveals more rows. */
+/* The V11 stylesheet supplies the sheet geometry and appearance. */
 #plusPanelOverlay .plus-panel-sheet::before {
   content: "";
   display: block;
-  height: 45%;
 }
 #plusPanelOverlay :is(.plus-action-row, .plus-action-list, .plus-grid) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) !important;
   gap: 2px;
 }
 #plusPanelOverlay.active :is(.plus-action-row, .plus-action-list, .plus-grid) {
@@ -11404,12 +11392,8 @@ body #plusPanelOverlay.active .plus-panel-sheet {
 }
 #plusPanelOverlay .plus-item {
   display: flex !important;
-  flex-direction: row !important;
   align-items: center;
-  justify-content: flex-start !important;
-  gap: 20px !important;
   width: 100% !important;
-  min-height: clamp(44px, 7.1dvh, 64px) !important;
   margin: 0 !important;
   padding: 4px 0 !important;
   border: 0 !important;
@@ -11418,7 +11402,6 @@ body #plusPanelOverlay.active .plus-panel-sheet {
   color: #222 !important;
   box-shadow: none !important;
   transform: none !important;
-  text-align: left;
   cursor: pointer;
 }
 #plusPanelOverlay .plus-item[hidden],

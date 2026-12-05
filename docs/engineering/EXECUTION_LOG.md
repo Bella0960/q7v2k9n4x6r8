@@ -4,6 +4,12 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-06 · R91-V11-FINAL
+
+- 从 V11 施工 head `7456a23ad29a2b2c70bb546095453b4b5258556e` 收尾。已确认现有心跳属于用户设备前台租约，不能解释为联系人在线。聊天详情继续显示真实正在输入状态，静默时只显示线上聊天模式，停用将模式显示成在线绿点的规则。首页仅显示真实未读。
+- 停用详情加号面板旧的半屏列表、磨砂和间距规则。V11 样式继续为唯一面板外观，保留 DOM、扩展、附件、群组、隐藏状态和原事件。修复首次进入首页只在返回事件读取朋友圈封面的时机。
+- 本地构建、产物隔离、正式构建路径 375/390/430/1280px 昼夜与定向契约通过。真机、固定 QA 发布和所有者授权另行记录。
+
 ## 2026-12-06 · R91-V11-PRODUCT · 施工检查点
 
 - 派工 [总控 #10](https://github.com/Bella0960/web-runtime-lab/issues/10#issuecomment-7438152728)。开工 main 为 `51f6facc18799891e5f16894a4abc2c588a0ad29`。[#625](https://github.com/Bella0960/q7v2k9n4x6r8/pull/625) head 与在线 QA 回执均为 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b`。分支 `r91-v11-product` 从该 QA 基线分出，预定 PR base 为 `integration/core-joint-006`，当前 merge-base 与部署基线相同。与 main 的 merge-base 为 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。#621 的 R91 head 已在 #625 祖先链内。
