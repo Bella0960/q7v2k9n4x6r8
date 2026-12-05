@@ -1019,36 +1019,70 @@
             return R.saveChatHistory(contactId, history.concat([message]), primary.raw);
         };
 
+        function validMemoryContact(contactId) {
+            return (typeof contactId === 'string' && !!contactId.trim()) ||
+                (typeof contactId === 'number' && Number.isFinite(contactId) && contactId !== 0);
+        }
+
         R.getMemories = function (contactId) {
-            var probe = _probe('chat_memories_' + contactId);
-            if (probe.state === 'corrupt') {
-                return failResult(ERR.CORRUPT_DATA,
-                    'chat_memories_' + contactId + ' corrupt', false, { raw: probe.raw });
+            if (!validMemoryContact(contactId)) {
+                return failResult(ERR.VALIDATION_FAILED, 'memory requires a target', false);
             }
-            if (probe.state === 'ok' && Array.isArray(probe.parsed)) {
-                return okResult(probe.parsed,
-                    { found: true, source: 'chat_memories_' + contactId });
-            }
+            var key = 'chat_memories_' + contactId;
+            var probe = _probe(key);
+            if (probe.state !== 'missing') return _probeToResult(probe, 'array');
             var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var bucket = rootRes.value[contactId];
-                if (bucket && bucket.memories && Array.isArray(bucket.memories.items)) {
-                    return okResult(bucket.memories.items,
-                        { found: true, source: 'phone_data_v2' });
+            if (!rootRes.ok) return rootRes;
+            var root = rootRes.value;
+            var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+            if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) {
+                return failResult(ERR.CORRUPT_DATA, 'legacy memory scope is invalid', false);
+            }
+            if (bucket && bucket.memories != null) {
+                if (!Array.isArray(bucket.memories.items)) {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy memories must be an array', false);
                 }
+                return okResult(bucket.memories.items, { found: true, source: 'phone_data_v2' });
             }
             return failResult(ERR.NOT_FOUND, 'memories not found for ' + contactId, false);
         };
 
         R.saveMemories = function (contactId, list) {
-            var arr = Array.isArray(list) ? list : [];
-            var out = _write('chat_memories_' + contactId, arr);
-            if (out.state !== 'ok') return _writeToResult(out, 'chat_memories_' + contactId);
+            if (!validMemoryContact(contactId) || !Array.isArray(list)) {
+                return failResult(ERR.VALIDATION_FAILED, 'memory requires a target and an array', false);
+            }
+            var key = 'chat_memories_' + contactId;
+            var before = _probe(key);
+            if (before.state !== 'missing') {
+                var existing = _probeToResult(before, 'array');
+                if (!existing.ok) return existing;
+            } else {
+                // Never initialize a new primary if the only recovery source is unreadable.
+                var legacy = R.getMemories(contactId);
+                if (!legacy.ok && legacy.error.code !== ERR.NOT_FOUND) return legacy;
+                // Do not overwrite a primary that appeared during the legacy check.
+                if (legacy.ok && legacy.meta.source === key) {
+                    return failResult(ERR.CONFLICT, 'memory primary appeared during migration', true);
+                }
+            }
+            var expected;
+            try { expected = JSON.stringify(list); } catch (error) {
+                return failResult(ERR.VALIDATION_FAILED, 'memories cannot be serialized', false);
+            }
+            var out = _write(key, expected);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var verified = _probe(key);
+            if (verified.state !== 'ok' || verified.raw !== expected || !Array.isArray(verified.parsed)) {
+                return failResult(ERR.DB_UNAVAILABLE, 'memory write not verified', true, {
+                    writeMayHavePersisted: verified.state === 'unavailable' || verified.raw !== before.raw
+                });
+            }
+            // Only a verified primary can authorize cleanup of a legacy duplicate.
             var rootRes = R.getRoot();
             if (rootRes.ok && rootRes.value) {
                 var root = rootRes.value;
-                var bucket = root[contactId];
-                if (bucket && bucket.memories != null) {
+                var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+                if (bucket && typeof bucket === 'object' && !Array.isArray(bucket) && bucket.memories != null) {
                     delete bucket.memories;
                     if (!Object.keys(bucket).length) delete root[contactId];
                     var sub = _write('phone_data_v2', root);
@@ -1057,7 +1091,7 @@
                     }
                 }
             }
-            return okResult(true, { written: 'chat_memories_' + contactId });
+            return okResult(true, { written: key });
         };
 
         /* ---------- API profiles / config ---------- */
