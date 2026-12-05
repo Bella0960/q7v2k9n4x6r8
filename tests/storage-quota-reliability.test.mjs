@@ -184,14 +184,14 @@ test('memory management actions do not claim success after storage failure', () 
   assert.match(html, /JSON\.stringify\(arr\) !== dedupSnapshot/);
   // saveMemories failures surface an alert before returning (UX improvement),
   // so the return is wrapped in a block rather than inline.
-  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr, dedupSnapshot\)\)\s*\{[\s\S]*?return;\s*\}/);
   const merge=html.slice(html.indexOf('async function doMerge()'),html.indexOf('// ---- 折叠卡片 ----'));
   assert.match(merge, /const mergeRoleId=String\(currentMemId\|\|''\)/);
   assert.match(merge, /recall\.appendReviewCandidates\(mergeRoleId,[\s\S]*?source:'merge-candidate'/);
   assert.match(merge, /if \(!result\.ok\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(merge, /saveMemories\(mergeRoleId/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
-  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
+  assert.match(html, /if \(!saveMemories\(currentMemId, arr, memorySnapshot\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
 });
 
 test('failure reporting cannot itself cause a second failure', () => {

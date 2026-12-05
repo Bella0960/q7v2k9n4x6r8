@@ -78,17 +78,18 @@
         return this.readMemories(contactId);
     };
 
-    MemoryRepository.prototype.save = function (contactId, list) {
+    MemoryRepository.prototype.save = function (contactId, list, expectedSnapshot) {
         if (!validContact(contactId) || !Array.isArray(list)) {
             return storageFailure('VALIDATION_FAILED', 'contactId and memory array are required', false);
         }
         if (!this._storage) return storageFailure('DB_UNAVAILABLE', 'no storage engine', true);
         if (typeof this._storage.saveMemories === 'function') {
-            return this._storage.saveMemories(contactId, list);
+            return this._storage.saveMemories(contactId, list, expectedSnapshot);
         }
         // Retain support for an injected raw storage adapter; protect existing data.
         var read = this.readMemories(contactId);
         if (!read.ok) return read;
+        if (expectedSnapshot !== undefined && JSON.stringify(read.value)!==expectedSnapshot) return storageFailure('CONFLICT','memory snapshot changed',true);
         var expected;
         try { expected = JSON.stringify(list); } catch (error) {
             return storageFailure('VALIDATION_FAILED', 'memory array cannot be serialized', false);
@@ -117,6 +118,7 @@
 
         var r = this.readMemories(contactId);
         if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
+        var snapshot = JSON.stringify(r.ok?r.value:[]);
         var arr = r.ok ? r.value.slice() : [];
 
         var foundIdx = -1;
@@ -154,7 +156,7 @@
         if (foundIdx >= 0) arr[foundIdx] = toSave;
         else arr.push(toSave);
 
-        var wr = this.save(contactId, arr);
+        var wr = this.save(contactId, arr, snapshot);
         if (!wr.ok) return wr;
 
         return { ok: true, value: toSave,
@@ -174,7 +176,7 @@
             return { ok: false, error: { code: 'NOT_FOUND',
                 message: 'memory not found: ' + memoryId, retryable: false } };
         }
-        return this.save(contactId, filtered);
+        return this.save(contactId, filtered, JSON.stringify(r.value));
     };
 
     MemoryRepository.prototype.remove = function (contactId) {
@@ -215,7 +217,8 @@
 
         var r = this.readMemories(contactId);
         if (!r.ok) return r;
-        var arr = r.value;
+        var snapshot = JSON.stringify(r.value);
+        var arr = r.value.slice();
         var foundIdx = -1;
         var existingRev = 0;
         for (var i = 0; i < arr.length; i++) {
@@ -247,7 +250,7 @@
         merged.revision = existingRev + 1;
 
         arr[foundIdx] = merged;
-        var wr = this.save(contactId, arr);
+        var wr = this.save(contactId, arr, snapshot);
         if (!wr.ok) return wr;
 
         return { ok: true, value: merged,
@@ -296,16 +299,17 @@
         var r = this.readMemories(contactId);
         if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
         var existing = r.ok ? r.value.slice() : [];
-        var map = {};
+        var map = Object.create(null);
         existing.forEach(function (m) { if (m && m.id != null) map[m.id] = m; });
         items.forEach(function (m) { if (m && m.id != null) map[m.id] = m; });
         var merged = [];
         existing.forEach(function (m) {
-            if (m && m.id != null && map[m.id]) { merged.push(map[m.id]); delete map[m.id]; }
+            if (!m || m.id == null) { merged.push(m); return; }
+            if (map[m.id]) { merged.push(map[m.id]); delete map[m.id]; }
         });
         Object.keys(map).forEach(function (id) { merged.push(map[id]); });
 
-        var wr2 = this.save(contactId, merged);
+        var wr2 = this.save(contactId, merged, JSON.stringify(r.ok?r.value:[]));
         if (!wr2.ok) return wr2;
         return { ok: true, value: { imported: items.length, mergedInto: merged.length,
             overwrite: false, contactId: contactId } };
@@ -325,7 +329,8 @@
             }
             return r;
         }
-        var list = r.value;
+        var snapshot = JSON.stringify(r.value);
+        var list = JSON.parse(snapshot);
         var migratedCount = 0;
         for (var i = 0; i < list.length; i++) {
             var e = list[i];
@@ -343,7 +348,7 @@
         if (migratedCount === 0) {
             return { ok: true, value: { migrated: false, reason: 'all records already migrated' } };
         }
-        var wr = this.save(contactId, list);
+        var wr = this.save(contactId, list, snapshot);
         if (!wr.ok) return wr;
         return { ok: true, value: { migrated: true, migratedCount: migratedCount },
             meta: { contactId: contactId } };

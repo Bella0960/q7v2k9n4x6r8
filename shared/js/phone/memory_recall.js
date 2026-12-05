@@ -65,13 +65,14 @@
       return Array.isArray(arr) ? { ok: true, value: arr } : { ok: false };
     } catch (error) { return { ok: false }; }
   }
-  function saveMemories(roleId, list) {
+  function saveMemories(roleId, list, expectedSnapshot) {
     if (!roleId) return false;
     try {
       if (global.PhoneStorage && global.PhoneStorage.saveMemories) {
-        return !!global.PhoneStorage.saveMemories(roleId, list || []);
+        return !!global.PhoneStorage.saveMemories(roleId, list || [], expectedSnapshot);
       }
       var key = 'chat_memories_' + roleId, bytes = JSON.stringify(list || []);
+      if (expectedSnapshot !== undefined && JSON.stringify(JSON.parse(global.localStorage.getItem(key)||'[]'))!==expectedSnapshot) return false;
       global.localStorage.setItem(key, bytes);
       return global.localStorage.getItem(key) === bytes;
     } catch (e) { return false; }
@@ -98,6 +99,7 @@
     if (read.value.some(function (item) { return !item || typeof item !== 'object' || Array.isArray(item); })) {
       return { ok: false, reason: 'invalid-existing-data' };
     }
+    var snapshot = JSON.stringify(read.value);
     var key = normalize(content), list = read.value, now = Date.now();
     var existing = list.find(function (item) { return normalize(item && (item.content || item.text || '')) === key; });
     if (existing) {
@@ -108,7 +110,7 @@
       ['source','sourceMessageTime','sourceMessageIndex','sourceStartIndex','sourceEndIndex'].forEach(function (key) {
         if (input[key] != null) existing[key] = input[key];
       });
-      return saveMemories(roleId, list) ? { ok: true, duplicate: true, memory: existing } : { ok: false, reason: 'save-failed' };
+      return saveMemories(roleId, list, snapshot) ? { ok: true, duplicate: true, memory: existing } : { ok: false, reason: 'save-failed' };
     }
     var category = ['key','plot','detail','anniversary','preference'].indexOf(input.category) >= 0 ? input.category : 'detail';
     var memory = {
@@ -126,7 +128,7 @@
     // Preserve all existing records at the legacy capacity limit; do not evict them.
     if (list.length >= 300) return { ok: false, reason: 'capacity' };
     list.push(memory);
-    return saveMemories(roleId, list) ? { ok: true, duplicate: false, memory: memory } : { ok: false, reason: 'save-failed' };
+    return saveMemories(roleId, list, snapshot) ? { ok: true, duplicate: false, memory: memory } : { ok: false, reason: 'save-failed' };
   }
   function searchHistoryMessages(history, query, options) {
     options = options || {}; history = Array.isArray(history) ? history : [];
@@ -431,7 +433,7 @@
     }
     var latest=readMemoriesForUpdate(roleId);
     if (!latest.ok || JSON.stringify(latest.value)!==snapshot) return fail('stale-memory');
-    if (added && !api.saveMemories(roleId,next).ok) return fail('save-failed');
+    if (added && !api.saveMemories(roleId,next,snapshot).ok) return fail('save-failed');
     if (added) {
       var after = readMemoriesForUpdate(roleId);
       if (!after.ok || JSON.stringify(after.value) !== JSON.stringify(next)) return fail('readback-failed');
@@ -490,7 +492,7 @@
     }
     var latest = readMemoriesForUpdate(roleId);
     if (!current() || global.__MAO_ACCOUNT_SCOPE__!==account || account.ready!==true || account.accountId!==accountId || !latest.ok || JSON.stringify(latest.value)!==snapshot) return fail('stale-source');
-    if (added && !api.saveMemories(roleId,next).ok) return fail('save-failed');
+    if (added && !api.saveMemories(roleId,next,snapshot).ok) return fail('save-failed');
     if (added) {
       var after=readMemoriesForUpdate(roleId);
       if (!after.ok || JSON.stringify(after.value)!==JSON.stringify(next)) return fail('readback-failed');

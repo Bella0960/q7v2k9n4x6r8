@@ -336,7 +336,7 @@
                 (m.source === 'user-correction' || ['superseded-fixed','superseded-confirmed','withdrawn'].indexOf(m.status) >= 0 || ids.has(String(m.id)));
         });
     }
-    NS.saveMemories = function (contactId, list) {
+    NS.saveMemories = function (contactId, list, expectedSnapshot) {
         // A missing primary may be initialized; a malformed primary must not be overwritten.
         if (contactId == null || !String(contactId).trim() || !Array.isArray(list)) return false;
         var key = 'chat_memories_' + contactId;
@@ -355,6 +355,9 @@
                 if (!Array.isArray(oldBucket.memories.items)) throw new SyntaxError('invalid legacy memories');
                 oldList = oldBucket.memories.items;
             } else oldList = [];
+            if (expectedSnapshot !== undefined && JSON.stringify(oldList) !== expectedSnapshot) {
+                emitStorageFailure(key, 'RevisionConflict'); return false;
+            }
             if (JSON.stringify(protectedMemoryRecords(oldList)) !== JSON.stringify(protectedMemoryRecords(list))) {
                 emitStorageFailure(key, 'RevisionConflict'); return false;
             }
@@ -364,6 +367,11 @@
         }
         var serialized;
         try { serialized = JSON.stringify(list); } catch (error) { return false; }
+        try {
+            if (localStorage.getItem(key)!==oldBytes || (oldBytes===null && localStorage.getItem(PHONE_DATA_KEY)!==oldRootRaw)) {
+                emitStorageFailure(key,'RevisionConflict'); return false;
+            }
+        } catch (error) { emitStorageFailure(key,'PrimaryUnavailable'); return false; }
         if (!NS.rawSet(key, serialized)) return false;
         // Silent drops and storage-shim success must not authorize deleting a legacy duplicate.
         try {
@@ -494,11 +502,11 @@
     NS.deleteMemoryEntry = function (contactId, expected) {
         if (!contactId || !expected) return false;
         var list = NS.getMemories(contactId);
-        var snapshot = JSON.stringify(expected);
+        var baseline = JSON.stringify(list), snapshot = JSON.stringify(expected);
         var index = list.findIndex(function (entry) { return JSON.stringify(entry) === snapshot; });
         if (index < 0) return false;
         list.splice(index, 1);
-        return NS.saveMemories(contactId, list);
+        return NS.saveMemories(contactId, list, baseline);
     };
 
     function archiveKey(contactId) { return 'chat_memory_archive_v1_' + contactId; }
@@ -1196,7 +1204,7 @@
             return failResult(ERR.NOT_FOUND, 'memories not found for ' + contactId, false);
         };
 
-        R.saveMemories = function (contactId, list) {
+        R.saveMemories = function (contactId, list, expectedSnapshot) {
             if (!validMemoryContact(contactId) || !Array.isArray(list)) {
                 return failResult(ERR.VALIDATION_FAILED, 'memory requires a target and an array', false);
             }
@@ -1216,12 +1224,23 @@
                     return failResult(ERR.CONFLICT, 'memory primary appeared during migration', true);
                 }
             }
+            if (expectedSnapshot !== undefined && JSON.stringify(previousList)!==expectedSnapshot) {
+                return failResult(ERR.CONFLICT,'memory snapshot changed',true);
+            }
             if (JSON.stringify(protectedMemoryRecords(previousList)) !== JSON.stringify(protectedMemoryRecords(list))) {
                 return failResult(ERR.CONFLICT, 'memory revision records require explicit review', false);
             }
             var expected;
             try { expected = JSON.stringify(list); } catch (error) {
                 return failResult(ERR.VALIDATION_FAILED, 'memories cannot be serialized', false);
+            }
+            var latest = _probe(key);
+            if (latest.state !== before.state || latest.raw !== before.raw) return failResult(ERR.CONFLICT,'memory primary changed',true);
+            if (before.state==='missing') {
+                var current = R.getMemories(contactId);
+                if ((!current.ok && (!current.error || current.error.code!==ERR.NOT_FOUND)) ||
+                    JSON.stringify(current.ok?current.value:[])!==JSON.stringify(previousList) ||
+                    _probe(key).state!=='missing') return failResult(ERR.CONFLICT,'memory recovery source changed',true);
             }
             var out = _write(key, expected);
             if (out.state !== 'ok') return _writeToResult(out, key);

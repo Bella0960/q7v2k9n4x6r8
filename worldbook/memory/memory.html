@@ -8,7 +8,7 @@
     <script src="../../shared/js/native-feel.js"></script>
     <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archwriters1"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archsnapshot1"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1079,9 +1079,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             return Array.isArray(arr) ? arr : [];
         } catch (e) { return []; }
     }
-    function saveMemories(id, arr) {
-        if (_storage) return _storage.saveMemories(id, arr);
-        try { localStorage.setItem('chat_memories_' + id, JSON.stringify(arr)); return true; } catch (e) { return false; }
+    function saveMemories(id, arr, expectedSnapshot) {
+        if (_storage) return _storage.saveMemories(id, arr, expectedSnapshot);
+        try { const key='chat_memories_'+id; if(expectedSnapshot!==undefined && JSON.stringify(JSON.parse(localStorage.getItem(key)||'[]'))!==expectedSnapshot) return false; const bytes=JSON.stringify(arr); localStorage.setItem(key,bytes); return localStorage.getItem(key)===bytes; } catch (e) { return false; }
     }
     function readHistory(id) {
         if (_storage) return _storage.getChatHistory(id);
@@ -1406,7 +1406,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                 return;
             }
             arr = arr.filter((m, i) => !delIdx.has(i));
-            if (!saveMemories(dedupRoleId, arr)) { alert('记忆保存失败，删除未完成，请检查存储空间'); return; }
+            if (!saveMemories(dedupRoleId, arr, dedupSnapshot)) { alert('记忆保存失败，删除未完成，请检查存储空间'); return; }
             box.innerHTML = '';
             alert('已删除 ' + delIdx.size + ' 条重复记忆');
             renderLib();
@@ -1624,10 +1624,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             return;
         }
         if (JSON.stringify(arr[idx]) !== JSON.stringify(renderedMemories[idx])) { renderLib(); return; }
+        const memorySnapshot=JSON.stringify(arr);
         if (act === 'confirm') arr[idx].status = 'confirmed';
         else if (act === 'fix') arr[idx].status = 'fixed';
         else if (act === 'unfix') arr[idx].status = 'confirmed';
-        if (!saveMemories(currentMemId, arr)) { alert('保存失败，请重试'); return; }
+        if (!saveMemories(currentMemId, arr, memorySnapshot)) { alert('保存失败，请重试'); return; }
         document.dispatchEvent(new Event('memory-space-change'));
     });
 
