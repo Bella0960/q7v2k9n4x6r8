@@ -311,11 +311,21 @@
         if (!authorized()) return fail('STALE_CONTEXT');
         var scope = accountId ? encodeURIComponent(String(accountId)) + ':' : '';
         var key = prefix + id;
+        // Initialize this renderer's Storage subscription before announcing
+        // membership. A cold renderer otherwise may miss the first storage
+        // event during peer registration. This read is NOT the transaction
+        // snapshot: the authoritative read still happens after the lock.
+        try { global.localStorage.getItem(key); }
+        catch (_) { return fail('DB_UNAVAILABLE'); }
+        var phase = 'register';
         try {
             var coordinator = await historyCoordinator(manager,scope);
+            phase = 'lock';
             return await manager.request('maomao:memory-archive:' + scope + id,{mode:'exclusive'},async function() {
                 if (!authorized()) return fail('STALE_CONTEXT');
+                phase = 'peer-probe';
                 var peers = coordinator ? await coordinator.probe(key) : [];
+                phase = 'plan';
                 if (!authorized()) return fail('STALE_CONTEXT');
                 var raw;
                 try { raw = global.localStorage.getItem(key); }
@@ -356,7 +366,7 @@
                     return fail(code,attempted ? {writeMayHavePersisted:true} : null);
                 }
             });
-        } catch (_) { return fail('LOCK_FAILED'); }
+        } catch (_) { return fail('LOCK_FAILED',{phase:phase}); }
     }
 
     function hideMemoryArchiveEntry(contactId,entryKey,guard) {
