@@ -22,7 +22,7 @@
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CloudDatabase"] },
-    { "tag": "v2-community-realtime", "new_classes": ["CommunityRealtime"] }
+    { "tag": "v2-community-realtime", "new_sqlite_classes": ["CommunityRealtime"] }
   ],
   "previews": {}
 }
