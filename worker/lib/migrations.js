@@ -17,6 +17,7 @@ import { SQL as REAL_COMMUNITY_SQL, VERSION as REAL_COMMUNITY_VERSION } from '..
 import { SQL as REAL_COMMUNITY_INTERACTIONS_SQL, VERSION as REAL_COMMUNITY_INTERACTIONS_VERSION } from '../migrations/0018_real_community_interactions.js';
 import { SQL as REAL_COMMUNITY_MESSAGING_SQL, VERSION as REAL_COMMUNITY_MESSAGING_VERSION } from '../migrations/0019_real_community_messaging.js';
 import { SQL as REAL_COMMUNITY_MEDIA_SQL, VERSION as REAL_COMMUNITY_MEDIA_VERSION } from '../migrations/0020_real_community_media.js';
+import { SQL as REAL_COMMUNITY_FILES_SQL, VERSION as REAL_COMMUNITY_FILES_VERSION } from '../migrations/0021_real_community_files.js';
 import { SQL as OUTBOUND_INBOX_SQL, VERSION as OUTBOUND_INBOX_VERSION } from '../migrations/0006_outbound_inbox_index.js';
 
 /**
@@ -44,6 +45,7 @@ export const MIGRATIONS = [
   { version: REAL_COMMUNITY_INTERACTIONS_VERSION, sql: REAL_COMMUNITY_INTERACTIONS_SQL },
   { version: REAL_COMMUNITY_MESSAGING_VERSION, sql: REAL_COMMUNITY_MESSAGING_SQL },
   { version: REAL_COMMUNITY_MEDIA_VERSION, sql: REAL_COMMUNITY_MEDIA_SQL },
+  { version: REAL_COMMUNITY_FILES_VERSION, sql: REAL_COMMUNITY_FILES_SQL },
 ];
 
 /** 以单引号感知的方式拆分多条语句，避免把字符串里的分号切坏。 */
