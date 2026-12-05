@@ -18,7 +18,25 @@ export class CommunityRealtime {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair);
       this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({ accountId: String(new URL(request.url).searchParams.get('accountId') || '') });
       return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname === '/revoke' && request.method === 'POST') {
+      let payload;
+      try { payload = await request.json(); }
+      catch { return Response.json({ ok: false, error: 'INVALID_REVOCATION' }, { status: 400 }); }
+      const accountId = payload && typeof payload.accountId === 'string' ? payload.accountId : '';
+      let closed = 0;
+      for (const socket of this.ctx.getWebSockets()) {
+        try {
+          const attachment = typeof socket.deserializeAttachment === 'function' ? socket.deserializeAttachment() : null;
+          if (accountId && attachment?.accountId !== accountId) continue;
+          socket.close(1008, 'Conversation access revoked');
+          closed += 1;
+        } catch {}
+      }
+      return Response.json({ ok: true, closed });
     }
 
     if (url.pathname === '/broadcast' && request.method === 'POST') {
