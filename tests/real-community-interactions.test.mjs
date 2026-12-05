@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHarness } from './fixtures/admin-cloud-harness.mjs';
+import { createHarness, fullEnv, ORIGIN } from './fixtures/admin-cloud-harness.mjs';
 
 test('real community interactions are idempotent, block-aware and admin-moderated', async () => {
  const h=createHarness();
@@ -57,4 +57,26 @@ test('private messaging requires mutual follow, enforces membership and supports
  const report=await h.admin('/api/community/reports/message/'+sent.json.message.id,bob,{method:'POST',body:{reason:'other',details:'私信举报测试'}});assert.equal(report.status,200,report.text);
  const blocked=await h.admin('/api/community/members/'+bob.accountId+'/block',alice,{method:'POST'});assert.equal(blocked.status,200);
  const blockedRead=await h.admin('/api/community/conversations/'+conversationId+'/messages',bob);assert.equal(blockedRead.status,403);
+});
+test('private R2 media uploads are validated, member-gated and attachable to posts', async () => {
+ const objects=new Map();
+ const bucket={
+  async put(key,value,options){objects.set(key,{bytes:new Uint8Array(value),httpMetadata:options.httpMetadata});},
+  async get(key){const item=objects.get(key);return item?{body:new Blob([item.bytes]).stream()}:null;},
+  async delete(key){objects.delete(key);}
+ };
+ const h=createHarness({env:fullEnv({COMMUNITY_MEDIA:bucket})});
+ const alice=await h.createActiveUser('media_alice');
+ const bob=await h.createActiveUser('media_bob');
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",alice.accountId,h.clock.t);
+ h.exec("INSERT INTO community_members(account_id,status,joined_at) VALUES(?,'active',?)",bob.accountId,h.clock.t);
+ const form=new FormData();form.append('file',new File([new Uint8Array([137,80,78,71,13,10,26,10,1,2,3])],'tiny.png',{type:'image/png'}));
+ const request=new Request(ORIGIN+'/api/community/media',{method:'POST',headers:{cookie:alice.cookie,'x-mao-account-context':alice.accountId,origin:ORIGIN},body:form});
+ const uploaded=await h.handleApi(request);const uploadJson=await uploaded.json();assert.equal(uploaded.status,200,JSON.stringify(uploadJson));
+ const mediaId=uploadJson.media.id;
+ const post=await h.admin('/api/community/posts',alice,{method:'POST',body:{title:'带图片的帖子',body:'图片应由私有存储提供。',topic:'作品',mediaIds:[mediaId]}});assert.equal(post.status,200,post.text);
+ const feed=await h.admin('/api/community/posts',alice);assert.deepEqual(feed.json.posts[0].mediaIds,[mediaId]);
+ const getRequest=new Request(ORIGIN+'/api/community/media/'+mediaId,{headers:{cookie:bob.cookie,'x-mao-account-context':bob.accountId}});
+ const downloaded=await h.handleApi(getRequest);assert.equal(downloaded.status,200);assert.equal(downloaded.headers.get('content-type'),'image/png');
+ const blockedDelete=await h.admin('/api/community/media/'+mediaId,alice,{method:'DELETE'});assert.equal(blockedDelete.status,409);
 });
