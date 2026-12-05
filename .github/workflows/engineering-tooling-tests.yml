@@ -56,3 +56,56 @@ jobs:
       - name: Focused engineering tests
         run: |
           node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs tests/engineering-chat-contract-diff.test.mjs
+
+  architecture-memory-verification:
+    if: github.ref == 'refs/heads/diagnostic/arch-memory-verify-001'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 329d077dddb120441a2dfc8fe4c5b8bc63ebbd64
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact isolated architecture candidate
+        run: |
+          test "$(git rev-parse HEAD)" = "329d077dddb120441a2dfc8fe4c5b8bc63ebbd64"
+          node --check shared/js/phone/memory_recall.js
+          node --check shared/js/phone/phone_storage.js
+          node --check shared/js/phone/storage/memory-repository.js
+      - name: Run real Node memory and storage regressions
+        run: >-
+          node --test
+          tests/memory-recall-read-safety.test.mjs
+          tests/memory-storage-result-safety.test.mjs
+          tests/memory-repository-compatibility.test.mjs
+          tests/storage-quota-reliability.test.mjs
+          tests/chat-phone-storage-primary-guard.test.mjs
+          tests/memory-space-cleanup.test.mjs
+          tests/chat-legacy-memory-prompt.test.mjs
+      - name: Scan all open PR paths against the six-file architecture delta
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
+          const report = await runConflictAudit({
+            base: '939aac40edc6881161bbb1f8a6530a4e59a772de',
+            head: '329d077dddb120441a2dfc8fe4c5b8bc63ebbd64'
+          });
+          console.log(JSON.stringify({
+            changedPathCount: report.changedPathCount,
+            openPullRequestCount: report.openPullRequestCount,
+            exactOverlapCount: report.exactOverlapCount,
+            findings: report.findings.filter(f => f.exactPaths.length).map(f => ({number:f.number,branch:f.branch,exactPaths:f.exactPaths}))
+          }));
+          if (!report.scanPerformed || report.changedPathCount !== 6 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
+          else if (report.exactOverlapCount) process.exitCode=2;
+          NODE
