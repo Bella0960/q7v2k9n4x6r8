@@ -53,7 +53,7 @@ export class CommunityRealtime {
       for (const socket of this.ctx.getWebSockets()) {
         const attachment = socket.deserializeAttachment() || {};
         if (!accountId || attachment.accountId === accountId) {
-          try { socket.close(4001, 'community access revoked'); } catch {}
+          try { socket.close(1008, 'community access revoked'); } catch {}
           revoked += 1;
         }
       }
