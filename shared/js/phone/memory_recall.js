@@ -256,10 +256,54 @@
     });
     return lines.length ? intro + '\n' + lines.join('\n') : '';
   }
+  function appendPendingSummary(roleId, items, range) {
+    function fail(reason) { return {ok:false,reason:reason}; }
+    if (typeof roleId !== 'string' || !roleId.trim() || roleId.trim() !== roleId || ['__proto__','prototype','constructor'].indexOf(roleId)>=0 || !Array.isArray(items) ||
+        !range || !Number.isInteger(range.start) || !Number.isInteger(range.end) ||
+        range.start < 0 || range.end < range.start || range.end - range.start >= 20) return fail('invalid-batch');
+    var api=global.PhoneStorage && global.PhoneStorage.result;
+    if (!api || typeof api.saveMemories !== 'function') return fail('storage-unavailable');
+    var before = readMemoriesForUpdate(roleId);
+    if (!before.ok || before.value.some(function(m) { return !m || typeof m !== 'object' || Array.isArray(m); })) return fail('read-failed');
+    var snapshot=JSON.stringify(before.value);
+    var next = before.value.slice(), added = 0, duplicates = 0, now = Date.now();
+    var ids = new Set(next.map(function(m) { return String(m.id || ''); }));
+    var n = next.length;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it || typeof it.content !== 'string') return fail('invalid-item');
+      var content = cleanText(it.content);
+      if (!content || content.length > 600) return fail('invalid-item');
+      var category = ['key','plot','detail','anniversary','preference'].indexOf(it.category) >= 0 ? it.category : 'detail';
+      var duplicate = next.some(function(m) {
+        return m && m.sourceRoleId === roleId && m.source === 'auto-summary' &&
+          m.sourceStartIndex === range.start && m.sourceEndIndex === range.end &&
+          m.category === category && m.status === 'pending' && m.content === content;
+      });
+      if (duplicate) { duplicates++; continue; }
+      if (next.length >= 300) return fail('capacity');
+      var id;
+      do { id = 'mem_' + now.toString(36) + '_' + (n++).toString(36); } while (ids.has(id));
+      ids.add(id);
+      next.push({id:id,content:content,category:category,
+        importance:Math.max(1,Math.min(5,Number(it.importance)||3)),
+        status:'pending',createdAt:now,lastReinforcedAt:now,reinforcementCount:1,
+        source:'auto-summary',sourceRoleId:roleId,sourceStartIndex:range.start,sourceEndIndex:range.end});
+      added++;
+    }
+    var latest=readMemoriesForUpdate(roleId);
+    if (!latest.ok || JSON.stringify(latest.value)!==snapshot) return fail('stale-memory');
+    if (added && !api.saveMemories(roleId,next).ok) return fail('save-failed');
+    if (added) {
+      var after = readMemoriesForUpdate(roleId);
+      if (!after.ok || JSON.stringify(after.value) !== JSON.stringify(next)) return fail('readback-failed');
+    }
+    return {ok:true,added:added,duplicates:duplicates};
+  }
   global.MemoryRecall = {
     cleanText:cleanText, normalize:normalize, tokensOf:tokensOf,
     getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory,
     searchHistoryMessages:searchHistoryMessages, buildHistoricalRecallText:buildHistoricalRecallText,
-    memoryValue:memoryValue
+    memoryValue:memoryValue, appendPendingSummary:appendPendingSummary
   };
 })(window);

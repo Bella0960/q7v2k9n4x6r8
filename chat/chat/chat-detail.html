@@ -10928,7 +10928,9 @@
     overlay.style.display = 'none';
   }
   async function doSummarize() {
-    var revision = window.PhoneStorage?.getMemoryArchive(rid).revision;
+    if (btnConfirm.disabled) return;
+    var storage=window.PhoneStorage, recall=window.MemoryRecall;
+    if (!storage || !recall || typeof recall.appendPendingSummary!=='function') { sumToast('记忆组件尚未更新，请刷新后重试'); return; }
     btnConfirm.disabled = true;
     btnConfirm.textContent = '整理中...';
     try {
@@ -10937,17 +10939,49 @@
       var apiKey = (config.apiKey || '').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 
-      var history = getHistory(), startIndex = getProcessedCount();
+      var account=window.__MAO_ACCOUNT_SCOPE__;
+      if (!account || account.ready!==true || !account.accountId) { sumToast('账号尚未就绪'); return; }
+      var accountId=account.accountId;
+      var roles=storage.result?.getCharacters?.();
+      if (!roles?.ok || !roles.value.some(function(role){return role && String(role.id)===rid;})) { sumToast('当前会话不能整理个人记忆'); return; }
+      var historyKey='chat_history_'+rid, archiveKey='chat_memory_archive_v1_'+rid, cursorKey='chat_summary_processed_'+rid;
+      var historyRaw=localStorage.getItem(historyKey), archiveRaw=localStorage.getItem(archiveKey), cursorRaw=localStorage.getItem(cursorKey);
+      if (historyRaw===null) { sumToast('没有可整理的主存档'); return; }
+      var history=JSON.parse(historyRaw), startIndex=getProcessedCount();
+      if (!Array.isArray(history)) throw new Error('memory-json-invalid');
+      if (archiveRaw!==null) {
+        var state=JSON.parse(archiveRaw);
+        if (!state || !Array.isArray(state.hidden)) throw new Error('memory-json-invalid');
+      }
+      function currentSource() {
+        try {
+          var params=new URLSearchParams(location.search), scope=window.__MAO_ACCOUNT_SCOPE__;
+          return (params.get('id')||params.get('roleId')||'')===rid && scope===account &&
+            scope.ready===true && scope.accountId===accountId && localStorage.getItem(historyKey)===historyRaw &&
+            localStorage.getItem(archiveKey)===archiveRaw && localStorage.getItem(cursorKey)===cursorRaw;
+        } catch (_) { return false; }
+      }
+      function advanceCursor(index) {
+        if (!currentSource()) return false;
+        localStorage.setItem(cursorKey,String(index));
+        if (localStorage.getItem(cursorKey)!==String(index)) return false;
+        localStorage.setItem('chat_last_summary_'+rid,String(Date.now()));
+        return true;
+      }
       if (startIndex > history.length) startIndex = 0;
-      var archive = window.PhoneStorage?.getMemoryArchiveEntries(rid, history);
-      var visible = archive ? new Set(archive.map(function (entry) { return entry.index; })) : null;
+      var archive=storage.getMemoryArchiveEntries(rid,history);
+      if (!Array.isArray(archive)) throw new Error('memory-json-invalid');
+      var visible=new Set(archive.map(function(entry){return entry.index;}));
       var hardEnd = Math.min(history.length, startIndex + Math.min(20, getInterval()));
       var endIndex = startIndex, transcriptLines = [], transcriptChars = 0;
       while (endIndex < hardEnd) {
         var m = history[endIndex], line = '';
-        if ((!visible || visible.has(endIndex)) && m && !m.isError && m.role !== 'system_error') {
+        if (visible.has(endIndex) && m && !m.isError && !m.sendFailed && !m.silent && !m.privateFromGroup &&
+            ['sent','user','received','assistant'].indexOf(m.role)>=0 && m.groupId==null && m.memberId==null &&
+            m.type!=='group_private' && m.type!=='group_game_private' && m.visibility!=='private' && m.visibility!=='role_only' &&
+            (m.sourceRoleId==null || String(m.sourceRoleId)===rid) && (m.roleId==null || String(m.roleId)===rid)) {
           var who = (m.role === 'sent' || m.role === 'user') ? '用户' : '角色';
-          var content = String(m.text || m.content || m.desc || '').trim();
+          var content=recall.cleanText(m.text || m.content || m.desc || '');
           if (content) line = who + '：' + content;
         }
         if (line && transcriptLines.length && transcriptChars + line.length + 1 > 4000) break;
@@ -10968,14 +11002,13 @@
         sumToast('没有新的未整理记录');
         return;
       }
+      if (!currentSource()) { sumToast('聊天记录已变化，本批未整理'); return; }
       if (!transcript) {
-        localStorage.setItem('chat_summary_processed_' + rid, String(endIndex));
-        localStorage.setItem('chat_last_summary_' + rid, String(Date.now()));
+        if (!advanceCursor(endIndex)) { sumToast('整理进度未能保存'); return; }
         overlay.style.display = 'none';
         sumToast('这批没有可整理的文字消息');
         return;
       }
-      var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
       var text = (await window.PhoneAPI.complete({
           apiConfig: config,
           temperature: 0.3,
@@ -10987,76 +11020,24 @@
             { role: 'user', content: '本批原始对话（消息序号 ' + startIndex + ' 至 ' + (endIndex - 1) + '）：\n' + transcript }
           ]
       })).trim();
-      if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount ||
-          window.PhoneStorage?.getMemoryArchive(rid).revision !== revision) {
-        overlay.style.display = 'none';
-        return;
-      }
+      if (!currentSource()) { sumToast('会话或聊天记录已变化，本批未整理'); return; }
       var jsonMatch = text.match(/\[[\s\S]*\]/);
       if (!jsonMatch) throw new Error('memory-json-invalid');
       var items = JSON.parse(jsonMatch[0]);
       if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-      var existing = [];
-      try {
-        var raw = localStorage.getItem('chat_memories_' + rid);
-        existing = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(existing)) existing = [];
-      } catch (e) {}
-      var now = Date.now(), confirmed = 0, pending = 0, reinforced = 0;
-      items.forEach(function (it) {
-        if (!it || !it.content) return;
-        var content = String(it.content).trim().slice(0, 240);
-        var key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-        var duplicate = existing.find(function (m) {
-          return String(m && m.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '') === key;
-        });
-        var importance = Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3));
-        if (duplicate && key) {
-          duplicate.reinforcementCount = Math.max(1, Number(duplicate.reinforcementCount) || 1) + 1;
-          duplicate.lastReinforcedAt = now;
-          duplicate.updatedAt = now;
-          duplicate.importance = Math.max(Number(duplicate.importance) || 3, importance);
-          duplicate.sourceStartIndex = startIndex;
-          duplicate.sourceEndIndex = endIndex - 1;
-          reinforced++;
-          return;
-        }
-        var status = importance >= 4 ? 'confirmed' : 'pending';
-        if (status === 'confirmed') confirmed++; else pending++;
-        existing.push({
-          id: 'mem_' + now.toString(36) + '_' + existing.length.toString(36),
-          content: content,
-          category: ['key','plot','detail','anniversary','preference'].indexOf(it.category) >= 0 ? it.category : 'detail',
-          importance: importance, status: status, createdAt: now, lastReinforcedAt: now,
-          reinforcementCount: 1, source: 'auto-summary', sourceRoleId: String(rid),
-          sourceStartIndex: startIndex, sourceEndIndex: endIndex - 1
-        });
-      });
-      var memSaved = false;
-      if (window.MemoryRecall && typeof window.MemoryRecall.saveMemories === 'function') {
-        try { memSaved = window.MemoryRecall.saveMemories(rid, existing) === true; }
-        catch (e) { memSaved = false; }
-      } else {
-        try { localStorage.setItem('chat_memories_' + rid, JSON.stringify(existing)); memSaved = true; }
-        catch (e) { memSaved = false; }
-      }
-      if (!memSaved) {
-        overlay.style.display = 'none';
-        sumToast('本批记忆未保存，整理进度未推进。请备份并检查存储空间后重试');
+      var result=recall.appendPendingSummary(rid,items,{start:startIndex,end:endIndex-1});
+      if (!result || !result.ok) {
+        sumToast(result?.reason==='capacity'?'记忆库已满，原记录和整理进度均保留':'本批记忆未保存，整理进度未推进');
         return;
       }
-      localStorage.setItem('chat_summary_processed_' + rid, String(endIndex));
-      localStorage.setItem('chat_last_summary_' + rid, String(now));
-      overlay.style.display = 'none';
-      var message = '本批整理：' + confirmed + ' 条确认';
-      if (pending) message += ' · ' + pending + ' 条待确认';
-      if (reinforced) message += ' · 强化旧记忆 ' + reinforced + ' 条';
-      sumToast(message);
+      if (!advanceCursor(endIndex)) { sumToast('记忆已保存，但整理进度未确认，请重试'); return; }
+      sumToast('本批整理：'+result.added+' 条待确认'+(result.duplicates?' · '+result.duplicates+' 条已存在':''));
     } catch (err) {
       sumToast('总结失败：' + (err.name === 'AbortError' ? '请求超时' : (err.message === 'memory-json-invalid' ? '模型返回格式不正确，未推进进度，可重试' : '网络错误')));
       overlay.style.display = 'none';
     } finally {
+      overlay.style.display = 'none';
       btnConfirm.disabled = false;
       btnConfirm.textContent = '整理下一批';
     }
