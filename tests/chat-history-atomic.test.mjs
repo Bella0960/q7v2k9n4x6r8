@@ -480,3 +480,38 @@ test('archive lock failure, corruption, stale context and account switch refuse 
     assert.equal((await pending).error.code,'STALE_CONTEXT');
     assert.equal(fresh.dump(key),undefined);
 });
+
+const memoryRecallSource = readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8');
+function memoryTab(s,lock,account) {
+    const win=archiveTab(s,lock,account);
+    runInNewContext(memoryRecallSource,{window:win,localStorage:s,console});
+    return win;
+}
+test('cooperating long-term memory upserts merge distinct additions and reinforce duplicate without losing records',async()=>{
+    const s=storage(), lock=locks(), a=memoryTab(s,lock), b=memoryTab(s,lock), key='chat_memories_a';
+    const results=await Promise.all([
+      a.MemoryRecall.upsertMemoryAtomic('a',{content:'green tea'}),
+      b.MemoryRecall.upsertMemoryAtomic('a',{content:'black coffee'})
+    ]);
+    assert.ok(results.every(r=>r.ok));
+    assert.deepEqual(JSON.parse(s.dump(key)).map(m=>m.content).sort(),['black coffee','green tea']);
+    assert.equal((await b.MemoryRecall.upsertMemoryAtomic('a',{content:'green tea'})).duplicate,true);
+    assert.equal(JSON.parse(s.dump(key)).find(m=>m.content==='green tea').reinforcementCount,2);
+});
+test('atomic memory replacement rejects stale snapshots and protected revisions, preserves legacy source on initialization',async()=>{
+    const key='chat_memories_a', root='phone_data_v2', original={id:'old',content:'old',status:'confirmed',sourceRoleId:'a'};
+    const legacy=JSON.stringify({a:{memories:{items:[original]},diary:{keep:true}}});
+    const s=storage({[root]:legacy}),lock=locks(),a=memoryTab(s,lock),b=memoryTab(s,lock);
+    const snapshot=JSON.stringify([original]);
+    assert.equal((await a.MemoryRecall.upsertMemoryAtomic('a',{content:'fresh'})).ok,true);
+    assert.equal(s.dump(root),legacy);
+    assert.equal((await b.PhoneStorage.replaceMemoriesAtomic('a',[],snapshot)).error.code,'CONFLICT');
+    const next=JSON.parse(s.dump(key));
+    assert.equal(next.length,2);
+    const edited=JSON.parse(JSON.stringify(next)); edited[0].status='fixed';
+    assert.equal((await b.PhoneStorage.replaceMemoriesAtomic('a',edited,JSON.stringify(next))).ok,true);
+    const protectedList=[{...original,status:'superseded-confirmed'},{id:'r',content:'corrected',status:'confirmed',sourceRoleId:'a',source:'user-correction',sourceMemoryIds:['old']}];
+    const protectedStorage=storage({[key]:JSON.stringify(protectedList)}), c=memoryTab(protectedStorage,locks());
+    assert.equal((await c.PhoneStorage.replaceMemoriesAtomic('a',[],JSON.stringify(protectedList))).error.code,'CONFLICT');
+    assert.deepEqual(JSON.parse(protectedStorage.dump(key)),protectedList);
+});

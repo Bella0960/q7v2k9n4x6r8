@@ -641,5 +641,26 @@ try {
     const replay=await a.evaluate(()=>PhoneStorage.hideMemoryArchiveEntryAtomic('a','id:one:1'));
     assert.equal(replay.meta.alreadyPersisted,true);
   });
+  await scenario('two tabs add long-term memories and reject stale destructive replacement', async () => {
+    const phoneStorageSource=fs.readFileSync(new URL('../shared/js/phone/phone_storage.js',import.meta.url),'utf8');
+    const recallSource=fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8');
+    for(const page of [a,b]) {
+      await page.addScriptTag({content:phoneStorageSource});
+      await page.addScriptTag({content:recallSource});
+    }
+    const results=await Promise.all([
+      a.evaluate(()=>MemoryRecall.upsertMemoryAtomic('a',{content:'green tea'})),
+      b.evaluate(()=>MemoryRecall.upsertMemoryAtomic('a',{content:'black coffee'}))
+    ]);
+    assert.ok(results.every(r=>r.ok),JSON.stringify(results));
+    for(const page of [a,b]) {
+      assert.deepEqual(await page.evaluate(()=>PhoneStorage.getMemories('a').map(m=>m.content).sort()),['black coffee','green tea']);
+    }
+    const snapshot=await a.evaluate(()=>JSON.stringify(PhoneStorage.getMemories('a')));
+    assert.ok((await b.evaluate(()=>MemoryRecall.upsertMemoryAtomic('a',{content:'fresh'}))).ok);
+    const conflict=await a.evaluate(snapshot=>PhoneStorage.replaceMemoriesAtomic('a',[],snapshot),snapshot);
+    assert.equal(conflict.error.code,'CONFLICT');
+    assert.equal(await a.evaluate(()=>PhoneStorage.getMemories('a').length),3);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

@@ -89,18 +89,16 @@
     var base = category === 'key' || category === 'anniversary' ? 1 : (category === 'detail' || category === 'preference' ? 0.7 : 0.45);
     return importance * base * Math.pow(2, -days / half) * boost;
   }
-  function upsertMemory(roleId, input) {
+  // The planner only mutates its private, freshly parsed record array.
+  function planMemoryUpsert(roleId, input, list) {
     input = input || {};
     var content = cleanText(input.content || input.text || '');
     if (!roleId || !content) return { ok: false, reason: 'empty' };
     content = content.slice(0, 600);
-    var read = readMemoriesForUpdate(roleId);
-    if (!read.ok) return { ok: false, reason: 'read-failed' };
-    if (read.value.some(function (item) { return !item || typeof item !== 'object' || Array.isArray(item); })) {
+    if (!Array.isArray(list) || list.some(function (item) { return !item || typeof item !== 'object' || Array.isArray(item); })) {
       return { ok: false, reason: 'invalid-existing-data' };
     }
-    var snapshot = JSON.stringify(read.value);
-    var key = normalize(content), list = read.value, now = Date.now();
+    var key = normalize(content), now = Date.now();
     var existing = list.find(function (item) { return normalize(item && (item.content || item.text || '')) === key; });
     if (existing) {
       existing.reinforcementCount = Math.max(1, Number(existing.reinforcementCount) || 1) + 1;
@@ -110,7 +108,7 @@
       ['source','sourceMessageTime','sourceMessageIndex','sourceStartIndex','sourceEndIndex'].forEach(function (key) {
         if (input[key] != null) existing[key] = input[key];
       });
-      return saveMemories(roleId, list, snapshot) ? { ok: true, duplicate: true, memory: existing } : { ok: false, reason: 'save-failed' };
+      return {ok:true,list:list,output:{ok:true,duplicate:true,memory:existing}};
     }
     var category = ['key','plot','detail','anniversary','preference'].indexOf(input.category) >= 0 ? input.category : 'detail';
     var memory = {
@@ -128,7 +126,22 @@
     // Preserve all existing records at the legacy capacity limit; do not evict them.
     if (list.length >= 300) return { ok: false, reason: 'capacity' };
     list.push(memory);
-    return saveMemories(roleId, list, snapshot) ? { ok: true, duplicate: false, memory: memory } : { ok: false, reason: 'save-failed' };
+    return {ok:true,list:list,output:{ok:true,duplicate:false,memory:memory}};
+  }
+  function upsertMemory(roleId,input) {
+    if (!roleId || !cleanText(input && (input.content || input.text) || '')) return {ok:false,reason:'empty'};
+    var read = readMemoriesForUpdate(roleId);
+    if (!read.ok) return {ok:false,reason:'read-failed'};
+    var snapshot = JSON.stringify(read.value);
+    var plan = planMemoryUpsert(roleId,input,read.value);
+    if (!plan.ok) return plan;
+    return saveMemories(roleId,plan.list,snapshot) ? plan.output : {ok:false,reason:'save-failed'};
+  }
+  async function upsertMemoryAtomic(roleId,input,guard) {
+    var atomic = global.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.upsertMemory !== 'function') return {ok:false,reason:'lock-unavailable'};
+    var result = await atomic.upsertMemory(roleId,input,guard);
+    return result.ok ? result.value : {ok:false,reason:result.reason || (result.error && result.error.code) || 'save-failed',meta:result.meta};
   }
   function searchHistoryMessages(history, query, options) {
     options = options || {}; history = Array.isArray(history) ? history : [];
@@ -515,7 +528,7 @@
   }
   global.MemoryRecall = {
     cleanText:cleanText, normalize:normalize, tokensOf:tokensOf,
-    getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory,
+    getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory, planMemoryUpsert:planMemoryUpsert, upsertMemoryAtomic:upsertMemoryAtomic,
     searchHistoryMessages:searchHistoryMessages, buildHistoricalRecallText:buildHistoricalRecallText,
     memoryValue:memoryValue, appendPendingSummary:appendPendingSummary,
     createHistoryIndex:createHistoryIndex, recallForModelHistory:recallForModelHistory,

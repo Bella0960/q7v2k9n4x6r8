@@ -291,12 +291,10 @@
     // visibility coordinator and an account/role-specific exclusive lock.
     // Only callers using this entry point cooperate; synchronous compatibility
     // writers and multi-key clears are not covered by this transaction.
-    async function hideMemoryArchiveEntry(contactId, entryKey, guard) {
+    async function mutateMemoryKey(contactId, prefix, guard, planner) {
         var id = String(contactId == null ? '' : contactId);
-        if (!id || id !== id.trim() || typeof entryKey !== 'string' || !entryKey ||
+        if (!id || id !== id.trim() || ['__proto__','prototype','constructor'].includes(id) ||
             (guard != null && typeof guard !== 'function')) return fail('VALIDATION_FAILED');
-        var storage = global.PhoneStorage;
-        if (!storage || typeof storage.planMemoryArchiveHide !== 'function') return fail('VALIDATION_FAILED');
         var manager = global.navigator && global.navigator.locks;
         if (!manager || typeof manager.request !== 'function') return fail('LOCK_UNAVAILABLE');
         var identityMeta = global.document && typeof global.document.querySelector === 'function'
@@ -312,7 +310,7 @@
         }
         if (!authorized()) return fail('STALE_CONTEXT');
         var scope = accountId ? encodeURIComponent(String(accountId)) + ':' : '';
-        var key = 'chat_memory_archive_v1_' + id;
+        var key = prefix + id;
         try {
             var coordinator = await historyCoordinator(manager,scope);
             return await manager.request('maomao:memory-archive:' + scope + id,{mode:'exclusive'},async function() {
@@ -322,16 +320,20 @@
                 var raw;
                 try { raw = global.localStorage.getItem(key); }
                 catch (_) { return fail('DB_UNAVAILABLE'); }
-                var plan = storage.planMemoryArchiveHide(raw,entryKey);
+                var plan = planner(raw,id);
                 if (!plan.ok) return plan;
+                function unchanged() {
+                    return authorized() && global.localStorage.getItem(key) === raw &&
+                        (!plan.verifySource || plan.verifySource());
+                }
                 if (!plan.changed) {
-                    if (!authorized() || global.localStorage.getItem(key) !== raw) return fail('CONFLICT');
-                    return {ok:true,meta:{alreadyPersisted:true}};
+                    if (!unchanged()) return fail('CONFLICT');
+                    return {ok:true,value:plan.output,meta:{alreadyPersisted:true}};
                 }
                 var barrier = null, attempted = false;
                 try {
                     barrier = coordinator ? await coordinator.prepare(key,plan.bytes,peers) : null;
-                    if (!authorized() || global.localStorage.getItem(key) !== raw) {
+                    if (!unchanged()) {
                         if (barrier) barrier.abort();
                         return fail('CONFLICT');
                     }
@@ -346,7 +348,7 @@
                     }
                     if (barrier) await barrier.verified();
                     if (!authorized()) return fail('STALE_CONTEXT',{writeMayHavePersisted:true});
-                    return {ok:true,meta:{written:key}};
+                    return {ok:true,value:plan.output,meta:{written:key}};
                 } catch (error) {
                     if (barrier) barrier.abort();
                     if (attempted && coordinator) coordinator.block();
@@ -355,6 +357,42 @@
                 }
             });
         } catch (_) { return fail('LOCK_FAILED'); }
+    }
+
+    function hideMemoryArchiveEntry(contactId,entryKey,guard) {
+        var storage = global.PhoneStorage;
+        if (!storage || typeof storage.planMemoryArchiveHide !== 'function' ||
+            typeof entryKey !== 'string' || !entryKey) return Promise.resolve(fail('VALIDATION_FAILED'));
+        return mutateMemoryKey(contactId,'chat_memory_archive_v1_',guard,function(raw) {
+            return storage.planMemoryArchiveHide(raw,entryKey);
+        });
+    }
+    function upsertMemory(contactId,input,guard) {
+        var storage = global.PhoneStorage, recall = global.MemoryRecall;
+        if (!storage || typeof storage.planMemoryPrimaryMutation !== 'function' ||
+            !recall || typeof recall.planMemoryUpsert !== 'function' || !input || typeof input !== 'object')
+            return Promise.resolve(fail('VALIDATION_FAILED'));
+        var captured;
+        try { captured=JSON.parse(JSON.stringify(input)); } catch (_) { return Promise.resolve(fail('VALIDATION_FAILED')); }
+        return mutateMemoryKey(contactId,'chat_memories_',guard,function(raw,id) {
+            return storage.planMemoryPrimaryMutation(id,raw,function(list) {
+                return recall.planMemoryUpsert(id,captured,list);
+            });
+        });
+    }
+    function replaceMemories(contactId,replacement,expectedSnapshot,guard) {
+        var storage=global.PhoneStorage;
+        if (!storage || typeof storage.planMemoryPrimaryMutation !== 'function' ||
+            !Array.isArray(replacement) || typeof expectedSnapshot !== 'string')
+            return Promise.resolve(fail('VALIDATION_FAILED'));
+        var captured;
+        try { captured=JSON.parse(JSON.stringify(replacement)); } catch (_) { return Promise.resolve(fail('VALIDATION_FAILED')); }
+        return mutateMemoryKey(contactId,'chat_memories_',guard,function(raw,id) {
+            return storage.planMemoryPrimaryMutation(id,raw,function(list,oldList) {
+                if (oldList !== expectedSnapshot) return fail('CONFLICT');
+                return {ok:true,list:captured,output:true};
+            });
+        });
     }
 
     function guardAllows(guard, latest) {
@@ -369,6 +407,8 @@
     var ChatHistoryAtomic = {
         writerId: writerId,
         hideMemoryArchiveEntry: hideMemoryArchiveEntry,
+        upsertMemory: upsertMemory,
+        replaceMemories: replaceMemories,
         observeLegacyWrite: function (key, value) {
             if (coordinatorPromise) coordinatorPromise.then(function (coordinator) {
                 coordinator.observe(key, value);

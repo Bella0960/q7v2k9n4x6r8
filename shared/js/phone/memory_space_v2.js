@@ -196,13 +196,18 @@
       finally { button.disabled = false; }
       if (!result || !result.ok) { alert('删除失败，请检查记忆记录后重试'); return; }
     } else {
-      var m = entry.message;
-      var result = window.MemoryRecall.upsertMemory(roleId, {
-        content: msgText(m), category: 'detail', importance: 3, status: 'confirmed',
-        source: 'chat-archive', sourceMessageTime: Number(m.time || m.timestamp) || Date.now(),
-        sourceMessageIndex: entry.index
-      });
-      if (!result || !result.ok) { alert('保存失败，请重试'); return; }
+      var m = entry.message, targetRole = roleId;
+      button.disabled = true;
+      var result;
+      try {
+        result = await window.MemoryRecall.upsertMemoryAtomic(targetRole, {
+          content: msgText(m), category: 'detail', importance: 3, status: 'confirmed',
+          source: 'chat-archive', sourceMessageTime: Number(m.time || m.timestamp) || Date.now(),
+          sourceMessageIndex: entry.index
+        },function() { return roleId === targetRole; });
+      } catch (_) { result=null; }
+      finally { button.disabled=false; }
+      if (!result || !result.ok) { alert('保存失败，请检查记忆记录后重试'); return; }
     }
     document.dispatchEvent(new Event('memory-space-change'));
   }

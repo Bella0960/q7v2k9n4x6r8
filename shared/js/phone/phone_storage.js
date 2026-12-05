@@ -362,6 +362,44 @@
                 (m.source === 'user-correction' || ['superseded-fixed','superseded-confirmed','withdrawn'].indexOf(m.status) >= 0 || ids.has(String(m.id)));
         });
     }
+    // Prepare a guarded primary-only mutation under the asynchronous memory
+    // lock. Do not compact the shared v2 root: its unrelated writers do not yet
+    // participate in this transaction. The primary remains authoritative.
+    NS.planMemoryPrimaryMutation = function (contactId, raw, operation) {
+        function fail(code,reason) { return {ok:false,error:{code:code},reason:reason}; }
+        if (!contactId || ['__proto__','prototype','constructor'].includes(String(contactId)) ||
+            typeof operation !== 'function') return fail('VALIDATION_FAILED');
+        var rootRaw, list;
+        try {
+            if (raw !== null) list = JSON.parse(raw);
+            else {
+                rootRaw = localStorage.getItem(PHONE_DATA_KEY);
+                var root = rootRaw === null ? {} : JSON.parse(rootRaw);
+                if (!root || typeof root !== 'object' || Array.isArray(root)) return fail('CORRUPT_DATA');
+                var bucket = Object.prototype.hasOwnProperty.call(root,contactId) ? root[contactId] : null;
+                if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return fail('CORRUPT_DATA');
+                list = bucket && bucket.memories != null ? bucket.memories.items : [];
+            }
+            if (!Array.isArray(list)) return fail('CORRUPT_DATA');
+        } catch (e) { return fail(e && e.name === 'SyntaxError' ? 'CORRUPT_DATA':'DB_UNAVAILABLE'); }
+        var oldList = JSON.stringify(list), protectedBytes = JSON.stringify(protectedMemoryRecords(list));
+        try {
+            var decision = operation(list,oldList);
+            if (!decision || !decision.ok) return decision || fail('VALIDATION_FAILED');
+            if (!Array.isArray(decision.list)) return fail('VALIDATION_FAILED');
+            if (JSON.stringify(protectedMemoryRecords(decision.list)) !== protectedBytes) return fail('CONFLICT','revision-protected');
+            var bytes = JSON.stringify(decision.list);
+            return {ok:true,bytes:bytes,changed:raw === null || bytes !== raw,output:decision.output,
+                verifySource:function() { return raw !== null || localStorage.getItem(PHONE_DATA_KEY) === rootRaw; }};
+        } catch (_) { return fail('VALIDATION_FAILED'); }
+    };
+
+    NS.replaceMemoriesAtomic = async function(contactId,list,expectedSnapshot,guard) {
+        var atomic = global.ChatHistoryAtomic;
+        if (!atomic || typeof atomic.replaceMemories !== 'function') return {ok:false,error:{code:'LOCK_UNAVAILABLE'}};
+        return atomic.replaceMemories(contactId,list,expectedSnapshot,guard);
+    };
+
     NS.saveMemories = function (contactId, list, expectedSnapshot) {
         // A missing primary may be initialized; a malformed primary must not be overwritten.
         if (contactId == null || !String(contactId).trim() || !Array.isArray(list)) return false;

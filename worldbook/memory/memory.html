@@ -6,10 +6,10 @@
     <title>记忆空间 · 小手机</title>
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
-    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock1"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock1"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock2"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock2"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archsnapshot1"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock2"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1590,7 +1590,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     });
 
     // 记忆库操作（事件委托）
-    document.getElementById('libList').addEventListener('click', e => {
+    document.getElementById('libList').addEventListener('click', async e => {
         const btn = e.target.closest ? e.target.closest('.lib-btn') : null;
         if (!btn) return;
         const act = btn.getAttribute('data-act');
@@ -1618,18 +1618,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             renderLib(); return;
         }
         if (revisionProtected(arr[idx],arr)) { alert('修订记录请使用修订或撤销入口'); return; }
+        const role = currentMemId, memorySnapshot=JSON.stringify(arr);
         if (act === 'del') {
             if (!confirm('删除这条记忆？')) return;
-            if (!_storage.deleteMemoryEntry(currentMemId, renderedMemories[idx])) { alert('删除失败，请重试'); return; }
-            document.dispatchEvent(new Event('memory-space-change'));
-            return;
-        }
-        if (JSON.stringify(arr[idx]) !== JSON.stringify(renderedMemories[idx])) { renderLib(); return; }
-        const memorySnapshot=JSON.stringify(arr);
-        if (act === 'confirm') arr[idx].status = 'confirmed';
+            arr.splice(idx,1);
+        } else if (act === 'confirm') arr[idx].status = 'confirmed';
         else if (act === 'fix') arr[idx].status = 'fixed';
         else if (act === 'unfix') arr[idx].status = 'confirmed';
-        if (!saveMemories(currentMemId, arr, memorySnapshot)) { alert('保存失败，请重试'); return; }
+        else return;
+        btn.disabled = true;
+        let result;
+        try { result = await _storage.replaceMemoriesAtomic(role,arr,memorySnapshot,()=>currentMemId===role); }
+        catch (_) { result=null; }
+        finally { btn.disabled=false; }
+        if (!result || !result.ok) { alert('记忆未保存，请检查记录后重试'); renderLib(); return; }
         document.dispatchEvent(new Event('memory-space-change'));
     });
 
@@ -1699,6 +1701,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 
 })();
 </script>
-<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock1"></script>
+<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock2"></script>
 </body>
 </html>
