@@ -39,14 +39,42 @@
       return Array.isArray(arr) ? arr : [];
     } catch (e) { return []; }
   }
+  // Mutations must distinguish a genuinely missing record from a failed read.
+  function readMemoriesForUpdate(roleId) {
+    try {
+      var storage = global.PhoneStorage;
+      var result = storage && storage.result;
+      if (result && typeof result.rawGet === 'function' && typeof result.getRoot === 'function') {
+        var primary = result.rawGet('chat_memories_' + roleId, 'array');
+        if (primary.ok) return Array.isArray(primary.value) ? { ok: true, value: primary.value } : { ok: false };
+        if (!primary.error || primary.error.code !== 'NOT_FOUND') return { ok: false };
+        var root = result.getRoot();
+        if (!root.ok || !root.value || typeof root.value !== 'object' || Array.isArray(root.value)) return { ok: false };
+        var bucket = Object.prototype.hasOwnProperty.call(root.value, roleId) ? root.value[roleId] : null;
+        if (bucket == null) return { ok: true, value: [] };
+        if (typeof bucket !== 'object' || Array.isArray(bucket)) return { ok: false };
+        if (bucket.memories == null) return { ok: true, value: [] };
+        return Array.isArray(bucket.memories.items) ? { ok: true, value: bucket.memories.items } : { ok: false };
+      }
+      // Legacy adapters remain readable; never swallow an exception on the mutation path.
+      if (storage && typeof storage.getMemories === 'function') {
+        var list = storage.getMemories(roleId);
+        return Array.isArray(list) ? { ok: true, value: list } : { ok: false };
+      }
+      var raw = global.localStorage.getItem('chat_memories_' + roleId);
+      var arr = raw == null ? [] : JSON.parse(raw);
+      return Array.isArray(arr) ? { ok: true, value: arr } : { ok: false };
+    } catch (error) { return { ok: false }; }
+  }
   function saveMemories(roleId, list) {
     if (!roleId) return false;
     try {
       if (global.PhoneStorage && global.PhoneStorage.saveMemories) {
         return !!global.PhoneStorage.saveMemories(roleId, list || []);
       }
-      global.localStorage.setItem('chat_memories_' + roleId, JSON.stringify(list || []));
-      return true;
+      var key = 'chat_memories_' + roleId, bytes = JSON.stringify(list || []);
+      global.localStorage.setItem(key, bytes);
+      return global.localStorage.getItem(key) === bytes;
     } catch (e) { return false; }
   }
   function memoryValue(item) {
@@ -66,7 +94,9 @@
     var content = cleanText(input.content || input.text || '');
     if (!roleId || !content) return { ok: false, reason: 'empty' };
     content = content.slice(0, 600);
-    var key = normalize(content), list = getMemories(roleId).filter(Boolean), now = Date.now();
+    var read = readMemoriesForUpdate(roleId);
+    if (!read.ok) return { ok: false, reason: 'read-failed' };
+    var key = normalize(content), list = read.value.filter(Boolean), now = Date.now();
     var existing = list.find(function (item) { return normalize(item && (item.content || item.text || '')) === key; });
     if (existing) {
       existing.reinforcementCount = Math.max(1, Number(existing.reinforcementCount) || 1) + 1;
