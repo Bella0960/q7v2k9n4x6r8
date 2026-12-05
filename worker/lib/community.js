@@ -51,6 +51,12 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   return ok({invite:{code,id:inviteId,maxUses,expiresAt:timestamp+expiresInDays*86400000}});
  }
  function audit(actor,action,targetId,timestamp){sql('INSERT INTO community_audit(id,actor_account_id,action,target_id,created_at) VALUES(?,?,?,?,?)',id(),actor.account_id,action,targetId,timestamp);}
+ async function revokeRealtime(conversationId,accountId=''){
+  const namespace=env.COMMUNITY_REALTIME;if(!namespace||typeof namespace.idFromName!=='function'||typeof namespace.get!=='function')return;
+  try{const stub=namespace.get(namespace.idFromName(conversationId));await stub.fetch(new Request('https://community-realtime/revoke',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({accountId})}));}
+  catch(error){console.warn('[community-realtime] revoke deferred',error?.message||String(error));}
+ }
+
  function targetExists(type,targetId){
   if(type==='post')return Boolean(sql("SELECT id FROM community_posts WHERE id=? AND status<>'deleted'",targetId)[0]);
   if(type==='comment')return Boolean(sql("SELECT id FROM community_comments WHERE id=? AND status<>'deleted'",targetId)[0]);
@@ -63,7 +69,7 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   if(other===actor.account_id)throw new ApiError(400,'INVALID_RELATIONSHIP','不能对自己执行此操作');
   if(!sql("SELECT account_id FROM community_members WHERE account_id=? AND status='active'",other)[0])throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
   const table=kind==='follow'?'community_follows':'community_blocks',left=kind==='follow'?'follower_account_id':'blocker_account_id',right=kind==='follow'?'followed_account_id':'blocked_account_id';
-  if(method==='POST'){sql('INSERT OR IGNORE INTO '+table+'('+left+','+right+',created_at) VALUES(?,?,?)',actor.account_id,other,now());if(kind==='block')sql('DELETE FROM community_follows WHERE (follower_account_id=? AND followed_account_id=?) OR (follower_account_id=? AND followed_account_id=?)',actor.account_id,other,other,actor.account_id);}
+  if(method==='POST'){sql('INSERT OR IGNORE INTO '+table+'('+left+','+right+',created_at) VALUES(?,?,?)',actor.account_id,other,now());if(kind==='block'){sql('DELETE FROM community_follows WHERE (follower_account_id=? AND followed_account_id=?) OR (follower_account_id=? AND followed_account_id=?)',actor.account_id,other,other,actor.account_id);const conversation=sql('SELECT id FROM community_conversations WHERE pair_key=?',pairKey(actor.account_id,other))[0];if(conversation)await revokeRealtime(conversation.id);}}
   else sql('DELETE FROM '+table+' WHERE '+left+'=? AND '+right+'=?',actor.account_id,other);
   return ok({active:method==='POST'});
  }
@@ -95,7 +101,7 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
    const status=String(body.status||'');if(!['active','suspended','removed'].includes(status))throw new ApiError(400,'INVALID_MEMBER_STATUS','成员状态无效');
    if(targetId===actor.account_id)throw new ApiError(400,'CANNOT_MODERATE_SELF','不能处置当前管理员账号');
    const member=sql('SELECT account_id FROM community_members WHERE account_id=?',targetId)[0];if(!member)throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
-   sql('UPDATE community_members SET status=? WHERE account_id=?',status,targetId);
+   sql('UPDATE community_members SET status=? WHERE account_id=?',status,targetId);if(status!=='active'){const conversations=sql('SELECT id FROM community_conversations WHERE participant_a=? OR participant_b=? LIMIT 100',targetId,targetId);for(const conversation of conversations)await revokeRealtime(conversation.id,targetId);}
   }else if(kind==='reports'){
    const status=String(body.status||''),resolution=String(body.resolution||'').trim();if(!['reviewing','resolved','rejected'].includes(status)||resolution.length>1000)throw new ApiError(400,'INVALID_REPORT_STATUS','举报处理状态或说明无效');
    const item=sql('SELECT id FROM community_reports WHERE id=?',targetId)[0];if(!item)throw new ApiError(404,'REPORT_NOT_FOUND','举报记录不存在');
@@ -168,7 +174,7 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   const namespace=env.COMMUNITY_REALTIME;
   if(!namespace||typeof namespace.idFromName!=='function'||typeof namespace.get!=='function')throw new ApiError(503,'COMMUNITY_REALTIME_NOT_CONFIGURED','社区实时消息服务尚未绑定');
   const stub=namespace.get(namespace.idFromName(conversationId));
-  const target=new URL(request.url);target.pathname='/connect';target.search='';
+  const target=new URL(request.url);target.pathname='/connect';target.search='';target.searchParams.set('accountId',actor.account_id);
   return stub.fetch(new Request(target.toString(),request));
  }
  async function markConversationRead(request,match){
