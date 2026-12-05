@@ -101,6 +101,7 @@ jobs:
         run: |
           node --test tests/friend-qr-entry.test.mjs tests/mao-social-e2ee.test.mjs tests/verification-email-delivery.test.mjs
           npx playwright install --with-deps chromium
+          node tests/account-email-code.browser.mjs
           npm install --prefix "$RUNNER_TEMP/mao-social" --no-save miniflare@4.20260730.0
           export MAO_SOCIAL_MINIFLARE="$RUNNER_TEMP/mao-social/node_modules/miniflare/dist/src/index.js"
           node tests/mao-social-workerd-e2e.mjs
