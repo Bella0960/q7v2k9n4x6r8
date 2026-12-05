@@ -48,10 +48,12 @@ test('live socket route enforces session and conversation membership without cus
  await h.admin('/api/community/members/'+alice.accountId+'/follow',bob,{method:'POST'});
  const opened=await h.admin('/api/community/conversations',alice,{method:'POST',body:{accountId:bob.accountId}});
  const path='/api/community/conversations/'+opened.json.conversation.id+'/live';
- const request=new Request(ORIGIN+path,{headers:{cookie:alice.cookie}});
+ const request=new Request(ORIGIN+path,{headers:{cookie:alice.cookie,origin:ORIGIN}});
  const response=await h.handleApi(request);
  assert.equal(response.status,426);
- const anonymous=await h.handleApi(new Request(ORIGIN+path));
+ const crossOrigin=await h.handleApi(new Request(ORIGIN+path,{headers:{cookie:alice.cookie,origin:'https://attacker.test'}}));
+ assert.equal(crossOrigin.status,403);
+ const anonymous=await h.handleApi(new Request(ORIGIN+path,{headers:{origin:ORIGIN}}));
  assert.equal(anonymous.status,401);
 });
 
