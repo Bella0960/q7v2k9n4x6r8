@@ -1,0 +1,33 @@
+name: Real Community Regression
+
+on:
+  pull_request:
+    paths:
+      - 'worker/lib/community.js'
+      - 'worker/lib/app.js'
+      - 'worker/lib/migrations.js'
+      - 'worker/migrations/0017_real_community.js'
+      - 'worker/migrations/0018_real_community_interactions.js'
+      - 'tests/real-community-*.test.mjs'
+      - '.github/workflows/real-community-regression.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-community:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Run real SQLite community API tests
+        run: node --test tests/real-community-interactions.test.mjs
+      - name: Build worker bundle
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker-dry-run"
