@@ -15,8 +15,12 @@ const retry = source.slice(
 
 function setup(isGroupChat, sendMsgTurn) {
     const toasts = [];
-    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message) };
-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
+    const sandbox = {
+        window: {}, isGroupChat, sendMsgTurn,
+        setSingleChatTyping: () => {},
+        showToast: message => toasts.push(message)
+    };
+    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false, _retryInFlight = false;\n' + admission + retry, sandbox);
     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
 }
 

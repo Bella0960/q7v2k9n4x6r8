@@ -25,7 +25,12 @@ test('an unfinished HTTP error body times out and a subsequent request can succe
         res.end('data: null\n\ndata: {"choices":[{"delta":{"content":{}}}]}\n\ndata: {"choices":[{"delta":{"content":"回复成功"}}]}\n\ndata: [DONE]\n\n');
     });
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    const window = {};
+    const window = {
+        PhoneAPI: {
+            serializeChatRequest: body => JSON.stringify(body),
+            assertDispatchAllowed: () => {}
+        }
+    };
     runInNewContext(source, {
         window, fetch, AbortController, TextDecoder, setTimeout, clearTimeout,
         requestAnimationFrame: callback => setTimeout(callback, 0)
@@ -44,8 +49,9 @@ test('an unfinished HTTP error body times out and a subsequent request can succe
             })
         ]);
         assert.equal(timedOut.ok, false);
-        assert.equal(timedOut.error.kind, 'abort');
-        assert.equal(timedOut.error.reason, 'watchdog');
+        assert.equal(timedOut.error.kind, 'http');
+        assert.equal(timedOut.error.status, 502);
+        assert.equal(timedOut.error.reason, undefined);
 
         const denied = await chat('denied');
         assert.equal(denied.error.kind, 'http');

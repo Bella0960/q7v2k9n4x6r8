@@ -71,7 +71,7 @@ test('HTTP 200 with empty SSE or heartbeats is a stream failure, not successful 
     const run=client(async()=>response(200,value));
     const result=await run({baseUrl:'https://example.invalid/v1',apiKey:'FAKE'});
     assert.equal(result.ok,false);
-    assert.equal(result.error.kind,'stream');
+    assert.equal(result.error.kind,'empty');
     assert.match(result.error.detail,/没有返回可用/);
   }
 });

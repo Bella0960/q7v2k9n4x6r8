@@ -10,6 +10,14 @@ on:
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
       - 'shared/js/wallpaper-store.js'
+      - 'shared/js/statusbar-control.js'
+      - 'shared/js/native-feel.js'
+      - 'beauty/beauty.html'
+      - 'settings/settings.html'
+      - 'settings/appearance.html'
+      - 'music/music.html'
+      - 'inspect-phone/phone.html'
+      - 'travel/dream-travel.html'
       - 'sw.js'
       - 'tests/**'
       - '!tests/engineering-*.test.mjs'
@@ -25,6 +33,14 @@ on:
       - 'shared/js/phone/**'
       - 'shared/js/chat-beauty.js'
       - 'shared/js/wallpaper-store.js'
+      - 'shared/js/statusbar-control.js'
+      - 'shared/js/native-feel.js'
+      - 'beauty/beauty.html'
+      - 'settings/settings.html'
+      - 'settings/appearance.html'
+      - 'music/music.html'
+      - 'inspect-phone/phone.html'
+      - 'travel/dream-travel.html'
       - 'sw.js'
       - 'tests/**'
       - '!tests/engineering-*.test.mjs'
@@ -138,6 +154,12 @@ jobs:
       - name: Run absolute test:chat:isolation on main or manual dispatch
         if: ${{ !cancelled() && steps.npm.outcome == 'success' && github.event_name != 'pull_request' }}
         run: npm run test:chat:isolation
+      - name: Run global status bar wiring
+        if: ${{ !cancelled() && steps.npm.outcome == 'success' }}
+        run: node --test tests/global-statusbar-wiring.test.mjs
+      - name: Run global status bar browser regression
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node tests/global-statusbar-browser.mjs
       - name: Save full base and head TAP
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@v4
