@@ -208,3 +208,24 @@ test('joined community membership is recoverable after a page reload', async () 
  assert.equal(after.status,200);
  assert.equal(after.json.member.status,'active');
 });
+
+
+test('administrator-created invitations are hashed, limited and consumed once', async () => {
+ const h=createHarness();
+ const admin=await h.bootstrapAdmin('invite_console_admin');
+ const alice=await h.createActiveUser('invite_member_alice');
+ const bob=await h.createActiveUser('invite_member_bob');
+ const denied=await h.admin('/api/admin/community/invites',alice,{method:'POST',body:{maxUses:1,expiresInDays:7}});
+ assert.equal(denied.status,403);
+ const created=await h.admin('/api/admin/community/invites',admin,{method:'POST',body:{maxUses:1,expiresInDays:7}});
+ assert.equal(created.status,200,created.text);
+ const code=created.json.invite.code;
+ assert.equal(typeof code,'string');
+ assert.notEqual(h.exec('SELECT token_hash FROM community_invites WHERE id=?',created.json.invite.id)[0].token_hash,code);
+ const redeemed=await h.admin('/api/community/invites/redeem',alice,{method:'POST',body:{code}});
+ assert.equal(redeemed.status,200,redeemed.text);
+ const replay=await h.admin('/api/community/invites/redeem',bob,{method:'POST',body:{code}});
+ assert.equal(replay.status,403);
+ const me=await h.admin('/api/community/me',alice);
+ assert.equal(me.json.member.status,'active');
+});
