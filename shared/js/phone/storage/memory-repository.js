@@ -49,13 +49,23 @@
 
     /* ---------- 按 contactId 读取 ---------- */
 
+    function validContact(contactId) {
+        return (typeof contactId === 'string' && !!contactId.trim()) ||
+            (typeof contactId === 'number' && Number.isFinite(contactId) && contactId !== 0);
+    }
+
+    function storageFailure(code, message, retryable) {
+        return { ok: false, error: { code: code, message: message, retryable: !!retryable } };
+    }
+
     MemoryRepository.prototype.readMemories = function (contactId) {
-        if (!contactId) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'contactId is required', retryable: false } };
-        }
-        var r = this._storage.rawGet(_key(contactId), 'array');
-        if (r.ok) return r;
+        if (!validContact(contactId)) return storageFailure('VALIDATION_FAILED', 'contactId is required', false);
+        if (!this._storage) return storageFailure('DB_UNAVAILABLE', 'no storage engine', true);
+        // The domain adapter owns legacy recovery and corrupt/unavailable discrimination.
+        var r = typeof this._storage.getMemories === 'function'
+            ? this._storage.getMemories(contactId)
+            : this._storage.rawGet(_key(contactId), 'array');
+        if (r.ok) return Array.isArray(r.value) ? r : storageFailure('CORRUPT_DATA', 'memory must be an array', false);
         if (r.error && r.error.code === 'NOT_FOUND') {
             return { ok: true, value: [], meta: { found: false, contactId: contactId } };
         }
@@ -69,12 +79,27 @@
     };
 
     MemoryRepository.prototype.save = function (contactId, list) {
-        if (!contactId) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'contactId is required', retryable: false } };
+        if (!validContact(contactId) || !Array.isArray(list)) {
+            return storageFailure('VALIDATION_FAILED', 'contactId and memory array are required', false);
         }
-        if (!Array.isArray(list)) list = [];
-        return this._storage.rawSet(_key(contactId), list);
+        if (!this._storage) return storageFailure('DB_UNAVAILABLE', 'no storage engine', true);
+        if (typeof this._storage.saveMemories === 'function') {
+            return this._storage.saveMemories(contactId, list);
+        }
+        // Retain support for an injected raw storage adapter; protect existing data.
+        var read = this.readMemories(contactId);
+        if (!read.ok) return read;
+        var expected;
+        try { expected = JSON.stringify(list); } catch (error) {
+            return storageFailure('VALIDATION_FAILED', 'memory array cannot be serialized', false);
+        }
+        var write = this._storage.rawSet(_key(contactId), list);
+        if (!write.ok) return write;
+        var verified = this._storage.rawGet(_key(contactId), 'array');
+        if (!verified.ok || !Array.isArray(verified.value) || JSON.stringify(verified.value) !== expected) {
+            return storageFailure('DB_UNAVAILABLE', 'memory write not verified', true);
+        }
+        return write;
     };
 
     MemoryRepository.prototype.saveMemory = function (contactId, memory, expectedRevision) {
@@ -153,9 +178,11 @@
     };
 
     MemoryRepository.prototype.remove = function (contactId) {
-        if (!contactId) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'contactId is required', retryable: false } };
+        if (!validContact(contactId)) return storageFailure('VALIDATION_FAILED', 'contactId is required', false);
+        if (!this._storage) return storageFailure('DB_UNAVAILABLE', 'no storage engine', true);
+        if (typeof this._storage.saveMemories === 'function') {
+            // An authoritative empty array prevents a stale legacy copy from reappearing.
+            return this._storage.saveMemories(contactId, []);
         }
         return this._storage.rawRemove(_key(contactId));
     };
