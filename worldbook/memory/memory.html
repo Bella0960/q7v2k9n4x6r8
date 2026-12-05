@@ -6,10 +6,10 @@
     <title>记忆空间 · 小手机</title>
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
-    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock3"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock3"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock4"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock4"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock3"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock4"></script>
     <style>
         /* 全局重置 */
         * {
@@ -1230,7 +1230,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     async function runSummary(historySlice, isAll, processedTo) {
         const summaryId=String(currentMemId||''), recall=window.MemoryRecall, account=window.__MAO_ACCOUNT_SCOPE__;
         const accountId=account && account.accountId;
-        if (!summaryId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidates!=='function') { alert('记忆组件或账号未就绪'); return; }
+        if (!summaryId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidatesAtomic!=='function') { alert('记忆组件或账号未就绪'); return; }
         const roles=_storage.result.getCharacters();
         if (!roles.ok || !roles.value.some(role=>role && String(role.id)===summaryId && role.type!=='group' && role.isGroup!==true)) { alert('当前角色不可用'); return; }
         const historyKey='chat_history_'+summaryId, archiveKey='chat_memory_archive_v1_'+summaryId, cursorKey='chat_summary_processed_'+summaryId;
@@ -1294,7 +1294,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             try { items = JSON.parse(jsonMatch[0]); } catch (e) { throw new Error('memory-json-invalid'); }
             if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-            const result=recall.appendReviewCandidates(summaryId,items,{source:'manual-summary',sourceMessageCount:historySlice.length,isCurrent:currentSource});
+            const result=await recall.appendReviewCandidatesAtomic(summaryId,items,{source:'manual-summary',sourceMessageCount:historySlice.length,isCurrent:currentSource},currentSource);
             if (!result.ok) { alert('整理未保存，原记忆和进度仍保留'); return; }
             if (!currentSource()) { alert('记忆已保存，但进度未更新'); return; }
             if (isAll) {
@@ -1388,7 +1388,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             });
         });
         document.getElementById('btnDedupCancel').addEventListener('click', () => { box.innerHTML = ''; });
-        document.getElementById('btnDedupConfirm').addEventListener('click', () => {
+        document.getElementById('btnDedupConfirm').addEventListener('click', async () => {
+            const btn=document.getElementById('btnDedupConfirm');
+            if (!btn || btn.disabled) return;
             const delIdx = new Set();
             box.querySelectorAll('.dedup-check.on').forEach(chk => {
                 const idx = parseInt(chk.getAttribute('data-idx'), 10);
@@ -1407,7 +1409,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                 return;
             }
             arr = arr.filter((m, i) => !delIdx.has(i));
-            if (!saveMemories(dedupRoleId, arr, dedupSnapshot)) { alert('记忆保存失败，删除未完成，请检查存储空间'); return; }
+            btn.disabled=true;
+            let result;
+            try { result=await _storage.replaceMemoriesAtomic(dedupRoleId,arr,dedupSnapshot,()=>String(currentMemId)===String(dedupRoleId)); }
+            catch (_) { result=null; }
+            finally { btn.disabled=false; }
+            if (!result || !result.ok) { alert('记忆保存失败，删除未完成，请重新检查记录'); return; }
             box.innerHTML = '';
             alert('已删除 ' + delIdx.size + ' 条重复记忆');
             renderLib();
@@ -1435,7 +1442,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
     async function doMerge() {
         const mergeRoleId=String(currentMemId||''), recall=window.MemoryRecall, account=window.__MAO_ACCOUNT_SCOPE__, accountId=account && account.accountId;
-        if (!mergeRoleId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidates!=='function') { alert('记忆组件或账号未就绪'); return; }
+        if (!mergeRoleId || !accountId || account.ready!==true || !recall || typeof recall.appendReviewCandidatesAtomic!=='function') { alert('记忆组件或账号未就绪'); return; }
         const validScope=()=>window.__MAO_ACCOUNT_SCOPE__===account && account.ready===true && account.accountId===accountId && String(currentMemId)===mergeRoleId;
         const preview=JSON.stringify(loadMemories(mergeRoleId));
         const est = mergeEstimate();
@@ -1487,7 +1494,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                     let items = [];
                     if (jsonMatch) { try { items = JSON.parse(jsonMatch[0]); } catch (err2) {} }
                     if (!Array.isArray(items) || !items.length) continue;
-                    const result=recall.appendReviewCandidates(mergeRoleId,items.map(it=>({...it,category:e.cat})),{source:'merge-candidate',sourceMemoryIds:pool.map(m=>m.id),isCurrent:currentSource});
+                    const result=await recall.appendReviewCandidatesAtomic(mergeRoleId,items.map(it=>({...it,category:e.cat})),{source:'merge-candidate',sourceMemoryIds:pool.map(m=>m.id),isCurrent:currentSource},validScope);
                     if (!result.ok) { alert('本批提案未保存，原记录保留'); return; }
                     added+=result.added;
                 }
@@ -1703,6 +1710,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 
 })();
 </script>
-<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock3"></script>
+<script src="../../shared/js/phone/memory_space_v2.js?v=20261206archlock4"></script>
 </body>
 </html>

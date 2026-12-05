@@ -409,17 +409,13 @@
       return found.ok ? result(formatRecallMatches(found.matches,query,options),'indexed') : result('',found.reason);
     } finally { index.dispose(); }
   }
-  function appendPendingSummary(roleId, items, range) {
+  function planPendingSummary(roleId, items, range, records) {
     function fail(reason) { return {ok:false,reason:reason}; }
     if (typeof roleId !== 'string' || !roleId.trim() || roleId.trim() !== roleId || ['__proto__','prototype','constructor'].indexOf(roleId)>=0 || !Array.isArray(items) ||
         !range || !Number.isInteger(range.start) || !Number.isInteger(range.end) ||
         range.start < 0 || range.end < range.start || range.end - range.start >= 20) return fail('invalid-batch');
-    var api=global.PhoneStorage && global.PhoneStorage.result;
-    if (!api || typeof api.saveMemories !== 'function') return fail('storage-unavailable');
-    var before = readMemoriesForUpdate(roleId);
-    if (!before.ok || before.value.some(function(m) { return !m || typeof m !== 'object' || Array.isArray(m); })) return fail('read-failed');
-    var snapshot=JSON.stringify(before.value);
-    var next = before.value.slice(), added = 0, duplicates = 0, now = Date.now();
+    if (!Array.isArray(records) || records.some(function(m) { return !m || typeof m !== 'object' || Array.isArray(m); })) return fail('read-failed');
+    var next = records.slice(), added = 0, duplicates = 0, now = Date.now();
     var ids = new Set(next.map(function(m) { return String(m.id || ''); }));
     var n = next.length;
     for (var i = 0; i < items.length; i++) {
@@ -444,16 +440,31 @@
         source:'auto-summary',sourceRoleId:roleId,sourceStartIndex:range.start,sourceEndIndex:range.end});
       added++;
     }
-    var latest=readMemoriesForUpdate(roleId);
-    if (!latest.ok || JSON.stringify(latest.value)!==snapshot) return fail('stale-memory');
-    if (added && !api.saveMemories(roleId,next,snapshot).ok) return fail('save-failed');
-    if (added) {
-      var after = readMemoriesForUpdate(roleId);
-      if (!after.ok || JSON.stringify(after.value) !== JSON.stringify(next)) return fail('readback-failed');
-    }
-    return {ok:true,added:added,duplicates:duplicates};
+    return {ok:true,list:next,noWrite:added===0,output:{ok:true,added:added,duplicates:duplicates}};
   }
-  function appendReviewCandidates(roleId, items, options) {
+  function appendPendingSummary(roleId,items,range) {
+    var api=global.PhoneStorage && global.PhoneStorage.result;
+    if (!api || typeof api.saveMemories!=='function') return {ok:false,reason:'storage-unavailable'};
+    var before=readMemoriesForUpdate(roleId);
+    if (!before.ok) return {ok:false,reason:'read-failed'};
+    var snapshot=JSON.stringify(before.value),plan=planPendingSummary(roleId,items,range,before.value);
+    if (!plan.ok) return plan;
+    var latest=readMemoriesForUpdate(roleId);
+    if (!latest.ok || JSON.stringify(latest.value)!==snapshot) return {ok:false,reason:'stale-memory'};
+    if (!plan.noWrite && !api.saveMemories(roleId,plan.list,snapshot).ok) return {ok:false,reason:'save-failed'};
+    if (!plan.noWrite) {
+      var after=readMemoriesForUpdate(roleId);
+      if (!after.ok || JSON.stringify(after.value)!==JSON.stringify(plan.list)) return {ok:false,reason:'readback-failed'};
+    }
+    return plan.output;
+  }
+  async function appendPendingSummaryAtomic(roleId,items,range,guard) {
+    var atomic=global.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendPendingSummary!=='function') return {ok:false,reason:'lock-unavailable'};
+    var result=await atomic.appendPendingSummary(roleId,items,range,guard);
+    return result.ok ? result.value : {ok:false,reason:result.reason || (result.error && result.error.code) || 'save-failed',meta:result.meta};
+  }
+  function planReviewCandidates(roleId, items, options, records) {
     function fail(reason) { return {ok:false,reason:reason}; }
     options = options || {};
     if (typeof roleId !== 'string' || !roleId.trim() || roleId !== roleId.trim() || ['__proto__','prototype','constructor'].includes(roleId) ||
@@ -466,17 +477,15 @@
     var roles = api.getCharacters();
     if (!roles.ok || !roles.value.some(function(role) { return role && String(role.id)===roleId && role.type!=='group' && role.isGroup!==true; })) return fail('invalid-scope');
     if (!current()) return fail('stale-source');
-    var before = readMemoriesForUpdate(roleId);
-    if (!before.ok || before.value.some(function(m){return !m || typeof m!=='object' || Array.isArray(m);})) return fail('read-failed');
-    var snapshot = JSON.stringify(before.value);
-    var next = before.value.slice(), added = 0, duplicates = 0, now = Date.now();
+    if (!Array.isArray(records) || records.some(function(m){return !m || typeof m!=='object' || Array.isArray(m);})) return fail('read-failed');
+    var next = records.slice(), added = 0, duplicates = 0, now = Date.now();
     var ids = new Set(next.map(function(m) { return String(m && m.id || ''); }));
     var sources = options.sourceMemoryIds;
     if (options.source === 'merge-candidate') {
       if (!Array.isArray(sources) || sources.length < 3 || new Set(sources).size !== sources.length ||
           sources.some(function(id) {
-            var matches = before.value.filter(function(m) { return m && m.id === id; });
-            return typeof id !== 'string' || matches.length !== 1 || !storage.selectActiveMemories([matches[0]],roleId).length || matches[0].source==='user-correction' || before.value.some(function(m){return m.source==='user-correction' && Array.isArray(m.sourceMemoryIds) && m.sourceMemoryIds.includes(id);}) ||
+            var matches = records.filter(function(m) { return m && m.id === id; });
+            return typeof id !== 'string' || matches.length !== 1 || !storage.selectActiveMemories([matches[0]],roleId).length || matches[0].source==='user-correction' || records.some(function(m){return m.source==='user-correction' && Array.isArray(m.sourceMemoryIds) && m.sourceMemoryIds.includes(id);}) ||
                 matches[0].sourceRoleId !== roleId || matches[0].status !== 'confirmed' || ['key','anniversary'].includes(matches[0].category);
           })) return fail('invalid-source');
     } else if (!Number.isInteger(options.sourceMessageCount) || options.sourceMessageCount < 1) return fail('invalid-source');
@@ -503,14 +512,31 @@
       else record.sourceMessageCount=options.sourceMessageCount;
       next.push(record); added++;
     }
-    var latest = readMemoriesForUpdate(roleId);
-    if (!current() || global.__MAO_ACCOUNT_SCOPE__!==account || account.ready!==true || account.accountId!==accountId || !latest.ok || JSON.stringify(latest.value)!==snapshot) return fail('stale-source');
-    if (added && !api.saveMemories(roleId,next,snapshot).ok) return fail('save-failed');
-    if (added) {
+    return {ok:true,list:next,noWrite:added===0,output:{ok:true,added:added,duplicates:duplicates}};
+  }
+  function appendReviewCandidates(roleId,items,options) {
+    var account=global.__MAO_ACCOUNT_SCOPE__,accountId=account && account.accountId;
+    var api=global.PhoneStorage && global.PhoneStorage.result;
+    if (!account || account.ready!==true || !accountId || !api) return {ok:false,reason:'invalid-scope'};
+    var before=readMemoriesForUpdate(roleId);
+    if (!before.ok) return {ok:false,reason:'read-failed'};
+    var snapshot=JSON.stringify(before.value),plan=planReviewCandidates(roleId,items,options,before.value);
+    if (!plan.ok) return plan;
+    var latest=readMemoriesForUpdate(roleId),current=false;
+    try { current=options.isCurrent()===true; } catch (_) {}
+    if (!current || global.__MAO_ACCOUNT_SCOPE__!==account || account.ready!==true || account.accountId!==accountId || !latest.ok || JSON.stringify(latest.value)!==snapshot) return {ok:false,reason:'stale-source'};
+    if (!plan.noWrite && !api.saveMemories(roleId,plan.list,snapshot).ok) return {ok:false,reason:'save-failed'};
+    if (!plan.noWrite) {
       var after=readMemoriesForUpdate(roleId);
-      if (!after.ok || JSON.stringify(after.value)!==JSON.stringify(next)) return fail('readback-failed');
+      if (!after.ok || JSON.stringify(after.value)!==JSON.stringify(plan.list)) return {ok:false,reason:'readback-failed'};
     }
-    return {ok:true,added:added,duplicates:duplicates};
+    return plan.output;
+  }
+  async function appendReviewCandidatesAtomic(roleId,items,options,guard) {
+    var atomic=global.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendReviewCandidates!=='function') return {ok:false,reason:'lock-unavailable'};
+    var result=await atomic.appendReviewCandidates(roleId,items,options,guard);
+    return result.ok ? result.value : {ok:false,reason:result.reason || (result.error && result.error.code) || 'save-failed',meta:result.meta};
   }
 
   function confirmMemoryCorrection(roleId, expected, replacement, options) {
@@ -543,9 +569,9 @@
     cleanText:cleanText, normalize:normalize, tokensOf:tokensOf,
     getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory, planMemoryUpsert:planMemoryUpsert, upsertMemoryAtomic:upsertMemoryAtomic,
     searchHistoryMessages:searchHistoryMessages, buildHistoricalRecallText:buildHistoricalRecallText,
-    memoryValue:memoryValue, appendPendingSummary:appendPendingSummary,
+    memoryValue:memoryValue, appendPendingSummary:appendPendingSummary, planPendingSummary:planPendingSummary, appendPendingSummaryAtomic:appendPendingSummaryAtomic,
     createHistoryIndex:createHistoryIndex, recallForModelHistory:recallForModelHistory,
-    appendReviewCandidates:appendReviewCandidates,
+    appendReviewCandidates:appendReviewCandidates, planReviewCandidates:planReviewCandidates, appendReviewCandidatesAtomic:appendReviewCandidatesAtomic,
     confirmMemoryCorrection:confirmMemoryCorrection, undoMemoryCorrection:undoMemoryCorrection,
     confirmMemoryCorrectionAtomic:confirmMemoryCorrectionAtomic, undoMemoryCorrectionAtomic:undoMemoryCorrectionAtomic
   };

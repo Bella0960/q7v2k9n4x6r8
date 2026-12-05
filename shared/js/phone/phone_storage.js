@@ -389,7 +389,8 @@
             if (!Array.isArray(decision.list)) return fail('VALIDATION_FAILED');
             if (JSON.stringify(protectedMemoryRecords(decision.list)) !== protectedBytes) return fail('CONFLICT','revision-protected');
             var bytes = JSON.stringify(decision.list);
-            return {ok:true,bytes:bytes,changed:raw === null || bytes !== raw,output:decision.output,
+            if (decision.noWrite && bytes !== oldList) return fail('VALIDATION_FAILED');
+            return {ok:true,bytes:decision.noWrite ? raw : bytes,changed:!decision.noWrite && (raw === null || bytes !== raw),output:decision.output,
                 verifySource:function() { return raw !== null || localStorage.getItem(PHONE_DATA_KEY) === rootRaw; }};
         } catch (_) { return fail('VALIDATION_FAILED'); }
     };

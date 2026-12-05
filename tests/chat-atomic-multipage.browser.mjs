@@ -684,5 +684,27 @@ try {
     assert.deepEqual(await a.evaluate(()=>PhoneStorage.getMemories('a')[0]),original);
     assert.equal(await a.evaluate(()=>PhoneStorage.getMemories('a').filter(x=>x.status==='withdrawn').length),1);
   });
+  await scenario('real tabs serialize automatic summary and manual review with ordinary memory writes',async()=>{
+    const phoneStorageSource=fs.readFileSync(new URL('../shared/js/phone/phone_storage.js',import.meta.url),'utf8');
+    const recallSource=fs.readFileSync(new URL('../shared/js/phone/memory_recall.js',import.meta.url),'utf8');
+    for(const page of [a,b]){
+      await page.addScriptTag({content:phoneStorageSource});await page.addScriptTag({content:recallSource});
+      await page.evaluate(()=>{window.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:'fixture'};});
+    }
+    await a.evaluate(()=>{localStorage.setItem('chat_memories_a','[]');localStorage.setItem('ai_custom_characters','[{"id":"a"}]');});
+    await b.waitForFunction(()=>localStorage.getItem('chat_memories_a')==='[]'&&!!localStorage.getItem('ai_custom_characters'));
+    const [summary,ordinary]=await Promise.all([
+      a.evaluate(()=>MemoryRecall.appendPendingSummaryAtomic('a',[{content:'summary detail'}],{start:0,end:1},()=>true)),
+      b.evaluate(()=>MemoryRecall.upsertMemoryAtomic('a',{content:'ordinary detail'}))
+    ]);
+    assert.ok(summary.ok&&ordinary.ok,JSON.stringify([summary,ordinary]));
+    const review=await b.evaluate(()=>MemoryRecall.appendReviewCandidatesAtomic('a',[{content:'review detail'}],{source:'manual-summary',sourceMessageCount:2,isCurrent:()=>true},()=>true));
+    assert.ok(review.ok,JSON.stringify(review));
+    const bytes=await a.evaluate(()=>localStorage.getItem('chat_memories_a'));
+    const replay=await a.evaluate(()=>MemoryRecall.appendPendingSummaryAtomic('a',[{content:'summary detail'}],{start:0,end:1},()=>true));
+    assert.equal(replay.duplicates,1);
+    assert.equal(await b.evaluate(()=>localStorage.getItem('chat_memories_a')),bytes);
+    assert.equal(JSON.parse(bytes).length,3);
+  });
   console.log('ALL PASS', passed);
 } finally { await browser.close(); server.close(); }

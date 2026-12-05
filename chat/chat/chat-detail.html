@@ -10,9 +10,9 @@
     <script src="../../shared/js/chat-beauty.js?v=20261124qa158"></script>
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
-    <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261206archlock4"></script>
     <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261206archlock4"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
     <script src="../../shared/js/phone/storage/repository.js"></script>
@@ -33,7 +33,7 @@
     <script src="../../shared/js/phone/image-generation.js?v=20261106v1"></script>
     <script src="../../shared/js/phone/role-gallery-image-autonomy.js?v=20261111v2"></script>
     <script src="../../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
-    <script src="../../shared/js/phone/memory_recall.js?v=20261206archindex1"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261206archlock4"></script>
     <script src="../../shared/js/phone/phone_stream.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
     <script src="../../shared/js/phone/chat-send-policy.js?v=20261122-draftfix1"></script>
@@ -10981,7 +10981,7 @@
   async function doSummarize() {
     if (btnConfirm.disabled) return;
     var storage=window.PhoneStorage, recall=window.MemoryRecall;
-    if (!storage || !recall || typeof recall.appendPendingSummary!=='function') { sumToast('记忆组件尚未更新，请刷新后重试'); return; }
+    if (!storage || !recall || typeof recall.appendPendingSummaryAtomic!=='function') { sumToast('记忆组件尚未更新，请刷新后重试'); return; }
     btnConfirm.disabled = true;
     btnConfirm.textContent = '整理中...';
     try {
@@ -11077,7 +11077,7 @@
       var items = JSON.parse(jsonMatch[0]);
       if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-      var result=recall.appendPendingSummary(rid,items,{start:startIndex,end:endIndex-1});
+      var result=await recall.appendPendingSummaryAtomic(rid,items,{start:startIndex,end:endIndex-1},currentSource);
       if (!result || !result.ok) {
         sumToast(result?.reason==='capacity'?'记忆库已满，原记录和整理进度均保留':'本批记忆未保存，整理进度未推进');
         return;

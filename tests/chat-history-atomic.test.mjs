@@ -531,3 +531,27 @@ test('competing revision and ordinary memory append preserve both; stale second 
  assert.equal(result.find(x=>x.id===r.memory.id).status,'withdrawn');
  assert.ok(result.some(x=>x.content==='fresh'));
 });
+
+test('locked automatic summary preserves a concurrent ordinary append and exact retry is read-only',async()=>{
+ const key='chat_memories_a',s=storage({[key]:'[]'}),lock=locks(),a=memoryTab(s,lock),b=memoryTab(s,lock);
+ const [summary,ordinary]=await Promise.all([a.MemoryRecall.appendPendingSummaryAtomic('a',[{content:'summary detail'}],{start:0,end:1},()=>true),b.MemoryRecall.upsertMemoryAtomic('a',{content:'ordinary detail'})]);
+ assert.ok(summary.ok&&ordinary.ok,JSON.stringify([summary,ordinary]));
+ const bytes=s.dump(key);
+ assert.equal(JSON.parse(bytes).length,2);
+ const replay=await b.MemoryRecall.appendPendingSummaryAtomic('a',[{content:'summary detail'}],{start:0,end:1},()=>true);
+ assert.equal(replay.duplicates,1);assert.equal(s.dump(key),bytes);
+ assert.equal((await a.MemoryRecall.appendPendingSummaryAtomic('a',[{content:'stale'}],{start:0,end:1},()=>false)).ok,false);
+ assert.equal(s.dump(key),bytes);
+});
+test('locked review candidate checks source snapshot after queued writer and before mutation',async()=>{
+ const old=[1,2,3].map(i=>({id:'m'+i,content:'old '+i,status:'confirmed',sourceRoleId:'a',category:'detail',source:'manual'}));
+ const key='chat_memories_a',s=storage({[key]:JSON.stringify(old),ai_custom_characters:'[{"id":"a"}]'}),lock=locks(),a=memoryTab(s,lock,{accountId:'fixture',ready:true}),b=memoryTab(s,lock,{accountId:'fixture',ready:true});
+ const before=s.dump(key);
+ const opts={source:'merge-candidate',sourceMemoryIds:['m1','m2','m3'],isCurrent:()=>s.dump(key)===before};
+ const [ordinary,review]=await Promise.all([a.MemoryRecall.upsertMemoryAtomic('a',{content:'new source'}),b.MemoryRecall.appendReviewCandidatesAtomic('a',[{content:'candidate'}],opts,()=>true)]);
+ assert.ok(ordinary.ok);assert.equal(review.ok,false);
+ assert.equal(JSON.parse(s.dump(key)).length,4);
+ const current=s.dump(key);
+ const result=await b.MemoryRecall.appendReviewCandidatesAtomic('a',[{content:'candidate'}],{...opts,isCurrent:()=>s.dump(key)===current},()=>true);
+ assert.ok(result.ok,JSON.stringify(result));assert.equal(JSON.parse(s.dump(key)).length,5);
+});

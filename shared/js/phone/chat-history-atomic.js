@@ -420,6 +420,43 @@
         });
     }
 
+    function appendPendingSummary(contactId,items,range,guard) {
+        var storage=global.PhoneStorage,recall=global.MemoryRecall;
+        if (!storage || typeof storage.planMemoryPrimaryMutation!=='function' || !recall ||
+            typeof recall.planPendingSummary!=='function' || !Array.isArray(items) || !range ||
+            typeof guard!=='function') return Promise.resolve(fail('VALIDATION_FAILED'));
+        var captured,span;
+        try { captured=JSON.parse(JSON.stringify(items)); span=JSON.parse(JSON.stringify(range)); }
+        catch (_) { return Promise.resolve(fail('VALIDATION_FAILED')); }
+        return mutateMemoryKey(contactId,'chat_memories_',guard,function(raw,id) {
+            return storage.planMemoryPrimaryMutation(id,raw,function(list) {
+                return recall.planPendingSummary(id,captured,span,list);
+            });
+        });
+    }
+    function appendReviewCandidates(contactId,items,options,guard) {
+        var storage=global.PhoneStorage,recall=global.MemoryRecall;
+        if (!storage || typeof storage.planMemoryPrimaryMutation!=='function' || !recall ||
+            typeof recall.planReviewCandidates!=='function' || !Array.isArray(items) ||
+            !options || typeof options.isCurrent!=='function' || typeof guard!=='function')
+            return Promise.resolve(fail('VALIDATION_FAILED'));
+        var captured,opts;
+        try {
+            captured=JSON.parse(JSON.stringify(items));
+            opts=JSON.parse(JSON.stringify({source:options.source,sourceMemoryIds:options.sourceMemoryIds,sourceMessageCount:options.sourceMessageCount}));
+            opts.isCurrent=options.isCurrent;
+        } catch (_) { return Promise.resolve(fail('VALIDATION_FAILED')); }
+        return mutateMemoryKey(contactId,'chat_memories_',guard,function(raw,id) {
+            var plan=storage.planMemoryPrimaryMutation(id,raw,function(list) {
+                return recall.planReviewCandidates(id,captured,opts,list);
+            });
+            if (!plan.ok) return plan;
+            var verifySource=plan.verifySource;
+            plan.verifySource=function() { return opts.isCurrent()===true && (!verifySource || verifySource()); };
+            return plan;
+        });
+    }
+
     function guardAllows(guard, latest) {
         if (!guard) return true;
         try {
@@ -435,6 +472,8 @@
         upsertMemory: upsertMemory,
         replaceMemories: replaceMemories,
         reviewMemoryRevision: reviewMemoryRevision,
+        appendPendingSummary: appendPendingSummary,
+        appendReviewCandidates: appendReviewCandidates,
         observeLegacyWrite: function (key, value) {
             if (coordinatorPromise) coordinatorPromise.then(function (coordinator) {
                 coordinator.observe(key, value);

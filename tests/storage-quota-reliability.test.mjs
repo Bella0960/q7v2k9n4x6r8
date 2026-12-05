@@ -213,10 +213,12 @@ test('memory management actions do not claim success after storage failure', () 
   assert.match(html, /JSON\.stringify\(arr\) !== dedupSnapshot/);
   // saveMemories failures surface an alert before returning (UX improvement),
   // so the return is wrapped in a block rather than inline.
-  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr, dedupSnapshot\)\)\s*\{[\s\S]*?return;\s*\}/);
+  const dedup=html.slice(html.indexOf("document.getElementById('btnDedupConfirm').addEventListener"),html.indexOf('// 智能合并预估'));
+  assert.match(dedup, /await _storage\.replaceMemoriesAtomic\(dedupRoleId,arr,dedupSnapshot,/);
+  assert.match(dedup, /if \(!result \|\| !result\.ok\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?已删除/);
   const merge=html.slice(html.indexOf('async function doMerge()'),html.indexOf('// ---- 折叠卡片 ----'));
   assert.match(merge, /const mergeRoleId=String\(currentMemId\|\|''\)/);
-  assert.match(merge, /recall\.appendReviewCandidates\(mergeRoleId,[\s\S]*?source:'merge-candidate'/);
+  assert.match(merge, /recall\.appendReviewCandidatesAtomic\(mergeRoleId,[\s\S]*?source:'merge-candidate'/);
   assert.match(merge, /if \(!result\.ok\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(merge, /saveMemories\(mergeRoleId/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
@@ -238,7 +240,7 @@ test('chat summary cursor advances only after successful memory persistence', ()
   const end = html.indexOf("  btnDismiss.addEventListener('click', snooze);", start);
   assert.ok(start !== -1 && end > start);
   const summary = html.slice(start, end);
-  const save = summary.indexOf('var result=recall.appendPendingSummary(');
+  const save = summary.indexOf('var result=await recall.appendPendingSummaryAtomic(');
   const guard = summary.indexOf('if (!result || !result.ok)', save);
   const cursor = summary.indexOf('if (!advanceCursor(endIndex))', guard);
   assert.ok(save !== -1 && guard > save && cursor > guard);
@@ -260,7 +262,7 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   const summary = html.slice(start, end);
   // Variable renamed to summaryId (stable across AI requests + picker changes).
   assert.match(summary, /const summaryId=String\(currentMemId\|\|''\)/);
-  const save=summary.indexOf('recall.appendReviewCandidates(summaryId');
+  const save=summary.indexOf('recall.appendReviewCandidatesAtomic(summaryId');
   const guard=summary.indexOf('if (!result.ok)',save);
   const cursor=summary.indexOf('localStorage.setItem(cursorKey',guard);
   assert.ok(save>=0 && guard>save && cursor>guard);

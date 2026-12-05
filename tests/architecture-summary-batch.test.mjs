@@ -15,6 +15,8 @@ function fixture(opts={}){
  const quiet={warn(){},error(){},log(){}},window={localStorage,console:quiet,dispatchEvent(){},CustomEvent:function(){},__MAO_ACCOUNT_SCOPE__:{ready:true,accountId:'fixture'}};
  new Function('window','localStorage','console',storageSource)(window,localStorage,quiet);
  new Function('window',recallSource)(window);
+ if(!opts.noLock) window.navigator={locks:{request(_name,options,work){assert.equal(options.mode,'exclusive');return Promise.resolve().then(work);}}};
+ new Function('window',read('shared/js/phone/chat-history-atomic.js'))(window);
  data.set(K,opts.raw??JSON.stringify(opts.records||[prior]));data.set(H,JSON.stringify(history));
  data.set('ai_custom_characters',JSON.stringify([{id:'A'}]));data.set('api_settings',JSON.stringify({apiKey:'fixture'}));
  if(opts.archive!=null)data.set(ARCH,opts.archive);
@@ -36,3 +38,5 @@ for(const opts of [{edit:true},{accountChange:true},{archiveChange:true},{drop:t
 }
 test('full memory store is not evicted and cursor stays unchanged',async()=>{const f=fixture({records:Array.from({length:300},(_,i)=>({...prior,id:'old'+i}))});await f.summarize();assert.equal(f.records().length,300);assert.equal(f.data.has(C),false);});
 test('dropped cursor write is recoverable without duplicate memory',async()=>{const f=fixture({dropCursor:true});await f.summarize();assert.equal(f.data.has(C),false);assert.equal(f.records().length,2);await f.summarize();assert.equal(f.records().length,2);assert.match(f.toasts.at(-1),/进度未确认/);});
+
+test('actual automatic summary fails closed without a lock and leaves cursor and memory unchanged',async()=>{const f=fixture({noLock:true});await f.summarize();assert.deepEqual(f.records(),[prior]);assert.equal(f.data.has(C),false);assert.equal(f.writes.length,0);});
