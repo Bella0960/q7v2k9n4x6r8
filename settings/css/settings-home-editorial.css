@@ -1,0 +1,253 @@
+/* SETTINGS-HOME-UI-001 · compact editorial settings surface.
+   Scoped to the Settings home page; the nested API editor keeps its own design. */
+
+body.settings-home .phone-mockup > .header {
+    background: var(--bg);
+}
+
+body.settings-home .phone-mockup > .header .header-title {
+    font-family: Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -.45px;
+}
+
+body.settings-home .phone-mockup > .content {
+    min-height: 0;
+    padding: 0 var(--settings-gutter, 20px) calc(28px + env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+body.settings-home .phone-mockup > .content > .group-title {
+    padding: 17px 4px 8px;
+    color: var(--aux);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.45;
+    letter-spacing: .06em;
+    text-transform: none;
+}
+
+body.settings-home .phone-mockup > .content > .settings-card {
+    flex: none;
+    width: 100%;
+    margin: 0 0 2px;
+    padding: 2px 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: 18px;
+    background: var(--card);
+    box-shadow: none;
+}
+
+body.settings-home .phone-mockup > .content .menu-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-height: 51px;
+    padding: 9px 15px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    transform: none;
+    opacity: 1;
+}
+
+body.settings-home .phone-mockup > .content .menu-row:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 48px;
+    inset-inline-end: 15px;
+    bottom: 0;
+    height: 1px;
+    background: var(--line);
+    opacity: .62;
+    pointer-events: none;
+}
+
+body.settings-home .phone-mockup > .content .menu-row:active {
+    background: var(--card-2);
+    transform: none;
+    opacity: 1;
+}
+
+body.settings-home .phone-mockup > .content .menu-row:focus-visible,
+body.settings-home .phone-mockup > .content .settings-module-select:focus-visible {
+    outline: 2px solid var(--sub);
+    outline-offset: -2px;
+}
+
+body.settings-home .phone-mockup > .content .menu-icon {
+    display: flex;
+    flex: 0 0 22px;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 0;
+    background: transparent;
+    color: var(--sub);
+}
+
+body.settings-home .phone-mockup > .content .menu-icon svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.5;
+}
+
+body.settings-home .phone-mockup > .content .menu-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+body.settings-home .phone-mockup > .content .t-en {
+    display: none !important;
+}
+
+body.settings-home .phone-mockup > .content .menu-arrow {
+    width: auto;
+    margin-inline-start: 2px;
+    color: var(--weak);
+    font-size: 18px;
+    font-weight: 300;
+    line-height: 1;
+}
+
+body.settings-home .phone-mockup > .content .menu-meta {
+    flex: 0 0 auto;
+    color: var(--aux);
+    font-size: 12px !important;
+}
+
+body.settings-home .phone-mockup > .content .user-row {
+    min-height: 68px;
+    padding-block: 11px;
+}
+
+body.settings-home .phone-mockup > .content .avatar {
+    width: 43px;
+    height: 43px;
+    background: var(--card-2);
+    color: var(--sub);
+    font-size: 16px;
+    font-weight: 500;
+}
+
+body.settings-home .phone-mockup > .content .menu-info {
+    gap: 3px;
+}
+
+body.settings-home .phone-mockup > .content .menu-info .menu-title {
+    display: block;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+body.settings-home .phone-mockup > .content .menu-sub {
+    color: var(--aux);
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+body.settings-home .phone-mockup > .content .settings-module-row {
+    cursor: default;
+}
+
+body.settings-home .phone-mockup > .content .settings-module-row:active {
+    background: transparent;
+}
+
+body.settings-home .phone-mockup > .content .settings-module-select {
+    flex: 0 1 142px;
+    width: 142px;
+    max-width: 44%;
+    min-width: 108px;
+    height: 35px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    outline: none;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 12px/1.2 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+
+body.settings-home .phone-mockup > .content .phone-api-monitor-setting {
+    cursor: pointer;
+}
+
+body.settings-home .phone-mockup > .content .phone-api-monitor-setting .menu-title {
+    white-space: normal;
+}
+
+body.settings-home .phone-mockup > .content .phone-api-monitor-setting input {
+    flex: 0 0 42px;
+}
+
+body.settings-home .phone-mockup > .content #phone-api-monitor-setting-status:not(:empty) {
+    padding: 0 15px 10px 48px;
+    color: var(--aux);
+    font-size: 11px;
+    line-height: 1.55;
+}
+
+body.settings-home .phone-mockup > .content .settings-footnote {
+    margin: 13px 4px 0;
+    padding: 12px 3px calc(18px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    color: var(--aux);
+}
+
+body.settings-home .phone-mockup > .content .settings-footnote-title {
+    color: var(--sub);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+body.settings-home .phone-mockup > .content .settings-footnote p {
+    margin: 6px 0 0;
+    color: var(--aux);
+    font-size: 10.5px;
+    font-weight: 400;
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 380px) {
+    body.settings-home .phone-mockup > .content .menu-row {
+        gap: 9px;
+        padding-inline: 13px;
+    }
+
+    body.settings-home .phone-mockup > .content .settings-module-select {
+        flex-basis: 122px;
+        width: 122px;
+        min-width: 102px;
+        padding-inline: 8px;
+    }
+
+    body.settings-home .phone-mockup > .content .menu-row:not(:last-child)::after {
+        inset-inline-start: 44px;
+        inset-inline-end: 13px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.settings-home .phone-mockup > .content .menu-row {
+        transition: none !important;
+    }
+}
