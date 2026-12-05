@@ -184,3 +184,29 @@ test('cached asset images still attach while batch history rows are detached', (
     assert.match(attach, /image\.className = 'msg-media-img'/);
     assert.match(attach, /image\.src = url/);
 });
+
+test('late image object URLs are revoked after pagehide and reactivated on pageshow', () => {
+    const start = chatSource.indexOf('function resolveGeneratedImage(');
+    const end = chatSource.indexOf('function releaseDeletedChatImageReferences', start);
+    assert.ok(start >= 0 && end > start);
+    const resolver = chatSource.slice(start, end);
+    assert.match(resolver, /if \(!_chatImagePageActive \|\| generation !== _chatImageGeneration\)/);
+    assert.match(resolver, /value\.revoke\(\)/);
+    assert.match(resolver, /_chatImageObjectUrls\[assetId\] = value/);
+    assert.match(resolver, /_chatImagePendingObjectUrls\[assetId\]/, 'concurrent rows share one IDB read');
+
+    const pagehide = chatSource.indexOf("window.addEventListener('pagehide'", start);
+    assert.ok(pagehide >= 0);
+    const cleanup = chatSource.slice(pagehide, pagehide + 500);
+    assert.match(cleanup, /_chatImagePageActive = false/);
+    assert.match(cleanup, /_chatImageGeneration \+= 1/);
+    assert.match(cleanup, /_chatImagePendingObjectUrls = Object\.create\(null\)/);
+    assert.match(cleanup, /\.revoke\(\)/);
+
+    // Reuse the existing pageshow render path, not a second full re-render.
+    const earlyPageshow = chatSource.indexOf("window.addEventListener('pageshow'");
+    assert.ok(earlyPageshow >= 0);
+    const early = chatSource.slice(earlyPageshow, earlyPageshow + 400);
+    assert.match(early, /_chatImagePageActive = true/);
+    assert.match(early, /if \(e\.persisted && typeof renderAllMessages === 'function'\)/);
+});

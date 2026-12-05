@@ -10,6 +10,7 @@ on:
       - 'chat/call/call-overlay.js'
       - 'chat/date/journey.html'
       - 'tests/chat-atomic-multipage.browser.mjs'
+      - 'tests/chat-image-reload.browser.test.mjs'
       - 'tests/chat-*.test.mjs'
       - '.github/workflows/chat-foundation.yml'
 
@@ -48,3 +49,5 @@ jobs:
         run: node tests/chat-atomic-multipage.browser.mjs
       - name: Build and verify production assets
         run: npm run build
+      - name: Verify asset images recover after reload
+        run: node --test tests/chat-image-reload.browser.test.mjs

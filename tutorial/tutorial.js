@@ -23,10 +23,10 @@
       date: '2026-12-06',
       pr: 638,
       taskId: 'R91-V11-TRAE-035',
-      guideIds: ['chat-list-actions'],
+      guideIds: ['chat-history-recovery', 'chat-list-actions'],
       title: '聊天图片刷新后恢复',
       status: 'qa-pending',
-      highlights: ['聊天图片在刷新或整页重渲染后会从本机媒体库恢复显示；发送失败时不会留下无引用的图片资源。']
+      highlights: ['聊天图片在刷新、整页重渲染或从设置页返回后会从本机媒体库重新恢复；发送失败时不会留下无引用的图片资源。']
     },
     {
       date: '2026-12-05',
