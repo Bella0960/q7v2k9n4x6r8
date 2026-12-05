@@ -38,11 +38,13 @@
 - `mao520-real-community-media`
 - `mao520-real-community-media-preview`
 
-配置中还声明 `CommunityRealtime` Durable Object 新类迁移。部署前必须确认 Cloudflare 控制台中 R2 和 Durable Object 迁移条件均满足。
+`CommunityRealtime` 使用 SQLite-backed Durable Object 新类迁移。#634 精确提交 `cfc3db072f9d9dae5d8e84a83ec60f8bc1e4c818` 的 Cloudflare 预览构建 `bfc267e7-bd64-46a0-889d-d50a1dc9a7f5` 已通过静态构建，在部署步骤收到 Cloudflare 10097，要求免费计划使用 `new_sqlite_classes`。此迁移从未在该预览部署成功，保留原迁移标签，修正新类类型。
+
+R2 是独立的外部前置条件。Cloudflare 列桶接口返回 403/10042，需要所有者在 **Cloudflare Dashboard → Storage & databases → R2 → Overview** 完成 R2 开通。之后经独立授权，只在唯一 QA 流程绑定隔离的私有测试桶，验证上传、下载、成员和会话隔离以及权限撤销。生产桶与生产部署各自等待授权。
 
 ## 当前未做的事
 
-- 尚未把邀请码入口接入现有社区选择页：当前 main 分支中没有找到与用户所说“社区选择页”对应的独立页面，不能猜测页面位置或改动 AI 论坛入口。
+- 论坛主题设置（`/forum/forum-settings.html`）的「真人社区」入口已接线。已有活跃成员直接进入，首次加入者通过现有兑换 API 验证后进入。邀请码仅随 POST 请求提交，原 AI 主题选项及本地配置照常。
 - 尚未在真实 Cloudflare R2 桶上上传/下载验收。
 - 尚未合并、部署或发布到 QA；本 PR 保持 Draft，原 AI 论坛保持不变。
 
