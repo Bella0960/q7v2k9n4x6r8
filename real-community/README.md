@@ -5,7 +5,7 @@
 ## 页面
 
 - `/real-community/index.html`：邀请码入口、真人帖子流、分类、评论、图片和文件附件、成员搜索、关注、私信、个人资源库。
-- `/admin/real-community.html`：管理员举报处理、帖子管理、成员管理。由 Worker 的 `/admin/*` 页面权限门禁保护。
+- `/admin/real-community.html`：管理员邀请码生成、举报处理、帖子管理、成员管理。由 Worker 的 `/admin/*` 页面权限门禁保护。
 - `/real-community/admin.html`：兼容跳转页，跳转至受保护的管理员页面。
 
 成员首次进入时输入邀请码；已经加入的成员重新打开页面时，前端通过 `GET /api/community/me` 恢复成员状态，不要求重复使用邀请码。
@@ -19,7 +19,7 @@
 - 图片：`POST /api/community/media`、`GET|DELETE /api/community/media/:id`
 - 文件：`GET|POST /api/community/files`、`GET|DELETE /api/community/files/:id`
 - 私信：会话、消息、已读游标；实时连接 `GET /api/community/conversations/:id/live`
-- 管理：举报列表、帖子列表、成员列表及对应 PATCH 管理操作
+- 管理：邀请码创建、举报列表、帖子列表、成员列表及对应 PATCH 管理操作
 
 所有成员 API 都在 Worker 中校验 MAO 登录身份和真人社区成员状态；管理员列表与管理操作要求现有 `super_admin` 权限。
 
