@@ -21,6 +21,7 @@ permissions:
 
 jobs:
   chat-foundation:
+    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'diagnostic: ownership scan')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,3 +86,51 @@ jobs:
 
       - name: Verify group settings actual saves and rollback
         run: node --test tests/group-settings-home.browser.test.mjs tests/group-social-settings-contract.test.mjs tests/group-governance.test.mjs
+
+
+  r91-ownership-scan:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'diagnostic: ownership scan')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan exact intended product delta, excluding diagnostic workflow
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/r91-clean"
+          git worktree add --detach "$work" f9821b0041d9abda1e70f2cc853ec5f4ee8747f2
+          for p in tests/chat-light-surfaces-browser.mjs chat/chat/group-play.html tests/group-settings-home.browser.test.mjs; do
+            git show "$GITHUB_SHA:$p" > "$work/$p"
+          done
+          cd "$work"
+          node --input-type=module <<'NODE'
+          import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
+          const result = await runConflictAudit({
+            base: '513410d0b1d55878cbb8a03be9d9d2f395d5d74b',
+            head: 'HEAD',
+            ignorePullRequestNumbers: [635]
+          });
+          const paths = ['tests/chat-light-surfaces-browser.mjs', 'chat/chat/group-play.html',
+            'tests/group-settings-home.browser.test.mjs'];
+          console.log('R91_SCAN:' + JSON.stringify({
+            scanPerformed: result.scanPerformed,
+            openPullRequestCount: result.openPullRequestCount,
+            changedPathCount: result.changedPathCount,
+            exactOverlapCount: result.exactOverlapCount,
+            incrementalOverlaps: result.findings.filter(f => f.exactPaths.some(p => paths.includes(p)))
+              .map(f => ({number:f.number, paths:f.exactPaths.filter(p => paths.includes(p))}))
+          }));
+          if (!result.scanPerformed || result.changedPathCount < 25 || result.openPullRequestCount < 1) process.exit(1);
+          NODE
