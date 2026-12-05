@@ -81,3 +81,128 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
     await browser.close();
   }
 });
+
+
+// Use the built real pages, synthetic local data, and no external requests.
+async function isolatedV11Page(browser) {
+  const ctx = await browser.newContext({
+    viewport:{width:390,height:844},hasTouch:true,isMobile:true,serviceWorkers:'block'
+  });
+  await ctx.route('**/*', route => route.request().url().startsWith(origin + '/') ?
+    route.continue() : route.abort());
+  await ctx.addInitScript(() => {
+    if (sessionStorage.getItem('r91-acceptance-seeded')) return;
+    sessionStorage.setItem('r91-acceptance-seeded','1');
+    const time = Date.now()-1000;
+    const roles = [{id:'fixture-a',name:'测试甲',replyBubbleMode:'auto'},
+      {id:'fixture-b',name:'测试乙',replyBubbleMode:'single'}];
+    localStorage.setItem('ai_custom_characters',JSON.stringify(roles));
+    const groups = ['g-missing','g-seen','g-legacy','g-manual','g-muted'].map(id => ({
+      id,name:id,ownerId:'__user',members:[{id:'fixture-a',name:'测试甲'}],
+      preferences:{muted:id==='g-muted'}
+    }));
+    localStorage.setItem('phone_groups',JSON.stringify(groups));
+    for (const id of groups.map(g=>g.id).concat(['fixture-a'])) {
+      localStorage.setItem('chat_history_'+id,JSON.stringify([
+        {role:'assistant',text:'合成测试消息',time,memberId:'fixture-a'}]));
+    }
+    localStorage.setItem('chat_lastread_g-seen',String(time+1));
+    localStorage.setItem('chat_group_read_g-seen',String(time-1));
+    localStorage.setItem('chat_group_read_g-legacy',String(time+1));
+    localStorage.setItem('chat_lastread_g-manual','0');
+    localStorage.setItem('chat_group_read_g-manual','0');
+    localStorage.setItem('r91_unread_g-manual','1');
+    localStorage.setItem('chat_lastread_fixture-a','0');
+    localStorage.setItem('r91_unread_fixture-a','1');
+  });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(12000);
+  return {ctx,page};
+}
+
+test('V11 real settings persistence, isolation and failed writes', {timeout:90000}, async () => {
+  const browser = await chromium.launch({headless:true});
+  try {
+    const {ctx,page} = await isolatedV11Page(browser);
+    const controls = [
+      ['actionPin','pinToggle','chat_pin_'],
+      ['actionAutoCall','autoCallToggle','chat_auto_call_'],
+      ['actionAutoMoment','autoMomentToggle','chat_auto_moment_'],
+      ['actionProactiveContact','proactiveContactToggle','chat_proactive_contact_'],
+      ['actionFollowUp','followUpToggle','chat_followup_enabled_'],
+      ['actionAutoComment','autoCommentToggle','chat_auto_comment_'],
+      ['actionAutoInteract','autoInteractToggle','chat_auto_interact_']
+    ];
+    const read = key => page.evaluate(k=>localStorage.getItem(k),key);
+    await page.goto(origin + '/chat/chat/chat-settings.html?roleId=fixture-a');
+    await page.locator('body.r91-v11-settings').waitFor();
+    for (const [action,control,key] of controls) {
+      assert.equal(await page.locator('#'+control).isChecked(),false,control+' default');
+      await page.locator('#'+action).click();
+      assert.equal(await page.locator('#'+control).isChecked(),true,control+' toggles');
+      assert.equal(await read(key+'fixture-a'),'true',key+' persisted');
+      assert.equal(await read(key+'fixture-b'),null,key+' other role untouched');
+    }
+    await page.locator('#proactiveContactInterval').selectOption('48');
+    assert.equal(await read('chat_proactive_interval_fixture-a'),'48');
+    await page.locator('#bubbleModeOptions [data-mode="multi"]').click();
+    assert.equal(await page.locator('#bubbleModeOptions [data-mode="multi"]').getAttribute('aria-checked'),'true');
+    const roles = JSON.parse(await read('ai_custom_characters'));
+    assert.equal(roles.find(r=>r.id==='fixture-a').replyBubbleMode,'multi');
+    assert.equal(roles.find(r=>r.id==='fixture-b').replyBubbleMode,'single');
+    await page.locator('#actionMemoryLimit').click();
+    await page.locator('#memOptList [data-limit="30"]').click();
+    assert.equal(await read('chat_memory_limit_fixture-a'),'30');
+    await page.reload();
+    for (const [,control] of controls) assert.equal(await page.locator('#'+control).isChecked(),true,control+' restored');
+    assert.equal(await page.locator('#proactiveContactInterval').inputValue(),'48');
+    assert.equal(await page.locator('#bubbleModeOptions [data-mode="multi"]').getAttribute('aria-checked'),'true');
+    assert.equal(await page.locator('#memLimitSub').textContent(),'30条');
+    await page.evaluate(() => {
+      localStorage.setItem('chat_followup_state_private_fixture-a','fixture');
+      const original=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v){
+        if(k==='chat_followup_enabled_fixture-a')throw new DOMException('synthetic','QuotaExceededError');
+        return original.call(this,k,v);
+      };
+    });
+    await page.locator('#actionFollowUp').click();
+    assert.equal(await page.locator('#followUpToggle').isChecked(),true,'failed save does not flip the control');
+    assert.equal(await read('chat_followup_enabled_fixture-a'),'true');
+    assert.equal(await read('chat_followup_state_private_fixture-a'),'fixture');
+    await page.goto(origin + '/chat/chat/chat-settings.html?roleId=fixture-b');
+    for (const [,control] of controls) assert.equal(await page.locator('#'+control).isChecked(),false,control+' isolated');
+    assert.equal(await page.locator('#bubbleModeOptions [data-mode="single"]').getAttribute('aria-checked'),'true');
+    // The settings route links its stylesheet directly; Vite may bundle
+    // or strip the original link attribute. Verify actual rendered tokens.
+    await page.waitForFunction(() => !!getComputedStyle(document.body).getPropertyValue('--r91-surface').trim());
+    assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+    // Chat home is the route that actually uses the R91 runtime loader.
+    await page.goto(origin + '/chat/chat/chat.html');
+    await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__ === true &&
+      !!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
+    const script = await page.locator('script[src*="r91-chat-ui.js"]').first().getAttribute('src');
+    const rows = await page.locator('.r91-chat-row').count();
+    await page.addScriptTag({url:new URL(script,page.url()).href});
+    assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1,'old/new loader must not initialize twice');
+    assert.equal(await page.locator('.r91-chat-row').count(),rows,'repeat loader does not create extra rows');
+    await ctx.close();
+  } finally { await browser.close(); }
+});
+
+test('V11 real unread semantics: missing and legacy pointers, seen messages, one badge', {timeout:60000}, async () => {
+  const browser = await chromium.launch({headless:true});
+  try {
+    const {ctx,page} = await isolatedV11Page(browser);
+    await page.goto(origin + '/chat/chat/chat.html');
+    await page.locator('.r91-chat-row:has([data-gid="g-missing"])').waitFor();
+    const badges = id => page.locator('[data-gid="'+id+'"] :is(.group-unread-dot,.r91-unread-badge)').count();
+    assert.equal(await badges('g-missing'),1,'new incoming group message without read pointer must be unread');
+    assert.equal(await badges('g-seen'),0,'canonical seen pointer must override older group compatibility pointer');
+    assert.equal(await badges('g-legacy'),0,'legacy read pointer is preserved');
+    assert.equal(await badges('g-manual'),1,'manual and automatic unread must share one indicator');
+    assert.equal(await badges('g-muted'),0,'muted group retains existing suppression behavior');
+    assert.equal(await page.locator('[data-id="fixture-a"] :is(.group-unread-dot,.r91-unread-badge)').count(),1,'single-chat manual and real unread must not duplicate');
+    await ctx.close();
+  } finally { await browser.close(); }
+});

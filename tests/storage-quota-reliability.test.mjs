@@ -199,13 +199,21 @@ test('failure reporting cannot itself cause a second failure', () => {
 
 test('chat summary cursor advances only after successful memory persistence', () => {
   const html = source('chat/chat/chat-detail.html');
-  const guard = html.indexOf('if (!memSaved)');
-  const cursor = html.lastIndexOf("localStorage.setItem('chat_summary_processed_' + rid");
-  assert.ok(guard !== -1 && cursor > guard);
-  const block = html.slice(guard, cursor);
-  // Chinese copy was refined from "没有保存" to "未保存" during UX review.
-  assert.match(block, /sumToast\('本批记忆未保存/);
+  const start = html.indexOf('  async function doSummarize()');
+  const end = html.indexOf("  btnDismiss.addEventListener('click', snooze);", start);
+  assert.ok(start !== -1 && end > start);
+  const summary = html.slice(start, end);
+  const save = summary.indexOf('var result=recall.appendPendingSummary(');
+  const guard = summary.indexOf('if (!result || !result.ok)', save);
+  const cursor = summary.indexOf('if (!advanceCursor(endIndex))', guard);
+  assert.ok(save !== -1 && guard > save && cursor > guard);
+  const block = summary.slice(guard, cursor);
+  assert.match(block, /本批记忆未保存，整理进度未推进/);
   assert.match(block, /return;/);
+  const advance = summary.slice(summary.indexOf('function advanceCursor(index)'), summary.indexOf('if (startIndex > history.length)'));
+  assert.match(advance, /if \(!currentSource\(\)\) return false;/);
+  assert.match(advance, /localStorage\.setItem\(cursorKey,String\(index\)\);/);
+  assert.match(advance, /if \(localStorage\.getItem\(cursorKey\)!==String\(index\)\) return false;/);
   assert.match(html, /addEventListener\('phone:storage-failure'/);
 });
 
