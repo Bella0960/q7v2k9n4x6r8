@@ -21,7 +21,8 @@ permissions:
 
 jobs:
   chat-foundation:
-    if: github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'diagnostic: ownership scan')
+    if: >-
+      ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, 'diagnostic ownership scan') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,7 +90,8 @@ jobs:
 
 
   r91-ownership-scan:
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'diagnostic: ownership scan')
+    if: >-
+      ${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'diagnostic ownership scan') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
