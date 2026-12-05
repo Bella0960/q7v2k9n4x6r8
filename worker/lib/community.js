@@ -155,7 +155,19 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   const timestamp=now(),allowed=transaction(()=>{sql('INSERT INTO community_message_rate_limits(account_id,window_started_at,message_count) VALUES(?,?,1) ON CONFLICT(account_id) DO UPDATE SET window_started_at=CASE WHEN excluded.window_started_at-community_message_rate_limits.window_started_at>=60000 THEN excluded.window_started_at ELSE community_message_rate_limits.window_started_at END,message_count=CASE WHEN excluded.window_started_at-community_message_rate_limits.window_started_at>=60000 THEN 1 ELSE community_message_rate_limits.message_count+1 END',actor.account_id,timestamp);const count=sql('SELECT message_count FROM community_message_rate_limits WHERE account_id=?',actor.account_id)[0];return Number(count.message_count)<=30;});
   if(!allowed)throw new ApiError(429,'MESSAGE_RATE_LIMITED','发送过于频繁，请稍后再试');
   const messageId=id();sql("INSERT INTO community_messages(id,conversation_id,sender_account_id,body,created_at) VALUES(?,?,?,?,?)",messageId,conversationId,actor.account_id,content,timestamp);sql('UPDATE community_conversations SET updated_at=?,last_message_at=? WHERE id=?',timestamp,timestamp,conversationId);
-  return ok({message:{id:messageId,body:content,createdAt:timestamp,mine:true}});
+  const message={id:messageId,body:content,createdAt:timestamp,senderAccountId:actor.account_id};
+  try{const namespace=env.COMMUNITY_REALTIME;if(namespace){const stub=namespace.get(namespace.idFromName(conversationId));await stub.fetch(new Request('https://community-realtime/broadcast',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({type:'message',conversationId,message})}));}}catch(error){console.warn('[community-realtime] broadcast deferred',error?.message||String(error));}
+  return ok({message:{...message,mine:true}});
+ }
+ async function connectConversation(request,match){
+  const actor=await joined(request),conversationId=match[1];
+  conversationFor(actor.account_id,conversationId);
+  if(request.headers.get('Upgrade')!=='websocket')throw new ApiError(426,'WEBSOCKET_REQUIRED','需要使用 WebSocket 建立实时连接');
+  const namespace=env.COMMUNITY_REALTIME;
+  if(!namespace||typeof namespace.idFromName!=='function'||typeof namespace.get!=='function')throw new ApiError(503,'COMMUNITY_REALTIME_NOT_CONFIGURED','社区实时消息服务尚未绑定');
+  const stub=namespace.get(namespace.idFromName(conversationId));
+  const target=new URL(request.url);target.pathname='/connect';target.search='';
+  return stub.fetch(new Request(target.toString(),request));
  }
  async function markConversationRead(request,match){
   const actor=await joined(request),conversationId=match[1];conversationFor(actor.account_id,conversationId);const timestamp=now();sql('UPDATE community_conversation_reads SET last_read_at=? WHERE conversation_id=? AND account_id=?',timestamp,conversationId,actor.account_id);return ok({readAt:timestamp});
@@ -283,6 +295,8 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
    if(mediaMatch&&method==='DELETE')return await deleteMedia(request,mediaMatch);
    if(path==='/api/community/conversations'&&method==='GET')return await listConversations(request);
    if(path==='/api/community/conversations'&&method==='POST')return await openConversation(request);
+   const liveMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/live$/.exec(path);
+   if(liveMatch&&method==='GET')return await connectConversation(request,liveMatch);
    const conversationMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/messages$/.exec(path);
    if(conversationMatch&&['GET','POST'].includes(method))return await conversationMessages(request,conversationMatch,method);
    const readMatch=/^\/api\/community\/conversations\/([A-Za-z0-9_-]{8,80})\/read$/.exec(path);
