@@ -10,7 +10,7 @@
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
   var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
-  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261204r91v1', scriptUrl).href;
+  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261205r91v11', scriptUrl).href;
 
   function addStyles() {
     if (document.querySelector('link[data-r91-chat-ui-css]')) return;
@@ -119,7 +119,7 @@
   }
 
   function replaceDefaultAvatar(element) {
-    if (!element || element.dataset.r91Bunny === '1') return;
+    if (!element) return;
     if (element.classList.contains('group-avatar')) return;
     if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
     if (element.querySelector('img')) return;
@@ -269,8 +269,8 @@
     }
 
     function addUnreadBadge(card) {
-      if (card.querySelector('.r91-unread-badge')) return;
-      var title = card.querySelector('.chat-name,.chat-title,.chat-slim-name,strong,.contact-name');
+      if (card.querySelector('.r91-unread-badge,.group-unread-dot')) return;
+      var title = card.querySelector('.chat-time') || card.querySelector('.chat-name,.chat-title,.chat-slim-name,strong,.contact-name');
       if (!title) title = card;
       var badge = document.createElement('span');
       badge.className = 'r91-unread-badge';
@@ -359,7 +359,8 @@
           var readPointer = unread ? '0' : String(Date.now());
           safeSet('chat_lastread_' + id, readPointer);
           if (type === 'group') safeSet('chat_group_read_' + id, readPointer);
-          if (unread) addUnreadBadge(row.querySelector('.chat-slim-card'));
+          if (typeof global.renderChatList === 'function') global.renderChatList();
+          else if (unread) addUnreadBadge(row.querySelector('.chat-slim-card'));
           else {
             var badge = row.querySelector('.r91-unread-badge');
             if (badge) badge.remove();
@@ -451,6 +452,7 @@
           Array.prototype.forEach.call(record.addedNodes || [], function (node) {
             if (node.nodeType !== 1) return;
             applyBunnyAvatars(node);
+            if (record.target.matches('#avatarBox,#profileAvatar')) replaceDefaultAvatar(record.target);
             removeRedundantContactCopy(node);
           });
         });
@@ -461,6 +463,5 @@
   ready(init);
   global.addEventListener('pageshow', function () {
     applyBunnyAvatars(document);
-    initCoverPlaceholders();
   });
 })(window, document);

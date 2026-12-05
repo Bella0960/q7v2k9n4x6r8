@@ -135,22 +135,54 @@ try {
           const rects = buttons.map(button => button.getBoundingClientRect());
           return {
             labels: buttons.map(button => button.innerText.trim()),
-            vertical: rects.every((rect, index) => index === 0 || rect.top >= rects[index - 1].bottom),
+            grid: rects.length === 10 && rects.every((rect, index) => {
+              const rowStart = Math.floor(index / 5) * 5;
+              if (Math.abs(rect.top - rects[rowStart].top) > 1) return false;
+              if (index % 5 && rect.left < rects[index - 1].right - 1) return false;
+              if (index >= 5 && (rect.top < rects[index - 5].bottom - 1 ||
+                  Math.abs(rect.left - rects[index - 5].left) > 1)) return false;
+              return true;
+            }),
             fits: buttons.every(button => button.scrollWidth <= button.clientWidth + 1),
-            touchTargets: rects.every(rect => rect.height >= 44)
+            touchTargets: rects.every(rect => rect.height >= 44 && rect.width >= 44)
           };
         });
         assert.deepEqual(layout.labels, [
           '相片', '位置', '红包', '转账', '语音通话',
           '礼物', '语音输入', '收藏', '群组工具', '更多'
         ]);
-        assert.ok(layout.vertical && layout.fits && layout.touchTargets, 'actions form one usable vertical list');
+        assert.ok(layout.grid, 'V11 primary actions form two aligned rows of five non-overlapping buttons');
+        assert.ok(layout.fits && layout.touchTargets, 'all action labels fit and touch targets are at least 44px');
         assert.ok(await page.locator('[data-plus-section="group"]').isDisabled(), 'group actions are disabled in direct chat');
         const more = page.locator('[data-plus-section="more"]');
-        await more.scrollIntoViewIfNeeded();
-        assert.ok((await firstAction.boundingBox()).y < initial.y, 'scrolling lifts the first action as more items enter view');
+        async function assertReachable(action) {
+          await action.scrollIntoViewIfNeeded();
+          const actionBox = await action.boundingBox();
+          const viewport = await panel.boundingBox();
+          assert.ok(actionBox && viewport &&
+            actionBox.x >= viewport.x - 1 && actionBox.x + actionBox.width <= viewport.x + viewport.width + 1 &&
+            actionBox.y >= viewport.y - 1 && actionBox.y + actionBox.height <= viewport.y + viewport.height + 1,
+            'menu action is reachable within the safe sheet viewport');
+        }
+        for (const action of await panel.locator('.plus-action-row > button').all()) {
+          await assertReachable(action);
+        }
         await more.click();
-        await page.locator('#plusMoreActions [data-feat="regenerate"]').waitFor({state:'visible'});
+        const regenerate = page.locator('#plusMoreActions [data-feat="regenerate"]');
+        await regenerate.waitFor({state:'visible'});
+        await assertReachable(regenerate);
+        // The compact V11 menu need not overflow at normal height. When
+        // expanded content does overflow, the real scroll viewport must work.
+        const canScroll = await panel.evaluate(el => el.scrollHeight > el.clientHeight + 1);
+        if (canScroll) {
+          const scroll = await panel.evaluate(el => {
+            el.scrollTop = 0;
+            const start = el.scrollTop;
+            el.scrollTop = el.scrollHeight;
+            return { start, end: el.scrollTop };
+          });
+          assert.ok(scroll.end > scroll.start, 'expanded menu can scroll to its remaining actions');
+        }
         await page.keyboard.press('Escape');
         await panel.waitFor({state:'hidden'});
         assert.equal(await more.getAttribute('aria-expanded'), 'false');

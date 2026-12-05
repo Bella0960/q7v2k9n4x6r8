@@ -105,10 +105,15 @@
   .cs-title {
     flex: 1;
     text-align: left;
+    line-height: 1.1;
+  }
+  /* Legacy appearance remains available for rollback only. V11 owns the
+     active title typography and theme color; do not let old !important
+     declarations override its approved design. */
+  body:not(.r91-v11-settings) .cs-title {
     font-size: 24px !important;
     font-weight: 800 !important;
     letter-spacing: -0.3px !important;
-    line-height: 1.1;
     color: #111111 !important;
   }
 
@@ -1141,8 +1146,9 @@
   }
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261205r91v11" data-r91-chat-ui-css="1">
 </head>
-<body>
+<body class="r91-v11-settings">
 
   <div class="phone-mockup">
 
@@ -1158,7 +1164,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
         </div>
-        <span class="cs-title">Chat Settings</span>
+        <span class="cs-title">对话设置</span>
         <div class="cs-top-right"></div>
       </div>
 
@@ -1167,7 +1173,7 @@
 
       <!-- 群聊信息（仅群聊显示） -->
       <div id="groupInfoSection" style="display:none;">
-        <div class="section-label" style="margin-top:18px;">GROUP</div>
+        <div class="section-label" style="margin-top:18px;">群聊</div>
         <div class="settings-list" style="margin-top:0;">
 
           <!-- 群资料：头像 + 群名 + 成员数 -->
@@ -1299,7 +1305,7 @@
       </div>
 
       <!-- 基础信息分组 -->
-      <div class="section-label">BASIC</div>
+      <div class="section-label">基本设置</div>
       <div class="settings-list" style="margin-top:0;">
 
         <div class="settings-card alias-card" id="aliasCard">
@@ -1387,7 +1393,7 @@
       </div>
 
       <!-- 记忆与数据分组 -->
-      <div class="section-label" style="margin-top:18px;">MEMORY</div>
+      <div class="section-label" style="margin-top:18px;">记忆</div>
       <label><input type="checkbox" id="walletContextPermission" disabled> 允许当前角色读取钱包活动类型</label>
       <p id="walletContextStatus">默认关闭。只分享有明确角色归属的收入或支出类型，可随时撤销。</p>
       <div class="settings-list" style="margin-top:0;">
@@ -1448,7 +1454,7 @@
       </div>
 
       <!-- 进阶交互分组 -->
-      <div class="section-label" style="margin-top:18px;">INTERACTION</div>
+      <div class="section-label" style="margin-top:18px;">聊天互动</div>
       <div class="settings-list" style="margin-top:0;">
 
         <div class="settings-card">
@@ -1539,7 +1545,7 @@
       </div>
 
       <!-- 音效分组 -->
-      <div class="section-label" style="margin-top:18px;">SOUND</div>
+      <div class="section-label" style="margin-top:18px;">声音</div>
       <div class="settings-list" style="margin-top:0;" id="soundList">
         <div class="settings-card" id="soundCard">
           <button type="button" class="action-row" id="actionSound">
@@ -1556,7 +1562,7 @@
       </div>
 
       <!-- 社交媒体分组（上移到前面） -->
-      <div class="section-label" style="margin-top:18px;" id="socialLabel">SOCIAL</div>
+      <div class="section-label" style="margin-top:18px;" id="socialLabel">动态与主动互动</div>
       <div class="settings-list" style="margin-top:0;" id="socialList">
 
         <div class="settings-card" id="autoMomentCard">
@@ -1701,7 +1707,7 @@
           </button>
         </div>
 
-      <div class="section-label" style="margin-top:18px;">CHAT TOOLS</div>
+      <div class="section-label" style="margin-top:18px;">聊天工具</div>
       <div class="settings-list" style="margin-top:0;">
         <div class="settings-card">
           <button type="button" class="action-row" onclick="window.location.href='../footprint/footprint.html'">
@@ -1720,7 +1726,7 @@
       </div>
 
       <!-- 聊天管理分组：导出/世界书在上，记忆总结/清空沉底 -->
-      <div class="section-label" style="margin-top:18px;">CHAT</div>
+      <div class="section-label" style="margin-top:18px;">聊天记录</div>
       <div class="settings-list" style="margin-top:0;">
 
         <div class="settings-card">

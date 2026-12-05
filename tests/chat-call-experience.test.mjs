@@ -61,6 +61,20 @@ test('group calls load the saved group roster and keep participant identities', 
   assert.match(overlay, /群视频通话/);
 });
 
+test('initial call title matches voice/video mode before any connect or switch event', () => {
+  // Regression: the HTML template defaults to 语音通话, so start() must set the
+  // visible title and dialog label for private video calls immediately.
+  const init = overlay.indexOf("var titleEl = layer.querySelector('[data-call-title]');");
+  const groupBranch = overlay.indexOf('if (isGroupCall) {', init);
+  assert.ok(init >= 0 && groupBranch > init, 'title initialization exists before group setup');
+  const beforeGroup = overlay.slice(init, groupBranch);
+  assert.match(beforeGroup, /titleEl\.textContent = isGroupCall/);
+  assert.match(beforeGroup, /type === 'video' \? '群视频通话' : '群语音通话'/);
+  assert.match(beforeGroup, /type === 'video' \? '视频通话' : '语音通话'/);
+  assert.match(beforeGroup, /layer\.setAttribute\('aria-label', titleEl\.textContent\)/);
+  assert.match(beforeGroup, /switchLabel\.textContent = type === 'video' \? '切换语音' : '切换视频'/);
+});
+
 
 test('call completion does not display an unsaved record or mutate previous history', async () => {
   const start = overlay.indexOf('    async function addCallRecord() {');

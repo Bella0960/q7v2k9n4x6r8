@@ -371,13 +371,15 @@ try {
       const initialAction = await firstAction.boundingBox();
       assert.ok(initialAction.y >= overlayBounds.y + overlayBounds.height * .4,
         'the opening list starts in the lower half of the chat');
-      assert.equal(await panel.evaluate(element => getComputedStyle(element).backgroundColor),
-        'rgba(0, 0, 0, 0)', 'the scrolling list has no card surface');
-      await panel.evaluate(element => { element.scrollTop = element.scrollHeight; });
-      assert.ok((await firstAction.boundingBox()).y < initialAction.y,
-        'scrolling lifts the primary rows to reveal more actions');
-      await panel.locator('[data-plus-section="more"]').click();
+      const surface = await panel.evaluate(element => getComputedStyle(element).backgroundColor);
+      assert.notEqual(surface, 'rgba(0, 0, 0, 0)', 'the V11 bottom sheet has a visible surface');
+      const moreButton = panel.locator('[data-plus-section="more"]');
+      assert.equal(await moreButton.getAttribute('aria-expanded'), 'false');
+      await moreButton.click();
+      assert.equal(await moreButton.getAttribute('aria-expanded'), 'true');
       assert.equal(await panel.locator('#plusMoreActions').isVisible(), true);
+      await panel.locator('[data-feat="video"]').scrollIntoViewIfNeeded();
+      assert.ok(await panel.locator('[data-feat="video"]').isVisible());
       const composerAfter = await dock.boundingBox();
       for (const key of ['x', 'y', 'width', 'height']) {
         assert.ok(Math.abs(composerAfter[key] - composerBefore[key]) < 0.25,
