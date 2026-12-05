@@ -44,7 +44,7 @@ R2 是独立的外部前置条件。Cloudflare 列桶接口返回 403/10042，�
 
 ## 当前未做的事
 
-- 社区选择页路由待确认。`/forum/forum-settings.html` 是 AI 论坛主题设置，`/forum/forum.html` 是现有 AI 论坛首页，`/real-community/index.html` 是独立邀请码页面。已有首页和主题设置均没有真人社区选择功能。定位到指定选择器后应通过现有兑换 API 服务端验证，再导航到独立页面。邀请码应随 POST 请求提交。
+- 论坛主题设置（`/forum/forum-settings.html`）的「真人社区」入口已接线。已有活跃成员直接进入，首次加入者通过现有兑换 API 验证后进入。邀请码仅随 POST 请求提交，原 AI 主题选项及本地配置照常。
 - 尚未在真实 Cloudflare R2 桶上上传/下载验收。
 - 尚未合并、部署或发布到 QA；本 PR 保持 Draft，原 AI 论坛保持不变。
 

@@ -80,6 +80,7 @@
   .custom-theme-box { margin-top: 16px; border-top: 1px solid #ededed; padding-top: 2px; }
   .custom-theme-box .field-group:first-child .field-label { margin-top: 12px; }
   .custom-area { min-height: 64px; }
+  #communityInviteStatus[hidden] { display: none; }
   .custom-hint { display: block; font-size: 8px; color: #b8b8b8; letter-spacing: .04em; margin-top: 2px; min-height: 12px; }
   .custom-actions { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   .text-btn { border: 0; background: transparent; color: #888; cursor: pointer; font-family: var(--serif); font-style: italic; font-size: 10px; border-bottom: 1px solid #ccc; padding: 0 0 2px; letter-spacing: .03em; }
@@ -127,8 +128,19 @@
         <div class="opt-chip" data-id="bagua">八卦吃瓜</div>
         <div class="opt-chip" data-id="academy">校园</div>
         <div class="opt-chip" data-id="future">赛博朋克</div>
+        <button class="opt-chip" type="button" id="communityEntry" aria-expanded="false" aria-controls="communityInviteForm">真人社区</button>
         <div class="opt-chip add-chip" id="addThemeBtn" title="自定义主题">＋</div>
       </div>
+      <form class="custom-theme-box" id="communityInviteForm" hidden>
+        <div class="field-group">
+          <label class="field-label" for="communityInvite">真人社区邀请码</label>
+          <input class="field" id="communityInvite" type="password" autocomplete="one-time-code" maxlength="128" required>
+        </div>
+        <div class="custom-actions">
+          <button class="submit-button submit-sm" id="communityJoin" type="submit">验证并进入</button>
+        </div>
+      </form>
+      <span class="custom-hint" id="communityInviteStatus" role="status" hidden></span>
       <div class="custom-theme-box" id="customThemeRow" style="display:none">
         <div class="field-group">
           <label class="field-label" for="customThemeInput">主题名称</label>
@@ -239,7 +251,7 @@
     });
   }
 
-  document.querySelectorAll('#themeOpts .opt-chip:not(#addThemeBtn)').forEach(chip => { chip.onclick = selectChip; });
+  document.querySelectorAll('#themeOpts .opt-chip[data-id]').forEach(chip => { chip.onclick = selectChip; });
 
   function addTheme() {
     const nameInput = document.getElementById('customThemeInput');
@@ -303,6 +315,90 @@
   }
 
   render();
+</script>
+<script id="community-entry-script">
+  (() => {
+    const entry = document.getElementById('communityEntry');
+    const form = document.getElementById('communityInviteForm');
+    const invite = document.getElementById('communityInvite');
+    const status = document.getElementById('communityInviteStatus');
+    const join = document.getElementById('communityJoin');
+
+    function announce(message) {
+      status.textContent = message;
+      status.hidden = !message;
+    }
+
+    async function request(path, options) {
+      const response = await fetch('/api/community/' + path, { credentials: 'same-origin', ...options });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || '暂时无法进入真人社区，请稍后再试。');
+      return data;
+    }
+
+    function enter() {
+      invite.value = '';
+      location.assign('/real-community/index.html');
+    }
+
+    entry.addEventListener('click', async () => {
+      if (!form.hidden) {
+        form.hidden = true;
+        entry.setAttribute('aria-expanded', 'false');
+        invite.value = '';
+        announce('');
+        return;
+      }
+      entry.disabled = true;
+      announce('正在确认社区成员资格…');
+      try {
+        const data = await request('me');
+        if (data.member?.status === 'active') {
+          enter();
+        } else if (data.member) {
+          announce('社区成员资格已受限，请联系管理员。');
+        } else if (data.member === null) {
+          form.hidden = false;
+          entry.setAttribute('aria-expanded', 'true');
+          announce('');
+          invite.focus();
+        } else {
+          announce('暂时无法确认成员资格，请稍后再试。');
+        }
+      } catch (error) {
+        announce(error.message);
+      } finally {
+        entry.disabled = false;
+      }
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (join.disabled) return;
+      const code = invite.value.trim();
+      if (!code) {
+        announce('请输入邀请码。');
+        return;
+      }
+      entry.disabled = true;
+      join.disabled = true;
+      announce('正在验证邀请码…');
+      try {
+        const data = await request('invites/redeem', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        if (data.joined !== true) throw new Error('暂时无法确认加入结果，请稍后再试。');
+        enter();
+      } catch (error) {
+        announce(error.message);
+      } finally {
+        entry.disabled = false;
+        join.disabled = false;
+      }
+    });
+  })();
 </script>
 </body>
 </html>
