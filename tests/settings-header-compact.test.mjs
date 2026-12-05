@@ -15,7 +15,7 @@ test('Settings uses a native status bar without an extra simulated top strip', (
   assert.ok(compact, 'compact Settings styles should exist');
   assert.match(compact, /\.phone-mockup\s*>\s*\.status-bar\s*\{\s*display:\s*none\s*!important\s*;?\s*\}/);
   assert.match(html, /<header class="header">/);
-  assert.match(html, /<h1 class="header-title">Settings<\/h1>/);
+  assert.match(html, /<h1 class="header-title">设置</h1>/);
 });
 
 test('Settings back button and title are side by side in compact header', () => {
