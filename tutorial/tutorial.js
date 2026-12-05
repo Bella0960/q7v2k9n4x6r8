@@ -21,6 +21,15 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-05',
+      pr: 631,
+      taskId: 'CORE-SOCIAL-004',
+      guideIds: ['real-chat-session-safety'],
+      title: '真人聊天语音气泡',
+      status: 'qa-pending',
+      highlights: ['加密语音可在聊天气泡里播放和暂停。发送失败可点气泡重试，同一时间只播放一条语音。']
+    },
+    {
+      date: '2026-12-05',
       pr: 630,
       taskId: 'CORE-SOCIAL-003',
       guideIds: ['real-chat-session-safety'],
