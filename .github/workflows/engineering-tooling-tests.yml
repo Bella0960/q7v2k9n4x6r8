@@ -67,7 +67,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1c7de5f1b01fdd7a6a7d4e1e5f0c98b30e84e6c1
+          ref: 5d93db130104d6a1ffa5f0044e52a63f737a7906
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -75,7 +75,7 @@ jobs:
           node-version: '22'
       - name: Verify exact isolated architecture candidate
         run: |
-          test "$(git rev-parse HEAD)" = "1c7de5f1b01fdd7a6a7d4e1e5f0c98b30e84e6c1"
+          test "$(git rev-parse HEAD)" = "5d93db130104d6a1ffa5f0044e52a63f737a7906"
           node --check shared/js/phone/memory_recall.js
           node --check shared/js/phone/phone_storage.js
           node --check shared/js/phone/storage/memory-repository.js
@@ -89,6 +89,7 @@ jobs:
           tests/memory-recall-projection.test.mjs
           tests/memory-session-index.test.mjs
           tests/memory-model-history-index.test.mjs
+          tests/architecture-memory-revision.test.mjs
           tests/architecture-active-memory-consumers.test.mjs
           tests/architecture-summary-batch.test.mjs
           tests/phone-context-privacy.r50.test.mjs
@@ -96,7 +97,7 @@ jobs:
           tests/chat-phone-storage-primary-guard.test.mjs
           tests/memory-space-cleanup.test.mjs
           tests/chat-legacy-memory-prompt.test.mjs
-      - name: Scan all open PR paths against the sixteen-file architecture delta
+      - name: Scan all open PR paths against the eighteen-file architecture delta
         if: always()
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -105,7 +106,7 @@ jobs:
           import { runConflictAudit } from './scripts/engineering-pr-conflicts.mjs';
           const report = await runConflictAudit({
             base: '199e08865b30bd3267a83e3c0887b78f13415f93',
-            head: '1c7de5f1b01fdd7a6a7d4e1e5f0c98b30e84e6c1'
+            head: '5d93db130104d6a1ffa5f0044e52a63f737a7906'
           });
           console.log(JSON.stringify({
             changedPathCount: report.changedPathCount,
@@ -113,7 +114,7 @@ jobs:
             exactOverlapCount: report.exactOverlapCount,
             findings: report.findings.filter(f => f.exactPaths.length).map(f => ({number:f.number,branch:f.branch,exactPaths:f.exactPaths}))
           }));
-          if (!report.scanPerformed || report.changedPathCount !== 16 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
+          if (!report.scanPerformed || report.changedPathCount !== 18 || !Number.isInteger(report.openPullRequestCount)) process.exitCode=1;
           else if (report.exactOverlapCount) process.exitCode=2;
           NODE
 
@@ -124,14 +125,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1c7de5f1b01fdd7a6a7d4e1e5f0c98b30e84e6c1
+          ref: 5d93db130104d6a1ffa5f0044e52a63f737a7906
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
       - name: Verify exact combined source identity
-        run: test "$(git rev-parse HEAD)" = "1c7de5f1b01fdd7a6a7d4e1e5f0c98b30e84e6c1"
+        run: test "$(git rev-parse HEAD)" = "5d93db130104d6a1ffa5f0044e52a63f737a7906"
       - name: Install dependencies
         id: npm
         run: npm ci
