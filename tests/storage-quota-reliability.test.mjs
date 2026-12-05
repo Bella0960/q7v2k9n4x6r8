@@ -185,8 +185,11 @@ test('memory management actions do not claim success after storage failure', () 
   // saveMemories failures surface an alert before returning (UX improvement),
   // so the return is wrapped in a block rather than inline.
   assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
-  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
-  assert.match(html, /const mergeRoleId = currentMemId;/);
+  const merge=html.slice(html.indexOf('async function doMerge()'),html.indexOf('// ---- 折叠卡片 ----'));
+  assert.match(merge, /const mergeRoleId=String\(currentMemId\|\|''\)/);
+  assert.match(merge, /recall\.appendReviewCandidates\(mergeRoleId,[\s\S]*?source:'merge-candidate'/);
+  assert.match(merge, /if \(!result\.ok\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.doesNotMatch(merge, /saveMemories\(mergeRoleId/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
   assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
 });
@@ -224,8 +227,13 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   assert.ok(start !== -1 && end > start);
   const summary = html.slice(start, end);
   // Variable renamed to summaryId (stable across AI requests + picker changes).
-  assert.match(summary, /const summaryId = currentMemId;/);
-  assert.match(summary, /if \(!saveMemories\(summaryId, mems\)\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.match(summary, /const summaryId=String\(currentMemId\|\|''\)/);
+  const save=summary.indexOf('recall.appendReviewCandidates(summaryId');
+  const guard=summary.indexOf('if (!result.ok)',save);
+  const cursor=summary.indexOf('localStorage.setItem(cursorKey',guard);
+  assert.ok(save>=0 && guard>save && cursor>guard);
+  assert.match(summary.slice(guard,cursor),/return;/);
+  assert.match(summary,/if \(localStorage\.getItem\(cursorKey\)!==String\(processedTo\)\)/);
   assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
   assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
 });

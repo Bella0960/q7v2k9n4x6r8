@@ -621,12 +621,19 @@
 
     // 清空后整份写入；逐键 try/catch，任一键失败即视为整体失败
     function restore(snap) {
-        localStorage.clear();
         var failed = false;
-        Object.keys(snap).forEach(function (k) {
-            try { localStorage.setItem(k, String(snap[k])); }
-            catch (e) { failed = true; }
-        });
+        try {
+            localStorage.clear();
+            Object.keys(snap).forEach(function(k) {
+                try {
+                    localStorage.setItem(k,String(snap[k]));
+                    if (localStorage.getItem(k)!==String(snap[k])) failed=true;
+                } catch(e) { failed=true; }
+            });
+            // Check the final key set as well as every value: clear can fail silently.
+            if (Object.keys(localStorage).some(function(k) { return !Object.prototype.hasOwnProperty.call(snap,k); })) failed=true;
+            if (Object.keys(snap).some(function(k) { return localStorage.getItem(k)!==String(snap[k]); })) failed=true;
+        } catch(e) { failed=true; }
         return !failed;
     }
 
@@ -636,12 +643,13 @@
         var registry = backupRegistry();
         if (!registry || !registry.get(scope)) return false;
         var failed = false;
+        if (Object.keys(snap).some(function(k) { return !registry.belongsTo(scope,k) || neverBackupKey(k) || SECRET_KEYS.indexOf(k)>=0; })) return false;
         Object.keys(localStorage).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
                 SECRET_KEYS.indexOf(k) >= 0) return;
             if (PRESERVE_ON_MISSING_KEYS.indexOf(k) >= 0) return;
             if (Object.prototype.hasOwnProperty.call(snap,k)) return;
-            try { localStorage.removeItem(k); } catch(e) { failed = true; }
+            try { localStorage.removeItem(k); if(localStorage.getItem(k)!==null) failed=true; } catch(e) { failed = true; }
         });
         Object.keys(snap).forEach(function(k) {
             if (!registry.belongsTo(scope,k) || neverBackupKey(k) ||
@@ -1520,6 +1528,65 @@
         var dataKeys = Object.keys(data);
         dataKeys.forEach(function (key) {
             if (typeof data[key] !== 'string') fail('localStorage 键 ' + key + ' 的值不是字符串');
+        });
+        // A backup may restore an older complete revision history, but never an
+        // internally broken one. Plain legacy text and unknown ordinary fields remain compatible.
+        function checkMemoryRecords(records, roleId, label) {
+            if (!Array.isArray(records)) { fail(label+' 记忆结构无效'); return; }
+            var ids=new Map(), links=new Map(), children=new Map();
+            function superseded(m) { return m && ['superseded-fixed','superseded-confirmed'].includes(m.status); }
+            function owned(m) { return m && typeof m.id==='string' && !!m.id &&
+                String(m.sourceRoleId||'')===roleId && (m.roleId==null || String(m.roleId)===roleId) &&
+                m.privateFromGroup!==true && !['group_private','group_game_private'].includes(m.type) &&
+                !['private','role_only'].includes(m.visibility); }
+            function invalid() { fail(label+' 记忆修订链不完整或归属不一致'); }
+            for (var m of records) {
+                if (typeof m==='string') continue;
+                if (!m || typeof m!=='object' || Array.isArray(m)) { fail(label+' 含无效记忆记录'); return; }
+                if (m.id!=null) { var id=String(m.id); ids.set(id,ids.has(id)?null:m); }
+            }
+            for (var m of records) {
+                if (!m || typeof m!=='object' || (m.source!=='user-correction' && !superseded(m) && m.status!=='withdrawn')) continue;
+                if (!owned(m) || ids.get(m.id)!==m) { invalid(); return; }
+                if (m.source!=='user-correction') {
+                    if (m.status==='withdrawn') { invalid(); return; }
+                    continue;
+                }
+                if (!['fixed','confirmed','superseded-fixed','superseded-confirmed','withdrawn'].includes(m.status) ||
+                    !Array.isArray(m.sourceMemoryIds) || m.sourceMemoryIds.length!==1 || typeof m.sourceMemoryIds[0]!=='string') { invalid(); return; }
+                var parent=ids.get(m.sourceMemoryIds[0]);
+                if (!owned(parent) || parent===m) { invalid(); return; }
+                links.set(m.id,parent.id);
+                if (m.status!=='withdrawn') {
+                    if (!superseded(parent) || children.has(parent.id) ||
+                        (m.status!==parent.status && m.status!==parent.status.slice('superseded-'.length))) { invalid(); return; }
+                    children.set(parent.id,m.id);
+                }
+            }
+            for (var m of records) if (superseded(m) && !children.has(m.id)) { invalid(); return; }
+            for (var id of links.keys()) {
+                var seen=new Set(), cur=id;
+                while(links.has(cur)) {
+                    if(seen.has(cur)) { invalid(); return; }
+                    seen.add(cur); cur=links.get(cur);
+                }
+            }
+        }
+        dataKeys.forEach(function(key) {
+            if (typeof data[key]!=='string') return;
+            if (key.indexOf('chat_memories_')===0) {
+                try { checkMemoryRecords(JSON.parse(data[key]),key.slice('chat_memories_'.length),key); }
+                catch(e) { fail(key+' 记忆 JSON 损坏'); }
+            } else if(key==='phone_data_v2') {
+                try {
+                    var root=JSON.parse(data[key]);
+                    if(!root || typeof root!=='object' || Array.isArray(root)) { fail('旧版角色数据结构无效'); return; }
+                    Object.keys(root).forEach(function(roleId) {
+                        var bucket=root[roleId];
+                        if(bucket && bucket.memories!=null) checkMemoryRecords(bucket.memories.items,roleId,'旧版角色 '+roleId);
+                    });
+                } catch(e) { fail('旧版角色数据 JSON 损坏'); }
+            }
         });
         report.stats.localStorage = dataKeys.length;
         if (typeof meta.count === 'number' && meta.count !== dataKeys.length)
