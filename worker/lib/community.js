@@ -70,14 +70,18 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
   const actor=await joined(request),other=match[1];
   if(other===actor.account_id)throw new ApiError(400,'INVALID_RELATIONSHIP','不能对自己执行此操作');
   if(!sql("SELECT account_id FROM community_members WHERE account_id=? AND status='active'",other)[0])throw new ApiError(404,'MEMBER_NOT_FOUND','社区成员不存在');
+  if(kind==='follow'&&method==='POST'&&sql('SELECT 1 FROM community_blocks WHERE (blocker_account_id=? AND blocked_account_id=?) OR (blocker_account_id=? AND blocked_account_id=?) LIMIT 1',actor.account_id,other,other,actor.account_id)[0])throw new ApiError(403,'RELATIONSHIP_BLOCKED','屏蔽关系下不能关注');
   const table=kind==='follow'?'community_follows':'community_blocks',left=kind==='follow'?'follower_account_id':'blocker_account_id',right=kind==='follow'?'followed_account_id':'blocked_account_id';
   if(method==='POST'){sql('INSERT OR IGNORE INTO '+table+'('+left+','+right+',created_at) VALUES(?,?,?)',actor.account_id,other,now());if(kind==='block'){sql('DELETE FROM community_follows WHERE (follower_account_id=? AND followed_account_id=?) OR (follower_account_id=? AND followed_account_id=?)',actor.account_id,other,other,actor.account_id);const conversation=sql('SELECT id FROM community_conversations WHERE pair_key=?',pairKey(actor.account_id,other))[0];if(conversation)await revokeRealtime(conversation.id);}}
   else sql('DELETE FROM '+table+' WHERE '+left+'=? AND '+right+'=?',actor.account_id,other);
   return ok({active:method==='POST'});
  }
+ function visiblePost(postId,accountId){
+  return sql("SELECT p.id FROM community_posts p WHERE p.id=? AND p.status='published' AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=p.author_account_id) OR (b.blocker_account_id=p.author_account_id AND b.blocked_account_id=?))",postId,accountId,accountId)[0];
+ }
  async function react(request,match,method,kind){
   const actor=await joined(request),postId=match[1];
-  if(!sql("SELECT id FROM community_posts WHERE id=? AND status='published'",postId)[0])throw new ApiError(404,'POST_NOT_FOUND','帖子不存在或不可见');
+  if(!visiblePost(postId,actor.account_id))throw new ApiError(404,'POST_NOT_FOUND','帖子不存在或不可见');
   const table=kind==='like'?'community_post_likes':'community_bookmarks';
   if(method==='POST')sql('INSERT OR IGNORE INTO '+table+'(post_id,account_id,created_at) VALUES(?,?,?)',postId,actor.account_id,now());
   else sql('DELETE FROM '+table+' WHERE post_id=? AND account_id=?',postId,actor.account_id);
@@ -341,9 +345,9 @@ export function createCommunity({store,accountAuth,env={},now=()=>Date.now()}) {
    }
    const match=/^\/api\/community\/posts\/([A-Za-z0-9_-]{16,64})\/comments$/.exec(path);
    if(match&&['GET','POST'].includes(method)){
-    const actor=await joined(request),post=sql("SELECT id FROM community_posts WHERE id=? AND status='published'",match[1])[0];
+    const actor=await joined(request),post=visiblePost(match[1],actor.account_id);
     if(!post)throw new ApiError(404,'POST_NOT_FOUND','帖子不存在或不可见');
-    if(method==='GET'){const rows=sql("SELECT c.id,c.body,c.created_at,a.username AS author FROM community_comments c JOIN mao_accounts a ON a.id=c.author_account_id WHERE c.post_id=? AND c.status='published' ORDER BY c.created_at,c.id LIMIT 100",match[1]);return ok({comments:rows.map(c=>({...c,createdAt:Number(c.created_at)}))});}
+    if(method==='GET'){const rows=sql("SELECT c.id,c.body,c.created_at,a.username AS author FROM community_comments c JOIN mao_accounts a ON a.id=c.author_account_id WHERE c.post_id=? AND c.status='published' AND NOT EXISTS(SELECT 1 FROM community_blocks b WHERE (b.blocker_account_id=? AND b.blocked_account_id=c.author_account_id) OR (b.blocker_account_id=c.author_account_id AND b.blocked_account_id=?)) ORDER BY c.created_at,c.id LIMIT 100",match[1],actor.account_id,actor.account_id);return ok({comments:rows.map(c=>({...c,createdAt:Number(c.created_at)}))});}
     const body=await readJsonBody(request,4096),content=String(body.body||'').trim();if(!content||content.length>1000)throw new ApiError(400,'INVALID_COMMENT','回复不能为空且不能超过 1000 字');
     const commentId=id(),timestamp=now();sql("INSERT INTO community_comments(id,post_id,author_account_id,body,created_at) VALUES(?,?,?,?,?)",commentId,match[1],actor.account_id,content,timestamp);return ok({comment:{id:commentId,body:content,createdAt:timestamp}});
    }
