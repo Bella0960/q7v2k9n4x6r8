@@ -227,6 +227,18 @@ test('1. every member card is collapsed by default for 2, 5 and 8 members', asyn
   }
 });
 
+test('1a. missing or dissolved group shows an error without a page exception', async () => {
+  await withPage({ phone_groups: [], ai_custom_characters: [] },
+    '/chat/chat/group-play.html?id=g-missing', async (page) => {
+      const errors = [];
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.reload({ waitUntil: 'load' });
+      await page.locator('#mainContent .error').waitFor({ state: 'visible' });
+      assert.match(await page.locator('.top-copy h1').innerText(), /群聊不存在/);
+      assert.deepEqual(errors, []);
+    });
+});
+
 test('1b. status compacts keep avatar, nickname, role name and group nickname', async () => {
   const members = [
     makeMember('c1', '角色一', { nickname: '小一' }),

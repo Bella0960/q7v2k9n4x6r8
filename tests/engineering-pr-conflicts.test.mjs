@@ -95,7 +95,7 @@ test('command line scans exact Git paths across committed and working-tree chang
   const pr={number:12,state:'open',head:{ref:'other',sha:'${head}'},base:{sha:'${base}'}};
   return response(page?[pr]:[],page?null:url+'&page=2');
  };`;
- const args=['--import','data:text/javascript,'+encodeURIComponent(fetchStub),script,'--json'];
+ const args=['--import','data:text/javascript,'+encodeURIComponent(fetchStub),script,'--json','--ownership'];
  assert.throws(
   ()=>execFileSync(process.execPath,args,{cwd:directory,encoding:'utf8',stdio:'pipe'}),
   error=>{
@@ -109,7 +109,7 @@ test('command line scans exact Git paths across committed and working-tree chang
   status:403,headers:{'x-ratelimit-remaining':'0'}
  });`;
  assert.throws(
-  ()=>execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(blocked),script,'--json'],
+  ()=>execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(blocked),script,'--json','--ownership'],
    {cwd:directory,encoding:'utf8',stdio:'pipe'}),
   error=>{
    assert.equal(error.status,1);

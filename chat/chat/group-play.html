@@ -275,7 +275,8 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
   var group=findGroup();
   if(!group || String(group.id).charAt(0)!=='g'||!window.GroupGovernance?.userIsInGroup(group)){
     document.getElementById('mainContent').innerHTML='<div class="error">没有找到这条群聊记录。<br>可能群聊已经被解散，或链接已失效。</div>';
-    document.getElementById('groupTitle').textContent='群聊不存在';
+    var missingTitle=document.getElementById('groupTitle')||document.querySelector('.top-copy h1');
+    if(missingTitle)missingTitle.textContent='群聊不存在';
   }else{
     if(!group.settings||typeof group.settings!=='object')group.settings={};
     var defaults={scheduleEnabled:false,memorySharing:false,spectatorMode:false,allowRoleActions:false,allowRoleInvitations:true,allowPrivateMessages:true,autoTalkEnabled:false,relationshipDynamicsEnabled:true,followUpEnabled:false};

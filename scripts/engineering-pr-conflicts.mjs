@@ -305,32 +305,49 @@ export async function runConflictAudit({
   contentConflictSkippedPullRequestNumbers:[...new Set(skippedPullRequestNumbers)].sort((a,b)=>a-b),
   contentConflicts:contentConflicts.map(finding=>({number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths}))};
 }
-function render(r){
+function render(r,{ownership=false}={}){
  const displayPath=path=>/[\u0000-\u001f\u007f-\u009f]/.test(path)
   ?JSON.stringify(path).replace(/[\u007f-\u009f]/g,char=>'\\u'+char.charCodeAt(0).toString(16).padStart(4,'0'))
   :path;
- const lines=['MAOMAO engineering ownership scan','Repository: '+r.repository,'Branch: '+(r.currentBranch||'(detached)'),
+ const lines=[ownership?'MAOMAO engineering ownership scan':'MAOMAO engineering real content-conflict audit',
+ 'Repository: '+r.repository,'Branch: '+(r.currentBranch||'(detached)'),
  'Changed paths: '+r.changedPathCount,'Open PRs scanned: '+(r.openPullRequestCount??'not scanned'),
  'Exact file overlaps: '+r.exactOverlapCount,'Shared hotspots: '+r.sharedHotspotCount,'Same-module overlaps: '+r.moduleOverlapCount,''];
- if(!r.scanPerformed){lines.push('No branch or working-tree changes; no ownership conclusion was made.');return lines.join('\n');}
+ if(!r.scanPerformed){lines.push('No branch or working-tree changes; no conflict-free conclusion was made.');return lines.join('\n');}
  if(!r.findings.length)lines.push('No overlapping open PR paths were found.');
  for(const f of r.findings){
-  lines.push((f.number?'#'+f.number:'Open PR')+' · '+f.severity+' · '+(f.branch||'unknown branch'));
+  const content=f.contentMergeStatus?' · '+f.contentMergeStatus:'';
+  lines.push((f.number?'#'+f.number:'Open PR')+' · '+f.severity+content+' · '+(f.branch||'unknown branch'));
   if(f.title)lines.push('  '+f.title);
-  for(const p of f.exactPaths)lines.push('  BLOCK: '+displayPath(p));
+  for(const p of f.exactPaths)lines.push((ownership?'  BLOCK: ':f.contentConflict?'  CONTENT CONFLICT: ':'  OVERLAP: ')+displayPath(p));
   for(const p of f.sharedHotspots)lines.push('  SHARED '+p.scope+': '+displayPath(p.currentPath)+' ↔ '+displayPath(p.otherPath));
   for(const p of f.moduleOverlaps)lines.push('  REVIEW '+p.scope+': '+displayPath(p.currentPath)+' ↔ '+displayPath(p.otherPath));
   if(f.url)lines.push('  '+f.url);
  }
- lines.push('','Advisory only: file overlap is not a complete semantic conflict prediction or integration authorization.');
+ if(!ownership&&r.contentConflictChecksPerformed){
+  lines.push('','Three-way content checks: '+r.contentConflictCheckedPullRequestNumbers.length+' checked, '+
+   r.contentConflictSkippedPullRequestNumbers.length+' advisory-only, '+r.contentConflictCount+' real conflict(s).');
+ }
+ lines.push('',ownership
+  ?'Ownership mode: exact file overlap blocks concurrent editing; it is not proof of a Git content conflict.'
+  :'File overlap is advisory. Only failed three-way content application blocks; an incomplete audit is an error.');
  return lines.join('\n');
 }
 async function main(){
  try{
-  const argv=process.argv.slice(2),json=argv.includes('--json');
-  if(argv.includes('--help')){console.log('Usage: npm run eng:conflicts -- [--json]');return;}
-  if(argv.some(x=>x!=='--json'))throw new Error('Only --json and --help are supported');
-  const r=await runConflictAudit();console.log(json?JSON.stringify(r,null,2):render(r));if(r.exactOverlapCount)process.exitCode=2;
- }catch(e){console.error('Ownership scan incomplete; do not treat this branch as conflict-free.');console.error(clean(e?.message)||'Unknown scan error');process.exitCode=1;}
+  const argv=process.argv.slice(2),json=argv.includes('--json'),ownership=argv.includes('--ownership');
+  const supported=new Set(['--json','--ownership','--help']);
+  if(argv.includes('--help')){
+   console.log('Usage: npm run eng:conflicts -- [--json] [--ownership]');
+   console.log('Default: real three-way content-conflict audit; exit 2 only for content conflicts.');
+   console.log('--ownership: legacy exact-file ownership gate; exit 2 for any exact path overlap.');
+   return;
+  }
+  if(argv.some(x=>!supported.has(x)))throw new Error('Only --json, --ownership and --help are supported');
+  const r=await runConflictAudit({checkContentConflicts:!ownership});
+  console.log(json?JSON.stringify(r,null,2):render(r,{ownership}));
+  if(!r.scanPerformed)process.exitCode=1;
+  else if(ownership?r.exactOverlapCount:r.contentConflictCount>0)process.exitCode=2;
+ }catch(e){console.error('Conflict scan incomplete; do not treat this branch as conflict-free.');console.error(clean(e?.message)||'Unknown scan error');process.exitCode=1;}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href)await main();

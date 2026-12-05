@@ -1,0 +1,76 @@
+{
+  "schema": "maomao-design-lock/v1",
+  "status": "CANDIDATE_BASELINE_NOT_OWNER_APPROVED",
+  "sourceSHA": "NOT_RECORDED",
+  "recordedAt": "2026-12-05T20:53:46.897Z",
+  "environment": "Chromium; DPR1; reduced-motion; empty synthetic storage; service workers blocked",
+  "screenshotDifferenceThreshold": 0.002,
+  "thresholdPolicy": "Initial inherited threshold. Changes require owner approval and preserved comparison artifacts.",
+  "approval": {
+    "chatV11": "INHERITED_PROTECTION_NOT_PIXEL_REAPPROVED",
+    "forum": "INHERITED_PROTECTION_NOT_PIXEL_REAPPROVED",
+    "settingsUpper": "CANDIDATE_FROM_20261205_CONFIRMED_DIRECTION"
+  },
+  "targets": {
+    "settings": {
+      "sourcePath": "settings/settings.html",
+      "allowedThemes": [
+        "light"
+      ],
+      "variants": {
+        "375x812": {
+          "screenshotHash": "12e7af6340f6419826fe5f0ba989553acf552fedbdacd8ddc8440e5797efe755",
+          "styleHash": "9fac6631c720f9fe6504bf1d3d1b99b596e37f9c669cbc28ba5da43a4e937154"
+        },
+        "390x844": {
+          "screenshotHash": "106556addba6e1688c1baba3226561bcc4d6b3f349d858e2aeb0757d13715a0d",
+          "styleHash": "e62846efac7845a102184e4ed758ff7bdeba65ca11b4b43036c2aa85c87b393d"
+        },
+        "430x932": {
+          "screenshotHash": "ff4d12462631d00689fe64e3834d7b312a8d8f68fdc9b57e4e6fb7bd2cffac05",
+          "styleHash": "c1cc1e27734906086b13344859d6f26a1fad45852b7893cb809a1549c0000cc5"
+        }
+      }
+    },
+    "chat": {
+      "sourcePath": "chat/chat/chat.html",
+      "allowedThemes": [
+        "default"
+      ],
+      "variants": {
+        "375x812": {
+          "screenshotHash": "0d7c378abcfed1d169fdc29129623b448b57102bc5e2f68877f0356b6b3a9b22",
+          "styleHash": "1efb2140e9631d4622c88b61d6db49d23639de4f70b5a3f4c38c0075ae05717a"
+        },
+        "390x844": {
+          "screenshotHash": "b6381f7865440ef9730d085c1a1c96acec148987ebd8cae65dbbe489bcf55a06",
+          "styleHash": "65b57442588b936e5c99453943907addfffc2826516125d58d160fdc56933bb9"
+        },
+        "430x932": {
+          "screenshotHash": "e55c0b6ef12080fa006e2e5140bebde2135202ae3f5da927842bcf5fe4e30bba",
+          "styleHash": "393f464df30260639ff18c46da3facfbb15a304695691464e0e140cfa9889bd5"
+        }
+      }
+    },
+    "forum": {
+      "sourcePath": "forum/forum.html",
+      "allowedThemes": [
+        "forum-default"
+      ],
+      "variants": {
+        "375x812": {
+          "screenshotHash": "d0b04c8c4a6c3697f95f1ca5b537c8717576017478354302a5d1b65dc0837056",
+          "styleHash": "2fe6662e31c29a2b1a541c1d202e7b611204740cee7248bfa4e8081d0be213f1"
+        },
+        "390x844": {
+          "screenshotHash": "a121f9f77ccfc0654d9028b9db0fd793c1083d88b9378b7703802cbd4d54da51",
+          "styleHash": "e0dfb1053f58e9626755f64576f44d3dba55245bdf18ef19e751e2d296b63f20"
+        },
+        "430x932": {
+          "screenshotHash": "2c2a7cbd3f1714e8cdac248266bde3e10ef54aff9fbfc59f5d3b5e4db2087b9a",
+          "styleHash": "289ae86be33c64a550ecbf9cedb4b0ebbf8d237ff79fdbf9e53294f8a4cee5b7"
+        }
+      }
+    }
+  }
+}

@@ -41,7 +41,9 @@ test('settings preserve the existing full backup UI and load modular registry fi
   assert.ok(html.includes('id="rowExportModule"'));
   assert.ok(html.includes('id="rowImportModule"'));
   assert.ok(html.indexOf('src="js/backup-modules.js"')<html.indexOf('src="js/backup.js"'));
-  assert.ok(html.includes('非常非常机密，一定要妥善保存'));
+  assert.ok(html.includes('class="settings-footnote"'));
+  assert.ok(html.includes('管理员永久 ID、账号密码校验资料和云端会话由服务器独立保护'));
+  assert.ok(html.indexOf('class="settings-footnote"') > html.indexOf('id="rowImportModule"'));
 });
 test('each built-in category owns keys and IndexedDB while cloud identity remains outside browser backup',()=>{
   const {reg,tools}=browser();

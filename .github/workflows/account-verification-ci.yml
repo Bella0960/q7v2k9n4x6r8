@@ -53,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +e
-          npm run --silent eng:conflicts -- --json > "$RUNNER_TEMP/account-ownership.json"
+          npm run --silent eng:conflicts -- --json --ownership > "$RUNNER_TEMP/account-ownership.json"
           scan_status=$?
           set -e
           if [ "$scan_status" -ne 0 ] && [ "$scan_status" -ne 2 ]; then
