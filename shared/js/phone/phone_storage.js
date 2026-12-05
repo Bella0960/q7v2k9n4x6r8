@@ -306,10 +306,11 @@
     };
 
     // Prompt projection is read-only: keep raw records for memory management and backup.
-    NS.selectActiveMemories = function (list, contactId) {
+    NS.selectActiveMemories = function (list, contactId, options) {
         if (contactId == null || !String(contactId).trim()) return [];
         var owner = String(contactId);
         return (Array.isArray(list) ? list : []).filter(function (m) {
+            if (typeof m === 'string') return !!(options && options.allowScopedLegacyText === true && m.trim());
             if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
             if ((m.sourceRoleId != null && String(m.sourceRoleId) !== owner) ||
                 (m.roleId != null && String(m.roleId) !== owner)) return false;

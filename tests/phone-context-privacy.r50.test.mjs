@@ -5,11 +5,16 @@ import { runInNewContext } from 'node:vm';
 
 function fixture(overrides = {}) {
   const requests = [];
+  const projectionSource = readFileSync('shared/js/phone/phone_storage.js', 'utf8');
+  const projectionStart = projectionSource.indexOf('    NS.selectActiveMemories = function');
+  const projectionEnd = projectionSource.indexOf('    NS.saveMemories = function', projectionStart);
+  const projection = runInNewContext('var NS={};'+projectionSource.slice(projectionStart,projectionEnd)+'; NS.selectActiveMemories');
   const window = {
     document: {querySelector: () => ({content: 'account-a'})},
     __MAO_ACCOUNT_SCOPE__: {ready:true, accountId:'account-a'},
     RoleWorldbookBindings: {filterBooks: () => ({ok:true, books:[]})},
     PhoneStorage: {
+      selectActiveMemories: projection,
       getCharacters: () => [{id: 'a', name: '同名'}, {id: 'b', name: '同名'}],
       getWorldbooks: () => [],
       getMemories: () => [{sourceRoleId: 'b', text: 'OTHER_MEMORY'}, {text: 'UNOWNED_MEMORY'}],

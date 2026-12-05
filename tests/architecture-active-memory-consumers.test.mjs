@@ -52,3 +52,14 @@ test('actual offline prompt memory block has same projection',()=>{
  const lines=new Function('_storage','roleId',dateSource.slice(start,end)+'\nreturn memLines;')(f.Storage,'A');
  assert.deepEqual(lines,['· confirmed fact','· pinned','· legacy']);
 });
+
+test('only explicitly scoped legacy text is allowed in the shared context',()=>{
+ const f=fixture();
+ const start=contextSource.indexOf('    function isPrivateGroupRecord('),end=contextSource.indexOf('    NS.buildPhoneRoleContext',start);
+ const make=storage=>new Function('Storage',contextSource.slice(start,end)+'\nreturn readRoleMemories;')(storage);
+ f.map.set('chat_memories_A',JSON.stringify(['old text',valid]));
+ assert.deepEqual(make(f.Storage)('A'),['old text',valid]);
+ const adapter={getMemories:()=>['unknown owner',valid],selectActiveMemories:f.Storage.selectActiveMemories};
+ assert.deepEqual(make(adapter)('A'),[valid]);
+ assert.deepEqual(f.Storage.selectActiveMemories(['old text'],'A'),[]);
+});

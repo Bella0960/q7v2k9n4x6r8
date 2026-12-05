@@ -489,7 +489,7 @@
             return owner != null ? String(owner) === String(contactId) : roleScoped;
         });
         if (typeof Storage.selectActiveMemories !== 'function') throw new Error('记忆过滤接口不可用');
-        return Storage.selectActiveMemories(scoped, contactId);
+        return Storage.selectActiveMemories(scoped, contactId, {allowScopedLegacyText: !!roleScoped});
     }
 
     NS.buildPhoneRoleContext = function (contactId, currentAppId, splitForBudget) {
