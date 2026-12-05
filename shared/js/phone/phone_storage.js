@@ -56,7 +56,18 @@
         } catch (e) { return fallback; }
     };
 
-    NS.rawSet = function (key, value) {
+    // Generic storage APIs must not bypass the memory-domain write policy.
+    function memoryRoleFromKey(key) {
+        var prefix = 'chat_memories_';
+        return typeof key === 'string' && key.indexOf(prefix) === 0 ? key.slice(prefix.length) : null;
+    }
+    function memoryArray(value) {
+        if (typeof value === 'string') {
+            try { value = JSON.parse(value); } catch (_) { return null; }
+        }
+        return Array.isArray(value) ? value : null;
+    }
+    function writeLegacyRaw(key, value) {
         try {
             if (typeof value === 'string') {
                 localStorage.setItem(key, value);
@@ -69,9 +80,24 @@
             emitStorageFailure(key, (e && e.name) || 'Error');
             return false;
         }
+    }
+
+    NS.rawSet = function (key, value, expectedSnapshot) {
+        var role = memoryRoleFromKey(key);
+        if (role === null) return writeLegacyRaw(key,value);
+        var list = memoryArray(value);
+        if (!role.trim() || !list) { emitStorageFailure(key,'ValidationFailed'); return false; }
+        // Route through the existing domain save including revision integrity,
+        // corruption checks, legacy recovery and optional caller snapshot.
+        return NS.saveMemories(role,list,expectedSnapshot);
     };
 
     NS.rawRemove = function (key) {
+        if (memoryRoleFromKey(key) !== null) {
+            // Removing the primary directly can revive an obsolete fallback.
+            // Explicit memory clear/removal belongs to the domain API.
+            emitStorageFailure(key,'MemoryDomainRequired'); return;
+        }
         try { localStorage.removeItem(key); } catch (e) {}
     };
 
@@ -372,7 +398,7 @@
                 emitStorageFailure(key,'RevisionConflict'); return false;
             }
         } catch (error) { emitStorageFailure(key,'PrimaryUnavailable'); return false; }
-        if (!NS.rawSet(key, serialized)) return false;
+        if (!writeLegacyRaw(key, serialized)) return false;
         // Silent drops and storage-shim success must not authorize deleting a legacy duplicate.
         try {
             if (localStorage.getItem(key) !== serialized) {
@@ -907,12 +933,19 @@
             return _probeToResult(probe, expectedShape);
         };
 
-        R.rawSet = function (key, value) {
+        R.rawSet = function (key, value, expectedSnapshot) {
+            var role = memoryRoleFromKey(key);
+            if (role !== null) {
+                var list = memoryArray(value);
+                if (!role.trim() || !list) return failResult(ERR.VALIDATION_FAILED,'memory requires a target and an array',false);
+                return R.saveMemories(role,list,expectedSnapshot);
+            }
             var out = _write(key, value);
             return _writeToResult(out, key);
         };
 
         R.rawRemove = function (key) {
+            if (memoryRoleFromKey(key) !== null) return failResult(ERR.CONFLICT,'memory removal requires the domain API',false);
             var out = _remove(key);
             if (out.state === 'ok') return okResult(true, { removed: key });
             return failResult(ERR.DB_UNAVAILABLE,

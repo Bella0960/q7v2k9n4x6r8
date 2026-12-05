@@ -27,3 +27,43 @@ for(const op of ['update','saveMemory','removeMemory','migrate','import'])test('
 test('ordinary compatible writes still work with fresh snapshots',()=>{const f=fixture();assert.equal(f.storage.result.saveMemories('A',[old,newer],JSON.stringify([old])).ok,true);assert.equal(f.repo.update('A','old',{content:'changed'},1).ok,true);assert.equal(f.records()[1].id,'new');});
 test('recall append rejects concurrent change between source read and write',()=>{const f=fixture();const save=f.storage.saveMemories;f.storage.saveMemories=(id,list,expected)=>{f.data.set(K,JSON.stringify([old,newer]));return save(id,list,expected);};assert.equal(f.recall.upsertMemory('A',{content:'different memory'}).ok,false);assert.deepEqual(f.records(),[old,newer]);});
 test('repository merge preserves ordinary records without IDs',()=>{const f=fixture({[K]:JSON.stringify(['legacy text',{content:'idless'},old])});assert.equal(f.repo.import('A',[newer],false).ok,true);assert.deepEqual(f.records().slice(0,2),['legacy text',{content:'idless'}]);});
+
+test('legacy and result raw memory writes use the domain validation and retain ordinary key behavior',()=>{
+ const f=fixture();
+ assert.equal(f.storage.rawSet(K,'{"broken":true}'),false);
+ assert.equal(f.storage.result.rawSet(K,'[broken').error.code,'VALIDATION_FAILED');
+ assert.equal(f.storage.rawSet(K,JSON.stringify([old,newer]),JSON.stringify([old])),true);
+ assert.equal(f.storage.result.rawSet(K,[],JSON.stringify([old])).error.code,'CONFLICT');
+ assert.equal(f.storage.rawSet(K,[],JSON.stringify([old])),false);
+ assert.deepEqual(f.records(),[old,newer]);
+ assert.equal(f.storage.rawSet('ordinary','text'),true);
+ assert.equal(f.storage.result.rawSet('ordinary',{ok:true}).ok,true);
+ assert.equal(f.storage.result.rawRemove('ordinary').ok,true);
+});
+test('raw setters cannot overwrite corrupt primary bytes or discard protected revision records',()=>{
+ const corrupt=fixture({[K]:'{"broken":true}'});
+ assert.equal(corrupt.storage.rawSet(K,[]),false);
+ assert.equal(corrupt.storage.result.rawSet(K,[]).error.code,'CORRUPT_DATA');
+ assert.equal(corrupt.data.get(K),'{"broken":true}');
+ const superseded={...old,status:'superseded-confirmed'},revision={id:'r',status:'confirmed',source:'user-correction',sourceRoleId:'A',sourceMemoryIds:['old'],content:'replacement'};
+ const f=fixture({[K]:JSON.stringify([superseded,revision])});
+ assert.equal(f.storage.rawSet(K,[]),false);
+ assert.equal(f.storage.result.rawSet(K,[old]).error.code,'CONFLICT');
+ assert.deepEqual(f.records(),[superseded,revision]);
+});
+test('raw removal cannot reveal a stale legacy fallback; domain clear remains available',()=>{
+ const f=fixture({[K]:JSON.stringify([old]),[ROOT]:JSON.stringify({A:{memories:{items:[newer]}}})});
+ f.storage.rawRemove(K);
+ assert.equal(f.storage.result.rawRemove(K).error.code,'CONFLICT');
+ assert.deepEqual(f.records(),[old]);
+ assert.equal(f.repo.clearScope('A').ok,true);
+ assert.deepEqual(f.records(),[]);
+ assert.equal(f.storage.getMemories('A').length,0);
+ assert.deepEqual(JSON.parse(f.data.get(ROOT)).A.memories.items,[newer]);
+});
+test('whole-scope repository removal refuses a change after reading the source',()=>{
+ const f=fixture(),save=f.storage.result.saveMemories;
+ f.storage.result.saveMemories=(id,list,expected)=>{f.data.set(K,JSON.stringify([old,newer]));return save(id,list,expected);};
+ assert.equal(f.repo.clearScope('A').error.code,'CONFLICT');
+ assert.deepEqual(f.records(),[old,newer]);
+});

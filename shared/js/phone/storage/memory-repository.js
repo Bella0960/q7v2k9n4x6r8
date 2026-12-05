@@ -184,7 +184,9 @@
         if (!this._storage) return storageFailure('DB_UNAVAILABLE', 'no storage engine', true);
         if (typeof this._storage.saveMemories === 'function') {
             // An authoritative empty array prevents a stale legacy copy from reappearing.
-            return this._storage.saveMemories(contactId, []);
+            var read = this.readMemories(contactId);
+            if (!read.ok) return read;
+            return this._storage.saveMemories(contactId, [], JSON.stringify(read.value));
         }
         return this._storage.rawRemove(_key(contactId));
     };
