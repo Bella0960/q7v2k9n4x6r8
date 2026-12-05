@@ -225,6 +225,12 @@
     host.appendChild(mini);
 
     var titleEl = layer.querySelector('[data-call-title]');
+    // Initialize the visible title for both private and group calls before any
+    // connection/switch event; the template default is voice-only.
+    titleEl.textContent = isGroupCall
+      ? (type === 'video' ? '群视频通话' : '群语音通话')
+      : (type === 'video' ? '视频通话' : '语音通话');
+    layer.setAttribute('aria-label', titleEl.textContent);
     var timerEl = layer.querySelector('[data-call-timer]');
     var stateEl = layer.querySelector('[data-call-state]');
     var roleNameEl = layer.querySelector('[data-role-name]');
@@ -339,7 +345,6 @@
     createAvatar(layer.querySelector('[data-role-video]'), roleAvatar, displayName);
     createAvatar(layer.querySelector('[data-self-avatar]'), myAvatar, myName);
     if (isGroupCall) {
-      titleEl.textContent = type === 'video' ? '群视频通话' : '群语音通话';
       layer.querySelector('.maomao-call-kicker').textContent = 'MAOMAO / GROUP CALL';
       groupView.hidden = false;
       groupCount.textContent = groupParticipants.length + ' 位角色';
