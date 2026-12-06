@@ -92,10 +92,17 @@ test('native chat structures and preview share semantics; image scopes never aff
   const real=read('chat/chat/chat.html');
   assert.match(real,/class="cover-gradient-banner" id="coverBox"/);
   assert.match(real,/class="white-profile-stage"/);
-  assert.match(real,/class="floating-music-card"/);
   assert.match(real,/class="chat-slim-card"/);
-  for(const fragment of ['mock-cover','mock-profile-stage','mock-music-card','mock-card chat-slim-card','chat-title-row','chat-last-msg','mock-detail-header chat-header','mock-messages chat-stage'])
+  for(const fragment of ['r91-home-features','r91-home-cover','r91-home-share','r91-conversation-heading','今日碎片','分享时刻','最近对话'])
+    assert.ok(real.includes(fragment),'product missing V11 feature: '+fragment);
+  assert.doesNotMatch(real,/class="[^"]*\b(?:floating-music-card|arch-avatar-bridge|user-id-text)\b[^"]*"/);
+  assert.doesNotMatch(studioHTML,/class="[^"]*\b(?:mock-music-card|mock-profile-stage|mock-profile-avatar|mock-user-handle)\b[^"]*"/);
+  for(const fragment of ['mock-home-features','mock-cover','mock-share-cover','mock-list-stage','mock-conversation-heading','今日碎片','分享时刻','最近对话','mock-card chat-slim-card','chat-title-row','chat-last-msg','mock-detail-header chat-header','mock-messages chat-stage'])
     assert.ok(studioHTML.includes(fragment),'preview missing real feature: '+fragment);
+  const studioCSS = read('theme-studio/studio.css');
+  assert.match(studioCSS,/\.mock-wechat-header:not\(\[hidden\]\)\+\.mock-home-features\{display:none\}/);
+  assert.match(studioCSS,/\.mock-cover\{[^}]*--p-list-cover-image/);
+  assert.match(studioCSS,/\.mock-list-stage\{[^}]*--p-list-paper-image/);
   assert.match(studioHTML,/id="imageSlots"/);
   assert.match(studioHTML,/id="imageFile"/);
   assert.match(studioHTML,/id="previewMode"/);
@@ -124,4 +131,17 @@ test('new picture adapter is loaded only by chat list, detail and studio',()=>{
   assert.ok(workerCache.includes("'./shared/js/phone/character-card-client.js?v=" + signerVersion + "'"));
   assert.ok(workerCache.includes("'./worldbook/characters/js/characters-manager.js?v=" + managerVersion + "'"));
   assert.doesNotMatch(read('theme-studio/studio.js'),/localStorage\.setItem\([^)]*data:image/);
+});
+
+
+test('retired music and subtitle values remain backward-compatible without reviving the preview cards', () => {
+  const app = boot('/chat/chat/chat.html', {v:1, enabled:{list:true}, list:{musicBg:'#aabbcc', musicText:'#112233', headerSubText:'#667788'}});
+  const draft = app.api.read();
+  assert.equal(draft.list.musicBg, '#aabbcc');
+  assert.equal(draft.list.musicText, '#112233');
+  assert.equal(draft.list.headerSubText, '#667788');
+  assert.equal(app.api.save(draft), true);
+  assert.equal(app.api.read().list.musicBg, '#aabbcc');
+  assert.equal(app.api.read().list.musicText, '#112233');
+  assert.equal(app.api.read().list.headerSubText, '#667788');
 });

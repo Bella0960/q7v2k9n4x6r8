@@ -6,9 +6,11 @@ import path from 'node:path';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const chat=readFileSync(path.join(root,'chat/chat/chat.html'),'utf8');
 test('聊天列表所有创建群入口都通向真实创建弹窗',()=>{
-  assert.match(chat,/\['groupEntryBtn', 'silverGroupEntryBtn'\]\.forEach/);
-  assert.match(chat,/entry\.addEventListener\('click',[\s\S]*?openModal\(\)/);
-  assert.match(chat,/getElementById\('menuGroup'\)\.addEventListener[\s\S]*?getElementById\('groupEntryBtn'\)\.click\(\)/);
+  assert.doesNotMatch(chat,/id="groupEntryBtn"/);
+  assert.match(chat,/id="silverGroupEntryBtn"/);
+  assert.match(chat,/<template id="wechatHomeTemplate">[\s\S]*?id="menuGroup"[\s\S]*?<\/template>/);
+  assert.match(chat,/getElementById\('silverGroupEntryBtn'\)\.addEventListener\('click',[\s\S]*?openModal\(\)/);
+  assert.match(chat,/document\.addEventListener\('click', function\(e\) \{\s*var entry = e\.target\.closest\('#menuGroup'\);[\s\S]*?entry\.closest\('\.phone-mockup\[data-chat-theme-preset="wechat"\]'\)[\s\S]*?openModal\(\)/);
   assert.match(chat,/function openModal\(\)[\s\S]*?backdrop\.classList\.add\('show'\)/);
 });
 test('新群不覆盖损坏记录；需要成员；存储读回后才提示成功',()=>{
@@ -33,19 +35,39 @@ function simulateCreate(scenario) {
     ['phone_groups', scenario === 'corrupt' ? '{{' : '[]']
   ]);
   const elements = Object.create(null), rows = [], notices = [];
-  let renderCount = 0;
+  let renderCount = 0, openCount = 0, writeCount = 0;
+  const delegated = {};
+  const wechat = scenario === 'menu';
+  const fakeDocument = {
+    getElementById(id) { return elements[id] || null; },
+    addEventListener(type, fn) { (delegated[type] ||= []).push(fn); }
+  };
+  const shell = {};
   function element(id) {
     const item = {
       id, dataset: {}, value: '', style: {}, listeners: {}, visible: false,
+      attributes: {}, classes: new Set(), parent: null,
       addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+      setAttribute(key, value) { this.attributes[key] = String(value); },
+      closest(selector) {
+        if (selector === '#menuGroup') return id === 'menuGroup' ? this : this.parent?.closest(selector) || null;
+        if (selector === '.phone-mockup[data-chat-theme-preset="wechat"]') return id === 'menuGroup' && wechat ? shell : null;
+        return null;
+      },
       fire(type = 'click') {
-        (this.listeners[type] || []).forEach(fn => fn({
-          target: this, currentTarget: this, stopPropagation() {}
-        }));
+        let stopped = false;
+        const event = { target: this, currentTarget: this, stopPropagation() { stopped = true; } };
+        for (let node = this; node; node = node.parent) {
+          event.currentTarget = node;
+          (node.listeners[type] || []).forEach(fn => fn(event));
+          if (stopped) return;
+        }
+        event.currentTarget = fakeDocument;
+        (delegated[type] || []).forEach(fn => fn(event));
       },
       classList: {
-        add(c) { if (c === 'show') item.visible = true; },
-        remove(c) { if (c === 'show') item.visible = false; }
+        add(c) { item.classes.add(c); if (c === 'show') { item.visible = true; openCount++; } },
+        remove(c) { item.classes.delete(c); if (c === 'show') item.visible = false; }
       },
       focus() {},
       querySelectorAll() { return rows; }
@@ -54,9 +76,15 @@ function simulateCreate(scenario) {
   }
   [
     'groupModalBackdrop', 'groupNameInput', 'groupMembersList',
-    'groupEntryBtn', 'silverGroupEntryBtn', 'wechatMenu',
-    'groupModalCancel', 'groupModalCreate', 'menuGroup'
+    'silverGroupEntryBtn', 'groupModalCancel', 'groupModalCreate'
   ].forEach(id => { elements[id] = element(id); });
+  if (wechat || scenario === 'wrongTheme') {
+    ['wechatMenu', 'wechatGroupEntryBtn', 'menuGroup'].forEach(id => { elements[id] = element(id); });
+    elements.wechatMenu.style.display = 'block';
+    elements.wechatGroupEntryBtn.setAttribute('aria-expanded', 'true');
+    elements.menuGroupChild = element('menuGroupChild');
+    elements.menuGroupChild.parent = elements.menuGroup;
+  }
   let memberMarkup = '';
   Object.defineProperty(elements.groupMembersList, 'innerHTML', {
     get() { return memberMarkup; },
@@ -70,11 +98,14 @@ function simulateCreate(scenario) {
       }
     }
   });
-  const fakeDocument = { getElementById(id) { return elements[id] || null; } };
   const storage = {
     getItem(key) { return store.has(key) ? store.get(key) : null; },
     setItem(key, value) {
-      if (scenario === 'quota' && key === 'phone_groups') throw new Error('quota');
+      if (key === 'phone_groups') {
+        writeCount++;
+        if (scenario === 'quota') throw new Error('quota');
+        if (scenario === 'unconfirmed') return;
+      }
       store.set(key, String(value));
     }
   };
@@ -95,14 +126,27 @@ function simulateCreate(scenario) {
     helpers.escapeHtml, helpers.safeImgSrc
   );
   // Both existing entry routes use the actual creation script and DOM IDs.
-  (scenario === 'menu' ? elements.menuGroup : elements.silverGroupEntryBtn).fire();
+  (wechat || scenario === 'wrongTheme' ? elements.menuGroupChild : elements.silverGroupEntryBtn).fire();
+  if (scenario === 'wrongTheme') {
+    assert.equal(elements.groupModalBackdrop.visible, false, '非微信主题不能由旧菜单代理打开');
+    assert.equal(openCount, 0);
+    assert.equal(writeCount, 0);
+    return;
+  }
   assert.equal(elements.groupModalBackdrop.visible, true, '点击入口应出现创建弹窗');
-  elements.groupNameInput.value = '周末聊天群';
-  rows[0].fire();
+  assert.equal(openCount, 1, '同一次点击只打开一次');
+  if (wechat) {
+    assert.equal(elements.wechatMenu.style.display, 'none');
+    assert.equal(elements.wechatGroupEntryBtn.attributes['aria-expanded'], 'false');
+  }
+  elements.groupNameInput.value = scenario === 'emptyName' ? '   ' : '周末聊天群';
+  if (scenario !== 'noMembers') rows[0].fire();
   elements.groupModalCreate.fire();
   let saved = null;
   try { saved = JSON.parse(store.get('phone_groups')); } catch { /* 原记录被保护 */ }
-  return { saved, notices, renderCount, visible: elements.groupModalBackdrop.visible, memberMarkup };
+  return { saved, raw: store.get('phone_groups'), notices, renderCount, writeCount,
+    visible: elements.groupModalBackdrop.visible, memberMarkup,
+    name: elements.groupNameInput.value, selected: rows[0]?.classes.has('is-selected') };
 }
 
 test('模拟用户点击主题入口，选角色后真正创建群', () => {
@@ -111,12 +155,15 @@ test('模拟用户点击主题入口，选角色后真正创建群', () => {
   assert.equal(result.saved[0].name, '周末聊天群');
   assert.equal(result.saved[0].members[0].id, 'r_one');
   assert.equal(result.renderCount, 1);
+  assert.equal(result.writeCount, 1);
   assert.equal(result.visible, false);
   assert.ok(result.notices.includes('群聊已创建'));
 });
 test('模拟旧群数据损坏，不覆盖原始记录也不假报创建成功', () => {
   const result = simulateCreate('corrupt');
   assert.equal(result.saved, null);
+  assert.equal(result.raw, '{{');
+  assert.equal(result.writeCount, 0);
   assert.equal(result.renderCount, 0);
   assert.equal(result.visible, true);
   assert.match(result.notices.join(' '), /保护数据/);
@@ -127,6 +174,9 @@ test('模拟浏览器存储空间不足，保持弹窗与成员选择', () => {
   assert.equal(result.renderCount, 0);
   assert.equal(result.visible, true);
   assert.match(result.notices.join(' '), /保存失败/);
+  assert.equal(result.selected, true);
+  assert.equal(result.name, '周末聊天群');
+  assert.ok(!result.notices.includes('群聊已创建'));
 });
 
 test('导入角色含引号、HTML 或非法头像 URL 不应破坏成员选择，也不改变原始 ID', () => {
@@ -152,5 +202,30 @@ test('微信菜单的真实创建群入口也能持久化群数据', () => {
   assert.equal(result.saved[0].members[0].id,'r_one');
   assert.equal(result.visible,false);
   assert.equal(result.renderCount,1);
+  assert.equal(result.writeCount,1);
   assert.ok(result.notices.includes('群聊已创建'));
 });
+
+
+test('空群名和未选择成员实际拒绝保存，保留弹窗', () => {
+  for (const [scenario, message] of [['emptyName', '请输入群聊名称'], ['noMembers', '请先选择至少一位角色']]) {
+    const result = simulateCreate(scenario);
+    assert.deepEqual(result.saved, []);
+    assert.equal(result.writeCount, 0);
+    assert.equal(result.renderCount, 0);
+    assert.equal(result.visible, true);
+    assert.ok(result.notices.includes(message));
+    assert.ok(!result.notices.includes('群聊已创建'));
+  }
+});
+test('写入未读回确认时不假报成功', () => {
+  const result = simulateCreate('unconfirmed');
+  assert.deepEqual(result.saved, []);
+  assert.equal(result.writeCount, 1);
+  assert.equal(result.renderCount, 0);
+  assert.equal(result.visible, true);
+  assert.equal(result.selected, true);
+  assert.match(result.notices.join(' '), /保存失败/);
+  assert.ok(!result.notices.includes('群聊已创建'));
+});
+test('非微信主题拒绝菜单委托入口', () => simulateCreate('wrongTheme'));
