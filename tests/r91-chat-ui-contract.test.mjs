@@ -132,3 +132,17 @@ test('PWA cache generation advances for the new chat UI assets', () => {
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });
+
+test('R91 enhancement is explicitly limited to existing product routes, not theme editors', () => {
+  const runtime=read('shared/js/r91-chat-ui.js');
+  const loader=read('shared/js/chat-beauty.js');
+  const extract = source => JSON.parse(source.match(/var r91Routes = (\[[^\]]+\])/)[1].replaceAll("'", '"'));
+  const expected=["/chat/chat/chat.html","/chat/chat/chat-detail.html","/chat/contacts/contacts.html","/chat/moments/moments.html","/chat/moments/my-moments.html","/profile/profile.html"];
+  assert.deepEqual(extract(loader),expected);
+  assert.deepEqual(extract(runtime),expected);
+  for (const route of expected) assert.ok(fs.existsSync(path.join(root,route.slice(1))));
+  assert.match(loader,/r91Routes\.indexOf\(window\.location\.pathname\) === -1\) return/);
+  assert.match(runtime,/r91Routes\.indexOf\(route\) === -1\) return/);
+  assert.match(runtime,/if \(route === '\/chat\/chat\/chat.html'\) initChatListSwipe/);
+  assert.match(runtime,/if \(route === '\/chat\/contacts\/contacts.html'\) removeRedundantContactCopy/);
+});

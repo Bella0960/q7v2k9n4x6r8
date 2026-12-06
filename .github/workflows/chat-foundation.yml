@@ -13,6 +13,11 @@ on:
       - 'tests/chat-atomic-multipage.browser.mjs'
       - 'tests/chat-image-reload.browser.test.mjs'
       - 'tests/r91-delivery-037-phone-navigation.browser.test.mjs'
+      - 'tests/r91-v11-isolation.browser.test.mjs'
+      - 'tests/r91-v11-product.browser.mjs'
+      - 'tests/r91-chat-ui-contract.test.mjs'
+      - 'shared/js/r91-chat-ui.js'
+      - 'shared/js/chat-beauty.js'
       - 'shared/js/native-feel.js'
       - 'tests/chat-*.test.mjs'
       - '.github/workflows/chat-foundation.yml'
@@ -58,3 +63,28 @@ jobs:
         run: node --test tests/chat-image-reload.browser.test.mjs
       - name: Verify phone navigation first frames and permission controls
         run: node --test tests/r91-delivery-037-phone-navigation.browser.test.mjs
+      - name: Verify V11 route scope and release contracts
+        run: npm run test:r91:chat-ui && npm run test:pwa:navigation
+      - name: Verify real touch and warm PWA route ownership
+        env:
+          R91_SCREENSHOTS: ${{ runner.temp }}/r91-delivery-evidence
+        run: node --test tests/r91-v11-isolation.browser.test.mjs
+      - name: Verify existing V11 function and persistence suite
+        env:
+          R91_TEST_ORIGIN: http://127.0.0.1:5174
+          R91_SCREENSHOTS: ${{ runner.temp }}/r91-delivery-evidence
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5174 --strictPort &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..50}; do curl -fsS http://127.0.0.1:5174/chat/chat/chat.html >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5174/chat/chat/chat.html >/dev/null
+          node --test tests/r91-v11-product.browser.mjs
+      - name: Save V11 delivery evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r91-delivery-evidence
+          path: ${{ runner.temp }}/r91-delivery-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 7

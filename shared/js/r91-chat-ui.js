@@ -1,6 +1,9 @@
 
 (function (global, document) {
   'use strict';
+  var r91Routes = ['/chat/chat/chat.html', '/chat/chat/chat-detail.html', '/chat/contacts/contacts.html', '/chat/moments/moments.html', '/chat/moments/my-moments.html', '/profile/profile.html'];
+  var route = global.location && global.location.pathname;
+  if (r91Routes.indexOf(route) === -1) return;
   if (global.__MAOMAO_R91_CHAT_UI__) return;
   global.__MAOMAO_R91_CHAT_UI__ = true;
 
@@ -271,6 +274,7 @@
     }
 
     function closeAllRows() {
+      pointer = null;
       activeId = null;
       Array.prototype.forEach.call(container.querySelectorAll('.r91-chat-row'), function (row) {
         row.classList.remove('revealed', 'r91-dragging');
@@ -281,10 +285,12 @@
 
     global.addEventListener('maomao:chat-list-close-actions', closeAllRows);
     global.addEventListener('pagehide', closeAllRows);
+    global.addEventListener('blur', closeAllRows);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden') closeAllRows();
     });
-    container.addEventListener('scroll', closeAllRows, { passive: true });
+    var scrollHost = container.closest('.main-stage') || container;
+    scrollHost.addEventListener('scroll', closeAllRows, { passive: true });
 
     function decorate() {
       var restoredId = activeId;
@@ -350,15 +356,23 @@
     }
 
     container.addEventListener('pointerdown', function (event) {
+      if (!event.isPrimary || event.button !== 0) return;
+      // A new deliberate interaction is not the trailing click of an old swipe.
+      suppressClick = null;
+      Array.prototype.forEach.call(container.querySelectorAll('[data-r91-just-swiped]'), function(row) {
+        delete row.dataset.r91JustSwiped;
+      });
       if (event.target.closest('[data-r91-action]')) return;
       var row = event.target.closest('.r91-chat-row');
       if (!row) return;
       closeOtherRows(row);
-      pointer = { id: String(row.dataset.r91Id || ''), x: event.clientX, y: event.clientY, moved: false };
+      pointer = { id: String(row.dataset.r91Id || ''), pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
     }, true);
 
-    container.addEventListener('pointermove', function (event) {
-      if (!pointer) return;
+    // Listen on the document so release outside the list and replacement of
+    // a row during a gesture cannot leave a detached drag active.
+    document.addEventListener('pointermove', function (event) {
+      if (!pointer || event.pointerId !== pointer.pointerId) return;
       var dx = event.clientX - pointer.x;
       var dy = event.clientY - pointer.y;
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
@@ -373,14 +387,18 @@
         row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.min(0, -width + dx) + 'px)';
       }
       if (event.cancelable) event.preventDefault();
-    }, { passive: false });
+    }, { capture: true, passive: false });
 
     function finishPointer(event) {
-      if (!pointer) return;
+      if (!pointer || event.pointerId !== pointer.pointerId) return;
       var gesture = pointer;
       pointer = null;
       var row = findRowById(gesture.id);
       if (!row) return;
+      if (event.type === 'pointercancel') {
+        closeRow(row);
+        return;
+      }
       var dx = event.clientX - gesture.x;
       var completedSwipe = gesture.moved && Math.abs(dx) > 50;
       row.classList.remove('r91-dragging');
@@ -389,16 +407,16 @@
         suppressClick = { id: gesture.id, until: Date.now() + 400 };
         setTimeout(function () { delete row.dataset.r91JustSwiped; }, 350);
       }
-      if (dx < -58) { row.classList.add('revealed'); activeId = gesture.id; }
-      else if (dx > 48) closeRow(row);
+      if (gesture.moved && dx < -58) { row.classList.add('revealed'); activeId = gesture.id; }
+      else if (gesture.moved && dx > 48) closeRow(row);
       else if (gesture.moved && Math.abs(dx) > 10) {
         if (dx < 0) { row.classList.add('revealed'); activeId = gesture.id; }
       }
       var card = row.querySelector('.chat-slim-card');
       if (card) card.style.transform = '';
     }
-    container.addEventListener('pointerup', finishPointer, true);
-    container.addEventListener('pointercancel', finishPointer, true);
+    document.addEventListener('pointerup', finishPointer, true);
+    document.addEventListener('pointercancel', finishPointer, true);
 
     container.addEventListener('click', function (event) {
       var clickedRow = event.target.closest('.r91-chat-row');
@@ -526,9 +544,9 @@
   function init() {
     addStyles();
     initCoverPlaceholders();
-    initChatDetail();
-    initChatListSwipe();
-    removeRedundantContactCopy(document);
+    if (route === '/chat/chat/chat-detail.html') initChatDetail();
+    if (route === '/chat/chat/chat.html') initChatListSwipe();
+    if (route === '/chat/contacts/contacts.html') removeRedundantContactCopy(document);
     applyBunnyAvatars(document);
 
     try {
@@ -538,7 +556,7 @@
             if (node.nodeType !== 1) return;
             applyBunnyAvatars(node);
             if (record.target.matches('#avatarBox,#profileAvatar')) replaceDefaultAvatar(record.target);
-            removeRedundantContactCopy(node);
+            if (route === '/chat/contacts/contacts.html') removeRedundantContactCopy(node);
           });
         });
       }).observe(document.body, { childList: true, subtree: true });

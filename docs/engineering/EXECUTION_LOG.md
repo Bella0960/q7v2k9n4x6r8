@@ -4,6 +4,12 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-07 · DELIVERY-037 / #640 第二阶段隔离与适配验收
+
+- 所有者通过 f4a1bcda93799f1306ffae58631c5cc2a97d7419 阶段验收，七项精确 head 检查最终成功；继续同一 PR，不恢复两卡。
+- 真实缺陷：ChatBeauty 在美化工作台及主题商城也自动加载 R91 DOM 增强；列表 pointerup/cancel 仅监听容器且 cancel 被当成完成滑动。限定现有六个运行时路由，保留 ChatBeauty 通用 API、合法主题与我的朋友圈兼容路径；按页面初始化，文案处理仅联系人。手势以 pointerId 和 document 监听收口，取消与离页清理，不改存储格式。
+- 增补现有 Chat Foundation 门禁：真实构建空/多会话、Chromium CDP 触摸、SW 控制暖导航、合法页面范围及现有 V11 业务与持久化测试、PWA 契约。保留既有断言，截图归档。待新 head CI；真机和完整发布门禁仍须独立核验，未合并未发布。
+
 ## 2026-12-07 · DELIVERY-037 / #640 普通窗口接管
 
 - 总控最后两条隔离契约和阶段收件见 #10 评论 7462645781、7462900305；唯一现有施工分支 arch-004/delivery-consistency，接管 head 3e2c9f6dd2298912fa1bd5d452bb36b2f1b0453c。
