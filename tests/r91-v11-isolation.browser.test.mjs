@@ -98,8 +98,21 @@ test('V11 built routes, actual touchscreen cancellation and service worker cold/
   ]) {
     await page.goto(fixture.origin+path);
     await page.locator('body.'+body).waitFor();
-    assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1);
-    assert.equal(await page.locator(gone).count(),0);
+    // Vite may bundle static CSS into a generated asset, especially on
+    // settings, which intentionally does not load the DOM enhancer.
+    // Assert the actual applied V11 style and the correct runtime ownership,
+    // not a source-only link attribute lost by the bundler.
+    await page.waitForFunction(()=>!!getComputedStyle(document.body).getPropertyValue('--r91-surface').trim());
+    const markerCount=await page.locator('link[data-r91-chat-ui-css]').count();
+    assert.ok(markerCount<=1,path+' must not mount duplicate R91 runtime links');
+    if(body==='r91-v11-settings') {
+      assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'16px',path+' V11 settings CSS is actually applied');
+      assert.equal(await page.evaluate(()=>!!window.__MAOMAO_R91_CHAT_UI__),false,path+' owns its static V11 view');
+    } else {
+      await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__===true);
+      assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1,path+' one runtime stylesheet');
+    }
+    assert.equal(await page.locator(gone).count(),0,path+' no retired DOM');
   }
   // Shared theme functions remain available; the product DOM enhancer may not
   // claim the theme editor/store document or inject its stylesheet.
