@@ -78,9 +78,12 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
       const header = document.querySelector('.chat-theme-header');
       const actions = document.querySelector('.chat-theme-actions');
       const nav = document.querySelector('.floating-nav');
+      const host = document.querySelector('.phone-mockup');
       const rows = [...document.querySelectorAll('.r91-chat-row')];
       const headingRect = heading && heading.getBoundingClientRect();
       const actionsRect = actions && actions.getBoundingClientRect();
+      const navRect = nav && nav.getBoundingClientRect();
+      const hostRect = host && host.getBoundingClientRect();
       const frame = {
         label, path: location.pathname,
         heading: heading ? {
@@ -94,8 +97,11 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
             headingRect.right > actionsRect.left && headingRect.bottom > actionsRect.top &&
             headingRect.left < actionsRect.right)
         } : null,
-        nav: nav ? {
-          width: Math.round(nav.getBoundingClientRect().width),
+        nav: nav && host ? {
+          width: Math.round(navRect.width),
+          hostWidth: Math.round(hostRect.width),
+          leftGap: Math.round(navRect.left - hostRect.left),
+          rightGap: Math.round(hostRect.right - navRect.right),
           radius: getComputedStyle(nav).borderRadius
         } : null,
         revealed: rows.filter(row => row.classList.contains('revealed')).map(row => row.dataset.r91Id),
@@ -181,7 +187,9 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
     assert.equal(frame.heading.overlapActions, false, `heading/actions overlapped: ${JSON.stringify(frame)}`);
     assert.ok(frame.heading.bottom <= frame.heading.headerBottom + 1, `header lost layout: ${JSON.stringify(frame)}`);
     if (frame.nav) {
-      assert.ok(frame.nav.width >= 380 && frame.nav.radius === '0px', `legacy dock flashed: ${JSON.stringify(frame)}`);
+      assert.ok(frame.nav.width >= frame.nav.hostWidth - 2 &&
+        Math.abs(frame.nav.leftGap) <= 2 && Math.abs(frame.nav.rightGap) <= 2 &&
+        frame.nav.radius === '0px', `legacy dock flashed: ${JSON.stringify(frame)}`);
     }
     assert.equal(frame.actionVisible, false, `native swipe actions flashed while closed: ${JSON.stringify(frame)}`);
     assert.ok(frame.revealed.length <= 1, `multiple rows open in a navigation frame: ${JSON.stringify(frame)}`);
