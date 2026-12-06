@@ -35,6 +35,10 @@ async function checkDock(page, active, stage, rows) {
   const theme = await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset');
   if (page.viewportSize().width < 500 && theme !== 'wechat') {
     assert.ok(shell.y + shell.height - box.y - box.height >= 33, 'dock clears the simulated home safe area');
+    const band = await nav.evaluate(el=>{const s=getComputedStyle(el,'::after');return {height:parseFloat(s.height),background:s.backgroundColor,dock:getComputedStyle(el).backgroundColor};});
+    assert.ok(band.height>=shell.y+shell.height-box.y-box.height-1,'solid dock extends to the bottom of the shell');
+    assert.equal(band.background,band.dock,'gesture band uses the dock surface');
+
   }
   for (const link of await nav.locator('a').all()) {
     const target = await link.boundingBox();

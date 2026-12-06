@@ -336,6 +336,18 @@ body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v
   body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
     bottom:var(--r91-dock-clearance) !important;
   }
+  /* Continue the solid dock surface through its reserved gesture band;
+     the scrolling conversation rows must not appear below the dock. */
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav::after {
+    content:"";
+    position:absolute;
+    top:100%;
+    left:0;
+    right:0;
+    height:var(--r91-dock-clearance);
+    background:inherit;
+    pointer-events:none;
+  }
   body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup[data-chat-theme-preset="wechat"] .floating-nav {
     height:calc(64px + var(--r91-dock-clearance)) !important;
     padding-bottom:var(--r91-dock-clearance) !important;
