@@ -17,6 +17,16 @@ async function checkDock(page, active, stage, rows) {
   assert.equal(await nav.count(),1);
   assert.equal(await nav.locator('a').count(),4);
   assert.equal(await nav.locator('.active').innerText(),active);
+  if (page.viewportSize().width < 500) {
+    const indicator = page.locator('.maomao-global-home-indicator-hit-target');
+    await indicator.waitFor({state:'visible'});
+    const line = await indicator.boundingBox();
+    for (const link of await nav.locator('a').all()) {
+      const target = await link.boundingBox();
+      assert.ok(target.y + target.height <= line.y + 1,
+        'return-to-desktop indicator must not overlap dock buttons');
+    }
+  }
   const box = await nav.boundingBox();
   const shell = await page.locator('.phone-mockup').boundingBox();
   assert.ok(Math.abs(box.x + box.width / 2 - shell.x - shell.width / 2) < 2);
@@ -176,6 +186,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           await page.locator('.floating-nav a').nth(index).click();
           await page.waitForURL('**'+route);
           assert.equal(await page.locator('.floating-nav [aria-current="page"]').innerText(),label);
+          await checkDock(page,label);
           if (index===3) {
             await page.locator('a.profile-edit-btn').click();
             await page.waitForURL('**/profile/edit-profile.html');

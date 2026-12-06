@@ -326,3 +326,38 @@ body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v
   }
   .r91-v11-group .group-home-tools svg { color:var(--r91-ink); }
 }
+
+/* Keep the existing optional return-to-desktop gesture target below, not on
+   top of, the four chat navigation buttons. Only V11 mobile dock pages. */
+@media (max-width: 600px) {
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) {
+    --r91-dock-clearance: max(env(safe-area-inset-bottom,0px), var(--maomao-home-indicator-comment-bottom,0px));
+  }
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+    bottom:var(--r91-dock-clearance) !important;
+  }
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup[data-chat-theme-preset="wechat"] .floating-nav {
+    height:calc(64px + var(--r91-dock-clearance)) !important;
+    padding-bottom:var(--r91-dock-clearance) !important;
+  }
+  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
+    padding-bottom:calc(110px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .main-stage #chatListContainer {
+    padding-bottom:calc(72px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) .contact-stage {
+    padding-bottom:calc(124px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-contacts .phone-mockup[data-chat-theme-preset="wechat"] .contact-stage,
+  body.r91-v11-moments .phone-mockup[data-chat-theme-preset="wechat"] .space-stage {
+    padding-bottom:calc(76px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) .space-stage,
+  body.r91-v11-profile .phone-mockup:not([data-chat-theme-preset="wechat"]) .profile-content {
+    padding-bottom:calc(100px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-profile .phone-mockup[data-chat-theme-preset="wechat"] .profile-content {
+    padding-bottom:calc(82px + var(--r91-dock-clearance)) !important;
+  }
+}
