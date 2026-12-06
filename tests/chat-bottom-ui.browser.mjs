@@ -63,12 +63,18 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         }
         await page.goto(origin+root);
         await checkDock(page,'聊天','.main-stage','.chat-slim-card');
+        assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0, 'retired cards and entry points stay absent');
+        assert.equal(await page.locator('.wechat-home-header, #wechatMenu').count(), 0, 'WeChat controls are not mounted in V11');
+        assert.ok(await page.locator('#chatHomeBack').isVisible());
+        const originalUrl = page.url();
         await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
         const group = page.locator('#silverGroupEntryBtn, #groupEntryBtn').filter({visible:true}).first();
-        if (await group.count()) {
+        assert.equal(await group.count(), 1, 'default group entry must exist');
+        {
           await group.click();
           if (await page.locator('#menuGroup').isVisible()) await page.locator('#menuGroup').click();
           await page.locator('#groupModalBackdrop.show').waitFor();
+          assert.equal(page.url(), originalUrl, 'group entry opens the modal without navigating');
           const modalCoversDock = await page.locator('.floating-nav').evaluate(nav => {
             const box = nav.getBoundingClientRect();
             return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
@@ -97,6 +103,44 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           await page.locator('.floating-nav a').first().click();
           await page.waitForURL('**'+root);
           await checkDock(page,'聊天','.main-stage','.chat-slim-card');
+          assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0);
+          if (theme === 'wechat') {
+            assert.ok(await page.locator('.wechat-home-header h1').isVisible());
+            assert.equal(await page.locator('.wechat-home-header h1').innerText(), '微信');
+            assert.equal(await page.locator('.chat-theme-header').isVisible(), false);
+            assert.ok(await page.locator('#wechatHomeSearch').isVisible());
+            assert.ok(await page.locator('#wechatHomeBack').isVisible());
+            await page.locator('#wechatGroupEntryBtn').click();
+            assert.ok(await page.locator('#wechatMenu').isVisible());
+            assert.equal(await page.locator('#menuRealFriends').isVisible(), false, 'guest cannot access account-only menu');
+            assert.equal(await page.locator('#menuRealScan').isVisible(), false);
+            await page.locator('#menuGroup').click();
+            await page.locator('#groupModalBackdrop.show').waitFor();
+            assert.equal(await page.locator('#wechatMenu').isVisible(), false);
+            await page.locator('#groupNameInput').fill('验收群聊');
+            await page.locator('#groupMembersList .group-member-item').first().click();
+            await page.locator('#groupModalCreate').click();
+            await page.locator('#groupModalBackdrop.show').waitFor({state:'hidden'});
+            assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('phone_groups') || '[]').filter(g=>g.name==='验收群聊').length), 1);
+            await page.locator('.chat-group-card').filter({hasText:'验收群聊'}).waitFor();
+            await page.evaluate(() => {
+              localStorage.setItem('maomao_chat_theme_preset','default');
+              window.dispatchEvent(new Event('maomao:chat-theme-change'));
+            });
+            await page.locator('.wechat-home-header').waitFor({state:'detached'});
+            assert.equal(await page.locator('#wechatMenu').count(), 0);
+            assert.ok(await page.locator('#silverGroupEntryBtn').isVisible());
+            assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0);
+            await page.evaluate(() => {
+              localStorage.setItem('maomao_chat_theme_preset','wechat');
+              window.dispatchEvent(new Event('maomao:chat-theme-change'));
+            });
+            await page.locator('#wechatGroupEntryBtn').waitFor();
+            assert.equal(await page.locator('#wechatGroupEntryBtn').count(), 1);
+            assert.equal(await page.locator('#wechatMenu').isVisible(), false);
+          } else {
+            assert.equal(await page.locator('.wechat-home-header, #wechatMenu').count(), 0);
+          }
           await page.goBack();
           await checkDock(page,'联系人');
         }

@@ -114,7 +114,13 @@
     min-width: 110px;
     box-shadow: 0 4px 16px rgba(0,0,0,0.1);
   }
+  .wechat-home-header .wechat-menu { top:100%; right:16px; }
   .wechat-menu .menu-item {
+    width:100%;
+    border:0;
+    background:transparent;
+    font:inherit;
+    text-align:left;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -800,7 +806,7 @@
 <link rel="stylesheet" href="../../shared/css/atmosphere-pages.css?v=20261124qa158">
 <!-- Critical V11 first-frame rules are inline so a slow CSS response cannot expose legacy swipe/navigation layout. -->
 <style id="r91-delivery037-critical-home">
-  .r91-v11-home .chat-theme-header { display:flex !important; align-items:center !important; justify-content:space-between !important; padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px !important; }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .chat-theme-header { display:flex !important; align-items:center !important; justify-content:space-between !important; padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px !important; }
   .r91-v11-home .chat-theme-header h1 { margin:0 !important; font-size:31px !important; letter-spacing:-.04em !important; }
   .r91-v11-home .chat-theme-actions { display:flex !important; }
   .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
@@ -832,12 +838,30 @@
     <!-- 主舞台 -->
     <div class="main-stage">
 
-      <!-- V11 主题 header (替代旧 wechat-home-header) -->
+      <!-- 微信是合法可选主题；仅选择微信时实例化，不挂载废弃默认界面。 -->
+      <template id="wechatHomeTemplate">
+        <div class="wechat-home-header">
+          <h1>微信</h1>
+          <div class="wechat-home-actions">
+            <button type="button" id="wechatHomeBack" aria-label="返回桌面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button type="button" id="wechatHomeSearch" aria-label="搜索聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
+            <button type="button" id="wechatGroupEntryBtn" aria-label="更多操作" aria-controls="wechatMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+          </div>
+          <div class="wechat-menu" id="wechatMenu" style="display:none;">
+            <button type="button" class="menu-item" id="menuBgToggle">切换背景</button>
+            <button type="button" class="menu-item" id="menuRealFriends" style="display:none;">添加好友</button>
+            <button type="button" class="menu-item" id="menuRealScan" style="display:none;">扫一扫</button>
+            <button type="button" class="menu-item" id="menuGroup">添加群聊</button>
+          </div>
+        </div>
+      </template>
+      <!-- V11 默认标题 -->
       <div class="chat-theme-header">
         <div class="chat-theme-copy">
           <h1>聊天</h1>
         </div>
         <div class="chat-theme-actions">
+          <button class="chat-theme-action" id="chatHomeBack" type="button" aria-label="返回桌面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
           <button class="chat-theme-action" id="chatHomeSearch" type="button" aria-label="搜索聊天">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
               <circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path>
@@ -902,16 +926,87 @@
 
   <script src="../../shared/js/nav.js"></script>
   <script>
-    /* ===== V11 顶部按钮（旧 wechat home header 已冻结移除；chat-theme-header 保留） ===== */
-    var homeSearch = document.getElementById('chatHomeSearch');
-    if (homeSearch) homeSearch.addEventListener('click', function () {
+    /* V11 独立导航；群聊按钮只由页面下方既有创建弹窗绑定。 */
+    document.getElementById('chatHomeBack').addEventListener('click', function () {
+      window.location.href = '../../index.html';
+    });
+    document.getElementById('chatHomeSearch').addEventListener('click', function () {
       window.location.href = 'chat-search.html';
     });
-    var groupBtn = document.getElementById('silverGroupEntryBtn');
-    if (groupBtn) groupBtn.addEventListener('click', function () {
-      // V11: 直接进入新建群聊入口（wechat-menu 旧菜单已移除）
-      window.location.href = '../contacts/contacts.html';
-    });
+
+    (function () {
+      var shell = document.querySelector('.phone-mockup');
+      var template = document.getElementById('wechatHomeTemplate');
+      function closeMenu() {
+        var menu = document.getElementById('wechatMenu');
+        var trigger = document.getElementById('wechatGroupEntryBtn');
+        if (menu) menu.style.display = 'none';
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      }
+      function applyBackground(active) {
+        var cover = document.getElementById('coverBox');
+        try {
+          cover.classList.toggle('transparent', active && localStorage.getItem('chat_bg_mode') === 'transparent');
+        } catch (e) { cover.classList.remove('transparent'); }
+      }
+      function syncWechatHeader() {
+        var active = shell.getAttribute('data-chat-theme-preset') === 'wechat';
+        var header = shell.querySelector('.wechat-home-header');
+        if (!active) {
+          if (header) header.remove();
+          applyBackground(false);
+          return;
+        }
+        if (header) return;
+        template.before(template.content.cloneNode(true));
+        header = shell.querySelector('.wechat-home-header');
+        var menu = document.getElementById('wechatMenu');
+        var trigger = document.getElementById('wechatGroupEntryBtn');
+        document.getElementById('wechatHomeBack').addEventListener('click', function () {
+          window.location.href = '../../index.html';
+        });
+        document.getElementById('wechatHomeSearch').addEventListener('click', function () {
+          window.location.href = 'chat-search.html';
+        });
+        trigger.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var open = menu.style.display === 'none';
+          menu.style.display = open ? 'block' : 'none';
+          trigger.setAttribute('aria-expanded', String(open));
+        });
+        document.getElementById('menuBgToggle').addEventListener('click', function () {
+          try {
+            var current = localStorage.getItem('chat_bg_mode') || 'gradient';
+            localStorage.setItem('chat_bg_mode', current === 'gradient' ? 'transparent' : 'gradient');
+            applyBackground(true);
+          } catch (e) { /* Keep the current background on storage failure. */ }
+          closeMenu();
+        });
+        ['menuRealFriends','menuRealScan'].forEach(function (id) {
+          var entry = document.getElementById(id);
+          entry.style.display = window.MAOMAORealChatList && window.MAOMAORealChatList.owner() ? '' : 'none';
+          entry.addEventListener('click', function () {
+            if (!window.MAOMAORealChatList || !window.MAOMAORealChatList.owner()) return;
+            window.location.href = id === 'menuRealFriends' ? '../contacts/real-friends.html' : '../contacts/scan-friend.html';
+          });
+        });
+        applyBackground(true);
+      }
+      document.addEventListener('click', function (event) {
+        var menu = document.getElementById('wechatMenu');
+        if (menu && !menu.contains(event.target)) closeMenu();
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeMenu();
+      });
+      window.addEventListener('pagehide', closeMenu);
+      window.addEventListener('pageshow', closeMenu);
+      // The existing theme bridge owns subsequent theme changes; initialize before first paint.
+      var initial = window.ChatBeauty && window.ChatBeauty.getThemePreset ? window.ChatBeauty.getThemePreset() : 'default';
+      if (!shell.hasAttribute('data-chat-theme-preset')) shell.setAttribute('data-chat-theme-preset', initial === 'imessage' ? 'default' : initial);
+      syncWechatHeader();
+      new MutationObserver(syncWechatHeader).observe(shell, { attributes:true, attributeFilter:['data-chat-theme-preset'] });
+    })();
   </script>
   <script>
     /* ================= 数据键名（与项目现有逻辑一致） ================= */
@@ -921,8 +1016,6 @@
     var CHAT_LIST_COVER_MIGRATED_KEY = 'chat_list_cover_migrated_v1';
     var CHARACTERS_KEY = 'ai_custom_characters';
     var HIDDEN_CHATS_KEY = 'hidden_chat_dialog_ids';
-    var MUSIC_KEY = 'home_music_state';
-    var DEFAULT_MUSIC_TITLE = '誓言是一场有时差的雨';
 
     /* 默认灰色细线 SVG 小人（纯内联，无 Emoji） */
     var USER_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
@@ -1084,11 +1177,6 @@
       // userHandle 元素已随 r91-home-profile 删除，跳过
     }
 
-    // ===== 右上角弹出菜单（旧 wechat-menu 已冻结移除，整段 V11 跳过） =====
-    (function () {
-      return; // V11 默认不再渲染 wechat 菜单，整段功能退役
-    })();
-
     /* ================= 上传绑定 ================= */
     // 封面图片上传（V11 cover 保留）
     document.getElementById('coverClickArea').addEventListener('click', function () {
@@ -1136,33 +1224,6 @@
       if (!val) { alert('昵称不能为空'); return; }
       if (mergeProfile({ nickname: val })) { closeNameModal(); renderProfile(); }
     });
-
-    /* ================= 音乐播放器（DOM 元素已随 floating-music-card 删除，功能退役） ================= */
-    // 音乐状态存储键保留以防回滚，但不再绑定 DOM
-    var ICON_PAUSE = '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>';
-    var ICON_PLAY = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
-
-    function loadMusicState() {
-      try {
-        var raw = localStorage.getItem(MUSIC_KEY);
-        if (raw) {
-          var obj = JSON.parse(raw);
-          if (obj && typeof obj === 'object') return obj;
-        }
-      } catch (e) {}
-      return { playing: true, title: DEFAULT_MUSIC_TITLE };
-    }
-
-    // applyMusicState — 保留签名但跳过 DOM 操作（vinylDisc/soundWave/playIcon/musicTitle 已删）
-    function applyMusicState(state) {
-      // V11: floating-music-card 已移除，此函数为空操作
-      void state;
-    }
-
-    var musicState = loadMusicState();
-
-    // playToggleBtn click listener — 已删，跳过
-    // musicTitle click listener — 已删，跳过
 
     /* ================= 聊天列表动态渲染 ================= */
     function loadCharacters() {
@@ -1482,7 +1543,6 @@
     /* ================= 初始化 ================= */
     renderProfile();
     renderMomentsCover();
-    applyMusicState(musicState);
     renderChatList();
     if(window.MAOMAORealChatList){
       window.MAOMAORealChatList.subscribe(renderChatList);
@@ -1579,19 +1639,18 @@
         backdrop.classList.remove('show');
       }
 
-      // 微信顶部 + 仍保留原生菜单；其他主题和音乐卡片的创建入口应直接打开已有弹窗。
-      // menuGroup 的旧代理点击 groupEntryBtn，因此也会正确进入弹窗，不再反复弹菜单。
-      ['groupEntryBtn', 'silverGroupEntryBtn'].forEach(function(id) {
-        var entry = document.getElementById(id);
-        if (!entry) return;
-        entry.addEventListener('click', function(e) {
-          e.stopPropagation();
-          openModal();
-        });
+      // 两个主题共用原有创建流程；微信菜单可按主题卸载/重新挂载。
+      document.getElementById('silverGroupEntryBtn').addEventListener('click', function(e) {
+        e.stopPropagation();
+        openModal();
       });
-      // menuGroup / wechatMenu 已随 wechat-menu 删除，跳过
-      var mg = document.getElementById('menuGroup');
-      if (mg) mg.addEventListener('click', function () { openModal(); });
+      document.addEventListener('click', function(e) {
+        var entry = e.target.closest('#menuGroup');
+        if (!entry || !entry.closest('.phone-mockup[data-chat-theme-preset="wechat"]')) return;
+        document.getElementById('wechatMenu').style.display = 'none';
+        document.getElementById('wechatGroupEntryBtn').setAttribute('aria-expanded', 'false');
+        openModal();
+      });
       document.getElementById('groupModalCancel').addEventListener('click', closeModal);
       backdrop.addEventListener('click', function(e) {
         if (e.target === backdrop) closeModal();
