@@ -1377,18 +1377,38 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     }
 
     const target = roles[0];
+    if (!post || post.id == null) {
+      alert('帖子暂时无法分享，请刷新后重试');
+      return;
+    }
     const msg = '【分享帖子】' + (postBody() || postTitle()).substring(0, 50);
-    const message = { role: 'user', text: msg, time: Date.now(), type: 'text' };
+    const atomic = window.ChatHistoryAtomic;
+    const appendMany = atomic && typeof atomic.appendManyIf === 'function'
+      ? atomic.appendManyIf.bind(atomic) : null;
+    const appendOne = !appendMany && atomic && typeof atomic.appendIf === 'function'
+      ? atomic.appendIf.bind(atomic) : null;
+    if (!appendMany && !appendOne) {
+      alert('聊天写入组件未就绪，请刷新页面后重试');
+      return;
+    }
+    // 帖子 ID + 联系人是稳定业务身份；重复点击/并发标签页只保留一条。
+    const message = {
+      role: 'user', text: msg, time: Number(post.time) || Date.now(), type: 'text',
+      mid: 'forum_share_' + String(post.id) + '_' + String(target.id)
+    };
 
+    let saved = null;
     try {
-      const atomic = window.ChatHistoryAtomic;
-      const saved = atomic && await atomic.appendIf(target.id, message, null, []);
-      if (!saved || !saved.ok) throw new Error('聊天记录写入失败');
-      alert('已分享给 ' + (target.name || '该联系人'));
+      saved = await atomic.appendManyIf(target.id, [message], null, []);
     } catch (error) {
       console.error('[Forum] sharePost chat history persistence failed:', error);
-      alert('帖子分享失败：聊天记录没有保存成功，请检查存储空间后重试');
     }
+    if (!saved || saved.ok !== true) {
+      console.error('[Forum] sharePost rejected:', saved && saved.error);
+      alert('帖子分享失败：聊天记录没有保存成功，请检查存储空间后重试');
+      return;
+    }
+    alert('已分享给 ' + (target.name || '该联系人'));
   }
 
   function deletePost() {

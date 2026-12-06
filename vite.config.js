@@ -39,6 +39,27 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [{
+    // ARCH-003 UI-002: measurement-only shell contract. It does not move DOM,
+    // add padding, scale pages or create a simulated status bar. Existing page
+    // styles must explicitly consume --mao-* variables, so visual output stays
+    // unchanged unless a page opts in through data-mao-safe-* attributes.
+    name: 'mao-shell-measurement',
+    transformIndexHtml: {
+      order: 'head',
+      handler(html, { filename }) {
+        const rel = pathFromRoot(filename);
+        if (/data-mao-shell-measurement/.test(html)) {
+          return [{ tag: 'meta', injectTo: 'head', attrs: { name: 'mao-shell-contract', content: '1.0.0' } }];
+        }
+        return [
+          { tag: 'link', injectTo: 'head', attrs: { rel: 'stylesheet', href: rel + 'shared/shell/shell.css' } },
+          { tag: 'script', injectTo: 'head', attrs: { src: rel + 'shared/shell/platform/web.js' } },
+          { tag: 'script', injectTo: 'head', attrs: { src: rel + 'shared/shell/shell.js' } },
+          { tag: 'script', injectTo: 'head', children: 'try{window.MaoShell&&window.MaoShell.init();}catch(e){window.__MAO_SHELL_INIT_ERROR__=String(e&&e.message||e);}' }
+        ];
+      }
+    }
+  }, {
     name: 'phone-api-monitor-shell',
     transformIndexHtml: {
       order: 'head',

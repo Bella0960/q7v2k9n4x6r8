@@ -197,7 +197,16 @@
         id: 'friends', label: '联系人与好友',
         keys: [],
         prefixes: ['friend_', 'friends_', 'contact_', 'maomao_friend_'],
+        // Device E2EE private keys are intentionally not exportable. They stay
+        // in their origin-scoped key store and must be re-established on a new
+        // device; listing them here would silently disclose secret material.
         databases: []
+    });
+    register({
+        id: 'fanwai', label: '番外剧场',
+        keys: [],
+        prefixes: ['fanwai_', 'chat_fanwai_'],
+        databases: ['maomao-fanwai-v1']
     });
     register({
         id: 'shopping', label: '外卖与商城订单',

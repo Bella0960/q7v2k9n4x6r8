@@ -118,8 +118,16 @@
 
     // phoneData[contactId][appId]
     NS.getData = function (contactId, appId) {
-        var root = NS._getRoot();
-        var bucket = root[contactId];
+        var root = null, bucket;
+        function legacyBucket() {
+            if (root === null) {
+                root = NS._getRoot();
+                bucket = root && typeof root === 'object' && !Array.isArray(root) &&
+                    Object.prototype.hasOwnProperty.call(root, contactId)
+                    ? root[contactId] : null;
+            }
+            return bucket;
+        }
 
         // 聊天记录/记忆以现有旧 key 为主，避免读取到旧的重复副本。
         if (appId === 'chat') {
@@ -127,12 +135,17 @@
             if (primary.state === 'ok') return { history: primary.value };
             // A damaged/unavailable primary must not be hidden by a stale v2 copy.
             if (primary.state !== 'missing') return null;
-            if (bucket && bucket.chat != null) return bucket.chat;
+            var legacy = _inspectLegacyChat(contactId);
+            if (legacy.state === 'ok') return { history: legacy.value };
+            return null;
         }
         if (appId === 'memories') {
             var memories = NS.rawGet('chat_memories_' + contactId, null);
             if (Array.isArray(memories)) return { items: memories };
+            bucket = legacyBucket();
             if (bucket && bucket.memories != null) return bucket.memories;
+        } else {
+            bucket = legacyBucket();
         }
 
         if (bucket && bucket[appId] != null) return bucket[appId];
@@ -262,22 +275,66 @@
         NS.rawSet('phone_groups', list || []);
     };
 
-    // 聊天记录（按角色）
+    // 聊天记录（按角色）。JSON 数组中的 null/原始值同样属于损坏，
+    // 不能把它们当成可继续追加的有效消息。
+    function _validChatMessage(message) {
+        return !!message && typeof message === 'object' && !Array.isArray(message);
+    }
+    function _validChatHistory(list) {
+        return Array.isArray(list) && list.every(_validChatMessage);
+    }
     function _inspectChatPrimary(contactId) {
         try {
             var raw = localStorage.getItem('chat_history_' + contactId);
-            if (raw === null) return { state: 'missing' };
+            if (raw === null) return { state: 'missing', raw: null };
             try {
                 var parsed = JSON.parse(raw);
-                return Array.isArray(parsed)
+                return _validChatHistory(parsed)
                     ? { state: 'ok', value: parsed, raw: raw }
-                    : { state: 'corrupt' };
+                    : { state: 'corrupt', raw: raw };
             } catch (err) {
-                return { state: 'corrupt' };
+                return { state: 'corrupt', raw: raw };
             }
         } catch (err) {
             return { state: 'unavailable' };
         }
+    }
+
+    // Validate only the requested contact's legacy chat bucket. A damaged
+    // global root is always an error; unrelated buckets remain untouched.
+    // This function is read-only and never migrates or deletes v2 data.
+    function _inspectLegacyChat(contactId) {
+        var raw;
+        try { raw = localStorage.getItem(PHONE_DATA_KEY); }
+        catch (err) { return { state: 'unavailable' }; }
+        if (raw === null) return { state: 'missing', raw: null, rootRaw: null };
+        var root;
+        try { root = JSON.parse(raw); }
+        catch (err) { return { state: 'corrupt', raw: raw, rootRaw: raw }; }
+        if (!root || typeof root !== 'object' || Array.isArray(root)) {
+            return { state: 'corrupt', raw: raw, rootRaw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(root, contactId)) {
+            return { state: 'missing', raw: raw, rootRaw: raw };
+        }
+        var bucket = root[contactId];
+        if (bucket == null || typeof bucket !== 'object' || Array.isArray(bucket)) {
+            return { state: 'corrupt', raw: raw, rootRaw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(bucket, 'chat')) {
+            return { state: 'missing', raw: raw, rootRaw: raw };
+        }
+        var chat = bucket.chat;
+        if (chat == null || typeof chat !== 'object' || Array.isArray(chat)) {
+            return { state: 'corrupt', raw: raw, rootRaw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(chat, 'history')) {
+            return { state: 'missing', raw: raw, rootRaw: raw };
+        }
+        if (!_validChatHistory(chat.history)) {
+            return { state: 'corrupt', raw: raw, rootRaw: raw };
+        }
+        return { state: 'ok', value: chat.history, raw: raw, rootRaw: raw };
     }
 
     NS.getChatHistory = function (contactId) {
@@ -286,10 +343,10 @@
         // Keep the legacy [] return contract, but never surface a stale duplicate
         // when the authoritative record is present, corrupt, or cannot be read.
         if (primary.state !== 'missing') return [];
-        var root = NS._getRoot();
-        var bucket = root[contactId];
-        if (bucket && bucket.chat && Array.isArray(bucket.chat.history)) return bucket.chat.history;
-        return [];
+        var legacy = _inspectLegacyChat(contactId);
+        // The synchronous compatibility API cannot distinguish malformed from
+        // absent data, but it must never expose damaged rows as valid history.
+        return legacy.state === 'ok' ? legacy.value : [];
     };
 
     NS.saveChatHistory = function (contactId, list) {
@@ -1246,32 +1303,39 @@
         /* ---------- Chat history / Memories（per-contact，旧 key 为主） ---------- */
 
         R.getChatHistory = function (contactId) {
-            var probe = _probe('chat_history_' + contactId);
+            var key = 'chat_history_' + contactId;
+            var probe = _probe(key);
             if (probe.state === 'unavailable') {
                 return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
             }
             if (probe.state === 'corrupt' ||
-                (probe.state === 'ok' && !Array.isArray(probe.parsed))) {
-                return failResult(ERR.CORRUPT_DATA,
-                    'chat_history_' + contactId + ' corrupt', false);
+                (probe.state === 'ok' && !_validChatHistory(probe.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, key + ' corrupt', false, { raw: probe.raw });
             }
             if (probe.state === 'ok') {
                 return okResult(probe.parsed,
-                    { found: true, source: 'chat_history_' + contactId });
+                    { found: true, source: key, raw: probe.raw });
             }
-            // 回退到 phone_data_v2
-            var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var bucket = rootRes.value[contactId];
-                if (bucket && bucket.chat && Array.isArray(bucket.chat.history)) {
-                    return okResult(bucket.chat.history,
-                        { found: true, source: 'phone_data_v2' });
-                }
+
+            // Only an absent primary permits a legacy read. Never inspect or
+            // repair the old root to mask a damaged authoritative record.
+            var legacy = _inspectLegacyChat(contactId);
+            if (legacy.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'legacy chat storage unavailable', true);
+            }
+            if (legacy.state === 'corrupt') {
+                return failResult(ERR.CORRUPT_DATA,
+                    'phone_data_v2 chat history for ' + contactId + ' corrupt', false,
+                    { raw: legacy.rootRaw });
+            }
+            if (legacy.state === 'ok') {
+                return okResult(legacy.value,
+                    { found: true, source: 'phone_data_v2', raw: legacy.rootRaw });
             }
             return failResult(ERR.NOT_FOUND, 'chat history not found for ' + contactId, false);
         };
 
-        R.saveChatHistory = function (contactId, list, expectedPrimary) {
+        R.saveChatHistory = function (contactId, list, expectedPrimary, options) {
             if (typeof contactId !== 'string' || !contactId.trim()) {
                 return failResult(ERR.VALIDATION_FAILED, 'chat history requires a target', false);
             }
@@ -1284,11 +1348,28 @@
                 return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
             }
             if (before.state === 'corrupt' ||
-                (before.state === 'ok' && !Array.isArray(before.parsed))) {
+                (before.state === 'ok' && !_validChatHistory(before.parsed))) {
                 return failResult(ERR.CORRUPT_DATA, 'chat history primary is corrupt', false);
             }
             if (expectedPrimary !== undefined && before.raw !== expectedPrimary) {
                 return failResult(ERR.CONFLICT, 'chat history changed before append', true);
+            }
+            // A missing primary is not permission to initialize over a broken
+            // or unreadable legacy recovery source. Callers that already read
+            // and validated it may pass the exact original root for a CAS.
+            var legacy = null;
+            if (before.state === 'missing') {
+                legacy = _inspectLegacyChat(contactId);
+                if (legacy.state === 'unavailable') {
+                    return failResult(ERR.DB_UNAVAILABLE, 'legacy chat storage unavailable', true);
+                }
+                if (legacy.state === 'corrupt') {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy chat history is corrupt', false);
+                }
+                if (options && options.expectedLegacyRoot !== undefined &&
+                    legacy.rootRaw !== options.expectedLegacyRoot) {
+                    return failResult(ERR.CONFLICT, 'legacy chat history changed before write', true);
+                }
             }
             var expected;
             try { expected = JSON.stringify(list); } catch (err) {
@@ -1302,18 +1383,21 @@
                     writeMayHavePersisted: verified.state === 'unavailable' || verified.raw !== before.raw
                 });
             }
-            // 清除 phone_data_v2 中的重复副本（与原 saveChatHistory 行为一致）
-            var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var root = rootRes.value;
-                var bucket = root[contactId];
-                if (bucket && bucket.chat != null) {
-                    delete bucket.chat;
-                    if (!Object.keys(bucket).length) delete root[contactId];
-                    var sub = _write('phone_data_v2', root);
-                    if (sub.state !== 'ok') {
-                        // 主 key 已写成功，phone_data_v2 写不回去不算致命
-                        console.warn('[PhoneStorage.result] phone_data_v2 cleanup failed', sub.error);
+            // 普通保存沿用既有重复副本清理；显式旧同步追加要求原样保留 v2。
+            if (!options || options.preserveLegacy !== true) {
+                var rootRes = R.getRoot();
+                if (rootRes.ok && rootRes.value) {
+                    var root = rootRes.value;
+                    var bucket = Object.prototype.hasOwnProperty.call(root, contactId)
+                        ? root[contactId] : null;
+                    if (bucket && bucket.chat != null) {
+                        delete bucket.chat;
+                        if (!Object.keys(bucket).length) delete root[contactId];
+                        var sub = _write(PHONE_DATA_KEY, root);
+                        if (sub.state !== 'ok') {
+                            // 主 key 已写成功，phone_data_v2 写不回去不算致命
+                            console.warn('[PhoneStorage.result] phone_data_v2 cleanup failed', sub.error);
+                        }
                     }
                 }
             }
@@ -1322,28 +1406,53 @@
 
         R.appendChatHistory = function (contactId, message) {
             if (typeof contactId !== 'string' || !contactId.trim() ||
-                !message || typeof message !== 'object' || Array.isArray(message)) {
+                !_validChatMessage(message)) {
                 return failResult(ERR.VALIDATION_FAILED, 'chat append requires a target and message', false);
             }
             var primary = _probe('chat_history_' + contactId);
             var history = [];
-            if (primary.state === 'missing') {
-                var root = R.getRoot();
-                if (!root.ok) return root;
-                var bucket = Object.prototype.hasOwnProperty.call(root.value, contactId)
-                    ? root.value[contactId] : null;
-                if (bucket && bucket.chat != null) {
-                    if (!Array.isArray(bucket.chat.history)) {
-                        return failResult(ERR.CORRUPT_DATA, 'legacy chat history is not an array', false);
-                    }
-                    history = bucket.chat.history;
-                }
-            } else {
-                var read = _probeToResult(primary, 'array');
-                if (!read.ok) return read;
-                history = read.value;
+            var legacy = null;
+            if (primary.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
             }
-            return R.saveChatHistory(contactId, history.concat([message]), primary.raw);
+            if (primary.state === 'corrupt' ||
+                (primary.state === 'ok' && !_validChatHistory(primary.parsed))) {
+                // Do not read phone_data_v2 after a bad primary.
+                return failResult(ERR.CORRUPT_DATA,
+                    'chat_history_' + contactId + ' corrupt', false, { raw: primary.raw });
+            }
+            if (primary.state === 'ok') {
+                history = primary.parsed;
+            } else {
+                legacy = _inspectLegacyChat(contactId);
+                if (legacy.state === 'unavailable') {
+                    return failResult(ERR.DB_UNAVAILABLE, 'legacy chat storage unavailable', true);
+                }
+                if (legacy.state === 'corrupt') {
+                    return failResult(ERR.CORRUPT_DATA, 'legacy chat history corrupt', false,
+                        { raw: legacy.rootRaw });
+                }
+                if (legacy.state === 'ok') history = legacy.value;
+            }
+            if (message.mid != null && String(message.mid) !== '') {
+                var mid = String(message.mid);
+                var serializedMessage = JSON.stringify(message);
+                for (var i = 0; i < history.length; i++) {
+                    var existing = history[i];
+                    if (existing && existing.mid != null && String(existing.mid) === mid) {
+                        if (JSON.stringify(existing) !== serializedMessage) {
+                            return failResult(ERR.CONFLICT, 'chat message mid already exists with different content', false);
+                        }
+                        return okResult(true, {
+                            written: 'chat_history_' + contactId, alreadyPersisted: true, appended: 0
+                        });
+                    }
+                }
+            }
+            return R.saveChatHistory(contactId, history.concat([message]), primary.raw, {
+                preserveLegacy: true,
+                expectedLegacyRoot: legacy ? legacy.rootRaw : undefined
+            });
         };
 
         function validMemoryContact(contactId) {

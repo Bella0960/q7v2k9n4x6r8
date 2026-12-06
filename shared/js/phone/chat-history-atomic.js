@@ -16,6 +16,44 @@
         return !!message && typeof message === 'object' && !Array.isArray(message);
     }
 
+    function validHistory(list) {
+        return Array.isArray(list) && list.every(validMessage);
+    }
+
+    // Read and validate only the requested contact's legacy chat bucket.
+    // Missing bucket/history is distinct from a present-but-invalid value.
+    function inspectLegacyChat(contactId) {
+        var raw;
+        try { raw = global.localStorage.getItem('phone_data_v2'); }
+        catch (error) { return { state: 'unavailable' }; }
+        if (raw === null) return { state: 'missing', raw: null };
+        var root;
+        try { root = JSON.parse(raw); }
+        catch (error) { return { state: 'corrupt', raw: raw }; }
+        if (!root || typeof root !== 'object' || Array.isArray(root)) {
+            return { state: 'corrupt', raw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(root, contactId)) {
+            return { state: 'missing', raw: raw };
+        }
+        var bucket = root[contactId];
+        if (bucket == null || typeof bucket !== 'object' || Array.isArray(bucket)) {
+            return { state: 'corrupt', raw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(bucket, 'chat')) {
+            return { state: 'missing', raw: raw };
+        }
+        var chat = bucket.chat;
+        if (chat == null || typeof chat !== 'object' || Array.isArray(chat)) {
+            return { state: 'corrupt', raw: raw };
+        }
+        if (!Object.prototype.hasOwnProperty.call(chat, 'history')) {
+            return { state: 'missing', raw: raw };
+        }
+        if (!validHistory(chat.history)) return { state: 'corrupt', raw: raw };
+        return { state: 'history', value: chat.history, raw: raw };
+    }
+
     // Web Locks serialize writers. Chromium can deliver localStorage updates to
     // another renderer after the lock handoff, so acknowledge that visibility
     // before reporting a commit. No alternate history store is introduced.
@@ -161,7 +199,7 @@
 
     // All operations use the same per-conversation lock. The entire
     // read/check/write/readback sequence runs inside the lock callback.
-    async function withLatest(contactId, operation, initial) {
+    async function withLatest(contactId, operation, initial, options) {
         var id = String(contactId == null ? '' : contactId);
         if (!id) return fail('VALIDATION_FAILED');
         var lockManager = global.navigator && global.navigator.locks;
@@ -184,6 +222,19 @@
         var lockScope = activeLockScope();
         if (lockScope === null) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
         var key = 'chat_history_' + id;
+
+        // This pre-lock value is only a change marker, never the transaction
+        // snapshot. If the old root changes while waiting for the lock, the
+        // operation reports CONFLICT instead of treating new legacy bytes as
+        // previously reviewed backup data. A corrupt primary is not probed.
+        var legacyBeforeLock;
+        if (initial !== undefined) {
+            try {
+                if (global.localStorage.getItem(key) === null) {
+                    legacyBeforeLock = global.localStorage.getItem('phone_data_v2');
+                }
+            } catch (error) { return fail('DB_UNAVAILABLE'); }
+        }
         try {
             var coordinator = await historyCoordinator(lockManager, lockScope);
             return await lockManager.request('maomao:chat-history:' + lockScope + id, { mode: 'exclusive' }, async function () {
@@ -194,27 +245,35 @@
                 try { raw = global.localStorage.getItem(key); }
                 catch (e) { return fail('DB_UNAVAILABLE'); }
                 var latest;
-                if (raw === null && initial !== undefined) {
-                    // Read legacy history inside the same account/conversation lock.
-                    var legacyRaw;
-                    try { legacyRaw = global.localStorage.getItem('phone_data_v2'); }
-                    catch (error) { return fail('DB_UNAVAILABLE'); }
-                    var legacy;
-                    try { legacy = legacyRaw === null ? {} : JSON.parse(legacyRaw); }
-                    catch (error) { return fail('CORRUPT_DATA'); }
-                    if (!legacy || typeof legacy !== 'object' || Array.isArray(legacy)) return fail('CORRUPT_DATA');
-                    var bucket = legacy[id];
-                    if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return fail('CORRUPT_DATA');
-                    if (bucket && bucket.chat != null && (typeof bucket.chat !== 'object' || Array.isArray(bucket.chat))) return fail('CORRUPT_DATA');
-                    var history = bucket && bucket.chat && bucket.chat.history;
-                    if (history != null && !Array.isArray(history)) return fail('CORRUPT_DATA');
-                    latest = JSON.parse(JSON.stringify(history == null ? initial : history));
+                var legacyRaw;
+                var initializing = raw === null && initial !== undefined;
+                if (initializing) {
+                    // Read and validate the legacy root inside the same
+                    // account/conversation lock. Its exact bytes are checked
+                    // again immediately before any primary initialization.
+                    var legacy = inspectLegacyChat(id);
+                    if (legacy.state === 'unavailable') return fail('DB_UNAVAILABLE');
+                    if (legacy.state === 'corrupt') return fail('CORRUPT_DATA');
+                    legacyRaw = legacy.raw;
+                    if (legacyBeforeLock !== undefined && legacyRaw !== legacyBeforeLock) {
+                        return fail('CONFLICT');
+                    }
+                    if (legacy.state === 'history') {
+                        // backupVerified is an explicit migration admission,
+                        // not permission to overwrite an unreviewed old root.
+                        if (!options || options.backupVerified !== true) {
+                            return fail('BACKUP_VERIFICATION_REQUIRED');
+                        }
+                        latest = JSON.parse(JSON.stringify(legacy.value));
+                    } else {
+                        latest = JSON.parse(JSON.stringify(initial));
+                    }
                 } else {
                     if (raw === null) return fail('NOT_FOUND');
                     try { latest = JSON.parse(raw); }
                     catch (error) { return fail('CORRUPT_DATA'); }
-                    if (!Array.isArray(latest)) return fail('CORRUPT_DATA');
                 }
+                if (!validHistory(latest)) return fail('CORRUPT_DATA');
 
                 var decision;
                 try { decision = operation(latest); }
@@ -222,6 +281,18 @@
                 if (!decision || decision.ok !== true) return decision || fail('VALIDATION_FAILED');
 
                 if (!Array.isArray(decision.value)) return fail('VALIDATION_FAILED');
+                function snapshotChanged() {
+                    try {
+                        return global.localStorage.getItem(key) !== raw ||
+                            (initializing && global.localStorage.getItem('phone_data_v2') !== legacyRaw);
+                    } catch (error) {
+                        return 'unavailable';
+                    }
+                }
+                var snapshot = snapshotChanged();
+                if (snapshot === 'unavailable') return fail('DB_UNAVAILABLE');
+                if (snapshot) return fail('CONFLICT');
+                if (activeLockScope() !== lockScope) return fail('ACCOUNT_SCOPE_UNAVAILABLE');
                 var meta = { contactId: id, total: decision.value.length };
                 if (decision.alreadyPersisted) meta.alreadyPersisted = true;
                 // Replays with an already-persisted mid must not rewrite the
@@ -238,11 +309,17 @@
                 // post-write read. Never tell a caller to roll back media refs
                 // unless we know the write did not persist.
                 var writeAttempted = false;
+                var barrier = null;
                 try {
-                    var barrier = coordinator ? await coordinator.prepare(key, updated, peers) : null;
+                    barrier = coordinator ? await coordinator.prepare(key, updated, peers) : null;
                     if (activeLockScope() !== lockScope) {
                         if (barrier) barrier.abort();
                         return fail('ACCOUNT_SCOPE_UNAVAILABLE');
+                    }
+                    snapshot = snapshotChanged();
+                    if (snapshot) {
+                        if (barrier) barrier.abort();
+                        return fail(snapshot === 'unavailable' ? 'DB_UNAVAILABLE' : 'CONFLICT');
                     }
                     writeAttempted = true;
                     global.localStorage.setItem(key, updated);
@@ -479,20 +556,26 @@
                 coordinator.observe(key, value);
             }).catch(function () {});
         },
-        initializeIfAbsent: async function (contactId, initial) {
-            if (!Array.isArray(initial)) return fail('VALIDATION_FAILED');
+        initializeIfAbsent: async function (contactId, initial, options) {
+            if (!Array.isArray(initial) ||
+                (options != null && (typeof options !== 'object' || Array.isArray(options)))) {
+                return fail('VALIDATION_FAILED');
+            }
             return withLatest(contactId, function (latest) {
                 return { ok: true, value: latest, output: latest, alreadyPersisted: true };
-            }, initial);
+            }, initial, options);
         },
 
         // One or more ordinary/AI/group message bubbles are appended together.
         // The caller may check the latest state under the lock via guard.
-        appendManyIf: async function (contactId, messages, guard, initial) {
+        appendManyIf: async function (contactId, messages, guard, initial, options) {
             if (!Array.isArray(messages) || !messages.length ||
                 !messages.every(validMessage) ||
                 (guard != null && typeof guard !== 'function') ||
-                (initial !== undefined && !Array.isArray(initial))) return fail('VALIDATION_FAILED');
+                (initial !== undefined && !Array.isArray(initial)) ||
+                (options != null && (typeof options !== 'object' || Array.isArray(options)))) {
+                return fail('VALIDATION_FAILED');
+            }
 
             return withLatest(contactId, function (latest) {
                 var allowed = guardAllows(guard, latest);
@@ -532,13 +615,13 @@
                     alreadyPersisted: pending.length === 0,
                     output: { appended: pending.length, skipped: skipped }
                 };
-            }, initial);
+            }, initial, options);
         },
 
         // Backward compatible response shape for the existing notifier.
-        appendIf: async function (contactId, message, guard, initial) {
+        appendIf: async function (contactId, message, guard, initial, options) {
             if (!validMessage(message)) return fail('VALIDATION_FAILED');
-            var outcome = await ChatHistoryAtomic.appendManyIf(contactId, [message], guard, initial);
+            var outcome = await ChatHistoryAtomic.appendManyIf(contactId, [message], guard, initial, options);
             if (!outcome.ok) return outcome;
             return { ok: true, value: message, meta: outcome.meta };
         },
@@ -546,9 +629,10 @@
         // For edits, removals or regenerated replies: reject changes when
         // any other tab has modified this conversation since it was read.
         // Do not silently merge destructive operations with newer messages.
-        replaceIfUnchanged: async function (contactId, expected, replacement, initial) {
+        replaceIfUnchanged: async function (contactId, expected, replacement, initial, options) {
             if (!Array.isArray(expected) || !Array.isArray(replacement) ||
-                (initial !== undefined && !Array.isArray(initial))) {
+                (initial !== undefined && !Array.isArray(initial)) ||
+                (options != null && (typeof options !== 'object' || Array.isArray(options)))) {
                 return fail('VALIDATION_FAILED');
             }
             return withLatest(contactId, function (latest) {
@@ -558,7 +642,7 @@
                 return { ok: true, value: replacement, output: {
                     replaced: true
                 } };
-            }, initial);
+            }, initial, options);
         }
     };
 

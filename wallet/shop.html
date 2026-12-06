@@ -685,16 +685,61 @@
   function canUseRoleCard(card, total) {
     return !!(window.RoleFamilyCards && window.RoleFamilyCards.canUse(card, total));
   }
-  async function appendChatHistoryMessage(roleId, message) {
-    if (!roleId || !message || !window.ChatHistoryAtomic) return false;
-    var saved = await window.ChatHistoryAtomic.appendIf(roleId, message, null, []);
-    return !!(saved && saved.ok);
+  function appendChatHistoryMessageLegacy(roleId, message) {
+    try {
+      var storage = window.PhoneStorage;
+      var result = storage && storage.result &&
+        typeof storage.result.appendChatHistory === 'function'
+        ? storage.result.appendChatHistory(roleId, message) : null;
+      if (!result || result.ok !== true) {
+        console.error('[Wallet:shop] verified legacy append rejected:', result && result.error);
+        return false;
+      }
+      var read = storage && storage.result && storage.result.getChatHistory(roleId);
+      if (!read || read.ok !== true || !Array.isArray(read.value)) return false;
+      if (message.mid != null) {
+        var matches = read.value.filter(function (item) {
+          return item && item.mid != null && String(item.mid) === String(message.mid);
+        });
+        return matches.length === 1;
+      }
+      var last = read.value[read.value.length - 1];
+      return !!last && last.role === message.role && last.type === message.type &&
+        last.time === message.time && last.text === message.text &&
+        (!message.gift || (last.gift && last.gift.name === message.gift.name &&
+          last.gift.price === message.gift.price));
+    } catch (error) {
+      console.error('[Wallet:shop] legacy chat persistence failed:', error);
+      return false;
+    }
   }
-  function notifyRoleCardIssuer(card, message) {
+  async function appendChatHistoryMessage(roleId, message, mid) {
+    if (!roleId || !message) return false;
+    var outbound = Object.assign({}, message);
+    if (mid) outbound.mid = String(mid);
+    var atomic = window.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendManyIf !== 'function') {
+      return appendChatHistoryMessageLegacy(roleId, outbound);
+    }
+    var saved = null;
+    try {
+      saved = await atomic.appendManyIf(roleId, [outbound], null, []);
+    } catch (error) {
+      console.error('[Wallet:shop] atomic chat append failed:', error);
+      return false;
+    }
+    if (saved && saved.ok === true) return true;
+    if (saved && saved.error && saved.error.code === 'LOCK_UNAVAILABLE') {
+      return appendChatHistoryMessageLegacy(roleId, outbound);
+    }
+    console.error('[Wallet:shop] chat notification not persisted:', saved && saved.error);
+    return false;
+  }
+  function notifyRoleCardIssuer(card, message, mid) {
     if (!card || !card.roleId) return false;
     return appendChatHistoryMessage(card.roleId, {
       role: 'user', type: 'text', text: message, time: Date.now()
-    });
+    }, mid);
   }
 
   // 动态渲染支付方式列表：日常账户 + 可选亲密付
@@ -996,7 +1041,11 @@
     document.getElementById('cartView').style.display = 'block';
   }
 
+  var _shopPayInFlight = false;
   async function doPay() {
+    if (_shopPayInFlight) return;
+    _shopPayInFlight = true;
+    try {
     const total = payItems.reduce((s,c) => s + c.price, 0);
     var roleFamilyCard = getRoleCardFromMethod(payMethod);
     if (payMethod.indexOf('role_card:') === 0) {
@@ -1020,6 +1069,8 @@
     const timeStr = (now.getMonth()+1) + '月' + now.getDate() + '日';
     const itemsDesc = payItems.map(c => c.cn).join('、');
     var chatNotices = [];
+    var payEventId = 'shop_' + Date.now().toString(36) + '_' +
+      Math.random().toString(36).slice(2, 10);
 
     // 记账：写 finance_records
     try {
@@ -1063,7 +1114,7 @@
               type: 'text',
               text: '刚刚帮你付了 ¥' + total + '（' + itemsDesc + '），喜欢就好。',
               time: Date.now()
-            }));
+            }, payEventId + '_close_pay'));
           }
         }
       } catch(e) {}
@@ -1074,7 +1125,8 @@
         '我刚刚使用你给我的' + (roleFamilyCard.kind === 'intimate' ? '亲密付' : '亲属卡') +
         '在商店买了' + payItems.map(function (item) { return item.cn; }).join('、') +
         '，共 ¥' + total.toFixed(2) + '。本月已经使用 ¥' +
-        window.RoleFamilyCards.usedThisMonth(roleFamilyCard).toFixed(2) + '。'));
+        window.RoleFamilyCards.usedThisMonth(roleFamilyCard).toFixed(2) + '。',
+        payEventId + '_role_card'));
     }
 
     // 写入订单
@@ -1101,6 +1153,9 @@
     var chatNoticeFailed = (await Promise.all(chatNotices)).includes(false);
     if (chatNoticeFailed) {
       showToast('订单已完成，但聊天通知未保存；请稍后在对应聊天中补发');
+    }
+    } finally {
+      _shopPayInFlight = false;
     }
   }
 
@@ -1134,12 +1189,14 @@
   // 给指定角色发一条礼物消息（模拟 TA 送你东西）
   async function sendGiftToRole(roleId, product) {
     if (!product) return false;
+    var giftEventId = 'shop_gift_' + Date.now().toString(36) + '_' +
+      Math.random().toString(36).slice(2, 10);
     var saved = await appendChatHistoryMessage(roleId, {
       role: 'ai',
       type: 'gift',
       gift: { name: product.cn, price: product.price, status: '正在派送中' },
       time: Date.now()
-    });
+    }, giftEventId);
     if (!saved) showToast('礼物通知没有保存到聊天记录，请稍后重试');
     return saved;
   }

@@ -1,0 +1,239 @@
+{
+  "schemaVersion": 1,
+  "appId": "settings",
+  "designVersion": "1.0.0",
+  "activeDesignVersion": "1.0.0",
+  "status": "active",
+  "lifecycle": "active",
+  "active": true,
+  "knownGoodVersion": "1.0.0",
+  "shellContractVersion": "^1.0.0",
+  "themeSchemaVersion": 1,
+  "entry": {
+    "css": "css/settings-home-editorial.css"
+  },
+  "styles": [],
+  "supportedThemes": ["light", "dark", "classic", "liquid-glass"],
+  "businessContracts": [
+    "settings-home-navigation-v1",
+    "settings-profile-v1",
+    "settings-backup-v1",
+    "settings-developer-options-v1"
+  ],
+  "themeVariables": [
+    "--bg",
+    "--card",
+    "--card-2",
+    "--ink",
+    "--sub",
+    "--aux",
+    "--weak",
+    "--line",
+    "--settings-gutter"
+  ],
+  "ownership": {
+    "owner": "ARCH-003 settings migration owner",
+    "approver": null,
+    "migrationGroup": "settings-account-profile",
+    "visualApproval": "PENDING"
+  },
+  "shell": {
+    "contractVersion": "^1.0.0",
+    "slots": {
+      "top": { "required": true, "owner": "settings/settings.html .header", "consumer": "existing header; no second top inset" },
+      "content": { "required": true, "owner": "body.settings-home .phone-mockup > .content", "consumer": "settings content scroll owner" },
+      "bottom": { "required": false, "owner": "settings-footnote", "consumer": "content bottom padding" },
+      "overlay": { "required": false, "owner": "existing settings dialogs and selects", "consumer": "not yet migrated to shared layer manager" }
+    },
+    "scrollOwner": "body.settings-home .phone-mockup > .content; nested page-specific scroll regions remain explicit",
+    "insetPolicy": "One owner per physical edge. Existing env(safe-area-inset-bottom) on the settings content/footnote must not be duplicated by a parent, shell token and footnote together.",
+    "keyboardPolicy": "Do not add visualViewport and --mao-kb-h compensation on top of existing browser resize until measured; form controls must remain visible and focused."
+  },
+  "theme": {
+    "schemaVersion": 1,
+    "defaultTheme": "light",
+    "allowedThemes": ["light", "dark", "classic", "liquid-glass"],
+    "variables": [
+      "--bg",
+      "--card",
+      "--card-2",
+      "--ink",
+      "--sub",
+      "--aux",
+      "--weak",
+      "--line",
+      "--settings-gutter"
+    ],
+    "coverage": {
+      "settings/settings.html": "CONFIRMED_CANDIDATE_HOME_ONLY",
+      "settings/appearance.html": "EXISTING_APPEARANCE_AND_THEME_SELECTOR",
+      "settings/css/api-editorial.css": "NESTED_API_EDITORIAL_INDEPENDENT",
+      "otherSettingsPages": "NOT_MIGRATED"
+    },
+    "userOverrideBoundary": "Only declared semantic variables and registry base tokens may be overridden. Unknown variables, other app prefixes, inset/viewport/keyboard/account/permission/storage variables are rejected; theme selection never grants access."
+  },
+  "typography": {
+    "fontFamilies": {
+      "display": "Georgia, Songti SC, Noto Serif CJK SC, serif for the home title only",
+      "body": "-apple-system, BlinkMacSystemFont, PingFang SC, Microsoft YaHei, sans-serif"
+    },
+    "levels": [
+      { "name": "home-title", "usage": "设置首页主标题", "size": "28px", "lineHeight": 1.2, "weight": 500 },
+      { "name": "group-label", "usage": "账号、智能服务等中文分组", "size": "11px", "lineHeight": 1.45, "weight": 500 },
+      { "name": "menu-title", "usage": "设置行主文案", "size": "14px", "lineHeight": 1.4, "weight": 400 },
+      { "name": "menu-meta", "usage": "行内状态与辅助值", "size": "12px", "lineHeight": 1.4 },
+      { "name": "footnote", "usage": "备份与账号边界说明", "size": "10.5px", "lineHeight": 1.75 }
+    ],
+    "scalingPolicy": "Preserve text zoom and system fonts. Do not set a document-level maximum font size or replace text with images; verify long labels at 375/390/430px and enlarged text."
+  },
+  "spacing": {
+    "pageGutters": { "default": "var(--settings-gutter, 20px)", "compactAt380": "existing @media (max-width: 380px) rules" },
+    "scale": [2, 3, 4, 8, 9, 11, 13, 15, 17, 20, 28],
+    "touchTarget": {
+      "minimumCssPx": 36,
+      "targetCssPx": 44,
+      "exceptionPolicy": "Existing 51px menu rows meet the target. Small selects, switches and icon links need preserved label/row hit areas or an exact debt exception; do not delete controls."
+    },
+    "densityPolicy": "Compact grouped lists rather than card grids. Preserve the confirmed upper home section; lower sections may be unified only after function and screenshot regression."
+  },
+  "color": {
+    "semanticTokens": ["--bg", "--card", "--card-2", "--ink", "--sub", "--aux", "--weak", "--line"],
+    "contrastPolicy": "Primary text and meaningful state must remain readable in light/dark and selected themes. --aux/--weak are for non-essential metadata, not critical error or permission text.",
+    "gradientPolicy": "No new gradients, glass color glare or saturated accent; existing theme-specific surfaces are not silently rewritten by this candidate."
+  },
+  "icons": {
+    "library": "Existing inline SVG and settings icon presets; no second icon set",
+    "sizes": [18, 22],
+    "lineWidth": 1.5,
+    "accessibility": "Decorative icons are aria-hidden; icon-only controls retain accessible names and existing IDs.",
+    "exceptions": []
+  },
+  "navigation": {
+    "pattern": "Home grouped menu rows to nested settings pages; preserve existing onclick routes, browser back and account entry link.",
+    "backPriority": ["open top layer", "nested page history/back control", "browser/system back"],
+    "preserveRoutes": [
+      "appearance.html",
+      "icon-settings.html",
+      "font-settings.html",
+      "../chat/call/call-settings.html",
+      "../worldbook/settings/rp-protocol.html",
+      "cloud-push.html",
+      "image-generation.html",
+      "sound-settings.html",
+      "../beauty/beauty.html"
+    ],
+    "deepLinks": "Existing HTML paths and query/hash behavior remain unchanged; no SPA router is introduced."
+  },
+  "components": [
+    {
+      "name": "settings-group-card",
+      "selector": "body.settings-home .phone-mockup > .content > .settings-card",
+      "states": ["default", "pressed", "disabled", "focus-visible", "long-label"],
+      "resources": ["css/settings-home-editorial.css"],
+      "keyboard": "Native controls retain focus; focus outline remains visible."
+    },
+    {
+      "name": "settings-menu-row",
+      "selector": "body.settings-home .phone-mockup > .content .menu-row",
+      "states": ["default", "active", "focus-visible", "disabled", "with-meta", "with-switch"],
+      "resources": ["css/settings-home-editorial.css"],
+      "keyboard": "Preserve existing click handlers and native controls; do not turn non-interactive module labels into buttons."
+    },
+    {
+      "name": "settings-module-select",
+      "selector": ".settings-module-select",
+      "states": ["default", "focus-visible", "disabled", "narrow-screen"],
+      "resources": ["css/settings-home-editorial.css"],
+      "keyboard": "Native select keyboard behavior and backup module ordering remain unchanged."
+    },
+    {
+      "name": "settings-footnote",
+      "selector": ".settings-footnote",
+      "states": ["default", "long-copy", "safe-area"],
+      "resources": ["css/settings-home-editorial.css"]
+    }
+  ],
+  "layers": {
+    "manager": "shared/ui/layer-manager.js is available but not yet wired to every settings layer",
+    "channels": { "page": "0-99", "chrome": "100-899", "popover": "900-999", "dialog": "1000-1999", "toast": "2000-2999" },
+    "focusRestore": "New/migrated modal layers must restore focus to their trigger; existing native dialogs retain native cancellation.",
+    "backgroundPolicy": "When a modal layer is managed, background becomes inert and scroll locked for the top layer only.",
+    "nativeDialogPolicy": "Native select, file picker, permission prompts and <dialog> keep their own behavior and are not re-skinned by the layer manager."
+  },
+  "keyboard": {
+    "viewportPolicy": "Use actual visualViewport/resize evidence before changing height or keyboard insets.",
+    "inputPolicy": "Focused inputs and backup controls must not be hidden behind the keyboard; preserve scroll position and selection.",
+    "compensationPolicy": "No additive env(), --mao-inset-bottom and --mao-kb-h triple compensation for the same edge."
+  },
+  "accountBoundary": {
+    "identitySource": "Existing account bootstrap and ARCH-002 account scope; never read identity from CSS or manifest",
+    "authorizationSource": "Existing account role/session APIs and server enforcement",
+    "storagePolicy": "Preserve existing settings and backup keys. Design preferences have no new storage here; any future persistence uses the approved account-isolated interface.",
+    "themeCannotGrantAccess": true
+  },
+  "featureMap": [
+    {
+      "id": "settings-profile-v1",
+      "surfaces": ["settings/settings.html#settingsAvatar", "settings/settings.html#settingsName", "settings/settings.html#settingsId"],
+      "businessAction": "Existing account/profile display and account entry",
+      "contracts": ["account-session-v1"],
+      "status": "existing-static-only",
+      "test": "tests/settings-home-layout.test.mjs"
+    },
+    {
+      "id": "settings-navigation-v1",
+      "surfaces": ["settings/settings.html"],
+      "businessAction": "Open appearance, font, icon, sound, cloud push, image, call, worldbook and beauty pages",
+      "contracts": ["existing-html-routes"],
+      "status": "existing-static-only",
+      "test": "tests/settings-home-layout.test.mjs"
+    },
+    {
+      "id": "settings-backup-v1",
+      "surfaces": ["settings/settings.html#rowExportData", "settings/settings.html#rowImportData", "settings/settings.html#backupModuleSelect", "settings/settings.html#rowExportModule", "settings/settings.html#rowImportModule"],
+      "businessAction": "Existing full and module backup import/export with confirmation and error reporting",
+      "contracts": ["backup-module-v1", "account-isolation-v1"],
+      "status": "existing-static-only",
+      "test": "tests/settings-home-layout.test.mjs; tests/backup-modules.test.mjs"
+    },
+    {
+      "id": "settings-developer-options-v1",
+      "surfaces": ["settings/settings.html#phone-api-monitor-toggle", "settings/settings.html#dark-mode-toggle"],
+      "businessAction": "Existing monitor and appearance toggles",
+      "contracts": ["existing-settings-keys"],
+      "status": "existing-static-only",
+      "test": "tests/settings-header-compact.test.mjs"
+    }
+  ],
+  "frozenPages": [],
+  "exceptions": [],
+  "literalAllowlist": [
+    {
+      "kind": "font-size",
+      "value": "28px",
+      "selectors": ["settings/css/settings-home-editorial.css"],
+      "reason": "Confirmed candidate home title; tracked as an application display token during UI-007 migration."
+    },
+    {
+      "kind": "font-size",
+      "value": "14px",
+      "selectors": ["settings/css/settings-home-editorial.css"],
+      "reason": "Confirmed candidate menu title size."
+    },
+    {
+      "kind": "radius",
+      "value": "18px",
+      "selectors": ["settings/css/settings-home-editorial.css"],
+      "reason": "Confirmed candidate grouped settings surface radius, not a cross-app card token."
+    }
+  ],
+  "resources": {
+    "spec": "settings/design/design.spec.json",
+    "assets": [
+      "settings/design/design.spec.json",
+      "settings/css/settings-home-editorial.css",
+      "settings/settings.html",
+      "tests/visual/design.lock.json"
+    ]
+  }
+}

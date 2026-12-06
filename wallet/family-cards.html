@@ -272,11 +272,61 @@ button,a{font:inherit}
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
   }
-  async function appendRoleNotice(card, message) {
-    if (!card || !card.roleId || !window.ChatHistoryAtomic) return false;
+  function appendRoleNoticeLegacy(card, notice) {
+    try {
+      var storage = window.PhoneStorage;
+      var result = storage && storage.result &&
+        typeof storage.result.appendChatHistory === 'function'
+        ? storage.result.appendChatHistory(card.roleId, notice) : null;
+      if (!result || result.ok !== true) {
+        console.error('[Wallet:family-cards] verified legacy append rejected:', result && result.error);
+        return false;
+      }
+      var read = storage && storage.result && storage.result.getChatHistory(card.roleId);
+      if (!read || read.ok !== true || !Array.isArray(read.value)) return false;
+      var matches = read.value.filter(function (item) {
+        return item && item.mid != null && notice.mid != null &&
+          String(item.mid) === String(notice.mid);
+      });
+      if (notice.mid != null) return matches.length === 1;
+      var last = read.value[read.value.length - 1];
+      return !!last && last.role === notice.role && last.type === notice.type &&
+        last.time === notice.time && last.text === notice.text;
+    } catch (error) {
+      console.error('[Wallet:family-cards] legacy chat persistence failed:', error);
+      return false;
+    }
+  }
+  async function appendRoleNotice(card, message, mid) {
+    if (!card || !card.roleId) return false;
     var notice = { role:'user', type:'text', text:message, time:Date.now() };
-    var saved = await window.ChatHistoryAtomic.appendIf(card.roleId, notice, null, []);
-    return !!(saved && saved.ok);
+    if (mid) notice.mid = String(mid);
+    var atomic = window.ChatHistoryAtomic;
+    if (!atomic || typeof atomic.appendManyIf !== 'function') {
+      return appendRoleNoticeLegacy(card, notice);
+    }
+    var saved = null;
+    try {
+      saved = await atomic.appendManyIf(card.roleId, [notice], null, []);
+    } catch (error) {
+      console.error('[Wallet:family-cards] atomic chat append failed:', error);
+      return false;
+    }
+    if (saved && saved.ok === true) return true;
+    if (saved && saved.error && saved.error.code === 'LOCK_UNAVAILABLE') {
+      return appendRoleNoticeLegacy(card, notice);
+    }
+    console.error('[Wallet:family-cards] chat notification not persisted:', saved && saved.error);
+    return false;
+  }
+  function familyActionMid(id, card, action) {
+    var stamp = Math.max.apply(null, [
+      Number(card && card.pausedAt) || 0,
+      Number(card && card.resumedAt) || 0,
+      Number(card && card.acceptedAt) || 0,
+      Number(card && card.rejectedAt) || 0
+    ]);
+    return 'family_card_' + String(id) + '_' + String(action) + '_' + stamp;
   }
   async function runAction(action, id) {
     if (!api) return;
@@ -294,7 +344,8 @@ button,a{font:inherit}
       resume:'我恢复使用你给我的卡了。'
     })[action];
     render();
-    var noticeSaved = !verb || await appendRoleNotice(card, verb);
+    var noticeSaved = !verb || await appendRoleNotice(card, verb,
+      verb ? familyActionMid(id, card, action) : '');
     toast(noticeSaved
       ? (({accept:'已领取，可以在商店和外卖结算使用',reject:'已婉拒这张卡',pause:'卡片已暂停',resume:'卡片已恢复使用'})[action] || '已更新')
       : '卡片操作已保存，但聊天通知未写入，请稍后在对应聊天中补发');

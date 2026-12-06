@@ -1,0 +1,89 @@
+/* ARCH-003 V2.0 — brandless shell primitives.
+ * Opt-in only: this file does not select existing pages, status bars, cards,
+ * navigation or application classes. Importing it changes no page layout until
+ * an element explicitly uses a data-mao-safe-* attribute or .mao-safe-* class.
+ *
+ * One physical edge has one owner. A top bar that consumes --mao-inset-top must
+ * not also add env(safe-area-inset-top) or place the same padding on its parent.
+ */
+
+:root {
+  --mao-inset-top: env(safe-area-inset-top, 0px);
+  --mao-inset-right: env(safe-area-inset-right, 0px);
+  --mao-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --mao-inset-left: env(safe-area-inset-left, 0px);
+  --mao-viewport-h: 100dvh;
+  --mao-kb-h: 0px;
+}
+
+/* Explicit inset consumers. Use one per physical edge, on the actual chrome
+ * owning that edge, not simultaneously on html/body and the bar. */
+[data-mao-safe-top],
+.mao-safe-top {
+  padding-top: var(--mao-inset-top);
+}
+
+[data-mao-safe-right],
+.mao-safe-right {
+  padding-right: var(--mao-inset-right);
+}
+
+[data-mao-safe-bottom],
+.mao-safe-bottom {
+  padding-bottom: var(--mao-inset-bottom);
+}
+
+[data-mao-safe-left],
+.mao-safe-left {
+  padding-left: var(--mao-inset-left);
+}
+
+[data-mao-safe-inline],
+.mao-safe-inline {
+  padding-right: var(--mao-inset-right);
+  padding-left: var(--mao-inset-left);
+}
+
+[data-mao-safe-block],
+.mao-safe-block {
+  padding-top: var(--mao-inset-top);
+  padding-bottom: var(--mao-inset-bottom);
+}
+
+/* Opt-in shell surface. No display mode is forced: pages may omit any slot. */
+[data-mao-shell] {
+  box-sizing: border-box;
+}
+
+[data-mao-shell] *,
+[data-mao-shell] *::before,
+[data-mao-shell] *::after {
+  box-sizing: inherit;
+}
+
+[data-mao-shell-viewport] {
+  height: var(--mao-viewport-h);
+  max-height: 100%;
+}
+
+[data-mao-shell-content] {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+/* Layers opened by shared/ui/layer-manager.js keep their own visual design.
+ * These rules only expose state and prevent background interaction while a
+ * modal layer is active. Native <dialog> styling is intentionally untouched. */
+[data-mao-layer-state="open"]:not(dialog) {
+  box-sizing: border-box;
+}
+
+html:has([data-mao-layer-state="open"]:not(dialog)) {
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-mao-layer-state="open"]:not(dialog) {
+    scroll-behavior: auto;
+  }
+}

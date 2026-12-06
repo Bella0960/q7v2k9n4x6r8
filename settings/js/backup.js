@@ -111,6 +111,12 @@
         // clearOnRestore: true —— 即使备份中某 store 为空数组，恢复时也要执行 clear()，
         //   确保恢复后的数据库状态与备份时完全一致，不残留原有数据。
         {
+            // 番外剧集与按账号/角色隔离的偏好。没有 localStorage 主键，
+            // 若不登记会从全量备份中静默消失。
+            db: 'maomao-fanwai-v1', version: 1, clearOnRestore: true,
+            stores: [{ store: 'episodes', keyPath: 'id' }]
+        },
+        {
             db: 'maomao-assets',
             version: 2,
             atomicExport: true,

@@ -1,0 +1,424 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://maomao.local/schemas/design-spec-v1.json",
+  "title": "MAOMAO application design specification",
+  "description": "ARCH-003 V2.0 UI-008/012. Paths in resources are repository-relative; entry/styles/scripts are application-root-relative for design.spec.json and manifest-directory-relative for version manifests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "appId",
+    "designVersion",
+    "activeDesignVersion",
+    "status",
+    "lifecycle",
+    "active",
+    "ownership",
+    "shellContractVersion",
+    "themeSchemaVersion",
+    "entry",
+    "supportedThemes",
+    "businessContracts",
+    "shell",
+    "theme",
+    "typography",
+    "spacing",
+    "color",
+    "icons",
+    "navigation",
+    "components",
+    "layers",
+    "keyboard",
+    "accountBoundary",
+    "featureMap",
+    "frozenPages",
+    "exceptions",
+    "literalAllowlist",
+    "resources"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "appId": { "$ref": "#/$defs/appId" },
+    "designVersion": { "$ref": "#/$defs/semver" },
+    "activeDesignVersion": { "$ref": "#/$defs/semver" },
+    "status": { "enum": ["draft", "candidate", "active", "frozen", "retired"] },
+    "lifecycle": { "$ref": "#/$defs/lifecycle" },
+    "active": { "type": "boolean" },
+    "knownGoodVersion": { "$ref": "#/$defs/semver" },
+    "fallback": { "$ref": "#/$defs/semver" },
+    "shellContractVersion": { "type": ["string", "number"] },
+    "themeSchemaVersion": { "type": ["string", "number"] },
+    "entry": { "$ref": "#/$defs/resourceList" },
+    "styles": { "$ref": "#/$defs/resourceList" },
+    "scripts": { "$ref": "#/$defs/resourceList" },
+    "componentsResources": { "$ref": "#/$defs/resourceList" },
+    "themeVariables": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/themeVariable" }
+    },
+    "supportedThemes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/themeId" }
+    },
+    "businessContracts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/contractId" }
+    },
+    "ownership": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner", "approver", "migrationGroup", "visualApproval"],
+      "properties": {
+        "owner": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "approver": { "type": ["string", "null"], "maxLength": 120 },
+        "migrationGroup": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "visualApproval": { "enum": ["NOT_SUBMITTED", "PENDING", "APPROVED", "REJECTED", "INHERITED_PROTECTION_NOT_PIXEL_REAPPROVED"] }
+      }
+    },
+    "shell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contractVersion", "slots", "scrollOwner", "insetPolicy", "keyboardPolicy"],
+      "properties": {
+        "contractVersion": { "type": "string", "minLength": 1 },
+        "slots": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["top", "content", "bottom", "overlay"],
+          "properties": {
+            "top": { "$ref": "#/$defs/slot" },
+            "content": { "$ref": "#/$defs/slot" },
+            "bottom": { "$ref": "#/$defs/slot" },
+            "overlay": { "$ref": "#/$defs/slot" }
+          }
+        },
+        "scrollOwner": { "type": "string", "minLength": 2 },
+        "insetPolicy": { "type": "string", "minLength": 10 },
+        "keyboardPolicy": { "type": "string", "minLength": 10 }
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "defaultTheme", "allowedThemes", "variables", "userOverrideBoundary"],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "defaultTheme": { "$ref": "#/$defs/themeId" },
+        "allowedThemes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/themeId" }
+        },
+        "variables": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/themeVariable" }
+        },
+        "coverage": { "type": "object" },
+        "userOverrideBoundary": { "type": "string", "minLength": 10 }
+      }
+    },
+    "typography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fontFamilies", "levels", "scalingPolicy"],
+      "properties": {
+        "fontFamilies": { "type": "object", "minProperties": 1 },
+        "levels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "usage"],
+            "properties": {
+              "name": { "type": "string" },
+              "usage": { "type": "string" },
+              "size": { "type": "string" },
+              "lineHeight": { "type": ["string", "number"] },
+              "weight": { "type": ["string", "number"] }
+            }
+          }
+        },
+        "scalingPolicy": { "type": "string", "minLength": 10 }
+      }
+    },
+    "spacing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pageGutters", "scale", "touchTarget", "densityPolicy"],
+      "properties": {
+        "pageGutters": { "type": "object", "minProperties": 1 },
+        "scale": { "type": "array", "items": { "type": ["number", "string"] } },
+        "touchTarget": {
+          "type": "object",
+          "required": ["minimumCssPx", "exceptionPolicy"],
+          "properties": {
+            "minimumCssPx": { "type": "number", "minimum": 36 },
+            "targetCssPx": { "type": "number", "minimum": 44 },
+            "exceptionPolicy": { "type": "string", "minLength": 10 }
+          }
+        },
+        "densityPolicy": { "type": "string", "minLength": 10 }
+      }
+    },
+    "color": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["semanticTokens", "contrastPolicy", "gradientPolicy"],
+      "properties": {
+        "semanticTokens": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^--[a-zA-Z0-9-]+$" }
+        },
+        "contrastPolicy": { "type": "string", "minLength": 10 },
+        "gradientPolicy": { "type": "string", "minLength": 5 }
+      }
+    },
+    "icons": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["library", "sizes", "lineWidth", "accessibility", "exceptions"],
+      "properties": {
+        "library": { "type": "string", "minLength": 2 },
+        "sizes": { "type": "array", "items": { "type": "number", "minimum": 8 } },
+        "lineWidth": { "type": ["number", "string"] },
+        "accessibility": { "type": "string", "minLength": 10 },
+        "exceptions": { "type": "array", "items": { "$ref": "#/$defs/exception" } }
+      }
+    },
+    "navigation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pattern", "backPriority", "preserveRoutes", "deepLinks"],
+      "properties": {
+        "pattern": { "type": "string", "minLength": 2 },
+        "backPriority": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "preserveRoutes": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "deepLinks": { "type": "string", "minLength": 5 }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "selector", "states", "resources"],
+        "properties": {
+          "name": { "type": "string", "minLength": 2 },
+          "selector": { "type": "string", "minLength": 1 },
+          "states": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "resources": { "type": "array", "items": { "type": "string" } },
+          "keyboard": { "type": "string" }
+        }
+      }
+    },
+    "layers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manager", "channels", "focusRestore", "backgroundPolicy", "nativeDialogPolicy"],
+      "properties": {
+        "manager": { "type": "string", "minLength": 2 },
+        "channels": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "focusRestore": { "type": "string", "minLength": 5 },
+        "backgroundPolicy": { "type": "string", "minLength": 10 },
+        "nativeDialogPolicy": { "type": "string", "minLength": 10 }
+      }
+    },
+    "keyboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["viewportPolicy", "inputPolicy", "compensationPolicy"],
+      "properties": {
+        "viewportPolicy": { "type": "string", "minLength": 10 },
+        "inputPolicy": { "type": "string", "minLength": 10 },
+        "compensationPolicy": { "type": "string", "minLength": 10 }
+      }
+    },
+    "accountBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identitySource", "authorizationSource", "storagePolicy", "themeCannotGrantAccess"],
+      "properties": {
+        "identitySource": { "type": "string", "minLength": 5 },
+        "authorizationSource": { "type": "string", "minLength": 5 },
+        "storagePolicy": { "type": "string", "minLength": 10 },
+        "themeCannotGrantAccess": { "const": true }
+      }
+    },
+    "featureMap": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "surfaces", "businessAction", "contracts", "status"],
+        "properties": {
+          "id": { "$ref": "#/$defs/contractId" },
+          "surfaces": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "businessAction": { "type": "string", "minLength": 2 },
+          "contracts": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "status": { "enum": ["existing-verified", "existing-static-only", "mapped-not-migrated", "blocked"] },
+          "test": { "type": "string" }
+        }
+      }
+    },
+    "frozenPages": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/frozenPage" }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/exception" }
+    },
+    "literalAllowlist": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "value", "selectors", "reason"],
+        "properties": {
+          "kind": { "enum": ["color", "font-size", "radius"] },
+          "value": { "type": "string", "minLength": 1 },
+          "selectors": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "reason": { "type": "string", "minLength": 5 }
+        }
+      }
+    },
+    "versions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["designVersion", "manifest", "lifecycle", "active"],
+        "properties": {
+          "designVersion": { "$ref": "#/$defs/semver" },
+          "manifest": { "type": "string", "minLength": 1 },
+          "lifecycle": { "$ref": "#/$defs/lifecycle" },
+          "active": { "type": "boolean" },
+          "knownGood": { "type": "boolean" }
+        }
+      }
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spec", "assets"],
+      "properties": {
+        "spec": { "type": "string", "minLength": 1 },
+        "assets": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "appId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "lifecycle": { "enum": ["active", "preview", "inactive", "frozen", "retired"] },
+    "themeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,63}$"
+    },
+    "contractId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$"
+    },
+    "themeVariable": {
+      "type": "string",
+      "pattern": "^--[a-zA-Z0-9-]{1,120}$",
+      "not": {
+        "pattern": "^--mao-(?:inset-|viewport-|kb-|auth-|account-|permission-|role-|storage-)"
+      }
+    },
+    "resourcePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "pattern": "^(?!.*(?:^|/)\\.\\.(?:/|$))(?!\\\\)(?!https?:|//|javascript:|data:)[\\s\\S]+$"
+    },
+    "resourceList": {
+      "oneOf": [
+        { "$ref": "#/$defs/resourcePath" },
+        {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              { "$ref": "#/$defs/resourcePath" },
+              {
+                "type": "object",
+                "required": ["src"],
+                "properties": {
+                  "src": { "$ref": "#/$defs/resourcePath" },
+                  "type": { "enum": ["script", "style", "component", "json"] }
+                }
+              }
+            ]
+          }
+        },
+        { "type": "object" }
+      ]
+    },
+    "slot": {
+      "type": "object",
+      "required": ["required", "owner"],
+      "properties": {
+        "required": { "type": "boolean" },
+        "owner": { "type": ["string", "null"] },
+        "consumer": { "type": ["string", "null"] }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "rule", "path", "reason", "owner", "scope", "expiresOn"],
+      "properties": {
+        "id": { "type": "string", "minLength": 3 },
+        "rule": { "type": "string", "minLength": 2 },
+        "path": { "type": "string", "minLength": 1 },
+        "selector": { "type": "string" },
+        "reason": { "type": "string", "minLength": 8 },
+        "owner": { "type": "string", "minLength": 2 },
+        "scope": { "type": "string", "minLength": 5 },
+        "expiresOn": { "type": "string", "format": "date" },
+        "expiresCondition": { "type": "string" },
+        "test": { "type": "string" }
+      }
+    },
+    "frozenPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "reason", "owner", "scope", "approval"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "reason": { "type": "string", "minLength": 8 },
+        "owner": { "type": "string", "minLength": 2 },
+        "scope": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+        "approval": { "enum": ["OWNER_APPROVED", "INHERITED_PROTECTION_NOT_PIXEL_REAPPROVED"] },
+        "evidence": { "type": "string" },
+        "expiresOn": { "type": "string", "format": "date" }
+      }
+    }
+  }
+}
