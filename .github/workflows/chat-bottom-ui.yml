@@ -12,6 +12,9 @@ on:
       - 'shared/css/mobile-fit.css'
       - 'shared/css/*theme*.css'
       - 'tests/chat-bottom-ui.browser.mjs'
+      - 'tests/chat-home-avatar-and-mode-label.test.mjs'
+      - 'profile/profile.html'
+      - 'profile/edit-profile.html'
       - '.github/workflows/chat-bottom-ui.yml'
   workflow_dispatch:
 
@@ -32,6 +35,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Verify retained profile save and retired home cards
+        run: node --test tests/chat-home-avatar-and-mode-label.test.mjs
       - name: Test chat and contacts in Chromium
         env:
           CHAT_BOTTOM_UI_SCREENSHOTS: ${{ runner.temp }}/chat-bottom-ui-screenshots

@@ -197,4 +197,55 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
       }
     });
   }
+  await t.test('WeChat authenticated friend and scan routes, and session expiry', async () => {
+    const context = await browser.newContext({
+      viewport:{width:390,height:844}, hasTouch:true, isMobile:true,
+      serviceWorkers:'block', reducedMotion:'reduce'
+    });
+    const owner = 'MAO-AAAAAAAAAAAA';
+    let signedIn = true;
+    try {
+      await context.addInitScript(() => {
+        if (location.origin !== 'null' && location.pathname === '/chat/chat/chat.html')
+          localStorage.setItem('maomao_chat_theme_preset','wechat');
+      });
+      // Exercise the real session-validation and menu code with synthetic API responses.
+      await context.route('**/*', async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        if (url.pathname === '/api/accounts/me') {
+          return route.fulfill({status:signedIn?200:401,json:signedIn?
+            {ok:true,account:{id:owner,status:'active',displayName:'验收账号'}}:{ok:false}});
+        }
+        if (url.pathname === '/api/social/e2ee/conversations') {
+          assert.equal(route.request().headers()['x-mao-account-context'],owner);
+          return route.fulfill({json:{ok:true,ownerAccountId:owner,conversations:[]}});
+        }
+        if (url.pathname.startsWith('/api/')) return route.fulfill({status:404,json:{ok:false}});
+        return route.continue();
+      });
+      const page=await context.newPage();
+      page.setDefaultTimeout(10000);
+      await page.goto(origin+root);
+      for (const [id,path] of [['menuRealFriends','/chat/contacts/real-friends.html'],['menuRealScan','/chat/contacts/scan-friend.html']]) {
+        await page.waitForFunction(owner=>window.MAOMAORealChatList?.owner()===owner,owner);
+        await page.locator('#wechatGroupEntryBtn').click();
+        await page.locator('#'+id).waitFor();
+        if (shots && id==='menuRealFriends') await page.screenshot({path:shots+'/wechat-auth-menu-390.png'});
+        await page.locator('#'+id).click();
+        await page.waitForURL('**'+path);
+        await page.goBack();
+        await page.waitForURL('**'+root);
+      }
+      await page.waitForFunction(owner=>window.MAOMAORealChatList?.owner()===owner,owner);
+      signedIn=false;
+      await page.evaluate(()=>window.MAOMAORealChatList.refresh());
+      assert.equal(await page.evaluate(()=>window.MAOMAORealChatList.owner()),null);
+      await page.locator('#wechatGroupEntryBtn').click();
+      assert.equal(await page.locator('#menuRealFriends').isVisible(),false);
+      assert.equal(await page.locator('#menuRealScan').isVisible(),false);
+    } finally {
+      await context.close();
+    }
+  });
 });
