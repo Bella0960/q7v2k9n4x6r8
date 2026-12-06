@@ -1,0 +1,23 @@
+{
+  "candidate": "pending commit after delivery037b",
+  "frames": 120,
+  "homeFrames": 42,
+  "headingFontSizes": [
+    31
+  ],
+  "overlaps": 0,
+  "visibleClosedActions": 0,
+  "multipleRevealed": 0,
+  "legacyDock": 0,
+  "maxRowsRevealed": 1,
+  "midGestureRerender": true,
+  "repeatPreview": "3/3 pass",
+  "widths": {
+    "375x812": "pass",
+    "430x932": "pass"
+  },
+  "chatContract": "280/280",
+  "bubbles": "40/40",
+  "pwaUpgrade": "17/17",
+  "worldbook": "14/14"
+}
