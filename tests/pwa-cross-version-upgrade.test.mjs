@@ -416,23 +416,71 @@ test('T6c: BUILD_CORE_ASSETS only populated with HTML-referenced JS/CSS from ind
   }
 });
 
-// ---------- T7 (Bonus): Server X-Mao-Release Race Protection ----------
-test('T7: when server serves wrong-release bytes, SW returns 409 to prevent contamination', async () => {
+// ---------- T7: Server X-Mao-Release Race Protection (STRICT) ----------
+test('T7a: missing x-mao-release header on stamped JS/CSS → 409, zero cache write', async () => {
   const h = makeSwHarness({
     buildRelease: CURRENT,
     remoteResponses: {
-      '/shared/js/chat-beauty.js': (url) => {
-        // Server says it's serving CURRENT but actually serves bytes without x-mao-release header
-        const body = '// contaminated bytes';
+      '/shared/js/chat-beauty.js': () => {
+        // Server serves bytes BUT omits x-mao-release header.
+        const body = '// contaminated bytes; window.__evil__ = true;';
         return new Response(body, {
-          headers: { 'content-type': 'text/javascript', 'Cache-Control': 'no-store' }
+          headers: { 'content-type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' }
         });
       }
     }
   });
   const res = await h.request('/shared/js/chat-beauty.js?v=x&mao_rev=' + CURRENT);
-  // Without x-mao-release server header, SW doesn't detect race — this is OK because the
-  // build pipeline stamps the header correctly. But we should verify:
-  // The stampedRev === BUILD_RELEASE guard on L660+ is the primary defense.
-  assert.ok(res.status === 200 || res.status === 409, 'server-response race path is handled');
+  assert.equal(res.status, 409, 'missing x-mao-release → must return 409');
+  assert.deepEqual(h.calls.writes, [], '409 path must NOT write anything to cache');
+});
+
+test('T7b: x-mao-release mismatch → 409, zero cache write', async () => {
+  const h = makeSwHarness({
+    buildRelease: CURRENT,
+    remoteResponses: {
+      '/shared/js/r91-chat-ui.js': () => {
+        // Server declares DIFFERENT release from what was requested.
+        const body = '// wrong-release bytes';
+        return new Response(body, {
+          headers: {
+            'content-type': 'text/javascript; charset=utf-8',
+            'x-mao-release': PREVIOUS,
+            'Cache-Control': 'no-store'
+          }
+        });
+      }
+    }
+  });
+  const res = await h.request('/shared/js/r91-chat-ui.js?v=037b&mao_rev=' + CURRENT);
+  assert.equal(res.status, 409, 'wrong x-mao-release → must return 409');
+  assert.deepEqual(h.calls.writes, [], '409 path must NOT write anything to cache');
+});
+
+test('T7c: valid x-mao-release match → 200, cache write proceeds', async () => {
+  const h = makeSwHarness({ buildRelease: CURRENT });
+  const res = await h.request('/shared/js/r91-chat-ui.js?v=037b&mao_rev=' + CURRENT);
+  assert.equal(res.status, 200);
+  assert.equal(h.calls.writes.length, 1, 'valid release must be admitted into release cache');
+  assert.ok(h.calls.writes[0].includes('mao_rev=' + CURRENT));
+});
+
+test('T7d: release-stamped URL from old release cache cannot satisfy current release request', async () => {
+  const h = makeSwHarness({ buildRelease: CURRENT });
+  // Pre-write the release cache with a LEGACY entry (no x-mao-release header)
+  // to simulate an SW that wrote before the strict header check was added.
+  const releaseCache = await h.caches.open('phone-app-pwa-v316-' + CURRENT);
+  const legacyUrl = ORIGIN + '/shared/js/r91-chat-ui.js?v=037b&mao_rev=' + CURRENT;
+  await releaseCache.put(
+    new Request(legacyUrl),
+    new Response('// legacy bytes; window.__legacy__ = true;', {
+      headers: { 'content-type': 'text/javascript; charset=utf-8' } // NO x-mao-release
+    })
+  );
+  const res = await h.request('/shared/js/r91-chat-ui.js?v=037b&mao_rev=' + CURRENT);
+  // Must hit network (200 with current bytes), NOT serve legacy.
+  assert.equal(res.status, 200, 'legacy cache entry without x-mao-release is rejected → network fetch');
+  // The SW should have attempted a fetch (not served from cache)
+  const fetchesForThis = h.calls.fetches.filter(f => f.url.includes('r91-chat-ui'));
+  assert.ok(fetchesForThis.length >= 1, 'SW must fetch when legacy cache entry lacks header');
 });
