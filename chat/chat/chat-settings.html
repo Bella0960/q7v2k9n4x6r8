@@ -188,6 +188,16 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .wallet-permission-row { cursor: pointer; }
+  .wallet-permission-row .action-title { white-space: normal; }
+  .wallet-permission-row .action-sub {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.45;
+  }
+  .wallet-permission-row .ios-switch { pointer-events: auto !important; }
+  .wallet-permission-row .ios-switch input { z-index: 2; }
   .action-arrow { flex-shrink: 0; display: flex; align-items: center; }
   .action-arrow svg { width: 12px !important; height: 12px !important; stroke: #B0B0B5; }
 
@@ -1146,7 +1156,7 @@
   }
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
-<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261205r91v11" data-r91-chat-ui-css="1">
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
 </head>
 <body class="r91-v11-settings">
 
@@ -1394,9 +1404,29 @@
 
       <!-- 记忆与数据分组 -->
       <div class="section-label" style="margin-top:18px;">记忆</div>
-      <label><input type="checkbox" id="walletContextPermission" disabled> 允许当前角色读取钱包活动类型</label>
-      <p id="walletContextStatus">默认关闭。只分享有明确角色归属的收入或支出类型，可随时撤销。</p>
       <div class="settings-list" style="margin-top:0;">
+        <div class="settings-card wallet-permission-card">
+        <button type="button" class="action-row wallet-permission-row" id="walletPermissionRow">
+          <span class="action-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1"/></svg>
+          </span>
+          <span class="action-body">
+            <span class="action-title">允许当前角色读取钱包活动类型</span>
+            <span class="action-sub" id="walletContextStatus">默认关闭。只分享有明确角色归属的收入或支出类型，可随时撤销。</span>
+          </span>
+          <span class="ios-switch">
+            <input type="checkbox" id="walletContextPermission" aria-label="允许当前角色读取钱包活动类型" disabled>
+            <span class="toggle-track">
+              <span class="knob-wrapper">
+                <span class="knob-inner">
+                  <span class="knob-txt knob-txt-on">ON</span>
+                  <span class="knob-txt knob-txt-off">OFF</span>
+                </span>
+              </span>
+            </span>
+          </span>
+        </button>
+        </div>
 
         <div class="settings-card mem-card" id="memCard">
           <button type="button" class="action-row" id="actionMemoryLimit">
@@ -3140,6 +3170,13 @@
       window.PhoneContext?.setWalletContextPermission(String(roleId), walletPermission.checked);
     refreshWalletPermission();
     walletStatus.textContent = saved ? (walletPermission.checked ? '已授权，可随时撤销。' : '已撤销授权。') : '授权未能保存。';
+  });
+  // The row owns the single toggle action, matching the existing pin switch.
+  document.getElementById('walletPermissionRow').addEventListener('click', function (event) {
+    if (event.target === walletPermission) return; // Native input already toggled; change persists it.
+    if (walletPermission.disabled) return;
+    walletPermission.checked = !walletPermission.checked;
+    walletPermission.dispatchEvent(new Event('change', { bubbles: true }));
   });
   window.addEventListener('pageshow', refreshWalletPermission);
 

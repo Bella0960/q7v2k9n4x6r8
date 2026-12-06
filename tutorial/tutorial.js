@@ -21,6 +21,15 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-06',
+      pr: 635,
+      taskId: 'R91-V11-DELIVERY-037',
+      guideIds: ['chat-list-actions', 'chat-settings'],
+      title: '手机返回聊天与钱包权限显示修复',
+      status: 'qa-pending',
+      highlights: ['返回聊天首页时保持 V11 排版，左滑操作一次只展开一行；云端消息与钱包读取权限沿用现有头部和开关样式，授权仍可随时撤销。']
+    },
+    {
+      date: '2026-12-06',
       pr: 638,
       taskId: 'R91-V11-TRAE-035',
       guideIds: ['chat-history-recovery', 'chat-list-actions'],

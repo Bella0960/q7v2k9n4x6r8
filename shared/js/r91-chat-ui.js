@@ -10,10 +10,21 @@
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
   var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
-  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261205r91v11', scriptUrl).href;
+  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261206delivery037', scriptUrl).href;
 
   function addStyles() {
-    if (document.querySelector('link[data-r91-chat-ui-css]')) return;
+    var existing = document.querySelector('link[data-r91-chat-ui-css]');
+    if (existing) {
+      // The document may already contain the stylesheet asynchronously. If a
+      // previous load failed, recover without duplicating the link.
+      if (existing.dataset.r91Delivery037Retry === '1') return;
+      existing.addEventListener('error', function () {
+        existing.dataset.r91Delivery037Retry = '1';
+        existing.href = cssUrl;
+        existing.media = 'all';
+      }, { once: true });
+      return;
+    }
     var link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = cssUrl;
@@ -237,6 +248,35 @@
     var container = document.getElementById('chatListContainer');
     if (!container || container.dataset.r91SwipeInit === '1') return;
     container.dataset.r91SwipeInit = '1';
+    var activeRow = null;
+
+    function closeRow(row) {
+      if (!row) return;
+      row.classList.remove('revealed', 'r91-dragging');
+      var card = row.querySelector('.chat-slim-card');
+      if (card) card.style.transform = '';
+      if (activeRow === row) activeRow = null;
+    }
+
+    function closeOtherRows(row) {
+      Array.prototype.forEach.call(container.querySelectorAll('.r91-chat-row.revealed'), function (other) {
+        if (other !== row) closeRow(other);
+      });
+      if (activeRow && activeRow !== row) closeRow(activeRow);
+      activeRow = row || null;
+    }
+
+    function closeAllRows() {
+      Array.prototype.forEach.call(container.querySelectorAll('.r91-chat-row'), closeRow);
+      activeRow = null;
+    }
+
+    global.addEventListener('maomao:chat-list-close-actions', closeAllRows);
+    global.addEventListener('pagehide', closeAllRows);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') closeAllRows();
+    });
+    container.addEventListener('scroll', closeAllRows, { passive: true });
 
     function decorate() {
       Array.prototype.forEach.call(container.querySelectorAll('.chat-slim-card'), function (card) {
@@ -293,6 +333,7 @@
       if (event.target.closest('[data-r91-action]')) return;
       var row = event.target.closest('.r91-chat-row');
       if (!row) return;
+      closeOtherRows(row);
       pointer = { row: row, x: event.clientX, y: event.clientY, moved: false };
     }, true);
 
@@ -322,10 +363,10 @@
         row.dataset.r91JustSwiped = '1';
         setTimeout(function () { delete row.dataset.r91JustSwiped; }, 350);
       }
-      if (dx < -58) row.classList.add('revealed');
-      else if (dx > 48) row.classList.remove('revealed');
+      if (dx < -58) { row.classList.add('revealed'); activeRow = row; }
+      else if (dx > 48) closeRow(row);
       else if (pointer.moved && Math.abs(dx) > 10) {
-        if (dx < 0) row.classList.add('revealed');
+        if (dx < 0) { row.classList.add('revealed'); activeRow = row; }
       }
       var card = row.querySelector('.chat-slim-card');
       if (card) card.style.transform = '';
@@ -335,6 +376,11 @@
     container.addEventListener('pointercancel', finishPointer, true);
 
     container.addEventListener('click', function (event) {
+      if (!event.target.closest('[data-r91-action]') &&
+          !event.target.closest('.r91-chat-row.revealed') &&
+          !event.target.closest('.r91-chat-row.r91-dragging')) {
+        closeAllRows();
+      }
       var action = event.target.closest('[data-r91-action]');
       if (action) {
         event.preventDefault();
@@ -462,6 +508,8 @@
 
   ready(init);
   global.addEventListener('pageshow', function () {
+    addStyles();
     applyBunnyAvatars(document);
+    try { global.dispatchEvent(new CustomEvent('maomao:chat-list-close-actions')); } catch (error) {}
   });
 })(window, document);

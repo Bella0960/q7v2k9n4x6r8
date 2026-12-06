@@ -797,6 +797,18 @@
     <script defer src="../../shared/js/theme-studio-runtime.js?v=20261121b"></script>
 <link rel="stylesheet" href="../../shared/css/atmosphere-theme.css?v=20261124qa158">
 <link rel="stylesheet" href="../../shared/css/atmosphere-pages.css?v=20261124qa158">
+<!-- Critical V11 first-frame rules are inline so a slow CSS response cannot expose legacy swipe/navigation layout. -->
+<style id="r91-delivery037-critical-home">
+  .r91-v11-home .chat-theme-header { display:flex !important; align-items:center !important; justify-content:space-between !important; padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px !important; }
+  .r91-v11-home .chat-theme-header h1 { margin:0 !important; font-size:31px !important; letter-spacing:-.04em !important; }
+  .r91-v11-home .chat-theme-actions { display:flex !important; }
+  .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
+  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#fff !important; }
+  .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { width:100% !important; max-width:none !important; border-radius:0 !important; justify-content:space-around !important; background:#fff !important; border-top:1px solid #ebebeb !important; }
+</style>
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1" media="print" onload="this.onload=null;this.media='all'">
+<noscript><link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037"></noscript>
 <script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-theme.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>

@@ -12,6 +12,8 @@ on:
       - 'chat/date/journey.html'
       - 'tests/chat-atomic-multipage.browser.mjs'
       - 'tests/chat-image-reload.browser.test.mjs'
+      - 'tests/r91-delivery-037-phone-navigation.browser.test.mjs'
+      - 'shared/js/native-feel.js'
       - 'tests/chat-*.test.mjs'
       - '.github/workflows/chat-foundation.yml'
 
@@ -54,3 +56,5 @@ jobs:
         run: node --test tests/chat-call-title.browser.test.mjs
       - name: Verify asset images recover after reload
         run: node --test tests/chat-image-reload.browser.test.mjs
+      - name: Verify phone navigation first frames and permission controls
+        run: node --test tests/r91-delivery-037-phone-navigation.browser.test.mjs

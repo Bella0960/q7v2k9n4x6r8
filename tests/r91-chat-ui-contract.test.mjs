@@ -11,8 +11,8 @@ test('R91 runtime parses and loads through the existing chat beauty layer', () =
   const runtime = read('shared/js/r91-chat-ui.js');
   assert.doesNotThrow(() => new Function(runtime));
   const loader = read('shared/js/chat-beauty.js');
-  assert.match(loader, /r91-chat-ui\.js\?v=20261205r91v11/);
-  assert.match(runtime, /r91-chat-ui\.css\?v=20261205r91v11/);
+  assert.match(loader, /r91-chat-ui\.js\?v=20261206delivery037/);
+  assert.match(runtime, /r91-chat-ui\.css\?v=20261206delivery037/);
   assert.doesNotMatch(runtime, /initHomeFeatureSlots|initContactGroups|r91-photo-shortcut/);
   assert.doesNotMatch(runtime, /videoButton\.remove\(\)/);
 });
@@ -119,9 +119,16 @@ test('desktop postcard and polaroid photos reset to grey once and remain user-up
   assert.match(tutorial, /pr: 621/);
 });
 
+test('slow tab navigation never hides the whole document', () => {
+  const nativeFeel = read('shared/js/native-feel.js');
+  const moments = read('chat/moments/moments.html');
+  assert.match(nativeFeel, /html\.nf-hide \{ opacity: 0\.94/);
+  assert.doesNotMatch(moments, /html\.nf-boot,\s*html\.nf-hide\s*\{\s*opacity:\s*0\s*!important/);
+});
+
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v314/);
-  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261205r91v11/);
-  assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261205r91v11/);
+  assert.match(serviceWorker, /phone-app-pwa-v315/);
+  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037/);
+  assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });
