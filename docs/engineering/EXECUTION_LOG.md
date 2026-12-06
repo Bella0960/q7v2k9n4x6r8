@@ -4,6 +4,11 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-07 · DELIVERY-037 / #640 夜间实际截图补正
+
+- 0c52dd35571b3e66502a6c15fa780b4ee043c80d 远端 7/7 全绿。基础契约287/287、真实跨标签30/30、R91契约12/12、PWA契约45/45、新增真实触摸和暖缓存1/1、V11业务3/3。26张截图实际下载复核，夜间首页白底浅字、群设置按钮暗字不合格；原因包括旧关键 CSS 硬编码白底以及群设置的固定深色文字。
+- 同一 PR 定向补正夜间默认首页/详情与群设置可读性；保持白天视觉、合法主题、用户自定义气泡及背景；在既有 V11 四视口日夜真实页面增加实际前景/背景对比度断言（4.5:1），不减少原断言。新 head 结果待核验。未发布。
+
 ## 2026-12-07 · DELIVERY-037 / #640 第二阶段隔离与适配验收
 
 - 所有者通过 f4a1bcda93799f1306ffae58631c5cc2a97d7419 阶段验收，七项精确 head 检查最终成功；继续同一 PR，不恢复两卡。

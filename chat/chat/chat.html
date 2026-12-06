@@ -812,6 +812,10 @@
   .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
   .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#fff !important; }
   .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
+  @media (prefers-color-scheme:dark) {
+    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .r91-chat-row>.chat-slim-card { background:var(--r91-surface,#171717) !important; }
+    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { background:var(--r91-surface,#171717) !important; border-top-color:var(--r91-line,#363636) !important; }
+  }
   .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { width:100% !important; max-width:none !important; border-radius:0 !important; justify-content:space-around !important; background:#fff !important; border-top:1px solid #ebebeb !important; }
 </style>
 <script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>

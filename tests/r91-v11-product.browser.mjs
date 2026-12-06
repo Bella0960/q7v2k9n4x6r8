@@ -6,6 +6,21 @@ import { chromium } from 'playwright';
 const origin = process.env.R91_TEST_ORIGIN || 'http://127.0.0.1:5174';
 const shots = process.env.R91_SCREENSHOTS;
 
+async function assertReadable(locator, label) {
+  const contrast=await locator.evaluate(el=>{
+    const parse=s=>{const n=s.match(/[\d.]+/g)?.map(Number)||[];return [n[0]||0,n[1]||0,n[2]||0,n.length>3?n[3]:1];};
+    const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+    const luminance=c=>c.slice(0,3).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((v,x,i)=>v+x*[.2126,.7152,.0722][i],0);
+    const ancestors=[];for(let p=el;p;p=p.parentElement)ancestors.push(p);
+    let bg=[255,255,255,1];
+    for(const p of ancestors.reverse())bg=over(parse(getComputedStyle(p).backgroundColor),bg);
+    const fg=over(parse(getComputedStyle(el).color),bg);
+    const l=[luminance(fg),luminance(bg)].sort((a,b)=>a-b);
+    return {ratio:(l[1]+.05)/(l[0]+.05),fg,bg};
+  });
+  assert.ok(contrast.ratio>=4.5,label+' contrast '+JSON.stringify(contrast));
+}
+
 test('V11 uses real chat routes, read pointers, settings and attachment handlers', async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
@@ -32,12 +47,21 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         await row.locator('.chat-avatar img[src*="avatar-bunny"]').waitFor();
         assert.equal(await page.getByRole('heading', { name: '最近对话' }).count(), 1);
         assert.equal(await page.getByRole('button', { name: '更换封面' }).isVisible(), true);
+        if(colorScheme==='dark') {
+          await assertReadable(row.locator('.chat-name'), 'night conversation title');
+          await assertReadable(row.locator('.chat-last-msg'), 'night conversation preview');
+          await assertReadable(page.locator('.floating-nav .active'), 'night active tab');
+        }
         if (shots) await page.screenshot({ path: shots + '/home-' + width + '-' + colorScheme + '.png' });
         await row.click();
         await page.waitForURL(/chat-detail\.html.*id=v11-role/);
         const text = page.locator('.r91-text-bubble', { hasText: '今天过得怎么样？' });
         const voice = page.locator('.bubble-voice').first();
         await voice.waitFor();
+        if(colorScheme==='dark') {
+          await assertReadable(page.locator('#chat-title'), 'night detail header');
+          await assertReadable(page.locator('#chat-input'), 'night composer');
+        }
         assert.equal(Math.round((await text.boundingBox()).height), 40);
         assert.equal(Math.round((await voice.boundingBox()).height), 40);
         await page.locator('#plus-action-btn').click();
@@ -73,6 +97,11 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         await tools.first().waitFor();
         assert.equal(await tools.count(), 3);
         assert.equal(await page.getByRole('button', { name: '邀请成员' }).isEnabled(), true);
+        if(colorScheme==='dark') {
+          for(const button of await tools.all()) await assertReadable(button,'night group tool');
+          for(const button of await page.locator('.group-home-quick button').all()) await assertReadable(button,'night group quick setting');
+          await assertReadable(page.locator('.group-home-row').first(),'night group settings row');
+        }
         if (shots) await page.screenshot({ path: shots + '/group-settings-' + width + '-' + colorScheme + '.png' });
         await page.close();
       }
