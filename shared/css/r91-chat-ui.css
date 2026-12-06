@@ -289,16 +289,18 @@ body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-
 }
 .r91-v11-home .r91-home-profile .arch-avatar-bridge { width:30px; height:30px; }
 .r91-v11-home .r91-home-profile .avatar-circle { width:30px; height:30px; }
-.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
-  width:100%;
-  max-width:none;
-  border-radius:0;
-  justify-content:space-around;
+/* V11 全宽底栏 — 冻结旧版 capsule 导航，所有 V11 页面统一 flat 全宽设计 */
+body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+  width:100% !important;
+  max-width:none !important;
+  border-radius:0 !important;
+  justify-content:space-around !important;
   background:var(--r91-surface) !important;
-  border-top:1px solid var(--r91-line);
+  border-top:1px solid var(--r91-line) !important;
+  bottom:env(safe-area-inset-bottom) !important;
 }
 @media (prefers-color-scheme:dark) {
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab {
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab {
     color:var(--r91-muted) !important;
   }
 }

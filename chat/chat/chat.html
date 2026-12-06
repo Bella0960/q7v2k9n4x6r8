@@ -832,26 +832,7 @@
     <!-- 主舞台 -->
     <div class="main-stage">
 
-      <!-- 右上角弹出菜单 -->
-      <div class="wechat-menu" id="wechatMenu" style="display:none;">
-        <div class="menu-item" id="menuBgToggle">
-          <span class="menu-icon">◐</span>
-          <span class="menu-text">切换背景</span>
-        </div>
-        <div class="menu-item" id="menuRealFriends" style="display:none;" role="button" tabindex="0"><span class="menu-text">添加好友</span></div>
-        <div class="menu-item" id="menuRealScan" style="display:none;" role="button" tabindex="0"><span class="menu-text">扫一扫</span></div>
-        <div class="menu-item" id="menuGroup">
-          <span class="menu-icon">＋</span>
-          <span class="menu-text">添加群聊</span>
-        </div>
-      </div>
-      <div class="wechat-home-header">
-        <h1>微信</h1>
-        <div class="wechat-home-actions">
-          <button type="button" id="wechatHomeSearch" aria-label="搜索聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
-          <button type="button" id="wechatGroupEntryBtn" aria-label="更多操作"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
-        </div>
-      </div>
+      <!-- V11 主题 header (替代旧 wechat-home-header) -->
       <div class="chat-theme-header">
         <div class="chat-theme-copy">
           <h1>聊天</h1>
@@ -892,45 +873,6 @@
           <!-- 原有动态聊天列表；不额外插入通话或通讯录入口 -->
           <h2 class="r91-conversation-heading">最近对话</h2>
           <div id="chatListContainer"></div>
-          <div class="r91-home-profile">
-        <div class="arch-avatar-bridge" id="avatarBridge" title="点击上传头像">
-          <div class="avatar-circle" id="avatarBox"></div>
-        </div>
-        <input type="file" id="avatarInput" accept="image/*">
-        <div class="user-id-text" id="userHandle">@未设置</div>
-
-          </div>
-
-          <!-- 音乐播放控制 -->
-          <div class="floating-music-card">
-            <div class="music-left">
-              <div class="vinyl-disc playing" id="vinylDisc">
-                <div class="chat-home-back" id="chatHomeBack" role="button" aria-label="返回主页">
-                  <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                </div>
-              </div>
-              <div class="music-titles">
-                <span class="m-title" id="musicTitle">誓言是一场有时差的雨</span>
-
-              </div>
-            </div>
-
-            <div class="music-right">
-              <button class="group-entry-btn" id="groupEntryBtn" type="button" aria-label="创建群聊">
-                <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </button>
-              <div class="sound-wave playing" id="soundWave">
-                <div class="wave-bar"></div>
-                <div class="wave-bar"></div>
-                <div class="wave-bar"></div>
-              </div>
-              <div class="play-toggle-btn" id="playToggleBtn">
-                <svg id="playIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-              </div>
-            </div>
-          </div>
-
-
         </div>
       </div>
 
@@ -960,22 +902,16 @@
 
   <script src="../../shared/js/nav.js"></script>
   <script>
-    /* ===== 返回主页 ===== */
-    document.getElementById('chatHomeBack').addEventListener('click', function () {
-      window.location.href = '../../index.html';
-    });
-    document.getElementById('chatHomeSearch').addEventListener('click', function () {
+    /* ===== V11 顶部按钮（旧 wechat home header 已冻结移除；chat-theme-header 保留） ===== */
+    var homeSearch = document.getElementById('chatHomeSearch');
+    if (homeSearch) homeSearch.addEventListener('click', function () {
       window.location.href = 'chat-search.html';
     });
-    document.getElementById('silverGroupEntryBtn').addEventListener('click', function (e) {
-      e.stopPropagation();
-      var menu = document.getElementById('wechatMenu');
-      menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+    var groupBtn = document.getElementById('silverGroupEntryBtn');
+    if (groupBtn) groupBtn.addEventListener('click', function () {
+      // V11: 直接进入新建群聊入口（wechat-menu 旧菜单已移除）
+      window.location.href = '../contacts/contacts.html';
     });
-    document.getElementById('wechatHomeSearch').addEventListener('click', function () {
-      window.location.href = 'chat-search.html';
-    });
-    // wechatGroupEntryBtn 的点击逻辑已改到下面的弹出菜单里
   </script>
   <script>
     /* ================= 数据键名（与项目现有逻辑一致） ================= */
@@ -1116,104 +1052,50 @@
 
       var coverBox = document.getElementById('coverBox');
       var chatListCover = loadChatListCover();
-      coverBox.closest('.main-stage').toggleAttribute('data-has-cover', Boolean(chatListCover));
-      if (chatListCover) {
-        coverBox.style.backgroundImage = "url('" + chatListCover + "')";
-      } else {
-        coverBox.style.backgroundImage = '';
+      if (coverBox) {
+        coverBox.closest('.main-stage').toggleAttribute('data-has-cover', Boolean(chatListCover));
+        if (chatListCover) {
+          coverBox.style.backgroundImage = "url('" + chatListCover + "')";
+        } else {
+          coverBox.style.backgroundImage = '';
+        }
       }
 
+      // 头像渲染：旧 avatarBox（r91-home-profile 内）已删除，V11 通过共享 avatar-circle 兼容
+      // 某些全局头像替换器（如 r91-chat-ui.js 的 .avatar-circle 选择器）会负责更新
       var avatarBox = document.getElementById('avatarBox');
-      // A real <img> avoids CSS background shorthand/theme overrides hiding the
-      // uploaded portrait. Preserve the original data URL and fail gracefully.
-      avatarBox.style.backgroundImage = 'none';
-      avatarBox.textContent = '';
-      var avatarUrl = typeof profile.avatar === 'string' ? profile.avatar.trim() : '';
-      if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
-        var avatarImg = document.createElement('img');
-        avatarImg.alt = '我的头像';
-        avatarImg.decoding = 'async';
-        avatarImg.referrerPolicy = 'no-referrer';
-        avatarImg.onerror = function () {
-          if (avatarImg.parentNode !== avatarBox) return;
-          avatarBox.textContent = '';
+      if (avatarBox) {
+        avatarBox.style.backgroundImage = 'none';
+        avatarBox.textContent = '';
+        var avatarUrl = typeof profile.avatar === 'string' ? profile.avatar.trim() : '';
+        if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
+          var avatarImg = document.createElement('img');
+          avatarImg.alt = '我的头像';
+          avatarImg.decoding = 'async';
+          avatarImg.referrerPolicy = 'no-referrer';
+          avatarImg.onerror = function () { avatarImg.parentNode && (avatarBox.innerHTML = USER_SVG); };
+          avatarImg.src = avatarUrl;
+          avatarBox.appendChild(avatarImg);
+        } else {
           avatarBox.innerHTML = USER_SVG;
-        };
-        avatarImg.src = avatarUrl;
-        avatarBox.appendChild(avatarImg);
-      } else {
-        avatarBox.innerHTML = USER_SVG;
+        }
       }
 
-      var name = getNickname(profile);
-      document.getElementById('userHandle').textContent = name ? '@' + name : '@未设置';
+      // userHandle 元素已随 r91-home-profile 删除，跳过
     }
 
-    // ===== 右上角弹出菜单 + 背景模式切换 =====
+    // ===== 右上角弹出菜单（旧 wechat-menu 已冻结移除，整段 V11 跳过） =====
     (function () {
-      var menuBtn = document.getElementById('wechatGroupEntryBtn');
-      var menu = document.getElementById('wechatMenu');
-      var coverBox = document.getElementById('coverBox');
-      if (!menuBtn || !menu) return;
-
-      // 读取保存的背景模式
-      var saved = localStorage.getItem('chat_bg_mode') || 'gradient';
-      applyMode(saved);
-
-      function applyMode(mode) {
-        if (mode === 'transparent') {
-          coverBox.classList.add('transparent');
-        } else {
-          coverBox.classList.remove('transparent');
-        }
-      }
-
-      // 点击 + 号弹出菜单
-      menuBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-      });
-
-      // 点外面关闭菜单
-      document.addEventListener('click', function () {
-        menu.style.display = 'none';
-      });
-      menu.addEventListener('click', function (e) {
-        e.stopPropagation();
-      });
-
-      // 菜单选项：切换背景
-      document.getElementById('menuBgToggle').addEventListener('click', function () {
-        var current = localStorage.getItem('chat_bg_mode') || 'gradient';
-        var next = current === 'gradient' ? 'transparent' : 'gradient';
-        localStorage.setItem('chat_bg_mode', next);
-        applyMode(next);
-        menu.style.display = 'none';
-      });
-
-      ['menuRealFriends','menuRealScan'].forEach(function(id) {
-        var el = document.getElementById(id);
-        function go() {
-          if (!window.MAOMAORealChatList || !window.MAOMAORealChatList.owner()) return;
-          window.location.href = id === 'menuRealFriends' ? '../contacts/real-friends.html' : '../contacts/scan-friend.html';
-        }
-        el.addEventListener('click',go);
-        el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});
-      });
-      // 菜单选项：添加群聊
-      document.getElementById('menuGroup').addEventListener('click', function () {
-        menu.style.display = 'none';
-        document.getElementById('groupEntryBtn').click();
-      });
+      return; // V11 默认不再渲染 wechat 菜单，整段功能退役
     })();
 
     /* ================= 上传绑定 ================= */
+    // 封面图片上传（V11 cover 保留）
     document.getElementById('coverClickArea').addEventListener('click', function () {
       document.getElementById('coverInput').click();
     });
-    document.getElementById('avatarBridge').addEventListener('click', function () {
-      document.getElementById('avatarInput').click();
-    });
+
+    // 头像上传（旧 r91-home-profile / avatarBridge 已移除 — V11 通过个人页修改头像）
 
     document.getElementById('coverInput').addEventListener('change', function (e) {
       var file = e.target.files[0];
@@ -1224,43 +1106,39 @@
       e.target.value = '';
     });
 
-    document.getElementById('avatarInput').addEventListener('change', function (e) {
-      var file = e.target.files[0];
-      if (!file) return;
-      compressImage(file, 320, 'cover', function (dataUrl) {
-        if (dataUrl && mergeProfile({ avatar: dataUrl })) renderProfile();
-      });
-      e.target.value = '';
-    });
+    // avatarInput change listener removed — V11 走 profile 页面
 
-    /* ================= 昵称抽屉 ================= */
+    /* ================= 昵称抽屉（V11 保留，userHandle 入口改用覆盖区） ================= */
     function openNameModal() {
       var profile = loadProfile();
-      document.getElementById('inputHandle').value = getNickname(profile);
-      document.getElementById('profileModal').classList.add('active');
+      var handleInput = document.getElementById('inputHandle');
+      if (handleInput) handleInput.value = getNickname(profile);
+      var profileModal = document.getElementById('profileModal');
+      if (profileModal) profileModal.classList.add('active');
     }
     function closeNameModal() {
-      document.getElementById('profileModal').classList.remove('active');
+      var profileModal = document.getElementById('profileModal');
+      if (profileModal) profileModal.classList.remove('active');
     }
 
-    document.getElementById('userHandle').addEventListener('click', openNameModal);
-    document.getElementById('drawerClose').addEventListener('click', closeNameModal);
-    document.getElementById('profileModal').addEventListener('click', function (e) {
-      if (e.target === this) closeNameModal();
-    });
-    document.getElementById('saveProfileBtn').addEventListener('click', function () {
-      var val = document.getElementById('inputHandle').value.trim();
-      if (!val) {
-        alert('昵称不能为空');
-        return;
-      }
-      if (mergeProfile({ nickname: val })) {
-        closeNameModal();
-        renderProfile();
-      }
+    // V11: 昵称修改改由 r91-conversation-heading 或 cover 区点击触发（userHandle 元素已删）
+    // 但保留抽屉功能以备兼容
+    var drawerClose = document.getElementById('drawerClose');
+    var profileModal = document.getElementById('profileModal');
+    if (drawerClose) drawerClose.addEventListener('click', closeNameModal);
+    if (profileModal) {
+      profileModal.addEventListener('click', function (e) { if (e.target === this) closeNameModal(); });
+    }
+    var saveProfileBtn = document.getElementById('saveProfileBtn');
+    if (saveProfileBtn) saveProfileBtn.addEventListener('click', function () {
+      var inputHandle = document.getElementById('inputHandle');
+      var val = inputHandle ? inputHandle.value.trim() : '';
+      if (!val) { alert('昵称不能为空'); return; }
+      if (mergeProfile({ nickname: val })) { closeNameModal(); renderProfile(); }
     });
 
-    /* ================= 音乐播放器（状态持久化） ================= */
+    /* ================= 音乐播放器（DOM 元素已随 floating-music-card 删除，功能退役） ================= */
+    // 音乐状态存储键保留以防回滚，但不再绑定 DOM
     var ICON_PAUSE = '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>';
     var ICON_PLAY = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
 
@@ -1275,67 +1153,16 @@
       return { playing: true, title: DEFAULT_MUSIC_TITLE };
     }
 
+    // applyMusicState — 保留签名但跳过 DOM 操作（vinylDisc/soundWave/playIcon/musicTitle 已删）
     function applyMusicState(state) {
-      var disc = document.getElementById('vinylDisc');
-      var wave = document.getElementById('soundWave');
-      var icon = document.getElementById('playIcon');
-      var titleEl = document.getElementById('musicTitle');
-
-      disc.classList.toggle('playing', !!state.playing);
-      wave.classList.toggle('playing', !!state.playing);
-      icon.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
-      titleEl.textContent = state.title || DEFAULT_MUSIC_TITLE;
+      // V11: floating-music-card 已移除，此函数为空操作
+      void state;
     }
 
     var musicState = loadMusicState();
 
-    document.getElementById('playToggleBtn').addEventListener('click', function () {
-      musicState.playing = !musicState.playing;
-      applyMusicState(musicState);
-      try {
-        localStorage.setItem(MUSIC_KEY, JSON.stringify(musicState));
-      } catch (e) {}
-    });
-
-    /* ================= 音乐文案可编辑 ================= */
-    function startEditMusicTitle() {
-      var titleEl = document.getElementById('musicTitle');
-      if (!titleEl || titleEl.parentNode.querySelector('.m-title-edit')) return;
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.maxLength = 24;
-      input.value = musicState.title || DEFAULT_MUSIC_TITLE;
-      input.className = 'm-title-edit';
-      titleEl.style.display = 'none';
-      titleEl.parentNode.insertBefore(input, titleEl);
-      input.focus();
-      input.select();
-
-      var done = false;
-      function finish() {
-        if (done || !input.parentNode) return;
-        done = true;
-        var val = input.value.trim();
-        if (val) {
-          musicState.title = val;
-          titleEl.textContent = val;
-          try { localStorage.setItem(MUSIC_KEY, JSON.stringify(musicState)); } catch (e) {}
-          showToast('文案已更新');
-        }
-        input.remove();
-        titleEl.style.display = '';
-      }
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); finish(); }
-        if (e.key === 'Escape') {
-          input.remove();
-          titleEl.style.display = '';
-        }
-      });
-      input.addEventListener('blur', finish);
-    }
-
-    document.getElementById('musicTitle').addEventListener('click', startEditMusicTitle);
+    // playToggleBtn click listener — 已删，跳过
+    // musicTitle click listener — 已删，跳过
 
     /* ================= 聊天列表动态渲染 ================= */
     function loadCharacters() {
@@ -1759,20 +1586,12 @@
         if (!entry) return;
         entry.addEventListener('click', function(e) {
           e.stopPropagation();
-          var menu = document.getElementById('wechatMenu');
-          if (e.isTrusted && window.MAOMAORealChatList && window.MAOMAORealChatList.owner()) {
-            // Silver theme already toggled the shared menu in its first handler.
-            if(id === 'groupEntryBtn' && menu) menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-            return;
-          }
-          if (menu) menu.style.display = 'none';
           openModal();
         });
       });
-      document.getElementById('menuGroup').addEventListener('click', function () {
-        document.getElementById('wechatMenu').style.display = 'none';
-        openModal();
-      });
+      // menuGroup / wechatMenu 已随 wechat-menu 删除，跳过
+      var mg = document.getElementById('menuGroup');
+      if (mg) mg.addEventListener('click', function () { openModal(); });
       document.getElementById('groupModalCancel').addEventListener('click', closeModal);
       backdrop.addEventListener('click', function(e) {
         if (e.target === backdrop) closeModal();
