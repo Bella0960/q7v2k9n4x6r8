@@ -33,4 +33,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: Test chat and contacts in Chromium
+        env:
+          CHAT_BOTTOM_UI_SCREENSHOTS: ${{ runner.temp }}/chat-bottom-ui-screenshots
         run: node --test tests/chat-bottom-ui.browser.mjs
+      - name: Save synthetic browser screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-bottom-ui-screenshots
+          path: ${{ runner.temp }}/chat-bottom-ui-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7

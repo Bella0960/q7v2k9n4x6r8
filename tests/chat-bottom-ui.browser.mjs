@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { preview } from 'vite';
 import { chromium } from 'playwright';
+import { mkdir } from 'node:fs/promises';
+const shots = process.env.CHAT_BOTTOM_UI_SCREENSHOTS;
+if (shots) await mkdir(shots,{recursive:true});
 
 const root = '/chat/chat/chat.html';
 const contacts = '/chat/contacts/contacts.html';
@@ -68,6 +71,22 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         assert.ok(await page.locator('#chatHomeBack').isVisible());
         const originalUrl = page.url();
         await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
+        if (shots) await page.screenshot({path:shots+'/v11-'+width+'.png'});
+        // Use a browser-generated PNG so the real upload/Canvas pipeline runs.
+        const png = await page.evaluate(() => {
+          const canvas=document.createElement('canvas');canvas.width=12;canvas.height=8;
+          const ctx=canvas.getContext('2d');ctx.fillStyle='#777';ctx.fillRect(0,0,12,8);
+          return canvas.toDataURL('image/png').split(',')[1];
+        });
+        const beforeProfile = await page.evaluate(()=>localStorage.getItem('myProfile'));
+        await page.locator('#coverInput').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+        await page.waitForFunction(()=>/^data:image\/jpeg;base64,/.test(localStorage.getItem('chat_list_cover_v1')||''));
+        const savedCover=await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1'));
+        assert.equal(await page.evaluate(()=>localStorage.getItem('myProfile')),beforeProfile,'chat cover does not overwrite profile');
+        await page.reload();
+        await page.waitForFunction(()=>document.querySelector('#coverBox').style.backgroundImage.includes('data:image/jpeg'));
+        assert.equal(await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1')),savedCover);
+        assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #profileModal').count(),0);
         const group = page.locator('#silverGroupEntryBtn, #groupEntryBtn').filter({visible:true}).first();
         assert.equal(await group.count(), 1, 'default group entry must exist');
         {
@@ -83,6 +102,12 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           assert.ok(modalCoversDock, 'modal blocks clicks on the dock underneath');
           await page.locator('#groupModalCancel').click();
         }
+        await page.locator('#chatHomeSearch').click();
+        await page.waitForURL('**/chat/chat/chat-search.html');
+        await page.goBack();
+        await page.locator('#chatHomeBack').click();
+        await page.waitForURL('**/index.html');
+        await page.goBack();
         await page.locator('.floating-nav a').nth(1).click();
         await page.waitForURL('**'+contacts);
         await checkDock(page,'联系人','.contact-stage','.contact-item');
@@ -110,6 +135,8 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             assert.equal(await page.locator('.chat-theme-header').isVisible(), false);
             assert.ok(await page.locator('#wechatHomeSearch').isVisible());
             assert.ok(await page.locator('#wechatHomeBack').isVisible());
+            await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
+            if (shots) await page.screenshot({path:shots+'/wechat-'+width+'.png'});
             await page.locator('#wechatGroupEntryBtn').click();
             assert.ok(await page.locator('#wechatMenu').isVisible());
             assert.equal(await page.locator('#menuRealFriends').isVisible(), false, 'guest cannot access account-only menu');
@@ -117,6 +144,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
             await page.locator('#menuGroup').click();
             await page.locator('#groupModalBackdrop.show').waitFor();
             assert.equal(await page.locator('#wechatMenu').isVisible(), false);
+            if (shots) await page.screenshot({path:shots+'/wechat-group-'+width+'.png'});
             await page.locator('#groupNameInput').fill('验收群聊');
             await page.locator('#groupMembersList .group-member-item').first().click();
             await page.locator('#groupModalCreate').click();
@@ -148,6 +176,16 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
           await page.locator('.floating-nav a').nth(index).click();
           await page.waitForURL('**'+route);
           assert.equal(await page.locator('.floating-nav [aria-current="page"]').innerText(),label);
+          if (index===3) {
+            await page.locator('a.profile-edit-btn').click();
+            await page.waitForURL('**/profile/edit-profile.html');
+            await page.locator('.ep-avatar-preset[data-avatar-src="../assets/avatar-bunny.svg"]').click();
+            await page.locator('#btnSave').click();
+            await page.waitForURL('**/profile/profile.html');
+            await page.locator('#profileAvatar img').waitFor();
+            assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('myProfile')).avatar.startsWith('data:image/svg+xml')));
+            assert.equal(await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1')),savedCover);
+          }
           await page.goBack();
         }
         for (const standalone of ['/cafe/cafe.html','/games/games.html','/chat/chat/chat-detail.html?id=fixture-0']) {

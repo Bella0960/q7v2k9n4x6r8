@@ -402,10 +402,20 @@
 
             // 头像：无图显示 SVG 小人（绝不使用文字或 Emoji）
             var avatarBox = document.getElementById('profileAvatar');
-            if (profile.avatar) {
-                avatarBox.innerHTML = '<img src="' + profile.avatar + '" alt="头像">';
-            } else {
+            function showDefaultAvatar() {
                 avatarBox.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+            }
+            var avatarUrl = typeof profile.avatar === 'string' ? profile.avatar.trim() : '';
+            if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
+                var avatarImg = document.createElement('img');
+                avatarImg.alt = '头像';
+                avatarImg.decoding = 'async';
+                avatarImg.referrerPolicy = 'no-referrer';
+                avatarImg.onerror = function () { if (avatarImg.parentNode === avatarBox) showDefaultAvatar(); };
+                avatarImg.src = avatarUrl;
+                avatarBox.replaceChildren(avatarImg);
+            } else {
+                showDefaultAvatar();
             }
 
             // 好友数实时读取角色数组（统计行已移除，好友数仅保留变量兼容）

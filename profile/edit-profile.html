@@ -497,10 +497,19 @@
         /* ================= 预览渲染 ================= */
         function renderAvatar(dataUrl) {
             var box = document.getElementById('avatarBox');
-            if (dataUrl) {
-                box.innerHTML = '<img src="' + dataUrl + '" alt="头像">';
-            } else {
+            function showDefaultAvatar() {
                 box.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+            }
+            var avatarUrl = typeof dataUrl === 'string' ? dataUrl.trim() : '';
+            if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
+                var avatarImg = document.createElement('img');
+                avatarImg.alt = '头像';
+                avatarImg.referrerPolicy = 'no-referrer';
+                avatarImg.onerror = function () { if (avatarImg.parentNode === box) showDefaultAvatar(); };
+                avatarImg.src = avatarUrl;
+                box.replaceChildren(avatarImg);
+            } else {
+                showDefaultAvatar();
             }
             document.querySelectorAll('.ep-avatar-preset').forEach(function (button) {
                 var selected = false;
@@ -601,9 +610,11 @@
 
             // 4) 写入（try-catch 捕获存储空间超限）
             try {
-                localStorage.setItem(PROFILE_KEY, JSON.stringify(data));
+                var serialized = JSON.stringify(data);
+                localStorage.setItem(PROFILE_KEY, serialized);
+                if (localStorage.getItem(PROFILE_KEY) !== serialized) throw new Error('profile write was not persisted');
             } catch (err) {
-                alert('存储空间不足，请压缩图片');
+                alert('资料保存失败，请检查存储空间后重试');
                 return;
             }
 

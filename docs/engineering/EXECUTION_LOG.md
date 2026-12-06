@@ -4,6 +4,12 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-07 · DELIVERY-037 / #640 普通窗口接管
+
+- 总控最后两条隔离契约和阶段收件见 #10 评论 7462645781、7462900305；唯一现有施工分支 arch-004/delivery-consistency，接管 head 3e2c9f6dd2298912fa1bd5d452bb36b2f1b0453c。
+- 原远端 Chat Bottom UI run 47687910748 实际失败 0/5，四个视口均等待群聊弹窗超时；同按钮同时跳联系人和打开弹窗。修复提交 51b4e9b03c2f14d81b778116e864289904f64d37 已以精确父 SHA 快进推送，保留两卡 DOM 删除。微信合法主题专属 header/menu 使用 template 按主题挂载、卸载；默认群聊仅一条弹窗路径，恢复搜索与桌面入口，真人好友/扫一扫仍由既有真实账号状态授权。远端 Chat Bottom UI run 47688650090 完整成功，Chat Foundation、perf-gate、tutorial-contract、engineering-tools 已成功；其余检查待核对，不代表当前后续 head 已验收。
+- 后续同线移除无消费者的首页资料抽屉及旧绑定，资料编辑继续走 profile/edit-profile.html；迁移原头像测试至实际保留页面，保留安全渲染和保存失败断言，新增真实上传、返回桌面、资料编辑、截图取证。所有测试的最新 head 结果待 CI；无删测、无生产/QA 发布、无新分支、无合并。当前环境 DNS 无法直连 GitHub，尚不能本地运行 eng:conflicts/eng:register；此项不报通过，须总控复核。未完成全量功能和真实 Android PWA 验收，不报95分。
+
 ## 2026-12-06 · R91-V11-DELIVERY-036 统一候选收口
 
 - 总控裁决 `7446324611` 指定本窗口为 #635/#637/#638 重叠路径唯一写入者，交接 checkpoint 分别为 `199e08865b30bd3267a83e3c0887b78f13415f93`、`10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`、`3b6643bd317155e7ee901f06a8922b6981bb7c0a`。本地合并 `2f64eee549d375b3eac857efc69fcdaae493e412` 保留两套 build 后浏览器测试和两条教程更新；相对 #635 为 10 文件，相对 QA 基线 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b` 为 32 文件。

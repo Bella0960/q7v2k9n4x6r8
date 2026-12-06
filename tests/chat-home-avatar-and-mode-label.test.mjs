@@ -5,49 +5,64 @@ import { runInNewContext } from 'node:vm';
 
 const home = readFileSync(new URL('../chat/chat/chat.html', import.meta.url), 'utf8');
 const detail = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
-const surfaces = readFileSync(new URL('../shared/css/chat-light-surfaces.css', import.meta.url), 'utf8');
+const profile = readFileSync(new URL('../profile/profile.html', import.meta.url), 'utf8');
+const editor = readFileSync(new URL('../profile/edit-profile.html', import.meta.url), 'utf8');
 
-function getProfileMerger() {
-  const start = home.indexOf('    function mergeProfile(patch) {');
-  const end = home.indexOf('    /* ================= 图片 Canvas 压缩', start);
-  assert.ok(start >= 0 && end > start, 'profile save function missing');
-  const snippet = home.slice(start, end);
-  return context => runInNewContext(snippet + '\nmergeProfile', context);
+function getEditorSaveHandler(context) {
+  const start = editor.indexOf("document.getElementById('btnSave').addEventListener('click',");
+  const end = editor.indexOf('\n    </script>', start);
+  assert.ok(start >= 0 && end > start, 'actual profile save handler missing');
+  runInNewContext(editor.slice(start, end), context);
 }
 
-test('avatar save never reports success after PhoneStorage silently ignores quota failure', () => {
-  let stored = JSON.stringify({ avatar: 'old', nickname: '小白', signature: 'existing' });
+test('avatar save in the retained editor rejects quota and silent persistence failures', () => {
+  const old = JSON.stringify({avatar:'old',nickname:'小白',signature:'existing'});
+  let stored = old;
+  let save;
   const alerts = [];
+  let back = 0;
+  const button = {disabled:false,textContent:'保存修改',addEventListener(type,fn){save=fn;}};
   const env = {
-    PROFILE_KEY: 'myProfile',
-    _storage: {saveMyProfile() {}},
-    localStorage: {getItem() {return stored}},
-    loadProfile() {return JSON.parse(stored)},
-    alert(msg) {alerts.push(msg)},
-    console: {warn() {}},
+    PROFILE_KEY:'myProfile', pendingAvatar:'new', pendingCover:'',
+    loadProfile(){return JSON.parse(stored);},
+    localStorage:{getItem(){return stored;},setItem(){throw new Error('quota');}},
+    document:{getElementById(){return button;},querySelectorAll(){return [];}},
+    alert(msg){alerts.push(msg);},
+    setTimeout(fn){fn();},window:{history:{back(){back++;}}}
   };
-  const save = getProfileMerger()(env);
-  assert.equal(save({ avatar: 'new' }), false);
-  assert.equal(JSON.parse(stored).avatar, 'old');
-  assert.equal(alerts.length, 1);
-  env._storage.saveMyProfile = profile => { stored = JSON.stringify(profile) };
-  assert.equal(save({avatar: 'new'}), true);
-  assert.equal(JSON.parse(stored).avatar, 'new');
-  assert.equal(JSON.parse(stored).signature, 'existing');
+  getEditorSaveHandler(env);
+  save.call(button);
+  assert.equal(stored,old); assert.equal(button.disabled,false); assert.equal(back,0);
+  env.localStorage.setItem=()=>{};
+  save.call(button);
+  assert.equal(stored,old); assert.equal(button.disabled,false); assert.equal(back,0);
+  assert.equal(alerts.length,2);
+  env.localStorage.setItem=(key,value)=>{assert.equal(key,'myProfile');stored=value;};
+  save.call(button);
+  assert.equal(JSON.parse(stored).avatar,'new');
+  assert.equal(JSON.parse(stored).signature,'existing');
+  assert.equal(button.disabled,true); assert.equal(back,1);
 });
 
-test('chat home actually renders an image and preserves old data key and cover isolation', () => {
-  assert.match(home, /id="avatarBox"/);
-  assert.match(home, /document\.createElement\('img'\)/);
-  assert.match(home, /avatarBox\.appendChild\(avatarImg\)/);
-  assert.match(home, /avatarImg\.onerror/);
-  assert.match(home, /avatarBox\.innerHTML = USER_SVG/);
-  assert.match(home, /id="avatarInput"/);
+test('retired home cards are absent; avatar editing and cover isolation stay functional', () => {
+  assert.doesNotMatch(home, /id="(?:avatarBox|avatarInput|avatarBridge|profileModal|userHandle)"/);
+  assert.doesNotMatch(home, /class="(?:r91-home-profile|floating-music-card)"/);
+  assert.match(profile, /id="profileAvatar"/);
+  assert.match(profile, /href="edit-profile\.html">编辑资料/);
+  assert.match(editor, /id="avatarInput"/);
+  assert.match(editor, /id="avatarBox"/);
+  assert.match(editor, /getElementById\('avatarInput'\)\.addEventListener\('change'/);
+  for (const source of [profile,editor]) {
+    assert.match(source, /document\.createElement\('img'\)/);
+    assert.match(source, /avatarImg\.onerror/);
+    assert.match(source, /replaceChildren\(avatarImg\)/);
+    assert.match(source, /showDefaultAvatar\(\)/);
+    assert.match(source, /avatarImg\.src = avatarUrl/);
+  }
+  assert.match(editor, /PROFILE_KEY = 'myProfile'/);
   assert.match(home, /PROFILE_KEY = 'myProfile'/);
   assert.match(home, /CHAT_LIST_COVER_KEY = 'chat_list_cover_v1'/);
   assert.match(home, /renderProfile\(\);\s*renderMomentsCover\(\);\s*renderChatList\(\)/);
-  assert.match(surfaces, /\.arch-avatar-bridge \{ top:8px; left:20px; transform:none; width:44px; height:44px/);
-  assert.match(surfaces, /\.avatar-circle img \{ display:block; width:100%; height:100%; object-fit:cover/);
 });
 
 test('minimal chat status uses presence indicators without arrows or active-system suffix', () => {
