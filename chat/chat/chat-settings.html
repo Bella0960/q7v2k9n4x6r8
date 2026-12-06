@@ -3814,6 +3814,38 @@
   refreshMeta();
   }
 </script>
+<script>
+// User-visible build version marker. Rendered dynamically so no existing
+// layout or CSS is perturbed. Data comes from window.__MAOMAO_BUILD_INFO__
+// injected by stamp-pwa-release.mjs at build time; falls back to the meta tag.
+(function(){
+  var info = window.__MAOMAO_BUILD_INFO__ || {};
+  if (!info.release) {
+    try { info.release = document.querySelector('meta[name="mao-build-release"]').content; } catch(e) {}
+  }
+  if (!info.release) return; // unbuilt source — nothing to show
+  // Only append once; idempotent across re-renders.
+  if (document.getElementById('__maomaoBuildBadge')) return;
+  var stamp = document.createElement('div');
+  stamp.id = '__maomaoBuildBadge';
+  stamp.setAttribute('aria-label','当前构建版本');
+  stamp.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:99999;' +
+    'font:10px/1.5 -apple-system,"SF Mono","Menlo",monospace;' +
+    'color:#999;background:rgba(255,255,255,.7);padding:3px 6px;' +
+    'border-radius:4px;letter-spacing:.3px;pointer-events:none;' +
+    '-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);' +
+    'user-select:none;transition:opacity .3s';
+  var text = 'v' + (info.gitShort || info.release.slice(0,7));
+  if (info.release) text += ' · ' + info.release.slice(0,7);
+  stamp.textContent = text;
+  document.body.appendChild(stamp);
+  // Fade after a few seconds so it doesn't linger during regular use.
+  setTimeout(function(){ stamp.style.opacity = '0'; }, 6000);
+  // Restore on touch/click so users can see it when they care to.
+  document.addEventListener('touchstart', function(){ stamp.style.opacity = '1'; }, {once:true});
+  document.addEventListener('click', function(){ stamp.style.opacity = '1'; }, {once:true});
+})();
+</script>
 <script src="../../shared/js/statusbar-control.js"></script>
 </body>
 </html>

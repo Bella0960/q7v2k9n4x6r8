@@ -249,8 +249,22 @@ self.addEventListener('install', event => {
     caches.open(CACHE_NAME).then(async cache => {
       if (/^[a-f0-9]{24}$/.test(BUILD_RELEASE)) {
         await boundedReleasePrefetch(async signal => {
-          const core = [...new Set(BUILD_CORE_ASSETS.concat(
-            ['./account/index.html','./account/bootstrap.html']))];
+          // In production, BUILD_CORE_ASSETS (HTML-referenced JS/CSS from the
+          // main account pages) and the APP_SHELL's release-stamped JS/CSS
+          // entries are prefetched together. APP_SHELL entries are filtered
+          // to only JS/CSS so we do not double-prefetch HTML (those go
+          // through the account HTML path below or protected HTML is skipped).
+          const shellAssets = APP_SHELL.filter(entry => {
+            if (!entry || typeof entry !== 'string') return false;
+            const pathname = entry.split('?')[0];
+            return /\.(?:js|mjs|css)(?:$|#|\?)/i.test(pathname);
+          });
+          const core = [...new Set([
+            ...shellAssets,
+            ...BUILD_CORE_ASSETS,
+            './account/index.html',
+            './account/bootstrap.html'
+          ])];
           for (let i=0; i<core.length && !signal.aborted; i+=4) {
             await Promise.all(core.slice(i,i+4).map(async url => {
               try {
@@ -259,7 +273,13 @@ self.addEventListener('install', event => {
                 const response = await fetch(request);
                 if (signal.aborted) return;
                 const served = response.headers.get('x-mao-release');
+                // Server-declared release mismatch is hard fail — do not cache.
                 if (served && served !== BUILD_RELEASE) return;
+                // For release-stamped URLs the server MUST confirm the release
+                // header; missing x-mao-release on a stamped URL fails closed.
+                const parsedUrl = new URL(url, self.registration.scope);
+                const stampedRev = parsedUrl.searchParams.get('mao_rev');
+                if (stampedRev && !served) return;
                 if (/\.html$/.test(url) ? cacheablePublicNavigationHtml(response) : cacheableStaticAsset(response, request)) {
                   await cache.put(request,response);
                 }
@@ -410,16 +430,23 @@ self.addEventListener('fetch', event => {
       // current code under its old release's URL.
       if (cache && requestedRelease === BUILD_RELEASE) {
         const hit = await cache.match(req).catch(() => null);
-        if (cacheableStaticAsset(hit, req) && (!hit.headers.get('x-mao-release') ||
-            hit.headers.get('x-mao-release') === requestedRelease)) return { response: hit };
+        // Cache hit must carry x-mao-release that matches the requested version.
+        // An entry without x-mao-release (legacy) or with wrong release fails
+        // closed — cannot trust.
+        const cachedRelease = hit && hit.headers.get('x-mao-release');
+        if (cacheableStaticAsset(hit, req) && cachedRelease === requestedRelease) return { response: hit };
       }
       const response = await fetch(req, { cache: 'no-store' }).catch(() =>
         new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
       const servedRelease = response.headers.get('x-mao-release');
-      if (servedRelease && servedRelease !== requestedRelease) {
+      // Server must declare its release. Missing header on a stamped URL is
+      // treated as a version boundary breach — return 409 fail-closed.
+      if (!servedRelease || servedRelease !== requestedRelease) {
         return { response: new Response('', {status: 409, headers: {'Cache-Control':'no-store'}}) };
       }
-      const write = cache && requestedRelease === BUILD_RELEASE && cacheableStaticAsset(response, req)
+      // Only write to the release-scoped cache when the server confirmed the
+      // requested release AND it matches this Worker's own release.
+      const write = cache && servedRelease === BUILD_RELEASE && cacheableStaticAsset(response, req)
         ? cache.put(req, response.clone()).catch(() => undefined) : Promise.resolve();
       return { response, write };
     })();

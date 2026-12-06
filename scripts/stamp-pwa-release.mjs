@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -40,6 +41,14 @@ export function stampPwaRelease(outputDir) {
     if (!absolute.startsWith(path.resolve(outputDir)+path.sep) || !fs.existsSync(absolute)) return url;
     return parts[1] + (parts[2] ? parts[2] + '&' : '?') + 'mao_rev=' + release + (parts[3] || '');
   }
+  let gitSha = '';
+  try { gitSha = execSync('git rev-parse HEAD', { encoding: 'utf8', stdio: ['ignore','pipe','ignore'] }).trim(); } catch (_) {}
+  let gitShort = '';
+  try { gitShort = execSync('git rev-parse --short=7 HEAD', { encoding: 'utf8', stdio: ['ignore','pipe','ignore'] }).trim(); } catch (_) {}
+  const buildTimestamp = new Date().toISOString();
+  // Inject build receipt into each HTML head: meta tag + tiny script data block.
+  // The script block is how the settings page reads the build identity.
+  const buildScript = `<script>window.__MAOMAO_BUILD_INFO__={release:"${release}",git:"${gitSha}",gitShort:"${gitShort}",built:"${buildTimestamp}"};</script>`;
   for (const file of files.filter(file => file.endsWith('.html'))) {
     let html = fs.readFileSync(file, 'utf8');
     // Skip script bodies and HTML comments so template strings stay untouched.
@@ -72,7 +81,10 @@ export function stampPwaRelease(outputDir) {
       });
       return updated + block.slice(close+1);
     });
-    html = html.replace(/<head\b[^>]*>/i, match=>match+'<meta name="mao-build-release" content="'+release+'">');
+    // Inject meta tag and the build-info script data block once per head.
+    html = html.replace(/<head\b[^>]*>/i, match=>match+
+      '<meta name="mao-build-release" content="'+release+'">'+
+      buildScript);
     fs.writeFileSync(file,html);
   }
   // Stamp the APP_SHELL array entries. These are prefetch candidates; they
@@ -84,11 +96,11 @@ export function stampPwaRelease(outputDir) {
   const shellMatch = sw.match(/const APP_SHELL = \[([\s\S]*?)\];/);
   let stampedSw = sw;
   if (shellMatch) {
+    // Match each single-quoted entry inside APP_SHELL; keep surrounding quotes
+    // outside the capture group so the replacement string preserves them.
     const stampedShell = shellMatch[1].replace(
-      /('(?:\.\.\/)?[^'"\s]+(?:\.js|\.mjs|\.css)(?:\?[^'"]*)?)'/g,
-      (match, url) => {
-        // url includes surrounding single quote
-        const bare = url.replace(/^\.'/, '').replace(/'$/, '');
+      /'([^'\n]+)'/g,
+      (match, bare) => {
         const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);
         if (!parts || !/\.(?:js|mjs|css)$/i.test(parts[1])) return match;
         if (parts[2] && /(?:^|&)mao_rev=/.test(parts[2])) return match; // already stamped
@@ -103,5 +115,7 @@ export function stampPwaRelease(outputDir) {
     .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+release+"';")
     .replace(/const CACHE_NAME = '(phone-app-pwa-v\d+)';/,"const CACHE_NAME = '$1-"+release+"';"));
   fs.writeFileSync(path.join(outputDir,'pwa-release.json'),JSON.stringify({release, schema:1}));
+  const receipt = { release, git: gitSha, gitShort, built: buildTimestamp, schema:1 };
+  fs.writeFileSync(path.join(outputDir,'build-receipt.json'), JSON.stringify(receipt, null, 2));
   return release;
 }
