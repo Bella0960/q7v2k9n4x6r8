@@ -138,7 +138,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   }, true);
   });
 
-  async function swipe(id, dx) {
+  async function swipe(id, dx, { rerenderAtMove = 0 } = {}) {
     const card = page.locator(`.r91-chat-row[data-r91-id="${id}"] .chat-slim-card`);
     await card.scrollIntoViewIfNeeded();
     const box = await card.boundingBox();
@@ -147,6 +147,12 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
     await page.mouse.down();
     for (let i = 1; i <= 8; i++) {
       await page.mouse.move(box.x + box.width * .8 + dx * i / 8, y);
+      if (i === rerenderAtMove) {
+        await page.evaluate(() => {
+          if (typeof globalThis.renderChatList !== 'function') throw new Error('renderChatList unavailable');
+          globalThis.renderChatList();
+        });
+      }
     }
     await page.mouse.up();
     await page.waitForTimeout(320);
@@ -154,8 +160,12 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
 
   await page.goto(origin + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.r91-chat-row[data-r91-id="r1"]');
-  await swipe('r1', -150);
-  assert.equal(await page.locator('.r91-chat-row.revealed').count(), 1);
+  // The real list can asynchronously render while a finger is already moving.
+  // Re-render mid-gesture and assert the replacement row, not a detached node, opens.
+  await swipe('r1', -150, { rerenderAtMove: 3 });
+  assert.deepEqual(await page.locator('.r91-chat-row.revealed').evaluateAll(
+    rows => rows.map(row => row.dataset.r91Id)
+  ), ['r1'], 'mid-swipe list rendering must not strand the gesture on a detached row');
   await swipe('r2', -150);
   assert.deepEqual(await page.locator('.r91-chat-row.revealed').evaluateAll(
     rows => rows.map(row => row.dataset.r91Id)

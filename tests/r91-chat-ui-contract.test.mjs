@@ -11,7 +11,7 @@ test('R91 runtime parses and loads through the existing chat beauty layer', () =
   const runtime = read('shared/js/r91-chat-ui.js');
   assert.doesNotThrow(() => new Function(runtime));
   const loader = read('shared/js/chat-beauty.js');
-  assert.match(loader, /r91-chat-ui\.js\?v=20261206delivery037/);
+  assert.match(loader, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(runtime, /r91-chat-ui\.css\?v=20261206delivery037/);
   assert.doesNotMatch(runtime, /initHomeFeatureSlots|initContactGroups|r91-photo-shortcut/);
   assert.doesNotMatch(runtime, /videoButton\.remove\(\)/);
@@ -128,7 +128,7 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v315/);
-  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037/);
+  assert.match(serviceWorker, /phone-app-pwa-v316/);
+  assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });
