@@ -4,6 +4,38 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-06 · R91-V11-DELIVERY-036 统一候选收口
+
+- 总控裁决 `7446324611` 指定本窗口为 #635/#637/#638 重叠路径唯一写入者，交接 checkpoint 分别为 `199e08865b30bd3267a83e3c0887b78f13415f93`、`10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`、`3b6643bd317155e7ee901f06a8922b6981bb7c0a`。本地合并 `2f64eee549d375b3eac857efc69fcdaae493e412` 保留两套 build 后浏览器测试和两条教程更新；相对 #635 为 10 文件，相对 QA 基线 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b` 为 32 文件。
+- 本地实测：全量顺序 Node 2837 项，2836 pass、0 fail、1 skipped；唯一 skip 是 `memory-space-cleanup.browser.test.mjs` 中 `5c8e1c56` 已批准并持续存在的 memory-space 浏览器 E2E quarantine，本候选未改该测试或对应 UI/存储，不能计为通过。`test:chat:contract` 280/280、定向联合 Node 203/203、build 成功；通话标题和图片恢复真实浏览器通过；媒体备份 21/21、聊天表面 8 组、底栏 5/5、V11 专项 3/3。
+- `test:chat:bubbles` 在本地合并树 40/40 共四次。#638 远端失败 `47568913243` 的 503 是测试自身首次 HTTP 503 重试注入；`3b6643bd` 与此前成功的 `62b8b806` 产品树相同，说明长按超时是同代码时序不稳定，具体取消事件/根因尚未证实。未放宽 4000ms、未删断言、未盲目修改长按产品逻辑。
+- 边界：完整固定 QA 51 道远端 verify、真机、真实 bfcache、虚拟列表及 >500 条长会话、旧白色视觉全量退役仍未完成；不得把本地全量 Node 或单 PR CI 等同于 QA 发布通过。没有合并 main、没有生产部署、没有 QA-only release；发布需所有者对最终精确 SHA 另行授权。
+
+## 2026-12-06 · R91-V11-TRAE-035 自审加固（#637/#638）
+
+- 以独立审查视角复查两笔小修复，发现并纠正：①初始视频通话的“切换视频”按钮文案仍反向；②图片回归最初只有源码正则、证明力不足；③浏览器测试误接入 build 前的 `test:images`/`test:chat:call`，导致 CI 找不到 dist（已拆出 `:browser` 脚本并放在 Chat Foundation build 后）；④图片 Object URL 在 pagehide 后迟到结果、同 asset 并发读取和 bfcache 恢复时缺少代次/去重处理。
+- #637 最终 head `10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`：`call-overlay.js` 初始化标题、aria-label 与反向切换文案；新增真实 Chromium `tests/chat-call-title.browser.test.mjs`（单聊视频/语音、群语音），旧代码回退验证会失败；Node 通话契约 8/8；Chat Foundation 在 build 后执行。六项 PR 检查最终全绿。
+- #638 最终 head `62b8b8067cc3c256f0aa45983a78e44434268cad`：移除离屏 box 的 isConnected 早退；新增真实 Chromium `tests/chat-image-reload.browser.test.mjs`，覆盖上传、缓存整表重渲染、刷新 IDB 恢复、bfcache 式 pagehide/pageshow；同 asset 并发请求去重、pagehide generation 失效并 revoke 迟到 URL、复用既有 pageshow 重渲染避免双重渲染；旧代码回退验证会失败。Node 图片管线 8/8、相关聊天契约 175/175、教程 19/19、build 成功；六项 PR 检查最终全绿。
+- 验证边界：bfcache 用 PageTransitionEvent 模拟，不等同真实手机浏览器往返；虚拟列表默认关闭，未做 >500 条虚拟窗口专项；未做真机、QA release、生产部署。两 PR 均 Draft，未合并/组批/发布。`chat-detail.html` 属 W05 路径，仍需总控协调纳入统一候选。
+- 自评：功能正确性与回归证据较初版明显提高，但未达到可宣称 95 分整体交付的程度；主要扣分项是历史集成/真机/QA 未覆盖、测试仍有静态契约部分、两分支教程插入需合并协调。禁止把单 PR 六项绿等同于 QA 51 道全绿或发布成功。
+
+## 2026-12-06 · R91-V11-FINAL
+
+- 从 V11 施工 head `7456a23ad29a2b2c70bb546095453b4b5258556e` 收尾。已确认现有心跳属于用户设备前台租约，不能解释为联系人在线。聊天详情继续显示真实正在输入状态，静默时只显示线上聊天模式，停用将模式显示成在线绿点的规则。首页仅显示真实未读。
+- 停用详情加号面板旧的半屏列表、磨砂和间距规则。V11 样式继续为唯一面板外观，保留 DOM、扩展、附件、群组、隐藏状态和原事件。修复首次进入首页只在返回事件读取朋友圈封面的时机。
+- 本地构建、产物隔离、正式构建路径 375/390/430/1280px 昼夜与定向契约通过。真机、固定 QA 发布和所有者授权另行记录。
+
+## 2026-12-06 · R91-V11-PRODUCT · 施工检查点
+
+- 派工 [总控 #10](https://github.com/Bella0960/web-runtime-lab/issues/10#issuecomment-7438152728)。开工 main 为 `51f6facc18799891e5f16894a4abc2c588a0ad29`。[#625](https://github.com/Bella0960/q7v2k9n4x6r8/pull/625) head 与在线 QA 回执均为 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b`。分支 `r91-v11-product` 从该 QA 基线分出，预定 PR base 为 `integration/core-joint-006`，当前 merge-base 与部署基线相同。与 main 的 merge-base 为 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。#621 的 R91 head 已在 #625 祖先链内。
+- V11 HTML 和功能清单校验分别匹配 `bcf0b98c4dcb835dcdded1324cf33ba3a42b9b1695192a3d7d51f1161908507b` 和 `942e5c3c70492447c1a21b20ec776a61ab8b0c904c4937e79074a3d7150b8eef`。
+- 首页沿用搜索、群聊、角色和真人会话路由，灰色封面分别读取原聊天封面与朋友圈封面；朋友圈封面在原页面更换。消息未读用真实会话和读取指针渲染，手动未读沿用原快捷操作。首页没有已验证的角色实时在线数据源，在线标记待接线。
+- 单聊和群聊共享原消息渲染及 `#plusPanelOverlay`、`data-feat`、`data-plus-section` 事件。新面板复用原附件隐私确认和文件选择链路。将视频入口收进原更多功能。语音与一行文字达到 40px，文本仍可自然换行。
+- 单聊设置保留主动联系、自然追问、自动来电、自动动态和评论、角色互动、世界书、记忆、回复模式及原字段。群设置复用 GroupSettingsHome、分类布局、群管理权限和扩展钩子。联系人、朋友圈、我的及发表页沿用原数据和入口，施加 V11 样式。QQ 验证、账号和聊天存储保持原消费者。
+- V11 沿用既有 R91 加载入口和正式路由，V11 页面上的旧面板视觉被替换。同一运行时处理主界面和扩展，背景及自定义主题字段继续由现有配置控制。PWA 外壳升至 v314。回滚可以在新的修正提交撤回该差异，历史数据、存储键和账号权限无需迁移。旧视觉规则及其他兼容主题仍在仓库中，尚未完成全量退役核验。
+- 本地构建和产物隔离检查通过。浏览器以真实路由运行 375/390/430/1280 px、浅色和深色，覆盖会话跳转、未读、附件权限确认、群工具和群设置，另完成 WeChat 五页三宽度 15 项验证。原群设置、R91 交互与朋友圈发布浏览器测试共 7 项通过。Node 聊天契约 280/280、聊天隔离 37/37、群治理 103/103、云端移动 QA 契约 8/8、账号候选及其子门禁 143/143、PWA 导航 45/45。真机待测。
+- 风险暂定 F3。拟登记检查 `chat-bottom-ui`、`chat-foundation`、`chat-regression-contract`、`verify-pwa-navigation`。本地 GOV-006 全量扫描收到 GitHub API 限流，文件所有权及候选冲突仍待完整核验。该分支是施工检查点，当前未进入 QA 队列。没有合并、部署或改写 #625。
+
 ## 2026-11-29 · GOV-006 / ENGINEERING-DELIVERY-002 / P0-5-2
 
 - 主线 `9d4f8321c60341d5fb9f7ce921ecc36db304aec4`，修复分支 `gov-006/p0-5-2-candidate-assembly`。已核对线上源码回执和 [QA #101](https://github.com/Bella0960/web-runtime-lab/actions/runs/46149537392)，源码为 `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`。已读 [失败运行](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/46177773321) 的组装日志。
@@ -548,3 +580,14 @@ CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in
 - QA 登录验收恢复对实际加载的精确版本脚本和密码提示规则的检查，定向用例 23/23。保留原版 QQ 信函和 R91 界面。
 - 门禁全量复测、受影响 CI 和候选登记仍需以对应提交的结果为准。本记录未授予 QA 发布或生产部署权限。
 - 承接 #630 与 #633 重叠部分。真人聊天在响应正文解析期间关闭时拒绝迟到结果，429 和网络错误按重试条件处理。加密聊天增加有效会话下缺失及错配账号上下文的拒绝断言，并接入现有账号 CI。
+
+## 2026-12-06 · R91-V11-DELIVERY-037 · 手机连续导航整改
+
+- 依据所有者 27 秒录屏及总控 #10 的 DELIVERY-037（评论 7447090908），从线上 QA 回执 `9e250173583653224941482e278d2f42408b3891` 建分支 `fix/R91-DELIVERY-037-phone-navigation`。未改 main，未合并、未部署、未更新 APK，未上传录屏或真实聊天内容。
+- 按录屏顺序修复：聊天列表多行操作同时展开；切页整屏白屏；“我的”返回聊天时旧首页标题/头像及原生操作层闪现；云端消息链接原生蓝下划线和换行；单聊钱包权限裸复选框及布局错位。首帧关键 V11 规则内联，完整增强样式异步加载并有重试；页面隐藏、滚动、外部触摸、往返恢复时收敛滑动行。钱包保留原账号/角色作用域存储键与真实读写，只改界面和单次行点击切换。
+- 数据与回滚：未修改消息、角色、账号、群 ID 或存储 schema；无数据迁移。回滚仅需回退本组提交并恢复对应 Service Worker 缓存版本，用户本地数据保持不变。旧微信/氛围等合法主题选择器继续保留，关键首帧规则只作用于非微信默认 V11 首页。
+- 验证：本地完整顺序 Node `2839 tests / 2838 pass / 0 fail / 1 skipped`（既有 quarantine）；聊天定向 213/213、气泡 40/40、世界书账号隔离 31/31、PWA 旧缓存升级 17/17、PWA 契约 26/26、最终契约 34/34。`npm run build` 通过。连续 Chromium WebM 为 `/tmp/r91-037-delivery.webm`（12.92 秒），并逐帧检查慢 CSS 下的聊天→联系人→空间→我的→聊天及详情/设置；无 page error。未验证真机 Android/iOS、真实运营商弱网和真实 bfcache。
+- 首个候选 `0971607f78f3034ce4dbdcfb50320bda5215ecd1` 已推送 `r91-v11-product` 与只读验证引用 `qa/r91-v11-delivery-037-0971607f`，并登记 PR #635。固定 QA verify 请求提交为 web-runtime-lab `0a65ce740a1534eec2cd31aa27bed397f9088cca`、run `47586083768`，仅 verify、不部署、publish/receipt 跳过。
+- CI run `47586010977` 的新浏览器用例在 Ubuntu 失败于固定 `dock width>=380`：实测 378px，但 `radius=0`、无操作层外露，属于宿主滚动条导致的视口宽度差异，不是旧胶囊 dock。测试断言改为 dock 与实际 `.phone-mockup` 同宽且左右间隙≤2px，继续严格检测旧圆角/悬浮几何；未删除或放宽任何产品安全断言。`94eade653b107d1f1b28d5484bea7bf0efb2a9aa` 五项规定 CI 全 success，固定 QA verify run `47587351136` success（不部署）；该 SHA 随后被下述新增竞态修复取代，不能作为最终验收 head。
+- 连续复核额外发现真实竞态：列表异步重渲染会替换手势中的行，且慢资源下迟到的初始 `pageshow` 会关闭首次滑动结果。永久回归新增“第 3 次 pointermove 中途调用真实 renderChatList”，旧实现必现 0 行展开。修复使用稳定会话 ID 重绑定当前节点、仅 bfcache `event.persisted` 恢复时无条件复位、以 `activeId` 跨重渲染恢复唯一展开行，并抑制本次滑动的尾随 click；操作按钮、取消删除、保存失败和正常点击路径保留。JS 版本 `20261206delivery037b`，SW `phone-app-pwa-v316`，无存储 schema 变化。
+- 最终本地证据：生产构建通过；同一连续导航用例 3/3 通过，375×812 与 430×932 各通过，源服务与构建预览均通过；聊天契约 280/280、气泡 40/40、世界书注入 14/14、PWA 旧缓存升级 17/17。最终 120 个采样中 42 个首页帧标题均 31px，重叠/闭合操作外露/多开/旧 dock 均为 0，最多 1 行展开。脱敏 WebM、逐帧 JSON 和摘要保存在工作区未跟踪目录 `.qa-evidence/`，不提交公开仓库、不含真实聊天数据。精确最终 head 的 CI、冲突扫描和 QA verify 待提交后补记；线上 receipt 仍为 `9e250173…`，未发布、未合并、未动生产。

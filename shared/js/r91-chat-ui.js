@@ -10,10 +10,21 @@
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
   var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
-  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261204r91v1', scriptUrl).href;
+  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261206delivery037', scriptUrl).href;
 
   function addStyles() {
-    if (document.querySelector('link[data-r91-chat-ui-css]')) return;
+    var existing = document.querySelector('link[data-r91-chat-ui-css]');
+    if (existing) {
+      // The document may already contain the stylesheet asynchronously. If a
+      // previous load failed, recover without duplicating the link.
+      if (existing.dataset.r91Delivery037Retry === '1') return;
+      existing.addEventListener('error', function () {
+        existing.dataset.r91Delivery037Retry = '1';
+        existing.href = cssUrl;
+        existing.media = 'all';
+      }, { once: true });
+      return;
+    }
     var link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = cssUrl;
@@ -119,7 +130,7 @@
   }
 
   function replaceDefaultAvatar(element) {
-    if (!element || element.dataset.r91Bunny === '1') return;
+    if (!element) return;
     if (element.classList.contains('group-avatar')) return;
     if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
     if (element.querySelector('img')) return;
@@ -237,8 +248,42 @@
     var container = document.getElementById('chatListContainer');
     if (!container || container.dataset.r91SwipeInit === '1') return;
     container.dataset.r91SwipeInit = '1';
+    var activeId = null;
+
+    function closeRow(row) {
+      if (!row) return;
+      row.classList.remove('revealed', 'r91-dragging');
+      var card = row.querySelector('.chat-slim-card');
+      if (card) card.style.transform = '';
+      if (activeId === row.dataset.r91Id) activeId = null;
+    }
+
+    function closeOtherRows(row) {
+      var rowWasOpen = !!(row && row.classList.contains('revealed'));
+      Array.prototype.forEach.call(container.querySelectorAll('.r91-chat-row.revealed'), function (other) {
+        if (other !== row) closeRow(other);
+      });
+      activeId = row && rowWasOpen ? String(row.dataset.r91Id || '') : null;
+    }
+
+    function closeAllRows() {
+      activeId = null;
+      Array.prototype.forEach.call(container.querySelectorAll('.r91-chat-row'), function (row) {
+        row.classList.remove('revealed', 'r91-dragging');
+        var card = row.querySelector('.chat-slim-card');
+        if (card) card.style.transform = '';
+      });
+    }
+
+    global.addEventListener('maomao:chat-list-close-actions', closeAllRows);
+    global.addEventListener('pagehide', closeAllRows);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') closeAllRows();
+    });
+    container.addEventListener('scroll', closeAllRows, { passive: true });
 
     function decorate() {
+      var restoredId = activeId;
       Array.prototype.forEach.call(container.querySelectorAll('.chat-slim-card'), function (card) {
         if (card.closest('.r91-chat-row')) return;
         var id = card.getAttribute('data-id') || card.getAttribute('data-gid');
@@ -252,6 +297,7 @@
         row.className = 'r91-chat-row';
         row.dataset.r91Id = String(id);
         row.dataset.r91Type = isGroup ? 'group' : 'role';
+        if (restoredId === String(id)) row.classList.add('revealed');
         var actions = document.createElement('div');
         actions.className = 'r91-chat-actions';
         actions.innerHTML =
@@ -269,8 +315,8 @@
     }
 
     function addUnreadBadge(card) {
-      if (card.querySelector('.r91-unread-badge')) return;
-      var title = card.querySelector('.chat-name,.chat-title,.chat-slim-name,strong,.contact-name');
+      if (card.querySelector('.r91-unread-badge,.group-unread-dot')) return;
+      var title = card.querySelector('.chat-time') || card.querySelector('.chat-name,.chat-title,.chat-slim-name,strong,.contact-name');
       if (!title) title = card;
       var badge = document.createElement('span');
       badge.className = 'r91-unread-badge';
@@ -289,11 +335,22 @@
     }
 
     var pointer = null;
+    var suppressClick = null;
+
+    function findRowById(id) {
+      var rows = container.querySelectorAll('.r91-chat-row');
+      for (var i = 0; i < rows.length; i++) {
+        if (rows[i].dataset.r91Id === id) return rows[i];
+      }
+      return null;
+    }
+
     container.addEventListener('pointerdown', function (event) {
       if (event.target.closest('[data-r91-action]')) return;
       var row = event.target.closest('.r91-chat-row');
       if (!row) return;
-      pointer = { row: row, x: event.clientX, y: event.clientY, moved: false };
+      closeOtherRows(row);
+      pointer = { id: String(row.dataset.r91Id || ''), x: event.clientX, y: event.clientY, moved: false };
     }, true);
 
     container.addEventListener('pointermove', function (event) {
@@ -301,40 +358,61 @@
       var dx = event.clientX - pointer.x;
       var dy = event.clientY - pointer.y;
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      var row = findRowById(pointer.id);
+      if (!row) { pointer = null; return; }
       pointer.moved = true;
-      pointer.row.classList.add('r91-dragging');
-      var width = parseFloat(getComputedStyle(pointer.row).getPropertyValue('--r91-actions-width')) || 248;
+      row.classList.add('r91-dragging');
+      var width = parseFloat(getComputedStyle(row).getPropertyValue('--r91-actions-width')) || 248;
       if (dx < 0) {
-        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.max(-width, dx) + 'px)';
-      } else if (pointer.row.classList.contains('revealed')) {
-        pointer.row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.min(0, -width + dx) + 'px)';
+        row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.max(-width, dx) + 'px)';
+      } else if (row.classList.contains('revealed')) {
+        row.querySelector('.chat-slim-card').style.transform = 'translateX(' + Math.min(0, -width + dx) + 'px)';
       }
       if (event.cancelable) event.preventDefault();
     }, { passive: false });
 
     function finishPointer(event) {
       if (!pointer) return;
-      var row = pointer.row;
-      var dx = event.clientX - pointer.x;
-      var completedSwipe = pointer.moved && Math.abs(dx) > 50;
+      var gesture = pointer;
+      pointer = null;
+      var row = findRowById(gesture.id);
+      if (!row) return;
+      var dx = event.clientX - gesture.x;
+      var completedSwipe = gesture.moved && Math.abs(dx) > 50;
       row.classList.remove('r91-dragging');
       if (completedSwipe) {
         row.dataset.r91JustSwiped = '1';
+        suppressClick = { id: gesture.id, until: Date.now() + 400 };
         setTimeout(function () { delete row.dataset.r91JustSwiped; }, 350);
       }
-      if (dx < -58) row.classList.add('revealed');
-      else if (dx > 48) row.classList.remove('revealed');
-      else if (pointer.moved && Math.abs(dx) > 10) {
-        if (dx < 0) row.classList.add('revealed');
+      if (dx < -58) { row.classList.add('revealed'); activeId = gesture.id; }
+      else if (dx > 48) closeRow(row);
+      else if (gesture.moved && Math.abs(dx) > 10) {
+        if (dx < 0) { row.classList.add('revealed'); activeId = gesture.id; }
       }
       var card = row.querySelector('.chat-slim-card');
       if (card) card.style.transform = '';
-      pointer = null;
     }
     container.addEventListener('pointerup', finishPointer, true);
     container.addEventListener('pointercancel', finishPointer, true);
 
     container.addEventListener('click', function (event) {
+      var clickedRow = event.target.closest('.r91-chat-row');
+      if (suppressClick && Date.now() <= suppressClick.until &&
+          !event.target.closest('[data-r91-action]') &&
+          (!clickedRow || clickedRow.dataset.r91Id === suppressClick.id)) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        suppressClick = null;
+        return;
+      }
+      suppressClick = null;
+      if (!event.target.closest('[data-r91-action]') &&
+          !event.target.closest('.r91-chat-row.revealed') &&
+          !event.target.closest('.r91-chat-row.r91-dragging')) {
+        closeAllRows();
+      }
       var action = event.target.closest('[data-r91-action]');
       if (action) {
         event.preventDefault();
@@ -344,6 +422,7 @@
         var id = String(row.dataset.r91Id || '');
         var type = row.dataset.r91Type;
         var kind = action.dataset.r91Action;
+        activeId = null;
         haptic(7);
         if (kind === 'pin') {
           var key = 'chat_pin_' + id;
@@ -359,7 +438,8 @@
           var readPointer = unread ? '0' : String(Date.now());
           safeSet('chat_lastread_' + id, readPointer);
           if (type === 'group') safeSet('chat_group_read_' + id, readPointer);
-          if (unread) addUnreadBadge(row.querySelector('.chat-slim-card'));
+          if (typeof global.renderChatList === 'function') global.renderChatList();
+          else if (unread) addUnreadBadge(row.querySelector('.chat-slim-card'));
           else {
             var badge = row.querySelector('.r91-unread-badge');
             if (badge) badge.remove();
@@ -371,14 +451,14 @@
           if (type === 'group') {
             var rawGroups = safeGet('phone_groups');
             var groups;
-            try { groups = rawGroups ? JSON.parse(rawGroups) : []; } catch (error) { toast('群聊资料无法读取，未修改设置'); return; }
-            if (!Array.isArray(groups)) { toast('群聊资料格式异常，未修改设置'); return; }
+            try { groups = rawGroups ? JSON.parse(rawGroups) : []; } catch (error) { toast('群聊资料无法读取，未修改设置'); activeId = id; return; }
+            if (!Array.isArray(groups)) { toast('群聊资料格式异常，未修改设置'); activeId = id; return; }
             var targetGroup = groups.find(function (group) { return group && String(group.id) === id; });
-            if (!targetGroup) { toast('找不到这个群聊，未修改设置'); return; }
+            if (!targetGroup) { toast('找不到这个群聊，未修改设置'); activeId = id; return; }
             targetGroup.preferences = targetGroup.preferences && typeof targetGroup.preferences === 'object' ? targetGroup.preferences : {};
             targetGroup.preferences.muted = muted;
             try { global.localStorage.setItem('phone_groups', JSON.stringify(groups)); }
-            catch (error) { toast('保存失败，未修改免打扰'); return; }
+            catch (error) { toast('保存失败，未修改免打扰'); activeId = id; return; }
           }
           safeSet('chat_mute_' + id, muted ? 'true' : 'false');
           var mutedBadge = row.querySelector('.r91-muted-badge');
@@ -389,7 +469,7 @@
           toast(muted ? '已开启免打扰' : '已关闭免打扰');
         } else if (kind === 'delete') {
           var confirmed = global.confirm('仅从聊天列表移除？聊天记录和原始数据会保留。');
-          if (!confirmed) return;
+          if (!confirmed) { activeId = id; return; }
           var ok = type === 'group'
             ? (function () {
                 var rawHidden = safeGet('hidden_chat_group_ids');
@@ -399,11 +479,12 @@
                 try { global.localStorage.setItem('hidden_chat_group_ids', JSON.stringify(values)); return true; } catch (error) { return false; }
               })()
             : addHiddenRoleId(id);
-          if (!ok) { toast('暂时无法移除，请检查存储空间'); return; }
+          if (!ok) { toast('暂时无法移除，请检查存储空间'); activeId = id; return; }
           row.remove();
           toast('已从列表移除，聊天记录保留');
         }
         row.classList.remove('revealed');
+        if (activeId === row.dataset.r91Id) activeId = null;
         return;
       }
 
@@ -418,6 +499,7 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         row.classList.remove('revealed');
+        if (activeId === row.dataset.r91Id) activeId = null;
         return;
       }
       var card = event.target.closest('.chat-slim-card');
@@ -451,6 +533,7 @@
           Array.prototype.forEach.call(record.addedNodes || [], function (node) {
             if (node.nodeType !== 1) return;
             applyBunnyAvatars(node);
+            if (record.target.matches('#avatarBox,#profileAvatar')) replaceDefaultAvatar(record.target);
             removeRedundantContactCopy(node);
           });
         });
@@ -459,8 +542,14 @@
   }
 
   ready(init);
-  global.addEventListener('pageshow', function () {
+  global.addEventListener('pageshow', function (event) {
+    addStyles();
     applyBunnyAvatars(document);
-    initCoverPlaceholders();
+    // The initial pageshow can arrive late on slow resources, after the user
+    // has already swiped. Only a persisted bfcache restoration needs a reset;
+    // a normal new document starts with fresh, closed rows.
+    if (event && event.persisted) {
+      try { global.dispatchEvent(new CustomEvent('maomao:chat-list-close-actions')); } catch (error) {}
+    }
   });
 })(window, document);

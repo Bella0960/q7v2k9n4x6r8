@@ -1986,7 +1986,6 @@
   letter-spacing:.09em;color:#85858a;text-align:left;cursor:pointer;
   transition:opacity .16s ease,color .16s ease;
 }
-.chat-status-sub.chat-mode-trigger[data-presence="online"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#42b96b;vertical-align:middle}
 .chat-status-sub.chat-mode-trigger[data-presence="typing"]{letter-spacing:0;color:#85858a}
 .chat-status-sub.chat-mode-trigger:active{opacity:.55}
 .voice-input-btn[aria-busy="true"]{opacity:.55}
@@ -2060,8 +2059,16 @@
 <script defer src="../../shared/js/atmosphere-theme.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>
 <script defer src="../../shared/js/atmosphere-composer.js?v=20261124qa158"></script>
+<!-- Blocking full V11 layer for detail-specific components; critical header styles are inline below. -->
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
+<style id="r91-delivery037-critical-detail">
+  .r91-v11-detail .chat-header-actions { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+  .r91-v11-detail #cloudRoleInbox { display:inline-flex; align-items:center; min-height:32px; padding:0 2px; color:#111; font:600 12px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; letter-spacing:0; text-decoration:none; white-space:nowrap; flex-shrink:0; }
+  .r91-v11-detail #cloudRoleInbox:active { opacity:.55; }
+  .r91-v11-detail #cloudRoleInbox[hidden] { display:none !important; }
+</style>
 </head>
-<body class="chat-light-detail">
+<body class="chat-light-detail r91-v11-detail">
     <div class="phone-mockup">
         <div class="status-bar">
             <span>4:41</span>
@@ -2092,7 +2099,7 @@
         <div class="detail-toast" id="detailToast"></div>
 
         <!-- 消息列表 -->
-        <div class="chat-stage" id="chat-messages"><div class="message-time">Just now</div><div class="msg-row received" data-idx="0" data-time="1792518876947" data-mid="m1792518876947ffp"><div class="msg-avatar"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div class="msg-bubble">你好，我是聊天！很高兴和你聊天。</div></div></div>
+        <div class="chat-stage" id="chat-messages"></div>
 
         <!-- 引用条 -->
         <div id="quoteBar" style="display:none;position:relative;padding:8px 16px;background:#F7F7F9;border-top:1px solid #ECECF0;font-size:0.75rem;color:#666;">
@@ -2108,7 +2115,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
             <div class="input-capsule">
-                <button class="voice-input-btn" id="voice-input-btn" type="button" data-action="continue-chat" aria-label="继续聊天" title="继续聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2.8 10.8 8.2 16.2 10l-5.4 1.8L9 17.2l-1.8-5.4L1.8 10l5.4-1.8L9 2.8Z"></path><path d="m18.5 13.2 1 2.4 2.5 1-2.5 1-1 2.4-1-2.4-2.5-1 2.5-1 1-2.4Z"></path></svg></button>
+                <button class="voice-input-btn" id="voice-input-btn" type="button" data-action="continue-chat" aria-label="继续聊天" title="继续聊天"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.7 6.2.8-4.6 4.4 1.2 6.2-5.4-3.1-5.4 3.1 1.2-6.2-4.6-4.4 6.2-.8Z"/></svg></button>
                 <textarea class="real-input" id="chat-input" rows="1" placeholder="发送消息…" autocomplete="off" enterkeyhint="send" style="height: 31px;"></textarea>
             </div>
             <button class="send-icon-btn disabled" type="submit" aria-label="发送" disabled="">
@@ -2125,7 +2132,7 @@
 
         <!-- 加号功能面板 -->
         <div class="plus-panel-overlay" id="plusPanelOverlay">
-            <section class="plus-panel-sheet" aria-label="聊天功能">
+            <section class="plus-panel-sheet" id="plusPanelSheet" aria-label="聊天功能">
                 <div class="plus-action-row plus-primary-actions" role="group" aria-label="常用功能">
                     <button class="plus-item" data-feat="img" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.8"></circle><path d="M21 15l-5-5L5 21"></path></svg></span><span class="plus-label">相片</span></button>
                     <button class="plus-item" data-feat="location" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg></span><span class="plus-label">位置</span></button>
@@ -2796,7 +2803,9 @@
         refreshChatTitle();
         // 从对话设置页/线下剧情页 history.back() 返回时（bfcache 恢复），
         // 重新读取备注刷新标题，并重新渲染消息列表（过滤掉线下模式消息）
+        var _chatImagePageActive = true;
         window.addEventListener('pageshow', function (e) {
+            _chatImagePageActive = true;
             refreshChatTitle();
             if (e.persisted && typeof renderAllMessages === 'function') {
                 renderAllMessages();
@@ -2820,7 +2829,7 @@
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
-            chatStatusSub.textContent = state === 'typing' ? '正在输入…' : (state === 'narration' ? '旁白' : '');
+            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : '线上聊天');
             chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
         }
@@ -3911,12 +3920,20 @@
         var _chatImageMediaRepo = (window.PhoneStorage && window.PhoneStorage.MediaRepository)
             ? new window.PhoneStorage.MediaRepository() : null;
         var _chatImageObjectUrls = Object.create(null);
+        var _chatImagePendingObjectUrls = Object.create(null);
+        var _chatImageGeneration = 0;
+        // pagehide revokes these URLs; the existing pageshow handler flips
+        // _chatImagePageActive back before re-rendering bfcache restores.
         function resolveGeneratedImage(bubble, assetId, description) {
             if (!assetId || !_chatImageMediaRepo) return;
             var box = bubble.querySelector('.vimg-box');
             if (!box) return;
             function attach(url) {
-                if (!box.isConnected) return;
+                // Batch history rendering assembles rows in a DocumentFragment before
+                // mounting. Do NOT bail out when box.isConnected is false: doing so for
+                // a cached object URL left the image as a permanent placeholder after
+                // reload, because nothing retried after the fragment was appended.
+                // Rendering into a detached box is safe; discarded stale boxes are GC'd.
                 box.innerHTML = '';
                 var image = document.createElement('img');
                 image.className = 'msg-media-img';
@@ -3944,15 +3961,44 @@
             }
             var cached = _chatImageObjectUrls[assetId];
             if (cached) { attach(cached.url); return; }
-            _chatImageMediaRepo.toObjectUrl(assetId).then(function (result) {
-                if (!result || !result.ok || !result.value) return;
-                _chatImageObjectUrls[assetId] = result.value;
-                attach(result.value.url);
-            }).catch(function (error) {
-                console.warn('[ChatImage] 图片资源读取失败:', error && error.message ? error.message : 'unknown');
+            var generation = _chatImageGeneration;
+            var pending = _chatImagePendingObjectUrls[assetId];
+            if (!pending) {
+                pending = _chatImageMediaRepo.toObjectUrl(assetId).then(function (result) {
+                    if (_chatImagePendingObjectUrls[assetId] === pending) {
+                        delete _chatImagePendingObjectUrls[assetId];
+                    }
+                    if (!result || !result.ok || !result.value) return null;
+                    return result.value;
+                }).catch(function (error) {
+                    if (_chatImagePendingObjectUrls[assetId] === pending) {
+                        delete _chatImagePendingObjectUrls[assetId];
+                    }
+                    console.warn('[ChatImage] 图片资源读取失败:', error && error.message ? error.message : 'unknown');
+                    return null;
+                });
+                _chatImagePendingObjectUrls[assetId] = pending;
+            }
+            pending.then(function (value) {
+                if (!value) return;
+                // A pagehide may have revoked URLs while IDB was reading. Stale
+                // generations must not cache or attach their late URL; revoke it.
+                if (!_chatImagePageActive || generation !== _chatImageGeneration) {
+                    try { value.revoke(); } catch (e) {}
+                    return;
+                }
+                // Multiple rows may reference the same asset in one generation.
+                // Share one URL and attach it to every requesting box.
+                if (!_chatImageObjectUrls[assetId]) _chatImageObjectUrls[assetId] = value;
+                attach(value.url);
             });
         }
         window.addEventListener('pagehide', function () {
+            _chatImagePageActive = false;
+            _chatImageGeneration += 1;
+            // Detach waiters from the next page generation; their late results
+            // are revoked by the generation check above.
+            _chatImagePendingObjectUrls = Object.create(null);
             Object.keys(_chatImageObjectUrls).forEach(function (assetId) {
                 try { _chatImageObjectUrls[assetId].revoke(); } catch (e) {}
                 delete _chatImageObjectUrls[assetId];
@@ -4335,6 +4381,7 @@
                     '<div class="card-label">个人名片</div></div>' +
                     '</div>';
             } else {
+                bubble.classList.add('r91-text-bubble');
                 var rawText = msg.text || msg.content || '';
                 // AI 消息：解析思维链、旁白、双回车多气泡
                 var isAiMsg = !isSent && !isError &&
@@ -4366,7 +4413,7 @@
                             extraRow.dataset.bubbleId = bubbleIdFor(msgMid, bi, parsed.bubbles.length);
                             extraRow.dataset.bubbleIndex = String(bi);
                             var extraBubble = document.createElement('div');
-                            extraBubble.className = 'msg-bubble';
+                            extraBubble.className = 'msg-bubble r91-text-bubble';
                             extraBubble.textContent = parsed.bubbles[bi];
                             if (parsed.translations && parsed.translations[bi]) {
                                 var trN = document.createElement('div');
@@ -11351,9 +11398,6 @@
   z-index: 160;
   visibility: hidden;
   opacity: 0;
-  background: rgba(255, 255, 255, .76);
-  backdrop-filter: blur(9px);
-  -webkit-backdrop-filter: blur(9px);
   transition: opacity .2s ease, visibility 0s linear .2s;
 }
 #plusPanelOverlay.active {
@@ -11363,19 +11407,13 @@
 }
 body #plusPanelOverlay .plus-panel-sheet {
   position: absolute !important;
-  inset: 0 auto env(safe-area-inset-bottom, 0px) 0 !important;
-  width: min(260px, 85%) !important;
-  max-height: none !important;
   box-sizing: border-box;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 0 8px 16px clamp(20px, 8%, 32px) !important;
   pointer-events: none;
   color: #222;
-  background: transparent !important;
   border: 0 !important;
-  border-radius: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -11387,15 +11425,13 @@ body #plusPanelOverlay .plus-panel-sheet {
 body #plusPanelOverlay.active .plus-panel-sheet {
   transform: none !important;
 }
-/* Keep the opening offset in the scroll content so lifting the list reveals more rows. */
+/* The V11 stylesheet supplies the sheet geometry and appearance. */
 #plusPanelOverlay .plus-panel-sheet::before {
   content: "";
   display: block;
-  height: 45%;
 }
 #plusPanelOverlay :is(.plus-action-row, .plus-action-list, .plus-grid) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) !important;
   gap: 2px;
 }
 #plusPanelOverlay.active :is(.plus-action-row, .plus-action-list, .plus-grid) {
@@ -11403,12 +11439,8 @@ body #plusPanelOverlay.active .plus-panel-sheet {
 }
 #plusPanelOverlay .plus-item {
   display: flex !important;
-  flex-direction: row !important;
   align-items: center;
-  justify-content: flex-start !important;
-  gap: 20px !important;
   width: 100% !important;
-  min-height: clamp(44px, 7.1dvh, 64px) !important;
   margin: 0 !important;
   padding: 4px 0 !important;
   border: 0 !important;
@@ -11417,7 +11449,6 @@ body #plusPanelOverlay.active .plus-panel-sheet {
   color: #222 !important;
   box-shadow: none !important;
   transform: none !important;
-  text-align: left;
   cursor: pointer;
 }
 #plusPanelOverlay .plus-item[hidden],

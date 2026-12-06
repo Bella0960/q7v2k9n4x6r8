@@ -116,8 +116,9 @@
         'html.nf-enter-push { animation-name: nfPushIn; }',
         'html.nf-enter-pop  { animation-name: nfPopIn; }',
         'html.nf-enter-tab  { animation-name: nfTabIn; }',
-        /* 出场：淡出 + 微缩到 0.96，像被"推走" */
-        'html.nf-hide { opacity: 0; transform: scale(0.96); }',
+        /* 出场只做轻微缩放下沉，不把旧页透明度降到 0：新文档未返回时，
+           全透明旧页会在慢网导航中表现为整屏白。 */
+        'html.nf-hide { opacity: 0.94; transform: scale(0.985); }',
         /* 系统"减弱动态效果"时全部关闭 */
         '@media (prefers-reduced-motion: reduce) {',
         '    html.nf-enter { animation: none !important; }',

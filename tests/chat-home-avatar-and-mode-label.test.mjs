@@ -45,7 +45,7 @@ test('chat home actually renders an image and preserves old data key and cover i
   assert.match(home, /id="avatarInput"/);
   assert.match(home, /PROFILE_KEY = 'myProfile'/);
   assert.match(home, /CHAT_LIST_COVER_KEY = 'chat_list_cover_v1'/);
-  assert.match(home, /renderProfile\(\);\s*renderChatList\(\)/);
+  assert.match(home, /renderProfile\(\);\s*renderMomentsCover\(\);\s*renderChatList\(\)/);
   assert.match(surfaces, /\.arch-avatar-bridge \{ top:8px; left:20px; transform:none; width:44px; height:44px/);
   assert.match(surfaces, /\.avatar-circle img \{ display:block; width:100%; height:100%; object-fit:cover/);
 });
@@ -54,9 +54,8 @@ test('minimal chat status uses presence indicators without arrows or active-syst
   assert.doesNotMatch(detail, /ONLINE · ACTIVE|NARRATION · ACTIVE|chat-mode-arrow|chat-mode-chevron|⌄/);
   assert.match(detail, /function setSingleChatTyping\(typing\)/);
   assert.match(detail, /chatStatusSub\.dataset\.presence = state/);
-  assert.match(detail, /chatStatusSub\.textContent = state === 'typing' \? '正在输入…' : \(state === 'narration' \? '旁白' : ''\)/);
-  assert.match(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
-  assert.match(detail, /background:#42b96b/);
+  assert.match(detail, /state === 'typing' \? '正在输入：' \+ .* : \(state === 'narration' \? '旁白' : '线上聊天'\)/);
+  assert.doesNotMatch(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
   assert.match(detail, /data-chat-mode="online"[\s\S]*?<strong>线上聊天<\/strong>/);
   assert.match(detail, /data-chat-mode="offline-short"[\s\S]*?<strong>短线下 · 赴约<\/strong>/);
   assert.match(detail, /data-chat-mode="offline-long"[\s\S]*?<strong>长线下 · 小说<\/strong>/);

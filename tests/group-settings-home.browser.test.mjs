@@ -93,3 +93,87 @@ test('group settings support extension tiles, member controls and persisted pref
     }
   } finally { await browser.close(); }
 });
+
+
+test('V11 group mechanism controls persist and roll back failed writes', {timeout:60000}, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+    page.setDefaultTimeout(10000);
+    await page.route('**/*', async route => {
+      const url = new URL(route.request().url());
+      if (url.origin !== origin) return route.abort();
+      try {
+        const file = await readFile(new URL('.' + url.pathname, root));
+        const contentType = url.pathname.endsWith('.js') ? 'application/javascript' :
+          url.pathname.endsWith('.css') ? 'text/css' : 'text/html';
+        return route.fulfill({body:file,contentType});
+      } catch { return route.fulfill({status:404,body:''}); }
+    });
+    await page.addInitScript(group => {
+      if (!localStorage.getItem('phone_groups')) {
+        localStorage.setItem('phone_groups', JSON.stringify([{...group,
+          settings:{followUpEnabled:true,autoTalkEnabled:false,autoTalkRounds:1,chatMode:'online'}}]));
+      }
+    },group);
+    const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem('phone_groups'))[0].settings);
+    const open = async category => {
+      await page.goto(origin + '/chat/chat/group-play.html?id=g-test&category=' + category);
+      await page.locator('[data-group-category="' + category + '"]').waitFor({state:'visible'});
+      if (category === 'atmosphere') {
+        await page.locator('[data-group-category="atmosphere"] details.category-more summary').click();
+      }
+    };
+    const toggle = field => page.locator('[data-setting="' + field + '"]');
+    await open('atmosphere');
+    for (const field of ['autoTalkEnabled','scheduleEnabled','spectatorMode','allowPrivateMessages','followUpEnabled']) {
+      const before = await toggle(field).isChecked();
+      await toggle(field).click();
+      assert.equal((await settings())[field],!before,field + ' saved');
+    }
+    await page.locator('#autoTalkRounds').selectOption('2');
+    await page.locator('#groupChatMode').selectOption('offline');
+    assert.equal((await settings()).autoTalkRounds,2);
+    assert.equal((await settings()).chatMode,'offline');
+    await open('memory');
+    await toggle('memorySharing').check();
+    assert.equal((await settings()).memorySharing,true);
+    await open('members');
+    await toggle('relationshipDynamicsEnabled').uncheck();
+    assert.equal((await settings()).relationshipDynamicsEnabled,false);
+    await open('owner');
+    await toggle('allowRoleActions').check();
+    await toggle('allowRoleInvitations').uncheck();
+    assert.equal((await settings()).allowRoleActions,true);
+    assert.equal((await settings()).allowRoleInvitations,false);
+    await open('atmosphere');
+    assert.equal(await toggle('autoTalkEnabled').isChecked(),true);
+    assert.equal(await page.locator('#autoTalkRounds').inputValue(),'2');
+    assert.equal(await page.locator('#groupChatMode').inputValue(),'offline');
+    await toggle('followUpEnabled').check();
+    await page.evaluate(() => {
+      localStorage.setItem('chat_followup_state_group_g-test','fixture');
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key,value) {
+        if (key === 'phone_groups') throw new DOMException('synthetic failure','QuotaExceededError');
+        return original.call(this,key,value);
+      };
+    });
+    const before = await settings();
+    await toggle('followUpEnabled').click();
+    assert.equal(await toggle('followUpEnabled').isChecked(),true,'failed save rolls back toggle');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('chat_followup_state_group_g-test')),'fixture','failed save preserves follow-up state');
+    await page.locator('#autoTalkRounds').selectOption('0');
+    assert.equal(await page.locator('#autoTalkRounds').inputValue(),'2','failed save rolls back round count');
+    await page.locator('#groupChatMode').selectOption('online');
+    assert.equal(await page.locator('#groupChatMode').inputValue(),'offline','failed save rolls back mode');
+    assert.deepEqual(await settings(),before,'failed settings writes preserve the stored group');
+    assert.match(await page.locator('#toast').textContent(),/保存失败/);
+    await page.reload();
+    await page.locator('[data-group-category="atmosphere"] details.category-more summary').click();
+    assert.equal(await toggle('followUpEnabled').isChecked(),true);
+    assert.equal(await page.locator('#autoTalkRounds').inputValue(),'2');
+    assert.equal(await page.locator('#groupChatMode').inputValue(),'offline');
+    await page.close();
+  } finally { await browser.close(); }
+});

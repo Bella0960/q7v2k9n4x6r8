@@ -9,9 +9,9 @@ const inlineScripts = [...page.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script
 const main = inlineScripts.find(source => source.includes('async function sendMsg(opts)'));
 const continuation = inlineScripts.find(source => source.includes('manualContinue:true'));
 
-test('CHAT-MIC-001: existing input control is a two-star continuation button', () => {
+test('CHAT-MIC-001: existing input control is a star continuation button', () => {
   assert.match(page, /id="voice-input-btn"[^>]*data-action="continue-chat"[^>]*aria-label="继续聊天"/);
-  assert.match(page, /M9 2\.8 10\.8 8\.2/);
+  assert.match(page, /m12 3 2\.6 5\.7 6\.2\.8/);
   assert.doesNotMatch(page, /id="maomao-voice-input"/);
   assert.doesNotMatch(page, /SpeechRecognitionCtor|voiceSvg\.innerHTML/);
 });
@@ -39,7 +39,7 @@ test('CHAT-REPLY-UX-001: direct continuation uses the single header state and no
   assert.match(continuation, /btn\.disabled=true/);
   assert.match(continuation, /\.finally\(function\(\)\{[\s\S]*?btn\.disabled=false/);
   assert.match(page, /data-presence="online"[^>]*aria-live="polite"/);
-  assert.match(page, /\[data-presence="online"\]::before\{[^}]*background:#42b96b/);
+  assert.doesNotMatch(page, /\[data-presence="online"\]::before\{[^}]*background:#42b96b/);
 });
 
 test('CHAT-MIC-001: changed inline scripts are syntactically valid', () => {

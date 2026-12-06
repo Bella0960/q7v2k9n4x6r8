@@ -58,3 +58,269 @@
 }
 
 .plus-item[data-feat="video"] .r91-video-icon{display:block;width:25px;height:25px;object-fit:contain;filter:grayscale(1) brightness(.58)!important}
+
+/* V11 uses the product routes and the existing theme preset and media stores. */
+body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish) {
+  --r91-surface:#fff;
+  --r91-ink:#303030;
+  --r91-muted:#666;
+  --r91-line:#ebebeb;
+  --r91-tile:#efefef;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;
+}
+
+.r91-v11-home .status-bar,
+.r91-v11-contacts .status-bar,
+.r91-v11-moments .status-bar,
+.r91-v11-profile .status-bar { display:none !important; }
+.r91-v11-home .r91-home-features {
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  align-items:start;
+  gap:8px;
+  margin:12px 20px 20px;
+}
+.r91-v11-home .r91-home-cover { position:relative; min-width:0; padding-top:158px; }
+.r91-v11-home .r91-home-cover #coverBox,
+.r91-v11-home .r91-home-cover #coverClickArea {
+  position:absolute;
+  inset:0 0 auto;
+  width:100%;
+  height:158px;
+  border-radius:5px;
+}
+.r91-v11-home .r91-home-cover #coverBox {
+  display:block;
+  background:var(--r91-tile) center/cover no-repeat;
+}
+.r91-v11-home .r91-home-cover #coverClickArea svg { display:none; }
+.r91-v11-home .r91-home-share {
+  display:grid;
+  margin-top:21px;
+  color:inherit;
+  text-decoration:none;
+}
+.r91-v11-home .r91-home-share span {
+  display:block;
+  height:112px;
+  border-radius:5px;
+  background:var(--r91-tile);
+}
+.r91-v11-home :is(.r91-home-cover-label,.r91-home-share) { font-size:12px; }
+.r91-v11-home .r91-home-cover-label { padding-top:7px; }
+.r91-v11-home .r91-home-share span { margin-bottom:7px; }
+.r91-v11-home .cover-spacer { display:none !important; }
+.r91-v11-home .main-stage .white-profile-stage {
+  margin-top:0;
+  padding:0 20px 12px;
+  background:var(--r91-surface);
+}
+.r91-v11-home .arch-avatar-bridge { position:static; }
+.r91-v11-home .chat-theme-header h1 { font-size:31px; letter-spacing:-.04em; }
+.r91-conversation-heading { margin:10px 0 2px; font-size:18px; font-weight:650; }
+.r91-v11-home .main-stage #chatListContainer { padding-inline:0; gap:0; }
+.r91-v11-home .main-stage .chat-slim-card {
+  min-height:67px;
+  gap:11px;
+  padding:10px 0;
+  border:0;
+  border-radius:0;
+  background:var(--r91-surface);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.r91-v11-home .chat-avatar { width:46px; height:46px; }
+.r91-v11-home .chat-time { padding-right:8px; position:relative; align-self:flex-start; }
+.r91-v11-home :is(.group-unread-dot,.r91-unread-badge) {
+  position:absolute;
+  right:9px;
+  top:calc(100% + 5px);
+  width:6px;
+  height:6px;
+  margin:0;
+  background:var(--r91-ink);
+}
+.r91-v11-home .chat-title-row { align-items:flex-start; }
+.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .r91-home-features { display:none; }
+
+.r91-v11-detail .phone-mockup #btn-header-video { display:none !important; }
+.r91-v11-detail .phone-mockup .chat-stage .msg-bubble:is(.r91-text-bubble,.bubble-voice) {
+  box-sizing:border-box;
+  min-height:40px;
+  align-content:center;
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet {
+  inset:auto 0 env(safe-area-inset-bottom,0px) !important;
+  width:100% !important;
+  max-height:86% !important;
+  background:var(--r91-surface) !important;
+  padding:12px 19px 18px !important;
+  border-radius:22px 22px 0 0 !important;
+  color:var(--r91-ink);
+}
+.r91-v11-detail #plusPanelOverlay.active #plusPanelSheet { pointer-events:auto; }
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet::before {
+  width:34px;
+  height:4px;
+  margin:0 auto 13px;
+  border-radius:10px;
+  background:var(--r91-line);
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet :is(.plus-action-row,.plus-action-list) {
+  grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+  gap:8px 4px;
+  padding:0;
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet .plus-item {
+  flex-direction:column !important;
+  justify-content:center !important;
+  gap:6px !important;
+  min-height:62px !important;
+  padding:4px 0 !important;
+  color:var(--r91-ink) !important;
+  text-align:center;
+}
+.r91-v11-detail #plusPanelSheet .plus-label { font-size:11px !important; white-space:normal; }
+
+.r91-v11-settings .settings-card,
+.r91-v11-group .setting,
+.r91-v11-profile .menu-card { box-shadow:none; }
+.r91-v11-group .group-home-tools svg {
+  box-sizing:content-box;
+  width:17px;
+  height:17px;
+  padding:8px;
+  border:1px solid var(--r91-line);
+  border-radius:50%;
+  background:var(--r91-tile);
+}
+.r91-v11-contacts .top-nav-title { font-size:29px; font-weight:680; }
+.r91-v11-moments .moment-card { box-shadow:none; }
+.r91-v11-profile .profile-cover.r91-empty-cover .cover-placeholder,
+.r91-v11-profile .profile-cover.r91-empty-cover::after { display:none; }
+
+@media (prefers-color-scheme:dark) {
+  body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish) {
+    --r91-surface:#171717;
+    --r91-ink:#f4f4f4;
+    --r91-muted:#b3b3b3;
+    --r91-line:#363636;
+    --r91-tile:#292929;
+  }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header) {
+    background:var(--r91-surface);
+    color:var(--r91-ink);
+  }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1) { color:var(--r91-ink); }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time) { color:var(--r91-muted); }
+}
+
+.r91-v11-home .r91-home-share img:not([hidden]) {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:inherit;
+}
+.r91-v11-home .r91-home-cover #coverClickArea::after { content:none; }
+.r91-v11-settings .status-bar,.r91-v11-detail .status-bar { display:none !important; }
+.r91-v11-settings .cs-title { font-size:16px; letter-spacing:0; font-weight:600; }
+.r91-v11-settings .section-label { color:var(--r91-muted); font-size:12px; letter-spacing:0; }
+.r91-v11-contacts .top-nav { padding-inline:20px; justify-content:flex-start; }
+.r91-v11-moments .moment-card { border-radius:0; border-bottom:1px solid var(--r91-line); }
+.r91-v11-profile .profile-name { font-size:24px; font-weight:650; letter-spacing:-.02em; }
+.r91-v11-publish .nav-bar { border-bottom:1px solid var(--r91-line); }
+.r91-v11-publish .text-area { font:inherit; line-height:1.65; }
+.r91-v11-publish .setting-row { min-height:49px; }
+@media (prefers-color-scheme:dark) {
+  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-header,.input-dock) {
+    background:var(--r91-surface) !important;
+    color:var(--r91-ink);
+  }
+  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-user-name,.real-input,.chat-mode-trigger,.voice-input-btn) {
+    color:var(--r91-ink) !important;
+  }
+  .r91-v11-detail #plusPanelSheet .plus-item .plus-icon-circle {
+    background:var(--r91-tile) !important;
+    color:var(--r91-ink) !important;
+  }
+}
+
+.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .wechat-home-header,
+.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .chat-theme-header { display:none !important; }
+.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .chat-theme-header {
+  display:flex !important;
+  align-items:center;
+  justify-content:space-between;
+  padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px;
+}
+.r91-v11-home .chat-theme-header h1 { margin:0; }
+.r91-v11-home .chat-theme-actions { display:flex; }
+.r91-v11-home .chat-theme-actions button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+  color:var(--r91-ink);
+  background:transparent;
+  border:0;
+}
+.r91-v11-home .chat-theme-actions svg { width:22px; height:22px; }
+.r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden; }
+.r91-v11-home .chat-slim-card { background:var(--r91-surface) !important; }
+.r91-v11-home .floating-music-card { margin-top:16px; }
+
+.r91-v11-detail #plusPanelOverlay {
+  background:rgba(0,0,0,.20);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+
+.r91-v11-home .r91-home-profile {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:16px;
+}
+.r91-v11-home .r91-home-profile :is(.user-id-text,.avatar-circle) {
+  margin:0;
+  color:var(--r91-muted);
+}
+.r91-v11-home .r91-home-profile .arch-avatar-bridge { width:30px; height:30px; }
+.r91-v11-home .r91-home-profile .avatar-circle { width:30px; height:30px; }
+.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+  width:100%;
+  max-width:none;
+  border-radius:0;
+  justify-content:space-around;
+  background:var(--r91-surface) !important;
+  border-top:1px solid var(--r91-line);
+}
+@media (prefers-color-scheme:dark) {
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab {
+    color:var(--r91-muted) !important;
+  }
+}
+
+@media (prefers-color-scheme:dark) {
+  .r91-v11-settings :is(.phone-mockup,.cs-stage,.cs-topbar,.settings-card),
+  .r91-v11-group :is(.phone,.content,.top,.group-settings-dialog,.setting),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav,.contact-stage,.contact-item,.search-box,.quick-entry),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.space-stage,.moments-main-panel,.moment-card),
+  .r91-v11-profile :is(.phone-mockup,.profile-content,.menu-card,.menu-row),
+  .r91-v11-publish :is(.phone-mockup,.nav-bar,.main-scroll,.setting-row,.text-area) {
+    background-color:var(--r91-surface);
+    color:var(--r91-ink);
+    border-color:var(--r91-line);
+  }
+  .r91-v11-settings :is(.cs-title,.cs-meta,.setting-title,.item-title),
+  .r91-v11-group :is(.group-home-name,.setting-title),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav-title,.contact-name),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.post-name,.post-text),
+  .r91-v11-profile :is(.profile-name,.menu-text),
+  .r91-v11-publish :is(.setting-label,.nav-btn:not(.publish)) {
+    color:var(--r91-ink);
+  }
+  .r91-v11-group .group-home-tools svg { color:var(--r91-ink); }
+}
