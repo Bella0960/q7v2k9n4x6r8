@@ -658,28 +658,30 @@ self.addEventListener('fetch', event => {
   // image/CSS response must never hijack a newer asset URL.
   // Unclassified requests (including non-navigation HTML) are not shared assets.
   if (!isPublicStaticRequest(req)) return;
-  // JS/CSS release-consistent cache-first (release-scoped CACHE_NAME).
-  // Build-stamped URLs with &mao_rev= are already handled by the dedicated
-  // L405-429 branch above (exact key match + release guard + 409 race).
-  // This branch covers APP_SHELL prefetches (hardcoded ?v= but no mao_rev) and
-  // dynamic in-page insertions that do not stamp their own query (e.g. the
-  // chat-beauty → r91-chat-ui.js loader that only carries ?v=). ignoreSearch
-  // lets those bare / ?v= URLs share the same release-scoped cache; misses
-  // always fetch no-store and write back so subsequent hits are instant.
+  // Legacy/dynamically inserted executable URLs cannot prove release identity.
+  // Fetch fresh rather than allowing an old cache hit to override a new deploy.
+  // Cache writing below is guarded by BUILD_RELEASE: only URLs whose mao_rev
+  // matches this Worker's own release are admitted into the release-scoped
+  // CACHE_NAME. The stamp-pwa-release.mjs stamp ensures all build-time URLs
+  // (APP_SHELL prefetches, HTML script/link, dynamic loader outputs) carry
+  // &mao_rev=, so this branch only sees URLs that intentionally opt out.
+  // The imported-user-font route above retains its separate account guard.
   if (/\.(?:js|mjs|css)$/i.test(url.pathname)) {
-    event.respondWith((async function () {
-      const cache = await caches.open(CACHE_NAME).catch(() => null);
-      if (cache) {
-        const hit = await cache.match(req, { ignoreSearch: true }).catch(() => null);
-        if (hit && cacheableStaticAsset(hit, req)) return hit;
-      }
-      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
-        new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } }));
-      if (cache && cacheableStaticAsset(response, req)) {
-        event.waitUntil(cache.put(req, response.clone()).catch(() => undefined));
+    event.respondWith(fetch(req, { cache: 'no-store' }).then(function (response) {
+      // Only write to this release's cache when the request carries the
+      // correct build stamp. An old SW (or any non-stamped request) must not
+      // pollute the current release cache.
+      const stampedRev = url.searchParams.get('mao_rev');
+      if (stampedRev === BUILD_RELEASE && cacheableStaticAsset(response, req)) {
+        const cacheWrite = caches.open(CACHE_NAME).then(function (cache) {
+          return cache.put(req, response.clone()).catch(function () { return undefined; });
+        }).catch(function () { return undefined; });
+        event.waitUntil(cacheWrite);
       }
       return response;
-    })());
+    }).catch(function () {
+      return new Response('', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }));
     return;
   }
   const lookup = caches.open(CACHE_NAME).then(async cache => {

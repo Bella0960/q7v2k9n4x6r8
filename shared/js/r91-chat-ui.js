@@ -6,11 +6,15 @@
 
   var currentScript = document.currentScript;
   var scriptUrl = currentScript && currentScript.src ? currentScript.src : new URL('r91-chat-ui.js', document.baseURI).href;
+  var parentRev = '';
+  try { parentRev = new URL(scriptUrl).searchParams.get('mao_rev') || ''; } catch (_) { parentRev = ''; }
   var bunnyUrl = new URL('../../assets/avatar-bunny.svg', scriptUrl).href;
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
   var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
-  var cssUrl = new URL('../css/r91-chat-ui.css?v=20261206delivery037', scriptUrl).href;
+  var cssObj = new URL('../css/r91-chat-ui.css?v=20261206delivery037', scriptUrl);
+  if (parentRev && !cssObj.searchParams.has('mao_rev')) cssObj.searchParams.set('mao_rev', parentRev);
+  var cssUrl = cssObj.href;
 
   function addStyles() {
     var existing = document.querySelector('link[data-r91-chat-ui-css]');

@@ -21,6 +21,15 @@
   var GUIDE_UPDATES = [
     {
       date: '2026-12-06',
+      pr: 640,
+      taskId: 'ARCH-004-PWA-STAMP',
+      guideIds: ['chat-list-actions', 'chat-history-recovery'],
+      title: 'PWA 缓存一致性与 V11 首帧样式',
+      status: 'qa-pending',
+      highlights: ['Service Worker JS/CSS fetch handler 改为版本化缓存（mao_rev 一致才写缓存）；chat.html 与 chat-detail.html 的 V11 R91 CSS 从 body 底部移到 head 同步加载，消除首帧裸露与 bfcache 返回重排；chat-beauty 与 r91-chat-ui 动态加载链显式继承父脚本 mao_rev，APP_SHELL 条目由构建时 stamp-pwa-release.mjs 统一追加。']
+    },
+    {
+      date: '2026-12-06',
       pr: 635,
       taskId: 'R91-V11-DELIVERY-037',
       guideIds: ['chat-list-actions', 'chat-settings'],

@@ -75,7 +75,30 @@ export function stampPwaRelease(outputDir) {
     html = html.replace(/<head\b[^>]*>/i, match=>match+'<meta name="mao-build-release" content="'+release+'">');
     fs.writeFileSync(file,html);
   }
-  fs.writeFileSync(swPath,sw
+  // Stamp the APP_SHELL array entries. These are prefetch candidates; they
+  // already carry hardcoded ?v= but must also carry the current build's
+  // &mao_rev= so that the JS/CSS fetch handler's version guard (L669+)
+  // admits them into the release-scoped cache. Without this, every APP_SHELL
+  // JS/CSS would hit the no-store fetch path because its URL carries no
+  // mao_rev, defeating the prefetch.
+  const shellMatch = sw.match(/const APP_SHELL = \[([\s\S]*?)\];/);
+  let stampedSw = sw;
+  if (shellMatch) {
+    const stampedShell = shellMatch[1].replace(
+      /('(?:\.\.\/)?[^'"\s]+(?:\.js|\.mjs|\.css)(?:\?[^'"]*)?)'/g,
+      (match, url) => {
+        // url includes surrounding single quote
+        const bare = url.replace(/^\.'/, '').replace(/'$/, '');
+        const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);
+        if (!parts || !/\.(?:js|mjs|css)$/i.test(parts[1])) return match;
+        if (parts[2] && /(?:^|&)mao_rev=/.test(parts[2])) return match; // already stamped
+        const stamped = parts[1] + (parts[2] ? parts[2] + '&' : '?') + 'mao_rev=' + release + (parts[3] || '');
+        return "'" + stamped + "'";
+      }
+    );
+    stampedSw = stampedSw.replace(shellMatch[0], 'const APP_SHELL = [' + stampedShell + '];');
+  }
+  fs.writeFileSync(swPath, stampedSw
     .replace('const BUILD_CORE_ASSETS = [];','const BUILD_CORE_ASSETS = '+JSON.stringify([...coreAssets].sort())+';')
     .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+release+"';")
     .replace(/const CACHE_NAME = '(phone-app-pwa-v\d+)';/,"const CACHE_NAME = '$1-"+release+"';"));

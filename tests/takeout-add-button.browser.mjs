@@ -313,13 +313,17 @@ async function runBottomBarChecks(page, baseUrl, check) {
     Math.abs(financeModal.x) <= 0.5 && Math.abs(financeModal.bottom - viewport.height) <= 0.5,
     { width: financeModal ? round(financeModal.width) : null, x: financeModal ? round(financeModal.x) : null, bottom: financeModal ? round(financeModal.bottom) : null });
 
-  // 聊天列表底栏（nav.js 注入的悬浮导航）
+  // 聊天列表底栏（R91 V11 flat full-width dock — not the legacy capsule）
   await page.goto(`${baseUrl}/chat/chat/chat.html`, { waitUntil: 'load' });
   await page.waitForSelector('.floating-nav', { timeout: 5000 });
   await settle(page);
   const floatingNav = await measureElement(page, '.floating-nav');
-  check('聊天列表悬浮底栏未位移且保持居中胶囊', floatingNav && floatingNav.width < viewport.width - 20 &&
-    Math.abs(floatingNav.bottom - (viewport.height - 20)) <= 1 && floatingNav.x > 0,
+  // V11 flat dock spans the viewport width (within 2px margin) and sits flush on the bottom.
+  // Legacy capsule design checked width < viewport-20 and x > 0; R91 V11 is full-width.
+  check('聊天列表悬浮底栏未位移且匹配 R91 V11 全宽设计', floatingNav &&
+    Math.abs(floatingNav.width - viewport.width) <= 2 &&
+    Math.abs(floatingNav.x - 0) <= 2 &&
+    floatingNav.bottom >= viewport.height - floatingNav.height - 5,
     { width: floatingNav ? round(floatingNav.width) : null, bottom: floatingNav ? round(floatingNav.bottom) : null, x: floatingNav ? round(floatingNav.x) : null });
 
   // 聊天详情输入区

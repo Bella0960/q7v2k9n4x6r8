@@ -802,7 +802,17 @@
   if (window.__MAOMAO_R91_CHAT_UI_LOADER__) return;
   window.__MAOMAO_R91_CHAT_UI_LOADER__ = true;
   var current = document.currentScript;
-  var src = current && current.src ? new URL('r91-chat-ui.js?v=20261206delivery037b', current.src).href : '../../shared/js/r91-chat-ui.js';
+  var parentRev = '';
+  if (current && current.src) {
+    try {
+      var parsed = new URL(current.src);
+      parentRev = parsed.searchParams.get('mao_rev') || '';
+    } catch (_) { parentRev = ''; }
+  }
+  var baseHref = current && current.src ? current.src : '../../shared/js/chat-beauty.js';
+  var u = new URL('r91-chat-ui.js?v=20261206delivery037b', baseHref);
+  if (parentRev && !u.searchParams.has('mao_rev')) u.searchParams.set('mao_rev', parentRev);
+  var src = u.href;
   var script = document.createElement('script');
   script.src = src;
   script.async = false;
