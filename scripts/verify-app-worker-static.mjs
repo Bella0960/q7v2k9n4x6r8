@@ -21,7 +21,12 @@ assert.equal(cfg.durable_objects,undefined,'Static app must not define CloudData
 assert.equal(cfg.migrations,undefined,'Static app must not migrate any database');
 const script=read('worker-app.js');
 assert.match(script,/env\.ASSETS\.fetch/,'App must continue to serve existing assets');
-assert.ok(script.length<1500,'The published app route must remain the existing static-only Worker');
+// Versioned JS/CSS (?mao_rev=) must carry x-mao-release, otherwise the PWA SW
+// fails closed (409) and every script/stylesheet on app.mao520.com breaks.
+assert.match(script,/mao_rev/,'App Worker must handle stamped ?mao_rev= asset requests');
+assert.match(script,/x-mao-release/,'App Worker must emit x-mao-release so the PWA SW admits stamped assets');
+assert.match(script,/status:\s*409/,'App Worker must reject a mismatched stamped release with 409');
+assert.ok(script.length<6000,'The published app route must remain a compact static Worker');
 assert.doesNotMatch(script,/CloudDatabase|CLOUD_DB|password|super_admin/i,'App Worker must not receive identity logic');
 const setting=read('settings/settings.html');
 assert.match(setting,/id="rowExportModule"/);
