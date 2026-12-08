@@ -66,8 +66,9 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         }
         for(const message of [text,voice]){
           await message.waitFor({state:'visible'});
-          const style=await message.evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,radius:s.borderRadius,shadow:s.boxShadow,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height};});
-          assert.equal(style.bg,'rgba(0, 0, 0, 0)','V19 message has no old fill');
+          const style=await message.evaluate(el=>{const s=getComputedStyle(el);const tail=getComputedStyle(el,'::after');return {classes:el.className,bg:s.backgroundColor,radius:s.borderRadius,shadow:s.boxShadow,tail:tail.content,tailDisplay:tail.display,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height};});
+          assert.equal(style.bg,'rgba(0, 0, 0, 0)','V19 message has no old fill: '+JSON.stringify(style));
+          assert.ok(style.tail==='none'&&style.tailDisplay==='none','legacy bubble tail must not render: '+JSON.stringify(style));
           assert.equal(style.radius,'0px');
           assert.equal(style.shadow,'none');
           assert.ok(style.width>0&&style.height>0,'actual message content stays visible');
