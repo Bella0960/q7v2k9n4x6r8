@@ -40,7 +40,7 @@ try {
       ? { executablePath: process.env.MAOMAO_CHROMIUM_PATH } : {}),
     args: ['--no-sandbox'] });
   for (const width of [375, 390, 430, 1280]) {
-    for (const theme of ['default', 'imessage']) {
+    for (const theme of ['default', 'imessage', 'wechat', 'qq', 'silver-butterfly', 'atmosphere']) {
       const context = await browser.newContext({
         viewport: { width, height: 844 },
         isMobile: width <= 430, hasTouch: width <= 430,
@@ -77,6 +77,13 @@ try {
           assert.equal(await shell.evaluate(e => getComputedStyle(e).boxShadow), 'none');
           assert.equal(await page.locator('.phone-mockup > .status-bar').evaluate(e => getComputedStyle(e).display), 'none', 'native system chrome, not a fake status bar');
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll');
+          await page.waitForFunction(()=>window.ChatBeauty?.isArchiveV19?.()===true);
+          assert.equal(await page.evaluate(()=>window.ChatBeauty.getThemePreset()),'default');
+          assert.equal(await page.evaluate(()=>localStorage.getItem('maomao_chat_theme_preset')),theme);
+          if(path.endsWith('chat.html')){
+            await page.locator('.archive-v19-rootnav').waitFor();
+            assert.equal(await page.locator('.chat-theme-header:visible,.floating-nav:visible,.bottom-nav:visible').count(),0);
+          }
         }
 
         // A page shell alone is not sufficient: verify the actual character and both directions of history.
@@ -90,20 +97,17 @@ try {
         const header = await page.locator('.chat-header').boundingBox();
         assert.ok(header.y - shellBox.y < 30, 'header must start near top, not under fake status area');
         assert.ok(header.height < 96, 'header must stay slim');
-        if (theme === 'imessage') {
-          assert.equal(await page.locator('.chat-title-box').evaluate(e => getComputedStyle(e).position), 'static', 'title must participate in the slim header layout');
-          assert.equal(await page.locator('#chat-header-avatar').evaluate(e => getComputedStyle(e).display), 'none', 'large header portrait must not increase the top bar');
-          assert.notEqual(await page.locator('#chat-status-sub').evaluate(e => getComputedStyle(e).display), 'none', 'online/offline mode entry stays available');
-        }
+        assert.equal(await page.locator('#chat-header-avatar').evaluate(e=>getComputedStyle(e).display),'none');
+        await page.locator('#chat-title').click();
+        await page.locator('.chat-mode-overlay.archive-v19-mode').waitFor({state:'visible'});
+        await page.locator('.chat-mode-close').click();
+        await page.locator('.chat-mode-overlay.archive-v19-mode').waitFor({state:'hidden'});
         assert.ok((await page.locator('#btn-more-menu').boundingBox()).width >= 40, 'more menu has a generous touch area');
         const stagePadding = await page.locator('#chat-messages').evaluate(e => parseFloat(getComputedStyle(e).paddingBottom));
         assert.ok(stagePadding < 48, 'stage must not keep the legacy 82px composer overlay gap');
 
         assert.equal(await page.locator('#myFloatSend').count(), 0, 'no duplicate floating send');
         const send = page.locator('#chat-form .send-icon-btn');
-        if (theme === 'imessage') {
-          assert.equal(await send.evaluate(e => getComputedStyle(e).display), 'none', 'iMessage shows voice until text is entered');
-        }
         await page.locator('#chat-input').fill('检查输入框换行\n第二行\n第三行');
         assert.equal(await send.evaluate(e => getComputedStyle(e).display), 'flex', 'native send must appear on text input');
         const stage = await page.locator('#chat-messages').boundingBox();
@@ -124,73 +128,52 @@ try {
         const panel = page.locator('.plus-panel-sheet');
         await panel.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
         const sheet = await panel.boundingBox();
-        const firstAction = panel.locator('[data-feat="img"]');
-        const initial = await firstAction.boundingBox();
-        assert.ok(initial.x > shellBox.x && initial.x - shellBox.x <= 40, 'menu actions align near the left edge');
-        assert.ok(initial.y >= shellBox.y + shellBox.height * .4, 'the opening list starts in the lower half');
-        assert.ok(sheet.y + sheet.height <= shellBox.y + shellBox.height - safeBottom + 1,
-          'the scroll viewport clears the bottom safe area');
-        const layout = await panel.evaluate(el => {
-          const buttons = [...el.querySelectorAll('.plus-action-row > button')];
-          const rects = buttons.map(button => button.getBoundingClientRect());
-          return {
-            labels: buttons.map(button => button.innerText.trim()),
-            grid: rects.length === 10 && rects.every((rect, index) => {
-              const rowStart = Math.floor(index / 5) * 5;
-              if (Math.abs(rect.top - rects[rowStart].top) > 1) return false;
-              if (index % 5 && rect.left < rects[index - 1].right - 1) return false;
-              if (index >= 5 && (rect.top < rects[index - 5].bottom - 1 ||
-                  Math.abs(rect.left - rects[index - 5].left) > 1)) return false;
-              return true;
-            }),
-            fits: buttons.every(button => button.scrollWidth <= button.clientWidth + 1),
-            touchTargets: rects.every(rect => rect.height >= 44 && rect.width >= 44)
-          };
+        const matrix=panel.locator('#archiveV19Matrix');
+        await matrix.waitFor({state:'visible'});
+        assert.equal(await panel.locator('.plus-action-row:visible').count(),0,'retired grid stays hidden');
+        assert.equal(await page.locator('#plusPanelOverlay').evaluate(el=>getComputedStyle(el).backdropFilter),'blur(15px)');
+        assert.ok(Math.abs(sheet.x+sheet.width/2-shellBox.x-shellBox.width/2)<=2,'matrix centered');
+        assert.ok(sheet.y>=shellBox.y&&sheet.y+sheet.height<=shellBox.y+shellBox.height-safeBottom+1,'matrix clears safe area');
+        const primary=matrix.locator(':scope > .archive-matrix-grid > button');
+        assert.deepEqual(await primary.evaluateAll(nodes=>nodes.map(e=>e.dataset.archiveAction)),['img','camera','file','music-app','favorites','voice','video','location','card','redpacket']);
+        assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0);
+        assert.equal(await panel.locator('[data-plus-section="group"]').isDisabled(),true);
+        const layout=await primary.evaluateAll(nodes=>{
+          const r=nodes.map(e=>e.getBoundingClientRect());
+          return {grid:r.every((v,i)=>i%2?Math.abs(v.top-r[i-1].top)<=1&&v.left>=r[i-1].right-1:!i||v.top>=r[i-2].bottom-1),fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:r.every(v=>v.height>=44&&v.width>=44)};
         });
-        assert.deepEqual(layout.labels, [
-          '相片', '位置', '红包', '转账', '语音通话',
-          '礼物', '语音输入', '收藏', '群组工具', '更多'
-        ]);
-        assert.ok(layout.grid, 'V11 primary actions form two aligned rows of five non-overlapping buttons');
-        assert.ok(layout.fits && layout.touchTargets, 'all action labels fit and touch targets are at least 44px');
-        assert.ok(await page.locator('[data-plus-section="group"]').isDisabled(), 'group actions are disabled in direct chat');
-        const more = page.locator('[data-plus-section="more"]');
-        async function assertReachable(action) {
-          await action.scrollIntoViewIfNeeded();
-          const actionBox = await action.boundingBox();
-          const viewport = await panel.boundingBox();
-          assert.ok(actionBox && viewport &&
-            actionBox.x >= viewport.x - 1 && actionBox.x + actionBox.width <= viewport.x + viewport.width + 1 &&
-            actionBox.y >= viewport.y - 1 && actionBox.y + actionBox.height <= viewport.y + viewport.height + 1,
-            'menu action is reachable within the safe sheet viewport');
+        assert.ok(layout.grid&&layout.fits&&layout.touch,'two-column matrix fits with 44px targets');
+        async function assertReachable(action){
+          await action.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
+          assert.ok(await action.evaluate(el=>{
+            const r=el.getBoundingClientRect(),p=el.closest('#plusPanelSheet').getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            return r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&!!hit&&el.contains(hit);
+          }),'action physically reachable');
         }
-        for (const action of await panel.locator('.plus-action-row > button').all()) {
-          await assertReachable(action);
-        }
-        await more.click();
-        const regenerate = page.locator('#plusMoreActions [data-feat="regenerate"]');
+        for(const action of await primary.all())await assertReachable(action);
+        const translate=matrix.locator('.archive-matrix-language');
+        await translate.click();
+        assert.equal(await matrix.getAttribute('data-language'),'zh');
+        assert.equal(await primary.first().locator('.archive-matrix-label').innerText(),'[ 相册 ]');
+        await translate.click();
+        assert.equal(await primary.first().locator('.archive-matrix-label').innerText(),'PHOTO');
+        await matrix.locator('details > summary').click();
+        const regenerate=matrix.locator('[data-archive-action="regenerate"]');
         await regenerate.waitFor({state:'visible'});
         await assertReachable(regenerate);
-        // The compact V11 menu need not overflow at normal height. When
-        // expanded content does overflow, the real scroll viewport must work.
-        const canScroll = await panel.evaluate(el => el.scrollHeight > el.clientHeight + 1);
-        if (canScroll) {
-          const scroll = await panel.evaluate(el => {
-            el.scrollTop = 0;
-            const start = el.scrollTop;
-            el.scrollTop = el.scrollHeight;
-            return { start, end: el.scrollTop };
-          });
-          assert.ok(scroll.end > scroll.start, 'expanded menu can scroll to its remaining actions');
+        if(await panel.evaluate(el=>el.scrollHeight>el.clientHeight+1)){
+          const scroll=await panel.evaluate(el=>{el.scrollTop=0;const start=el.scrollTop;el.scrollTop=el.scrollHeight;return {start,end:el.scrollTop}});
+          assert.ok(scroll.end>scroll.start,'expanded matrix scrolls');
         }
         await page.keyboard.press('Escape');
         await panel.waitFor({state:'hidden'});
-        assert.equal(await more.getAttribute('aria-expanded'), 'false');
-        assert.equal(await page.locator('#chat-input').inputValue(), '检查输入框换行\n第二行\n第三行');
+        assert.equal(await page.locator('#plus-action-btn').getAttribute('aria-expanded'),'false');
+        assert.equal(await page.locator('#chat-input').inputValue(),'检查输入框换行\n第二行\n第三行');
         await page.locator('#plus-action-btn').click();
-        await panel.locator('[data-feat="favorites"]').click();
+        await matrix.locator('[data-archive-action="favorites"]').click();
         await page.locator('#stickerPanelOverlay.is-show').waitFor({state:'visible'});
-        assert.equal(await page.locator('#stickerRoleTab').getAttribute('aria-pressed'), 'true', 'role sticker favorites are selected');
+        assert.equal(await page.locator('#stickerRoleTab').getAttribute('aria-pressed'),'true');
         await panel.waitFor({state:'hidden'});
         assert.equal(errors.length, 0, errors.join('\n'));
         console.log(width + 'px / ' + theme + ': header, status bar, overflow, input and features passed');

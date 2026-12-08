@@ -755,3 +755,9 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 
 ### Archive V19｜搜索新增测试语法纠正（2026-12-09）
 - a25bc4ef7 六项门禁 5/6 通过；Foundation run 48174073578/job 147859313339 在 Verify V11 route scope and release contracts 因测试文件正则双重转义报 SyntaxError。修正 tests/r91-chat-ui-contract.test.mjs 的内联脚本匹配正则，保持原有断言和4个高亮用例。提交前 V8 解析整个测试文件（仅为解析将 ESM import 声明及 import.meta.url 适配为函数环境），并执行新增测试真实逻辑及4个断言，成功。产品源码不变，未跳测。新 SHA 待远端复验；未发布。
+
+
+### Archive V19｜固定发布门禁旧主题兼容适配（2026-12-09）
+- QA run 48182336402/job 147888441482 候选 d3772bfc 预检通过，gate-10-of-51-tests 失败于 chat-light-surfaces.test.mjs:28/115/129。同步旧主题预期：拒绝激活、旧设置原样保留、全局/角色覆盖及隔离仍有效，历史测试名保留。gate49 全量 Node 的 atmosphere-theme.test.mjs 同类旧激活断言同步适配；保留归档控制器及原有功能测试。
+- gate48 真实浏览器改为 V19 居中双列 Action Matrix，6个主题种子、4视口，保留真实消息、权限、语言切换、滚动可达、Escape、收藏、输入内容、安全区、44px点击目标及无脚本错误。实际 CSS 修复 matrix min-height 31→44px、行距16→3px保留47px节奏、summary35→44、+36→44px，其他视觉/功能不改。V8 解析3个测试及 detail 内联脚本，并真实执行 ChatBeauty 53个断言成功，未执行完整 Node/Chromium。新 SHA 须复验，不宣称完整51项通过。
+- 已归档旧候选须按正式流程核对实时 QA、预部署失败 reconciliation、所有者明确失效旧候选及重新组批。未改 main/工作流/生产，未部署。

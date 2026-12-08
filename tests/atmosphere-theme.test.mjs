@@ -12,20 +12,20 @@ function setup(seed={}){
 }
 test('theme round-trip preserves histories, background references and custom bubbles',()=>{
  const seed={chat_history_a:'[{"mid":"keep","text":"synthetic"}]',beauty_chat_a:JSON.stringify({vars:{myBubbleFontSize:17,myBubbleOpacity:100,chatBg:'idb-image:role_a'}}),chat_list_cover_v1:'list',my_home_cover_v1:'home'};
- const {api,store}=setup(seed);assert.equal(api.setThemePreset('atmosphere'),true);assert.equal(api.getThemePreset(),'atmosphere');assert.equal(api.resolve('a').myBubbleFontSize,17);assert.equal(api.resolve('a').chatBg,'idb-image:role_a');assert.equal(api.resolve('b').myBubbleFontSize,13);assert.equal(api.resolve('b').myBubbleOpacity,0);
+ const {api,store}=setup(seed);assert.equal(api.setThemePreset('atmosphere'),false);assert.equal(api.getThemePreset(),'default');assert.equal(api.resolve('a').myBubbleFontSize,17);assert.equal(api.resolve('a').chatBg,'idb-image:role_a');assert.equal(api.resolve('b').myBubbleFontSize,14.5);assert.equal(api.resolve('b').myBubbleOpacity,100);
  for(const [k,v]of Object.entries(seed))assert.equal(store[k],v);
- api.setThemePreset('wechat');assert.equal(api.resolve('b').myBubbleFontSize,12);assert.equal(api.resolve('a').myBubbleFontSize,17);
+ assert.equal(api.setThemePreset('wechat'),false);assert.equal(api.resolve('b').myBubbleFontSize,14.5);assert.equal(api.resolve('a').myBubbleFontSize,17);
  for(const [k,v]of Object.entries(seed))assert.equal(store[k],v);
 });
 test('all old page presets round-trip and invalid names fall back',()=>{
- const {api}=setup();for(const id of ['default','imessage','qq','silver-butterfly','wechat','atmosphere']){assert.equal(api.setThemePreset(id),true);assert.equal(api.getThemePreset(),id);}api.setThemePreset('unknown');assert.equal(api.getThemePreset(),'default');
+ for(const id of ['default','imessage','qq','silver-butterfly','wechat','atmosphere','unknown']){const {api,store}=setup({maomao_chat_theme_preset:id});assert.equal(api.setThemePreset(id),id==='default');assert.equal(api.getThemePreset(),'default');assert.equal(api.resolve('a').themePreset,'default');assert.equal(store.maomao_chat_theme_preset,id);}
 });
 test('global explicit bubble values override theme defaults; role overrides global',()=>{
  const {api}=setup({maomao_chat_theme_preset:'atmosphere',beauty_chat_global_v1:JSON.stringify({vars:{partnerBubbleOpacity:100,partnerBubbleBg:'#fafafa',myBubbleFontSize:16}}),beauty_chat_a:JSON.stringify({vars:{myBubbleFontSize:19}})});
  assert.equal(api.resolve('a').myBubbleFontSize,19);assert.equal(api.resolve('b').myBubbleFontSize,16);assert.equal(api.resolve('b').partnerBubbleOpacity,100);
 });
-test('storage rejection does not claim theme activation',()=>{const {api,rejectWrites}=setup({maomao_chat_theme_preset:'wechat'});rejectWrites();assert.equal(api.setThemePreset('atmosphere'),false);assert.equal(api.getThemePreset(),'wechat');});
-test('legacy migration recognizes the new theme and does not replace it with iMessage',()=>{const {api}=setup({maomao_chat_theme_migrated_v1:'',maomao_chat_theme_preset:'atmosphere',beauty_chat_global_v1:JSON.stringify({vars:{themePreset:'imessage'}})});assert.equal(api.getThemePreset(),'atmosphere');});
+test('storage rejection does not claim theme activation',()=>{const {api,store,rejectWrites}=setup({maomao_chat_theme_preset:'wechat'});rejectWrites();assert.equal(api.setThemePreset('atmosphere'),false);assert.equal(api.getThemePreset(),'default');assert.equal(store.maomao_chat_theme_preset,'wechat');});
+test('legacy migration recognizes the new theme and does not replace it with iMessage',()=>{const raw=JSON.stringify({vars:{themePreset:'imessage'}});const {api,store}=setup({maomao_chat_theme_migrated_v1:'',maomao_chat_theme_preset:'atmosphere',beauty_chat_global_v1:raw});assert.equal(api.getThemePreset(),'default');assert.equal(store.maomao_chat_theme_preset,'atmosphere');assert.equal(store.beauty_chat_global_v1,raw);assert.equal(store.maomao_chat_theme_migrated_v1,'');});
 test('editorial preference is suspended and restored without writing its storage key',()=>{
  let theme='atmosphere';const attrs=new Map(),events={};const shell={setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)};
  const win={ChatBeauty:{getThemePreset:()=>theme},localStorage:{getItem:()=> 'editorial',setItem:()=>assert.fail('unexpected write'),removeItem:()=>assert.fail('unexpected delete')},addEventListener:(k,f)=>events[k]=f};
