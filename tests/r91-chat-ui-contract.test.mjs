@@ -172,3 +172,36 @@ test('Archive V19 private header is scoped and reuses the real chat mode and dia
   assert.match(detail, /id="cloudRoleInbox"/);
   assert.match(detail, /id="btn-more-menu"/);
 });
+
+test('Archive V19 stream and composer preserve the real message and action controls', () => {
+  const detail = read('chat/chat/chat-detail.html');
+  const css = detail.match(/<style id="archive-v19-private-stream-composer">([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(css);
+  assert.match(css, /body\.archive-v19-private\.chat-light-detail/);
+  assert.match(css, /data-chat-theme-preset="default"/);
+  assert.match(css, /\.msg-bubble\.r91-text-bubble:not\(\.bubble-pay\):not\(\.bubble-media\)/);
+  assert.match(css, /background:transparent!important;background-image:none!important;border:0!important/);
+  assert.match(css, /font:14px\/1\.9 var\(--archive-serif\)/);
+  assert.match(css, /\.msg-row\.sent .*text-align:right/);
+  assert.match(css, /\.msg-row\.received .*text-align:left/);
+  assert.match(css, /padding:15px 25px 30px!important;gap:30px!important/);
+  assert.match(css, /\.chat-stage \.vl-win\{gap:30px/);
+  assert.match(css, /\.msg-translation\{/);
+  assert.match(css, /\.bubble-media:has\(\.msg-media-img\)/);
+  assert.match(css, /\.bubble-voice\{/);
+  assert.match(css, /content:"\[ \+ \]"/);
+  assert.match(css, /content:"\[ SEND \]"/);
+  assert.match(css, /content:"ACTION MATRIX"/);
+  assert.match(css, /backdrop-filter:blur\(15px\)/);
+  assert.match(css, /\.plus-item\[hidden\].*\.plus-action-list\[hidden\]\{display:none!important/);
+  assert.match(css, /prefers-color-scheme:dark/);
+  assert.match(detail, /function appendMessageToDOM\(msg, idx, container\)/);
+  assert.match(detail, /function sendMsg/);
+  assert.match(detail, /id="chat-input"/);
+  assert.match(detail, /id="voice-input-btn"/);
+  assert.match(detail, /id="selectBar"/);
+  assert.match(detail, /id="plusPanelSheet"/);
+  for (const action of ['img','location','voice-msg','video','redpacket','transfer','gift','favorites','sticker']) {
+    assert.ok(detail.includes('data-feat="' + action + '"'));
+  }
+});
