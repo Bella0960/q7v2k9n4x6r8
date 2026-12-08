@@ -23,9 +23,12 @@ test('V11 built routes, actual touchscreen cancellation and service worker cold/
     await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__===true);
     await page.waitForFunction(()=>!!document.querySelector('link[data-r91-chat-ui-css]')?.sheet);
     assert.equal(await page.locator(gone).count(),0);
-    assert.equal(await page.locator('.chat-theme-header:visible').count(),1);
+    assert.equal(await page.locator('.chat-theme-header:visible,.wechat-home-header:visible').count(),0);
+    await page.locator('.archive-v19-rootnav').waitFor({state:'visible'});
+    assert.equal(await page.locator('.archive-v19-rootnav .archive-tab').count(),4);
+    assert.equal(await page.locator('.archive-v19-rootnav [aria-current="page"]').getAttribute('data-archive-nav-key'),'chat');
     assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1);
-    assert.equal(await page.locator('.floating-nav').count(),1);
+    assert.equal(await page.locator('.floating-nav,.bottom-nav,.chat-bottom-bar').count(),0);
     if(rows!==undefined) {
       await page.waitForFunction(n=>document.querySelectorAll('.r91-chat-row').length===n,rows);
     }
@@ -106,11 +109,19 @@ test('V11 built routes, actual touchscreen cancellation and service worker cold/
     const markerCount=await page.locator('link[data-r91-chat-ui-css]').count();
     assert.ok(markerCount<=1,path+' must not mount duplicate R91 runtime links');
     if(body==='r91-v11-settings') {
-      assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'16px',path+' V11 settings CSS is actually applied');
+      assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'9px',path+' V19 centered settings typography is actually applied');
+      assert.equal(await page.locator('#archiveSettingsIndex').count(),1);
       assert.equal(await page.evaluate(()=>!!window.__MAOMAO_R91_CHAT_UI__),false,path+' owns its static V11 view');
     } else {
       await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__===true);
       assert.equal(await page.locator('link[data-r91-chat-ui-css]').count(),1,path+' one runtime stylesheet');
+    }
+    if(['r91-v11-contacts','r91-v11-moments','r91-v11-profile'].includes(body)){
+      await page.locator('.archive-v19-rootnav').waitFor({state:'visible'});
+      assert.equal(await page.locator('.archive-v19-rootnav [aria-current="page"]').count(),1);
+      assert.equal(await page.locator('.floating-nav,.bottom-nav,.chat-bottom-bar').count(),0);
+    }else{
+      assert.equal(await page.locator('.archive-v19-rootnav,.floating-nav').count(),0);
     }
     assert.equal(await page.locator(gone).count(),0,path+' no retired DOM');
   }

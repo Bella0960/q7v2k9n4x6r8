@@ -1539,6 +1539,15 @@ html,body{background:#f7f7f8}
   updateTime();setInterval(updateTime,30000);
   render();
   try{diaryPageAccount=diaryAccountToken();}catch(e){diaryPageAccount=null;}
+  // An archive search result opens the actual reader, only for an exact current record.
+  var archiveEntryId=new URLSearchParams(location.search).get('archiveEntry');
+  if(archiveEntryId){
+    var archiveURL=new URL(location.href);archiveURL.searchParams.delete('archiveEntry');history.replaceState(history.state,'',archiveURL.href);
+    if(diaryPageAccount&&diaryArchiveIsCurrent()){
+      var archiveEntry=diaryRecordById(archiveEntryId);
+      if(archiveEntry)openReader(archiveEntry.id);
+    }
+  }
   hydratePhotos().then(function(){return hydrateAllPhotoCounts()}).then(function(){render()});
 
   // ===== Char 自动偷看备忘录（反向手机·便签涂鸦）=====

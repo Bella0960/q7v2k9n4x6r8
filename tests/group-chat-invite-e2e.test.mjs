@@ -94,7 +94,7 @@ async function openInvite(page) {
   if (await drawerToggle.getAttribute('aria-expanded') !== 'true') {
     await drawerToggle.click();
   }
-  await page.locator('.group-home-members [data-group-action="invite"]').click();
+  await page.locator('.archive-group-member-actions [data-group-action="invite"]').click();
   await page.locator(inviteCandidates).first().waitFor();
 }
 

@@ -683,12 +683,11 @@
     );
   }
 
-  function openChatImagePicker() {
+  function openChatImagePicker(camera) {
     if (!chatImgInput) {
       chatImgInput = document.createElement('input');
       chatImgInput.type = 'file';
       chatImgInput.accept = 'image/jpeg,image/png,image/webp,image/gif,image/avif';
-      chatImgInput.multiple = true;
       chatImgInput.style.display = 'none';
       document.body.appendChild(chatImgInput);
       chatImgInput.addEventListener('change', function () {
@@ -698,12 +697,137 @@
         saveChatImageBatch(files);
       });
     }
+    chatImgInput.multiple = camera !== true;
+    if (camera === true) chatImgInput.setAttribute('capture', 'environment');
+    else chatImgInput.removeAttribute('capture');
     chatImgInput.click();
   }
 
   function featImage() {
-    confirmChatImagePrivacy(openChatImagePicker);
+    confirmChatImagePrivacy(function () { openChatImagePicker(false); });
   }
+
+  function featCamera() {
+    confirmChatImagePrivacy(function () { openChatImagePicker(true); });
+  }
+
+
+  // ============================================================
+  // Archive V19: document attachments remain local blobs, never inline executable content.
+  var chatFileInput = null;
+  var CHAT_FILE_LIMIT = 10 * 1024 * 1024;
+  var CHAT_FILE_EXTENSIONS = /^(pdf|txt|md|csv|docx|xlsx|pptx)$/i;
+  function fileScope() {
+    return String(window.__MAO_ACCOUNT_SCOPE__?.accountId || '') + '\n' +
+      String(typeof currentCharacter !== 'undefined' && currentCharacter ? currentCharacter.id : '');
+  }
+  function archiveFileName(name) {
+    return String(name || '').replace(/[\x00-\x1f\x7f/\\:\u202a-\u202e\u2066-\u2069]/g, '_').trim().slice(0,180);
+  }
+  function archiveFileInfo(file) {
+    var name = archiveFileName(file && file.name);
+    var extension = name.split('.').pop().toLowerCase();
+    if (!name.includes('.') || !CHAT_FILE_EXTENSIONS.test(extension) ||
+        !Number.isSafeInteger(file.size) || file.size <= 0 || file.size > CHAT_FILE_LIMIT) return null;
+    return {name:name,size:file.size,kind:extension.toUpperCase()};
+  }
+  function archiveFileSize(size) {
+    var bytes = Number(size);
+    return !Number.isFinite(bytes) || bytes < 0 ? '—' : bytes >= 1048576 ?
+      (bytes/1048576).toFixed(1)+' MB' : bytes >= 1024 ? (bytes/1024).toFixed(1)+' KB' : bytes+' B';
+  }
+  async function saveChatFile(file, scope) {
+    var info = archiveFileInfo(file);
+    if (!info) { showToast('仅支持 PDF、TXT、MD、CSV、DOCX、XLSX、PPTX，单个文件不超过 10 MB'); return false; }
+    if (fileScope() !== scope || !window.PhoneStorage || typeof window.PhoneStorage.MediaRepository !== 'function') {
+      showToast('当前会话或文件存储不可用'); return false;
+    }
+    var repo = new window.PhoneStorage.MediaRepository();
+    var mid = 'chat_file_'+uid(), assetId = '';
+    var receipt = {};
+    async function rollback() {
+      if (!assetId || receipt.writeMayHavePersisted) return;
+      try {
+        var released=await repo.removeRef(assetId,'chat-message',mid);
+        if(released && released.ok && released.value && released.value.removed) await repo.removeAsset(assetId);
+      } catch(e) { console.warn('[ArchiveFile] 附件引用清理失败'); }
+    }
+    try {
+      var stored = await repo.putBlob(file,{ownerType:'chat-message',ownerId:mid,type:'file',mimeType:'application/octet-stream'});
+      if(!stored || !stored.ok || !stored.value || !stored.value.assetId) {
+        showToast('文件未能保存'); return false;
+      }
+      assetId=String(stored.value.assetId);
+      if(fileScope()!==scope) { await rollback(); showToast('会话已切换，未发送文件'); return false; }
+      var message={role:'user',type:'file',assetId:assetId,file:info,text:'[文件] '+info.name,time:Date.now(),mid:mid,attachmentSource:'upload'};
+      var saved;
+      try { saved=await appendChatSafely([message],null,receipt); }
+      catch(e) { receipt.writeMayHavePersisted=true; }
+      if(!saved) {
+        await rollback();
+        showToast(receipt.writeMayHavePersisted?'文件保存状态无法确认，请刷新检查，暂勿重复发送':'聊天记录保存失败，文件未发送');
+        return false;
+      }
+      if(fileScope()===scope) {
+        if(typeof renderAllMessages==='function') renderAllMessages();
+        else appendMessageToDOM(message);
+        showToast('文件已存入本地聊天档案');
+      }
+      return true;
+    } catch(e) { await rollback(); showToast('文件保存失败'); return false; }
+  }
+  function featFile() {
+    if(!chatFileInput) {
+      chatFileInput=document.createElement('input');
+      chatFileInput.type='file';
+      chatFileInput.accept='.pdf,.txt,.md,.csv,.docx,.xlsx,.pptx';
+      chatFileInput.style.display='none';
+      document.body.appendChild(chatFileInput);
+    }
+    var scope=fileScope();
+    chatFileInput.onchange=function(){
+      var file=chatFileInput.files && chatFileInput.files[0];
+      chatFileInput.value='';
+      if(!file)return;
+      saveChatFile(file,scope);
+    };
+    openModal('FILE ARCHIVE','<p class="x-core-muted">文件保存在本机聊天档案中，不自动发送文件内容给 AI。文件名会进入聊天记录。</p><div class="x-row"><button type="button" class="x-btn x-btn-ghost" id="archiveFileCancel">[ BACK ]</button><button type="button" class="x-btn x-btn-primary" id="archiveFileChoose">[ SELECT ]</button></div>');
+    document.getElementById('archiveFileCancel').onclick=closeModal;
+    document.getElementById('archiveFileChoose').onclick=function(){
+      closeModal();
+      if(fileScope()!==scope){showToast('会话已切换');return;}
+      chatFileInput.click();
+    };
+  }
+  function openArchiveChatFile(mid) {
+    var scope=fileScope();
+    var message=typeof findByMid==='function' ? findByMid(mid) : null;
+    if(!message || message.type!=='file' || !message.assetId || !message.file) { showToast('文件记录不可用');return; }
+    var info=message.file, name=archiveFileName(info.name), assetId=String(message.assetId);
+    openModal('FILE ARCHIVE','<p class="archive-file-preview-name">'+escapeHtml(name)+'</p><p class="archive-file-preview-meta">'+escapeHtml(archiveFileSize(info.size))+' · '+escapeHtml(info.kind || 'FILE')+'</p><div class="x-row"><button class="x-btn x-btn-ghost" id="archiveFileClose" type="button">[ CLOSE ]</button><button class="x-btn x-btn-primary" id="archiveFileSave" type="button">[ 保存文件 ]</button></div>');
+    document.getElementById('archiveFileClose').onclick=closeModal;
+    var control=document.getElementById('archiveFileSave');
+    control.onclick=async function(){
+      if(control.disabled)return;
+      control.disabled=true;
+      var url='';
+      try {
+        if(!archiveFileInfo({name:name,size:info.size}) || fileScope()!==scope || !window.PhoneStorage || !window.PhoneStorage.MediaRepository) throw Error('文件不可用');
+        var fresh=findByMid(mid);
+        if(!fresh || fresh.type!=='file' || String(fresh.assetId)!==assetId) throw Error('文件记录已变化');
+        var repo=new window.PhoneStorage.MediaRepository();
+        var result=await repo.getBlob(assetId);
+        fresh=findByMid(mid);
+        if(!result || !result.ok || !result.value || result.value.size!==info.size ||
+            !fresh || fresh.type!=='file' || String(fresh.assetId)!==assetId || fileScope()!==scope || !control.isConnected || !modalOverlay.classList.contains('active')) throw Error('文件内容不可用');
+        url=URL.createObjectURL(new Blob([result.value],{type:'application/octet-stream'}));
+        var link=document.createElement('a');link.href=url;link.download=name;link.style.display='none';
+        document.body.appendChild(link);link.click();link.remove();
+      } catch(e) {showToast('文件无法保存，请检查档案是否完整');}
+      finally {if(url){var revokeUrl=url;setTimeout(function(){URL.revokeObjectURL(revokeUrl);},60000);}control.disabled=false;}
+    };
+  }
+  window.openArchiveChatFile=openArchiveChatFile;
 
   // ============================================================
   // 功能：语音消息（纯模拟：手选时长 + 转写文案；不调用麦克风）
@@ -866,6 +990,8 @@
       case 'redpacket': featRedpacket(); break;
       case 'transfer': featTransfer(); break;
       case 'img': featImage(); break;
+      case 'camera': featCamera(); break;
+      case 'file': featFile(); break;
       case 'voice-msg': featVoiceMsg(); break;
       case 'card': featCard(); break;
       case 'date': featDate(); break;

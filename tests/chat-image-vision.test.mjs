@@ -206,7 +206,12 @@ test('chat plus-image upload stores Blob assets and chat history stores only ass
 });
 
 test('user image shares require first-use privacy confirmation and pass only current image mids to sendMsg', () => {
-  assert.ok(chatExtrasSource.includes('confirmChatImagePrivacy(openChatImagePicker)'));
+  // Both V19 media entry points must pass through the existing first-use consent.
+  assert.match(chatExtrasSource, /function featImage\(\)\s*\{\s*confirmChatImagePrivacy\(function \(\) \{ openChatImagePicker\(false\); \}\);\s*\}/);
+  assert.match(chatExtrasSource, /function featCamera\(\)\s*\{\s*confirmChatImagePrivacy\(function \(\) \{ openChatImagePicker\(true\); \}\);\s*\}/);
+  assert.ok(chatExtrasSource.includes('if (cancel) cancel.onclick = closeModal;'));
+  assert.ok(chatExtrasSource.includes('if (!files.length) return;'));
+  assert.ok(chatExtrasSource.includes('saveChatImageBatch(files);'));
   assert.ok(chatExtrasSource.includes('chatImagePrivacyContinue'));
   assert.ok(chatExtrasSource.includes('本轮图片会提交给你配置的 AI 服务'));
   assert.ok(chatExtrasSource.includes('maomao_chat_image_privacy_v1'));

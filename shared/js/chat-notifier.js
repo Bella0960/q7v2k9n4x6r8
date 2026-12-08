@@ -196,7 +196,7 @@
 
     /* ---------- 底部角标 ---------- */
     function ensureBadgeEl() {
-        var navTab = document.querySelector('.floating-nav .nav-tab[href*="chat/chat/chat.html"]');
+        var navTab = document.querySelector('.archive-v19-rootnav [data-archive-nav-key="chat"], .floating-nav .nav-tab[href*="chat/chat/chat.html"]');
         if (!navTab) return null;
         var badge = document.getElementById(BADGE_ID);
         if (!badge) {
