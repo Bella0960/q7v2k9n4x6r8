@@ -2066,6 +2066,51 @@
   .r91-v11-detail #cloudRoleInbox:active { opacity:.55; }
   .r91-v11-detail #cloudRoleInbox[hidden] { display:none !important; }
 </style>
+<style id="archive-v19-private-header">
+/* Archive V19 source: 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a.
+   First incremental port: existing single-chat header, real status and mode handlers only.
+   Other themes, group chat, message rendering, storage and routes stay intact. */
+body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {
+  padding:calc(15px + env(safe-area-inset-top,0px)) 25px 12px !important;
+  display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;column-gap:12px;align-items:center;
+  min-height:0;flex-shrink:0;background:transparent!important;border:0!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header .chat-title-box {
+  min-width:0;align-items:flex-start;justify-self:start;text-align:left;overflow:hidden;
+}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #chat-title {
+  display:block;max-width:100%;font:16px/1.35 'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;
+  letter-spacing:1.5px;min-height:24px;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere;
+}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #chat-status-sub {
+  font:8px/1.3 'Courier New',monospace;letter-spacing:1px;text-align:left;margin:0;min-height:20px;max-width:100%;
+  overflow-wrap:anywhere;white-space:normal;
+}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #chat-header-avatar {display:none!important}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header > a.nav-circle-btn,
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #btn-more-menu {
+  width:auto;min-width:44px;height:44px;white-space:nowrap;font:9px/1.5 'Courier New',monospace;letter-spacing:1px;
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header > a.nav-circle-btn > svg,
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #btn-more-menu > svg {display:none!important}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header > a.nav-circle-btn::after {content:"[ BACK ]"}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #btn-more-menu::after {content:"[ MENU ]"}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header-actions {gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:110px}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #chat-title:focus-visible {outline:1px solid currentColor;outline-offset:2px}
+.chat-mode-overlay.archive-v19-mode {align-items:flex-start;box-sizing:border-box;padding:calc(105px + env(safe-area-inset-top,0px)) 0 24px;background:rgba(247,247,247,.48);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);overflow:auto}
+.chat-mode-overlay.archive-v19-mode .chat-mode-sheet {width:85%;max-width:350px;max-height:none;overflow:visible;padding:0 0 25px;background:transparent;border:0;border-radius:0;box-shadow:none;color:#111;counter-reset:archive-mode}
+.chat-mode-overlay.archive-v19-mode .chat-mode-heading {font:9px/1.5 'Courier New',monospace;letter-spacing:1.6px;color:#777;border-bottom:1px dashed #d0d0d0;padding:0 0 10px;margin-bottom:20px}
+.chat-mode-overlay.archive-v19-mode .chat-mode-option {counter-increment:archive-mode;padding:15px 0;min-height:44px;background:transparent;border-top:0;border-bottom:1px solid #d0d0d0;gap:12px}
+.chat-mode-overlay.archive-v19-mode .chat-mode-option::before {content:counter(archive-mode,decimal-leading-zero);font:9px 'Courier New',monospace;color:#777}
+.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong {font:14px/1.5 'Songti SC','STSong','Noto Serif SC','SimSun',serif;letter-spacing:1px}
+.chat-mode-overlay.archive-v19-mode .chat-mode-option.is-current .chat-mode-copy strong {text-decoration:underline;text-underline-offset:4px}
+.chat-mode-overlay.archive-v19-mode .chat-mode-close {font:10px/1.5 'Courier New',monospace;letter-spacing:2px;margin:32px auto 0}
+@media(max-width:340px){body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {padding-inline:18px!important}}
+@media(max-height:600px){.chat-mode-overlay.archive-v19-mode {padding-top:calc(20px + env(safe-area-inset-top,0px))}}
+@media(prefers-color-scheme:dark){.chat-mode-overlay.archive-v19-mode {background:rgba(24,24,24,.72)}.chat-mode-overlay.archive-v19-mode .chat-mode-sheet,.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{color:#eee}.chat-mode-overlay.archive-v19-mode .chat-mode-heading,.chat-mode-overlay.archive-v19-mode .chat-mode-option::before,.chat-mode-overlay.archive-v19-mode .chat-mode-copy small,.chat-mode-overlay.archive-v19-mode .chat-mode-close{color:#aaa}.chat-mode-overlay.archive-v19-mode .chat-mode-option,.chat-mode-overlay.archive-v19-mode .chat-mode-heading{border-color:#555}}
+</style>
 </head>
 <body class="chat-light-detail r91-v11-detail">
     <div class="phone-mockup">
@@ -2379,6 +2424,12 @@
         const params = new URLSearchParams(window.location.search);
         const currentRoleId = params.get('id');
         const isGroupChat = !!currentRoleId && String(currentRoleId).indexOf('g') === 0;
+        document.body.classList.toggle('archive-v19-private', !isGroupChat);
+        function isArchiveV19PrivateHeader() {
+            const shell = document.querySelector('.phone-mockup');
+            const preset = shell && shell.getAttribute('data-chat-theme-preset');
+            return !isGroupChat && !!shell && (!preset || preset === 'default');
+        }
         const cloudInbox = document.querySelector('#cloudRoleInbox');
         if (!isGroupChat && currentRoleId && document.querySelector('meta[name="mao-account-id"]')) {
             cloudInbox.href = 'cloud-inbox.html?id=' + encodeURIComponent(currentRoleId);
@@ -2695,7 +2746,7 @@
         const chatTitle = document.getElementById('chat-title');
         // No visible controls outside QA: five title taps opt into a local,
         // session-only full payload preview before any network send.
-        if (window.MAOMAOPromptDiagnostic)
+        if (window.MAOMAOPromptDiagnostic && !isArchiveV19PrivateHeader())
             window.MAOMAOPromptDiagnostic.bindTitle(chatTitle, function(message) {
                 if (typeof showToast === 'function') showToast(message);
             });
@@ -9531,6 +9582,7 @@
             if (document.getElementById('chatModeOverlay')) return;
             const overlay = document.createElement('div');
             overlay.className = 'chat-mode-overlay';
+            if (isArchiveV19PrivateHeader()) overlay.classList.add('archive-v19-mode');
             overlay.id = 'chatModeOverlay';
             overlay.innerHTML =
                 '<section class="chat-mode-sheet" role="dialog" aria-modal="true" aria-labelledby="chatModeHeading">' +
@@ -9542,6 +9594,11 @@
                   '<button type="button" class="chat-mode-close" data-chat-mode="cancel">取消</button>' +
                 '</section>';
             document.body.appendChild(overlay);
+            if (isArchiveV19PrivateHeader() && window.MAOMAOPromptDiagnostic) {
+                window.MAOMAOPromptDiagnostic.bindTitle(overlay.querySelector('#chatModeHeading'), function(message) {
+                    if (typeof showToast === 'function') showToast(message);
+                });
+            }
             const modeKey = 'chat_mode_' + currentCharacter.id;
             let currentMode = 'online';
             try { currentMode = localStorage.getItem(modeKey) || 'online'; } catch (e) {}
@@ -9586,6 +9643,18 @@
         }
         if (chatModeTrigger && !isGroupChat) {
             chatModeTrigger.addEventListener('click', openChatModeSheet);
+            if (chatTitle && isArchiveV19PrivateHeader()) {
+                chatTitle.setAttribute('role', 'button');
+                chatTitle.setAttribute('tabindex', '0');
+                chatTitle.setAttribute('aria-haspopup', 'dialog');
+                chatTitle.addEventListener('click', openChatModeSheet);
+                chatTitle.addEventListener('keydown', function(event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openChatModeSheet();
+                    }
+                });
+            }
         }
 
         // ================= Toast（chat-extras.js 等模块仍在使用，必须保留） =================
