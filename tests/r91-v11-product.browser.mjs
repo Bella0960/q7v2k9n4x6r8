@@ -97,6 +97,22 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         for (const id of ['proactiveContactToggle', 'followUpToggle', 'autoCallToggle', 'autoInteractToggle', 'autoMomentToggle', 'autoCommentToggle', 'bubbleModeOptions', 'memOptList']) {
           assert.equal(await page.locator('#' + id).count(), 1, id);
         }
+        // The dedicated search archive must preserve real role-specific search and message navigation.
+        await page.goto(origin + '/chat/chat/chat-search.html?roleId=v11-role');
+        await page.locator('body.archive-v19-search').waitFor();
+        assert.equal(await page.locator('.status-bar,.floating-nav,.sr-avatar').count(),0);
+        assert.equal(await page.locator('.cs-title').innerText(),'SEARCH');
+        await page.locator('#searchInput').fill('今天过得怎么样');
+        const hit=page.locator('#searchResults button.sr-card').filter({hasText:'今天过得怎么样？'});
+        await hit.waitFor();
+        assert.equal(await hit.count(),1);
+        assert.equal(await hit.locator('mark').innerText(),'今天过得怎么样');
+        assert.equal(await hit.evaluate(el=>getComputedStyle(el).borderRadius),'0px');
+        assert.equal(await hit.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
+        if(colorScheme==='dark') await assertReadable(hit.locator('.sr-text'),'night search result');
+        if(shots) await page.screenshot({path:shots+'/search-'+width+'-'+colorScheme+'.png'});
+        await hit.click();
+        await page.waitForURL(/chat-detail[.]html[?]id=v11-role&hl=0$/);
         await page.goto(origin + '/chat/chat/chat-detail.html?id=g-v11');
         await page.locator('#plus-action-btn').click();
         const groupMatrix=page.locator('#plusPanelSheet #archiveV19Matrix');
