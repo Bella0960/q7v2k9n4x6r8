@@ -11,7 +11,6 @@
   var scriptUrl = currentScript && currentScript.src ? currentScript.src : new URL('r91-chat-ui.js', document.baseURI).href;
   var parentRev = '';
   try { parentRev = new URL(scriptUrl).searchParams.get('mao_rev') || ''; } catch (_) { parentRev = ''; }
-  var bunnyUrl = new URL('../../assets/avatar-bunny.svg', scriptUrl).href;
   var flowerUrl = new URL('../../assets/mao-soft/round02/flower-white.svg', scriptUrl).href;
   var starUrl = new URL('../../assets/mao-soft/round02/star-white.svg', scriptUrl).href;
   var videoUrl = new URL('../../assets/mao-soft/round02/moon-white.svg', scriptUrl).href;
@@ -136,36 +135,42 @@
     }
   }
 
+  // V19: no illustrated default avatars, including cached former built-in rabbit.
+  // Only display nodes are normalized; uploaded images, pair avatars and stored profiles are untouched.
+  function isRetiredRabbit(img) {
+    try { return /\/assets\/avatar-bunny\.svg$/i.test(new URL(img.getAttribute('src') || '', document.baseURI).pathname); }
+    catch (_) { return false; }
+  }
   function replaceDefaultAvatar(element) {
     if (!element) return;
-    // V19 does not inject the retired R91 rabbit fallback over archive portraits.
-    if (document.body.classList.contains('archive-v19-root') || document.body.classList.contains('archive-v19-private')) return;
-    if (element.classList.contains('group-avatar')) return;
-    if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
-    if (element.querySelector('img')) return;
+    if (element.classList.contains('group-avatar')) {
+      Array.prototype.forEach.call(element.querySelectorAll('img'),function(img){if(isRetiredRabbit(img)){var tile=document.createElement('span');tile.className='archive-gray-group-tile';tile.setAttribute('aria-hidden','true');img.replaceWith(tile);}});
+      Array.prototype.forEach.call(element.querySelectorAll('svg'),function(icon){var tile=document.createElement('span');tile.className='archive-gray-group-tile';tile.setAttribute('aria-hidden','true');icon.replaceWith(tile);});
+      if(!element.children.length&&!element.classList.contains('archive-gray-avatar')){element.replaceChildren();element.classList.add('archive-gray-avatar');}
+      return;
+    }
+    var images=Array.from(element.querySelectorAll('img'));
+    images.filter(isRetiredRabbit).forEach(function(img){img.remove();});
+    var realImage=element.querySelector('img');
     var background = String(element.style && element.style.backgroundImage || '');
-    if (background && background !== 'none' && /url\(/i.test(background)) return;
-    var img = document.createElement('img');
-    img.src = bunnyUrl;
-    img.alt = '';
-    img.setAttribute('aria-hidden', 'true');
-    img.draggable = false;
-    img.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block';
-    element.replaceChildren(img);
-    element.classList.add('r91-bunny-avatar');
-    element.dataset.r91Bunny = '1';
+    if (/avatar-bunny\.svg(?:[?#'")]|$)/i.test(background)) { element.style.backgroundImage='none'; background=''; }
+    element.classList.remove('r91-bunny-avatar');
+    delete element.dataset.r91Bunny;
+    if (realImage || (background && background !== 'none' && /url\(/i.test(background))) {
+      element.classList.remove('archive-gray-avatar');
+      return;
+    }
+    if(element.children.length || element.textContent.trim())element.replaceChildren();
+    element.classList.add('archive-gray-avatar');
   }
 
-  function applyBunnyAvatars(root) {
+  function applyGrayAvatars(root) {
     root = root || document;
-    var selector = '.chat-avatar:not(.group-avatar),.msg-avatar,.chat-header-avatar,.contact-avatar,.profile-avatar,.avatar-circle,.cover-avatar-left,.moment-avatar,#profileAvatar,#avatarBox';
+    var selector = '.chat-avatar,.msg-avatar,.chat-header-avatar,.contact-avatar,.profile-avatar,.avatar-circle,.cover-avatar-left,.moment-avatar,#profileAvatar,#avatarBox';
     var elements = [];
     if (root.matches && root.matches(selector)) elements.push(root);
     Array.prototype.forEach.call(root.querySelectorAll(selector), function (element) { elements.push(element); });
-    elements.forEach(function (element) {
-      if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
-      replaceDefaultAvatar(element);
-    });
+    elements.forEach(replaceDefaultAvatar);
   }
 
   function removeRedundantContactCopy(root) {
@@ -562,15 +567,15 @@
     if (route === '/chat/chat/chat-detail.html') initChatDetail();
     if (route === '/chat/chat/chat.html') initChatListSwipe();
     if (route === '/chat/contacts/contacts.html') removeRedundantContactCopy(document);
-    applyBunnyAvatars(document);
+    applyGrayAvatars(document);
 
     try {
       new MutationObserver(function (records) {
         records.forEach(function (record) {
           Array.prototype.forEach.call(record.addedNodes || [], function (node) {
             if (node.nodeType !== 1) return;
-            applyBunnyAvatars(node);
-            if (record.target.matches('#avatarBox,#profileAvatar')) replaceDefaultAvatar(record.target);
+            applyGrayAvatars(node);
+            if (record.target.matches && record.target.matches('.chat-avatar,.msg-avatar,.chat-header-avatar,.contact-avatar,.profile-avatar,.avatar-circle,.cover-avatar-left,.moment-avatar,#avatarBox,#profileAvatar')) replaceDefaultAvatar(record.target);
             if (route === '/chat/contacts/contacts.html') removeRedundantContactCopy(node);
           });
         });
@@ -581,7 +586,7 @@
   ready(init);
   global.addEventListener('pageshow', function (event) {
     addStyles();
-    applyBunnyAvatars(document);
+    applyGrayAvatars(document);
     // The initial pageshow can arrive late on slow resources, after the user
     // has already swiped. Only a persisted bfcache restoration needs a reset;
     // a normal new document starts with fresh, closed rows.
