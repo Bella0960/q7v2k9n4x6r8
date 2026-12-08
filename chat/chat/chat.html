@@ -795,19 +795,16 @@
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <script src="../../shared/js/chat-page-theme.js?v=20261105v1"></script>
 <link rel="stylesheet" href="../../shared/css/chat-light-surfaces.css?v=20261118v6">
-<!-- Critical V11 first-frame rules are inline so a slow CSS response cannot expose legacy swipe/navigation layout. -->
+<!-- Archive V19 first-frame fence: legacy business event anchors stay in the DOM but cannot become visible, even when older cached CSS loads. -->
 <style id="r91-delivery037-critical-home">
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .chat-theme-header { display:flex !important; align-items:center !important; justify-content:space-between !important; padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px !important; }
-  .r91-v11-home .chat-theme-header h1 { margin:0 !important; font-size:31px !important; letter-spacing:-.04em !important; }
-  .r91-v11-home .chat-theme-actions { display:flex !important; }
+  body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar) { display:none !important; }
   .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
-  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#fff !important; }
+  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#f7f7f7 !important; }
   .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
   @media (prefers-color-scheme:dark) {
-    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .r91-chat-row>.chat-slim-card { background:var(--r91-surface,#171717) !important; }
-    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { background:var(--r91-surface,#171717) !important; border-top-color:var(--r91-line,#363636) !important; }
+    .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card { background:#181818 !important; }
   }
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { width:100% !important; max-width:none !important; border-radius:0 !important; justify-content:space-around !important; background:#fff !important; border-top:1px solid #ebebeb !important; }
+  /* Old dock visuals are frozen; only the Archive V19 header is active. */
 </style>
 <style>
   body .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
@@ -823,7 +820,7 @@
 <style id="archive-v19-home-layout">
 body.r91-v11-home .phone-mockup{background:#f7f7f7!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
 body.r91-v11-home .phone-mockup>.main-stage{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;width:100%!important;padding:6px 25px 44px!important;box-sizing:border-box!important;overflow-y:auto!important;background:#f7f7f7!important}
-body.r91-v11-home .chat-theme-header,body.r91-v11-home .wechat-home-header{display:none!important}
+body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar){display:none!important}
 body.r91-v11-home .archive-homebanner{height:140px;min-height:140px;border:0;border-radius:0;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden;background:#dcdcdc;padding:0;box-shadow:none}
 body.r91-v11-home .archive-homebanner #coverBox{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;display:block!important;background-color:#dcdcdc;background-size:cover!important;background-position:center!important;border:0!important;border-radius:0!important;box-shadow:none!important;transition:filter .4s,transform .35s;filter:grayscale(100%)}
 body.r91-v11-home .archive-homebanner:active #coverBox{filter:grayscale(.3);transform:scale(.98)}
