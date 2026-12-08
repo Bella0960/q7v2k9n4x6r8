@@ -722,3 +722,8 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 ### Archive V19｜连续导航与后续完整浏览器契约（2026-12-09）
 - 基于 0b4b5145 继续，未恢复任何旧版视觉。精确阶段 run 48167320446 Chat Bottom UI、48167320348 Chat Regression Contract、48167320201 Performance、48167320197 Tutorial 均 success；Foundation run 48167320231 首帧样本 oldVisual:false，标题在 y183–201、顶栏 y9–53，原检测缺少纵向相交上界，f402117c 补齐真实矩形相交条件。其 Foundation run 48167697481 随后失败于 header target clipped；已查 native-feel 的整页进入/离开缩放及 a/button active 缩放，针对 V19 四根页保持44px触控几何，保留淡入与透明度触反馈，补充失败几何诊断。缩放是从源码定位的可能成因，修复效果仍需新 head CI 验证。
 - 同步后续 Foundation 阶段两组明确仍使用已退役界面的浏览器契约：冷/热缓存、触摸取消、运行层隔离、灰头像、无气泡流、真实矩阵及群功能、折叠设置、各角色权限和失败写入持久化；保留原测试、安全与行为断言，不恢复 V11 导航/动物头像或旧底栏。未执行本地 Chromium（git ls-remote DNS 失败），新 SHA 仍待真实远端结果。未合并、未发 QA/生产；原稿其他子页及51项门禁、冲突审计仍未交付。
+
+
+### Archive V19｜钱包折叠目录真实触控修复（2026-12-09）
+- 82155c50 的 Foundation run 48168558415 已通过此前首帧/导航/滑动及云收件箱检查，后在 walletPermissionRow 的真实 click 超时：cs-stage / cs-topbar 拦截指针。非钱包存储失败。其他已完成门禁中 Bottom UI、Performance、Tutorial、Account 均 success，综合契约当次读取仍运行。
+- 对 V19 设置滚动容器增加安全区 scroll-padding，避免 sticky 标题遮住滚动定位；浏览器测试使用正常居中滚动和 elementFromPoint 实际命中验证，保留真实 click、单击授权、账号/角色键精确比对、刷新保持、撤销及错误检查，不使用 force/evaluate click，不改钱包权限底层、不恢复旧视觉。修复待新精确 HEAD CI 验证，未发布、未合并。

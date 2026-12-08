@@ -255,8 +255,23 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   assert.match(layout.cardParent, /archive-settings-folder-body/);
   assert.equal(layout.nextParent,layout.cardParent);
 
-  await page.locator('#walletPermissionRow').scrollIntoViewIfNeeded();
-  await page.locator('#walletPermissionRow').click({ position: { x: 120, y: 24 } });
+  async function tapWalletPermissionRow() {
+    const row = page.locator('#walletPermissionRow');
+    // Use the actual scroll container, respecting the sticky header's safe area.
+    await row.evaluate(el => el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'}));
+    const target = await row.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      const stage = el.closest('.cs-stage').getBoundingClientRect();
+      const header = document.querySelector('.cs-topbar').getBoundingClientRect();
+      const x = Math.min(120, r.width / 2), y = 24;
+      const hit = document.elementFromPoint(r.left+x,r.top+y);
+      return {x,y,reachable:!!hit && el.contains(hit) && r.top+y>=header.bottom && r.top+y<stage.bottom,
+        row:{top:r.top,bottom:r.bottom,width:r.width,height:r.height},headerBottom:header.bottom,stageBottom:stage.bottom,hit:hit?.className};
+    });
+    assert.ok(target.reachable,'wallet row must be physically tappable: '+JSON.stringify(target));
+    await row.click({position:{x:target.x,y:target.y}});
+  }
+  await tapWalletPermissionRow();
   await page.waitForTimeout(150);
   assert.equal(await permission.isChecked(), true, 'one row tap must grant once');
   const grant = await page.evaluate(() => {
@@ -267,8 +282,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   await page.reload({ waitUntil: 'domcontentloaded' });
   await openMemorySettings();
   assert.equal(await page.locator('#walletContextPermission').isChecked(), true, 'grant must survive reload');
-  await page.locator('#walletPermissionRow').scrollIntoViewIfNeeded();
-  await page.locator('#walletPermissionRow').click({ position: { x: 120, y: 24 } });
+  await tapWalletPermissionRow();
   await page.waitForTimeout(150);
   assert.equal(await page.locator('#walletContextPermission').isChecked(), false, 'row tap must revoke');
   assert.equal(await page.evaluate(() => {
