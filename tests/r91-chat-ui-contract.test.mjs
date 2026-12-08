@@ -422,3 +422,61 @@ test('edit profile exposes one plain gray preset and preserves upload flow',()=>
   assert.match(page,/getElementById\('avatarInput'\)\.click\(\)/);
   assert.match(page,/pendingAvatar = AVATAR_PRESET_DATA/);
 });
+
+test('Archive V19 settings use numbered original directory and real controls, not replacement business logic',()=>{
+  const s=read('chat/chat/chat-settings.html');
+  const adapter=s.match(/<script id="archive-v19-settings-adapter">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(adapter);
+  assert.doesNotThrow(()=>new Function(adapter));
+  assert.match(s,/id="archive-v19-settings-layout"/);
+  assert.match(s,/PERSONAL ARCHIVE/);
+  assert.match(s,/IDENTITY \/ PROFILE/);
+  assert.match(adapter,/folder\('00','设置目录','SETTINGS INDEX',false\)/);
+  for(const item of [['01','角色与记忆','MEMORY'],['02','消息偏好','NOTIFY'],['03','归档','ARCHIVE'],['04','通话','CALL'],['05','基本设置','BASIC'],['06','动态与主动互动','SOCIAL'],['07','聊天工具','TOOLS']]){
+    assert.ok(adapter.includes("['"+item.join("','")+"']"));
+  }
+  assert.match(adapter,/folders\[index\]\.body\.appendChild\(card\)/);
+  assert.match(adapter,/card\.style\.display==='none'\|\|card\.parentElement\.style\.display==='none'/);
+  assert.match(adapter,/group&&n\.parentElement\.id==='groupInfoSection'&&n\.parentElement\.style\.display!=='none'/);
+  assert.match(adapter,/if\(!group\)n\.hidden=true/);
+  assert.match(adapter,/if\(manage\.body\.children\.length\)root\.body\.appendChild\(manage\.d\)/);
+  assert.match(adapter,/if\(!k\)return \{role:false,self:false\}/);
+  assert.match(adapter,/archive_v19_portraits:/);
+  assert.match(adapter,/new MutationObserver\(syncValues\)/);
+  assert.match(s,/window\.ArchiveV19Snow\.bindToggle/);
+  for(const id of ['actionAlias','actionAvatarManage','actionBackground','pinToggle','walletContextPermission','actionMemoryLimit','actionSearchHistory','actionTimeAware','actionSticker','actionCallSettings','autoCallToggle','bubbleModeOptions','soundOptionList','autoMomentToggle','proactiveContactToggle','followUpToggle','autoCommentToggle','autoInteractToggle','actionSmGen','actionMount','wbSaveBtn','actionMemory','actionClear','actionBlock','actionDeleteChatForever','actionGpClearRecord','actionGpDismiss']){
+    assert.ok(s.includes('id="'+id+'"'));
+  }
+  assert.match(s,/window\.GroupGovernance\?\.userIsInGroup\(selectedGroup\)/);
+  assert.match(s,/if \(!confirm\('确定要清空与/);
+  assert.match(read('chat/chat/chat-detail.html'),/window\.addEventListener\('pageshow', syncArchivePortraits\)/);
+});
+test('Archive V19 group settings keep actual group governance and replace old visible settings structure',()=>{
+  const group=read('shared/js/group-settings-home.js');
+  const layout=read('shared/js/group-settings-layout.js');
+  const page=read('chat/chat/group-play.html');
+  assert.doesNotThrow(()=>new Function(group));
+  assert.doesNotThrow(()=>new Function(layout));
+  assert.match(page,/id="archive-v19-group-settings"/);
+  assert.match(page,/content:'\[ BACK \]'/);
+  assert.match(group,/group\.members\.length\+1\)\+' MEMBERS'/);
+  assert.match(group,/node\('small',String\(index\+1\)\.padStart\(2,'0'\),'archive-member-number'\)/);
+  assert.match(group,/\['invite','\[ \+ INVITE \]','邀请'\]/);
+  assert.match(group,/\['remove','\[ − REMOVE \]','移除'\]/);
+  for(const item of [['01','群资料','GROUP'],['02','通知','NOTIFY'],['03','归档','ARCHIVE'],['04','群聊玩法','GROUP PLAY']]){
+    assert.ok(group.includes("folder('"+item.join("','")+"'"));
+  }
+  assert.match(group,/home\.replaceChildren\(cover, identity, expand, drawer, folderRoot, live\)/);
+  assert.match(group,/folderState\.has\(d\.dataset\.archiveFolder\)/);
+  assert.match(group,/governance\.userIsInGroup\(group\)/);
+  assert.match(group,/governance\.apply\(\{group: current\.group/);
+  assert.match(group,/governance\.rank\(current\.group, '__user'\) < 2/);
+  assert.match(group,/if\(key==='owner'&&String\(group\.ownerId\|\|'__user'\)!=='__user'\)return/);
+  assert.match(group,/item\.disabled=!canManage/);
+  assert.match(group,/group\.preferences = Object\.assign/);
+  assert.match(group,/wallpaper\.saveByKey\(bgKey, data\)/);
+  assert.match(layout,/headTitle\.textContent = 'Group Settings'/);
+  assert.match(layout,/atmosphere:'MECHANISM'/);
+  assert.match(layout,/takeSetting\('memorySharing', memoryPane\)/);
+  assert.match(layout,/if \(isOwner\)/);
+});
