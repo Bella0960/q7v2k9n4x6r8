@@ -146,3 +146,29 @@ test('R91 enhancement is explicitly limited to existing product routes, not them
   assert.match(runtime,/if \(route === '\/chat\/chat\/chat.html'\) initChatListSwipe/);
   assert.match(runtime,/if \(route === '\/chat\/contacts\/contacts.html'\) removeRedundantContactCopy/);
 });
+
+test('Archive V19 private header is scoped and reuses the real chat mode and diagnostic paths', () => {
+  const detail = read('chat/chat/chat-detail.html');
+  const css = detail.match(/<style id="archive-v19-private-header">([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(css);
+  assert.match(css, /archive-v19-private/);
+  assert.match(css, /data-chat-theme-preset="default"/);
+  assert.match(css, /content:"\[ BACK \]"/);
+  assert.match(css, /content:"\[ MENU \]"/);
+  assert.match(css, /backdrop-filter:blur\(15px\)/);
+  assert.match(detail, /classList\.toggle\('archive-v19-private', !isGroupChat\)/);
+  assert.match(detail, /return !isGroupChat && !!shell && \(!preset \|\| preset === 'default'\)/);
+  assert.match(detail, /chatModeTrigger\.addEventListener\('click', openChatModeSheet\)/);
+  assert.match(detail, /event\.stopImmediatePropagation\(\);\s*openChatModeSheet\(\);\s*\}, true\)/);
+  assert.match(detail, /isArchiveV19PrivateHeader\(\) && \(event\.key === 'Enter' \|\| event\.key === ' '\)/);
+  assert.match(detail, /attributeFilter:\['data-chat-theme-preset'\]/);
+  assert.match(detail, /if \(isGroupChat \|\| !currentCharacter \|\| !currentCharacter\.id\) return/);
+  assert.match(detail, /const modeKey = 'chat_mode_' \+ currentCharacter\.id/);
+  assert.match(detail, /\.\.\/date\/journey\.html/);
+  assert.match(detail, /\.\.\/date\/date\.html/);
+  assert.match(detail, /MAOMAOPromptDiagnostic\.bindTitle\(chatTitle,/);
+  assert.match(detail, /MAOMAOPromptDiagnostic\.bindTitle\(overlay\.querySelector\('#chatModeHeading'\),/);
+  assert.match(detail, /id="btn-header-video"/);
+  assert.match(detail, /id="cloudRoleInbox"/);
+  assert.match(detail, /id="btn-more-menu"/);
+});
