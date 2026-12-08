@@ -149,6 +149,8 @@
     doc.addEventListener('visibilitychange',sync);
     if(motion.addEventListener)motion.addEventListener('change',sync);
     else if(motion.addListener)motion.addListener(sync);
+    const watched=opts.watch?doc.querySelector(opts.watch):null;
+    if(watched&&root.MutationObserver)new root.MutationObserver(sync).observe(watched,{attributes:true,attributeFilter:['hidden','class']});
     sync();
   }
   root.ArchiveV19Snow=Object.freeze({key,read,write,roleFromUrl,enabled,setEnabled,bindToggle,mount});
