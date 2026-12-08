@@ -599,12 +599,17 @@ test('group overview starts collapsed and expands a photo-first drawer at mobile
       const expand = page.locator('[data-group-action="expand"]');
       const drawer = page.locator('#groupHomeDrawer');
       assert.equal(await expand.getAttribute('aria-expanded'), 'false');
-      assert.equal(await drawer.getAttribute('aria-hidden'), 'true');
-      assert.notEqual(await drawer.getAttribute('inert'), null);
+      const memberActionPanel = drawer.locator('.archive-group-member-actions');
+      assert.equal(await drawer.getAttribute('aria-hidden'), 'false', 'the initial four-member preview is accessible');
+      assert.equal(await drawer.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'true');
+      assert.notEqual(await memberActionPanel.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.isVisible(), false);
+      assert.equal(await drawer.locator('.group-home-member:visible').count(), 3);
       await expand.click();
       assert.equal(await expand.getAttribute('aria-expanded'), 'true');
-      assert.equal(await drawer.getAttribute('aria-hidden'), 'false');
-      assert.equal(await drawer.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'false');
+      assert.equal(await memberActionPanel.getAttribute('inert'), null);
       assert.equal(await page.locator('.group-home-members > button').count(), 3);
       const actions = await page.locator('.archive-group-member-actions > button').evaluateAll((items) =>
         items.map((item) => item.getAttribute('data-group-action')));
@@ -628,7 +633,10 @@ test('group overview starts collapsed and expands a photo-first drawer at mobile
       await page.getByRole('button', { name: '[ CLOSE ]', exact: true }).click();
 
       await page.locator('[data-group-action="expand"]').click();
-      assert.equal(await page.locator('#groupHomeDrawer').getAttribute('aria-hidden'), 'true');
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'true');
+      assert.notEqual(await memberActionPanel.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.isVisible(), false);
       assert.equal((await cover.textContent()).trim(), '');
       assert.equal(await page.evaluate(() =>
         document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true,
