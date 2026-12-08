@@ -66,9 +66,9 @@
         archiveStyle.id='archive-v19-rootnav-style';
         archiveStyle.textContent=`
           body.archive-v19-root .phone-mockup>.status-bar{display:none!important}
-          body.archive-v19-root .phone-mockup>.archive-v19-rootnav{position:relative;inset:auto;box-sizing:border-box;width:100%;padding:calc(16px + env(safe-area-inset-top,0px)) 25px 0;display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:53px;flex-shrink:0;background:transparent;border:0;z-index:20}
+          body.archive-v19-root .phone-mockup>.archive-v19-rootnav{position:relative;inset:auto;box-sizing:border-box;width:100%;padding:calc(9px + env(safe-area-inset-top,0px)) 25px 0;display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:53px;flex-shrink:0;background:transparent;border:0;z-index:20}
           .archive-v19-rootnav .archive-tabs,.archive-v19-rootnav .archive-actions{display:flex;align-items:center;gap:12px;min-width:0}
-          .archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{font:9px 'Courier New',monospace;letter-spacing:1px;color:#999;position:relative;display:inline-flex;align-items:center;min-height:35px;white-space:nowrap;padding:0;border:0;border-radius:0;background:transparent;text-decoration:none}
+          .archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{font:9px 'Courier New',monospace;letter-spacing:1px;color:#999;position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box;white-space:nowrap;padding:0;border:0;border-radius:0;background:transparent;text-decoration:none}
           .archive-v19-rootnav .archive-tab[aria-current="page"]{color:#111;font-weight:bold}
           .archive-v19-rootnav .archive-tab[aria-current="page"]:after{content:'';position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:3px;height:3px;border-radius:50%;background:currentColor}
           .archive-v19-rootnav .archive-actions{gap:8px}
@@ -96,18 +96,24 @@
             if(button){button.click();return;}
             location.href=TABS[0].href+'?archiveAction=new-group';
         }
-        function openAdd(){
+        function openAdd(contactChoices){
             if(document.querySelector('.archive-v19-add'))return;
             var overlay=document.createElement('div');overlay.className='archive-v19-add';
             var content=document.createElement('section');content.className='archive-v19-add-content';content.setAttribute('role','dialog');content.setAttribute('aria-modal','true');content.setAttribute('aria-label','ACTION');
-            var heading=document.createElement('div');heading.className='archive-v19-add-head';heading.innerHTML='<span>ACTION</span><span>SELECT 01–03</span>';content.appendChild(heading);
+            var heading=document.createElement('div');heading.className='archive-v19-add-head';heading.innerHTML=contactChoices===true?'<span>NEW CONTACT</span><span>SELECT 01–02</span>':'<span>ACTION</span><span>SELECT 01–03</span>';content.appendChild(heading);
             function close(){overlay.remove();document.removeEventListener('keydown',escape);}
             function escape(e){if(e.key==='Escape')close();}
             function option(cn,en,num,fn,disabled){var b=document.createElement('button');b.type='button';b.className='archive-v19-add-option';var a=document.createElement('span');a.textContent=cn;var small=document.createElement('small');small.textContent=en;var idx=document.createElement('b');idx.textContent=num;b.append(a,small,idx);b.disabled=!!disabled;b.addEventListener('click',function(){close();fn();});content.appendChild(b);}
-            option('新建联系人','NEW CONTACT','01',function(){var manage=document.getElementById('goManageRole');if(manage)manage.click();else location.href=appBase+'worldbook/characters/characters.html?from=contacts';});
-            option('发起群聊','NEW GROUP','02',openGroup);
-            var scanAllowed=!!(window.MAOMAORealChatList&&typeof window.MAOMAORealChatList.owner==='function'&&window.MAOMAORealChatList.owner());
-            option('扫一扫','SCAN QR','03',function(){if(window.MAOMAORealChatList&&window.MAOMAORealChatList.owner())location.href=appBase+'chat/contacts/scan-friend.html';},!scanAllowed);
+            function realOwner(){return window.MAOMAORealChatList&&typeof window.MAOMAORealChatList.owner==='function'&&window.MAOMAORealChatList.owner();}
+            function openRoleManager(){var manage=document.getElementById('goManageRole');if(manage)manage.click();else location.href=appBase+'worldbook/characters/characters.html?from=contacts';}
+            if(contactChoices===true){
+                option('添加角色与人设','PERSONA','01',openRoleManager);
+                option('添加真人好友','IDENTITY CHECK','02',function(){if(realOwner())location.href=appBase+'chat/contacts/real-friends.html';},!realOwner());
+            }else{
+                option('新建联系人','NEW CONTACT','01',function(){openAdd(true);});
+                option('发起群聊','NEW GROUP','02',openGroup);
+                option('扫一扫','SCAN QR','03',function(){if(realOwner())location.href=appBase+'chat/contacts/scan-friend.html';},!realOwner());
+            }
             var done=document.createElement('button');done.className='archive-v19-add-close';done.type='button';done.textContent='[ CLOSE ]';done.addEventListener('click',close);content.appendChild(done);
             overlay.appendChild(content);overlay.addEventListener('click',function(e){if(e.target===overlay)close();});document.body.appendChild(overlay);document.addEventListener('keydown',escape);
         }
