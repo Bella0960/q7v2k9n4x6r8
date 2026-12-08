@@ -21,7 +21,7 @@
         if (path.endsWith('/' + SKIP_PAGES[i])) return;
     }
 
-    if (document.querySelector('.floating-nav')) return;
+    if (document.querySelector('.archive-v19-rootnav')) return;
 
     // Tab 配置（key 用于高亮匹配，href 为跳转目标）
     var TABS = [
@@ -55,6 +55,74 @@
         }
     ];
 
+    // Archive V19 owner decision: the four chat roots never instantiate the old bottom dock.
+    var archiveRoot = TABS.find(function(t){return path===t.href.toLowerCase();});
+    if(archiveRoot) {
+        document.querySelectorAll('.floating-nav,.bottom-nav,.chat-bottom-bar').forEach(function(el){el.remove();});
+        var archiveShell=document.querySelector('.phone-mockup');
+        if(!archiveShell)return;
+        document.body.classList.add('archive-v19-root');
+        var archiveStyle=document.createElement('style');
+        archiveStyle.id='archive-v19-rootnav-style';
+        archiveStyle.textContent=`
+          body.archive-v19-root .phone-mockup>.status-bar{display:none!important}
+          body.archive-v19-root .phone-mockup>.archive-v19-rootnav{position:relative;inset:auto;box-sizing:border-box;width:100%;padding:calc(16px + env(safe-area-inset-top,0px)) 25px 0;display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:53px;flex-shrink:0;background:transparent;border:0;z-index:20}
+          .archive-v19-rootnav .archive-tabs,.archive-v19-rootnav .archive-actions{display:flex;align-items:center;gap:12px;min-width:0}
+          .archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{font:9px 'Courier New',monospace;letter-spacing:1px;color:#999;position:relative;display:inline-flex;align-items:center;min-height:35px;white-space:nowrap;padding:0;border:0;border-radius:0;background:transparent;text-decoration:none}
+          .archive-v19-rootnav .archive-tab[aria-current="page"]{color:#111;font-weight:bold}
+          .archive-v19-rootnav .archive-tab[aria-current="page"]:after{content:'';position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:3px;height:3px;border-radius:50%;background:currentColor}
+          .archive-v19-rootnav .archive-actions{gap:8px}
+          .archive-v19-rootnav .archive-action{color:#333;text-decoration:underline;text-decoration-color:#ccc;text-underline-offset:4px}
+          .archive-v19-rootnav .archive-tab:focus-visible,.archive-v19-rootnav .archive-action:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+          .archive-v19-add{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(247,247,247,.48);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
+          .archive-v19-add-content{width:85%;max-width:350px;padding:0 0 25px;color:#444}
+          .archive-v19-add-head{display:flex;justify-content:space-between;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888}
+          .archive-v19-add-option{display:flex;align-items:center;gap:10px;width:100%;padding:15px 0;border:0;border-bottom:1px dashed #d0d0d0;background:transparent;color:inherit;text-align:left;font:13px 'Songti SC','STSong','SimSun',serif}
+          .archive-v19-add-option small{margin-left:auto;font:9px 'Courier New',monospace;color:#999}.archive-v19-add-option b{font:8px 'Courier New',monospace;color:#aaa}
+          .archive-v19-add-option:disabled{opacity:.4}.archive-v19-add-close{display:block;margin:32px auto 0;min-height:38px;background:transparent;border:0;color:#888;font:10px 'Courier New',monospace;letter-spacing:2px}
+          @media(max-width:430px){body.archive-v19-root .phone-mockup>.archive-v19-rootnav{padding-inline:20px;gap:8px}.archive-v19-rootnav .archive-tabs{gap:clamp(6px,2vw,9px)}.archive-v19-rootnav .archive-actions{gap:8px}.archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{letter-spacing:.25px}}
+          @media(max-width:350px){body.archive-v19-root .phone-mockup>.archive-v19-rootnav{padding-inline:15px;gap:6px}.archive-v19-rootnav .archive-tabs,.archive-v19-rootnav .archive-actions{gap:5px}.archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{font-size:8px;letter-spacing:0}}
+          @media(prefers-color-scheme:dark){.archive-v19-rootnav .archive-tab[aria-current="page"],.archive-v19-rootnav .archive-action{color:#eee}.archive-v19-add{background:rgba(24,24,24,.7)}.archive-v19-add-content{color:#eee}}
+        `;
+        document.head.appendChild(archiveStyle);
+        var nav=document.createElement('header');nav.className='archive-v19-rootnav';nav.setAttribute('aria-label','聊天档案导航');
+        var tabs=document.createElement('nav');tabs.className='archive-tabs';
+        var names={chat:'CHATS',contacts:'CONTACTS',moments:'MOMENTS',profile:'ME'};
+        TABS.forEach(function(t){var a=document.createElement('a');a.className='archive-tab';a.href=t.href;a.dataset.archiveNavKey=t.key;a.textContent=names[t.key];a.setAttribute('aria-label',t.label);if(t===archiveRoot)a.setAttribute('aria-current','page');tabs.appendChild(a);});
+        var actions=document.createElement('div');actions.className='archive-actions';
+        function action(label,fn){var b=document.createElement('button');b.type='button';b.className='archive-action';b.textContent=label;b.addEventListener('click',fn);actions.appendChild(b);}
+        function openGroup(){
+            var button=document.getElementById('silverGroupEntryBtn');
+            if(button){button.click();return;}
+            location.href=TABS[0].href+'?archiveAction=new-group';
+        }
+        function openAdd(){
+            if(document.querySelector('.archive-v19-add'))return;
+            var overlay=document.createElement('div');overlay.className='archive-v19-add';
+            var content=document.createElement('section');content.className='archive-v19-add-content';content.setAttribute('role','dialog');content.setAttribute('aria-modal','true');content.setAttribute('aria-label','ACTION');
+            var heading=document.createElement('div');heading.className='archive-v19-add-head';heading.innerHTML='<span>ACTION</span><span>SELECT 01–03</span>';content.appendChild(heading);
+            function close(){overlay.remove();document.removeEventListener('keydown',escape);}
+            function escape(e){if(e.key==='Escape')close();}
+            function option(cn,en,num,fn,disabled){var b=document.createElement('button');b.type='button';b.className='archive-v19-add-option';var a=document.createElement('span');a.textContent=cn;var small=document.createElement('small');small.textContent=en;var idx=document.createElement('b');idx.textContent=num;b.append(a,small,idx);b.disabled=!!disabled;b.addEventListener('click',function(){close();fn();});content.appendChild(b);}
+            option('新建联系人','NEW CONTACT','01',function(){var manage=document.getElementById('goManageRole');if(manage)manage.click();else location.href=appBase+'worldbook/characters/characters.html?from=contacts';});
+            option('发起群聊','NEW GROUP','02',openGroup);
+            var scanAllowed=!!(window.MAOMAORealChatList&&typeof window.MAOMAORealChatList.owner==='function'&&window.MAOMAORealChatList.owner());
+            option('扫一扫','SCAN QR','03',function(){if(window.MAOMAORealChatList&&window.MAOMAORealChatList.owner())location.href=appBase+'chat/contacts/scan-friend.html';},!scanAllowed);
+            var done=document.createElement('button');done.className='archive-v19-add-close';done.type='button';done.textContent='[ CLOSE ]';done.addEventListener('click',close);content.appendChild(done);
+            overlay.appendChild(content);overlay.addEventListener('click',function(e){if(e.target===overlay)close();});document.body.appendChild(overlay);document.addEventListener('keydown',escape);
+        }
+        if(archiveRoot.key==='chat'||archiveRoot.key==='contacts'){
+            action('[ SEARCH ]',function(){var input=document.getElementById('searchInput');if(archiveRoot.key==='contacts'&&input){input.focus();return;}location.href=appBase+'chat/chat/chat-search.html';});
+            action('[ ADD ]',openAdd);
+        }else if(archiveRoot.key==='moments'){action('[ NEW ]',function(){var b=document.getElementById('menuPost');if(b)b.click();});}
+        else if(archiveRoot.key==='profile'){action('[ SYSTEM ]',function(){location.href=appBase+'settings/settings.html';});}
+        nav.append(tabs,actions);archiveShell.prepend(nav);
+        if(archiveRoot.key==='chat'&&new URLSearchParams(location.search).get('archiveAction')==='new-group'){
+            var launch=function(){var u=new URL(location.href);u.searchParams.delete('archiveAction');history.replaceState(null,'',u.href);openGroup();};
+            if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',launch,{once:true});else launch();
+        }
+    } else {
+    if (document.querySelector('.floating-nav')) return;
     // 内联样式（极简毛玻璃 Dock 栏 · 紧凑居中自适应）
     var css = [
         '.floating-nav {',
@@ -180,6 +248,8 @@
         // 监听在 document 上：手指滑出 Dock 后松开也能复位
         document.addEventListener('touchend', clearPress, { passive: true });
         document.addEventListener('touchcancel', clearPress, { passive: true });
+    }
+
     }
 
     // 注入跨页未读角标 + 顶部消息弹窗模块（它会自己判断是否需要轮询）
