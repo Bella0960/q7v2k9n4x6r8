@@ -96,7 +96,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
           actionsLeft: actionsRect ? Math.round(actionsRect.left) : null,
           overlapActions: !!(actionsRect && headingRect &&
             headingRect.right > actionsRect.left && headingRect.bottom > actionsRect.top &&
-            headingRect.left < actionsRect.right)
+            headingRect.left < actionsRect.right && headingRect.top < actionsRect.bottom)
         } : null,
         nav: nav && host ? {
           width: Math.round(navRect.width),
