@@ -712,6 +712,7 @@
   }
 
 
+  // ============================================================
   // Archive V19: document attachments remain local blobs, never inline executable content.
   var chatFileInput = null;
   var CHAT_FILE_LIMIT = 10 * 1024 * 1024;
@@ -818,7 +819,7 @@
         var result=await repo.getBlob(assetId);
         fresh=findByMid(mid);
         if(!result || !result.ok || !result.value || result.value.size!==info.size ||
-            !fresh || fresh.type!=='file' || String(fresh.assetId)!==assetId || fileScope()!==scope || !control.isConnected) throw Error('文件内容不可用');
+            !fresh || fresh.type!=='file' || String(fresh.assetId)!==assetId || fileScope()!==scope || !control.isConnected || !modalOverlay.classList.contains('active')) throw Error('文件内容不可用');
         url=URL.createObjectURL(new Blob([result.value],{type:'application/octet-stream'}));
         var link=document.createElement('a');link.href=url;link.download=name;link.style.display='none';
         document.body.appendChild(link);link.click();link.remove();
