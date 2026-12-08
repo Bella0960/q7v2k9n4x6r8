@@ -434,3 +434,14 @@ body.archive-v19-root :is(.chat-avatar,.contact-avatar,.moment-avatar,#coverAvat
 body.archive-v19-root .archive-v19-rootnav{flex-shrink:0}
 @media(prefers-color-scheme:dark){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}}
 @media(prefers-reduced-motion:reduce){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{transition:none!important}}
+
+/* V19 portrait fallback: an unillustrated solid gray field, never an icon or a letter. */
+body :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar){
+  background:#dedede!important;background-image:none!important;color:transparent!important;
+  box-shadow:none!important;text-shadow:none!important;
+}
+body .archive-gray-avatar::before,body .archive-gray-avatar::after{content:none!important;display:none!important}
+body .archive-gray-group-tile{display:block;min-width:0;min-height:0;width:100%;height:100%;background:#dedede!important;border:0;box-shadow:none}
+body .group-avatar:not(.group-avatar-custom) .archive-gray-group-tile{width:auto;height:auto;flex:1 1 0;aspect-ratio:1}
+body .archive-gray-avatar>svg,body .archive-gray-avatar>img{display:none!important}
+@media(prefers-color-scheme:dark){body :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar),body .archive-gray-group-tile{background:#444!important}}
