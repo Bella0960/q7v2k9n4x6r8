@@ -751,3 +751,7 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 ### Archive V19｜独立搜索语法故障修复（2026-12-09）
 - 613d1f24 的 Bottom UI 48173512478、Performance、Tutorial success；首页透明搜索四视口专项通过。Foundation 48173512648/job 147857348650 最后一组产品浏览器失败于独立搜索结果超时。真实源码定位为先前 JS String.replace replacement 中 $& 被展开导致 highlight 函数语法破损。改为对原文本 literal regexp 分段、每段 HTML escape 后再标记，保留关键词、消息索引、原 V19 视觉与真实搜索逻辑；无旧界面回退。使用 V8 实际解析全部独立搜索内联脚本及4个高亮用例成功，增加同等 Node 静态回归。新 SHA 待正式CI。
 - 容器本轮实测 git ls-remote DNS 失败，在线 QA receipt curl DNS timeout。连接器无 workflow_dispatch 工具。未运行正式冲突审计、51道门禁、未发布，不宣称手机已更新。
+
+
+### Archive V19｜搜索新增测试语法纠正（2026-12-09）
+- a25bc4ef7 六项门禁 5/6 通过；Foundation run 48174073578/job 147859313339 在 Verify V11 route scope and release contracts 因测试文件正则双重转义报 SyntaxError。修正 tests/r91-chat-ui-contract.test.mjs 的内联脚本匹配正则，保持原有断言和4个高亮用例。提交前 V8 解析整个测试文件（仅为解析将 ESM import 声明及 import.meta.url 适配为函数环境），并执行新增测试真实逻辑及4个断言，成功。产品源码不变，未跳测。新 SHA 待远端复验；未发布。

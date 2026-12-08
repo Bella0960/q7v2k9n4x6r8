@@ -637,7 +637,7 @@ test('Archive V19 FILE stores real local documents and protects history and medi
 
 test('Archive V19 independent search scripts parse and highlight literal text safely',()=>{
   const html=read('chat/chat/chat-search.html');
-  for(const match of html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)){
+  for(const match of html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)){
     if(match[1].trim())assert.doesNotThrow(()=>new Function(match[1]));
   }
   const helpers=html.slice(html.indexOf('  function escapeHtml('),html.indexOf('  // 历史记录：'));
