@@ -209,7 +209,7 @@ test('Archive V19 stream and composer preserve the real message and action contr
   const detail = read('chat/chat/chat-detail.html');
   const css = detail.match(/<style id="archive-v19-private-stream-composer">([\s\S]*?)<\/style>/)?.[1];
   assert.ok(css);
-  assert.match(css, /body\.archive-v19-private\.chat-light-detail/);
+  assert.match(css, /body:is\(\.archive-v19-private,\.archive-v19-group\)\.chat-light-detail/);
   assert.match(css, /data-chat-theme-preset="default"/);
   assert.match(css, /\.msg-bubble\.r91-text-bubble:not\(\.bubble-pay\):not\(\.bubble-media\)/);
   assert.match(css, /background:transparent!important;background-image:none!important;border:0!important/);
@@ -479,4 +479,46 @@ test('Archive V19 group settings keep actual group governance and replace old vi
   assert.match(layout,/atmosphere:'MECHANISM'/);
   assert.match(layout,/takeSetting\('memorySharing', memoryPane\)/);
   assert.match(layout,/if \(isOwner\)/);
+});
+
+
+test('Archive V19 group stream shares original private styling without enabling private modes or bypassing group tools',()=>{
+  const detail=read('chat/chat/chat-detail.html');
+  const css=detail.match(/<style id="archive-v19-private-stream-composer">([\s\S]*?)<\/style>/)?.[1];
+  const groupCss=detail.match(/<style id="archive-v19-group-fidelity">([\s\S]*?)<\/style>/)?.[1];
+  const adapter=detail.match(/<script id="archive-v19-matrix-adapter">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(css&&groupCss&&adapter);
+  assert.match(css,/body:is\(\.archive-v19-private,\.archive-v19-group\)\.chat-light-detail/);
+  assert.match(groupCss,/grid-template-columns:26px minmax\(0,1fr\)/);
+  assert.match(groupCss,/\.msg-sender\{font:9px\/1\.5 var\(--archive-mono\)/);
+  assert.match(detail,/classList\.toggle\('archive-v19-group', isGroupChat\)/);
+  assert.match(detail,/nameTag\.textContent = groupSender \? groupMemberDisplayName\(groupSender\) : msg\.name/);
+  assert.match(detail,/if \(isGroupChat && chatStatusSub\) \{[\s\S]*?chatStatusSub\.hidden = true/);
+  assert.match(adapter,/groupLabels=\{'group-poll':'GROUP POLL','group-chain':'GROUP CHAIN','group-call':'GROUP CALL'\}/);
+  assert.match(adapter,/if\(input\)input\.placeholder=enabled\(\)\?'Write something…':'发送消息…'/);
+  const groupFn=adapter.slice(adapter.indexOf('function groupChat()'),adapter.indexOf('function elem('));
+  const controlFn=adapter.slice(adapter.indexOf('function realControl('),adapter.indexOf('function displayLanguage('));
+  const createResolver=new Function('document','sheet','root','shell',groupFn+controlFn+';return {realControl,enabled};');
+  let group=true,privateChat=false,disabled=false,gateHidden=false;
+  const title={},voice={},photo={dataset:{feat:'img'}},poll={dataset:{feat:'group-poll'}},chain={dataset:{feat:'group-chain'}},call={dataset:{feat:'group-call'}};
+  const document={body:{classList:{contains:k=>k==='archive-v19-group'?group:k==='archive-v19-private'?privateChat:false}},getElementById:k=>k==='chat-title'?title:k==='voice-input-btn'?voice:null};
+  const sheet={querySelector:()=>({disabled,hidden:gateHidden}),querySelectorAll:()=>[photo,poll,chain,call]};
+  const root={contains:()=>false},shell={dataset:{chatThemePreset:'default'}};
+  const {realControl,enabled}=createResolver(document,sheet,root,shell);
+  assert.equal(enabled(),true);
+  assert.equal(realControl('group-poll'),poll);
+  assert.equal(realControl('group-chain'),chain);
+  assert.equal(realControl('group-call'),call);
+  assert.equal(realControl('@mode'),null);
+  assert.equal(realControl('img'),photo);
+  disabled=true;
+  assert.equal(realControl('group-poll'),null);
+  disabled=false;gateHidden=true;
+  assert.equal(realControl('group-call'),null);
+  gateHidden=false;group=false;privateChat=true;
+  assert.equal(realControl('group-chain'),null);
+  assert.equal(realControl('@mode'),title);
+  assert.equal(realControl('@continue'),voice);
+  shell.dataset.chatThemePreset='wechat';
+  assert.equal(enabled(),false);
 });
