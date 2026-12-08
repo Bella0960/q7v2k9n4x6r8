@@ -220,6 +220,8 @@
         memberRow.append(item);
       });
       var memberActions=node('div','','archive-group-member-actions');
+      memberActions.inert=!drawerExpanded;
+      memberActions.setAttribute('aria-hidden',String(!drawerExpanded));
       [['invite','[ + INVITE ]','邀请'],['remove','[ − REMOVE ]','移除']].forEach(function(entry){
         var item=button(entry[1],entry[0]);item.disabled=!canManage;item.setAttribute('aria-label',entry[2]+'成员');memberActions.appendChild(item);
       });
@@ -390,6 +392,8 @@
         drawer.classList.toggle('is-expanded', drawerExpanded);
         drawer.setAttribute('aria-hidden','false');
         drawer.removeAttribute('inert');
+        var actions=drawer.querySelector('.archive-group-member-actions');
+        if(actions){actions.inert=!drawerExpanded;actions.setAttribute('aria-hidden',String(!drawerExpanded));}
         trigger.setAttribute('aria-expanded', String(drawerExpanded));
         // The count remains the real member total; the + glyph rotates via aria-expanded.
         var strip = drawer.querySelector('.group-home-members');
