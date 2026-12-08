@@ -113,7 +113,7 @@ const APP_SHELL = [
   './chat/chat/chat-settings.html',
   './chat/chat/avatar-manager.html',
   './chat/chat/avatar-manager.js?v=20261117v1',
-  './chat/chat/js/chat-extras.js?t=20261129cards5',
+  './chat/chat/js/chat-extras.js?t=20261209archivecamera1',
   './worldbook/characters/characters.html',
   './chat/footprint/footprint.html',
   './chat/footprint/footprint-ai.js?v=20261123-persona-json-v1',
