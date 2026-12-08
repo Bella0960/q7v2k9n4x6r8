@@ -2592,7 +2592,7 @@ test('chat extras: plus-menu cards persist only with a versioned history snapsho
 // Historical regression identifier retained; the atomic writer owns the snapshot and readback.
 test('chat extras: image batches retain the versioned history, roll back errors and release unused assets', async () => {
   const start = extras.indexOf('  async function saveChatImageBatch(files) {');
-  const end = extras.indexOf('\n  function openChatImagePicker()', start);
+  const end = extras.indexOf('\n  function openChatImagePicker(', start);
   assert.ok(start >= 0 && end > start, 'batch sender must remain in chat-extras');
 
   const history = [{ role: 'assistant', mid: 'old', text: '之前的消息' }];
@@ -2771,7 +2771,7 @@ test('chat plus-menu forward reuses the canonical target resolver and atomic app
 test('chat plus-menu script is refreshed in the page and PWA together', () => {
   const loaded = detail.match(/js\/chat-extras\.js\?t=([\w-]+)/)?.[1];
   const cached = serviceWorker.match(/chat\/chat\/js\/chat-extras\.js\?t=([\w-]+)/)?.[1];
-  assert.equal(loaded, '20261129cards5', 'chat details must load the repaired helper');
+  assert.equal(loaded, '20261209archivecamera1', 'chat details must load the repaired helper');
   assert.equal(cached, loaded, 'PWA must precache exactly the script loaded by the page');
   assert.ok(pwaCacheVersion >= 298, 'the old cached helper must be invalidated');
 });
