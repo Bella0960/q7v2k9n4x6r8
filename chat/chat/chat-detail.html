@@ -2427,7 +2427,10 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
         document.body.classList.toggle('archive-v19-private', !isGroupChat);
         function isArchiveV19PrivateHeader() {
             const shell = document.querySelector('.phone-mockup');
-            const preset = shell && shell.getAttribute('data-chat-theme-preset');
+            let preset = shell && shell.getAttribute('data-chat-theme-preset');
+            if (!preset) {
+                try { preset = window.ChatBeauty && typeof window.ChatBeauty.getThemePreset === 'function' ? window.ChatBeauty.getThemePreset() : localStorage.getItem('maomao_chat_theme_preset'); } catch (e) {}
+            }
             return !isGroupChat && !!shell && (!preset || preset === 'default');
         }
         const cloudInbox = document.querySelector('#cloudRoleInbox');
@@ -2746,7 +2749,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
         const chatTitle = document.getElementById('chat-title');
         // No visible controls outside QA: five title taps opt into a local,
         // session-only full payload preview before any network send.
-        if (window.MAOMAOPromptDiagnostic && !isArchiveV19PrivateHeader())
+        if (window.MAOMAOPromptDiagnostic)
             window.MAOMAOPromptDiagnostic.bindTitle(chatTitle, function(message) {
                 if (typeof showToast === 'function') showToast(message);
             });
@@ -9643,13 +9646,31 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
         }
         if (chatModeTrigger && !isGroupChat) {
             chatModeTrigger.addEventListener('click', openChatModeSheet);
-            if (chatTitle && isArchiveV19PrivateHeader()) {
-                chatTitle.setAttribute('role', 'button');
-                chatTitle.setAttribute('tabindex', '0');
-                chatTitle.setAttribute('aria-haspopup', 'dialog');
-                chatTitle.addEventListener('click', openChatModeSheet);
+            if (chatTitle) {
+                const syncArchiveTitle = function() {
+                    if (isArchiveV19PrivateHeader()) {
+                        chatTitle.setAttribute('role', 'button');
+                        chatTitle.setAttribute('tabindex', '0');
+                        chatTitle.setAttribute('aria-haspopup', 'dialog');
+                    } else {
+                        chatTitle.removeAttribute('role');
+                        chatTitle.removeAttribute('tabindex');
+                        chatTitle.removeAttribute('aria-haspopup');
+                    }
+                };
+                syncArchiveTitle();
+                const archiveShell = document.querySelector('.phone-mockup');
+                if (archiveShell && typeof MutationObserver !== 'undefined') {
+                    new MutationObserver(syncArchiveTitle).observe(archiveShell, {attributes:true, attributeFilter:['data-chat-theme-preset']});
+                }
+                chatTitle.addEventListener('click', function(event) {
+                    if (!isArchiveV19PrivateHeader()) return;
+                    // V19 mode selector owns this gesture; the QA diagnostic is bound to its heading.
+                    event.stopImmediatePropagation();
+                    openChatModeSheet();
+                }, true);
                 chatTitle.addEventListener('keydown', function(event) {
-                    if (event.key === 'Enter' || event.key === ' ') {
+                    if (isArchiveV19PrivateHeader() && (event.key === 'Enter' || event.key === ' ')) {
                         event.preventDefault();
                         openChatModeSheet();
                     }
