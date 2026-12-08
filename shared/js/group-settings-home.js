@@ -118,10 +118,12 @@
     }
     function avatar(url, label) {
       var tile = node('span', '', 'group-home-avatar');
+      if(/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url||''))url='';
       if (/^(?:data:image\/(?:jpeg|png|webp|gif);|https?:\/\/|blob:|\.\.?\/)/i.test(url || '')) {
         var image = node('img');
         image.src = url;
         image.alt = '';
+        image.addEventListener('error',function(){image.remove();tile.classList.add('archive-gray-avatar');},{once:true});
         tile.append(image);
       } else tile.classList.add('archive-gray-avatar');
       return tile;
@@ -149,6 +151,7 @@
       var current = state();
       if (!current) return;
       if (activeView === 'manage') { selectMembers('manage'); return; }
+      var folderState=new Map(Array.from(home.querySelectorAll('.archive-group-folder[data-archive-folder]'),function(d){return [d.dataset.archiveFolder,d.open];}));
       var group = current.group;
       var canManage = governance.rank(group, '__user') >= 2;
       var name = group.name || '未命名群聊';
@@ -168,7 +171,8 @@
         photo.hidden = false;
         cover.classList.add('has-photo');
       }
-      usePhoto(group.avatar);
+      if(!/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(group.avatar||''))usePhoto(group.avatar);
+      photo.addEventListener('error',function(){photo.hidden=true;cover.classList.remove('has-photo');});
       cover.append(photo);
       if (wallpaper && typeof wallpaper.getByKey === 'function') {
         Promise.resolve(wallpaper.getByKey(bgKey)).then(function (url) {
@@ -221,7 +225,7 @@
       });
       inside.append(memberRow,memberActions);drawer.append(inside);
       function folder(i,cn,en,open){
-        var d=node('details','','archive-group-folder');d.open=!!open;
+        var d=node('details','','archive-group-folder');d.dataset.archiveFolder=i||'manage';d.open=folderState.has(d.dataset.archiveFolder)?folderState.get(d.dataset.archiveFolder):!!open;
         var summary=node('summary'),title=node('span','','archive-group-folder-title');
         title.append(node('small',i),node('span',cn),node('small',en));summary.append(title,node('span','+','archive-group-fold'));
         var body=node('div','','archive-group-folder-body');d.append(summary,body);return {d:d,body:body};
