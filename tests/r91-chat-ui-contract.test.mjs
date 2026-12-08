@@ -543,3 +543,39 @@ test('Archive V19 favorites retains real app destinations and has a plain gray p
   assert.match(html,/#profileAvatar\.archive-gray-avatar\{background:#dedede!important;mask-image:none/);
   assert.match(html,/avatarBox\.classList\.remove\('archive-gray-avatar'\);\s*avatarBox\.replaceChildren\(avatarImg\)/);
 });
+
+
+test('Archive V19 CAMERA uses the existing privacy-gated image picker and does not alter PHOTO',()=>{
+  const detail=read('chat/chat/chat-detail.html');
+  const extras=read('chat/chat/js/chat-extras.js');
+  const sw=read('sw.js');
+  assert.match(detail,/data-feat="camera"/);
+  assert.match(detail,/\['CAMERA','拍摄','camera'\]/);
+  assert.match(extras,/case 'camera': featCamera\(\); break;/);
+  assert.ok(detail.includes('js/chat-extras.js?t=20261209archivecamera1'));
+  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261209archivecamera1'));
+  const start=extras.indexOf('function openChatImagePicker(');
+  const end=extras.indexOf('// ============================================================',start);
+  assert.ok(start>=0 && end>start);
+  let input;
+  const pending=[],saved=[],clicks=[];
+  const document={createElement:()=>{
+    const attrs={};
+    input={style:{},files:[],value:'',setAttribute:(key,value)=>attrs[key]=value,removeAttribute:key=>delete attrs[key],
+      addEventListener:(name,fn)=>input[name]=fn,click:()=>clicks.push({multiple:input.multiple,capture:attrs.capture})};
+    return input;
+  },body:{appendChild:()=>{}}};
+  const api=new Function('document','confirmChatImagePrivacy','saveChatImageBatch','var chatImgInput=null;'+extras.slice(start,end)+';return {featImage,featCamera};')(document,fn=>pending.push(fn),files=>saved.push(files));
+  api.featCamera();
+  assert.equal(clicks.length,0,'camera must wait for consent');
+  pending.shift()();
+  assert.deepEqual(clicks[0],{multiple:false,capture:'environment'});
+  api.featImage();
+  assert.equal(clicks.length,1);
+  pending.shift()();
+  assert.deepEqual(clicks[1],{multiple:true,capture:undefined});
+  input.files=[{name:'test.jpg'}];input.change();
+  assert.equal(saved[0][0].name,'test.jpg');
+  input.files=[];input.change();
+  assert.equal(saved.length,1,'cancelling does not create a message');
+});
