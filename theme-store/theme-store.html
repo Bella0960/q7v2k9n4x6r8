@@ -247,12 +247,7 @@
     var bubbleScopeValue='global';
     var toastTimer=null;
     var defaultThemes=[
-      {id:'atmosphere',name:'薄影',eyebrow:'MONOCHROME',desc:'轻薄文字、无底色消息与侧滑会话面板；支持深浅切换，保留独立气泡设置。'},
-      {id:'default',name:'原生黑白',eyebrow:'01 / ORIGINAL',desc:'保留当前聊天界面的黑白基调与原有布局。'},
-      {id:'imessage',name:'iMessage 短信',eyebrow:'02 / MESSAGE',desc:'短信式消息布局与经典蓝灰气泡。'},
-      {id:'qq',name:'QQ 风格',eyebrow:'03 / CLASSIC',desc:'切换到项目已有的 QQ 聊天主题。'},
-      {id:'silver-butterfly',name:'银蝶之境',eyebrow:'04 / SILVER BUTTERFLY',desc:'珍珠雾白与透光银蝶，统一覆盖聊天、联系人和动态页面。'},
-      {id:'wechat',name:'微信',eyebrow:'05 / WECHAT',desc:'微信式聊天列表、单聊界面、通讯录与朋友圈；气泡可以独立选择。'}
+      {id:'default',name:'Archive V19',eyebrow:'01 / ARCHIVE',desc:'唯一正式聊天视觉。历史主题和素材保留归档，不再覆盖聊天界面。'}
     ];
     var defaultOwned=['default'];
     // Bubble-only preset: it is stored with ChatBeauty.save(), never as a page theme.
@@ -355,6 +350,7 @@
         '<div class="sample-row mine"><span class="sample-bubble" style="background:color-mix(in srgb,'+esc(my)+' '+myOpacity+'%,transparent);color:'+esc(myColor)+';border-radius:'+esc(myRadius)+';font-size:'+Number(myFont)+'px;padding:'+Math.max(2,Number(myPad)-.5)+'px '+(Number(myPad)+3)+'px;font-family:'+myFamily+'">有呀，等会见。</span><span class="sample-avatar">我</span></div>';
     }
     function themeArt(theme){
+      if(theme.id==='default')return '<div class="product-art" style="display:grid;place-items:center;background:#f7f7f7;border:1px solid #dedede;border-radius:0;color:#888;font:10px Courier New,monospace;letter-spacing:2px">ARCHIVE / V19</div>';
       if(theme.id==='atmosphere')return '<div class="product-art theme-art-atmosphere"><svg class="at-mini-symbol" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 49V30c0-12 8-20 18-20s18 8 18 20v19"/><path d="M22 49V30c0-7 4-12 10-12s10 5 10 12v19"/><path d="M29 49V31c0-2 1-4 3-4s3 2 3 4v18"/><path d="M10 53h44"/></svg><span class="at-mini-name">薄影</span><span class="art-bubble left">今天的风很轻。</span><span class="art-bubble right">慢慢走，我等你。</span></div>';
 
       if(theme.id==='wechat'){
@@ -520,43 +516,11 @@
       render();
     }
     function applyChatListTheme(){
-      var enabling=getChatListTheme()!=='editorial';
-      var previousTheme,previousOwned;
-      try {
-        previousTheme=localStorage.getItem(CHAT_LIST_THEME_KEY);
-        previousOwned=localStorage.getItem(OWN_KEY);
-        if(enabling){
-          // The independent list preference remains separate from ChatBeauty theme and bubbles.
-          localStorage.setItem(CHAT_LIST_THEME_KEY,'editorial');
-          if(localStorage.getItem(CHAT_LIST_THEME_KEY)!=='editorial')throw Error('未能保存列表主题');
-          var owned=getOwned();
-          if(owned.indexOf('messages-editorial')<0){
-            owned.push('messages-editorial');
-            if(!setOwned(owned))throw Error('未能保存主题收录记录');
-          }
-        }else{
-          localStorage.removeItem(CHAT_LIST_THEME_KEY);
-          if(localStorage.getItem(CHAT_LIST_THEME_KEY)!==null)throw Error('未能恢复默认列表');
-        }
-      }catch(error){
-        var restored=true;
-        try{
-          if(previousTheme===null)localStorage.removeItem(CHAT_LIST_THEME_KEY);
-          else if(previousTheme!==undefined)localStorage.setItem(CHAT_LIST_THEME_KEY,previousTheme);
-          if(previousOwned===null)localStorage.removeItem(OWN_KEY);
-          else if(previousOwned!==undefined)localStorage.setItem(OWN_KEY,previousOwned);
-          if(previousTheme!==undefined&&localStorage.getItem(CHAT_LIST_THEME_KEY)!==previousTheme)restored=false;
-          if(previousOwned!==undefined&&localStorage.getItem(OWN_KEY)!==previousOwned)restored=false;
-        }catch(rollback){restored=false;}
-        toast(restored?'列表主题没有保存成功，已恢复原设置':'列表主题保存失败且恢复未完成，请检查存储空间');
-        return false;
-      }
-      try{window.dispatchEvent(new CustomEvent('maomao:chat-list-theme-change',{detail:{theme:enabling?'editorial':'default'}}));}catch(e){}
-      toast(enabling?'已应用「留白 Messages」':'已恢复聊天列表默认样式');
-      render();
-      return true;
+      toast('历史聊天列表主题已退役，当前仅使用 Archive V19');
+      return false;
     }
     function applyTheme(id){
+      if(id!=='default'){toast('历史聊天主题已退役，当前仅使用 Archive V19');return false;}
       if(!window.ChatBeauty||!ChatBeauty.setThemePreset){toast('聊天主题模块暂不可用');return false;}
       var chosen=defaultThemes.filter(function(t){return t.id===id;})[0];
       if(!chosen){toast('主题不存在，请刷新商城后重试');return false;}
@@ -639,7 +603,7 @@
       else if(action.dataset.action==='bubble-apply')applyBubblePreset(id);
       else if(action.dataset.action==='font-apply')applyFont(id);
       else if(action.dataset.action==='font-default')useSystemFont();
-      else if(action.dataset.action==='market-preview'&&market)market.preview('atmosphere');
+      else if(action.dataset.action==='market-preview'&&market)toast('历史主题预览已退役');
       else if(action.dataset.action==='market-apply-theme'&&market)applyTheme('atmosphere');
       else if(action.dataset.action==='market-category')setCategory(id);
       else if(action.dataset.action==='market-widget-open'&&market)market.widgetRoute(id);
