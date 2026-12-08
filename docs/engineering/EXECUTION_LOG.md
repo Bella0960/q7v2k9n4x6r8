@@ -727,3 +727,7 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 ### Archive V19｜钱包折叠目录真实触控修复（2026-12-09）
 - 82155c50 的 Foundation run 48168558415 已通过此前首帧/导航/滑动及云收件箱检查，后在 walletPermissionRow 的真实 click 超时：cs-stage / cs-topbar 拦截指针。非钱包存储失败。其他已完成门禁中 Bottom UI、Performance、Tutorial、Account 均 success，综合契约当次读取仍运行。
 - 对 V19 设置滚动容器增加安全区 scroll-padding，避免 sticky 标题遮住滚动定位；浏览器测试使用正常居中滚动和 elementFromPoint 实际命中验证，保留真实 click、单击授权、账号/角色键精确比对、刷新保持、撤销及错误检查，不使用 force/evaluate click，不改钱包权限底层、不恢复旧视觉。修复待新精确 HEAD CI 验证，未发布、未合并。
+
+
+### Archive V19｜附件版本门禁兼容（2026-12-09）
+- 5a5a71e7 精确 HEAD 六项门禁 5/6 成功；Foundation run 48169224603，job 147842334855：Node 基础 287/287、构建回执、通话标题 1/1、图片刷新 1/1、首帧/滑动/钱包授权与撤销 1/1、R91 路由契约 29/29 全部通过；PWA navigation 44/45，唯一失败 release-account-assets-gate.test.mjs:57。实际 chat-detail.html 仅加载一次 chat-extras.js?t=20261209archivefile1，旧断言仅接受 fanwai/cards 后缀。保留日期及数字版本、唯一脚本、番外独立 JS/CSS、构建资产及账号安全全部断言，补充 archivefile 合法后缀，不修改产品加载或缓存行为。后续冷/热缓存及跨视口产品浏览器门禁尚未执行完；待新 SHA 验证。无合并或发布。
