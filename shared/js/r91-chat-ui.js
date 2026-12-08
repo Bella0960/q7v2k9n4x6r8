@@ -137,10 +137,17 @@
 
   // V19: no illustrated default avatars, including cached former built-in rabbit.
   // Only display nodes are normalized; uploaded images, pair avatars and stored profiles are untouched.
-  function isRetiredRabbit(img) {
-    try { return /\/assets\/avatar-bunny\.svg$/i.test(new URL(img.getAttribute('src') || '', document.baseURI).pathname); }
+  function isRetiredBuiltinAvatar(src) {
+    src=String(src||'').trim();
+    if(/^data:image\/svg\+xml[;,]/i.test(src)){
+      var a=2166136261,b=0;
+      for(var i=0;i<src.length;i++){var c=src.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=(Math.imul(b,31)+c)>>>0;}
+      return ["855:575332027:3708955492","1271:2464494304:2778812715","1271:3050287874:3216348523"].includes(src.length+':'+a+':'+b);
+    }
+    try { var url=new URL(src,document.baseURI);return url.origin===new URL(document.baseURI).origin && /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg$/i.test(url.pathname); }
     catch (_) { return false; }
   }
+  function isRetiredRabbit(img) {return isRetiredBuiltinAvatar(img.getAttribute('src'));}
   function replaceDefaultAvatar(element) {
     if (!element) return;
     if (element.classList.contains('group-avatar')) {
@@ -153,7 +160,7 @@
     images.filter(isRetiredRabbit).forEach(function(img){img.remove();});
     var realImage=element.querySelector('img');
     var background = String(element.style && element.style.backgroundImage || '');
-    if (/avatar-bunny\.svg(?:[?#'")]|$)/i.test(background)) { element.style.backgroundImage='none'; background=''; }
+    if (/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#'")]|$)/i.test(background) || isRetiredBuiltinAvatar(background.replace(/^url\(["']?|["']?\)$/g,''))) { element.style.backgroundImage='none'; background=''; }
     element.classList.remove('r91-bunny-avatar');
     delete element.dataset.r91Bunny;
     if (realImage || (background && background !== 'none' && /url\(/i.test(background))) {
