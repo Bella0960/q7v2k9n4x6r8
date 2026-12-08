@@ -158,7 +158,7 @@ test('Archive V19 private header is scoped and reuses the real chat mode and dia
   assert.match(css, /backdrop-filter:blur\(15px\)/);
   assert.match(detail, /classList\.toggle\('archive-v19-private', !isGroupChat\)/);
   assert.match(detail, /return !isGroupChat && !!shell && \(!preset \|\| preset === 'default'\)/);
-  assert.match(detail, /chatModeTrigger\.addEventListener\('click', openChatModeSheet\)/);
+  assert.match(detail, /chatModeTrigger\.addEventListener\('click', function \(\) \{[\s\S]*?else openChatModeSheet\(\);/);
   assert.match(detail, /event\.stopImmediatePropagation\(\);\s*openChatModeSheet\(\);\s*\}, true\)/);
   assert.match(detail, /isArchiveV19PrivateHeader\(\) && \(event\.key === 'Enter' \|\| event\.key === ' '\)/);
   assert.match(detail, /attributeFilter:\['data-chat-theme-preset'\]/);
@@ -204,4 +204,38 @@ test('Archive V19 stream and composer preserve the real message and action contr
   for (const action of ['img','location','voice-msg','video','redpacket','transfer','gift','favorites','sticker']) {
     assert.ok(detail.includes('data-feat="' + action + '"'));
   }
+});
+
+test('Archive V19 retains exact header and mode vocabulary and real state', () => {
+  const detail=read('chat/chat/chat-detail.html');
+  assert.match(detail,/archiveStatusTranslated \? '\[ 对话档案 \]' : 'ARCHIVE \/ CHAT'/);
+  assert.match(detail,/state === 'typing' \? '正在输入：'/);
+  assert.match(detail,/state === 'narration' \? '旁白'/);
+  assert.match(detail,/headingLeft\.textContent = 'CHAT MODE'/);
+  assert.match(detail,/headingRight\.textContent = 'SELECT'/);
+  assert.match(detail,/caption\.textContent = chatTitle \? chatTitle\.textContent : ''/);
+  assert.match(detail,/archiveValue\.textContent = active \? '\[ ON \]' : '\[ SELECT \]'/);
+  assert.match(detail,/querySelector\('\.chat-mode-close'\)\.textContent = '\[ CLOSE \]'/);
+  assert.match(detail,/chatInput\.placeholder = isArchiveV19PrivateHeader\(\) \? 'Write something…' : '发送消息…'/);
+  assert.match(detail,/archive-v19-fidelity-labels/);
+});
+test('Archive V19 matrix preserves original ordered English labels, translation and live action delegation', () => {
+  const detail=read('chat/chat/chat-detail.html');
+  const adapter=detail.match(/<script id="archive-v19-matrix-adapter">([\s\S]*?)<\/script>/)?.[1];
+  assert.ok(adapter);
+  assert.doesNotThrow(()=>new Function(adapter));
+  const expected=['PHOTO','CAMERA','FILE','MUSIC','FAVORITE','VOICE','VIDEO','LOCATION','CARD','RED PACKET','TRANSFER','GIFT','STICKERS','VOICE INPUT','MEET','REPLAY','ANNIVERSARY','NARRATION','LIVE ROOM','CHAT MODE','CONTINUE'];
+  const labels=Array.from(adapter.matchAll(/\['([A-Z &]+)','[^']+','[^']+'\]/g),m=>m[1]);
+  assert.deepEqual(labels,expected);
+  assert.match(adapter,/'\[ MEDIA ARCHIVE \]'/);
+  assert.match(adapter,/'\[ COMM & TOOLS \]'/);
+  assert.match(adapter,/'\[ TRANSLATE \]'/);
+  assert.match(adapter,/'\[ 原 文 \]'/);
+  assert.match(adapter,/String\(index\)\.padStart\(2,'0'\)/);
+  assert.match(adapter,/if\(!real\|\|real\.disabled\|\|real\.hidden\)\{b\.disabled=true/);
+  assert.match(adapter,/if\(!action\|\|action\.disabled\|\|action\.hidden\|\|!enabled\(\)\)return/);
+  assert.match(adapter,/action\.click\(\)/);
+  assert.match(adapter,/sheet\.querySelectorAll\('\.plus-item\[data-feat\]'\)/);
+  assert.match(adapter,/root\.hidden=true/);
+  assert.match(adapter,/window\.closePlusPanel/);
 });
