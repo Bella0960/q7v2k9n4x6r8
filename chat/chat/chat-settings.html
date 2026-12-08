@@ -3957,7 +3957,7 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     'actionAutoMoment':[5,'01',''],'actionFollowUp':[5,'03',''],'actionAutoComment':[5,'04',''],'actionAutoInteract':[5,'05',''],'actionSmGen':[5,'06','[ VIEW ]'],'时刻':[5,'07','[ VIEW ]'],
     '足迹':[6,'01','[ VIEW ]'],'面具':[6,'02','[ VIEW ]'],'actionExport':[6,'03','[ TXT ]']
   };
-  const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||n.parentElement.id==='groupInfoSection');
+  const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||(group&&n.parentElement.id==='groupInfoSection'));
   const cards=originalLists.flatMap(list=>Array.from(list.children).filter(n=>n.classList.contains('settings-card')));
   const moved=new Set();let danger=null;
   const manage=folder('','[ MANAGE ]','',false);
@@ -3989,7 +3989,7 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     const panel=el('div','archive-portrait-setting-panel');panel.hidden=true;
     const role=new URLSearchParams(location.search).get('roleId')||'';
     function key(){const account=window.__MAO_ACCOUNT_SCOPE__?.accountId||document.querySelector('meta[name="mao-account-id"]')?.content||'';return account&&role?'archive_v19_portraits:'+encodeURIComponent(String(account))+':'+encodeURIComponent(role):'';}
-    function read(){try{const p=JSON.parse(localStorage.getItem(key())||'{}');return {role:p.role===true,self:p.self===true};}catch(_){return {role:false,self:false};}}
+    function read(){try{const k=key();if(!k)return {role:false,self:false};const p=JSON.parse(localStorage.getItem(k)||'{}');return {role:p.role===true,self:p.self===true};}catch(_){return {role:false,self:false};}}
     const buttons=[];
     for(const [side,cn,i] of [['role','左侧 · 角色头像','01'],['self','右侧 · 我的头像','02']]){
       const b=el('button','archive-portrait-setting',cn);b.type='button';b.dataset.i=i;const v=el('span','archive-settings-value');b.appendChild(v);buttons.push({b,v,side});panel.appendChild(b);
@@ -4006,6 +4006,7 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
   originalLists.forEach(list=>{if(Array.from(list.children).some(n=>!moved.has(n))){remainder.body.appendChild(list);}else{list.hidden=true;}});
   if(remainder.body.children.length)root.body.appendChild(remainder.d);
   stage.querySelectorAll(':scope > .section-label,#groupInfoSection > .section-label').forEach(n=>n.hidden=true);
+  stage.querySelectorAll('#groupInfoSection > .settings-list').forEach(n=>{if(!group)n.hidden=true;});
   stage.appendChild(root.d);
 })();
 </script>
