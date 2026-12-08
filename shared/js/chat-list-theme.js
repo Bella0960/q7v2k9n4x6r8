@@ -21,7 +21,7 @@
 
   function setTheme(theme) {
     applyTheme();
-    return theme === '' || theme == null;
+    return theme === '' || theme === 'default' || theme == null;
   }
 
   global.MAOMAOChatListTheme = {
