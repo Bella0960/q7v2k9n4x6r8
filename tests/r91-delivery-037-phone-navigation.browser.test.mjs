@@ -209,7 +209,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
         frame.nav.radius === '0px' && frame.nav.top >= -1 && frame.nav.bottom <= 110, `V19 header geometry changed: ${JSON.stringify(frame)}`);
       assert.ok(frame.nav.controls.length===6,'home must expose four tabs and two actions');
       for(const [i,target] of frame.nav.controls.entries()) {
-        assert.ok(target.width>=43.5 && target.height>=43.5 && target.left>=frame.nav.left-1 && target.right<=frame.nav.right+1,'header target clipped');
+        assert.ok(target.width>=43.5 && target.height>=43.5 && target.left>=frame.nav.left-1 && target.right<=frame.nav.right+1,'header target clipped: '+JSON.stringify({frame:frame.label,target,nav:frame.nav}));
         if(i) assert.ok(frame.nav.controls[i-1].right<=target.left+1,'header controls overlap');
       }
     }

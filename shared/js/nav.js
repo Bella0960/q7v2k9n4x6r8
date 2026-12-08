@@ -74,6 +74,11 @@
           .archive-v19-rootnav .archive-actions{gap:8px}
           .archive-v19-rootnav .archive-action{color:#333;text-decoration:underline;text-decoration-color:#ccc;text-underline-offset:4px}
           .archive-v19-rootnav .archive-tab:focus-visible,.archive-v19-rootnav .archive-action:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+          /* Keep the live navigation hit areas stable during native-feel transitions. */
+          html.nf-hide:has(body.archive-v19-root){transform:none!important}
+          @keyframes archiveV19RootFade{from{opacity:.94;transform:none}to{opacity:1;transform:none}}
+          html.nf-enter:has(body.archive-v19-root){animation-name:archiveV19RootFade!important}
+          .archive-v19-rootnav :is(.archive-tab,.archive-action):active{transform:none!important;opacity:.65}
           .archive-v19-add{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(247,247,247,.48);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
           .archive-v19-add-content{width:85%;max-width:350px;padding:0 0 25px;color:#444}
           .archive-v19-add-head{display:flex;justify-content:space-between;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888}

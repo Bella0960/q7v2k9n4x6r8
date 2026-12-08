@@ -44,13 +44,15 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         const row = page.locator('[data-id="v11-role"]');
         await row.waitFor();
         await row.locator('.chat-time [aria-label="新消息"]').waitFor();
-        await row.locator('.chat-avatar img[src*="avatar-bunny"]').waitFor();
-        assert.equal(await page.getByRole('heading', { name: '最近对话' }).count(), 1);
+        await row.locator('.chat-avatar.archive-gray-avatar').waitFor();
+        assert.equal(await row.locator('.chat-avatar img,.chat-avatar svg').count(),0,'default portrait is plain gray');
+        await page.locator('.archive-v19-rootnav').waitFor();
+        assert.equal(await page.locator('.chat-theme-header:visible,.floating-nav').count(),0);
         assert.equal(await page.getByRole('button', { name: '更换封面' }).isVisible(), true);
         if(colorScheme==='dark') {
           await assertReadable(row.locator('.chat-name'), 'night conversation title');
           await assertReadable(row.locator('.chat-last-msg'), 'night conversation preview');
-          await assertReadable(page.locator('.floating-nav .active'), 'night active tab');
+          await assertReadable(page.locator('.archive-v19-rootnav [aria-current="page"]'), 'night active tab');
         }
         if (shots) await page.screenshot({ path: shots + '/home-' + width + '-' + colorScheme + '.png' });
         await row.click();
@@ -62,18 +64,29 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
           await assertReadable(page.locator('#chat-title'), 'night detail header');
           await assertReadable(page.locator('#chat-input'), 'night composer');
         }
-        assert.equal(Math.round((await text.boundingBox()).height), 40);
-        assert.equal(Math.round((await voice.boundingBox()).height), 40);
+        for(const message of [text,voice]){
+          await message.waitFor({state:'visible'});
+          const style=await message.evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,radius:s.borderRadius,shadow:s.boxShadow,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height};});
+          assert.equal(style.bg,'rgba(0, 0, 0, 0)','V19 message has no old fill');
+          assert.equal(style.radius,'0px');
+          assert.equal(style.shadow,'none');
+          assert.ok(style.width>0&&style.height>0,'actual message content stays visible');
+        }
         await page.locator('#plus-action-btn').click();
         const menu = page.locator('#plusPanelOverlay.active #plusPanelSheet');
         await menu.waitFor();
         assert.equal(await menu.locator('[data-plus-section="group"]').isDisabled(), true);
-        await menu.locator('[data-plus-section="more"]').click();
-        await menu.locator('[data-feat="video"]').waitFor();
+        const matrix=menu.locator('#archiveV19Matrix');
+        await matrix.waitFor();
+        assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0,'private chat has no group capabilities');
+        const more=matrix.locator('details > summary');
+        await more.click();
+        await matrix.locator('[data-archive-action="sticker"]').waitFor();
+        await matrix.locator('[data-archive-action="video"]').waitFor();
         if (shots) await page.screenshot({ path: shots + '/plus-' + width + '-' + colorScheme + '.png' });
-        await menu.locator('[data-plus-section="more"]').click();
-        await menu.locator('[data-feat="video"]').waitFor({ state: 'hidden' });
-        await menu.locator('[data-feat="img"]').click();
+        await more.click();
+        await matrix.locator('[data-archive-action="sticker"]').waitFor({ state: 'hidden' });
+        await matrix.locator('[data-archive-action="img"]').click();
         const consent = page.locator('#chatImagePrivacyContinue');
         await consent.waitFor();
         const file = page.waitForEvent('filechooser');
@@ -85,21 +98,30 @@ test('V11 uses real chat routes, read pointers, settings and attachment handlers
         }
         await page.goto(origin + '/chat/chat/chat-detail.html?id=g-v11');
         await page.locator('#plus-action-btn').click();
-        await page.locator('#plusPanelSheet [data-plus-section="group"]').click();
+        const groupMatrix=page.locator('#plusPanelSheet #archiveV19Matrix');
+        await groupMatrix.waitFor();
+        await groupMatrix.locator('details > summary').click();
         for (const feature of ['group-poll', 'group-chain', 'group-call']) {
-          await page.locator('#plusPanelSheet [data-feat="' + feature + '"]').waitFor();
+          const action=groupMatrix.locator('[data-archive-action="' + feature + '"]');
+          await action.waitFor();
+          assert.equal(await action.isEnabled(),true);
         }
         await page.goto(origin + '/chat/chat/chat-settings.html?roleId=g-v11');
         await page.waitForURL(/group-play[.]html[?]id=g-v11/);
         const expand = page.locator('[data-group-action="expand"]');
         await expand.click();
-        const tools = page.locator('.group-home-tools button');
-        await tools.first().waitFor();
-        assert.equal(await tools.count(), 3);
         assert.equal(await page.getByRole('button', { name: '邀请成员' }).isEnabled(), true);
+        assert.equal(await page.getByRole('button', { name: '移除成员' }).isEnabled(), true);
+        await page.locator('.archive-group-folder[data-archive-folder="03"] > summary').click();
+        for(const feature of ['notice','search','background']){
+          const tool=page.locator('.group-home-row[data-group-action="'+feature+'"]');
+          await tool.waitFor();
+          assert.equal(await tool.isEnabled(),true);
+          if(colorScheme==='dark') await assertReadable(tool,'night group tool '+feature);
+        }
+        await page.locator('.archive-group-folder[data-archive-folder="02"] > summary').click();
         if(colorScheme==='dark') {
-          for(const button of await tools.all()) await assertReadable(button,'night group tool');
-          for(const button of await page.locator('.group-home-quick button').all()) await assertReadable(button,'night group quick setting');
+          for(const button of await page.locator('.archive-group-folder[data-archive-folder="02"] .group-home-toggle').all()) await assertReadable(button,'night group quick setting');
           await assertReadable(page.locator('.group-home-row').first(),'night group settings row');
         }
         if (shots) await page.screenshot({ path: shots + '/group-settings-' + width + '-' + colorScheme + '.png' });
@@ -165,6 +187,15 @@ test('V11 real settings persistence, isolation and failed writes', {timeout:9000
     const read = key => page.evaluate(k=>localStorage.getItem(k),key);
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=fixture-a');
     await page.locator('body.r91-v11-settings').waitFor();
+    async function openSettingsFolders(){
+      const index=page.locator('#archiveSettingsIndex');
+      await index.waitFor();
+      if(!await index.evaluate(el=>el.open)) await index.locator(':scope > summary').click();
+      for(const folder of await index.locator(':scope > .archive-settings-folder-body > details.archive-settings-folder').all()){
+        if(!await folder.evaluate(el=>el.open)) await folder.locator(':scope > summary').click();
+      }
+    }
+    await openSettingsFolders();
     for (const [action,control,key] of controls) {
       assert.equal(await page.locator('#'+control).isChecked(),false,control+' default');
       await page.locator('#'+action).click();
@@ -183,6 +214,7 @@ test('V11 real settings persistence, isolation and failed writes', {timeout:9000
     await page.locator('#memOptList [data-limit="30"]').click();
     assert.equal(await read('chat_memory_limit_fixture-a'),'30');
     await page.reload();
+    await openSettingsFolders();
     for (const [,control] of controls) assert.equal(await page.locator('#'+control).isChecked(),true,control+' restored');
     assert.equal(await page.locator('#proactiveContactInterval').inputValue(),'48');
     assert.equal(await page.locator('#bubbleModeOptions [data-mode="multi"]').getAttribute('aria-checked'),'true');
@@ -205,7 +237,8 @@ test('V11 real settings persistence, isolation and failed writes', {timeout:9000
     // The settings route links its stylesheet directly; Vite may bundle
     // or strip the original link attribute. Verify actual rendered tokens.
     await page.waitForFunction(() => !!getComputedStyle(document.body).getPropertyValue('--r91-surface').trim());
-    assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+    assert.equal(await page.locator('.cs-title').evaluate(el=>getComputedStyle(el).fontSize),'9px');
+    assert.equal(await page.locator('#archiveSettingsIndex').count(),1);
     // Chat home is the route that actually uses the R91 runtime loader.
     await page.goto(origin + '/chat/chat/chat.html');
     await page.waitForFunction(()=>window.__MAOMAO_R91_CHAT_UI__ === true &&
