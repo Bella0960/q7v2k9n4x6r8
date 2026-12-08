@@ -11,48 +11,57 @@ const contacts = '/chat/contacts/contacts.html';
 const server = await preview({preview:{host:'127.0.0.1',port:0}});
 const origin = 'http://127.0.0.1:' + server.httpServer.address().port;
 
+// The V19 header replaces the retired dock. Preserve navigation, hit targets,
+ // scroll reachability and modal isolation through actual visible controls.
 async function checkDock(page, active, stage, rows) {
-  const nav = page.locator('.floating-nav');
-  await nav.waitFor();
+  const nav = page.locator('.archive-v19-rootnav');
+  await nav.waitFor({state:'visible'});
   assert.equal(await nav.count(),1);
-  assert.equal(await nav.locator('a').count(),4);
-  assert.equal(await nav.locator('.active').innerText(),active);
-  if (page.viewportSize().width < 500) {
-    const indicator = page.locator('.maomao-global-home-indicator-hit-target');
-    await indicator.waitFor({state:'visible'});
-    const line = await indicator.boundingBox();
-    for (const link of await nav.locator('a').all()) {
-      const target = await link.boundingBox();
-      assert.ok(target.y + target.height <= line.y + 1,
-        'return-to-desktop indicator must not overlap dock buttons');
-    }
-  }
+  assert.equal(await nav.locator('a.archive-tab').count(),4);
+  assert.deepEqual(await nav.locator('a.archive-tab').allTextContents(),['CHATS','CONTACTS','MOMENTS','ME']);
+  assert.equal(await nav.locator('[aria-current="page"]').getAttribute('aria-label'),active);
+  assert.equal(await page.locator('.floating-nav,.bottom-nav,.chat-bottom-bar').count(),0,'retired navigation must not mount');
   const box = await nav.boundingBox();
   const shell = await page.locator('.phone-mockup').boundingBox();
   assert.ok(Math.abs(box.x + box.width / 2 - shell.x - shell.width / 2) < 2);
   assert.ok(box.x >= shell.x && box.x + box.width <= shell.x + shell.width + 1);
-  assert.ok(box.y + box.height <= shell.y + shell.height + 1);
-  const theme = await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset');
-  if (page.viewportSize().width < 500 && theme !== 'wechat') {
-    assert.ok(shell.y + shell.height - box.y - box.height >= 33, 'dock clears the simulated home safe area');
-    const band = await nav.evaluate(el=>{const s=getComputedStyle(el,'::after');return {height:parseFloat(s.height),background:s.backgroundColor,dock:getComputedStyle(el).backgroundColor};});
-    assert.ok(band.height>=shell.y+shell.height-box.y-box.height-1,'solid dock extends to the bottom of the shell');
-    assert.equal(band.background,band.dock,'gesture band uses the dock surface');
-
-  }
-  for (const link of await nav.locator('a').all()) {
+  assert.ok(box.y >= shell.y - 1 && box.y + box.height <= shell.y + shell.height + 1);
+  const controls = await nav.locator('a,button').all();
+  let previous;
+  for (const link of controls) {
     const target = await link.boundingBox();
-    assert.ok(target.width >= 43.5 && target.height >= 43.5, `navigation target must be at least 44 × 44 CSS pixels, got ${target.width} × ${target.height}`);
+    assert.ok(target.width >= 43.5 && target.height >= 43.5, 'navigation target must be at least 44 × 44 CSS pixels');
+    assert.ok(target.x >= box.x - 1 && target.x + target.width <= box.x + box.width + 1,'navigation must stay inside the shell');
+    if(previous) assert.ok(previous.x+previous.width <= target.x+1,'navigation controls must not overlap');
+    previous=target;
   }
-  assert.equal(await nav.locator('[aria-current="page"]').innerText({timeout:1000}),active);
+  if (page.viewportSize().width < 500) {
+    const indicator = page.locator('.maomao-global-home-indicator-hit-target');
+    await indicator.waitFor({state:'visible'});
+    const line = await indicator.boundingBox();
+    assert.ok(box.y+box.height <= line.y+1,'desktop return target must not overlap header');
+  }
   if (!stage) return;
   const scroll = page.locator(stage);
   const before = await scroll.evaluate(el => ({height:el.clientHeight, content:el.scrollHeight}));
   assert.ok(before.content > before.height);
   await scroll.evaluate(el => {el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });});
   const last = await page.locator(rows).last().boundingBox();
-  assert.ok(last.y + last.height <= box.y + 1,`last row can scroll above the dock (${theme}, row bottom ${last.y + last.height}, dock top ${box.y})`);
+  const view = await scroll.boundingBox();
+  assert.ok(last.y >= box.y+box.height-1 && last.y+last.height <= view.y+view.height+1,'last row must be fully reachable below the header');
   assert.deepEqual(await nav.boundingBox(),box);
+}
+async function openAdd(page) {
+  await page.locator('.archive-action').filter({hasText:'[ ADD ]'}).click();
+  await page.locator('.archive-v19-add [role="dialog"]').waitFor();
+}
+function archiveOption(page,label) {
+  return page.locator('.archive-v19-add-option').filter({hasText:label});
+}
+async function openGroup(page) {
+  await openAdd(page);
+  await archiveOption(page,'NEW GROUP').click();
+  await page.locator('#groupModalBackdrop.show').waitFor();
 }
 
 test('bottom controls on real chat, contacts and standalone pages', async t => {
@@ -82,10 +91,10 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await checkDock(page,'聊天','.main-stage','.chat-slim-card');
         assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0, 'retired cards and entry points stay absent');
         assert.equal(await page.locator('.wechat-home-header, #wechatMenu').count(), 0, 'WeChat controls are not mounted in V11');
-        assert.ok(await page.locator('#chatHomeBack').isVisible());
+        assert.ok(await page.locator('.archive-home-index summary').isVisible());
         const originalUrl = page.url();
         await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
-        if (shots) await page.screenshot({path:shots+'/v11-'+width+'.png'});
+        if (shots) await page.screenshot({path:shots+'/archive-v19-'+width+'.png'});
         // Use a browser-generated PNG so the real upload/Canvas pipeline runs.
         const png = await page.evaluate(() => {
           const canvas=document.createElement('canvas');canvas.width=12;canvas.height=8;
@@ -101,28 +110,50 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await page.waitForFunction(()=>document.querySelector('#coverBox').style.backgroundImage.includes('data:image/jpeg'));
         assert.equal(await page.evaluate(()=>localStorage.getItem('chat_list_cover_v1')),savedCover);
         assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #profileModal').count(),0);
-        const group = page.locator('#silverGroupEntryBtn, #groupEntryBtn').filter({visible:true}).first();
-        assert.equal(await group.count(), 1, 'default group entry must exist');
-        {
-          await group.click();
-          if (await page.locator('#menuGroup').isVisible()) await page.locator('#menuGroup').click();
-          await page.locator('#groupModalBackdrop.show').waitFor();
-          assert.equal(page.url(), originalUrl, 'group entry opens the modal without navigating');
-          const modalCoversDock = await page.locator('.floating-nav').evaluate(nav => {
-            const box = nav.getBoundingClientRect();
-            return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-              ?.closest('#groupModalBackdrop');
-          });
-          assert.ok(modalCoversDock, 'modal blocks clicks on the dock underneath');
-          await page.locator('#groupModalCancel').click();
-        }
-        await page.locator('#chatHomeSearch').click();
-        await page.waitForURL('**/chat/chat/chat-search.html');
+        await openGroup(page);
+        assert.equal(page.url(), originalUrl,'group entry opens the modal without navigating');
+        const modalCoversNav = await page.locator('.archive-v19-rootnav').evaluate(nav => {
+          const box=nav.getBoundingClientRect();
+          return !!document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('#groupModalBackdrop');
+        });
+        assert.ok(modalCoversNav,'modal blocks clicks on the header underneath');
+        await page.locator('#groupModalCancel').click();
+        // Original in-place transparent V19 search; no navigation until a real hit is chosen.
+        const searchTrigger=page.locator('.archive-action').filter({hasText:'[ SEARCH ]'});
+        await searchTrigger.click();
+        const searchOverlay=page.locator('.archive-v19-search-overlay.active');
+        await searchOverlay.waitFor();
+        assert.equal(page.url(),originalUrl);
+        assert.equal(await searchOverlay.locator('.sysheader').innerText(),'SEARCH\nARCHIVE INDEX');
+        assert.equal(await searchOverlay.evaluate(el=>getComputedStyle(el).backdropFilter),'blur(20px)');
+        assert.equal(await searchOverlay.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(247, 247, 247, 0.75)');
+        assert.equal(await page.locator('.main-stage').evaluate(el=>el.inert),true);
+        const searchInput=searchOverlay.locator('#overlaySearch');
+        await searchInput.fill('联系人 35');
+        const searchHit=searchOverlay.locator('.search-result');
+        await searchHit.waitFor();
+        assert.equal(await searchHit.count(),1);
+        assert.equal(await searchHit.innerText(),'联系人 35\nCONTACT');
+        if(shots)await page.screenshot({path:shots+'/archive-search-'+width+'.png'});
+        await searchInput.fill('不存在的档案');
+        assert.equal(await searchOverlay.locator('.search-result').count(),0);
+        await searchOverlay.locator('.list-empty').waitFor();
+        await searchOverlay.locator('.close').click();
+        assert.equal(await page.locator('.archive-v19-search-overlay').count(),0);
+        assert.equal(await page.locator('.main-stage').evaluate(el=>el.inert),false);
+        assert.equal(page.url(),originalUrl);
+        await searchTrigger.click();
+        await searchOverlay.waitFor();
+        await searchOverlay.locator('#overlaySearch').fill('联系人 35');
+        await searchOverlay.locator('.search-result').click();
+        await page.waitForURL(/chat-detail[.]html[?]id=fixture-34$/);
         await page.goBack();
-        await page.locator('#chatHomeBack').click();
+        assert.equal(await page.locator('.archive-v19-search-overlay').count(),0);
+        await page.locator('.archive-home-index summary').click();
+        await page.locator('.archive-quiet-links a[href$="index.html"]').click();
         await page.waitForURL('**/index.html');
         await page.goBack();
-        await page.locator('.floating-nav a').nth(1).click();
+        await page.locator('.archive-v19-rootnav a.archive-tab').nth(1).click();
         await page.waitForURL('**'+contacts);
         await checkDock(page,'联系人','.contact-stage','.contact-item');
         await page.locator('#searchInput').fill('联系人 35');
@@ -132,69 +163,51 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         const colors = () => page.evaluate(() => ['.phone-mockup','.contact-stage','.search-box','.contact-item']
           .map(selector=>getComputedStyle(document.querySelector(selector)).backgroundColor));
         const normal = await colors();
-        assert.deepEqual(normal,['rgb(250, 250, 250)','rgb(250, 250, 250)','rgb(255, 255, 255)','rgb(255, 255, 255)']);
+        assert.equal(normal[0],'rgb(247, 247, 247)','V19 contact surface');
+        assert.equal(normal[3],'rgba(0, 0, 0, 0)','V19 contact rows have no filled cards');
         for (const theme of ['silver-butterfly','wechat']) {
           await page.evaluate(theme=>localStorage.setItem('maomao_chat_theme_preset',theme),theme);
           await page.reload();
-          assert.equal(await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset'),theme);
+          assert.equal(await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset'),'default');
+          assert.equal(await page.evaluate(()=>localStorage.getItem('maomao_chat_theme_preset')),theme,'preserve archived preference');
           await checkDock(page,'联系人','.contact-stage','.contact-item');
-          assert.notDeepEqual(await colors(),normal,theme+' retains its surfaces');
-          await page.locator('.floating-nav a').first().click();
+          assert.deepEqual(await colors(),normal,'retired theme cannot override V19');
+          await page.locator('.archive-v19-rootnav a.archive-tab').first().click();
           await page.waitForURL('**'+root);
           await checkDock(page,'聊天','.main-stage','.chat-slim-card');
-          assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0);
-          if (theme === 'wechat') {
-            assert.ok(await page.locator('.wechat-home-header h1').isVisible());
-            assert.equal(await page.locator('.wechat-home-header h1').innerText(), '微信');
-            assert.equal(await page.locator('.chat-theme-header').isVisible(), false);
-            assert.ok(await page.locator('#wechatHomeSearch').isVisible());
-            assert.ok(await page.locator('#wechatHomeBack').isVisible());
-            await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
-            if (shots) await page.screenshot({path:shots+'/wechat-'+width+'.png'});
-            await page.locator('#wechatGroupEntryBtn').click();
-            assert.ok(await page.locator('#wechatMenu').isVisible());
-            assert.equal(await page.locator('#menuRealFriends').isVisible(), false, 'guest cannot access account-only menu');
-            assert.equal(await page.locator('#menuRealScan').isVisible(), false);
-            await page.locator('#menuGroup').click();
-            await page.locator('#groupModalBackdrop.show').waitFor();
-            assert.equal(await page.locator('#wechatMenu').isVisible(), false);
-            if (shots) await page.screenshot({path:shots+'/wechat-group-'+width+'.png'});
+          assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(),0);
+          assert.equal(await page.locator('.wechat-home-header:visible, #wechatMenu:visible').count(),0);
+          if(theme==='wechat'){
+            await openAdd(page);
+            assert.equal(await archiveOption(page,'SCAN QR').isDisabled(),true,'guest cannot scan');
+            await archiveOption(page,'NEW CONTACT').click();
+            assert.equal(await archiveOption(page,'IDENTITY CHECK').isDisabled(),true,'guest cannot access account-only friends');
+            await page.locator('.archive-v19-add-close').click();
+            await openGroup(page);
+            if(shots) await page.screenshot({path:shots+'/archive-group-'+width+'.png'});
             await page.locator('#groupNameInput').fill('验收群聊');
             await page.locator('#groupMembersList .group-member-item').first().click();
             await page.locator('#groupModalCreate').click();
             await page.locator('#groupModalBackdrop.show').waitFor({state:'hidden'});
-            assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('phone_groups') || '[]').filter(g=>g.name==='验收群聊').length), 1);
+            assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('phone_groups')||'[]').filter(g=>g.name==='验收群聊').length),1);
             await page.locator('.chat-group-card').filter({hasText:'验收群聊'}).waitFor();
-            await page.evaluate(() => {
-              localStorage.setItem('maomao_chat_theme_preset','default');
-              window.dispatchEvent(new Event('maomao:chat-theme-change'));
-            });
-            await page.locator('.wechat-home-header').waitFor({state:'detached'});
-            assert.equal(await page.locator('#wechatMenu').count(), 0);
-            assert.ok(await page.locator('#silverGroupEntryBtn').isVisible());
-            assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0);
-            await page.evaluate(() => {
-              localStorage.setItem('maomao_chat_theme_preset','wechat');
-              window.dispatchEvent(new Event('maomao:chat-theme-change'));
-            });
-            await page.locator('#wechatGroupEntryBtn').waitFor();
-            assert.equal(await page.locator('#wechatGroupEntryBtn').count(), 1);
-            assert.equal(await page.locator('#wechatMenu').isVisible(), false);
-          } else {
-            assert.equal(await page.locator('.wechat-home-header, #wechatMenu').count(), 0);
+            await page.evaluate(()=>{localStorage.setItem('maomao_chat_theme_preset','wechat');window.dispatchEvent(new Event('maomao:chat-theme-change'));});
+            assert.equal(await page.locator('.phone-mockup').getAttribute('data-chat-theme-preset'),'default');
+            assert.equal(await page.locator('.wechat-home-header:visible,#wechatMenu:visible').count(),0);
           }
           await page.goBack();
           await checkDock(page,'联系人');
         }
         for (const [index,route,label] of [[2,'/chat/moments/moments.html','空间'],[3,'/profile/profile.html','我的']]) {
-          await page.locator('.floating-nav a').nth(index).click();
+          await page.locator('.archive-v19-rootnav a.archive-tab').nth(index).click();
           await page.waitForURL('**'+route);
-          assert.equal(await page.locator('.floating-nav [aria-current="page"]').innerText(),label);
+          assert.equal(await page.locator('.archive-v19-rootnav [aria-current="page"]').getAttribute('aria-label'),label);
           await checkDock(page,label);
           if (index===3) {
-            await page.locator('a.profile-edit-btn').click();
+            await page.locator('.archive-me-section a[href="edit-profile.html"]').click();
             await page.waitForURL('**/profile/edit-profile.html');
-            await page.locator('.ep-avatar-preset[data-avatar-src="../assets/avatar-bunny.svg"]').click();
+            assert.equal(await page.locator('.ep-avatar-preset').count(),1);
+            await page.locator('.ep-avatar-preset[data-avatar-src="gray"]').click();
             await page.locator('#btnSave').click();
             await page.waitForURL('**/profile/profile.html');
             await page.locator('#profileAvatar img').waitFor();
@@ -205,7 +218,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         }
         for (const standalone of ['/cafe/cafe.html','/games/games.html','/chat/chat/chat-detail.html?id=fixture-0']) {
           await page.goto(origin+standalone);
-          assert.equal(await page.locator('.floating-nav').count(),0,standalone);
+          assert.equal(await page.locator('.floating-nav,.archive-v19-rootnav').count(),0,standalone);
         }
       } finally {
         await context.close();
@@ -242,12 +255,13 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
       const page=await context.newPage();
       page.setDefaultTimeout(10000);
       await page.goto(origin+root);
-      for (const [id,path] of [['menuRealFriends','/chat/contacts/real-friends.html'],['menuRealScan','/chat/contacts/scan-friend.html']]) {
+      for (const [id,path] of [['IDENTITY CHECK','/chat/contacts/real-friends.html'],['SCAN QR','/chat/contacts/scan-friend.html']]) {
         await page.waitForFunction(owner=>window.MAOMAORealChatList?.owner()===owner,owner);
-        await page.locator('#wechatGroupEntryBtn').click();
-        await page.locator('#'+id).waitFor();
-        if (shots && id==='menuRealFriends') await page.screenshot({path:shots+'/wechat-auth-menu-390.png'});
-        await page.locator('#'+id).click();
+        await openAdd(page);
+        if(id==='IDENTITY CHECK') await archiveOption(page,'NEW CONTACT').click();
+        assert.equal(await archiveOption(page,id).isEnabled(),true);
+        if (shots && id==='IDENTITY CHECK') await page.screenshot({path:shots+'/archive-auth-menu-390.png'});
+        await archiveOption(page,id).click();
         await page.waitForURL('**'+path);
         await page.goBack();
         await page.waitForURL('**'+root);
@@ -256,9 +270,10 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
       signedIn=false;
       await page.evaluate(()=>window.MAOMAORealChatList.refresh());
       assert.equal(await page.evaluate(()=>window.MAOMAORealChatList.owner()),null);
-      await page.locator('#wechatGroupEntryBtn').click();
-      assert.equal(await page.locator('#menuRealFriends').isVisible(),false);
-      assert.equal(await page.locator('#menuRealScan').isVisible(),false);
+      await openAdd(page);
+      assert.equal(await archiveOption(page,'SCAN QR').isDisabled(),true);
+      await archiveOption(page,'NEW CONTACT').click();
+      assert.equal(await archiveOption(page,'IDENTITY CHECK').isDisabled(),true);
     } finally {
       await context.close();
     }

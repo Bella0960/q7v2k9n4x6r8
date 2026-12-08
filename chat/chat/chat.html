@@ -10,6 +10,7 @@
 <script src="../../shared/js/chat-beauty.js?v=20261124qa158"></script>
 <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
 <script src="../../shared/js/phone/storage/media-repository.js?v=20261121theme2"></script>
 <script src="../../shared/js/group-governance.js?v=20261121group1"></script>
 <script src="../../shared/js/social-chat-list.js?v=20261124restore1"></script>
@@ -794,33 +795,18 @@
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <script src="../../shared/js/chat-page-theme.js?v=20261105v1"></script>
-<link rel="stylesheet" href="../../shared/css/silver-butterfly-theme.css?v=20261102v5">
-<link rel="stylesheet" href="../../shared/css/wechat-theme-refinements.css?v=20261105v2">
-<link rel="stylesheet" href="../../shared/css/chat-list-editorial-theme.css?v=20261104v2">
-<script src="../../shared/js/chat-list-theme.js?v=20261104v2"></script>
 <link rel="stylesheet" href="../../shared/css/chat-light-surfaces.css?v=20261118v6">
-    <link rel="stylesheet" href="../../shared/css/theme-studio-runtime.css?v=20261121b">
-    <script src="../../shared/js/theme-studio-assets.js?v=20261121b"></script>
-    <script defer src="../../shared/js/theme-studio-runtime.js?v=20261121b"></script>
-<link rel="stylesheet" href="../../shared/css/atmosphere-theme.css?v=20261124qa158">
-<link rel="stylesheet" href="../../shared/css/atmosphere-pages.css?v=20261124qa158">
-<!-- Critical V11 first-frame rules are inline so a slow CSS response cannot expose legacy swipe/navigation layout. -->
+<!-- Archive V19 first-frame fence: legacy business event anchors stay in the DOM but cannot become visible, even when older cached CSS loads. -->
 <style id="r91-delivery037-critical-home">
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .chat-theme-header { display:flex !important; align-items:center !important; justify-content:space-between !important; padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px !important; }
-  .r91-v11-home .chat-theme-header h1 { margin:0 !important; font-size:31px !important; letter-spacing:-.04em !important; }
-  .r91-v11-home .chat-theme-actions { display:flex !important; }
+  body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar) { display:none !important; }
   .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
-  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#fff !important; }
+  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#f7f7f7 !important; }
   .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
   @media (prefers-color-scheme:dark) {
-    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .r91-chat-row>.chat-slim-card { background:var(--r91-surface,#171717) !important; }
-    .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { background:var(--r91-surface,#171717) !important; border-top-color:var(--r91-line,#363636) !important; }
+    .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card { background:#181818 !important; }
   }
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav { width:100% !important; max-width:none !important; border-radius:0 !important; justify-content:space-around !important; background:#fff !important; border-top:1px solid #ebebeb !important; }
+  /* Old dock visuals are frozen; only the Archive V19 header is active. */
 </style>
-<script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>
-<script defer src="../../shared/js/atmosphere-theme.js?v=20261124qa158"></script>
-<script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>
 <style>
   body .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
     padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important;
@@ -831,6 +817,35 @@
   .phone-mockup[data-chat-theme-preset="wechat"] .main-stage #chatListContainer {
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
   }
+</style>
+<style id="archive-v19-home-layout">
+body.r91-v11-home .phone-mockup{background:#f7f7f7!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+body.r91-v11-home .phone-mockup>.main-stage{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;width:100%!important;padding:6px 25px 44px!important;box-sizing:border-box!important;overflow-y:auto!important;background:#f7f7f7!important}
+body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar){display:none!important}
+body.r91-v11-home .archive-homebanner{height:140px;min-height:140px;border:0;border-radius:0;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden;background:#dcdcdc;padding:0;box-shadow:none}
+body.r91-v11-home .archive-homebanner #coverBox{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;display:block!important;background-color:#dcdcdc;background-size:cover!important;background-position:center!important;border:0!important;border-radius:0!important;box-shadow:none!important;transition:filter .4s,transform .35s;filter:grayscale(100%)}
+body.r91-v11-home .archive-homebanner:active #coverBox{filter:grayscale(.3);transform:scale(.98)}
+.archive-banner-caption{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;color:white;text-shadow:0 1px 4px #0007;text-align:left;pointer-events:none}
+.archive-banner-caption .archive-mono{display:flex;justify-content:space-between;font:8px 'Courier New',monospace}
+.archive-banner-caption .archive-serif{font:13px 'Songti SC','STSong','SimSun',serif;letter-spacing:2px;color:#fff}
+body.r91-v11-home #chatListContainer.archive-conversation-list{margin-left:19px;border-left:1px solid #e0e0e0;padding-left:15px;background:transparent!important}
+body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card){display:flex!important;flex-direction:row-reverse!important;align-items:center;gap:15px!important;width:100%;min-height:76px!important;height:auto!important;margin:0!important;padding:12px 0!important;border:0!important;border-bottom:1px dashed #eaeaea!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:relative}
+body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{content:'+';position:absolute;left:-20px;top:calc(50% - 7px);font:12px 'Courier New',monospace;color:#bfbfbf;background:#f7f7f7}
+body.r91-v11-home #chatListContainer .chat-meta{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+body.r91-v11-home #chatListContainer .chat-title-row{display:flex!important;justify-content:flex-start!important;align-items:baseline!important;gap:8px}
+body.r91-v11-home #chatListContainer .chat-name{font:15px 'Songti SC','STSong','SimSun',serif!important;letter-spacing:1.5px;color:#333!important}
+body.r91-v11-home #chatListContainer .chat-time{font:8px 'Courier New',monospace!important;letter-spacing:.7px;color:#aaa!important;margin:0!important}
+body.r91-v11-home #chatListContainer .chat-time:before{content:'/ '}
+body.r91-v11-home #chatListContainer .chat-last-msg{font:12px/1.8 'Songti SC','STSong','SimSun',serif!important;letter-spacing:1px;color:#777!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.r91-v11-home #chatListContainer .chat-avatar{flex:0 0 34px!important;width:34px!important;height:34px!important;min-width:34px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#e4e4e4!important;filter:grayscale(100%);margin:0!important}
+body.r91-v11-home #chatListContainer .chat-avatar img{border-radius:0!important;object-fit:cover}
+body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-direction:column;gap:3px;width:34px;flex:0 0 34px}
+.archive-list-portrait .archive-id{font:7px 'Courier New',monospace;color:#aaa;text-align:right}
+.archive-list-portrait .archive-underline{height:1px;background:#d0d0d0;margin-top:1px}
+.archive-home-index{margin:26px 0 0 35px}.archive-home-index summary{list-style:none;display:flex;justify-content:space-between;align-items:center;font:9px 'Courier New',monospace;letter-spacing:1.5px;color:#999;min-height:34px;cursor:pointer}.archive-home-index summary::-webkit-details-marker{display:none}.archive-home-index[open] .archive-index-sign{transform:rotate(45deg)}
+.archive-quiet-links{display:flex;gap:24px;padding:8px 0 0}.archive-quiet-links a{font:12px 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px;color:#555;min-height:40px;text-decoration:none}.archive-quiet-links small{font:8px 'Courier New',monospace;letter-spacing:1px;color:#a0a0a0}
+@media(max-width:430px){body.r91-v11-home .phone-mockup>.main-stage{padding-inline:20px!important}}
+@media(prefers-color-scheme:dark){body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}body.r91-v11-home #chatListContainer .chat-last-msg,.archive-quiet-links a{color:#aaa!important}}
 </style>
 </head>
 <body class="chat-light-list r91-v11-home">
@@ -879,30 +894,15 @@
         </div>
       </div>
       <input type="file" id="coverInput" accept="image/*">
-      <div class="r91-home-features">
-        <div class="r91-home-cover">
-          <div class="cover-gradient-banner" id="coverBox"></div>
-      <button class="cover-click-area" id="coverClickArea" type="button" aria-label="更换封面">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m4 17 5-4 3 2 4-5 5 5"/></svg>
+      <button class="archive-homebanner" id="coverClickArea" type="button" aria-label="更换封面">
+        <span class="archive-banner-photo" id="coverBox"></span>
+        <span class="archive-banner-caption"><span class="archive-mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="archive-serif">“ 降り積もる、静寂 ”</span></span>
       </button>
-          <div class="r91-home-cover-label">今日碎片</div>
-        </div>
-        <a class="r91-home-share" href="../moments/moments.html">
-          <span aria-hidden="true"><img id="r91MomentsCover" alt="" hidden></span>分享时刻
-        </a>
-      </div>
-      <div class="cover-spacer" aria-hidden="true"></div>
-
-      <!-- 白色拱形卡片：上方纯白，向下渐隐透出封面 -->
-      <div class="white-profile-stage">
-
-        <div class="tier4-floating-stream">
-
-          <!-- 原有动态聊天列表；不额外插入通话或通讯录入口 -->
-          <h2 class="r91-conversation-heading">最近对话</h2>
-          <div id="chatListContainer"></div>
-        </div>
-      </div>
+      <div id="chatListContainer" class="archive-conversation-list"></div>
+      <details class="archive-home-index"><summary><span>ARCHIVE INDEX</span><span class="archive-index-sign">[ + ]</span></summary>
+        <div class="archive-quiet-links"><a href="../../diary/diary.html">日记 <small>DIARY</small></a><a href="../../index.html">桌面 <small>DESKTOP</small></a></div>
+      </details>
+      <img id="r91MomentsCover" alt="" hidden style="display:none!important">
 
     </div>
 
@@ -934,7 +934,7 @@
         } catch (e) { cover.classList.remove('transparent'); }
       }
       function syncWechatHeader() {
-        var active = shell.getAttribute('data-chat-theme-preset') === 'wechat';
+        var active = false; // V19 only; archived WeChat template never mounted on this route.
         var header = shell.querySelector('.wechat-home-header');
         if (!active) {
           if (header) header.remove();
@@ -1395,6 +1395,14 @@
       }).join('');
 
       container.innerHTML = inviteHTML + realHTML + groupsHTML + rolesHTML;
+      // V19 portrait and ID are derived from the actual rendered conversation order.
+      container.querySelectorAll('.chat-slim-card:not(.group-invitation-card)').forEach(function(card,i){
+        var avatar=card.querySelector('.chat-avatar');if(!avatar)return;
+        var portrait=document.createElement('span');portrait.className='archive-list-portrait';
+        var label=document.createElement('span');label.className='archive-id';label.textContent='ID:'+String(i+1).padStart(2,'0');
+        var line=document.createElement('span');line.className='archive-underline';
+        avatar.before(portrait);portrait.append(label,avatar,line);
+      });
       container.querySelectorAll('.chat-real-card').forEach(function (item) {
         item.addEventListener('click', function () {
           var peer = item.getAttribute('data-real-peer');
@@ -1612,6 +1620,5 @@
       });
     })();
   </script>
-<script src="../../shared/js/custom-css.js"></script>
 </body>
 </html>

@@ -219,6 +219,8 @@
     // Migrate the former page-wide preset into its own global key once, then detach
     // the exact built-in values it previously wrote into the bubble customization configs.
     (function migrateLegacyPageTheme() {
+        // Retired: do not rewrite historical theme preferences on V19 startup.
+        return;
         try {
             if (localStorage.getItem(CHAT_THEME_MIGRATED_FLAG) === '1') return;
             var saved = localStorage.getItem(CHAT_THEME_KEY);
@@ -230,22 +232,11 @@
             localStorage.setItem(CHAT_THEME_MIGRATED_FLAG, '1');
         } catch (e) {}
     })();
-    NS.getThemePreset = function () {
-        try {
-            var saved = localStorage.getItem(CHAT_THEME_KEY);
-            if (saved === 'default' || saved === 'imessage' || saved === 'qq' || saved === 'silver-butterfly' || saved === 'wechat' || saved === 'atmosphere') return saved;
-        } catch (e) {}
-        var legacy = readScope('global').themePreset;
-        return legacy === 'imessage' ? 'imessage' : 'default';
-    };
-    NS.setThemePreset = function (theme) {
-        if (theme !== 'imessage' && theme !== 'qq' && theme !== 'silver-butterfly' && theme !== 'wechat' && theme !== 'atmosphere') theme = 'default';
-        cleanupLegacyThemeValues();
-        try {
-            localStorage.setItem(CHAT_THEME_KEY, theme);
-            return localStorage.getItem(CHAT_THEME_KEY) === theme;
-        } catch (e) { return false; }
-    };
+    // Archive V19 is the sole active chat appearance. Historical selections remain
+    // in storage for recovery/export, but must never select another live layout.
+    NS.getThemePreset = function () { return 'default'; };
+    NS.setThemePreset = function (theme) { return theme === 'default'; };
+    NS.isArchiveV19 = function () { return true; };
 
     function paddingCss(sideValue, fallback) {
         var pad = Math.max(2, Math.min(28, num(sideValue, num(fallback, 10))));
@@ -339,6 +330,7 @@
     }
 
     function applyDynamic(rootEl, v) {
+        if (rootEl && rootEl.matches && rootEl.matches('.chat-stage')) return; // Archive V19 owns live message appearance.
         applyBubbleDecorations(rootEl, v);
         applyPaymentText(rootEl, v);
     }
@@ -347,7 +339,7 @@
         if (!rootEl || rootEl.__chatBeautyObserver || !global.MutationObserver) return;
         rootEl.__chatBeautyObserver = new MutationObserver(function (records) {
             var config = rootEl.__chatBeautyVars;
-            if (!config) return;
+            if (!config || (rootEl.matches && rootEl.matches('.chat-stage'))) return;
             // Only inspect newly inserted message rows/subtrees; do not rescan the full history for each new message.
             records.forEach(function (record) {
                 Array.prototype.forEach.call(record.addedNodes || [], function (node) {
@@ -424,7 +416,7 @@
         var s = rootEl.style;
         // The page shell and the message stage share the same built-in theme.
         // This lets iMessage update the header/composer together with the bubbles.
-        var activeThemePreset = (v.themePreset === 'imessage' || v.themePreset === 'qq' || v.themePreset === 'silver-butterfly' || v.themePreset === 'wechat' || v.themePreset === 'atmosphere') ? v.themePreset : 'default';
+        var activeThemePreset = 'default';
         try {
             rootEl.setAttribute('data-chat-theme-preset', activeThemePreset);
             rootEl.setAttribute('data-at-lines', activeThemePreset === 'atmosphere' && Number(v.myBubbleOpacity) === 0 && Number(v.partnerBubbleOpacity) === 0 ? 'true' : 'false');

@@ -299,9 +299,9 @@ async function sectionB(browser, baseUrl, report) {
     if (!page.url().includes('/chat/chat/chat.html')) {
       await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
     }
-    await page.waitForSelector('.nav-tab[href*="contacts"]', { timeout: 10000 });
+    await page.waitForSelector('.archive-v19-rootnav [data-archive-nav-key="contacts"]', { timeout: 10000 });
     await page.evaluate(() => sessionStorage.removeItem('__perf_click'));
-    await page.click('.nav-tab[href*="contacts"]');
+    await page.click('.archive-v19-rootnav [data-archive-nav-key="contacts"]');
     await page.waitForURL('**/chat/contacts/contacts.html', { timeout: 15000 });
     await page.waitForLoadState('load');
     await sleep(500);
@@ -311,7 +311,7 @@ async function sectionB(browser, baseUrl, report) {
     measurements.push(metrics);
 
     // 返回聊天页，验证返回导航仍可用
-    await page.click('.nav-tab[href*="chat/chat/chat.html"]');
+    await page.click('.archive-v19-rootnav [data-archive-nav-key="chat"]');
     await page.waitForURL('**/chat/chat/chat.html', { timeout: 15000 });
     await page.waitForSelector('#chatListContainer', { timeout: 10000 });
   }
