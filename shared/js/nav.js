@@ -79,6 +79,21 @@
           @keyframes archiveV19RootFade{from{opacity:.94;transform:none}to{opacity:1;transform:none}}
           html.nf-enter:has(body.archive-v19-root){animation-name:archiveV19RootFade!important}
           .archive-v19-rootnav :is(.archive-tab,.archive-action):active{transform:none!important;opacity:.65}
+          .archive-v19-search-overlay{position:absolute;inset:0;z-index:1000;background:rgba(247,247,247,.75);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);opacity:0;visibility:hidden;pointer-events:none;display:flex;justify-content:center;align-items:flex-start;padding:calc(105px + env(safe-area-inset-top,0px)) 0 24px;transition:opacity .35s cubic-bezier(.25,.8,.25,1),visibility .35s;overflow:auto;box-sizing:border-box}
+          .archive-v19-search-overlay.active{opacity:1;visibility:visible;pointer-events:auto}
+          .archive-v19-search-content{width:85%;max-width:350px;max-height:100%;overflow:auto;scrollbar-width:none;transform:translateY(-20px);transition:transform .4s cubic-bezier(.25,.8,.25,1);padding-bottom:25px;color:#444}
+          .archive-v19-search-overlay.active .archive-v19-search-content{transform:none}
+          .archive-v19-search-content .sysheader{display:flex;justify-content:space-between;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
+          .archive-v19-search-content #overlaySearch{box-sizing:border-box;width:100%;min-height:44px;font:14px/1.8 'Songti SC','STSong','SimSun',serif;padding:10px 0;border:0;border-bottom:1px solid #aaa;border-radius:0;background:transparent;color:inherit;text-align:center;letter-spacing:1.5px;outline:none}
+          .archive-v19-search-content #overlayResults{margin-top:20px}
+          .archive-v19-search-content .search-result{width:100%;min-height:44px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:15px 0;border:0;border-bottom:1px dashed #eaeaea;border-radius:0;background:transparent;color:inherit;font:14px 'Songti SC','STSong','SimSun',serif;letter-spacing:1px;text-align:left}
+          .archive-v19-search-content .search-result span:first-child{min-width:0;overflow-wrap:anywhere}
+          .archive-v19-search-content .search-result span:last-child{font:8px 'Courier New',monospace;color:#999;white-space:nowrap}
+          .archive-v19-search-content .list-empty{font:12px/1.8 'Songti SC','STSong','SimSun',serif;color:#777}
+          .archive-v19-search-content .close{display:block;margin:32px auto 0;min-height:38px;background:transparent;border:0;color:#888;font:10px 'Courier New',monospace;letter-spacing:2px}
+          .archive-v19-search-content :is(button,input):focus-visible{outline:1px solid currentColor;outline-offset:2px}
+          @media(prefers-color-scheme:dark){.archive-v19-search-overlay{background:rgba(24,24,24,.75)}.archive-v19-search-content{color:#ddd}.archive-v19-search-content .sysheader,.archive-v19-search-content .close,.archive-v19-search-content .search-result span:last-child,.archive-v19-search-content .list-empty{color:#aaa}.archive-v19-search-content .search-result,.archive-v19-search-content .sysheader{border-bottom-color:#555}}
+          @media(prefers-reduced-motion:reduce){.archive-v19-search-overlay,.archive-v19-search-content{transition:none}}
           .archive-v19-add{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(247,247,247,.48);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
           .archive-v19-add-content{width:85%;max-width:350px;padding:0 0 25px;color:#444}
           .archive-v19-add-head{display:flex;justify-content:space-between;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888}
@@ -122,8 +137,113 @@
             var done=document.createElement('button');done.className='archive-v19-add-close';done.type='button';done.textContent='[ CLOSE ]';done.addEventListener('click',close);content.appendChild(done);
             overlay.appendChild(content);overlay.addEventListener('click',function(e){if(e.target===overlay)close();});document.body.appendChild(overlay);document.addEventListener('keydown',escape);
         }
+        // Use the same scoped storage and real destinations as the existing chat pages.
+        // Never enumerate storage keys or search decrypted real-peer message content.
+        function searchOverlay(trigger){
+            if(archiveShell.querySelector('.archive-v19-search-overlay'))return;
+            var overlay=document.createElement('div');overlay.className='archive-v19-search-overlay';
+            var content=document.createElement('section');content.className='archive-v19-search-content';content.setAttribute('role','dialog');content.setAttribute('aria-modal','true');content.setAttribute('aria-label','SEARCH / ARCHIVE INDEX');
+            content.innerHTML='<div class="sysheader"><span>SEARCH</span><span>ARCHIVE INDEX</span></div><input id="overlaySearch" class="quiet-search" type="search" aria-label="搜索档案" placeholder="输入搜索关键词…" autocomplete="off"><div id="overlayResults" aria-live="polite"></div><button type="button" class="close">[ CLOSE ]</button>';
+            var input=content.querySelector('#overlaySearch'),results=content.querySelector('#overlayResults'),done=content.querySelector('.close');
+            var focusTimer,closed=false,prior=[];
+            function accountToken(){
+                var scope=window.__MAO_ACCOUNT_SCOPE__,meta=document.querySelector('meta[name="mao-account-id"]');
+                var account=meta?String(meta.content||''):'';
+                if(scope&&(scope.ready!==true||!scope.accountId||(account&&scope.accountId!==account)))return null;
+                if(account&&!scope)return null;
+                return JSON.stringify([account,scope?scope.accountId:null]);
+            }
+            var openedToken=accountToken();
+            function current(){return openedToken!==null&&accountToken()===openedToken}
+            function array(key){try{var value=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(value)?value:[]}catch(e){return []}}
+            function route(path,params){var u=new URL(appBase+path,location.origin);Object.keys(params||{}).forEach(function(k){u.searchParams.set(k,String(params[k]))});return u.href}
+            function searchMatches(query){
+                if(!current())return [];
+                var q=query.trim().toLowerCase(),found=[],seen=new Set();
+                function add(title,type,href,key){
+                    if(typeof title!=='string'||!title.trim()||!title.toLowerCase().includes(q)||seen.has(key)||found.length>=100)return;
+                    seen.add(key);found.push({title:title,type:type,href:href});
+                }
+                var hidden=new Set(array('hidden_chat_group_ids').map(String));
+                var roles=array('ai_custom_characters').filter(function(r){return r&&r.id!=null&&String(r.id)&&typeof r.name==='string'});
+                var groups=array('phone_groups').filter(function(g){return g&&g.id!=null&&String(g.id)&&!hidden.has(String(g.id))&&window.GroupGovernance&&window.GroupGovernance.userIsInGroup(g)});
+                var ids=new Set();
+                roles.forEach(function(r){var id=String(r.id);if(ids.has(id))return;ids.add(id);add(r.name,'CONTACT',route('chat/chat/chat-detail.html',{id:id}),'role:'+id)});
+                groups.forEach(function(g){
+                    var id=String(g.id);if(ids.has(id))return;ids.add(id);
+                    add(String(g.name||'群聊'),'GROUP',route('chat/chat/chat-detail.html',{id:id}),'group:'+id);
+                    try{var notice=localStorage.getItem('chat_group_notice_'+id);if(notice)add(notice,'NOTICE',route('chat/chat/group-play.html',{id:id,archiveNotice:'1'}),'notice:'+id)}catch(e){}
+                });
+                var real=window.MAOMAORealChatList;
+                if(real&&typeof real.owner==='function'&&real.owner()&&typeof real.getRows==='function'){
+                    var scope=window.__MAO_ACCOUNT_SCOPE__;
+                    if(!scope||scope.accountId===real.owner())real.getRows().forEach(function(r){
+                        if(r&&/^MAO-[A-Z0-9]{12,24}$/.test(r.id||''))add(r.displayName,'CONTACT',route('chat/contacts/real-chat.html',{peer:r.id}),'peer:'+r.id)
+                    });
+                }
+                var policy=window.ChatMessagePolicy;
+                if(policy&&typeof policy.isOnlineSearchIndexVisible==='function'&&typeof policy.isSearchableMessage==='function'){
+                    ids.forEach(function(id){
+                        var history=array('chat_history_'+id).filter(policy.isOnlineSearchIndexVisible);
+                        for(var i=history.length-1;i>=0&&found.length<100;i--){
+                            var m=history[i];
+                            if(!policy.isSearchableMessage(m))continue;
+                            if(m.type==='file'&&m.file&&typeof m.file.name==='string'){
+                                add(m.file.name,'FILE',route('chat/chat/chat-detail.html',{id:id,hl:i}),'file:'+id+':'+i);
+                            }else{
+                                add(policy.getMessageText(m),'MESSAGE',route('chat/chat/chat-detail.html',{id:id,hl:i}),'msg:'+id+':'+i);
+                            }
+                        }
+                    });
+                }
+                // Diary uses the same current-account storage guard as its own reader.
+                if(window.__MAO_ACCOUNT_SCOPE__?.ready===true||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)){
+                    array('maomao_diary_entries_v1').forEach(function(e){if(e&&typeof e.id==='string'&&e.id&&e.date&&typeof e.title==='string')add(e.title,'DIARY',route('diary/diary.html',{archiveEntry:e.id}),'diary:'+e.id)});
+                }
+                return current()?found:[];
+            }
+            function close(restoreFocus){
+                if(closed)return;closed=true;clearTimeout(focusTimer);
+                document.removeEventListener('keydown',keyboard,true);window.removeEventListener('storage',storage);window.removeEventListener('pagehide',pagehide);
+                document.removeEventListener('visibilitychange',visibility);
+                prior.forEach(function(p){p.el.inert=p.inert});overlay.remove();
+                if(restoreFocus!==false&&trigger&&trigger.isConnected)trigger.focus({preventScroll:true});
+            }
+            function storage(){if(!current())close(false);else update()}
+            function pagehide(){close(false)}
+            function visibility(){if(document.visibilityState==='visible')storage()}
+            function keyboard(e){
+                if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();return}
+                if(e.key==='Tab'){
+                    var nodes=Array.from(content.querySelectorAll('input,button:not(:disabled)'));
+                    var first=nodes[0],last=nodes[nodes.length-1];
+                    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}
+                    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}
+                }
+            }
+            function update(){
+                results.replaceChildren();if(!input.value.trim())return;
+                if(!current()){close(false);return}
+                var matches=searchMatches(input.value);
+                if(!matches.length){var empty=document.createElement('p');empty.className='list-empty';empty.textContent='没有匹配的档案。';results.appendChild(empty);return}
+                matches.forEach(function(item){
+                    var b=document.createElement('button');b.type='button';b.className='search-result';
+                    var title=document.createElement('span'),type=document.createElement('span');title.textContent=item.title;type.textContent=item.type;b.append(title,type);
+                    b.addEventListener('click',function(){if(!current()){close(false);return}close(false);location.href=item.href});results.appendChild(b);
+                });
+            }
+            if(openedToken===null)return;
+            Array.from(archiveShell.children).forEach(function(el){prior.push({el:el,inert:el.inert});el.inert=true});
+            overlay.appendChild(content);archiveShell.appendChild(overlay);
+            input.addEventListener('input',update);done.addEventListener('click',function(){close()});
+            overlay.addEventListener('click',function(e){if(e.target===overlay)close()});
+            document.addEventListener('keydown',keyboard,true);window.addEventListener('storage',storage);window.addEventListener('pagehide',pagehide);
+            document.addEventListener('visibilitychange',visibility);
+            requestAnimationFrame(function(){if(!closed)overlay.classList.add('active')});
+            focusTimer=setTimeout(function(){if(!closed&&current())input.focus({preventScroll:true})},300);
+        }
         if(archiveRoot.key==='chat'||archiveRoot.key==='contacts'){
-            action('[ SEARCH ]',function(){var input=document.getElementById('searchInput');if(archiveRoot.key==='contacts'&&input){input.focus();return;}location.href=appBase+'chat/chat/chat-search.html';});
+            action('[ SEARCH ]',function(event){var input=document.getElementById('searchInput');if(archiveRoot.key==='contacts'&&input){input.focus();return;}searchOverlay(event.currentTarget);});
             action('[ ADD ]',openAdd);
         }else if(archiveRoot.key==='moments'){action('[ NEW ]',function(){var b=document.getElementById('menuPost');if(b)b.click();});}
         else if(archiveRoot.key==='profile'){action('[ SYSTEM ]',function(){location.href=appBase+'settings/settings.html';});}

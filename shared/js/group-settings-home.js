@@ -474,6 +474,12 @@
       if (event.key === 'phone_groups' || event.key === 'chat_pin_' + gid) render();
     });
     render();
+    // Open only the existing permission-checked notice viewer for a live member.
+    if (new URLSearchParams(location.search).get('archiveNotice') === '1' && state()) {
+      var url = new URL(location.href);url.searchParams.delete('archiveNotice');
+      history.replaceState(history.state,'',url.href);
+      handlers.notice();
+    }
   }
 
   root.GroupSettingsHome = Object.freeze({mount:mount, registerAction:registerAction, registerTile:registerTile});
