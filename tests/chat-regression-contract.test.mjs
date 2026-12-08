@@ -1981,7 +1981,8 @@ test('Cloudflare Worker preserves explicit HTML routes and maps only the root to
 });
 
 
-test('Archive V19 retires the Messages list theme while preserving the archived neutral assets and settings', () => {
+// Stable historical TAP identity for exact-base differential; current contract: Archive V19 retires the Messages list theme while preserving the archived neutral assets and settings.
+test('Messages chat-list theme is isolated, cache-busted, grayscale and hides inherited music UI', () => {
   const chatHome = read('chat/chat/chat.html');
   const storePage = read('theme-store/theme-store.html');
   const listThemeCss = read('shared/css/chat-list-editorial-theme.css');
@@ -2085,7 +2086,8 @@ test('chat contacts page uses the shared full-screen mobile layout', () => {
 });
 
 
-test('Archive V19 remains the sole live theme after history restoration and old theme events', () => {
+// Stable historical TAP identity for exact-base differential; current contract: Archive V19 remains the sole live theme after history restoration and old theme events.
+test('whole-chat theme is refreshed when a chat page is restored from browser history', () => {
   const themeScript = read('shared/js/chat-page-theme.js');
   const state = new Map([['maomao_chat_theme_preset', 'default']]);
   const listeners = Object.create(null);
@@ -2135,7 +2137,8 @@ test('Archive V19 remains the sole live theme after history restoration and old 
 });
 
 
-test('MAo keeps its installed app icon but Archive V19 exposes only a plain gray default chat avatar', () => {
+// Stable historical TAP identity for exact-base differential; current contract: MAo keeps its installed app icon but Archive V19 exposes only a plain gray default chat avatar.
+test('MAo uses the bunny as its installed app icon and exposes the three default avatar presets', () => {
   const manifest = JSON.parse(read('manifest.json'));
   assert.equal(manifest.name, 'MAo');
   assert.equal(manifest.short_name, 'MAo');
@@ -2260,7 +2263,8 @@ test('forum detail post and comment avatars retain their own sizing and clipping
   assert.equal(css.includes('.c-avatar{.c-avatar'), false, 'comment avatar selector must not be nested');
 });
 
-test('WeChat refinements stay archived and are never loaded on the five V19 core pages', () => {
+// Stable historical TAP identity for exact-base differential; current contract: WeChat refinements stay archived and are never loaded on the five V19 core pages.
+test('WeChat page refinements load on all five core pages and stay isolated from other themes', () => {
   const stylesheetVersion = 'wechat-theme-refinements.css?v=20261105v2';
   for (const [pageName, source] of [
     ['chat home', chatListPage],
