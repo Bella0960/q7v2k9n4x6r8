@@ -239,3 +239,29 @@ test('Archive V19 matrix preserves original ordered English labels, translation 
   assert.match(adapter,/root\.hidden=true/);
   assert.match(adapter,/window\.closePlusPanel/);
 });
+
+test('Archive V19 portraits preserve independent account and conversation preferences', () => {
+  const detail=read('chat/chat/chat-detail.html');
+  assert.match(detail,/let archivePortraitSession = \{role:false,self:false\}/);
+  assert.match(detail,/window\.__MAO_ACCOUNT_SCOPE__\?\.accountId/);
+  assert.match(detail,/const role = String\(aliasRoleId \|\| ''\)/);
+  assert.match(detail,/account && role && !isGroupChat \? 'archive_v19_portraits:'/);
+  assert.match(detail,/encodeURIComponent\(String\(account\)\) \+ ':' \+ encodeURIComponent\(role\)/);
+  assert.match(detail,/return \{role:data\?\.role === true,self:data\?\.self === true\}/);
+  assert.match(detail,/next\[side\] = !next\[side\]/);
+  assert.match(detail,/actual\.role !== next\.role \|\| actual\.self !== next\.self/);
+  assert.match(detail,/p\.role && p\.self \? '\[ ON \]' : p\.role \|\| p\.self \? '\[ 01 \/ 02 \]' : '\[ OFF \]'/);
+  assert.match(detail,/CHAT PORTRAITS<\/span><span>DISPLAY/);
+  assert.match(detail,/data-i="01" data-archive-portrait="role"/);
+  assert.match(detail,/data-i="02" data-archive-portrait="self"/);
+  assert.match(detail,/data-i="03" data-archive-avatar-manager/);
+  assert.match(detail,/portrait\.dataset\.i = '06'/);
+  assert.match(detail,/avatar-manager\.html\?roleId=' \+ encodeURIComponent\(aliasRoleId\)/);
+  assert.match(detail,/classList\.toggle\('archive-v19-portraits-active', enabled\)/);
+  assert.match(detail,/body\.archive-v19-portraits-active\[data-archive-role-portrait="true"\] \.msg-row\.received/);
+  assert.match(detail,/body\.archive-v19-portraits-active\[data-archive-self-portrait="true"\] \.msg-row\.sent/);
+  assert.match(detail,/width:26px!important;height:26px!important/);
+  assert.match(detail,/filter:grayscale\(100%\)/);
+  assert.match(detail,/fillAvatar\(avatar, getMyAvatar\(\), USER_SVG\)/);
+  assert.match(detail,/fillAvatar\(avatar, groupSpeakerAvatarForMessage\(msg, groupSender\), USER_SVG\)/);
+});
