@@ -90,14 +90,46 @@ test('Moments strips only preview/test seed records and preserves real posts', (
   assert.doesNotMatch(moments, /localStorage\.clear\(\)/);
 });
 
-test('missing avatars use the original bunny while real and group avatars are preserved', () => {
-  const runtime = read('shared/js/r91-chat-ui.js');
-  const bunny = read('assets/avatar-bunny.svg');
-  assert.match(runtime, /avatar-bunny\.svg/);
-  assert.match(runtime, /element\.classList\.contains\('group-avatar'\)/);
-  assert.match(runtime, /if \(element\.querySelector\('img'\)\) return/);
-  assert.match(bunny, /fill="#e8e8ea"/);
-  assert.match(bunny, /fill="#f5f5f6"/);
+test('V19 defaults are solid gray and preserve actual avatar images', () => {
+  const runtime=read('shared/js/r91-chat-ui.js');
+  const css=read('shared/css/r91-chat-ui.css');
+  const compatibility=read('assets/avatar-bunny.svg');
+  assert.doesNotMatch(runtime,/var bunnyUrl|img\.src = bunnyUrl|applyBunnyAvatars/);
+  assert.match(compatibility,/<rect width="200" height="200" fill="#dedede"\/>/);
+  assert.doesNotMatch(compatibility,/<(?:circle|ellipse|path|image|text)\b/);
+  assert.match(css,/background:#dedede!important;background-image:none!important;color:transparent!important/);
+  assert.match(runtime,/images\.filter\(isRetiredRabbit\)/);
+  assert.match(runtime,/delete element\.dataset\.r91Bunny/);
+  assert.match(runtime,/element\.classList\.remove\('archive-gray-avatar'\)/);
+  assert.match(runtime,/archive-gray-group-tile/);
+  const start=runtime.indexOf('  function isRetiredRabbit');
+  const end=runtime.indexOf('  function applyGrayAvatars',start);
+  assert.ok(start>=0&&end>start);
+  const document={baseURI:'https://example.test/',createElement:()=>({className:'',setAttribute(){}})};
+  const normalize=new Function('document','URL',runtime.slice(start,end)+';return replaceDefaultAvatar;')(document,URL);
+  function node(kind,src){
+    const n={kind,src,host:null,getAttribute:k=>k==='src'?src:null};
+    n.remove=()=>{n.host.children=n.host.children.filter(x=>x!==n);};
+    n.replaceWith=v=>{v.kind='span';v.host=n.host;n.host.children=n.host.children.map(x=>x===n?v:x);};
+    return n;
+  }
+  function host(children=[],classes=[],background='',label=''){
+    const set=new Set(classes);
+    const h={children,textContent:label,dataset:{r91Bunny:'1'},style:{backgroundImage:background},
+      classList:{contains:k=>set.has(k),add:k=>set.add(k),remove:k=>set.delete(k)},
+      querySelectorAll(k){return this.children.filter(n=>n.kind===k);},
+      querySelector(k){return this.querySelectorAll(k)[0]||null;},
+      replaceChildren(){this.children=[];this.textContent='';}};
+    children.forEach(n=>n.host=h);return h;
+  }
+  const empty=host();normalize(empty);assert.ok(empty.classList.contains('archive-gray-avatar'));
+  const letter=host([],[],'','A');normalize(letter);assert.equal(letter.textContent,'');
+  const icon=host([node('svg')]);normalize(icon);assert.equal(icon.children.length,0);
+  const retired=host([node('img','/assets/avatar-bunny.svg?v=1')],['r91-bunny-avatar']);normalize(retired);assert.equal(retired.children.length,0);assert.ok(retired.classList.contains('archive-gray-avatar'));
+  const real=node('img','data:image/png;base64,AAAA'), photo=host([real],['archive-gray-avatar']);normalize(photo);assert.equal(photo.children[0],real);assert.equal(photo.classList.contains('archive-gray-avatar'),false);
+  const background=host([],['archive-gray-avatar'],'url("/uploads/avatar.jpg")');normalize(background);assert.equal(background.classList.contains('archive-gray-avatar'),false);
+  const groupReal=node('img','/uploads/real.png');
+  const group=host([groupReal,node('svg'),node('img','/assets/avatar-bunny.svg')],['group-avatar']);normalize(group);assert.equal(group.children[0],groupReal);assert.equal(group.children.filter(x=>x.className==='archive-gray-group-tile').length,2);
 });
 
 test('desktop postcard and polaroid photos reset to grey once and remain user-uploadable', () => {
@@ -371,7 +403,7 @@ test('Archive V19 home swipe uses existing storage actions and original text ord
   assert.match(js,/unread:label==='取消未读'\?'READ':'UNREAD'/);
   assert.match(js,/delete:'DELETE'/);
   assert.match(js,/\[ PINNED \]/);
-  assert.match(js,/archive-v19-root'\) \|\| document\.body\.classList\.contains\('archive-v19-private'\)/);
+  assert.match(js,/function applyGrayAvatars\(root\)/);
   assert.match(js,/addHiddenRoleId\(id\)/);
   assert.match(js,/聊天记录和原始数据会保留/);
   assert.match(css,/archive-v19-swipe\{--r91-actions-width:178px/);
