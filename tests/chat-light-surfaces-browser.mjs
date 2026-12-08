@@ -98,6 +98,11 @@ try {
         assert.ok(header.y - shellBox.y < 30, 'header must start near top, not under fake status area');
         assert.ok(header.height < 96, 'header must stay slim');
         assert.equal(await page.locator('#chat-header-avatar').evaluate(e=>getComputedStyle(e).display),'none');
+        // Exercise the real dismiss control if the seeded history opens the memory prompt.
+        if (await page.locator('#sumOverlay').isVisible()) {
+          await page.locator('#sumDismiss').click();
+          await page.locator('#sumOverlay').waitFor({state:'hidden'});
+        }
         await page.locator('#chat-title').click();
         await page.locator('.chat-mode-overlay.archive-v19-mode').waitFor({state:'visible'});
         await page.locator('.chat-mode-close').click();
@@ -118,11 +123,6 @@ try {
         assert.ok(form.y <= plus.y && plus.y + plus.height <= form.y + form.height + 1, 'plus button stays inside the input row');
         assert.ok(plus.width >= 44, 'plus target must be at least 44px wide');
         assert.ok((await send.boundingBox()).width >= 44, 'send target must be at least 44px wide');
-        // Exercise the real dismiss control if the seeded history opens the memory prompt.
-        if (await page.locator('#sumOverlay').isVisible()) {
-          await page.locator('#sumDismiss').click();
-          await page.locator('#sumOverlay').waitFor({state:'hidden'});
-        }
         await page.locator('#plus-action-btn').click();
         await page.locator('.plus-panel-sheet').waitFor({ state: 'visible' });
         const panel = page.locator('.plus-panel-sheet');

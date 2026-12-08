@@ -30,7 +30,8 @@ test('editorial preference is suspended and restored without writing its storage
  let theme='atmosphere';const attrs=new Map(),events={};const shell={setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k)};
  const win={ChatBeauty:{getThemePreset:()=>theme},localStorage:{getItem:()=> 'editorial',setItem:()=>assert.fail('unexpected write'),removeItem:()=>assert.fail('unexpected delete')},addEventListener:(k,f)=>events[k]=f};
  runInNewContext(readFileSync(new URL('../shared/js/chat-list-theme.js',import.meta.url),'utf8'),{window:win,document:{readyState:'complete',querySelector:()=>shell}});
- assert.equal(attrs.has('data-chat-list-theme'),false);theme='default';events['maomao:chat-theme-change']();assert.equal(attrs.get('data-chat-list-theme'),'editorial');theme='atmosphere';events.storage({key:'maomao_chat_theme_preset'});assert.equal(attrs.has('data-chat-list-theme'),false);
+ assert.equal(attrs.has('data-chat-list-theme'),false);theme='default';events['maomao:chat-theme-change']();assert.equal(attrs.has('data-chat-list-theme'),false,'V19 never restores editorial layout');theme='atmosphere';events.storage({key:'maomao_chat_theme_preset'});assert.equal(attrs.has('data-chat-list-theme'),false);
+ assert.equal(win.MAOMAOChatListTheme.set('editorial'),false);assert.equal(win.MAOMAOChatListTheme.get(),'');assert.equal(attrs.has('data-chat-list-theme'),false);
 });
 
 // Small DOM harness: executes the production controller, not a reimplementation.
