@@ -138,6 +138,8 @@
 
   function replaceDefaultAvatar(element) {
     if (!element) return;
+    // V19 does not inject the retired R91 rabbit fallback over archive portraits.
+    if (document.body.classList.contains('archive-v19-root') || document.body.classList.contains('archive-v19-private')) return;
     if (element.classList.contains('group-avatar')) return;
     if (element.closest('.chat-group-card') && element.classList.contains('chat-avatar')) return;
     if (element.querySelector('img')) return;
@@ -240,6 +242,10 @@
   }
 
   function actionButton(action, label, icon) {
+    if (document.body.classList.contains('archive-v19-root')) {
+      var names={pin:label==='取消置顶'?'UNPIN':'PIN',mute:label==='取消免打扰'?'UNMUTE':'MUTE',unread:label==='取消未读'?'READ':'UNREAD',delete:'DELETE'};
+      return '<button type="button"'+(action==='delete'?' class="r91-delete-action"':'')+' data-r91-action="'+action+'" aria-label="'+label+'">[ '+names[action]+' ]</button>';
+    }
     return '<button type="button"' + (action === 'delete' ? ' class="r91-delete-action"' : '') + ' data-r91-action="' + action + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span>' + label + '</span></button>';
   }
@@ -319,6 +325,15 @@
         parent.insertBefore(row, card);
         row.appendChild(actions);
         row.appendChild(card);
+        if(document.body.classList.contains('archive-v19-root')){
+          row.classList.add('archive-v19-swipe');
+          var ordered=['pin','mute','unread','delete'];
+          ordered.forEach(function(kind){var control=actions.querySelector('[data-r91-action="'+kind+'"]');if(control)actions.appendChild(control);});
+          var unreadControl=actions.querySelector('[data-r91-action="unread"]');
+          if(unreadControl&&card.querySelector('.group-unread-dot,.r91-unread-badge'))unreadControl.textContent='[ READ ]';
+          var title=card.querySelector('.chat-name');
+          if(title&&safeGet('chat_pin_'+id)==='true'){var pinned=document.createElement('span');pinned.className='archive-pinned';pinned.textContent='[ PINNED ]';title.appendChild(pinned);}
+        }
         if (safeGet('r91_unread_' + id) === '1') addUnreadBadge(card);
         if (safeGet('chat_mute_' + id) === 'true' || (isGroup && groupMuted(id))) addMutedBadge(card);
       });
@@ -450,12 +465,12 @@
           var key = 'chat_pin_' + id;
           var next = safeGet(key) !== 'true';
           safeSet(key, next ? 'true' : 'false');
-          action.innerHTML = action.innerHTML.replace(next ? '置顶' : '取消置顶', next ? '取消置顶' : '置顶');
+          if(document.body.classList.contains('archive-v19-root'))action.textContent=next?'[ UNPIN ]':'[ PIN ]';else action.innerHTML = action.innerHTML.replace(next ? '置顶' : '取消置顶', next ? '取消置顶' : '置顶');
           if (typeof global.renderChatList === 'function') global.renderChatList();
           else if (next) container.insertBefore(row, container.firstElementChild);
           toast(next ? '已置顶' : '已取消置顶');
         } else if (kind === 'unread') {
-          var unread = safeGet('r91_unread_' + id) !== '1';
+          var unread = !(safeGet('r91_unread_' + id) === '1' || (document.body.classList.contains('archive-v19-root') && row.querySelector('.group-unread-dot')));
           safeSet('r91_unread_' + id, unread ? '1' : '0');
           var readPointer = unread ? '0' : String(Date.now());
           safeSet('chat_lastread_' + id, readPointer);
@@ -466,7 +481,7 @@
             var badge = row.querySelector('.r91-unread-badge');
             if (badge) badge.remove();
           }
-          action.innerHTML = action.innerHTML.replace(unread ? '未读' : '取消未读', unread ? '取消未读' : '未读');
+          if(document.body.classList.contains('archive-v19-root'))action.textContent=unread?'[ READ ]':'[ UNREAD ]';else action.innerHTML = action.innerHTML.replace(unread ? '未读' : '取消未读', unread ? '取消未读' : '未读');
           toast(unread ? '已标记未读' : '已取消未读');
         } else if (kind === 'mute') {
           var muted = !(safeGet('chat_mute_' + id) === 'true' || (type === 'group' && groupMuted(id)));
@@ -486,7 +501,7 @@
           var mutedBadge = row.querySelector('.r91-muted-badge');
           if (muted && !mutedBadge) addMutedBadge(row.querySelector('.chat-slim-card'));
           if (!muted && mutedBadge) mutedBadge.remove();
-          action.innerHTML = action.innerHTML.replace(muted ? '免打扰' : '取消免打扰', muted ? '取消免打扰' : '免打扰');
+          if(document.body.classList.contains('archive-v19-root'))action.textContent=muted?'[ UNMUTE ]':'[ MUTE ]';else action.innerHTML = action.innerHTML.replace(muted ? '免打扰' : '取消免打扰', muted ? '取消免打扰' : '免打扰');
           global.dispatchEvent(new CustomEvent('maomao:chat-mute-change', { detail: { id: id, muted: muted, type: type } }));
           toast(muted ? '已开启免打扰' : '已关闭免打扰');
         } else if (kind === 'delete') {
