@@ -340,6 +340,8 @@ async function main() {
 
     // ================= 1. 设置页三种模式 =================
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
 
     const initialMode = await page.evaluate(() => {
@@ -361,6 +363,8 @@ async function main() {
     results.push('点击连续多条写入角色对象并更新副标题');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.equal(
       await page.evaluate(() => {
@@ -374,6 +378,8 @@ async function main() {
 
     await page.locator('#bubbleModeOptions .bubble-mode-opt[data-mode="single"]').click();
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.match(await page.textContent('#bubbleModeSub'), /单条/);
     assert.equal(
@@ -386,6 +392,8 @@ async function main() {
     results.push('单条模式写入并刷新保持');
 
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubC', { waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.equal(
       await page.evaluate(() => {
@@ -1002,7 +1010,9 @@ async function main() {
         chat_history_bubA: widthHistory
       });
       await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
-      await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+      await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
 
       const settingsLayout = await page.evaluate(() => {
         const card = document.getElementById('bubbleModeCard');
