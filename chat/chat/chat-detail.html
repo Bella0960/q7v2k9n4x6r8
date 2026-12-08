@@ -9581,6 +9581,85 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
 
         // ================= 线上 / 线下 / 旁白模式切换 =================
         const chatModeTrigger = document.getElementById('chat-status-sub');
+        // Archive V19: presentation preferences only; no message or profile data mutation.
+        let archivePortraitSession = {role:false,self:false};
+        let archivePortraitSessionKey = '';
+        function archivePortraitKey() {
+            const account = window.__MAO_ACCOUNT_SCOPE__?.accountId || document.querySelector('meta[name="mao-account-id"]')?.content || '';
+            const role = String(aliasRoleId || '');
+            return account && role && !isGroupChat ? 'archive_v19_portraits:' + encodeURIComponent(String(account)) + ':' + encodeURIComponent(role) : '';
+        }
+        function archivePortraitPrefs() {
+            const key = archivePortraitKey();
+            if (archivePortraitSessionKey !== key) { archivePortraitSessionKey = key; archivePortraitSession = {role:false,self:false}; }
+            if (key) {
+                try {
+                    const data = JSON.parse(localStorage.getItem(key) || '{}');
+                    return {role:data?.role === true,self:data?.self === true};
+                } catch (_) {}
+            }
+            return {...archivePortraitSession};
+        }
+        function archivePortraitStatus(p) {
+            return p.role && p.self ? '[ ON ]' : p.role || p.self ? '[ 01 / 02 ]' : '[ OFF ]';
+        }
+        function syncArchivePortraits() {
+            const enabled = isArchiveV19PrivateHeader();
+            const prefs = archivePortraitPrefs();
+            document.body.classList.toggle('archive-v19-portraits-active', enabled);
+            document.body.dataset.archiveRolePortrait = String(prefs.role);
+            document.body.dataset.archiveSelfPortrait = String(prefs.self);
+        }
+        function saveArchivePortrait(side) {
+            if (!isArchiveV19PrivateHeader() || !['role','self'].includes(side)) return false;
+            const next = archivePortraitPrefs();
+            next[side] = !next[side];
+            const key = archivePortraitKey();
+            if (key) {
+                try {
+                    localStorage.setItem(key, JSON.stringify(next));
+                    const actual = JSON.parse(localStorage.getItem(key) || '{}');
+                    if (actual.role !== next.role || actual.self !== next.self) throw new Error('readback');
+                } catch (_) { if (typeof showToast === 'function') showToast('头像显示设置保存失败'); return false; }
+            }
+            archivePortraitSession = next;
+            syncArchivePortraits();
+            return true;
+        }
+        function archiveCloseSheet(overlay, onClose) {
+            const onEscape = e => { if (e.key === 'Escape') close(); };
+            function close(){ overlay.remove(); document.removeEventListener('keydown',onEscape); if (onClose) onClose(); }
+            overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('[data-archive-close]')) close(); });
+            document.addEventListener('keydown',onEscape);
+            return close;
+        }
+        function openArchivePortraitSettings() {
+            if (!isArchiveV19PrivateHeader() || document.getElementById('archivePortraitOverlay')) return;
+            const overlay = document.createElement('div');
+            overlay.id = 'archivePortraitOverlay'; overlay.className = 'chat-mode-overlay archive-v19-mode';
+            overlay.innerHTML = '<section class="chat-mode-sheet" role="dialog" aria-modal="true" aria-labelledby="archivePortraitHeading">' +
+              '<div id="archivePortraitHeading" class="chat-mode-heading"><span>CHAT PORTRAITS</span><span>DISPLAY</span></div>' +
+              '<button type="button" class="chat-mode-option" data-i="01" data-archive-portrait="role"><span class="chat-mode-copy"><strong>左侧 · 角色头像</strong></span><span class="archive-mode-value"></span></button>' +
+              '<button type="button" class="chat-mode-option" data-i="02" data-archive-portrait="self"><span class="chat-mode-copy"><strong>右侧 · 我的头像</strong></span><span class="archive-mode-value"></span></button>' +
+              '<button type="button" class="chat-mode-option" data-i="03" data-archive-avatar-manager><span class="chat-mode-copy"><strong>头像管理</strong></span><span class="archive-mode-value">[ VIEW ]</span></button>' +
+              '<button type="button" class="chat-mode-close" data-archive-close>[ CLOSE ]</button></section>';
+            const refresh = () => {
+                const prefs = archivePortraitPrefs();
+                overlay.querySelectorAll('[data-archive-portrait]').forEach(btn => {
+                    const active = prefs[btn.dataset.archivePortrait];
+                    btn.setAttribute('aria-pressed',String(active));
+                    btn.querySelector('.archive-mode-value').textContent = active ? '[ ON ]' : '[ OFF ]';
+                });
+            };
+            archiveCloseSheet(overlay);
+            overlay.addEventListener('click',e=>{
+                const btn = e.target.closest('[data-archive-portrait]');
+                if (btn) { if (saveArchivePortrait(btn.dataset.archivePortrait)) refresh(); }
+                else if(e.target.closest('[data-archive-avatar-manager]')) window.location.href = 'avatar-manager.html?roleId=' + encodeURIComponent(aliasRoleId);
+            });
+            refresh(); document.body.appendChild(overlay);
+        }
+
         function openChatModeSheet() {
             if (isGroupChat || !currentCharacter || !currentCharacter.id) return;
             if (document.getElementById('chatModeOverlay')) return;
@@ -9611,6 +9690,11 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                     const value = document.createElement('span'); value.className = 'archive-mode-value'; value.textContent = '[ SELECT ]';
                     button.appendChild(value);
                 });
+                const portrait = document.createElement('button');
+                portrait.type = 'button'; portrait.className = 'chat-mode-option'; portrait.dataset.i = '06'; portrait.dataset.archivePortraitSettings = 'true';
+                portrait.innerHTML = '<span class="chat-mode-copy"><strong>聊天头像</strong></span><span class="archive-mode-value"></span>';
+                portrait.querySelector('.archive-mode-value').textContent = archivePortraitStatus(archivePortraitPrefs());
+                overlay.querySelector('.chat-mode-close').before(portrait);
                 overlay.querySelector('.chat-mode-close').textContent = '[ CLOSE ]';
             }
             document.body.appendChild(overlay);
@@ -9638,6 +9722,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             }
             overlay.addEventListener('click', function (event) {
                 if (event.target === overlay) { closeModeSheet(); return; }
+                if (event.target.closest && event.target.closest('[data-archive-portrait-settings]')) { closeModeSheet(); openArchivePortraitSettings(); return; }
                 const button = event.target.closest ? event.target.closest('[data-chat-mode]') : null;
                 if (!button) return;
                 const selected = button.getAttribute('data-chat-mode');
@@ -9683,6 +9768,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                     }
                     if (chatInput) chatInput.placeholder = isArchiveV19PrivateHeader() ? 'Write something…' : '发送消息…';
                     setSingleChatTyping(singleChatTyping);
+                    syncArchivePortraits();
                 };
                 syncArchiveTitle();
                 const archiveShell = document.querySelector('.phone-mockup');
@@ -11757,5 +11843,13 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
   sync();
 })();
 </script>
+<style id="archive-v19-portrait-fidelity">
+/* Original V19: 26px square, 2px mount, thin border, grayscale, both sides off by default. */
+body.archive-v19-portraits-active .msg-row:not(.group-member-row) .msg-avatar{display:none!important}
+body.archive-v19-portraits-active[data-archive-role-portrait="true"] .msg-row.received:not(.group-member-row) .msg-avatar,
+body.archive-v19-portraits-active[data-archive-self-portrait="true"] .msg-row.sent .msg-avatar{display:flex!important;box-sizing:border-box;width:26px!important;height:26px!important;min-width:26px!important;flex:0 0 26px!important;padding:2px!important;border:1px solid #d0d0d0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;align-self:flex-start;margin-top:3px!important;filter:grayscale(100%)}
+body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0!important;mask-image:none;-webkit-mask-image:none}
+@media(prefers-color-scheme:dark){body.archive-v19-portraits-active .msg-avatar{border-color:#555!important}}
+</style>
 </body></html>
 
