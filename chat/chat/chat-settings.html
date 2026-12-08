@@ -1346,6 +1346,7 @@
           </div>
         </div>
 
+        <div class="settings-card" id="archiveSnowCard"><button type="button" id="archiveSnowToggle" class="archive-snow-setting" aria-pressed="true"><span class="archive-snow-number">04</span><span>文字积雪</span><span class="archive-snow-value">[ ON ]</span></button></div>
         <div class="settings-card" id="avatarManageCard">
           <button type="button" class="action-row" id="actionAvatarManage">
             <span class="action-icon">
@@ -3843,5 +3844,7 @@
 })();
 </script>
 <script src="../../shared/js/statusbar-control.js"></script>
+<style id="archive-v19-snow-setting-style">#archiveSnowCard{background:transparent;border:0;border-radius:0;box-shadow:none}#archiveSnowToggle{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;padding:15px 0;border:0;border-top:1px dashed #d0d0d0;border-radius:0;background:transparent;color:inherit;text-align:left;font:13px 'Songti SC','STSong','SimSun',serif}#archiveSnowToggle .archive-snow-number{font:8px 'Courier New',monospace;color:#999}#archiveSnowToggle .archive-snow-value{margin-left:auto;font:10px 'Courier New',monospace;color:#888}#archiveSnowToggle:disabled{opacity:.5}</style>
+<script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.bindToggle(document.getElementById('archiveSnowToggle'),window.ArchiveV19Snow.roleFromUrl());</script>
 </body>
 </html>
