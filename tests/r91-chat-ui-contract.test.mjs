@@ -494,7 +494,7 @@ test('Archive V19 group stream shares original private styling without enabling 
   assert.match(detail,/classList\.toggle\('archive-v19-group', isGroupChat\)/);
   assert.match(detail,/nameTag\.textContent = groupSender \? groupMemberDisplayName\(groupSender\) : msg\.name/);
   assert.match(detail,/if \(isGroupChat && chatStatusSub\) \{[\s\S]*?chatStatusSub\.hidden = true/);
-  assert.match(adapter,/groupLabels=\{'group-poll':'GROUP POLL','group-chain':'GROUP CHAIN','group-call':'GROUP CALL'\}/);
+  assert.match(adapter,/groupLabels=\{'group-poll':'POLL','group-chain':'CHAIN','group-call':'GROUP CALL'\}/);
   assert.match(adapter,/if\(input\)input\.placeholder=enabled\(\)\?'Write something…':'发送消息…'/);
   const groupFn=adapter.slice(adapter.indexOf('function groupChat()'),adapter.indexOf('function elem('));
   const controlFn=adapter.slice(adapter.indexOf('function realControl('),adapter.indexOf('function displayLanguage('));
@@ -521,4 +521,25 @@ test('Archive V19 group stream shares original private styling without enabling 
   assert.equal(realControl('@continue'),voice);
   shell.dataset.chatThemePreset='wechat';
   assert.equal(enabled(),false);
+});
+
+
+test('Archive V19 main chat surfaces no longer load retired visual controllers',()=>{
+  for(const file of ['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html']){
+    const html=read(file);
+    assert.doesNotMatch(html,/<(?:script|link)\b[^>]*(?:atmosphere-(?:theme|pages|icons|composer)|silver-butterfly-theme|wechat-theme-refinements|profile-chat-themes)\.(?:js|css)/);
+  }
+});
+test('Archive V19 favorites retains real app destinations and has a plain gray portrait fallback',()=>{
+  const html=read('profile/profile.html');
+  assert.match(html,/<dialog id="archiveFavorites" aria-labelledby="archiveFavoritesTitle">/);
+  assert.match(html,/id="menuFavorites" aria-haspopup="dialog"/);
+  for(const href of ['../diary/diary.html#favorites','../music/music.html#favorites','../poster/poster.html'])assert.ok(html.includes('href="'+href+'"'));
+  assert.match(html,/favorites\.showModal\(\)/);
+  assert.match(html,/favorites\.close\(\)/);
+  assert.match(html,/favoritesEntry\.focus\(\)/);
+  assert.doesNotMatch(html,/showToast\('功能开发中'\)/);
+  assert.match(html,/function showDefaultAvatar\(\) \{\s*avatarBox\.replaceChildren\(\);\s*avatarBox\.classList\.add\('archive-gray-avatar'\)/);
+  assert.match(html,/#profileAvatar\.archive-gray-avatar\{background:#dedede!important;mask-image:none/);
+  assert.match(html,/avatarBox\.classList\.remove\('archive-gray-avatar'\);\s*avatarBox\.replaceChildren\(avatarImg\)/);
 });
