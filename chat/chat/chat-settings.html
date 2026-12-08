@@ -1186,6 +1186,7 @@ body.r91-v11-settings .cs-meta{margin:8px 0 0!important;padding:0!important;font
 .archive-settings-folder-sign{font:14px var(--archive-mono);color:var(--archive-muted);transition:transform .4s var(--archive-ease)}
 .archive-settings-folder[open]>summary .archive-settings-folder-sign{transform:rotate(45deg);color:var(--archive-ink)}
 .archive-settings-folder-body{padding-left:12px;min-width:0}.archive-settings-folder-body:empty{display:none}
+body.r91-v11-settings .cs-stage [hidden]{display:none!important}
 .archive-settings-index>.archive-settings-folder-body{padding-left:12px}
 body.r91-v11-settings .settings-list{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;padding:0!important;overflow:visible!important}
 body.r91-v11-settings .settings-card{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;padding:0!important;overflow:visible!important}
@@ -3957,9 +3958,9 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     'actionAutoMoment':[5,'01',''],'actionFollowUp':[5,'03',''],'actionAutoComment':[5,'04',''],'actionAutoInteract':[5,'05',''],'actionSmGen':[5,'06','[ VIEW ]'],'时刻':[5,'07','[ VIEW ]'],
     '足迹':[6,'01','[ VIEW ]'],'面具':[6,'02','[ VIEW ]'],'actionExport':[6,'03','[ TXT ]']
   };
-  const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||(group&&n.parentElement.id==='groupInfoSection'));
+  const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||(group&&n.parentElement.id==='groupInfoSection'&&n.parentElement.style.display!=='none'));
   const cards=originalLists.flatMap(list=>Array.from(list.children).filter(n=>n.classList.contains('settings-card')));
-  const moved=new Set();let danger=null;
+  const moved=new Set();const liveValues=[];
   const manage=folder('','[ MANAGE ]','',false);
   for(const card of cards){
     const row=card.querySelector('.action-row,.bubble-mode-head,.archive-snow-setting');
@@ -3979,6 +3980,7 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     row.dataset.archiveIndex=number;
     if(!row.querySelector('input[type="checkbox"]')&&val&&!row.classList.contains('archive-snow-setting')){
       const v=el('span','archive-settings-value',val);v.setAttribute('aria-hidden','true');row.appendChild(v);
+      if(['actionMemoryLimit','actionTimeAware','bubbleModeCard','actionSound'].includes(k))liveValues.push({key:k,row,v});
     }
     card.dataset.archiveSort=number;folders[index].body.appendChild(card);moved.add(card);
   }
@@ -3999,6 +4001,8 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     open.addEventListener('click',()=>{panel.hidden=!panel.hidden;open.setAttribute('aria-expanded',String(!panel.hidden));refresh();});
     pref.dataset.archiveSort='03';pref.append(open,panel);folders[4].body.appendChild(pref);refresh();window.addEventListener('pageshow',refresh);window.addEventListener('storage',refresh);
   }
+  function syncValues(){for(const x of liveValues){let t=x.row.querySelector('.action-sub')?.textContent.trim()||'';let value='';if(x.key==='actionMemoryLimit')value=t.match(/\d+/)?.[0]||'[ SET ]';else if(x.key==='actionTimeAware')value=t.includes('虚拟')?'[ VIRTUAL ]':t.includes('真实')?'[ REAL ]':t.includes('关闭')?'[ OFF ]':'[ SET ]';else if(x.key==='bubbleModeCard'){const mode=document.querySelector('#bubbleModeOptions [aria-checked="true"]')?.dataset.mode;value=mode==='single'?'[ SINGLE ]':mode==='multi'?'[ MULTI ]':'[ AUTO ]';}else if(x.key==='actionSound')value=t.includes('默认')?'[ DEFAULT ]':'[ SET ]';if(value&&x.v.textContent!==value)x.v.textContent=value;}}
+  syncValues();new MutationObserver(syncValues).observe(stage,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-checked']});
   folders.forEach(f=>{Array.from(f.body.children).sort((a,b)=>String(a.dataset.archiveSort||'99').localeCompare(String(b.dataset.archiveSort||'99'))).forEach(c=>f.body.appendChild(c));});
   if(manage.body.children.length)root.body.appendChild(manage.d);
   // Only retire emptied presentation wrappers; keep any unknown real controls/warnings accessible.
