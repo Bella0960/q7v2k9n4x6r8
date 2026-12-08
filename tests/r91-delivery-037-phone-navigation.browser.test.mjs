@@ -74,10 +74,10 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
       window.__navFrames = JSON.parse(sessionStorage.getItem('r91_037_frames') || '[]');
     } catch { window.__navFrames = []; }
     window.__snap = function (label) {
-      const heading = document.querySelector('.chat-theme-header h1');
-      const header = document.querySelector('.chat-theme-header');
-      const actions = document.querySelector('.chat-theme-actions');
-      const nav = document.querySelector('.floating-nav');
+      const heading = document.querySelector('.archive-homebanner .archive-serif');
+      const header = document.querySelector('.archive-homebanner');
+      const actions = document.querySelector('.archive-actions');
+      const nav = document.querySelector('.archive-v19-rootnav');
       const host = document.querySelector('.phone-mockup');
       const rows = [...document.querySelectorAll('.r91-chat-row')];
       const headingRect = heading && heading.getBoundingClientRect();
@@ -86,6 +86,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
       const hostRect = host && host.getBoundingClientRect();
       const frame = {
         label, path: location.pathname,
+        oldVisual: [...document.querySelectorAll('.floating-nav,.bottom-nav,.chat-bottom-bar,.chat-theme-header,.wechat-home-header')].some(el=>el.getClientRects().length>0 && getComputedStyle(el).visibility!=='hidden'),
         heading: heading ? {
           size: parseFloat(getComputedStyle(heading).fontSize),
           x: Math.round(headingRect.x),
@@ -102,7 +103,10 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
           hostWidth: Math.round(hostRect.width),
           leftGap: Math.round(navRect.left - hostRect.left),
           rightGap: Math.round(hostRect.right - navRect.right),
-          radius: getComputedStyle(nav).borderRadius
+          radius: getComputedStyle(nav).borderRadius,
+          top: Math.round(navRect.top-hostRect.top), bottom: Math.round(navRect.bottom-hostRect.top),
+          controls: [...nav.querySelectorAll('a,button')].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};}),
+          left:navRect.left,right:navRect.right
         } : null,
         revealed: rows.filter(row => row.classList.contains('revealed')).map(row => row.dataset.r91Id),
         actionVisible: rows.some(row => {
@@ -124,7 +128,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
     });
     window.addEventListener('pageshow', () => window.__snap('pageshow'));
   document.addEventListener('click', event => {
-    const tab = event.target.closest && event.target.closest('.nav-tab');
+    const tab = event.target.closest && event.target.closest('.archive-tab');
     if (!tab || !tab.getAttribute('href').includes('profile.html')) return;
     let samples = 0;
     const timer = setInterval(() => {
@@ -172,34 +176,42 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   ), ['r2'], 'swiping another row must close the previous row');
 
   // Navigate through the recorded tabs and back; sample before the delayed CSS arrives.
-  await page.locator('.nav-tab[href$="/contacts/contacts.html"]').click();
+  await page.locator('.archive-tab[href$="/contacts/contacts.html"]').click();
   await page.waitForURL('**/contacts/contacts.html');
   await page.waitForTimeout(300);
-  await page.locator('.nav-tab[href$="/moments/moments.html"]').click();
+  await page.locator('.archive-tab[href$="/moments/moments.html"]').click();
   await page.waitForURL('**/moments/moments.html');
   await page.waitForTimeout(300);
-  await page.locator('.nav-tab[href$="/profile/profile.html"]').click();
+  await page.locator('.archive-tab[href$="/profile/profile.html"]').click();
   await page.waitForURL('**/profile/profile.html');
   await page.waitForTimeout(300);
   const departureSamples = await page.evaluate(() => JSON.parse(sessionStorage.getItem('r91_037_departure') || '[]'));
   assert.ok(departureSamples.some(sample => sample.opacity >= 0.9), `slow navigation must not hide the old page: ${JSON.stringify(departureSamples)}`);
-  await page.locator('.nav-tab[href$="/chat/chat/chat.html"]').click();
+  await page.locator('.archive-tab[href$="/chat/chat/chat.html"]').click();
   await page.waitForURL('**/chat/chat/chat.html');
   await page.waitForTimeout(1200);
   await page.evaluate(() => window.__snap('chat-tab-return'));
 
   const frames = await page.evaluate(() => JSON.parse(sessionStorage.getItem('r91_037_frames') || '[]'));
+  const rootFrames=frames.filter(frame=>/\/(?:chat\/chat\/chat|chat\/contacts\/contacts|chat\/moments\/moments|profile\/profile)\.html$/.test(frame.path));
+  assert.ok(rootFrames.length >= 4,'capture continuous root frames');
+  assert.ok(rootFrames.every(frame=>!frame.oldVisual),'retired visual must not flash across navigation');
   const homeFrames = frames.filter(frame => frame.path.endsWith('/chat/chat/chat.html') && frame.heading);
   assert.ok(homeFrames.length >= 4, 'continuous navigation frames must be captured');
   for (const frame of homeFrames) {
-    assert.ok(frame.heading.size >= 30, `legacy heading flashed: ${JSON.stringify(frame)}`);
-    assert.ok(frame.heading.x >= 15, `heading lost V11 left alignment: ${JSON.stringify(frame)}`);
+    assert.ok(frame.heading.size >= 12 && frame.heading.size <= 14, `V19 banner typography changed: ${JSON.stringify(frame)}`);
+    assert.ok(frame.heading.x >= 15, `heading lost V19 left alignment: ${JSON.stringify(frame)}`);
     assert.equal(frame.heading.overlapActions, false, `heading/actions overlapped: ${JSON.stringify(frame)}`);
     assert.ok(frame.heading.bottom <= frame.heading.headerBottom + 1, `header lost layout: ${JSON.stringify(frame)}`);
     if (frame.nav) {
       assert.ok(frame.nav.width >= frame.nav.hostWidth - 2 &&
         Math.abs(frame.nav.leftGap) <= 2 && Math.abs(frame.nav.rightGap) <= 2 &&
-        frame.nav.radius === '0px', `legacy dock flashed: ${JSON.stringify(frame)}`);
+        frame.nav.radius === '0px' && frame.nav.top >= -1 && frame.nav.bottom <= 110, `V19 header geometry changed: ${JSON.stringify(frame)}`);
+      assert.ok(frame.nav.controls.length===6,'home must expose four tabs and two actions');
+      for(const [i,target] of frame.nav.controls.entries()) {
+        assert.ok(target.width>=43.5 && target.height>=43.5 && target.left>=frame.nav.left-1 && target.right<=frame.nav.right+1,'header target clipped');
+        if(i) assert.ok(frame.nav.controls[i-1].right<=target.left+1,'header controls overlap');
+      }
     }
     assert.equal(frame.actionVisible, false, `native swipe actions flashed while closed: ${JSON.stringify(frame)}`);
     assert.ok(frame.revealed.length <= 1, `multiple rows open in a navigation frame: ${JSON.stringify(frame)}`);
@@ -223,19 +235,25 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   assert.ok(cloudStyle.height >= 28 && cloudStyle.width >= 40, 'cloud inbox should match header hit target');
 
   await page.goto(origin + '/chat/chat/chat-settings.html?roleId=r1', { waitUntil: 'domcontentloaded' });
+  async function openMemorySettings(){
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'MEMORY'}).click();
+    await page.locator('#walletContextPermission').waitFor();
+  }
+  await openMemorySettings();
   const permission = page.locator('#walletContextPermission');
-  await permission.waitFor();
   const layout = await page.evaluate(() => {
     const card = document.querySelector('.wallet-permission-card');
     const row = document.getElementById('walletPermissionRow');
     const next = document.getElementById('memCard');
     const cr = card.getBoundingClientRect(), rr = row.getBoundingClientRect(), nr = next.getBoundingClientRect();
-    return { cardHeight: cr.height, rowHeight: rr.height, nextTop: nr.top, cardBottom: cr.bottom,
+    return { cardHeight: cr.height, rowHeight: rr.height, nextTop: nr.top, nextBottom:nr.bottom, cardTop:cr.top, cardBottom: cr.bottom,
       nextParent: next.parentElement.className, cardParent: card.parentElement.className };
   });
-  assert.ok(layout.cardHeight >= 60 && layout.rowHeight >= 60, `wallet card collapsed: ${JSON.stringify(layout)}`);
-  assert.ok(layout.nextTop >= layout.cardBottom - 1, `wallet and memory cards overlap: ${JSON.stringify(layout)}`);
-  assert.match(layout.cardParent, /settings-list/);
+  assert.ok(layout.cardHeight >= 45 && layout.rowHeight >= 45, `wallet card collapsed: ${JSON.stringify(layout)}`);
+  assert.ok(layout.nextTop >= layout.cardBottom - 1 || layout.nextBottom <= layout.cardTop + 1, `wallet and memory cards overlap: ${JSON.stringify(layout)}`);
+  assert.match(layout.cardParent, /archive-settings-folder-body/);
+  assert.equal(layout.nextParent,layout.cardParent);
 
   await page.locator('#walletPermissionRow').scrollIntoViewIfNeeded();
   await page.locator('#walletPermissionRow').click({ position: { x: 120, y: 24 } });
@@ -247,6 +265,7 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   });
   assert.deepEqual(grant, { accountId: 'MAO-FOUNDER000001', roleId: 'r1', enabled: true });
   await page.reload({ waitUntil: 'domcontentloaded' });
+  await openMemorySettings();
   assert.equal(await page.locator('#walletContextPermission').isChecked(), true, 'grant must survive reload');
   await page.locator('#walletPermissionRow').scrollIntoViewIfNeeded();
   await page.locator('#walletPermissionRow').click({ position: { x: 120, y: 24 } });
