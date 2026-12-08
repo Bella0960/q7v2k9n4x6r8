@@ -615,3 +615,9 @@ CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in
 - CI run `47586010977` 的新浏览器用例在 Ubuntu 失败于固定 `dock width>=380`：实测 378px，但 `radius=0`、无操作层外露，属于宿主滚动条导致的视口宽度差异，不是旧胶囊 dock。测试断言改为 dock 与实际 `.phone-mockup` 同宽且左右间隙≤2px，继续严格检测旧圆角/悬浮几何；未删除或放宽任何产品安全断言。`94eade653b107d1f1b28d5484bea7bf0efb2a9aa` 五项规定 CI 全 success，固定 QA verify run `47587351136` success（不部署）；该 SHA 随后被下述新增竞态修复取代，不能作为最终验收 head。
 - 连续复核额外发现真实竞态：列表异步重渲染会替换手势中的行，且慢资源下迟到的初始 `pageshow` 会关闭首次滑动结果。永久回归新增“第 3 次 pointermove 中途调用真实 renderChatList”，旧实现必现 0 行展开。修复使用稳定会话 ID 重绑定当前节点、仅 bfcache `event.persisted` 恢复时无条件复位、以 `activeId` 跨重渲染恢复唯一展开行，并抑制本次滑动的尾随 click；操作按钮、取消删除、保存失败和正常点击路径保留。JS 版本 `20261206delivery037b`，SW `phone-app-pwa-v316`，无存储 schema 变化。
 - 最终本地证据：生产构建通过；同一连续导航用例 3/3 通过，375×812 与 430×932 各通过，源服务与构建预览均通过；聊天契约 280/280、气泡 40/40、世界书注入 14/14、PWA 旧缓存升级 17/17。最终 120 个采样中 42 个首页帧标题均 31px，重叠/闭合操作外露/多开/旧 dock 均为 0，最多 1 行展开。脱敏 WebM、逐帧 JSON 和摘要保存在工作区未跟踪目录 `.qa-evidence/`，不提交公开仓库、不含真实聊天数据。精确最终 head 的 CI、冲突扫描和 QA verify 待提交后补记；线上 receipt 仍为 `9e250173…`，未发布、未合并、未动生产。
+
+## 2026-12-09 | Archive V19 正式接入第一批（未交付）
+- 依据所有者最新直接施工指令，在现有 #640 / arch-004/delivery-consistency 非强制追加提交，不新建施工线，不覆盖未同步本地分支。基线 e475234f670218bc0f77c5792e65657e08f61f1d；本地 arch/core-integration-20261206 及其源码仍未恢复，未来须按三方差异合并原成果，禁止直接丢弃。
+- 原始 V19 文件 202168 bytes，SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，实际核对。第一批实际源码 f4a23615 / 49f8c96c：chat/chat/chat-detail.html 默认主题单聊顶栏、文字 BACK/MENU、角色名键盘/点击接现有 openChatModeSheet、15px 半透模式面板；保留四模式真实角色 ID、路由、状态、云端消息、通话、其他主题和群聊。QA 诊断在 V19 模式中移至弹层标题，其他主题原触发保留。未改存储 schema/数据。
+- 测试增量 cb14ddb2：tests/r91-chat-ui-contract.test.mjs 原断言全部保留，新增20个静态匹配断言在取得的真实远端源码上逐一检查，20/20。未执行 Node 全套、真实浏览器、构建、eng:conflicts 或51项完整门禁；该 head 暂无可读 CI 结果。原 PR manifest/owner approval 仅对旧 SHA 有效，本次不能据此 READY 或发布。
+- 当前仅单聊顶栏/模式局部接入，未完整退役旧视觉。后续以原 V19 33页源码接入所有真实功能、无气泡流、头像偏好、心声、翻译、矩阵、群聊及其他页面；补齐本地成果衔接、冲突核验、精确 head 登记和独立验收。未申请 QA、未合并 main、未发布生产；不得作为完整 V19 候选交付。
