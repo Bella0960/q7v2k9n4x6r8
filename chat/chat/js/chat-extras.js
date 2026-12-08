@@ -683,12 +683,11 @@
     );
   }
 
-  function openChatImagePicker() {
+  function openChatImagePicker(camera) {
     if (!chatImgInput) {
       chatImgInput = document.createElement('input');
       chatImgInput.type = 'file';
       chatImgInput.accept = 'image/jpeg,image/png,image/webp,image/gif,image/avif';
-      chatImgInput.multiple = true;
       chatImgInput.style.display = 'none';
       document.body.appendChild(chatImgInput);
       chatImgInput.addEventListener('change', function () {
@@ -698,11 +697,18 @@
         saveChatImageBatch(files);
       });
     }
+    chatImgInput.multiple = camera !== true;
+    if (camera === true) chatImgInput.setAttribute('capture', 'environment');
+    else chatImgInput.removeAttribute('capture');
     chatImgInput.click();
   }
 
   function featImage() {
-    confirmChatImagePrivacy(openChatImagePicker);
+    confirmChatImagePrivacy(function () { openChatImagePicker(false); });
+  }
+
+  function featCamera() {
+    confirmChatImagePrivacy(function () { openChatImagePicker(true); });
   }
 
   // ============================================================
@@ -866,6 +872,7 @@
       case 'redpacket': featRedpacket(); break;
       case 'transfer': featTransfer(); break;
       case 'img': featImage(); break;
+      case 'camera': featCamera(); break;
       case 'voice-msg': featVoiceMsg(); break;
       case 'card': featCard(); break;
       case 'date': featDate(); break;
