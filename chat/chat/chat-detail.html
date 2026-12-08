@@ -9771,6 +9771,8 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                     syncArchivePortraits();
                 };
                 syncArchiveTitle();
+                window.addEventListener('pageshow', syncArchivePortraits);
+                window.addEventListener('storage', function(event){ if(!event.key || event.key===archivePortraitKey()) syncArchivePortraits(); });
                 const archiveShell = document.querySelector('.phone-mockup');
                 if (archiveShell && typeof MutationObserver !== 'undefined') {
                     new MutationObserver(syncArchiveTitle).observe(archiveShell, {attributes:true, attributeFilter:['data-chat-theme-preset']});
