@@ -102,7 +102,7 @@ test('V19 defaults are solid gray and preserve actual avatar images', () => {
   assert.match(runtime,/delete element\.dataset\.r91Bunny/);
   assert.match(runtime,/element\.classList\.remove\('archive-gray-avatar'\)/);
   assert.match(runtime,/archive-gray-group-tile/);
-  const start=runtime.indexOf('  function isRetiredRabbit');
+  const start=runtime.indexOf('  function isRetiredBuiltinAvatar');
   const end=runtime.indexOf('  function applyGrayAvatars',start);
   assert.ok(start>=0&&end>start);
   const document={baseURI:'https://example.test/',createElement:()=>({className:'',setAttribute(){}})};
@@ -409,4 +409,16 @@ test('Archive V19 home swipe uses existing storage actions and original text ord
   assert.match(css,/archive-v19-swipe\{--r91-actions-width:178px/);
   assert.match(css,/grid-template-columns:1fr 1fr/);
   assert.match(css,/translateX\(-178px\)/);
+});
+
+test('edit profile exposes one plain gray preset and preserves upload flow',()=>{
+  const page=read('profile/edit-profile.html');
+  assert.match(page,/data-avatar-src="gray" aria-label="纯灰色默认头像"/);
+  assert.doesNotMatch(page,/data-avatar-src="\.\.\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg"/);
+  assert.doesNotMatch(page,/aria-label="(?:兔子|猫咪|深色猫咪)头像"/);
+  assert.match(page,/var AVATAR_PRESET_DATA = \{gray:/);
+  assert.match(page,/if\(isRetiredBuiltinAvatar\(avatarUrl\)\)avatarUrl=''/);
+  assert.match(page,/box\.classList\.add\('archive-gray-avatar'\)/);
+  assert.match(page,/getElementById\('avatarInput'\)\.click\(\)/);
+  assert.match(page,/pendingAvatar = AVATAR_PRESET_DATA/);
 });
