@@ -2875,6 +2875,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
         // 群聊只在主标题显示人数。成员名单和在线状态不再占用顶部空间。
         const chatStatusSub = document.getElementById('chat-status-sub');
         var singleChatTyping = false;
+        var archiveStatusTranslated = false;
         function setSingleChatTyping(typing) {
             if (isGroupChat || !chatStatusSub) return;
             singleChatTyping = !!typing;
@@ -2882,7 +2883,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             try { mode = localStorage.getItem('chat_mode_' + currentCharacter.id) || 'online'; } catch (e) {}
             var state = singleChatTyping ? 'typing' : (mode === 'narration' ? 'narration' : 'online');
             chatStatusSub.dataset.presence = state;
-            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : '线上聊天');
+            chatStatusSub.textContent = state === 'typing' ? '正在输入：' + (document.getElementById('chat-title').textContent || '对方') : (state === 'narration' ? '旁白' : (isArchiveV19PrivateHeader() ? (archiveStatusTranslated ? '[ 对话档案 ]' : 'ARCHIVE / CHAT') : '线上聊天'));
             chatStatusSub.setAttribute('aria-label', state === 'typing' ? '正在输入，切换聊天模式' :
                 (state === 'narration' ? '当前旁白模式，切换聊天模式' : '切换聊天模式，当前线上聊天'));
         }
@@ -9596,6 +9597,22 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                   '<button type="button" class="chat-mode-option" data-chat-mode="narration" aria-pressed="false"><span class="chat-mode-copy"><strong>旁白 / 动作描写</strong><small>切换当前角色的叙述方式，随时可以改回线上</small></span></button>' +
                   '<button type="button" class="chat-mode-close" data-chat-mode="cancel">取消</button>' +
                 '</section>';
+            if (isArchiveV19PrivateHeader()) {
+                const heading = overlay.querySelector('#chatModeHeading');
+                heading.textContent = '';
+                const headingLeft = document.createElement('span'); headingLeft.textContent = 'CHAT MODE';
+                const headingRight = document.createElement('span'); headingRight.textContent = 'SELECT';
+                heading.append(headingLeft, headingRight);
+                const caption = document.createElement('p'); caption.className = 'archive-mode-caption';
+                caption.textContent = chatTitle ? chatTitle.textContent : '';
+                heading.after(caption);
+                overlay.querySelectorAll('.chat-mode-option').forEach(function(button, i) {
+                    button.dataset.i = String(i + 1).padStart(2, '0');
+                    const value = document.createElement('span'); value.className = 'archive-mode-value'; value.textContent = '[ SELECT ]';
+                    button.appendChild(value);
+                });
+                overlay.querySelector('.chat-mode-close').textContent = '[ CLOSE ]';
+            }
             document.body.appendChild(overlay);
             if (isArchiveV19PrivateHeader() && window.MAOMAOPromptDiagnostic) {
                 window.MAOMAOPromptDiagnostic.bindTitle(overlay.querySelector('#chatModeHeading'), function(message) {
@@ -9609,6 +9626,8 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                 const active = button.getAttribute('data-chat-mode') === currentMode;
                 if (active) button.classList.add('is-current');
                 if (button.classList.contains('chat-mode-option')) button.setAttribute('aria-pressed', String(active));
+                const archiveValue = button.querySelector('.archive-mode-value');
+                if (archiveValue) archiveValue.textContent = active ? '[ ON ]' : '[ SELECT ]';
             });
             const closeOnEscape = function (event) {
                 if (event.key === 'Escape' && document.getElementById('chatModeOverlay')) closeModeSheet();
@@ -9645,7 +9664,12 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             document.addEventListener('keydown', closeOnEscape);
         }
         if (chatModeTrigger && !isGroupChat) {
-            chatModeTrigger.addEventListener('click', openChatModeSheet);
+            chatModeTrigger.addEventListener('click', function () {
+                if (isArchiveV19PrivateHeader() && chatModeTrigger.dataset.presence === 'online') {
+                    archiveStatusTranslated = !archiveStatusTranslated;
+                    setSingleChatTyping(singleChatTyping);
+                } else openChatModeSheet();
+            });
             if (chatTitle) {
                 const syncArchiveTitle = function() {
                     if (isArchiveV19PrivateHeader()) {
@@ -9657,6 +9681,8 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                         chatTitle.removeAttribute('tabindex');
                         chatTitle.removeAttribute('aria-haspopup');
                     }
+                    if (chatInput) chatInput.placeholder = isArchiveV19PrivateHeader() ? 'Write something…' : '发送消息…';
+                    setSingleChatTyping(singleChatTyping);
                 };
                 syncArchiveTitle();
                 const archiveShell = document.querySelector('.phone-mockup');
@@ -11605,6 +11631,20 @@ body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-them
 body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelOverlay .plus-item:active:not(:disabled){transform:translateX(4px)!important;background:transparent!important;}
 body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelOverlay .plus-item[hidden], body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelOverlay .plus-action-list[hidden]{display:none!important;}
 @media(prefers-color-scheme:dark){body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]){--archive-paper:#181818;--archive-ink:#e7e7e7;--archive-secondary:#c2c2c2;--archive-line:#555;--archive-muted:#aaa;}body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelOverlay{background:rgba(24,24,24,.3)!important;}}
+</style>
+<style id="archive-v19-fidelity-labels">
+/* Directly transcribed from Archive V19: mode sheet, date-divider and language details.
+   Original runtime state stays authoritative. */
+.chat-mode-overlay.archive-v19-mode .chat-mode-heading{display:flex;justify-content:space-between;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
+.chat-mode-overlay.archive-v19-mode .archive-mode-caption{font:9px 'Courier New',monospace;letter-spacing:1.5px;color:#999;margin:0 0 14px}
+.chat-mode-overlay.archive-v19-mode .chat-mode-option{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:45px;padding:15px 0 15px 22px;border:0;border-top:1px dashed #eee;border-radius:0;background:transparent}
+.chat-mode-overlay.archive-v19-mode .chat-mode-option::before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px 'Courier New',monospace;color:#aaa}
+.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{font:13px 'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;letter-spacing:0;color:#444;text-decoration:none}
+.chat-mode-overlay.archive-v19-mode .chat-mode-copy small{display:none}
+.chat-mode-overlay.archive-v19-mode .archive-mode-value{font:10px 'Courier New',monospace;letter-spacing:.4px;color:#777;text-align:right;white-space:nowrap}
+.chat-mode-overlay.archive-v19-mode .chat-mode-close{font:10px 'Courier New',monospace;letter-spacing:2px;color:#888;min-height:38px;margin:32px auto 0}
+body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-stage .message-time{border:0!important;padding:0!important;margin:10px 0 15px!important;font:9px 'Courier New',monospace!important;color:#a0a0a0!important;letter-spacing:1px;text-align:center}
+@media(prefers-color-scheme:dark){.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{color:#eee}.chat-mode-overlay.archive-v19-mode .chat-mode-option{border-top-color:#555}.chat-mode-overlay.archive-v19-mode .archive-mode-value,.chat-mode-overlay.archive-v19-mode .archive-mode-caption,.chat-mode-overlay.archive-v19-mode .chat-mode-heading{color:#aaa}}
 </style>
 </body></html>
 
