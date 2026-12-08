@@ -2048,10 +2048,6 @@
 
 <script src="../../shared/js/chat-page-theme.js?v=20261105v1"></script>
 <link rel="stylesheet" href="../../shared/css/chat-light-surfaces.css?v=20261118v6">
-<link rel="stylesheet" href="../../shared/css/atmosphere-pages.css?v=20261124qa158">
-<script defer src="../../shared/js/atmosphere-icons.js?v=20261124qa158"></script>
-<script defer src="../../shared/js/atmosphere-pages.js?v=20261124qa158"></script>
-<script defer src="../../shared/js/atmosphere-composer.js?v=20261124qa158"></script>
 <style id="r91-delivery037-critical-detail">
   .r91-v11-detail .chat-header-actions { display:flex; align-items:center; gap:10px; flex-shrink:0; }
   .r91-v11-detail #cloudRoleInbox { display:inline-flex; align-items:center; min-height:32px; padding:0 2px; color:#111; font:600 12px/1 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; letter-spacing:0; text-decoration:none; white-space:nowrap; flex-shrink:0; }
@@ -11825,7 +11821,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
     sheet.querySelectorAll('.plus-item[data-feat]').forEach(b=>{
       const k=b.dataset.feat;if(mapped.has(k)||b.hidden||(k.startsWith('group-')&&!realControl(k)))return;
       mapped.add(k);const label=b.querySelector('.plus-label')?.textContent?.trim()||b.getAttribute('aria-label')||k;
-      const groupLabels={'group-poll':'GROUP POLL','group-chain':'GROUP CHAIN','group-call':'GROUP CALL'};
+      const groupLabels={'group-poll':'POLL','group-chain':'CHAIN','group-call':'GROUP CALL'};
       addAction(extended,[groupLabels[k]||label,label,k],n++);
     });
     more.appendChild(extended);root.appendChild(more);displayLanguage();rendered=true;
