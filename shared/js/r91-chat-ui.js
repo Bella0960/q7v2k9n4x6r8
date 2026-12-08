@@ -568,6 +568,16 @@
     if (route === '/chat/chat/chat.html') initChatListSwipe();
     if (route === '/chat/contacts/contacts.html') removeRedundantContactCopy(document);
     applyGrayAvatars(document);
+    // Broken user images get the same gray display fallback without deleting saved URLs.
+    document.addEventListener('error',function(event){
+      var img=event.target;
+      if(!img || img.tagName!=='IMG')return;
+      var host=img.closest('.chat-avatar,.msg-avatar,.chat-header-avatar,.contact-avatar,.profile-avatar,.avatar-circle,.cover-avatar-left,.moment-avatar,#profileAvatar,#avatarBox');
+      if(!host)return;
+      if(host.classList.contains('group-avatar') && !host.classList.contains('group-avatar-custom')){
+        var tile=document.createElement('span');tile.className='archive-gray-group-tile';tile.setAttribute('aria-hidden','true');img.replaceWith(tile);
+      }else{img.remove();replaceDefaultAvatar(host);}
+    },true);
 
     try {
       new MutationObserver(function (records) {
