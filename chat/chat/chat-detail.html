@@ -11646,5 +11646,116 @@ body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-them
 body.archive-v19-private.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-stage .message-time{border:0!important;padding:0!important;margin:10px 0 15px!important;font:9px 'Courier New',monospace!important;color:#a0a0a0!important;letter-spacing:1px;text-align:center}
 @media(prefers-color-scheme:dark){.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{color:#eee}.chat-mode-overlay.archive-v19-mode .chat-mode-option{border-top-color:#555}.chat-mode-overlay.archive-v19-mode .archive-mode-value,.chat-mode-overlay.archive-v19-mode .archive-mode-caption,.chat-mode-overlay.archive-v19-mode .chat-mode-heading{color:#aaa}}
 </style>
+<style id="archive-v19-matrix-fidelity">
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelSheet.archive-v19-matrix-ready::before{display:none!important}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #plusPanelSheet.archive-v19-matrix-ready > :not(#archiveV19Matrix){display:none!important}
+#archiveV19Matrix[hidden]{display:none!important}
+#plusPanelOverlay.active #archiveV19Matrix{pointer-events:auto}
+#archiveV19Matrix .archive-matrix-header{display:flex;align-items:center;justify-content:space-between;gap:8px;font:8px var(--archive-mono);letter-spacing:1.6px;color:var(--archive-muted);border-bottom:1px dashed var(--archive-line);padding-bottom:10px;margin-bottom:20px}
+#archiveV19Matrix button{border:0;background:transparent;color:inherit;cursor:pointer;font:inherit;text-align:left;padding:0}
+#archiveV19Matrix .archive-matrix-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 25px}
+#archiveV19Matrix .archive-matrix-group{grid-column:span 2;font:8px var(--archive-mono);letter-spacing:2px;color:var(--archive-muted);margin:10px 0 -5px}
+#archiveV19Matrix .archive-matrix-action{display:flex;align-items:baseline;gap:8px;border-bottom:1px dashed var(--archive-line);min-width:0;min-height:31px;padding-bottom:5px;font:10px var(--archive-mono);letter-spacing:1px;color:var(--archive-ink);transition:transform .2s}
+#archiveV19Matrix .archive-matrix-action:active:not(:disabled){transform:translateX(4px);border-color:var(--archive-ink)}
+#archiveV19Matrix .archive-matrix-index{font:8px var(--archive-mono);color:var(--archive-muted);flex:none}
+#archiveV19Matrix .archive-matrix-label{overflow-wrap:anywhere;line-height:1.65;min-width:0}
+#archiveV19Matrix[data-language="zh"] .archive-matrix-label{font-family:var(--archive-serif);letter-spacing:1.5px}
+#archiveV19Matrix .archive-matrix-action:disabled{opacity:.4;cursor:default}
+#archiveV19Matrix details{margin-top:12px}
+#archiveV19Matrix summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:35px;padding:8px 0;border-top:1px dashed var(--archive-line);font:12px var(--archive-serif);letter-spacing:1.5px;color:var(--archive-ink)}
+#archiveV19Matrix summary::-webkit-details-marker{display:none}
+#archiveV19Matrix summary small{font:8px var(--archive-mono);color:var(--archive-muted);margin-left:auto}
+#archiveV19Matrix summary::after{content:"+";font:12px var(--archive-mono);color:var(--archive-muted);transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+#archiveV19Matrix details[open] summary::after{transform:rotate(45deg)}
+#archiveV19Matrix details .archive-matrix-grid{padding:4px 0 12px}
+#archiveV19Matrix button:focus-visible,#archiveV19Matrix summary:focus-visible{outline:1px solid currentColor;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#archiveV19Matrix *{transition:none!important}}
+</style>
+<script id="archive-v19-matrix-adapter">
+(function(){
+  'use strict';
+  const overlay=document.getElementById('plusPanelOverlay');
+  const sheet=document.getElementById('plusPanelSheet');
+  const shell=document.querySelector('.phone-mockup');
+  if(!overlay||!sheet||!shell)return;
+  const primary=[
+    ['PHOTO','相册','img'],['CAMERA','拍摄','camera'],['FILE','文件','file'],
+    ['MUSIC','音乐','music-app'],['FAVORITE','收藏','favorites'],['VOICE','语音','voice'],
+    ['VIDEO','视频','video'],['LOCATION','位置','location'],['CARD','名片','card'],['RED PACKET','红包','redpacket']
+  ];
+  const extra=[
+    ['TRANSFER','转账','transfer'],['GIFT','礼物','gift'],['STICKERS','表情包','sticker'],
+    ['VOICE INPUT','语音输入','voice-msg'],['MEET','奔赴','date'],['REPLAY','重玩','regenerate'],
+    ['ANNIVERSARY','纪念日','anniversary'],['NARRATION','旁白动作','narration'],['LIVE ROOM','直播间','live-room'],
+    ['CHAT MODE','聊天模式','@mode'],['CONTINUE','继续聊天','@continue']
+  ];
+  const root=document.createElement('div');root.id='archiveV19Matrix';root.hidden=true;sheet.appendChild(root);
+  let zh=false, rendered=false;
+  function enabled(){return document.body.classList.contains('archive-v19-private')&&(!shell.dataset.chatThemePreset||shell.dataset.chatThemePreset==='default')}
+  function elem(tag,cls,value){const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=value;return e}
+  function realControl(key){
+    if(key==='@mode')return document.getElementById('chat-title');
+    if(key==='@continue')return document.getElementById('voice-input-btn');
+    return Array.from(sheet.querySelectorAll('.plus-item[data-feat]')).find(b=>b.dataset.feat===key&&!root.contains(b))||null;
+  }
+  function displayLanguage(){
+    root.dataset.language=zh?'zh':'en';
+    root.querySelectorAll('.archive-matrix-label').forEach(e=>{
+      e.textContent=zh?'[ '+e.dataset.zh+' ]':e.dataset.en;
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&e.animate)e.animate([{opacity:.25},{opacity:1}],{duration:300,easing:'cubic-bezier(.25,.8,.25,1)'});
+    });
+    const toggle=root.querySelector('.archive-matrix-language');if(toggle)toggle.textContent=zh?'[ 原 文 ]':'[ TRANSLATE ]';
+  }
+  function addAction(grid,entry,index){
+    const [en,cn,key]=entry;
+    const b=elem('button','archive-matrix-action');b.type='button';b.dataset.archiveAction=key;
+    const id=elem('span','archive-matrix-index',String(index).padStart(2,'0'));
+    const label=elem('span','archive-matrix-label',en);label.dataset.en=en;label.dataset.zh=cn;
+    b.append(id,label);
+    const real=realControl(key);
+    if(!real||real.disabled||real.hidden){b.disabled=true;b.title='当前产品入口暂不可用';}
+    b.setAttribute('aria-label',cn);
+    b.addEventListener('click',function(){
+      const action=realControl(key);
+      if(!action||action.disabled||action.hidden||!enabled())return;
+      if(typeof window.closePlusPanel==='function')window.closePlusPanel();
+      action.click();
+    });
+    grid.appendChild(b);
+  }
+  function group(grid,label){grid.appendChild(elem('div','archive-matrix-group',label))}
+  function render(){
+    root.replaceChildren();
+    const header=elem('div','archive-matrix-header');header.appendChild(elem('span','', 'ACTION MATRIX'));
+    const toggle=elem('button','archive-matrix-language','[ TRANSLATE ]');toggle.type='button';toggle.addEventListener('click',()=>{zh=!zh;displayLanguage()});header.appendChild(toggle);root.appendChild(header);
+    const grid=elem('div','archive-matrix-grid');
+    primary.forEach((entry,i)=>{if(i===0)group(grid,'[ MEDIA ARCHIVE ]');if(i===5)group(grid,'[ COMM & TOOLS ]');addAction(grid,entry,i+1)});
+    root.appendChild(grid);
+    const more=elem('details');const summary=elem('summary');summary.append(elem('span','archive-matrix-index','03'),elem('span','','更多功能'),elem('small','','MORE'));more.appendChild(summary);
+    const extended=elem('div','archive-matrix-grid');extra.forEach((entry,i)=>addAction(extended,entry,i+11));
+    // Preserve original extension actions not represented by the reference; never silently discard a real capability.
+    const mapped=new Set(primary.concat(extra).map(e=>e[2]));
+    let n=22;
+    sheet.querySelectorAll('.plus-item[data-feat]').forEach(b=>{
+      const k=b.dataset.feat;if(mapped.has(k)||b.hidden||k.startsWith('group-'))return;
+      mapped.add(k);const label=b.querySelector('.plus-label')?.textContent?.trim()||b.getAttribute('aria-label')||k;
+      addAction(extended,[label,label,k],n++);
+    });
+    more.appendChild(extended);root.appendChild(more);displayLanguage();rendered=true;
+  }
+  function sync(){
+    const active=overlay.classList.contains('active');
+    if(!enabled()){sheet.classList.remove('archive-v19-matrix-ready');root.hidden=true;rendered=false;return}
+    if(!active){root.hidden=true;sheet.classList.remove('archive-v19-matrix-ready');rendered=false;return}
+    if(!rendered){zh=false;render()}
+    sheet.classList.add('archive-v19-matrix-ready');root.hidden=false;
+  }
+  new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(sync).observe(shell,{attributes:true,attributeFilter:['data-chat-theme-preset']});
+  const input=document.getElementById('chat-input');
+  if(input)input.addEventListener('focus',()=>{if(enabled()&&typeof window.closePlusPanel==='function')window.closePlusPanel()});
+  sync();
+})();
+</script>
 </body></html>
 
