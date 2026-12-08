@@ -633,3 +633,15 @@ test('Archive V19 FILE stores real local documents and protects history and medi
   assert.equal(messages.length,3,'account change prevents stale write');
   assert.equal(rendered,1);
 });
+
+
+test('Archive V19 independent search scripts parse and highlight literal text safely',()=>{
+  const html=read('chat/chat/chat-search.html');
+  for(const match of html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)){
+    if(match[1].trim())assert.doesNotThrow(()=>new Function(match[1]));
+  }
+  const helpers=html.slice(html.indexOf('  function escapeHtml('),html.indexOf('  // 历史记录：'));
+  const highlighter=html.slice(html.indexOf('  function highlight('),html.indexOf('  var searchInput'));
+  const highlight=new Function(helpers+highlighter+';return highlight')();
+  for(const [value,key,expected] of [["今天过得怎么样？","今天过得怎么样","<mark>今天过得怎么样</mark>？"],["<script>","<script>","<mark>&lt;script&gt;</mark>"],["A&B a&b","a&b","<mark>A&amp;B</mark> <mark>a&amp;b</mark>"],["$& [x]","$&","<mark>$&amp;</mark> [x]"]])assert.equal(highlight(value,key),expected);
+});

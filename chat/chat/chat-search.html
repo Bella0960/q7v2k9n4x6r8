@@ -135,11 +135,13 @@
 
   // 关键词高亮：先转义文本与关键词，再 gi 替换包裹 <mark>
   function highlight(text, keyword) {
-    var safe = escapeHtml(text);
-    if (!keyword) return safe;
-    var safeKw = escapeHtml(escapeRegExp(keyword));
-    return safe.replace(new RegExp('(' + safeKw + ')', 'gi'),
-      '<mark>'<mark style="background:#E5E5EA;color:#111;border-radius:4px;padding:0 2px;">$&</mark>'</mark>');
+    var value = String(text == null ? '' : text);
+    if (!keyword) return escapeHtml(value);
+    var parts = value.split(new RegExp('(' + escapeRegExp(keyword) + ')', 'gi'));
+    return parts.map(function (part, i) {
+      var safe = escapeHtml(part);
+      return i % 2 ? '<mark>' + safe + '</mark>' : safe;
+    }).join('');
   }
 
   var searchInput = document.getElementById('searchInput');

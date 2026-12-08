@@ -746,3 +746,8 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 ### Archive V19｜所有者确认恢复首页透明全局搜索（2026-12-09）
 - 原稿 SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a；searchOverlay() 使用 .75 透明浅灰、20px blur、105px+safe-area 顶距、85%/350px 内容、-20px 淡入、SEARCH / ARCHIVE INDEX、[ CLOSE ]。原稿 searchMatches 是样机假数据，不移植。现按原稿在首页真实 phone-mockup 内恢复原地浮层；保留独立 chat-search.html 角色历史入口与通讯录现有搜索。支持键盘、关闭、背景 inert、页面离开清理。
 - 真实搜索使用当前已有角色、成员资格过滤群、群公告、已验证真人会话名称、ChatMessagePolicy 过滤的可见消息/文件、账号受控日记标题。无存储键枚举、无解密真人聊天搜索、无网络上传。群公告复用现有权限守卫 viewer，日记复用当前账号真实 reader，文件走实际聊天定位。新增四视口透明层、实际搜索、无结果、关闭、真实导航检查；尚未完成各类跨账号/真实端到端验证，不宣称全部验收。未发布、未合并；新 SHA 需回归、冲突审计、51门禁与正式登记。
+
+
+### Archive V19｜独立搜索语法故障修复（2026-12-09）
+- 613d1f24 的 Bottom UI 48173512478、Performance、Tutorial success；首页透明搜索四视口专项通过。Foundation 48173512648/job 147857348650 最后一组产品浏览器失败于独立搜索结果超时。真实源码定位为先前 JS String.replace replacement 中 $& 被展开导致 highlight 函数语法破损。改为对原文本 literal regexp 分段、每段 HTML escape 后再标记，保留关键词、消息索引、原 V19 视觉与真实搜索逻辑；无旧界面回退。使用 V8 实际解析全部独立搜索内联脚本及4个高亮用例成功，增加同等 Node 静态回归。新 SHA 待正式CI。
+- 容器本轮实测 git ls-remote DNS 失败，在线 QA receipt curl DNS timeout。连接器无 workflow_dispatch 工具。未运行正式冲突审计、51道门禁、未发布，不宣称手机已更新。
