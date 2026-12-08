@@ -552,8 +552,8 @@ test('Archive V19 CAMERA uses the existing privacy-gated image picker and does n
   assert.match(detail,/data-feat="camera"/);
   assert.match(detail,/\['CAMERA','拍摄','camera'\]/);
   assert.match(extras,/case 'camera': featCamera\(\); break;/);
-  assert.ok(detail.includes('js/chat-extras.js?t=20261209archivecamera1'));
-  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261209archivecamera1'));
+  assert.ok(detail.includes('js/chat-extras.js?t=20261209archivefile1'));
+  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261209archivefile1'));
   const start=extras.indexOf('function openChatImagePicker(');
   const end=extras.indexOf('// ============================================================',start);
   assert.ok(start>=0 && end>start);
@@ -578,4 +578,58 @@ test('Archive V19 CAMERA uses the existing privacy-gated image picker and does n
   assert.equal(saved[0][0].name,'test.jpg');
   input.files=[];input.change();
   assert.equal(saved.length,1,'cancelling does not create a message');
+});
+
+
+test('Archive V19 FILE stores real local documents and protects history and media references',async()=>{
+  const detail=read('chat/chat/chat-detail.html'),extras=read('chat/chat/js/chat-extras.js');
+  assert.match(detail,/data-feat="file"/);
+  assert.match(detail,/\['FILE','文件','file'\]/);
+  assert.match(detail,/fileTitle\.textContent='FILE ARCHIVE'/);
+  assert.match(detail,/window\.openArchiveChatFile\(msgMid\)/);
+  assert.match(detail,/msg\.file && typeof msg\.file === 'object' \? JSON\.stringify\(msg\.file\)/);
+  assert.match(detail,/\['image','file'\]\.includes\(message\.type\)/);
+  assert.match(detail,/if \(msg\.type === 'file'\) fwd\.file = Object\.assign/);
+  assert.match(extras,/await repo\.getBlob\(assetId\)/);
+  assert.match(extras,/link\.download=name/);
+  assert.match(extras,/URL\.revokeObjectURL\(revokeUrl\)/);
+  const start=extras.indexOf('var CHAT_FILE_LIMIT'),end=extras.indexOf('function featFile()',start);
+  assert.ok(start>=0 && end>start);
+  const block=extras.slice(start,end);
+  assert.doesNotMatch(block,/sendSilentInstruction|sendMsg\(|fetch\(/);
+  const events=[],messages=[],toasts=[];
+  let mode='success',seq=0,rendered=0;
+  const role={id:'role-a'};
+  const win={__MAO_ACCOUNT_SCOPE__:{accountId:'account-a'}};
+  const repo={putBlob:async(file,opts)=>{events.push(['put',file,opts]);if(mode==='switch')win.__MAO_ACCOUNT_SCOPE__.accountId='account-b';return {ok:true,value:{assetId:'asset-real'}};},
+    removeRef:async(...args)=>{events.push(['release',...args]);return {ok:true,value:{removed:true}};},
+    removeAsset:async(...args)=>{events.push(['delete',...args]);return {ok:true};}};
+  win.PhoneStorage={MediaRepository:function(){return repo;}};
+  const save=async(list,guard,receipt)=>{messages.push(list[0]);if(mode==='ambiguous')receipt.writeMayHavePersisted=true;return mode==='success';};
+  const api=new Function('window','currentCharacter','uid','appendChatSafely','showToast','renderAllMessages','console',block+';return {saveChatFile,fileScope,archiveFileInfo};')(win,role,()=>String(++seq),save,t=>toasts.push(t),()=>rendered++,{warn(){}});
+  const file={name:'notes.pdf',size:1200};
+  assert.equal(await api.saveChatFile({name:'unsafe.html',size:10},api.fileScope()),false);
+  assert.equal(await api.saveChatFile({name:'large.pdf',size:10485761},api.fileScope()),false);
+  assert.equal(events.length,0);
+  assert.equal(await api.saveChatFile(file,api.fileScope()),true);
+  assert.equal(events[0][1],file,'original file bytes go to MediaRepository');
+  assert.equal(events[0][2].ownerType,'chat-message');
+  assert.equal(messages[0].type,'file');
+  assert.equal(messages[0].assetId,'asset-real');
+  assert.deepEqual(messages[0].file,{name:'notes.pdf',size:1200,kind:'PDF'});
+  assert.equal(messages[0].mid,events[0][2].ownerId);
+  assert.equal(rendered,1);
+  mode='failure';events.length=0;
+  assert.equal(await api.saveChatFile(file,api.fileScope()),false);
+  assert.deepEqual(events.map(x=>x[0]),['put','release','delete']);
+  assert.equal(events[1][3],messages[1].mid);
+  assert.equal(rendered,1);
+  mode='ambiguous';events.length=0;
+  assert.equal(await api.saveChatFile(file,api.fileScope()),false);
+  assert.deepEqual(events.map(x=>x[0]),['put'],'ambiguous write must retain attachment');
+  mode='switch';events.length=0;
+  assert.equal(await api.saveChatFile(file,api.fileScope()),false);
+  assert.deepEqual(events.map(x=>x[0]),['put','release','delete']);
+  assert.equal(messages.length,3,'account change prevents stale write');
+  assert.equal(rendered,1);
 });
