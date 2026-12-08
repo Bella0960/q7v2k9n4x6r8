@@ -41,6 +41,48 @@
       "failureStage": "gate-3-of-51-tests",
       "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/47403207079/job/145287010487",
       "note": "2026-12-05 read-only evidence: immutable request was release/qa-only for b6f45e8f; sealed log reached regression and stopped at gate-3-of-51-tests before post-test guard, upload or deployment; both publication receipt steps skipped; zero run artifacts. Prior QA #120 release step succeeded. Requires exact-head owner approval of the integrating PR."
+    },
+    {
+      "event": "workflow_dispatch",
+      "runAttempt": 1,
+      "runHeadSha": "7f9bae78acdd17703289c13c96281dbe1d7fc424",
+      "candidateSha": "d3772bfc27db117e17609150b79c6f11362b8a32",
+      "priorRunId": 47711754773,
+      "priorSourceSha": "e475234f670218bc0f77c5792e65657e08f61f1d",
+      "runId": 48182336402,
+      "runNumber": 159,
+      "jobId": 147888441482,
+      "failureStage": "gate-10-of-51-tests",
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/48182336402/job/147888441482",
+      "note": "Sealed log stopped at gate-10-of-51-tests before upload; both publication receipt steps skipped, zero artifacts. Owner-provided live source receipt and independent Worker deployment inspection agree with prior successful QA #152. Proposed record requires owner review before integration."
+    },
+    {
+      "event": "workflow_dispatch",
+      "runAttempt": 1,
+      "runHeadSha": "7f9bae78acdd17703289c13c96281dbe1d7fc424",
+      "candidateSha": "d3772bfc27db117e17609150b79c6f11362b8a32",
+      "priorRunId": 47711754773,
+      "priorSourceSha": "e475234f670218bc0f77c5792e65657e08f61f1d",
+      "runId": 48181848129,
+      "runNumber": 158,
+      "jobId": 147886591205,
+      "failureStage": "immutable-request-preflight",
+      "skippedJobs": [
+        {
+          "id": 147886593813,
+          "name": "request-contract"
+        },
+        {
+          "id": 147886726463,
+          "name": "QA request ${{ needs.preflight.outputs.sha }}"
+        },
+        {
+          "id": 147886726788,
+          "name": "Owner approval ${{ needs.preflight.outputs.sha }}"
+        }
+      ],
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/48181848129/job/147886591205",
+      "note": "Owner workflow_dispatch release had an empty confirmation, failed Validate immutable request before any request job. All three downstream jobs skipped with empty steps; zero artifacts. Same independently corroborated predecessor as #159. Proposed record requires owner review before integration."
     }
   ]
 }

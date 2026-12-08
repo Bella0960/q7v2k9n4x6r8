@@ -472,6 +472,45 @@ async function readReconciledPredeploymentFailure(run, jobs, request = null) {
   if (records.length !== 1) fail('Duplicate QA predeployment reconciliation for run #' + run.run_number + '.');
   const r = records[0];
   const event = r.event ?? 'workflow_dispatch';
+  // A failed immutable-request preflight can leave no release step at all.
+  // Accept only an exact reviewed ledger entry with complete, matching skipped-job evidence.
+  if (r.failureStage === 'immutable-request-preflight') {
+    const preflight = jobs.find(item => item?.id === r.jobId);
+    const skipped = r.skippedJobs;
+    const matchingJob = job => job?.run_id === run.id && job?.run_attempt === 1 &&
+      job?.head_sha === run.head_sha && job?.status === 'completed';
+    const hasStep = (name, conclusion) => Array.isArray(preflight?.steps) &&
+      preflight.steps.filter(step => step.name === name).length === 1 &&
+      preflight.steps.some(step => step.name === name && step.status === 'completed' &&
+        step.conclusion === conclusion);
+    if (event !== 'workflow_dispatch' || run.event !== event || request !== null ||
+        run.run_number !== r.runNumber || run.run_attempt !== 1 || r.runAttempt !== 1 ||
+        run.head_sha !== r.runHeadSha || run.actor?.login !== 'Bella0960' ||
+        run.triggering_actor?.login !== 'Bella0960' ||
+        !SHA.test(r.candidateSha ?? '') || !SHA.test(r.priorSourceSha ?? '') ||
+        r.candidateSha === r.priorSourceSha || !Number.isSafeInteger(r.priorRunId) ||
+        r.evidence !== 'https://github.com/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/job/' + r.jobId ||
+        !matchingJob(preflight) || preflight.name !== 'preflight' || preflight.conclusion !== 'failure' ||
+        !hasStep('Validate immutable request', 'failure') ||
+        !hasStep('Pull exact candidate from successful source handoff', 'skipped') ||
+        !Array.isArray(skipped) || skipped.length !== 3 ||
+        new Set(skipped.map(job => job.id)).size !== 3 ||
+        skipped.some(job => !Number.isSafeInteger(job.id) || job.id === r.jobId) ||
+        !['request-contract', 'QA request ${{ needs.preflight.outputs.sha }}',
+          'Owner approval ${{ needs.preflight.outputs.sha }}'].every(name =>
+          skipped.filter(job => job.name === name).length === 1) ||
+        jobs.length !== 4 || new Set(jobs.map(job => job.id)).size !== 4 ||
+        jobs.some(job => !matchingJob(job) ||
+          (job.id !== r.jobId && (!skipped.some(entry => entry.id === job.id && entry.name === job.name) ||
+            job.conclusion !== 'skipped' || !Array.isArray(job.steps) || job.steps.length !== 0)) ||
+          job.steps?.some(step => step.name === QA_RELEASE_STEP))) {
+      fail('QA immutable preflight reconciliation no longer matches exact run/job evidence for #' + run.run_number + '.');
+    }
+    const artifacts = await pagedArray('/repos/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/artifacts',
+      'artifacts', 3000, { qaRead: true });
+    if (artifacts.length !== 0) fail('Reconciled QA run #' + run.run_number + ' now has artifacts; investigate before assembling.');
+    return r;
+  }
   const requestMatches = event === 'push' && request &&
     Object.keys(request).length === 3 && request.operation === 'release' &&
     request.confirmation === 'qa-only' && request.candidate === r.candidateSha;
@@ -591,6 +630,13 @@ export async function getLatestSuccessfulQaReleaseReceipt() {
     const releaseSteps = jobs.flatMap(job => Array.isArray(job?.steps) ? job.steps : [])
       .filter(step => step?.name === QA_RELEASE_STEP);
     if (releaseSteps.length !== 1) {
+      if (releaseSteps.length === 0) {
+        const reconciliation = await readReconciledPredeploymentFailure(run, jobs);
+        if (reconciliation?.failureStage === 'immutable-request-preflight') {
+          reconciled.push(reconciliation);
+          continue;
+        }
+      }
       fail('Cannot determine whether manual QA run #' + run.run_number + ' published a candidate.');
     }
     if (releaseSteps[0].conclusion === 'skipped') continue;
