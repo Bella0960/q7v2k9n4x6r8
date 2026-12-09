@@ -143,11 +143,9 @@ const SEEDED_POST = {
   avatar: '测',
   topic: '日常交流',
   title: '评论输入框命中测试',
-  // Keep the scroll-area assertion meaningful at the tallest 430x932 viewport.
-  // Test-only content; the production forum page and navigation remain untouched.
-  body: Array.from({ length: 32 }, (_, index) =>
-    '用于验证评论输入框中心点击不被 Home 条拦截。滚动样本 ' + String(index + 1).padStart(2, '0')
-  ).join('\n'),
+  body: '用于验证评论输入框中心点击不被 Home 条拦截。',
+  featured: true,
+  created: 2000,
   comments: [],
   likes: 0,
   owner: 'seed',
@@ -156,9 +154,24 @@ const SEEDED_POST = {
 
 async function runViewport(browser, baseUrl, viewport) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
-  await context.addInitScript((seed) => {
-    localStorage.setItem('forum_posts', JSON.stringify([seed]));
-  }, SEEDED_POST);
+  // The first post is the featured interaction target; additional distinct
+  // feed rows ensure the scroll contract remains testable on tall viewports.
+  const seededPosts = [
+    SEEDED_POST,
+    ...Array.from({ length: 6 }, (_, index) => ({
+      ...SEEDED_POST,
+      id: 'hit_test_scroll_' + String(index + 1).padStart(2, '0'),
+      name: '滚动样本 ' + (index + 1),
+      avatar: '样',
+      title: '论坛滚动样本 ' + String(index + 1).padStart(2, '0'),
+      body: '用于验证论坛列表在不同手机高度下仍可正常滚动。样本 ' + (index + 1),
+      featured: false,
+      created: 1900 - index
+    }))
+  ];
+  await context.addInitScript((seedPosts) => {
+    localStorage.setItem('forum_posts', JSON.stringify(seedPosts));
+  }, seededPosts);
   const page = await context.newPage();
   const checks = [];
   const add = (name, ok, measured) => checks.push({ name, ok: !!ok, measured });
