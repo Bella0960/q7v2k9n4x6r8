@@ -136,8 +136,9 @@
     if (!active.length) {
       list.appendChild(textElement('p', 'empty-note', '暂无已授权设备。登录后可在这里管理设备。'));
     }
-    if (active.length && !active.some(item => item.current === true)) {
-      list.appendChild(textElement('p', 'empty-note', '当前设备尚未通过本机凭据核验；为避免误标，不会猜测哪一台是当前设备。'));
+    const currentDeviceKnown = active.some(item => item.current === true);
+    if (active.length && !currentDeviceKnown) {
+      list.appendChild(textElement('p', 'empty-note', '当前设备尚未通过本机凭据核验；为避免误撤销，不会开放设备撤销操作。'));
     }
     devices.forEach(device => {
       const label = device.label || device.platform || 'MAO 设备';
@@ -147,21 +148,32 @@
         row.appendChild(textElement('span', 'item-kind', '[ DEVICE ]'));
         const main = textElement('div', 'item-main', '');
         main.append(textElement('div', 'item-title', label), textElement('div', 'item-sub', detail));
-        row.append(textElement('span', 'item-state', '[ REVOKED ]'), main);
+        row.append(main, textElement('span', 'item-state', '[ REVOKED ]'));
         list.appendChild(row);
         return;
       }
-      addItem(list, 'device', label, detail, '移除此设备', () => {
-        openAccountActionConfirmation({
-          title: '确认撤销这台设备？',
-          description: '设备 ' + label + ' 将失去 MAO 设备授权，相关云端订阅与待执行任务也会一并停止。需要重新登录并重新绑定。此操作不可直接恢复。',
-          confirmLabel: '[ REVOKE ]',
-          onConfirm: async () => {
-            await api('/api/accounts/devices/' + encodeURIComponent(device.id) + '/revoke', 'POST', {});
-            await refreshSecurity();
-          }
+      if (device.current === true) {
+        addItem(list, 'device', label, detail, '', null, true);
+      } else if (currentDeviceKnown) {
+        addItem(list, 'device', label, detail, '移除此设备', () => {
+          openAccountActionConfirmation({
+            title: '确认撤销这台设备？',
+            description: '设备 ' + label + ' 将失去 MAO 设备授权，相关云端订阅与待执行任务也会一并停止。需要重新登录并重新绑定。此操作不可直接恢复。',
+            confirmLabel: '[ REVOKE ]',
+            onConfirm: async () => {
+              await api('/api/accounts/devices/' + encodeURIComponent(device.id) + '/revoke', 'POST', {});
+              await refreshSecurity();
+            }
+          });
         });
-      }, device.current === true);
+      } else {
+        const row = textElement('div', 'device-item', '');
+        row.appendChild(textElement('span', 'item-kind', '[ DEVICE ]'));
+        const main = textElement('div', 'item-main', '');
+        main.append(textElement('div', 'item-title', label), textElement('div', 'item-sub', detail));
+        row.append(main, textElement('span', 'item-state', '[ UNVERIFIED ]'));
+        list.appendChild(row);
+      }
     });
   }
 
@@ -359,7 +371,8 @@
         ? currentAccount.qqEmail + (currentAccount.qqEmailVerified ? ' · 已验证' : ' · 未验证')
         : '未绑定';
       closeEmailBindingDialog();
-      showError('邮箱已完成验证并更新。');
+      $('accountPageStatus').textContent = '邮箱已完成验证并更新。';
+      $('accountPageStatus').className = 'inline-message success';
     } catch (error) {
       $('emailBindingMessage').textContent = error.message || '邮箱验证失败，原绑定信息未更改。';
     } finally {
