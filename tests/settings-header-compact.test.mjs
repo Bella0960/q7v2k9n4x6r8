@@ -60,3 +60,37 @@ test('Settings HTML has unique IDs and no fake status strip', () => {
   assert.equal(new Set(ids).size, ids.length, 'duplicate IDs break real controls');
   assert.doesNotMatch(html, /<div class="status-bar">/);
 });
+
+
+test('settings subpages share terminal navigation and contain no fake status strip', () => {
+  const pages = [
+    ['profile/edit-profile.html', '../settings/css/terminal-subpages.css'],
+    ['settings/appearance.html', 'css/terminal-subpages.css'],
+    ['settings/icon-settings.html', 'css/terminal-subpages.css'],
+    ['settings/font-settings.html', 'css/terminal-subpages.css'],
+    ['settings/sound-settings.html', 'css/terminal-subpages.css'],
+    ['settings/minimax-tts.html', 'css/terminal-subpages.css'],
+    ['settings/image-generation.html', 'css/terminal-subpages.css'],
+    ['tools/api-logs.html', '../settings/css/terminal-subpages.css'],
+    ['beauty/beauty.html', '../settings/css/terminal-subpages.css'],
+    ['theme-store/theme-store.html', '../settings/css/terminal-subpages.css'],
+    ['theme-studio/theme-studio.html', '../settings/css/terminal-subpages.css'],
+    ['worldbook/settings/regex-settings.html', '../../settings/css/terminal-subpages.css'],
+    ['worldbook/settings/rp-protocol.html', '../../settings/css/terminal-subpages.css'],
+    ['chat/call/call-settings.html', '../../settings/css/terminal-subpages.css'],
+    ['chat/sticker/sticker-manager.html', '../../settings/css/terminal-subpages.css']
+  ];
+  assert.ok(existsSync(resolve(root, 'settings/css/terminal-subpages.css')));
+  for (const [page, stylesheet] of pages) {
+    const html = readFileSync(resolve(root, page), 'utf8');
+    assert.match(html, /<body[^>]*class="[^"]*\bterminal-subpage\b/i, page + ' must use the terminal subpage shell');
+    assert.ok(html.includes('href="' + stylesheet + '?v=20261210r1"'), page + ' must load the shared terminal stylesheet');
+    assert.match(html, /class="[^"]*\bterminal-back\b/, page + ' must use the [ ESC ] back control');
+    assert.doesNotMatch(html, /<div\b[^>]*class=["'][^"']*\bstatus-bar\b/i, page + ' must not draw a fake status bar');
+  }
+  const css = readFileSync(resolve(root, 'settings/css/terminal-subpages.css'), 'utf8');
+  assert.match(css, /content:"\[ ESC \]"/);
+  assert.match(css, /backdrop-filter:blur\(28px\) saturate\(115%\)/);
+  assert.match(css, /border-radius:0!important/);
+});
+
