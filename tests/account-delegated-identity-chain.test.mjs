@@ -385,11 +385,12 @@ test('delegated email editing is proxied to the central authority without copyin
     call.body?.qqEmail === 'new.address@qq.com'
   ));
 
-  const wrong = await auth.handle(request('/api/accounts/email/change/confirm', {
-    method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com', emailCode: '000000' }
-  }), '/api/accounts/email/change/confirm', 'POST');
-  assert.equal(wrong.status, 400);
-  assert.equal((await wrong.json()).error.code, 'EMAIL_CODE_INVALID');
+  await assert.rejects(
+    auth.handle(request('/api/accounts/email/change/confirm', {
+      method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com', emailCode: '000000' }
+    }), '/api/accounts/email/change/confirm', 'POST'),
+    error => error.status === 400 && error.code === 'EMAIL_CODE_INVALID'
+  );
   assert.equal(account.qqEmail, 'old.address@qq.com');
 
   const changed = await auth.handle(request('/api/accounts/email/change/confirm', {
