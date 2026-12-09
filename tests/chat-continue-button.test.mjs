@@ -53,7 +53,7 @@ test('CHAT-REPLY-UX-001: composer plus control has no legacy left separator', ()
   const composerRules = [...page.matchAll(/\.plus-action-btn\s*\{([^}]+)\}/g)].map(match => match[1]);
   assert.ok(composerRules.some(rule => /border-left:\s*0;/.test(rule)));
   assert.ok(composerRules.every(rule => !/border-left:\s*1px\b/.test(rule)), 'old left border must not remain');
-  assert.match(page, /id="plus-action-btn"[^>]*aria-label="更多功能"/);
+  assert.match(page, /id="plus-action-btn"[^>]*aria-label="MORE"/);
 });
 
 

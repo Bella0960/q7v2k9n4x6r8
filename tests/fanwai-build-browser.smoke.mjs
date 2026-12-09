@@ -124,6 +124,11 @@ try {
       await page.locator('#plus-action-btn').click();
       const actionMatrix = page.locator('#archiveV19Matrix');
       await actionMatrix.waitFor({ state: 'visible' });
+      stage = 'checking V19 MORE section label';
+      const moreSummary = actionMatrix.locator('details > summary');
+      assert.equal(await moreSummary.locator('span').nth(1).textContent(), 'MORE');
+      assert.equal(await moreSummary.locator('small').textContent(), '');
+      assert.equal(await moreSummary.locator('small').getAttribute('aria-hidden'), 'true');
       stage = 'opening V19 extended actions';
       await actionMatrix.locator('details > summary').click();
       const entry = actionMatrix.locator('[data-archive-action="fanwai"]');

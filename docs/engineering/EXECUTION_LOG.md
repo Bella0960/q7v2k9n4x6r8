@@ -765,3 +765,39 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 - 追加实际执行第10道测试文件的16个测试、113个断言通过（V8兼容测试 harness，未冒充 Node runner）。另发现 chat-list-theme.js 已禁止 editorial 恢复，补齐其遗留的旧恢复断言，保持历史键不写/不删、旧主题拒绝；将已有记忆提示真实关闭步骤前移到新增模式入口测试前，防止正常弹窗阻挡点击。未改产品视觉、未改发布门禁数量。
 
 - 正式基线调整后教程差分门禁发现原 GUIDE_UPDATES 已在已部署基线，不计为 V19 新增证据。补齐真实 V19 教程：SEARCH 原地浮层、MENU 折叠设置、Action Matrix、TRANSLATE、旧主题退役和数据保留说明；记录 #640 DELIVERY-037 qa-pending，保留历史条目，不宣称发布。旧主题专项15/15、120断言（V8 harness）通过。教程脚本及新增历史证据解析通过，远端待复验。
+
+## 2026-12-10｜Archive V19 B02-02 数据安全适配续施工
+
+- 唯一施工分支：`fix/archive-v19-gates-20261210`
+- 当前施工提交：`a3954819c7d4b954d03b5314ecc724c23aa1d4f1`
+- 本轮提交链：`457ed8ff`（存储与首次发送保护）、`ae38cc95`（旧记录写入测试边界）、`a3954819`（初始化测试转义修正）。
+- 仅修改数据逻辑及测试：`shared/js/phone/phone_storage.js`、`chat/chat/chat-detail.html`、相关测试文件。未改 V19 布局、样式、字体、颜色、文案、图标、留白、动效或原始样机。
+- 旧版记录保护：仅有 `phone_data_v2` 记录时仍允许读取；同步写入、结果写入及追加入口均拒绝自动迁移；损坏/不可用时 fail-closed；成功写入主记录也不删除旧数据源。
+- 首次发送保护：新历史初始化成功后必须从 `chat_history_<id>` 读回有效数组，确认权威主记录后才解除 `_chatHistoryUnreadable`；旧记录、损坏、存储不可用及初始化失败均保持发送保护。
+- 专项测试已覆盖旧记录拒绝迁移、原始字节保留、损坏旧根拒绝写入、首次发送初始化竞态。
+- CI Run `48411259558`：语法检查、构建、V19 聊天浏览器门禁、群聊浏览器门禁、主题/契约 Node 门禁、完整 Node 回归、专项工程测试均通过。
+- 最终门禁仍失败，唯一失败项为 14-PR 内容冲突审计：`contentConflictCount=2`，分别是 PR `#607` 与 PR `#614` 的 `chat/chat/chat-detail.html` 内容冲突。PR `#607` 的其余核心数据安全文件已适配或已存在；旧 PR 的冲突补丁不能直接覆盖 V19 的原子清理实现。
+- PR `#607` 与 `#614` 均保持原状态；未关闭、未合并、未改基。需要所有者决定是否将其登记为当前 V19 候选之外的延期 PR，或授权按“被 V19 替代”方式关闭（保留分支与提交）。
+- 未合并 main，未发布 QA，未发布生产，未更新 APK。
+
+
+## 2026-12-10｜Archive V19 首页与底部 MORE 收尾、候选冲突延期隔离
+
+- 授权基线：沿唯一施工分支 `fix/archive-v19-gates-20261210` 从基线 HEAD `ec8b929b7bde33f4818d225c481ff0c158df65ff` 续作；候选基线为 `qa/r91-v11-delivery-037-e475234f`（`e475234f670218bc0f77c5792e65657e08f61f1d`）。
+- 首页修正：只移除聊天首页 `ARCHIVE INDEX` 中误放的 `../../diary/diary.html` 链接；保留 `DESKTOP` 入口、索引结构、全局搜索和其他聊天内容。未删除或修改独立日记 APP 模块。
+- 底部功能栏修正：加号功能面板的 `MORE` 入口、相关无障碍标签和 V19 Action Matrix 的第 03 项标题统一使用英文 `MORE`。保留原有编号、右侧展开标记的布局占位、按钮顺序、点击代理、翻译开关及其他功能文案；未改 CSS、字体、颜色、间距或动效。
+- 回归保护：在 `tests/r91-chat-ui-contract.test.mjs` 增加首页索引不得包含日记入口、必须保留桌面入口的契约；在 `tests/fanwai-build-browser.smoke.mjs` 增加真实浏览器对 MORE 标题与无障碍占位的断言。
+- 冲突审计复核：基线 HEAD `ec8b929b7bde33f4818d225c481ff0c158df65ff` 对应的 Engineering tooling run `48413090427` 实际报告 3 个内容冲突：
+  - PR `#607`，分支 `task/b02-02-history-read-r33`，HEAD `dac182f191b95e6ee527e3d7165e48d7b1ae1e84`，当前为 Draft；冲突文件：`chat/chat/chat-detail.html`。
+  - PR `#614`，分支 `qa/chat-core-integration-r74`，HEAD `abc22f6154cd91181c04c96787f5afe84a268ce9`，当前仍 open，所有者对该精确 HEAD 的批准已撤销；冲突文件：`chat/chat/chat-detail.html`、`docs/engineering/EXECUTION_LOG.md`。
+  - PR `#618`，分支 `fix/r87-mobile-qa`，HEAD `1457ce9259f4a57e582c1c8363e0cde5a986dd75`，当前为 Draft 且无所有者批准；冲突文件：`chat/chat/chat-detail.html`、`docs/engineering/EXECUTION_LOG.md`、`tests/chat-light-surfaces-browser.mjs`。
+- 候选隔离：按所有者授权，将 `#607`、`#614` 排除在当前 V19 候选的 hard-block 内容冲突集合之外；`#618` 已经是 Draft、无所有者批准，也不属于当前候选，因此同样只作为 advisory-only 记录。三个 PR 均保持原状态；未关闭、未合并、未改基、未修改其分支或提交。完整 open-PR inventory 仍扫描并保留三者，CI 额外断言三者必须继续显示为 `advisory-only`。
+- 当前候选仍执行 11 个活动 PR 的完整内容冲突检查：`#608 #609 #610 #611 #612 #613 #620 #621 #625 #635 #640`。通过条件为 11/11 均实际检查、活动候选内容冲突为 0，且三个延期 PR 仍在完整清单中标记为 advisory-only；不得通过删测、降低断言或覆盖 V19 来放行。
+- 本次未合并 main，未发布 QA，未发布生产，未更新 APK。所有自动门禁需以本次提交触发的远端 CI 结果为准。
+
+
+## 2026-12-10｜MORE 文案回归断言同步
+
+- V19 提交 `2d21e824afe4fffecd9db23fd8dc15d45aa820d9` 的完整 Node 回归首次发现一条旧测试断言：`tests/chat-continue-button.test.mjs` 仍要求 `aria-label="更多功能"`。
+- 该断言与本次已批准的英文 `MORE` 文案不一致；只将测试期望同步为 `aria-label="MORE"`，不回退产品文案、不降低断言、不修改产品逻辑。
+- 首轮 CI run `48418294585` 已通过 V19 聊天浏览器门禁、群聊浏览器门禁、主题与契约 Node 门禁；完整 Node 回归暴露上述单条旧断言，修正后必须重新执行完整回归及最终门禁。

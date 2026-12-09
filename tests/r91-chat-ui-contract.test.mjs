@@ -255,6 +255,13 @@ test('Archive V19 matrix preserves original ordered English labels, translation 
   const detail=read('chat/chat/chat-detail.html');
   const adapter=detail.match(/<script id="archive-v19-matrix-adapter">([\s\S]*?)<\/script>/)?.[1];
   assert.ok(adapter);
+  assert.match(detail,/id="plus-action-btn" aria-label="MORE"/);
+  const moreGate=detail.match(/<button class="plus-item" type="button" data-plus-section="more"[\s\S]*?<\/button>/)?.[0]||"";
+  assert.match(moreGate,/<span class="plus-label">MORE<\/span>/);
+  assert.match(detail,/id="plusMoreActions" role="group" aria-label="MORE"/);
+  assert.match(adapter,/moreSpacer\.setAttribute\('aria-hidden','true'\)/);
+  assert.match(adapter,/elem\('span','','MORE'\)/);
+  assert.doesNotMatch(adapter,/更多功能/);
   assert.doesNotThrow(()=>new Function(adapter));
   const expected=['PHOTO','CAMERA','FILE','MUSIC','FAVORITE','VOICE','VIDEO','LOCATION','CARD','RED PACKET','TRANSFER','GIFT','STICKERS','VOICE INPUT','MEET','REPLAY','ANNIVERSARY','NARRATION','LIVE ROOM','CHAT MODE','CONTINUE'];
   const labels=Array.from(adapter.matchAll(/\['([A-Z &]+)','[^']+','[^']+'\]/g),m=>m[1]);
@@ -363,6 +370,10 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   assert.match(home,/TOKYO \/ 35\.68°N/);
   assert.match(home,/降り積もる、静寂/);
   assert.match(home,/ARCHIVE INDEX/);
+  const homeIndex=home.match(/<details class="archive-home-index">([\s\S]*?)<\/details>/)?.[1]||'';
+  assert.ok(homeIndex);
+  assert.doesNotMatch(homeIndex,/diary\/diary\.html|DIARY|日记/i);
+  assert.match(homeIndex,/href="\.\.\/\.\.\/index\.html"/);
   assert.match(home,/var active = false; \/\/ V19 only/);
   assert.doesNotMatch(home,/<div class="r91-home-features">/);
   assert.doesNotMatch(home,/<div class="white-profile-stage">/);
