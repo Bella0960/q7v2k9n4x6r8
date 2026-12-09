@@ -150,6 +150,8 @@ test('account settings use a central frosted modal and in-place device/session a
   assert.match(html, /id="sessionsToggle"[^>]*aria-expanded="false"/);
   assert.match(js, /function openEmailBindingDialog\(/);
   assert.match(js, /function setupAccordion\(/);
+  assert.match(js, /window\.location\.hash/);
+  assert.match(js, /panel\.scrollIntoView/);
   assert.match(js, /x-device-auth/);
   assert.match(js, /\/api\/accounts\/devices\/.*\/revoke/);
   assert.match(js, /\/api\/accounts\/email\/change\/send/);

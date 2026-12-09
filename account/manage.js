@@ -463,6 +463,16 @@
 
   setupAccordion('devicesToggle', 'devicesList', 'devicesState');
   setupAccordion('sessionsToggle', 'sessionsList', 'sessionsState');
+  const initialHash = window.location.hash;
+  if (initialHash === '#devicesList' || initialHash === '#sessionsList') {
+    const deviceTarget = initialHash === '#devicesList';
+    const trigger = $(deviceTarget ? 'devicesToggle' : 'sessionsToggle');
+    const panel = $(deviceTarget ? 'devicesList' : 'sessionsList');
+    trigger.click();
+    window.setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 360);
+  } else if (initialHash === '#passwordForm') {
+    window.setTimeout(() => $('passwordForm').scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+  }
   $('emailBindingButton').addEventListener('click', openEmailBindingDialog);
   $('sendEmailCode').addEventListener('click', sendEmailChangeCode);
   $('emailBindingForm').addEventListener('submit', confirmEmailChange);
