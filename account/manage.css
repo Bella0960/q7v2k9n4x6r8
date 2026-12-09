@@ -328,3 +328,5 @@ button:focus-visible { color:var(--red)!important; }
 #accountPageStatus.success { color:var(--muted); }
 
 #confirmEmailBinding[hidden] { display:none!important; }
+
+.info-row.info-row-action { border-bottom:1px solid rgba(80,80,80,.16); }
