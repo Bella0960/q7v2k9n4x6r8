@@ -3159,10 +3159,20 @@ class CloudStore {
     });
   }
 
-  updateMaoAccountEmailWithVerifiedChallenge({ accountId, email, emailHash, challengeId, codeHash, now }) {
+  updateMaoAccountEmailWithVerifiedChallenge({ accountId, sessionId, email, emailHash, challengeId, codeHash, now }) {
     return this.transaction(() => {
-      const account = this.exec("SELECT id, status FROM mao_accounts WHERE id = ? LIMIT 1", accountId)[0];
-      if (!account || account.status !== 'active') return 'account_unavailable';
+      const account = this.exec(
+        `SELECT a.id FROM mao_accounts a
+         WHERE a.id = ? AND a.status = 'active'
+           AND EXISTS (
+             SELECT 1 FROM mao_account_sessions s
+             WHERE s.id = ? AND s.account_id = a.id
+               AND s.revoked_at IS NULL AND s.expires_at > ?
+           )
+         LIMIT 1`,
+        accountId, sessionId, now
+      )[0];
+      if (!account) return 'account_unavailable';
       const challenge = this.exec(
         "SELECT id, code_hash, attempts FROM mao_email_verification_challenges WHERE id = ? AND email_hash = ? AND consumed_at IS NULL AND expires_at > ? LIMIT 1",
         challengeId, emailHash, now

@@ -766,7 +766,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     let updated;
     try {
       updated = store.updateMaoAccountEmailWithVerifiedChallenge({
-        accountId: actor.account_id, email, emailHash, challengeId: pending.id, codeHash, now: now()
+        accountId: actor.account_id, sessionId: actor.session_id, email, emailHash, challengeId: pending.id, codeHash, now: now()
       });
     } catch (error) {
       if (/unique|constraint/i.test(String(error?.message || error))) {
