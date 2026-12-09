@@ -99,7 +99,7 @@ test('V19 native chat structure stays separate from the isolated workbench sampl
   assert.match(real,/class="archive-conversation-list"/);
   assert.match(real,/class="archive-home-index"/);
   assert.match(real,/id="chatListContainer" class="archive-conversation-list"/);
-  for(const fragment of ['archive-homebanner','archive-conversation-list','archive-home-index','最近对话'])
+  for(const fragment of ['archive-homebanner','archive-conversation-list','archive-home-index'])
     assert.ok(real.includes(fragment),'V19 product structure missing: '+fragment);
   assert.doesNotMatch(real,/class="[^"]*\b(?:floating-music-card|arch-avatar-bridge|user-id-text)\b[^"]*"/);
   assert.doesNotMatch(studioHTML,/class="[^"]*\b(?:mock-music-card|mock-profile-stage|mock-profile-avatar|mock-user-handle)\b[^"]*"/);

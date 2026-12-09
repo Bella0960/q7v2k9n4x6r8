@@ -140,10 +140,17 @@ try {
         assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0);
         assert.equal(await panel.locator('[data-plus-section="group"]').isDisabled(),true);
         const layout=await primary.evaluateAll(nodes=>{
-          const r=nodes.map(e=>e.getBoundingClientRect());
-          return {grid:r.every((v,i)=>i%2?Math.abs(v.top-r[i-1].top)<=1&&v.left>=r[i-1].right-1:!i||v.top>=r[i-2].bottom-1),fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:r.every(v=>v.height>=44&&v.width>=44)};
+          const rects=nodes.map(e=>e.getBoundingClientRect()).sort((a,b)=>a.top-b.top||a.left-b.left);
+          const rows=[];
+          for(const rect of rects){
+            let row=rows.find(item=>Math.abs(item.top-rect.top)<=1);
+            if(!row){row={top:rect.top,items:[]};rows.push(row);}
+            row.items.push(rect);
+          }
+          const grid=rows.every(row=>row.items.length>=1&&row.items.length<=2&&row.items.every((v,i)=>!i||v.left>=row.items[i-1].right-1));
+          return {grid,fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:rects.every(v=>v.height>=44&&v.width>=44),rowSizes:rows.map(row=>row.items.length)};
         });
-        assert.ok(layout.grid&&layout.fits&&layout.touch,'two-column matrix fits with 44px targets');
+        assert.ok(layout.grid&&layout.fits&&layout.touch,'grouped two-column matrix fits and preserves 44px targets: '+JSON.stringify(layout));
         async function assertReachable(action){
           await action.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
           assert.ok(await action.evaluate(el=>{

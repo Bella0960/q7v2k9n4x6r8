@@ -63,6 +63,7 @@ test('group settings support extension tiles, member controls and persisted pref
       await member.getByRole('button',{name:'取消管理员'}).click();
       await page.getByRole('button',{name:'返回群聊设置'}).click();
       await page.getByRole('switch',{name:'保存到通讯录'}).click();
+      await page.locator('.archive-group-settings details[data-archive-folder="02"] > summary').click();
       await page.getByRole('switch',{name:'消息免打扰'}).click();
       await page.getByRole('switch',{name:'置顶聊天'}).click();
       await page.getByRole('button',{name:'邀请成员'}).click();
@@ -76,6 +77,7 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(await reloadExpand.getAttribute('aria-expanded'),'false',
         'page reload must default to collapsed overview');
       await reloadExpand.click();
+      await page.locator('.archive-group-settings details[data-archive-folder="02"] > summary').click();
       await page.getByRole('switch',{name:'置顶聊天',checked:true}).waitFor();
       saved=await page.evaluate(()=>JSON.parse(localStorage.phone_groups)[0]);
       assert.equal(saved.preferences.savedToContacts,true);

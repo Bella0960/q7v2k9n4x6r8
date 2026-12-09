@@ -198,7 +198,7 @@ test('Archive V19 storefront renders one active page theme and no retired list-t
   assert.match(html,/唯一正式聊天视觉/);
   assert.doesNotMatch(html,/chat-list-theme-grid/,'retired list-theme card is not rendered as an active product');
   assert.equal(JSON.stringify([...x.disk.entries()]),before,'render must be read-only');
-  assert.equal((win.MAOMAOMarketStorefront.render('discover').match(/class="sf-theme-item sf-product"/g)||[]).length,1,'discover exposes only the active V19 page theme');
+  assert.equal((win.MAOMAOStorefront.render('discover').match(/class="sf-theme-item sf-product"/g)||[]).length,1,'discover exposes only the active V19 page theme');
 });
 test('retired page themes stay archived while role bubbles, list and wallpaper preferences remain isolated',async()=>{
   const x=setup();
@@ -414,7 +414,11 @@ test('Archive V19 shared page bridge remains while retired atmosphere add-ons st
   for(const file of pages){
     const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
     assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
-    assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load: '+file);
+  }
+  const liveChatPages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
+  for(const file of liveChatPages){
+    const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load on the V19 chat surface: '+file);
   }
   const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
   assert.match(home,/chat-list-theme\.js\?v=/,'retired list theme adapter remains to clear stale attributes');

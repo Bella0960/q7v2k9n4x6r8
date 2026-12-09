@@ -86,7 +86,7 @@ test('runtime CSS is opt-in and scoped to native chat pages',()=>{
   assert.match(launcher,/addThemeStudioShortcut/);
 });
 
-test('Archive V19 runtime clears stale studio variables while preserving role beauty variables',()=>{
+test('Archive V19 runtime clears its own list variables while preserving detail and role variables',()=>{
   const storage=new Map();
   const app=boot('/chat/chat/chat.html',storage);
   app.styles.set('--ts-list-item-radius','6px');
@@ -98,6 +98,7 @@ test('Archive V19 runtime clears stale studio variables while preserving role be
   assert.equal(app.attrs['data-ts-detail'],undefined);
   assert.equal(app.styles.has('--ts-list-item-radius'),false);
   assert.equal(app.styles.has('--ts-list-header-bg'),false);
-  assert.equal(app.styles.has('--ts-detail-chat-bg'),false);
+  assert.equal(app.styles.has('--ts-detail-chat-bg'),true,'list runtime does not own detail variables');
+  assert.equal(app.styles.get('--ts-detail-chat-bg'),'#000000');
   assert.equal(app.styles.get('--chat-bubble-my-bg'),'#abcdef');
 });
