@@ -194,20 +194,19 @@
   .al-clear-btn:active { opacity: 0.85; }
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
+    <link rel="stylesheet" href="../settings/css/terminal-subpages.css?v=20261210r1">
 </head>
-<body>
+<body class="terminal-subpage">
 
   <div class="phone-mockup">
 
     <!-- 状态栏 -->
-    <div class="status-bar"><span>4:41</span></div>
-
     <main class="al-stage">
 
       <!-- 顶部导航：返回键固定跳回设置页（file:// 协议下 history.back() 不可靠） -->
       <div class="al-topbar">
         <div class="al-top-left">
-          <button class="al-circle-btn" type="button" aria-label="返回" onclick="location.href='../settings/settings.html'">
+          <button class="al-circle-btn terminal-back" type="button" aria-label="返回" onclick="location.href='../settings/settings.html'">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
           </button>
         </div>
