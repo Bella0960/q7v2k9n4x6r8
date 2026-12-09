@@ -119,8 +119,8 @@ const initializerSource = "        var chatHistoryInitialization = null;\n      
 const makeInitializer = new Function(
     'window', '_storage', 'currentCharacter', 'storageKey',
     'localStorage', 'navigator', 'setTimeout', 'renderAllMessages', 'getInitialMessages',
-    'var _chatHistoryUnreadable = true;\\n' + initializerSource +
-    '\\nreturn { ensureChatHistoryReady, get unreadable() { return _chatHistoryUnreadable; } };'
+    'var _chatHistoryUnreadable = true;\n' + initializerSource +
+    '\nreturn { ensureChatHistoryReady, get unreadable() { return _chatHistoryUnreadable; } };'
 );
 
 async function runInitializer(initializeResult, readResult) {
