@@ -1554,6 +1554,75 @@ test('manual failure reconciliation requires exact owner-reviewed run, job, atte
   }
 });
 
+test('exact reviewed immutable preflight failure cannot conceal any possible deployment', async t => {
+  const ledger = JSON.parse(readFileSync(new URL('../docs/engineering/QA_PREDEPLOYMENT_RECONCILIATIONS.json', import.meta.url), 'utf8'));
+  const r = ledger.records.find(item => item.failureStage === 'immutable-request-preflight');
+  const later = ledger.records.find(item => item.runNumber === 159);
+  assert.ok(r && later);
+  const workflow = '.github/workflows/reusable-qa-request.yml';
+  const releaseStep = 'Automatically select scope, validate and publish QA once';
+  const owner = { login: 'Bella0960' };
+  const oldToken = process.env.MAOMAO_QA_READ_TOKEN;
+  process.env.MAOMAO_QA_READ_TOKEN = 'qa-test-token';
+  t.after(() => {
+    if (oldToken === undefined) delete process.env.MAOMAO_QA_READ_TOKEN;
+    else process.env.MAOMAO_QA_READ_TOKEN = oldToken;
+  });
+  for (const variant of ['exact', 'unknown', 'rerun', 'wrong-actor', 'wrong-head',
+    'wrong-job', 'extra-job', 'missing-job', 'request-ran', 'step-changed', 'artifact', 'prior-mismatch']) {
+    const makeRun = (rec, date) => ({
+      id: rec.runId, run_number: rec.runNumber, run_attempt: 1, head_sha: rec.runHeadSha,
+      path: workflow, head_branch: 'main', event: 'workflow_dispatch',
+      status: 'completed', conclusion: 'failure', actor: owner, triggering_actor: owner, updated_at: date
+    });
+    const run = makeRun(r, '2026-12-08T22:58:00Z');
+    const second = makeRun(later, '2026-12-08T23:02:00Z');
+    const prior = { ...makeRun(r, '2026-12-06T22:53:00Z'), id: r.priorRunId,
+      run_number: 152, event: 'push', conclusion: 'success' };
+    if (variant === 'unknown') run.id += 1;
+    if (variant === 'rerun') run.run_attempt = 2;
+    if (variant === 'wrong-actor') run.triggering_actor = { login: 'other' };
+    if (variant === 'wrong-head') run.head_sha = sha(8);
+    const meta = item => ({ run_id: item.id, run_attempt: item.run_attempt,
+      head_sha: item.head_sha, status: 'completed' });
+    const jobs = [{ ...meta(run), id: r.jobId, name: 'preflight', conclusion: 'failure', steps: [
+      { name: 'Validate immutable request', status: 'completed', conclusion: 'failure' },
+      { name: 'Pull exact candidate from successful source handoff', status: 'completed', conclusion: 'skipped' }
+    ] }, ...r.skippedJobs.map(job => ({ ...meta(run), ...job, conclusion: 'skipped', steps: [] }))];
+    if (variant === 'wrong-job') jobs[0].id += 1;
+    if (variant === 'extra-job') jobs.push({ ...jobs[1], id: 42 });
+    if (variant === 'missing-job') jobs.pop();
+    if (variant === 'request-ran') { jobs[2].conclusion = 'success'; jobs[2].steps.push({name:releaseStep,conclusion:'success'}); }
+    if (variant === 'step-changed') jobs[0].steps[0].conclusion = 'success';
+    const secondJob = { ...meta(second), id: later.jobId, name: 'QA request ' + later.candidateSha,
+      conclusion: 'failure', steps: [
+        { name: releaseStep, status: 'completed', conclusion: 'failure' },
+        { name: 'Write public scheduled publication receipt', conclusion: 'skipped' },
+        { name: 'Archive public scheduled publication receipt', conclusion: 'skipped' }
+      ] };
+    const mock = t.mock.method(globalThis, 'fetch', async input => {
+      const url = new URL(input);
+      const json = data => new Response(JSON.stringify(data), { status: 200 });
+      if (url.pathname.endsWith('/workflows/428897690/runs')) return json({workflow_runs:[prior, run, second]});
+      if (url.pathname.endsWith('/runs/' + run.id + '/jobs')) return json({jobs});
+      if (url.pathname.endsWith('/runs/' + second.id + '/jobs')) return json({jobs:[secondJob]});
+      if (url.pathname.endsWith('/runs/' + run.id + '/artifacts')) return json({artifacts:variant === 'artifact' ? [{id:1}] : []});
+      if (url.pathname.endsWith('/runs/' + second.id + '/artifacts')) return json({artifacts:[]});
+      if (url.pathname.endsWith('/contents/.github/qa-release-request.json')) return json({encoding:'base64',
+        content:Buffer.from(JSON.stringify({operation:'release',confirmation:'qa-only',candidate:variant === 'prior-mismatch' ? sha(8) : r.priorSourceSha})).toString('base64')});
+      if (url.pathname.endsWith('/runs/' + prior.id + '/jobs')) return json({jobs:[{steps:[{name:releaseStep,conclusion:'success'}]}]});
+      throw Error('Unexpected fixture request');
+    });
+    try {
+      if (variant === 'exact') {
+        const receipt = await getLatestSuccessfulQaReleaseReceipt();
+        assert.equal(receipt.runId, r.priorRunId);
+        assert.equal(receipt.sourceSha, r.priorSourceSha);
+      } else await assert.rejects(getLatestSuccessfulQaReleaseReceipt(), /reconciliation|artifacts|uncertain|Cannot determine|different from the exact/i, variant);
+    } finally { mock.mock.restore(); }
+  }
+});
+
 test('push failure reconciliation binds the immutable request and exact predecessor, but never a possible deployment', async t => {
   const ledger = JSON.parse(readFileSync(new URL('../docs/engineering/QA_PREDEPLOYMENT_RECONCILIATIONS.json', import.meta.url), 'utf8'));
   const releaseStep = 'Automatically select scope, validate and publish QA once';
