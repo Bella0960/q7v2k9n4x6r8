@@ -59,3 +59,64 @@ h1{font-size:25px;letter-spacing:-.04em;margin:0;font-weight:650}
 .account-action-buttons button:disabled{opacity:.55;cursor:wait}
 @media(prefers-reduced-motion:no-preference){.info-card,.identity-card{animation:fade-in .22s ease-out}}
 @keyframes fade-in{from{opacity:.55;transform:translateY(3px)}to{opacity:1;transform:none}}
+
+/* Terminal account surface: preserve account API behavior, remove decorative cards. */
+:root {
+  --ink:#111;
+  --muted:#999;
+  --soft:#C0C0C0;
+  --line:#EAEAEA;
+  --paper:#F7F7F7;
+  --wash:#F7F7F7;
+  --red:#886060;
+  font-family:"Songti SC","SimSun","STSong",serif;
+}
+html,body { background:#F7F7F7;color:var(--ink);font-family:"Songti SC","SimSun","STSong",serif; }
+.manage-shell { width:min(430px,100vw);min-height:100dvh;padding:calc(20px + env(safe-area-inset-top)) 27px calc(28px + env(safe-area-inset-bottom)) 38px; }
+.manage-header { align-items:flex-end;gap:15px;padding:10px 0 26px; }
+.back-link { min-height:0;padding:4px 0;border:0;border-radius:0;background:transparent;color:var(--ink);font:9px "Courier New",monospace;letter-spacing:1px; }
+.back-link:focus { outline:none; }
+.back-link:focus-visible { color:var(--red); }
+.eyebrow,.section-heading span { color:var(--muted);font:8px "Courier New",monospace;letter-spacing:1.7px;font-weight:400; }
+h1 { color:var(--ink);font:400 25px/1.2 "Songti SC","SimSun","STSong",serif;letter-spacing:1.5px; }
+.header-mark { color:var(--muted);font:8px "Courier New",monospace;letter-spacing:1.2px;font-weight:400; }
+.identity-card { padding:0 0 20px;border:0;border-bottom:1px dashed var(--line);border-radius:0;background:transparent;box-shadow:none; }
+.identity-top { gap:14px; }
+.avatar-mark { width:48px;height:56px;border:0;border-radius:0;background:#E6E6E6;color:#777;font:16px "Songti SC",serif;filter:grayscale(100%); }
+.identity-copy span,.info-row span { color:var(--muted);font:10px "Songti SC","SimSun",serif; }
+.identity-copy strong { margin-top:5px;color:var(--ink);font:400 17px "Courier New",monospace;letter-spacing:0; }
+.copy-id { border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:5px 0;color:var(--ink);font:9px "Courier New",monospace; }
+.identity-meta { margin:13px 0 0 62px;color:var(--muted);font:9px "Courier New",monospace; }
+.status-dot { color:var(--red);font:9px "Courier New",monospace; }
+.status-dot i { width:4px;height:4px;border-radius:50%;background:var(--red); }
+.manage-section { margin-top:25px; }
+.section-heading { margin:0 0 8px;padding-bottom:8px;border-bottom:1px solid var(--line); }
+.section-heading h2 { margin:0;color:var(--ink);font:400 14px "Songti SC","SimSun",serif; }
+.info-card { overflow:visible;padding:0;border:0;border-radius:0;background:transparent; }
+.info-row { min-height:46px;border-bottom:1px dashed var(--line); }
+.info-row strong { color:var(--ink);font:10px "Courier New",monospace;font-weight:400; }
+.helper-note,.empty-note { color:var(--muted);font:10px/1.8 "Songti SC","SimSun",serif; }
+.device-item,.session-item { gap:12px;padding:13px 0;border-bottom:1px dashed var(--line); }
+.item-icon { width:16px;height:16px;background:transparent;border-radius:0;color:var(--muted);font:10px "Courier New",monospace; }
+.item-title { color:var(--ink);font:400 13px "Songti SC","SimSun",serif; }
+.item-sub,.item-state { color:var(--muted);font:8px "Courier New",monospace; }
+.item-action { border:0;border-bottom:1px solid var(--line);border-radius:0;padding:5px 0;background:transparent;color:var(--ink);font:8px "Courier New",monospace; }
+.item-action.danger { border-color:var(--red);color:var(--red); }
+.current-label { padding:0;background:transparent;border-radius:0;color:var(--red);font:8px "Courier New",monospace; }
+.password-form { padding:0;display:grid;gap:14px; }
+.password-form label { color:var(--body,#333);font:12px "Songti SC","SimSun",serif;font-weight:400; }
+.password-form input { height:40px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);font:11px "Courier New",monospace; }
+.password-form input:focus { border-color:var(--ink);box-shadow:none;outline:none; }
+.dark-button { height:42px;border:0;border-bottom:1px solid var(--ink);border-radius:0;background:transparent;color:var(--ink);font:9px "Courier New",monospace;letter-spacing:1px; }
+.logout-button { height:42px;margin-top:25px;border:0;border-bottom:1px solid var(--red);border-radius:0;background:transparent;color:var(--red);font:9px "Courier New",monospace; }
+.footer-note { color:var(--muted);font:9px/1.8 "Courier New",monospace; }
+.account-action-dialog { width:min(calc(100% - 40px),390px);padding:22px;border:1px solid var(--line);border-radius:0;background:rgba(247,247,247,.92);color:var(--ink);box-shadow:none;backdrop-filter:blur(24px); }
+.account-action-dialog::backdrop { background:rgba(247,247,247,.65);backdrop-filter:blur(24px); }
+.account-action-content h2 { font:400 20px "Songti SC","SimSun",serif; }
+.account-action-content>p { color:var(--muted);font:11px/1.8 "Songti SC","SimSun",serif; }
+.account-action-buttons { gap:18px; }
+.account-action-buttons button,.account-action-buttons button:last-child { min-height:38px;padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;color:var(--ink);font:9px "Courier New",monospace; }
+.account-action-buttons button:last-child { border-color:var(--red);color:var(--red); }
+button:focus { outline:none; }
+button:focus-visible { color:var(--red)!important; }
+@media(max-width:430px){html,body{background:#F7F7F7}.manage-shell{width:100vw}}
