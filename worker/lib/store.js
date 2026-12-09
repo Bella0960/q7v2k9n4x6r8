@@ -3159,6 +3159,50 @@ class CloudStore {
     });
   }
 
+  updateMaoAccountEmailWithVerifiedChallenge({ accountId, email, emailHash, challengeId, codeHash, now }) {
+    return this.transaction(() => {
+      const account = this.exec("SELECT id, status FROM mao_accounts WHERE id = ? LIMIT 1", accountId)[0];
+      if (!account || account.status !== 'active') return 'account_unavailable';
+      const challenge = this.exec(
+        "SELECT id, code_hash, attempts FROM mao_email_verification_challenges WHERE id = ? AND email_hash = ? AND consumed_at IS NULL AND expires_at > ? LIMIT 1",
+        challengeId, emailHash, now
+      )[0];
+      if (!challenge) return 'not_found';
+      const attempts = Number(challenge.attempts || 0);
+      if (attempts >= 5) {
+        this.exec("UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL", now, challengeId);
+        return 'attempts_exceeded';
+      }
+      if (!timingSafeEqualHex(String(challenge.code_hash || ''), String(codeHash || ''))) {
+        const nextAttempts = attempts + 1;
+        this.exec(
+          "UPDATE mao_email_verification_challenges SET attempts = ?, consumed_at = CASE WHEN ? >= 5 THEN ? ELSE consumed_at END WHERE id = ? AND consumed_at IS NULL",
+          nextAttempts, nextAttempts, now, challengeId
+        );
+        return nextAttempts >= 5 ? 'attempts_exceeded' : 'invalid';
+      }
+      const existing = this.exec(
+        "SELECT id FROM mao_accounts WHERE id != ? AND qq_email = ? AND qq_email_verified_at IS NOT NULL LIMIT 1",
+        accountId, email
+      )[0];
+      if (existing) {
+        this.exec("UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL", now, challengeId);
+        return 'email_taken';
+      }
+      const consumed = this.exec(
+        "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND email_hash = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < 5 RETURNING id",
+        now, challengeId, emailHash, now
+      )[0];
+      if (!consumed) return 'not_found';
+      const updated = this.exec(
+        "UPDATE mao_accounts SET qq_email = ?, qq_email_verified_at = ?, updated_at = ? WHERE id = ? AND status = 'active' RETURNING id",
+        email, now, now, accountId
+      )[0];
+      if (!updated) return 'account_unavailable';
+      return this.getMaoAccountById(accountId);
+    });
+  }
+
   updateMaoAccountEmail(accountId, email, now) {
     const account = this.getMaoAccountById(accountId);
     if (!account) return null;
