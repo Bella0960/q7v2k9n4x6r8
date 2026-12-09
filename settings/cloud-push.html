@@ -257,7 +257,7 @@
         .cloud-local-test:disabled { opacity: .55; }
 
         .cloud-action:last-of-type { border-bottom: 0; }
-        .cloud-action::after { content: '›'; color: var(--aux); font-size: 19px; }
+        .cloud-action::after { content:none; display:none; }
         .cloud-action[aria-disabled="true"] { opacity: .55; pointer-events: none; }
         .cloud-code-panel { padding: 10px 0 13px; }
         .cloud-inline-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
@@ -362,7 +362,6 @@ body.cloud-push-page > .phone-mockup { width:min(430px,100vw);background:#F7F7F7
 body.cloud-push-page > .phone-mockup > .header { border-bottom:1px solid #EAEAEA; }
 body.cloud-push-page > .phone-mockup > .header .back-btn { width:auto;min-width:40px;font:9px "Courier New",monospace;letter-spacing:1px;color:#111; }
 body.cloud-push-page > .phone-mockup > .header .back-btn svg { display:none; }
-body.cloud-push-page > .phone-mockup > .header .back-btn::before { content:"[ ESC ]"; }
 body.cloud-push-page > .phone-mockup > .header .header-title { font:400 24px "Songti SC","SimSun",serif;letter-spacing:1px;color:#111; }
 .cloud-panel,.cloud-guide,.cloud-guide-status { background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding-left:0!important;padding-right:0!important; }
 .cloud-panel { padding-top:0!important;padding-bottom:0!important; }
