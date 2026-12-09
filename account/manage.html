@@ -37,7 +37,7 @@
         <div class="info-row"><span>永久 ID</span><strong id="profileId">—</strong></div>
         <div class="info-row"><span>用户名</span><strong id="profileUsername">—</strong></div>
         <button class="info-row info-row-action" id="emailBindingButton" type="button" aria-haspopup="dialog"><span>绑定邮箱</span><strong id="profileEmail">未绑定</strong><span class="row-action-label">[ EDIT ]</span></button>
-        <p class="helper-note">登录用户名与绑定邮箱目前由统一账号服务管理；此页面只显示服务端确认的信息，不会伪装成本地修改成功。</p>
+        <p class="helper-note">邮箱变更需要完成新邮箱验证码验证；永久 ID 与登录身份由服务器管理。</p>
       </div>
       <p class="inline-message" id="accountPageStatus" role="status" aria-live="polite"></p>
     </section>
@@ -95,11 +95,11 @@
           <button id="sendEmailCode" class="modal-text-action" type="button">[ SEND CODE ]</button>
         </div>
         <p id="emailBindingMessage" class="email-binding-message" role="status" aria-live="polite"></p>
-        <div class="account-action-buttons">
-          <button type="button" id="cancelEmailBinding">[ CANCEL ]</button>
-          <button type="submit" id="confirmEmailBinding">[ VERIFY & SAVE ]</button>
-        </div>
       </form>
+      <div class="account-action-buttons">
+        <button type="button" id="cancelEmailBinding">[ CANCEL ]</button>
+        <button type="submit" id="confirmEmailBinding" form="emailBindingForm">[ VERIFY & SAVE ]</button>
+      </div>
     </div>
   </dialog>
 

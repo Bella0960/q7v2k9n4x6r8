@@ -307,6 +307,7 @@
       return;
     }
     $('emailBindingForm').hidden = !emailChangeAllowed;
+    $('confirmEmailBinding').hidden = !emailChangeAllowed;
     $('emailBindingNotice').hidden = emailChangeAllowed;
     $('emailBindingNotice').textContent = emailChangeAllowed
       ? ''
