@@ -8,6 +8,7 @@
  * 全部请求本地拦截，不访问真实付费模型。
  * 运行：node tests/chat-worldbook-e2e-injection.r34.test.mjs
  */
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
