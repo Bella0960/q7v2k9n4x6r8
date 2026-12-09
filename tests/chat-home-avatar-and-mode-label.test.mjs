@@ -48,7 +48,7 @@ test('retired home cards are absent; avatar editing and cover isolation stay fun
   assert.doesNotMatch(home, /id="(?:avatarBox|avatarInput|avatarBridge|profileModal|userHandle)"/);
   assert.doesNotMatch(home, /class="(?:r91-home-profile|floating-music-card)"/);
   assert.match(profile, /id="profileAvatar"/);
-  assert.match(profile, /href="edit-profile\.html">编辑资料/);
+  assert.match(profile, /href="edit-profile\.html">\[ EDIT \]<\/a>/);
   assert.match(editor, /id="avatarInput"/);
   assert.match(editor, /id="avatarBox"/);
   assert.match(editor, /getElementById\('avatarInput'\)\.addEventListener\('change'/);
@@ -69,7 +69,7 @@ test('minimal chat status uses presence indicators without arrows or active-syst
   assert.doesNotMatch(detail, /ONLINE · ACTIVE|NARRATION · ACTIVE|chat-mode-arrow|chat-mode-chevron|⌄/);
   assert.match(detail, /function setSingleChatTyping\(typing\)/);
   assert.match(detail, /chatStatusSub\.dataset\.presence = state/);
-  assert.match(detail, /state === 'typing' \? '正在输入：' \+ .* : \(state === 'narration' \? '旁白' : '线上聊天'\)/);
+  assert.match(detail, /state === 'typing' \? '正在输入：' \+ .* : \(state === 'narration' \? '旁白' : \(isArchiveV19PrivateHeader\(\) \? \(archiveStatusTranslated \? '\[ 对话档案 \]' : 'ARCHIVE \/ CHAT'\) : '线上聊天'\)\)/);
   assert.doesNotMatch(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
   assert.match(detail, /data-chat-mode="online"[\s\S]*?<strong>线上聊天<\/strong>/);
   assert.match(detail, /data-chat-mode="offline-short"[\s\S]*?<strong>短线下 · 赴约<\/strong>/);

@@ -367,19 +367,26 @@ try {
       const overlayBounds = await overlay.boundingBox();
       assert.ok(sheet.x >= overlayBounds.x && sheet.x + sheet.width <= overlayBounds.x + overlayBounds.width);
       assert.ok(sheet.y >= overlayBounds.y && sheet.y + sheet.height <= overlayBounds.y + overlayBounds.height);
-      const firstAction = panel.locator('[data-feat="img"]');
-      const initialAction = await firstAction.boundingBox();
-      assert.ok(initialAction.y >= overlayBounds.y + overlayBounds.height * .4,
-        'the opening list starts in the lower half of the chat');
-      const surface = await panel.evaluate(element => getComputedStyle(element).backgroundColor);
-      assert.notEqual(surface, 'rgba(0, 0, 0, 0)', 'the V11 bottom sheet has a visible surface');
-      const moreButton = panel.locator('[data-plus-section="more"]');
-      assert.equal(await moreButton.getAttribute('aria-expanded'), 'false');
+      const matrix = panel.locator('#archiveV19Matrix');
+      await matrix.waitFor({ state: 'visible' });
+      const firstAction = matrix.locator('[data-archive-action="img"]');
+      assert.ok(await firstAction.isVisible());
+      assert.ok(await firstAction.isEnabled());
+      assert.equal((await firstAction.locator('.archive-matrix-label').textContent()).trim(), 'PHOTO');
+      assert.ok(Math.abs(sheet.x + sheet.width / 2 - overlayBounds.x - overlayBounds.width / 2) < 1,
+        'V19 matrix stays horizontally centered');
+      assert.ok(Math.abs(sheet.y + sheet.height / 2 - overlayBounds.y - overlayBounds.height / 2) < 1,
+        'V19 matrix stays vertically centered');
+      assert.equal(await panel.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+      assert.equal(await overlay.evaluate(el => getComputedStyle(el).backdropFilter), 'blur(15px)');
+      const more = matrix.locator('details');
+      const moreButton = more.locator('summary');
+      assert.equal(await more.evaluate(el => el.open), false);
       await moreButton.click();
-      assert.equal(await moreButton.getAttribute('aria-expanded'), 'true');
-      assert.equal(await panel.locator('#plusMoreActions').isVisible(), true);
-      await panel.locator('[data-feat="video"]').scrollIntoViewIfNeeded();
-      assert.ok(await panel.locator('[data-feat="video"]').isVisible());
+      assert.equal(await more.evaluate(el => el.open), true);
+      assert.ok(await more.locator('[data-archive-action="transfer"]').isVisible());
+      await matrix.locator('[data-archive-action="video"]').scrollIntoViewIfNeeded();
+      assert.ok(await matrix.locator('[data-archive-action="video"]').isVisible());
       const composerAfter = await dock.boundingBox();
       for (const key of ['x', 'y', 'width', 'height']) {
         assert.ok(Math.abs(composerAfter[key] - composerBefore[key]) < 0.25,
@@ -389,7 +396,7 @@ try {
       await a.locator('#plusPanelOverlay.active').waitFor({ state: 'detached' });
       await a.locator('#plus-action-btn').click();
       assert.equal(await panel.evaluate(element => element.scrollTop), 0);
-      assert.equal(await panel.locator('#plusMoreActions').isVisible(), false);
+      assert.equal(await panel.locator('#archiveV19Matrix details').evaluate(el => el.open), false);
       await a.mouse.click(overlayBounds.x + 32, overlayBounds.y + 20);
       await overlay.waitFor({ state: 'detached' });
       await a.locator('#chat-input').fill('keyboard fixture');

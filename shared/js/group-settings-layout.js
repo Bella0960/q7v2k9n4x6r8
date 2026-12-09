@@ -39,17 +39,19 @@
 
     var homeHint = document.createElement('p');
     homeHint.className = 'cat-intro';
-    homeHint.textContent = '只展示你现在需要的设置。其他功能进入分类后再调整。';
+    homeHint.textContent = 'GROUP PLAY / INDEX';
     home.appendChild(homeHint);
 
-    categoryKeys.forEach(function (key) {
+    var archiveCategoryLabels={atmosphere:'MECHANISM',members:'IDENTITY / HOURS',memory:'MEMORY',games:'GROUP PLAY',owner:'OWNER / ADMIN'};
+    categoryKeys.forEach(function (key,index) {
       var button = document.createElement('button');
       button.type = 'button';
       button.className = 'category-row';
       button.setAttribute('data-open-category', key);
       button.innerHTML = '<span class="category-text"><strong>' + names[key][0] +
-        '</strong><small>' + names[key][1] + '</small></span>' +
+        '</strong><small>' + archiveCategoryLabels[key] + '</small></span>' +
         '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m9 5 7 7-7 7"/></svg>';
+      button.dataset.archiveIndex=String(index+1).padStart(2,'0');
       home.appendChild(button);
 
       var pane = document.createElement('section');
@@ -60,7 +62,7 @@
       var back = document.createElement('button');
       back.type = 'button';
       back.className = 'category-back';
-      back.textContent = '‹  全部分类';
+      back.textContent = '[ BACK / INDEX ]';
       back.setAttribute('data-category-back', '');
       pane.appendChild(back);
       var title = document.createElement('h2');
@@ -174,7 +176,7 @@
       if (key !== 'home' && !paneMap[key]) key = 'home';
       home.hidden = key !== 'home';
       categoryKeys.forEach(function (id) { paneMap[id].hidden = id !== key; });
-      if (headTitle) headTitle.textContent = key === 'home' ? '群聊对话设置' : names[key][0];
+      if (headTitle) headTitle.textContent = key === 'home' ? 'Group Play' : archiveCategoryLabels[key];
       main.scrollTop = 0;
     }
     home.addEventListener('click', function (event) {
@@ -194,7 +196,7 @@
       root.GroupSettingsHome.mount(home, function () {
         root.location.href = 'group-play.html?id=' + encodeURIComponent(gid) + '&panel=advanced';
       });
-      if (headTitle) headTitle.textContent = '群聊设置';
+      if (headTitle) headTitle.textContent = 'Group Settings';
       var kicker = document.querySelector('.top-copy .kicker');
       if (kicker) kicker.hidden = true;
     }

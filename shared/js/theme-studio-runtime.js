@@ -130,7 +130,8 @@
         shell.style.removeProperty('--ts-' + group + '-' + cssKey(key));
       });
     }
-    if (!state.enabled[group]) {
+    // V19 live chat does not apply archived workbench overrides.
+    if (group === 'list' || group === 'detail') {
       shell.removeAttribute(flag);
       clearGroupVars();
       if (global.MAOMAOThemeStudioAssets) global.MAOMAOThemeStudioAssets.apply(shell,group,{});

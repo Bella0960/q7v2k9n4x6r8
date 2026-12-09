@@ -49,24 +49,15 @@ function card(t,index=0){
 }
 function gallery(items){return '<div class="sf-theme-collection">'+items.map(card).join('')+'</div>';}
 function themes(){
- return heading('主题','每一套独立展示，预览不修改当前设置')+gallery(api.themes)+
- '<section class="sf-theme-list-only">'+heading('聊天列表专属','这项只调整聊天首页，不与整套主题合并')+
- (typeof api.listCard==='function'?api.listCard():'')+'</section>'+
- '<p class="sf-theme-help">整套主题、聊天列表、气泡、壁纸分开管理。切换主题不会清空角色、聊天记录或个人素材。</p>';
+ return heading('ARCHIVE V19','唯一正式聊天视觉')+gallery(api.themes)+
+ '<p class="sf-theme-help">历史主题与原有个人素材保留归档，不再覆盖聊天页面。</p>';
 }
 function discover(){
- const featured=['wechat','qq','atmosphere'].map(id=>api.themes.find(t=>t.id===id)).filter(Boolean);
- return '<div class="sf-section-line"><h2>本期精选</h2><span>左右滑动</span></div>'+
- '<div class="sf-featured" tabindex="0" aria-label="热门精选，可左右滑动">'+
- featured.map((t,i)=>'<button class="sf-feature" data-sf="detail" data-id="'+e(t.id)+'"><div><small>精选 / 0'+(i+1)+'</small><h2>'+e(t.name)+'</h2><p>'+e(t.desc)+'</p><span>查看原主题</span></div><div class="sf-feature-scene sf-native-feature">'+nativeArt(t)+'</div></button>').join('')+'</div>'+
- heading('五页预览','薄影主题 · 聊天首页、详情、动态、我的与主页')+
- '<button type="button" class="sf-button sf-all-themes" data-action="market-preview">预览五个页面</button>'+ 
- heading('主题选集','各套主题都有独立预览与应用入口')+
- gallery(api.themes.slice(0,3))+button('查看全部主题','category','themes','sf-button sf-all-themes')+api.market.renderWallpapers();
+ return heading('当前聊天主题','ARCHIVE / V19')+gallery(api.themes)+api.market.renderWallpapers();
 }
 const categories=[
  ['整套主题',[['themes','完整主题','聊天外观与适配范围']]],
- ['聊天美化',[['bubbles','聊天气泡','全局与角色独立设置'],['beauty','聊天场景','背景、透明度与自定义样式'],['studio','高级主题工作台','气泡与细节的精细编辑'],['list','聊天首页','留白 Messages 独立布局']]],
+ ['聊天档案',[['beauty','历史美化档案','原有外观参数与素材保留，不覆盖 V19']]],
  ['桌面美化',[['appearance','桌面美化','桌面外观与照片上传'],['wallpapers','壁纸','原创壁纸与自己的图片'],['widgets','小组件','时钟、照片墙、待办等 12 项'],['icons','图标','单个图标与整套图标预设']]],
  ['文字与字体',[['fonts','字体','系统、文件及链接字体']]]
 ];
