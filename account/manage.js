@@ -471,6 +471,8 @@
     if (emailSendTimer) window.clearInterval(emailSendTimer);
     emailSendTimer = null;
     emailSendCooldown = 0;
+    $('sendEmailCode').disabled = false;
+    $('sendEmailCode').textContent = '[ SEND CODE ]';
   });
 
   init();

@@ -126,8 +126,10 @@ test('email binding rejects incorrect verification codes without changing the ex
     method: 'POST', body: { qqEmail: nextEmail }
   });
   assert.equal(sent.status, 200);
+  const actualCode = h.sentEmails.at(-1)?.text?.match(/你的邮箱验证码是：(\d{6})/)?.[1] || '';
+  assert.match(actualCode, /^\d{6}$/);
   const wrong = await h.admin('/api/accounts/email/change/confirm', account, {
-    method: 'POST', body: { qqEmail: nextEmail, emailCode: '000000' }
+    method: 'POST', body: { qqEmail: nextEmail, emailCode: actualCode === '000000' ? '000001' : '000000' }
   });
   assert.equal(wrong.status, 400);
   assert.equal(wrong.json.error.code, 'EMAIL_CODE_INVALID');
