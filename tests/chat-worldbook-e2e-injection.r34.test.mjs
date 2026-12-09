@@ -147,6 +147,10 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
       return permission && !permission.disabled && window.PhoneContext &&
         typeof window.PhoneContext.getWalletContextPermission === 'function';
     });
+    // The V19 settings index and MEMORY drawer are deliberately collapsed on entry.
+    // Open them through their visible summaries before operating the real permission row.
+    await settings.locator('#archiveSettingsIndex > summary').click();
+    await settings.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'MEMORY'}).click();
     const permissionRow = settings.locator('#walletPermissionRow');
     await permissionRow.waitFor({state:'visible'});
     await permissionRow.scrollIntoViewIfNeeded();

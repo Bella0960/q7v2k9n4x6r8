@@ -143,7 +143,11 @@ const SEEDED_POST = {
   avatar: '测',
   topic: '日常交流',
   title: '评论输入框命中测试',
-  body: '用于验证评论输入框中心点击不被 Home 条拦截。',
+  // Keep the scroll-area assertion meaningful at the tallest 430x932 viewport.
+  // Test-only content; the production forum page and navigation remain untouched.
+  body: Array.from({ length: 32 }, (_, index) =>
+    '用于验证评论输入框中心点击不被 Home 条拦截。滚动样本 ' + String(index + 1).padStart(2, '0')
+  ).join('\n'),
   comments: [],
   likes: 0,
   owner: 'seed',

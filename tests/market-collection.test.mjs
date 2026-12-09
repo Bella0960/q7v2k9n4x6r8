@@ -383,7 +383,8 @@ test('Archive V19 page bridge fixes all chat-related routes to the approved layo
   const source=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
   const paths=['/chat/chat/chat.html','/chat/chat/chat-detail.html','/chat/contacts/contacts.html','/chat/moments/moments.html','/profile/profile.html','/chat/moments/my-moments.html'];
   const records=new Map();let theme='imessage';
-  const shell={setAttribute(k,v){records.set(k,v);}};
+  records.set('data-chat-list-theme','editorial');
+  const shell={setAttribute(k,v){records.set(k,v);},removeAttribute(k){records.delete(k);}};
   const events={};
   const window={ChatBeauty:{getThemePreset:()=>theme},location:{pathname:paths[0]},addEventListener(type,fn){events[type]=fn}};
   const document={readyState:'complete',querySelectorAll(){return [shell];},addEventListener(){}};
@@ -393,6 +394,7 @@ test('Archive V19 page bridge fixes all chat-related routes to the approved layo
    for(const p of paths){
      window.location.pathname=p;events.pageshow();
      assert.equal(records.get('data-chat-theme-preset'),'default',id+' cannot override '+p);
+      assert.equal(records.has('data-chat-list-theme'),false,'V19 bridge clears the retired list-theme attribute on '+p);
    }
   }
 });

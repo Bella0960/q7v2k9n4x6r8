@@ -2098,6 +2098,18 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 @media(max-width:340px){body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {padding-inline:18px!important}}
 @media(max-height:600px){.chat-mode-overlay.archive-v19-mode {padding-top:calc(20px + env(safe-area-inset-top,0px))}}
 @media(prefers-color-scheme:dark){.chat-mode-overlay.archive-v19-mode {background:rgba(24,24,24,.72)}.chat-mode-overlay.archive-v19-mode .chat-mode-sheet,.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{color:#eee}.chat-mode-overlay.archive-v19-mode .chat-mode-heading,.chat-mode-overlay.archive-v19-mode .chat-mode-option::before,.chat-mode-overlay.archive-v19-mode .chat-mode-copy small,.chat-mode-overlay.archive-v19-mode .chat-mode-close{color:#aaa}.chat-mode-overlay.archive-v19-mode .chat-mode-option,.chat-mode-overlay.archive-v19-mode .chat-mode-heading{border-color:#555}}
+
+/* Keep the cloud inbox visually quiet while preserving a reliable mobile hit target. */
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:44px;
+  min-height:44px;
+  padding:0 4px;
+  box-sizing:border-box;
+  flex-shrink:0;
+}
 </style>
 </head>
 <body class="chat-light-detail r91-v11-detail">
