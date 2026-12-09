@@ -230,6 +230,9 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '权威账号身份已变化，请重新登录');
       }
       assertIsolatedQaFounder(authority);
+      session.authorityCapabilities = authority.capabilities || {};
+      session.authorityEmail = typeof authority.qqEmail === 'string' ? authority.qqEmail : null;
+      session.authorityEmailVerified = authority.qqEmailVerified === true;
     }
     // Revocation or account disable may race with the central issuer request.
     // Only the final conditional database write may authorize this request.
@@ -630,7 +633,32 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
 
   async function sendEmailChangeVerification(request) {
     if (delegated) {
-      throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '邮箱资料由统一账号系统管理，当前入口不支持修改');
+      const actor = await getAuthenticatedAccount(request);
+      if (!actor || actor.status !== 'active') {
+        throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+      }
+      if (actor.authorityCapabilities?.emailChange !== true) {
+        throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '统一账号服务尚未开放邮箱修改，当前资料保持只读');
+      }
+      const body = await readJsonBody(request);
+      const email = normalizedEmail(body.qqEmail);
+      if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+      if (String(actor.authorityEmail || '').toLowerCase() === email) {
+        throw new ApiError(409, 'EMAIL_UNCHANGED', '新邮箱与当前绑定邮箱相同');
+      }
+      const result = await callIdentityAuthority(env, 'email-change-send', {
+        sessionToken: cookieValue(request),
+        accountId: actor.account_id,
+        qqEmail: email
+      });
+      if (result?.sent !== true) {
+        throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号服务未确认验证码发送结果');
+      }
+      return ok({
+        sent: true,
+        expiresIn: Number(result.expiresIn) || EMAIL_VERIFICATION_TTL_MS / 1000,
+        retryAfter: Number(result.retryAfter) || 60
+      });
     }
     const actor = await getAuthenticatedAccount(request);
     if (!actor || actor.status !== 'active') {
@@ -731,7 +759,30 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
 
   async function confirmEmailChange(request) {
     if (delegated) {
-      throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '邮箱资料由统一账号系统管理，当前入口不支持修改');
+      const actor = await getAuthenticatedAccount(request);
+      if (!actor || actor.status !== 'active') {
+        throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+      }
+      if (actor.authorityCapabilities?.emailChange !== true) {
+        throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '统一账号服务尚未开放邮箱修改，当前资料保持只读');
+      }
+      const body = await readJsonBody(request);
+      const email = normalizedEmail(body.qqEmail);
+      const code = String(body.emailCode || '').trim();
+      if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+      if (!/^\d{6}$/.test(code)) {
+        throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', '请输入邮箱收到的 6 位验证码');
+      }
+      const result = await callIdentityAuthority(env, 'email-change-confirm', {
+        sessionToken: cookieValue(request),
+        accountId: actor.account_id,
+        qqEmail: email,
+        emailCode: code
+      });
+      if (result?.changed !== true || result.account?.id !== actor.account_id) {
+        throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号服务未确认邮箱修改结果');
+      }
+      return ok({ changed: true, account: result.account });
     }
     const actor = await getAuthenticatedAccount(request);
     if (!actor || actor.status !== 'active') {
@@ -1040,9 +1091,18 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   async function currentAccount(request) {
     const account = await getAuthenticatedAccount(request);
     if (!account) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+    const profile = publicAccount(account);
+    if (delegated) {
+      profile.qqEmail = account.authorityEmail || null;
+      profile.qqEmailVerified = account.authorityEmailVerified === true;
+    }
     return ok({
-      account: publicAccount(account),
-      capabilities: { emailChange: !delegated }
+      account: profile,
+      capabilities: {
+        emailChange: delegated
+          ? account.authorityCapabilities?.emailChange === true
+          : true
+      }
     });
   }
 
