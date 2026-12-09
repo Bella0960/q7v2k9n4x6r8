@@ -114,3 +114,59 @@ test('all three primary user-send routes use the shared lock, never a stale whol
     assert.match(detail, /historyList = loadMessages\(\);[\s\S]*?messages committed snapshot|historyList = loadMessages\(\);/);
     assert.match(detail, /chat-history-atomic\.js\?v=20261202backup-gate/);
 });
+
+const initializerSource = "        var chatHistoryInitialization = null;\n        function ensureChatHistoryReady(initial) {\n            if (!chatHistoryInitialization) {\n                const id = String(currentCharacter.id);\n                const atomic = window.ChatHistoryAtomic;\n                chatHistoryInitialization = atomic && atomic.initializeIfAbsent\n                    ? atomic.initializeIfAbsent(id, initial || getInitialMessages()).then(async function (result) {\n                        if (!result.ok) {\n                            _chatHistoryUnreadable = true;\n                            chatHistoryInitialization = null;\n                            return result;\n                        }\n                        if (_storage && _storage.result &&\n                            typeof _storage.result.getChatHistory === 'function') {\n                            const verifiedHistory = _storage.result.getChatHistory(id);\n                            if (!verifiedHistory || !verifiedHistory.ok ||\n                                !Array.isArray(verifiedHistory.value) ||\n                                !verifiedHistory.meta ||\n                                verifiedHistory.meta.source !== 'chat_history_' + id) {\n                                _chatHistoryUnreadable = true;\n                                chatHistoryInitialization = null;\n                                return verifiedHistory && !verifiedHistory.ok\n                                    ? verifiedHistory\n                                    : { ok: false, error: { code: 'BACKUP_VERIFICATION_REQUIRED' } };\n                            }\n                            if (storageKey === 'chat_history_' + id &&\n                                currentCharacter && String(currentCharacter.id) === id) {\n                                _chatHistoryUnreadable = false;\n                            }\n                        }\n                        const prefix = 'chat_stream_checkpoint_' + encodeURIComponent(id) + ':';\n                        const keys = [];\n                        for (let i = 0; i < localStorage.length; i++) {\n                            const key = localStorage.key(i);\n                            if (key && key.startsWith(prefix)) keys.push(key);\n                        }\n                        for (const key of keys) {\n                            let checkpoint;\n                            try { checkpoint = JSON.parse(localStorage.getItem(key)); } catch (error) { continue; }\n                            if (!checkpoint || !checkpoint.message || !checkpoint.message.text) continue;\n                            if (!checkpoint.recoverable) {\n                                if (!checkpoint.owner || !navigator.locks || !navigator.locks.query) continue;\n                                const lockState = await navigator.locks.query();\n                                const ownerAlive = lockState.held.some(lock =>\n                                    lock.name.startsWith('maomao:chat-history-peer:') &&\n                                    lock.name.endsWith(':' + checkpoint.owner));\n                                if (ownerAlive) continue;\n                            }\n                            const message = checkpoint.message;\n                            const recovered = await atomic.appendManyIf(id, [message], function (latest) {\n                                const anchorPresent = checkpoint.anchor\n                                    ? latest.some(item => JSON.stringify(item) === JSON.stringify(checkpoint.anchor))\n                                    : latest.length === 0;\n                                return anchorPresent && !latest.some(item => item && (item.turnId === message.turnId || item.mid === message.mid));\n                            });\n                            if (recovered.ok || (recovered.error && recovered.error.code === 'STALE_CONTEXT')) {\n                                localStorage.removeItem(key);\n                            }\n                        }\n                        setTimeout(function () {\n                            if (currentCharacter && String(currentCharacter.id) === id) renderAllMessages();\n                        }, 0);\n                        return result;\n                    }).catch(function () {\n                        chatHistoryInitialization = null;\n                        return { ok: false };\n                    })\n                    : Promise.resolve({ ok: false });\n            }\n            return chatHistoryInitialization;\n        }\n\n";
+const makeInitializer = new Function(
+    'window', '_storage', 'currentCharacter', 'storageKey',
+    'localStorage', 'navigator', 'setTimeout', 'renderAllMessages', 'getInitialMessages',
+    'var _chatHistoryUnreadable = true;\\n' + initializerSource +
+    '\\nreturn { ensureChatHistoryReady, get unreadable() { return _chatHistoryUnreadable; } };'
+);
+
+async function runInitializer(initializeResult, readResult) {
+    const scheduled = [];
+    const api = makeInitializer(
+        { ChatHistoryAtomic: { initializeIfAbsent: async () => initializeResult } },
+        { result: { getChatHistory: () => readResult } },
+        { id: 'role' },
+        'chat_history_role',
+        { length: 0, key: () => null, removeItem() {} },
+        { locks: { query: async () => ({ held: [] }) } },
+        callback => scheduled.push(callback),
+        () => {},
+        () => []
+    );
+    const result = await api.ensureChatHistoryReady();
+    return { result, unreadable: api.unreadable, scheduled };
+}
+
+test('fresh history initialization releases the send gate only after verified primary readback', async () => {
+    const state = await runInitializer(
+        { ok: true, value: [] },
+        { ok: true, value: [], meta: { source: 'chat_history_role' } }
+    );
+    assert.equal(state.result.ok, true);
+    assert.equal(state.unreadable, false);
+});
+
+test('legacy, corrupt, unavailable and failed initialization keep the send gate closed', async () => {
+    const cases = [
+        [
+            { ok: false, error: { code: 'BACKUP_VERIFICATION_REQUIRED' } },
+            null
+        ],
+        [
+            { ok: true, value: [] },
+            { ok: true, value: [{ mid: 'legacy' }], meta: { source: 'phone_data_v2' } }
+        ],
+        [
+            { ok: true, value: [] },
+            { ok: false, error: { code: 'DB_UNAVAILABLE' } }
+        ]
+    ];
+    for (const [initializeResult, readResult] of cases) {
+        const state = await runInitializer(initializeResult, readResult);
+        assert.equal(state.result.ok, false);
+        assert.equal(state.unreadable, true);
+    }
+});

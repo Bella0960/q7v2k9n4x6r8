@@ -3165,8 +3165,27 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                 chatHistoryInitialization = atomic && atomic.initializeIfAbsent
                     ? atomic.initializeIfAbsent(id, initial || getInitialMessages()).then(async function (result) {
                         if (!result.ok) {
+                            _chatHistoryUnreadable = true;
                             chatHistoryInitialization = null;
                             return result;
+                        }
+                        if (_storage && _storage.result &&
+                            typeof _storage.result.getChatHistory === 'function') {
+                            const verifiedHistory = _storage.result.getChatHistory(id);
+                            if (!verifiedHistory || !verifiedHistory.ok ||
+                                !Array.isArray(verifiedHistory.value) ||
+                                !verifiedHistory.meta ||
+                                verifiedHistory.meta.source !== 'chat_history_' + id) {
+                                _chatHistoryUnreadable = true;
+                                chatHistoryInitialization = null;
+                                return verifiedHistory && !verifiedHistory.ok
+                                    ? verifiedHistory
+                                    : { ok: false, error: { code: 'BACKUP_VERIFICATION_REQUIRED' } };
+                            }
+                            if (storageKey === 'chat_history_' + id &&
+                                currentCharacter && String(currentCharacter.id) === id) {
+                                _chatHistoryUnreadable = false;
+                            }
                         }
                         const prefix = 'chat_stream_checkpoint_' + encodeURIComponent(id) + ':';
                         const keys = [];
