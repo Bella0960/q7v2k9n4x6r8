@@ -51,12 +51,48 @@ button,input,textarea{font:inherit}
 .notice{background:#f6f6f7;padding:12px;font-size:11px;line-height:1.7;color:#555;margin:14px 0}
 .hidden{display:none!important}
 @media(min-width:600px){.page{margin:18px auto;min-height:calc(100dvh - 36px);border:1px solid #e5e5e5}}
+
+/* Terminal skin for MCP configuration; protocol and permission logic remain unchanged. */
+:root { --ink:#111;--muted:#999;--line:#EAEAEA;--paper:#F7F7F7; }
+html,body { background:#E0E0E0;color:#111;font-family:"Songti SC","SimSun","STSong",serif; }
+.page { width:min(430px,100vw);min-height:100dvh;background:#F7F7F7;padding:calc(env(safe-area-inset-top) + 18px) 27px calc(env(safe-area-inset-bottom) + 28px) 38px; }
+.head { gap:16px;padding-bottom:16px;border-bottom:1px solid #EAEAEA; }
+.back { font:9px "Courier New",monospace;letter-spacing:1px;padding:4px 0;color:#111; }
+.back:focus { outline:none; }
+.back:focus-visible { color:#886060; }
+.title { font:400 23px "Songti SC","SimSun",serif;letter-spacing:1px; }
+.eyebrow { color:#999;font:8px "Courier New",monospace;letter-spacing:1.5px; }
+.intro { color:#999;font:11px/1.8 "Songti SC","SimSun",serif; }
+.panel,.role-permissions,.notice { border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:12px 0!important; }
+.panel { margin:0!important;border-bottom:1px dashed #EAEAEA!important; }
+.field { margin:12px 0; }
+.field span { color:#555;font:12px "Songti SC","SimSun",serif; }
+.field input,.tool-input,.role-permissions select {
+  width:100%;border:0;border-bottom:1px solid #C0C0C0;border-radius:0;background:transparent;
+  color:#111;padding:10px 0;font:11px "Courier New",monospace;box-shadow:none;
+}
+.field input:focus,.tool-input:focus,.role-permissions select:focus { outline:none;border-bottom-color:#111; }
+.hint,.tool-desc,.status { color:#999;font:10px/1.8 "Songti SC","SimSun",serif; }
+.btn,.btn.secondary {
+  border:0;border-bottom:1px solid #EAEAEA;border-radius:0;background:transparent;color:#111;
+  padding:8px 0;font:9px "Courier New",monospace;letter-spacing:1px;
+}
+.btn:focus { outline:none; }
+.btn:focus-visible { color:#886060; }
+.saved-list { gap:0; }
+.saved-item { border:0;border-bottom:1px dashed #EAEAEA;border-radius:0;background:transparent;padding:12px 0; }
+.saved-item button { color:#886060;text-decoration:none;font:8px "Courier New",monospace; }
+.tool { border-top:1px dashed #EAEAEA;padding:14px 0; }
+.tool-name { font:400 14px "Songti SC","SimSun",serif; }
+.tool-result { background:transparent!important;border:0;border-bottom:1px dashed #EAEAEA!important;border-radius:0!important; }
+.role-permissions { border-left:1px solid #EAEAEA!important;padding-left:12px!important; }
+.notice { border-left:1px solid #EAEAEA!important;padding-left:12px!important;color:#999;font:10px/1.8 "Songti SC","SimSun",serif; }
 </style>
 </head>
 <body>
 <main class="page">
   <header class="head">
-    <button class="back" type="button" aria-label="返回设置" onclick="history.back()">‹</button>
+    <button class="back" type="button" aria-label="返回设置" onclick="history.back()">[ ESC ]</button>
     <div class="title">MCP 连接中心</div>
   </header>
   <div class="eyebrow">MODEL CONTEXT PROTOCOL</div>
