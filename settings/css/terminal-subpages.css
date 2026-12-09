@@ -1,0 +1,22 @@
+
+:root{--terminal-paper:#F7F7F7;--terminal-ink:#111;--terminal-muted:#999;--terminal-line:#EAEAEA;--terminal-faint:#C0C0C0;--terminal-accent:#754747;--terminal-serif:"Songti SC","SimSun","STSong",Georgia,serif;--terminal-mono:"Courier New",monospace}
+body.terminal-subpage{min-height:100dvh;margin:0;background:#E0E0E0;color:var(--terminal-ink);font-family:var(--terminal-serif)}
+body.terminal-subpage .phone-mockup{width:min(430px,100vw)!important;min-height:100dvh!important;height:100dvh!important;max-height:none!important;margin:0 auto!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--terminal-paper)!important;color:var(--terminal-ink)}
+body.terminal-subpage .status-bar{display:none!important}
+body.terminal-subpage .header,body.terminal-subpage .topbar,body.terminal-subpage .ep-header,body.terminal-subpage .cs-topbar,body.terminal-subpage .al-topbar{background:transparent!important;box-shadow:none!important;border-bottom:1px solid var(--terminal-line)!important}
+body.terminal-subpage .header-title,body.terminal-subpage .topbar-title,body.terminal-subpage .ep-title,body.terminal-subpage .cs-title,body.terminal-subpage .al-title,body.terminal-subpage .topbar__label{color:var(--terminal-ink)!important;font:400 20px/1.25 var(--terminal-serif)!important;letter-spacing:1px!important}
+body.terminal-subpage .terminal-back{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;flex:0 0 auto!important;width:auto!important;min-width:48px!important;height:auto!important;min-height:30px!important;padding:4px 0 6px!important;border:0!important;border-bottom:1px solid var(--terminal-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--terminal-ink)!important;font:0/1 var(--terminal-mono)!important;letter-spacing:0!important;text-decoration:none!important;cursor:pointer}
+body.terminal-subpage .terminal-back svg,body.terminal-subpage .terminal-back .back-copy{display:none!important}
+body.terminal-subpage .terminal-back::before{content:"[ ESC ]";color:var(--terminal-ink);font:9px/1 var(--terminal-mono);letter-spacing:1px;white-space:nowrap}
+body.terminal-subpage .terminal-back:focus{outline:none!important}
+body.terminal-subpage .terminal-back:focus-visible{color:var(--terminal-accent)!important}
+body.terminal-subpage input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),body.terminal-subpage select,body.terminal-subpage textarea{border-radius:0!important;box-shadow:none!important;background:transparent!important;border-top:0!important;border-left:0!important;border-right:0!important;border-bottom:1px solid var(--terminal-faint)!important;color:var(--terminal-ink)!important}
+body.terminal-subpage input:focus,body.terminal-subpage select:focus,body.terminal-subpage textarea:focus{outline:none!important;border-bottom-color:var(--terminal-ink)!important;box-shadow:none!important}
+body.terminal-subpage .card,body.terminal-subpage .panel,body.terminal-subpage .settings-card,body.terminal-subpage .section-card{border-radius:0!important;box-shadow:none!important}
+body.terminal-subpage button{box-shadow:none}
+body.terminal-subpage dialog,body.terminal-subpage .modal,body.terminal-subpage .modal-content,body.terminal-subpage .dialog-panel{border:1px solid rgba(255,255,255,.72)!important;border-radius:0!important;background:rgba(247,247,247,.68)!important;color:var(--terminal-ink)!important;box-shadow:0 18px 60px rgba(20,20,20,.06)!important;-webkit-backdrop-filter:blur(28px) saturate(115%)!important;backdrop-filter:blur(28px) saturate(115%)!important}
+body.terminal-subpage dialog::backdrop,body.terminal-subpage .modal-backdrop{background:rgba(247,247,247,.28)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important}
+body.terminal-subpage details summary::after{content:"+"}
+body.terminal-subpage details[open] summary::after{content:"−"}
+@media(max-width:430px){body.terminal-subpage{background:var(--terminal-paper)}body.terminal-subpage .phone-mockup{width:100vw!important}}
+@media(prefers-reduced-motion:reduce){body.terminal-subpage *{scroll-behavior:auto!important}}
