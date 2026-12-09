@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings · 设置</title>
+    <title>设置 · System Terminal</title>
     <script src="../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../shared/js/native-feel.js"></script>
     <script src="../shared/js/phone/phone_storage.js"></script>
@@ -21,216 +21,228 @@
     </script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="css/api-editorial.css">
+    <link rel="stylesheet" href="css/terminal-settings.css?v=20261210v1">
+    <link rel="stylesheet" href="../shared/css/phone-api-monitor.css">
+    <script src="../shared/js/phone/phone_api_monitor.js" defer></script>
+    <script src="js/settings-shell.js?v=20261210v1" defer></script>
 </head>
 <body class="settings-home">
-    <div class="phone-mockup">
 
-        <!-- 主页面：设置菜单 -->
-        <header class="header">
-            <div class="header-left">
-                <button type="button" class="icon-btn back-btn" onclick="location.href='../index.html'" aria-label="返回主屏幕">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 5 12l7 8"/><path d="M5 12h13"/><path d="M19 3.5l2 2-2 2"/></svg>
-                </button>
-                <h1 class="header-title">Settings</h1>
+    <div class="phone-mockup terminal-shell">
+        <div class="terminal-gridline" aria-hidden="true"></div>
+
+        <section class="terminal-home" id="terminalHome">
+            <header class="terminal-home-nav">
+                <button class="terminal-text-button" type="button" data-route="../index.html">[ ESC ]</button>
+                <span class="terminal-micro-title">SYSTEM TERMINAL</span>
+                <span class="terminal-micro-meta">SETTINGS / 07</span>
+            </header>
+            <main class="terminal-home-main">
+                <div class="terminal-home-heading">
+                    <h1>设置</h1>
+                    <span>七个系统模块</span>
+                </div>
+                <nav class="terminal-index-list" aria-label="设置模块">
+                    <button class="terminal-index-row" type="button" data-open-index="0"><span class="terminal-index">01</span><span class="terminal-index-name">账户与安全</span><span class="terminal-index-en">ACCOUNT</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="1"><span class="terminal-index">02</span><span class="terminal-index-name">AI 与连接</span><span class="terminal-index-en">CONNECTION</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="2"><span class="terminal-index">03</span><span class="terminal-index-name">云端与设备</span><span class="terminal-index-en">CLOUD</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="3"><span class="terminal-index">04</span><span class="terminal-index-name">外观与显示</span><span class="terminal-index-en">DISPLAY</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="4"><span class="terminal-index">05</span><span class="terminal-index-name">对话体验</span><span class="terminal-index-en">CHAT</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="5"><span class="terminal-index">06</span><span class="terminal-index-name">数据与备份</span><span class="terminal-index-en">DATA</span></button>
+                    <button class="terminal-index-row" type="button" data-open-index="6"><span class="terminal-index">07</span><span class="terminal-index-name">高级工具</span><span class="terminal-index-en">TOOLS</span></button>
+                </nav>
+            </main>
+            <footer class="terminal-home-footer">
+                <span>LOCAL CONFIGURATION</span>
+                <span>07 / 07</span>
+            </footer>
+        </section>
+
+        <section class="terminal-experience" id="terminalExperience" aria-hidden="true">
+            <div class="terminal-page-controls">
+                <button class="terminal-text-button" type="button" data-action="back">[ ESC ]</button>
+                <button class="terminal-page-number" type="button" data-action="home" aria-label="返回设置目录"><span class="liquid-number" id="terminalPageNumber">01</span></button>
             </div>
-        </header>
-
-        <main class="content">
-            <!-- ACCOUNT 分组 -->
-            <div class="group-title">ACCOUNT</div>
-            <section class="card">
-                <div class="menu-row user-row" style="cursor:pointer;" role="link" tabindex="0" aria-label="打开 MAO 账号管理">
-                    <div class="avatar" id="settingsAvatar">简</div>
-                    <div class="menu-info">
-                        <div class="menu-title" id="settingsName">未设置昵称</div>
-                        <div class="menu-sub" id="settingsId">ID 未设置</div>
+            <div class="terminal-pages" id="terminalPages">
+                <article class="terminal-page" data-page="0">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>账户与安全</h2>
+                            <div class="terminal-metric"><strong>ACCOUNT</strong><small>[ SECURITY ]</small></div>
+                        </div>
+                    </header>
+                    <div class="terminal-profile user-row" role="link" tabindex="0" aria-label="打开账号管理">
+                        <div class="terminal-avatar" id="settingsAvatar">简</div>
+                        <div class="terminal-profile-copy">
+                            <strong id="settingsName">未设置昵称</strong>
+                            <span id="settingsId">正在读取 MAO ID</span>
+                        </div>
+                        <span class="terminal-action">[ MANAGE ]</span>
                     </div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / ACCOUNT PROFILE</div>
+                        <button class="terminal-row" type="button" data-route="../account/manage.html"><span class="terminal-row-name">账号资料与永久 ID</span><span class="terminal-action">[ VIEW ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../profile/edit-profile.html"><span class="terminal-row-name">个人资料与昵称</span><span class="terminal-action">[ EDIT ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / ACCESS & SECURITY</div>
+                        <button class="terminal-row" type="button" data-route="../account/manage.html#devicesList"><span class="terminal-row-name">登录设备</span><span class="terminal-action">[ DEVICES ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../account/manage.html#sessionsList"><span class="terminal-row-name">登录会话</span><span class="terminal-action">[ SESSIONS ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../account/manage.html#passwordForm"><span class="terminal-row-name">修改密码</span><span class="terminal-action terminal-accent">[ RESET ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../account/manage.html"><span class="terminal-row-name">安全管理</span><span class="terminal-action">[ OPEN ]</span></button>
+                    </section>
+                    <p class="terminal-footnote">账号身份、永久 ID、登录设备与会话由账号服务管理；本机昵称与头像属于个人资料。</p>
+                </article>
 
-            <!-- AI 分组 -->
-            <div class="group-title">AI</div>
-            <section class="card">
-                <div class="menu-row" onclick="document.getElementById('api-panel').style.display='flex'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"/><path d="M9 21h6"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">API 设置</span><span class="t-en">API</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='mcp-connections.html'" role="button" tabindex="0" aria-label="打开 MCP 连接中心">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m10 13 4-4m-6 7-2 2a4 4 0 0 1-5.7-5.7l4-4A4 4 0 0 1 10 8m4 0 2-2a4 4 0 0 1 5.7 5.7l-4 4A4 4 0 0 1 14 16"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">MCP 连接中心</span><span class="t-en">MCP</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='cloud-push.html'" role="button" tabindex="0" aria-label="打开云端推送与角色活动设置">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">云端推送</span><span class="t-en">Cloud</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='image-generation.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">角色生图与图库</span><span class="t-en">Images</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='minimax-tts.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v4a1 1 0 0 0 1 1h2l4 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">MiniMax 语音合成</span><span class="t-en">TTS</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='../tools/api-logs.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">API 调用记录</span><span class="t-en">Logs</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="openChatLangSheet()" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a13.5 13.5 0 0 1 0 18 13.5 13.5 0 0 1 0-18z"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">聊天语言</span><span class="t-en">Language</span></div>
-                    <div class="menu-meta" id="chatLangValue" style="font-size:13px;color:var(--aux);">中文</div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
+                <article class="terminal-page" data-page="1">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>AI 与连接</h2>
+                            <button class="terminal-metric terminal-metric-button" type="button" data-action="api"><strong id="terminalApiProvider">OPENAI</strong><small>[ SWITCH ]</small></button>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / MODEL & API</div>
+                        <button class="terminal-row" type="button" data-action="api"><span class="terminal-row-name">API 与模型管理</span><span class="terminal-action terminal-accent">[ CONFIG ]</span></button>
+                        <button class="terminal-row" type="button" data-route="mcp-connections.html"><span class="terminal-row-name">MCP 外部工具</span><span class="terminal-action">[ MCP ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / AI SERVICES</div>
+                        <button class="terminal-row" type="button" data-route="minimax-tts.html"><span class="terminal-row-name">MiniMax 语音合成</span><span class="terminal-action">[ TTS ]</span></button>
+                        <button class="terminal-row" type="button" data-route="image-generation.html"><span class="terminal-row-name">角色生图与图库</span><span class="terminal-action">[ IMAGE ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../tools/api-logs.html"><span class="terminal-row-name">API 调用记录</span><span class="terminal-action">[ LOGS ]</span></button>
+                    </section>
+                    <p class="terminal-footnote">API 方案、模型、参数与调用记录沿用现有配置和全站消费者，不另建一套配置。</p>
+                </article>
 
-            <!-- 外观分组 -->
-            <div class="group-title">APPEARANCE</div>
-            <section class="card">
-                <div class="menu-row" onclick="window.location.href='appearance.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">外观</span><span class="t-en">Appearance</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='icon-settings.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">自定义图标</span><span class="t-en">Icons</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='font-settings.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">字体设置</span><span class="t-en">Font</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='../chat/sticker/sticker-manager.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">贴纸管理</span><span class="t-en">Stickers</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='sound-settings.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">音效设置</span><span class="t-en">Sound</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='../worldbook/settings/regex-settings.html?v=20261013new'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">正则过滤</span><span class="t-en">Regex</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">深色模式</span><span class="t-en">Dark Mode</span></div>
-                    <label class="switch">
-                        <input type="checkbox" id="dark-mode-toggle">
-                        <span class="slider"></span>
-                    </label>
-                </div>
-            </section>
+                <article class="terminal-page" data-page="2">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>云端与设备</h2>
+                            <div class="terminal-metric"><strong>SYNC</strong><small>[ CLOUD ]</small></div>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / PUSH & AUTONOMY</div>
+                        <button class="terminal-row" type="button" data-route="cloud-push.html"><span class="terminal-row-name">云端推送与本机通知</span><span class="terminal-action">[ PUSH ]</span></button>
+                        <button class="terminal-row" type="button" data-route="cloud-push.html#autonomyTitle"><span class="terminal-row-name">角色主动联系</span><span class="terminal-action">[ ACTIVITY ]</span></button>
+                        <button class="terminal-row" type="button" data-route="cloud-push.html#autonomyTitle"><span class="terminal-row-name">上下文授权</span><span class="terminal-action">[ PERMISSION ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / DEVICE & DIAGNOSTIC</div>
+                        <button class="terminal-row" type="button" data-route="cloud-push.html#deviceToolsTitle"><span class="terminal-row-name">设备配对与管理</span><span class="terminal-action">[ PAIR ]</span></button>
+                        <button class="terminal-row" type="button" data-route="cloud-push.html#cloudReadinessCheck"><span class="terminal-row-name">云端准备情况诊断</span><span class="terminal-action">[ DIAGNOSTIC ]</span></button>
+                    </section>
+                    <p class="terminal-footnote">主动联系与上下文共享以云端实际授权状态为准；未就绪的能力会明确显示原因，不用模拟成功状态。</p>
+                </article>
 
-            <!-- 其他功能设置：统一收纳，不再单独占用桌面图标 -->
-            <div class="group-title">MORE SETTINGS</div>
-            <section class="card">
-                <div class="menu-row" onclick="window.location.href='../chat/call/call-settings.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">通话设置</span><span class="t-en">Call</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" onclick="window.location.href='../worldbook/settings/rp-protocol.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">伴侣协议</span><span class="t-en">Global Protocol</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
+                <article class="terminal-page" data-page="3">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>外观与显示</h2>
+                            <div class="terminal-metric"><strong>UI</strong><small>[ VISUAL ]</small></div>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / APPEARANCE</div>
+                        <button class="terminal-row" type="button" data-route="appearance.html"><span class="terminal-row-name">界面主题与壁纸</span><span class="terminal-action">[ THEME ]</span></button>
+                        <button class="terminal-row" type="button" data-route="icon-settings.html"><span class="terminal-row-name">桌面图标</span><span class="terminal-action">[ ICONS ]</span></button>
+                        <button class="terminal-row" type="button" data-route="font-settings.html"><span class="terminal-row-name">字体与字号</span><span class="terminal-action">[ FONT ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / DISPLAY CONTROL</div>
+                        <label class="terminal-row terminal-toggle-row"><span class="terminal-row-name">深色模式</span><span class="terminal-toggle-state"><input type="checkbox" id="dark-mode-toggle"><span></span></span></label>
+                        <label class="terminal-row terminal-toggle-row"><span class="terminal-row-name">显示系统状态栏</span><span class="terminal-toggle-state"><input type="checkbox" id="statusbar-toggle" checked><span></span></span></label>
+                        <label class="terminal-row terminal-toggle-row"><span class="terminal-row-name">桌面底部 Home Indicator</span><span class="terminal-toggle-state"><input type="checkbox" id="homeIndicatorToggle"><span></span></span></label>
+                        <label class="terminal-row terminal-toggle-row"><span class="terminal-row-name">桌面 Dock 导航栏</span><span class="terminal-toggle-state"><input type="checkbox" id="dockNavigationToggle"><span></span></span></label>
+                    </section>
+                </article>
 
-            <!-- 状态栏分组 -->
-            <div class="group-title">STATUS BAR</div>
-            <section class="card">
-                <div class="menu-row">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10"/><path d="M7 12h10"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">显示状态栏</span><span class="t-en">Status Bar</span></div>
-                    <label class="switch">
-                        <input type="checkbox" id="statusbar-toggle" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-            </section>
+                <article class="terminal-page" data-page="4">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>对话体验</h2>
+                            <div class="terminal-metric"><strong>CHAT</strong><small>[ EXPERIENCE ]</small></div>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / CHAT BEHAVIOR</div>
+                        <button class="terminal-row" type="button" data-action="language"><span class="terminal-row-name">聊天语言</span><span class="terminal-action" id="chatLangValue">中文</span></button>
+                        <button class="terminal-row" type="button" data-route="sound-settings.html"><span class="terminal-row-name">消息音效与震动</span><span class="terminal-action">[ SOUND ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../chat/sticker/sticker-manager.html"><span class="terminal-row-name">贴纸管理</span><span class="terminal-action">[ STICKERS ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / PROTOCOL & CALLS</div>
+                        <button class="terminal-row" type="button" data-route="../worldbook/settings/regex-settings.html"><span class="terminal-row-name">正则规则</span><span class="terminal-action">[ REGEX ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../chat/call/call-settings.html"><span class="terminal-row-name">通话设置</span><span class="terminal-action">[ CALL ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../worldbook/settings/rp-protocol.html"><span class="terminal-row-name">伴侣协议</span><span class="terminal-action">[ PROTOCOL ]</span></button>
+                    </section>
+                </article>
 
-            <!-- 其他工具分组 -->
-            <div class="group-title">TOOLS</div>
-            <section class="card">
-                <div class="menu-row" onclick="window.location.href='../beauty/beauty.html'" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4-6.2-4.5-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">美化导入</span><span class="t-en">Themes</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
+                <article class="terminal-page" data-page="5">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>数据与备份</h2>
+                            <div class="terminal-metric"><strong>DATA</strong><small>[ STORAGE ]</small></div>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / FULL ARCHIVE</div>
+                        <button class="terminal-row" id="rowExportData" type="button"><span class="terminal-row-name">全量备份</span><span class="terminal-action terminal-accent">[ BACKUP ]</span></button>
+                        <button class="terminal-row" id="rowImportData" type="button"><span class="terminal-row-name">数据恢复</span><span class="terminal-action">[ RESTORE ]</span></button>
+                        <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / MODULE ARCHIVE</div>
+                        <label class="terminal-field">
+                            <span>选择需要备份的模块</span>
+                            <select id="backupModuleSelect" aria-label="选择备份模块"></select>
+                        </label>
+                        <button class="terminal-row" id="rowExportModule" type="button"><span class="terminal-row-name">模块单独备份</span><span class="terminal-action">[ EXPORT ]</span></button>
+                        <button class="terminal-row" id="rowImportModule" type="button"><span class="terminal-row-name">恢复所选模块</span><span class="terminal-action">[ IMPORT ]</span></button>
+                        <input type="file" id="importModuleFileInput" accept=".json,application/json" hidden>
+                        <p class="terminal-footnote">分类导入不清空其他模块。共享图片与已登记媒体按备份注册表处理。</p>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">03 / DATA SECURITY</div>
+                        <p class="terminal-security-note">MAO 永久 ID、账号密码校验资料和云端登录会话由账号服务独立保护，不随本机全量备份或模块备份导出。备份文件可能包含 API Key，请妥善保管。云端账号可恢复性与本机导出是两件不同的事。</p>
+                    </section>
+                </article>
 
-            <!-- 数据管理：全量备份与恢复 -->
-            <div class="group-title">DATA</div>
-            <section class="card">
-                <div class="menu-row" id="rowExportData" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">导出全量数据</span><span class="t-en">Backup</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" id="rowImportData" role="button" tabindex="0">
-                    <div class="menu-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
-                    <div class="menu-title"><span class="t-cn">导入数据</span><span class="t-en">Restore</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
-            <input type="file" id="importFileInput" accept=".json,application/json" style="display:none;">
+                <article class="terminal-page" data-page="6">
+                    <header class="terminal-page-header">
+                        <div class="terminal-heading-row">
+                            <h2>高级工具</h2>
+                            <div class="terminal-metric"><strong>DEV</strong><small>[ SYSTEM ]</small></div>
+                        </div>
+                    </header>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">01 / CHAT DESIGN</div>
+                        <button class="terminal-row" type="button" data-route="../beauty/beauty.html"><span class="terminal-row-name">聊天美化</span><span class="terminal-action">[ BEAUTY ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../theme-store/theme-store.html"><span class="terminal-row-name">主题预设与主题商城</span><span class="terminal-action">[ PRESETS ]</span></button>
+                        <button class="terminal-row" type="button" data-route="../theme-studio/theme-studio.html"><span class="terminal-row-name">CSS 与主题变量编辑</span><span class="terminal-action terminal-accent">[ EDIT ]</span></button>
+                    </section>
+                    <section class="terminal-section">
+                        <div class="terminal-section-title">02 / SYSTEM MONITOR</div>
+                        <label class="terminal-row terminal-toggle-row phone-api-monitor-setting">
+                            <span class="terminal-row-name">显示 API / Token 监控</span>
+                            <span class="terminal-toggle-state"><input type="checkbox" role="switch" id="phone-api-monitor-toggle"><span></span></span>
+                        </label>
+                        <p id="phone-api-monitor-setting-status" class="terminal-footnote" role="status" aria-live="polite"></p>
+                    </section>
+                    <p class="terminal-footnote">CSS 工作台使用受约束的主题字段与 CSS 变量导入导出，不执行导入文件中的脚本。</p>
+                </article>
+            </div>
+        </section>
 
-            <!-- 单功能备份：在备份注册表中登记后自动出现在列表里 -->
-            <div class="group-title">MODULE BACKUP</div>
-            <section class="card">
-                <div style="padding:14px 16px 10px;">
-                    <label for="backupModuleSelect" style="display:block;font-size:12px;color:var(--ink,#111);margin-bottom:9px;">按模块备份</label>
-                    <select id="backupModuleSelect" aria-label="选择备份模块"
-                        style="width:100%;padding:10px 12px;background:var(--card-2,#f7f7f9);color:var(--ink,#111);border:1px solid #dedee2;border-radius:12px;font-size:13px;">
-                    </select>
-                    <p style="font-size:11px;line-height:1.7;color:var(--aux,#888);margin:10px 0 0;">聊天、主题、角色、书架等分别导出；共享图片会随对应模块保存。分类导入不清空其他模块。</p>
-                </div>
-                <div class="menu-row" id="rowExportModule" role="button" tabindex="0">
-                    <div class="menu-title"><span class="t-cn">导出所选模块</span><span class="t-en">Module backup</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-                <div class="menu-row" id="rowImportModule" role="button" tabindex="0">
-                    <div class="menu-title"><span class="t-cn">恢复所选模块</span><span class="t-en">Module restore</span></div>
-                    <div class="menu-arrow">›</div>
-                </div>
-            </section>
-            <input type="file" id="importModuleFileInput" accept=".json,application/json" style="display:none;">
-
-            <div class="group-title">SECURE ACCOUNT</div>
-            <section class="card" style="padding:14px 16px;">
-                <div style="font-size:13px;font-weight:600;color:var(--ink,#111);">账号与管理员机密备份</div>
-                <p style="font-size:11px;line-height:1.85;color:var(--aux,#888);margin:8px 0 0;">非常非常机密，一定要妥善保存。管理员永久 ID、账号密码校验资料和云端会话由服务器独立保护，不随本机全部备份或分类备份导出。不要把含 API 密钥的备份分享给别人、上传公开仓库。</p>
-                <p style="font-size:11px;line-height:1.7;color:var(--aux,#888);margin:8px 0 0;">云端账号的可恢复备份尚需独立验收。本机导出成功，不代表云端账号已备份。</p>
-            </section>
-
-            <div class="group-title" id="phone-api-monitor-setting-title">开发者选项</div>
-            <section class="card" aria-labelledby="phone-api-monitor-setting-title">
-                <label class="menu-row phone-api-monitor-setting">
-                    <span class="menu-title"><span class="t-cn">显示系统监控悬浮球</span></span>
-                    <input type="checkbox" role="switch" id="phone-api-monitor-toggle">
-                </label>
-                <div id="phone-api-monitor-setting-status" role="status"></div>
-            </section>
-        </main>
+        <div class="terminal-transition" id="terminalTransition" aria-hidden="true"></div>
 
         <!-- ========== API 设置弹窗 ========== -->
         <div id="api-panel" class="customize-panel api-editorial-panel" style="display: none;">
             <header class="header api-editorial-header">
                 <div class="header-left">
                     <button type="button" class="icon-btn back-btn" onclick="document.getElementById('api-panel').style.display='none'" aria-label="返回">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 5 12l7 8"/><path d="M5 12h13"/><path d="M19 3.5l2 2-2 2"/></svg>
+                        [ ESC ]
                     </button>
                     <h1 class="header-title">API</h1>
                 </div>
