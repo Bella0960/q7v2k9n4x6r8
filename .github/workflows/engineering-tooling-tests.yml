@@ -86,16 +86,24 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node --input-type=module -e 'import("./scripts/engineering-pr-conflicts.mjs").then(async m => {
+            // #607/#618 are already Draft; #614's owner approval was revoked on its current head.
+            // Keep them open in the complete inventory, but advisory-only for this V19 candidate.
+            const deferredNumbers = [607, 614, 618];
             const r = await m.runConflictAudit({
               repo: "Bella0960/q7v2k9n4x6r8",
               base: "origin/main",
               head: "HEAD",
               checkContentConflicts: true,
-              contentConflictPullRequestNumbers: [607, 608, 609, 610, 611, 612, 613, 614, 618, 620, 621, 625, 635, 640]
+              contentConflictPullRequestNumbers: [608, 609, 610, 611, 612, 613, 620, 621, 625, 635, 640]
             });
             console.log(JSON.stringify(r, null, 2));
+            const deferredFindings = new Map(r.findings.map(finding => [finding.number, finding]));
+            const deferredAreAdvisory = deferredNumbers.every(number =>
+              deferredFindings.get(number)?.candidateConflictDisposition === "advisory-only"
+            );
             if (r.contentConflictCount ||
-                r.contentConflictCheckedPullRequestNumbers.length !== r.contentConflictPullRequestNumbers.length) {
+                r.contentConflictCheckedPullRequestNumbers.length !== r.contentConflictPullRequestNumbers.length ||
+                !deferredAreAdvisory) {
               process.exitCode = 2;
             }
           })'
