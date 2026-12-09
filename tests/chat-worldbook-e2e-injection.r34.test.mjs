@@ -141,8 +141,24 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
     });
     await settings.addInitScript(seed(extra, prefix));
     await settings.goto(BASE + '/chat/chat/chat-settings.html?roleId=role_a');
-    await settings.locator('#walletContextPermission').check();
-    await page.exposeFunction('r54RevokeWallet', () => settings.locator('#walletContextPermission').uncheck());
+    await settings.locator('#walletContextPermission').waitFor({state:'attached'});
+    await settings.waitForFunction(() => {
+      const permission = document.querySelector('#walletContextPermission');
+      return permission && !permission.disabled && window.PhoneContext &&
+        typeof window.PhoneContext.getWalletContextPermission === 'function';
+    });
+    const permissionRow = settings.locator('#walletPermissionRow');
+    await permissionRow.waitFor({state:'visible'});
+    await permissionRow.scrollIntoViewIfNeeded();
+    await permissionRow.click();
+    await settings.waitForFunction(() => window.PhoneContext.getWalletContextPermission('role_a') === true);
+    assert.equal(await settings.locator('#walletContextPermission').isChecked(), true,
+      'visible wallet permission control must persist the role-scoped grant');
+    await page.exposeFunction('r54RevokeWallet', async () => {
+      await permissionRow.scrollIntoViewIfNeeded();
+      await permissionRow.click();
+      await settings.waitForFunction(() => window.PhoneContext.getWalletContextPermission('role_a') === false);
+    });
   }
   await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#chat-input', { timeout: 15000 });

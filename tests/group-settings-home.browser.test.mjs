@@ -85,12 +85,19 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(saved.members.length,2);
       assert.equal(saved.members[0].isMuted,false);
       assert.equal(saved.members[0].isAdmin,false);
-      await page.evaluate(() => {
-        GroupSettingsHome.registerAction('fixture', () => document.body.dataset.fixture='called');
-        GroupSettingsHome.registerTile({id:'fixture',action:'fixture',label:'扩展功能'});
-      });
+      const extensionRegistration = await page.evaluate(() => ({
+        action: GroupSettingsHome.registerAction('fixture', () => document.body.dataset.fixture='called'),
+        tile: GroupSettingsHome.registerTile({id:'fixture',action:'fixture',label:'扩展功能'})
+      }));
+      assert.deepEqual(extensionRegistration,{action:true,tile:true},
+        'late extension registration must be accepted after the settings home is mounted');
       await page.getByRole('switch',{name:'消息免打扰'}).click();
-      await page.getByRole('button',{name:'扩展功能'}).click();
+      const archiveFolder = page.locator('.archive-group-settings details[data-archive-folder="03"] > summary');
+      await archiveFolder.scrollIntoViewIfNeeded();
+      await archiveFolder.click();
+      const extensionButton = page.getByRole('button',{name:'扩展功能'});
+      await extensionButton.waitFor({state:'visible'});
+      await extensionButton.click();
       assert.equal(await page.locator('body').getAttribute('data-fixture'),'called');
       await page.goto(origin + '/chat/chat/chat-settings.html?roleId=outside');
       assert.match(page.url(),/chat-settings\.html/);

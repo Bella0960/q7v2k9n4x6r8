@@ -407,21 +407,29 @@ test('shared WeChat visual rules require active WeChat shell, not a global CSS o
 });
 
 
-test('Archive V19 shared page bridge remains while retired atmosphere add-ons stay unloaded',()=>{
+test('Archive V19 page bridge owns theme cleanup; retired list adapter stays unloaded and my-moments remains covered',()=>{
   const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
   const pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html',
                'chat/moments/moments.html','profile/profile.html','chat/moments/my-moments.html'];
   for(const file of pages){
     const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
     assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
+    assert.doesNotMatch(page,/chat-list-theme\.js\?v=/,'retired list adapter must stay unloaded: '+file);
   }
-  const liveChatPages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
-  for(const file of liveChatPages){
+  const primaryV19Pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
+  for(const file of primaryV19Pages){
     const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-    assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load on the V19 chat surface: '+file);
+    assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load on the primary V19 surface: '+file);
+    assert.doesNotMatch(page,/chat-list-editorial-theme\.css/,'retired list-theme stylesheet must not load on the primary V19 surface: '+file);
   }
+  // The personal-home route is not silently dropped: it keeps its shared bridge and its own isolated enhancement contract.
+  const personalHome=readFileSync(new URL('../chat/moments/my-moments.html',import.meta.url),'utf8');
+  assert.match(personalHome,/atmosphere-my-home\.css\?v=/,'my-moments dedicated personal-home skin remains explicitly covered');
+  assert.match(personalHome,/atmosphere-my-home\.js\?v=/,'my-moments dedicated personal-home interactions remain explicitly covered');
   const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
-  assert.match(home,/chat-list-theme\.js\?v=/,'retired list theme adapter remains to clear stale attributes');
+  const bridge=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
+  assert.doesNotMatch(home,/chat-list-theme\.js\?v=/,'V19 home must not load the retired list theme adapter');
+  assert.match(bridge,/removeAttribute\(['"]data-chat-list-theme['"]\)/,'V19 bridge clears the stale legacy list-theme attribute');
   assert.equal((sw.match(/shared\/js\/chat-page-theme\.js\?v=/g)||[]).length,1,'original cache entry not duplicated');
   assert.ok(Number(sw.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)'/m)?.[1]||0)>=312,'keep the current cache generation; never restore the older namespace');
 });

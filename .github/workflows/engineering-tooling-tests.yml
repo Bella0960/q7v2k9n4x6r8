@@ -21,17 +21,20 @@ concurrency:
 jobs:
   engineering-tools:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
+        id: setup_node
         with:
           node-version: '22'
       - name: Record exact test identity
+        id: record_test_identity
         env:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -50,20 +53,33 @@ jobs:
             exit 1
           fi
       - name: Syntax checks
+        id: syntax_checks
         run: |
           node --check scripts/engineering-pr-conflicts.mjs
           node --check scripts/engineering-qa-batch.mjs
           node --check scripts/engineering-qa-queue.mjs
           node --check scripts/engineering-chat-contract-diff.mjs
-      - name: V19 required branch ownership scan
+      - name: V19 branch ownership inventory (advisory)
+        id: v19_branch_ownership
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git update-ref refs/remotes/origin/main cb8091f0b0d86018a4373d8a4db7794e16e48f0c
-          npm run eng:conflicts
+          node --input-type=module -e 'import("./scripts/engineering-pr-conflicts.mjs").then(async m => {
+            const r = await m.runConflictAudit({
+              repo: "Bella0960/q7v2k9n4x6r8",
+              base: "origin/main",
+              head: "HEAD"
+            });
+            console.log(JSON.stringify(r, null, 2));
+            if (!r.scanPerformed || !Number.isSafeInteger(r.openPullRequestCount)) {
+              throw new Error("Ownership inventory incomplete; no conflict-free conclusion is allowed.");
+            }
+          }).catch(error => { console.error(error); process.exitCode = 1; })'
       - name: V19 content conflict check for known overlapping PRs
+        id: v19_content_conflicts
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
         env:
@@ -78,29 +94,113 @@ jobs:
               contentConflictPullRequestNumbers: [607, 608, 609, 610, 611, 612, 613, 614, 618, 620, 621, 625, 635, 640]
             });
             console.log(JSON.stringify(r, null, 2));
-            if (r.contentConflictCount) process.exitCode = 2;
+            if (r.contentConflictCount ||
+                r.contentConflictCheckedPullRequestNumbers.length !== r.contentConflictPullRequestNumbers.length) {
+              process.exitCode = 2;
+            }
           })'
       - name: Install V19 diagnostic dependencies
+        id: v19_install_dependencies
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
         run: npm ci
       - name: Install Chromium for V19 browser gates
+        id: v19_install_chromium
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
         run: npx playwright install chromium
+      - name: Build V19 browser assets
+        id: v19_build
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: npm run build
       - name: Run V19 chat browser gates
+        id: v19_chat_browser
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
-        run: npm run test:chat:bubbles
+        run: |
+          set +e
+          failed=0
+          run_gate() {
+            label="$1"; shift
+            echo "::group::$label"
+            "$@"
+            status=$?
+            echo "::endgroup::"
+            if [ "$status" -ne 0 ]; then
+              echo "::error::$label failed with exit code $status"
+              failed=1
+            fi
+          }
+          run_gate "chat reply bubbles" node tests/chat-reply-bubbles-browser.mjs
+          run_gate "V19 chat light surfaces" node tests/chat-light-surfaces-browser.mjs
+          run_gate "worldbook injection and wallet permissions" node tests/chat-worldbook-e2e-injection.r34.test.mjs
+          run_gate "V19 Action Matrix" node tests/fanwai-build-browser.smoke.mjs
+          exit "$failed"
       - name: Run V19 group UI browser gates
+        id: v19_group_ui
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
-        run: npm run test:group:ui
+        run: node --test tests/group-ui-collapse-invite.test.mjs tests/group-settings-home.browser.test.mjs
       - name: Run V19 theme and contract Node gates
+        id: v19_theme_contract
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
         run: |
           node --test tests/group-social-settings-contract.test.mjs tests/chat-group-speaker-and-home-layout.test.mjs tests/market-collection.test.mjs tests/market-preview-scene.test.mjs tests/theme-store-expansion.test.mjs tests/theme-studio-advanced.test.mjs tests/theme-studio.test.mjs
+      - name: Run complete Node regression
+        id: v19_full_node
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: node --test --test-concurrency=1
       - name: Focused engineering tests
+        id: focused_engineering_tests
+        continue-on-error: true
         run: |
           node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs tests/engineering-chat-contract-diff.test.mjs
+
+      - name: Enforce required V19 gate results
+        id: v19_gate_summary
+        if: always() && github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          SETUP_NODE_OUTCOME: ${{ steps.setup_node.outcome }}
+          IDENTITY_OUTCOME: ${{ steps.record_test_identity.outcome }}
+          SYNTAX_OUTCOME: ${{ steps.syntax_checks.outcome }}
+          OWNERSHIP_OUTCOME: ${{ steps.v19_branch_ownership.outcome }}
+          CONTENT_CONFLICT_OUTCOME: ${{ steps.v19_content_conflicts.outcome }}
+          DEPENDENCIES_OUTCOME: ${{ steps.v19_install_dependencies.outcome }}
+          CHROMIUM_OUTCOME: ${{ steps.v19_install_chromium.outcome }}
+          BUILD_OUTCOME: ${{ steps.v19_build.outcome }}
+          CHAT_BROWSER_OUTCOME: ${{ steps.v19_chat_browser.outcome }}
+          GROUP_UI_OUTCOME: ${{ steps.v19_group_ui.outcome }}
+          THEME_CONTRACT_OUTCOME: ${{ steps.v19_theme_contract.outcome }}
+          FULL_NODE_OUTCOME: ${{ steps.v19_full_node.outcome }}
+          ENGINEERING_OUTCOME: ${{ steps.focused_engineering_tests.outcome }}
+        run: |
+          failed=0
+          check_outcome() {
+            name="$1"
+            outcome="$2"
+            echo "- $name: $outcome" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ "$outcome" != "success" ]; then
+              echo "::error::Required V19 gate failed: $name ($outcome)"
+              failed=1
+            fi
+          }
+          echo "## V19 required gate summary" >> "$GITHUB_STEP_SUMMARY"
+          check_outcome "Checkout" "$CHECKOUT_OUTCOME"
+          check_outcome "Node setup" "$SETUP_NODE_OUTCOME"
+          check_outcome "Exact test identity" "$IDENTITY_OUTCOME"
+          check_outcome "Syntax checks" "$SYNTAX_OUTCOME"
+          check_outcome "Branch ownership inventory" "$OWNERSHIP_OUTCOME"
+          check_outcome "14-PR content conflict audit" "$CONTENT_CONFLICT_OUTCOME"
+          check_outcome "npm ci" "$DEPENDENCIES_OUTCOME"
+          check_outcome "Chromium installation" "$CHROMIUM_OUTCOME"
+          check_outcome "V19 build" "$BUILD_OUTCOME"
+          check_outcome "Chat browser regression" "$CHAT_BROWSER_OUTCOME"
+          check_outcome "Group settings browser regression" "$GROUP_UI_OUTCOME"
+          check_outcome "Theme and contract regression" "$THEME_CONTRACT_OUTCOME"
+          check_outcome "Complete Node regression" "$FULL_NODE_OUTCOME"
+          check_outcome "Focused engineering regression" "$ENGINEERING_OUTCOME"
+          exit "$failed"

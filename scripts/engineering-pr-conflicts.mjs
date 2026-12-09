@@ -156,7 +156,7 @@ function withGitPaths(repo,pullRequests){
 }
 
 
-function checkPrDeltaAgainstCandidate(candidate, pr, paths, index) {
+function checkPrDeltaAgainstCandidate(candidate, baseline, pr, paths, index) {
  const mergeBase=git('merge-base',pr.base.sha,pr.head.sha).trim();
  if(!SHA.test(mergeBase))throw new Error('PR #'+pr.number+' merge base did not resolve to a full SHA.');
  const patch=git('--literal-pathspecs','diff','--binary','--full-index','--no-renames',
@@ -164,10 +164,30 @@ function checkPrDeltaAgainstCandidate(candidate, pr, paths, index) {
  if(!patch)return {conflict:false,status:'empty-delta',paths:[]};
  const tempRoot=mkdtempSync(join(tmpdir(),'maomao-pr-content-conflict-'));
  const patchPath=join(tempRoot,'pr-'+index+'.patch');
+ const baselineIndexPath=join(tempRoot,'baseline-'+index+'.index');
  const worktreePath=join(tempRoot,'worktree-'+index);
  writeFileSync(patchPath,patch,{flag:'wx'});
  let worktreeAdded=false;
  try{
+  // First test the exact candidate baseline. A PR delta already present there
+  // must not become a false conflict merely because this repair branch later
+  // changed the same lines.
+  const baselineEnv={...process.env,GIT_INDEX_FILE:baselineIndexPath};
+  const baselineRead=spawnSync('git',['read-tree',baseline],{
+   cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:30000,maxBuffer:1024*1024
+  });
+  if(baselineRead.status!==0||baselineRead.error){
+   throw new Error('Cannot initialize the candidate baseline index for PR #'+pr.number+'.');
+  }
+  const reverseBaseline=spawnSync('git',['apply','--cached','--reverse','--check',patchPath],{
+   cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024
+  });
+  if(reverseBaseline.status===0&&!reverseBaseline.error){
+   return {conflict:false,status:'already-present-in-base',paths:[]};
+  }
+  if(reverseBaseline.error||reverseBaseline.status!==1){
+   throw new Error('Cannot verify PR #'+pr.number+' against the candidate baseline.');
+  }
   git('worktree','add','--detach',worktreePath,candidate);
   worktreeAdded=true;
   const reverse=spawnSync('git',['apply','--reverse','--check',patchPath],{
@@ -284,12 +304,13 @@ export async function runConflictAudit({
   if(!pr)throw new Error('Cannot resolve the exact open PR for content-conflict audit.');
   // Only paths changed by both sides can conflict with this candidate. Applying
   // unrelated files from an older PR can falsely conflict with QA baseline drift.
-  const result=checkPrDeltaAgainstCandidate(sha,pr,finding.exactPaths,index++);
+  const result=checkPrDeltaAgainstCandidate(sha,base,pr,finding.exactPaths,index++);
   finding.contentMergeStatus=result.status;
   finding.contentConflict=result.conflict;
   finding.contentConflictChecked=true;
   finding.contentConflictPaths=result.paths;
-  finding.candidateConflictDisposition=result.conflict?'blocking-content-conflict':'compatible-overlap';
+  finding.candidateConflictDisposition=result.conflict?'blocking-content-conflict':
+   result.status==='already-present-in-base'?'already-integrated-in-baseline':'compatible-overlap';
  }
  const contentConflicts=report.findings.filter(finding=>finding.contentConflict===true);
  const checkedPullRequestNumbers=report.findings

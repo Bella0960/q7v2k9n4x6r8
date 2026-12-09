@@ -308,3 +308,61 @@ test('candidate audit blocks real conflicts only in the explicit hard scope and 
   assert.match(report.missingScopeError,/not present in the complete open PR inventory/);
   assert.equal(git('rev-parse','HEAD'),candidate);
 });
+
+
+test('candidate audit recognizes a PR delta already present in the candidate baseline before later same-line edits', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-baseline-present-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');
+ git('config','user.email','test@example.invalid');
+ git('config','user.name','Test');
+ const lines=['header','line-2','line-3','shared-slot','line-5','footer'];
+ write('chat/chat/detail.html',lines.join('\n')+'\n');
+ git('add','.');git('commit','-qm','Base');
+ const base=git('rev-parse','HEAD');
+
+ git('switch','-qc','other-pr',base);
+ const prLines=[...lines];prLines[3]='PR contribution';
+ write('chat/chat/detail.html',prLines.join('\n')+'\n');
+ git('add','.');git('commit','-qm','Other PR change');
+ const prHead=git('rev-parse','HEAD');
+
+ git('switch','-q','main');
+ git('merge','--no-ff','-qm','Integrate PR into candidate baseline','other-pr');
+ const baseline=git('rev-parse','HEAD');
+
+ git('switch','-qc','candidate',baseline);
+ const candidateLines=[...prLines];candidateLines[3]='candidate V19 follow-up';
+ write('chat/chat/detail.html',candidateLines.join('\n')+'\n');
+ git('add','.');git('commit','-qm','Candidate follow-up');
+ const candidate=git('rev-parse','HEAD');
+
+ const payload=JSON.stringify([{
+  number:77,state:'open',title:'Already integrated task',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/77',
+  head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},
+  base:{sha:base}
+ }]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{' +
+  "'content-type':'application/json'}});";
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=[
+  'import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(baseline)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true,contentConflictPullRequestNumbers:[77]});',
+  'process.stdout.write(JSON.stringify(result));'
+ ].join('\n');
+ const result=execFileSync(process.execPath,[
+  '--import','data:text/javascript,'+encodeURIComponent(fetchStub),
+  '--input-type=module','-e',runner
+ ],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(result);
+ assert.equal(report.contentConflictChecksPerformed,true);
+ assert.deepEqual(report.contentConflictCheckedPullRequestNumbers,[77]);
+ assert.equal(report.contentConflictCount,0);
+ assert.deepEqual(report.contentConflicts,[]);
+ assert.equal(report.findings[0].contentMergeStatus,'already-present-in-base');
+ assert.equal(report.findings[0].candidateConflictDisposition,'already-integrated-in-baseline');
+ assert.equal(report.findings[0].contentConflictChecked,true);
+ assert.equal(git('rev-parse','HEAD'),candidate);
+});
