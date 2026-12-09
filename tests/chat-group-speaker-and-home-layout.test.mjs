@@ -52,7 +52,7 @@ test('white chat home is compact and online presence status is minimal', () => {
   assert.match(homeCss, /\.cover-spacer \{ height:6px; flex-basis:6px; \}/);
   assert.match(detail, /function setSingleChatTyping\(typing\)/);
   assert.match(detail, /chatStatusSub\.dataset\.presence = state/);
-  assert.match(detail, /state === 'typing' \? '正在输入：' \+ .* : \(state === 'narration' \? '旁白' : '线上聊天'\)/);
+  assert.match(detail, /isArchiveV19PrivateHeader\(\) \? \(archiveStatusTranslated \? '\[ 对话档案 \]' : 'ARCHIVE \/ CHAT'\) : '线上聊天'/);
   assert.doesNotMatch(detail, /\.chat-status-sub\.chat-mode-trigger\[data-presence="online"\]::before/);
   assert.match(detail, /data-chat-mode="online"[\s\S]*?<strong>线上聊天<\/strong>/);
   assert.match(detail, /data-chat-mode="offline-short"[\s\S]*?<strong>短线下 · 赴约<\/strong>/);

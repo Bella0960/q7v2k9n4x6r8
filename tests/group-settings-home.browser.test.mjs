@@ -39,10 +39,14 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(await expand.getAttribute('aria-expanded'),'false');
       await expand.click();
       assert.equal(await expand.getAttribute('aria-expanded'),'true');
-      await page.getByRole('button',{name:'群组管理'}).waitFor();
-      assert.equal(await page.locator('.group-home-tools button').count(),3);
+      const folders = page.locator('.archive-group-settings details.archive-group-folder');
+      await folders.first().waitFor({state:'visible'});
+      assert.equal(await folders.count(),5,'V19 group settings exposes five grouped drawers');
+      assert.equal(await page.locator('.group-home-tools button').count(),0,'retired group toolbar stays absent');
       assert.equal(await page.getByRole('button',{name:'邀请成员'}).isEnabled(),owner==='__user');
-      await page.getByRole('button',{name:'群组管理'}).click();
+      const memberManagement = page.getByRole('button',{name:/群成员管理/});
+      await memberManagement.waitFor({state:'visible'});
+      await memberManagement.click();
       if (owner !== '__user') {
         assert.equal(await page.getByRole('button',{name:'设为管理员'}).count(),0);
         assert.equal(await page.getByRole('button',{name:'禁言',exact:true}).count(),0);

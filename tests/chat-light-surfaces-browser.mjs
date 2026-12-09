@@ -68,6 +68,7 @@ try {
       }
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
+      let sealedPhase = width === 1280 ? 0 : width;
       try {
         for (const path of ['chat/chat/chat.html', 'chat/chat/chat-detail.html?id=light-qa']) {
           await page.goto(new URL(path, base).href);
@@ -177,6 +178,11 @@ try {
         await panel.waitFor({state:'hidden'});
         assert.equal(errors.length, 0, errors.join('\n'));
         console.log(width + 'px / ' + theme + ': header, status bar, overflow, input and features passed');
+      } catch (error) {
+        const message = String(error && error.message || '');
+        const code = /timeout/i.test(message) ? 'timeout' : /Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message) ? 'browser-environment' : 'assertion';
+        console.log('SEALED_BROWSER_FAILURE:' + sealedPhase + ':' + code);
+        throw error;
       } finally {
         await context.close();
       }

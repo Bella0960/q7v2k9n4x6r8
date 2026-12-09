@@ -259,7 +259,7 @@ async function main() {
   process.exitCode = pass === results.length ? 0 : 1;
 }
 
-main().catch(e => { console.error('FATAL', e); process.exitCode=2; }).finally(async () => {
+main().catch(e => { const message=String(e&&e.message||''); const code=/timeout/i.test(message)?'timeout':/Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message)?'browser-environment':'assertion'; console.log('SEALED_BROWSER_FAILURE:390:'+code); console.error('FATAL', e); process.exitCode=2; }).finally(async () => {
   if (localServer) {
     localServer.closeAllConnections();
     await new Promise(resolve => localServer.close(resolve));

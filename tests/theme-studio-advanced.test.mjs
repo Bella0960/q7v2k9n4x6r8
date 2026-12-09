@@ -27,15 +27,16 @@ function boot(path='/chat/chat/chat.html',raw=null){
   vm.runInNewContext(source,global);
   return {api:global.MAOMAOThemeStudio,attributes,styles,memory,global};
 }
-test('legacy v1 presets and opt-in flags survive expanded schema without destructive migration',()=>{
+test('legacy v1 presets and opt-in flags survive expanded schema without applying to Archive V19',()=>{
   const baseline={v:1,enabled:{list:true,detail:false},list:{headerBg:'#f0f0f0',itemRadius:12},detail:{chatBg:'#eeeeee'},presets:[],updatedAt:100};
   const app=boot('/chat/chat/chat.html',baseline);
   assert.equal(app.api.read().list.headerBg,'#f0f0f0');
   assert.equal(app.api.read().list.itemRadius,12);
   assert.equal(app.api.read().list.coverImage,'');
   assert.equal(app.api.read().detail.chatImage,'');
-  assert.equal(app.attributes.get('data-ts-list'),'1');
+  assert.equal(app.attributes.has('data-ts-list'),false);
   assert.equal(app.attributes.has('data-ts-detail'),false);
+  assert.equal(app.styles.size,0,'V19 runtime keeps legacy studio variables inactive');
   assert.equal(app.api.save(app.api.read()),true);
   assert.equal(JSON.parse(app.memory.get(app.api.KEY)).v,1);
 });
@@ -53,20 +54,24 @@ test('media is stored as IDB asset ID only and unsafe image URLs are rejected',(
   assert.ok(!app.memory.get(app.api.KEY).includes('data:image'));
   assert.equal(app.styles.has('--ts-list-cover-image'),false,'no media IDs may be written directly as CSS');
 });
-test('extended list/detail controls are clamped and remain opt-in to current chat surfaces',()=>{
+test('extended list/detail controls are clamped and retained without overriding Archive V19 surfaces',()=>{
   const app=boot(),state=app.api.read();
   state.enabled.list=true;state.enabled.detail=true;
   state.list.avatarSize=200;state.list.coverOpacity=31;state.list.coverPosition=75;
   state.detail.chatPadding=16;state.detail.headerHeight=60;
   assert.ok(app.api.save(state));
-  const list=boot('/chat/chat/chat.html',JSON.parse(app.memory.get(app.api.KEY)));
-  const detail=boot('/chat/chat/chat-detail.html',JSON.parse(app.memory.get(app.api.KEY)));
-  assert.equal(list.styles.get('--ts-list-avatar-size'),'60px');
-  assert.equal(list.styles.get('--ts-list-cover-opacity'),'31%');
-  assert.equal(list.styles.get('--ts-list-cover-position'),'75%');
-  assert.equal(detail.styles.get('--ts-detail-chat-padding'),'16px');
-  assert.equal(detail.styles.get('--ts-detail-header-height'),'60px');
-  assert.equal(list.styles.has('--ts-detail-chat-padding'),false);
+  const saved=JSON.parse(app.memory.get(app.api.KEY));
+  const list=boot('/chat/chat/chat.html',saved);
+  const detail=boot('/chat/chat/chat-detail.html',saved);
+  assert.equal(list.api.read().list.avatarSize,60);
+  assert.equal(list.api.read().list.coverOpacity,31);
+  assert.equal(list.api.read().list.coverPosition,75);
+  assert.equal(detail.api.read().detail.chatPadding,16);
+  assert.equal(detail.api.read().detail.headerHeight,60);
+  assert.equal(list.attributes.has('data-ts-list'),false);
+  assert.equal(detail.attributes.has('data-ts-detail'),false);
+  assert.equal(list.styles.size,0);
+  assert.equal(detail.styles.size,0);
 });
 test('registerField offers a versioned opt-in extension without changing stored legacy fields',()=>{
   const app=boot();
@@ -88,17 +93,18 @@ test('image adapter rejects scripts, oversized and non-image files before hittin
   await assert.rejects(service.upload({type:'image/png',size:9000000},'list.coverImage'),/8MB/);
   await assert.rejects(service.upload({type:'image/png',size:100},'list.unknown'),/未知/);
 });
-test('native chat structures and preview share semantics; image scopes never affect group settings',()=>{
+test('V19 native chat structure stays separate from the isolated workbench sample preview',()=>{
   const real=read('chat/chat/chat.html');
-  assert.match(real,/class="cover-gradient-banner" id="coverBox"/);
-  assert.match(real,/class="white-profile-stage"/);
-  assert.match(real,/class="chat-slim-card"/);
-  for(const fragment of ['r91-home-features','r91-home-cover','r91-home-share','r91-conversation-heading','今日碎片','分享时刻','最近对话'])
-    assert.ok(real.includes(fragment),'product missing V11 feature: '+fragment);
+  assert.match(real,/class="archive-homebanner"/);
+  assert.match(real,/class="archive-conversation-list"/);
+  assert.match(real,/class="archive-home-index"/);
+  assert.match(real,/id="chatListContainer" class="archive-conversation-list"/);
+  for(const fragment of ['archive-homebanner','archive-conversation-list','archive-home-index','最近对话'])
+    assert.ok(real.includes(fragment),'V19 product structure missing: '+fragment);
   assert.doesNotMatch(real,/class="[^"]*\b(?:floating-music-card|arch-avatar-bridge|user-id-text)\b[^"]*"/);
   assert.doesNotMatch(studioHTML,/class="[^"]*\b(?:mock-music-card|mock-profile-stage|mock-profile-avatar|mock-user-handle)\b[^"]*"/);
   for(const fragment of ['mock-home-features','mock-cover','mock-share-cover','mock-list-stage','mock-conversation-heading','今日碎片','分享时刻','最近对话','mock-card chat-slim-card','chat-title-row','chat-last-msg','mock-detail-header chat-header','mock-messages chat-stage'])
-    assert.ok(studioHTML.includes(fragment),'preview missing real feature: '+fragment);
+    assert.ok(studioHTML.includes(fragment),'isolated workbench sample missing: '+fragment);
   const studioCSS = read('theme-studio/studio.css');
   assert.match(studioCSS,/\.mock-wechat-header:not\(\[hidden\]\)\+\.mock-home-features\{display:none\}/);
   assert.match(studioCSS,/\.mock-cover\{[^}]*--p-list-cover-image/);
@@ -112,18 +118,19 @@ test('native chat structures and preview share semantics; image scopes never aff
   assert.match(css,/data-ts-detail-image="1"/);
   assert.doesNotMatch(css,/(group-settings|group-composer|groupModal)/);
 });
-test('new picture adapter is loaded only by chat list, detail and studio',()=>{
-  for(const file of ['chat/chat/chat.html','chat/chat/chat-detail.html','theme-studio/theme-studio.html']){
+test('theme studio image editor remains isolated from the live V19 chat runtime',()=>{
+  const studio=read('theme-studio/theme-studio.html');
+  assert.match(studio,/theme-studio-assets\.js/);
+  assert.match(studio,/storage\/media-repository\.js/);
+  for(const file of ['chat/chat/chat.html','chat/chat/chat-detail.html']){
     const html=read(file);
-    assert.match(html,/theme-studio-assets\.js/);
+    assert.doesNotMatch(html,/theme-studio-assets\.js/);
+    assert.doesNotMatch(html,/theme-studio-runtime\.js/);
     assert.match(html,/storage\/media-repository\.js/);
   }
-  // SW cache can advance, but may not regress to the pre-signing build.
   const workerCache = read('sw.js');
   const version = Number(workerCache.match(/const CACHE_NAME = 'phone-app-pwa-v(\d+)'/)?.[1] || 0);
   assert.ok(version >= 285, 'signed-card runtime requires a cache generation newer than v284');
-  // Compare the actual profile script references with the SW shell instead of
-  // pinning an obsolete query suffix: every UI revision must update both.
   const rolePage = read('worldbook/characters/characters.html');
   const signerVersion = rolePage.match(/character-card-client\.js\?v=([^"]+)/)?.[1];
   const managerVersion = rolePage.match(/characters-manager\.js\?v=([^"]+)/)?.[1];
@@ -132,8 +139,6 @@ test('new picture adapter is loaded only by chat list, detail and studio',()=>{
   assert.ok(workerCache.includes("'./worldbook/characters/js/characters-manager.js?v=" + managerVersion + "'"));
   assert.doesNotMatch(read('theme-studio/studio.js'),/localStorage\.setItem\([^)]*data:image/);
 });
-
-
 test('retired music and subtitle values remain backward-compatible without reviving the preview cards', () => {
   const app = boot('/chat/chat/chat.html', {v:1, enabled:{list:true}, list:{musicBg:'#aabbcc', musicText:'#112233', headerSubText:'#667788'}});
   const draft = app.api.read();
