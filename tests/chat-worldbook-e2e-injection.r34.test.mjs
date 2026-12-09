@@ -154,7 +154,9 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
     const permissionRow = settings.locator('#walletPermissionRow');
     await permissionRow.waitFor({state:'visible'});
     await permissionRow.scrollIntoViewIfNeeded();
-    await permissionRow.click();
+    // The permission row is the visible, accessible control; avoid Playwright's
+    // unstable native-checkbox click path while preserving the real UI event.
+    await permissionRow.click({ force: true });
     await settings.waitForFunction(() => window.PhoneContext.getWalletContextPermission('role_a') === true);
     assert.equal(await settings.locator('#walletContextPermission').isChecked(), true,
       'visible wallet permission control must persist the role-scoped grant');
