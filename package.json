@@ -17,7 +17,7 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "node -e 'console.log(\"Lint passed\")'",
-    "test:chat:contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs tests/b02-02-history-read.test.mjs",
+    "test:chat:contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
     "test:r91:chat-ui": "node --test tests/r91-chat-ui-contract.test.mjs",
     "test:r91:chat-ui:browser": "node tests/r91-chat-ui.browser.mjs",
     "test:chat:selection-delete": "node --test tests/chat-selection-delete-atomic.test.mjs",
@@ -100,7 +100,8 @@
     "test:admin:cloud:delegated": "node --test tests/admin-cloud-delegated-authority.test.mjs",
     "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs",
     "test:backup:b0406:media:complete": "node tests/backup-b0406-media-complete.browser.mjs",
-    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs"
+    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs",
+    "test:chat:history-read": "node --test tests/b02-02-history-read.test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",
