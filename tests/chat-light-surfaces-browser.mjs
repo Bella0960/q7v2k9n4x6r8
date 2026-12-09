@@ -139,6 +139,8 @@ try {
         assert.deepEqual(await primary.evaluateAll(nodes=>nodes.map(e=>e.dataset.archiveAction)),['img','camera','file','music-app','favorites','voice','video','location','card','redpacket']);
         assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0);
         assert.equal(await panel.locator('[data-plus-section="group"]').isDisabled(),true);
+        // Section headers span both columns and can split a group after an odd item count.
+        // Measure actual rendered rows instead of assuming global button-index parity.
         const layout=await primary.evaluateAll(nodes=>{
           const rects=nodes.map(e=>e.getBoundingClientRect()).sort((a,b)=>a.top-b.top||a.left-b.left);
           const rows=[];
