@@ -330,7 +330,8 @@ test('candidate audit recognizes a PR delta already present in the candidate bas
  const prHead=git('rev-parse','HEAD');
 
  git('switch','-q','main');
- git('merge','--no-ff','-qm','Integrate PR into candidate baseline','other-pr');
+ write('chat/chat/detail.html',prLines.join('\n')+'\n');
+ git('add','.');git('commit','-qm','Integrate PR content into candidate baseline without importing source branch commit');
  const baseline=git('rev-parse','HEAD');
 
  git('switch','-qc','candidate',baseline);
@@ -365,4 +366,105 @@ test('candidate audit recognizes a PR delta already present in the candidate bas
  assert.equal(report.findings[0].candidateConflictDisposition,'already-integrated-in-baseline');
  assert.equal(report.findings[0].contentConflictChecked,true);
  assert.equal(git('rev-parse','HEAD'),candidate);
+});
+
+
+test('candidate audit semantically merges disjoint package scripts and blocks divergent keys', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-json-semantic-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');git('config','user.email','test@example.invalid');git('config','user.name','Test');
+ const basePackage={scripts:{build:'vite build','test:chat':'node test base'}};
+ write('package.json',JSON.stringify(basePackage,null,2)+'\n');git('add','.');git('commit','-qm','Base package scripts');
+ const base=git('rev-parse','HEAD');
+ git('switch','-qc','candidate',base);
+ const candidatePackage={scripts:{...basePackage.scripts,'test:chat':'node test candidate','test:v19':'node test v19'}};
+ write('package.json',JSON.stringify(candidatePackage,null,2)+'\n');git('add','.');git('commit','-qm','Candidate package scripts');
+ const candidate=git('rev-parse','HEAD');
+ git('switch','-qc','pr-clean',base);
+ const cleanPackage={scripts:{...basePackage.scripts,'test:wallet':'node test wallet'}};
+ write('package.json',JSON.stringify(cleanPackage,null,2)+'\n');git('add','.');git('commit','-qm','Independent wallet test script');
+ const cleanHead=git('rev-parse','HEAD');
+ git('switch','-qc','pr-conflict',base);
+ const conflictPackage={scripts:{...basePackage.scripts,'test:chat':'node test PR'}};
+ write('package.json',JSON.stringify(conflictPackage,null,2)+'\n');git('add','.');git('commit','-qm','Conflicting chat test script');
+ const conflictHead=git('rev-parse','HEAD');git('switch','-q','candidate');
+ const payload=JSON.stringify([
+  {number:77,state:'open',title:'Disjoint package script',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/77',head:{ref:'pr-clean',sha:cleanHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}},
+  {number:78,state:'open',title:'Conflicting package script',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/78',head:{ref:'pr-conflict',sha:conflictHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}}
+ ]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{'+"'content-type':'application/json'"+'}});';
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=['import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(base)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true,contentConflictPullRequestNumbers:[77,78]});',
+  'process.stdout.write(JSON.stringify(result));'].join('\n');
+ const result=execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(fetchStub),'--input-type=module','-e',runner],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(result),cleanFinding=report.findings.find(item=>item.number===77),conflictFinding=report.findings.find(item=>item.number===78);
+ assert.equal(report.contentConflictCount,1);
+ assert.equal(cleanFinding.contentMergeStatus,'semantic-json-clean');assert.equal(cleanFinding.contentConflict,false);
+ assert.equal(conflictFinding.contentMergeStatus,'content-conflict');
+ assert.deepEqual(conflictFinding.contentConflictDetails[0].conflictingJsonKeys,['scripts.test:chat']);
+ assert.deepEqual(report.contentConflicts[0].paths,['package.json']);assert.equal(git('rev-parse','HEAD'),candidate);
+});
+
+test('candidate audit checks each shared path independently and reports only the real conflicting file', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-per-path-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');git('config','user.email','test@example.invalid');git('config','user.name','Test');
+ write('chat/a.txt','base A\n');write('chat/b.txt','base B\n');git('add','.');git('commit','-qm','Base files');
+ const base=git('rev-parse','HEAD');
+ git('switch','-qc','other-pr',base);write('chat/a.txt','PR A\n');write('chat/b.txt','PR B\n');git('add','.');git('commit','-qm','PR updates both files');
+ const prHead=git('rev-parse','HEAD');
+ git('switch','-q','main');write('chat/a.txt','PR A\n');git('add','.');git('commit','-qm','Candidate baseline contains only A');
+ const baseline=git('rev-parse','HEAD');
+ git('switch','-qc','candidate',baseline);write('chat/a.txt','Candidate A follow-up\n');write('chat/b.txt','Candidate B\n');
+ git('add','.');git('commit','-qm','Candidate changes both files');const candidate=git('rev-parse','HEAD');
+ const payload=JSON.stringify([{number:79,state:'open',title:'Two-file PR',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/79',
+  head:{ref:'other-pr',sha:prHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}}]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{'+"'content-type':'application/json'"+'}});';
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=['import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(baseline)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true,contentConflictPullRequestNumbers:[79]});',
+  'process.stdout.write(JSON.stringify(result));'].join('\n');
+ const result=execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(fetchStub),'--input-type=module','-e',runner],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(result);assert.equal(report.contentConflictCount,1);assert.deepEqual(report.contentConflicts[0].paths,['chat/b.txt']);
+ const details=report.findings[0].contentConflictDetails;
+ assert.equal(details.find(item=>item.path==='chat/a.txt').status,'already-present-in-base');
+ assert.equal(details.find(item=>item.path==='chat/b.txt').status,'content-conflict');assert.equal(git('rev-parse','HEAD'),candidate);
+});
+
+test('candidate audit recognizes an integrated joint-delivery PR as superseding an equivalent source PR', t => {
+ const directory=mkdtempSync(join(tmpdir(),'maomao-conflict-audit-supersession-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const git=(...args)=>execFileSync('git',args,{cwd:directory,encoding:'utf8',stdio:'pipe'}).trim();
+ const write=(path,content)=>{mkdirSync(dirname(join(directory,path)),{recursive:true});writeFileSync(join(directory,path),content);};
+ git('init','-q','-b','main');git('config','user.email','test@example.invalid');git('config','user.name','Test');
+ const path='tests/chat-light-surfaces-browser.mjs';write(path,'base test\n');git('add','.');git('commit','-qm','Base browser test');
+ const base=git('rev-parse','HEAD');
+ git('switch','-qc','pr-618',base);write(path,'safe area and mobile touch target assertions\n');git('add','.');git('commit','-qm','R87 mobile QA assertions');
+ const sourceHead=git('rev-parse','HEAD');
+ git('switch','-qc','pr-620',base);write(path,'safe area and mobile touch target assertions\n');git('add','.');git('commit','-qm','R90 joint delivery carries R87 assertions');
+ const deliveryHead=git('rev-parse','HEAD');
+ git('switch','-qc','candidate',deliveryHead);write(path,'V19 matrix safe-area and touch target assertions\n');git('add','.');git('commit','-qm','V19 follow-up');
+ const candidate=git('rev-parse','HEAD');
+ const payload=JSON.stringify([
+  {number:618,state:'open',title:'R87 mobile QA',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/618',body:'R87 mobile QA source branch.',
+   head:{ref:'pr-618',sha:sourceHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}},
+  {number:620,state:'open',title:'R90 joint delivery',html_url:'https://github.com/Bella0960/q7v2k9n4x6r8/pull/620',
+   body:'R90 联合交付 R87-MOBILE-QA (#618) and R88. Exact assertions are carried into this candidate.',
+   head:{ref:'pr-620',sha:deliveryHead,repo:{full_name:'Bella0960/q7v2k9n4x6r8'}},base:{sha:base}}
+ ]);
+ const fetchStub='globalThis.fetch=async()=>new Response('+JSON.stringify(payload)+',{headers:{'+"'content-type':'application/json'"+'}});';
+ const moduleUrl=new URL('../scripts/engineering-pr-conflicts.mjs',import.meta.url).href;
+ const runner=['import {runConflictAudit} from '+JSON.stringify(moduleUrl)+';',
+  'const result=await runConflictAudit({repo:"Bella0960/q7v2k9n4x6r8",base:'+JSON.stringify(base)+',head:'+JSON.stringify(candidate)+',checkContentConflicts:true,contentConflictPullRequestNumbers:[618,620]});',
+  'process.stdout.write(JSON.stringify(result));'].join('\n');
+ const result=execFileSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(fetchStub),'--input-type=module','-e',runner],{cwd:directory,encoding:'utf8'});
+ const report=JSON.parse(result),source=report.findings.find(item=>item.number===618),delivery=report.findings.find(item=>item.number===620);
+ assert.equal(report.contentConflictCount,0);assert.equal(source.contentMergeStatus,'superseded-by-integrated-pr');
+ assert.equal(source.contentSupersededBy.number,620);assert.equal(delivery.contentMergeStatus,'integrated-ancestor');
+ assert.deepEqual(report.contentConflictCheckedPullRequestNumbers,[618,620]);assert.equal(git('rev-parse','HEAD'),candidate);
 });

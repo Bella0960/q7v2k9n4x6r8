@@ -156,64 +156,124 @@ function withGitPaths(repo,pullRequests){
 }
 
 
-function checkPrDeltaAgainstCandidate(candidate, baseline, pr, paths, index) {
- const mergeBase=git('merge-base',pr.base.sha,pr.head.sha).trim();
- if(!SHA.test(mergeBase))throw new Error('PR #'+pr.number+' merge base did not resolve to a full SHA.');
- const patch=git('--literal-pathspecs','diff','--binary','--full-index','--no-renames',
-  '--no-ext-diff',mergeBase,pr.head.sha,'--',...paths);
- if(!patch)return {conflict:false,status:'empty-delta',paths:[]};
- const tempRoot=mkdtempSync(join(tmpdir(),'maomao-pr-content-conflict-'));
- const patchPath=join(tempRoot,'pr-'+index+'.patch');
- const baselineIndexPath=join(tempRoot,'baseline-'+index+'.index');
- const worktreePath=join(tempRoot,'worktree-'+index);
+function isAncestorCommit(ancestor,descendant){
+ const result=spawnSync('git',['merge-base','--is-ancestor',ancestor,descendant],{
+  cwd:process.cwd(),encoding:'utf8',timeout:30000,maxBuffer:1024*1024
+ });
+ if(result.status===0&&!result.error)return true;
+ if(result.status===1&&!result.error)return false;
+ throw new Error('Cannot verify Git ancestry between '+ancestor+' and '+descendant+'.');
+}
+function isPlainJsonObject(value){return Boolean(value)&&typeof value==='object'&&!Array.isArray(value);}
+function jsonEqual(a,b){
+ if(Object.is(a,b))return true;
+ if(Array.isArray(a)||Array.isArray(b))return Array.isArray(a)&&Array.isArray(b)&&a.length===b.length&&a.every((v,i)=>jsonEqual(v,b[i]));
+ if(isPlainJsonObject(a)||isPlainJsonObject(b)){
+  if(!isPlainJsonObject(a)||!isPlainJsonObject(b))return false;
+  const ak=Object.keys(a).sort(),bk=Object.keys(b).sort();
+  return ak.length===bk.length&&ak.every((key,i)=>key===bk[i]&&jsonEqual(a[key],b[key]));
+ }
+ return false;
+}
+function jsonChangedLeafPaths(before,after,prefix=[],out=[]){
+ if(isPlainJsonObject(before)||isPlainJsonObject(after)){
+  const a=isPlainJsonObject(before)?before:{},b=isPlainJsonObject(after)?after:{};
+  const keys=new Set([...Object.keys(a),...Object.keys(b)]);
+  for(const key of keys){
+   const aHas=Object.prototype.hasOwnProperty.call(a,key),bHas=Object.prototype.hasOwnProperty.call(b,key);
+   const av=aHas?a[key]:undefined,bv=bHas?b[key]:undefined,next=[...prefix,key];
+   if(isPlainJsonObject(av)||isPlainJsonObject(bv))jsonChangedLeafPaths(av,bv,next,out);
+   else if(!jsonEqual(av,bv))out.push(next);
+  }
+  return out;
+ }
+ if(prefix.length&&!jsonEqual(before,after))out.push(prefix);
+ return out;
+}
+function jsonValueAt(value,path){
+ let current=value;
+ for(const key of path){
+  if(!isPlainJsonObject(current)||!Object.prototype.hasOwnProperty.call(current,key))return undefined;
+  current=current[key];
+ }
+ return current;
+}
+function readJsonAtCommit(sha,path){
+ try{return JSON.parse(git('show',sha+':'+path));}
+ catch{throw new Error('Cannot parse '+path+' at '+sha+' for semantic content audit.');}
+}
+function checkPackageJsonDelta(candidate,mergeBase,pr){
+ const before=readJsonAtCommit(mergeBase,'package.json');
+ const theirs=readJsonAtCommit(pr.head.sha,'package.json');
+ const ours=readJsonAtCommit(candidate,'package.json');
+ const changed=jsonChangedLeafPaths(before,theirs);
+ const conflictingJsonKeys=changed.filter(path=>{
+  const baseValue=jsonValueAt(before,path),prValue=jsonValueAt(theirs,path),candidateValue=jsonValueAt(ours,path);
+  return !jsonEqual(candidateValue,baseValue)&&!jsonEqual(candidateValue,prValue);
+ }).map(path=>path.join('.'));
+ return {path:'package.json',conflict:conflictingJsonKeys.length>0,
+  status:conflictingJsonKeys.length?'json-key-conflict':'semantic-json-clean',conflictingJsonKeys};
+}
+function findSupersedingIntegratedPr(pr,pullRequests,candidate,paths){
+ const marker=new RegExp('(?:联合交付|联合整合|包含|承接|supersed(?:es|ed)?|includes?|absorbs?)[^\\n]{0,160}#'+pr.number+'\\b','i');
+ for(const other of pullRequests){
+  if(other.number===pr.number||!marker.test(String(other.body||'')))continue;
+  if(!isAncestorCommit(other.head.sha,candidate))continue;
+  let identical=true;
+  for(const path of paths){
+   try{
+    const original=git('rev-parse',pr.head.sha+':'+path).trim();
+    const delivery=git('rev-parse',other.head.sha+':'+path).trim();
+    if(!SHA.test(original)||original!==delivery){identical=false;break;}
+   }catch{identical=false;break;}
+  }
+  if(identical)return other;
+ }
+ return null;
+}
+function checkPrPathDelta(candidate,baseline,mergeBase,pr,path,index){
+ if(path==='package.json')return checkPackageJsonDelta(candidate,mergeBase,pr);
+ const patch=git('--literal-pathspecs','diff','--binary','--full-index','--no-renames','--no-ext-diff',mergeBase,pr.head.sha,'--',path);
+ if(!patch)return {path,conflict:false,status:'empty-delta'};
+ const tempRoot=mkdtempSync(join(tmpdir(),'maomao-pr-content-conflict-'+index+'-'));
+ const patchPath=join(tempRoot,'pr.patch'),baselineIndexPath=join(tempRoot,'baseline.index'),worktreePath=join(tempRoot,'worktree');
  writeFileSync(patchPath,patch,{flag:'wx'});
  let worktreeAdded=false;
  try{
-  // First test the exact candidate baseline. A PR delta already present there
-  // must not become a false conflict merely because this repair branch later
-  // changed the same lines.
   const baselineEnv={...process.env,GIT_INDEX_FILE:baselineIndexPath};
-  const baselineRead=spawnSync('git',['read-tree',baseline],{
-   cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:30000,maxBuffer:1024*1024
-  });
-  if(baselineRead.status!==0||baselineRead.error){
-   throw new Error('Cannot initialize the candidate baseline index for PR #'+pr.number+'.');
-  }
-  const reverseBaseline=spawnSync('git',['apply','--cached','--reverse','--check',patchPath],{
-   cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024
-  });
-  if(reverseBaseline.status===0&&!reverseBaseline.error){
-   return {conflict:false,status:'already-present-in-base',paths:[]};
-  }
-  if(reverseBaseline.error||reverseBaseline.status!==1){
-   throw new Error('Cannot verify PR #'+pr.number+' against the candidate baseline.');
-  }
-  git('worktree','add','--detach',worktreePath,candidate);
-  worktreeAdded=true;
-  const reverse=spawnSync('git',['apply','--reverse','--check',patchPath],{
-   cwd:worktreePath,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024
-  });
-  if(reverse.status===0&&!reverse.error)return {conflict:false,status:'already-present',paths:[]};
-  const applied=spawnSync('git',['apply','--3way','--index',patchPath],{
-   cwd:worktreePath,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024
-  });
-  const unmerged=spawnSync('git',['diff','--name-only','--diff-filter=U','-z'],{
-   cwd:worktreePath,encoding:'utf8',timeout:30000,maxBuffer:1024*1024
-  });
-  const conflictPaths=unmerged.status===0?unmerged.stdout.split('\0').filter(Boolean):[];
-  const hasConflict=applied.status!==0||Boolean(applied.error)||unmerged.status!==0||conflictPaths.length>0;
-  return {conflict:hasConflict,status:hasConflict?'content-conflict':'three-way-clean',
-   paths:hasConflict?(conflictPaths.length?conflictPaths:paths):[]};
+  const baselineRead=spawnSync('git',['read-tree',baseline],{cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
+  if(baselineRead.status!==0||baselineRead.error)throw new Error('Cannot initialize the candidate baseline index for PR #'+pr.number+'.');
+  const reverseBaseline=spawnSync('git',['apply','--cached','--reverse','--check',patchPath],{cwd:process.cwd(),env:baselineEnv,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024});
+  if(reverseBaseline.status===0&&!reverseBaseline.error)return {path,conflict:false,status:'already-present-in-base'};
+  if(reverseBaseline.error||reverseBaseline.status!==1)throw new Error('Cannot verify PR #'+pr.number+' path '+path+' against the candidate baseline.');
+  git('worktree','add','--detach',worktreePath,candidate);worktreeAdded=true;
+  const reverse=spawnSync('git',['apply','--reverse','--check',patchPath],{cwd:worktreePath,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024});
+  if(reverse.status===0&&!reverse.error)return {path,conflict:false,status:'already-present'};
+  if(reverse.error||reverse.status!==1)throw new Error('Cannot verify PR #'+pr.number+' path '+path+' against the candidate head.');
+  const applied=spawnSync('git',['apply','--3way','--index',patchPath],{cwd:worktreePath,encoding:'utf8',timeout:120000,maxBuffer:16*1024*1024});
+  const unmerged=spawnSync('git',['diff','--name-only','--diff-filter=U','-z'],{cwd:worktreePath,encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
+  const unmergedPaths=unmerged.status===0?unmerged.stdout.split('\0').filter(Boolean):[];
+  const hasConflict=applied.status!==0||Boolean(applied.error)||unmerged.status!==0||unmergedPaths.length>0;
+  return {path,conflict:hasConflict,status:hasConflict?'content-conflict':'three-way-clean'};
  }finally{
-  if(worktreeAdded)spawnSync('git',['worktree','remove','--force',worktreePath],{
-   cwd:process.cwd(),encoding:'utf8',timeout:30000,maxBuffer:1024*1024
-  });
-  rmSync(worktreePath,{recursive:true,force:true});
-  rmSync(tempRoot,{recursive:true,force:true});
-  spawnSync('git',['worktree','prune'],{
-   cwd:process.cwd(),encoding:'utf8',timeout:30000,maxBuffer:1024*1024
-  });
+  if(worktreeAdded)spawnSync('git',['worktree','remove','--force',worktreePath],{cwd:process.cwd(),encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
+  rmSync(worktreePath,{recursive:true,force:true});rmSync(tempRoot,{recursive:true,force:true});
+  spawnSync('git',['worktree','prune'],{cwd:process.cwd(),encoding:'utf8',timeout:30000,maxBuffer:1024*1024});
  }
+}
+function checkPrDeltaAgainstCandidate(candidate,baseline,pr,paths,index,pullRequests){
+ if(isAncestorCommit(pr.head.sha,candidate))return {conflict:false,status:'integrated-ancestor',paths:[],details:[]};
+ const superseder=findSupersedingIntegratedPr(pr,pullRequests,candidate,paths);
+ if(superseder)return {conflict:false,status:'superseded-by-integrated-pr',paths:[],details:[],supersededBy:{number:superseder.number,headSha:superseder.head.sha}};
+ const mergeBase=git('merge-base',pr.base.sha,pr.head.sha).trim();
+ if(!SHA.test(mergeBase))throw new Error('PR #'+pr.number+' merge base did not resolve to a full SHA.');
+ const details=paths.map((path,pathIndex)=>checkPrPathDelta(candidate,baseline,mergeBase,pr,path,index*100+pathIndex));
+ const conflicts=details.filter(item=>item.conflict),statuses=new Set(details.map(item=>item.status));
+ let status='three-way-clean';
+ if(conflicts.length)status='content-conflict';
+ else if(statuses.size===1)status=[...statuses][0];
+ else if(statuses.has('semantic-json-clean'))status='mixed-compatible';
+ return {conflict:conflicts.length>0,status,paths:conflicts.map(item=>item.path),details};
 }
 
 function changedPaths(base,head){
@@ -304,13 +364,19 @@ export async function runConflictAudit({
   if(!pr)throw new Error('Cannot resolve the exact open PR for content-conflict audit.');
   // Only paths changed by both sides can conflict with this candidate. Applying
   // unrelated files from an older PR can falsely conflict with QA baseline drift.
-  const result=checkPrDeltaAgainstCandidate(sha,base,pr,finding.exactPaths,index++);
+  const result=checkPrDeltaAgainstCandidate(sha,base,pr,finding.exactPaths,index++,pullRequests);
   finding.contentMergeStatus=result.status;
   finding.contentConflict=result.conflict;
   finding.contentConflictChecked=true;
   finding.contentConflictPaths=result.paths;
+  finding.contentConflictDetails=result.details||[];
+  finding.contentSupersededBy=result.supersededBy||null;
   finding.candidateConflictDisposition=result.conflict?'blocking-content-conflict':
-   result.status==='already-present-in-base'?'already-integrated-in-baseline':'compatible-overlap';
+   result.status==='already-present-in-base'?'already-integrated-in-baseline':
+   result.status==='integrated-ancestor'?'integrated-pr-ancestor':
+   result.status==='superseded-by-integrated-pr'?'superseded-by-integrated-delivery':
+   result.status==='semantic-json-clean'?'compatible-semantic-json-merge':
+   result.status==='mixed-compatible'?'compatible-mixed-content':'compatible-overlap';
  }
  const contentConflicts=report.findings.filter(finding=>finding.contentConflict===true);
  const checkedPullRequestNumbers=report.findings
@@ -324,7 +390,11 @@ export async function runConflictAudit({
   contentConflictPullRequestNumbers:[...hardBlockScope].filter(Number.isSafeInteger).sort((a,b)=>a-b),
   contentConflictCheckedPullRequestNumbers:[...new Set(checkedPullRequestNumbers)].sort((a,b)=>a-b),
   contentConflictSkippedPullRequestNumbers:[...new Set(skippedPullRequestNumbers)].sort((a,b)=>a-b),
-  contentConflicts:contentConflicts.map(finding=>({number:finding.number,branch:finding.branch,paths:finding.contentConflictPaths}))};
+  contentConflicts:contentConflicts.map(finding=>({number:finding.number,branch:finding.branch,
+   paths:finding.contentConflictPaths,details:finding.contentConflictDetails||[]})),
+  contentConflictResolutions:report.findings.filter(finding=>finding.contentConflictChecked&&finding.contentConflict!==true)
+   .map(finding=>({number:finding.number,branch:finding.branch,status:finding.contentMergeStatus,
+    supersededBy:finding.contentSupersededBy||null,details:finding.contentConflictDetails||[]}))};
 }
 function render(r){
  const displayPath=path=>/[\u0000-\u001f\u007f-\u009f]/.test(path)
