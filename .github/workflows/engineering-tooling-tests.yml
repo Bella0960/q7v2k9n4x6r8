@@ -74,7 +74,7 @@ jobs:
               base: "origin/main",
               head: "HEAD",
               checkContentConflicts: true,
-              contentConflictPullRequestNumbers: [635, 640]
+              contentConflictPullRequestNumbers: [607, 608, 609, 610, 611, 612, 613, 614, 618, 620, 621, 625, 635, 640]
             });
             console.log(JSON.stringify(r, null, 2));
             if (r.contentConflictCount) process.exitCode = 2;
