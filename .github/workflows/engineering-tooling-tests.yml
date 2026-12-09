@@ -87,7 +87,7 @@ jobs:
       - name: Install Chromium for V19 browser gates
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Run V19 chat browser gates
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
         continue-on-error: true
