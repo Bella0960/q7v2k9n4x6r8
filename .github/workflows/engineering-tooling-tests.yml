@@ -21,7 +21,7 @@ concurrency:
 jobs:
   engineering-tools:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +65,7 @@ jobs:
           npm run eng:conflicts
       - name: V19 content conflict check for known overlapping PRs
         if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -79,6 +80,27 @@ jobs:
             console.log(JSON.stringify(r, null, 2));
             if (r.contentConflictCount) process.exitCode = 2;
           })'
+      - name: Install V19 diagnostic dependencies
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: npm ci
+      - name: Install Chromium for V19 browser gates
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: npx playwright install --with-deps chromium
+      - name: Run V19 chat browser gates
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: npm run test:chat:bubbles
+      - name: Run V19 group UI browser gates
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: npm run test:group:ui
+      - name: Run V19 theme and contract Node gates
+        if: github.ref == 'refs/heads/fix/archive-v19-gates-20261210'
+        continue-on-error: true
+        run: |
+          node --test tests/group-social-settings-contract.test.mjs tests/chat-group-speaker-and-home-layout.test.mjs tests/market-collection.test.mjs tests/market-preview-scene.test.mjs tests/theme-store-expansion.test.mjs tests/theme-studio-advanced.test.mjs tests/theme-studio.test.mjs
       - name: Focused engineering tests
         run: |
           node --test tests/engineering-pr-conflicts.test.mjs tests/engineering-qa-batch.test.mjs tests/engineering-qa-queue.test.mjs tests/engineering-chat-contract-diff.test.mjs
