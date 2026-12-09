@@ -117,6 +117,22 @@ test('every desktop app has a matching guide and quick-open entry, including adm
   });
 });
 
+test('seven-section settings guide documents live email and device security behavior', () => {
+  const start = guideScript.indexOf("id: 'settings-seven-modules'");
+  const end = guideScript.indexOf('\n    },', start);
+  assert.ok(start >= 0 && end > start, 'seven-section settings guide must exist');
+  const settingsGuide = guideScript.slice(start, end);
+  for (const phrase of [
+    '01 账户与安全', '02 AI 与连接', '03 云端与设备', '04 外观与显示',
+    '05 对话体验', '06 数据与备份', '07 高级工具',
+    '[ CURRENT ]', '[ REVOKE ]', '磨砂浮层', '验证码'
+  ]) {
+    assert.ok(settingsGuide.includes(phrase), 'settings guide is missing: ' + phrase);
+  }
+  assert.match(settingsGuide, /统一身份模式/);
+  assert.match(settingsGuide, /尚未完成/);
+});
+
 test('all tutorial guide deep links resolve to real HTML pages', () => {
   const guideRoutes = [...guideScript.matchAll(/href:\s*'\.\.\/([^']+\.html)'/g)].map((match) => match[1]);
   assert.ok(guideRoutes.length >= 50, 'expected route links throughout the complete guide catalog');
@@ -150,7 +166,7 @@ test('manual is book-first: chapter index, readable sheets, official-only releas
   assert.match(guideHtml, /class="test-notebook"/);
   assert.match(guideHtml, /id="guideSearch"/);
   assert.match(guideHtml, /id="walkthroughModal"/);
-  assert.match(guideHtml, /tutorial\.js\?v=20261203-r72/);
+  assert.match(guideHtml, /tutorial\.js\?v=20261210-r73/);
   assert.match(guideScript, /<details class="guide-sheet">/);
   assert.match(guideScript, /<summary class="guide-top">/);
   assert.match(guideScript, /NO PUBLIC RELEASE YET/);
@@ -233,7 +249,7 @@ test('PWA app shell caches the full guide bundle and has a matching test command
   assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v[0-9]+'/,
     'PWA shell must use a versioned cache without hard-coding an old release');
   assert.ok(serviceWorker.includes("'./tutorial/tutorial.html'"));
-  assert.ok(serviceWorker.includes("'./tutorial/tutorial.js?v=20261203-r72'"));
+  assert.ok(serviceWorker.includes("'./tutorial/tutorial.js?v=20261210-r73'"));
   assert.equal(packageJson.scripts['test:tutorial'], 'node --test tests/tutorial-page-contract.test.mjs');
 });
 
