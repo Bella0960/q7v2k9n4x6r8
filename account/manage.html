@@ -11,7 +11,7 @@
 <body>
   <main class="manage-shell">
     <header class="manage-header">
-      <a class="back-link" href="../settings/settings.html" aria-label="返回设置">返回设置</a>
+      <a class="back-link" href="../settings/settings.html" aria-label="返回设置">[ ESC ]</a>
       <div><div class="eyebrow">ACCOUNT CENTER</div><h1>账户与安全</h1></div>
       <span class="header-mark">01 / ACCOUNT</span>
     </header>
@@ -36,19 +36,19 @@
       <div class="info-card">
         <div class="info-row"><span>永久 ID</span><strong id="profileId">—</strong></div>
         <div class="info-row"><span>用户名</span><strong id="profileUsername">—</strong></div>
-        <div class="info-row"><span>绑定邮箱</span><strong id="profileEmail">未绑定</strong></div>
+        <button class="info-row info-row-action" id="emailBindingButton" type="button" aria-haspopup="dialog"><span>绑定邮箱</span><strong id="profileEmail">未绑定</strong><span class="row-action-label">[ EDIT ]</span></button>
         <p class="helper-note">登录用户名与绑定邮箱目前由统一账号服务管理；此页面只显示服务端确认的信息，不会伪装成本地修改成功。</p>
       </div>
     </section>
 
     <section class="manage-section">
-      <div class="section-heading"><h2>登录设备</h2><span>DEVICES</span></div>
-      <div class="info-card" id="devicesList"><p class="empty-note">正在读取设备…</p></div>
+      <button class="section-heading accordion-trigger" id="devicesToggle" type="button" aria-expanded="false" aria-controls="devicesList"><span class="section-heading-label">登录设备</span><span class="section-state" id="devicesState">[ CLOSED ]</span></button>
+      <div class="info-card accordion-panel" id="devicesList" aria-hidden="true" hidden><p class="empty-note">正在读取设备…</p></div>
     </section>
 
     <section class="manage-section">
-      <div class="section-heading"><h2>登录会话</h2><span>SESSIONS</span></div>
-      <div class="info-card" id="sessionsList"><p class="empty-note">正在读取会话…</p></div>
+      <button class="section-heading accordion-trigger" id="sessionsToggle" type="button" aria-expanded="false" aria-controls="sessionsList"><span class="section-heading-label">登录会话</span><span class="section-state" id="sessionsState">[ CLOSED ]</span></button>
+      <div class="info-card accordion-panel" id="sessionsList" aria-hidden="true" hidden><p class="empty-note">正在读取会话…</p></div>
     </section>
 
     <section class="manage-section">
@@ -77,5 +77,30 @@
       </div>
     </div>
   </dialog>
+
+  <dialog id="emailBindingDialog" class="account-action-dialog email-binding-dialog" aria-labelledby="emailBindingTitle" aria-describedby="emailBindingNotice">
+    <div class="account-action-content">
+      <div class="eyebrow">EMAIL / VERIFICATION</div>
+      <h2 id="emailBindingTitle">绑定邮箱</h2>
+      <p id="emailBindingNotice" class="email-binding-notice" hidden></p>
+      <form id="emailBindingForm" novalidate>
+        <label class="modal-field">QQ 邮箱
+          <input id="emailBindingInput" name="qqEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        </label>
+        <div class="email-code-row">
+          <label class="modal-field">邮箱验证码
+            <input id="emailBindingCode" name="emailCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          </label>
+          <button id="sendEmailCode" class="modal-text-action" type="button">[ SEND CODE ]</button>
+        </div>
+        <p id="emailBindingMessage" class="email-binding-message" role="status" aria-live="polite"></p>
+        <div class="account-action-buttons">
+          <button type="button" id="cancelEmailBinding">[ CANCEL ]</button>
+          <button type="submit" id="confirmEmailBinding">[ VERIFY & SAVE ]</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
 </body>
 </html>

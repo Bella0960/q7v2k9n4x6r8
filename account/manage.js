@@ -8,12 +8,27 @@
   let pendingAccountAction = null;
   const busyButtonState = new WeakMap();
 
+  function currentDeviceAuthHeader() {
+    try {
+      const device = JSON.parse(localStorage.getItem('cloud_device_v1') || 'null');
+      if (!device || typeof device.deviceId !== 'string' || typeof device.secret !== 'string' ||
+          !/^[A-Za-z0-9_-]{16,64}$/.test(device.deviceId) ||
+          !/^[A-Za-z0-9_-]{32,128}$/.test(device.secret)) return {};
+      return { 'x-device-auth': device.deviceId + '.' + device.secret };
+    } catch {
+      return {};
+    }
+  }
+
   async function api(path, method = 'GET', body = null) {
     const response = await fetch(path, {
       method,
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: body ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
+      headers: Object.assign(
+        body ? { 'content-type': 'application/json', accept: 'application/json' } : { accept: 'application/json' },
+        currentDeviceAuthHeader()
+      ),
       body: body ? JSON.stringify(body) : undefined
     });
     let payload = {};
@@ -96,17 +111,18 @@
 
   function addItem(container, kind, title, detail, actionText, onAction, current = false) {
     const row = textElement('div', kind === 'device' ? 'device-item' : 'session-item', '');
-    const icon = textElement('div', 'item-icon', kind === 'device' ? '▣' : '◷');
-    icon.setAttribute('aria-hidden', 'true');
+    const kindLabel = textElement('span', 'item-kind', kind === 'device' ? '[ DEVICE ]' : '[ SESSION ]');
+    kindLabel.setAttribute('aria-hidden', 'true');
     const main = textElement('div', 'item-main', '');
     main.appendChild(textElement('div', 'item-title', title));
     main.appendChild(textElement('div', 'item-sub', detail));
-    row.append(icon, main);
+    row.append(kindLabel, main);
     if (current) {
-      row.appendChild(textElement('span', 'current-label', '当前会话'));
+      row.appendChild(textElement('span', 'current-label', '[ CURRENT ]'));
     } else if (actionText && typeof onAction === 'function') {
-      const button = textElement('button', 'item-action danger', actionText);
+      const button = textElement('button', 'item-action danger', '[ REVOKE ]');
       button.type = 'button';
+      button.setAttribute('aria-label', actionText + '：' + title);
       button.addEventListener('click', onAction);
       row.appendChild(button);
     }
@@ -120,30 +136,32 @@
     if (!active.length) {
       list.appendChild(textElement('p', 'empty-note', '暂无已授权设备。登录后可在这里管理设备。'));
     }
+    if (active.length && !active.some(item => item.current === true)) {
+      list.appendChild(textElement('p', 'empty-note', '当前设备尚未通过本机凭据核验；为避免误标，不会猜测哪一台是当前设备。'));
+    }
     devices.forEach(device => {
       const label = device.label || device.platform || 'MAO 设备';
       const detail = (device.platform || '设备') + ' · 最近活动 ' + formatTime(device.lastSeenAt);
       if (device.revokedAt) {
         const row = textElement('div', 'device-item', '');
-        row.append(textElement('div', 'item-icon', '▣'));
+        row.appendChild(textElement('span', 'item-kind', '[ DEVICE ]'));
         const main = textElement('div', 'item-main', '');
         main.append(textElement('div', 'item-title', label), textElement('div', 'item-sub', detail));
-        main.appendChild(textElement('div', 'item-state', '已撤销'));
-        row.appendChild(main);
+        row.append(textElement('span', 'item-state', '[ REVOKED ]'), main);
         list.appendChild(row);
         return;
       }
       addItem(list, 'device', label, detail, '移除此设备', () => {
         openAccountActionConfirmation({
-          title: '确认移除此设备？',
-          description: '设备 ' + label + ' 将无法再访问 MAO，需要重新登录和绑定。当前账号的其他设备不会受到影响。',
-          confirmLabel: '确认移除',
+          title: '确认撤销这台设备？',
+          description: '设备 ' + label + ' 将失去 MAO 设备授权，相关云端订阅与待执行任务也会一并停止。需要重新登录并重新绑定。此操作不可直接恢复。',
+          confirmLabel: '[ REVOKE ]',
           onConfirm: async () => {
             await api('/api/accounts/devices/' + encodeURIComponent(device.id) + '/revoke', 'POST', {});
             await refreshSecurity();
           }
         });
-      });
+      }, device.current === true);
     });
   }
 
@@ -158,19 +176,19 @@
       const detail = '最近使用 ' + formatTime(session.lastUsedAt) + ' · 到期 ' + formatTime(session.expiresAt);
       if (session.revokedAt || session.expired) {
         const row = textElement('div', 'session-item', '');
-        row.append(textElement('div', 'item-icon', '◷'));
+        row.appendChild(textElement('span', 'item-kind', '[ SESSION ]'));
         const main = textElement('div', 'item-main', '');
         const status = session.revokedAt ? '已退出的登录会话' : '已过期的登录会话';
         main.append(textElement('div', 'item-title', status), textElement('div', 'item-sub', detail));
-        row.appendChild(main);
+        row.append(main, textElement('span', 'item-state', '[ CLOSED ]'));
         list.appendChild(row);
         return;
       }
       addItem(list, 'session', '登录会话', detail, '退出此会话', () => {
         openAccountActionConfirmation({
-          title: '确认退出此登录会话？',
-          description: '该会话退出后，对应设备需要重新登录。当前页面所在的会话不会受到影响。',
-          confirmLabel: '确认退出',
+          title: '确认撤销此登录会话？',
+          description: '该会话撤销后，对应设备需要重新登录。当前页面所在的会话不会受到影响。',
+          confirmLabel: '[ REVOKE ]',
           onConfirm: async () => {
             const result = await api('/api/accounts/sessions/' + encodeURIComponent(session.id) + '/revoke', 'POST', {});
             if (result.current) {
@@ -189,6 +207,8 @@
     currentSessionId = result.currentSessionId || '';
     renderDevices(Array.isArray(result.devices) ? result.devices : []);
     renderSessions(Array.isArray(result.sessions) ? result.sessions : []);
+    syncAccordionHeight('devicesList');
+    syncAccordionHeight('sessionsList');
     if (busy) setButtonsDisabled(true);
   }
 
@@ -215,6 +235,138 @@
     return succeeded;
   }
 
+  let emailChangeAllowed = false;
+  let emailSendCooldown = 0;
+  let emailSendTimer = null;
+
+  function syncAccordionHeight(panelId) {
+    const panel = $(panelId);
+    const trigger = panelId === 'devicesList' ? $('devicesToggle') : $('sessionsToggle');
+    if (!panel || !trigger || trigger.getAttribute('aria-expanded') !== 'true') return;
+    panel.style.maxHeight = panel.scrollHeight + 'px';
+  }
+
+  function setupAccordion(triggerId, panelId, stateId) {
+    const trigger = $(triggerId);
+    const panel = $(panelId);
+    const state = $(stateId);
+    if (!trigger || !panel || !state) return;
+    panel.hidden = true;
+    panel.style.maxHeight = '0px';
+    panel.addEventListener('transitionend', event => {
+      if (event.propertyName !== 'max-height') return;
+      if (trigger.getAttribute('aria-expanded') === 'true') {
+        panel.style.maxHeight = 'none';
+      } else {
+        panel.hidden = true;
+      }
+    });
+    trigger.addEventListener('click', () => {
+      const expand = trigger.getAttribute('aria-expanded') !== 'true';
+      trigger.setAttribute('aria-expanded', String(expand));
+      panel.setAttribute('aria-hidden', String(!expand));
+      state.textContent = expand ? '[ OPEN ]' : '[ CLOSED ]';
+      if (expand) {
+        panel.hidden = false;
+        panel.style.maxHeight = '0px';
+        requestAnimationFrame(() => { panel.style.maxHeight = panel.scrollHeight + 'px'; });
+      } else {
+        panel.style.maxHeight = panel.scrollHeight + 'px';
+        requestAnimationFrame(() => { panel.style.maxHeight = '0px'; });
+        trigger.focus();
+      }
+    });
+  }
+
+  function closeEmailBindingDialog() {
+    const dialog = $('emailBindingDialog');
+    if (dialog?.open) dialog.close();
+    if (emailSendTimer) window.clearInterval(emailSendTimer);
+    emailSendTimer = null;
+    emailSendCooldown = 0;
+    $('sendEmailCode').textContent = '[ SEND CODE ]';
+    $('sendEmailCode').disabled = false;
+  }
+
+  function openEmailBindingDialog() {
+    const dialog = $('emailBindingDialog');
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      showError('当前浏览器不支持安全编辑浮层，邮箱修改已停止。');
+      return;
+    }
+    $('emailBindingForm').hidden = !emailChangeAllowed;
+    $('emailBindingNotice').hidden = emailChangeAllowed;
+    $('emailBindingNotice').textContent = emailChangeAllowed
+      ? ''
+      : '当前账号由统一身份服务管理。邮箱变更尚未开放到此入口，因此不会接受本地修改或显示虚假成功状态。';
+    $('emailBindingMessage').textContent = '';
+    $('emailBindingInput').value = currentAccount?.qqEmail || '';
+    $('emailBindingCode').value = '';
+    dialog.showModal();
+    if (emailChangeAllowed) $('emailBindingInput').focus();
+    else $('cancelEmailBinding').focus();
+  }
+
+  function startEmailSendCooldown(seconds) {
+    if (emailSendTimer) window.clearInterval(emailSendTimer);
+    emailSendCooldown = Math.max(1, Number(seconds) || 60);
+    const button = $('sendEmailCode');
+    button.disabled = true;
+    const tick = () => {
+      button.textContent = '[ WAIT ' + emailSendCooldown + 'S ]';
+      emailSendCooldown -= 1;
+      if (emailSendCooldown < 0) {
+        window.clearInterval(emailSendTimer);
+        emailSendTimer = null;
+        button.disabled = false;
+        button.textContent = '[ SEND CODE ]';
+      }
+    };
+    tick();
+    emailSendTimer = window.setInterval(tick, 1000);
+  }
+
+  async function sendEmailChangeCode() {
+    const email = $('emailBindingInput').value.trim();
+    if (!email) {
+      $('emailBindingMessage').textContent = '请先填写 QQ 邮箱地址。';
+      return;
+    }
+    $('sendEmailCode').disabled = true;
+    $('emailBindingMessage').textContent = '正在发送验证码…';
+    try {
+      const result = await api('/api/accounts/email/change/send', 'POST', { qqEmail: email });
+      $('emailBindingMessage').textContent = '验证码已发送，请在 5 分钟内完成验证。';
+      startEmailSendCooldown(result.retryAfter || 60);
+    } catch (error) {
+      $('sendEmailCode').disabled = false;
+      $('emailBindingMessage').textContent = error.message || '验证码发送失败。';
+    }
+  }
+
+  async function confirmEmailChange(event) {
+    event.preventDefault();
+    if (!emailChangeAllowed) return;
+    const email = $('emailBindingInput').value.trim();
+    const emailCode = $('emailBindingCode').value.trim();
+    $('confirmEmailBinding').disabled = true;
+    $('emailBindingMessage').textContent = '正在核验邮箱归属…';
+    try {
+      const result = await api('/api/accounts/email/change/confirm', 'POST', { qqEmail: email, emailCode });
+      if (!result.changed || !result.account) throw new Error('服务器未确认邮箱修改，绑定信息保持不变。');
+      currentAccount = result.account;
+      $('profileEmail').textContent = currentAccount.qqEmail
+        ? currentAccount.qqEmail + (currentAccount.qqEmailVerified ? ' · 已验证' : ' · 未验证')
+        : '未绑定';
+      closeEmailBindingDialog();
+      showError('邮箱已完成验证并更新。');
+    } catch (error) {
+      $('emailBindingMessage').textContent = error.message || '邮箱验证失败，原绑定信息未更改。';
+    } finally {
+      $('confirmEmailBinding').disabled = false;
+    }
+  }
+
   async function init() {
     try {
       const [me, security] = await Promise.all([
@@ -223,6 +375,7 @@
       ]);
       currentAccount = me.account;
       currentSessionId = security.currentSessionId || '';
+      emailChangeAllowed = me.capabilities?.emailChange === true;
       if (!currentAccount || currentAccount.status !== 'active') {
         if (currentAccount?.status === 'disabled' || currentAccount?.status === 'revoked') return showDisabled();
         return window.location.replace('/account/index.html');
@@ -292,6 +445,18 @@
       await api('/api/accounts/logout', 'POST', {});
       window.location.replace('/account/index.html');
     });
+  });
+
+  setupAccordion('devicesToggle', 'devicesList', 'devicesState');
+  setupAccordion('sessionsToggle', 'sessionsList', 'sessionsState');
+  $('emailBindingButton').addEventListener('click', openEmailBindingDialog);
+  $('sendEmailCode').addEventListener('click', sendEmailChangeCode);
+  $('emailBindingForm').addEventListener('submit', confirmEmailChange);
+  $('cancelEmailBinding').addEventListener('click', closeEmailBindingDialog);
+  $('emailBindingDialog').addEventListener('cancel', () => {
+    if (emailSendTimer) window.clearInterval(emailSendTimer);
+    emailSendTimer = null;
+    emailSendCooldown = 0;
   });
 
   init();
