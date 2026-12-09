@@ -370,8 +370,9 @@ test('delegated email editing is proxied to the central authority without copyin
 
   const me = await auth.handle(request('/api/accounts/me', { cookie }), '/api/accounts/me', 'GET');
   assert.equal(me.status, 200);
-  assert.equal((await me.json()).account.qqEmail, 'old.address@qq.com');
-  assert.equal((await me.json()).capabilities.emailChange, true);
+  const mePayload = await me.json();
+  assert.equal(mePayload.account.qqEmail, 'old.address@qq.com');
+  assert.equal(mePayload.capabilities.emailChange, true);
 
   const sent = await auth.handle(request('/api/accounts/email/change/send', {
     method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com' }
