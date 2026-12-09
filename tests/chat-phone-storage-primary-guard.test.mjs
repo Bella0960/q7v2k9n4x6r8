@@ -103,8 +103,8 @@ test('unreadable legacy root blocks both direct write facades without changing s
   assert.equal(f.data.phone_data_v2, original);
 });
 
-test('silently dropped writes are failures and must not delete legacy recovery copy', () => {
-  const original = root();
+test('silently dropped writes are failures and must not delete unrelated legacy data', () => {
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
   const f = fixture({ phone_data_v2: original }, { dropWrites: true });
   assert.equal(f.api.saveChatHistory('A', [{ text: 'not saved' }]), false);
   assert.equal(f.api.result.saveChatHistory('A', [{ text: 'not saved' }]).error.code, 'DB_UNAVAILABLE');
@@ -123,7 +123,8 @@ test('read failures block both writers without overwriting data', () => {
 });
 
 test('quota exceptions are surfaced instead of reporting persistence success', () => {
-  const f = fixture({ phone_data_v2: root() }, { quotaThrows: true });
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
+  const f = fixture({ phone_data_v2: original }, { quotaThrows: true });
   assert.equal(f.api.saveChatHistory('A', [{ text: 'new' }]), false);
   assert.equal(f.api.result.saveChatHistory('A', [{ text: 'new' }]).error.code, 'QUOTA_EXCEEDED');
   assert.equal(f.data.chat_history_A, undefined);
@@ -190,14 +191,15 @@ test('forward append rejects corrupt and non-array target without touching sourc
 });
 
 test('forward append handles quota and dropped writes without false success', () => {
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
   for (const [options, code] of [[{ quotaThrows: true }, 'QUOTA_EXCEEDED'], [{ dropWrites: true }, 'DB_UNAVAILABLE']]) {
-    const f = fixture({ phone_data_v2: root(), chat_history_B: '[{"mid":"source"}]' }, options);
+    const f = fixture({ phone_data_v2: original, chat_history_B: '[{"mid":"source"}]' }, options);
     const res = f.api.result.appendChatHistory('A', { mid: 'forward-1', assetId: 'synthetic-image' });
     assert.equal(res.ok, false);
     assert.equal(res.error.code, code);
     assert.equal(f.data.chat_history_A, undefined);
     assert.equal(f.data.chat_history_B, '[{"mid":"source"}]');
-    assert.equal(JSON.parse(f.data.phone_data_v2).A.chat.history[0].text, 'stale A');
+    assert.equal(f.data.phone_data_v2, original);
   }
 });
 
