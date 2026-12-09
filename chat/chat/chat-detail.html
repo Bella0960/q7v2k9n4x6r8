@@ -10,9 +10,9 @@
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
-    <script src="../../shared/js/phone/phone_storage.js?v=20261210v19historyguard1"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261202history-read"></script>
     <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261210v19historyguard1"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261202backup-gate"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
     <script src="../../shared/js/phone/storage/repository.js"></script>
@@ -3085,15 +3085,15 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             }
             if (_storage && _storage.result && typeof _storage.result.getChatHistory === 'function') {
                 var read = _storage.result.getChatHistory(currentCharacter.id);
-                if (read && read.ok && read.meta && read.meta.source !== 'phone_data_v2') {
+                if (read.ok && read.meta.source !== 'phone_data_v2') {
                     _chatHistoryUnreadable = false;
                     return removeLegacyStickerCaptions(read.value, read.meta.raw);
                 }
-                // Legacy history is display-only until a verified recovery path exists.
-                // A pending fresh initialization cannot authorize a synchronous write.
+                // Legacy history is display-only until B04 provides verified recovery.
+                // A pending fresh initialization also cannot authorize a synchronous write.
                 _chatHistoryUnreadable = true;
-                if (read && read.ok) return read.value;
-                if (read && read.error && read.error.code === 'NOT_FOUND') {
+                if (read.ok) return read.value;
+                if (read.error.code === 'NOT_FOUND') {
                     var initialMessages = getInitialMessages();
                     ensureChatHistoryReady(initialMessages);
                     return initialMessages;
@@ -5871,11 +5871,10 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             if (_storage?.result?.getChatHistory) {
                 const id = String(currentCharacter.id);
                 const ready = await ensureChatHistoryReady();
-                const history = ready && ready.ok && String(currentCharacter.id) === id
+                const history = ready.ok && String(currentCharacter.id) === id
                     ? _storage.result.getChatHistory(id) : null;
-                if (!history?.ok || history.meta?.source === 'phone_data_v2') {
-                    _chatHistoryUnreadable = true;
-                    if (typeof showToast === 'function') showToast('当前聊天记录不可安全写入，已暂停发送');
+                if (!history?.ok || history.meta.source === 'phone_data_v2') {
+                    showToast('当前聊天记录不可安全写入，已暂停发送');
                     return;
                 }
             }
