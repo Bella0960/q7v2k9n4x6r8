@@ -86,7 +86,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node --input-type=module -e 'import("./scripts/engineering-pr-conflicts.mjs").then(async m => {
-            // #607/#618 are already Draft; #614's owner approval was revoked on its current head.
+            // #607/#618 are already Draft; owner approval for #614 was revoked on its current head.
             // Keep them open in the complete inventory, but advisory-only for this V19 candidate.
             const deferredNumbers = [607, 614, 618];
             const r = await m.runConflictAudit({

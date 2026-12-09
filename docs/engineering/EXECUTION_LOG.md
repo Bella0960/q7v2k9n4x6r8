@@ -801,3 +801,10 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 - V19 提交 `2d21e824afe4fffecd9db23fd8dc15d45aa820d9` 的完整 Node 回归首次发现一条旧测试断言：`tests/chat-continue-button.test.mjs` 仍要求 `aria-label="更多功能"`。
 - 该断言与本次已批准的英文 `MORE` 文案不一致；只将测试期望同步为 `aria-label="MORE"`，不回退产品文案、不降低断言、不修改产品逻辑。
 - 首轮 CI run `48418294585` 已通过 V19 聊天浏览器门禁、群聊浏览器门禁、主题与契约 Node 门禁；完整 Node 回归暴露上述单条旧断言，修正后必须重新执行完整回归及最终门禁。
+
+
+## 2026-12-10｜V19 冲突审计脚本引号修正
+
+- CI run `48419216153` 中，聊天浏览器、群聊浏览器、主题与契约、完整 Node 回归、专项工程测试均通过；最终汇总指出冲突审计步骤在执行前解析失败。
+- 根因是 `node --input-type=module -e '...'` 的 shell 单引号包裹脚本中，新增注释误含 `#614's`，导致 shell 提前结束脚本并触发 `SyntaxError: Unexpected end of input`。
+- 仅将注释改为不含单引号的 `owner approval for #614`；候选 PR 清单、延期 PR 列表、advisory-only 断言和审计逻辑均不变。修正后重新执行完整远端门禁。
