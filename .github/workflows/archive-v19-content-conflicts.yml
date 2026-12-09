@@ -1,0 +1,35 @@
+name: Archive V19 content conflict audit (temporary)
+on:
+  push:
+    branches:
+      - fix/archive-v19-gates-20261210
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin exact V19 candidate base
+        run: git update-ref refs/remotes/origin/main cb8091f0b0d86018a4373d8a4db7794e16e48f0c
+      - name: Content-check every exact-overlap open PR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module -e 'import("./scripts/engineering-pr-conflicts.mjs").then(async m => {
+            const r = await m.runConflictAudit({
+              repo: "Bella0960/q7v2k9n4x6r8",
+              base: "origin/main",
+              head: "HEAD",
+              checkContentConflicts: true,
+              contentConflictPullRequestNumbers: [607, 608, 609, 610, 611, 612, 613, 614, 618, 620, 621, 625, 635, 640]
+            });
+            console.log(JSON.stringify(r, null, 2));
+            if (r.contentConflictCount) process.exitCode = 2;
+          })'
