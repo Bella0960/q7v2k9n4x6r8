@@ -34,7 +34,7 @@
 1. `POST /api/accounts/email/change/send`：必须持有当前有效账号会话；邮箱必须是支持的 QQ 邮箱地址。服务端检查邮箱是否已绑定其他账号，并按邮箱、来源 IP、账号分别限流。
 2. `POST /api/accounts/email/change/confirm`：提交同一邮箱与 6 位验证码。服务端在一个 SQLite 事务中核验并消费单次挑战，再更新邮箱与验证时间；错误码最多 5 次，验证码仍为 5 分钟有效。
 3. 新邮箱只有在验证码核验成功后才会替换旧邮箱；失败、过期、已被其他账号绑定或账号状态变化均保留原邮箱。
-4. 委托身份/统一账号模式不允许预览 Worker 修改中心账号资料，接口返回明确的 `DELEGATED_ACCOUNT_MANAGED_CENTRALLY`。需要由中心身份服务单独开放对应能力后，预览端才可启用编辑表单。
+4. 委托身份/统一账号模式不在预览数据库写入中心邮箱。预览 Worker 只有在中心 `/api/accounts/me` 明确返回 `capabilities.emailChange: true` 时，才通过受信任的 Worker Service Binding 将发送/确认请求代理到中心 `/api/accounts/email/change/send` 与 `/confirm`；验证码、唯一性检查和邮箱更新都由中心账号服务执行。能力未开放或中心路由不可用时，界面保持只读并返回明确错误。
 
 ## 邮件发送适配器契约
 

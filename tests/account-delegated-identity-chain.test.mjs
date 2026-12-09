@@ -33,6 +33,7 @@ function createAuthority() {
     statusError: null,
     statusHangs: false,
     logoutThrows: false,
+    pendingEmails: {},
     calls: []
   };
   return {
@@ -59,7 +60,31 @@ function createAuthority() {
         const token = authorization.replace(/^Bearer /, '');
         const account = state.tokens[token];
         if (!account) return jsonResponse({ ok: false, error: { code: 'LOGIN_REQUIRED' } }, 401);
-        return jsonResponse({ ok: true, account });
+        return jsonResponse({ ok: true, account, capabilities: { emailChange: account.emailChangeEnabled === true } });
+      }
+      if (path === '/api/accounts/email/change/send') {
+        const token = authorization.replace(/^Bearer /, '');
+        const account = state.tokens[token];
+        if (!account) return jsonResponse({ ok: false, error: { code: 'LOGIN_REQUIRED' } }, 401);
+        const body = await request.json();
+        state.calls[state.calls.length - 1].body = body;
+        if (account.emailChangeEnabled !== true) return jsonResponse({ ok: false, error: { code: 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY' } }, 403);
+        state.pendingEmails[token] = body.qqEmail;
+        return jsonResponse({ ok: true, sent: true, expiresIn: 300, retryAfter: 60 });
+      }
+      if (path === '/api/accounts/email/change/confirm') {
+        const token = authorization.replace(/^Bearer /, '');
+        const account = state.tokens[token];
+        if (!account) return jsonResponse({ ok: false, error: { code: 'LOGIN_REQUIRED' } }, 401);
+        const body = await request.json();
+        state.calls[state.calls.length - 1].body = body;
+        if (state.pendingEmails[token] !== body.qqEmail || body.emailCode !== '123456') {
+          return jsonResponse({ ok: false, error: { code: 'EMAIL_CODE_INVALID', message: '邮箱验证码不正确' } }, 400);
+        }
+        account.qqEmail = body.qqEmail;
+        account.qqEmailVerified = true;
+        delete state.pendingEmails[token];
+        return jsonResponse({ ok: true, changed: true, account });
       }
       if (path === '/api/accounts/logout') {
         if (state.logoutThrows) throw new Error('authority offline');
@@ -328,6 +353,75 @@ test('a second founder identity conflicts without overwriting the existing admin
   assert.equal(rows[0].username, 'existing_founder');
   assert.ok(authority.state.calls.some(call => call.path === '/api/accounts/logout' &&
     call.authorization === 'Bearer ' + 'F'.repeat(40)), 'the unused central session must be revoked');
+});
+
+
+test('delegated email editing is proxied to the central authority without copying email into preview storage', async () => {
+  const authority = createAuthority();
+  const account = {
+    id: USER_A, username: 'alpha', role: 'user', status: 'active',
+    qqEmail: 'old.address@qq.com', qqEmailVerified: true, emailChangeEnabled: true
+  };
+  authority.state.accounts.alpha = account;
+  authority.state.loginTokens.alpha = 'A'.repeat(40);
+  authority.state.tokens['A'.repeat(40)] = account;
+  const { auth, exec } = createHarness(authority);
+  const { cookie, token } = await signIn(auth, 'alpha');
+
+  const me = await auth.handle(request('/api/accounts/me', { cookie }), '/api/accounts/me', 'GET');
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).account.qqEmail, 'old.address@qq.com');
+  assert.equal((await me.json()).capabilities.emailChange, true);
+
+  const sent = await auth.handle(request('/api/accounts/email/change/send', {
+    method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com' }
+  }), '/api/accounts/email/change/send', 'POST');
+  assert.equal(sent.status, 200);
+  assert.equal((await sent.json()).sent, true);
+  assert.ok(authority.state.calls.some(call =>
+    call.path === '/api/accounts/email/change/send' &&
+    call.authorization === 'Bearer ' + token &&
+    call.body?.qqEmail === 'new.address@qq.com'
+  ));
+
+  const wrong = await auth.handle(request('/api/accounts/email/change/confirm', {
+    method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com', emailCode: '000000' }
+  }), '/api/accounts/email/change/confirm', 'POST');
+  assert.equal(wrong.status, 400);
+  assert.equal((await wrong.json()).error.code, 'EMAIL_CODE_INVALID');
+  assert.equal(account.qqEmail, 'old.address@qq.com');
+
+  const changed = await auth.handle(request('/api/accounts/email/change/confirm', {
+    method: 'POST', cookie, body: { qqEmail: 'new.address@qq.com', emailCode: '123456' }
+  }), '/api/accounts/email/change/confirm', 'POST');
+  assert.equal(changed.status, 200);
+  const payload = await changed.json();
+  assert.equal(payload.changed, true);
+  assert.equal(payload.account.qqEmail, 'new.address@qq.com');
+  assert.equal(payload.account.qqEmailVerified, true);
+  assert.equal(exec('SELECT qq_email FROM mao_accounts WHERE id = ?', USER_A)[0].qq_email, null,
+    'preview database must not persist the central mailbox');
+});
+
+test('delegated email editing stays read-only until the authority advertises the capability', async () => {
+  const authority = createAuthority();
+  const account = { id: USER_A, username: 'alpha', role: 'user', status: 'active', emailChangeEnabled: false };
+  authority.state.accounts.alpha = account;
+  authority.state.loginTokens.alpha = 'A'.repeat(40);
+  authority.state.tokens['A'.repeat(40)] = account;
+  const { auth } = createHarness(authority);
+  const { cookie } = await signIn(auth, 'alpha');
+
+  const me = await auth.handle(request('/api/accounts/me', { cookie }), '/api/accounts/me', 'GET');
+  assert.equal((await me.json()).capabilities.emailChange, false);
+  await assert.rejects(
+    auth.handle(request('/api/accounts/email/change/send', {
+      method: 'POST', cookie, body: { qqEmail: 'blocked.address@qq.com' }
+    }), '/api/accounts/email/change/send', 'POST'),
+    error => error.status === 403 && error.code === 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY'
+  );
+  assert.equal(authority.state.calls.some(call => call.path === '/api/accounts/email/change/send'), false,
+    'unsupported central operations must not be attempted');
 });
 
 test('repeated delegated login keeps one identity and logout reports authority confirmation', async () => {
