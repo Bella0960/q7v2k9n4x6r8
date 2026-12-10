@@ -15,10 +15,10 @@ test('server claims a consented role task once and refuses generation after sess
   exec(`INSERT INTO mao_accounts
     (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at)
     VALUES(?,'cloud-user','cloud-user','salt','hash','user','active',?,?,?)`, account, timestamp, timestamp, timestamp);
-  exec(`INSERT INTO mao_account_sessions (id,account_id,token_hash,created_at,expires_at,last_used_at)
-    VALUES('session',?,'token',?,?,?)`, account, timestamp, timestamp + 300000, timestamp);
   exec("INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES('device','hash',?,?,?)",
     account, timestamp, timestamp);
+  exec(`INSERT INTO mao_account_sessions (id,account_id,token_hash,created_at,expires_at,last_used_at,device_id)
+    VALUES('session',?,'token',?,?,?,'device')`, account, timestamp, timestamp + 300000, timestamp);
   exec("INSERT INTO cloud_role_context VALUES (?,'role',1,2,'device','session','Fictional guide')", account);
   const enqueue = id => exec(`INSERT INTO activity_queue
     (id,device_id,character_id,scheduled_at,payload_json,created_at,updated_at)
