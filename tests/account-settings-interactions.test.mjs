@@ -156,7 +156,7 @@ test('account settings use a central frosted modal and in-place device/session a
   assert.match(js, /\/api\/accounts\/devices\/.*\/revoke/);
   assert.match(js, /\/api\/accounts\/email\/change\/send/);
   assert.match(js, /\/api\/accounts\/email\/change\/confirm/);
-  assert.match(css, /backdrop-filter:blur\(28px\) saturate\(115%\)/);
+  assert.match(css, /backdrop-filter:blur\(32px\) saturate\(120%\)/);
   assert.match(css, /\.accordion-panel\s*\{/);
   assert.match(css, /\.current-label\s*\{/);
 });
