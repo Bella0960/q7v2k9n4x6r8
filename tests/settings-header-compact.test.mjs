@@ -93,7 +93,7 @@ test('settings subpages share terminal navigation and contain no fake status str
   assert.match(css, /content:"\[ ESC \]"/);
   assert.match(css, /backdrop-filter:blur\(32px\) saturate\(120%\)/);
   assert.match(css, /border-radius:0!important/);
-  assert.match(css, /background:rgba\(247,247,247,\\.58\)!important/);
+  assert.match(css, /background:rgba\(247,247,247,\.58\)!important/);
   assert.match(accountCss, /\.current-label\s*\{[^}]*background:#754747[^}]*color:#fff/s);
   assert.match(accountCss, /\.item-action\.danger:hover\s*\{/);
   assert.match(accountCss, /\.item-action\.danger:active\s*\{/);
