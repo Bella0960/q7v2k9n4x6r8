@@ -124,7 +124,7 @@ try {
   assert.ok(subscriptions[0].disabledAt);
   // A second browser profile starts with no shared storage or device enrollment.
   const second = await browser.newContext({ timezoneId: 'UTC' });
-  await second.addCookies([{ name: 'MAO_SESSION', value: 'x'.repeat(48), url: base.origin }]);
+  await second.addCookies([{ name: 'MAO_SESSION', value: 'z'.repeat(48), url: base.origin }]);
   const secondPage = await second.newPage();
   await secondPage.goto(inbox);
   assert.equal(await secondPage.locator('#messages li').count(), 0);
@@ -133,7 +133,7 @@ try {
   const secondDevice = await secondPage.evaluate(() => JSON.parse(localStorage.getItem('mao.cloud.device')));
   assert.notEqual(secondDevice.deviceId, deviceId);
   const secondHeaders = {
-    origin: base.origin, authorization: 'Bearer ' + 'x'.repeat(48),
+    origin: base.origin, authorization: 'Bearer ' + 'z'.repeat(48),
     'x-mao-account-context': 'MAO-CLOUDROLE0001',
     'x-device-auth': secondDevice.deviceId + '.' + secondDevice.secret,
     'content-type': 'application/json'

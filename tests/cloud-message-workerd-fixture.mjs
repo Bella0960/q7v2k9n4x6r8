@@ -36,6 +36,10 @@ export class TestCloud extends CloudDatabase {
       VALUES(?,'cloud-test','cloud-test','salt','hash','user','active',?,?,?)`, id, now, now, now);
     this.exec(`INSERT INTO mao_account_sessions (id,account_id,token_hash,created_at,expires_at,last_used_at)
       VALUES('session',?,?,?,?,?)`, id, await sha256Hex('x'.repeat(48)), now, now+300000, now);
+    // Each browser/device must have its own account session. The second
+    // profile intentionally shares the account, not the first device's cookie.
+    this.exec(`INSERT INTO mao_account_sessions (id,account_id,token_hash,created_at,expires_at,last_used_at)
+      VALUES('session-2',?,?,?,?,?)`, id, await sha256Hex('z'.repeat(48)), now, now+300000, now);
     const peer = 'MAO-CLOUDROLE0002';
     this.exec(`INSERT INTO mao_accounts
       (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at)
