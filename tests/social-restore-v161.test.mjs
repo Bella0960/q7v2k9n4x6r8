@@ -15,7 +15,7 @@ test('delegated identity rejects every social route before accessing local peer 
  }
 });
 
-test('0017 email-verification + 0018/0019 social block + 0020 role-context append to history and are idempotent',()=>{
+test('0017 email-verification + 0018/0019 social block + 0020 role-context + 0021 session/device binding append to history and are idempotent',()=>{
  const db=new DatabaseSync(':memory:');
  try{
  const exec=(sql,...args)=>{const st=db.prepare(sql);if(/^\s*SELECT/i.test(sql))return st.all(...args);st.run(...args);return [];};
