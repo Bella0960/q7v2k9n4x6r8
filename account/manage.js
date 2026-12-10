@@ -158,11 +158,14 @@
         addItem(list, 'device', label, detail, '移除此设备', () => {
           openAccountActionConfirmation({
             title: '确认撤销这台设备？',
-            description: '设备 ' + label + ' 将失去 MAO 设备授权，相关云端订阅与待执行任务也会一并停止。需要重新登录并重新绑定。此操作不可直接恢复。',
+            description: '设备 ' + label + ' 的授权、明确关联的登录会话、云端订阅与待执行任务将一并撤销。旧会话若显示设备未关联，需要在登录会话中单独撤销。此操作不可直接恢复。',
             confirmLabel: '[ REVOKE ]',
             onConfirm: async () => {
-              await api('/api/accounts/devices/' + encodeURIComponent(device.id) + '/revoke', 'POST', {});
+              const result = await api('/api/accounts/devices/' + encodeURIComponent(device.id) + '/revoke', 'POST', {});
               await refreshSecurity();
+              $('accountPageStatus').textContent = Number(result.sessionsRevoked || 0) > 0
+                ? '设备已撤销，' + Number(result.sessionsRevoked) + ' 个关联登录会话已强制退出。'
+                : '设备授权已撤销；没有关联登录会话。旧会话请在登录会话中单独撤销。';
             }
           });
         });
@@ -185,7 +188,8 @@
       return;
     }
     sessions.forEach(session => {
-      const detail = '最近使用 ' + formatTime(session.lastUsedAt) + ' · 到期 ' + formatTime(session.expiresAt);
+      const deviceDetail = session.deviceLabel ? ' · 设备 ' + session.deviceLabel : ' · 设备未关联';
+      const detail = '最近使用 ' + formatTime(session.lastUsedAt) + ' · 到期 ' + formatTime(session.expiresAt) + deviceDetail;
       if (session.revokedAt || session.expired) {
         const row = textElement('div', 'session-item', '');
         row.appendChild(textElement('span', 'item-kind', '[ SESSION ]'));

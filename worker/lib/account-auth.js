@@ -179,17 +179,34 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
   }
 
+  async function verifiedDeviceIdForAccount(request, accountId) {
+    const raw = String(request.headers.get('x-device-auth') || '').trim();
+    const point = raw.indexOf('.');
+    if (point < 1) return null;
+    const deviceId = raw.slice(0, point);
+    const secret = raw.slice(point + 1);
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (!DEVICE_ID_RE.test(deviceId) || !DEVICE_SECRET_RE.test(secret) || pepper.length < 32) return null;
+    const expected = await sha256Hex(pepper + '|' + deviceId + '|' + secret);
+    const device = await store.getDevice(deviceId);
+    if (!device || String(device.user_id || 'owner') !== String(accountId) ||
+        device.revoked_at || !timingSafeEqualHex(expected, String(device.secret_hash || ''))) return null;
+    return deviceId;
+  }
+
   async function createSession(account, request, centralToken = null) {
     // The existing account authority supplies the token only through a
     // server-only Worker binding. Never accept a browser-selected token.
     const token = centralToken || randomToken(32);
     const timestamp = now();
+    const deviceId = await verifiedDeviceIdForAccount(request, account.id);
     const inserted = store.createMaoAccountSession({
       id: randomToken(12),
       accountId: account.id,
       tokenHash: await sha256Hex(token),
       now: timestamp,
-      expiresAt: timestamp + SESSION_TTL_MS
+      expiresAt: timestamp + SESSION_TTL_MS,
+      deviceId
     });
     if (!inserted) {
       const latest = store.getMaoAccountById(account.id);
@@ -1111,26 +1128,26 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!actor) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     const timestamp = now();
     let currentDeviceId = null;
-    const rawDeviceAuth = String(request.headers.get('x-device-auth') || '').trim();
-    const point = rawDeviceAuth.indexOf('.');
-    if (point > 0) {
-      const deviceId = rawDeviceAuth.slice(0, point);
-      const secret = rawDeviceAuth.slice(point + 1);
-      const pepper = String(env.DEVICE_SECRET_PEPPER || '');
-      if (DEVICE_ID_RE.test(deviceId) && DEVICE_SECRET_RE.test(secret) && pepper.length >= 32) {
-        const expected = await sha256Hex(pepper + '|' + deviceId + '|' + secret);
-        const device = await store.getDevice(deviceId);
-        if (device && String(device.user_id || '') === String(actor.account_id) &&
-            !device.revoked_at && timingSafeEqualHex(expected, String(device.secret_hash || '')) &&
-            store.isActiveAccountDeviceSession(actor.account_id, deviceId, actor.session_id, timestamp)) {
-          currentDeviceId = deviceId;
-        }
+    const verifiedDeviceId = await verifiedDeviceIdForAccount(request, actor.account_id);
+    if (verifiedDeviceId) {
+      const alreadyBound = actor.device_id === verifiedDeviceId;
+      const newlyBound = !actor.device_id && store.bindMaoAccountSessionDevice(
+        actor.account_id, actor.session_id, verifiedDeviceId, timestamp
+      );
+      if ((alreadyBound || newlyBound) &&
+          store.isActiveAccountDeviceSession(actor.account_id, verifiedDeviceId, actor.session_id, timestamp)) {
+        currentDeviceId = verifiedDeviceId;
+        actor.device_id = verifiedDeviceId;
       }
     }
+    const deviceRows = store.listMaoAccountDevices(actor.account_id);
+    const deviceLabels = new Map(deviceRows.map(device => [
+      device.id, device.label || device.platform || 'MAO 设备'
+    ]));
     return ok({
       currentSessionId: actor.session_id,
       currentDeviceId,
-      devices: store.listMaoAccountDevices(actor.account_id).map(device => ({
+      devices: deviceRows.map(device => ({
         id: device.id,
         label: device.label || '',
         platform: device.platform || '',
@@ -1141,6 +1158,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       })),
       sessions: store.listMaoAccountSessions(actor.account_id).map(session => ({
         id: session.id,
+        deviceId: session.device_id || null,
+        deviceLabel: session.device_id ? (deviceLabels.get(session.device_id) || '已关联设备') : null,
         createdAt: Number(session.created_at),
         expiresAt: Number(session.expires_at),
         lastUsedAt: Number(session.last_used_at),
@@ -1168,10 +1187,20 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!actor || actor.status !== 'active') {
       throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     }
-    if (!store.revokeMaoAccountDevice(actor.account_id, deviceId, now())) {
+    const requestDeviceId = await verifiedDeviceIdForAccount(request, actor.account_id);
+    if (!actor.device_id && requestDeviceId) {
+      if (store.bindMaoAccountSessionDevice(actor.account_id, actor.session_id, requestDeviceId, now())) {
+        actor.device_id = requestDeviceId;
+      }
+    }
+    if (actor.device_id === deviceId) {
+      throw new ApiError(409, 'CURRENT_DEVICE_REVOKE_NOT_ALLOWED', '当前设备不能从自身登录会话撤销');
+    }
+    const result = store.revokeMaoAccountDevice(actor.account_id, deviceId, now());
+    if (!result) {
       throw new ApiError(404, 'DEVICE_NOT_FOUND', '设备不存在或已经撤销');
     }
-    return ok({ revoked: true });
+    return ok({ revoked: true, sessionsRevoked: Number(result.sessionsRevoked || 0) });
   }
 
   async function changePassword(request) {

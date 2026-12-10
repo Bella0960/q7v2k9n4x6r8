@@ -186,3 +186,10 @@ Do not offer a “free space” button that clears everything. Do not auto-delet
 - [ ] Migration can resume after refresh/crash without duplicates.
 - [ ] No original key is deleted automatically.
 - [ ] Mobile storage diagnostics and backup/restore tested on a real phone browser.
+
+
+## 10. Account session and device binding
+
+Account login sessions are now linked to a device only after the server verifies that device's credential and account ownership. Device enrollment binds the exact active browser session in the same transaction. A device revocation atomically revokes its linked account sessions, device credential, push subscriptions, presence, pairing tokens, leases, and queued work.
+
+Legacy sessions created before the binding migration remain unlinked unless the user opens Account & Security on that device with a valid device credential. They are never assigned to a device by guessing. The session list marks them as “设备未关联”; revoke those sessions individually until each device has completed a verified binding.
