@@ -177,7 +177,11 @@ try {
     assert.equal(initialized.modelCalls, 1);
     assert.deepEqual(initialized.socialTables, [], 'delegated Worker must not install authority social tables');
     const consent = await fetch(new URL('/api/push/social-consent',base), {
-      method:'PUT',headers:{...secondHeaders,'x-device-auth':deviceId+'.'+secret},
+      method:'PUT',headers:{
+        authorization:'Bearer ' + 'x'.repeat(48),
+        'x-mao-account-context':'MAO-CLOUDROLE0001',
+        'x-device-auth':deviceId+'.'+secret
+      },
       body:JSON.stringify({enabled:false})
     });
     assert.equal(consent.status,503);
