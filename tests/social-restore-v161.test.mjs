@@ -29,7 +29,8 @@ test('0017 email-verification + 0018/0019 social block + 0020 role-context + 002
    '0017_mao_email_verification',
    '0018_mao_social_encrypted',
    '0019_mao_social_push_consent',
-   '0020_cloud_role_context'
+   '0020_cloud_role_context',
+   '0021_account_session_device_binding'
  ]);
  assert.deepEqual(exec('SELECT * FROM schema_migrations ORDER BY version').slice(0,before.length),before);
  assert.deepEqual(applyMigrations(exec,3),[]);
@@ -285,7 +286,8 @@ test('upgrade the published QA120 social schema and preserve historical ledger a
   assert.equal(tables.length,7);
   assert.deepEqual(applyMigrations(exec,2),[
    '0017_mao_email_verification','0018_mao_social_encrypted',
-   '0019_mao_social_push_consent','0020_cloud_role_context'
+   '0019_mao_social_push_consent','0020_cloud_role_context',
+   '0021_account_session_device_binding'
   ]);
   const afterLedger=exec('SELECT * FROM schema_migrations ORDER BY version');
   const oldVersions=new Set(oldLedger.map(row=>row.version));
