@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Modern Luxury Invitation</title>
+<style>
+:root { --paper: #F7F7F7; --ink: #111; --body: #333; --muted: #999; --faint: #C0C0C0; --line: #EAEAEA; --accent: #886060; --serif: 'Songti SC', 'SimSun', serif; --mono: 'Courier New', monospace; }
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+body { background: #E0E0E0; display: flex; justify-content: center; font-family: sans-serif; overflow: hidden; }
+.phone { width: 100%; max-width: 400px; height: 100vh; max-height: 850px; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.1); }
+
+/* 流动微光背景 */
+.ambient-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #F7F7F7;}
+.blob-1 { position: absolute; top: -10%; left: -20%; width: 90%; height: 90%; background: radial-gradient(circle, rgba(253, 238, 238, 0.9) 0%, transparent 70%); border-radius: 50%; animation: float1 15s infinite ease-in-out alternate; }
+.blob-2 { position: absolute; bottom: -20%; right: -20%; width: 100%; height: 100%; background: radial-gradient(circle, rgba(238, 240, 243, 0.9) 0%, transparent 70%); border-radius: 50%; animation: float2 18s infinite ease-in-out alternate; }
+@keyframes float1 { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(15vw, 10vh) scale(1.1); } }
+@keyframes float2 { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(-10vw, -10vh) scale(1.15); } }
+
+/* 主视觉区 (原样保留) */
+.cinematic-hero { position: relative; flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10;}
+.poster-stage { position: relative; width: 100%; height: 480px; display: flex; justify-content: center; align-items: center; cursor: pointer;}
+.card-wrap { position: absolute; background: #FFF; padding: 8px 8px 24px 8px; border-radius: 1px; box-shadow: 0 25px 50px rgba(0,0,0,0.06), 0 5px 15px rgba(0,0,0,0.03); transition: all 0.6s cubic-bezier(0.34,1.56,0.64,1); }
+.p-aki { transform: translate(-35px, -25px) rotate(-6deg); z-index: 1; }
+.p-una { transform: translate(35px, 25px) rotate(5deg); z-index: 2; }
+.portrait { width: 155px; height: 215px; background-size: cover; background-position: center; filter: grayscale(100%) contrast(1.05); transition: all 0.6s; }
+.card-meta { position: absolute; bottom: 8px; left: 10px; font: 8px var(--mono); color: var(--faint); letter-spacing: 1px;}
+.card-meta.right { left: auto; right: 10px; }
+.name-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; pointer-events: none;}
+.name-line { font: 48px/1.1 var(--serif); color: var(--ink); letter-spacing: -1px; transition: all 0.6s cubic-bezier(0.34,1.56,0.64,1); text-shadow: 0 0 20px rgba(255,255,255,0.9);}
+.name-aki { margin-left: -70px; }
+.name-una { margin-left: 70px; color: var(--accent); }
+.poster-stage.active .p-aki { transform: translate(-60px, -40px) rotate(-9deg) scale(1.02); }
+.poster-stage.active .p-una { transform: translate(60px, 40px) rotate(8deg) scale(1.02); }
+.poster-stage.active .portrait { filter: grayscale(20%) contrast(1.05); }
+.poster-stage.active .name-aki { transform: translateX(-110px) rotate(-8deg); opacity: 0.7; }
+.poster-stage.active .name-una { transform: translateX(110px) rotate(8deg); opacity: 0.7; }
+
+/* 抽屉等基础样式 (略) */
+.menu-btn { position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; font: 24px var(--mono); color: var(--ink); cursor: pointer; transition: 0.3s; border-radius: 50%; z-index: 250;}
+.menu-btn.active { transform: rotate(45deg); color: var(--accent);}
+.drawer-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.15); backdrop-filter: blur(3px); z-index: 190; opacity: 0; pointer-events: none; transition: 0.3s; }
+.drawer-overlay.open { opacity: 1; pointer-events: auto; }
+
+/* ========================================= */
+/* ✨ 终极重构：现代法式切角烫印请柬 */
+/* ========================================= */
+.invite-overlay { 
+  position: absolute; inset: 0; z-index: 300; 
+  background: rgba(247, 247, 247, 0.4); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
+}
+.invite-overlay.active { opacity: 1; pointer-events: auto; }
+
+/* 外壳：做极微弱的切角，像真正的高级卡片 */
+.invite-card { 
+  width: 85%; max-width: 320px; 
+  background: #FFF; 
+  /* 裁切四个角，现代极简的高级工艺 */
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  /* 超厚阴影 */
+  box-shadow: 0 10px 30px rgba(0,0,0,0.05), 0 30px 60px rgba(136,96,96,0.1); 
+  position: relative; transform: translateY(20px); transition: transform 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  padding: 2px; /* 留出内边距，模拟纸张厚度 */
+}
+.invite-overlay.active .invite-card { transform: translateY(0); }
+
+/* 内页 */
+.invite-inner { 
+  background: #FCFAF8; /* 带极微暖意的特种纸颜色 */
+  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+  padding: 45px 20px; 
+  display: flex; flex-direction: column; align-items: center;
+  position: relative;
+  /* 极其隐蔽的内框压印线 */
+  box-shadow: inset 0 0 0 1px rgba(136,96,96,0.08);
+}
+
+/* 顶部：柔和交织的丝带 (纯SVG，不再生硬) */
+.rings-icon { width: 60px; height: 30px; position: relative; margin-bottom: 25px; z-index: 2;}
+.rings-svg { width: 100%; height: 100%; fill: none; stroke: var(--accent); stroke-width: 1; stroke-linecap: round; }
+/* 采用柔和的波浪交叉 */
+.rings-svg path:nth-child(1) { d: path("M 5,15 C 20,5 30,25 55,15"); opacity: 0.4; }
+.rings-svg path:nth-child(2) { d: path("M 5,15 C 20,25 30,5 55,15"); opacity: 0.8; }
+
+/* 文字排版 (原样保留) */
+.invite-title { font: 22px var(--serif); color: var(--ink); letter-spacing: 6px; margin-bottom: 10px; z-index: 2; padding-left: 6px; }
+.invite-sub { font: 8px var(--mono); color: var(--muted); letter-spacing: 3px; margin-bottom: 35px; z-index: 2; }
+
+.invite-poem { font: 13px/2.2 var(--serif); color: var(--body); text-align: center; letter-spacing: 1.5px; margin-bottom: 35px; z-index: 2;}
+
+.invite-date-area { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 35px; z-index: 2;}
+.invite-date { font: 10px var(--mono); color: var(--ink); letter-spacing: 2px;}
+.invite-countdown { font: 8px var(--mono); color: var(--faint); letter-spacing: 1px;}
+
+/* 按钮：极细的线框 */
+.invite-btn { 
+  font: 10px var(--mono); color: var(--ink); background: transparent; 
+  border: 1px solid var(--ink); padding: 10px 25px; letter-spacing: 3px; 
+  cursor: pointer; transition: all 0.3s; z-index: 2;
+}
+.invite-btn:active { background: var(--ink); color: #FFF; }
+.invite-btn.waiting { border-color: var(--accent); color: var(--accent); animation: blink 1.5s infinite alternate; pointer-events: none;}
+
+.invite-close { margin-top: 35px; font: 9px var(--mono); color: var(--faint); cursor: pointer; letter-spacing: 2px; z-index: 2;}
+
+/* 其他样式 (抽屉、打字机等与原版一致) */
+.top-deco { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 25px; right: 25px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--line); padding-bottom: 5px; z-index: 10;}
+.top-deco span { font: 7px var(--mono); color: var(--faint); letter-spacing: 1px; }
+.nav { position: absolute; top: 0; left: 0; right: 0; padding: calc(20px + env(safe-area-inset-top)) 25px 10px; display: flex; justify-content: space-between; z-index: 100; pointer-events: none;}
+.nav button, .nav span { pointer-events: auto; font: 9px var(--mono); letter-spacing: 2px; color: var(--ink); background: none; border: none; cursor: pointer;}
+.info-bar { position: absolute; bottom: calc(30px + env(safe-area-inset-bottom)); left: 25px; right: 25px; z-index: 100; display: flex; flex-direction: column; gap: 15px;}
+.info-text { display: flex; justify-content: space-between; align-items: baseline; }
+.days-left { display: flex; flex-direction: column; gap: 4px; width: 50%;}
+.info-text span { font: 9px var(--mono); color: var(--muted); letter-spacing: 2px;}
+.info-text strong { font: 18px var(--mono); color: var(--ink); font-weight: 600;}
+.progress-track { width: 100%; height: 1px; background: var(--line); position: relative; margin-top: 5px; }
+.progress-fill { position: absolute; left: 0; top: 0; height: 1px; background: var(--accent); width: 24%; }
+.progress-fill::after { content: ''; position: absolute; right: 0; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent);}
+.ecg-wrap { position: absolute; bottom: calc(130px + env(safe-area-inset-bottom)); left: 0; right: 0; height: 30px; z-index: 5; opacity: 0.6;}
+.ecg-svg { width: 100%; height: 100%; fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 600; stroke-dashoffset: 600; animation: dash 5s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: 0; } }
+.love-quote { font: italic 11px var(--mono); color: var(--muted); letter-spacing: 1px; min-height: 16px; display: flex; align-items: center;}
+.cursor { display: inline-block; width: 4px; height: 10px; background: var(--accent); margin-left: 2px; animation: blink 1s infinite; }
+.drawer { position: absolute; bottom: -100%; left: 0; right: 0; height: 70vh; background: rgba(255,255,255,0.96); backdrop-filter: blur(20px); border-radius: 20px 20px 0 0; z-index: 200; padding: 25px 25px calc(20px + env(safe-area-inset-bottom)); transition: bottom 0.5s cubic-bezier(0.25, 0.8, 0.25, 1); display: flex; flex-direction: column; box-shadow: 0 -10px 40px rgba(0,0,0,0.05);}
+.drawer.open { bottom: 0; }
+.drawer-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 15px; margin-bottom: 10px;}
+.drawer-header h3 { font: 14px var(--serif); color: var(--ink); letter-spacing: 2px;}
+.drawer-header span { font: 10px var(--mono); color: var(--accent); cursor: pointer; letter-spacing: 1px;}
+.drawer-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0;}
+.drawer-section-title { font: 8px var(--mono); color: var(--faint); letter-spacing: 2px; margin: 15px 0 5px 0;}
+.todo-item { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 16px 0; border-bottom: 1px dashed var(--line); transition: 0.3s; }
+.todo-box { font: 12px var(--mono); color: var(--muted); white-space: nowrap; flex-shrink: 0;}
+.todo-text { font: 13px var(--serif); color: var(--ink); position: relative; flex: 1;}
+.todo-text::after { content: ''; position: absolute; left: 0; top: 50%; width: 0%; height: 1px; background: var(--accent); transition: width 0.3s ease;}
+.todo-item.done .todo-text { color: var(--faint); }
+.todo-item.done .todo-text::after { width: 100%; }
+.todo-item.done .todo-box { color: var(--accent); }
+.todo-tag { font: 8px var(--mono); color: var(--faint); margin-left: 5px;}
+.add-todo { font: 11px var(--mono); color: var(--accent); text-align: center; padding: 15px 0; cursor: pointer; border-bottom: 1px dashed var(--line);}
+.log-item { display: flex; justify-content: space-between; align-items: center; cursor: pointer; padding: 16px 0; border-bottom: 1px dashed var(--line); }
+.log-name { font: 13px var(--serif); color: var(--body); letter-spacing: 1px; display: flex; align-items: center; gap: 8px;}
+.log-val { font: 9px var(--mono); color: var(--muted);}
+.log-val.accent { color: var(--accent); }
+.pulse-dot { width: 5px; height: 5px; background: var(--accent); border-radius: 50%; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(136,96,96,0.4); } 70% { box-shadow: 0 0 0 6px rgba(136,96,96,0); } 100% { box-shadow: 0 0 0 0 rgba(136,96,96,0); } }
+</style>
+</head>
+<body>
+<div class="phone">
+  
+  <div class="ambient-bg">
+    <div class="blob-1"></div>
+    <div class="blob-2"></div>
+  </div>
+
+  <div class="nav">
+    <button>[ BACK ]</button>
+    <span>OUR SPACE</span>
+    <button>[ EDIT ]</button>
+  </div>
+
+  <div class="top-deco">
+    <div class="ruler"></div>
+    <span>LOVE LOG / EST. 2026</span>
+    <span>SAPPORO · -2°C</span>
+  </div>
+
+  <div class="cinematic-hero">
+    <div class="poster-stage" id="posterStage" onclick="this.classList.toggle('active')">
+      <div class="card-wrap p-aki">
+        <div class="portrait" style="background-image:url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400')"></div>
+        <div class="card-meta">AKI / 2026</div>
+      </div>
+      <div class="card-wrap p-una">
+        <div class="portrait" style="background-image:url('https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?q=80&w=400')"></div>
+        <div class="card-meta right">UNA / 2026</div>
+      </div>
+      <div class="name-box">
+        <div class="name-line name-aki">AKI</div>
+        <div class="name-line name-una">UNA</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ecg-wrap">
+    <svg class="ecg-svg" viewBox="0 0 400 30" preserveAspectRatio="none">
+      <path d="M0 15 L150 15 L155 5 L165 25 L175 15 L250 15 L255 10 L260 20 L265 15 L400 15" />
+    </svg>
+  </div>
+
+  <div class="info-bar">
+    <div class="love-quote" id="typingQuote"></div>
+    <div class="info-text">
+      <div class="days-left">
+        <span>TOGETHER</span>
+        <strong>128 <span style="font-size:10px; font-weight:400; color:var(--muted);">DAYS</span></strong>
+        <div class="progress-track"><div class="progress-fill"></div></div>
+      </div>
+      <div style="text-align: right;">
+        <span>NEXT TARGET</span><br>
+        <span style="font-family: var(--serif); font-size: 11px; color: var(--body);">520 DAYS</span>
+      </div>
+    </div>
+    
+    <div class="menu-btn" id="menuBtn" onclick="toggleDrawer(event)">+</div>
+  </div>
+
+  <div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer(event)"></div>
+
+  <div class="drawer" id="drawer">
+    <div class="drawer-header">
+      <h3>双人档案</h3>
+      <span onclick="toggleDrawer(event)">[ CLOSE ]</span>
+    </div>
+    <div class="drawer-content">
+      <div class="log-item" style="border-bottom: none; padding-bottom: 5px;" onclick="openInvite()">
+        <span class="log-name" style="color: var(--accent);">发送双人同频邀请</span>
+        <span class="log-val accent">[ GENERATE LINK ]</span>
+      </div>
+      <div class="drawer-section-title">WISH LIST / 共同心愿</div>
+      <div class="todo-item" onclick="this.classList.toggle('done')">
+        <span class="todo-box">[  ]</span>
+        <span class="todo-text">去北海道看一场真正的雪<span class="todo-tag">[ 旅行 ]</span></span>
+      </div>
+      <div class="todo-item done" onclick="this.classList.toggle('done')">
+        <span class="todo-box">[ ✓ ]</span>
+        <span class="todo-text">在街角咖啡馆一起喝拿铁<span class="todo-tag">[ 日常 ]</span></span>
+      </div>
+      <div class="add-todo" onclick="alert('呼出新建心愿输入框')">[ + NEW WISH ]</div>
+      <div class="drawer-section-title">ARCHIVE LOG / 档案记录</div>
+      <div class="log-item">
+        <span class="log-name">初雪的日子</span>
+        <span class="log-val">2026.11.12</span>
+      </div>
+      <div class="log-item">
+        <span class="log-name">双人同频状态 <span class="pulse-dot"></span></span>
+        <span class="log-val">在听歌 / 同在</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 终极请柬浮层 -->
+  <div class="invite-overlay" id="inviteOverlay">
+    <div class="invite-card" id="inviteCard">
+      <div class="invite-inner">
+        
+        <!-- 顶部：柔和交织的红线 -->
+        <div class="rings-icon">
+          <svg class="rings-svg" viewBox="0 0 60 30">
+            <path d="M 5,15 C 20,5 30,25 55,15" />
+            <path d="M 5,15 C 20,25 30,5 55,15" />
+          </svg>
+        </div>
+
+        <div class="invite-title">同频之约</div>
+        <div class="invite-sub">TO SHARE THIS UNIVERSE</div>
+        
+        <div class="invite-poem">
+          在此邀你与我共建双人档案。<br>
+          从今往后的每一次心跳，<br>
+          都将在你我之间产生共鸣。
+        </div>
+
+        <div class="invite-date-area">
+          <span class="invite-date">EST. 2026 · FOREVER</span>
+          <span class="invite-countdown">AWAITING YOUR VOW</span>
+        </div>
+
+        <button class="invite-btn" id="transmitBtn" onclick="transmitInvite(this)">[ SEAL & SEND ]</button>
+        
+        <div class="invite-close" onclick="closeInvite()">[ CLOSE ]</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  function toggleDrawer(e) {
+    if(e) e.stopPropagation(); 
+    const drawer = document.getElementById('drawer');
+    const overlay = document.getElementById('drawerOverlay');
+    const btn = document.getElementById('menuBtn');
+    if (drawer.classList.contains('open')) {
+      drawer.classList.remove('open');
+      overlay.classList.remove('open');
+      btn.classList.remove('active');
+    } else {
+      drawer.classList.add('open');
+      overlay.classList.add('open');
+      btn.classList.add('active');
+    }
+  }
+
+  function openInvite() {
+    toggleDrawer(); 
+    document.getElementById('inviteOverlay').classList.add('active');
+    document.getElementById('inviteCard').classList.add('active');
+  }
+  function closeInvite() {
+    document.getElementById('inviteOverlay').classList.remove('active');
+    document.getElementById('inviteCard').classList.remove('active');
+    const btn = document.getElementById('transmitBtn');
+    btn.innerText = '[ SEAL & SEND ]';
+    btn.classList.remove('waiting');
+  }
+
+  function transmitInvite(btn) {
+    btn.innerText = '[ AWAITING VOW... ]';
+    btn.classList.add('waiting');
+    setTimeout(() => {
+      if(document.getElementById('inviteOverlay').classList.contains('active')) {
+        btn.innerText = '[ BOUND ]';
+        btn.classList.remove('waiting');
+        btn.style.color = 'var(--accent)';
+        btn.style.borderColor = 'var(--accent)';
+        setTimeout(() => {
+           closeInvite();
+           alert('对方已签下誓约，同频档案已建立。');
+        }, 1000);
+      }
+    }, 3000);
+  }
+
+  const quotes = ["“ 今天风很大，出门记得戴围巾。 ”", "“ 想和你一起看今年的第一场雪。 ”", "“ 听到了吗？我的心跳在为你加速。 ”"];
+  let quoteIndex = 0;
+  const quoteEl = document.getElementById('typingQuote');
+  let charIndex = 0;
+  let isDeleting = false;
+
+  function typeQuote() {
+    const currentQuote = quotes[quoteIndex];
+    if (isDeleting) {
+      quoteEl.innerHTML = currentQuote.substring(0, charIndex - 1);
+      charIndex--;
+    } else {
+      quoteEl.innerHTML = currentQuote.substring(0, charIndex + 1) + '<span class="cursor"></span>';
+      charIndex++;
+    }
+    let typeSpeed = isDeleting ? 30 : 100;
+    if (!isDeleting && charIndex === currentQuote.length) {
+      typeSpeed = 2500; isDeleting = true;
+    } else if (isDeleting && charIndex === 0) {
+      isDeleting = false; quoteIndex = (quoteIndex + 1) % quotes.length; typeSpeed = 500;
+    }
+    setTimeout(typeQuote, typeSpeed);
+  }
+  setTimeout(typeQuote, 1000);
+</script>
+</body>
+</html>
