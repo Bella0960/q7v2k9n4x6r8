@@ -302,7 +302,7 @@ test('社交二连最后一个成员失败时整组回滚：0018 不得残留', 
       'the failed 0019 table must not exist');
     // 恢复后重放：social 二组一次性补齐。email_verification 已在 ledger。
     assert.deepEqual(applyMigrations(exec, 3),
-      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context']);
+      ['0018_mao_social_encrypted', '0019_mao_social_push_consent', '0020_cloud_role_context', '0021_account_session_device_binding']);
     assert.deepEqual(appliedVersions(exec), MIGRATIONS.map(m => m.version));
     assert.equal(exec('PRAGMA integrity_check')[0].integrity_check, 'ok');
   } finally {

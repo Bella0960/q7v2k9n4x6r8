@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHarness } from './fixtures/admin-cloud-harness.mjs';
+import { createHarness, SENTINELS } from './fixtures/admin-cloud-harness.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -44,7 +44,7 @@ test('security settings identify the current device only after server-side crede
   assert.equal(forged.json.devices.find(item => item.id === deviceId)?.current, false);
 });
 
-test('device revocation remains a real account-owned operation and removes the device from active state', async () => {
+test('device revocation immediately revokes only the linked device sessions', async () => {
   const h = createHarness();
   const account = await h.createActiveUser('DeviceRevokeOwner');
   const currentId = 'CURRENT_DEVICE_112233445566';
@@ -52,13 +52,52 @@ test('device revocation remains a real account-owned operation and removes the d
   const currentSecret = 'C'.repeat(43);
   const otherSecret = 'O'.repeat(43);
   assert.equal((await registerDevice(h, account, currentId, currentSecret, '当前手机')).status, 200);
-  assert.equal((await registerDevice(h, account, otherId, otherSecret, '另一台设备')).status, 200);
+
+  const sameSessionSecondDevice = await registerDevice(h, account, otherId, otherSecret, '另一台设备');
+  assert.equal(sameSessionSecondDevice.status, 401,
+    'one browser login session cannot silently bind to two different devices');
+
+  const otherLogin = await h.call('/api/accounts/login', {
+    method: 'POST',
+    body: { identifier: 'DeviceRevokeOwner', password: SENTINELS.password }
+  });
+  assert.equal(otherLogin.status, 200);
+  const otherToken = String(otherLogin.headers.get('set-cookie') || '').match(/MAO_SESSION=([^;]+)/)?.[1] || '';
+  assert.match(otherToken, /^[A-Za-z0-9_-]{32,128}$/);
+  const otherSession = { accountId: account.accountId, cookie: 'MAO_SESSION=' + otherToken };
+  assert.equal((await registerDevice(h, otherSession, otherId, otherSecret, '另一台设备')).status, 200);
+
+  const currentSecurity = await h.call('/api/accounts/security', {
+    cookie: account.cookie,
+    accountId: account.accountId,
+    headers: { 'x-device-auth': currentId + '.' + currentSecret }
+  });
+  assert.equal(currentSecurity.json.currentDeviceId, currentId);
+  const otherSecurity = await h.call('/api/accounts/security', {
+    cookie: otherSession.cookie,
+    accountId: account.accountId,
+    headers: { 'x-device-auth': otherId + '.' + otherSecret }
+  });
+  assert.equal(otherSecurity.json.currentDeviceId, otherId);
+  const mismatched = await h.call('/api/accounts/security', {
+    cookie: account.cookie,
+    accountId: account.accountId,
+    headers: { 'x-device-auth': otherId + '.' + otherSecret }
+  });
+  assert.equal(mismatched.json.currentDeviceId, null,
+    'a valid credential from another device cannot mark this session as current');
 
   const revoke = await h.admin('/api/accounts/devices/' + otherId + '/revoke', account, {
     method: 'POST', body: {}
   });
   assert.equal(revoke.status, 200);
   assert.equal(revoke.json.revoked, true);
+  assert.equal(revoke.json.sessionsRevoked, 1);
+
+  const kickedOut = await h.call('/api/accounts/me', { cookie: otherSession.cookie });
+  assert.equal(kickedOut.status, 401, 'the revoked device session must immediately lose account access');
+  const currentStillActive = await h.call('/api/accounts/me', { cookie: account.cookie });
+  assert.equal(currentStillActive.status, 200, 'the current device session must remain active');
 
   const security = await h.call('/api/accounts/security', {
     cookie: account.cookie,
@@ -67,6 +106,8 @@ test('device revocation remains a real account-owned operation and removes the d
   });
   assert.equal(security.json.devices.find(item => item.id === currentId)?.current, true);
   assert.ok(security.json.devices.find(item => item.id === otherId)?.revokedAt);
+  const revokedSession = security.json.sessions.find(item => item.deviceId === otherId);
+  assert.ok(revokedSession?.revokedAt, 'device revocation also closes its linked login session');
   const repeated = await h.admin('/api/accounts/devices/' + otherId + '/revoke', account, {
     method: 'POST', body: {}
   });
@@ -154,6 +195,9 @@ test('account settings use a central frosted modal and in-place device/session a
   assert.match(js, /panel\.scrollIntoView/);
   assert.match(js, /x-device-auth/);
   assert.match(js, /\/api\/accounts\/devices\/.*\/revoke/);
+  assert.match(js, /store\.bindMaoAccountSessionDevice|deviceId/);
+  assert.match(js, /deviceLabel/);
+
   assert.match(js, /\/api\/accounts\/email\/change\/send/);
   assert.match(js, /\/api\/accounts\/email\/change\/confirm/);
   assert.match(css, /backdrop-filter:blur\(32px\) saturate\(120%\)/);
