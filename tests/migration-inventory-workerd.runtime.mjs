@@ -19,7 +19,7 @@ assert.ok(prefix, 'Set MIGRATION_WORKERD_DEPS to the isolated Miniflare installa
 const require = createRequire(resolve(prefix, 'package.json'));
 const { Miniflare } = require('miniflare');
 const versions = MIGRATIONS.map(({ version }) => version);
-assert.equal(versions.length, 20);
+assert.equal(versions.length, 21);
 
 const bundle = await build({
   bundle: true, write: false, format: 'esm', external: ['cloudflare:workers'],
