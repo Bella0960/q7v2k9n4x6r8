@@ -291,3 +291,58 @@ test('源码守卫：绑正式角色、写失败有返回、无重复 AI 通道'
   assert.ok(script.includes('safeSrc'), '头像地址必须过白名单');
   assert.equal(/Made by|作者：/.test(page), false, 'no developer signature');
 });
+
+
+test('新版情侣空间使用双人影像主视觉，并移除样例图片与模拟邀请成功', () => {
+  assert.match(page, /class="poster-stage"/);
+  assert.match(page, /id="wishPreview"/);
+  assert.match(page, /id="archivePreview"/);
+  assert.match(page, /id="inviteOverlay"/);
+  assert.doesNotMatch(page, /images\.unsplash\.com|AWAITING VOW|对方已签下誓约/);
+  for (const key of [
+    'maoer_couple_profile_', 'maoer_couple_bucket_', 'maoer_couple_moments_',
+    'maoer_couple_msgs_', 'maoer_couple_checkin_', 'maoer_couple_mood_'
+  ]) assert.ok(page.includes(key), 'existing storage key must remain: ' + key);
+});
+
+test('新版档案抽屉从既有数据实时显示心愿、记忆、悄悄话和今日心情', () => {
+  const store = makeStore();
+  const r = makeRuntime({ store });
+
+  r.sb.openSheet('bucket');
+  r.get('bucketInput').value = '一起去看雪';
+  r.sb.addBucket();
+  assert.match(r.get('wishPreview').innerHTML, /一起去看雪/);
+
+  r.sb.openSheet('moments');
+  r.get('momentInput').value = '第一次一起看海';
+  r.sb.addMoment();
+  assert.match(r.get('archivePreview').innerHTML, /第一次一起看海/);
+
+  r.sb.openSheet('msg');
+  r.get('msgInput').value = '晚安，明天见';
+  r.sb.addMsg();
+  assert.match(r.get('archivePreview').innerHTML, /晚安，明天见/);
+
+  r.sb.openSheet('mood');
+  r.get('moodA').value = '今天很开心';
+  r.get('moodB').value = '我也是';
+  r.sb.saveMood();
+  assert.match(r.get('archivePreview').innerHTML, /今天很开心/);
+  assert.match(r.get('archivePreview').innerHTML, /我也是/);
+});
+
+test('新版主页姓名、照片占位和纪念日由现有角色资料驱动', () => {
+  const store = makeStore({
+    maoer_couple_profile_roleA: JSON.stringify({
+      nameA: '阿岚', nameB: '白露', startDate: '2026-01-01',
+      partnerId: 'roleB', myAvatar: '', taAvatar: ''
+    })
+  });
+  const r = makeRuntime({ store });
+  assert.equal(r.get('heroNameA').textContent, '阿岚');
+  assert.equal(r.get('heroNameB').textContent, '白露');
+  assert.equal(r.get('coupleNames').textContent, '阿岚 × 白露');
+  assert.ok(r.get('nextTarget').textContent.endsWith('DAYS'));
+  assert.equal(r.get('chatBtn').style.display, 'inline-block');
+});
