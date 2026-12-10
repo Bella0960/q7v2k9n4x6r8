@@ -17,7 +17,18 @@ export function parseContractTap(output, exitCode) {
   const invalid = () => { throw new Error('Incomplete, ambiguous or unsupported chat contract TAP'); };
   if (start < 0) invalid();
 
-  while ((match = /^# Subtest: (.+)$/.exec(lines[index]))) {
+  while (index < lines.length) {
+    // TAP permits diagnostic comments between top-level test records. Keep
+    // ignoring only valid TAP comments; summary lines and arbitrary output
+    // still fail the strict footer/record validation below.
+    if (lines[index]?.startsWith('# ') &&
+        !/^# (?:tests|suites|pass|fail|cancelled|skipped|todo|duration_ms)\b/.test(lines[index]) &&
+        !lines[index].startsWith('# Subtest: ')) {
+      index++;
+      continue;
+    }
+    match = /^# Subtest: (.+)$/.exec(lines[index]);
+    if (!match) break;
     const name = match[1];
     const result = /^(ok|not ok) (\d+) - (.+)$/.exec(lines[index + 1]);
     if (!result || Number(result[2]) !== tests.size + 1 || result[3] !== name ||
