@@ -599,7 +599,7 @@ button{color:inherit}
     $('bucketDesc').textContent = bucket.filter(x=>x&&x.done).length+'/'+bucket.length+' 件';
     $('momentsDesc').textContent = moments.length+' 段';
     $('msgDesc').textContent = msgs.length+' 条';
-    const todayMood=mood[today()]||['',''];
+    const todayMood=Array.isArray(mood[today()])?mood[today()]:['',''];
     $('moodDesc').textContent = todayMood.some(Boolean) ? '已记录' : '记录';
     $('archiveCount').textContent = (moments.length+msgs.length+checkins.length)+' ENTRIES';
     renderArchivePreview();
@@ -617,7 +617,7 @@ button{color:inherit}
     if(lastMoment)entries.push({label:'MEMORY',date:lastMoment.created||'',text:lastMoment.text||''});
     const lastMsg=msgs.slice().sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0))[0];
     if(lastMsg)entries.push({label:'WHISPER',date:lastMsg.time||'',text:lastMsg.text||''});
-    const todayMood=mood[today()]||['',''];
+    const todayMood=Array.isArray(mood[today()])?mood[today()]:['',''];
     if(todayMood.some(Boolean))entries.push({label:'TODAY',date:today(),text:[todayMood[0],todayMood[1]].filter(Boolean).join(' / ')});
     if(checkins.length)entries.push({label:'CHECK IN',date:checkins[checkins.length-1],text:'累计 '+checkins.length+' 次同频打卡'});
     const archive=$('archivePreview');
@@ -643,7 +643,6 @@ button{color:inherit}
     $('inviteOverlay').classList.remove('active');
   };
 
-  let currentSheet = '';
   let currentSheet = '';
   function openSheet(type){
     if($('drawer').classList.contains('open')) window.toggleDrawer();
