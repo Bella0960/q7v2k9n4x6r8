@@ -14,8 +14,8 @@ body.terminal-subpage input:not([type=checkbox]):not([type=radio]):not([type=ran
 body.terminal-subpage input:focus,body.terminal-subpage select:focus,body.terminal-subpage textarea:focus{outline:none!important;border-bottom-color:var(--terminal-ink)!important;box-shadow:none!important}
 body.terminal-subpage .card,body.terminal-subpage .panel,body.terminal-subpage .settings-card,body.terminal-subpage .section-card{border-radius:0!important;box-shadow:none!important}
 body.terminal-subpage button{box-shadow:none}
-body.terminal-subpage dialog,body.terminal-subpage .modal,body.terminal-subpage .modal-content,body.terminal-subpage .dialog-panel{border:1px solid rgba(255,255,255,.72)!important;border-radius:0!important;background:rgba(247,247,247,.68)!important;color:var(--terminal-ink)!important;box-shadow:0 18px 60px rgba(20,20,20,.06)!important;-webkit-backdrop-filter:blur(28px) saturate(115%)!important;backdrop-filter:blur(28px) saturate(115%)!important}
-body.terminal-subpage dialog::backdrop,body.terminal-subpage .modal-backdrop{background:rgba(247,247,247,.28)!important;-webkit-backdrop-filter:blur(12px)!important;backdrop-filter:blur(12px)!important}
+body.terminal-subpage dialog,body.terminal-subpage .modal,body.terminal-subpage .modal-content,body.terminal-subpage .dialog-panel{border:1px solid rgba(255,255,255,.72)!important;border-radius:0!important;background:rgba(247,247,247,.58)!important;color:var(--terminal-ink)!important;box-shadow:0 18px 60px rgba(20,20,20,.06)!important;-webkit-backdrop-filter:blur(32px) saturate(120%)!important;backdrop-filter:blur(28px) saturate(115%)!important}
+body.terminal-subpage dialog::backdrop,body.terminal-subpage .modal-backdrop{background:rgba(247,247,247,.20)!important;-webkit-backdrop-filter:blur(14px)!important;backdrop-filter:blur(12px)!important}
 body.terminal-subpage details summary::after{content:"+"}
 body.terminal-subpage details[open] summary::after{content:"−"}
 @media(max-width:430px){body.terminal-subpage{background:var(--terminal-paper)}body.terminal-subpage .phone-mockup{width:100vw!important}}

@@ -89,8 +89,14 @@ test('settings subpages share terminal navigation and contain no fake status str
     assert.doesNotMatch(html, /<div\b[^>]*class=["'][^"']*\bstatus-bar\b/i, page + ' must not draw a fake status bar');
   }
   const css = readFileSync(resolve(root, 'settings/css/terminal-subpages.css'), 'utf8');
+  const accountCss = readFileSync(resolve(root, 'account/manage.css'), 'utf8');
   assert.match(css, /content:"\[ ESC \]"/);
-  assert.match(css, /backdrop-filter:blur\(28px\) saturate\(115%\)/);
+  assert.match(css, /backdrop-filter:blur\(32px\) saturate\(120%\)/);
   assert.match(css, /border-radius:0!important/);
+  assert.match(css, /background:rgba\(247,247,247,\\.58\)!important/);
+  assert.match(accountCss, /\.current-label\s*\{[^}]*background:#754747[^}]*color:#fff/s);
+  assert.match(accountCss, /\.item-action\.danger:hover\s*\{/);
+  assert.match(accountCss, /\.item-action\.danger:active\s*\{/);
+
 });
 
