@@ -57,6 +57,10 @@ button,input,textarea{font:inherit}
 html,body { background:#E0E0E0;color:#111;font-family:"Songti SC","SimSun","STSong",serif; }
 .page { width:min(430px,100vw);min-height:100dvh;background:#F7F7F7;padding:calc(env(safe-area-inset-top) + 18px) 27px calc(env(safe-area-inset-bottom) + 28px) 38px; }
 .head { gap:16px;padding-bottom:16px;border-bottom:1px solid #EAEAEA; }
+.head { display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center; }
+.back { justify-self:start; }
+.title { justify-self:center;text-align:center;white-space:nowrap; }
+
 .back { font:9px "Courier New",monospace;letter-spacing:1px;padding:4px 0;color:#111; }
 .back:focus { outline:none; }
 .back:focus-visible { color:#886060; }
@@ -92,7 +96,7 @@ html,body { background:#E0E0E0;color:#111;font-family:"Songti SC","SimSun","STSo
 <body>
 <main class="page">
   <header class="head">
-    <button class="back" type="button" aria-label="返回设置" onclick="history.back()">[ ESC ]</button>
+    <button class="back" type="button" aria-label="返回设置" onclick="location.href='../settings/settings.html'">[ ESC ]</button>
     <div class="title">MCP 连接中心</div>
   </header>
   <div class="eyebrow">MODEL CONTEXT PROTOCOL</div>

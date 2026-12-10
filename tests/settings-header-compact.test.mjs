@@ -100,3 +100,11 @@ test('settings subpages share terminal navigation and contain no fake status str
 
 });
 
+
+test('MCP settings keep a centered terminal title and return directly to the settings index', () => {
+  const mcp = readFileSync(resolve(root, 'settings/mcp-connections.html'), 'utf8');
+  assert.match(mcp, /location\.href='\.\.\/settings\/settings\.html'/);
+  assert.doesNotMatch(mcp, /history\.back\(\)/);
+  assert.match(mcp, /grid-template-columns:minmax\(0,1fr\) auto minmax\(0,1fr\)/);
+  assert.match(mcp, /\.title \{ justify-self:center;text-align:center/);
+});
