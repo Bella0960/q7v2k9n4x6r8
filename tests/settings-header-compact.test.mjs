@@ -101,6 +101,13 @@ test('settings subpages share terminal navigation and contain no fake status str
 });
 
 
+test('seven-module settings shell routes data-route entries through its navigation controller', () => {
+  const html = readFileSync(resolve(root, 'settings/settings.html'), 'utf8');
+  const controller = readFileSync(resolve(root, 'settings/js/settings-shell.js'), 'utf8');
+  assert.match(html, /data-route="\.\.\/account\/manage\.html#devicesList"/);
+  assert.match(controller, /navigate\(route\.getAttribute\('data-route'\)\)/);
+});
+
 test('MCP settings keep a centered terminal title and return directly to the settings index', () => {
   const mcp = readFileSync(resolve(root, 'settings/mcp-connections.html'), 'utf8');
   assert.match(mcp, /location\.href='\.\.\/settings\/settings\.html'/);
