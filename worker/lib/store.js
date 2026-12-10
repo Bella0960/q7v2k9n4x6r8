@@ -128,7 +128,7 @@ class CloudStore {
          AND d.user_id = ?
          AND d.revoked_at IS NULL
          AND s.id = ?
-          AND s.device_id = d.id
+         AND s.device_id = d.id
          AND s.revoked_at IS NULL
          AND s.expires_at > ?
        LIMIT 1`,

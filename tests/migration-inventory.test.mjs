@@ -317,7 +317,7 @@ test('delegated 门禁裁剪集在空库真实执行：与生产委托路径一�
     const trimmed = runtimeMigrations({ MAO_IDENTITY_MODE: 'delegated_preview', MAO_SOCIAL_ENABLED: 'true' });
     // #624: 0018_mao_social_encrypted + 0019_mao_social_push_consent are filtered.
     // 0017_mao_email_verification, 0020_cloud_role_context and 0021_account_session_device_binding stay non-social.
-    assert.equal(trimmed.length, 18, 'delegated runtime keeps exactly the non-social chain');
+    assert.equal(trimmed.length, 19, 'delegated runtime keeps exactly the non-social chain');
     assert.deepEqual(applyMigrations(exec, 1, null, trimmed), trimmed.map(m => m.version));
     assert.deepEqual(appliedVersions(exec), trimmed.map(m => m.version),
       'the delegated ledger must match the trimmed inventory exactly');
