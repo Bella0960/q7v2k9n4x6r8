@@ -257,7 +257,7 @@
         .cloud-local-test:disabled { opacity: .55; }
 
         .cloud-action:last-of-type { border-bottom: 0; }
-        .cloud-action::after { content: '›'; color: var(--aux); font-size: 19px; }
+        .cloud-action::after { content:none; display:none; }
         .cloud-action[aria-disabled="true"] { opacity: .55; pointer-events: none; }
         .cloud-code-panel { padding: 10px 0 13px; }
         .cloud-inline-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
@@ -355,7 +355,40 @@
         html.dark .cloud-field select,
         html.dark .cloud-input,
         html.dark .cloud-control-row select { background: var(--card-2); }
-    </style>
+    
+/* Terminal skin for cloud controls; behavior and data bindings remain unchanged. */
+body.cloud-push-page { background:#E0E0E0; color:#111; font-family:"Songti SC","SimSun","STSong",serif; }
+body.cloud-push-page > .phone-mockup { width:min(430px,100vw);background:#F7F7F7;border:0;border-radius:0;box-shadow:none; }
+body.cloud-push-page > .phone-mockup > .header { border-bottom:1px solid #EAEAEA; }
+body.cloud-push-page > .phone-mockup > .header .back-btn { width:auto;min-width:40px;font:9px "Courier New",monospace;letter-spacing:1px;color:#111; }
+body.cloud-push-page > .phone-mockup > .header .back-btn svg { display:none; }
+body.cloud-push-page > .phone-mockup > .header .header-title { font:400 24px "Songti SC","SimSun",serif;letter-spacing:1px;color:#111; }
+.cloud-panel,.cloud-guide,.cloud-guide-status { background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding-left:0!important;padding-right:0!important; }
+.cloud-panel { padding-top:0!important;padding-bottom:0!important; }
+.cloud-row,.cloud-action,.cloud-details,.cloud-guide-status-item { border-radius:0!important;border-color:#EAEAEA!important; }
+.cloud-row { background:transparent!important;border-bottom:1px dashed #EAEAEA!important;padding-left:0!important;padding-right:0!important; }
+.cloud-action { background:transparent!important;border:0!important;border-bottom:1px dashed #EAEAEA!important;padding-left:0!important;padding-right:0!important;color:#333!important; }
+.cloud-action::after { content:none!important;display:none!important; }
+.cloud-details { border:0!important;border-bottom:1px dashed #EAEAEA!important;background:transparent!important; }
+.cloud-details summary { color:#111!important;font:13px "Songti SC","SimSun",serif; }
+.cloud-details summary::after { content:"+";transform:none!important;color:#886060; }
+.cloud-details[open] summary::after { content:"−";transform:none!important; }
+.cloud-field input,.cloud-field select,.cloud-input,.cloud-control-row select {
+  border:0!important;border-bottom:1px solid #C0C0C0!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;padding-left:0!important;
+}
+.cloud-button,.cloud-local-test {
+  border:0!important;border-bottom:1px solid #EAEAEA!important;border-radius:0!important;
+  background:transparent!important;color:#111!important;box-shadow:none!important;
+}
+.cloud-button.primary { color:#886060!important;border-color:#886060!important; }
+.cloud-result,.cloud-guide-item,.cloud-guide-limit { background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important; }
+.cloud-guide-title { font:400 17px "Songti SC","SimSun",serif!important;color:#111!important; }
+.cloud-guide-lead,.cloud-guide-item p,.cloud-guide-limit { color:#999!important;font:10px/1.8 "Songti SC","SimSun",serif!important; }
+.cloud-hint,.cloud-row-note,.cloud-guide-status-item p { color:#999!important; }
+.cloud-push-page button:focus { outline:none; }
+.cloud-push-page button:focus-visible { color:#886060!important; }
+</style>
 </head>
 <body class="cloud-push-page">
 <div class="phone-mockup">
@@ -363,7 +396,7 @@
     <header class="header">
         <div class="header-left">
             <button type="button" class="icon-btn back-btn" onclick="location.href='settings.html'" aria-label="返回设置">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4 7 12l8 8"/><path d="M7 12h13"/></svg>
+                [ ESC ]
             </button>
             <h1 class="header-title">云端推送</h1>
         </div>

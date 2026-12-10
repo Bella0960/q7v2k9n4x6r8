@@ -128,6 +128,7 @@ class CloudStore {
          AND d.user_id = ?
          AND d.revoked_at IS NULL
          AND s.id = ?
+         AND s.device_id = d.id
          AND s.revoked_at IS NULL
          AND s.expires_at > ?
        LIMIT 1`,
@@ -156,38 +157,51 @@ class CloudStore {
   }
 
   insertMaoAccountDevice(device) {
-    // A new device must be inserted only while both its MAO account and the
-    // exact enrolling browser session are still active. This closes the gap
-    // between asynchronous session validation and account-disable cleanup.
-    const inserted = this.exec(
-      `INSERT INTO devices
-        (id, user_id, secret_hash, label, platform, user_agent, ip_hash, created_at, last_seen_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (
-         SELECT 1
-         FROM mao_accounts a
-         INNER JOIN mao_account_sessions s ON s.account_id = a.id
-         WHERE a.id = ?
-           AND a.status = 'active'
-           AND s.id = ?
-           AND s.revoked_at IS NULL
-           AND s.expires_at > ?
-       )
-       RETURNING id`,
-      device.id,
-      device.userId,
-      device.secretHash,
-      device.label || '',
-      device.platform || '',
-      device.userAgent || '',
-      device.ipHash || '',
-      device.now,
-      device.now,
-      device.userId,
-      device.sessionId,
-      device.now
-    )[0] || null;
-    return Boolean(inserted);
+    // A newly enrolled account device and its exact browser session become
+    // linked in one transaction. A session cannot silently move between devices.
+    return this.transaction(() => {
+      const session = this.exec(
+        "SELECT device_id FROM mao_account_sessions WHERE id = ? AND account_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
+        device.sessionId,
+        device.userId,
+        device.now
+      )[0];
+      if (!session || (session.device_id && session.device_id !== device.id)) return false;
+      const inserted = this.exec(
+        `INSERT INTO devices
+          (id, user_id, secret_hash, label, platform, user_agent, ip_hash, created_at, last_seen_at)
+         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE EXISTS (
+           SELECT 1
+           FROM mao_accounts a
+           INNER JOIN mao_account_sessions s ON s.account_id = a.id
+           WHERE a.id = ?
+             AND a.status = 'active'
+             AND s.id = ?
+             AND s.revoked_at IS NULL
+             AND s.expires_at > ?
+         )
+         RETURNING id`,
+        device.id,
+        device.userId,
+        device.secretHash,
+        device.label || '',
+        device.platform || '',
+        device.userAgent || '',
+        device.ipHash || '',
+        device.now,
+        device.now,
+        device.userId,
+        device.sessionId,
+        device.now
+      )[0] || null;
+      if (!inserted) return false;
+      const linked = this.bindMaoAccountSessionDevice(
+        device.userId, device.sessionId, device.id, device.now
+      );
+      if (!linked) throw new Error('ACCOUNT_SESSION_DEVICE_BINDING_FAILED');
+      return true;
+    });
   }
 
   insertBootstrapDevice(device) {
@@ -221,43 +235,58 @@ class CloudStore {
   }
 
   refreshActiveDeviceProfile(deviceId, userId, secretHash, { label, platform, now, sessionId = null }) {
-    // Device re-enrollment follows asynchronous account-session checks. Re-check
-    // the exact MAO session at the SQL write boundary so a session revoked after
-    // route-level validation cannot still refresh an account-owned device.
+    // Device re-enrollment must not transfer a browser session to another
+    // device. Bind only an unlinked session or the same already-linked device.
     const normalizedUserId = String(userId || 'owner');
     if (normalizedUserId !== 'owner' && !sessionId) return false;
-    const refreshed = this.exec(
-      `UPDATE devices
-       SET label = ?, platform = ?, last_seen_at = ?
-       WHERE id = ? AND user_id = ? AND secret_hash = ? AND revoked_at IS NULL
-         AND (
-           (? = 'owner' AND ? IS NULL)
-           OR EXISTS (
-             SELECT 1
-             FROM mao_accounts a
-             INNER JOIN mao_account_sessions s ON s.account_id = a.id
-             WHERE a.id = devices.user_id
-               AND a.id = ?
-               AND a.status = 'active'
-               AND s.id = ?
-               AND s.revoked_at IS NULL
-               AND s.expires_at > ?
+    return this.transaction(() => {
+      let session = null;
+      if (normalizedUserId !== 'owner') {
+        session = this.exec(
+          "SELECT device_id FROM mao_account_sessions WHERE id = ? AND account_id = ? AND revoked_at IS NULL AND expires_at > ? LIMIT 1",
+          sessionId,
+          normalizedUserId,
+          now
+        )[0];
+        if (!session || (session.device_id && session.device_id !== deviceId)) return false;
+      }
+      const refreshed = this.exec(
+        `UPDATE devices
+         SET label = ?, platform = ?, last_seen_at = ?
+         WHERE id = ? AND user_id = ? AND secret_hash = ? AND revoked_at IS NULL
+           AND (
+             (? = 'owner' AND ? IS NULL)
+             OR EXISTS (
+               SELECT 1
+               FROM mao_accounts a
+               INNER JOIN mao_account_sessions s ON s.account_id = a.id
+               WHERE a.id = devices.user_id
+                 AND a.id = ?
+                 AND a.status = 'active'
+                 AND s.id = ?
+                 AND s.revoked_at IS NULL
+                 AND s.expires_at > ?
+             )
            )
-         )
-       RETURNING id`,
-      label || '',
-      platform || '',
-      now,
-      deviceId,
-      normalizedUserId,
-      secretHash,
-      normalizedUserId,
-      sessionId,
-      normalizedUserId,
-      sessionId,
-      now
-    )[0] || null;
-    return Boolean(refreshed);
+         RETURNING id`,
+        label || '',
+        platform || '',
+        now,
+        deviceId,
+        normalizedUserId,
+        secretHash,
+        normalizedUserId,
+        sessionId,
+        normalizedUserId,
+        sessionId,
+        now
+      )[0] || null;
+      if (!refreshed) return false;
+      if (normalizedUserId !== 'owner' && !this.bindMaoAccountSessionDevice(
+        normalizedUserId, sessionId, deviceId, now
+      )) throw new Error('ACCOUNT_SESSION_DEVICE_BINDING_FAILED');
+      return true;
+    });
   }
 
   touchDevice(deviceId, now) {
@@ -2444,28 +2473,52 @@ class CloudStore {
     ).length;
   }
 
+  bindMaoAccountSessionDevice(accountId, sessionId, deviceId, now) {
+    if (!accountId || !sessionId || !deviceId) return false;
+    return Boolean(this.exec(
+      `UPDATE mao_account_sessions
+       SET device_id = ?
+       WHERE id = ? AND account_id = ?
+         AND revoked_at IS NULL AND expires_at > ?
+         AND (device_id IS NULL OR device_id = ?)
+         AND EXISTS (
+           SELECT 1 FROM devices d
+           WHERE d.id = ? AND d.user_id = ? AND d.revoked_at IS NULL
+         )
+       RETURNING id`,
+      deviceId, sessionId, accountId, now, deviceId, deviceId, accountId
+    )[0]);
+  }
+
   createMaoAccountSession(session) {
-    // Re-check the account state in the same SQL statement that inserts the
-    // session. A login may finish password hashing after an administrator has
-    // already disabled or permanently revoked the account.
+    // Re-check account and optional device state in the same statement that
+    // inserts the session. A browser-selected device ID is never trusted here.
+    const deviceId = session.deviceId || null;
     const inserted = this.exec(
       `INSERT INTO mao_account_sessions
-        (id, account_id, token_hash, created_at, expires_at, last_used_at)
-       SELECT ?, ?, ?, ?, ?, ?
+        (id, account_id, token_hash, created_at, expires_at, last_used_at, device_id)
+       SELECT ?, ?, ?, ?, ?, ?, ?
        WHERE EXISTS (
          SELECT 1 FROM mao_accounts
          WHERE id = ? AND status IN ('pending_invite', 'active')
        )
+       AND (
+         ? IS NULL OR EXISTS (
+           SELECT 1 FROM devices d
+           WHERE d.id = ? AND d.user_id = ? AND d.revoked_at IS NULL
+         )
+       )
        RETURNING id`,
       session.id, session.accountId, session.tokenHash, session.now,
-      session.expiresAt, session.now, session.accountId
+      session.expiresAt, session.now, deviceId, session.accountId,
+      deviceId, deviceId, session.accountId
     )[0] || null;
     return Boolean(inserted);
   }
 
   getMaoAccountSession(tokenHash) {
     return this.exec(
-      "SELECT s.id AS session_id, s.account_id, s.expires_at, s.revoked_at AS session_revoked_at, a.id, a.username, a.role, a.status, a.qq_email, a.qq_email_verified_at, a.authorized_at, a.disabled_at, a.revoked_at FROM mao_account_sessions s INNER JOIN mao_accounts a ON a.id = s.account_id WHERE s.token_hash = ? LIMIT 1",
+      "SELECT s.id AS session_id, s.account_id, s.device_id, s.expires_at, s.revoked_at AS session_revoked_at, a.id, a.username, a.role, a.status, a.qq_email, a.qq_email_verified_at, a.authorized_at, a.disabled_at, a.revoked_at FROM mao_account_sessions s INNER JOIN mao_accounts a ON a.id = s.account_id WHERE s.token_hash = ? LIMIT 1",
       tokenHash
     )[0] || null;
   }
@@ -3073,7 +3126,7 @@ class CloudStore {
 
   listMaoAccountSessions(accountId) {
     return this.exec(
-      "SELECT id, created_at, expires_at, last_used_at, revoked_at FROM mao_account_sessions WHERE account_id = ? ORDER BY last_used_at DESC, created_at DESC LIMIT 100",
+      "SELECT id, device_id, created_at, expires_at, last_used_at, revoked_at FROM mao_account_sessions WHERE account_id = ? ORDER BY last_used_at DESC, created_at DESC LIMIT 100",
       accountId
     );
   }
@@ -3105,16 +3158,21 @@ class CloudStore {
       )[0];
       if (!device || device.revoked_at) return false;
 
-      // Device credential revocation and every dependent cleanup form one
-      // security transition. A failed cleanup must not leave a half-revoked
-      // device with stale presence, leases, pairing tokens, or queued work.
+      // Revoke every login session explicitly bound to this device in the same
+      // transaction as its credential, subscriptions, presence and queued work.
+      const sessionsRevoked = this.exec(
+        "UPDATE mao_account_sessions SET revoked_at = ? WHERE account_id = ? AND device_id = ? AND revoked_at IS NULL RETURNING id",
+        now,
+        accountId,
+        deviceId
+      ).length;
       this.revokeDevice(deviceId, now);
       this.exec(
         "UPDATE activity_queue SET status = 'superseded', locked_by = NULL, locked_until = NULL, updated_at = ? WHERE device_id = ? AND status IN ('waiting', 'retry', 'running')",
         now,
         deviceId
       );
-      return true;
+      return { sessionsRevoked };
     });
   }
 
@@ -3156,6 +3214,60 @@ class CloudStore {
         keepSessionId
       );
       return true;
+    });
+  }
+
+  updateMaoAccountEmailWithVerifiedChallenge({ accountId, sessionId, email, emailHash, challengeId, codeHash, now }) {
+    return this.transaction(() => {
+      const account = this.exec(
+        `SELECT a.id FROM mao_accounts a
+         WHERE a.id = ? AND a.status = 'active'
+           AND EXISTS (
+             SELECT 1 FROM mao_account_sessions s
+             WHERE s.id = ? AND s.account_id = a.id
+               AND s.revoked_at IS NULL AND s.expires_at > ?
+           )
+         LIMIT 1`,
+        accountId, sessionId, now
+      )[0];
+      if (!account) return 'account_unavailable';
+      const challenge = this.exec(
+        "SELECT id, code_hash, attempts FROM mao_email_verification_challenges WHERE id = ? AND email_hash = ? AND consumed_at IS NULL AND expires_at > ? LIMIT 1",
+        challengeId, emailHash, now
+      )[0];
+      if (!challenge) return 'not_found';
+      const attempts = Number(challenge.attempts || 0);
+      if (attempts >= 5) {
+        this.exec("UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL", now, challengeId);
+        return 'attempts_exceeded';
+      }
+      if (!timingSafeEqualHex(String(challenge.code_hash || ''), String(codeHash || ''))) {
+        const nextAttempts = attempts + 1;
+        this.exec(
+          "UPDATE mao_email_verification_challenges SET attempts = ?, consumed_at = CASE WHEN ? >= 5 THEN ? ELSE consumed_at END WHERE id = ? AND consumed_at IS NULL",
+          nextAttempts, nextAttempts, now, challengeId
+        );
+        return nextAttempts >= 5 ? 'attempts_exceeded' : 'invalid';
+      }
+      const existing = this.exec(
+        "SELECT id FROM mao_accounts WHERE id != ? AND qq_email = ? AND qq_email_verified_at IS NOT NULL LIMIT 1",
+        accountId, email
+      )[0];
+      if (existing) {
+        this.exec("UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL", now, challengeId);
+        return 'email_taken';
+      }
+      const consumed = this.exec(
+        "UPDATE mao_email_verification_challenges SET consumed_at = ? WHERE id = ? AND email_hash = ? AND consumed_at IS NULL AND expires_at > ? AND attempts < 5 RETURNING id",
+        now, challengeId, emailHash, now
+      )[0];
+      if (!consumed) return 'not_found';
+      const updated = this.exec(
+        "UPDATE mao_accounts SET qq_email = ?, qq_email_verified_at = ?, updated_at = ? WHERE id = ? AND status = 'active' RETURNING id",
+        email, now, now, accountId
+      )[0];
+      if (!updated) return 'account_unavailable';
+      return this.getMaoAccountById(accountId);
     });
   }
 

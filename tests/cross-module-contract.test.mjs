@@ -40,7 +40,7 @@ test('footprint follows the local current date and keeps week, calendar and gene
 
 
 test('partner protocol settings edit only the global key', () => {
-  assert.match(globalSettings, /window\.location\.href='\.\.\/worldbook\/settings\/rp-protocol\.html'/);
+  assert.match(globalSettings, /data-route="\.\.\/worldbook\/settings\/rp-protocol\.html"/);
   assert.match(globalSettings, /伴侣协议/);
   assert.doesNotMatch(chatSettings, /rp-protocol\.html|伴侣协议/);
   assert.match(rpProtocolPage, /var STORAGE_KEY = 'chat_rp_protocol_';/);

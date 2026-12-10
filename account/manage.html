@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#F7F7F8">
-  <title>MAO · 账号管理</title>
+  <title>账户与安全 · Settings</title>
   <link rel="stylesheet" href="./manage.css?v=20261111-nav1">
   <script src="./manage.js" defer></script>
 </head>
 <body>
   <main class="manage-shell">
     <header class="manage-header">
-      <a class="back-link" href="../settings/settings.html" aria-label="返回设置">返回设置</a>
-      <div><div class="eyebrow">ACCOUNT CENTER</div><h1>账号管理</h1></div>
-      <span class="header-mark">MAO</span>
+      <a class="back-link" href="../settings/settings.html" aria-label="返回设置">[ ESC ]</a>
+      <div><div class="eyebrow">ACCOUNT CENTER</div><h1>账户与安全</h1></div>
+      <span class="header-mark">01 / ACCOUNT</span>
     </header>
 
     <section class="identity-card">
@@ -36,19 +36,21 @@
       <div class="info-card">
         <div class="info-row"><span>永久 ID</span><strong id="profileId">—</strong></div>
         <div class="info-row"><span>用户名</span><strong id="profileUsername">—</strong></div>
-        <div class="info-row"><span>QQ 邮箱</span><strong id="profileEmail">未绑定</strong></div>
-        <p class="helper-note">QQ 邮箱所有权验证功能正在完善，未验证邮箱暂不能用于邀请码授权。</p>
+        <button class="info-row info-row-action" id="emailBindingButton" type="button" aria-haspopup="dialog"><span>绑定邮箱</span><strong id="profileEmail">未绑定</strong><span class="row-action-label">[ EDIT ]</span></button>
+        <p class="helper-note">邮箱变更需要完成新邮箱验证码验证；永久 ID 与登录身份由服务器管理。</p>
       </div>
+      <p class="inline-message" id="accountPageStatus" role="status" aria-live="polite"></p>
     </section>
 
     <section class="manage-section">
-      <div class="section-heading"><h2>登录设备</h2><span>DEVICES</span></div>
-      <div class="info-card" id="devicesList"><p class="empty-note">正在读取设备…</p></div>
+      <button class="section-heading accordion-trigger" id="devicesToggle" type="button" aria-expanded="false" aria-controls="devicesList"><span class="section-heading-label">登录设备</span><span class="section-state" id="devicesState">[ CLOSED ]</span></button>
+      <div class="info-card accordion-panel" id="devicesList" aria-hidden="true" hidden><p class="empty-note">正在读取设备…</p></div>
+      <p class="helper-note">撤销设备会同时退出与其明确关联的登录会话；显示“设备未关联”的旧会话，需要在登录会话中单独撤销。</p>
     </section>
 
     <section class="manage-section">
-      <div class="section-heading"><h2>登录会话</h2><span>SESSIONS</span></div>
-      <div class="info-card" id="sessionsList"><p class="empty-note">正在读取会话…</p></div>
+      <button class="section-heading accordion-trigger" id="sessionsToggle" type="button" aria-expanded="false" aria-controls="sessionsList"><span class="section-heading-label">登录会话</span><span class="section-state" id="sessionsState">[ CLOSED ]</span></button>
+      <div class="info-card accordion-panel" id="sessionsList" aria-hidden="true" hidden><p class="empty-note">正在读取会话…</p></div>
     </section>
 
     <section class="manage-section">
@@ -77,5 +79,30 @@
       </div>
     </div>
   </dialog>
+
+  <dialog id="emailBindingDialog" class="account-action-dialog email-binding-dialog" aria-labelledby="emailBindingTitle" aria-describedby="emailBindingNotice">
+    <div class="account-action-content">
+      <div class="eyebrow">EMAIL / VERIFICATION</div>
+      <h2 id="emailBindingTitle">绑定邮箱</h2>
+      <p id="emailBindingNotice" class="email-binding-notice" hidden></p>
+      <form id="emailBindingForm" novalidate>
+        <label class="modal-field">QQ 邮箱
+          <input id="emailBindingInput" name="qqEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" required>
+        </label>
+        <div class="email-code-row">
+          <label class="modal-field">邮箱验证码
+            <input id="emailBindingCode" name="emailCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          </label>
+          <button id="sendEmailCode" class="modal-text-action" type="button">[ SEND CODE ]</button>
+        </div>
+        <p id="emailBindingMessage" class="email-binding-message" role="status" aria-live="polite"></p>
+      </form>
+      <div class="account-action-buttons">
+        <button type="button" id="cancelEmailBinding">[ CANCEL ]</button>
+        <button type="submit" id="confirmEmailBinding" form="emailBindingForm">[ VERIFY & SAVE ]</button>
+      </div>
+    </div>
+  </dialog>
+
 </body>
 </html>

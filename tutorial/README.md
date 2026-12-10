@@ -4,8 +4,9 @@ The desktop app `教程` is the user-facing guide and test notebook for the phon
 
 ## Current coverage
 
-- 54 guides total, including every one of the 29 desktop app shortcuts (including the Tutorial app itself).
+- 55 guides total, including every one of the 29 desktop app shortcuts (including the Tutorial app itself).
 - Chat-specific sections: composer `+` menu, conversation settings, reply-bubble modes, proactive contact vs. follow-up, role stickers, avatar archive / pair builder, generated-image gallery, private/public images, image recognition, and chat memory/time options.
+- Settings coverage: seven numbered modules, central translucent email-verification editor, in-place device/session accordions, verified `[ CURRENT ]` and `[ REVOKE ]` device states, API/MCP/model tools, cloud permissions, appearance, chat experience, backup/restore and advanced theme tools.
 - 11 FAQs covering common entry-point confusion, per-role isolation, image prerequisites, private-gallery auto-send behavior, background push limitations, and recording Bugs.
 - Local per-guide test checkbox, step-by-step progress, free-text issue notes, and exportable test report.
 

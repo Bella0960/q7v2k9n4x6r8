@@ -1281,7 +1281,7 @@ test('takeout cart stays bound to one restaurant and checkout uses the cart rest
 });
 
 test('partner protocol is managed globally from desktop settings and shared by every chat', () => {
-  assert.match(globalSettings, /window\.location\.href='\.\.\/worldbook\/settings\/rp-protocol\.html'/);
+  assert.match(globalSettings, /data-route="\.\.\/worldbook\/settings\/rp-protocol\.html"/);
   assert.match(globalSettings, /伴侣协议/);
   assert.doesNotMatch(chatSettings, /rp-protocol\.html|伴侣协议/);
   assert.match(rpProtocolPage, /var STORAGE_KEY = 'chat_rp_protocol_';/);

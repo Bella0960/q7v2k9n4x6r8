@@ -114,29 +114,45 @@ async function callExistingAccountWorker(env, operation, body) {
   if (typeof binding?.fetch !== 'function') {
     throw new ApiError(503, 'IDENTITY_BRIDGE_NOT_READY', '尚未接通唯一 MAO 账号服务');
   }
-  if (!['authenticate', 'status', 'logout'].includes(operation)) {
+  const emailChangeSend = operation === 'email-change-send';
+  const emailChangeConfirm = operation === 'email-change-confirm';
+  if (!['authenticate', 'status', 'logout'].includes(operation) &&
+      !emailChangeSend && !emailChangeConfirm) {
     throw new ApiError(503, 'IDENTITY_BRIDGE_NOT_READY', '不支持的统一身份操作');
   }
   const pathname = operation === 'authenticate' ? '/api/accounts/login' :
-    operation === 'status' ? '/api/accounts/me' : '/api/accounts/logout';
+    operation === 'status' ? '/api/accounts/me' :
+      operation === 'logout' ? '/api/accounts/logout' :
+        emailChangeSend ? '/api/accounts/email/change/send' :
+          '/api/accounts/email/change/confirm';
   const token = String(body?.sessionToken || '');
   if (operation !== 'authenticate' && !SESSION_TOKEN_RE.test(token)) {
-    throw new ApiError(401, 'LOGIN_REQUIRED', '原管理员登录会话无效，请重新登录');
+    throw new ApiError(401, 'LOGIN_REQUIRED', '原账号登录会话无效，请重新登录');
   }
   const headers = operation === 'authenticate'
     ? { 'content-type': 'application/json', origin: INTERNAL_ORIGIN }
-    : operation === 'logout'
-      ? { authorization: 'Bearer ' + token, origin: INTERNAL_ORIGIN }
-      : { authorization: 'Bearer ' + token };
+    : operation === 'status'
+      ? { authorization: 'Bearer ' + token }
+      : operation === 'logout'
+        ? { authorization: 'Bearer ' + token, origin: INTERNAL_ORIGIN }
+        : { authorization: 'Bearer ' + token, origin: INTERNAL_ORIGIN, 'content-type': 'application/json' };
+  const requestBody = operation === 'authenticate'
+    ? {
+        identifier: String(body?.identifier || '').trim(),
+        password: String(body?.password || '')
+      }
+    : emailChangeSend
+      ? { qqEmail: String(body?.qqEmail || '').trim() }
+      : emailChangeConfirm
+        ? {
+            qqEmail: String(body?.qqEmail || '').trim(),
+            emailCode: String(body?.emailCode || '').trim()
+          }
+        : null;
   const request = new Request(INTERNAL_ORIGIN + pathname, {
     method: operation === 'status' ? 'GET' : 'POST',
     headers,
-    ...(operation === 'authenticate' ? {
-      body: JSON.stringify({
-        identifier: String(body?.identifier || '').trim(),
-        password: String(body?.password || '')
-      })
-    } : {})
+    ...(requestBody ? { body: JSON.stringify(requestBody) } : {})
   });
   let response;
   try {
@@ -147,6 +163,17 @@ async function callExistingAccountWorker(env, operation, body) {
   let payload;
   try { payload = await response.json(); } catch {}
   if (!response.ok || payload?.ok !== true) {
+    if ((emailChangeSend || emailChangeConfirm) && payload?.error && typeof payload.error === 'object') {
+      if (response.status === 404) {
+        throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '统一账号服务尚未开放邮箱修改，请稍后再试');
+      }
+      const status = [400, 401, 403, 409, 429, 503].includes(response.status) ? response.status : 503;
+      throw new ApiError(
+        status,
+        String(payload.error.code || 'IDENTITY_AUTHORITY_UNAVAILABLE'),
+        String(payload.error.message || '统一账号服务未能确认邮箱修改结果')
+      );
+    }
     if (response.status === 401) {
       throw new ApiError(401, operation === 'authenticate' ? 'LOGIN_FAILED' : 'LOGIN_REQUIRED',
         operation === 'authenticate' ? '账号或密码不正确' : '原账号登录会话已失效');
@@ -164,12 +191,41 @@ async function callExistingAccountWorker(env, operation, body) {
     }
     return { loggedOut: true };
   }
+  if (emailChangeSend) {
+    if (payload.sent !== true) {
+      throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号服务未确认验证码发送结果');
+    }
+    return {
+      sent: true,
+      expiresIn: Number(payload.expiresIn) || 300,
+      retryAfter: Number(payload.retryAfter) || 60
+    };
+  }
+  if (emailChangeConfirm) {
+    const account = validateAuthorityAccount(payload.account);
+    if (account.id !== body?.accountId || payload.changed !== true) {
+      throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '统一账号服务返回的邮箱修改身份不匹配');
+    }
+    return {
+      changed: true,
+      account: {
+        ...account,
+        qqEmail: typeof payload.account.qqEmail === 'string' ? payload.account.qqEmail : null,
+        qqEmailVerified: payload.account.qqEmailVerified === true
+      }
+    };
+  }
   const account = validateAuthorityAccount(payload.account);
   if (operation === 'status') {
     if (account.id !== body?.accountId) {
       throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '唯一账号身份已改变');
     }
-    return account;
+    return {
+      ...account,
+      qqEmail: typeof payload.account.qqEmail === 'string' ? payload.account.qqEmail : null,
+      qqEmailVerified: payload.account.qqEmailVerified === true,
+      capabilities: { emailChange: payload.capabilities?.emailChange === true }
+    };
   }
   const authoritySessionToken = parseAuthoritySessionCookie(response);
   return { ...account, authoritySessionToken };

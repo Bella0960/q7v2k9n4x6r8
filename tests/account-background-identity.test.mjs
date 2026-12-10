@@ -25,10 +25,10 @@ test('background proof requires the exact active central session, not the local 
         (id,username,username_key,password_salt,password_hash,role,status,created_at,updated_at,authorized_at)
         VALUES(?,?,?,'salt','hash','user','active',?,?,?)`, id, username, username, timestamp, timestamp, timestamp);
     }
-    exec(`INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at)
-      VALUES(?,?,?,?,?,?)`, sessionId, accountId, hash, timestamp, timestamp+300000, timestamp);
     exec("INSERT INTO devices(id,secret_hash,user_id,created_at,last_seen_at) VALUES('device','hash',?,?,?)",
       accountId, timestamp, timestamp);
+    exec(`INSERT INTO mao_account_sessions(id,account_id,token_hash,created_at,expires_at,last_used_at,device_id)
+      VALUES(?,?,?,?,?,?,?)`, sessionId, accountId, hash, timestamp, timestamp+300000, timestamp, 'device');
     return createStore(exec);
   }
   const central = makeStore('central');

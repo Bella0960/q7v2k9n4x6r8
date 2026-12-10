@@ -33,6 +33,16 @@ test('identical failures are historical even when test order changes', () => {
   });
 });
 
+test('valid TAP diagnostic comments between test records do not make the report ambiguous', () => {
+  const clean = report([['first test', false], ['second test', false]]);
+  const commented = clean.stdout
+    .replace('# Subtest: first test', '# [Fanwai] optional context skipped: broken\n# Subtest: first test')
+    .replace('# Subtest: second test', '# diagnostic note\n# Subtest: second test');
+  assert.deepEqual(parseContractTap(commented, 0), new Map([
+    ['first test', false], ['second test', false]
+  ]));
+});
+
 test('a repaired test reduces the failure set', () => {
   const head = report([['first test', false], ['second test', false]]);
   assert.deepEqual(compareContractResults(baseline, head).fixedFailures, ['first test']);

@@ -19,7 +19,7 @@ assert.ok(prefix, 'Set MIGRATION_WORKERD_DEPS to the isolated Miniflare installa
 const require = createRequire(resolve(prefix, 'package.json'));
 const { Miniflare } = require('miniflare');
 const versions = MIGRATIONS.map(({ version }) => version);
-assert.equal(versions.length, 20);
+assert.equal(versions.length, 21);
 
 const bundle = await build({
   bundle: true, write: false, format: 'esm', external: ['cloudflare:workers'],
@@ -111,7 +111,7 @@ test('production migration SQL in isolated Workerd SQLite Durable Objects', asyn
     const response = await runtime.dispatchFetch('http://migration.test/' + id, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ limit: 20, enabled: 'true', ...options })
+      body: JSON.stringify({ limit: 21, enabled: 'true', ...options })
     });
     assert.equal(response.status, 200, response.ok ? undefined : await response.text());
     return response.json();
@@ -154,8 +154,8 @@ test('production migration SQL in isolated Workerd SQLite Durable Objects', asyn
     await t.test(id + ' never creates social schema', async () => {
       const result = await run(id, options);
       // Delegated/disabled filter removes only the 0018/0019 social block
-      // (18 out of 20 versions remain — 0017 email-verification and 0020
-      // cloud-role-context are non-social so they still land).
+      // (19 out of 21 versions remain — 0017 email-verification, 0020
+      // cloud-role-context and 0021 session/device binding are non-social so they still land).
       const expected = versions.filter(v => !/^(0018_mao_social|0019_mao_social_push_consent)/.test(v));
       assert.deepEqual(result.applied, expected);
       assert.ok(result.schema.every(row => !row.name.includes('mao_social')));

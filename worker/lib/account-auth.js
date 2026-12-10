@@ -21,6 +21,8 @@ const EMAIL_VERIFICATION_WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD_ITERATIONS = 210000;
 const USERNAME_RE = /^[\p{L}\p{N}_-]{2,24}$/u;
 const ACCOUNT_ID_RE = /^MAO-[A-Z0-9]{12,24}$/;
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const DEVICE_SECRET_RE = /^[A-Za-z0-9_-]{32,128}$/;
 const INVITE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
 function createEmailVerificationCode() {
@@ -177,17 +179,34 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     }
   }
 
+  async function verifiedDeviceIdForAccount(request, accountId) {
+    const raw = String(request.headers.get('x-device-auth') || '').trim();
+    const point = raw.indexOf('.');
+    if (point < 1) return null;
+    const deviceId = raw.slice(0, point);
+    const secret = raw.slice(point + 1);
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (!DEVICE_ID_RE.test(deviceId) || !DEVICE_SECRET_RE.test(secret) || pepper.length < 32) return null;
+    const expected = await sha256Hex(pepper + '|' + deviceId + '|' + secret);
+    const device = await store.getDevice(deviceId);
+    if (!device || String(device.user_id || 'owner') !== String(accountId) ||
+        device.revoked_at || !timingSafeEqualHex(expected, String(device.secret_hash || ''))) return null;
+    return deviceId;
+  }
+
   async function createSession(account, request, centralToken = null) {
     // The existing account authority supplies the token only through a
     // server-only Worker binding. Never accept a browser-selected token.
     const token = centralToken || randomToken(32);
     const timestamp = now();
+    const deviceId = await verifiedDeviceIdForAccount(request, account.id);
     const inserted = store.createMaoAccountSession({
       id: randomToken(12),
       accountId: account.id,
       tokenHash: await sha256Hex(token),
       now: timestamp,
-      expiresAt: timestamp + SESSION_TTL_MS
+      expiresAt: timestamp + SESSION_TTL_MS,
+      deviceId
     });
     if (!inserted) {
       const latest = store.getMaoAccountById(account.id);
@@ -228,6 +247,9 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '权威账号身份已变化，请重新登录');
       }
       assertIsolatedQaFounder(authority);
+      session.authorityCapabilities = authority.capabilities || {};
+      session.authorityEmail = typeof authority.qqEmail === 'string' ? authority.qqEmail : null;
+      session.authorityEmailVerified = authority.qqEmailVerified === true;
     }
     // Revocation or account disable may race with the central issuer request.
     // Only the final conditional database write may authorize this request.
@@ -626,6 +648,218 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
   }
 
+  async function sendEmailChangeVerification(request) {
+    if (delegated) {
+      const actor = await getAuthenticatedAccount(request);
+      if (!actor || actor.status !== 'active') {
+        throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+      }
+      if (actor.authorityCapabilities?.emailChange !== true) {
+        throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '统一账号服务尚未开放邮箱修改，当前资料保持只读');
+      }
+      const body = await readJsonBody(request);
+      const email = normalizedEmail(body.qqEmail);
+      if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+      if (String(actor.authorityEmail || '').toLowerCase() === email) {
+        throw new ApiError(409, 'EMAIL_UNCHANGED', '新邮箱与当前绑定邮箱相同');
+      }
+      const result = await callIdentityAuthority(env, 'email-change-send', {
+        sessionToken: cookieValue(request),
+        accountId: actor.account_id,
+        qqEmail: email
+      });
+      if (result?.sent !== true) {
+        throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号服务未确认验证码发送结果');
+      }
+      return ok({
+        sent: true,
+        expiresIn: Number(result.expiresIn) || EMAIL_VERIFICATION_TTL_MS / 1000,
+        retryAfter: Number(result.retryAfter) || 60
+      });
+    }
+    const actor = await getAuthenticatedAccount(request);
+    if (!actor || actor.status !== 'active') {
+      throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+    }
+    const body = await readJsonBody(request);
+    const email = normalizedEmail(body.qqEmail);
+    if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+    const account = store.getMaoAccountById(actor.account_id);
+    if (!account || account.status !== 'active') {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', '当前账号不可修改邮箱');
+    }
+    if (String(account.qq_email || '').toLowerCase() === email) {
+      throw new ApiError(409, 'EMAIL_UNCHANGED', '新邮箱与当前绑定邮箱相同');
+    }
+    const owner = store.findVerifiedMaoEmail(email);
+    if (owner && owner.id !== actor.account_id) {
+      throw new ApiError(409, 'EMAIL_ALREADY_BOUND', '该邮箱已绑定其他 MAO 账号');
+    }
+
+    const delivery = selectVerificationEmailDelivery(env);
+    if (!delivery || typeof delivery.send !== 'function') {
+      throw new ApiError(503, 'EMAIL_DELIVERY_NOT_CONFIGURED', '邮箱发送服务尚未接通，暂时无法发送验证码');
+    }
+    const timestamp = now();
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (pepper.length < 32) {
+      throw new ApiError(503, 'ACCOUNT_SECURITY_NOT_CONFIGURED', '账号安全服务尚未完成配置');
+    }
+    const ip = String(request.headers.get('cf-connecting-ip') || 'unavailable');
+    const emailHash = await sha256Hex('mao-email-verification-email|' + pepper + '|' + email);
+    const ipHash = await sha256Hex('mao-email-verification-ip|' + pepper + '|' + ip);
+    const accountHash = await sha256Hex('mao-email-change-account|' + pepper + '|' + actor.account_id);
+    store.cleanupMaoLoginRateLimits(timestamp, LOGIN_RATE_RETENTION_MS);
+    if (store.getMaoLoginRateLimit(emailHash, timestamp, EMAIL_VERIFICATION_WINDOW_MS).blocked ||
+        store.getMaoLoginRateLimit(ipHash, timestamp, EMAIL_VERIFICATION_WINDOW_MS).blocked ||
+        store.getMaoLoginRateLimit(accountHash, timestamp, EMAIL_VERIFICATION_WINDOW_MS).blocked) {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', '验证码请求过于频繁，请稍后再试');
+    }
+    const emailAttempt = store.recordMaoLoginFailure(emailHash, timestamp, {
+      windowMs: EMAIL_VERIFICATION_WINDOW_MS, maxAttempts: 4, blockMs: EMAIL_VERIFICATION_WINDOW_MS
+    });
+    const ipAttempt = store.recordMaoLoginFailure(ipHash, timestamp, {
+      windowMs: EMAIL_VERIFICATION_WINDOW_MS, maxAttempts: 21, blockMs: EMAIL_VERIFICATION_WINDOW_MS
+    });
+    const accountAttempt = store.recordMaoLoginFailure(accountHash, timestamp, {
+      windowMs: EMAIL_VERIFICATION_WINDOW_MS, maxAttempts: 4, blockMs: EMAIL_VERIFICATION_WINDOW_MS
+    });
+    if (emailAttempt.blocked || ipAttempt.blocked || accountAttempt.blocked) {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_RATE_LIMITED', '验证码请求过于频繁，请稍后再试');
+    }
+
+    const id = randomToken(18);
+    const code = createEmailVerificationCode();
+    const codeHash = await sha256Hex(
+      'mao-email-verification-code|' + pepper + '|' + emailHash + '|' + id + '|' + code
+    );
+    store.createMaoEmailVerificationChallenge({
+      id, emailHash, codeHash, ipHash,
+      now: timestamp,
+      expiresAt: timestamp + EMAIL_VERIFICATION_TTL_MS
+    });
+    const message = buildMaoVerificationEmail({ code, expiresMinutes: 5 });
+    try {
+      const emailMessage = {
+        from: {
+          email: String(env.MAO_EMAIL_FROM || 'no-reply@mail.mao520.com'),
+          name: 'Mao'
+        },
+        to: email,
+        subject: message.subject,
+        html: message.html,
+        text: message.text
+      };
+      const response = env.MAO_EMAIL_PROVIDER === 'resend'
+        ? await delivery.send(emailMessage, { challengeId: id })
+        : await delivery.send(emailMessage);
+      if (!response || typeof response.messageId !== 'string' || !response.messageId) {
+        throw new Error('delivery_rejected');
+      }
+    } catch (error) {
+      store.deleteMaoEmailVerificationChallenge(id);
+      const deliveryCode = String(error?.code || '');
+      if (deliveryCode === 'E_RECIPIENT_PLAN_RESTRICTED' ||
+          deliveryCode === 'E_RECIPIENT_NOT_ALLOWED') {
+        throw new ApiError(503, 'EMAIL_RECIPIENT_NOT_ALLOWED', '当前免费邮件服务只允许向已验证的收件邮箱发送；这个邮箱尚未完成验证。');
+      }
+      if (['E_SENDER_DOMAIN_NOT_AVAILABLE', 'E_SENDER_DOMAIN_NOT_CONFIGURED', 'E_EMAIL_SENDING_NOT_READY'].includes(deliveryCode)) {
+        throw new ApiError(503, 'EMAIL_SENDER_NOT_READY', 'MAO 邮件发送域名尚未完成配置，请稍后重试');
+      }
+      if (deliveryCode === 'E_RATE_LIMIT_EXCEEDED' || deliveryCode === 'E_DAILY_LIMIT_EXCEEDED') {
+        throw new ApiError(429, 'EMAIL_DELIVERY_RATE_LIMITED', '邮件发送次数已达到服务限制，请稍后重试');
+      }
+      throw new ApiError(503, 'EMAIL_DELIVERY_FAILED', '验证码邮件暂时发送失败，请稍后重试');
+    }
+    return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
+  }
+
+  async function confirmEmailChange(request) {
+    if (delegated) {
+      const actor = await getAuthenticatedAccount(request);
+      if (!actor || actor.status !== 'active') {
+        throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+      }
+      if (actor.authorityCapabilities?.emailChange !== true) {
+        throw new ApiError(403, 'DELEGATED_ACCOUNT_MANAGED_CENTRALLY', '统一账号服务尚未开放邮箱修改，当前资料保持只读');
+      }
+      const body = await readJsonBody(request);
+      const email = normalizedEmail(body.qqEmail);
+      const code = String(body.emailCode || '').trim();
+      if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+      if (!/^\d{6}$/.test(code)) {
+        throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', '请输入邮箱收到的 6 位验证码');
+      }
+      const result = await callIdentityAuthority(env, 'email-change-confirm', {
+        sessionToken: cookieValue(request),
+        accountId: actor.account_id,
+        qqEmail: email,
+        emailCode: code
+      });
+      if (result?.changed !== true || result.account?.id !== actor.account_id) {
+        throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号服务未确认邮箱修改结果');
+      }
+      return ok({ changed: true, account: result.account });
+    }
+    const actor = await getAuthenticatedAccount(request);
+    if (!actor || actor.status !== 'active') {
+      throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
+    }
+    const body = await readJsonBody(request);
+    const email = normalizedEmail(body.qqEmail);
+    const code = String(body.emailCode || '').trim();
+    if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '请输入有效的 QQ 邮箱地址');
+    if (!/^\d{6}$/.test(code)) {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', '请输入邮箱收到的 6 位验证码');
+    }
+    const account = store.getMaoAccountById(actor.account_id);
+    if (!account || account.status !== 'active') {
+      throw new ApiError(403, 'ACCOUNT_DISABLED', '当前账号不可修改邮箱');
+    }
+    if (String(account.qq_email || '').toLowerCase() === email) {
+      throw new ApiError(409, 'EMAIL_UNCHANGED', '新邮箱与当前绑定邮箱相同');
+    }
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    if (pepper.length < 32) {
+      throw new ApiError(503, 'ACCOUNT_SECURITY_NOT_CONFIGURED', '账号安全服务尚未完成配置');
+    }
+    const emailHash = await sha256Hex('mao-email-verification-email|' + pepper + '|' + email);
+    const pending = store.getLatestMaoEmailVerificationChallenge?.(emailHash, now());
+    if (!pending) {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_EXPIRED', '验证码已过期或不存在，请重新获取');
+    }
+    const codeHash = await sha256Hex(
+      'mao-email-verification-code|' + pepper + '|' + emailHash + '|' + pending.id + '|' + code
+    );
+    let updated;
+    try {
+      updated = store.updateMaoAccountEmailWithVerifiedChallenge({
+        accountId: actor.account_id, sessionId: actor.session_id, email, emailHash, challengeId: pending.id, codeHash, now: now()
+      });
+    } catch (error) {
+      if (/unique|constraint/i.test(String(error?.message || error))) {
+        throw new ApiError(409, 'EMAIL_ALREADY_BOUND', '该邮箱已绑定其他 MAO 账号');
+      }
+      throw error;
+    }
+    if (updated === 'attempts_exceeded') {
+      throw new ApiError(429, 'EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED', '验证码错误次数过多，请重新获取');
+    }
+    if (updated === 'invalid') {
+      throw new ApiError(400, 'EMAIL_CODE_INVALID', '邮箱验证码不正确');
+    }
+    if (updated === 'not_found') {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_EXPIRED', '验证码已过期或不存在，请重新获取');
+    }
+    if (updated === 'email_taken') {
+      throw new ApiError(409, 'EMAIL_ALREADY_BOUND', '该邮箱已绑定其他 MAO 账号');
+    }
+    if (updated === 'account_unavailable' || !updated || typeof updated !== 'object') {
+      throw new ApiError(409, 'ACCOUNT_STATE_CHANGED', '账号状态已变化，邮箱未修改');
+    }
+    return ok({ changed: true, account: publicAccount(updated) });
+  }
+
   async function register(request) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '测试版与统一账号共用身份，请使用原账号登录，不需要重新注册');
@@ -874,25 +1108,58 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
   async function currentAccount(request) {
     const account = await getAuthenticatedAccount(request);
     if (!account) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
-    return ok({ account: publicAccount(account) });
+    const profile = publicAccount(account);
+    if (delegated) {
+      profile.qqEmail = account.authorityEmail || null;
+      profile.qqEmailVerified = account.authorityEmailVerified === true;
+    }
+    return ok({
+      account: profile,
+      capabilities: {
+        emailChange: delegated
+          ? account.authorityCapabilities?.emailChange === true
+          : true
+      }
+    });
   }
 
   async function accountSecurity(request) {
     const actor = await getAuthenticatedAccount(request);
     if (!actor) throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     const timestamp = now();
+    let currentDeviceId = null;
+    const verifiedDeviceId = await verifiedDeviceIdForAccount(request, actor.account_id);
+    if (verifiedDeviceId) {
+      const alreadyBound = actor.device_id === verifiedDeviceId;
+      const newlyBound = !actor.device_id && store.bindMaoAccountSessionDevice(
+        actor.account_id, actor.session_id, verifiedDeviceId, timestamp
+      );
+      if ((alreadyBound || newlyBound) &&
+          store.isActiveAccountDeviceSession(actor.account_id, verifiedDeviceId, actor.session_id, timestamp)) {
+        currentDeviceId = verifiedDeviceId;
+        actor.device_id = verifiedDeviceId;
+      }
+    }
+    const deviceRows = store.listMaoAccountDevices(actor.account_id);
+    const deviceLabels = new Map(deviceRows.map(device => [
+      device.id, device.label || device.platform || 'MAO 设备'
+    ]));
     return ok({
       currentSessionId: actor.session_id,
-      devices: store.listMaoAccountDevices(actor.account_id).map(device => ({
+      currentDeviceId,
+      devices: deviceRows.map(device => ({
         id: device.id,
         label: device.label || '',
         platform: device.platform || '',
         createdAt: Number(device.created_at),
         lastSeenAt: Number(device.last_seen_at),
-        revokedAt: device.revoked_at == null ? null : Number(device.revoked_at)
+        revokedAt: device.revoked_at == null ? null : Number(device.revoked_at),
+        current: device.id === currentDeviceId
       })),
       sessions: store.listMaoAccountSessions(actor.account_id).map(session => ({
         id: session.id,
+        deviceId: session.device_id || null,
+        deviceLabel: session.device_id ? (deviceLabels.get(session.device_id) || '已关联设备') : null,
         createdAt: Number(session.created_at),
         expiresAt: Number(session.expires_at),
         lastUsedAt: Number(session.last_used_at),
@@ -920,10 +1187,20 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!actor || actor.status !== 'active') {
       throw new ApiError(401, 'LOGIN_REQUIRED', '请先登录 MAO 账号');
     }
-    if (!store.revokeMaoAccountDevice(actor.account_id, deviceId, now())) {
+    const requestDeviceId = await verifiedDeviceIdForAccount(request, actor.account_id);
+    if (!actor.device_id && requestDeviceId) {
+      if (store.bindMaoAccountSessionDevice(actor.account_id, actor.session_id, requestDeviceId, now())) {
+        actor.device_id = requestDeviceId;
+      }
+    }
+    if (actor.device_id === deviceId) {
+      throw new ApiError(409, 'CURRENT_DEVICE_REVOKE_NOT_ALLOWED', '当前设备不能从自身登录会话撤销');
+    }
+    const result = store.revokeMaoAccountDevice(actor.account_id, deviceId, now());
+    if (!result) {
       throw new ApiError(404, 'DEVICE_NOT_FOUND', '设备不存在或已经撤销');
     }
-    return ok({ revoked: true });
+    return ok({ revoked: true, sessionsRevoked: Number(result.sessionsRevoked || 0) });
   }
 
   async function changePassword(request) {
@@ -1402,6 +1679,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       if (path === '/api/accounts/login' && method === 'POST') return await login(request);
       if (path === '/api/accounts/logout' && method === 'POST') return await logout(request);
       if (path === '/api/accounts/me' && method === 'GET') return await currentAccount(request);
+      if (path === '/api/accounts/email/change/send' && method === 'POST') return await sendEmailChangeVerification(request);
+      if (path === '/api/accounts/email/change/confirm' && method === 'POST') return await confirmEmailChange(request);
       if (path === '/api/accounts/security' && method === 'GET') return await accountSecurity(request);
       if (path === '/api/accounts/password/change' && method === 'POST') return await changePassword(request);
       if (path === '/api/accounts/invites/redeem' && method === 'POST') return await redeemInvite(request);
