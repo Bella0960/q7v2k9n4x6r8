@@ -3,335 +3,377 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#f5f0eb">
+<meta name="theme-color" content="#F7F7F9">
 <title>情侣空间</title>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  * { scrollbar-width:none; -ms-overflow-style:none; }
-  *::-webkit-scrollbar { display:none; }
-  html { background:#f8f6f4; }
-  body {
-    font-family:"Songti SC","Noto Serif SC",Georgia,"Times New Roman",serif;
-    background:#f8f6f4; color:#2a2525;
-    min-height:100vh; max-width:390px; margin:0 auto;
-    padding-bottom:40px;
-    -webkit-font-smoothing:antialiased;
-  }
 
-  /* 顶部白纱 */
-  .hero {
-    position:relative; overflow:hidden;
-    margin:0 0 20px;
-    animation:rise 0.6s ease both;
-  }
-  .hero-bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-  .hero::after {
-    content:''; position:absolute; inset:0;
-    background:linear-gradient(180deg,rgba(248,246,244,0.05) 0%,rgba(248,246,244,0.4) 70%,rgba(248,246,244,1) 100%);
-  }
-  .hero-content {
-    position:relative; z-index:1; padding:16px 28px;
-    padding-top:calc(20px + env(safe-area-inset-top));
-    padding-bottom:36px;
-  }
-  .top-bar { display:flex; align-items:center; justify-content:space-between; margin-bottom:30px; }
-  .back-btn, .top-set {
-    width:34px; height:34px; border-radius:50%;
-    background:rgba(255,255,255,0.5); backdrop-filter:blur(6px);
-    border:1px solid rgba(180,150,130,0.2);
-    display:flex; align-items:center; justify-content:center; cursor:pointer;
-  }
-  .back-btn svg, .top-set svg { stroke:#6a5a52; }
-  .top-title {
-    font-size:0.7rem; letter-spacing:0.4em; text-transform:uppercase;
-    color:#6a5a52; font-weight:400;
-  }
+:root{
+  --paper:#F7F7F9;--ink:#171717;--body:#444;--muted:#888;--faint:#BFC0C5;
+  --line:#E6E6EA;--accent:#817171;--serif:"Songti SC","Noto Serif SC",Georgia,serif;
+  --mono:"Courier New",monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+*{scrollbar-width:none;-ms-overflow-style:none}
+*::-webkit-scrollbar{display:none}
+html{min-height:100%;background:var(--paper)}
+body{
+  min-height:100vh;max-width:430px;margin:0 auto;overflow-x:hidden;
+  background:var(--paper);color:var(--ink);font-family:var(--serif);
+  -webkit-font-smoothing:antialiased;padding-bottom:calc(28px + env(safe-area-inset-bottom));
+}
+button,input,textarea,select{font:inherit}
+button{color:inherit}
+.ambient-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:var(--paper)}
+.ambient-bg:before,.ambient-bg:after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.ambient-bg:before{width:76vw;height:76vw;max-width:360px;max-height:360px;left:-30%;top:8%;background:radial-gradient(circle,rgba(225,225,229,.52),rgba(247,247,249,0) 72%)}
+.ambient-bg:after{width:90vw;height:90vw;max-width:420px;max-height:420px;right:-42%;bottom:2%;background:radial-gradient(circle,rgba(232,229,229,.42),rgba(247,247,249,0) 72%)}
+.space-page{position:relative;z-index:1;width:100%;max-width:430px;margin:0 auto}
+.nav{
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  padding:calc(17px + env(safe-area-inset-top)) 24px 12px;
+}
+.nav button{
+  border:0;background:none;padding:8px 0;font:9px var(--mono);letter-spacing:1.8px;
+  color:var(--muted);cursor:pointer;text-align:left;
+}
+.nav button:last-child{text-align:right}
+.nav-title{font:9px var(--mono);letter-spacing:2.5px;color:var(--ink);white-space:nowrap}
+.top-deco{
+  margin:9px 24px 0;padding-bottom:7px;display:flex;justify-content:space-between;gap:12px;
+  color:var(--faint);font:8px var(--mono);letter-spacing:1.2px;
+}
+.cinematic-hero{display:flex;flex-direction:column;align-items:center}
+.poster-stage{
+  position:relative;width:100%;height:clamp(300px,43vh,370px);display:flex;
+  align-items:center;justify-content:center;cursor:pointer;isolation:isolate;
+}
+.card-wrap{
+  position:absolute;background:#fff;padding:7px 7px 23px;border-radius:2px;
+  box-shadow:0 16px 34px rgba(0,0,0,.055),0 2px 8px rgba(0,0,0,.025);
+  transition:transform .42s cubic-bezier(.2,.75,.25,1),filter .42s;
+}
+.p-aki{transform:translate(-35px,-14px) rotate(-6deg);z-index:1}
+.p-una{transform:translate(35px,15px) rotate(5deg);z-index:2}
+.portrait{
+  width:clamp(126px,37vw,150px);height:clamp(174px,49vw,198px);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:#E8E9EC;filter:grayscale(100%) contrast(1.035);
+}
+.portrait.is-empty{color:transparent;font-size:0;background:#E8E9EC}
+.portrait img{width:100%;height:100%;display:block;object-fit:cover}
+.card-meta{
+  position:absolute;bottom:7px;left:9px;max-width:calc(100% - 18px);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#B6B6BB;font:7px var(--mono);letter-spacing:1px;
+}
+.card-meta.right{left:auto;right:9px;text-align:right}
+.name-box{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:5;pointer-events:none;
+}
+.name-line{
+  max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:var(--ink);font:clamp(30px,8vw,39px)/1.04 var(--serif);
+  letter-spacing:1px;text-shadow:0 0 18px rgba(255,255,255,.95);
+  transition:transform .42s,opacity .42s;
+}
+.name-aki{margin-left:-42px}
+.name-una{margin-left:42px;color:var(--accent)}
+.poster-stage.active .p-aki{transform:translate(-49px,-23px) rotate(-8deg) scale(1.015)}
+.poster-stage.active .p-una{transform:translate(49px,23px) rotate(7deg) scale(1.015)}
+.poster-stage.active .portrait{filter:grayscale(18%) contrast(1.035)}
+.poster-stage.active .name-aki{transform:translateX(-12px);opacity:.84}
+.poster-stage.active .name-una{transform:translateX(12px);opacity:.84}
+.hero-meta{
+  width:100%;padding:0 26px;display:flex;justify-content:space-between;gap:12px;
+  color:var(--muted);font:8px var(--mono);letter-spacing:1.2px;text-transform:uppercase;
+}
+.hero-meta span:last-child{text-align:right}
+.chat-btn{
+  margin-top:18px;padding:8px 21px;border:1px solid #C8C8CD;background:transparent;
+  color:#666;font:9px var(--mono);letter-spacing:2px;cursor:pointer;
+}
+.chat-btn:active{background:#EDEDF0}
+.ecg-wrap{height:24px;margin:22px 0 0;opacity:.46}
+.ecg-svg{width:100%;height:100%;fill:none;stroke:#A7A1A1;stroke-width:1;stroke-dasharray:600;stroke-dashoffset:600;animation:draw-line 3.2s ease forwards}
+@keyframes draw-line{to{stroke-dashoffset:0}}
+.info-bar{position:relative;margin:4px 24px 22px;display:flex;flex-direction:column;gap:15px}
+.love-quote{min-height:18px;color:#777;font:italic 11px/1.6 var(--serif);letter-spacing:.35px}
+.info-text{display:flex;justify-content:space-between;align-items:flex-end;gap:18px}
+.days-left{width:57%;display:flex;flex-direction:column;gap:5px}
+.info-label{font:8px var(--mono);letter-spacing:2px;color:var(--muted)}
+.days-value{display:flex;align-items:baseline;gap:7px;font:36px/1 Georgia,serif;color:var(--ink);letter-spacing:-1px}
+.days-value small{font:9px var(--mono);letter-spacing:1.5px;color:var(--muted)}
+.progress-track{width:100%;height:1px;background:var(--line);position:relative;margin-top:5px}
+.progress-fill{position:absolute;left:0;top:0;width:0;height:1px;background:var(--accent);transition:width .45s}
+.progress-fill:after{content:"";position:absolute;right:-2px;top:-2px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.next-target{width:39%;display:flex;flex-direction:column;align-items:flex-end;gap:5px;text-align:right}
+.next-target strong{font:17px/1.2 var(--serif);font-weight:400;color:#555}
+.next-target small{font:8px var(--mono);letter-spacing:1px;color:var(--faint)}
+.info-actions{display:flex;justify-content:flex-end;align-items:center}
+.menu-btn{
+  width:34px;height:34px;border:0;background:transparent;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:#555;
+  font:24px/1 var(--serif);cursor:pointer;transition:transform .25s,color .25s;
+}
+.menu-btn.active{transform:rotate(45deg);color:var(--accent)}
+.intimacy{margin:0 24px 20px;padding:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.inti-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.inti-label{font:8px var(--mono);letter-spacing:2px;color:var(--muted)}
+.inti-value{font:9px var(--mono);letter-spacing:1px;color:#777}
+.inti-bar{height:1px;background:#E8E8EB;position:relative}
+.inti-fill{height:1px;background:var(--accent);transition:width .4s}
+.checkin-btn{
+  margin-top:13px;padding:9px 0;border:0;background:transparent;color:#555;
+  font:9px var(--mono);letter-spacing:2px;cursor:pointer;
+}
+.checkin-btn:disabled{color:#BFC0C5;cursor:default}
+.page-footer{margin:26px 24px 0;display:flex;justify-content:space-between;color:#C2C2C7;font:7px var(--mono);letter-spacing:1.5px}
+.drawer-overlay{
+  position:fixed;inset:0;z-index:190;background:rgba(20,20,22,.12);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  opacity:0;pointer-events:none;transition:opacity .28s;
+}
+.drawer-overlay.open{opacity:1;pointer-events:auto}
+.drawer{
+  position:fixed;left:50%;bottom:0;z-index:200;width:min(100%,430px);height:min(76vh,650px);
+  transform:translate(-50%,105%);transition:transform .38s cubic-bezier(.22,.72,.2,1);
+  background:rgba(250,250,251,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-radius:18px 18px 0 0;padding:24px 25px calc(20px + env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;box-shadow:0 -12px 36px rgba(0,0,0,.055);
+}
+.drawer.open{transform:translate(-50%,0)}
+.drawer-header{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:15px}
+.drawer-header h3{font:18px var(--serif);font-weight:400;letter-spacing:2px}
+.drawer-header span{margin-left:auto;margin-right:15px;color:var(--faint);font:8px var(--mono);letter-spacing:1.5px}
+.drawer-close{border:0;background:none;color:var(--muted);font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
+.invite-row{
+  width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+  background:transparent;border-left:0;border-right:0;text-align:left;cursor:pointer;
+}
+.invite-row strong{font:13px var(--serif);font-weight:400}
+.invite-row small{font:8px var(--mono);letter-spacing:1px;color:var(--accent)}
+.drawer-content{flex:1;overflow-y:auto;padding-bottom:10px}
+.drawer-section-title{display:flex;justify-content:space-between;align-items:center;margin:21px 0 10px;color:var(--faint);font:8px var(--mono);letter-spacing:2px}
+.drawer-section-title em{font-style:normal;color:#999;letter-spacing:1px}
+.wish-line{display:flex;align-items:flex-start;gap:11px;padding:9px 0;color:#444;font:13px/1.55 var(--serif)}
+.wish-mark{width:6px;height:6px;margin-top:7px;border:1px solid #AAA;border-radius:50%;flex-shrink:0}
+.wish-line.done{color:#B7B7BC;text-decoration:line-through}
+.wish-line.done .wish-mark{background:#AAA}
+.drawer-empty{padding:10px 0;color:#B9B9BE;font:11px var(--serif)}
+.drawer-add{
+  display:block;margin:7px 0 0;padding:9px 0;border:0;background:none;
+  color:var(--accent);font:8px var(--mono);letter-spacing:1.7px;cursor:pointer;
+}
+.archive-line{padding:10px 0;border-bottom:1px solid rgba(220,220,224,.55)}
+.archive-line:last-child{border-bottom:0}
+.archive-meta{display:flex;justify-content:space-between;gap:12px;color:#AAA;font:8px var(--mono);letter-spacing:1px}
+.archive-text{margin-top:5px;color:#555;font:12px/1.6 var(--serif);overflow-wrap:anywhere}
+.drawer-links{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-top:15px;border-top:1px solid var(--line)}
+.drawer-links button{border:0;background:none;text-align:left;color:#555;font:11px var(--serif);cursor:pointer}
+.drawer-links small{display:block;margin-top:5px;color:#AAA;font:7px var(--mono);letter-spacing:1px}
+.sheet-backdrop{
+  position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;
+  padding:18px;background:rgba(20,20,22,.16);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.sheet-backdrop.show{display:flex}
+.sheet{
+  width:min(100%,370px);max-height:82vh;overflow-y:auto;
+  padding:23px 22px calc(22px + env(safe-area-inset-bottom));
+  border:1px solid rgba(255,255,255,.72);border-radius:16px;
+  background:rgba(250,250,251,.94);box-shadow:0 18px 50px rgba(0,0,0,.08);
+  animation:sheet-in .22s ease both;
+}
+@keyframes sheet-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:17px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sheet-head h3{font:14px var(--serif);font-weight:400;letter-spacing:1.5px}
+.sheet-close{width:27px;height:27px;border:0;background:transparent;color:#888;font:12px var(--mono);cursor:pointer}
+.input-row{display:flex;gap:8px;margin-bottom:14px}
+.input-row input,.input-row textarea{
+  flex:1;min-width:0;border:0;border-bottom:1px solid #D7D7DC;border-radius:0;
+  padding:10px 3px;background:transparent;color:#333;font:13px var(--serif);outline:none;
+}
+.input-row input::placeholder,.input-row textarea::placeholder{color:#B8B8BE}
+.input-row button{border:0;border-bottom:1px solid #888;background:transparent;padding:0 9px;color:#666;font:9px var(--mono);letter-spacing:1px;cursor:pointer}
+.list-item{display:flex;align-items:flex-start;gap:10px;padding:12px 2px;margin-bottom:2px;border-bottom:1px solid rgba(225,225,229,.65);background:transparent}
+.list-item.done .li-text{text-decoration:line-through;color:#B5B5BA}
+.li-check{width:17px;height:17px;margin-top:2px;border:1px solid #BDBDC2;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;color:transparent;font:10px var(--mono);cursor:pointer;flex-shrink:0}
+.list-item.done .li-check{background:#555;border-color:#555;color:#fff}
+.li-text{flex:1;color:#444;font:13px/1.6 var(--serif);overflow-wrap:anywhere}
+.li-meta{margin-top:3px;color:#AAA;font:8px var(--mono);letter-spacing:.5px}
+.li-del{border:0;background:none;padding:1px 3px;color:#B0B0B5;font:12px var(--mono);cursor:pointer}
+.msg-item{padding:10px 0;margin-bottom:8px;border-bottom:1px solid rgba(225,225,229,.65)}
+.msg-row-me{text-align:right}
+.msg-bubble{display:inline-block;max-width:82%;padding:9px 13px;background:#333;color:#F8F8F9;font:12px/1.6 var(--serif);text-align:left;overflow-wrap:anywhere}
+.msg-row-them .msg-bubble{background:#ECECEF;color:#444}
+.msg-time{margin-top:5px;color:#AAA;font:8px var(--mono);letter-spacing:.5px}
+.set-row{margin-bottom:14px}
+.set-row label{display:block;margin-bottom:6px;color:#888;font:8px var(--mono);letter-spacing:1.4px}
+.set-row input,.set-row select{
+  width:100%;border:0;border-bottom:1px solid #D8D8DD;border-radius:0;
+  padding:10px 2px;background:transparent;color:#333;font:13px var(--serif);outline:none;
+}
+.save-set-btn{
+  width:100%;margin-top:9px;padding:12px;border:1px solid #555;background:#333;
+  color:#F8F8F9;font:9px var(--mono);letter-spacing:2px;cursor:pointer;
+}
+.empty{padding:24px 0;text-align:center;color:#B8B8BE;font:11px var(--serif)}
+.toast{
+  position:fixed;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));z-index:500;
+  transform:translate(-50%,10px);padding:9px 17px;border-radius:30px;
+  background:rgba(35,35,37,.9);color:#fff;font:10px var(--serif);letter-spacing:.5px;
+  opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.invite-overlay{
+  position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  padding:22px;background:rgba(247,247,249,.42);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);
+  opacity:0;pointer-events:none;transition:opacity .3s;
+}
+.invite-overlay.active{opacity:1;pointer-events:auto}
+.invite-card{
+  width:min(86%,330px);padding:2px;background:#fff;
+  clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);
+  box-shadow:0 18px 48px rgba(0,0,0,.08);transform:translateY(12px);transition:transform .35s;
+}
+.invite-overlay.active .invite-card{transform:translateY(0)}
+.invite-inner{
+  padding:38px 22px 30px;background:#FCFCFC;
+  clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+}
+.rings-icon{width:56px;height:28px;margin-bottom:22px}
+.rings-svg{width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:1;stroke-linecap:round}
+.invite-title{color:var(--ink);font:21px var(--serif);letter-spacing:5px;margin-bottom:9px}
+.invite-sub{color:#AAA;font:8px var(--mono);letter-spacing:2px;margin-bottom:27px}
+.invite-poem{color:#555;font:12px/2.1 var(--serif);letter-spacing:1px;margin-bottom:25px}
+.invite-date-area{display:flex;flex-direction:column;gap:5px;margin-bottom:25px}
+.invite-date{color:#777;font:9px var(--mono);letter-spacing:1.5px}
+.invite-countdown{color:#B8B8BD;font:8px var(--mono);letter-spacing:1px}
+.invite-btn{padding:10px 18px;border:1px solid #555;background:transparent;color:#333;font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
+.invite-btn:active{background:#333;color:#fff}
+.invite-close{margin-top:22px;color:#AAA;font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(min-width:431px){body{border-left:1px solid #EFEFF1;border-right:1px solid #EFEFF1}}
+@media(max-width:360px){
+  .nav{padding-left:19px;padding-right:19px}
+  .top-deco{margin-left:19px;margin-right:19px}
+  .info-bar,.intimacy,.page-footer{margin-left:19px;margin-right:19px}
+  .card-wrap{padding:6px 6px 21px}
+}
 
-  /* 缠绕头像 */
-  .twist-avatars {
-    position:relative; width:110px; height:60px; margin:6px auto 20px;
-  }
-  .twist-avatars .av {
-    position:absolute; width:60px; height:60px; border-radius:50%;
-    overflow:hidden; border:1px solid rgba(255,255,255,0.9);
-    outline:1px solid rgba(180,170,160,0.4); outline-offset:2px;
-    display:flex; align-items:center; justify-content:center;
-    font-size:1rem; font-weight:400; color:#8a7a72;
-    cursor:pointer; transition:transform 0.2s;
-    background:#fff;
-  }
-  .twist-avatars .av:active { transform:scale(0.95); }
-  .twist-avatars .av-a { left:0; top:0; }
-  .twist-avatars .av-b { right:0; top:8px; background:#f5f3f1; }
-  .twist-avatars .av img { width:100%; height:100%; object-fit:cover; }
-  .twist-heart {
-    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:24px; height:24px; border-radius:50%;
-    background:#fff; outline:1px solid rgba(180,170,160,0.4);
-    display:flex; align-items:center; justify-content:center; z-index:2;
-    animation:beat 1.4s ease-in-out infinite;
-  }
-  @keyframes beat { 0%,100%{transform:translate(-50%,-50%) scale(1);} 50%{transform:translate(-50%,-50%) scale(1.1);} }
-
-  .couple-names {
-    text-align:center; font-size:1.15rem; font-weight:400; color:#2a2525;
-    letter-spacing:0.08em; margin-bottom:6px;
-  }
-  .couple-since {
-    text-align:center; font-size:0.65rem; color:#a89e96;
-    letter-spacing:0.25em; text-transform:uppercase;
-  }
-
-  .days-num {
-    text-align:center; font-size:3.5rem; font-weight:300; color:#2a2525;
-    margin-top:28px; line-height:1; letter-spacing:0.05em; font-family:Georgia,serif;
-  }
-  .days-label {
-    text-align:center; font-size:0.65rem; color:#a89e96;
-    margin-top:10px; letter-spacing:0.3em; text-transform:uppercase;
-  }
-  .love-date {
-    text-align:center; font-size:0.65rem; color:#b8b0aa; margin-top:8px;
-    letter-spacing:0.15em;
-  }
-  .divider-ornament {
-    display:flex; align-items:center; justify-content:center; gap:10px; margin:20px auto 0;
-  }
-  .divider-ornament::before, .divider-ornament::after {
-    content:''; width:40px; height:1px; background:#d0cac4;
-  }
-  .divider-ornament svg { color:#c8c0b8; }
-  .chat-btn-wrap { text-align:center; margin-top:18px; }
-  .chat-btn {
-    display:none; border:1px solid #a89e96; background:transparent; color:#6a5a52;
-    border-radius:0; padding:10px 28px; font-size:0.72rem; font-weight:400;
-    letter-spacing:0.2em; text-transform:uppercase; cursor:pointer;
-    font-family:inherit;
-  }
-
-  /* 亲密度 */
-  .intimacy {
-    margin:0 28px 24px; padding:18px 0;
-    border-top:1px solid #e0dcd8; border-bottom:1px solid #e0dcd8;
-  }
-  .inti-row { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
-  .inti-label { font-size:0.65rem; letter-spacing:0.25em; text-transform:uppercase; color:#8a7a72; }
-  .inti-value { font-size:0.7rem; color:#8a7a72; letter-spacing:0.1em; }
-  .inti-bar { height:1px; background:#e8e5e1; position:relative; }
-  .inti-fill { height:100%; background:#5a4a42; transition:width 0.6s ease; }
-  .checkin-btn {
-    width:100%; margin-top:14px; padding:12px;
-    border:1px solid #8a7a72; background:transparent; color:#6a5a52;
-    font-size:0.72rem; font-weight:400; cursor:pointer;
-    letter-spacing:0.25em; text-transform:uppercase; font-family:inherit;
-  }
-  .checkin-btn:disabled { border-color:#d8d4d0; color:#c0b8b0; cursor:default; }
-
-  /* 功能目录 */
-  .fn-section { margin:0 28px; }
-  .fn-item {
-    display:flex; align-items:center; padding:18px 0;
-    border-bottom:1px solid #e8e8e8; cursor:pointer;
-    transition:padding-left 0.2s;
-  }
-  .fn-item:active { padding-left:6px; }
-  .fn-item:first-child { border-top:1px solid #e8e8e8; }
-  .fn-icon {
-    width:36px; height:36px; border:1px solid #e0e0e0;
-    display:flex; align-items:center; justify-content:center;
-    margin-right:14px; flex-shrink:0;
-  }
-  .fn-text { flex:1; }
-  .fn-name { font-size:0.85rem; font-weight:400; color:#2a2525; letter-spacing:0.12em; }
-  .fn-en { font-size:0.58rem; color:#b8b0aa; margin-top:3px; letter-spacing:0.2em; text-transform:uppercase; }
-  .fn-desc { font-size:0.65rem; color:#b8b0aa; margin-right:12px; letter-spacing:0.05em; }
-  .fn-arrow { color:#c8c0b8; }
-
-  /* 弹层 */
-  .sheet-backdrop {
-    position:fixed; inset:0; background:rgba(42,31,31,0.3);
-    display:none; align-items:flex-end; justify-content:center; z-index:100;
-    backdrop-filter:blur(2px);
-  }
-  .sheet-backdrop.show { display:flex; }
-  .sheet {
-    width:390px; max-width:100%; max-height:85vh;
-    background:#faf9f7; border-top:1px solid #e0dcd8;
-    padding:24px 24px calc(24px + env(safe-area-inset-bottom));
-    overflow-y:auto; animation:slideUp 0.25s ease;
-  }
-  @keyframes slideUp { from{transform:translateY(100%);} to{transform:translateY(0);} }
-  .sheet-head {
-    display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;
-    padding-bottom:14px; border-bottom:1px solid #e0d4c8;
-  }
-  .sheet-head h3 { font-size:0.85rem; font-weight:400; color:#2a1f1f; letter-spacing:0.2em; text-transform:uppercase; }
-  .sheet-close {
-    border:1px solid #d0c0b0; background:none; width:28px; height:28px; border-radius:0;
-    cursor:pointer; color:#8a7060; font-size:0.7rem;
-  }
-
-  .input-row { display:flex; gap:8px; margin-bottom:16px; }
-  .input-row input, .input-row textarea {
-    flex:1; border:1px solid #d8d4d0; border-radius:0;
-    padding:11px 13px; font-size:0.813rem; outline:none;
-    background:#fff; color:#2a2525; font-family:inherit;
-  }
-  .input-row input::placeholder { color:#b8b0aa; }
-  .input-row button {
-    border:1px solid #6a5a52; background:transparent; color:#6a5a52;
-    padding:0 18px; font-size:0.72rem; font-weight:400; cursor:pointer;
-    letter-spacing:0.15em; font-family:inherit;
-  }
-  .list-item {
-    background:#fff; border:1px solid #e8e5e1; padding:13px 14px; margin-bottom:8px;
-    display:flex; align-items:flex-start; gap:10px;
-  }
-  .list-item.done .li-text { text-decoration:line-through; color:#b8b0aa; }
-  .li-check {
-    width:18px; height:18px; border-radius:0; border:1px solid #c8c0b8;
-    margin-top:2px; flex-shrink:0; cursor:pointer;
-    display:flex; align-items:center; justify-content:center;
-    background:transparent; color:transparent; font-size:10px;
-  }
-  .list-item.done .li-check { background:#2a2525; border-color:#2a2525; color:#fff; }
-  .li-text { flex:1; font-size:0.813rem; line-height:1.6; color:#2a2525; }
-  .li-meta { font-size:0.6rem; color:#b8b0aa; margin-top:4px; letter-spacing:0.05em; }
-  .li-del { border:none; background:none; color:#c8c0b8; font-size:0.813rem; cursor:pointer; padding:0 2px; }
-
-  .msg-item { background:#fff; border:1px solid #e8e5e1; padding:12px 14px; margin-bottom:10px; }
-  .msg-row-me { text-align:right; }
-  .msg-bubble {
-    display:inline-block; max-width:80%; text-align:left;
-    background:#2a2525; color:#f8f6f4;
-    padding:10px 14px; font-size:0.813rem; line-height:1.6;
-  }
-  .msg-row-them .msg-bubble { background:#f0efed; color:#2a2525; }
-  .msg-time { font-size:0.58rem; color:#b8b0aa; margin-top:6px; letter-spacing:0.08em; }
-
-  .set-row { margin-bottom:16px; }
-  .set-row label { display:block; font-size:0.62rem; color:#8a7a72; margin-bottom:6px; letter-spacing:0.2em; text-transform:uppercase; }
-  .set-row input, .set-row select {
-    width:100%; border:1px solid #d8d4d0; border-radius:0;
-    padding:11px 13px; font-size:0.875rem; outline:none;
-    background:#fff; color:#2a2525; font-family:inherit;
-  }
-  .save-set-btn {
-    width:100%; padding:13px; border:1px solid #2a2525; background:#2a2525;
-    color:#f8f6f4; font-size:0.75rem; font-weight:400; cursor:pointer;
-    letter-spacing:0.25em; text-transform:uppercase; font-family:inherit; margin-top:8px;
-  }
-
-  .toast {
-    position:fixed; bottom:100px; left:50%; transform:translateX(-50%) translateY(10px);
-    background:#2a2525; color:#f8f6f4; padding:10px 22px;
-    font-size:0.75rem; letter-spacing:0.1em;
-    opacity:0; pointer-events:none; transition:0.25s; z-index:999;
-  }
-  .toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
-  .empty { text-align:center; color:#c8c0b8; font-size:0.75rem; padding:30px 0; letter-spacing:0.1em; }
-
-  @keyframes rise { from{opacity:0;transform:translateY(12px);} to{opacity:1;transform:translateY(0);} }
 </style>
 </head>
 <body>
 
-<div class="hero">
-  <img class="hero-bg" src="../assets/couple-bg.jpg" alt="">
-  <div class="hero-content">
-    <div class="top-bar">
-      <button class="back-btn" onclick="window.location.href='../index.html'">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1.5" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
-      <div class="top-title">Our Story</div>
-      <button class="top-set" onclick="openSet()">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      </button>
-    </div>
+<div class="ambient-bg" aria-hidden="true"></div>
+<main class="space-page">
+  <nav class="nav">
+    <button type="button" onclick="window.location.href='../index.html'">[ BACK ]</button>
+    <span class="nav-title">OUR SPACE</span>
+    <button type="button" onclick="openSet()">[ EDIT ]</button>
+  </nav>
 
-    <div class="twist-avatars">
-      <div class="av av-a" id="avA" onclick="pickAvatar('my')">我</div>
-      <div class="twist-heart">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="#6a5a52"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+  <div class="top-deco">
+    <span>LOVE LOG / PRIVATE ARCHIVE</span>
+    <span>PAIR RECORD</span>
+  </div>
+
+  <section class="cinematic-hero">
+    <div class="poster-stage" id="posterStage" onclick="this.classList.toggle('active')">
+      <div class="card-wrap p-aki">
+        <div class="portrait is-empty" id="avA" onclick="pickAvatar('my')" role="button" aria-label="设置我的照片"></div>
+        <div class="card-meta" id="metaA">ME / PROFILE</div>
       </div>
-      <div class="av av-b" id="avB" onclick="pickAvatar('ta')">TA</div>
+      <div class="card-wrap p-una">
+        <div class="portrait is-empty" id="avB" onclick="pickAvatar('ta')" role="button" aria-label="设置对方照片"></div>
+        <div class="card-meta right" id="metaB">TA / PROFILE</div>
+      </div>
+      <div class="name-box">
+        <div class="name-line name-aki" id="heroNameA">我</div>
+        <div class="name-line name-una" id="heroNameB">TA</div>
+      </div>
     </div>
 
-    <div class="couple-names" id="coupleNames">我们</div>
-    <div class="couple-since" id="coupleSince">点击右上角设置开始</div>
+    <div class="hero-meta">
+      <span id="coupleSince">设置纪念日，开始记录</span>
+      <span id="loveDate">尚未设置纪念日</span>
+    </div>
+    <button class="chat-btn" id="chatBtn" type="button" onclick="chatWithTa()">[ OPEN CHAT ]</button>
+    <span class="sr-only" id="coupleNames"></span>
+  </section>
 
-    <div class="days-num" id="daysNum">0</div>
-    <div class="days-label">Days Together</div>
-    <div class="love-date" id="loveDate"></div>
+  <div class="ecg-wrap" aria-hidden="true">
+    <svg class="ecg-svg" viewBox="0 0 400 24" preserveAspectRatio="none">
+      <path d="M0 12 L142 12 L150 12 L156 4 L164 20 L172 12 L244 12 L251 8 L257 16 L263 12 L400 12"/>
+    </svg>
+  </div>
 
-    <div class="divider-ornament">
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.2H22l-6.2 4.5 2.4 7.3L12 16.5 5.8 21l2.4-7.3L2 9.2h7.6z"/></svg>
+  <section class="info-bar">
+    <div class="love-quote" id="typingQuote">“把普通的日子，慢慢过成我们的纪念。”</div>
+    <div class="info-text">
+      <div class="days-left">
+        <span class="info-label">TOGETHER</span>
+        <div class="days-value"><span id="daysNum">0</span><small>DAYS</small></div>
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      </div>
+      <div class="next-target">
+        <span class="info-label">NEXT MILESTONE</span>
+        <strong id="nextTarget">100 DAYS</strong>
+        <small id="nextTargetRemain">ADD YOUR DATE</small>
+      </div>
     </div>
+    <div class="info-actions">
+      <button class="menu-btn" id="menuBtn" type="button" onclick="toggleDrawer(event)" aria-label="打开双人档案">+</button>
+    </div>
+  </section>
 
-    <div class="chat-btn-wrap">
-      <button class="chat-btn" id="chatBtn" onclick="chatWithTa()">Message</button>
+  <section class="intimacy">
+    <div class="inti-row">
+      <span class="inti-label">INTIMACY</span>
+      <span class="inti-value" id="intiVal">Lv.1 · 100</span>
     </div>
-  </div>
-</div>
+    <div class="inti-bar"><div class="inti-fill" id="intiFill" style="width:10%"></div></div>
+    <button class="checkin-btn" id="checkinBtn" type="button" onclick="doCheckin()">[ CHECK IN ]</button>
+  </section>
 
-<div class="intimacy">
-  <div class="inti-row">
-    <span class="inti-label">Intimacy</span>
-    <span class="inti-value" id="intiVal">Lv.1 · 100</span>
+  <div class="page-footer">
+    <span>OUR DAYS, OUR STORY</span>
+    <span>PRIVATE ARCHIVE</span>
   </div>
-  <div class="inti-bar"><div class="inti-fill" id="intiFill" style="width:10%"></div></div>
-  <button class="checkin-btn" id="checkinBtn" onclick="doCheckin()">Check In</button>
-</div>
+</main>
 
-<div class="fn-section">
-  <div class="fn-item" onclick="openSheet('bucket')">
-    <div class="fn-icon">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-    </div>
-    <div class="fn-text">
-      <div class="fn-name">恋爱清单</div>
-      <div class="fn-en">Bucket List</div>
-    </div>
-    <div class="fn-desc" id="bucketDesc">0 件</div>
-    <svg class="fn-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18l6-6-6-6"/></svg>
+<div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer(event)"></div>
+<section class="drawer" id="drawer" aria-label="双人档案">
+  <div class="drawer-header">
+    <h3>双人档案</h3>
+    <span>OUR ARCHIVE</span>
+    <button class="drawer-close" type="button" onclick="toggleDrawer()">[ CLOSE ]</button>
   </div>
-  <div class="fn-item" onclick="openSheet('moments')">
-    <div class="fn-icon">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1"><rect x="3" y="3" width="18" height="18" rx="1"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+  <button class="invite-row" type="button" onclick="openInvite()">
+    <strong>创建双人空间 / 发送邀请</strong>
+    <small>[ SET UP ]</small>
+  </button>
+  <div class="drawer-content">
+    <div class="drawer-section-title"><span>WISH LIST / 共同心愿</span><em id="bucketDesc">0/0 件</em></div>
+    <div id="wishPreview"><div class="drawer-empty">还没有共同心愿</div></div>
+    <button class="drawer-add" type="button" onclick="openSheet('bucket')">[ + NEW WISH ]</button>
+
+    <div class="drawer-section-title"><span>ARCHIVE LOG / 共同记录</span><em id="archiveCount">0 ENTRIES</em></div>
+    <div id="archivePreview"><div class="drawer-empty">还没有共同记录</div></div>
+
+    <div class="drawer-links">
+      <button type="button" onclick="openSheet('moments')">共同记忆<small id="momentsDesc">0 段</small></button>
+      <button type="button" onclick="openSheet('msg')">悄悄话<small id="msgDesc">0 条</small></button>
+      <button type="button" onclick="openSheet('mood')">今日心情<small id="moodDesc">记录</small></button>
     </div>
-    <div class="fn-text">
-      <div class="fn-name">共同记忆</div>
-      <div class="fn-en">Moments</div>
-    </div>
-    <div class="fn-desc" id="momentsDesc">0 段</div>
-    <svg class="fn-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18l6-6-6-6"/></svg>
   </div>
-  <div class="fn-item" onclick="openSheet('msg')">
-    <div class="fn-icon">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-    </div>
-    <div class="fn-text">
-      <div class="fn-name">悄悄话</div>
-      <div class="fn-en">Whispers</div>
-    </div>
-    <div class="fn-desc" id="msgDesc">留言板</div>
-    <svg class="fn-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18l6-6-6-6"/></svg>
-  </div>
-  <div class="fn-item" onclick="openSheet('mood')">
-    <div class="fn-icon">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6a5a52" stroke-width="1"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
-    </div>
-    <div class="fn-text">
-      <div class="fn-name">今日心情</div>
-      <div class="fn-en">Today's Mood</div>
-    </div>
-    <div class="fn-desc">记录</div>
-    <svg class="fn-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M9 18l6-6-6-6"/></svg>
-  </div>
-</div>
+</section>
 
 <div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target===this)closeSheet()">
   <div class="sheet" id="sheetBody"></div>
@@ -340,33 +382,57 @@
 <div class="sheet-backdrop" id="setBackdrop" onclick="if(event.target===this)closeSet()">
   <div class="sheet">
     <div class="sheet-head">
-      <h3>Profile</h3>
-      <button class="sheet-close" onclick="closeSet()">✕</button>
+      <h3>双人资料</h3>
+      <button class="sheet-close" type="button" onclick="closeSet()">×</button>
     </div>
     <div class="set-row">
       <label>你的名字</label>
-      <input id="setNameA" maxlength="12" placeholder="比如：小猫">
+      <input id="setNameA" maxlength="12" placeholder="填写显示名称">
     </div>
     <div class="set-row">
       <label>TA 的名字</label>
-      <input id="setNameB" maxlength="12" placeholder="比如：狗狗">
+      <input id="setNameB" maxlength="12" placeholder="填写显示名称">
     </div>
     <div class="set-row">
       <label>绑定聊天里的 TA</label>
-      <select id="setPartner">
-        <option value="">不绑定</option>
-      </select>
+      <select id="setPartner"><option value="">不绑定</option></select>
     </div>
     <div class="set-row">
       <label>在一起的日子</label>
       <input id="setDate" type="date">
     </div>
-    <button class="save-set-btn" onclick="saveSet()">Save</button>
+    <button class="save-set-btn" type="button" onclick="saveSet()">[ SAVE PROFILE ]</button>
   </div>
 </div>
 
 <input type="file" id="avatarFile" accept="image/*" style="display:none;">
 <div class="toast" id="toast"></div>
+
+<div class="invite-overlay" id="inviteOverlay" onclick="if(event.target===this)closeInvite()">
+  <div class="invite-card">
+    <div class="invite-inner">
+      <div class="rings-icon">
+        <svg class="rings-svg" viewBox="0 0 60 30" aria-hidden="true">
+          <path d="M5 15 C20 5 30 25 55 15"/>
+          <path d="M5 15 C20 25 30 5 55 15"/>
+        </svg>
+      </div>
+      <div class="invite-title">同频之约</div>
+      <div class="invite-sub">TO SHARE THIS SPACE</div>
+      <div class="invite-poem">
+        选择一位角色，建立你们的双人档案。<br>
+        保存资料后，会通过对应聊天发送邀请。<br>
+        纪念日、心愿与共同记录，都留在这里。
+      </div>
+      <div class="invite-date-area">
+        <span class="invite-date">OUR SPACE / PRIVATE ARCHIVE</span>
+        <span class="invite-countdown">邀请状态以实际保存结果为准</span>
+      </div>
+      <button class="invite-btn" type="button" onclick="closeInvite();openSet()">[ EDIT PROFILE & BIND ]</button>
+      <div class="invite-close" onclick="closeInvite()">[ CLOSE ]</div>
+    </div>
+  </div>
+</div>
 
 <script>
 (function(){
@@ -469,26 +535,48 @@
       sharedAvatar = me && typeof me.avatar === 'string' ? me.avatar : '';
     } catch(e) {}
     const myPortrait = safeSrc(profile.myAvatar || sharedAvatar);
-    if(myPortrait){ avA.innerHTML = '<img src="'+esc(myPortrait)+'" alt="" style="width:100%;height:100%;object-fit:cover;">'; }
-    else { avA.textContent = (profile.nameA||'我')[0]; }
-    const taPortrait = safeSrc(profile.taAvatar);
-    if(taPortrait){ avB.innerHTML = '<img src="'+esc(taPortrait)+'" style="width:100%;height:100%;object-fit:cover;">'; }
-    else { avB.textContent = (profile.nameB||'TA')[0]; }
-    $('coupleNames').textContent = (profile.nameA||'我') + ' × ' + (profile.nameB||'TA');
-    if(profile.startDate){
-      let s = profile.startDate, n = today();
-      let days = s && s<=n ? Math.floor((new Date(n+'T00:00:00')-new Date(s+'T00:00:00'))/86400000)+1 : 0;
-      $('daysNum').textContent = days;
-      $('loveDate').textContent = '— Since ' + s + ' —';
-      $('coupleSince').textContent = 'Our Story Begins';
+    if(myPortrait){
+      avA.classList.remove('is-empty');
+      avA.innerHTML = '<img src="'+esc(myPortrait)+'" alt="">';
     } else {
-      $('daysNum').textContent = '0';
-      $('loveDate').textContent = '邀请TA，开启我们的情侣空间';
-      $('coupleSince').textContent = 'Tap Invite to Begin';
+      avA.textContent = (profile.nameA||'我')[0];
+      avA.classList.add('is-empty');
     }
+    const taPortrait = safeSrc(profile.taAvatar);
+    if(taPortrait){
+      avB.classList.remove('is-empty');
+      avB.innerHTML = '<img src="'+esc(taPortrait)+'" alt="">';
+    } else {
+      avB.textContent = (profile.nameB||'TA')[0];
+      avB.classList.add('is-empty');
+    }
+    const nameA=profile.nameA||'我', nameB=profile.nameB||'TA';
+    $('heroNameA').textContent = nameA;
+    $('heroNameB').textContent = nameB;
+    $('metaA').textContent = nameA+' / ME';
+    $('metaB').textContent = nameB+' / TA';
+    $('coupleNames').textContent = nameA+' × '+nameB;
+
+    let days=0;
+    if(profile.startDate){
+      const start=new Date(profile.startDate+'T00:00:00');
+      const now=new Date(today()+'T00:00:00');
+      if(Number.isFinite(start.getTime()) && start<=now){
+        days=Math.floor((now-start)/86400000)+1;
+      }
+      $('loveDate').textContent = '— SINCE '+profile.startDate.replace(/-/g,'.')+' —';
+      $('coupleSince').textContent = 'OUR STORY BEGINS';
+    } else {
+      $('loveDate').textContent = '尚未设置纪念日';
+      $('coupleSince').textContent = '设置纪念日，开始记录';
+    }
+    $('daysNum').textContent = String(days);
+    const target=Math.max(100,Math.ceil((days+1)/100)*100);
+    $('nextTarget').textContent = target+' DAYS';
+    $('nextTargetRemain').textContent = profile.startDate ? 'IN '+Math.max(0,target-days)+' DAYS' : 'ADD YOUR DATE';
+    $('progressFill').style.width = profile.startDate ? Math.min(100,days/target*100)+'%' : '0%';
     renderIntimacy();
   }
-
   function renderIntimacy(){
     let base = 100, bonus = checkins.length, total = base + bonus;
     let lv = Math.floor(total/100)+1, pct = total%100;
@@ -504,17 +592,61 @@
     let t=today(); if(checkins.includes(t)) return;
     const next=checkins.concat([t]);
     if(!write(K.checkin,next)){ toast('打卡没能保存，请清理本机存储后再试'); return; }
-    checkins=next; renderIntimacy(); toast('亲密度 +1');
+    checkins=next; renderIntimacy(); renderDesc(); toast('亲密度 +1');
   };
 
   function renderDesc(){
-    $('bucketDesc').textContent = bucket.filter(x=>x.done).length+'/'+bucket.length+' 件';
+    $('bucketDesc').textContent = bucket.filter(x=>x&&x.done).length+'/'+bucket.length+' 件';
     $('momentsDesc').textContent = moments.length+' 段';
     $('msgDesc').textContent = msgs.length+' 条';
+    const todayMood=mood[today()]||['',''];
+    $('moodDesc').textContent = todayMood.some(Boolean) ? '已记录' : '记录';
+    $('archiveCount').textContent = (moments.length+msgs.length+checkins.length)+' ENTRIES';
+    renderArchivePreview();
   }
 
+  function renderArchivePreview(){
+    const wish=$('wishPreview');
+    const pending=bucket.slice().filter(x=>x&&x.text).slice(0,3);
+    wish.innerHTML=pending.length
+      ? pending.map(x=>'<div class="wish-line '+(x.done?'done':'')+'"><span class="wish-mark"></span><span>'+esc(x.text)+'</span></div>').join('')
+      : '<div class="drawer-empty">还没有共同心愿</div>';
+
+    const entries=[];
+    const lastMoment=moments.slice().sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')))[0];
+    if(lastMoment)entries.push({label:'MEMORY',date:lastMoment.created||'',text:lastMoment.text||''});
+    const lastMsg=msgs.slice().sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0))[0];
+    if(lastMsg)entries.push({label:'WHISPER',date:lastMsg.time||'',text:lastMsg.text||''});
+    const todayMood=mood[today()]||['',''];
+    if(todayMood.some(Boolean))entries.push({label:'TODAY',date:today(),text:[todayMood[0],todayMood[1]].filter(Boolean).join(' / ')});
+    if(checkins.length)entries.push({label:'CHECK IN',date:checkins[checkins.length-1],text:'累计 '+checkins.length+' 次同频打卡'});
+    const archive=$('archivePreview');
+    archive.innerHTML=entries.length
+      ? entries.slice(0,3).map(x=>'<div class="archive-line"><div class="archive-meta"><span>'+esc(x.label)+'</span><span>'+esc(x.date)+'</span></div><div class="archive-text">'+esc(x.text)+'</div></div>').join('')
+      : '<div class="drawer-empty">还没有共同记录</div>';
+  }
+
+  window.toggleDrawer = function(e){
+    if(e) e.stopPropagation();
+    const drawer=$('drawer'), overlay=$('drawerOverlay'), btn=$('menuBtn');
+    const opening=!drawer.classList.contains('open');
+    drawer.classList.toggle('open',opening);
+    overlay.classList.toggle('open',opening);
+    btn.classList.toggle('active',opening);
+  };
+  window.openInvite = function(e){
+    if(e) e.stopPropagation();
+    if($('drawer').classList.contains('open')) window.toggleDrawer();
+    $('inviteOverlay').classList.add('active');
+  };
+  window.closeInvite = function(){
+    $('inviteOverlay').classList.remove('active');
+  };
+
+  let currentSheet = '';
   let currentSheet = '';
   function openSheet(type){
+    if($('drawer').classList.contains('open')) window.toggleDrawer();
     currentSheet = type;
     let body = $('sheetBody');
     if(type==='bucket') body.innerHTML = bucketHTML();
@@ -626,10 +758,11 @@
     const next={...mood};
     next[today()]=[$('moodA').value.trim(),$('moodB').value.trim()];
     if(!write(K.mood,next)) return;
-    mood=next; toast('已保存');
+    mood=next; renderDesc(); toast('已保存');
   };
 
   window.openSet = function(){
+    if($('drawer').classList.contains('open')) window.toggleDrawer();
     $('setNameA').value = profile.nameA||'';
     $('setNameB').value = profile.nameB||'';
     $('setDate').value = profile.startDate||'';
