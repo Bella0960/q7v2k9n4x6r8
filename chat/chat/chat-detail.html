@@ -3182,10 +3182,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         var chatHistoryInitialization = null;
-        function ensureChatHistoryReady(initial) {
+        function ensureChatHistoryReady(initial, displayedHistoryRaw) {
             if (!chatHistoryInitialization) {
                 const id = String(currentCharacter.id);
                 const atomic = window.ChatHistoryAtomic;
+                const initialAccountScope = window.__MAO_ACCOUNT_SCOPE__;
                 chatHistoryInitialization = atomic && atomic.initializeIfAbsent
                     ? atomic.initializeIfAbsent(id, initial || getInitialMessages()).then(async function (result) {
                         if (!result.ok) {
@@ -3241,7 +3242,17 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                             }
                         }
                         setTimeout(function () {
-                            if (currentCharacter && String(currentCharacter.id) === id) renderAllMessages();
+                            if (!currentCharacter || String(currentCharacter.id) !== id) return;
+                            // The first paint already used the verified primary history. Keep
+                            // its rows if initialization, recovery and other tabs left it intact.
+                            if (typeof displayedHistoryRaw === 'string' &&
+                                initialAccountScope === window.__MAO_ACCOUNT_SCOPE__ &&
+                                storageKey === 'chat_history_' + id) {
+                                try {
+                                    if (localStorage.getItem(storageKey) === displayedHistoryRaw) return;
+                                } catch (error) {}
+                            }
+                            renderAllMessages();
                         }, 0);
                         return result;
                     }).catch(function () {
@@ -4785,13 +4796,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 (cleaned.length !== list.length || midAdded || reasoningRemoved)) {
                 scheduleHistoryCleanup(_inheritChatBaseline(cleaned, list));
             }
-            return cleaned.filter(m => {
+            const visible = cleaned.filter(m => {
                 if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isHiddenFromOnlineTimeline === 'function') {
                     return !window.ChatMessagePolicy.isHiddenFromOnlineTimeline(m);
                 }
                 var mt = String((m && (m.text || m.content)) || '');
                 return !(m && (m.mode === 'date' || m.silent || m.arrivalStart || mt.indexOf('[语音消息]') === 0));
             });
+            return { visible: visible, raw: _chatHistoryBaselines.get(list) };
         }
 
         // 复用 appendMessageToDOM：先塞进 fragment，再整块移入 .vl-item 容器（不修改原函数）。
@@ -4921,7 +4933,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 长度增长（追加/流式开始）→ 仅测新增尾部；长度缩短（删除）→ 重测全表（低频）；等长（原地改写）→ 重测全表修正变化项。
         function vlRefresh() {
             if (!_vl) return;
-            const list = computeVisibleList();
+            const { visible: list } = computeVisibleList();
             const oldLen = _vl.heights.length;
             const newLen = list.length;
             if (newLen > oldLen) {
@@ -4998,11 +5010,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             aiBubblePacingRunId += 1;
             // 有语音播放动画在跑就先掐断——气泡会被整批替换，旧节点已失效。
             if (typeof stopVoicePlay === 'function') stopVoicePlay();
-            const visibleList = computeVisibleList();
+            const { visible: visibleList, raw } = computeVisibleList();
             // Fix A 配套（P3）：长会话走虚拟列表，避免 O(N) 全量 DOM 重建
             if (vlShouldEnable(visibleList.length)) {
                 vlInit(visibleList);
-                return;
+                return raw;
             }
             chatMessages.innerHTML = `<div class="message-time">Just now</div>`;
             // 批量插入：先在 DocumentFragment 里离屏组装，再一次挂到文档。
@@ -5012,6 +5024,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             visibleList.forEach(function (m, i) { appendMessageToDOM(m, i, frag); });
             chatMessages.appendChild(frag);
             scrollToBottom(true);
+            return raw;
         }
 
         // ================= 搜索页跳转定位：读取 URL 的 hl=<序号>，滚动并闪烁提示 =================
@@ -9615,8 +9628,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         try { if (window.ChatBeauty) ChatBeauty.apply(currentCharacter.id, chatMessages); } catch (e) {}
         syncChatThemeLayout();
 
-        renderAllMessages();
-        ensureChatHistoryReady();
+        ensureChatHistoryReady(undefined, renderAllMessages());
         // Repair a metadata-only group entry if a previous private DM survived
         // but its companion public card failed to save. Never copy DM body.
         if (isGroupChat && currentGroup && window.GroupPrivateReceiptRecovery &&
