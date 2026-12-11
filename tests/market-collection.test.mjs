@@ -21,11 +21,11 @@ test('preview/capture never copies real covers, avatars, chat history or backgro
 test('wallpapers persist only through existing indexed storage, metadata holds references',async()=>{
  const x=setup();x.pictures.set('home_custom_wallpaper','data:image/png;base64,AAAA');const item=await x.model.saveOutfit('周末',['wallpaper']);assert.equal(typeof item.data.wallpaper.key,'string');assert.ok(!x.disk.get('maomao_market_collection_v1').includes('base64'));assert.equal(x.pictures.get(item.data.wallpaper.key),'data:image/png;base64,AAAA');
 });
-test('selected application does not touch unselected theme, layout, backgrounds, or role B',async()=>{
- const x=setup();x.beauty.save('A',{myBubbleBg:'#444',chatBg:'A'});x.beauty.save('B',{myBubbleBg:'#777',chatBg:'B'});x.disk.set('ds_layout_v14','original');const item=await x.model.saveOutfit('A气泡',['theme','bubbles'],'A');x.beauty.setThemePreset('wechat');x.beauty.save('A',{myBubbleBg:'#999'});const b=x.disk.get('beauty_chat_B');await x.model.applyOutfit(item,['bubbles']);assert.equal(x.beauty.getThemePreset(),'wechat');assert.equal(x.beauty.resolve('A').myBubbleBg,'#444');assert.equal(x.beauty.resolve('A').chatBg,'A');assert.equal(x.disk.get('beauty_chat_B'),b);assert.equal(x.disk.get('ds_layout_v14'),'original');
+test('selected bubble application leaves archived page theme, layout, backgrounds, and role B untouched',async()=>{
+ const x=setup();x.beauty.save('A',{myBubbleBg:'#444',chatBg:'A'});x.beauty.save('B',{myBubbleBg:'#777',chatBg:'B'});x.disk.set('ds_layout_v14','original');const item=await x.model.saveOutfit('A气泡',['theme','bubbles'],'A');x.disk.set('maomao_chat_theme_preset','wechat');x.beauty.save('A',{myBubbleBg:'#999'});const b=x.disk.get('beauty_chat_B');await x.model.applyOutfit(item,['bubbles']);assert.equal(x.beauty.getThemePreset(),'default');assert.equal(x.disk.get('maomao_chat_theme_preset'),'wechat');assert.equal(x.beauty.resolve('A').myBubbleBg,'#444');assert.equal(x.beauty.resolve('A').chatBg,'A');assert.equal(x.disk.get('beauty_chat_B'),b);assert.equal(x.disk.get('ds_layout_v14'),'original');
 });
 test('failed apply restores exact sparse role configuration and prior theme',async()=>{
- const x=setup();x.beauty.setThemePreset('wechat');x.beauty.save('A',{myBubbleBg:'#333'});const item=await x.model.saveOutfit('rollback',['theme','bubbles','wallpaper'],'A');x.beauty.setThemePreset('qq');x.beauty.save('A',{myBubbleBg:'#999',chatBg:'isolated'});const role=x.disk.get('beauty_chat_A');item.data.wallpaper={key:'missing'};await assert.rejects(x.model.applyOutfit(item,item.scopes));assert.equal(x.disk.get('beauty_chat_A'),role);assert.equal(x.beauty.getThemePreset(),'qq');
+ const x=setup();x.disk.set('maomao_chat_theme_preset','wechat');x.beauty.save('A',{myBubbleBg:'#333'});const item=await x.model.saveOutfit('rollback',['theme','bubbles','wallpaper'],'A');x.disk.set('maomao_chat_theme_preset','qq');x.beauty.save('A',{myBubbleBg:'#999',chatBg:'isolated'});const role=x.disk.get('beauty_chat_A');item.data.wallpaper={key:'missing'};await assert.rejects(x.model.applyOutfit(item,item.scopes));assert.equal(x.disk.get('beauty_chat_A'),role);assert.equal(x.beauty.getThemePreset(),'default');assert.equal(x.disk.get('maomao_chat_theme_preset'),'qq');
 });
 test('metadata storage failure is surfaced without success or overwriting old collection',async()=>{
  const x=setup();x.model.favorite('wechat');const before=x.disk.get('maomao_market_collection_v1');x.setFailure('maomao_market_collection_v1');await assert.rejects(x.model.saveOutfit('cannot save',['theme']));assert.equal(x.disk.get('maomao_market_collection_v1'),before);
@@ -39,7 +39,7 @@ test('rename and delete never change active appearance; favorites survive reload
 test('corrupt collection and invalid scope are rejected without destructive replacement',async()=>{
  const x=setup();x.disk.set('maomao_market_collection_v1','broken');assert.throws(()=>x.model.favorite('qq'));assert.equal(x.disk.get('maomao_market_collection_v1'),'broken');await assert.rejects(x.model.saveOutfit('x',['chat_history_A']));
 });
-test('v158 PWA build stamp and complete storefront asset links retain legacy choices',()=>{
+test('Archive V19 storefront keeps PWA assets and archives retired page themes',()=>{
  const page=readFileSync(new URL('../theme-store/theme-store.html',import.meta.url),'utf8');
  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
  // The deployed v158 SW has a release-stamped asset path and v311 cache. Never
@@ -53,11 +53,15 @@ test('v158 PWA build stamp and complete storefront asset links retain legacy cho
    assert.ok(page.includes('./'+name+'?v='),'versioned marketplace asset linked: '+name);
    readFileSync(new URL('../theme-store/'+name,import.meta.url),'utf8');
  }
- for(const id of ['default','wechat','imessage','qq','silver-butterfly','atmosphere'])
-   assert.ok(page.includes("id:'"+id+"'"),'original and added theme still available: '+id);
+  const activeThemes=page.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
+  assert.ok(activeThemes.includes("id:'default'"),'Archive V19 remains the active chat theme');
+  assert.ok(activeThemes.includes("name:'Archive V19'"));
+  assert.equal((activeThemes.match(/\{id:/g)||[]).length,1,'only one active page theme is published');
+  assert.doesNotMatch(activeThemes,/id:'(?:wechat|imessage|qq|silver-butterfly|atmosphere)'/,'retired page themes stay archived');
+  assert.ok(page.includes('历史主题和素材保留归档'),'legacy choices remain documented as archived');
 });
 test('outfit editing can narrow scope or explicitly recapture without duplicating or applying it',async()=>{
- const x=setup();const item=await x.model.saveOutfit('first',['theme','list']);x.beauty.setThemePreset('wechat');await x.model.editOutfit(item.id,'renamed',['theme'],'global',false);assert.equal(x.model.read().outfits[0].data.theme,'default');await x.model.editOutfit(item.id,'updated',['theme','list'],'global',true);assert.equal(x.model.read().outfits.length,1);assert.equal(x.model.read().outfits[0].data.theme,'wechat');assert.equal(x.beauty.getThemePreset(),'wechat');
+ const x=setup();const item=await x.model.saveOutfit('first',['theme','list']);x.disk.set('maomao_chat_theme_preset','wechat');await x.model.editOutfit(item.id,'renamed',['theme'],'global',false);assert.equal(x.model.read().outfits[0].data.theme,'default');await x.model.editOutfit(item.id,'updated',['theme','list'],'global',true);assert.equal(x.model.read().outfits.length,1);assert.equal(x.model.read().outfits[0].data.theme,'default');assert.equal(x.beauty.getThemePreset(),'default');assert.equal(x.disk.get('maomao_chat_theme_preset'),'wechat');
 });
 
 test('icon scope stores only a named preset reference and applies it without changing themes',async()=>{
@@ -71,12 +75,12 @@ test('icon scope stores only a named preset reference and applies it without cha
   assert.ok(!x.disk.get('maomao_market_collection_v1').includes('base64'));
   x.disk.delete('home_icon_active_preset_v1');
   x.pictures.set('home_icon_img_app_chat','data:image/png;base64,CURRENT');
-  x.beauty.setThemePreset('wechat');
+  x.disk.set('maomao_chat_theme_preset','wechat');
   await x.model.applyOutfit(item,['icons']);
   assert.equal(x.pictures.get('home_icon_img_app_chat'),'data:image/png;base64,CHAT');
   assert.equal(x.pictures.get('home_icon_img_app_music'),'data:image/png;base64,MUSIC');
   assert.equal(x.disk.get('home_icon_active_preset_v1'),preset.id);
-  assert.equal(x.beauty.getThemePreset(),'wechat');
+  assert.equal(x.beauty.getThemePreset(),'default');assert.equal(x.disk.get('maomao_chat_theme_preset'),'wechat');
 });
 test('unsaved custom icons cannot be misrepresented as an empty saved icon scope',async()=>{
   const x=setup();
@@ -146,15 +150,15 @@ test('OUTFIT-003: invalid target and corrupt outfit fail read-only preflight wit
 
 test('OUTFIT-003: missing wallpaper fails preflight before theme/bubble write and rolls back',async()=>{
  const x=setup();
- x.beauty.setThemePreset('wechat');
+ x.disk.set('maomao_chat_theme_preset','wechat');
  x.beauty.save('A',{myBubbleBg:'#333'});
  const item=await x.model.saveOutfit('主题气泡壁纸',['theme','bubbles','wallpaper'],'A');
- x.beauty.setThemePreset('qq');x.beauty.save('A',{myBubbleBg:'#999'});
+ x.disk.set('maomao_chat_theme_preset','qq');x.beauty.save('A',{myBubbleBg:'#999'});
  const role=x.disk.get('beauty_chat_A');
  item.data.wallpaper={key:'missing'};
  await assert.rejects(x.model.applyOutfit(item,item.scopes),/壁纸已缺失/);
  assert.equal(x.disk.get('beauty_chat_A'),role);
- assert.equal(x.beauty.getThemePreset(),'qq');
+ assert.equal(x.beauty.getThemePreset(),'default');assert.equal(x.disk.get('maomao_chat_theme_preset'),'qq');
 });
 
 test('OUTFIT-003: failed retarget rolls the target role back to its original sparse override',async()=>{
@@ -171,88 +175,85 @@ test('OUTFIT-003: failed retarget rolls the target role back to its original spa
 });
 
 
-test('six themes render in separate scoped DOM sections without changing persisted settings',()=>{
+test('Archive V19 storefront renders one active page theme and no retired list-theme card',()=>{
   const x=setup();
   const source=readFileSync(new URL('../theme-store/storefront.js',import.meta.url),'utf8');
   const css=readFileSync(new URL('../theme-store/storefront.css',import.meta.url),'utf8');
-  const themes=['default','wechat','imessage','qq','silver-butterfly','atmosphere'];
-  const win={
-    MAOMAOMarketCollection:x.model,
-    ChatBeauty:x.beauty
-  };
-  const document={
-    addEventListener(){},
-    getElementById(){return {querySelectorAll(){return [];}}}
-  };
+  const themes=[{id:'default',name:'Archive V19',desc:'唯一正式聊天视觉'}];
+  const win={MAOMAOMarketCollection:x.model,ChatBeauty:x.beauty};
+  const document={addEventListener(){},getElementById(){return {querySelectorAll(){return [];}}}};
   vm.runInNewContext(source,{window:win,document});
   win.MAOMAOStorefront.init({
-    themes:themes.map(id=>({id,name:id,desc:'演示用外观'})),
+    themes,
     nativeArt:t=>'<div class="product-art theme-art-'+t.id+'"></div>',
     listCard:()=>'<div class="chat-list-theme-grid">独立列表主题</div>',
     market:{renderWallpapers:()=>''}
   });
   const before=JSON.stringify([...x.disk.entries()]);
   const html=win.MAOMAOStorefront.render('themes');
-  assert.equal((html.match(/class="sf-theme-item sf-product"/g)||[]).length,6);
-  for(const id of themes){
-    assert.ok(html.includes('data-theme-id="'+id+'"'),'theme section '+id);
-    assert.ok(css.includes('.sf-theme-item[data-theme-id="'+id+'"]'),'scoped paint for '+id);
-  }
-  assert.ok(html.includes('chat-list-theme-grid'),'Messages list theme remains separate');
-  assert.ok(html.includes('仅聊天详情'),'iMessage does not advertise unrelated page coverage');
+  assert.equal((html.match(/class="sf-theme-item sf-product"/g)||[]).length,1);
+  assert.ok(html.includes('data-theme-id="default"'),'Archive V19 is the only active theme');
+  assert.ok(css.includes('.sf-theme-item[data-theme-id="default"]'),'V19 card paint remains scoped');
+  assert.match(html,/Archive V19/);
+  assert.match(html,/唯一正式聊天视觉/);
+  assert.doesNotMatch(html,/chat-list-theme-grid/,'retired list-theme card is not rendered as an active product');
   assert.equal(JSON.stringify([...x.disk.entries()]),before,'render must be read-only');
-  assert.equal((win.MAOMAOStorefront.render('discover').match(/class="sf-theme-item sf-product"/g)||[]).length,3,'home shows three concise product excerpts');
+  assert.equal((win.MAOMAOStorefront.render('discover').match(/class="sf-theme-item sf-product"/g)||[]).length,1,'discover exposes only the active V19 page theme');
 });
-test('switching each built-in theme retains independent chat-list, role bubble and wallpaper settings',async()=>{
+test('retired page themes stay archived while role bubbles, list and wallpaper preferences remain isolated',async()=>{
   const x=setup();
   x.beauty.save('A',{myBubbleBg:'#999999',chatBg:'isolated-role'});
   x.disk.set('maomao_chat_list_theme_preset_v1','editorial');
   x.disk.set('home_custom_wallpaper','wallpaper-persisted');
   const priorBubble=x.disk.get('beauty_chat_A');
-  for(const id of ['wechat','qq','imessage','silver-butterfly','atmosphere','default']){
-    assert.equal(x.beauty.setThemePreset(id),true);
-    assert.equal(x.beauty.getThemePreset(),id);
+  x.disk.set('maomao_chat_theme_preset','wechat');
+  for(const id of ['wechat','qq','imessage','silver-butterfly','atmosphere']){
+    assert.equal(x.beauty.setThemePreset(id),false,id+' is archived and cannot activate');
+    assert.equal(x.beauty.getThemePreset(),'default');
+    assert.equal(x.disk.get('maomao_chat_theme_preset'),'wechat','legacy preference is retained for recovery');
     assert.equal(x.disk.get('beauty_chat_A'),priorBubble);
     assert.equal(x.disk.get('maomao_chat_list_theme_preset_v1'),'editorial');
     assert.equal(x.disk.get('home_custom_wallpaper'),'wallpaper-persisted');
   }
+  assert.equal(x.beauty.setThemePreset('default'),true,'Archive V19 remains selectable');
   const item=await x.model.saveOutfit('仅主题',['theme']);
-  x.beauty.setThemePreset('wechat');
+  x.disk.set('maomao_chat_theme_preset','qq');
   await x.model.applyOutfit(item,['theme']);
   assert.equal(x.beauty.getThemePreset(),'default');
+  assert.equal(x.disk.get('maomao_chat_theme_preset'),'qq','applying V19 does not erase the archived legacy marker');
   assert.equal(x.disk.get('beauty_chat_A'),priorBubble);
   assert.equal(x.disk.get('maomao_chat_list_theme_preset_v1'),'editorial');
 });
-
-
-test('storefront theme and independent list theme do not report success on failed persistence',()=>{
+test('storefront rejects retired page themes and reports failed V19 ownership persistence',()=>{
   const source=readFileSync(new URL('../theme-store/theme-store.html',import.meta.url),'utf8');
-  function extract(start,end){
-    const at=source.indexOf('    function '+start+'('),until=source.indexOf('    function '+end+'(',at+1);
-    assert.ok(at>=0 && until>at,'storefront handler '+start+' exists');
-    return source.slice(at,until);
-  }
+  const extract=(start,end)=>source.slice(source.indexOf('function '+start),source.indexOf('function '+end));
   function fake(failKey=''){
-    const records=new Map([['maomao_chat_theme_preset','wechat']]),alerts=[],events=[];
+    const records=new Map([['maomao_chat_theme_preset','default']]),alerts=[],events=[];
     const storage={getItem:k=>records.get(k)??null,setItem(k,v){if(k===failKey)throw Error('quota');records.set(k,String(v));},removeItem(k){if(k===failKey)throw Error('quota');records.delete(k);}};
-    const window={ChatBeauty:{getThemePreset:()=>records.get('maomao_chat_theme_preset')||'default',setThemePreset:id=>{storage.setItem('maomao_chat_theme_preset',id);return storage.getItem('maomao_chat_theme_preset')===id;}},dispatchEvent:event=>events.push(event.type)};
+    const window={ChatBeauty:{getThemePreset:()=> 'default',setThemePreset:id=>id==='default'},dispatchEvent:event=>events.push(event.type)};
     const ctx={
       localStorage:storage,window,ChatBeauty:window.ChatBeauty,CHAT_LIST_THEME_KEY:'maomao_chat_list_theme_preset_v1',OWN_KEY:'maomao_theme_store_owned_v1',
-      defaultThemes:[{id:'wechat',name:'微信'},{id:'qq',name:'QQ'}],
+      defaultThemes:[{id:'default',name:'Archive V19'}],
       getChatListTheme:()=>storage.getItem('maomao_chat_list_theme_preset_v1')==='editorial'?'editorial':'',
-      getOwned:()=>['default','wechat'],setOwned:list=>{try{storage.setItem('maomao_theme_store_owned_v1',JSON.stringify(list));return true;}catch{return false;}},
+      getOwned:()=>[],setOwned:list=>{try{storage.setItem('maomao_theme_store_owned_v1',JSON.stringify(list));return true;}catch{return false;}},
       toast:msg=>alerts.push(msg),render(){},CustomEvent:class{constructor(type){this.type=type;}}
     };
     return {records,alerts,events,ctx};
   }
   const normal=fake();
   const nativeApply=vm.runInNewContext(extract('applyTheme','openFontDBRecord')+'applyTheme',normal.ctx);
-  assert.equal(nativeApply('qq'),true);
-  assert.equal(normal.records.get('maomao_chat_theme_preset'),'qq');
+  assert.equal(nativeApply('default'),true,'the sole active V19 theme can be applied');
+  assert.equal(normal.records.get('maomao_chat_theme_preset'),'default');
+  assert.equal(normal.events.length,1);
+  const legacy=fake();
+  const legacyApply=vm.runInNewContext(extract('applyTheme','openFontDBRecord')+'applyTheme',legacy.ctx);
+  assert.equal(legacyApply('qq'),false,'retired page theme is rejected');
+  assert.equal(legacy.records.get('maomao_chat_theme_preset'),'default');
+  assert.equal(legacy.events.length,0);
   const fail=fake('maomao_theme_store_owned_v1');
   const failApply=vm.runInNewContext(extract('applyTheme','openFontDBRecord')+'applyTheme',fail.ctx);
-  assert.equal(failApply('qq'),false,'failed ownership must be reported');
-  assert.equal(fail.records.get('maomao_chat_theme_preset'),'wechat','failed ownership rolls theme back');
+  assert.equal(failApply('default'),false,'failed ownership must be reported');
+  assert.equal(fail.records.get('maomao_chat_theme_preset'),'default','failed ownership leaves V19 unchanged');
   assert.equal(fail.events.length,0,'no change event on failed application');
   assert.equal(failApply('invalid'),false,'unknown theme ID rejected');
   const failList=fake('maomao_theme_store_owned_v1');
@@ -261,8 +262,6 @@ test('storefront theme and independent list theme do not report success on faile
   assert.equal(failList.records.get('maomao_chat_list_theme_preset_v1'),undefined,'list preference rolled back');
   assert.equal(failList.events.length,0,'no list change event after failure');
 });
-
-
 test('modal focus survives theme apply and favorite re-render without trapping the shop',async()=>{
   const js=readFileSync(new URL('../theme-store/storefront.js',import.meta.url),'utf8');
   let clickHandler,overlay,active='default',renderCount=0;
@@ -358,48 +357,46 @@ test('independent Messages list-theme entry avoids off-screen legacy gallery ren
 });
 
 
-test('whole chat themes suppress independent Editorial overlay without erasing the saved preference',()=>{
- const pageSource=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
- const listSource=readFileSync(new URL('../shared/js/chat-list-theme.js',import.meta.url),'utf8');
- const store=new Map([['maomao_chat_theme_preset','default'],['maomao_chat_list_theme_preset_v1','editorial']]);
- const attr={};const listeners=new Map();
- const shell={setAttribute(key,value){attr[key]=value;},removeAttribute(key){delete attr[key];}};
- const document={readyState:'complete',querySelector:()=>shell,querySelectorAll:()=>[shell],addEventListener(){}};
- const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
- const window={localStorage:storage,ChatBeauty:{getThemePreset:()=>store.get('maomao_chat_theme_preset')},location:{pathname:'/chat/chat/chat.html'},addEventListener(type,fn){listeners.set(type,[...(listeners.get(type)||[]),fn]);}};
- const ctx={window,document};
- vm.runInNewContext(pageSource,ctx);
- vm.runInNewContext(listSource,ctx);
- const refresh=type=>(listeners.get(type)||[]).forEach(fn=>fn({key:type==='storage'?'maomao_chat_theme_preset':undefined}));
- const matrix=[
-  ['default',true],['wechat',false],['qq',false],
-  ['silver-butterfly',false],['atmosphere',false],['imessage',true],['default',true]
- ];
- for(const [id,editorialAllowed] of matrix){
-  store.set('maomao_chat_theme_preset',id);
-  refresh('maomao:chat-theme-change');
-  assert.equal(attr['data-chat-theme-preset'],id==='imessage'?'default':id,id+' effective page theme');
-  assert.equal(attr['data-chat-list-theme']==='editorial',editorialAllowed,id+' list overlay isolation');
-  assert.equal(store.get('maomao_chat_list_theme_preset_v1'),'editorial','do not delete prior explicit list preference');
- }
+test('Archive V19 suppresses all retired page themes and Editorial overlay without erasing saved preference',()=>{
+  const pageSource=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
+  const listSource=readFileSync(new URL('../shared/js/chat-list-theme.js',import.meta.url),'utf8');
+  const store=new Map([['maomao_chat_theme_preset','default'],['maomao_chat_list_theme_preset_v1','editorial']]);
+  const attr={};const listeners=new Map();
+  const shell={setAttribute(key,value){attr[key]=value;},removeAttribute(key){delete attr[key];}};
+  const document={readyState:'complete',querySelector:()=>shell,querySelectorAll:()=>[shell],addEventListener(){}};
+  const storage={getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)};
+  const window={localStorage:storage,ChatBeauty:{getThemePreset:()=>store.get('maomao_chat_theme_preset')},location:{pathname:'/chat/chat/chat.html'},addEventListener(type,fn){listeners.set(type,[...(listeners.get(type)||[]),fn]);}};
+  const ctx={window,document};
+  vm.runInNewContext(pageSource,ctx);
+  vm.runInNewContext(listSource,ctx);
+  const refresh=type=>(listeners.get(type)||[]).forEach(fn=>fn({key:type==='storage'?'maomao_chat_theme_preset':undefined}));
+  for(const id of ['default','wechat','qq','silver-butterfly','atmosphere','imessage']){
+   store.set('maomao_chat_theme_preset',id);
+   refresh('maomao:chat-theme-change');
+   refresh('storage');
+   assert.equal(attr['data-chat-theme-preset'],'default',id+' remains on Archive V19');
+   assert.equal(attr['data-chat-list-theme'],undefined,id+' retired list overlay stays inactive');
+   assert.equal(store.get('maomao_chat_list_theme_preset_v1'),'editorial','do not delete prior explicit list preference');
+  }
 });
-test('iMessage theme applies only on real detail route; whole-page themes retain their own surfaces',()=>{
- const source=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
- const paths=['/chat/chat/chat.html','/chat/chat/chat-detail.html','/chat/contacts/contacts.html','/chat/moments/moments.html','/profile/profile.html','/chat/moments/my-moments.html'];
- const records=new Map();let theme='imessage';
- const shell={setAttribute(k,v){records.set(k,v);}};
- const events={};
- const window={ChatBeauty:{getThemePreset:()=>theme},location:{pathname:paths[0]},addEventListener(type,fn){events[type]=fn}};
- const document={readyState:'complete',querySelectorAll(){return [shell];},addEventListener(){}};
- vm.runInNewContext(source,{window,document});
- for(const p of paths){
-  window.location.pathname=p;events.pageshow();
-  assert.equal(records.get('data-chat-theme-preset'),p.endsWith('/chat-detail.html')?'imessage':'default',p);
- }
- for(const id of ['wechat','qq','silver-butterfly','atmosphere','default']){
-  theme=id;events['maomao:chat-theme-change']();
-  assert.equal(records.get('data-chat-theme-preset'),id,'full theme not disabled by iMessage-only route guard');
- }
+test('Archive V19 page bridge fixes all chat-related routes to the approved layout',()=>{
+  const source=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
+  const paths=['/chat/chat/chat.html','/chat/chat/chat-detail.html','/chat/contacts/contacts.html','/chat/moments/moments.html','/profile/profile.html','/chat/moments/my-moments.html'];
+  const records=new Map();let theme='imessage';
+  records.set('data-chat-list-theme','editorial');
+  const shell={setAttribute(k,v){records.set(k,v);},removeAttribute(k){records.delete(k);}};
+  const events={};
+  const window={ChatBeauty:{getThemePreset:()=>theme},location:{pathname:paths[0]},addEventListener(type,fn){events[type]=fn}};
+  const document={readyState:'complete',querySelectorAll(){return [shell];},addEventListener(){}};
+  vm.runInNewContext(source,{window,document});
+  for(const id of ['imessage','wechat','qq','silver-butterfly','atmosphere','default']){
+   theme=id;events['maomao:chat-theme-change']();
+   for(const p of paths){
+     window.location.pathname=p;events.pageshow();
+     assert.equal(records.get('data-chat-theme-preset'),'default',id+' cannot override '+p);
+      assert.equal(records.has('data-chat-list-theme'),false,'V19 bridge clears the retired list-theme attribute on '+p);
+   }
+  }
 });
 test('shared WeChat visual rules require active WeChat shell, not a global CSS override',()=>{
  const css=readFileSync(new URL('../shared/css/wechat-theme-refinements.css',import.meta.url),'utf8');
@@ -412,33 +409,43 @@ test('shared WeChat visual rules require active WeChat shell, not a global CSS o
 });
 
 
-test('published v158 shared page bridge and atmosphere add-ons do not replace baseline PWA',()=>{
- const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
- const pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html',
-              'chat/moments/moments.html','profile/profile.html','chat/moments/my-moments.html'];
- for(const file of pages){
-   const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-   assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
-   assert.match(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'new theme opt-in on: '+file);
- }
- const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
- assert.match(home,/chat-list-theme\.js\?v=/,'independent list theme remains available');
- assert.equal((sw.match(/shared\/js\/chat-page-theme\.js\?v=/g)||[]).length,1,'original cache entry not duplicated');
- assert.ok(Number(sw.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)'/m)?.[1]||0)>=312,'keep the current cache generation; never restore the older namespace');
+test('Archive V19 page bridge owns theme cleanup; retired list adapter stays unloaded and my-moments remains covered',()=>{
+  const sw=readFileSync(new URL('../sw.js',import.meta.url),'utf8');
+  const pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html',
+               'chat/moments/moments.html','profile/profile.html','chat/moments/my-moments.html'];
+  for(const file of pages){
+    const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    assert.match(page,/chat-page-theme\.js\?v=/,'shared page bridge retained: '+file);
+    assert.doesNotMatch(page,/chat-list-theme\.js\?v=/,'retired list adapter must stay unloaded: '+file);
+  }
+  const primaryV19Pages=['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html','profile/profile.html'];
+  for(const file of primaryV19Pages){
+    const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    assert.doesNotMatch(page,/atmosphere-(?:theme|my-home)\.js\?v=/,'retired atmosphere add-on must not load on the primary V19 surface: '+file);
+    assert.doesNotMatch(page,/chat-list-editorial-theme\.css/,'retired list-theme stylesheet must not load on the primary V19 surface: '+file);
+  }
+  // The personal-home route is not silently dropped: it keeps its shared bridge and its own isolated enhancement contract.
+  const personalHome=readFileSync(new URL('../chat/moments/my-moments.html',import.meta.url),'utf8');
+  assert.match(personalHome,/atmosphere-my-home\.css\?v=/,'my-moments dedicated personal-home skin remains explicitly covered');
+  assert.match(personalHome,/atmosphere-my-home\.js\?v=/,'my-moments dedicated personal-home interactions remain explicitly covered');
+  const home=readFileSync(new URL('../chat/chat/chat.html',import.meta.url),'utf8');
+  const bridge=readFileSync(new URL('../shared/js/chat-page-theme.js',import.meta.url),'utf8');
+  assert.doesNotMatch(home,/chat-list-theme\.js\?v=/,'V19 home must not load the retired list theme adapter');
+  assert.match(bridge,/removeAttribute\(['"]data-chat-list-theme['"]\)/,'V19 bridge clears the stale legacy list-theme attribute');
+  assert.equal((sw.match(/shared\/js\/chat-page-theme\.js\?v=/g)||[]).length,1,'original cache entry not duplicated');
+  assert.ok(Number(sw.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)'/m)?.[1]||0)>=312,'keep the current cache generation; never restore the older namespace');
 });
-test('published WeChat and Silver layers remain in order beneath opt-in atmosphere',()=>{
- const silver=readFileSync(new URL('../shared/css/silver-butterfly-theme.css',import.meta.url),'utf8');
- const wechat=readFileSync(new URL('../shared/css/wechat-theme-refinements.css',import.meta.url),'utf8');
- const atmosphere=readFileSync(new URL('../shared/css/atmosphere-theme.css',import.meta.url),'utf8');
- assert.match(silver,/data-chat-theme-preset="silver-butterfly"/,'original Silver theme kept');
- assert.match(wechat,/data-chat-theme-preset="wechat"/,'original WeChat refinements kept');
- assert.match(atmosphere,/data-chat-theme-preset="atmosphere"/,'new theme opt-in only');
- for(const file of ['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html']){
-   const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-   const silverAt=page.indexOf('silver-butterfly-theme.css');
-   const wechatAt=page.indexOf('wechat-theme-refinements.css');
-   const atmosphereAt=page.indexOf('atmosphere-theme.css');
-   assert.ok(silverAt>=0&&wechatAt>silverAt&&atmosphereAt>wechatAt,
-       'published theme order preserved: '+file);
- }
+test('legacy WeChat, Silver and atmosphere styles remain archived and unloaded from V19 pages',()=>{
+  const silver=readFileSync(new URL('../shared/css/silver-butterfly-theme.css',import.meta.url),'utf8');
+  const wechat=readFileSync(new URL('../shared/css/wechat-theme-refinements.css',import.meta.url),'utf8');
+  const atmosphere=readFileSync(new URL('../shared/css/atmosphere-theme.css',import.meta.url),'utf8');
+  assert.match(silver,/data-chat-theme-preset="silver-butterfly"/,'original Silver theme kept as archived source');
+  assert.match(wechat,/data-chat-theme-preset="wechat"/,'original WeChat refinements kept as archived source');
+  assert.match(atmosphere,/data-chat-theme-preset="atmosphere"/,'atmosphere selectors remain scoped');
+  for(const file of ['chat/chat/chat.html','chat/chat/chat-detail.html','chat/contacts/contacts.html','chat/moments/moments.html']){
+    const page=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+    assert.equal(page.includes('silver-butterfly-theme.css'),false,'Silver stylesheet stays unloaded: '+file);
+    assert.equal(page.includes('wechat-theme-refinements.css'),false,'WeChat stylesheet stays unloaded: '+file);
+    assert.equal(page.includes('atmosphere-theme.css'),false,'atmosphere stylesheet stays unloaded: '+file);
+  }
 });

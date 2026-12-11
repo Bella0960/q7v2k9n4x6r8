@@ -8,6 +8,7 @@
  * 全部请求本地拦截，不访问真实付费模型。
  * 运行：node tests/chat-worldbook-e2e-injection.r34.test.mjs
  */
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -141,8 +142,30 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
     });
     await settings.addInitScript(seed(extra, prefix));
     await settings.goto(BASE + '/chat/chat/chat-settings.html?roleId=role_a');
-    await settings.locator('#walletContextPermission').check();
-    await page.exposeFunction('r54RevokeWallet', () => settings.locator('#walletContextPermission').uncheck());
+    await settings.locator('#walletContextPermission').waitFor({state:'attached'});
+    await settings.waitForFunction(() => {
+      const permission = document.querySelector('#walletContextPermission');
+      return permission && !permission.disabled && window.PhoneContext &&
+        typeof window.PhoneContext.getWalletContextPermission === 'function';
+    });
+    // The V19 settings index and MEMORY drawer are deliberately collapsed on entry.
+    // Open them through their visible summaries before operating the real permission row.
+    await settings.locator('#archiveSettingsIndex > summary').click();
+    await settings.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'MEMORY'}).click();
+    const permissionRow = settings.locator('#walletPermissionRow');
+    await permissionRow.waitFor({state:'visible'});
+    await permissionRow.scrollIntoViewIfNeeded();
+    // The permission row is the visible, accessible control; avoid Playwright's
+    // unstable native-checkbox click path while preserving the real UI event.
+    await permissionRow.click({ force: true });
+    await settings.waitForFunction(() => window.PhoneContext.getWalletContextPermission('role_a') === true);
+    assert.equal(await settings.locator('#walletContextPermission').isChecked(), true,
+      'visible wallet permission control must persist the role-scoped grant');
+    await page.exposeFunction('r54RevokeWallet', async () => {
+      await permissionRow.scrollIntoViewIfNeeded();
+      await permissionRow.click();
+      await settings.waitForFunction(() => window.PhoneContext.getWalletContextPermission('role_a') === false);
+    });
   }
   await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#chat-input', { timeout: 15000 });
@@ -259,7 +282,7 @@ async function main() {
   process.exitCode = pass === results.length ? 0 : 1;
 }
 
-main().catch(e => { console.error('FATAL', e); process.exitCode=2; }).finally(async () => {
+main().catch(e => { const message=String(e&&e.message||''); const code=/timeout/i.test(message)?'timeout':/Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message)?'browser-environment':'assertion'; console.log('SEALED_BROWSER_FAILURE:390:'+code); console.error('FATAL', e); process.exitCode=2; }).finally(async () => {
   if (localServer) {
     localServer.closeAllConnections();
     await new Promise(resolve => localServer.close(resolve));

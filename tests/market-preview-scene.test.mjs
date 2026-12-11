@@ -115,21 +115,22 @@ test('opening preview does not apply a theme; applying requires a second explici
 });
 
 
-test('expanded theme tab renders native original catalogue instead of replacing it',()=>{
- assert.match(storefrontSource,/gallery\(api\.themes\)/,'all original theme options remain in actual storefront');
+test('V19 theme tab publishes only Archive V19 while retaining archived artwork helpers',()=>{
+ assert.match(storefrontSource,/gallery\(api\.themes\)/,'active theme gallery is still rendered');
  assert.match(storefrontSource,/nativeArt\(t\)/);
  assert.match(storefrontSource,/function themes\(\)/);
- assert.match(html,/nativeArt:themeArt,\s*listCard:renderChatListCard/);
+ assert.match(html,/nativeArt:themeArt/);
  assert.doesNotMatch(html,/nativeThemes|renderThemes/);
  assert.match(html,/function themeArt\(theme\)/);
- for(const id of ['wechat','qq','silver-butterfly','atmosphere']){
-  assert.ok(html.includes("id:'"+id+"'"),'original preset '+id+' is still in native catalogue');
- }
+ const active=html.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
+ assert.ok(active.includes("id:'default'"),'Archive V19 remains active');
+ assert.equal((active.match(/\{id:/g)||[]).length,1,'only V19 is offered as an active page theme');
+ assert.doesNotMatch(active,/id:'(?:wechat|qq|silver-butterfly|atmosphere)'/,'retired page themes are not selectable');
  for(const id of ['wechat','silver-butterfly','atmosphere']){
-  assert.ok(html.includes("theme.id==='"+id+"'"),'special original cover '+id+' is retained');
+  assert.ok(html.includes("theme.id==='"+id+"'"),'archived artwork branch remains available for recovery: '+id);
  }
- assert.match(html,/theme-art-'\+theme\.id/); // QQ/default/iMessage use the original built-in bubble artwork
- assert.ok(html.includes('data-action="chat-list-theme-toggle"'),'original chat-list-theme-toggle control exists');
+ assert.match(html,/theme-art-'\+theme\.id/);
+ assert.ok(html.includes('data-action="chat-list-theme-toggle"'),'legacy preference control remains identifiable');
  assert.doesNotMatch(html,/data-action="theme-apply"/);
 });
 test('native legacy product details do not pretend to be a live six-screen theme',()=>{
@@ -163,18 +164,21 @@ test('completed theme cards render on the new vertical shelf, not the old swipe 
 });
 
 
-test('themes section renders full themes first, then the independent list theme card',()=>{
+test('themes section renders the Archive V19 card without exposing the retired list-theme card',()=>{
  const start=storefrontSource.indexOf('function themes()');
  const end=storefrontSource.indexOf('function discover()',start);
  assert.ok(start>0&&end>start);
  const render=storefrontSource.slice(start,end);
  const galleryPos=render.indexOf('gallery(api.themes)');
  const listPos=render.indexOf('api.listCard()');
- assert.ok(galleryPos>0&&listPos>galleryPos,'full theme gallery precedes the secondary list card');
- assert.match(render,/sf-theme-list-only/);
+ assert.ok(galleryPos>0,'V19 gallery remains the theme section');
+ assert.equal(listPos,-1,'retired independent list-theme card is not rendered');
+ assert.doesNotMatch(render,/sf-theme-list-only/);
  assert.match(storefrontSource,/'apply-theme'/);
  assert.match(storefrontSource,/data-sf="detail"/);
- assert.match(html,/data-action="chat-list-theme-toggle"/);
+ const active=html.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
+ assert.ok(active.includes("id:'default'"));
+ assert.equal((active.match(/\{id:/g)||[]).length,1);
 });
 test('save current outfit defaults to theme only, never silently capturing icons or wallpaper',()=>{
  assert.match(storefrontSource,/checkboxes\(Object\.keys\(model\.scopes\),\['theme'\]\)/);

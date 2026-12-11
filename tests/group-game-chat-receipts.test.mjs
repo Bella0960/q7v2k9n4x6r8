@@ -191,14 +191,30 @@ test('save failure leaves prior messages untouched, then retry adds exactly one 
   assert.equal(history(h).length, 2);
 });
 
-test('former legacy chat history in phone_data_v2 survives result projection', async () => {
+test('legacy phone_data_v2 history remains readable but write-protected until verified recovery', async () => {
   const h = createHarness();
   const legacy = [{ mid: 'legacy1', time: 1020, role: 'user', text: '来自旧存储的消息' }];
-  h.storage.setItem('phone_data_v2', JSON.stringify({
-    g1: { chat: { history: legacy } }
-  }));
+  const legacyRaw = JSON.stringify({ g1: { chat: { history: legacy } } });
+  h.storage.setItem('phone_data_v2', legacyRaw);
+  const projection = h.window.PhoneStorage.result.getChatHistory('g1');
+  assert.equal(projection.ok, true);
+  assert.equal(projection.meta.source, 'phone_data_v2');
+  assert.equal(projection.value[0].mid, 'legacy1');
+
   const ended = finishAfterStart(h);
-  assert.equal((await post(h, ended.session)).ok, true);
+  const blocked = await post(h, ended.session);
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, 'SAVE_FAILED');
+  assert.equal(h.storage.getItem('chat_history_g1'), null,
+    'legacy-only history must not be silently initialized or overwritten');
+  assert.equal(h.storage.getItem('phone_data_v2'), legacyRaw,
+    'the original legacy bytes remain untouched');
+  assert.equal(history(h).length, 0);
+
+  // Simulate a separately verified recovery writing the primary snapshot.
+  h.storage.setItem('chat_history_g1', JSON.stringify(legacy));
+  const created = await post(h, ended.session);
+  assert.equal(created.ok, true);
   assert.deepEqual(history(h)[0], legacy[0]);
   assert.equal(history(h).length, 2);
 });

@@ -27,7 +27,8 @@ test('group chat has one categorized page; preserves all original editable contr
   assert.doesNotMatch(js, /data-setting="gamePrivateChat"/, 'do not show fake private-game toggle');
   assert.match(js, /appendChild\(members\)/);
   assert.match(js, /appendChild\(relationships\)/);
-  assert.match(js, /群聊对话设置/);
+  assert.match(js, /GROUP PLAY \/ INDEX/);
+  assert.doesNotMatch(js, /群聊对话设置/, 'retired V11 group title must stay absent');
 });
 
 test('memory groups integrate into original Memory Space and share MemoryRecall', () => {
