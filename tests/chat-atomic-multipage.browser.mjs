@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -71,6 +73,66 @@ const history = async (role = 'a') => {
 const replace = (page, expected, next) => page.evaluate(({ expected, next }) =>
   ChatHistoryAtomic.replaceIfUnchanged('a', expected, next), { expected, next });
 try {
+  await scenario('real chat recovers an interrupted reply after a browser restart', async () => {
+    const profile = await mkdtemp(path.join(tmpdir(), 'v19-restart-'));
+    const openProfile = async () => {
+      const persistent = await chromium.launchPersistentContext(profile, {
+        ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+        headless: true,
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        serviceWorkers: 'block'
+      });
+      await persistent.route('**/*', route => route.request().url().startsWith(root + '/')
+        ? route.continue() : route.abort());
+      return persistent;
+    };
+    const chatUrl = root + '/chat/chat/chat-detail.html?id=role-restart';
+    const message = 'browser restart fixture';
+    const reply = 'checkpoint fixture text';
+    let persistent;
+    try {
+      persistent = await openProfile();
+      let page = persistent.pages()[0];
+      await page.goto(root);
+      await page.evaluate(root => {
+        localStorage.setItem('ai_custom_characters', JSON.stringify([
+          { id: 'role-restart', name: 'restart fixture', persona: 'restart fixture' }
+        ]));
+        localStorage.setItem('api_settings', JSON.stringify({
+          apiKey: 'fixture', model: 'fixture', baseUrl: root + '/v1'
+        }));
+      }, root);
+      await page.goto(chatUrl);
+      await page.locator('#chat-input').fill(message);
+      await page.getByRole('button', { name: '发送', exact: true }).tap();
+      await page.waitForFunction(() => Object.keys(localStorage)
+        .some(key => key.startsWith('chat_stream_checkpoint_role-restart:')));
+      await persistent.close();
+
+      persistent = await openProfile();
+      page = persistent.pages()[0];
+      await page.goto(chatUrl);
+      const stream = page.locator('#chat-messages');
+      await stream.getByText(message, { exact: true }).waitFor();
+      await stream.getByText(reply, { exact: true }).waitFor();
+      const rows = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role-restart')));
+      assert.equal(rows.filter(row => row.role === 'user' && row.text === message).length, 1);
+      assert.equal(rows.filter(row => row.role === 'assistant' && row.text === reply).length, 1);
+      assert.equal(await page.evaluate(() => Object.keys(localStorage)
+        .some(key => key.startsWith('chat_stream_checkpoint_role-restart:'))), false);
+      await page.locator('#plus-action-btn').tap();
+      const matrix = page.locator('#plusPanelOverlay.active #archiveV19Matrix');
+      await matrix.waitFor({ state: 'visible' });
+      const more = matrix.locator('details');
+      await more.locator('summary').tap();
+      assert.equal(await more.evaluate(element => element.open), true);
+    } finally {
+      if (persistent) await persistent.close();
+      await rm(profile, { recursive: true, force: true });
+    }
+  });
   await scenario('simultaneous distinct appends', async () => {
     await init(a);
     const results = await Promise.all([append(a, 'one'), append(b, 'two')]);
@@ -121,11 +183,14 @@ try {
     ]);
     assert.ok(results.every(x => x.ok)); assert.equal((await history()).length, 2);
   });
-  await scenario('legacy v2 initialization is locked and nondestructive', async () => {
-    await a.evaluate(() => localStorage.setItem('phone_data_v2', JSON.stringify({ a: { chat: { history: [{ mid: 'legacy' }] } } })));
+  await scenario('two tabs refuse to overwrite legacy history without verified recovery', async () => {
+    const legacy = JSON.stringify({ a: { chat: { history: [{ mid: 'legacy' }] } } });
+    await a.evaluate(value => localStorage.setItem('phone_data_v2', value), legacy);
     const results = await Promise.all([init(a), init(b)]);
-    assert.ok(results.every(x => x.ok)); assert.deepEqual(await history(), [{ mid: 'legacy' }]);
-    assert.ok(await a.evaluate(() => localStorage.getItem('phone_data_v2')));
+    assert.deepEqual(results.map(result => result.error?.code),
+      ['BACKUP_VERIFICATION_REQUIRED', 'BACKUP_VERIFICATION_REQUIRED']);
+    assert.equal(await history(), null);
+    assert.equal(await a.evaluate(() => localStorage.getItem('phone_data_v2')), legacy);
   });
   await scenario('role isolation', async () => {
     await init(a); await init(b, 'b'); await Promise.all([append(a, 'one'), append(b, 'two', 'two', 'b')]);
@@ -220,11 +285,13 @@ try {
       });
     }
   });
-  await scenario('real chat recovers legacy initialization and interrupted stream checkpoint', async () => {
+  await scenario('real chat preserves existing history while recovering an interrupted stream checkpoint', async () => {
     await a.evaluate(root => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture', persona: 'fixture' }]));
       localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'fixture', model: 'fixture', baseUrl: root + '/v1' }));
-      localStorage.setItem('phone_data_v2', JSON.stringify({ 'role-a': { chat: { history: [{ mid: 'legacy', role: 'assistant', text: 'old fixture', time: 1 }] } } }));
+      localStorage.setItem('chat_history_role-a', JSON.stringify([
+        { mid: 'legacy', role: 'assistant', text: 'old fixture', time: 1 }
+      ]));
     }, root);
     await a.bringToFront();
     await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');

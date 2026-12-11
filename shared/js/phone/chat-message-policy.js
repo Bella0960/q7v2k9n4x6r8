@@ -381,7 +381,7 @@
     for (var i = 0; i < list.length; i++) {
       if (String(list[i] && list[i].mid) === info.mid) { message = list[i]; messageIndex = i; break; }
     }
-    if (!message) return null;
+    if (!message || message.type === 'recalled') return null;
     var group = getMessageBubbles(message);
     var count = group.bubbles.length || 1;
     var index = Math.min(Math.max(info.index, 0), count - 1);
@@ -447,6 +447,35 @@
     return !!(message && (message.isError || message.role === 'system_error'));
   }
 
+  function isChatHistoryStorageKey(key, contactId) {
+    if (typeof key !== 'string') return false;
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (scope && !scope.ready) return false;
+    var prefix = scope && scope.role !== 'super_admin'
+      ? '__mao_account_v1__' + encodeURIComponent(scope.accountId) + '__' : '';
+    var logical = prefix + 'chat_history_';
+    return contactId == null ? key.startsWith(logical) : key === logical + contactId;
+  }
+
+  function recallNotice(message) {
+    return message.recallBy ? message.recallBy + ' 撤回了一条消息' : '你撤回了一条消息';
+  }
+
+  function recallMessage(history, index, author) {
+    var target = history[index];
+    if (!target || target.type === 'recalled') return history;
+    return history.map(function (message, i) {
+      if (i === index) return {
+        mid: target.mid, time: target.time, role: 'system', type: 'recalled', recallBy: author
+      };
+      if (message && message.quote && target.mid != null &&
+          String(message.quote.mid) === String(target.mid)) {
+        return Object.assign({}, message, { quote: { mid: target.mid, recalled: true } });
+      }
+      return message;
+    });
+  }
+
   function getMessageText(message) {
     return String((message && (message.text || message.content)) || '');
   }
@@ -456,7 +485,7 @@
   }
 
   function isSearchableMessage(message) {
-    return isOnlineSearchIndexVisible(message) &&
+    return isOnlineSearchIndexVisible(message) && message.type !== 'recalled' &&
       !isErrorMessage(message) &&
       getMessageText(message).length > 0;
   }
@@ -484,6 +513,9 @@
     isHiddenFromOnlineTimeline: isHiddenFromOnlineTimeline,
     isOnlineSearchIndexVisible: isOnlineSearchIndexVisible,
     isErrorMessage: isErrorMessage,
+    isChatHistoryStorageKey: isChatHistoryStorageKey,
+    recallMessage: recallMessage,
+    recallNotice: recallNotice,
     getMessageText: getMessageText,
     isSentMessage: isSentMessage,
     isSearchableMessage: isSearchableMessage

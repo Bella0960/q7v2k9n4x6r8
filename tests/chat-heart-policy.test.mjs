@@ -158,5 +158,5 @@ test('chat detail wires speaker identity, verified saves, scoped reads, and the 
   assert.match(detail, /ChatHeartPolicy\.buildPrompt/);
   assert.ok(serviceWorker.includes('chat-heart-policy.js?v=20261126mind1'));
   assert.match(serviceWorker, /phone-app-pwa-v\d+/);
-  assert.ok(packageJson.scripts['test:chat:contract'].includes('tests/chat-heart-policy.test.mjs'));
+  assert.ok(packageJson.scripts['test:chat:v19-contract'].includes('tests/chat-heart-policy.test.mjs'));
 });

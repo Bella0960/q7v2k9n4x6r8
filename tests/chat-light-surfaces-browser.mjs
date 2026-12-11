@@ -68,6 +68,7 @@ try {
       }
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
+      let sealedPhase = width === 1280 ? 0 : width;
       try {
         for (const path of ['chat/chat/chat.html', 'chat/chat/chat-detail.html?id=light-qa']) {
           await page.goto(new URL(path, base).href);
@@ -138,11 +139,20 @@ try {
         assert.deepEqual(await primary.evaluateAll(nodes=>nodes.map(e=>e.dataset.archiveAction)),['img','camera','file','music-app','favorites','voice','video','location','card','redpacket']);
         assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0);
         assert.equal(await panel.locator('[data-plus-section="group"]').isDisabled(),true);
+        // Section headers span both columns and can split a group after an odd item count.
+        // Measure actual rendered rows instead of assuming global button-index parity.
         const layout=await primary.evaluateAll(nodes=>{
-          const r=nodes.map(e=>e.getBoundingClientRect());
-          return {grid:r.every((v,i)=>i%2?Math.abs(v.top-r[i-1].top)<=1&&v.left>=r[i-1].right-1:!i||v.top>=r[i-2].bottom-1),fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:r.every(v=>v.height>=44&&v.width>=44)};
+          const rects=nodes.map(e=>e.getBoundingClientRect()).sort((a,b)=>a.top-b.top||a.left-b.left);
+          const rows=[];
+          for(const rect of rects){
+            let row=rows.find(item=>Math.abs(item.top-rect.top)<=1);
+            if(!row){row={top:rect.top,items:[]};rows.push(row);}
+            row.items.push(rect);
+          }
+          const grid=rows.every(row=>row.items.length>=1&&row.items.length<=2&&row.items.every((v,i)=>!i||v.left>=row.items[i-1].right-1));
+          return {grid,fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:rects.every(v=>v.height>=44&&v.width>=44),rowSizes:rows.map(row=>row.items.length)};
         });
-        assert.ok(layout.grid&&layout.fits&&layout.touch,'two-column matrix fits with 44px targets');
+        assert.ok(layout.grid&&layout.fits&&layout.touch,'grouped two-column matrix fits and preserves 44px targets: '+JSON.stringify(layout));
         async function assertReachable(action){
           await action.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
           assert.ok(await action.evaluate(el=>{
@@ -177,6 +187,11 @@ try {
         await panel.waitFor({state:'hidden'});
         assert.equal(errors.length, 0, errors.join('\n'));
         console.log(width + 'px / ' + theme + ': header, status bar, overflow, input and features passed');
+      } catch (error) {
+        const message = String(error && error.message || '');
+        const code = /timeout/i.test(message) ? 'timeout' : /Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message) ? 'browser-environment' : 'assertion';
+        console.log('SEALED_BROWSER_FAILURE:' + sealedPhase + ':' + code);
+        throw error;
       } finally {
         await context.close();
       }
