@@ -206,7 +206,12 @@ try {
         assert.ok(roleSettingsResponse?.ok(), 'Role settings must return HTTP success');
         assert.equal(roleSettings.url(), roleSettingsUrl, 'Role settings must not be redirected');
         browserPhase = 392;
-        await roleSettings.locator('#actionAutoMoment').click();
+        const settingsIndex = roleSettings.locator('#archiveSettingsIndex');
+        await settingsIndex.locator(':scope > summary').click();
+        const socialFolder = settingsIndex.locator(':scope > .archive-settings-folder-body > details')
+            .filter({ has: roleSettings.locator('#actionAutoMoment') });
+        await socialFolder.locator(':scope > summary').click();
+        await socialFolder.locator('#actionAutoMoment').click();
         browserPhase = 393;
         await roleSettings.waitForFunction(() => localStorage.chat_auto_moment_A === 'true');
         assert.equal(await roleSettings.evaluate(() => localStorage.chat_auto_moment_A), 'true');
