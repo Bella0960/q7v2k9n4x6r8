@@ -22,6 +22,7 @@
     }
     function isSensitiveKey(key) {
         var value = String(key || '');
+        if (/^phone_group_game_(?:private_)?v1_/.test(value)) return true;
         if (['api_settings', 'api_profiles_v1', 'minimax_tts_config'].indexOf(value) >= 0) return true;
         if (/^(access_token|refresh_token|session_token|auth_token|password|api_key|private_key)$/i.test(value)) return true;
         if (/(?:^|[_-])(?:session|auth|access|refresh)[_-]?token(?:$|[_-])/i.test(value) ||
@@ -109,7 +110,7 @@
     // are never treated as the authoritative MAO server account database.
     register({
         id: 'chats', label: '聊天与会话',
-        keys: ['phone_groups', 'hidden_chat_dialog_ids', 'chat_special_moments'],
+        keys: ['phone_groups', 'phone_group_invitations', 'hidden_chat_dialog_ids', 'chat_special_moments'],
         prefixes: ['chat_history_', 'chat_mode_', 'chat_pin_', 'chat_group_alias_',
           'chat_translation_', 'chat_unread_', 'chat_message_', 'chat_voice_',
           'conversation_', 'phone_chat_', 'group_chat_'],
@@ -120,7 +121,7 @@
         keys: ['beauty_presets','beauty_active','beauty_visual_presets_v1',
           'beauty_visual_presets_deleted_v1','maomao_chat_theme_preset',
           'maomao_theme_store_owned_v1','maomao_market_collection_v1',
-          'maomao_chat_list_theme_preset_v1','active_font_preset_id',
+          'maomao_chat_list_theme_preset_v1','maomao_atmosphere_tone_v1','active_font_preset_id',
           'custom_font_url','custom_css','chat_list_cover_v1'],
         prefixes: ['beauty_', 'maomao_theme_', 'maomao_market_', 'market_',
           'home_icon_', 'wallpaper_', 'chat_bg_', 'theme_', 'custom_font_',
@@ -130,8 +131,10 @@
     register({
         id: 'characters', label: '角色、记忆与世界书',
         keys: ['ai_custom_characters','phone_data_v2'],
-        prefixes: ['worldbook_', 'world_book_', 'memory_', 'char_', 'character_',
-          'role_', 'phone_character_', 'relationship_', 'ai_character_'],
+        prefixes: ['worldbook_', 'world_book_', 'memory_', 'chat_memories_',
+          'phone_group_memory_public_events_v1_', 'char_', 'character_',
+          'role_', 'phone_character_', 'relationship_', 'ai_character_',
+          'maomao_encounter_', 'maomao_character_draft_v1:'],
         databases: ['maomao-assets']
     });
     register({
@@ -169,8 +172,8 @@
     register({
         id: 'moments', label: '朋友圈与动态',
         keys: ['moments','moments_notifications'],
-        prefixes: ['moments_', 'moment_', 'chat_auto_comment_', 'maomao_moments_'],
-        databases: ['maomao-assets']
+        prefixes: ['moments_', 'moment_', 'chat_auto_comment_', 'chat_auto_moment_', 'maomao_moments_'],
+        databases: ['maomao-assets', 'maomao-moments-cover']
     });
     register({
         id: 'games', label: '游戏与剧情进度',

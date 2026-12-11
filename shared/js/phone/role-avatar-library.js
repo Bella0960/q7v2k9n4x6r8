@@ -357,8 +357,43 @@
             items: state.items,
             pairs: state.pairs.filter(function (item) { return item.id !== pairId; })
         };
+        // The old chat-side assignment must not silently resurrect if the
+        // same two pictures are later linked again (pair IDs are deterministic).
+        // Snapshot both records before the first write so a failed clear can
+        // restore the exact old library without deleting either image.
+        var libraryKey = storageKey(roleId);
+        var selectionKey = chatPairKey(roleId);
+        var previousLibrary, previousSelection, clearsCurrentSelection = false;
+        try {
+            previousLibrary = global.localStorage.getItem(libraryKey);
+            previousSelection = global.localStorage.getItem(selectionKey);
+            if (previousSelection) {
+                try {
+                    clearsCurrentSelection = JSON.parse(previousSelection).pairId === pairId;
+                } catch (parseError) {
+                    // A corrupt legacy selection is already ignored on read.
+                }
+            }
+        } catch (error) {
+            return failure('STORAGE_FAILED', 'pair selection could not be read');
+        }
         if (!writeState(roleId, next)) return failure('STORAGE_FAILED', 'pair relationship could not be removed');
-        return { ok: true, value: copyPair(pair, state), meta: { portraitsRetained: true } };
+        if (clearsCurrentSelection) {
+            try {
+                global.localStorage.removeItem(selectionKey);
+            } catch (error) {
+                // Keep the pair linked if its chat assignment could not be
+                // cleared; never report unlink as successful in this case.
+                try {
+                    if (previousLibrary == null) global.localStorage.removeItem(libraryKey);
+                    else global.localStorage.setItem(libraryKey, previousLibrary);
+                } catch (rollbackError) {
+                    return failure('PARTIAL_ROLLBACK', 'pair unlink could not fully restore its metadata');
+                }
+                return failure('STORAGE_FAILED', 'chat pair selection could not be cleared');
+            }
+        }
+        return { ok: true, value: copyPair(pair, state), meta: { portraitsRetained: true, chatSelectionCleared: clearsCurrentSelection } };
     }
 
     function renamePair(roleId, pairId, label) {
@@ -418,7 +453,36 @@
             items: state.items,
             pairs: state.pairs.map(function (item) { return item.id === pairId ? swapped : item; })
         };
+        // Preserve the last displayed portrait, but invalidate its assignment
+        // until an explicit apply succeeds (including after a second swap).
+        var libraryKey = storageKey(roleId);
+        var selectionKey = chatPairKey(roleId);
+        var previousLibrary, previousSelection, selection;
+        try {
+            previousLibrary = global.localStorage.getItem(libraryKey);
+            previousSelection = global.localStorage.getItem(selectionKey);
+            if (previousSelection) {
+                try { selection = JSON.parse(previousSelection); }
+                catch (parseError) { selection = null; }
+            }
+        } catch (error) {
+            return failure('STORAGE_FAILED', 'pair selection could not be read');
+        }
         if (!writeState(roleId, next)) return failure('STORAGE_FAILED', 'pair order could not be saved');
+        if (selection && selection.pairId === pairId && selection.needsReapply !== true) {
+            try {
+                selection.needsReapply = true;
+                global.localStorage.setItem(selectionKey, JSON.stringify(selection));
+            } catch (error) {
+                try {
+                    if (previousLibrary == null) global.localStorage.removeItem(libraryKey);
+                    else global.localStorage.setItem(libraryKey, previousLibrary);
+                } catch (rollbackError) {
+                    return failure('PARTIAL_ROLLBACK', 'pair swap could not fully restore its metadata');
+                }
+                return failure('STORAGE_FAILED', 'pair assignment could not be invalidated');
+            }
+        }
         return { ok: true, value: copyPair(swapped, next), meta: { swapped: true } };
     }
 
@@ -494,7 +558,17 @@
         return CHAT_PAIR_KEY_PREFIX + encodeURIComponent(String(roleId));
     }
 
+    // Legacy assignment getter validates current B and requires explicit apply
+    // after a swap. Display consumers opt into the last applied portrait.
     function getChatPairUserSelection(roleId) {
+        return readChatPairSelection(roleId, false);
+    }
+
+    function getChatPairDisplayedUserSelection(roleId) {
+        return readChatPairSelection(roleId, true);
+    }
+
+    function readChatPairSelection(roleId, displayOnly) {
         if (!validRoleId(roleId)) return null;
         var stateResult = readStateResult(roleId);
         if (!stateResult.ok) return null;
@@ -504,7 +578,9 @@
             var selected = JSON.parse(raw);
             if (!selected || !ASSET_RE.test(String(selected.assetId || ''))) return null;
             var pair = stateResult.value.pairs.find(function (entry) {
-                return entry.id === selected.pairId && entry.avatarIds[1] === selected.avatarId;
+                return entry.id === selected.pairId && (displayOnly
+                    ? entry.avatarIds.indexOf(selected.avatarId) >= 0
+                    : selected.needsReapply !== true && entry.avatarIds[1] === selected.avatarId);
             });
             var userItem = stateResult.value.items.find(function (entry) {
                 return entry.id === selected.avatarId && entry.assetId === selected.assetId;
@@ -1072,8 +1148,11 @@
                 }
                 try {
                     global.localStorage.removeItem(storageKey(roleId));
+                    // A deleted role must never leave a chat-scoped user photo
+                    // assignment that could reappear if its ID is reimported.
+                    global.localStorage.removeItem(chatPairKey(roleId));
                 } catch (error) {
-                    return failure('STORAGE_FAILED', 'role avatar metadata could not be cleared; retry cleanup');
+                    return failure('STORAGE_FAILED', 'role portrait metadata or chat assignment could not be cleared; retry cleanup');
                 }
                 if (!markRoleDeletionComplete(roleId)) {
                     return failure('STORAGE_FAILED', 'role media references were released, but deletion completion could not be saved; retry cleanup');
@@ -1105,6 +1184,7 @@
         applyToCharacter: applyToCharacter,
         applyPairToChat: applyPairToChat,
         getChatPairUserSelection: getChatPairUserSelection,
+        getChatPairDisplayedUserSelection: getChatPairDisplayedUserSelection,
         toDataUrl: toDataUrl,
         toObjectUrl: toObjectUrl,
         remove: remove,

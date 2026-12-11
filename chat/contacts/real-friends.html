@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>真人好友</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f8;color:#151515;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-size:13px}
+header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:calc(env(safe-area-inset-top) + 15px) 18px 15px;background:#fff;border-bottom:1px solid #ebebeb}
+header a{color:#555;text-decoration:none;font-size:14px}h1{font-size:17px;font-weight:600;letter-spacing:-.3px;margin:0}
+main{max-width:600px;margin:0 auto;padding:15px 14px calc(36px + env(safe-area-inset-bottom))}
+section{background:#fff;padding:17px 16px;margin-bottom:12px;border:1px solid #f0f0f0;border-radius:15px}
+h2{font-size:14px;font-weight:600;margin:0 0 12px}h3{font-size:12px;margin:12px 0 8px;color:#666}
+p{margin:8px 0;color:#666;line-height:1.6}.fine{font-size:11px;color:#8e8e93}
+button,.link{font:inherit;border:1px solid #dedee0;border-radius:8px;background:#fff;color:#111;padding:9px 13px;cursor:pointer}
+button.primary{color:white;background:#171717;border-color:#171717}
+button:disabled{opacity:.45;cursor:default}
+input,textarea{display:block;width:100%;font:inherit;border:1px solid #e0e0e2;border-radius:8px;background:#fcfcfd;padding:11px;margin:9px 0;color:#111}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>button{flex:0 0 auto}
+.status{padding:12px 14px;line-height:1.5;border-radius:10px;background:#efeff0;margin-bottom:12px;white-space:pre-wrap}
+.item{border-top:1px solid #f2f2f2;padding:12px 0}.item:first-child{border-top:0}
+.item-title{font-weight:550;overflow-wrap:anywhere}.item-sub{color:#8c8c8c;font-size:11px;margin:5px 0}
+.code{font-size:11px;color:#777;word-break:break-all;line-height:1.7;user-select:all}
+#qrWrap svg{max-width:210px;width:100%;height:auto;display:block;margin:13px auto}
+section[hidden],[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><a href="./contacts.html" aria-label="返回通讯录">返回</a><h1>真人好友</h1></header>
+<main>
+<div id="status" class="status" role="status" aria-live="polite">正在确认账号与服务状态…</div>
+<section><h2>当前 MAO 账号</h2><p id="accountLabel">正在检查…</p><p class="fine">真人好友使用正式 MAO 永久 ID，不另开账号，不与 AI 角色合并。</p></section>
+<section id="inviteSection" hidden>
+<h2>添加真人好友</h2>
+<button id="rotate" class="primary">生成一次性好友码</button>
+<a href="./scan-friend.html">扫描好友二维码</a>
+<div id="myCode" hidden>
+<div id="qrWrap" aria-label="好友二维码"></div>
+<p class="code" id="codeLabel"></p>
+<p id="expiryLabel" class="fine"></p>
+<div class="row"><button id="copyLink">复制 HTTPS 邀请链接</button></div>
+<p class="fine">对方用手机相机扫描二维码，或复制链接打开；好友码有效期 15 分钟。</p>
+</div>
+<h3>发送好友申请</h3>
+<form id="requestForm">
+<input id="friendCode" maxlength="512" autocomplete="off" placeholder="粘贴好友码或邀请链接" required>
+<input id="friendNote" maxlength="160" placeholder="申请备注（选填）">
+<button id="sendRequest" class="primary" type="submit">发送申请</button>
+</form>
+<p class="fine">对方同意后，还需要 001 管理员最终审批，才能成为好友。</p>
+</section>
+<section id="requestsSection" hidden>
+<div class="row"><h2 style="margin:0;flex:1">好友申请</h2><button id="refresh">刷新</button></div>
+<h3>收到的申请</h3><div id="incoming"></div>
+<h3>发出的申请</h3><div id="outgoing"></div>
+</section>
+<section id="approvalSection" hidden><h2>001 管理员审批</h2><div id="approvals"></div></section>
+<p id="notificationPermission" class="fine" aria-live="polite"></p>
+<div id="notificationControls" class="row" hidden><button id="enableSocialPush" type="button">开启真人消息通知</button><button id="disableSocialPush" type="button">关闭真人消息通知</button></div>
+<section id="friendsSection" hidden><h2>已审批的真人好友</h2><div id="friends"></div></section>
+</main>
+<script type="module">
+import {createFriendQrSvg, friendRequestUrl, parseFriendQr} from './friend-qr-scan.mjs';
+(function(){
+'use strict';
+var account=null, currentCode=null, pendingSendId=null, pendingSendFingerprint=null;
+var el=function(id){return document.getElementById(id)};
+var pattern=/^[a-f0-9]{64}$/;
+var idPattern=/^MAO-[A-Z0-9]{12,24}$/;
+function status(s){el('status').textContent=s;}
+function requestId(){if(window.crypto&&crypto.randomUUID)return 'req_'+crypto.randomUUID().replace(/-/g,'');var a=new Uint8Array(18);crypto.getRandomValues(a);return 'req_'+Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');}
+function explain(err){var o=err&&err.message||'操作失败';return o.length>220?o.slice(0,220):o;}
+var authErrors=new Set(['ACCOUNT_CONTEXT_CHANGED','ACCOUNT_CONTEXT_REQUIRED','LOGIN_REQUIRED',
+'ACCOUNT_DISABLED','IDENTITY_AUTHORITY_CHANGED','SOCIAL_SESSION_EXPIRED','SOCIAL_LOGIN_REQUIRED','SOCIAL_INVITE_REQUIRED']);
+function clearPrivateSession(){
+resetCode();account=null;showNotificationPermission();pendingSendId=null;pendingSendFingerprint=null;
+for(var key of ['incoming','outgoing','friends','approvals','codeLabel','friendCode','friendNote']){
+var node=el(key);if(node){if('value' in node)node.value='';else node.textContent='';}
+}
+for(var section of ['inviteSection','requestsSection','friendsSection','approvalSection'])el(section).hidden=true;
+el('accountLabel').textContent='登录状态已变化，请重新进入。';
+}
+async function api(path,method,body,device){
+var authContext=account&&account.id;
+// All authenticated MAO endpoints require the page account namespace,
+// not just the session cookie. /api/accounts/me works without it on first load.
+var headers={Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})};
+if(authContext)headers['X-MAO-Account-Context']=authContext;
+if(device)headers['x-device-auth']=device.deviceId+'.'+device.secret;
+var response=await fetch(path,{method:method||'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
+headers:headers,...(body?{body:JSON.stringify(body)}:{})});
+var result;try{result=await response.json()}catch(e){throw new Error('服务器没有返回合法 JSON。');}
+if(!response.ok||!result||result.ok!==true){
+var code=result&&result.error&&result.error.code||'';
+if(authErrors.has(code))clearPrivateSession();
+throw new Error(result&&result.error&&result.error.message||code||'HTTP '+response.status);
+}
+return result;
+}
+function buttonBusy(button,busy){button.disabled=busy;}
+function make(tag,txt,cls){var node=document.createElement(tag);node.textContent=String(txt==null?'':txt);if(cls)node.className=cls;return node;}
+function action(parent,title,fn,primary){
+var btn=make('button',title);btn.type='button';if(primary)btn.className='primary';btn.addEventListener('click',async function(){
+if(btn.disabled)return;buttonBusy(btn,true);try{await fn()}catch(err){status(explain(err))}finally{buttonBusy(btn,false);}
+});parent.appendChild(btn);return btn;
+}
+function resetCode(){currentCode=null;el('myCode').hidden=true;el('qrWrap').textContent='';}
+function shareUrl(code){
+return new URL(friendRequestUrl(code),location.origin).href;
+}
+function readCode(value){
+return parseFriendQr(value,location.origin);
+}
+function renderCode(data){
+resetCode();if(!account||data.ownerAccountId!==account.id||!pattern.test(data.code))throw new Error('好友码所属账号或格式异常。');
+if(!Number.isSafeInteger(data.expiresAt)||data.expiresAt<=Date.now())throw new Error('好友码已经过期。');
+currentCode={code:data.code,owner:account.id,expiresAt:data.expiresAt};
+var url=shareUrl(data.code);
+el('qrWrap').innerHTML=createFriendQrSvg(url);
+el('codeLabel').textContent=data.code;el('myCode').hidden=false;
+codeExpiry();
+}
+function codeExpiry(){
+var valid=!!(currentCode&&account&&currentCode.owner===account.id&&currentCode.expiresAt>Date.now());
+el('copyLink').disabled=!valid;
+el('expiryLabel').textContent=valid?'有效期至 '+new Date(currentCode.expiresAt).toLocaleTimeString():'好友码已过期，请重新生成。';
+if(!valid&&currentCode)el('qrWrap').textContent='二维码已失效';
+}
+function renderList(id,items,kind){
+var area=el(id);area.textContent='';
+if(!items.length){area.appendChild(make('p','暂无记录','fine'));return;}
+items.forEach(function(item){
+var row=make('div','','item');row.appendChild(make('div',(kind==='incoming'?item.requesterId:item.recipientId)||item.id,'item-title'));
+row.appendChild(make('div',item.status==='pending_admin'?'等待 001 管理员审批':item.status==='pending_peer'?'等待对方处理':item.status,'item-sub'));
+if(item.note)row.appendChild(make('p',item.note,'fine'));
+var buttons=make('div','','row');
+if(kind==='incoming'&&item.status==='pending_peer'){
+action(buttons,'同意',async()=>{await mutate('/api/social/friend-requests/'+item.id+'/accept')},true);
+action(buttons,'拒绝',async()=>{await mutate('/api/social/friend-requests/'+item.id+'/decline')});
+}
+if(kind==='outgoing'&&(item.status==='pending_peer'||item.status==='pending_admin'))
+action(buttons,'撤回',async()=>{await mutate('/api/social/friend-requests/'+item.id+'/cancel')});
+row.appendChild(buttons);area.appendChild(row);
+});
+}
+async function mutate(path,method){
+var response=await api(path,method||'POST');
+var requestId=path.match(/\/friend-requests\/([^/]+)\/(accept|decline|cancel)$/);
+var adminReview=path.match(/\/friend-approvals\/([^/]+)\/(approve|reject)$/);
+if(requestId){
+var expected={accept:'pending_admin',decline:'declined',cancel:'cancelled'}[requestId[2]];
+if(!response.request||response.request.id!==requestId[1]||response.request.status!==expected)
+throw new Error('好友申请缺少明确的服务端回执，请刷新核对。');
+}
+if(adminReview){
+var decision=adminReview[2]==='approve'?'approved':'rejected';
+if(!response.request||response.request.id!==adminReview[1]||response.request.status!==decision)
+throw new Error('管理员审批结果不明确，请先刷新核对。');
+}
+if(method==='DELETE'&&path.endsWith('/block')){
+if(response.blocked!==false)throw new Error('解除屏蔽结果不明确，请刷新核对。');
+}else if(path.endsWith('/block')){
+if(response.blocked!==true)throw new Error('屏蔽结果不明确，请刷新核对。');
+}else if(method==='DELETE'){
+if(typeof response.removed!=='boolean')throw new Error('好友删除结果不明确，请刷新核对。');
+}
+status('操作已由服务器确认。');
+try{await refresh()}catch(e){status('操作已确认，但列表未刷新：'+explain(e))}
+return response;
+}
+async function refresh(){
+if(!account)return;
+var ownerId=account.id;
+var session=await api('/api/accounts/me');
+if(!account||!session.account||session.account.id!==ownerId||session.account.status!=='active'){
+clearPrivateSession();throw new Error('登录账号已变化，请重新进入。');
+}
+var list=await Promise.all([
+api('/api/social/friend-requests?direction=incoming'),
+api('/api/social/friend-requests?direction=outgoing'),
+api('/api/social/friends')
+]);
+if(!account||account.id!==ownerId)return;
+for(var result of list)if(result.ownerAccountId!==ownerId){
+clearPrivateSession();throw new Error('账号身份与好友资料不一致，已清除旧账号资料。');
+}
+renderList('incoming',list[0].requests,'incoming');renderList('outgoing',list[1].requests,'outgoing');
+var peers=el('friends');peers.textContent='';
+if(!list[2].friends.length)peers.appendChild(make('p','还没有经过审批的真人好友','fine'));
+list[2].friends.forEach(function(f){
+if(!idPattern.test(f.id))return;
+var div=make('div','','item');div.appendChild(make('div',f.displayName||f.id,'item-title'));
+div.appendChild(make('div',f.id,'item-sub'));var bar=make('div','','row');
+action(bar,'聊天',async()=>{window.location.href='./real-chat.html?peer='+encodeURIComponent(f.id)},true);
+action(bar,'删除',async()=>{if(!confirm('删除真人好友？'))return;await mutate('/api/social/friends/'+f.id,'DELETE')});
+action(bar,'屏蔽',async()=>{if(!confirm('屏蔽后将解除好友关系，确定吗？'))return;await mutate('/api/social/friends/'+f.id+'/block')});
+action(bar,'举报',async()=>{if(confirm('举报该好友？'))await mutate('/api/social/friends/'+f.id+'/report')});
+div.appendChild(bar);peers.appendChild(div);
+});
+if(account.role==='super_admin'){
+var queue=await api('/api/admin/social/friend-approvals');
+var area=el('approvals');area.textContent='';
+if(!queue.approvals.length)area.appendChild(make('p','暂无待审核申请','fine'));
+queue.approvals.forEach(function(item){
+var row=make('div','','item');
+row.appendChild(make('div',(item.requesterName||item.requesterId)+' → '+(item.recipientName||item.recipientId),'item-title'));
+row.appendChild(make('p',item.note||'无备注','fine'));
+var bar=make('div','','row');
+action(bar,'批准',async()=>{if(!confirm('确认双方已同意并批准建立好友关系？'))return;await mutate('/api/admin/social/friend-approvals/'+item.id+'/approve')},true);
+action(bar,'拒绝',async()=>{await mutate('/api/admin/social/friend-approvals/'+item.id+'/reject')});
+row.appendChild(bar);area.appendChild(row);
+});
+}
+}
+el('rotate').addEventListener('click',async function(){var btn=el('rotate');if(btn.disabled)return;buttonBusy(btn,true);
+try{renderCode(await api('/api/social/friend-codes','POST'));status('已签发一次性好友码。');}catch(e){resetCode();status(explain(e))}
+finally{buttonBusy(btn,false);}
+});
+el('copyLink').addEventListener('click',async function(){
+if(!currentCode||currentCode.expiresAt<=Date.now()||currentCode.owner!==account.id){codeExpiry();return;}
+try{await navigator.clipboard.writeText(shareUrl(currentCode.code));status('邀请链接已复制。');}
+catch(e){status('复制不可用，请选中上方好友码手动复制。');}
+});
+el('requestForm').addEventListener('submit',async function(e){
+e.preventDefault();var btn=el('sendRequest');if(btn.disabled)return;
+var code=readCode(el('friendCode').value);if(!code){status('好友码或分享链接无效。');return;}
+buttonBusy(btn,true);
+try{
+var fingerprint=code+'\n'+el('friendNote').value;
+if(!pendingSendId||pendingSendFingerprint!==fingerprint){pendingSendId=requestId();pendingSendFingerprint=fingerprint;}
+var result=await api('/api/social/friend-requests','POST',
+{requestId:pendingSendId,code:code,note:el('friendNote').value});
+if(result.request.status!=='pending_peer'&&result.request.status!=='pending_admin')throw new Error('服务器未确认申请状态');
+pendingSendId=null;pendingSendFingerprint=null;el('friendCode').value='';el('friendNote').value='';
+status('申请已提交，等待对方同意及 001 最终审批。');
+try{await refresh()}catch(e){status('申请已被服务器确认，但刷新列表失败：'+explain(e))}
+}catch(err){status(explain(err))}
+finally{buttonBusy(btn,false);}
+});
+el('refresh').addEventListener('click',function(){refresh().then(()=>status('已从服务器刷新。')).catch(e=>status(explain(e)))});
+document.addEventListener('visibilitychange',function(){
+codeExpiry();
+if(document.visibilityState==='visible'&&account){
+refresh().catch(e=>status(explain(e)));
+}
+});
+// A browser may preserve the page in its back-forward cache (BFCache).
+// Clear all account-owned DOM before navigation instead of showing stale chat
+// to a different account when the user returns through browser history.
+window.addEventListener('pagehide',function(){clearPrivateSession();});
+window.addEventListener('pageshow',function(event){
+if(event&&event.persisted)location.reload();
+});
+function notificationScope(){
+var scope=window.__MAO_ACCOUNT_SCOPE__;
+return account&&scope?.ready&&scope.accountId===account.id&&navigator.locks&&navigator.serviceWorker;
+}
+async function notificationDevice(create){
+if(!notificationScope())throw new Error('请重新进入当前账号后设置通知。');
+var owner=account.id;
+return navigator.locks.request('mao-cloud-device:'+owner,async()=>{
+if(!notificationScope()||account.id!==owner)throw new Error('账号已切换，请重新进入。');
+var device=JSON.parse(localStorage.getItem('mao.cloud.device')||'null');
+if(!device&&!create)return null;
+if(!device){
+var nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),n=>n.toString(16).padStart(2,'0')).join('');
+device={deviceId:nonce(),secret:nonce()};
+localStorage.setItem('mao.cloud.device',JSON.stringify(device));
+}
+await api('/api/devices/register','POST',device);
+if(!notificationScope()||account.id!==owner)throw new Error('账号已切换，请重新进入。');
+return device;
+});
+}
+el('enableSocialPush').onclick=async function(){
+var btn=el('enableSocialPush');if(btn.disabled)return;buttonBusy(btn,true);
+try{
+if(!notificationScope()||!window.Notification)throw new Error('当前浏览器不支持安全通知。');
+if(await Notification.requestPermission()!=='granted')throw new Error('浏览器尚未允许通知。');
+var device=await notificationDevice(true);
+var config=await api('/api/push/config');
+var registration=await navigator.serviceWorker.register('/sw.js');
+await navigator.serviceWorker.ready;
+var subscription=await registration.pushManager.getSubscription()||
+await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:config.publicKey});
+await api('/api/push/subscriptions','POST',{subscription:subscription.toJSON()},device);
+var result=await api('/api/push/social-consent','PUT',{enabled:true,endpoint:subscription.endpoint},device);
+if(result.enabled!==true)throw new Error('服务器尚未确认通知授权。');
+status('真人消息通知已开启。锁屏时仅显示通用提醒，不显示私聊内容。');
+}catch(e){status(explain(e))}
+finally{showNotificationPermission();buttonBusy(btn,false);}
+};
+el('disableSocialPush').onclick=async function(){
+var btn=el('disableSocialPush');if(btn.disabled)return;buttonBusy(btn,true);
+try{
+var device=await notificationDevice(false);
+if(!device)throw new Error('当前浏览器没有已登记的通知设备。');
+var result=await api('/api/push/social-consent','PUT',{enabled:false},device);
+if(result.enabled!==false)throw new Error('服务器尚未确认关闭通知。');
+status('该设备的真人消息通知已关闭，其他通知不受影响。');
+}catch(e){status(explain(e))}
+finally{showNotificationPermission();buttonBusy(btn,false);}
+};
+function showNotificationPermission(){
+var label=el('notificationPermission');
+el('notificationControls').hidden=!notificationScope();
+if(!account){label.textContent='';return;}
+var permission=window.Notification?.permission;
+label.textContent=permission==='granted'?'浏览器已允许通知':permission==='denied'?'浏览器已屏蔽通知':permission==='default'?'浏览器尚未授权通知':'当前浏览器不支持通知';
+}
+document.addEventListener('visibilitychange',showNotificationPermission);
+navigator.permissions?.query({name:'notifications'}).then(permission=>{
+permission.addEventListener('change',showNotificationPermission);
+}).catch(()=>{});
+(async function init(){
+var incoming=location.hash.startsWith('#mao-friend=')?readCode(location.hash.slice(12)):null;if(incoming){el('friendCode').value=incoming;history.replaceState(null,'',location.pathname+location.search);}
+try{
+var result=await api('/api/accounts/me');account=result.account;
+if(!account||!idPattern.test(account.id)||account.status!=='active')throw new Error('请先登录并完成 MAO 邀请码授权。');
+el('accountLabel').textContent=account.username+' · '+account.id+(account.founderNumber?' · 001 管理员':'');
+showNotificationPermission();
+el('inviteSection').hidden=false;el('requestsSection').hidden=false;el('friendsSection').hidden=false;
+el('approvalSection').hidden=account.role!=='super_admin';
+await refresh();status('账号已验证。真人好友与 AI 角色独立。');
+}catch(e){status('当前测试服务不可用：'+explain(e))}
+})();
+})();
+</script>
+</body>
+</html>

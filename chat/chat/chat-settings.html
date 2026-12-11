@@ -7,7 +7,11 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/wallpaper-store.js?v=20261026v2"></script>
-<script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+<script src="../../shared/js/phone/phone_api.js?v=r55"></script>
+<script src="../../shared/js/phone/phone_context.js?v=r53"></script>
+<script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
@@ -1282,8 +1286,8 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="6"/><path d="m9.5 12 1.7 1.7 3.4-3.8"/></svg>
               </span>
               <span class="action-body">
-                <span class="action-title">群聊玩法设置</span>
-                <span class="action-sub">成员身份、作息感知、记忆同步与旁观模式</span>
+                <span class="action-title">群聊对话设置</span>
+                <span class="action-sub">氛围 · 成员关系 · 记忆 · 游戏 · 群主管理</span>
               </span>
               <span class="action-arrow">
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -1324,6 +1328,21 @@
               <button type="button" class="alias-save-btn" id="aliasSaveBtn">保存</button>
             </div>
           </div>
+        </div>
+
+        <div class="settings-card" id="avatarManageCard">
+          <button type="button" class="action-row" id="actionAvatarManage">
+            <span class="action-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1.2a7.5 7.5 0 0 1 15 0V20"/><path d="M18 4h3v3"/></svg>
+            </span>
+            <span class="action-body">
+              <span class="action-title">头像管理</span>
+              <span class="action-sub">TA 的头像收藏、情头配对与自主更换</span>
+            </span>
+            <span class="action-arrow">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
         </div>
 
         <div class="settings-card">
@@ -1369,6 +1388,8 @@
 
       <!-- 记忆与数据分组 -->
       <div class="section-label" style="margin-top:18px;">MEMORY</div>
+      <label><input type="checkbox" id="walletContextPermission" disabled> 允许当前角色读取钱包活动类型</label>
+      <p id="walletContextStatus">默认关闭。只分享有明确角色归属的收入或支出类型，可随时撤销。</p>
       <div class="settings-list" style="margin-top:0;">
 
         <div class="settings-card mem-card" id="memCard">
@@ -1505,7 +1526,7 @@
             </span>
             <span class="action-body">
               <span class="action-title">回复气泡模式</span>
-              <span class="action-sub" id="bubbleModeSub">自动：AI 自行决定 1–5 条；未设置的老角色保留原分段</span>
+              <span class="action-sub" id="bubbleModeSub">自动：自然分成 2–3 条，最多 5 条；短回答可只发一条</span>
             </span>
           </div>
           <div class="bubble-mode-options" id="bubbleModeOptions" role="radiogroup" aria-label="回复气泡模式">
@@ -1545,7 +1566,7 @@
             </span>
             <span class="action-body">
               <span class="action-title">自动发动态</span>
-              <span class="action-sub" id="autoMomentSub">开启后，TA 会主动发布空间动态</span>
+              <span class="action-sub" id="autoMomentSub">开启后，在线聊天时角色可主动发动态</span>
             </span>
             <span class="ios-switch">
               <input type="checkbox" id="autoMomentToggle" aria-label="自动发动态">
@@ -1965,9 +1986,12 @@
     return null;
   }
 
-  var role = getRoleById(roleId) || { id: roleId || 'default', name: '聊天' };
-  // 群聊支持：roleId 以 g 开头时从 phone_groups 读取群信息
-  if (!getRoleById(roleId) && roleId && String(roleId).indexOf('g') === 0) {
+  var storedRole = getRoleById(roleId);
+  var role = storedRole || { id: roleId || 'default', name: '聊天' };
+  var selectedGroup = null;
+  // 明确从群聊设置进入时，优先按群 ID 查找，兼容旧档案中的同 ID 角色副本。
+  var explicitGroupOptions = new URLSearchParams(location.search).get('groupOptions') === '1';
+  if (roleId && (explicitGroupOptions || (!storedRole && String(roleId).indexOf('g') === 0))) {
     try {
       var rawGroups = localStorage.getItem('phone_groups');
       if (rawGroups) {
@@ -1975,7 +1999,8 @@
         if (Array.isArray(groups)) {
           for (var gi = 0; gi < groups.length; gi++) {
             if (String(groups[gi].id) === String(roleId)) {
-              role = { id: roleId, name: groups[gi].name };
+              selectedGroup = groups[gi];
+              role = { id: roleId, name: selectedGroup.name };
               break;
             }
           }
@@ -1987,9 +2012,13 @@
 
   // 群聊：隐藏不适用的设置项（双方备注 / 通话设置 / 自动来电 / 社交自动化 / 手动生成动态）
   // 普通单聊不受影响
-  var isGroupSetting = roleId && String(roleId).indexOf('g') === 0;
+  var isGroupSetting = !!selectedGroup;
+  if (isGroupSetting && (!window.GroupGovernance?.userIsInGroup(selectedGroup) ||
+      !explicitGroupOptions)) {
+    location.replace('group-play.html?id=' + encodeURIComponent(roleId));
+  } else {
   if (isGroupSetting) {
-    var hideIds = ['aliasCard', 'callSettingsCard', 'autoCallCard', 'socialLabel', 'socialList', 'smWarn', 'smGenWrap', 'clearRecordCard'];
+    var hideIds = ['aliasCard', 'avatarManageCard', 'callSettingsCard', 'autoCallCard', 'socialLabel', 'socialList', 'smWarn', 'smGenWrap', 'clearRecordCard'];
     hideIds.forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.style.display = 'none';
@@ -2042,6 +2071,7 @@
       return null;
     }
     function saveCurrentGroup(group) {
+      if (window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) return false;
       try {
         var raw = localStorage.getItem('phone_groups');
         var arr = raw ? JSON.parse(raw) : [];
@@ -2316,13 +2346,14 @@
 
     // 清理群记录（保留群本身，仅清空聊天记录）
     document.getElementById('actionGpClearRecord').addEventListener('click', function () {
-      if (!window.confirm('确定清理该群的全部聊天记录吗？清理后不可恢复。')) return;
-      try { localStorage.removeItem('chat_history_' + roleId); } catch (e) {}
+      if (!window.confirm('确定清空该群的聊天记录和记忆吗？清空后不可恢复。')) return;
+      if (!window.PhoneStorage?.clearConversationMemory(roleId, true)) { showToast('清空失败，请重试'); return; }
       showToast('群记录已清理');
     });
 
     // 解散群聊（置底卡片）
     document.getElementById('actionGpDismiss').addEventListener('click', function () {
+      if (window.GroupGovernance.rank(loadCurrentGroup(), '__user') < 3) { showToast('只有群主可以解散群聊'); return; }
       if (!window.confirm('解散群聊后将清空该群的聊天记录，且不可恢复。确定解散吗？')) return;
       try {
         var raw = localStorage.getItem('phone_groups');
@@ -2344,9 +2375,7 @@
       });
     }
 
-    groupInfoSection.style.display = '';
-    renderGroupInfo();
-    renderInviteCandidates();
+    groupInfoSection.style.display = 'none';
   }
   var storageKey = 'chat_history_' + role.id;
 
@@ -2428,8 +2457,8 @@
 
   // ================= 清空聊天记录 =================
   document.getElementById('actionClear').addEventListener('click', function () {
-    if (!confirm('确定要清空与「' + contactName + '」的所有聊天记录吗？')) return;
-    try { localStorage.removeItem(storageKey); } catch (e) {}
+    if (!confirm('确定要清空与「' + contactName + '」的聊天记录和记忆吗？清空后不可恢复。')) return;
+    if (!window.PhoneStorage?.clearConversationMemory(role.id, true)) { showToast('清空失败，请重试'); return; }
     refreshMeta();
     showToast('已清空聊天记录');
   });
@@ -2510,8 +2539,6 @@
 
     var config = getAiConfig();
     var apiKey = (config.apiKey || '').trim();
-    var baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-    var apiModel = (config.model || 'gpt-3.5-turbo').trim();
     if (!apiKey) { showToast('请先到设置页配置 API Key'); return; }
 
     memoryLabel.textContent = '正在总结...';
@@ -2522,22 +2549,14 @@
       return who + '：' + (m.text || m.content || '');
     }).join('\n');
 
-    var memoryApiStart = Date.now();
-    var controller = new AbortController();
-    var timeoutId = setTimeout(function () { controller.abort(); }, 15000);
-
+    var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+    var requestRole = String(role.id);
     try {
-      var response = await fetch(baseUrl + '/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: apiModel,
+      var summary = (await window.PhoneAPI.complete({
+          apiConfig: config,
           temperature: 0.3,
-          stream: false,
+          timeoutMs: 15000,
+          onDiagnostic: function () {},
           messages: [
             {
               role: 'system',
@@ -2548,66 +2567,32 @@
               content: '角色：' + contactName + '\n聊天记录：\n' + transcript
             }
           ]
-        })
-      });
-      clearTimeout(timeoutId);
-
-      if (!response.ok) {
-        var bodyText = await response.text().catch(function () { return ''; });
-        var detail = '';
-        try {
-          var errJson = JSON.parse(bodyText);
-          detail = errJson && errJson.error && errJson.error.message ? errJson.error.message : bodyText.slice(0, 80);
-        } catch (e) {
-          detail = bodyText.slice(0, 80);
-        }
-        showToast('总结失败: HTTP ' + response.status + (detail ? ' (' + detail + ')' : ''), 3000);
-        logApiCall(apiModel, 'error', memoryApiStart, 'HTTP ' + response.status + (detail ? ' ' + detail : ''));
-        return;
-      }
-
-      var data = await response.json();
-      logApiCall(apiModel, 'success', memoryApiStart);
-      var summary = data.choices && data.choices[0] && data.choices[0].message
-        ? (data.choices[0].message.content || '').trim() : '';
+      })).trim();
+      if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || String(role.id) !== requestRole) return;
       if (!summary) { showToast('总结结果为空，请重试'); return; }
 
-      // 写入角色对象的 memory 字段
-      try {
-        var raw = localStorage.getItem(ROLE_STORAGE_KEY);
-        var roles = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(roles)) {
-          var target = null;
-          for (var i = 0; i < roles.length; i++) {
-            if (String(roles[i].id) === String(role.id)) { target = roles[i]; break; }
-          }
-          if (target) {
-            target.memory = summary;
-          } else {
-            roles.push({ id: role.id, name: contactName, memory: summary });
-          }
-          localStorage.setItem(ROLE_STORAGE_KEY, JSON.stringify(roles));
-        }
-      } catch (e) {
-        console.warn('保存记忆失败:', e);
-      }
+      // Resolve the same role again; a deleted role cannot be recreated by a delayed reply.
+      var raw = localStorage.getItem(ROLE_STORAGE_KEY);
+      var roles = raw ? JSON.parse(raw) : [];
+      var target = Array.isArray(roles) && roles.find(function (item) {
+        return String(item.id) === requestRole;
+      });
+      if (!target) return;
+      target.memory = summary;
+      var updatedRoles = JSON.stringify(roles);
+      localStorage.setItem(ROLE_STORAGE_KEY, updatedRoles);
+      if (localStorage.getItem(ROLE_STORAGE_KEY) !== updatedRoles) throw new Error('记忆保存失败');
 
       showToast('记忆已更新');
     } catch (err) {
-      clearTimeout(timeoutId);
-      if (err.name === 'AbortError') {
-        showToast('总结超时（15秒），请重试', 3000);
-      } else {
-        showToast('网络错误（可能是跨域或地址不正确）', 3000);
-      }
-      logApiCall(apiModel, 'error', memoryApiStart, err.name === 'AbortError' ? '请求超时（15秒）' : (err.message || '网络错误'));
+      showToast('总结失败：' + (err.message || '请检查 API 设置'), 3000);
     } finally {
       memoryLabel.textContent = '记忆总结';
       actionMemory.disabled = false;
     }
   });
 
-  // ================= 挂载世界书（独立存储键 chat_worldbooks_<roleId>，不注入发消息逻辑） =================
+  // ================= 世界书绑定（与角色档案、AI 上下文共用关系） =================
   var WB_STORAGE_KEY = 'phone_worldbooks';
   var WB_CATEGORY_KEY = 'worldbook_categories';
   var wbCard = document.getElementById('wbCard');
@@ -2616,6 +2601,13 @@
   var wbSaveBtn = document.getElementById('wbSaveBtn');
   var mountSub = document.getElementById('mountSub');
   var mountIds = [];   // 当前展开会话内勾选的世界书 ID
+  var mountOpenedIds = []; // 本次展开时的持久化快照，防止覆盖其他窗口的新修改
+  function sameMountIds(a, b) {
+    return JSON.stringify((a || []).map(String).sort()) === JSON.stringify((b || []).map(String).sort());
+  }
+  function hasMountDraft() {
+    return !sameMountIds(mountIds, mountOpenedIds);
+  }
 
   function wbMountKey() {
     return 'chat_worldbooks_' + roleId;
@@ -2655,12 +2647,12 @@
   }
   // 读取当前角色已挂载 ID（null/损坏兜底为空数组）
   function readMountedIds() {
-    try {
-      var raw = localStorage.getItem(wbMountKey());
-      if (raw === null) return [];
-      var arr = JSON.parse(raw);
-      return Array.isArray(arr) ? arr.map(String) : [];
-    } catch (e) { return []; }
+    var result = window.RoleWorldbookBindings && RoleWorldbookBindings.read(roleId);
+    if (!result || !result.ok) {
+      showToast('世界书挂载读取失败，请检查本机存储');
+      return null;
+    }
+    return result.ids;
   }
   function wbEsc(str) {
     return String(str == null ? '' : str)
@@ -2676,12 +2668,14 @@
   function renderMountList() {
     var books = loadWorldBooks();
     if (!books.length) {
-      wbMountList.innerHTML = '<div class="wb-mount-empty">暂无世界书</div>';
+      wbMountList.innerHTML = '<div class="wb-mount-empty">' + (mountIds.length
+        ? '世界书列表暂不可用，原有 ' + mountIds.length + ' 本挂载已保留。'
+        : '暂无世界书') + '</div>';
       return;
     }
-    // 自动剔除已删除世界书的失效 ID
+    // Missing books may later be restored. Preserve their IDs on every save.
     var existingIds = books.map(function (b) { return String(b.id); });
-    mountIds = mountIds.filter(function (id) { return existingIds.indexOf(id) !== -1; });
+    var missingCount = mountIds.filter(function (id) { return existingIds.indexOf(id) === -1; }).length;
 
     var catMap = loadCategoryNameMap();
     var html = '';
@@ -2699,14 +2693,19 @@
           '<span class="wb-mount-circle" aria-hidden="true"></span>' +
         '</div>';
     }
-    wbMountList.innerHTML = html;
+    wbMountList.innerHTML = html + (missingCount
+      ? '<div class="wb-mount-empty">另外 ' + missingCount + ' 本世界书暂不可用，原绑定已保留。</div>'
+      : '');
   }
 
   // 点卡片行：展开 / 收起
   actionMount.addEventListener('click', function () {
     var willOpen = !wbCard.classList.contains('is-open');
     if (willOpen) {
-      mountIds = readMountedIds();   // 展开时读取已挂载数据用于回显
+      var newestIds = readMountedIds();
+      if (newestIds === null) return;
+      mountIds = newestIds;   // 展开时重新读取角色档案和旧挂载数据
+      mountOpenedIds = newestIds.slice();
       renderMountList();
       wbCard.classList.add('is-open');
     } else {
@@ -2729,20 +2728,59 @@
 
   // 保存挂载
   wbSaveBtn.addEventListener('click', function () {
-    try {
-      localStorage.setItem(wbMountKey(), JSON.stringify(mountIds));
-    } catch (e) {
-      showToast('保存失败，请重试');
+    // 两个浏览器页面可以同时打开：保存前重读，不能用旧选择静默
+    // 覆盖角色档案或另一窗口刚保存的世界书。
+    var latestIds = readMountedIds();
+    if (latestIds === null) return;
+    if (!sameMountIds(latestIds, mountOpenedIds)) {
+      if (!hasMountDraft()) {
+        mountIds = latestIds.slice();
+        mountOpenedIds = latestIds.slice();
+        renderMountList();
+        refreshMountSub();
+        showToast('其他页面的世界书挂载已同步');
+      } else {
+        showToast('世界书已在其他页面修改，请收起后重新展开确认，当前选择未覆盖');
+      }
       return;
     }
+    var saved = window.RoleWorldbookBindings && RoleWorldbookBindings.save(roleId, mountIds);
+    if (!saved || !saved.ok) {
+      showToast('保存失败，原有世界书挂载未被确认修改');
+      return;
+    }
+    mountIds = saved.ids;
+    mountOpenedIds = saved.ids.slice();
     refreshMountSub();
     wbCard.classList.remove('is-open');
     showToast('挂载设置已保存');
   });
 
   // 进入页面即显示当前已挂载数量（不展开）
-  mountIds = readMountedIds();
+  mountIds = readMountedIds() || [];
+  mountOpenedIds = mountIds.slice();
   refreshMountSub();
+
+  // 另一个标签页修改了角色资料 / 世界书：未在编辑时立即更新数字与勾选；
+  // 已有待保存选择时只提醒，避免覆盖用户当前操作。
+  window.addEventListener('storage', function (event) {
+    if (event && event.key !== null &&
+        event.key !== wbMountKey() && event.key !== ROLE_STORAGE_KEY &&
+        event.key !== WB_STORAGE_KEY && event.key !== WB_CATEGORY_KEY) return;
+    var latestIds = readMountedIds();
+    if (latestIds === null) return;
+    if (wbCard.classList.contains('is-open') && hasMountDraft()) {
+      // 未保存的本地勾选优先展示，但下次点击保存会再检查并发版本。
+      if (!sameMountIds(latestIds, mountOpenedIds)) {
+        showToast('世界书已在其他页面更新，当前选择未被覆盖');
+      }
+      return;
+    }
+    mountIds = latestIds.slice();
+    mountOpenedIds = latestIds.slice();
+    refreshMountSub();
+    if (wbCard.classList.contains('is-open')) renderMountList();
+  });
 
   // ================= 双方备注（chat_alias_<roleId> = {myAlias, roleAlias}） =================
   var ALIAS_KEY = 'chat_alias_' + roleId;
@@ -3010,8 +3048,8 @@
 
   var BUBBLE_MODE_COPY = {
     single: '单条：每次只发一条完整气泡',
-    auto: '自动：AI 自行决定 1–5 条；未设置的老角色保留原分段',
-    multi: '连续多条：AI 尽量拆成 2–5 条连续气泡'
+    auto: '自动：自然分成 2–3 条，最多 5 条；短回答可只发一条',
+    multi: '连续多条：按句意分开发送，最多 5 条'
   };
 
   function normalizeReplyBubbleMode(value) {
@@ -3082,6 +3120,23 @@
   }
 
   // ================= 自动发动态（chat_auto_moment_<roleId> = true/false） =================
+  var walletPermission = document.getElementById('walletContextPermission');
+  var walletStatus = document.getElementById('walletContextStatus');
+  function refreshWalletPermission() {
+    var value = !isGroupSetting && getRoleById(roleId)
+      ? window.PhoneContext?.getWalletContextPermission(String(roleId)) : null;
+    walletPermission.disabled = typeof value !== 'boolean';
+    walletPermission.checked = value === true;
+  }
+  refreshWalletPermission();
+  walletPermission.addEventListener('change', function () {
+    var saved = !isGroupSetting && getRoleById(roleId) &&
+      window.PhoneContext?.setWalletContextPermission(String(roleId), walletPermission.checked);
+    refreshWalletPermission();
+    walletStatus.textContent = saved ? (walletPermission.checked ? '已授权，可随时撤销。' : '已撤销授权。') : '授权未能保存。';
+  });
+  window.addEventListener('pageshow', refreshWalletPermission);
+
   var AUTO_MOMENT_KEY = 'chat_auto_moment_' + roleId;
   var actionAutoMoment = document.getElementById('actionAutoMoment');
   var autoMomentToggle = document.getElementById('autoMomentToggle');
@@ -3098,7 +3153,7 @@
   }
   function refreshAutoMomentUI(enabled) {
     autoMomentToggle.checked = enabled;
-    autoMomentSub.textContent = enabled ? '已开启，TA 会主动发布空间动态' : '开启后，TA 会主动发布空间动态';
+    autoMomentSub.textContent = enabled ? '已开启 · 在线聊天时按语境发布（每天最多一次）' : '开启后，在线聊天时角色可主动发动态';
   }
 
   if (actionAutoMoment) {
@@ -3349,6 +3404,16 @@
       openStickerLibPicker();
     });
   }
+
+  // ================= 角色头像库：仅当前单聊，复用现有角色 ID 与媒体仓库 =================
+  var actionAvatarManage = document.getElementById('actionAvatarManage');
+  if (actionAvatarManage) actionAvatarManage.addEventListener('click', function () {
+    if (!roleId || isGroupSetting || !getRoleById(roleId)) {
+      showToast('请先打开一个有效角色的私聊');
+      return;
+    }
+    window.location.href = 'avatar-manager.html?roleId=' + encodeURIComponent(roleId);
+  });
 
   // ================= 查找聊天记录：跳转 chat-search.html 并透传 roleId =================
   var actionSearchHistory = document.getElementById('actionSearchHistory');
@@ -3704,6 +3769,7 @@
   })();
 
   refreshMeta();
+  }
 </script>
 <script src="../../shared/js/statusbar-control.js"></script>
 </body>

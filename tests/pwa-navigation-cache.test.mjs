@@ -8,7 +8,8 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const serviceWorker = read('sw.js');
 const desktopScript = read('desktop/js/script.js');
 const homePage = read('index.html');
-assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v206'/);
+const pwaVersion = Number(serviceWorker.match(/^const CACHE_NAME = 'phone-app-pwa-v(\d+)'/m)?.[1] || 0);
+assert.ok(pwaVersion >= 241, 'PWA shell must preserve at least the original icon preset cache version');
 const viteConfig = read('vite.config.js');
 
 test('build emits a manifest containing every HTML entry point', () => {
@@ -44,16 +45,33 @@ test('every desktop app shortcut is emitted as a real HTML page in the productio
     'private admin HTML must not appear in the public PWA precache manifest');
 });
 
-test('service worker precaches all HTML routes listed by the build manifest', () => {
+test('build lists every HTML route while the shared PWA cache keeps only public account HTML', () => {
   assert.match(serviceWorker, /fetch\('\.\/pwa-pages\.json'/);
-  assert.match(serviceWorker, /APP_SHELL\.concat\(pageEntries\)/);
+  const start = serviceWorker.indexOf('const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)))');
+  const end = serviceWorker.indexOf('await Promise.all(resources.map', start);
+  assert.ok(start >= 0 && end > start, 'service worker must define the app-shell resource allowlist');
+  const resourceBlock = serviceWorker.slice(start, end);
+  const filterMatch = resourceBlock.match(/\.filter\(url => ([\s\S]*?)\);/);
+  assert.ok(filterMatch, 'app-shell resources must have an explicit privacy filter');
+  const isCacheable = new Function('url', 'return ' + filterMatch[1]);
+  assert.equal(isCacheable('./account/index.html'), true);
+  assert.equal(isCacheable('./account/bootstrap.html'), true);
+  assert.equal(isCacheable('./index.html'), false);
+  assert.equal(isCacheable('./chat/chat/chat.html'), false);
+  assert.equal(isCacheable('./chat/chat/chat-detail.html'), false);
+  assert.equal(isCacheable('./shared/js/phone/chat-message-policy.js'), true);
   assert.match(serviceWorker, /cache\.add\(url\)/);
 });
 
-test('mobile navigation serves cached app pages before waiting for network', () => {
-  assert.match(serviceWorker, /var cachedPromise = caches\.match\(req\)/);
-  assert.match(serviceWorker, /if \(cached\) return cached/);
-  assert.match(serviceWorker, /event\.waitUntil\(updatePromise/);
+test('private mobile navigations always revalidate the account with Worker; only sign-in has offline fallback', () => {
+  assert.match(serviceWorker, /req\.mode === 'navigate' && !isPublicAccountPage/);
+  assert.match(serviceWorker, /return await fetchProtectedNavigation\(req\)/);
+  assert.match(serviceWorker, /return await fetch\(req, \{ cache: 'no-store', signal: controller.signal \}\)/);
+  assert.match(serviceWorker, /if \(req\.mode === 'navigate' && isPublicAccountPage\)/);
+  assert.match(serviceWorker, /var cached = await caches\.open\(CACHE_NAME\)/);
+  assert.match(serviceWorker, /return cache\.match\(req\)/);
+  assert.match(serviceWorker, /cache: 'no-store'/);
+  assert.match(serviceWorker, /status: 503/);
 });
 
 
@@ -70,10 +88,16 @@ test('failed app navigation never falls back to the desktop index page', () => {
   assert.match(serviceWorker, /status: 503/);
 });
 
-test('administrator pages and cloud diagnostics bypass the service worker cache', () => {
-  const adminGuard = serviceWorker.indexOf("url.pathname.startsWith('/admin/')");
-  const navigation = serviceWorker.indexOf("req.mode === 'navigate'");
-  assert.ok(adminGuard >= 0 && adminGuard < navigation);
-  assert.match(serviceWorker.slice(adminGuard, navigation),
-    /url\.pathname === '\/api\/admin\/cloud' \|\|\s+url\.pathname\.startsWith\('\/api\/admin\/cloud\/'\)\) return;/);
+test('built HTML and service worker share one deterministic release identity', () => {
+  const manifest = JSON.parse(read('dist/pwa-release.json'));
+  assert.match(manifest.release,/^[a-f0-9]{24}$/);
+  const sw = read('dist/sw.js');
+  assert.ok(sw.includes("const BUILD_RELEASE = '"+manifest.release+"';"));
+  assert.match(sw,new RegExp("const CACHE_NAME = 'phone-app-pwa-v\\d+-"+manifest.release+"'"));
+  for (const file of ['index.html','account/index.html','chat/chat/chat-detail.html','settings/settings.html']) {
+    const html = read('dist/'+file);
+    assert.ok(html.includes('name="mao-build-release" content="'+manifest.release+'"'));
+    assert.ok(html.includes('mao_rev='+manifest.release),file+' has no stamped resource');
+  }
+  assert.match(read('dist/index.html'),new RegExp('font-loader\\.mao-'+manifest.release+'\\.js'));
 });

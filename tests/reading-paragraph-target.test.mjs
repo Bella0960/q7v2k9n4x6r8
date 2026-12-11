@@ -11,7 +11,7 @@ function harness(){
  const stored=new Map(),saved=[],toasts=[],requests=[],cache={};
  const input={value:''};
  const c=vm.createContext({
-  activeParagraph:target('a',0),paragraphRequest:null,paragraphRoleSelect:{value:'r1'},settings:{commentRoleId:'r1',comments:true},
+  activeParagraph:target('a',0),paragraphRequest:null,readerPublishing:false,paragraphRoleSelect:{value:'r1'},settings:{commentRoleId:'r1',comments:true},
   state:{book:{id:'a'},ch:0},document:{hidden:false,getElementById:()=>input},
   readerView:{getAttribute:()=> 'false'},sheetBackdrop:{classList:{contains:()=>false}},
   navigator:{locks:{request:async(name,options,fn)=>fn({})}},
@@ -22,10 +22,19 @@ function harness(){
   localStorage:{getItem:k=>stored.has(k)?stored.get(k):null,setItem:(k,v)=>{if(denyWrite)throw Error('quota');stored.set(k,v);}},
   PhoneStorage:{getApiConfig:()=>({apiKey:'mock'}),getWorldbooks:()=>[]},
   PhoneAPI:{complete:opts=>{calls++;requests.push(opts);return new Promise((a,b)=>{resolve=a;reject=b;started?.();})}},
-  Date,
+  Date,JSON,String,Object,Array,Math,Error,TextEncoder,
  });
  c.window=c;
- vm.runInContext(source,c);
+ const startIdx=html.indexOf('function ownReadingKey(');
+ const endIdx=html.indexOf('var readingVisibleKey=');
+ const src=html.slice(startIdx,endIdx);
+ vm.runInContext(src,c);
+ // Stub helpers that live outside the source range
+ c.selectedReadingRoleIds=()=>c.settings.commentRoleId;
+ c.coReadReplyInput={value:''};
+ c.generateParagraphCommentBtn={disabled:{},classList:{contains:()=>false},value:''};
+ c.paragraphCommentThread={classList:{add(){},remove(){},contains:()=>false},innerHTML:''};
+ c.esc=(s)=>String(s||'').replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]||x));
  c.syncCoReadControls=()=>{};
  c.updateReadingPreview=()=>{};
  c.loadCurrentReadingComment=async key=>cache[key]||null;
