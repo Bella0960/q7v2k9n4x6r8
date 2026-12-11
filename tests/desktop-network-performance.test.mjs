@@ -110,3 +110,51 @@ test('hung navigation has two finite deadlines, no infinite retry and no false H
   await checked;
   assert.equal(timers.size,0);
 });
+
+test('desktop status clock schedules one minute boundary and catches up on resume', () => {
+  const source = read('desktop/js/script.js').split('// ===== Toast =====')[0];
+  const timers = new Map();
+  const events = {};
+  const clock = { textContent: '09:41' };
+  let now = new Date(2026, 11, 11, 23, 59, 58, 250).getTime();
+  let nextTimer = 0;
+  const document = {
+    hidden: false,
+    querySelector: () => clock,
+    addEventListener: (event, callback) => { events[event] = callback; }
+  };
+
+  vm.runInNewContext(source, {
+    document,
+    window: { addEventListener: (event, callback) => { events[event] = callback; } },
+    Date: class extends Date { constructor() { super(now); } },
+    setTimeout(callback, delay) {
+      const id = ++nextTimer;
+      timers.set(id, { callback, delay });
+      return id;
+    },
+    clearTimeout: id => { timers.delete(id); }
+  });
+  function fireMinuteTimer() {
+    const [id, { callback, delay }] = [...timers][0];
+    timers.delete(id);
+    now += delay;
+    callback();
+  }
+
+  assert.equal(clock.textContent, '23:59');
+  assert.deepEqual([...timers.values()].map(timer => timer.delay), [1750]);
+  fireMinuteTimer();
+  assert.equal(clock.textContent, '00:00');
+  assert.deepEqual([...timers.values()].map(timer => timer.delay), [60000]);
+
+  document.hidden = true;
+  events.visibilitychange();
+  assert.equal(timers.size, 0);
+  now += 510000;
+  document.hidden = false;
+  events.visibilitychange();
+  events.pageshow();
+  assert.equal(clock.textContent, '00:08');
+  assert.deepEqual([...timers.values()].map(timer => timer.delay), [30000]);
+});
