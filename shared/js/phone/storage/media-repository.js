@@ -22,7 +22,14 @@
 (function (global) {
     'use strict';
 
-    var _PS = global.PhoneStorage || {};
+    var _PS = global.PhoneStorage = global.PhoneStorage || {};
+    if (_PS.MediaRepository) {
+        console.warn('[PhoneStorage] storage/media-repository.js already loaded; keeping the existing media repository.');
+        return;
+    }
+    if (!_PS.result) {
+        console.warn('[PhoneStorage] storage/media-repository.js loaded before phone_storage.js; load the core first.');
+    }
     var _ERR = (_PS.result && _PS.result.ERR) || {
         DB_UNAVAILABLE: 'DB_UNAVAILABLE', DB_BLOCKED: 'DB_BLOCKED',
         QUOTA_EXCEEDED: 'QUOTA_EXCEEDED', VALIDATION_FAILED: 'VALIDATION_FAILED',
