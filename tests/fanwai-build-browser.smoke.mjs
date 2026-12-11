@@ -116,13 +116,25 @@ try {
         { waitUntil: 'domcontentloaded', timeout: 25000 }
       );
       assert.equal(response?.status(), 200, viewport.label + ': chat HTML must load');
-      stage = 'waiting for + menu fanwai entry';
-      const entry = page.locator('#plusPanelOverlay .plus-grid [data-feat="fanwai"]');
-      await entry.waitFor({ state: 'attached', timeout: 20000 });
-      assert.equal(await entry.count(), 1, 'exactly one entry in existing plus menu');
-      stage = 'opening + panel';
+      stage = 'waiting for original extension source entry';
+      const sourceEntry = page.locator('#plusPanelOverlay .plus-grid [data-feat="fanwai"]');
+      await sourceEntry.waitFor({ state: 'attached', timeout: 20000 });
+      assert.equal(await sourceEntry.count(), 1, 'exactly one original extension source entry is retained');
+      stage = 'opening V19 action matrix';
       await page.locator('#plus-action-btn').click();
-      await page.locator('[data-plus-section="more"]').click();
+      const actionMatrix = page.locator('#archiveV19Matrix');
+      await actionMatrix.waitFor({ state: 'visible' });
+      stage = 'checking V19 MORE section label';
+      const moreSummary = actionMatrix.locator('details > summary');
+      assert.equal(await moreSummary.locator('span').nth(1).textContent(), 'MORE');
+      assert.equal(await moreSummary.locator('small').textContent(), '');
+      assert.equal(await moreSummary.locator('small').getAttribute('aria-hidden'), 'true');
+      stage = 'opening V19 extended actions';
+      await actionMatrix.locator('details > summary').click();
+      const entry = actionMatrix.locator('[data-archive-action="fanwai"]');
+      await entry.waitFor({ state: 'visible', timeout: 20000 });
+      assert.equal(await entry.count(), 1, 'fanwai maps once into the visible V19 action matrix');
+      assert.equal(await entry.isEnabled(), true, 'the existing extension remains actionable');
       await entry.click();
       stage = 'opening fanwai picker';
       const sheet = page.locator('#fanwaiLayer .fw-sheet');
@@ -268,6 +280,9 @@ try {
         blockedExternalRequests
       }));
     } catch (error) {
+      const message = String(error && error.message || '');
+      const code = /timeout/i.test(message) ? 'timeout' : /Executable doesn't exist|browserType\.launch|Failed to launch|shared libraries/i.test(message) ? 'browser-environment' : 'assertion';
+      console.log('SEALED_BROWSER_FAILURE:375:' + code);
       await mkdir(DIAGNOSTIC_DIR, { recursive: true });
       const shortName = viewport.label.startsWith('Android') ? 'android-390' : 'iphone-size-375';
       const screenshot = resolve(DIAGNOSTIC_DIR, shortName + '.png');

@@ -39,10 +39,14 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(await expand.getAttribute('aria-expanded'),'false');
       await expand.click();
       assert.equal(await expand.getAttribute('aria-expanded'),'true');
-      await page.getByRole('button',{name:'群组管理'}).waitFor();
-      assert.equal(await page.locator('.group-home-tools button').count(),3);
+      const folders = page.locator('.archive-group-settings details.archive-group-folder');
+      await folders.first().waitFor({state:'visible'});
+      assert.equal(await folders.count(),5,'V19 group settings exposes five grouped drawers');
+      assert.equal(await page.locator('.group-home-tools button').count(),0,'retired group toolbar stays absent');
       assert.equal(await page.getByRole('button',{name:'邀请成员'}).isEnabled(),owner==='__user');
-      await page.getByRole('button',{name:'群组管理'}).click();
+      const memberManagement = page.getByRole('button',{name:/群成员管理/});
+      await memberManagement.waitFor({state:'visible'});
+      await memberManagement.click();
       if (owner !== '__user') {
         assert.equal(await page.getByRole('button',{name:'设为管理员'}).count(),0);
         assert.equal(await page.getByRole('button',{name:'禁言',exact:true}).count(),0);
@@ -59,6 +63,7 @@ test('group settings support extension tiles, member controls and persisted pref
       await member.getByRole('button',{name:'取消管理员'}).click();
       await page.getByRole('button',{name:'返回群聊设置'}).click();
       await page.getByRole('switch',{name:'保存到通讯录'}).click();
+      await page.locator('.archive-group-settings details[data-archive-folder="02"] > summary').click();
       await page.getByRole('switch',{name:'消息免打扰'}).click();
       await page.getByRole('switch',{name:'置顶聊天'}).click();
       await page.getByRole('button',{name:'邀请成员'}).click();
@@ -72,6 +77,7 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(await reloadExpand.getAttribute('aria-expanded'),'false',
         'page reload must default to collapsed overview');
       await reloadExpand.click();
+      await page.locator('.archive-group-settings details[data-archive-folder="02"] > summary').click();
       await page.getByRole('switch',{name:'置顶聊天',checked:true}).waitFor();
       saved=await page.evaluate(()=>JSON.parse(localStorage.phone_groups)[0]);
       assert.equal(saved.preferences.savedToContacts,true);
@@ -79,12 +85,19 @@ test('group settings support extension tiles, member controls and persisted pref
       assert.equal(saved.members.length,2);
       assert.equal(saved.members[0].isMuted,false);
       assert.equal(saved.members[0].isAdmin,false);
-      await page.evaluate(() => {
-        GroupSettingsHome.registerAction('fixture', () => document.body.dataset.fixture='called');
-        GroupSettingsHome.registerTile({id:'fixture',action:'fixture',label:'扩展功能'});
-      });
+      const extensionRegistration = await page.evaluate(() => ({
+        action: GroupSettingsHome.registerAction('fixture', () => document.body.dataset.fixture='called'),
+        tile: GroupSettingsHome.registerTile({id:'fixture',action:'fixture',label:'扩展功能'})
+      }));
+      assert.deepEqual(extensionRegistration,{action:true,tile:true},
+        'late extension registration must be accepted after the settings home is mounted');
       await page.getByRole('switch',{name:'消息免打扰'}).click();
-      await page.getByRole('button',{name:'扩展功能'}).click();
+      const archiveFolder = page.locator('.archive-group-settings details[data-archive-folder="03"] > summary');
+      await archiveFolder.scrollIntoViewIfNeeded();
+      await archiveFolder.click();
+      const extensionButton = page.getByRole('button',{name:'扩展功能'});
+      await extensionButton.waitFor({state:'visible'});
+      await extensionButton.click();
       assert.equal(await page.locator('body').getAttribute('data-fixture'),'called');
       await page.goto(origin + '/chat/chat/chat-settings.html?roleId=outside');
       assert.match(page.url(),/chat-settings\.html/);

@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-11',
+      pr: 644,
+      taskId: 'V19-FINAL',
+      guideIds: ['chat-message-recall-delete'],
+      title: '聊天消息撤回与删除',
+      status: 'qa-pending',
+      highlights: ['补充长按菜单中 RECALL 与「删除这条」的区别及刷新后的检查方法。']
+    },
+    {
       date: '2026-12-09',
       pr: 640,
       taskId: 'DELIVERY-037',
@@ -278,6 +287,17 @@
       test: '用测试角色依次验证置顶、未读、免打扰和删除确认；删除后检查聊天历史仍存在。再上传一张测试背景，确认清晰显示且返回后仍可使用。',
       href: '../chat/chat/chat.html', action: '打开聊天', issue: true,
       defaultNote: '本功能仍待 R91 的 Chromium 与 Android/iPhone QA 验收；不要用唯一真实聊天进行删除测试。'
+    },
+    {
+      id: 'chat-message-recall-delete', category: '聊天', title: '撤回和删除单条消息',
+      summary: '在单聊或群聊内长按消息，可撤回支持撤回的消息，或从对话中删除该条消息。',
+      location: '聊天列表 → 进入单聊或群聊 → 长按消息气泡。',
+      steps: [
+        '长按目标消息。菜单出现 RECALL 时，点击它可撤回消息。原位置会显示「你撤回了一条消息」或带角色名称的撤回提示。',
+        '点「删除这条」会直接移除这条消息。聊天列表左滑的「删除」是另一项操作，用于移出会话。'
+      ],
+      test: '用两条测试消息分别验证撤回和删除。重新进入会话后，确认撤回提示仍在，已删除消息仍不显示。',
+      href: '../chat/chat/chat.html', action: '打开聊天'
     },
     {
       id: 'reply-bubbles', category: '聊天', title: '多气泡回复：单条 / 自动 / 连续多条',

@@ -410,9 +410,12 @@ test('initialization preserves legacy v2 and existing primary across concurrent 
         tab(store, manager).initializeIfAbsent('a', [{ mid: 'welcome-a' }]),
         tab(store, manager).initializeIfAbsent('a', [{ mid: 'welcome-b' }])
     ]);
-    assert.ok(results.every(result => result.ok));
-    assert.deepEqual(JSON.parse(store.dump(key('a'))), [{ mid: 'old', text: 'retained' }]);
+    assert.ok(results.every(result => result.error?.code === 'BACKUP_VERIFICATION_REQUIRED'));
+    assert.equal(store.dump(key('a')), undefined);
+    store.setItem(key('a'), JSON.stringify([{ mid: 'old', text: 'retained' }]));
     assert.equal(store.dump('phone_data_v2'), legacy);
+    await tab(store, manager).initializeIfAbsent('a', []);
+    assert.deepEqual(JSON.parse(store.dump(key('a'))), [{ mid: 'old', text: 'retained' }]);
     await tab(store, manager).initializeIfAbsent('a', []);
     assert.deepEqual(JSON.parse(store.dump(key('a'))), [{ mid: 'old', text: 'retained' }]);
 });

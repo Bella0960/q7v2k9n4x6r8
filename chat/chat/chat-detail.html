@@ -10,9 +10,9 @@
     <link rel="stylesheet" href="../../shared/css/chat-beauty-runtime.css?v=20261031v1">
     <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
-    <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261202history-read"></script>
     <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
-    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
+    <script src="../../shared/js/phone/chat-history-atomic.js?v=20261202backup-gate"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
     <script src="../../shared/js/phone/prompt-diagnostic.js?v=20261120qa1"></script>
     <script src="../../shared/js/phone/storage/repository.js"></script>
@@ -1398,6 +1398,14 @@
             opacity: 0.9;
         }
 
+        /* Archive V19 system notice: no bubble, icon, or backing surface. */
+        .archive-recall-note {
+            text-align: center;
+            font: 8px var(--archive-mono, 'Courier New', monospace);
+            letter-spacing: 1px;
+            color: #999;
+        }
+
         /* ========== 旁白（<narratage>）：居中淡化，无气泡包裹 ========== */
         .narratage-block {
             align-self: center;
@@ -2098,6 +2106,18 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 @media(max-width:340px){body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {padding-inline:18px!important}}
 @media(max-height:600px){.chat-mode-overlay.archive-v19-mode {padding-top:calc(20px + env(safe-area-inset-top,0px))}}
 @media(prefers-color-scheme:dark){.chat-mode-overlay.archive-v19-mode {background:rgba(24,24,24,.72)}.chat-mode-overlay.archive-v19-mode .chat-mode-sheet,.chat-mode-overlay.archive-v19-mode .chat-mode-copy strong{color:#eee}.chat-mode-overlay.archive-v19-mode .chat-mode-heading,.chat-mode-overlay.archive-v19-mode .chat-mode-option::before,.chat-mode-overlay.archive-v19-mode .chat-mode-copy small,.chat-mode-overlay.archive-v19-mode .chat-mode-close{color:#aaa}.chat-mode-overlay.archive-v19-mode .chat-mode-option,.chat-mode-overlay.archive-v19-mode .chat-mode-heading{border-color:#555}}
+
+/* Keep the cloud inbox visually quiet while preserving a reliable mobile hit target. */
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:44px;
+  min-height:44px;
+  padding:0 4px;
+  box-sizing:border-box;
+  flex-shrink:0;
+}
 </style>
 </head>
 <body class="chat-light-detail r91-v11-detail">
@@ -2143,7 +2163,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         <!-- 底部输入区：轻量文字输入 + 更多功能 -->
         <form class="input-dock" id="chat-form" action="javascript:void(0);">
-            <button class="plus-action-btn" type="button" id="plus-action-btn" aria-label="更多功能" aria-controls="plusPanelOverlay" aria-expanded="false">
+            <button class="plus-action-btn" type="button" id="plus-action-btn" aria-label="MORE" aria-controls="plusPanelOverlay" aria-expanded="false">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
             <div class="input-capsule">
@@ -2179,14 +2199,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     <button class="plus-item" data-feat="voice-msg" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"></path><path d="M19 11a7 7 0 0 1-14 0"></path><path d="M12 18v4"></path></svg></span><span class="plus-label">语音输入</span></button>
                     <button class="plus-item" type="button" data-feat="favorites"><span class="plus-icon-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></span><span class="plus-label">收藏</span></button>
                     <button class="plus-item" type="button" data-plus-section="group" aria-controls="plusGroupActions" aria-expanded="false" disabled><span class="plus-icon-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M17 4a3 3 0 0 1 0 6m4 10v-2a6 6 0 0 0-3-5"/></svg></span><span class="plus-label">群组工具</span></button>
-                    <button class="plus-item" type="button" data-plus-section="more" aria-controls="plusMoreActions" aria-expanded="false"><span class="plus-icon-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span><span class="plus-label">更多</span></button>
+                    <button class="plus-item" type="button" data-plus-section="more" aria-controls="plusMoreActions" aria-expanded="false"><span class="plus-icon-circle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></span><span class="plus-label">MORE</span></button>
                 </div>
                 <div class="plus-action-list" id="plusGroupActions" role="group" aria-label="群组工具" hidden>
                     <button class="plus-item" data-feat="group-poll" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h10M4 19h16"/><circle cx="18" cy="12" r="2"/></svg></span><span class="plus-label">群投票</span></button>
                     <button class="plus-item" data-feat="group-chain" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/></svg></span><span class="plus-label">群接龙</span></button>
                     <button class="plus-item" data-feat="group-call" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 8v6M17 11h6"/></svg></span><span class="plus-label">群通话</span></button>
                 </div>
-                <div class="plus-grid plus-action-list" id="plusMoreActions" role="group" aria-label="更多功能" hidden>
+                <div class="plus-grid plus-action-list" id="plusMoreActions" role="group" aria-label="MORE" hidden>
                     <button class="plus-item" data-feat="sticker" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><path d="M9 9h.01M15 9h.01"></path></svg></span><span class="plus-label">表情包</span></button>
                     <button class="plus-item" data-feat="date" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"></rect><path d="m22 7-10 6L2 7"></path></svg></span><span class="plus-label">奔赴</span></button>
                     <button class="plus-item" data-feat="regenerate" type="button"><span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg></span><span class="plus-label">重玩</span></button>
@@ -3071,6 +3091,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 console.warn('聊天角色标识发生变化，已阻止读取其他会话');
                 return [];
             }
+            if (_storage && _storage.result && typeof _storage.result.getChatHistory === 'function') {
+                var read = _storage.result.getChatHistory(currentCharacter.id);
+                if (read.ok && read.meta.source !== 'phone_data_v2') {
+                    _chatHistoryUnreadable = false;
+                    return removeLegacyStickerCaptions(read.value, read.meta.raw);
+                }
+                // Legacy history is display-only until B04 provides verified recovery.
+                // A pending fresh initialization also cannot authorize a synchronous write.
+                _chatHistoryUnreadable = true;
+                if (read.ok) return read.value;
+                if (read.error.code === 'NOT_FOUND') {
+                    var initialMessages = getInitialMessages();
+                    ensureChatHistoryReady(initialMessages);
+                    return initialMessages;
+                }
+                // Initial reads may run before the page initializes its toast element.
+                if (typeof showToast === 'function') setTimeout(function () {
+                    showToast('聊天记录读取异常，已保留原始数据');
+                }, 0);
+                return [];
+            }
             // The primary per-role key is authoritative. PhoneStorage's legacy getter
             // returns [] for malformed JSON and may fall back to a v2 duplicate.
             // Validate the primary bytes first, even if that duplicate is nonempty:
@@ -3132,8 +3173,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 chatHistoryInitialization = atomic && atomic.initializeIfAbsent
                     ? atomic.initializeIfAbsent(id, initial || getInitialMessages()).then(async function (result) {
                         if (!result.ok) {
+                            _chatHistoryUnreadable = true;
                             chatHistoryInitialization = null;
                             return result;
+                        }
+                        if (_storage && _storage.result &&
+                            typeof _storage.result.getChatHistory === 'function') {
+                            const verifiedHistory = _storage.result.getChatHistory(id);
+                            if (!verifiedHistory || !verifiedHistory.ok ||
+                                !Array.isArray(verifiedHistory.value) ||
+                                !verifiedHistory.meta ||
+                                verifiedHistory.meta.source !== 'chat_history_' + id) {
+                                _chatHistoryUnreadable = true;
+                                chatHistoryInitialization = null;
+                                return verifiedHistory && !verifiedHistory.ok
+                                    ? verifiedHistory
+                                    : { ok: false, error: { code: 'BACKUP_VERIFICATION_REQUIRED' } };
+                            }
+                            if (storageKey === 'chat_history_' + id &&
+                                currentCharacter && String(currentCharacter.id) === id) {
+                                _chatHistoryUnreadable = false;
+                            }
                         }
                         const prefix = 'chat_stream_checkpoint_' + encodeURIComponent(id) + ':';
                         const keys = [];
@@ -3664,7 +3724,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 return window.ChatMessagePolicy.resolveBubble(loadMessages(), bubbleId);
             }
             var msg = findByMid(bubbleId);
-            return msg ? {
+            return msg && msg.type !== 'recalled' ? {
                 mid: bubbleId, message: msg, messageIndex: -1, index: 0, count: 1,
                 text: String(msg.text || msg.content || ''), translation: ''
             } : null;
@@ -4079,6 +4139,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // 虚拟列表模式：无显式容器（或明确指向 chatMessages）的单条追加，重定向进窗口容器，
             // 避免行被挂到窗口之外、脱离虚拟列表管理。传入 DocumentFragment 的批量渲染不受影响。
             const host = (_vl && (!container || container === chatMessages)) ? _vl.win : (container || chatMessages);
+            if (msg.type === 'recalled') {
+                const notice = document.createElement('div');
+                notice.className = 'archive-recall-note';
+                notice.dataset.mid = String(msg.mid);
+                notice.textContent = window.ChatMessagePolicy.recallNotice(msg);
+                host.appendChild(notice);
+                return;
+            }
             const row = document.createElement('div');
             const isSent = msg.role === 'sent' || msg.role === 'user';
             const isError = msg.isError || msg.role === 'system_error';
@@ -4498,7 +4566,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
 
             // 引用回复：将原消息快照和本条文字一起显示，历史记录重载后也不会丢失。
-            if (msg.quote && msg.quote.text) {
+            if (msg.quote && (msg.quote.text || msg.quote.recalled)) {
                 var quoteBox = document.createElement('div');
                 quoteBox.className = 'msg-quoted-preview';
                 var quoteAuthor = document.createElement('div');
@@ -4506,7 +4574,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 quoteAuthor.textContent = '引用 ' + String(msg.quote.authorName || '原消息');
                 var quoteText = document.createElement('div');
                 quoteText.className = 'msg-quoted-text';
-                quoteText.textContent = String(msg.quote.text);
+                quoteText.textContent = msg.quote.recalled ? '原消息已撤回' : String(msg.quote.text);
                 quoteBox.appendChild(quoteAuthor);
                 quoteBox.appendChild(quoteText);
                 bubble.insertBefore(quoteBox, bubble.firstChild);
@@ -4697,7 +4765,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const t = String((m && (m.text || m.content)) || '');
                 return !(t.indexOf('定位失败') !== -1 || t.indexOf('Timeout expired') !== -1);
             });
-            if (cleaned.length !== list.length || midAdded || reasoningRemoved) {
+            if (!_chatHistoryUnreadable &&
+                (cleaned.length !== list.length || midAdded || reasoningRemoved)) {
                 scheduleHistoryCleanup(_inheritChatBaseline(cleaned, list));
             }
             return cleaned.filter(m => {
@@ -5607,7 +5676,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
         // 构造注入文本；加载记录与权重算法仍留在页面。纯文案规则走共享策略，加载失败则回退旧逻辑。
         function buildWeightedMemoryText(roleId, fallbackText) {
-            const mems = loadWeightMemories(roleId);
+            var recalledTimes = new Set();
+            var result = _storage?.result?.getChatHistory(roleId);
+            if (result?.ok) result.value.forEach(function (message) {
+                if (message && message.type === 'recalled') recalledTimes.add(Number(message.time));
+            });
+            const mems = loadWeightMemories(roleId).filter(function (memory) {
+                return memory && (memory.sourceMessageTime == null || !recalledTimes.has(Number(memory.sourceMessageTime)));
+            });
             if (window.ChatContextPolicy && typeof window.ChatContextPolicy.buildWeightedMemoryInjectionText === 'function') {
                 return window.ChatContextPolicy.buildWeightedMemoryInjectionText(mems, fallbackText, memoryWeight);
             }
@@ -5717,6 +5793,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
             if (idx === -1) return;
             const msg = list[idx];
+            if (msg.type === 'recalled') return;
             if (resolved.count > 1 && window.ChatMessagePolicy && typeof window.ChatMessagePolicy.applyBubbleTranslation === 'function') {
                 // 老记录多气泡：翻译写回目标段，兄弟气泡不受影响。
                 var textField = (msg.content != null && msg.text == null) ? 'content' : 'text';
@@ -5834,6 +5911,16 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         async function sendMsgTurn(opts) {
+            if (_storage?.result?.getChatHistory) {
+                const id = String(currentCharacter.id);
+                const ready = await ensureChatHistoryReady();
+                const history = ready.ok && String(currentCharacter.id) === id
+                    ? _storage.result.getChatHistory(id) : null;
+                if (!history?.ok || history.meta.source === 'phone_data_v2') {
+                    showToast('当前聊天记录不可安全写入，已暂停发送');
+                    return;
+                }
+            }
             const input = document.getElementById('chat-input');
             const sendState = (window.ChatSendPolicy && typeof window.ChatSendPolicy.normalizeOptions === 'function')
                 ? window.ChatSendPolicy.normalizeOptions(opts, input.value)
@@ -6170,6 +6257,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (!modelHistoryList) {
                 if (typeof showToast === 'function') showToast('原失败消息已变更，重试已停止，记录未被修改');
                 return;
+            }
+
+            var recallsBeforePrompt = new Set(recalledIds(historyList));
+            if (recallsBeforePrompt.size) {
+                modelHistoryList = modelHistoryList.filter(function (message) { return message && message.type !== 'recalled'; });
             }
 
             // 单聊每轮从同一角色 ID 只读最新档案；不沿用页面打开时的旧快照。
@@ -7744,6 +7836,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (JSON.stringify(apiMessages) !== inspected ||
                     !window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('PAYLOAD_CHANGED');
                 chatPrivacy.verify();
+                if (recalledIds(loadMessages()).some(function (id) { return !recallsBeforePrompt.has(id); })) {
+                    throw new Error('HISTORY_RECALLED');
+                }
             } catch (_) {
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
@@ -8802,6 +8897,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (hasText) html += sheetItemHTML('translate', 'AI 翻译', MSG_ICON_TRANSLATE, false);
             if (isAi) html += sheetItemHTML('rewrite', '改写这条回复', MSG_ICON_REWRITE, false);
             if (hasText) html += sheetItemHTML('edit', '编辑内容', MSG_ICON_EDIT, false);
+            if (canRecallMessage(msg)) html += sheetItemHTML('recall', 'RECALL', '', false);
             html += sheetItemHTML('delete', '删除这条', MSG_ICON_DELETE, true);
             return html;
         }
@@ -8905,6 +9001,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     return;
                 }
                 if (act === 'edit') { openEditSheet(bubbleId); return; }
+                if (act === 'recall') { recallOneMessage(bubbleId); return; }
                 if (act === 'delete') { deleteOneMessage(bubbleId); return; }
             });
         }
@@ -8934,6 +9031,61 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             } else {
                 fallback();
             }
+        }
+
+        function canRecallMessage(message) {
+            return message && !message.isError && message.type !== 'image-pending' &&
+                ['sent', 'user', 'received', 'assistant'].includes(message.role);
+        }
+
+        function recalledIds(history) {
+            return history.filter(function (message) { return message && message.type === 'recalled'; })
+                .map(function (message) { return String(message.mid); });
+        }
+
+        function refreshRecalledMessages(history) {
+            if (pendingQuote && recalledIds(history).includes(String(pendingQuote.mid))) clearQuote();
+            closeMsgSheet();
+            closeForwardSheet();
+            closeEditSheet();
+            renderAllMessages();
+        }
+
+        window.addEventListener('storage', function (event) {
+            if (!window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key, currentCharacter.id)) return;
+            try {
+                var before = new Set(recalledIds(JSON.parse(event.oldValue || '[]')));
+                var after = recalledIds(JSON.parse(event.newValue || '[]'));
+                if (after.some(function (id) { return !before.has(id); })) refreshRecalledMessages(loadMessages());
+            } catch (error) {
+                // The storage reader remains responsible for reporting corrupt history.
+            }
+        });
+
+        async function recallOneMessage(bubbleId) {
+            var policy = window.ChatMessagePolicy;
+            if (!policy || !policy.recallMessage) return;
+            if (isGroupChat && window.GroupGovernance &&
+                !window.GroupGovernance.userIsInGroup(loadGroupById(currentRoleId))) return;
+            var list = loadMessages();
+            var resolved = policy.resolveBubble(list, bubbleId);
+            if (!resolved || !canRecallMessage(resolved.message)) return;
+            var message = resolved.message;
+            var member = groupSpeakerForMessage(message);
+            var author = policy.isSentMessage(message) ? '' : String(
+                (member && groupMemberDisplayName(member)) || message.name ||
+                message.senderName || (isGroupChat ? '群成员' : contactName) || '角色'
+            );
+            // A legacy multi-bubble reply is one stored message, including its narration.
+            if (!window.confirm(resolved.count > 1 ? '撤回整条消息（包括同条消息的所有气泡）？' : '撤回这条消息？')) return;
+            try {
+                if (!await replaceChatSafely(list, policy.recallMessage(list, resolved.messageIndex, author))) return;
+            } catch (error) {
+                if (typeof showToast === 'function') showToast('撤回未完成，请刷新后确认聊天记录');
+                return;
+            }
+            releaseDeletedChatImageReferences([message]);
+            refreshRecalledMessages(loadMessages());
         }
 
         // ---------- 单条删除 ----------
@@ -9447,8 +9599,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         try { if (window.ChatBeauty) ChatBeauty.apply(currentCharacter.id, chatMessages); } catch (e) {}
         syncChatThemeLayout();
 
-        ensureChatHistoryReady();
         renderAllMessages();
+        ensureChatHistoryReady();
         // Repair a metadata-only group entry if a previous private DM survived
         // but its companion public card failed to save. Never copy DM body.
         if (isGroupChat && currentGroup && window.GroupPrivateReceiptRecovery &&
@@ -11833,7 +11985,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
     const grid=elem('div','archive-matrix-grid');
     primary.forEach((entry,i)=>{if(i===0)group(grid,'[ MEDIA ARCHIVE ]');if(i===5)group(grid,'[ COMM & TOOLS ]');addAction(grid,entry,i+1)});
     root.appendChild(grid);
-    const more=elem('details');const summary=elem('summary');summary.append(elem('span','archive-matrix-index','03'),elem('span','','更多功能'),elem('small','','MORE'));more.appendChild(summary);
+    const more=elem('details');const summary=elem('summary');const moreSpacer=elem('small','','');moreSpacer.setAttribute('aria-hidden','true');summary.append(elem('span','archive-matrix-index','03'),elem('span','','MORE'),moreSpacer);more.appendChild(summary);
     const extended=elem('div','archive-matrix-grid');extra.forEach((entry,i)=>addAction(extended,entry,i+11));
     // Preserve original extension actions not represented by the reference; never silently discard a real capability.
     const mapped=new Set(primary.concat(extra).map(e=>e[2]));

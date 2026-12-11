@@ -18,6 +18,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "lint": "node -e 'console.log(\"Lint passed\")'",
     "test:chat:contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
+    "test:chat:extended-contract": "node --test tests/chat-regression-contract.test.mjs tests/chat-unsent-draft-context.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/chat-fanwai.test.mjs tests/chat-fanwai-ui.test.mjs tests/chat-fanwai-extension.test.mjs tests/phone-api-abort.test.mjs tests/chat-history-corruption-guard.test.mjs tests/chat-phone-storage-primary-guard.test.mjs tests/chat-forward-media-rollback.test.mjs tests/role-worldbook-bindings.test.mjs tests/chat-history-atomic.test.mjs tests/chat-primary-send-lock.test.mjs tests/chat-selection-delete-atomic.test.mjs tests/chat-direct-online-identity-guard.test.mjs tests/offline-worldbook-binding-parity.test.mjs tests/chat-scheduled-persona-source.test.mjs tests/ai-response-parser.test.mjs tests/date-reply-options-parser.test.mjs tests/chat-required-source-retry.test.mjs tests/chat-prompt-payload-diagnostic.test.mjs tests/chat-strict-role-isolation.test.mjs tests/role-avatar-choice.test.mjs tests/chat-avatar-manager.test.mjs tests/chat-legacy-memory-prompt.test.mjs tests/worldbook-binding-scope.test.mjs tests/cross-module-contract.test.mjs",
     "test:r91:chat-ui": "node --test tests/r91-chat-ui-contract.test.mjs",
     "test:r91:chat-ui:browser": "node tests/r91-chat-ui.browser.mjs",
     "test:chat:selection-delete": "node --test tests/chat-selection-delete-atomic.test.mjs",
@@ -100,7 +101,9 @@
     "test:admin:cloud:delegated": "node --test tests/admin-cloud-delegated-authority.test.mjs",
     "test:pwa:release": "node --test tests/pwa-release-stamp.test.mjs tests/pwa-navigation-cache.test.mjs",
     "test:backup:b0406:media:complete": "node tests/backup-b0406-media-complete.browser.mjs",
-    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs"
+    "test:backup:b0406:media:defect": "node tests/backup-b0406-media-defect.browser.mjs",
+    "test:chat:history-read": "node --test tests/b02-02-history-read.test.mjs",
+    "test:chat:v19-contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",

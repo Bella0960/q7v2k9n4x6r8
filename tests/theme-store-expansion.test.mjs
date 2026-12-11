@@ -28,20 +28,23 @@ function environment(layout){
  runInNewContext(extension,{window:win});
  return {catalog:win.MAOMAOMarketExpansion,win,calls,storage,location};
 }
-test('storefront keeps a four-tab top level; secondary surfaces live under the category hub',()=>{
+test('storefront keeps a four-tab top level; only Archive V19 remains an active chat page theme',()=>{
  for(const id of ['discover','themes','categories','mine']){
   assert.match(store,new RegExp('data-category="'+id+'"'));
  }
- // Bubbles, widgets, wallpapers and fonts are reached from the category hub, not as top-level tabs.
  for(const id of ['bubbles','widgets','wallpapers','fonts']){
   assert.match(storefront,new RegExp("'"+id+"'"));
  }
- for(const id of ['default','imessage','qq','silver-butterfly','wechat','atmosphere']){
-  assert.match(store,new RegExp("id:'"+id+"'"));
- }
+ const active=store.match(/var defaultThemes=\[([\s\S]*?)\];/)?.[1]||'';
+ assert.ok(active.includes("id:'default'"));
+ assert.ok(active.includes("name:'Archive V19'"));
+ assert.equal((active.match(/\{id:/g)||[]).length,1);
+ assert.doesNotMatch(active,/id:'(?:imessage|qq|silver-butterfly|wechat|atmosphere)'/);
+ assert.match(store,/历史主题和素材保留归档/);
  assert.match(store,/var OWN_KEY='maomao_theme_store_owned_v1'/);
  assert.match(store,/var VISUAL_KEY='beauty_visual_presets_v1'/);
  assert.match(store,/function applyTheme\(id\)/);
+ assert.match(store,/if\(id!=='default'\)/);
  assert.match(store,/ChatBeauty\.setThemePreset\(id\)/);
  assert.match(store,/function applyBubblePreset\(id\)/);
  assert.match(store,/ChatBeauty\.save\(scope,payload\)/);

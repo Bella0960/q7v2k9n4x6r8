@@ -68,29 +68,43 @@ test('valid JSON with wrong shape does not fall back or overwrite', () => {
   assert.equal(f.data.chat_history_A, original);
 });
 
-test('valid empty primary overrides legacy duplicate, both write facades verify updates', () => {
-  const f = fixture({ chat_history_A: '[]', phone_data_v2: root() });
+test('valid empty primary overrides legacy duplicate and never deletes the preserved legacy source', () => {
+  const legacy = root();
+  const f = fixture({ chat_history_A: '[]', phone_data_v2: legacy });
   assert.equal(f.api.getChatHistory('A').length, 0);
   assert.equal(f.api.saveChatHistory('A', [{ role: 'user', text: 'new A' }]), true);
   assert.equal(JSON.parse(f.data.chat_history_A)[0].text, 'new A');
   assert.equal(f.api.result.saveChatHistory('A', [{ role: 'user', text: 'next A' }]).ok, true);
   assert.equal(JSON.parse(f.data.chat_history_A)[0].text, 'next A');
-  assert.equal(JSON.parse(f.data.phone_data_v2).A?.chat, undefined);
-  assert.equal(JSON.parse(f.data.phone_data_v2).B.chat.history[0].text, 'untouched B');
+  assert.equal(f.data.phone_data_v2, legacy);
 });
 
-test('missing primary retains legacy v2 recovery and migrates only after verified write', () => {
-  const f = fixture({ phone_data_v2: root('old A') });
+test('legacy-only history is readable but all direct write facades refuse automatic migration', () => {
+  const original = root('old A');
+  const f = fixture({ phone_data_v2: original });
   assert.equal(f.api.getChatHistory('A')[0].text, 'old A');
   assert.equal(f.api.result.getChatHistory('A').value[0].text, 'old A');
-  assert.equal(f.api.saveChatHistory('A', [{ text: 'saved A' }]), true);
-  assert.equal(JSON.parse(f.data.chat_history_A)[0].text, 'saved A');
-  assert.equal(JSON.parse(f.data.phone_data_v2).A?.chat, undefined);
-  assert.equal(JSON.parse(f.data.phone_data_v2).B.chat.history[0].text, 'untouched B');
+  assert.equal(f.api.saveChatHistory('A', [{ text: 'saved A' }]), false);
+  assert.equal(f.api.result.saveChatHistory('A', [{ text: 'saved A' }]).error.code,
+    'BACKUP_VERIFICATION_REQUIRED');
+  assert.equal(f.api.result.appendChatHistory('A', { mid: 'forward-1', text: 'new' }).error.code,
+    'BACKUP_VERIFICATION_REQUIRED');
+  assert.equal(f.data.chat_history_A, undefined);
+  assert.equal(f.data.phone_data_v2, original);
+  assert.equal(f.writes.filter((key) => key === 'chat_history_A').length, 0);
 });
 
-test('silently dropped writes are failures and must not delete legacy recovery copy', () => {
-  const original = root();
+test('unreadable legacy root blocks both direct write facades without changing source bytes', () => {
+  const original = '{invalid-v2';
+  const f = fixture({ phone_data_v2: original });
+  assert.equal(f.api.saveChatHistory('A', [{ text: 'new' }]), false);
+  assert.equal(f.api.result.saveChatHistory('A', [{ text: 'new' }]).error.code, 'CORRUPT_DATA');
+  assert.equal(f.data.chat_history_A, undefined);
+  assert.equal(f.data.phone_data_v2, original);
+});
+
+test('silently dropped writes are failures and must not delete unrelated legacy data', () => {
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
   const f = fixture({ phone_data_v2: original }, { dropWrites: true });
   assert.equal(f.api.saveChatHistory('A', [{ text: 'not saved' }]), false);
   assert.equal(f.api.result.saveChatHistory('A', [{ text: 'not saved' }]).error.code, 'DB_UNAVAILABLE');
@@ -109,7 +123,8 @@ test('read failures block both writers without overwriting data', () => {
 });
 
 test('quota exceptions are surfaced instead of reporting persistence success', () => {
-  const f = fixture({ phone_data_v2: root() }, { quotaThrows: true });
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
+  const f = fixture({ phone_data_v2: original }, { quotaThrows: true });
   assert.equal(f.api.saveChatHistory('A', [{ text: 'new' }]), false);
   assert.equal(f.api.result.saveChatHistory('A', [{ text: 'new' }]).error.code, 'QUOTA_EXCEEDED');
   assert.equal(f.data.chat_history_A, undefined);
@@ -176,27 +191,27 @@ test('forward append rejects corrupt and non-array target without touching sourc
 });
 
 test('forward append handles quota and dropped writes without false success', () => {
+  const original = JSON.stringify({ B: { chat: { history: [{ role: 'received', text: 'untouched B' }] } } });
   for (const [options, code] of [[{ quotaThrows: true }, 'QUOTA_EXCEEDED'], [{ dropWrites: true }, 'DB_UNAVAILABLE']]) {
-    const f = fixture({ phone_data_v2: root(), chat_history_B: '[{"mid":"source"}]' }, options);
+    const f = fixture({ phone_data_v2: original, chat_history_B: '[{"mid":"source"}]' }, options);
     const res = f.api.result.appendChatHistory('A', { mid: 'forward-1', assetId: 'synthetic-image' });
     assert.equal(res.ok, false);
     assert.equal(res.error.code, code);
     assert.equal(f.data.chat_history_A, undefined);
     assert.equal(f.data.chat_history_B, '[{"mid":"source"}]');
-    assert.equal(JSON.parse(f.data.phone_data_v2).A.chat.history[0].text, 'stale A');
+    assert.equal(f.data.phone_data_v2, original);
   }
 });
 
-test('forward append migrates valid legacy v2 and keeps unrelated role intact', () => {
-  const f = fixture({ phone_data_v2: root('legacy A'), chat_history_B: '[{"mid":"source"}]' });
+test('forward append refuses valid legacy-only history and preserves all original role data', () => {
+  const original = root('legacy A');
+  const f = fixture({ phone_data_v2: original, chat_history_B: '[{"mid":"source"}]' });
   const res = f.api.result.appendChatHistory('A', { mid: 'forward-1', assetId: 'synthetic-image' });
-  assert.equal(res.ok, true);
-  const saved = JSON.parse(f.data.chat_history_A);
-  assert.equal(saved.length, 2);
-  assert.equal(saved[0].text, 'legacy A');
-  assert.equal(saved[1].mid, 'forward-1');
+  assert.equal(res.ok, false);
+  assert.equal(res.error.code, 'BACKUP_VERIFICATION_REQUIRED');
+  assert.equal(f.data.chat_history_A, undefined);
   assert.equal(f.data.chat_history_B, '[{"mid":"source"}]');
-  assert.equal(JSON.parse(f.data.phone_data_v2).B.chat.history[0].text, 'untouched B');
+  assert.equal(f.data.phone_data_v2, original);
 });
 
 test('forward append fails closed when v2 is malformed and primary absent', () => {
