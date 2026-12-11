@@ -11,10 +11,10 @@
  *  随部署自动创建，属于同一套持久化能力）。
  */
 
-import { createApp, dispatchPendingOutboundPushes } from './worker/lib/app.js';
+import { createApp, dispatchPendingOutboundPushes, dispatchSocialPushes } from './worker/lib/app.js';
 import { createStore } from './worker/lib/store.js';
 import { applyMigrations } from './worker/lib/migrations.js';
-import { runTick } from './worker/lib/scheduler.js';
+import { executeCloudTick } from './worker/lib/cloud-role-executor.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
 
 const INSTANCE_NAME = 'maomao-global';
@@ -40,7 +40,7 @@ async function injectAccountScope(response, account) {
   const tags =
     '<meta name="mao-account-id" content="' + accountId + '">' +
     '<meta name="mao-account-role" content="' + (role === 'super_admin' ? 'super_admin' : 'user') + '">' +
-    '<script src="/shared/js/mao-account-scope.js?v=2" data-mao-account-scope></script>';
+    '<script src="/account/account-scope.js?v=2" data-mao-account-scope></script>';
   let injected = false;
   const html = source.replace(/<head\b[^>]*>/i, match => {
     injected = true;
@@ -153,6 +153,7 @@ export class CloudDatabase {
       } catch (error) {
         pushDispatch = { configured: false, reason: 'dispatch_deferred' };
       }
+      await dispatchSocialPushes({ store: this.store, env: this.env }).catch(() => {});
       return Response.json({
         ok: true,
         removed,
@@ -166,16 +167,17 @@ export class CloudDatabase {
     if (url.pathname === '/internal/tick' && request.method === 'POST') {
       // 真实 gate 已接入；缺少显式授权/作息/lease 配置或可信上下文版本时仍 fail-closed。
       const timestamp = Date.now();
-      const result = runTick({
+      const result = await executeCloudTick({
         store: this.store,
-        now: timestamp,
+        env: this.env,
         config: readSchedulerConfig(this.env),
-        gate: createSchedulerGate({
+        policy: createSchedulerGate({
           store: this.store,
           now: () => timestamp,
           config: readSchedulePolicyConfig(this.env)
         })
       });
+      if (result.generated) await dispatchPendingOutboundPushes({ store: this.store, env: this.env });
       return Response.json({ ok: true, result });
     }
     return new Response('Not found', { status: 404 });
@@ -232,6 +234,10 @@ export default {
       } catch {
         return Response.redirect(new URL('/account/index.html', url), 302);
       }
+    }
+
+    if ((url.pathname === '/account' || url.pathname === '/account/') && request.method === 'GET') {
+      return Response.redirect(new URL('/account/index.html', url), 302);
     }
 
     // html_handling="none" 时显式把站点根路径映射到构建后的首页（沿用 main 的路由修复）。

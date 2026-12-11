@@ -117,8 +117,16 @@ const readClickMetrics = () => {
   };
 };
 
-async function cacheStats(page, expectedUrls = []) {
-  return page.evaluate(async (expected) => {
+// Independent expected policy: ordinary HTML remains available offline,
+// while authenticated pages must never be served from app-shell caches.
+function isProtectedPage(page) {
+  return page.startsWith('admin/') ||
+    page === 'chat/chat/cloud-inbox.html' ||
+    /^chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(page);
+}
+
+async function cacheStats(page, expectedUrls = [], protectedUrls = []) {
+  return page.evaluate(async ({ expected, protectedUrls }) => {
     const keys = await caches.keys();
     const appCaches = keys.filter((key) => key.startsWith('phone-app-pwa-')).sort();
     const cacheName = appCaches[appCaches.length - 1] || '';
@@ -127,6 +135,14 @@ async function cacheStats(page, expectedUrls = []) {
     const missing = [];
     for (const url of expected) {
       if (!cache || !(await cache.match(url))) missing.push(url);
+    }
+    const protectedPaths = new Set(protectedUrls.map(url => new URL(url).pathname));
+    const cachedProtected = [];
+    for (const key of appCaches) {
+      const appCache = await caches.open(key);
+      for (const entry of await appCache.keys()) {
+        if (protectedPaths.has(new URL(entry.url).pathname)) cachedProtected.push(entry.url);
+      }
     }
     const registrations = await navigator.serviceWorker.getRegistrations();
     const registration = registrations.find((item) => item.active && item.active.scriptURL.includes('/sw.js')) || null;
@@ -137,9 +153,10 @@ async function cacheStats(page, expectedUrls = []) {
       controlled: !!navigator.serviceWorker.controller,
       activeState: registration && registration.active ? registration.active.state : 'missing',
       expectedCount: expected.length,
-      missing
+      missing,
+      cachedProtected
     };
-  }, expectedUrls);
+  }, { expected: expectedUrls, protectedUrls });
 }
 
 async function waitForServiceWorkerControl(page) {
@@ -167,7 +184,7 @@ async function waitForPrecache(page, minEntries) {
   }, minEntries, { timeout: 20000 });
 }
 
-async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
+async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(() => {
     if (localStorage.getItem('__seeded')) return;
@@ -184,15 +201,18 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
   await sleep(100);
 
   const navEntries = await page.evaluate(() => performance.getEntriesByType('navigation').map((entry) => entry.type));
-  const stats = await cacheStats(page, expectedPrecacheUrls);
+  const stats = await cacheStats(page, expectedPrecacheUrls, protectedUrls);
   const navCountAtSwReady = mainFrameNavigations;
 
   const checks = [];
   checks.push(['首访只有一次文档导航', navCountAtSwReady === 1, { navigations: navCountAtSwReady }]);
   checks.push(['首访文档未被 reload', navEntries.length === 1 && navEntries[0] === 'navigate', { navEntries }]);
   checks.push(['首访页面已受 SW 控制', stats.controlled === true, { controlled: stats.controlled }]);
-  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与全部 HTML 页面清单', stats.missing.length === 0,
+  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与所有允许离线缓存的 HTML 页面', stats.missing.length === 0,
     { cacheName: stats.cacheName, entries: stats.entries, expected: stats.expectedCount, activeState: stats.activeState, missing: stats.missing }]);
+
+  checks.push(['鉴权 HTML 不得进入任何应用离线缓存', protectedUrls.length > 0 && stats.cachedProtected.length === 0,
+    { protectedCount: protectedUrls.length, cachedProtected: stats.cachedProtected }]);
 
   // 离线仍能打开聊天页
   await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
@@ -364,17 +384,18 @@ if (!appShellMatch) throw new Error('Unable to read APP_SHELL from sw.js');
 const appShellPaths = Array.from(appShellMatch[1].matchAll(/['"]([^'"]+)['"]/g), (match) => match[1]);
 const expectedPrecacheUrls = Array.from(new Set(
   appShellPaths
-    .concat(pages.map((page) => './' + page))
+    .concat(pages.filter(page => !isProtectedPage(page)).map((page) => './' + page))
     .filter((path) => path !== './')
     .map((path) => new URL(path, baseUrl + '/').href)
 ));
+const protectedUrls = pages.filter(isProtectedPage).map(page => new URL(page, baseUrl + '/').href);
 const report = {};
 let browser;
 let failed = false;
 const failures = [];
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
-  await sectionA(browser, baseUrl, report, expectedPrecacheUrls);
+  await sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls);
   await sectionB(browser, baseUrl, report);
   await sectionC(browser, baseUrl, report);
   for (const key of ['A', 'B', 'C']) {

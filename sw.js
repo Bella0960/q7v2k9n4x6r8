@@ -129,6 +129,21 @@ const APP_SHELL = [
   './assets/avatar-cat-dark.svg'
 ];
 
+// Protected HTML must reach the server's session gate, even if a stale
+// or relative-path manifest accidentally includes it.
+function requiresOnlineAuthPage(entry) {
+  try {
+    const url = new URL(entry, self.registration.scope);
+    return url.origin === self.location.origin && (
+      /(?:^|\/)admin\//.test(url.pathname) ||
+      /(?:^|\/)chat\/chat\/cloud-inbox\.html$/.test(url.pathname) ||
+      /(?:^|\/)chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)\.html$/.test(url.pathname)
+    );
+  } catch {
+    return true;
+  }
+}
+
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async cache => {
@@ -139,14 +154,14 @@ self.addEventListener('install', event => {
         if (response.ok) {
           const entries = await response.json();
           if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html'));
+            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
           }
         }
       } catch (error) {
         // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
       }
 
-      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)));
+      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry));
       await Promise.all(resources.map(url => cache.add(url).catch(() => undefined)));
     }).then(() => self.skipWaiting())
   );
@@ -157,6 +172,11 @@ self.addEventListener('activate', event => {
     caches.keys()
       .then(keys => Promise.all(keys.filter(key => key.startsWith('phone-app-') && key !== CACHE_NAME)
         .map(key => caches.delete(key))))
+      .then(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const entries = await cache.keys();
+        await Promise.all(entries.filter(entry => requiresOnlineAuthPage(entry.url)).map(entry => cache.delete(entry)));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -168,11 +188,61 @@ self.addEventListener('message', event => {
   }
 });
 
+self.addEventListener('push', event => {
+  let data;
+  try { data = event.data?.json(); } catch { return; }
+  if (data?.type === 'chat_message' && /^maomao-chat-[A-Za-z0-9_-]{16,128}$/.test(data.tag) &&
+      /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
+    const source = new URL(data.url || '/', self.location.origin);
+    const role = source.searchParams.get('id');
+    if (source.origin !== self.location.origin || source.pathname !== '/chat/chat/chat-detail.html' ||
+        !role || role.length > 96) return;
+    event.waitUntil((async () => {
+      try {
+        const response = await fetch(new URL('/api/accounts/me', self.location.origin), {
+          credentials: 'same-origin', cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const { account } = await response.json();
+        if (account?.status !== 'active' || account.id !== data.accountId) return;
+        await self.registration.showNotification('角色消息', {
+          body: '打开查看新消息', tag: data.tag, data: { cloudRole: role, accountId: data.accountId, cloudInbox: data.cloudInbox === true }
+        });
+      } catch { /* The inbox remains available after reconnecting. */ }
+    })());
+    return;
+  }
+  if (data?.type !== 'mao-social-message' || !/^msg_[A-Za-z0-9_-]{16,64}$/.test(data.eventId)) return;
+  event.waitUntil(self.registration.showNotification('真人消息', {
+    body: '你收到了一条新消息',
+    tag: 'mao-social-' + data.eventId,
+    data: { socialMessageId: data.eventId }
+  }));
+});
+
+self.addEventListener('notificationclick', event => {
+  const data = event.notification.data;
+  if (data?.cloudRole && /^MAO-[A-Z0-9]{12,24}$/.test(data.accountId)) {
+    event.notification.close();
+    const target = new URL(data.cloudInbox ? '/chat/chat/cloud-inbox.html' : '/chat/chat/chat-detail.html', self.location.origin);
+    target.searchParams.set('id', data.cloudRole);
+    target.searchParams.set('account', data.accountId);
+    event.waitUntil(self.clients.openWindow(target.href));
+    return;
+  }
+  const id = event.notification.data?.socialMessageId;
+  if (!/^msg_[A-Za-z0-9_-]{16,64}$/.test(id)) return;
+  event.notification.close();
+  const target = new URL('/chat/contacts/real-chat.html', self.location.origin);
+  target.searchParams.set('notification', id);
+  event.waitUntil(self.clients.openWindow(target.href));
+});
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || requiresOnlineAuthPage(url.href)) return;
 
   // Administrator pages and diagnostics must always reach the server's session gate.
   if (url.pathname.startsWith('/admin/') || url.pathname === '/api/admin/cloud' ||
@@ -203,7 +273,7 @@ self.addEventListener('fetch', event => {
       var cachedPromise = caches.match(req).catch(function () { return null; });
       var cacheWritePromise = null;
       var networkPromise = fetch(req).then(function (response) {
-        if (response && response.ok) {
+        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
           var copy = response.clone();
           // 写回缓存单独成 Promise：失败只影响缓存，不影响已成功的网络响应。
           cacheWritePromise = caches.open(CACHE_NAME)
@@ -253,7 +323,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     caches.match(req).then(cached => {
       const fresh = fetch(req).then(response => {
-        if (response && response.ok) {
+        if (response && response.ok && !response.headers.get('cache-control')?.includes('no-store')) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(req, copy));
         }
