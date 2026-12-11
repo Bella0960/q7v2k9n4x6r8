@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-11',
+      pr: 644,
+      taskId: 'V19-FINAL',
+      guideIds: ['chat-message-recall-delete'],
+      title: '聊天消息撤回与删除',
+      status: 'qa-pending',
+      highlights: ['补充长按菜单中 RECALL 与「删除这条」的区别及刷新后的检查方法。']
+    },
+    {
       date: '2026-12-09',
       pr: 640,
       taskId: 'DELIVERY-037',
