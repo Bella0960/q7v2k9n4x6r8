@@ -16,7 +16,9 @@ import {fileURLToPath} from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.git', 'tests', 'worker', 'docs',
-  'perf', 'scripts', 'android', '.devcontainer', 'preview', 'previews']);
+  'perf', 'scripts', 'android', '.devcontainer', 'preview', 'previews',
+  // 本地预览产物目录（完整 Vite 构建副本），不是源码，不能参与消费方/调用者清单扫描
+  'output']);
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir)) {
