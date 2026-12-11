@@ -1206,7 +1206,9 @@ body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-di
         redpacket:'[红包]',transfer:'[转账]',location:'[位置]',anniversary:'[纪念日]',
         todo:'[共享待办]',moment:'[特别时刻]',gift:'[礼物]',voice:'[语音]',image:'[图片]'
       };
-      var preview = last ? (last.text || placeholders[last.type] ||
+      var preview = last && last.type === 'recalled'
+        ? window.ChatMessagePolicy.recallNotice(last)
+        : last ? (last.text || placeholders[last.type] ||
         (last.type === 'call' ? (last.call && last.call.type === 'video' ? '[视频通话]' : '[语音通话]') : '')) :
         '暂无消息';
       var time = last ? Number(last.time || last.timestamp || last.createdAt || 0) : 0;
@@ -1468,7 +1470,8 @@ body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-di
     window.addEventListener('storage', function(event) {
       if (event.key === PROFILE_KEY) renderProfile();
       if (event.key === CHARACTERS_KEY || event.key === 'phone_groups' || event.key === null ||
-          /^(chat_history_|chat_lastread_|chat_group_read_)/.test(event.key)) renderChatList();
+          /^(chat_history_|chat_lastread_|chat_group_read_)/.test(event.key) ||
+          window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key)) renderChatList();
     });
   </script>
 <script src="../../shared/js/statusbar-control.js"></script>

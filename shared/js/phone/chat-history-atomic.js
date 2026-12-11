@@ -414,10 +414,17 @@
                 if (allowed === null) return fail('GUARD_FAILED');
                 if (!allowed) return fail('STALE_CONTEXT');
 
+                // A quote captured in a different tab must not reintroduce withdrawn content.
+                var recalled = new Set(latest.filter(function (item) {
+                    return item.type === 'recalled' && item.mid != null;
+                }).map(function (item) { return String(item.mid); }));
                 var pending = [];
                 var seen = Object.create(null);
                 for (var i = 0; i < messages.length; i++) {
                     var item = messages[i];
+                    if (item.quote && item.quote.text && recalled.has(String(item.quote.mid))) {
+                        return fail('STALE_CONTEXT');
+                    }
                     if (item.mid == null || String(item.mid) === '') {
                         pending.push(item);
                         continue;

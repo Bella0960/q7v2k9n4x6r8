@@ -1398,6 +1398,14 @@
             opacity: 0.9;
         }
 
+        /* Archive V19 system notice: no bubble, icon, or backing surface. */
+        .archive-recall-note {
+            text-align: center;
+            font: 8px var(--archive-mono, 'Courier New', monospace);
+            letter-spacing: 1px;
+            color: #999;
+        }
+
         /* ========== 旁白（<narratage>）：居中淡化，无气泡包裹 ========== */
         .narratage-block {
             align-self: center;
@@ -3716,7 +3724,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                 return window.ChatMessagePolicy.resolveBubble(loadMessages(), bubbleId);
             }
             var msg = findByMid(bubbleId);
-            return msg ? {
+            return msg && msg.type !== 'recalled' ? {
                 mid: bubbleId, message: msg, messageIndex: -1, index: 0, count: 1,
                 text: String(msg.text || msg.content || ''), translation: ''
             } : null;
@@ -4131,6 +4139,14 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             // 虚拟列表模式：无显式容器（或明确指向 chatMessages）的单条追加，重定向进窗口容器，
             // 避免行被挂到窗口之外、脱离虚拟列表管理。传入 DocumentFragment 的批量渲染不受影响。
             const host = (_vl && (!container || container === chatMessages)) ? _vl.win : (container || chatMessages);
+            if (msg.type === 'recalled') {
+                const notice = document.createElement('div');
+                notice.className = 'archive-recall-note';
+                notice.dataset.mid = String(msg.mid);
+                notice.textContent = window.ChatMessagePolicy.recallNotice(msg);
+                host.appendChild(notice);
+                return;
+            }
             const row = document.createElement('div');
             const isSent = msg.role === 'sent' || msg.role === 'user';
             const isError = msg.isError || msg.role === 'system_error';
@@ -4550,7 +4566,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             }
 
             // 引用回复：将原消息快照和本条文字一起显示，历史记录重载后也不会丢失。
-            if (msg.quote && msg.quote.text) {
+            if (msg.quote && (msg.quote.text || msg.quote.recalled)) {
                 var quoteBox = document.createElement('div');
                 quoteBox.className = 'msg-quoted-preview';
                 var quoteAuthor = document.createElement('div');
@@ -4558,7 +4574,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                 quoteAuthor.textContent = '引用 ' + String(msg.quote.authorName || '原消息');
                 var quoteText = document.createElement('div');
                 quoteText.className = 'msg-quoted-text';
-                quoteText.textContent = String(msg.quote.text);
+                quoteText.textContent = msg.quote.recalled ? '原消息已撤回' : String(msg.quote.text);
                 quoteBox.appendChild(quoteAuthor);
                 quoteBox.appendChild(quoteText);
                 bubble.insertBefore(quoteBox, bubble.firstChild);
@@ -5660,7 +5676,14 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
         }
         // 构造注入文本；加载记录与权重算法仍留在页面。纯文案规则走共享策略，加载失败则回退旧逻辑。
         function buildWeightedMemoryText(roleId, fallbackText) {
-            const mems = loadWeightMemories(roleId);
+            var recalledTimes = new Set();
+            var result = _storage?.result?.getChatHistory(roleId);
+            if (result?.ok) result.value.forEach(function (message) {
+                if (message && message.type === 'recalled') recalledTimes.add(Number(message.time));
+            });
+            const mems = loadWeightMemories(roleId).filter(function (memory) {
+                return memory && (memory.sourceMessageTime == null || !recalledTimes.has(Number(memory.sourceMessageTime)));
+            });
             if (window.ChatContextPolicy && typeof window.ChatContextPolicy.buildWeightedMemoryInjectionText === 'function') {
                 return window.ChatContextPolicy.buildWeightedMemoryInjectionText(mems, fallbackText, memoryWeight);
             }
@@ -5770,6 +5793,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             }
             if (idx === -1) return;
             const msg = list[idx];
+            if (msg.type === 'recalled') return;
             if (resolved.count > 1 && window.ChatMessagePolicy && typeof window.ChatMessagePolicy.applyBubbleTranslation === 'function') {
                 // 老记录多气泡：翻译写回目标段，兄弟气泡不受影响。
                 var textField = (msg.content != null && msg.text == null) ? 'content' : 'text';
@@ -6233,6 +6257,11 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             if (!modelHistoryList) {
                 if (typeof showToast === 'function') showToast('原失败消息已变更，重试已停止，记录未被修改');
                 return;
+            }
+
+            var recallsBeforePrompt = new Set(recalledIds(historyList));
+            if (recallsBeforePrompt.size) {
+                modelHistoryList = modelHistoryList.filter(function (message) { return message && message.type !== 'recalled'; });
             }
 
             // 单聊每轮从同一角色 ID 只读最新档案；不沿用页面打开时的旧快照。
@@ -7807,6 +7836,9 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                 if (JSON.stringify(apiMessages) !== inspected ||
                     !window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('PAYLOAD_CHANGED');
                 chatPrivacy.verify();
+                if (recalledIds(loadMessages()).some(function (id) { return !recallsBeforePrompt.has(id); })) {
+                    throw new Error('HISTORY_RECALLED');
+                }
             } catch (_) {
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
@@ -8865,6 +8897,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             if (hasText) html += sheetItemHTML('translate', 'AI 翻译', MSG_ICON_TRANSLATE, false);
             if (isAi) html += sheetItemHTML('rewrite', '改写这条回复', MSG_ICON_REWRITE, false);
             if (hasText) html += sheetItemHTML('edit', '编辑内容', MSG_ICON_EDIT, false);
+            if (canRecallMessage(msg)) html += sheetItemHTML('recall', 'RECALL', '', false);
             html += sheetItemHTML('delete', '删除这条', MSG_ICON_DELETE, true);
             return html;
         }
@@ -8968,6 +9001,7 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
                     return;
                 }
                 if (act === 'edit') { openEditSheet(bubbleId); return; }
+                if (act === 'recall') { recallOneMessage(bubbleId); return; }
                 if (act === 'delete') { deleteOneMessage(bubbleId); return; }
             });
         }
@@ -8997,6 +9031,61 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
             } else {
                 fallback();
             }
+        }
+
+        function canRecallMessage(message) {
+            return message && !message.isError && message.type !== 'image-pending' &&
+                ['sent', 'user', 'received', 'assistant'].includes(message.role);
+        }
+
+        function recalledIds(history) {
+            return history.filter(function (message) { return message && message.type === 'recalled'; })
+                .map(function (message) { return String(message.mid); });
+        }
+
+        function refreshRecalledMessages(history) {
+            if (pendingQuote && recalledIds(history).includes(String(pendingQuote.mid))) clearQuote();
+            closeMsgSheet();
+            closeForwardSheet();
+            closeEditSheet();
+            renderAllMessages();
+        }
+
+        window.addEventListener('storage', function (event) {
+            if (!window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key, currentCharacter.id)) return;
+            try {
+                var before = new Set(recalledIds(JSON.parse(event.oldValue || '[]')));
+                var after = recalledIds(JSON.parse(event.newValue || '[]'));
+                if (after.some(function (id) { return !before.has(id); })) refreshRecalledMessages(loadMessages());
+            } catch (error) {
+                // The storage reader remains responsible for reporting corrupt history.
+            }
+        });
+
+        async function recallOneMessage(bubbleId) {
+            var policy = window.ChatMessagePolicy;
+            if (!policy || !policy.recallMessage) return;
+            if (isGroupChat && window.GroupGovernance &&
+                !window.GroupGovernance.userIsInGroup(loadGroupById(currentRoleId))) return;
+            var list = loadMessages();
+            var resolved = policy.resolveBubble(list, bubbleId);
+            if (!resolved || !canRecallMessage(resolved.message)) return;
+            var message = resolved.message;
+            var member = groupSpeakerForMessage(message);
+            var author = policy.isSentMessage(message) ? '' : String(
+                (member && groupMemberDisplayName(member)) || message.name ||
+                message.senderName || (isGroupChat ? '群成员' : contactName) || '角色'
+            );
+            // A legacy multi-bubble reply is one stored message, including its narration.
+            if (!window.confirm(resolved.count > 1 ? '撤回整条消息（包括同条消息的所有气泡）？' : '撤回这条消息？')) return;
+            try {
+                if (!await replaceChatSafely(list, policy.recallMessage(list, resolved.messageIndex, author))) return;
+            } catch (error) {
+                if (typeof showToast === 'function') showToast('撤回未完成，请刷新后确认聊天记录');
+                return;
+            }
+            releaseDeletedChatImageReferences([message]);
+            refreshRecalledMessages(loadMessages());
         }
 
         // ---------- 单条删除 ----------

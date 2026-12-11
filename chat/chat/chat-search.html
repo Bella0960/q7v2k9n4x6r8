@@ -78,28 +78,32 @@
 
   // 历史记录：解析失败/空数组统一返回 []
   // 注意：变量名不能用 history（会遮蔽只读的 window.history，赋值被忽略导致脚本报错中断）
-  var historyList = [];
-  try {
-    var rawHistory = localStorage.getItem('chat_history_' + roleId);
-    if (rawHistory) {
-      var parsedHistory = JSON.parse(rawHistory);
-      if (Array.isArray(parsedHistory)) historyList = parsedHistory;
-    }
-  } catch (e) {}
+  function readDisplayList() {
+    var historyList = [];
+    try {
+      var rawHistory = localStorage.getItem('chat_history_' + roleId);
+      if (rawHistory) {
+        var parsedHistory = JSON.parse(rawHistory);
+        if (Array.isArray(parsedHistory)) historyList = parsedHistory;
+      }
+    } catch (e) {}
 
-  // 与 chat-detail.html renderAllMessages 的清洗规则保持一致，
-  // 保证这里的数组下标 == 聊天页渲染时 .msg-row 的 data-idx
-  // 同步排除 mode:'date' 的赴约剧情消息（线下剧情只在 date.html 查看，不进线上聊天搜索）
-  var displayList = historyList.filter(function (m) {
-    if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isOnlineSearchIndexVisible === 'function') {
-      return window.ChatMessagePolicy.isOnlineSearchIndexVisible(m);
-    }
-    // Compatibility fallback: retain the original index filter when policy JS is unavailable.
-    if (!m || m.mode === 'date' || m.silent || m.arrivalStart) return false;
-    var t = String((m && (m.text || m.content)) || '');
-    return t.indexOf('[语音消息]') !== 0 &&
-      t.indexOf('定位失败') === -1 && t.indexOf('Timeout expired') === -1;
-  });
+    // 与 chat-detail.html renderAllMessages 的清洗规则保持一致，
+    // 保证这里的数组下标 == 聊天页渲染时 .msg-row 的 data-idx
+    // 同步排除 mode:'date' 的赴约剧情消息（线下剧情只在 date.html 查看，不进线上聊天搜索）
+    return historyList.filter(function (m) {
+      if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isOnlineSearchIndexVisible === 'function') {
+        return window.ChatMessagePolicy.isOnlineSearchIndexVisible(m);
+      }
+      // Compatibility fallback: retain the original index filter when policy JS is unavailable.
+      if (!m || m.mode === 'date' || m.silent || m.arrivalStart) return false;
+      var t = String((m && (m.text || m.content)) || '');
+      return t.indexOf('[语音消息]') !== 0 &&
+        t.indexOf('定位失败') === -1 && t.indexOf('Timeout expired') === -1;
+    });
+
+  }
+  var displayList = readDisplayList();
 
   function isSentMsg(m) {
     if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isSentMessage === 'function') {
@@ -152,6 +156,7 @@
   }
 
   function renderResults(keyword) {
+    displayList = readDisplayList();
     var kw = keyword.trim();
     var kwLower = kw.toLowerCase();
 
@@ -161,7 +166,7 @@
       var mm = displayList[i];
       if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isSearchableMessage === 'function') {
         if (!window.ChatMessagePolicy.isSearchableMessage(mm)) continue;
-      } else if (isErrorMsg(mm)) continue;
+      } else if (isErrorMsg(mm) || mm.type === 'recalled') continue;
       if (kwLower && msgText(mm).toLowerCase().indexOf(kwLower) !== -1) {
         matched.push({ msg: mm, idx: i });
       }
@@ -209,6 +214,14 @@
       renderResults(searchInput.value);
     });
   }
+
+  function refreshSearch() {
+    if (searchInput.value.trim()) renderResults(searchInput.value);
+  }
+  window.addEventListener('storage', function (event) {
+    if (event.key === null || window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key, roleId)) refreshSearch();
+  });
+  window.addEventListener('pageshow', refreshSearch);
 
   // 返回上一页；无历史时兜底回聊天列表
   document.getElementById('btnBack').addEventListener('click', function () {

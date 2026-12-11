@@ -7,6 +7,10 @@
 
   function mapHistoryToApiMessages(history, stripInternalReasoning, options) {
     var apiMessages = [];
+    var list = Array.isArray(history) ? history : [];
+    var recalled = new Set(list.filter(function (message) {
+      return message && message.type === 'recalled' && message.mid != null;
+    }).map(function (message) { return String(message.mid); }));
     options = options && typeof options === 'object' ? options : {};
     var isGroupChat = options.isGroupChat === true;
     var groupMode = options.groupMode === 'offline' ? 'offline' : 'online';
@@ -68,10 +72,10 @@
     // 多气泡回复逐条落库后，同一 turnId 的连续 assistant 消息要合并回一条，
     // 保持改动前的上下文语义；老记录没有 turnId，行为完全不变。
     var lastAssistantTurnId = null;
-    (Array.isArray(history) ? history : []).forEach(function (m) {
+    list.forEach(function (m) {
       var previousAssistantTurnId = lastAssistantTurnId;
       lastAssistantTurnId = null;
-      if (!m || m.isError || m.role === 'system_error' || m.sendFailed) return;
+      if (!m || m.type === 'recalled' || m.isError || m.role === 'system_error' || m.sendFailed) return;
       // The original group welcome is UI chrome, not a real member's message.
       // Do not prime later AI turns with this artificial line. Keep all stored
       // historical messages untouched; older groups may lack the type flag.
@@ -107,7 +111,7 @@
       var content = cleanReasoning(m.text || m.content || '').trim();
       if (!content) return; // Pure display cards (location/call etc.) do not enter model context.
       // Keep a reply's source message in context so the character knows exactly what is being answered.
-      if (m.quote && typeof m.quote === 'object' && m.quote.text) {
+      if (m.quote && typeof m.quote === 'object' && m.quote.text && !recalled.has(String(m.quote.mid))) {
         var quoteText = String(m.quote.text).trim().slice(0, 500);
         var quoteAuthor = String(m.quote.authorName || '').trim();
         if (quoteText) {
