@@ -1,0 +1,204 @@
+/* ARCH-003 Global App Shell — runtime.
+ *
+ * Opt-in: does nothing at all unless <html data-shell="1">.
+ * Responsibilities (and nothing else):
+ *   1. Keep --sys-shell-vh / --sys-keyboard-inset in sync with visualViewport so
+ *      the composer stays above the keyboard and the shell never grows past the
+ *      visible area.
+ *   2. Enforce a single scroll owner inside the shell and report violations.
+ *   3. Own the overlay stack (Escape / back button closes the top layer only).
+ *   4. Broadcast page lifecycle so pages can stop timers, RAF and snowfall when
+ *      hidden instead of each feature inventing its own listener.
+ *
+ * No framework, no build step, no DOM restyling beyond the classes listed above.
+ */
+(function (root) {
+  'use strict';
+  var doc = root.document;
+  var html = doc && doc.documentElement;
+  if (!html || html.getAttribute('data-shell') !== '1') return;
+  if (root.MAOAppShell) return;
+
+  var api = {
+    version: 'arch-003.1',
+    ready: false,
+    layers: [],
+    scrollOwners: 0,
+    conflicts: []
+  };
+
+  /* ---------- 1. viewport metrics ---------- */
+  var vv = root.visualViewport;
+  var rafPending = false;
+
+  function syncMetrics() {
+    rafPending = false;
+    var height = (vv && vv.height) || root.innerHeight || 0;
+    var offsetTop = (vv && vv.offsetTop) || 0;
+    var keyboard = Math.max(0, (root.innerHeight || height) - height - offsetTop);
+    if (height > 0) {
+      html.style.setProperty('--sys-shell-vh', Math.round(height) + 'px');
+    }
+    html.style.setProperty('--sys-keyboard-inset', Math.round(keyboard) + 'px');
+    html.setAttribute('data-shell-keyboard', keyboard > 80 ? 'open' : 'closed');
+  }
+
+  function scheduleMetrics() {
+    if (rafPending) return;
+    rafPending = true;
+    (root.requestAnimationFrame || function (fn) { setTimeout(fn, 16); })(syncMetrics);
+  }
+
+  if (vv) {
+    vv.addEventListener('resize', scheduleMetrics, { passive: true });
+    vv.addEventListener('scroll', scheduleMetrics, { passive: true });
+  }
+  root.addEventListener('resize', scheduleMetrics, { passive: true });
+  root.addEventListener('orientationchange', scheduleMetrics, { passive: true });
+
+  /* ---------- 2. single scroll owner ---------- */
+  function auditScrollOwners() {
+    var candidates = [].slice.call(doc.querySelectorAll('.sys-scroll'));
+    var owners = candidates.filter(function (el) {
+      var style = root.getComputedStyle(el);
+      var scrollable = /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1;
+      return scrollable;
+    });
+    api.scrollOwners = owners.length;
+    api.conflicts = owners.slice(1).map(function (el) {
+      return el.id || el.className;
+    });
+    candidates.forEach(function (el, i) {
+      if (owners.length > 1 && owners[0] !== el && owners.indexOf(el) !== -1) {
+        el.setAttribute('data-sys-scroll-conflict', '1');
+      } else {
+        el.removeAttribute('data-sys-scroll-conflict');
+      }
+      if (i === 0) el.setAttribute('data-sys-scroll-primary', '1');
+    });
+    if (owners.length > 1 && root.console && root.console.warn) {
+      root.console.warn('[shell] more than one scrolling container:', api.conflicts.join(', '));
+    }
+    return api.scrollOwners;
+  }
+
+  /* ---------- 3. overlay stack ---------- */
+  var scrims = new WeakMap();
+
+  function topLayer() {
+    return api.layers.length ? api.layers[api.layers.length - 1] : null;
+  }
+
+  function onKeydown(event) {
+    if (event.key !== 'Escape') return;
+    var layer = topLayer();
+    if (!layer) return;
+    event.preventDefault();
+    api.closeLayer(layer);
+  }
+
+  api.openLayer = function (el, options) {
+    if (!el || api.layers.indexOf(el) !== -1) return false;
+    options = options || {};
+    var previous = doc.activeElement;
+    el.setAttribute('data-sys-layer', 'open');
+    el.setAttribute('role', el.getAttribute('role') || 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    api.layers.push(el);
+    scrims.set(el, { previous: previous, onClose: options.onClose || null });
+    var scroller = el.hasAttribute('data-sys-sheet-scroll')
+      ? el
+      : el.querySelector('[data-sys-sheet-scroll]');
+    if (scroller) scroller.scrollTop = 0;
+    if (options.focus !== false) {
+      var target = el.querySelector('[autofocus], button, input, textarea, [tabindex]:not([tabindex="-1"])');
+      if (target && target.focus) target.focus({ preventScroll: true });
+    }
+    html.setAttribute('data-shell-layer', 'open');
+    return true;
+  };
+
+  api.closeLayer = function (el) {
+    var layer = el || topLayer();
+    if (!layer) return false;
+    var index = api.layers.indexOf(layer);
+    if (index === -1) return false;
+    api.layers.splice(index, 1);
+    layer.removeAttribute('data-sys-layer');
+    if (!api.layers.length) html.removeAttribute('data-shell-layer');
+    var record = scrims.get(layer);
+    if (record) {
+      if (record.previous && record.previous.focus) record.previous.focus({ preventScroll: true });
+      if (record.onClose) record.onClose();
+    }
+    return true;
+  };
+
+  api.closeAllLayers = function () {
+    while (api.layers.length) api.closeLayer(api.layers[api.layers.length - 1]);
+  };
+
+  /* ---------- 4. lifecycle ---------- */
+  function pause(reason) {
+    html.setAttribute('data-sys-paused', '1');
+    doc.dispatchEvent(new CustomEvent('maoshell:pause', { detail: { reason: reason } }));
+  }
+
+  function resume(reason) {
+    html.removeAttribute('data-sys-paused');
+    syncMetrics();
+    doc.dispatchEvent(new CustomEvent('maoshell:resume', { detail: { reason: reason } }));
+  }
+
+  doc.addEventListener('visibilitychange', function () {
+    if (doc.visibilityState === 'hidden') pause('hidden');
+    else resume('visible');
+  });
+  root.addEventListener('pagehide', function () { pause('pagehide'); });
+  root.addEventListener('pageshow', function (event) {
+    resume(event.persisted ? 'bfcache' : 'pageshow');
+  });
+
+  /* ---------- boot ---------- */
+  var auditQueued = false;
+  function scheduleAudit() {
+    if (auditQueued) return;
+    auditQueued = true;
+    (root.requestAnimationFrame || function (fn) { setTimeout(fn, 16); })(function () {
+      auditQueued = false;
+      auditScrollOwners();
+    });
+  }
+
+  function boot() {
+    syncMetrics();
+    auditScrollOwners();
+    doc.addEventListener('keydown', onKeydown);
+
+    // Content arrives after boot (history render, streaming, windowing), so the
+    // scroll-owner audit has to re-run on real content changes, not once at DOM ready.
+    if (root.MutationObserver) {
+      var observer = new MutationObserver(scheduleAudit);
+      [].slice.call(doc.querySelectorAll('.sys-scroll')).forEach(function (el) {
+        observer.observe(el, { childList: true });
+      });
+    }
+    root.addEventListener('load', scheduleAudit);
+    doc.addEventListener('maoshell:layersettled', scheduleAudit);
+    html.setAttribute('data-shell-ready', '1');
+    api.ready = true;
+    doc.dispatchEvent(new CustomEvent('maoshell:ready', { detail: { version: api.version } }));
+  }
+
+  if (doc.readyState === 'loading') {
+    doc.addEventListener('DOMContentLoaded', boot, { once: true });
+  } else {
+    boot();
+  }
+
+  api.syncMetrics = syncMetrics;
+  api.auditScrollOwners = auditScrollOwners;
+  api.pause = pause;
+  api.resume = resume;
+  root.MAOAppShell = api;
+})(window);

@@ -1,0 +1,199 @@
+/**
+ * V19 5000 条历史 · 窗口化 A/B 对照
+ *
+ * 同一份构建、同一台机器、同一浏览器、同一数据集、同一操作脚本，只切换
+ * chat-detail.html 的 `?vl` 参数：
+ *   full   → vl=0 强制全量挂载（改造前行为）
+ *   window → 默认窗口化（当前行为）
+ *
+ * 测量：首屏可交互、挂载 DOM、全量重渲染、输入处理 p50/p95、滚动帧 p95、
+ *       >50ms 长任务、长任务总时长、JS 堆占用。
+ *
+ * 运行： THROTTLE=4 node perf/v19-5000-window.mjs
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const PORT = Number(process.env.PORT || 5180);
+const THROTTLE = Number(process.env.THROTTLE || 4);
+const N = Number(process.env.N || 5000);
+const ROLE_ID = 'perf-v19';
+const OUT = path.join(__dirname, 'v19-5000-window.json');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+};
+
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/') p = '/index.html';
+  const file = path.join(ROOT, p);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404); res.end('not found'); return;
+  }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise(r => server.listen(PORT, r));
+const BASE = `http://127.0.0.1:${PORT}`;
+
+const SHORT = [
+  '今天风特别大，走在路上头发全乱了。你那边天气还好吗？',
+  '嗯，那家店我上次路过还在装修，没想到已经开了。',
+  '哈哈你这也太逗了，我差点把水喷出来。',
+  '那就这么定了，我提前提醒你，免得你又忘。'
+];
+const LONG = '其实我刚才想了很久，觉得有些话还是说清楚比较好。虽然说出来可能有点尴尬，但一直憋在心里反而更难受。你不用急着回答，我也没有逼你的意思，只是想让你知道我是怎么想的。窗外的光一点点暗下去，杯子里的水凉了，我还在犹豫要不要把最后那句话说完。';
+
+function makeText(i) {
+  if (i % 15 === 4) return LONG;
+  return SHORT[i % SHORT.length];
+}
+
+const TINY_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=';
+
+function makeHistory(n) {
+  const arr = [];
+  const t0 = Date.now() - n * 60000;
+  for (let i = 0; i < n; i++) {
+    const base = { mid: 'v19-mid-' + i, time: t0 + i * 60000 };
+    if (i % 50 === 7) {
+      arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', type: 'image', image: TINY_IMG, desc: '路上拍的' });
+    } else if (i % 50 === 21) {
+      arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', type: 'voice', text: '语音转写：我先到楼下了，你慢慢来。', duration: 6 });
+    } else {
+      arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', text: makeText(i) });
+    }
+  }
+  return arr;
+}
+
+const history = makeHistory(N);
+const report = { generatedAt: new Date().toISOString(), throttle: THROTTLE, viewport: '390x844', messages: N, runs: {} };
+
+const browser = await chromium.launch();
+for (const mode of ['full', 'window']) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await ctx.addInitScript(({ roleId, hist }) => {
+    localStorage.setItem('ai_custom_characters', JSON.stringify([
+      { id: roleId, name: '性能对照', persona: '用于 V19 5000 条历史性能对照的合成角色。', avatar: '' }
+    ]));
+    localStorage.setItem('phone_current_contact', roleId);
+    localStorage.setItem('chat_history_' + roleId, JSON.stringify(hist));
+    localStorage.setItem('myProfile', JSON.stringify({ name: '我', avatar: '', bio: '合成资料' }));
+    localStorage.setItem('phone_data_v2', JSON.stringify({}));
+    // 记录首次出现消息行的时刻，用于「首屏可交互」对比
+    window.__firstRowAt = 0;
+    window.__lt = [];
+    try {
+      new PerformanceObserver(list => {
+        for (const e of list.getEntries()) window.__lt.push(e.duration);
+      }).observe({ type: 'longtask', buffered: true });
+    } catch (e) { window.__lt = null; }
+    const iv = setInterval(() => {
+      const el = document.getElementById('chat-messages');
+      if (el && el.querySelector('.msg-row')) {
+        window.__firstRowAt = performance.now();
+        clearInterval(iv);
+      }
+    }, 8);
+  }, { roleId: ROLE_ID, hist: history });
+
+  const page = await ctx.newPage();
+  const client = await ctx.newCDPSession(page);
+  if (THROTTLE > 1) await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+
+  const url = `${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}` + (mode === 'full' ? '&vl=0' : '');
+  const t0 = Date.now();
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction(() => {
+    const el = document.getElementById('chat-messages');
+    return el && el.querySelector('.msg-row');
+  }, { timeout: 180000 });
+  const navToRowsMs = Date.now() - t0;
+  await page.waitForTimeout(1200);
+
+  const metrics = await page.evaluate(async () => {
+    const el = document.getElementById('chat-messages');
+    const out = { firstRowAt: Math.round(window.__firstRowAt) };
+    out.msgRows = el.querySelectorAll('.msg-row').length;
+    out.domNodes = el.getElementsByTagName('*').length;
+    out.scrollHeight = Math.round(el.scrollHeight);
+
+    // 全量重渲染耗时（AI 回复结束后的真实开销）
+    const rt = [];
+    for (let i = 0; i < 3; i++) {
+      const s = performance.now();
+      if (typeof window.renderAllMessages === 'function') window.renderAllMessages();
+      rt.push(performance.now() - s);
+    }
+    rt.sort((a, b) => a - b);
+    out.renderMs = +rt[1].toFixed(1);
+
+    // 输入处理耗时（派发 input 事件 → 处理函数返回）
+    const input = document.getElementById('chat-input');
+    const samples = [];
+    if (input) {
+      for (let i = 0; i < 30; i++) {
+        const s = performance.now();
+        input.value = '性能对照输入 ' + i;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        samples.push(performance.now() - s);
+      }
+    }
+    samples.sort((a, b) => a - b);
+    const pick = q => samples.length ? +samples[Math.min(samples.length - 1, Math.floor(samples.length * q))].toFixed(2) : null;
+    out.inputP50 = pick(0.5);
+    out.inputP95 = pick(0.95);
+
+    // 滚动帧时间：等高步进滚动，采集 rAF 间隔
+    const frames = [];
+    let last = performance.now();
+    const max = el.scrollHeight - el.clientHeight;
+    const step = Math.max(40, Math.round(max / 60));
+    for (let pos = 0; pos <= max; pos += step) {
+      el.scrollTop = pos;
+      await new Promise(r => requestAnimationFrame(() => { const now = performance.now(); frames.push(now - last); last = now; r(); }));
+    }
+    frames.sort((a, b) => a - b);
+    const q = (arr, p) => arr.length ? +arr[Math.min(arr.length - 1, Math.floor(arr.length * p))].toFixed(2) : null;
+    out.scrollP50 = q(frames, 0.5);
+    out.scrollP95 = q(frames, 0.95);
+    out.scrollJanky = frames.filter(f => f > 33.4).length;
+    out.scrollFrames = frames.length;
+    out.mountedAfterScroll = el.querySelectorAll('.msg-row').length;
+
+    // 长任务（>50ms 主线程阻塞，来自 buffered longtask observer）
+    const lt = window.__lt;
+    out.longTaskMeasured = Array.isArray(lt);
+    out.longTasks = Array.isArray(lt) ? lt.length : null;
+    out.longTaskMs = Array.isArray(lt) ? Math.round(lt.reduce((s, d) => s + d, 0)) : null;
+
+    if (performance.memory) out.heapMB = +(performance.memory.usedJSHeapSize / 1048576).toFixed(1);
+    out.historyLength = JSON.parse(localStorage.getItem('chat_history_' + 'perf-v19') || '[]').length;
+    return out;
+  });
+
+  report.runs[mode] = { navToRowsMs, ...metrics };
+  await ctx.close();
+}
+
+await browser.close();
+server.close();
+
+const full = report.runs.full, win = report.runs.window;
+report.delta = {
+  domNodesReduced: full.domNodes ? +(100 - (win.domNodes / full.domNodes) * 100).toFixed(1) : null,
+  firstPaintFaster: full.navToRowsMs && win.navToRowsMs ? +(100 - (win.navToRowsMs / full.navToRowsMs) * 100).toFixed(1) : null,
+  renderFaster: full.renderMs && win.renderMs ? +(100 - (win.renderMs / full.renderMs) * 100).toFixed(1) : null
+};
+fs.writeFileSync(OUT, JSON.stringify(report, null, 2));
+console.log(JSON.stringify(report, null, 2));

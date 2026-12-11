@@ -9023,7 +9023,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (hasText) html += sheetItemHTML('translate', 'AI 翻译', MSG_ICON_TRANSLATE, false);
             if (isAi) html += sheetItemHTML('rewrite', '改写这条回复', MSG_ICON_REWRITE, false);
             if (hasText) html += sheetItemHTML('edit', '编辑内容', MSG_ICON_EDIT, false);
-            if (canRecallMessage(msg)) html += sheetItemHTML('recall', 'RECALL', '', false);
+            if (canRecallMessage(msg)) html += sheetItemHTML('recall', '撤回', '', false);
             html += sheetItemHTML('delete', '删除这条', MSG_ICON_DELETE, true);
             return html;
         }

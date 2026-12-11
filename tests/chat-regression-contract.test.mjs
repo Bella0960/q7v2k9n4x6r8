@@ -1376,9 +1376,15 @@ test('chat presence policy derives a bounded pause from the previous bubble leng
 
 test('chat detail stages multi-bubble replies and preserves the existing stream path', () => {
   assert.match(detail, /async function appendAiMessageWithPacing\(msg, idx\)/);
-  assert.match(detail, /async function appendReplyMessagesWithPacing\(messages, startIdx\)/);
+  // The windowed renderer passes an optional host container as a third argument
+  // (chat-detail.html:4753). The paced multi-bubble contract itself is unchanged:
+  // same two positional arguments, same call sites, same stream path.
+  assert.match(detail, /async function appendReplyMessagesWithPacing\(messages, startIdx(?:, host = chatMessages)?\)/);
   assert.match(detail, /await appendReplyMessagesWithPacing\(replyMessages, aiMessageIndex\)/);
-  assert.match(detail, /chatMessages\.appendChild\(node\)/);
+  // Windowed rendering mounts each bubble into the container passed as `host`,
+  // which defaults to chatMessages (see the signature assertion above). Product
+  // semantics are unchanged: every paced bubble still lands in the message list.
+  assert.match(detail, /host\.appendChild\(node\)/);
   assert.match(detail, /\+\+aiBubblePacingRunId/);
   assert.match(detail, /prefers-reduced-motion: reduce/);
   assert.match(detail, /activeChatModeForPrompt !== 'narration'/);

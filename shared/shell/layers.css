@@ -1,0 +1,70 @@
+/* ARCH-003 — layer system.
+ *
+ * One ordered scale instead of scattered z-index numbers. Apps keep whatever
+ * they already use until they opt in; once a page opts in, every overlay it
+ * owns should take a value from this scale so a sheet can never end up under a
+ * floating nav, and a toast can never end up under a sheet.
+ *
+ *  content 0  <  header 40  <  composer 45  <  fx 50  <  scrim 70
+ *           <  sheet 80  <  toast 90  <  critical 100
+ */
+:root {
+  --sys-layer-content: 0;
+  --sys-layer-header: 40;
+  --sys-layer-composer: 45;
+  --sys-layer-fx: 50;
+  --sys-layer-scrim: 70;
+  --sys-layer-sheet: 80;
+  --sys-layer-toast: 90;
+  --sys-layer-critical: 100;
+}
+
+html[data-shell="1"] .sys-layer-scrim,
+html[data-shell="1"] .sys-layer-sheet,
+html[data-shell="1"] .sys-layer-toast {
+  position: fixed;
+  inset: 0;
+}
+
+html[data-shell="1"] .sys-layer-scrim {
+  z-index: var(--sys-layer-scrim);
+  background: color-mix(in srgb, var(--sys-paper-muted) 48%, transparent);
+  -webkit-backdrop-filter: blur(15px);
+  backdrop-filter: blur(15px);
+  border: 0;
+}
+
+/* Centered translucent sheet — the approved V19 overlay shape.
+   Never a bottom white drawer. */
+html[data-shell="1"] .sys-layer-sheet {
+  z-index: var(--sys-layer-sheet);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(var(--sys-safe-top) + 96px) var(--sys-space-5) calc(var(--sys-safe-bottom) + var(--sys-space-5));
+  overflow-y: auto;
+  background: transparent;
+}
+
+html[data-shell="1"] .sys-layer-sheet > * {
+  width: 85%;
+  max-width: 350px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+html[data-shell="1"] .sys-layer-toast {
+  z-index: var(--sys-layer-toast);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: calc(var(--sys-safe-bottom) + 72px);
+  pointer-events: none;
+}
+
+@media (max-height: 600px) {
+  html[data-shell="1"] .sys-layer-sheet {
+    padding-top: calc(var(--sys-safe-top) + 20px);
+  }
+}

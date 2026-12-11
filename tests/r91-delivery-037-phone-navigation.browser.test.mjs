@@ -229,7 +229,9 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
     return { color: style.color, decoration: style.textDecorationLine, whiteSpace: style.whiteSpace,
       height: rect.height, width: rect.width };
   });
-  assert.equal(cloudStyle.color, 'rgb(17, 17, 17)');
+  // V19 原稿把头部云端入口改成了「[ 云端消息 ]」的次要动作：衬线 10px + 中性灰 #666
+  // （chat-detail.html 的 archive-v19 层规则）。断言按批准的 V19 值，不再使用旧 r91 #111。
+  assert.equal(cloudStyle.color, 'rgb(102, 102, 102)');
   assert.equal(cloudStyle.decoration, 'none');
   assert.equal(cloudStyle.whiteSpace, 'nowrap');
   assert.ok(cloudStyle.height >= 28 && cloudStyle.width >= 40, 'cloud inbox should match header hit target');

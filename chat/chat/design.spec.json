@@ -1,0 +1,54 @@
+{
+  "app": "chat",
+  "version": "v19-archive-cold-minimal",
+  "entry": [
+    "chat/chat/chat.html",
+    "chat/chat/chat-detail.html",
+    "chat/contacts/contacts.html",
+    "chat/moments/moments.html",
+    "chat/profile/profile.html"
+  ],
+  "shell": {
+    "optIn": false,
+    "attribute": "html[data-shell=\"1\"]",
+    "sharedFiles": [
+      "shared/shell/tokens.sys.css",
+      "shared/shell/layers.css",
+      "shared/shell/shell.css",
+      "shared/shell/shell.js"
+    ],
+    "reason": "详情页自管 vh/键盘/滚动/虚拟列表，切换外壳需独立回归窗口",
+    "equivalentContracts": {
+      "scrollOwner": "#chat-messages",
+      "composerFixed": ".chat-input-bar",
+      "layers": ["content:0", "header:40", "composer:45", "fx:50", "scrim:70", "sheet:80", "toast:90"]
+    }
+  },
+  "tokens": {
+    "paper": "#fbfbfb",
+    "paperSolid": "#ffffff",
+    "ink": "#1a1a1a",
+    "inkSoft": "#333333",
+    "muted": "#888888",
+    "rule": "#dedede",
+    "mono": "Courier New",
+    "serif": ["Songti SC", "STSong", "Noto Serif SC", "SimSun"]
+  },
+  "defaults": {
+    "avatar": "solid-grey-square",
+    "avatarSizePx": 26,
+    "focusRing": "1px neutral underline",
+    "sheet": "centered translucent overlay"
+  },
+  "menu": {
+    "order": ["select", "copy", "forward", "quote", "translate", "rewrite", "edit", "recall", "delete"],
+    "recallIsSeparate": true,
+    "deleteScope": "single-bubble"
+  },
+  "viewports": ["375x812", "390x844", "430x932", "1280x800"],
+  "knownGaps": [
+    "draft persistence across sessions not implemented",
+    "shell opt-in pending",
+    "content-visibility not used as virtualization substitute"
+  ]
+}

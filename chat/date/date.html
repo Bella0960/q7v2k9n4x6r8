@@ -1,9 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-shell="1">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>线下模式 · 沉浸式剧情</title>
+<link rel="stylesheet" href="../../shared/shell/tokens.sys.css?v=arch003-1">
+<link rel="stylesheet" href="../../shared/shell/layers.css?v=arch003-1">
+<link rel="stylesheet" href="../../shared/shell/shell.css?v=arch003-1">
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
@@ -1464,20 +1467,389 @@ body {
 .mast-word {
   text-shadow: 0 1px 8px rgba(255,255,255,.42);
 }
+/* ============================================================
+ * ARCH-003 · V19 线下场景层（2026-12-11）
+ * 只做视觉接管：保留全部既有 class/id、--story-* 与 --profile-card-* 用户变量，
+ * 不新增业务逻辑、不改存储、不删功能。
+ * 结构对齐 V19 原稿线下页：scene-bg / scene-header / scene-scroll /
+ * scene-composer / narration / dialogue / reply-options / scene-input-row。
+ * ============================================================ */
+html[data-shell="1"] body{background:var(--sys-paper)}
+html[data-shell="1"] .page{max-width:560px;overflow:hidden}
+.scene-bg{
+  position:absolute;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(125% 78% at 50% -6%,rgba(255,255,255,.94),rgba(249,249,249,.93) 42%,rgba(238,238,238,.96) 100%);
+}
+.page > *{position:relative;z-index:1}
+.page > .scene-bg{z-index:0}
+
+/* ---- 场景顶栏：文字导航，无箭头 ---- */
+html[data-shell="1"] .masthead.scene-header{
+  min-height:48px!important;
+  padding:calc(var(--sys-safe-top) + 8px) var(--sys-gutter) 8px!important;
+  display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:8px!important;border-bottom:1px solid var(--sys-rule)!important;
+  background:rgba(255,255,255,.88)!important;
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+html[data-shell="1"] .scene-nav{
+  width:auto!important;height:auto!important;min-width:44px!important;min-height:44px!important;
+  padding:0 2px!important;background:none!important;border:0!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.6px!important;text-transform:uppercase!important;
+  color:var(--sys-muted)!important;display:inline-flex!important;
+  align-items:center!important;justify-content:center!important;
+}
+html[data-shell="1"] .scene-nav:active,
+html[data-shell="1"] .scene-nav:focus-visible{color:var(--sys-ink)!important}
+html[data-shell="1"] .scene-word{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:3px!important;text-transform:uppercase!important;
+  color:var(--sys-ink-soft)!important;text-shadow:none!important;
+}
+html[data-shell="1"] .scene-actions{margin-left:auto;display:flex;gap:0!important}
+
+/* ---- 场景身份行：方形灰阶头像 + 角色名 + 地点/天气 ---- */
+html[data-shell="1"] #byline.scene-identity{
+  width:auto!important;margin:0!important;
+  padding:12px var(--sys-gutter) 10px!important;
+  display:flex!important;align-items:center!important;gap:12px!important;
+  text-align:left!important;
+  background:var(--profile-card-background,transparent)!important;
+  border:1px solid var(--profile-card-border,transparent)!important;
+  border-bottom:1px dashed var(--sys-rule)!important;
+  border-radius:var(--profile-card-radius,0px)!important;
+  box-shadow:none!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
+}
+html[data-shell="1"] #byline.scene-identity .scene-avatar{
+  flex:0 0 auto!important;
+  width:var(--profile-card-avatar-size,26px)!important;
+  height:var(--profile-card-avatar-size,26px)!important;
+  border-radius:var(--profile-card-avatar-radius,4px)!important;
+  background:#ececec!important;color:#6f6f6f!important;
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-meta)!important;
+  letter-spacing:1px;overflow:hidden;filter:grayscale(1);
+}
+html[data-shell="1"] #byline.scene-identity .scene-avatar img{filter:grayscale(1)}
+html[data-shell="1"] #byline .scene-identity-copy{flex:1 1 auto;min-width:0}
+html[data-shell="1"] #byline .scene-name{
+  margin:0!important;text-align:left!important;
+  font-family:var(--sys-serif)!important;font-size:var(--sys-text-title)!important;
+  font-weight:400!important;letter-spacing:.5px!important;line-height:1.35!important;
+  color:var(--profile-card-text-color,#111)!important;text-shadow:none!important;
+}
+html[data-shell="1"] #byline .scene-meta{
+  margin:3px 0 0!important;text-align:left!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.2px!important;text-transform:uppercase!important;
+  color:var(--profile-card-muted-text-color,#777)!important;text-shadow:none!important;
+}
+html[data-shell="1"] #byline .scene-quote{display:none!important}
+
+/* ---- 场景滚动区 ---- */
+html[data-shell="1"] #story.scene-scroll{
+  padding:20px var(--sys-gutter) calc(24px + var(--sys-keyboard-inset,0px))!important;
+  background:transparent!important;background-image:none!important;
+}
+html[data-shell="1"] #story .msg-block{background:none!important;margin:0 0 20px!important}
+html[data-shell="1"] #story .bubble{
+  width:auto!important;max-width:none!important;margin:0!important;padding:0!important;
+  background:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+}
+html[data-shell="1"] .scene-block{margin:0 0 16px}
+html[data-shell="1"] .scene-block > p{margin:0 0 var(--story-paragraph-gap,.9em)!important}
+html[data-shell="1"] .scene-narration,
+html[data-shell="1"] .narration-wrap{
+  font-family:var(--story-font-family,var(--sys-serif))!important;
+  font-size:var(--story-font-size,14px)!important;
+  font-weight:var(--story-font-weight,400)!important;
+  line-height:var(--story-line-height,1.95)!important;
+  letter-spacing:var(--story-letter-spacing,0)!important;
+  color:var(--story-text-color,#2f2f2f)!important;
+  text-align:var(--story-text-align,left)!important;
+  text-indent:var(--story-text-indent,0)!important;
+}
+html[data-shell="1"] .scene-dialogue,
+html[data-shell="1"] .dialogue{
+  margin:0 0 18px!important;padding:0 0 0 14px!important;
+  border-left:1px solid var(--sys-rule);
+}
+html[data-shell="1"] .scene-dialogue .scene-block-label,
+html[data-shell="1"] .dialogue .scene-block-label{
+  display:block;margin:0 0 4px;
+  font-family:var(--sys-mono);font-size:var(--sys-text-label);
+  letter-spacing:1.4px;line-height:1.6;text-transform:uppercase;color:var(--sys-muted);
+}
+html[data-shell="1"] .scene-dialogue p,
+html[data-shell="1"] .dialogue p,
+html[data-shell="1"] .dialogue > p{
+  font-family:var(--story-font-family,var(--sys-serif))!important;
+  font-size:calc(var(--story-font-size,14px) + .5px)!important;
+  line-height:var(--story-line-height,1.95)!important;
+  letter-spacing:var(--story-letter-spacing,0)!important;
+  color:var(--story-text-color,#1a1a1a)!important;
+  text-align:var(--story-text-align,left)!important;
+}
+html[data-shell="1"] .scene-dialogue .spoken,
+html[data-shell="1"] .dialogue .spoken{
+  text-decoration:none!important;color:inherit!important;border:0!important;
+}
+html[data-shell="1"] .scene-action,
+html[data-shell="1"] .action-group{
+  margin:26px 0 22px!important;padding:10px 0!important;
+  border-top:1px solid var(--sys-rule);border-bottom:1px solid var(--sys-rule);
+}
+html[data-shell="1"] .scene-action .scene-block-label,
+html[data-shell="1"] .action-group .scene-block-label{
+  display:block;margin:0 0 5px;
+  font-family:var(--sys-mono);font-size:var(--sys-text-label);
+  letter-spacing:1.4px;line-height:1.6;text-transform:uppercase;color:var(--sys-weak);
+}
+html[data-shell="1"] .scene-action p,
+html[data-shell="1"] .action-group p{
+  font-family:var(--story-font-family,var(--sys-serif))!important;
+  font-size:var(--story-font-size,14px)!important;
+  line-height:var(--story-line-height,1.95)!important;
+  letter-spacing:var(--story-letter-spacing,0)!important;
+  color:var(--story-user-color,#555)!important;
+  text-align:var(--story-text-align,left)!important;
+}
+html[data-shell="1"] .scene-action .spoken,
+html[data-shell="1"] .action-group .spoken{
+  text-decoration:none!important;border-bottom:1px solid var(--sys-rule);
+}
+html[data-shell="1"] .scene-divider{
+  margin:30px 0 22px!important;padding:0!important;border:0!important;background:none!important;
+  text-align:center;font-family:var(--sys-mono);font-size:var(--sys-text-label);
+  letter-spacing:2.4px;text-transform:uppercase;color:var(--sys-weak);
+}
+html[data-shell="1"] #story .story-hint{
+  margin:22px 0!important;padding:0!important;border:0!important;background:none!important;
+  font-family:var(--sys-serif);font-size:13px;line-height:1.9;color:var(--sys-weak);text-align:center;
+}
+html[data-shell="1"] #story .p-sys{
+  margin:18px 0!important;font-family:var(--sys-mono);
+  font-size:var(--sys-text-label);letter-spacing:1.2px;line-height:1.6;
+  color:var(--sys-weak);text-align:center;background:none!important;border:0!important;
+}
+
+/* ---- 场景输入区：GEN / SEND ---- */
+html[data-shell="1"] .composer.scene-composer{
+  gap:10px!important;align-items:flex-end!important;
+  padding:8px var(--sys-gutter) calc(10px + var(--sys-safe-bottom,0px))!important;
+  border-top:1px solid var(--sys-rule);background:rgba(255,255,255,.95)!important;
+}
+html[data-shell="1"] .scene-composer textarea{
+  min-height:38px!important;max-height:96px!important;padding:9px 2px 8px!important;
+  border:0!important;border-bottom:1px solid var(--sys-rule-strong)!important;
+  border-radius:0!important;background:transparent!important;
+  box-shadow:none!important;color:var(--sys-ink)!important;
+  font-family:var(--sys-serif)!important;font-size:14px!important;line-height:1.6!important;
+}
+html[data-shell="1"] .scene-composer textarea::placeholder{color:var(--sys-weak)}
+html[data-shell="1"] .scene-gen{
+  flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-width:44px!important;min-height:44px!important;padding:0!important;
+  background:none!important;border:0!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.6px!important;color:var(--sys-muted)!important;
+}
+html[data-shell="1"] .scene-gen svg{display:none!important}
+html[data-shell="1"] .scene-gen[aria-pressed="true"]{color:var(--sys-ink)!important}
+html[data-shell="1"] .scene-send{
+  flex:0 0 auto!important;min-width:52px!important;min-height:44px!important;padding:0!important;
+  background:none!important;border:0!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:2px!important;text-transform:uppercase!important;color:var(--sys-ink)!important;
+}
+html[data-shell="1"] .scene-send:disabled{color:var(--sys-weak)!important}
+
+/* ---- 回复候选：编号列表 ---- */
+html[data-shell="1"] .reply-suggestions{
+  border-top:1px solid var(--sys-rule)!important;border-bottom:0!important;
+  background:rgba(255,255,255,.96)!important;
+  padding:12px var(--sys-gutter) 10px!important;max-height:46vh;overflow-y:auto;
+}
+html[data-shell="1"] .reply-suggestions-head strong{
+  font-family:var(--sys-serif)!important;font-size:13px!important;font-weight:400!important;color:var(--sys-ink)!important;
+}
+html[data-shell="1"] .reply-suggestions-kicker{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.4px!important;color:var(--sys-muted)!important;text-transform:uppercase!important;
+}
+html[data-shell="1"] .reply-suggestions-tools button{
+  background:none!important;border:0!important;color:var(--sys-muted)!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;letter-spacing:1px!important;
+  min-height:44px!important;
+}
+html[data-shell="1"] .reply-suggestions-status{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:.6px!important;color:var(--sys-weak)!important;
+}
+html[data-shell="1"] .reply-suggestions-list{display:flex!important;flex-direction:column!important;gap:0!important}
+html[data-shell="1"] .reply-suggestion-card{
+  background:none!important;border:0!important;border-bottom:1px dashed var(--sys-rule)!important;
+  border-radius:0!important;box-shadow:none!important;padding:10px 0!important;
+}
+html[data-shell="1"] .reply-suggestion-card-head strong{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.2px!important;color:var(--sys-muted)!important;font-weight:400!important;
+}
+html[data-shell="1"] .reply-suggestion-card-head small{color:var(--sys-weak)!important;font-size:var(--sys-text-label)!important}
+html[data-shell="1"] .reply-suggestion-text{
+  font-family:var(--sys-serif)!important;font-size:13.5px!important;line-height:1.85!important;
+  color:var(--sys-ink-soft)!important;margin:6px 0 8px!important;
+}
+html[data-shell="1"] .reply-suggestion-actions button{
+  background:none!important;border:1px solid var(--sys-rule)!important;border-radius:0!important;
+  min-height:44px!important;padding:0 12px!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1px!important;color:var(--sys-ink-soft)!important;
+}
+
+/* ---- 设置弹层：中置半透明浮层（禁止底部白色抽屉） ---- */
+html[data-shell="1"] .writing-backdrop{
+  position:fixed!important;inset:0!important;width:auto!important;height:auto!important;
+  z-index:var(--sys-layer-scrim)!important;
+  background:rgba(246,246,246,.32)!important;
+  -webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important;
+}
+html[data-shell="1"] .writing-pop{
+  top:calc(var(--sys-safe-top,0px) + 92px)!important;left:50%!important;right:auto!important;bottom:auto!important;
+  transform:translate(-50%,8px)!important;
+  width:85%!important;max-width:350px!important;height:auto!important;
+  max-height:calc(var(--sys-shell-vh,100vh) - 150px)!important;
+  padding:0 18px 22px!important;border:0!important;border-left:0!important;border-radius:0!important;
+  background:rgba(255,255,255,.66)!important;box-shadow:none!important;
+  -webkit-backdrop-filter:blur(20px) saturate(120%)!important;backdrop-filter:blur(20px) saturate(120%)!important;
+  z-index:var(--sys-layer-sheet)!important;overflow-y:auto!important;overflow-x:hidden!important;
+  transition:transform var(--sys-dur-base) var(--sys-ease),opacity var(--sys-dur-base) var(--sys-ease)!important;
+}
+html[data-shell="1"] .writing-pop.show{transform:translate(-50%,0)!important}
+html[data-shell="1"] .writing-pop .drawer-head{
+  position:sticky!important;top:0!important;z-index:2;
+  margin:0 0 14px!important;padding:0 0 10px!important;
+  background:rgba(255,255,255,.72)!important;border:0!important;border-bottom:1px dashed var(--sys-rule-strong)!important;
+  -webkit-backdrop-filter:blur(8px)!important;backdrop-filter:blur(8px)!important;
+  margin:0 -18px 14px!important;padding:0 18px 10px!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.6px!important;text-transform:uppercase!important;color:var(--sys-muted)!important;
+}
+html[data-shell="1"] .writing-pop .drawer-close{
+  width:32px!important;height:32px!important;border:1px solid var(--sys-rule)!important;border-radius:0!important;
+  background:transparent!important;color:var(--sys-ink-soft)!important;font:16px/1 var(--sys-mono)!important;
+}
+html[data-shell="1"] .writing-pop .drawer-head span{
+  font-family:var(--sys-mono)!important;font-size:10px!important;font-weight:400!important;
+  letter-spacing:1.5px!important;text-transform:uppercase!important;color:var(--sys-muted)!important;
+}
+html[data-shell="1"] .writing-pop .drawer-accordion-title{
+  font-family:var(--sys-serif)!important;font-size:13px!important;font-weight:400!important;
+  letter-spacing:.4px!important;color:var(--sys-ink)!important;
+}
+html[data-shell="1"] .writing-pop .drawer-accordion-summary{
+  border-bottom:1px solid var(--sys-rule)!important;
+  font-family:var(--sys-serif)!important;font-size:14px!important;letter-spacing:.5px!important;
+  color:var(--sys-ink)!important;padding:12px 0!important;min-height:44px!important;
+}
+html[data-shell="1"] .writing-pop .drawer-accordion-summary small{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:.8px!important;color:var(--sys-weak)!important;
+}
+html[data-shell="1"] .writing-pop .drawer-subaccordion-summary{
+  border-bottom:1px dashed var(--sys-rule)!important;
+  font-family:var(--sys-serif)!important;font-size:13px!important;color:var(--sys-ink-soft)!important;
+  min-height:44px!important;padding:8px 0!important;
+}
+html[data-shell="1"] .writing-pop .wp-label{
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:1.1px!important;text-transform:uppercase!important;color:var(--sys-muted)!important;
+}
+html[data-shell="1"] .writing-pop .quick-bar{
+  border:0!important;border-top:1px solid var(--sys-rule)!important;border-bottom:1px solid var(--sys-rule)!important;
+  border-radius:0!important;background:transparent!important;
+}
+html[data-shell="1"] .writing-pop .quick-bar button{
+  border-right:1px solid var(--sys-rule)!important;border-radius:0!important;background:transparent!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-label)!important;
+  letter-spacing:.8px!important;color:var(--sys-ink-soft)!important;
+}
+html[data-shell="1"] .writing-pop .quick-bar button svg{opacity:.55}
+html[data-shell="1"] .writing-pop .wp-select{
+  border:0!important;border-bottom:1px solid var(--sys-rule-strong)!important;border-radius:0!important;
+  background:transparent!important;font-family:var(--sys-serif)!important;font-size:13px!important;
+}
+html[data-shell="1"] .writing-pop input[type=range]{accent-color:#333}
+html[data-shell="1"] .date-toast{
+  bottom:calc(var(--sys-safe-bottom,0px) + 76px)!important;
+  font-family:var(--sys-mono)!important;font-size:var(--sys-text-meta)!important;
+  letter-spacing:1px!important;background:rgba(24,24,24,.86)!important;border-radius:2px!important;
+}
+
+@media (max-height:600px){
+  html[data-shell="1"] .writing-pop{top:calc(var(--sys-safe-top,0px) + 20px)!important;max-height:calc(var(--sys-shell-vh,100vh) - 40px)!important}
+}
+@media (prefers-color-scheme:dark){
+  html[data-shell="1"] .masthead.scene-header{background:rgba(24,24,24,.88)!important}
+  html[data-shell="1"] .composer.scene-composer{background:rgba(24,24,24,.95)!important}
+  html[data-shell="1"] .reply-suggestions{background:rgba(24,24,24,.96)!important}
+  html[data-shell="1"] .writing-backdrop{background:rgba(24,24,24,.72)!important}
+  html[data-shell="1"] .scene-bg{
+    background:radial-gradient(120% 72% at 50% 0%,rgba(32,32,32,.90),rgba(26,26,26,.92) 46%,rgba(20,20,20,.95) 100%);
+  }
+}
 </style>
 </head>
 <body>
-<div class="page">
-  <header class="masthead">
-    <a class="mast-link" id="backLink" href="../chat/chat-detail.html" aria-label="返回线上"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-    <span class="mast-word">OFFLINE</span>
-    <div class="mast-right">
-      <button class="mast-action menu-trigger" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/><circle cx="8" cy="6" r="1.8" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="10" cy="18" r="1.8" fill="currentColor" stroke="none"/></svg>
-      </button>
+<div class="page sys-root">
+  <div class="scene-bg" aria-hidden="true"></div>
+  <header class="masthead sys-header scene-header">
+    <a class="mast-link scene-nav" id="backLink" href="../chat/chat-detail.html" aria-label="返回桌面">[ BACK ]</a>
+    <span class="mast-word scene-word" aria-hidden="true">OFFLINE</span>
+    <div class="mast-right scene-actions">
+      <button class="mast-action scene-nav menu-trigger" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
     </div>
 
-    <!-- 右上角隐藏菜单：功能与美化从右侧滑出，不挤占正文 -->
+  </header>
+
+  <!-- 沉浸式阅读器：角色信息毛玻璃卡片 -->
+  <h1 class="title" id="dateTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">线下模式</h1>
+  <div class="role-info-card scene-identity" id="byline">
+    <span class="character-portrait scene-avatar top-avatar-wrap" id="characterPortrait" aria-hidden="true">
+      <span id="characterInitial">TA</span>
+    </span>
+    <div class="scene-identity-copy">
+      <div class="card-name scene-name" id="byName">TA</div>
+      <div class="card-desc scene-meta" id="byMeta">面对面</div>
+    </div>
+    <div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div>
+  </div>
+
+  <main class="story sys-scroll scene-scroll" id="story" tabindex="0" aria-label="线下场景"></main>
+
+  <section class="reply-suggestions reply-options" id="replySuggestionsPanel" aria-label="AI 自动回复选项" hidden>
+    <div class="reply-suggestions-head">
+      <div><span class="reply-suggestions-kicker">替你回应</span><strong>选一条接话</strong></div>
+      <div class="reply-suggestions-tools">
+        <button type="button" id="refreshReplyOptions" aria-label="重新生成三种回复">换一组</button>
+        <button type="button" id="closeReplyOptions" aria-label="收起回复选项">×</button>
+      </div>
+    </div>
+    <p class="reply-suggestions-status" id="replySuggestionsStatus" aria-live="polite">根据当前剧情与已勾选的预设生成回复。</p>
+    <div class="reply-suggestions-list" id="replySuggestionsList"></div>
+  </section>
+  <form class="composer sys-composer scene-composer" id="dateForm">
+    <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
+    <button type="button" class="reply-options-trigger scene-gen" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
+      <span class="scene-gen-label">GEN</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8-1.8 5.5-1.8-5.5-5.5-1.8L10.2 9 12 3.5Z"/><path d="m19 15 .9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z"/></svg>
+    </button>
+    <button class="send-btn scene-send" id="dateSend" type="submit">SEND</button>
+  </form>
+
+    <!-- V19 中置半透明浮层：挂在 .page 下，避免被顶栏 backdrop-filter 建立包含块而失去全屏遮罩 -->
     <div class="writing-backdrop" id="writingBackdrop"></div>
     <div class="writing-pop" id="writingPop" role="dialog" aria-modal="true" aria-label="剧情功能与美化设置">
       <div class="wp-head drawer-head"><span>剧情功能与美化</span><button type="button" id="closeWritingPop" class="drawer-close" aria-label="关闭菜单">×</button></div>
@@ -1633,7 +2005,7 @@ body {
     <div class="wp-group"><div class="wp-label">卡片排版</div><div class="wp-chips" id="profileCardLayoutChips"></div></div>
     <div class="wp-group"><div class="wp-label">头像显示</div><div class="wp-chips" id="profileCardAvatarVisibilityChips"></div></div>
     <div class="wp-group"><div class="wp-label">英文签名显示</div><div class="wp-chips" id="profileCardQuoteVisibilityChips"></div></div>
-    <div class="wp-group"><div class="wp-label">头像尺寸</div><div class="wp-slider"><input type="range" id="profileCardAvatarSizeRange" min="32" max="88" step="1" value="48"><span class="wp-range" id="profileCardAvatarSizeVal">48px</span></div></div>
+    <div class="wp-group"><div class="wp-label">头像尺寸</div><div class="wp-slider"><input type="range" id="profileCardAvatarSizeRange" min="22" max="88" step="1" value="26"><span class="wp-range" id="profileCardAvatarSizeVal">26px</span></div></div>
     <div class="wp-group"><div class="wp-label">头像形状</div><div class="wp-chips" id="profileCardAvatarShapeChips"></div></div>
     <div class="wp-group"><div class="wp-label">角色名字号</div><div class="wp-slider"><input type="range" id="profileCardNameSizeRange" min="14" max="32" step="1" value="20"><span class="wp-range" id="profileCardNameSizeVal">20px</span></div></div>
     <div class="wp-group"><div class="wp-label">英文签名字号</div><div class="wp-slider"><input type="range" id="profileCardQuoteSizeRange" min="10" max="20" step="1" value="13"><span class="wp-range" id="profileCardQuoteSizeVal">13px</span></div></div>
@@ -1680,39 +2052,6 @@ body {
   </div>
 </details>
     </div>
-  </header>
-
-  <!-- 沉浸式阅读器：角色信息毛玻璃卡片 -->
-  <h1 class="title" id="dateTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">线下模式</h1>
-  <div class="role-info-card" id="byline">
-    <span class="character-portrait" id="characterPortrait" aria-hidden="true">
-      <span id="characterInitial">TA</span>
-    </span>
-    <div class="card-quote" id="cardQuote">"The soul never dies."</div>
-    <div class="card-name" id="byName">TA</div>
-    <div class="card-desc" id="byMeta">面对面</div>
-  </div>
-
-  <main class="story" id="story"></main>
-
-  <section class="reply-suggestions" id="replySuggestionsPanel" aria-label="AI 自动回复选项" hidden>
-    <div class="reply-suggestions-head">
-      <div><span class="reply-suggestions-kicker">替你回应</span><strong>选一条接话</strong></div>
-      <div class="reply-suggestions-tools">
-        <button type="button" id="refreshReplyOptions" aria-label="重新生成三种回复">换一组</button>
-        <button type="button" id="closeReplyOptions" aria-label="收起回复选项">×</button>
-      </div>
-    </div>
-    <p class="reply-suggestions-status" id="replySuggestionsStatus" aria-live="polite">根据当前剧情与已勾选的预设生成回复。</p>
-    <div class="reply-suggestions-list" id="replySuggestionsList"></div>
-  </section>
-  <form class="composer" id="dateForm">
-    <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……"></textarea>
-    <button type="button" class="reply-options-trigger" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8-1.8 5.5-1.8-5.5-5.5-1.8L10.2 9 12 3.5Z"/><path d="m19 15 .9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z"/></svg>
-    </button>
-    <button class="send-btn" id="dateSend" type="submit">发送</button>
-  </form>
 
   <div class="date-toast" id="dateToast"></div>
 </div>
@@ -1882,7 +2221,7 @@ body {
             profileCardRadius: 0, profileCardBlur: 0,
             profileCardWidth: 100, profileCardPadding: 20, profileCardShadowOpacity: 0,
             profileCardLayout: 'center', profileCardShowAvatar: true, profileCardShowQuote: true,
-            profileCardAvatarShape: 'circle', profileCardAvatarSize: 48, profileCardNameSize: 20, profileCardQuoteSize: 13, profileCardInfoGap: 12,
+            profileCardAvatarShape: 'square', profileCardAvatarSize: 26, profileCardNameSize: 20, profileCardQuoteSize: 13, profileCardInfoGap: 12,
             breakMode: 'none', summaryMode: 'card'
         };
         try {
@@ -2460,7 +2799,7 @@ body {
         if (profileCard) profileCard.setAttribute('data-profile-card-align', writingOpts.profileCardLayout || 'center');
         root.style.setProperty('--profile-card-avatar-display', writingOpts.profileCardShowAvatar ? 'flex' : 'none');
         root.style.setProperty('--profile-card-quote-display', writingOpts.profileCardShowQuote ? 'block' : 'none');
-        root.style.setProperty('--profile-card-avatar-size', clampNumber(writingOpts.profileCardAvatarSize, 32, 88, 48) + 'px');
+        root.style.setProperty('--profile-card-avatar-size', clampNumber(writingOpts.profileCardAvatarSize, 22, 88, 26) + 'px');
         root.style.setProperty('--profile-card-name-size', clampNumber(writingOpts.profileCardNameSize, 14, 32, 20) + 'px');
         root.style.setProperty('--profile-card-quote-size', clampNumber(writingOpts.profileCardQuoteSize, 10, 20, 13) + 'px');
         root.style.setProperty('--profile-card-info-gap', clampNumber(writingOpts.profileCardInfoGap, 0, 28, 12) + 'px');
@@ -2606,15 +2945,24 @@ body {
     }
     var writingBackdrop = document.getElementById('writingBackdrop');
     var closeWritingPop = document.getElementById('closeWritingPop');
+    function shellOpen() { return window.MAOAppShell && window.MAOAppShell.ready; }
     function closeWritingMenu() {
         if (writingPop) writingPop.classList.remove('show');
         if (writingBackdrop) writingBackdrop.classList.remove('show');
         if (writingBtn) writingBtn.setAttribute('aria-expanded', 'false');
+        if (writingPop && shellOpen()) window.MAOAppShell.closeLayer(writingPop);
     }
     function openWritingMenu() {
         if (writingPop) writingPop.classList.add('show');
         if (writingBackdrop) writingBackdrop.classList.add('show');
         if (writingBtn) writingBtn.setAttribute('aria-expanded', 'true');
+        // ARCH-003: the sheet is a registered layer, so Escape / back only closes
+        // the top overlay and focus returns to [ MENU ] instead of being lost.
+        if (writingPop && shellOpen()) window.MAOAppShell.openLayer(writingPop, { onClose: function () {
+            if (writingPop) writingPop.classList.remove('show');
+            if (writingBackdrop) writingBackdrop.classList.remove('show');
+            if (writingBtn) writingBtn.setAttribute('aria-expanded', 'false');
+        } });
     }
     if (writingBtn && writingPop) {
         writingBtn.addEventListener('click', function (e) {
@@ -2915,21 +3263,48 @@ body {
         return p;
     }
 
-    /* 渲染一条消息：动作、内心独白、台词全部整合进同一个居中对话框 */
+    /* 渲染一条消息：V19 线下场景按叙事 / 对白 / 我的动作分区，共用同一滚动区。
+       结构对齐原稿：narration、dialogue、reply/action 各自独立 DOM，不再塞回普通气泡。 */
+    var DIALOGUE_LEAD = /^[\s]*[“"「『]/;
+    function sceneSpeakerName() {
+        var n = (byName && byName.textContent) ? String(byName.textContent).trim() : '';
+        return (n && n !== 'TA') ? n : 'CHARACTER';
+    }
     function appendMessageBlock(text, idx, isMe) {
         var block = document.createElement('div');
         block.className = 'msg-block ' + (isMe ? 'p-you' : 'p-ai');
         if (idx != null) block.setAttribute('data-idx', idx);
 
-        var bubble = document.createElement('div');
-        bubble.className = 'bubble ' + (isMe ? 'me' : 'ai');
         String(text || '').replace(/\n{3,}/g, '\n\n').split(/\n\n+/).forEach(function (seg) {
             var s = seg.trim();
             if (!s) return;
-            bubble.appendChild(buildRichParagraph(s));
+            if (isMe) {
+                var action = document.createElement('div');
+                action.className = 'scene-block scene-action action-group';
+                var actionLabel = document.createElement('span');
+                actionLabel.className = 'scene-block-label';
+                actionLabel.textContent = 'YOU';
+                action.appendChild(actionLabel);
+                action.appendChild(buildRichParagraph(s));
+                block.appendChild(action);
+                return;
+            }
+            var isDialogue = DIALOGUE_LEAD.test(s);
+            var wrap = document.createElement('div');
+            wrap.className = 'scene-block ' + (isDialogue ? 'scene-dialogue dialogue' : 'scene-narration narration-wrap');
+            if (isDialogue) {
+                var label = document.createElement('span');
+                label.className = 'scene-block-label';
+                label.textContent = sceneSpeakerName();
+                wrap.appendChild(label);
+            }
+            var para = buildRichParagraph(s);
+            // 原稿命名：叙事段落实体为 .narration（本身由 .narration-wrap 承载排版）
+            if (!isDialogue) para.className = 'narration';
+            wrap.appendChild(para);
+            block.appendChild(wrap);
         });
 
-        block.appendChild(bubble);
         storyEl.appendChild(block);
     }
     function appendYou(text, idx) { appendMessageBlock(text, idx, true); }
@@ -3746,6 +4121,7 @@ body {
     })();
 })();
 </script>
+<script src="../../shared/shell/shell.js?v=arch003-1"></script>
 <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#story',text:'.msg-block'});</script>
 </body>
 </html>

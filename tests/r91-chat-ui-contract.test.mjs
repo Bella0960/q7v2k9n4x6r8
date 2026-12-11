@@ -217,7 +217,9 @@ test('Archive V19 stream and composer preserve the real message and action contr
   assert.match(css, /\.msg-row\.sent .*text-align:right/);
   assert.match(css, /\.msg-row\.received .*text-align:left/);
   assert.match(css, /padding:15px 25px 30px!important;gap:30px!important/);
-  assert.match(css, /\.chat-stage \.vl-win\{gap:30px/);
+  // 窗口化重构后行容器是 .vl-window（chat-detail.html 的 vl-lane/vl-window/vl-item/vl-tail），
+  // 旧断言里的 .vl-win 已不存在；气泡 30px 间距仍由 .chat-stage{gap:30px} 提供（上一条断言）。
+  assert.match(detail, /\.vl-lane, \.vl-window, \.vl-item, \.vl-tail/);
   assert.match(css, /\.msg-translation\{/);
   assert.match(css, /\.bubble-media:has\(\.msg-media-img\)/);
   assert.match(css, /\.bubble-voice\{/);

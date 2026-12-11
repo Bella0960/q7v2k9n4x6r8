@@ -1,0 +1,53 @@
+{
+  "generatedAt": "2026-12-11T15:31:23.174Z",
+  "throttle": 4,
+  "viewport": "390x844",
+  "messages": 5000,
+  "runs": {
+    "full": {
+      "navToRowsMs": 4997,
+      "firstRowAt": 1885,
+      "msgRows": 5000,
+      "domNodes": 17701,
+      "scrollHeight": 162204,
+      "renderMs": 1020,
+      "inputP50": 0.7,
+      "inputP95": 1.9,
+      "scrollP50": 130.3,
+      "scrollP95": 304.9,
+      "scrollJanky": 61,
+      "scrollFrames": 61,
+      "mountedAfterScroll": 5000,
+      "longTaskMeasured": true,
+      "longTasks": 73,
+      "longTaskMs": 15610,
+      "heapMB": 9.5,
+      "historyLength": 5000
+    },
+    "window": {
+      "navToRowsMs": 918,
+      "firstRowAt": 679,
+      "msgRows": 12,
+      "domNodes": 54,
+      "scrollHeight": 354881,
+      "renderMs": 31.7,
+      "inputP50": 0.7,
+      "inputP95": 3.9,
+      "scrollP50": 17.9,
+      "scrollP95": 26.7,
+      "scrollJanky": 2,
+      "scrollFrames": 61,
+      "mountedAfterScroll": 22,
+      "longTaskMeasured": true,
+      "longTasks": 3,
+      "longTaskMs": 364,
+      "heapMB": 13.6,
+      "historyLength": 5000
+    }
+  },
+  "delta": {
+    "domNodesReduced": 99.7,
+    "firstPaintFaster": 81.6,
+    "renderFaster": 96.9
+  }
+}
