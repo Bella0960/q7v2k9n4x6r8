@@ -458,6 +458,23 @@ async function readScheduledQaRelease(run) {
   };
 }
 
+// Adaptive browser failures are eligible for reviewed reconciliation only when
+// the owner-reviewed ledger explicitly records the sealed pre-upload stages
+// and a sanitized browser failure. Run/job/attempt/actor/artifact and live
+// predecessor checks below still apply; this is not a passing test result.
+export function isReviewedPredeploymentStage(record, event) {
+  if (/^(?:initial-safety-gate|gate-[1-9][0-9]*-of-[1-9][0-9]*-tests)$/.test(record?.failureStage ?? '')) return true;
+  if (event !== 'workflow_dispatch' || record?.failureStage !== 'adaptive-browser-test') return false;
+  const browser = record.browserFailure;
+  return Array.isArray(record.sealedStages) &&
+    record.sealedStages.length === 2 &&
+    record.sealedStages[0] === 'preflight' && record.sealedStages[1] === 'regression' &&
+    browser !== null && typeof browser === 'object' && !Array.isArray(browser) &&
+    Object.keys(browser).length === 2 &&
+    Number.isSafeInteger(browser.phase) && browser.phase >= 0 && browser.phase <= 9999 &&
+    ['timeout', 'assertion', 'browser-environment'].includes(browser.category);
+}
+
 // Historical failures may be reconciled only by a reviewed, owner-approved
 // record in source main. Never infer non-deployment from failure alone.
 async function readReconciledPredeploymentFailure(run, jobs, request = null) {
@@ -526,7 +543,7 @@ async function readReconciledPredeploymentFailure(run, jobs, request = null) {
       run.actor?.login !== 'Bella0960' || run.triggering_actor?.login !== 'Bella0960' ||
       !SHA.test(r.candidateSha ?? '') || !SHA.test(r.priorSourceSha ?? '') ||
       r.candidateSha === r.priorSourceSha || !Number.isSafeInteger(r.priorRunId) ||
-      !/^(?:initial-safety-gate|gate-[1-9][0-9]*-of-[1-9][0-9]*-tests)$/.test(r.failureStage ?? '') ||
+      !isReviewedPredeploymentStage(r, event) ||
       r.evidence !== 'https://github.com/' + QA_REPOSITORY + '/actions/runs/' + run.id + '/job/' + r.jobId ||
       releaseJobs.length !== 1 || releaseJobs[0] !== job ||
       job?.run_id !== run.id || job?.run_attempt !== 1 || job?.head_sha !== run.head_sha ||
