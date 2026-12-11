@@ -214,16 +214,18 @@
         .msg-row.sent, .msg-row.right {
             align-self: flex-end;
         }
-        /* Fix A 配套（P3 虚拟列表）：窗口化渲染时，.vl-win 必须保持与 #chat-messages
-           一致的 flex 列布局，否则 .msg-row 的 align-self 横向定位会失效（气泡全贴左）。
-           .vl-spacer 仅用高度撑起滚动条，不参与布局。 */
-        .vl-win {
+        .chat-stage.vl-active { overflow-anchor: none; }
+        .vl-lane, .vl-window, .vl-item, .vl-tail {
             display: flex;
             flex-direction: column;
-        }
-        .vl-spacer {
             flex: 0 0 auto;
+            min-width: 0;
         }
+        .vl-item, .vl-tail { gap: var(--vl-row-gap); }
+        .vl-item:not(.vl-last) { padding-bottom: var(--vl-row-gap); }
+        .vl-tail:not(:empty) { padding-top: var(--vl-row-gap); }
+        .vl-spacer { flex: 0 0 auto; }
+        .vl-lane .msg-row { content-visibility: visible; }
 /* 群聊成员名标签：QQ/微信风格，彩色名字在气泡上方 */
 .msg-sender {
     flex-basis: 100%;
@@ -2808,6 +2810,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         function scrollToBottom(force) {
             if (force) stickToBottom = true;
             if (!stickToBottom) return;
+            if (_vl) {
+                vlFollowTail(_vl);
+                return;
+            }
             chatMessages.scrollTop = chatMessages.scrollHeight;
             requestAnimationFrame(function () {
                 if (!stickToBottom) return;
@@ -4163,9 +4169,15 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         window.releaseDeletedChatImageReferences = releaseDeletedChatImageReferences;
 
         function appendMessageToDOM(msg, idx, container) {
-            // 虚拟列表模式：无显式容器（或明确指向 chatMessages）的单条追加，重定向进窗口容器，
-            // 避免行被挂到窗口之外、脱离虚拟列表管理。传入 DocumentFragment 的批量渲染不受影响。
-            const host = (_vl && (!container || container === chatMessages)) ? _vl.win : (container || chatMessages);
+            // Presentation-only appends belong after the stored-history spacer.
+            const host = _vl && (!container || container === chatMessages) ? _vl.tail : (container || chatMessages);
+            if (host === chatMessages && chatMessages.childElementCount > VL_THRESHOLD) {
+                const { visible } = computeVisibleList();
+                if (vlShouldEnable(visible.length)) {
+                    vlInit(visible);
+                    return;
+                }
+            }
             if (msg.type === 'recalled') {
                 const notice = document.createElement('div');
                 notice.className = 'archive-recall-note';
@@ -4687,7 +4699,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 多气泡回复逐条呈现。消息已经先完整落库；这里仅控制当前页面的显示节奏。
         // 使用 DocumentFragment 复用原渲染器，避免复制气泡、旁白、群成员名和译文的 DOM 规则。
         let aiBubblePacingRunId = 0;
-        async function appendMessageNodesWithPacing(nodes) {
+        async function appendMessageNodesWithPacing(nodes, host = chatMessages) {
             const rowCount = nodes.filter(function (node) {
                 return node.nodeType === 1 && node.classList && node.classList.contains('msg-row');
             }).length;
@@ -4701,7 +4713,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
             if (rowCount < 2 || reduceMotion ||
                 !presencePolicy || typeof presencePolicy.getBubbleDelayMs !== 'function') {
-                for (let i = 0; i < nodes.length; i++) chatMessages.appendChild(nodes[i]);
+                for (let i = 0; i < nodes.length; i++) host.appendChild(nodes[i]);
                 scrollToBottom(true);
                 return;
             }
@@ -4728,7 +4740,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     shownRows += 1;
                 }
 
-                chatMessages.appendChild(node);
+                host.appendChild(node);
                 scrollToBottom(true);
             }
         }
@@ -4738,37 +4750,28 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             await appendMessageNodesWithPacing(Array.prototype.slice.call(fragment.childNodes));
         }
         // 逐条落库后的一次回复可能包含多条消息，仍需保留逐条出现的节奏。
-        async function appendReplyMessagesWithPacing(messages, startIdx) {
+        async function appendReplyMessagesWithPacing(messages, startIdx, host = chatMessages) {
             const fragment = document.createDocumentFragment();
             messages.forEach(function (message, offset) {
                 appendMessageToDOM(message, startIdx + offset, fragment);
             });
-            await appendMessageNodesWithPacing(Array.prototype.slice.call(fragment.childNodes));
+            const nodes = Array.from(fragment.childNodes);
+            try {
+                await appendMessageNodesWithPacing(nodes, host);
+            } finally {
+                if (host !== chatMessages) nodes.forEach(node => node.remove());
+            }
         }
 
         // ================= 虚拟列表（P3）：长会话窗口化渲染 =================
-        // 仅当可见消息数 > VL_THRESHOLD 时启用；URL 参数 ?vl=1 强制开启、?vl=0 强制关闭（调试/安全开关）。
-        // 把已全量载入内存的 visibleList 按滚动位置窗口化：DOM 中只保留视口附近 ± buffer 的行，
-        // 其余用上下两个 .vl-spacer 占位撑起滚动高度。每行高度在渲染后实测回填，spacer 随之修正。
-        // 收益：流式打字期间每帧只需重排「窗口大小」个节点（而非全部 N 个），彻底消除 2000 条时的掉帧；
-        //       首屏/重渲染也只构建可见窗口，渲染耗时与消息总量解耦。
-        // 设计要点：① 复用 appendMessageToDOM，不改动其任何消息类型/多气泡展开逻辑；
-        //          ② 每个消息整块包进 .vl-item（fragment→wrap 技巧），data-idx 语义与全量渲染一致；
-        //          ③ 交互（长按/引用/删除/编辑）走 findByMid 查数据数组，不依赖 DOM 节点存在；
-        //          ④ 仅 hl= 跳转依赖 DOM，由 vlJumpTo 先渲染目标窗口再定位解决。
-        const VL_THRESHOLD = 500;
-        const VL_BUFFER_ROWS = 8;   // 窗口上下各多渲染的行数，避免快速滚动露白
-        const VL_TAIL_PX = 1200;    // 视口之外额外渲染的像素，配合上者形成安全缓冲
-
-        let _vl = null;             // 虚拟列表运行时状态
+        const VL_THRESHOLD = 120;
+        const VL_OVERSCAN_PX = 420;
+        let _vl = null;
 
         function vlShouldEnable(visibleCount) {
             const force = new URLSearchParams(location.search).get('vl');
-            if (force === '1') return true;
-            if (force === '0') return false;
-            // 默认关闭：虚拟列表经完整回归验证后再开放自动阈值（>VL_THRESHOLD 自动启用）。
-            // 当前生产会话一律走已验证的全量渲染路径，开关仅用于 ?vl=1 手动开启测试。
-            return false;
+            return typeof ResizeObserver === 'function' &&
+                (force === '1' || (force !== '0' && visibleCount > VL_THRESHOLD));
         }
 
         // 计算可见消息列表（补齐 mid/time、剥离推理草稿、清理定位失败残留、过滤隐藏消息）。
@@ -4806,214 +4809,318 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return { visible: visible, raw: _chatHistoryBaselines.get(list) };
         }
 
-        // 复用 appendMessageToDOM：先塞进 fragment，再整块移入 .vl-item 容器（不修改原函数）。
-        function vlBuildItem(m, idx) {
-            const frag = document.createDocumentFragment();
-            appendMessageToDOM(m, idx, frag);
-            const wrap = document.createElement('div');
-            wrap.className = 'vl-item';
-            wrap.dataset.idx = idx;
-            wrap.appendChild(frag);
-            return wrap;
-        }
-
-        // 行高策略：首屏一次性在「离屏、与聊天等宽」的容器里构建全部消息并测高，存入 heights[]。
-        // 之后窗口化渲染、滚动定位、hl= 跳转全部基于精确 heights，无估计误差、无抖动/漂移。
-        // 动态变更（流式收尾/新消息/删除）走增量测量（仅测尾部或重测当前窗口），不整表重测。
-        function vlMeasureRange(list, from, to) {
-            const probe = document.createElement('div');
-            const w = (chatMessages.clientWidth || 390);
-            probe.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;width:' + w + 'px;';
-            document.body.appendChild(probe);
-            for (let i = from; i < to; i++) probe.appendChild(vlBuildItem(list[i], i));
-            const nodes = probe.children;
-            const out = [];
-            for (let i = 0; i < nodes.length; i++) out.push(nodes[i].getBoundingClientRect().height || 64);
-            document.body.removeChild(probe);
-            return out;
-        }
-        function vlMeasureAll(list) { return vlMeasureRange(list, 0, list.length); }
-
-        function vlCum(from, to) {
-            const h = _vl.heights;
-            let s = 0;
-            for (let i = from; i < to; i++) s += h[i] || 64;
-            return s;
-        }
-
-        // 根据当前 scrollTop 计算应渲染的窗口 [start, end)
-        function vlComputeWindow(scrollTop) {
-            const h = _vl.heights, n = _vl.list.length, vp = chatMessages.clientHeight;
-            let acc = 0, start = 0;
-            while (start < n && acc + (h[start] || 64) <= scrollTop) { acc += (h[start] || 64); start++; }
-            start = Math.max(0, start - VL_BUFFER_ROWS);
-            let end = start, bottom = 0;
-            const need = vp + VL_TAIL_PX;
-            while (end < n && bottom < need) { bottom += (h[end] || 64); end++; }
-            end = Math.min(n, end + VL_BUFFER_ROWS);
-            return { start, end };
-        }
-
-        function vlPaint() {
-            const { list, heights, start, end, win, topSpacer, botSpacer } = _vl;
-            const frag = document.createDocumentFragment();
-            for (let i = start; i < end; i++) frag.appendChild(vlBuildItem(list[i], i));
-            win.innerHTML = '';
-            win.appendChild(frag);
-            topSpacer.style.height = vlCum(0, start) + 'px';
-            botSpacer.style.height = vlCum(end, list.length) + 'px';
-            _vl.start = start; _vl.end = end;
-            vlScheduleMeasure();
-        }
-
-        // 渲染后实测当前窗口各行真实高度，回填 heights（修正动态内容如图片加载/流式收尾带来的变化）；
-        // 仅当变化发生在「当前视口之上」时补偿 scrollTop，避免跳动。因首屏已全量测高，[0,start) 通常不变，故无漂移。
-        let _vlMeasurePending = false;
-        function vlScheduleMeasure() {
-            if (_vlMeasurePending) return;
-            _vlMeasurePending = true;
-            requestAnimationFrame(function () {
-                _vlMeasurePending = false;
-                if (!_vl) return;
-                const items = _vl.win.children;
-                let delta = 0, changed = false;
-                for (let k = 0; k < items.length; k++) {
-                    const idx = +items[k].dataset.idx;
-                    const h = items[k].getBoundingClientRect().height;
-                    if (!h) continue;
-                    const old = _vl.heights[idx] || 64;
-                    if (Math.abs(h - old) > 0.5) {
-                        if (vlCum(0, idx) < chatMessages.scrollTop) delta += (h - old);
-                        _vl.heights[idx] = h; changed = true;
+        // A height index keeps DOM work proportional to the viewport. Unseen
+        // messages start with an estimate; only mounted rows report measurements.
+        class ChatHistoryHeights {
+            constructor(values) {
+                this.values = values;
+                this.tree = new Array(values.length + 1).fill(0);
+                for (let i = 1; i <= values.length; i++) {
+                    this.tree[i] += values[i - 1];
+                    const parent = i + (i & -i);
+                    if (parent <= values.length) this.tree[parent] += this.tree[i];
+                }
+            }
+            offset(count) {
+                let total = 0;
+                for (let i = count; i > 0; i -= i & -i) total += this.tree[i];
+                return total;
+            }
+            set(index, height) {
+                const delta = height - this.values[index];
+                this.values[index] = height;
+                for (let i = index + 1; i < this.tree.length; i += i & -i) this.tree[i] += delta;
+            }
+            append(height) {
+                const count = this.values.push(height);
+                this.tree.push(height + this.offset(count - 1) - this.offset(count - (count & -count)));
+            }
+            indexAt(offset) {
+                let index = 0;
+                let bit = 2 ** Math.floor(Math.log2(Math.max(1, this.values.length)));
+                for (; bit >= 1; bit /= 2) {
+                    const next = index + bit;
+                    if (next < this.tree.length && this.tree[next] <= offset) {
+                        index = next;
+                        offset -= this.tree[next];
                     }
                 }
-                if (!changed) return;
-                _vl.topSpacer.style.height = vlCum(0, _vl.start) + 'px';
-                _vl.botSpacer.style.height = vlCum(_vl.end, _vl.list.length) + 'px';
-                // 跳转过程中不补偿 scrollTop：否则会抵消跳转、把视口拉回原位。
-                if (!_vl.jumping && delta) chatMessages.scrollTop += delta;
-            });
+                return Math.min(index, Math.max(0, this.values.length - 1));
+            }
         }
 
-        function vlRenderToBottom() {
-            const n = _vl.list.length, h = _vl.heights, vp = chatMessages.clientHeight;
-            let acc = 0, start = n;
-            while (start > 0 && acc < vp + VL_TAIL_PX) { start--; acc += (h[start] || 64); }
-            start = Math.max(0, start - VL_BUFFER_ROWS);
-            _vl.start = start; _vl.end = n;
-            vlPaint();
-            // 布局稳定后再滚到底（rAF 后 spacer 已就位）。若存在待处理的 hl= 跳转，则跳转而非回底。
-            requestAnimationFrame(function () {
-                if (!_vl) return;
-                if (_vl.pendingJump != null) { const j = _vl.pendingJump; _vl.pendingJump = null; vlJumpTo(j); }
-                else chatMessages.scrollTop = chatMessages.scrollHeight;
+        function vlEstimate(message) {
+            const text = String(message.text || message.content || '');
+            return 60 + Math.min(260, Math.floor(text.length / 24) * 16) +
+                (message.type === 'image' || message.type === 'virtual-image' ? 144 : 0);
+        }
+
+        function vlSetList(state, list) {
+            const occurrences = new Map();
+            const heights = [];
+            const previous = state.list;
+            const previousIndices = state.indices;
+            const previousKeys = state.keys;
+            state.list = list;
+            state.indices = new Map();
+            state.keys = list.map((message, index) => {
+                const mid = String(message.mid);
+                const occurrence = occurrences.get(mid) || 0;
+                occurrences.set(mid, occurrence + 1);
+                const key = JSON.stringify([mid, occurrence]);
+                state.indices.set(key, index);
+                const known = state.measured.get(key);
+                if (known && JSON.stringify(previous[previousIndices.get(key)]) === JSON.stringify(message)) {
+                    heights.push(known);
+                }
+                else {
+                    if (known) state.measured.delete(key);
+                    heights.push(vlEstimate(message));
+                }
+                return key;
             });
+            for (const key of state.measured.keys()) {
+                if (!state.indices.has(key)) state.measured.delete(key);
+            }
+            const oldCount = previousKeys?.length ?? 0;
+            if (state.heights && oldCount <= list.length &&
+                (oldCount === list.length || previousKeys.every((key, i) => key === state.keys[i]))) {
+                for (let i = 0; i < oldCount; i++) {
+                    if (state.heights.values[i] !== heights[i]) state.heights.set(i, heights[i]);
+                }
+                for (let i = oldCount; i < heights.length; i++) state.heights.append(heights[i]);
+            } else state.heights = new ChatHistoryHeights(heights);
+        }
+
+        function vlCaptureAnchor(state) {
+            const offset = chatMessages.scrollTop - state.origin;
+            const index = state.heights.indexAt(Math.max(0, offset));
+            return { key: state.keys[index], index, offset: offset - state.heights.offset(index) };
+        }
+
+        function vlAnchorOffset(state, anchor) {
+            const index = state.indices.get(anchor.key) ?? Math.min(anchor.index, state.list.length);
+            return state.heights.offset(index) + anchor.offset;
+        }
+
+        function vlSetSpacers(state) {
+            const top = state.heights.offset(state.start);
+            const bottom = state.heights.offset(state.list.length) - state.heights.offset(state.end);
+            if (state.top !== top) state.topSpacer.style.height = (state.top = top) + 'px';
+            if (state.bottom !== bottom) state.botSpacer.style.height = (state.bottom = bottom) + 'px';
+        }
+
+        function vlPaint(state, offset, viewport) {
+            // Keep a small buffer on both sides, and reuse the overlapping nodes.
+            const start = state.heights.indexAt(Math.max(0, offset - VL_OVERSCAN_PX));
+            const end = Math.min(state.list.length,
+                state.heights.indexAt(Math.max(0, offset + viewport + VL_OVERSCAN_PX)) + 1);
+            state.start = start;
+            state.end = end;
+            for (const [key, node] of state.mounted) {
+                const index = state.indices.get(key);
+                if (index >= start && index < end &&
+                    (node.message === state.list[index] || node.signature === JSON.stringify(state.list[index]))) {
+                    node.message = state.list[index];
+                    continue;
+                }
+                if (node.contains(document.activeElement)) chatMessages.focus({ preventScroll: true });
+                if (node.querySelector('.voice-wave[data-playing="1"]')) stopVoicePlay();
+                state.observer.unobserve(node);
+                node.remove();
+                state.mounted.delete(key);
+            }
+            let cursor = state.win.firstElementChild;
+            for (let i = start; i < end; i++) {
+                const key = state.keys[i];
+                let node = state.mounted.get(key);
+                if (!node) {
+                    node = document.createElement('div');
+                    node.className = 'vl-item';
+                    node.key = key;
+                    node.message = state.list[i];
+                    node.signature = JSON.stringify(node.message);
+                    appendMessageToDOM(state.list[i], i, node);
+                    state.mounted.set(key, node);
+                    state.observer.observe(node, { box: 'border-box' });
+                    if (selectingMode) node.querySelectorAll('.msg-row').forEach(updateSelectionRow);
+                } else if (node.index !== i) {
+                    node.querySelectorAll('.msg-row[data-idx]').forEach(row => { row.dataset.idx = i; });
+                }
+                node.index = i;
+                node.classList.toggle('vl-last', i === state.list.length - 1);
+                if (node !== cursor) state.win.insertBefore(node, cursor);
+                cursor = node.nextElementSibling;
+            }
+            vlSetSpacers(state);
+        }
+
+        function vlFollowTail(state) {
+            const viewport = chatMessages.clientHeight;
+            const total = state.heights.offset(state.list.length);
+            vlPaint(state, Math.max(0, total - viewport), viewport);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function vlRestoreAnchor(state, anchor) {
+            const offset = vlAnchorOffset(state, anchor);
+            vlPaint(state, offset, chatMessages.clientHeight);
+            chatMessages.scrollTop = state.origin + offset;
+            if (anchor === state.jumpAnchor) state.jumpScrollTop = chatMessages.scrollTop;
+        }
+
+        function vlMeasure(state) {
+            state.measureFrame = 0;
+            if (_vl !== state) return;
+            const viewportWidth = chatMessages.clientWidth;
+            const anchor = state.jumpAnchor || vlCaptureAnchor(state);
+            const follow = stickToBottom;
+            if (state.viewportChanged || state.invalidateHeights || state.width !== viewportWidth) {
+                const gap = getComputedStyle(chatMessages).rowGap;
+                if (gap !== state.gap) {
+                    state.gap = gap;
+                    state.lane.style.setProperty('--vl-row-gap', gap);
+                    state.invalidateHeights = true;
+                }
+                state.origin = state.lane.getBoundingClientRect().top -
+                    chatMessages.getBoundingClientRect().top + chatMessages.scrollTop;
+            }
+            let changed = false;
+            if (state.width !== viewportWidth || state.invalidateHeights) {
+                state.width = viewportWidth;
+                state.invalidateHeights = false;
+                state.measured.clear();
+                state.heights = new ChatHistoryHeights(state.list.map(vlEstimate));
+                // ResizeObserver may not report unchanged rows after invalidation.
+                for (const node of state.mounted.values()) state.pending.set(node, node.offsetHeight);
+                changed = true;
+            }
+            for (const [node, height] of state.pending) {
+                const index = state.indices.get(node.key);
+                if (state.mounted.get(node.key) !== node || !(height > 0)) continue;
+                state.measured.set(node.key, height);
+                if (Math.abs(state.heights.values[index] - height) > 0.5) {
+                    state.heights.set(index, height);
+                    changed = true;
+                }
+            }
+            state.pending.clear();
+            if (changed || state.viewportChanged) {
+                state.viewportChanged = false;
+                if (anchor === state.jumpAnchor) {
+                    anchor.offset = -chatMessages.clientHeight / 2;
+                    vlRestoreAnchor(state, anchor);
+                } else if (follow) vlFollowTail(state);
+                else vlRestoreAnchor(state, anchor);
+            }
+        }
+
+        function vlRequestMeasure(state) {
+            if (!state.measureFrame) state.measureFrame = requestAnimationFrame(() => vlMeasure(state));
         }
 
         function vlInit(list) {
-            if (typeof stopVoicePlay === 'function') { try { stopVoicePlay(); } catch (e) {} }
-            chatMessages.innerHTML = '';
-            const top = document.createElement('div'); top.className = 'vl-spacer vl-top';
-            const win = document.createElement('div'); win.className = 'vl-win';
-            const bot = document.createElement('div'); bot.className = 'vl-spacer vl-bot';
-            chatMessages.appendChild(top); chatMessages.appendChild(win); chatMessages.appendChild(bot);
-            _vl = {
-                list: list,
-                heights: vlMeasureAll(list),
-                start: 0, end: 0,
-                topSpacer: top, botSpacer: bot, win: win,
-                streaming: false,
-                jumping: false,
-                pendingJump: null,
+            stopVoicePlay();
+            const make = className => {
+                const node = document.createElement('div');
+                node.className = className;
+                return node;
             };
-            vlRenderToBottom();
-        }
-
-        // 重渲染到最新（发送/删除/插入等）：增量处理高度，避免每次 O(N) 整表重测。
-        // 长度增长（追加/流式开始）→ 仅测新增尾部；长度缩短（删除）→ 重测全表（低频）；等长（原地改写）→ 重测全表修正变化项。
-        function vlRefresh() {
-            if (!_vl) return;
-            const { visible: list } = computeVisibleList();
-            const oldLen = _vl.heights.length;
-            const newLen = list.length;
-            if (newLen > oldLen) {
-                const tail = vlMeasureRange(list, oldLen, newLen);
-                const merged = _vl.heights.slice(0, oldLen);
-                for (let i = oldLen; i < newLen; i++) merged[i] = tail[i - oldLen];
-                _vl.heights = merged;
-            } else {
-                _vl.heights = vlMeasureAll(list);
+            const header = make('message-time');
+            header.textContent = 'Just now';
+            const lane = make('vl-lane');
+            const state = {
+                lane, topSpacer: make('vl-spacer'), win: make('vl-window'),
+                botSpacer: make('vl-spacer'), tail: make('vl-tail'),
+                mounted: new Map(), measured: new Map(), pending: new Map(),
+                width: chatMessages.clientWidth, measureFrame: 0, scrollFrame: 0
+            };
+            _vl = state;
+            state.gap = getComputedStyle(chatMessages).rowGap;
+            lane.style.setProperty('--vl-row-gap', state.gap);
+            lane.append(state.topSpacer, state.win, state.botSpacer, state.tail);
+            chatMessages.classList.add('vl-active');
+            if (!chatMessages.hasAttribute('tabindex')) chatMessages.tabIndex = -1;
+            chatMessages.replaceChildren(header, lane);
+            state.origin = lane.getBoundingClientRect().top - chatMessages.getBoundingClientRect().top + chatMessages.scrollTop;
+            state.observer = new ResizeObserver(entries => {
+                for (const entry of entries) {
+                    if (entry.target === chatMessages || entry.target === state.tail) state.viewportChanged = true;
+                    else state.pending.set(entry.target, entry.borderBoxSize?.[0]?.blockSize ?? entry.target.offsetHeight);
+                }
+                vlRequestMeasure(state);
+            });
+            state.observer.observe(chatMessages);
+            state.observer.observe(state.tail);
+            if (document.fonts) {
+                const invalidateFontHeights = () => {
+                    if (_vl !== state || !state.measured.size) return;
+                    state.invalidateHeights = true;
+                    vlRequestMeasure(state);
+                };
+                document.fonts.ready.then(invalidateFontHeights);
+                document.fonts.addEventListener('loadingdone', invalidateFontHeights);
             }
-            _vl.list = list;
-            const atBottom = (chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight) < 4;
-            if (atBottom) vlRenderToBottom();
-            else { const w = vlComputeWindow(chatMessages.scrollTop); _vl.start = w.start; _vl.end = w.end; vlPaint(); }
+            vlSetList(state, list);
+            vlFollowTail(state);
         }
 
-        // 流式收尾：仅重测最后一条（内容定稿，高度可能变化），O(1) 而非整表重测，避免逐条回复时的卡顿尖峰。
-        function vlFinalizeLast() {
-            if (!_vl || !_vl.list.length) return;
-            const i = _vl.list.length - 1;
-            _vl.heights[i] = vlMeasureRange(_vl.list, i, i + 1)[0] || _vl.heights[i] || 64;
-            const atBottom = (chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight) < 4;
-            if (atBottom) vlRenderToBottom();
-            else { const w = vlComputeWindow(chatMessages.scrollTop); _vl.start = w.start; _vl.end = w.end; vlPaint(); }
+        function vlRefresh(list) {
+            const state = _vl;
+            if (!state) return;
+            const anchor = vlCaptureAnchor(state);
+            vlSetList(state, list || computeVisibleList().visible);
+            if (stickToBottom) vlFollowTail(state);
+            else vlRestoreAnchor(state, anchor);
         }
 
-        // hl= 跳转：先把目标窗口渲染出来，再用「已渲染元素」的精确几何位置把该行居中滚入视口。
-        // 跳转期间挂起 vlOnScroll 重排与 scrollTop 补偿，使目标窗口稳定在 DOM 中；place() 多帧自收敛（即使
-        // 首屏测高与后续渲染上下文略有差异，也能在数帧内落到精确位置），收敛后恢复滚动响应。
-        function vlJumpTo(idx) {
-            if (!_vl || idx < 0 || idx >= _vl.list.length) return;
-            _vl.jumping = true;
-            _vl.start = Math.max(0, idx - VL_BUFFER_ROWS);
-            _vl.end = Math.min(_vl.list.length, idx + VL_BUFFER_ROWS + 1);
-            vlPaint();
-            let guard = 0;
-            const place = function () {
-                if (!_vl) return;
-                const el = _vl.win.querySelector('.vl-item[data-idx="' + idx + '"]');
-                if (!el) { if (guard++ < 6) requestAnimationFrame(place); else _vl.jumping = false; return; }
-                const topOff = parseFloat(_vl.topSpacer.style.height) || 0;
-                const winRect = _vl.win.getBoundingClientRect();
-                const elRect = el.getBoundingClientRect();
-                const within = elRect.top - winRect.top; // 元素相对窗口顶的偏移（与容器滚动无关）
-                const target = topOff + within - (chatMessages.clientHeight - elRect.height) / 2;
-                chatMessages.scrollTop = Math.max(0, target);
-                if (guard++ < 6) requestAnimationFrame(place);
-                else _vl.jumping = false;
-            };
-            place();
-            requestAnimationFrame(place);
+        function vlJumpTo(index) {
+            const state = _vl;
+            if (!state || index < 0 || index >= state.list.length) return;
+            stickToBottom = false;
+            // Estimate changes while the window measures must keep the actual
+            // search hit centered, even when it is a very short system notice.
+            state.jumpAnchor = { key: state.keys[index], index, offset: -chatMessages.clientHeight / 2 };
+            vlRestoreAnchor(state, state.jumpAnchor);
         }
 
-        let _vlScrollRaf = 0;
         function vlOnScroll() {
-            if (_vlScrollRaf) return;
-            _vlScrollRaf = requestAnimationFrame(function () {
-                _vlScrollRaf = 0;
-                if (!_vl || _vl.streaming || _vl.jumping) return; // 流式/跳转期间不重排窗口
-                const w = vlComputeWindow(chatMessages.scrollTop);
-                // 必须先写回 _vl.start/_vl.end：vlPaint 内部读取这两个字段决定渲染窗口，
-                // 否则会重绘旧窗口（此前 bug：滚动后窗口不刷新，始终停在底部）。
-                if (w.start !== _vl.start || w.end !== _vl.end) {
-                    _vl.start = w.start; _vl.end = w.end;
-                    vlPaint();
+            const state = _vl;
+            if (!state) return;
+            if (state.jumpAnchor && Math.abs(chatMessages.scrollTop - state.jumpScrollTop) > 1) {
+                state.jumpAnchor = null;
+            }
+            if (state.scrollFrame) return;
+            state.scrollFrame = requestAnimationFrame(() => {
+                state.scrollFrame = 0;
+                if (_vl !== state) return;
+                const offset = chatMessages.scrollTop - state.origin;
+                const viewport = chatMessages.clientHeight;
+                const safeStart = state.heights.offset(state.start) + VL_OVERSCAN_PX / 2;
+                const safeEnd = state.heights.offset(state.end) - VL_OVERSCAN_PX / 2;
+                if ((state.start && offset < safeStart) ||
+                    (state.end < state.list.length && offset + viewport > safeEnd)) {
+                    vlPaint(state, offset, viewport);
                 }
             });
         }
 
-        window.__vlDebug = function () { if (!_vl) return null; return { start: _vl.start, end: _vl.end, est: Math.round(_vl.est), st: _vl.scrollTopBefore ? Math.round(_vl.scrollTopBefore) : null, pending: _vl.pendingJump, scrollTop: Math.round(chatMessages.scrollTop), max: Math.round(chatMessages.scrollHeight - chatMessages.clientHeight) }; };
+        window.__vlDebug = function () {
+            return _vl && { start: _vl.start, end: _vl.end, total: _vl.list.length, measured: _vl.measured.size };
+        };
 
         function renderAllMessages() {
             // 清空或全量重绘时终止尚未完成的逐条气泡呈现。
             aiBubblePacingRunId += 1;
             // 有语音播放动画在跑就先掐断——气泡会被整批替换，旧节点已失效。
-            if (typeof stopVoicePlay === 'function') stopVoicePlay();
+            if (!_vl) stopVoicePlay();
             const { visible: visibleList, raw } = computeVisibleList();
             // Fix A 配套（P3）：长会话走虚拟列表，避免 O(N) 全量 DOM 重建
-            if (vlShouldEnable(visibleList.length)) {
-                vlInit(visibleList);
+            if (_vl || vlShouldEnable(visibleList.length)) {
+                if (_vl) {
+                    _vl.tail.replaceChildren();
+                    vlRefresh(visibleList);
+                } else vlInit(visibleList);
                 return raw;
             }
             chatMessages.innerHTML = `<div class="message-time">Just now</div>`;
@@ -5032,9 +5139,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const hl = parseInt(new URLSearchParams(window.location.search).get('hl'), 10);
             if (isNaN(hl) || hl < 0) return;
             // 虚拟列表模式：目标行此刻未必在 DOM 中，先渲染其所在窗口再定位。
-            // 同时记录 pendingJump，避免 vlRenderToBottom 的「回底」rAF 覆盖本次跳转。
             if (_vl) {
-                _vl.pendingJump = hl;
                 vlJumpTo(hl);
                 requestAnimationFrame(function () {
                     const target = _vl.win.querySelector('.msg-row[data-idx="' + hl + '"] .msg-bubble');
@@ -7841,13 +7946,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     const firstRow = streamNodes.filter(function (node) {
                         return node.nodeType === 1 && node.classList && node.classList.contains('msg-row');
                     })[0];
-                    if (_vl) {
-                        // 虚拟列表：流式气泡挂进窗口容器，并标记 streaming 暂停窗口重排（避免每帧被 scroll 监听器打断）
-                        _vl.streaming = true;
-                        _vl.win.appendChild(sfrag);
-                    } else {
-                        chatMessages.appendChild(sfrag);
-                    }
+                    (_vl ? _vl.tail : chatMessages).appendChild(sfrag);
                     streamBubble = firstRow ? firstRow.querySelector('.msg-bubble') : null;
                     if (typeof SoundSystem !== 'undefined') SoundSystem.play('receive', currentRoleId || '');
                 }
@@ -7943,7 +8042,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     }
                 }
                 streamNodes = [];
-                if (_vl) _vl.streaming = false;
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                 if (_vl) vlRefresh(); else renderAllMessages();
@@ -8019,7 +8117,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         }
                     }
                     streamNodes = [];
-                    if (_vl) _vl.streaming = false;
                     aiSending = false;
                     if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                     if (_vl) vlRefresh(); else renderAllMessages();
@@ -8051,7 +8148,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         }
                     }
                     streamNodes = [];
-                    if (_vl) _vl.streaming = false;
                     aiSending = false;
                     if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                     if (_vl) vlRefresh(); else renderAllMessages();
@@ -8071,7 +8167,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     }
                 }
                 streamNodes = [];
-                if (_vl) _vl.streaming = false;
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                 if (_vl) vlRefresh(); else renderAllMessages();
@@ -8529,7 +8624,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                                 unsavedPreview.className = 'chat-unsaved-preview';
                                 unsavedPreview.setAttribute('data-unsaved-reply', 'true');
                                 unsavedPreview.textContent = '尚未保存 · 请复制保留\n' + fullText;
-                                chatMessages.appendChild(unsavedPreview);
+                                (_vl ? _vl.tail : chatMessages).appendChild(unsavedPreview);
                             }
                             if (typeof showToast === 'function') showToast('AI 回复尚未保存。上方文字暂留在当前页面，请先复制保留，再检查存储空间。');
                         } else {
@@ -8573,20 +8668,22 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                                 unsavedNotice.textContent = '尚未保存 · 请复制保留';
                                 unsavedNotice.style.cssText = 'margin:4px 0 8px 42px;font-size:11px;line-height:1.4;color:#B42318;';
                                 tempRow.appendChild(unsavedNotice);
-                                if (_vl) _vl.streaming = false;
                             } else if (tempRow && tempRow.parentNode) tempRow.remove();
                         }
                         if (replySaved && (replyMessages.length || aiStickerMessages.length || aiRoleGalleryMessages.length)) {
+                            const shouldPaceBubbles = activeChatModeForPrompt !== 'narration' &&
+                                activeChatModeForPrompt !== 'offline' &&
+                                activeChatModeForPrompt !== 'date' &&
+                                !(isGroupChat && currentGroup && currentGroup.settings && currentGroup.settings.chatMode === 'offline');
                             if (_vl) {
+                                if (shouldPaceBubbles && replyMessages.length && !isRegen) {
+                                    await appendReplyMessagesWithPacing(replyMessages, _vl.list.length, _vl.tail);
+                                }
                                 vlRefresh();
                             } else if (!isGroupChat && isRegen) {
                                 renderAllMessages();
                             } else {
                                 var aiMessageIndex = chatMessages.querySelectorAll('.msg-row[data-idx]').length;
-                                var shouldPaceBubbles = activeChatModeForPrompt !== 'narration' &&
-                                    activeChatModeForPrompt !== 'offline' &&
-                                    activeChatModeForPrompt !== 'date' &&
-                                    !(isGroupChat && currentGroup && currentGroup.settings && currentGroup.settings.chatMode === 'offline');
                                 if (replyMessages.length) {
                                     if (shouldPaceBubbles) {
                                         await appendReplyMessagesWithPacing(replyMessages, aiMessageIndex);
@@ -8820,13 +8917,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (bubbleId) selectedBubbles.add(String(bubbleId));
             chatMessages.classList.add('selecting');
             document.getElementById('selectBar').classList.add('show');
-            // 给所有消息行插入勾选圈
-            chatMessages.querySelectorAll('.msg-row').forEach(function (row) {
-                if (row.querySelector('.msg-select-check')) return;
-                var c = document.createElement('div');
-                c.className = 'msg-select-check';
-                row.insertBefore(c, row.firstChild);
-            });
             updateSelectionUI();
         }
 
@@ -8843,16 +8933,23 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             });
         }
 
+        function updateSelectionRow(row) {
+            const id = row.dataset.bubbleId || row.dataset.mid;
+            if (!id) return;
+            let check = row.querySelector('.msg-select-check');
+            if (!check) {
+                check = document.createElement('div');
+                check.className = 'msg-select-check';
+                row.insertBefore(check, row.firstChild);
+            }
+            const on = selectedBubbles.has(id);
+            check.classList.toggle('checked', on);
+            row.classList.toggle('ghost', on);
+        }
+
         function updateSelectionUI() {
             document.getElementById('selectCount').textContent = '已选 ' + selectedBubbles.size + ' 条';
-            chatMessages.querySelectorAll('.msg-row').forEach(function (row) {
-                var id = row.dataset.bubbleId || row.dataset.mid;
-                var c = row.querySelector('.msg-select-check');
-                if (!id || !c) return;
-                var on = selectedBubbles.has(id);
-                c.classList.toggle('checked', on);
-                row.classList.toggle('ghost', on);
-            });
+            chatMessages.querySelectorAll('.msg-row').forEach(updateSelectionRow);
         }
 
         function toggleSelectRow(row) {
@@ -11871,7 +11968,6 @@ body #plusPanelOverlay.active .plus-panel-sheet {
 /* Archive V19 original text flow, paper media, composer and text action matrix; existing DOM/handlers remain. */
 body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]){--archive-paper:#f7f7f7;--archive-ink:#333;--archive-secondary:#666;--archive-line:#d0d0d0;--archive-muted:#999;--archive-serif:"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;--archive-mono:"Courier New",monospace;}
 body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-stage{padding:15px 25px 30px!important;gap:30px!important;--chat-bubble-gap:30px;}
-body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-stage .vl-win{gap:30px;}
 body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-stage .msg-row{max-width:85%;align-items:flex-start;}
 body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup #chat-messages .msg-row .msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media){background:transparent!important;background-image:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:4px 0!important;margin-inline:0!important;min-width:0;font:14px/1.9 var(--archive-serif)!important;letter-spacing:1.5px!important;color:var(--archive-ink)!important;white-space:pre-wrap;overflow-wrap:anywhere;}
 body:is(.archive-v19-private,.archive-v19-group).chat-light-detail .phone-mockup #chat-messages .msg-row.sent .msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media){text-align:right;color:var(--archive-secondary)!important;}
