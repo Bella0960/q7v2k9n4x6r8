@@ -57,18 +57,49 @@
     const motion=root.matchMedia('(prefers-reduced-motion: reduce)');
     let w=0,h=0,frame=0,last=0,time=0,rectTime=0,rects=[],flakes=[],piles=[],mouse={x:null,y:null,px:null,py:null,radius:50};
     let dpr=0,hostRect=null;
+    // Keep the same collision candidates, but measure only the ones near the screen.
+    let targetsDirty=true,targets=new Set(),nearby=new Set();
+    const intersection=typeof root.IntersectionObserver==='function' && typeof root.MutationObserver==='function'
+      ? new root.IntersectionObserver(entries=>{
+        for(const entry of entries){
+          if(entry.isIntersecting&&targets.has(entry.target))nearby.add(entry.target);
+          else nearby.delete(entry.target);
+        }
+        rectTime=0;
+      },{rootMargin:'32px'}) : null;
+    const mutations=intersection ? new root.MutationObserver(records=>{
+      if(records.some(record=>record.type==='attributes' ||
+        [...record.addedNodes,...record.removedNodes].some(node=>node.nodeType===1))){
+        targetsDirty=true;
+        rectTime=0;
+      }
+    }) : null;
+    function refreshTargets(){
+      if(!targetsDirty)return;
+      targetsDirty=false;
+      const nextTargets=new Set(Array.from(area.querySelectorAll(opts.text)).slice(-250));
+      for(const el of targets)if(!nextTargets.has(el)){intersection.unobserve(el);nearby.delete(el);}
+      for(const el of nextTargets)if(!targets.has(el))intersection.observe(el);
+      targets=nextTargets;
+    }
     function allowed(){return !doc.hidden&&!motion.matches&&enabled(role)&&(!opts.active||opts.active())&&area.isConnected;}
     function resize(){
       const a=area.getBoundingClientRect();
       const left=Math.max(0,a.left),top=Math.max(0,a.top),right=Math.min(root.innerWidth,a.right),bottom=Math.min(root.innerHeight,a.bottom);
       const nw=Math.max(0,right-left),nh=Math.max(0,bottom-top),ratio=Math.min(root.devicePixelRatio||1,2);
+      if(!hostRect||left!==hostRect.left||top!==hostRect.top||nw!==w||nh!==h){
+        canvas.style.left=left+'px';canvas.style.top=top+'px';canvas.style.width=nw+'px';canvas.style.height=nh+'px';
+      }
       hostRect={left,top,right,bottom};
-      canvas.style.left=left+'px';canvas.style.top=top+'px';canvas.style.width=nw+'px';canvas.style.height=nh+'px';
       if(nw!==w||nh!==h||ratio!==dpr){w=nw;h=nh;dpr=ratio;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
     }
     function collect(){
       resize();if(!hostRect||!w||!h){rects=[];return;}
-      rects=Array.from(area.querySelectorAll(opts.text)).slice(-250).map(el=>{
+      if(intersection)refreshTargets();
+      const visibleTargets=intersection ? [...nearby].sort((a,b)=>
+        (a.compareDocumentPosition(b)&root.Node.DOCUMENT_POSITION_FOLLOWING)?-1:1)
+        : Array.from(area.querySelectorAll(opts.text)).slice(-250);
+      rects=visibleTargets.map(el=>{
         const r=el.getBoundingClientRect();
         return {el,top:r.top-hostRect.top,left:Math.max(0,r.left-hostRect.left),right:Math.min(w,r.right-hostRect.left),visible:r.width>0&&r.height>0&&r.top>=hostRect.top&&r.top<=hostRect.bottom&&r.right>hostRect.left&&r.left<hostRect.right};
       }).filter(r=>r.visible&&r.right>r.left);
@@ -124,13 +155,20 @@
     }
     function stop(){
       if(frame)root.cancelAnimationFrame(frame);frame=0;last=0;rectTime=0;
+      if(intersection){
+        intersection.disconnect();intersection.takeRecords();mutations.disconnect();
+        targets.clear();nearby.clear();targetsDirty=true;
+      }
       flakes=[];piles=[];rects=[];mouse={x:null,y:null,px:null,py:null,radius:50};
       ctx.clearRect(0,0,w,h);canvas.style.display='none';
     }
     function sync(){
       if(!allowed()){stop();return;}
       canvas.style.display='block';
-      if(!frame){collect();last=0;frame=root.requestAnimationFrame(animate);}
+      if(!frame){
+        if(mutations)mutations.observe(area,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
+        last=0;frame=root.requestAnimationFrame(animate);
+      }
     }
     function sweep(e){
       if(!frame||!hostRect)return;
