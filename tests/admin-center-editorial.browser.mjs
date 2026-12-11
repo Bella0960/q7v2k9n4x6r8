@@ -71,7 +71,11 @@ const server = createServer(async (request, response) => {
       response.end(JSON.stringify(json));
       return;
     }
-    if (!pathname.startsWith('/admin/')) { response.writeHead(404).end(); return; }
+    // Recovery is expected to navigate to the real sign-in document.
+    if (!pathname.startsWith('/admin/') && pathname !== '/account/index.html') {
+      response.writeHead(404).end();
+      return;
+    }
     const filename = path.resolve(root, '.' + pathname);
     if (!filename.startsWith(root + path.sep)) { response.writeHead(403).end(); return; }
     const content = await readFile(filename);
