@@ -121,7 +121,7 @@ async function expandOverview(page) {
 
 async function openInvite(page) {
   await expandOverview(page);
-  await page.locator('.group-home-members [data-group-action="invite"]').click();
+  await page.locator('.archive-group-member-actions [data-group-action="invite"]').click();
   await page.locator(inviteCandidates).first().waitFor();
 }
 
@@ -408,7 +408,7 @@ test('6. roles already in the group are not offered again', async () => {
       const remaining = await candidateIds(page);
       assert.deepEqual(remaining, ['c4']);
       assert.equal(await page.locator(inviteCandidates).count(), 1);
-      await page.getByRole('button', { name: '关闭', exact: true }).click();
+      await page.getByRole('button', { name: '[ CLOSE ]', exact: true }).click();
       assert.equal((await page.locator('.group-home-members').innerText()).includes('角色3'), true);
     });
 });
@@ -424,9 +424,9 @@ test('7. a removed member becomes invitable again', async () => {
       await openInvite(page);
       assert.deepEqual((await candidateIds(page)).sort(), ['c3', 'c4']);
 
-      await page.getByRole('button', { name: '关闭', exact: true }).click();
+      await page.getByRole('button', { name: '[ CLOSE ]', exact: true }).click();
       await expandOverview(page);
-      await page.locator('.group-home-members [data-group-action="remove"]').click();
+      await page.locator('.archive-group-member-actions [data-group-action="remove"]').click();
       await page.locator('dialog [data-group-action="remove-review"][data-target="c2"]').click();
       await page.getByRole('button', { name: '确认移除' }).click();
       await page.waitForFunction(() => document.querySelectorAll('.group-home-members [data-group-action="member"]').length === 1);
@@ -555,7 +555,7 @@ test('10. legacy group-play and group-management controls still work', async () 
     '/chat/chat/group-play.html?id=g1', async (page) => {
       await page.waitForFunction(() => document.querySelectorAll('.group-home-members [data-group-action="member"]').length === 2);
       await expandOverview(page);
-      await page.locator('.group-home-list [data-group-action="name"]').click();
+      await page.locator('.archive-group-folder[data-archive-folder="01"] [data-group-action="name"]').click();
       await page.getByRole('textbox', { name: '群组名称' }).fill('新群名');
       await page.getByRole('button', { name: '保存', exact: true }).click();
       await page.waitForFunction(() => {
@@ -595,30 +595,32 @@ test('group overview starts collapsed and expands a photo-first drawer at mobile
       await cover.waitFor({ state: 'visible' });
       assert.equal((await cover.textContent()).trim(), '', 'banner image must have no overlaid name or count');
       assert.equal((await page.locator('.group-home-name').textContent()).trim(), '测试群聊');
-      assert.match(await page.locator('.group-home-count').textContent(), /3 位成员/);
+      assert.match(await page.locator('.group-home-count').textContent(), /3 MEMBERS/);
       const expand = page.locator('[data-group-action="expand"]');
       const drawer = page.locator('#groupHomeDrawer');
       assert.equal(await expand.getAttribute('aria-expanded'), 'false');
-      assert.equal(await drawer.getAttribute('aria-hidden'), 'true');
-      assert.notEqual(await drawer.getAttribute('inert'), null);
+      const memberActionPanel = drawer.locator('.archive-group-member-actions');
+      assert.equal(await drawer.getAttribute('aria-hidden'), 'false', 'the initial four-member preview is accessible');
+      assert.equal(await drawer.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'true');
+      assert.notEqual(await memberActionPanel.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.isVisible(), false);
+      assert.equal(await drawer.locator('.group-home-member:visible').count(), 3);
       await expand.click();
       assert.equal(await expand.getAttribute('aria-expanded'), 'true');
-      assert.equal(await drawer.getAttribute('aria-hidden'), 'false');
-      assert.equal(await drawer.getAttribute('inert'), null);
-      assert.equal(await page.locator('.group-home-members > button').count(), 5);
-      const actions = await page.locator('.group-home-members > button').evaluateAll((items) =>
-        items.slice(-2).map((item) => item.getAttribute('data-group-action')));
-      assert.deepEqual(actions, ['invite', 'remove'], 'dashed +/- must directly follow last avatar');
-      assert.equal(await page.locator('.group-home-member-add').count(), 2);
-      const dashed = await page.locator('.group-home-add-icon').first().evaluate((el) =>
-        getComputedStyle(el).borderTopStyle);
-      assert.equal(dashed, 'dashed');
-      const background = await page.locator('.group-home-tools button').first().evaluate((el) =>
-        getComputedStyle(el).backgroundColor);
-      assert.equal(background, 'rgba(0, 0, 0, 0)', 'action grid must be transparent');
-      assert.equal(await page.locator('.group-home-quick [role="switch"]').count(), 3);
-
-      const mute = page.locator('.group-home-quick [data-target="muted"]');
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'false');
+      assert.equal(await memberActionPanel.getAttribute('inert'), null);
+      assert.equal(await page.locator('.group-home-members > button').count(), 3);
+      const actions = await page.locator('.archive-group-member-actions > button').evaluateAll((items) =>
+        items.map((item) => item.getAttribute('data-group-action')));
+      assert.deepEqual(actions, ['invite', 'remove'], 'V19 text actions follow the member archive');
+      const memberActions = page.locator('.archive-group-member-actions');
+      assert.ok(await memberActions.isVisible());
+      const grid = await page.locator('.group-home-members').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length);
+      assert.equal(grid, 4, 'V19 member archive has four columns');
+      await page.locator('.archive-group-folder[data-archive-folder="02"] > summary').click();
+      assert.equal(await page.locator('.archive-group-folder[data-archive-folder="02"] [role="switch"]').count(), 2);
+      const mute = page.locator('.archive-group-folder[data-archive-folder="02"] [data-target="muted"]');
       await mute.click();
       const saved = await readStorage(page, 'phone_groups');
       assert.equal(saved[0].preferences.muted, true, 'quick toggle retains existing storage behavior');
@@ -628,10 +630,13 @@ test('group overview starts collapsed and expands a photo-first drawer at mobile
       await page.locator('[data-group-action="cover"]').click();
       assert.ok(await page.getByRole('button', { name: '更换群头像' }).isVisible());
       assert.ok(await page.getByRole('button', { name: '更换群背景' }).isVisible());
-      await page.getByRole('button', { name: '关闭', exact: true }).click();
+      await page.getByRole('button', { name: '[ CLOSE ]', exact: true }).click();
 
       await page.locator('[data-group-action="expand"]').click();
-      assert.equal(await page.locator('#groupHomeDrawer').getAttribute('aria-hidden'), 'true');
+      assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+      assert.equal(await memberActionPanel.getAttribute('aria-hidden'), 'true');
+      assert.notEqual(await memberActionPanel.getAttribute('inert'), null);
+      assert.equal(await memberActionPanel.isVisible(), false);
       assert.equal((await cover.textContent()).trim(), '');
       assert.equal(await page.evaluate(() =>
         document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), true,

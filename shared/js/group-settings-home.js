@@ -118,18 +118,20 @@
     }
     function avatar(url, label) {
       var tile = node('span', '', 'group-home-avatar');
+      if(/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url||''))url='';
       if (/^(?:data:image\/(?:jpeg|png|webp|gif);|https?:\/\/|blob:|\.\.?\/)/i.test(url || '')) {
         var image = node('img');
         image.src = url;
         image.alt = '';
+        image.addEventListener('error',function(){image.remove();tile.classList.add('archive-gray-avatar');},{once:true});
         tile.append(image);
-      } else tile.textContent = label.slice(0, 1);
+      } else tile.classList.add('archive-gray-avatar');
       return tile;
     }
     function row(label, action, value) {
       var item = button('', action);
       item.className = 'group-home-row';
-      item.append(node('span', label), node('small', value || '›'));
+      item.append(node('span', label), node('small', value || '[ VIEW ]'));
       return item;
     }
     function toggle(group, field, label) {
@@ -149,6 +151,7 @@
       var current = state();
       if (!current) return;
       if (activeView === 'manage') { selectMembers('manage'); return; }
+      var folderState=new Map(Array.from(home.querySelectorAll('.archive-group-folder[data-archive-folder]'),function(d){return [d.dataset.archiveFolder,d.open];}));
       var group = current.group;
       var canManage = governance.rank(group, '__user') >= 2;
       var name = group.name || '未命名群聊';
@@ -168,7 +171,8 @@
         photo.hidden = false;
         cover.classList.add('has-photo');
       }
-      usePhoto(group.avatar);
+      if(!/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(group.avatar||''))usePhoto(group.avatar);
+      photo.addEventListener('error',function(){photo.hidden=true;cover.classList.remove('has-photo');});
       cover.append(photo);
       if (wallpaper && typeof wallpaper.getByKey === 'function') {
         Promise.resolve(wallpaper.getByKey(bgKey)).then(function (url) {
@@ -178,8 +182,12 @@
 
       var identity = button('', 'name');
       identity.className = 'group-home-identity';
-      identity.append(node('span', name, 'group-home-name'),
-        node('small', (group.members.length + 1) + ' 位成员', 'group-home-count'));
+      var groupPortrait=avatar(group.avatar, name);
+      groupPortrait.classList.add('archive-group-portrait');
+      var groupIdLabel=node('span','G:'+gid,'archive-group-id');
+      var portraitFrame=node('span','','archive-group-portrait-frame');portraitFrame.append(groupIdLabel,groupPortrait);
+      var identityText=node('span','','archive-group-identity-text');identityText.append(node('span',name,'group-home-name'),node('small',(group.members.length+1)+' MEMBERS','group-home-count'));
+      identity.append(portraitFrame,identityText);
 
       var expand = button('', 'expand');
       expand.className = 'group-home-expand';
@@ -191,73 +199,78 @@
       var stroke = document.createElementNS(chevron.namespaceURI, 'path');
       stroke.setAttribute('d', 'm6 9 6 6 6-6');
       chevron.append(stroke);
-      expand.append(chevron, node('span', drawerExpanded ? '收起' : '展开', 'group-home-expand-label'));
+      expand.append(node('span','MEMBERS','archive-group-members-label'),node('span',String(group.members.length+1).padStart(2,'0'),'group-home-expand-label'),node('span','+','archive-group-fold'));
 
       var drawer = node('div', '', 'group-home-drawer' + (drawerExpanded ? ' is-expanded' : ''));
       drawer.id = 'groupHomeDrawer';
-      drawer.setAttribute('aria-hidden', String(!drawerExpanded));
-      if (!drawerExpanded) drawer.setAttribute('inert', '');
+      drawer.setAttribute('aria-hidden', 'false');
       var inside = node('div', '', 'group-home-drawer-inner');
 
       // One horizontal strip: member portraits followed immediately by dashed +/- tiles.
       var memberRow = node('div', '', 'group-home-members');
       memberRow.setAttribute('aria-label', '群成员');
-      memberRow.tabIndex = drawerExpanded ? 0 : -1;
+      memberRow.tabIndex = 0;
       var members = [{name: (group.preferences || {}).myNickname || me.nickname || me.name || '我',
         avatar: me.avatar, id: '__user'}].concat(group.members);
-      members.forEach(function (member) {
+      members.forEach(function (member,index) {
         var label = displayName(member);
         var item = button('', member.id === '__user' ? 'myNickname' : 'member', member.id);
         item.className = 'group-home-member';
-        item.append(avatar(member.avatar, label), node('span', label));
+        item.append(node('small',String(index+1).padStart(2,'0'),'archive-member-number'),avatar(member.avatar, label), node('span', label));
         memberRow.append(item);
       });
-      [['invite', '+', '邀请'], ['remove', '−', '移除']].forEach(function (entry) {
-        var item = button('', entry[0]);
-        item.className = 'group-home-member-add';
-        item.disabled = !canManage;
-        item.setAttribute('aria-label', entry[2] + '成员');
-        item.append(node('span', entry[1], 'group-home-add-icon'),
-          node('span', entry[2], 'group-home-add-caption'));
-        memberRow.append(item);
+      var memberActions=node('div','','archive-group-member-actions');
+      memberActions.inert=!drawerExpanded;
+      memberActions.setAttribute('aria-hidden',String(!drawerExpanded));
+      [['invite','[ + INVITE ]','邀请'],['remove','[ − REMOVE ]','移除']].forEach(function(entry){
+        var item=button(entry[1],entry[0]);item.disabled=!canManage;item.setAttribute('aria-label',entry[2]+'成员');memberActions.appendChild(item);
       });
-      inside.append(memberRow);
-
-      // Existing registered tile actions are reused; no background cards.
-      var grid = node('div', '', 'group-home-tools');
-      tiles.forEach(function (tool) {
-        if (tool.visible && !tool.visible(group)) return;
-        var item = button(tool.label, tool.action, tool.id);
-        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('aria-hidden', 'true');
-        var path = document.createElementNS(svg.namespaceURI, 'path');
-        path.setAttribute('d', tool.icon || 'M4 12h16');
-        svg.append(path);
-        item.prepend(svg);
-        grid.append(item);
+      inside.append(memberRow,memberActions);drawer.append(inside);
+      function folder(i,cn,en,open){
+        var d=node('details','','archive-group-folder');d.dataset.archiveFolder=i||'manage';d.open=folderState.has(d.dataset.archiveFolder)?folderState.get(d.dataset.archiveFolder):!!open;
+        var summary=node('summary'),title=node('span','','archive-group-folder-title');
+        title.append(node('small',i),node('span',cn),node('small',en));summary.append(title,node('span','+','archive-group-fold'));
+        var body=node('div','','archive-group-folder-body');d.append(summary,body);return {d:d,body:body};
+      }
+      function numbered(parent,control,i){control.dataset.archiveIndex=String(i).padStart(2,'0');parent.appendChild(control);}
+      var settingsLabel=node('div','','archive-group-section-label');settingsLabel.append(node('span','SETTINGS'));
+      var system=button('SYSTEM','legacy');system.className='archive-group-system';settingsLabel.append(system);
+      var groupFolder=folder('01','群资料','GROUP',true),notifyFolder=folder('02','通知','NOTIFY'),archiveFolder=folder('03','归档','ARCHIVE'),playFolder=folder('04','群聊玩法','GROUP PLAY');
+      numbered(groupFolder.body,row('群聊名称','name',name),1);
+      numbered(groupFolder.body,row('群公告','notice','[ VIEW ]'),2);
+      numbered(groupFolder.body,row('我在本群的昵称','myNickname',(group.preferences||{}).myNickname||'未设置'),3);
+      numbered(groupFolder.body,row('群成员管理','manage','[ VIEW ]'),5);
+      numbered(groupFolder.body,row('群备注','alias',read('chat_group_alias_'+gid,'')||'未填写'),6);
+      numbered(groupFolder.body,toggle(group,'showMemberNicknames','显示成员昵称'),7);
+      numbered(groupFolder.body,toggle(group,'savedToContacts','保存到通讯录'),8);
+      numbered(notifyFolder.body,toggle(group,'pinned','置顶聊天'),1);
+      numbered(notifyFolder.body,toggle(group,'muted','消息免打扰'),2);
+      numbered(archiveFolder.body,row('查找聊天记录','search','[ SEARCH ]'),1);
+      numbered(archiveFolder.body,row('聊天背景','background','[ WALLPAPER ]'),3);
+      var handled=new Set(['notice','search','background']);var next=7;
+      tiles.forEach(function(tool){
+        if(handled.has(tool.id)||(tool.visible&&!tool.visible(group)))return;
+        var item=button('',tool.action,tool.id);item.className='group-home-row';
+        item.append(node('span',tool.label),node('small','[ VIEW ]'));numbered(archiveFolder.body,item,next++);
       });
-      inside.append(grid);
-
-      var switches = node('div', '', 'group-home-quick');
-      quick.forEach(function (field) { switches.append(toggle(group, field[0], field[1])); });
-      inside.append(node('h2', '快捷设置'), switches);
-
-      var rows = node('div', '', 'group-home-list');
-      rows.append(row('群组管理', 'manage'), row('群组名称', 'name', name),
-        row('备注', 'alias', read('chat_group_alias_' + gid, '') || '未填写'),
-        row('我在群组的昵称', 'myNickname', (group.preferences || {}).myNickname || '未设置'),
-        toggle(group, 'showMemberNicknames', '显示成员昵称'),
-        row('群聊玩法与记忆', 'advanced'), row('其他群聊选项', 'legacy'));
-      inside.append(node('h2', '群组设置'), rows);
-      drawer.append(inside);
-      home.replaceChildren(cover, identity, expand, drawer, live);
+      numbered(archiveFolder.body,row('导出与清理聊天记录','legacy','[ VIEW ]'),9);
+      numbered(playFolder.body,row('群聊机制','advanced','[ VIEW ]'),1);
+      ['owner','members','memory','games'].forEach(function(key,i){
+        if(key==='owner'&&String(group.ownerId||'__user')!=='__user')return;
+        var labels={owner:'群主与权限',members:'成员资料与发言',memory:'群聊记忆',games:'游戏与活动'};
+        var link=node('a','','group-home-row');link.href='group-play.html?id='+encodeURIComponent(gid)+'&category='+key;
+        link.append(node('span',labels[key]),node('small','[ VIEW ]'));numbered(playFolder.body,link,i+2);
+      });
+      var folderRoot=node('div','','archive-group-settings');
+      folderRoot.append(settingsLabel,groupFolder.d,notifyFolder.d,archiveFolder.d,playFolder.d);
+      var manage=folder('','[ MANAGE ]','',false);numbered(manage.body,row('更多群管理','legacy','[ VIEW ]'),1);folderRoot.appendChild(manage.d);
+      home.replaceChildren(cover, identity, expand, drawer, folderRoot, live);
     }
     function show(label, items) {
       var heading = node('h2', label);
       var status = node('p', '', 'group-settings-status');
       status.setAttribute('role', 'status');
-      dialog.replaceChildren(heading, ...items, status, button('关闭', 'close'));
+      dialog.replaceChildren(heading, ...items, status, button('[ CLOSE ]', 'close'));
       if (!dialog.open) dialog.showModal();
     }
     function edit(label, value, limit, save, readonly) {
@@ -377,13 +390,14 @@
         var trigger = home.querySelector('[data-group-action="expand"]');
         if (!drawer || !trigger) { render(); return; }
         drawer.classList.toggle('is-expanded', drawerExpanded);
-        drawer.setAttribute('aria-hidden', String(!drawerExpanded));
-        if (drawerExpanded) drawer.removeAttribute('inert');
-        else drawer.setAttribute('inert', '');
+        drawer.setAttribute('aria-hidden','false');
+        drawer.removeAttribute('inert');
+        var actions=drawer.querySelector('.archive-group-member-actions');
+        if(actions){actions.inert=!drawerExpanded;actions.setAttribute('aria-hidden',String(!drawerExpanded));}
         trigger.setAttribute('aria-expanded', String(drawerExpanded));
-        trigger.querySelector('.group-home-expand-label').textContent = drawerExpanded ? '收起' : '展开';
+        // The count remains the real member total; the + glyph rotates via aria-expanded.
         var strip = drawer.querySelector('.group-home-members');
-        if (strip) strip.tabIndex = drawerExpanded ? 0 : -1;
+        if (strip) strip.tabIndex = 0;
       },
       preference: function (id, target) { setPreference(id, target.getAttribute('aria-checked') !== 'true'); },
       name: function () {
@@ -460,6 +474,12 @@
       if (event.key === 'phone_groups' || event.key === 'chat_pin_' + gid) render();
     });
     render();
+    // Open only the existing permission-checked notice viewer for a live member.
+    if (new URLSearchParams(location.search).get('archiveNotice') === '1' && state()) {
+      var url = new URL(location.href);url.searchParams.delete('archiveNotice');
+      history.replaceState(history.state,'',url.href);
+      handlers.notice();
+    }
   }
 
   root.GroupSettingsHome = Object.freeze({mount:mount, registerAction:registerAction, registerTile:registerTile});

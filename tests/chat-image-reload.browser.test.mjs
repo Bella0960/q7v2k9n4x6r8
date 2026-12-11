@@ -8,6 +8,7 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { chromium } from 'playwright';
 
@@ -71,7 +72,7 @@ test('asset images survive reload and cached full re-render', async (t) => {
   // Upload through the real plus → privacy consent → file chooser path.
   await page.locator('#plus-action-btn').click();
   await page.waitForTimeout(300);
-  await page.locator('[data-feat="img"]').first().click();
+  await page.locator('#archiveV19Matrix [data-archive-action="img"]').click();
   await page.waitForTimeout(300);
   const chooserPromise = page.waitForEvent('filechooser');
   const consent = page.locator('#chatImagePrivacyContinue');
@@ -120,4 +121,32 @@ test('asset images survive reload and cached full re-render', async (t) => {
   const imageMessage = stored.find(m => m.type === 'image');
   assert.ok(imageMessage?.assetId && imageMessage?.mid, 'message keeps assetId and mid');
   assert.ok(!String(imageMessage.img || '').startsWith('data:'), 'no new base64 payload in chat history');
+
+  // Real document upload, IndexedDB bytes, reload, and actual browser download.
+  const bytes = Buffer.from('V19 file archive fixture\n档案内容','utf8');
+  await page.locator('#plus-action-btn').click();
+  await page.locator('#archiveV19Matrix [data-archive-action="file"]').click();
+  const fileChooser = page.waitForEvent('filechooser');
+  await page.locator('#archiveFileChoose').click();
+  await (await fileChooser).setFiles({name:'archive-fixture.txt',mimeType:'text/plain',buffer:bytes});
+  const ticket = page.locator('.archive-file-ticket');
+  await ticket.waitFor({state:'visible'});
+  assert.match(await ticket.textContent(),/FILE ARCHIVE/);
+  assert.match(await ticket.textContent(),/archive-fixture\.txt/);
+  const fileMessage = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_img-r1')||'[]').find(m=>m.type==='file'));
+  assert.ok(fileMessage?.assetId && fileMessage?.mid);
+  assert.deepEqual(fileMessage.file,{name:'archive-fixture.txt',size:bytes.length,kind:'TXT'});
+  assert.equal(fileMessage.img,undefined);
+  assert.equal(fileMessage.file.url,undefined);
+  await page.reload({waitUntil:'load'});
+  await ticket.waitFor({state:'visible'});
+  await ticket.click();
+  await page.locator('#archiveFileSave').waitFor({state:'visible'});
+  const downloading = page.waitForEvent('download');
+  await page.locator('#archiveFileSave').click();
+  const download = await downloading;
+  assert.equal(download.suggestedFilename(),'archive-fixture.txt');
+  assert.deepEqual(await readFile(await download.path()),bytes,'restored file must be byte-identical');
+  await page.locator('#archiveFileClose').click();
+  assert.deepEqual(errors, [], 'file attachment produces no page errors');
 });

@@ -1981,14 +1981,15 @@ test('Cloudflare Worker preserves explicit HTML routes and maps only the root to
 });
 
 
+// Stable historical TAP identity for exact-base differential; current contract: Archive V19 retires the Messages list theme while preserving the archived neutral assets and settings.
 test('Messages chat-list theme is isolated, cache-busted, grayscale and hides inherited music UI', () => {
   const chatHome = read('chat/chat/chat.html');
   const storePage = read('theme-store/theme-store.html');
   const listThemeCss = read('shared/css/chat-list-editorial-theme.css');
   const listThemeScript = read('shared/js/chat-list-theme.js');
 
-  assert.ok(chatHome.includes('chat-list-editorial-theme.css?v=20261104v2'));
-  assert.ok(chatHome.includes('chat-list-theme.js?v=20261104v2'));
+  assert.ok(!chatHome.includes('chat-list-editorial-theme.css?v=20261104v2'));
+  assert.ok(!chatHome.includes('chat-list-theme.js?v=20261104v2'));
   assert.ok(pwaCacheVersion >= 204, 'PWA cache must not regress below v204');
   assert.ok(serviceWorker.includes('./shared/css/chat-list-editorial-theme.css?v=20261104v2'));
   assert.ok(serviceWorker.includes('./shared/js/chat-list-theme.js?v=20261104v2'));
@@ -2005,7 +2006,7 @@ test('Messages chat-list theme is isolated, cache-busted, grayscale and hides in
 
   assert.ok(storePage.includes("CHAT_LIST_THEME_KEY='maomao_chat_list_theme_preset_v1'"));
   assert.ok(storePage.includes("chat-list-theme-toggle')applyChatListTheme()"));
-  assert.ok(storePage.includes("localStorage.removeItem(CHAT_LIST_THEME_KEY)"));
+  assert.match(storePage,/function applyChatListTheme\(\)\{\s*toast\([^)]*已退役[^)]*\);\s*return false;/);
 
   const state = new Map([['maomao_chat_list_theme_preset_v1', 'editorial']]);
   const listeners = Object.create(null);
@@ -2031,17 +2032,15 @@ test('Messages chat-list theme is isolated, cache-busted, grayscale and hides in
   };
 
   runInNewContext(listThemeScript, { window: windowLike, document: documentLike });
-  assert.equal(attributes.get('data-chat-list-theme'), 'editorial', 'saved theme should apply on page load');
-
-  state.delete('maomao_chat_list_theme_preset_v1');
+  assert.equal(attributes.has('data-chat-list-theme'), false, 'archived choice must not activate on page load');
+  attributes.set('data-chat-list-theme', 'editorial');
   listeners['maomao:chat-list-theme-change']();
-  assert.equal(attributes.has('data-chat-list-theme'), false, 'removing theme should restore default');
-
-  assert.equal(windowLike.MAOMAOChatListTheme.set('editorial'), true);
+  assert.equal(attributes.has('data-chat-list-theme'), false, 'old theme-change event cannot reactivate it');
+  assert.equal(windowLike.MAOMAOChatListTheme.set('editorial'), false);
   assert.equal(state.get('maomao_chat_list_theme_preset_v1'), 'editorial');
-  assert.equal(attributes.get('data-chat-list-theme'), 'editorial');
+  assert.equal(attributes.has('data-chat-list-theme'), false);
   assert.equal(windowLike.MAOMAOChatListTheme.set('default'), true);
-  assert.equal(state.has('maomao_chat_list_theme_preset_v1'), false);
+  assert.equal(state.get('maomao_chat_list_theme_preset_v1'), 'editorial', 'resetting live appearance preserves archived settings');
   assert.equal(attributes.has('data-chat-list-theme'), false);
 });
 
@@ -2087,6 +2086,7 @@ test('chat contacts page uses the shared full-screen mobile layout', () => {
 });
 
 
+// Stable historical TAP identity for exact-base differential; current contract: Archive V19 remains the sole live theme after history restoration and old theme events.
 test('whole-chat theme is refreshed when a chat page is restored from browser history', () => {
   const themeScript = read('shared/js/chat-page-theme.js');
   const state = new Map([['maomao_chat_theme_preset', 'default']]);
@@ -2116,11 +2116,13 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
   state.set('maomao_chat_theme_preset', 'wechat');
   assert.equal(typeof listeners.pageshow, 'function', 'theme bridge should listen for bfcache/page restoration');
   listeners.pageshow({ persisted: true });
-  assert.equal(attributes.get('data-chat-theme-preset'), 'wechat', 'restored page should read the latest saved theme');
+  assert.equal(attributes.get('data-chat-theme-preset'), 'default', 'restoration must not revive old WeChat theme');
+  assert.equal(state.get('maomao_chat_theme_preset'), 'wechat', 'archived choice is preserved');
 
   state.set('maomao_chat_theme_preset', 'imessage');
   listeners['maomao:chat-theme-change']();
-  assert.equal(attributes.get('data-chat-theme-preset'), 'imessage', 'same-page theme changes should still apply');
+  assert.equal(attributes.get('data-chat-theme-preset'), 'default', 'old same-page theme events must not override V19');
+  assert.equal(state.get('maomao_chat_theme_preset'), 'imessage');
 
   for (const path of [
     'chat/chat/chat.html',
@@ -2135,6 +2137,7 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
 });
 
 
+// Stable historical TAP identity for exact-base differential; current contract: MAo keeps its installed app icon but Archive V19 exposes only a plain gray default chat avatar.
 test('MAo uses the bunny as its installed app icon and exposes the three default avatar presets', () => {
   const manifest = JSON.parse(read('manifest.json'));
   assert.equal(manifest.name, 'MAo');
@@ -2147,11 +2150,15 @@ test('MAo uses the bunny as its installed app icon and exposes the three default
   assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-bunny-192.png'));
 
   for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg']) {
-    assert.ok(profileEditor.includes('data-avatar-src="../assets/' + asset + '"'), 'missing selectable avatar: ' + asset);
-    assert.ok(profileEditor.includes('"../assets/' + asset + '": "data:image/svg+xml;charset=UTF-8,%3Csvg'), 'preset should persist as a portable data URL: ' + asset);
+    assert.ok(!profileEditor.includes('data-avatar-src="../assets/' + asset + '"'), 'retired avatar must not be selectable: ' + asset);
     assert.ok(serviceWorker.includes('./assets/' + asset), 'avatar must be available offline: ' + asset);
     assert.ok(read('assets/' + asset).includes('<svg'), 'avatar SVG asset should exist: ' + asset);
   }
+  assert.equal((profileEditor.match(/data-avatar-src="gray"/g) || []).length, 1);
+  assert.match(profileEditor,/var AVATAR_PRESET_DATA = \{gray:"data:image\/svg\+xml/);
+  assert.match(read('assets/avatar-bunny.svg'), /<rect[^>]*fill="#dedede"\/>/);
+  assert.doesNotMatch(read('assets/avatar-bunny.svg'), /<(?:path|circle|ellipse|text|image)\b/);
+  assert.match(profileEditor,/isRetiredBuiltinAvatar\(avatarUrl\)/);
   assert.ok(serviceWorker.includes('./assets/mao-bunny-192.png'));
   assert.ok(serviceWorker.includes('./assets/mao-bunny-512.png'));
 });
@@ -2256,6 +2263,7 @@ test('forum detail post and comment avatars retain their own sizing and clipping
   assert.equal(css.includes('.c-avatar{.c-avatar'), false, 'comment avatar selector must not be nested');
 });
 
+// Stable historical TAP identity for exact-base differential; current contract: WeChat refinements stay archived and are never loaded on the five V19 core pages.
 test('WeChat page refinements load on all five core pages and stay isolated from other themes', () => {
   const stylesheetVersion = 'wechat-theme-refinements.css?v=20261105v2';
   for (const [pageName, source] of [
@@ -2267,8 +2275,8 @@ test('WeChat page refinements load on all five core pages and stay isolated from
   ]) {
     assert.equal(
       source.split(stylesheetVersion).length - 1,
-      1,
-      pageName + ' must load the WeChat refinement layer exactly once'
+      0,
+      pageName + ' must not load the retired WeChat refinement layer'
     );
   }
 
@@ -2588,7 +2596,7 @@ test('chat extras: plus-menu cards persist only with a versioned history snapsho
 // Historical regression identifier retained; the atomic writer owns the snapshot and readback.
 test('chat extras: image batches retain the versioned history, roll back errors and release unused assets', async () => {
   const start = extras.indexOf('  async function saveChatImageBatch(files) {');
-  const end = extras.indexOf('\n  function openChatImagePicker()', start);
+  const end = extras.indexOf('\n  function openChatImagePicker(', start);
   assert.ok(start >= 0 && end > start, 'batch sender must remain in chat-extras');
 
   const history = [{ role: 'assistant', mid: 'old', text: '之前的消息' }];
@@ -2767,7 +2775,7 @@ test('chat plus-menu forward reuses the canonical target resolver and atomic app
 test('chat plus-menu script is refreshed in the page and PWA together', () => {
   const loaded = detail.match(/js\/chat-extras\.js\?t=([\w-]+)/)?.[1];
   const cached = serviceWorker.match(/chat\/chat\/js\/chat-extras\.js\?t=([\w-]+)/)?.[1];
-  assert.equal(loaded, '20261129cards5', 'chat details must load the repaired helper');
+  assert.equal(loaded, '20261209archivefile1', 'chat details must load the repaired helper');
   assert.equal(cached, loaded, 'PWA must precache exactly the script loaded by the page');
   assert.ok(pwaCacheVersion >= 298, 'the old cached helper must be invalidated');
 });

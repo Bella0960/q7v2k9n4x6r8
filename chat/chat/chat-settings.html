@@ -1157,6 +1157,72 @@
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
+<style id="archive-v19-settings-layout">
+/* V19原稿: SETTINGS INDEX, numbered text rows, centered bracket navigation. */
+body.r91-v11-settings{--archive-paper:#f7f7f7;--archive-ink:#333;--archive-muted:#999;--archive-rule:#d0d0d0;--archive-line:#eaeaea;--archive-serif:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;--archive-mono:'Courier New',monospace;--archive-ease:cubic-bezier(.34,1.56,.64,1)}
+body.r91-v11-settings .phone-mockup{background:var(--archive-paper)!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+body.r91-v11-settings .phone-mockup>.status-bar,body.r91-v11-settings .cs-footer{display:none!important}
+body.r91-v11-settings .cs-stage{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;max-height:none!important;width:100%!important;padding:0 25px calc(44px + env(safe-area-inset-bottom,0px))!important;background:var(--archive-paper)!important;color:var(--archive-ink);display:block!important;overflow:auto!important;box-sizing:border-box}
+/* Keep focused/scrolled settings below the sticky V19 heading, including device safe area. */
+body.r91-v11-settings .cs-stage{scroll-padding-top:calc(64px + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(44px + env(safe-area-inset-bottom,0px))}
+body.r91-v11-settings .cs-topbar{position:sticky!important;top:0!important;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,48%) minmax(0,1fr);align-items:center!important;justify-content:initial!important;gap:0!important;margin:0 -25px!important;padding:calc(10px + env(safe-area-inset-top,0px)) 25px 6px!important;min-height:48px;background:var(--archive-paper)!important;box-shadow:none!important;border:0!important;z-index:30}
+body.r91-v11-settings .cs-top-left,body.r91-v11-settings .cs-top-right{width:auto!important;height:auto!important;min-width:0;display:flex!important}
+body.r91-v11-settings #btnBack{width:auto!important;height:32px!important;min-width:44px;border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;color:var(--archive-ink)!important}
+body.r91-v11-settings #btnBack svg{display:none!important}
+body.r91-v11-settings #btnBack:after{content:'[ BACK ]'}
+body.r91-v11-settings .cs-title{position:static!important;transform:none!important;width:100%;min-width:0;font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;text-transform:uppercase;text-align:center!important;color:var(--archive-muted)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.archive-settings-hero{position:relative;height:160px;margin:0 -25px 30px}.archive-settings-cover{position:absolute;inset:0;background:#dedede;mask-image:linear-gradient(to bottom,transparent 0%,black 12%,black 64%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 12%,black 64%,transparent 100%)}
+.archive-settings-hero-title{position:absolute;bottom:8px;left:25px;font:24px var(--archive-serif);letter-spacing:4px;color:var(--archive-ink)}
+.archive-settings-hero-title small{display:block;font:9px var(--archive-mono);letter-spacing:2px;color:var(--archive-muted);margin-top:9px}
+.archive-settings-identity{display:flex;align-items:flex-end;gap:16px;margin:0 0 26px;min-width:0}
+.archive-settings-portrait{width:72px;height:90px;flex:0 0 72px;background:#dedede;overflow:hidden}
+.archive-settings-portrait img{width:100%;height:100%;object-fit:cover;filter:grayscale(100%);display:block}
+.archive-settings-name{display:block;font:22px var(--archive-serif);letter-spacing:2px;overflow-wrap:anywhere}
+.archive-settings-kicker{display:block;margin-top:8px;font:9px var(--archive-mono);letter-spacing:1px;color:var(--archive-muted)}
+body.r91-v11-settings .cs-meta{margin:8px 0 0!important;padding:0!important;font:10px/1.6 var(--archive-serif)!important;color:var(--archive-muted)!important;white-space:normal}
+.archive-settings-folder{border-bottom:1px dashed var(--archive-line);margin:0}
+.archive-settings-folder>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:17px 0;box-sizing:border-box;cursor:pointer;color:var(--archive-ink)}
+.archive-settings-folder>summary::-webkit-details-marker{display:none}
+.archive-settings-folder-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font:13px var(--archive-serif);letter-spacing:1px}
+.archive-settings-folder-title small{font:8px var(--archive-mono);letter-spacing:1px;color:#aaa}
+.archive-settings-folder-sign{font:14px var(--archive-mono);color:var(--archive-muted);transition:transform .4s var(--archive-ease)}
+.archive-settings-folder[open]>summary .archive-settings-folder-sign{transform:rotate(45deg);color:var(--archive-ink)}
+.archive-settings-folder-body{padding-left:12px;min-width:0}.archive-settings-folder-body:empty{display:none}
+body.r91-v11-settings .cs-stage [hidden]{display:none!important}
+.archive-settings-index>.archive-settings-folder-body{padding-left:12px}
+body.r91-v11-settings .settings-list{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+body.r91-v11-settings .settings-card{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+body.r91-v11-settings :is(.action-row,.bubble-mode-head){position:relative!important;display:flex!important;align-items:baseline!important;gap:10px!important;width:100%!important;min-height:45px!important;padding:15px 0 15px 22px!important;border:0!important;border-top:1px dashed var(--archive-line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;text-align:left!important;color:var(--archive-ink)!important;box-sizing:border-box}
+body.r91-v11-settings :is(.action-row,.bubble-mode-head)[data-archive-index]:before{content:attr(data-archive-index);position:absolute;left:0;top:17px;font:7px var(--archive-mono);color:#aaa}
+body.r91-v11-settings .action-icon,body.r91-v11-settings .action-arrow svg{display:none!important}
+body.r91-v11-settings .action-body{min-width:0!important;flex:1 1 0!important;gap:4px!important}
+body.r91-v11-settings .action-title{font:13px/1.5 var(--archive-serif)!important;letter-spacing:.5px;color:var(--archive-ink)!important}
+body.r91-v11-settings .action-title.danger{color:#886060!important}
+body.r91-v11-settings .action-sub{font:10px/1.6 var(--archive-serif)!important;letter-spacing:0;color:var(--archive-muted)!important;white-space:normal!important}
+body.r91-v11-settings .action-arrow,body.r91-v11-settings .action-chevron{display:none!important}
+.archive-settings-value{flex:0 0 auto;font:10px/1.5 var(--archive-mono);letter-spacing:.4px;color:#888;white-space:nowrap}
+body.r91-v11-settings .ios-switch{position:relative!important;display:inline-flex!important;width:48px!important;height:28px!important;flex:0 0 48px!important;background:transparent!important;align-items:center!important;justify-content:flex-end!important;border:0!important}
+body.r91-v11-settings .ios-switch input{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;opacity:0!important;cursor:pointer;z-index:2}
+body.r91-v11-settings .ios-switch .toggle-track{position:static!important;width:auto!important;height:auto!important;background:transparent!important;box-shadow:none!important;border:0!important;transform:none!important}
+body.r91-v11-settings .ios-switch .knob-wrapper{display:none!important}
+body.r91-v11-settings .ios-switch .toggle-track:after{content:'[ OFF ]';font:10px var(--archive-mono);color:#888}
+body.r91-v11-settings .ios-switch:has(input:checked) .toggle-track:after{content:'[ ON ]';color:var(--archive-ink)}
+body.r91-v11-settings :is(.alias-panel-inner,.mem-panel-inner,.wb-panel-inner){background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+body.r91-v11-settings :is(.alias-input,.tc-input){border:0!important;border-bottom:1px solid var(--archive-rule)!important;background:transparent!important;border-radius:0!important;color:var(--archive-ink)!important;font:13px/1.7 var(--archive-serif)!important}
+body.r91-v11-settings :is(.alias-save-btn,.wb-save-btn,.tc-save-btn,.sm-generate-btn){border:1px solid var(--archive-rule)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:var(--archive-ink)!important;font:11px var(--archive-serif)!important}
+body.r91-v11-settings .bubble-mode-options{background:transparent!important;border:0!important;box-shadow:none!important}
+body.r91-v11-settings .bubble-mode-opt{border:0!important;border-bottom:1px solid var(--archive-rule)!important;border-radius:0!important;background:transparent!important;color:var(--archive-muted)!important;font:11px var(--archive-serif)!important}
+body.r91-v11-settings .bubble-mode-opt[aria-checked="true"]{color:var(--archive-ink)!important;border-bottom-color:var(--archive-ink)!important}
+body.r91-v11-settings :is(.tc-sheet,.sm-sheet){border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--archive-paper)!important;color:var(--archive-ink)}
+body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px)}
+.archive-portrait-setting{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;border:0;border-top:1px dashed var(--archive-line);background:transparent;min-height:45px;padding:15px 0 15px 22px;font:13px var(--archive-serif);color:var(--archive-ink);text-align:left}
+.archive-portrait-setting:before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px var(--archive-mono);color:#aaa}
+.archive-portrait-setting:disabled{opacity:.5}
+.archive-portrait-setting-panel{padding:0 0 0 12px}
+.archive-portrait-setting-panel[hidden]{display:none!important}
+@media(prefers-color-scheme:dark){body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}.archive-settings-portrait,.archive-settings-cover{background:#444}}
+@media(prefers-reduced-motion:reduce){.archive-settings-folder-sign{transition:none}}
+</style>
 </head>
 <body class="r91-v11-settings">
 
@@ -1179,7 +1245,8 @@
       </div>
 
       <!-- 当前对话信息 -->
-      <div class="cs-meta" id="metaInfo">加载中…</div>
+      <section class="archive-settings-hero"><div class="archive-settings-cover"></div><div class="archive-settings-hero-title"><span id="archiveSettingsTitle">对话设置</span><small>PERSONAL ARCHIVE</small></div></section>
+      <section class="archive-settings-identity"><span class="archive-settings-portrait" id="archiveSettingsPortrait"></span><div><span class="archive-settings-name" id="archiveSettingsName"></span><span class="archive-settings-kicker">IDENTITY / PROFILE</span><div class="cs-meta" id="metaInfo">加载中…</div></div></section>
 
       <!-- 群聊信息（仅群聊显示） -->
       <div id="groupInfoSection" style="display:none;">
@@ -1346,6 +1413,7 @@
           </div>
         </div>
 
+        <div class="settings-card" id="archiveSnowCard"><button type="button" id="archiveSnowToggle" class="archive-snow-setting" aria-pressed="true"><span class="archive-snow-number">04</span><span>文字积雪</span><span class="archive-snow-value">[ ON ]</span></button></div>
         <div class="settings-card" id="avatarManageCard">
           <button type="button" class="action-row" id="actionAvatarManage">
             <span class="action-icon">
@@ -2049,6 +2117,19 @@
   // 群聊：隐藏不适用的设置项（双方备注 / 通话设置 / 自动来电 / 社交自动化 / 手动生成动态）
   // 普通单聊不受影响
   var isGroupSetting = !!selectedGroup;
+  document.body.classList.toggle('archive-settings-group',isGroupSetting);
+  var archiveName=document.getElementById('archiveSettingsName');
+  if(archiveName)archiveName.textContent=contactName;
+  var archivePortrait=document.getElementById('archiveSettingsPortrait');
+  var archiveImage=isGroupSetting?selectedGroup.avatar:role.avatar;
+  if(archivePortrait && typeof archiveImage==='string' && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif)[;,]|https?:\/\/|blob:|\.{1,2}\/)/i.test(archiveImage) && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(archiveImage)){
+      var archiveImg=document.createElement('img');archiveImg.alt='';archiveImg.src=archiveImage;
+      archiveImg.addEventListener('error',function(){archiveImg.remove();},{once:true});archivePortrait.appendChild(archiveImg);
+  }
+  if(isGroupSetting){
+      document.getElementById('archiveSettingsTitle').textContent='群聊设置';
+      document.querySelector('.archive-settings-hero-title small').textContent='GROUP ARCHIVE';
+  }
   if (isGroupSetting && (!window.GroupGovernance?.userIsInGroup(selectedGroup) ||
       !explicitGroupOptions)) {
     location.replace('group-play.html?id=' + encodeURIComponent(roleId));
@@ -3843,5 +3924,97 @@
 })();
 </script>
 <script src="../../shared/js/statusbar-control.js"></script>
+<style id="archive-v19-snow-setting-style">#archiveSnowCard{background:transparent;border:0;border-radius:0;box-shadow:none}#archiveSnowToggle{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;padding:15px 0;border:0;border-top:1px dashed #d0d0d0;border-radius:0;background:transparent;color:inherit;text-align:left;font:13px 'Songti SC','STSong','SimSun',serif}#archiveSnowToggle .archive-snow-number{font:8px 'Courier New',monospace;color:#999}#archiveSnowToggle .archive-snow-value{margin-left:auto;font:10px 'Courier New',monospace;color:#888}#archiveSnowToggle:disabled{opacity:.5}</style>
+<script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.bindToggle(document.getElementById('archiveSnowToggle'),window.ArchiveV19Snow.roleFromUrl());</script>
+<script id="archive-v19-settings-adapter">
+(function(){
+  'use strict';
+  const stage=document.querySelector('.cs-stage');
+  if(!stage||document.getElementById('archiveSettingsIndex'))return;
+  const group=document.body.classList.contains('archive-settings-group');
+  const title=document.querySelector('.cs-title');
+  if(title)title.textContent=group?'Group Settings':'Chat Settings';
+  function el(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
+  function folder(i,cn,en,open){
+    const d=el('details','archive-settings-folder'),summary=el('summary'),name=el('span','archive-settings-folder-title'),body=el('div','archive-settings-folder-body');
+    name.append(el('small','',i),document.createTextNode(cn),el('small','',en));summary.append(name,el('span','archive-settings-folder-sign','+'));d.append(summary,body);d.open=!!open;return {d,body};
+  }
+  const root=folder('00','设置目录','SETTINGS INDEX',false);root.d.id='archiveSettingsIndex';root.d.classList.add('archive-settings-index');
+  const sections=group?[
+    ['01','群资料','GROUP'],['02','通知','NOTIFY'],['03','归档','ARCHIVE'],['04','群聊玩法','GROUP PLAY'],['05','更多设置','SETTINGS']
+  ]:[
+    ['01','角色与记忆','MEMORY'],['02','消息偏好','NOTIFY'],['03','归档','ARCHIVE'],['04','通话','CALL'],['05','基本设置','BASIC'],['06','动态与主动互动','SOCIAL'],['07','聊天工具','TOOLS']
+  ];
+  const folders=sections.map(x=>folder(...x,false));folders.forEach(x=>root.body.appendChild(x.d));
+  const mappings=group?{
+    'actionGroupInfo':[0,'01','[ EDIT ]'],'actionGroupNotice':[0,'02','[ VIEW ]'],'actionGroupAlias':[0,'03','[ EDIT ]'],'actionGroupManage':[0,'05','[ VIEW ]'],
+    'actionPin':[1,'01',''],'actionSound':[1,'03','[ DEFAULT ]'],
+    'actionSearchHistory':[2,'01','[ SEARCH ]'],'actionBackground':[2,'03','[ WALLPAPER ]'],'actionExport':[2,'05','[ TXT ]'],'actionGpClearRecord':[2,'06','[ CLEAR ]'],
+    'gpAdvancedEntry':[3,'01','[ VIEW ]']
+  }:{
+    'actionMount':[0,'03','[ VIEW ]'],'actionProactiveContact':[0,'04',''],'actionMemoryLimit':[0,'05','[ SET ]'],'actionMemory':[0,'06','[ VIEW ]'],'walletPermissionRow':[0,'07',''],
+    'actionPin':[1,'04',''],'actionTimeAware':[1,'05','[ SET ]'],'actionSticker':[1,'06','[ VIEW ]'],'bubbleModeCard':[1,'07','[ AUTO ]'],'actionSound':[1,'08','[ DEFAULT ]'],
+    'actionSearchHistory':[2,'01','[ SEARCH ]'],'actionBackground':[2,'02','[ VIEW ]'],'actionClear':[2,'04','[ CLEAR ]'],
+    'actionAutoCall':[3,'04',''],'actionCallSettings':[3,'05','[ VIEW ]'],
+    'actionAlias':[4,'01','[ EDIT ]'],'actionAvatarManage':[4,'02','[ VIEW ]'],'archiveSnowToggle':[4,'04',''],
+    'actionAutoMoment':[5,'01',''],'actionFollowUp':[5,'03',''],'actionAutoComment':[5,'04',''],'actionAutoInteract':[5,'05',''],'actionSmGen':[5,'06','[ VIEW ]'],'时刻':[5,'07','[ VIEW ]'],
+    '足迹':[6,'01','[ VIEW ]'],'面具':[6,'02','[ VIEW ]'],'actionExport':[6,'03','[ TXT ]']
+  };
+  const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||(group&&n.parentElement.id==='groupInfoSection'&&n.parentElement.style.display!=='none'));
+  const cards=originalLists.flatMap(list=>Array.from(list.children).filter(n=>n.classList.contains('settings-card')));
+  const moved=new Set();const liveValues=[];
+  const manage=folder('','[ MANAGE ]','',false);
+  for(const card of cards){
+    const row=card.querySelector('.action-row,.bubble-mode-head,.archive-snow-setting');
+    if(!row)continue;
+    // Preserve visibility decisions from the original group access checks before reparenting.
+    if(card.closest('#groupInfoSection')&&!group)continue;
+    if(card.style.display==='none'||card.parentElement.style.display==='none')card.style.display='none';
+    const label=row.querySelector('.action-title')?.textContent.trim()||'';
+    const k=row.id||card.id||label;
+    if(['actionBlock','actionDeleteChatForever','actionGpDismiss'].includes(k)){
+      manage.body.appendChild(card);moved.add(card);row.dataset.archiveIndex=String(manage.body.children.length).padStart(2,'0');continue;
+    }
+    const info=mappings[k]||mappings[label];
+    const index=info?info[0]:(group?4:6);
+    const number=info?info[1]:'99';
+    const val=info?info[2]:'[ VIEW ]';
+    row.dataset.archiveIndex=number;
+    if(!row.querySelector('input[type="checkbox"]')&&val&&!row.classList.contains('archive-snow-setting')){
+      const v=el('span','archive-settings-value',val);v.setAttribute('aria-hidden','true');row.appendChild(v);
+      if(['actionMemoryLimit','actionTimeAware','bubbleModeCard','actionSound'].includes(k))liveValues.push({key:k,row,v});
+    }
+    card.dataset.archiveSort=number;folders[index].body.appendChild(card);moved.add(card);
+  }
+  if(!group){
+    const pref=el('div','settings-card');
+    const open=el('button','archive-portrait-setting','聊天头像');open.type='button';open.dataset.i='03';open.setAttribute('aria-expanded','false');
+    const value=el('span','archive-settings-value','[ OFF ]');open.appendChild(value);
+    const panel=el('div','archive-portrait-setting-panel');panel.hidden=true;
+    const role=new URLSearchParams(location.search).get('roleId')||'';
+    function key(){const account=window.__MAO_ACCOUNT_SCOPE__?.accountId||document.querySelector('meta[name="mao-account-id"]')?.content||'';return account&&role?'archive_v19_portraits:'+encodeURIComponent(String(account))+':'+encodeURIComponent(role):'';}
+    function read(){try{const k=key();if(!k)return {role:false,self:false};const p=JSON.parse(localStorage.getItem(k)||'{}');return {role:p.role===true,self:p.self===true};}catch(_){return {role:false,self:false};}}
+    const buttons=[];
+    for(const [side,cn,i] of [['role','左侧 · 角色头像','01'],['self','右侧 · 我的头像','02']]){
+      const b=el('button','archive-portrait-setting',cn);b.type='button';b.dataset.i=i;const v=el('span','archive-settings-value');b.appendChild(v);buttons.push({b,v,side});panel.appendChild(b);
+      b.addEventListener('click',()=>{const k=key();if(!k)return;const data=read();data[side]=!data[side];try{localStorage.setItem(k,JSON.stringify(data));if(localStorage.getItem(k)!==JSON.stringify(data))throw Error('readback');}catch(_){b.title='保存失败';}refresh();});
+    }
+    function refresh(){const p=read();value.textContent=p.role&&p.self?'[ ON ]':p.role||p.self?'[ 01 / 02 ]':'[ OFF ]';buttons.forEach(x=>{x.b.disabled=!key();x.b.setAttribute('aria-pressed',String(p[x.side]));x.v.textContent=p[x.side]?'[ ON ]':'[ OFF ]';});}
+    open.addEventListener('click',()=>{panel.hidden=!panel.hidden;open.setAttribute('aria-expanded',String(!panel.hidden));refresh();});
+    pref.dataset.archiveSort='03';pref.append(open,panel);folders[4].body.appendChild(pref);refresh();window.addEventListener('pageshow',refresh);window.addEventListener('storage',refresh);
+  }
+  function syncValues(){for(const x of liveValues){let t=x.row.querySelector('.action-sub')?.textContent.trim()||'';let value='';if(x.key==='actionMemoryLimit')value=t.match(/\d+/)?.[0]||'[ SET ]';else if(x.key==='actionTimeAware')value=t.includes('虚拟')?'[ VIRTUAL ]':t.includes('真实')?'[ REAL ]':t.includes('关闭')?'[ OFF ]':'[ SET ]';else if(x.key==='bubbleModeCard'){const mode=document.querySelector('#bubbleModeOptions [aria-checked="true"]')?.dataset.mode;value=mode==='single'?'[ SINGLE ]':mode==='multi'?'[ MULTI ]':'[ AUTO ]';}else if(x.key==='actionSound')value=t.includes('默认')?'[ DEFAULT ]':'[ SET ]';if(value&&x.v.textContent!==value)x.v.textContent=value;}}
+  syncValues();new MutationObserver(syncValues).observe(stage,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-checked']});
+  folders.forEach(f=>{Array.from(f.body.children).sort((a,b)=>String(a.dataset.archiveSort||'99').localeCompare(String(b.dataset.archiveSort||'99'))).forEach(c=>f.body.appendChild(c));});
+  if(manage.body.children.length)root.body.appendChild(manage.d);
+  // Only retire emptied presentation wrappers; keep any unknown real controls/warnings accessible.
+  const remainder=folder('08','补充设置','MORE',false);
+  originalLists.forEach(list=>{if(Array.from(list.children).some(n=>!moved.has(n))){remainder.body.appendChild(list);}else{list.hidden=true;}});
+  if(remainder.body.children.length)root.body.appendChild(remainder.d);
+  stage.querySelectorAll(':scope > .section-label,#groupInfoSection > .section-label').forEach(n=>n.hidden=true);
+  stage.querySelectorAll('#groupInfoSection > .settings-list').forEach(n=>{if(!group)n.hidden=true;});
+  stage.appendChild(root.d);
+})();
+</script>
 </body>
 </html>

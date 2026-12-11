@@ -16,27 +16,16 @@
     var shell = document.querySelector('.phone-mockup');
     if (!shell) return;
 
-    var pageTheme = global.ChatBeauty && global.ChatBeauty.getThemePreset ? global.ChatBeauty.getThemePreset() : '';
-    if (readTheme() === THEME_ID && !['wechat','qq','silver-butterfly','atmosphere'].includes(pageTheme)) {
-      shell.setAttribute('data-chat-list-theme', THEME_ID);
-    } else {
-      shell.removeAttribute('data-chat-list-theme');
-    }
+    shell.removeAttribute('data-chat-list-theme');
   }
 
   function setTheme(theme) {
-    try {
-      if (theme === THEME_ID) global.localStorage.setItem(STORAGE_KEY, THEME_ID);
-      else global.localStorage.removeItem(STORAGE_KEY);
-    } catch (error) {
-      return false;
-    }
     applyTheme();
-    return true;
+    return theme === '' || theme === 'default' || theme == null;
   }
 
   global.MAOMAOChatListTheme = {
-    get: readTheme,
+    get: function () { return ''; },
     set: setTheme,
     refresh: applyTheme
   };
