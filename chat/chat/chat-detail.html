@@ -2119,6 +2119,22 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
   flex-shrink:0;
 }
 </style>
+<style id="archive-v19-mobile-menu-refine">
+/* Only the V19 default surface; existing message handlers and theme presets remain intact. */
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox{font:400 10px/1.4 'Songti SC','STSong','Noto Serif SC','SimSun',serif!important;letter-spacing:.3px;color:#666!important;padding-inline:2px;text-decoration:none}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox::before{content:'[';margin-right:3px;font:9px 'Courier New',monospace;color:#999}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox::after{content:']';margin-left:3px;font:9px 'Courier New',monospace;color:#999}
+body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header-actions{max-width:none;flex-wrap:nowrap;gap:4px}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:#fafafa;--archive-menu-ink:#333;--archive-menu-rule:#dedede;--archive-menu-muted:#888;counter-reset:archive-msg-action;background:var(--archive-menu-paper)!important;border:1px solid var(--archive-menu-rule)!important;border-radius:2px!important;box-shadow:0 3px 16px rgba(0,0,0,.045)!important;min-width:156px;max-width:min(210px,calc(100% - 16px));padding:5px 12px!important;max-height:calc(100% - 24px);overflow-y:auto}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList::after{display:none!important}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item{counter-increment:archive-msg-action;font:13px/1.5 'Songti SC','STSong','Noto Serif SC','SimSun',serif!important;letter-spacing:.5px;color:var(--archive-menu-ink)!important;padding:8px 0!important;height:auto;min-height:44px;gap:10px;border:0;border-bottom:1px dashed var(--archive-menu-rule);border-radius:0;white-space:normal}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item::before{content:counter(archive-msg-action,decimal-leading-zero);flex:0 0 16px;font:9px 'Courier New',monospace;letter-spacing:1px;color:var(--archive-menu-muted)}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item svg{display:none!important}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item:last-child{border-bottom:0}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item.danger{color:#a66b69!important}
+@media(prefers-color-scheme:dark){body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:#242424;--archive-menu-ink:#e1e1e1;--archive-menu-rule:#484848;--archive-menu-muted:#aaa}body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox{color:#bdbdbd!important}}
+
+</style>
 </head>
 <body class="chat-light-detail r91-v11-detail">
     <div class="phone-mockup">

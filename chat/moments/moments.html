@@ -604,6 +604,18 @@ body.r91-v11-moments #btnAdd{border:0!important;box-shadow:none!important;border
 body.r91-v11-moments #btnAdd svg{display:none!important}body.r91-v11-moments #btnAdd:after{content:'[ + ]'}
 @media(prefers-color-scheme:dark){body.r91-v11-moments .phone-mockup{background:#181818!important}body.r91-v11-moments #momentsList{border-color:#444!important}body.r91-v11-moments #momentsList .post-text,body.r91-v11-moments .archive-moments-profile #wechatCoverName,.archive-moments-stats strong{color:#ddd!important}}
 </style>
+<style id="archive-v19-mobile-moments-actions">
+body.r91-v11-moments .cover-menu{--archive-pop-paper:#fafafa;--archive-pop-ink:#333;--archive-pop-rule:#d0d0d0;--archive-pop-muted:#888;counter-reset:archive-moment-action;right:20px;top:16px;width:168px;max-width:calc(100% - 40px);padding:6px 12px;background:var(--archive-pop-paper)!important;border:1px solid var(--archive-pop-rule)!important;border-radius:2px!important;box-shadow:0 3px 16px rgba(0,0,0,.045)!important}
+body.r91-v11-moments .cover-menu-item{counter-increment:archive-moment-action;min-height:44px;padding:8px 0;gap:10px;font:13px/1.5 'Songti SC','STSong','Noto Serif SC','SimSun',serif;color:var(--archive-pop-ink);border:0;border-bottom:1px dashed var(--archive-pop-rule);border-radius:0;background:transparent}
+body.r91-v11-moments .cover-menu-item::before{content:counter(archive-moment-action,decimal-leading-zero);font:9px 'Courier New',monospace;letter-spacing:1px;color:var(--archive-pop-muted)}
+body.r91-v11-moments .cover-menu-item svg,body.r91-v11-moments .cover-menu-sep{display:none}
+body.r91-v11-moments .cover-menu-label{padding:10px 0 0;font:10px 'Songti SC','STSong','SimSun',serif;color:var(--archive-pop-muted)}
+body.r91-v11-moments .cover-menu-role{padding:0 0 6px}
+body.r91-v11-moments #roleSelect{min-height:44px;padding:8px 0;background:transparent!important;color:var(--archive-pop-ink)!important;border:0;border-bottom:1px solid var(--archive-pop-rule);border-radius:0;box-shadow:none;font:13px 'Songti SC','STSong','SimSun',serif;appearance:auto}
+body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--archive-pop-ink);box-shadow:none}
+@media(prefers-color-scheme:dark){body.r91-v11-moments .cover-menu{--archive-pop-paper:#242424;--archive-pop-ink:#ddd;--archive-pop-rule:#555;--archive-pop-muted:#aaa}}
+
+</style>
 </head>
 <body class="r91-v11-moments">
 

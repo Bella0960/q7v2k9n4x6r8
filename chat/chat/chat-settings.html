@@ -1223,6 +1223,13 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
 @media(prefers-color-scheme:dark){body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}.archive-settings-portrait,.archive-settings-cover{background:#444}}
 @media(prefers-reduced-motion:reduce){.archive-settings-folder-sign{transition:none}}
 </style>
+<style id="archive-v19-mobile-settings-fit">
+body.r91-v11-settings .phone-mockup{flex-shrink:0!important}
+body.r91-v11-settings .cs-topbar{grid-template-columns:minmax(66px,1fr) minmax(0,2fr) minmax(66px,1fr)!important}
+body.r91-v11-settings #btnBack{white-space:nowrap;flex-shrink:0}
+body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;padding:16px 0 0!important;margin:24px 0 0!important;border-top:1px dashed var(--archive-rule)!important;color:var(--archive-muted)!important;overflow-wrap:anywhere;font:9px/1.6 var(--archive-mono)!important}
+@media(max-width:480px){body.r91-v11-settings{display:block!important}body.r91-v11-settings>.phone-mockup{width:100%!important;max-width:100%!important}}
+</style>
 </head>
 <body class="r91-v11-settings">
 
@@ -3918,9 +3925,10 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
     try { text += ' · ' + new Date(info.built).toISOString().slice(0,10); } catch(_) {}
   }
   footer.textContent = text;
-  // Append to body as a simple footer — this does not perturb existing layout
-  // because settings.html already ends below; we are adding the LAST element.
-  document.body.appendChild(footer);
+  // Keep build metadata inside the single scrollable settings column.
+  // Appending to the horizontal flex body shrinks the mobile phone shell.
+  var stage = document.querySelector('.cs-stage');
+  if (stage) stage.appendChild(footer);
 })();
 </script>
 <script src="../../shared/js/statusbar-control.js"></script>
@@ -4014,6 +4022,8 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
   stage.querySelectorAll(':scope > .section-label,#groupInfoSection > .section-label').forEach(n=>n.hidden=true);
   stage.querySelectorAll('#groupInfoSection > .settings-list').forEach(n=>{if(!group)n.hidden=true;});
   stage.appendChild(root.d);
+  const buildLine=document.getElementById('__maomaoBuildLine');
+  if(buildLine)stage.appendChild(buildLine);
 })();
 </script>
 </body>

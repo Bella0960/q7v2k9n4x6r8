@@ -316,6 +316,15 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
 @media(prefers-color-scheme:dark){#archiveFavorites,#archiveFavorites::backdrop{background:#181818;color:#ddd}#profileAvatar.archive-gray-avatar{background:#444!important}}
 @media(prefers-reduced-motion:reduce){.archive-favorites-body .archive-me-personal-rows a{transition:none}}
 </style>
+<style id="archive-v19-personal-alignment">
+/* Align the Chinese entry label with the rest of the timeline; preserve its leading index in the DOM. */
+.archive-me-personal>summary{position:relative;padding-right:55px;min-height:44px}
+.archive-me-personal>summary>span>small:first-child{position:absolute;right:24px;margin:0}
+.archive-me-personal>summary>span>small:last-child{margin-left:10px;margin-right:0}
+.archive-me-personal>summary>b{position:absolute;right:0;margin-right:0}
+.archive-me-personal-rows{padding-left:10px}
+
+</style>
 </head>
 <body class="r91-v11-profile">
 

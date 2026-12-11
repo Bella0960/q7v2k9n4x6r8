@@ -185,6 +185,52 @@ try {
         await page.locator('#stickerPanelOverlay.is-show').waitFor({state:'visible'});
         assert.equal(await page.locator('#stickerRoleTab').getAttribute('aria-pressed'),'true');
         await panel.waitFor({state:'hidden'});
+        // Actual build markers used to be flex siblings of the phone shell.
+        // Reproduce the stamped document even when BASE_URL points at a dev server.
+        if (theme === 'default' && width <= 430) {
+          await page.addInitScript(() => { window.__MAOMAO_BUILD_INFO__ ||= {release:'fixture-v19-mobile',gitShort:'fixture'}; });
+          await page.goto(new URL('chat/chat/chat-settings.html?roleId=light-qa',base).href);
+          await page.locator('#archiveSettingsIndex > summary').waitFor();
+          const fit = await page.evaluate(() => {
+            const shell = document.querySelector('.phone-mockup');
+            const stage = document.querySelector('.cs-stage');
+            const marker = document.querySelector('#__maomaoBuildLine');
+            const header = document.querySelector('.cs-title');
+            return {width:shell.getBoundingClientRect().width,viewport:innerWidth,
+              markerInside:!!marker && marker.parentElement === stage && stage.lastElementChild === marker,
+              titleFits:header.scrollWidth <= header.clientWidth + 1,
+              noOverflow:document.documentElement.scrollWidth <= innerWidth};
+          });
+          assert.ok(fit.width >= fit.viewport - 1 && fit.markerInside && fit.titleFits && fit.noOverflow,
+            'stamped settings retain a single full-width column: '+JSON.stringify(fit));
+          await page.locator('#archiveSettingsIndex > summary').click();
+          assert.equal(await page.locator('#archiveSettingsIndex').getAttribute('open'),'');
+          await page.locator('#archiveSettingsIndex > summary').click();
+          await page.goto(new URL('chat/chat/cloud-inbox.html?id=light-qa',base).href);
+          const cloudFit=await page.evaluate(()=>{
+            const a=document.querySelector('[name=start]').getBoundingClientRect();
+            const b=document.querySelector('[name=end]').getBoundingClientRect();
+            return {aligned:Math.abs(a.top-b.top)<=1, fits:a.left>=0 && b.right<=innerWidth, scroll:document.documentElement.scrollWidth<=innerWidth};
+          });
+          assert.ok(cloudFit.aligned&&cloudFit.fits&&cloudFit.scroll,'cloud time range fits the mobile screen');
+          assert.equal(await page.locator('#consent textarea').count(),1);
+          assert.equal(await page.locator('#disable,#subscribe,#unsubscribe,#sync').count(),4);
+          await page.goto(new URL('profile/profile.html',base).href);
+          await page.locator('.archive-me-personal > summary').click();
+          assert.equal(await page.locator('.archive-me-personal').getAttribute('open'),'');
+          assert.ok(await page.locator('#menuWallet').isVisible(),'personal folder still opens');
+          await page.goto(new URL('forum/post-create.html',base).href);
+          await page.locator('#contentInput').fill('V19 mobile compose fixture');
+          assert.equal(await page.locator('#charNum').innerText(),String('V19 mobile compose fixture'.length));
+          await page.locator('#rowVisibility').click();
+          await page.locator('#permSheet.show').waitFor();
+          const perm=await page.locator('#permSheet').boundingBox();
+          assert.ok(perm && perm.x>=0 && perm.x+perm.width<=width+1 && Math.abs(perm.y+perm.height/2-422)<4,'visibility chooser is centered and fits');
+          await page.locator('#permClose').click();
+          await page.locator('#rowMentions').click();
+          await page.locator('#mentionSheet.show').waitFor();
+          await page.locator('#mentionClose').click();
+        }
         assert.equal(errors.length, 0, errors.join('\n'));
         console.log(width + 'px / ' + theme + ': header, status bar, overflow, input and features passed');
       } catch (error) {
