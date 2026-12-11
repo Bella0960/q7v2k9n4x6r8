@@ -40,7 +40,7 @@ async function injectAccountScope(response, account) {
   const tags =
     '<meta name="mao-account-id" content="' + accountId + '">' +
     '<meta name="mao-account-role" content="' + (role === 'super_admin' ? 'super_admin' : 'user') + '">' +
-    '<script src="/shared/js/mao-account-scope.js?v=2" data-mao-account-scope></script>';
+    '<script src="/account/account-scope.js?v=2" data-mao-account-scope></script>';
   let injected = false;
   const html = source.replace(/<head\b[^>]*>/i, match => {
     injected = true;
@@ -232,6 +232,10 @@ export default {
       } catch {
         return Response.redirect(new URL('/account/index.html', url), 302);
       }
+    }
+
+    if ((url.pathname === '/account' || url.pathname === '/account/') && request.method === 'GET') {
+      return Response.redirect(new URL('/account/index.html', url), 302);
     }
 
     // html_handling="none" 时显式把站点根路径映射到构建后的首页（沿用 main 的路由修复）。

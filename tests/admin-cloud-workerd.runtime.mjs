@@ -102,6 +102,27 @@ async function request(origin, path, { method = 'GET', cookie = '', account = ''
 try {
   const origin = await start(8788);
   console.log('WORKERD_PASS native Durable Object and migrations');
+  const rootEntry = await request(origin, '/');
+  assert.equal(rootEntry.status, 302, 'unauthenticated root entry redirects to the account page');
+  assert.equal(new URL(rootEntry.headers.get('location'), origin).pathname, '/account/index.html');
+  const accountEntry = await request(origin, '/account/index.html');
+  assert.equal(accountEntry.status, 200, 'public account entry is served before login');
+  assert.ok(accountEntry.text.includes('name="qqEmail"'), 'account entry requires QQ email');
+  assert.ok(accountEntry.text.includes('name="emailCode"'), 'account entry includes one-time verification code');
+  assert.ok(accountEntry.text.includes('sendEmailCodeButton'), 'account entry exposes email send action');
+  const accountCss = await request(origin, '/account/account.css');
+  assert.equal(accountCss.status, 200, 'account page stylesheet is included in the production assets');
+  const accountJs = await request(origin, '/account/account.js');
+  assert.equal(accountJs.status, 200, 'account page script is included in the production assets');
+  console.log('WORKERD_PASS public account redirect, page and static assets');
+  const emailSent = await request(origin, '/api/accounts/email-verification/send', {
+    method: 'POST', payload: { qqEmail: 'runtime-check@qq.com' }
+  });
+  assert.equal(emailSent.status, 200, 'local Email Sending binding must simulate successful delivery');
+  assert.equal(emailSent.json?.sent, true);
+  assert.equal(emailSent.json?.expiresIn, 300);
+  assert.ok(!/\\d{6}/.test(emailSent.text), 'verification code must not be returned by the API');
+  console.log('WORKERD_PASS native Cloudflare Email Sending binding (local simulation)');
   const anon = await request(origin, '/api/admin/cloud/health');
   assert.equal(anon.status, 401, 'anonymous diagnostics must fail');
   const anonPage = await request(origin, '/admin/cloud.html');
