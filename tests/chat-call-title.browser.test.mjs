@@ -53,16 +53,15 @@ test('private video/voice and group calls initialize the correct title', async (
     await page.waitForTimeout(1400);
     await page.locator('#plus-action-btn').click();
     await page.waitForTimeout(300);
+    const matrix = page.locator('#archiveV19Matrix');
+    await matrix.waitFor({state:'visible'});
     if (mode === 'group') {
-      await page.locator('[data-plus-section="group"]').click();
-      await page.waitForTimeout(300);
-      await page.locator('[data-feat="group-call"]').first().click();
+      await matrix.locator('details > summary').click();
+      await matrix.locator('[data-archive-action="group-call"]').click();
     } else if (mode === 'video') {
-      await page.locator('[data-plus-section="more"]').click();
-      await page.waitForTimeout(300);
-      await page.locator('[data-feat="video"]').first().click();
+      await matrix.locator('[data-archive-action="video"]').click();
     } else {
-      await page.locator('[data-feat="voice"]').first().click();
+      await matrix.locator('[data-archive-action="voice"]').click();
     }
     await page.waitForTimeout(500);
     return page.evaluate(() => {
