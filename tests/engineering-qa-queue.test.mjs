@@ -14,7 +14,8 @@ import {
   isActiveRegisteredConflictTask,
   selectCandidateArchive,
   readQaApi,
-  getLatestSuccessfulQaReleaseReceipt
+  getLatestSuccessfulQaReleaseReceipt,
+  isReviewedPredeploymentStage
 } from '../scripts/engineering-qa-queue.mjs';
 
 const queueScript = fileURLToPath(new URL('../scripts/engineering-qa-queue.mjs', import.meta.url));
@@ -1737,4 +1738,29 @@ test('exact specialized account, migration and device checks are registrable and
       assert.equal(evaluate(runs.map(run => run.name === name ? {...run, conclusion} : run)).ready, false, name);
     }
   }
+});
+
+test('adaptive browser reconciliation requires explicit reviewed pre-upload stage evidence', () => {
+  const record = {
+    failureStage: 'adaptive-browser-test',
+    sealedStages: ['preflight', 'regression'],
+    browserFailure: {phase: 392, category: 'timeout'}
+  };
+  assert.equal(isReviewedPredeploymentStage(record, 'workflow_dispatch'), true);
+  for (const bad of [
+    {...record, failureStage: 'post-test-safety-gate'},
+    {...record, sealedStages: ['preflight', 'regression', 'upload']},
+    {...record, sealedStages: ['regression', 'preflight']},
+    {...record, sealedStages: undefined},
+    {...record, browserFailure: undefined},
+    {...record, browserFailure: {phase: '392', category: 'timeout'}},
+    {...record, browserFailure: {phase: -1, category: 'timeout'}},
+    {...record, browserFailure: {phase: 10000, category: 'timeout'}},
+    {...record, browserFailure: {phase: 392, category: 'unknown'}},
+    {...record, browserFailure: {phase: 392, category: 'timeout', uploaded: true}}
+  ]) assert.equal(isReviewedPredeploymentStage(bad, 'workflow_dispatch'), false);
+  assert.equal(isReviewedPredeploymentStage(record, 'push'), false);
+  assert.equal(isReviewedPredeploymentStage(record, 'schedule'), false);
+  assert.equal(isReviewedPredeploymentStage({failureStage:'gate-10-of-51-tests'}, 'push'), true);
+  assert.equal(isReviewedPredeploymentStage({failureStage:'initial-safety-gate'}, 'workflow_dispatch'), true);
 });

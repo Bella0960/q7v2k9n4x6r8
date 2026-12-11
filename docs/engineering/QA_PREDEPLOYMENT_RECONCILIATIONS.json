@@ -83,6 +83,28 @@
       ],
       "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/48181848129/job/147886591205",
       "note": "Owner workflow_dispatch release had an empty confirmation, failed Validate immutable request before any request job. All three downstream jobs skipped with empty steps; zero artifacts. Same independently corroborated predecessor as #159. Proposed record requires owner review before integration."
+    },
+    {
+      "event": "workflow_dispatch",
+      "runId": 48761707165,
+      "runNumber": 169,
+      "runAttempt": 1,
+      "runHeadSha": "56aaeb39d31a97bf081feae65fdd4988092739d7",
+      "jobId": 149903111412,
+      "candidateSha": "7467e6398d9a82365003c30aff43c5ec5a6f5ba7",
+      "priorRunId": 47711754773,
+      "priorSourceSha": "e475234f670218bc0f77c5792e65657e08f61f1d",
+      "failureStage": "adaptive-browser-test",
+      "sealedStages": [
+        "preflight",
+        "regression"
+      ],
+      "browserFailure": {
+        "phase": 392,
+        "category": "timeout"
+      },
+      "evidence": "https://github.com/Bella0960/web-runtime-lab/actions/runs/48761707165/job/149903111412",
+      "note": "Proposed owner-reviewed reconciliation: sealed release log confirms preflight/regression then phase 392 timeout and adaptive-browser-test failure, before upload. Both receipt steps skipped, zero run artifacts. Independent Cloudflare deployment history and live source receipt reported in #10 comment 7618047912 agree with successful #152. Connector did not expose full attempt/actor/job metadata; the proposed attempt=1 and owner actor identity must be confirmed by the existing strict authenticated runtime checks. Reject any mismatch; this record is not a passing test or release authorization."
     }
   ]
 }
