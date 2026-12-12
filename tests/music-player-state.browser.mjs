@@ -75,6 +75,8 @@ try {
         proto.play = function () { this.__playing = true; return Promise.resolve(); };
         proto.pause = function () { this.__playing = false; };
         window.__stateWrites = 0;
+        window.__unhandled = 0;
+        window.addEventListener('unhandledrejection', () => { window.__unhandled += 1; });
         const original = Storage.prototype.setItem;
         Storage.prototype.setItem = function (key, value) {
           if (key === 'music_state') window.__stateWrites += 1;
@@ -300,6 +302,109 @@ try {
         assert.equal(stale.pauseIcon, 'block', '新曲目应保持播放状态');
       }
 
+      // 切歌加载中点暂停：暂停意图必须使旧 play() 请求过期，不能被迟到成功覆盖
+      if (width === 390) {
+        const interrupted = await page.evaluate(async () => {
+          await playTrack('demo_2');
+          const audio = window.audio;
+          const originalPlay = audio.play;
+          let releaseOld;
+          audio.play = () => new Promise(resolve => { releaseOld = resolve; });
+          const switching = playTrack('demo_1');
+          await new Promise(resolve => setTimeout(resolve, 20));
+          togglePlay();
+          const during = {
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            playIcon: document.getElementById('npPlayIcon').style.display,
+            paused: audio.__playing,
+            state: JSON.parse(localStorage.getItem('music_state') || 'null')
+          };
+          releaseOld();
+          await switching;
+          await new Promise(resolve => setTimeout(resolve, 30));
+          audio.play = originalPlay;
+          return {
+            during,
+            after: {
+              pauseIcon: document.getElementById('npPauseIcon').style.display,
+              playIcon: document.getElementById('npPlayIcon').style.display,
+              paused: audio.__playing,
+              state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+              title: document.getElementById('npTitle').textContent.trim()
+            }
+          };
+        });
+        assert.equal(interrupted.during.paused, false, '切歌加载中暂停必须立即停止媒体');
+        assert.equal(interrupted.during.state.playing, false, '切歌加载中暂停必须立即持久化为未播放');
+        assert.equal(interrupted.after.paused, false, '过期 play() 成功不得把媒体改回播放');
+        assert.equal(interrupted.after.pauseIcon, 'none', '过期 play() 成功不得显示暂停图标');
+        assert.equal(interrupted.after.playIcon, 'block', '过期 play() 成功后应保持播放图标');
+        assert.equal(interrupted.after.state.playing, false, '过期 play() 成功后持久化仍应为未播放');
+        assert.equal(interrupted.after.title, 'To Speak Of Solitude', '暂停不应回退正在加载的新曲目');
+      }
+
+      // 连续播放：ended 正常推进到下一首，仍保持播放
+      if (width === 390) {
+        const continuous = await page.evaluate(async () => {
+          window.isShuffle = false;
+          window.loopState = 0;
+          await playTrack('demo_2');
+          const before = document.getElementById('npTitle').textContent.trim();
+          window.audio.dispatchEvent(new Event('ended'));
+          await new Promise(resolve => setTimeout(resolve, 40));
+          return {
+            before,
+            after: document.getElementById('npTitle').textContent.trim(),
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            paused: window.audio.__playing
+          };
+        });
+        assert.notEqual(continuous.after, continuous.before, '连续播放必须切到下一首');
+        assert.equal(continuous.paused, true, '连续播放后媒体应仍在播放');
+        assert.equal(continuous.pauseIcon, 'block', '连续播放后应显示暂停图标');
+      }
+
+      // 单曲循环播放失败：异常必须被捕获，不得假显示暂停；恢复后继续播放
+      if (width === 390) {
+        const loopFailure = await page.evaluate(async () => {
+          await playTrack('demo_2');
+          const audio = window.audio;
+          const originalPlay = audio.play;
+          window.loopState = 2;
+          audio.play = function () { this.__playing = false; return Promise.reject(new Error('LoopRejected')); };
+          audio.dispatchEvent(new Event('ended'));
+          await new Promise(resolve => setTimeout(resolve, 40));
+          const failed = {
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            playIcon: document.getElementById('npPlayIcon').style.display,
+            paused: audio.__playing,
+            state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+            toast: (document.getElementById('musicToast') || {}).textContent || ''
+          };
+          audio.play = function () { this.__playing = true; return Promise.resolve(); };
+          audio.dispatchEvent(new Event('ended'));
+          await new Promise(resolve => setTimeout(resolve, 40));
+          const recovered = {
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            playIcon: document.getElementById('npPlayIcon').style.display,
+            paused: audio.__playing,
+            state: JSON.parse(localStorage.getItem('music_state') || 'null')
+          };
+          audio.play = originalPlay;
+          window.loopState = 0;
+          return { failed, recovered, unhandled: window.__unhandled };
+        });
+        assert.equal(loopFailure.failed.paused, false, '单曲循环失败不得保持媒体播放');
+        assert.equal(loopFailure.failed.pauseIcon, 'none', '单曲循环失败不得显示暂停图标');
+        assert.equal(loopFailure.failed.playIcon, 'block', '单曲循环失败应显示播放图标');
+        assert.equal(loopFailure.failed.state.playing, false, '单曲循环失败应持久化为未播放');
+        assert.match(loopFailure.failed.toast, /播放失败/);
+        assert.equal(loopFailure.recovered.paused, true, '单曲循环失败后重新播放应恢复');
+        assert.equal(loopFailure.recovered.pauseIcon, 'block', '恢复后应显示暂停图标');
+        assert.equal(loopFailure.recovered.state.playing, true, '恢复后应持久化为播放');
+        assert.equal(loopFailure.unhandled, 0, '播放失败不得产生未处理 Promise 异常');
+      }
+
       // legacy 本地曲缺少 source 时仍按 local 兼容，IndexedDB 音频可播放
       if (width === 430) {
         await page.evaluate(async () => {
@@ -346,6 +451,7 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true,
         width + 'px 视口不得横向溢出');
       assert.deepEqual(pageErrors, [], '页面不得有未捕获异常');
+      assert.equal(await page.evaluate(() => window.__unhandled), 0, '页面不得有未处理 Promise 异常');
     } finally {
       await context.close();
     }

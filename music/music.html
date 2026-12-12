@@ -1075,12 +1075,34 @@
   // ===== 真实音频播放 =====
 
   var playRequestId = 0;
+  var playPending = false;
   var pendingLocalResumeId = '';
   var pendingLocalResumeTime = 0;
+  function beginPlayRequest() {
+    playPending = true;
+    return ++playRequestId;
+  }
+  function settlePlayRequest(requestId, ok) {
+    if (requestId !== playRequestId) return false;
+    playPending = false;
+    playing = !!ok;
+    updatePlayIcon();
+    return true;
+  }
+  function playAudioRequest(requestId) {
+    var attempt;
+    try { attempt = window.audio.play(); }
+    catch (e) { return Promise.resolve(requestId === playRequestId ? 'failure' : 'stale'); }
+    return attempt.then(function () {
+      return requestId === playRequestId ? 'success' : 'stale';
+    }, function () {
+      return requestId === playRequestId ? 'failure' : 'stale';
+    });
+  }
   async function playTrack(trackId) {
     var t = getTrackById(trackId);
     if (!t) { toast('曲目不存在'); return; }
-    var requestId = ++playRequestId;
+    var requestId = beginPlayRequest();
     currentIdx = tracks.indexOf(t);
     resetAutoSaveCheckpoint();
     if (pendingLocalResumeId && pendingLocalResumeId !== t.id) {
@@ -1103,6 +1125,7 @@
         var blob = await getAudioBlob(t.id);
         if (requestId !== playRequestId) return;
         if (!blob) {
+          if (settlePlayRequest(requestId, false)) saveState();
           toast('本地音频文件缺失，已从历史/收藏中移除');
           removeTrackFromRecent(t.id);
           removeTrackFromFav(t.id);
@@ -1114,6 +1137,7 @@
         window.audio.src = url;
       } catch (e) {
         if (requestId !== playRequestId) return;
+        if (settlePlayRequest(requestId, false)) saveState();
         toast('音频加载失败');
         return;
       }
@@ -1126,19 +1150,17 @@
       pendingLocalResumeId = '';
       pendingLocalResumeTime = 0;
     }
-    try {
-      await window.audio.play();
-    } catch (e) {
-      if (requestId !== playRequestId) return;
-      playing = false;
-      updatePlayIcon();
-      toast('播放失败，请稍后重试');
+    var playResult = await playAudioRequest(requestId);
+    if (playResult === 'stale') return;
+    if (playResult === 'failure') {
+      if (settlePlayRequest(requestId, false)) {
+        saveState();
+        toast('播放失败，请稍后重试');
+      }
       return;
     }
-    if (requestId !== playRequestId) return;
-    playing = true;
+    if (!settlePlayRequest(requestId, true)) return;
     renderAlbum();
-    updatePlayIcon();
     updateHeartIcon();
     closeImportSheet();
     // 记录播放历史（存 id 不存下标）
@@ -1174,21 +1196,26 @@
   }
 
   function togglePlay() {
-    if (playing) { window.audio.pause(); playing = false; saveState(); }
-    else {
-      var requestId = ++playRequestId;
-      window.audio.play().then(function () {
-        if (requestId !== playRequestId) return;
-        playing = true;
-        updatePlayIcon();
-      }).catch(function () {
-        if (requestId !== playRequestId) return;
-        playing = false;
-        updatePlayIcon();
-        toast('播放失败，请稍后重试');
+    if (playing || playPending) {
+      // 暂停/停止加载同样使旧 play() 请求过期，避免它回来覆盖用户选择。
+      ++playRequestId;
+      playPending = false;
+      window.audio.pause();
+      playing = false;
+      updatePlayIcon();
+      saveState();
+    } else {
+      var requestId = beginPlayRequest();
+      playAudioRequest(requestId).then(function (result) {
+        if (result === 'stale') return;
+        if (result === 'success') {
+          if (settlePlayRequest(requestId, true)) saveState();
+        } else if (settlePlayRequest(requestId, false)) {
+          saveState();
+          toast('播放失败，请稍后重试');
+        }
       });
     }
-    updatePlayIcon();
     const btn = document.getElementById('npPlayBtn');
     btn.style.transform = 'scale(0.92)';
     setTimeout(() => btn.style.transform = '', 150);
@@ -1289,8 +1316,19 @@
 
   // 播完自动切下一首
   window.audio.addEventListener('ended', () => {
-    if (window.loopState === 2) { window.audio.currentTime = 0; window.audio.play(); }
-    else nextTrack();
+    if (window.loopState === 2) {
+      window.audio.currentTime = 0;
+      var requestId = beginPlayRequest();
+      playAudioRequest(requestId).then(function (result) {
+        if (result === 'stale') return;
+        if (result === 'success') {
+          if (settlePlayRequest(requestId, true)) saveState();
+        } else if (settlePlayRequest(requestId, false)) {
+          saveState();
+          toast('播放失败，请稍后重试');
+        }
+      });
+    } else nextTrack();
   });
 
   function updatePlayIcon() {

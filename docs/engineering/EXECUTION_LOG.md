@@ -514,3 +514,12 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - **legacy 本地曲：** `mergeLocalTracks` 默认补回 `source:'local'`，同时保留 `tags:['local']`，旧元数据缺少 source 时仍能从 IndexedDB 取 blob 播放。
 - **播放失败：** `playTrack`/`togglePlay` 等待 `play()` 结果，拒绝时保持未播放并提示；请求令牌阻止快速切歌的过期 promise 改写当前状态与最近播放。
 - **验证：** `music-playback-checkpoint` 6/6；`music-player-state.browser` 375/390/430 全通过（含拒写重试、歌词拒写、播放拒绝、快速切歌、legacy IndexedDB 本地曲），并用本地合成 WAV 经路由返回验证 Play Now 与 Shuffle 的真实媒体起播（`paused=false`、`currentTime` 前进、解码就绪）；`music-storage.browser` 375/390/430 通过；`music-storage-trust` 9/9；构建成功。
+
+
+## 2026-12-12 | APP-MUSIC-005 · 切歌暂停竞态与单曲循环失败
+
+- **真实断点一：** 切歌（`playTrack`）期间 `playPending` 为真但 `playing` 仍沿用旧曲状态；点击暂停只调用 `pause()`，未使旧 `play()` 请求过期，迟到的成功回调会把 `playing` 改回 true，覆盖用户暂停。
+- **真实断点二：** `ended` 的单曲循环分支直接 `window.audio.play()`，没有 rejection 处理；失败时产生未捕获异常，且 `playing`/暂停图标停留在上一状态。
+- **最小修复：** 复用 `playRequestId`，新增 `playPending` 与 `beginPlayRequest`/`settlePlayRequest`/`playAudioRequest`；`playTrack`、`togglePlay`、`ended` 单曲循环统一走同一请求令牌与媒体状态收口。暂停时递增令牌并清空 pending；播放成功/拒绝/同步抛错都只由当前令牌结算，旧请求返回 stale 不更新 UI 或存储。单曲循环失败后显示播放图标并提示，恢复成功后重新显示暂停图标。
+- **验证：** `music-player-state.browser` 375/390/430 通过，新增切歌加载中暂停后旧 promise 迟到不覆盖、连续播放推进、单曲循环拒绝无未处理异常且可恢复；此前 Play Now/Shuffle 真实 WAV 起播、断点保存、歌词拒写、legacy 本地曲覆盖均保留。`music-playback-checkpoint` 6/6、`music-storage.browser` 375/390/430、`music-storage-trust` 9/9、构建通过。
+- **边界：** 未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
