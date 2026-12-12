@@ -2437,14 +2437,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         function getRoleById(roleId) {
             if (!roleId) return null;
             try {
-                const raw = localStorage.getItem(STORAGE_KEY);
-                if (raw) {
-                    const roles = JSON.parse(raw);
-                    if (Array.isArray(roles)) {
-                        const target = roles.find(r => String(r.id) === String(roleId));
-                        if (target) return target;
-                    }
-                }
+                const roles = window.PhoneStorage.getCharacters();
+                return roles.find(r => String(r.id) === String(roleId)) || null;
             } catch (e) {
                 console.error('获取角色失败:', e);
             }
@@ -7014,7 +7008,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 // 仅邀请角色库里已有的人，用户同意前只生成请求，不创建群或修改角色资料。
                 var rolePool = [];
-                try { rolePool = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]'); } catch (e) {}
+                try { rolePool = window.PhoneStorage.getCharacters(); } catch (e) {}
                 var groupCandidates = Array.isArray(rolePool) ? rolePool.filter(function (role) {
                     return role && role.id != null && String(role.id) !== String(aliasRoleId || currentRoleId);
                 }).slice(0, 12) : [];
@@ -9406,7 +9400,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         function getForwardTargets() {
             var out = [];
             try {
-                var roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+                var roles = window.PhoneStorage.getCharacters();
                 var hidden = JSON.parse(localStorage.getItem('hidden_chat_dialog_ids') || '[]').map(String);
                 if (Array.isArray(roles)) {
                     roles.forEach(function (r) {
@@ -10804,7 +10798,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     actionTarget = actionTarget.slice(0, titleSeparator).trim();
                 }
                 var roles = [];
-                if (action === '邀请') try { roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]'); } catch (e) {}
+                if (action === '邀请') try { roles = window.PhoneStorage.getCharacters(); } catch (e) {}
                 var actorId = String(speaker.id), taskAction = nameMap[action];
                 // A direct addressed admin request and an AI-generated marker
                 // may describe the same action. Commit it at most once per turn.

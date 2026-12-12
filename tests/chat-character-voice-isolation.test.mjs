@@ -124,3 +124,24 @@ test('poisoned historical AI greetings are hidden from human model context but n
   assert.equal(role.getModelHistory(original,digital).length,original.length,
     'digital-role identity can legitimately differ from ordinary human persona');
 });
+
+test('chat role lookups use the role library storage reader without rewriting data', () => {
+  const settings = readFileSync(new URL('../chat/chat/chat-settings.html', import.meta.url), 'utf8');
+  for (const page of [html, settings]) {
+    const match = page.match(/function getRoleById\([^)]*\) \{[\s\S]*?\n( {2}| {8})\}/);
+    assert.ok(match);
+    assert.match(match[0], /PhoneStorage\.getCharacters\(\)/);
+    assert.doesNotMatch(match[0], /localStorage/);
+    let reads = 0;
+    const rows = [{ id: 1, name: 'one' }, { id: '001', name: 'leading' }];
+    const env = { window: { PhoneStorage: { getCharacters() { reads++; return rows; } } }, console: { error() {} } };
+    runInNewContext(match[0], env);
+    assert.equal(env.getRoleById('1').name, 'one');
+    assert.equal(env.getRoleById('001').name, 'leading');
+    assert.equal(env.getRoleById('missing'), null);
+    assert.equal(env.getRoleById(''), null);
+    assert.equal(reads, 3);
+    env.window.PhoneStorage.getCharacters = () => { throw Error('unavailable'); };
+    assert.equal(env.getRoleById('1'), null);
+  }
+});

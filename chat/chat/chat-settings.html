@@ -2084,15 +2084,10 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   function getRoleById(id) {
     if (!id) return null;
     try {
-      var raw = localStorage.getItem(ROLE_STORAGE_KEY);
-      if (raw) {
-        var roles = JSON.parse(raw);
-        if (Array.isArray(roles)) {
-          for (var i = 0; i < roles.length; i++) {
+        var roles = window.PhoneStorage.getCharacters();
+        for (var i = 0; i < roles.length; i++) {
             if (String(roles[i].id) === String(id)) return roles[i];
-          }
         }
-      }
     } catch (e) {}
     return null;
   }
