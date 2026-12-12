@@ -5766,13 +5766,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         });
 
+        // 记忆读写统一经记忆域：PhoneStorage 优先，兜底走 MemoryRecall（raw 键只在记忆域模块内实现）。
         function loadWeightMemories(roleId) {
             if (_storage) return _storage.getMemories(roleId);
-            try {
-                const raw = localStorage.getItem('chat_memories_' + roleId);
-                const arr = raw ? JSON.parse(raw) : [];
-                return Array.isArray(arr) ? arr : [];
-            } catch (e) { return []; }
+            if (window.MemoryRecall && typeof window.MemoryRecall.getMemories === 'function') {
+                return window.MemoryRecall.getMemories(roleId);
+            }
+            return [];
         }
         function saveWeightMemories(roleId, arr) {
             arr = trimMemoriesByWeight(arr, 300);   // M1：存储上限 300 条，按权重淘汰尾部
@@ -5785,7 +5785,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 return;
             }
-            try { localStorage.setItem('chat_memories_' + roleId, JSON.stringify(arr)); } catch (e) {}
+            if (window.MemoryRecall && typeof window.MemoryRecall.saveMemories === 'function') {
+                window.MemoryRecall.saveMemories(roleId, arr);
+            }
         }
         function memoryWeight(m) {
             const anchor = m.lastReinforcedAt || m.createdAt || Date.now();
