@@ -180,6 +180,7 @@ const APP_SHELL = [
   'shared/js/phone/phone_api_monitor.js',
   'shared/css/phone-api-monitor.css',
   'shared/js/phone/memory_recall.js?v=20261118groupmemory1',
+  'shared/js/phone/memory-weight.js?v=20261212mw1',
   'shared/js/phone/memory_space_v2.js?v=20261121v2',
   './shared/js/chat-notifier.js?v=20261119scheduled1',
   'shared/js/phone/storage/repository.js',

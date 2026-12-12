@@ -35,6 +35,7 @@
     <script src="../../shared/js/phone/role-gallery-image-autonomy.js?v=20261111v2"></script>
     <script src="../../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
     <script src="../../shared/js/phone/memory_recall.js?v=20261118groupmemory1"></script>
+    <script src="../../shared/js/phone/memory-weight.js?v=20261212mw1"></script>
     <script src="../../shared/js/phone/phone_stream.js?v=20261129atomic1"></script>
     <script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
     <script src="../../shared/js/phone/chat-send-policy.js?v=20261122-draftfix1"></script>
@@ -5753,8 +5754,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         // ====== 权重分层记忆系统 ======
         // 半衰期（天）：key=关键事件/anniversary=纪念日约1年，plot=线上剧情约3周，detail=生活细节/preference=互动偏好约2个月
-        const MEM_HALF_LIFE = { key: 365, anniversary: 365, plot: 21, detail: 60, preference: 60 };
-        const MEM_CAT_BASE = { key: 1.0, anniversary: 1.0, plot: 0.45, detail: 0.7, preference: 0.7 };
+        // 记忆权重/淘汰算法已抽到共享域模块 memory-weight.js（纯函数无 IO）；
+        // 读取、保存、恢复仍归 MemoryRecall / PhoneStorage。缺模块时按无记忆处理，不伪造数据。
+        var memoryWeight = (window.MemoryWeight && typeof window.MemoryWeight.memoryWeight === 'function')
+            ? window.MemoryWeight.memoryWeight : function () { return 0; };
+        var trimMemoriesByWeight = (window.MemoryWeight && typeof window.MemoryWeight.trimMemoriesByWeight === 'function')
+            ? window.MemoryWeight.trimMemoriesByWeight : function (arr) { return (Array.isArray(arr) ? arr : []).filter(Boolean); };
         // Warn about failed shared storage writes without exposing stored contents.
         var lastStorageFailureNoticeAt = 0;
         window.addEventListener('phone:storage-failure', function () {
@@ -5788,31 +5793,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (window.MemoryRecall && typeof window.MemoryRecall.saveMemories === 'function') {
                 window.MemoryRecall.saveMemories(roleId, arr);
             }
-        }
-        function memoryWeight(m) {
-            const anchor = m.lastReinforcedAt || m.createdAt || Date.now();
-            const days = Math.max(0, (Date.now() - anchor) / 86400000);
-            const half = MEM_HALF_LIFE[m.category] || 60;
-            const base = MEM_CAT_BASE[m.category] || 0.6;
-            let imp = Number(m.importance);
-            if (isNaN(imp)) imp = 3;
-            imp = Math.max(1, Math.min(5, imp)) / 5;
-            const repeats = Math.max(1, Number(m.reinforcementCount) || 1);
-            const reinforcementBoost = Math.min(1.45, 1 + (repeats - 1) * 0.08);
-            return imp * base * Math.pow(2, -days / half) * reinforcementBoost;
-        }
-        // M1：记忆存储上限 —— 超过 max 条时按权重淘汰最不重要的；fixed（钉住）永不淘汰
-        function trimMemoriesByWeight(arr, max) {
-            arr = (Array.isArray(arr) ? arr : []).filter(Boolean);
-            if (arr.length <= max) return arr;
-            var pinned = arr.filter(function (m) { return m.status === 'fixed'; });
-            var rest = arr.filter(function (m) { return m.status !== 'fixed'; });
-            var budget = Math.max(0, max - pinned.length);
-            rest = rest.map(function (m) { return { m: m, w: memoryWeight(m) }; })
-                .sort(function (a, b) { return b.w - a.w; })
-                .slice(0, budget)
-                .map(function (x) { return x.m; });
-            return pinned.concat(rest);
         }
         // 构造注入文本；加载记录与权重算法仍留在页面。纯文案规则走共享策略，加载失败则回退旧逻辑。
         function buildWeightedMemoryText(roleId, fallbackText) {

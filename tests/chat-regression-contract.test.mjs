@@ -1089,7 +1089,11 @@ test('memory marker parsing and weighted memory semantics remain present', () =>
   assert.match(detail, /function extractMemoryMarkers\(raw\)/);
   assert.match(detail, /function saveUserMemories\(memories\)/);
   assert.match(detail, /MemoryRecall\.upsertMemory\(/);
-  assert.match(detail, /function trimMemoriesByWeight\(arr, max\)/);
+  // 2026-12-12（ARCH-DOMAIN-BOUNDARIES-20261212）：权重/淘汰算法抽离到
+  // shared/js/phone/memory-weight.js（纯函数域模块），页面经委托使用，
+  // 语义等价断言改为「引入模块 + 委托 + sw 预缓存」，固定钉住语义由模块测试锁定。
+  assert.match(detail, /memory-weight\.js/);
+  assert.match(detail, /window\.MemoryWeight\.trimMemoriesByWeight/);
   assert.match(detail, /m\.status === 'fixed'/);
   assert.match(detail, /m\.status === 'confirmed'/);
   assert.match(memoryRecall, /reinforcementCount/);
