@@ -495,3 +495,41 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## 2026-12-12 | APP-MUSIC-002/003 独立应用修复（豆包）
+
+- 基线 `origin/main d6e8ce64acbfb6e61150e2f1cbf64f52d135e3cd`，分支 `fix/music-player-state-20261212`。
+- 修复 `timeupdate` 中 `Math.floor(currentTime)%5===0` 导致同一 5 秒断点整秒内重复同步写 `music_state` 的性能问题：改为同曲目同断点只写一次，`seeked` 后允许重存，切歌重置。
+- 接通既有入口：首页 Play Now 与专辑 Play 真正起播第一首；专辑 Shuffle 按钮补上随机播放；播放后立即刷新“最近播放”顺序；首页/专辑歌曲数改用真实 `tracks.length`。
+- 搜索标签由仅切换选中态改为真实筛选（曲目 `tags` 为运行时新增字段，不改存储格式）；歌词显示与“自动滚动歌词”开关持久化并真实控制滚动。
+- 暂停与 `pagehide` 立即保存断点，保持切歌/拖动/循环/恢复与存储失败反馈不变。
+- 测试：`tests/music-playback-checkpoint.test.mjs` 5/5；`tests/music-player-state.browser.mjs` 375/390/430 全通过；既有 `tests/music-storage.browser.mjs` 375/390/430 通过；`tests/music-storage-trust.test.mjs` 通过；`npm run build` 成功（postbuild 3/3）。
+- `npm run eng:conflicts` 未完成：未认证 GitHub API 触发限流，结果 NOT VERIFIED；未据此宣称无冲突。
+- 未触碰 #646/#642/独立日记/V19 定稿视觉，未合并、未部署、未发 QA。
+
+## 2026-12-12 | APP-MUSIC-004 · 断点/歌词拒写、legacy 本地曲与播放失败状态修正
+
+- **断点保存：** `saveState()` 返回真实写入结果；`shouldAutoSaveCheckpoint` 只在写入成功后标记已保存，失败同桶最多每秒重试一次并复用 `warnMusicStorage` 单次提示，避免每帧重试或 toast 风暴。
+- **歌词设置：** 显示与自动滚动改用既有 `saveLocal`（写入 + 回读校验）；拒写时保留原设置并提示“设置保存失败”，不再假称已持久化。
+- **legacy 本地曲：** `mergeLocalTracks` 默认补回 `source:'local'`，同时保留 `tags:['local']`，旧元数据缺少 source 时仍能从 IndexedDB 取 blob 播放。
+- **播放失败：** `playTrack`/`togglePlay` 等待 `play()` 结果，拒绝时保持未播放并提示；请求令牌阻止快速切歌的过期 promise 改写当前状态与最近播放。
+- **验证：** `music-playback-checkpoint` 6/6；`music-player-state.browser` 375/390/430 全通过（含拒写重试、歌词拒写、播放拒绝、快速切歌、legacy IndexedDB 本地曲），并用本地合成 WAV 经路由返回验证 Play Now 与 Shuffle 的真实媒体起播（`paused=false`、`currentTime` 前进、解码就绪）；`music-storage.browser` 375/390/430 通过；`music-storage-trust` 9/9；构建成功。
+
+
+## 2026-12-12 | APP-MUSIC-005 · 切歌暂停竞态与单曲循环失败
+
+- **真实断点一：** 切歌（`playTrack`）期间 `playPending` 为真但 `playing` 仍沿用旧曲状态；点击暂停只调用 `pause()`，未使旧 `play()` 请求过期，迟到的成功回调会把 `playing` 改回 true，覆盖用户暂停。
+- **真实断点二：** `ended` 的单曲循环分支直接 `window.audio.play()`，没有 rejection 处理；失败时产生未捕获异常，且 `playing`/暂停图标停留在上一状态。
+- **最小修复：** 复用 `playRequestId`，新增 `playPending` 与 `beginPlayRequest`/`settlePlayRequest`/`playAudioRequest`；`playTrack`、`togglePlay`、`ended` 单曲循环统一走同一请求令牌与媒体状态收口。暂停时递增令牌并清空 pending；播放成功/拒绝/同步抛错都只由当前令牌结算，旧请求返回 stale 不更新 UI 或存储。单曲循环失败后显示播放图标并提示，恢复成功后重新显示暂停图标。
+- **验证：** `music-player-state.browser` 375/390/430 通过，新增切歌加载中暂停后旧 promise 迟到不覆盖、连续播放推进、单曲循环拒绝无未处理异常且可恢复；此前 Play Now/Shuffle 真实 WAV 起播、断点保存、歌词拒写、legacy 本地曲覆盖均保留。`music-playback-checkpoint` 6/6、`music-storage.browser` 375/390/430、`music-storage-trust` 9/9、构建通过。
+- **边界：** 未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
+
+
+## 2026-12-12 | APP-MUSIC-006 · 本地异步切歌、刷新恢复与睡眠定时统一停止
+
+- **真实断点一：** 播放 A 时切换到本地 B，`getAudioBlob` 挂起期间只更新了选中曲目，音源仍是 A；`saveState` 会写出 `{id:B,time:A的时间,playing:true}`。暂停取消 B 后再点播放，`togglePlay` 直接对旧 `audio` 调 `play()`，会复播 A 或使用错误断点。
+- **真实断点二：** 刷新后本地曲只记录 `pendingLocalResumeId/time`，迷你/完整播放器的播放按钮仍直接 `audio.play()`，没有进入 `playTrack` 的 IndexedDB blob 加载与断点恢复路径。
+- **真实断点三：** 睡眠定时到点直接 `audio.pause()`，没有递增 `playRequestId`、清 pending 或保存停止态；迟到的 `play()` 会把 `playing` 改回 true。
+- **最小修复：** 增加 `loadedTrackId` 记录实际挂载音源；切歌统一调用 `prepareTrackSwitch()`，先暂停、移除旧 src、`load()`、清空 blob URL、同步把进度显示与进度条归零，再以目标曲目和 0 秒/未播放状态落盘。本地 blob 返回后才挂载并记录 loaded id；取消后旧请求因令牌过期丢弃。`togglePlay` 在 loaded id 与当前曲不一致或没有实际 src 时重新走 `playTrack`，恢复 IndexedDB 与 `pendingLocalResume`。新增 `stopPlayback()` 统一手动暂停、睡眠定时和所有停止入口；暂停/定时停止/加载取消都递增令牌并持久化。
+- **验证：** 真实 WAV + 真实 IndexedDB 测试通过：本地 B 异步加载中 `src` 为空、状态为 B/0/false；取消后迟到 blob 不挂载、不复播 A；再次播放正确加载 B blob。刷新后分别点击迷你播放器和完整播放器，均从 IndexedDB 加载本地曲并恢复到 0.45s/0.35s 断点，标题、src、图标、进度、持久化一致。睡眠定时 60 次受控 tick 后迟到 `play()` 不覆盖，状态与图标保持停止。`music-player-state.browser` 375/390/430 通过；`music-playback-checkpoint` 6/6；`music-storage.browser` 375/390/430；`music-storage-trust` 9/9；构建通过。
+- **自审：** 第一遍核对播放状态全入口，`audio.play()` 只保留统一 `playAudioRequest`，`playing` 只由 `settlePlayRequest`/`stopPlayback` 收口；第二遍反向检查快切、暂停、定时停止、单曲循环、随机、加载失败、刷新恢复与旧功能，未发现新增未捕获异常或数据迁移。未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
