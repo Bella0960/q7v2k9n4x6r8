@@ -130,6 +130,19 @@
     return present(el, record);
   };
 
+  // Opt in only on pages with a single known root dialog. Reload loses
+  // the in-memory callbacks, but the browser still owns the history entry.
+  api.restoreRootLayer = function (el, options) {
+    var id = history.state && history.state.maoShell;
+    if (!el || pendingBack || topLayer() || typeof id !== 'string' ||
+        !/^\d+-\d+$/.test(id)) return false;
+    options = options || {};
+    return present(el, {
+      el: el, id: id, options: options,
+      previous: options.trigger || doc.activeElement
+    });
+  };
+
   function present(el, record) {
     var options = record.options;
     if (options.onOpen) options.onOpen();

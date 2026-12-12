@@ -113,10 +113,20 @@ for (const vp of viewports) {
   const url = page.url();
   await page.click('#writingBtn');
   await page.waitForFunction(() => MAOAppShell.layers.length === 1);
+  const depth = await page.evaluate(() => history.length);
+  await page.reload();
+  await page.waitForSelector('#writingPop.show');
+  assert.deepEqual(await page.evaluate(() => [
+    history.length, MAOAppShell.layers.length, document.activeElement.id,
+    document.querySelector('#writingBtn').getAttribute('aria-expanded')
+  ]), [depth, 1, 'closeWritingPop', 'true']);
   await page.goBack();
   await page.waitForFunction(() => !MAOAppShell.layers.length);
   assert.equal(page.url(), url);
   assert.equal(await page.evaluate(() => document.activeElement.id), 'writingBtn');
+  assert.equal(await page.locator('#writingPop.show').count(), 0);
+  await page.reload();
+  await page.waitForSelector('[data-shell-ready]');
   assert.equal(await page.locator('#writingPop.show').count(), 0);
   await page.goForward();
   await page.waitForSelector('#writingPop.show');
