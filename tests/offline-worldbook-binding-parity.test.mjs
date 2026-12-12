@@ -126,3 +126,27 @@ test('both existing offline pages load the shared binding before the updated res
   assert.ok(sw.includes(binder));
   assert.ok(sw.includes(role));
 });
+
+test('shared online worldbook helper rejects deleted speakers and stale group membership', () => {
+  const group = { id: 'group-a', members: [{id:'role-a'}] };
+  const h = make({ phone_groups:JSON.stringify([group]), 'chat_worldbooks_group-a':'["public"]',
+    'chat_worldbooks_role-a':'["local-a"]' });
+  const select = () => h.window.MAOMAOChatRoleContext.buildWorldbookContext({
+    role:roles[0], group:true, speakerId:'role-a', conversationId:'group-a',
+    validateAlias:'group-a', currentText:'雨天'
+  });
+  const good = select();
+  assert.equal(good.ok,true);
+  assert.match(good.worldbook,/旧书店/);
+  assert.match(good.worldbook,/公开街巷背景/);
+  assert.doesNotMatch(good.worldbook,/角色B的独有秘密/);
+  h.data.set('ai_custom_characters','[]');
+  let before = JSON.stringify(Array.from(h.data.entries()));
+  assert.equal(select().ok,false);
+  assert.equal(JSON.stringify(Array.from(h.data.entries())),before);
+  h.data.set('ai_custom_characters',JSON.stringify(roles));
+  h.data.set('phone_groups',JSON.stringify([{...group,members:[{id:'role-b'}]}]));
+  before = JSON.stringify(Array.from(h.data.entries()));
+  assert.equal(select().ok,false);
+  assert.equal(JSON.stringify(Array.from(h.data.entries())),before);
+});

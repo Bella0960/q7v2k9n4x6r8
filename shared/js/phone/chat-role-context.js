@@ -299,6 +299,78 @@
     };
   }
 
+  // Shared online/offline worldbook projection. Storage is read-only; binding
+  // decisions remain owned by RoleWorldbookBindings, activation by ChatContextPolicy.
+  function buildWorldbookContext(options) {
+    options = options || {};
+    var store = options.storage || global.localStorage;
+    var bridge = options.bindingBridge || global.RoleWorldbookBindings;
+    var policy = options.contextPolicy || global.ChatContextPolicy;
+    var identity = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+    if (identity && (global.__MAO_ACCOUNT_SCOPE__?.ready !== true ||
+        global.__MAO_ACCOUNT_SCOPE__.accountId !== identity)) return {ok:false,code:'account-scope'};
+    if (!store || !bridge || typeof bridge.filterBooks !== 'function')
+      return {ok:false,code:'worldbook-binding-policy'};
+    if (!policy || typeof policy.buildWorldbookInjectionText !== 'function')
+      return {ok:false,code:'worldbook-policy'};
+    var books, chosen, role = options.role;
+    try {
+      var raw = Object.prototype.hasOwnProperty.call(options, 'rawBooks')
+        ? options.rawBooks : store.getItem('phone_worldbooks');
+      books = raw == null ? [] : JSON.parse(raw);
+      if (!Array.isArray(books)) throw Error('books');
+      var conversationId = String(options.conversationId || (role && role.id) || '');
+      if (options.validateAlias)
+        parseWorldbookMountIds(store.getItem('chat_worldbooks_' + options.validateAlias));
+      if (options.group) {
+        var speakerId = String(options.speakerId == null ? (role && role.id || '') : options.speakerId);
+        if (!speakerId || !conversationId || !role || String(role.id) !== speakerId ||
+            typeof bridge.read !== 'function' || typeof bridge.selectMountedBooks !== 'function')
+          throw Error('speaker');
+        // Never let an override or a legacy mount resurrect a deleted role.
+        // Check the current persisted group and character, not a page snapshot.
+        var rolesRaw = store.getItem('ai_custom_characters');
+        var groupsRaw = store.getItem('phone_groups');
+        var roles = rolesRaw == null ? [] : JSON.parse(rolesRaw);
+        var groups = groupsRaw == null ? [] : JSON.parse(groupsRaw);
+        if (!Array.isArray(roles) || !Array.isArray(groups)) throw Error('group-source');
+        var currentRoles = roles.filter(function (item) {
+          return item && String(item.id) === speakerId;
+        });
+        var currentGroups = groups.filter(function (item) {
+          return item && String(item.id) === conversationId;
+        });
+        if (currentRoles.length !== 1 || currentGroups.length !== 1 ||
+            !Array.isArray(currentGroups[0].members) ||
+            currentGroups[0].members.filter(function (member) {
+              return member && String(member.id) === speakerId;
+            }).length !== 1) return {ok:false,code:'group-speaker'};
+        var own = bridge.read(speakerId);
+        var group = bridge.read(conversationId);
+        if (!own.ok || !own.role || String(own.role.id) !== speakerId ||
+            !group.ok || !Array.isArray(own.ids) || !Array.isArray(group.ids)) throw Error('binding-read');
+        if (store.getItem('ai_custom_characters') !== rolesRaw ||
+            store.getItem('phone_groups') !== groupsRaw) return {ok:false,code:'group-speaker'};
+        chosen = bridge.selectMountedBooks(books, group.ids.concat(own.ids));
+      } else {
+        var selected = bridge.filterBooks(conversationId, books, role);
+        if (!selected || !selected.ok || !Array.isArray(selected.books)) throw Error('binding-read');
+        chosen = selected.books;
+      }
+    } catch (_) { return {ok:false,code:'worldbook-storage'}; }
+    var maxEntries = Math.max(1, chosen.reduce(function(total, book) {
+      return total + (Array.isArray(book.entries) && book.entries.length ? book.entries.length : 1);
+    }, 0));
+    try {
+      var worldbook = policy.buildWorldbookInjectionText(chosen, {
+        completeEntries:true, currentText:String(options.currentText || ''),
+        recentMessages:Array.isArray(options.recentMessages) ? options.recentMessages.slice(-8) : [],
+        maxEntries:maxEntries, maxChars:1000000
+      });
+      return {ok:true,worldbook:worldbook,activeBookCount:chosen.length};
+    } catch (_) { return {ok:false,code:'worldbook-activation'}; }
+  }
+
   // All independent chat routes (including the two offline modes) use the same
   // verified persisted sources and the same activation/mount rules.
   function buildSavedSourceEnvelope(options) {
@@ -336,37 +408,14 @@
     var bridge = options.bindingBridge || global.RoleWorldbookBindings;
     if (!bridge || typeof bridge.filterBooks !== 'function')
       return {ok:false,code:'worldbook-binding-policy'};
-    var books=[], chosen=[];
-    try {
-      if (rawBooks != null) {
-        books = JSON.parse(rawBooks);
-        if (!Array.isArray(books)) throw Error('books');
-      }
-      var selected;
-      if (group) {
-        var speaker = bridge.read(String(role.id), role);
-        var conversation = bridge.read(String(group.id));
-        if (!speaker.ok || !conversation.ok) throw Error('binding-read');
-        selected = {ok:true, books:bridge.selectMountedBooks(books, conversation.ids.concat(speaker.ids))};
-      } else {
-        selected = bridge.filterBooks(String(options.conversationId || role.id), books, role);
-      }
-      if (!selected || selected.ok !== true || !Array.isArray(selected.books))
-        throw Error('binding-read');
-      chosen = selected.books;
-    } catch (_) { return {ok:false,code:'worldbook-storage'}; }
-    var maxEntries = Math.max(1, chosen.reduce(function(total, book) {
-      return total + (Array.isArray(book.entries) && book.entries.length ? book.entries.length : 1);
-    }, 0));
-    var worldbook = '';
-    try {
-      worldbook = policy.buildWorldbookInjectionText(chosen, {
-        completeEntries: true,
-        currentText:String(options.currentText || ''),
-        recentMessages:Array.isArray(options.recentMessages) ? options.recentMessages.slice(-8) : [],
-        maxEntries:maxEntries,maxChars:1000000
-      });
-    } catch (_) { return {ok:false,code:'worldbook-activation'}; }
+    var lore = buildWorldbookContext({
+      storage:store, rawBooks:rawBooks, role:role,
+      conversationId:String(group ? group.id : (options.conversationId || role.id)),
+      speakerId:role.id, group:!!group, bindingBridge:bridge, contextPolicy:policy,
+      currentText:options.currentText, recentMessages:options.recentMessages
+    });
+    if (!lore.ok) return lore;
+    var worldbook = lore.worldbook;
     if(worldbook.length>32000)return {ok:false,code:'worldbook-too-long'};
     var name = String(role.name || '').trim();
     var userName = String(options.userName || '').trim() || '未知';
@@ -389,7 +438,7 @@
     }
     return {ok:true,role:role,persona:persona,tone:tone,protocol:protocol,
       expandedProtocol:expanded,worldbook:worldbook,
-      worldbookPolicyReady:true,activeBookCount:chosen.length,
+      worldbookPolicyReady:true,activeBookCount:lore.activeBookCount,
       budgetPrompt: function (required, optional) {
         var context = global.PhoneContext;
         return context?.budgetPrompt
@@ -511,6 +560,7 @@
     selectWorldbooksForGroup: selectWorldbooksForGroup,
     selectWorldbooksForGroupSpeaker: selectWorldbooksForGroupSpeaker,
     parseWorldbookMountIds: parseWorldbookMountIds,
+    buildWorldbookContext: buildWorldbookContext,
     buildSavedSourceEnvelope: buildSavedSourceEnvelope,
     validateFinalApiMessages: validateFinalApiMessages,
     validatePersonaRequest: validatePersonaRequest,
