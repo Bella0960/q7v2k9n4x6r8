@@ -2732,6 +2732,7 @@ test('chat plus-menu forward reuses the canonical target resolver and atomic app
     document: { getElementById: (id) => id === 'forwardCopy' ? copyButton : null },
     navigator: { clipboard: { writeText: async () => {} } },
     window: {
+      PhoneStorage: { getCharacters: () => JSON.parse(keys.ai_custom_characters) },
       prompt: () => {},
       ChatHistoryAtomic: {
         async appendIf(id, msg) {
