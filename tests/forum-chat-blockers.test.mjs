@@ -135,6 +135,13 @@ function loadSystemErrorDedupe() {
   return runInNewContext(chatDetail.slice(start, end) + '\n_isRepeatedSystemError;', {});
 }
 
+function loadRetryPolicyWindow() {
+  const scope = {window:{}};
+  runInNewContext(read('shared/js/phone/chat-send-policy.js'), scope);
+  assert.ok(scope.window.ChatSendPolicy);
+  return scope.window;
+}
+
 function loadRetryHelpers() {
   const start = chatDetail.indexOf('function _locateRetryMessage(');
   const end = chatDetail.indexOf('\n        window.retryFailedMessage', start);
@@ -142,7 +149,7 @@ function loadRetryHelpers() {
   return runInNewContext(
     chatDetail.slice(start, end) +
     '\n({ _locateRetryMessage: _locateRetryMessage, _prepareRetryMessage: _prepareRetryMessage });',
-    {}
+    { window: loadRetryPolicyWindow() }
   );
 }
 
@@ -154,7 +161,7 @@ function loadRetryLifecycleHelpers(saveMessages) {
     chatDetail.slice(start, end) +
     '\n({ _locateRetryMessage: _locateRetryMessage, _prepareRetryMessage: _prepareRetryMessage,' +
     ' _locateUserMessageIndex: _locateUserMessageIndex, _markUserSendFailed: _markUserSendFailed });',
-    { saveMessages: saveMessages || (() => true) }
+    { window: loadRetryPolicyWindow(), saveMessagesAtomically: saveMessages || (() => true) }
   );
 }
 
@@ -431,8 +438,11 @@ test('retry is idempotent across repeated clicks and never leaves a duplicate un
 test('retry locates legacy failed messages without mid by time and never migrates them', () => {
   const helpers = loadRetryHelpers();
   const list = [{ role: 'user', text: '旧失败消息', time: 2, sendFailed: true }];
-  const prepared = helpers._prepareRetryMessage(list, 'm_generated_at_render', 2);
-  assert.ok(prepared, '旧消息没有 mid 时应退回 time 匹配');
+  assert.equal(helpers._prepareRetryMessage(list, 'm_generated_at_render', 2), null,
+    '提供了未保存的 mid 时不得猜测时间');
+  assert.equal(list[0].sendFailed, true);
+  const prepared = helpers._prepareRetryMessage(list, undefined, 2);
+  assert.ok(prepared, '仅无 mid 参数且旧消息时间唯一时允许定位');
   assert.equal(prepared.index, 0);
   assert.equal(list.length, 1);
   assert.equal(list[0].mid, undefined, '不得为旧消息补写 mid 或迁移历史数据');
@@ -504,9 +514,11 @@ function currentRetryFixture(seed) {
   assert.ok(locateStart>0&&locateEnd>locateStart&&retryStart>0&&retryEnd>retryStart);
   const source=chatDetail.slice(locateStart,locateEnd)+'\n'+
     chatDetail.slice(retryStart,retryEnd);
-  const env={window:{},messages,sends,toasts,Promise};
+  const env={window:loadRetryPolicyWindow(),messages,sends,toasts,Promise,
+    _chatHistoryBaselines:new WeakMap([[messages,JSON.stringify(original)]]),
+    _chatHistoryUnreadable:false};
   const setup=new Function('env',`
-    const {window,messages,sends,toasts,Promise}=env;
+    const {window,messages,sends,toasts,Promise,_chatHistoryBaselines,_chatHistoryUnreadable}=env;
     const aliasRoleId='role-1',isBlocked=()=>false;
     const getAiConfig=()=>({apiKey:'synthetic-key'});
     const loadMessages=()=>messages;
@@ -554,17 +566,26 @@ test('retry uses a temporary model copy for legacy messages without migrating th
     {role:'assistant',text:'欢迎',time:1},
     {role:'user',text:'旧失败消息',time:2,sendFailed:true,sendFailedReason:'missing-api-key'}
   ]);
-  const projected=h.run.project(h.messages,{mid:'m_generated_at_render',time:2});
+  assert.equal(h.run.project(h.messages,{mid:'m_generated_at_render',time:2}),null);
+  const projected=h.run.project(h.messages,{time:2});
   assert.ok(projected);
   assert.equal(projected[1].sendFailed,undefined);
   assert.equal(projected[1].mid,undefined);
   assert.equal(h.messages[1].sendFailed,true);
   h.run.retry('m_generated_at_render',2);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(h.sends.length,1);
-  assert.equal(h.sends[0].retryTarget.time,2);
+  assert.equal(h.sends.length,0,'a render-only mid cannot start an API request');
   assert.equal(h.messages[1].mid,undefined,'old user data must not migrate');
   assert.deepEqual(h.messages,h.original);
+  const verified=currentRetryFixture([
+    {role:'assistant',text:'欢迎',time:1},
+    {...h.messages[1],mid:'m_verified'}
+  ]);
+  verified.run.retry('m_verified',2);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(verified.sends.length,1);
+  assert.deepEqual(verified.sends[0].retryTarget,{mid:'m_verified',time:2});
+  assert.deepEqual(verified.messages,verified.original);
 });
 
 test('blocked send also stops when the user message cannot be persisted', async () => {
