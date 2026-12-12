@@ -500,5 +500,5 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 - **真实断点：** `novel/novel-me.html` 的 `resetProfile()` 先 `setForm(defaults)` 再写 `localStorage`；存储拒写（QuotaExceededError）时表单已被默认值覆盖，用户尚未保存的姓名、头像、简介直接丢失，且界面无失败反馈。
 - **最小修复：** 先构造默认对象并删除 `avatarImage`，仅在 `localStorage.setItem` 成功后更新内存 `profile` 与表单；拒写时保留表单和旧持久化资料，显示“恢复默认失败”并 toast 提示。未改存储键、数据结构或视觉。
-- **浏览器验证：** 预置旧资料并输入未保存内容，模拟 `QuotaExceededError` 后点击恢复 → 表单保留、旧资料不变、状态显示失败；恢复写入后再恢复 → 表单与持久化均为默认，刷新后仍保持。375/390/430 无横向溢出、无 pageerror，`NOVEL_RESET_PROFILE_BROWSER_OK`。
-- **边界：** 未推送远端（当前云主机无 GitHub 写凭据）；未改共享存储、其他模块或 main。
+- **浏览器验证：** 预置含真实头像图、简介、分类与目标的完整旧资料，输入未保存姓名/头像文字/简介并实际上传新头像图；模拟 `QuotaExceededError` 后点击恢复 → 表单、预览与已上传头像全部保留，完整旧对象逐字段不变；恢复写入后再恢复 → 默认资料完整持久化，刷新后仍保持。375/390/430 无横向溢出、无 pageerror，`NOVEL_RESET_PROFILE_BROWSER_OK`。
+- **边界：** 已普通推送原施工分支 `fix/novel-reset-profile-20261212`；未改共享存储、其他模块或 main。
