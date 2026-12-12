@@ -40,6 +40,7 @@ const contextPolicyWindow = {};
 runInNewContext(contextPolicySource, { window: contextPolicyWindow, globalThis: {} });
 const contextPolicy = contextPolicyWindow.ChatContextPolicy;
 const phoneContextSource = read('shared/js/phone/phone_context.js');
+const chatRoleContextSource = read('shared/js/phone/chat-role-context.js');
 const phoneContextWindow = { PhoneStorage: {} };
 runInNewContext(phoneContextSource, { window: phoneContextWindow });
 const phoneContext = phoneContextWindow.PhoneContext;
@@ -1002,7 +1003,10 @@ test('shared policy is loaded by both relevant pages and precached for PWA', () 
   assert.equal(sendPolicyVersion, precachedSendPolicyVersion, 'PWA must cache the same send-policy revision');
   assert.match(detail, /chat-context-policy\.js\?v=20261118historybudget1/);
   assert.match(detail, /function buildCharacterSocialPrompt\(role\)/);
-  assert.match(detail, /role\.npcCharacters/);
+  assert.match(detail, /window\.MAOMAOChatRoleContext\.buildCharacterSocialPrompt\(role\)/,
+    '主角色社会上下文算法归位聊天域模块，页面仅委托');
+  assert.match(chatRoleContextSource, /role\.npcCharacters/,
+    '人物关系网络算法权威在 chat-role-context 聊天域模块');
   assert.match(detail, /relationshipRole/);
   assert.match(serviceWorker, /chat-context-policy\.js\?v=20261118historybudget1/);
   assert.match(serviceWorker, /group-chat-policy\.js\?v=20261118groupvoice1/);

@@ -852,3 +852,14 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - 真实页面证据（head 复跑，Chromium 390×844 合成数据）：context-injection 15/15、avatars 11/11、chat-interactions 9/9、worldbook-storage 4/4；vite build+postbuild 通过。
 - 边界：未动 #647/#648/#649、V19 视觉、钱包专项；既有 15 项锚点漂移失败与基线一致，未删断言。
 - NOT VERIFIED：真实模型响应、Worker 真实后端、真机；eng:register 因本机 API 超时未落盘，以 #10 帖内登记为准。
+
+### 2026-12-12 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 增量 5：主角色社会上下文归位聊天域并纠正归置（PR #650）
+
+- 起点（未提交成果继承）：本 worktree 已有四个未提交文件 + 新委托契约测试，原作者已把 chat-detail 内联的 buildCharacterSocialPrompt 抽出并委托 PhoneContext。复核认定算法正确、归置错误——聊天专属上下文不得进入通用 PhoneContext，按归属原则纠正到聊天域，未丢弃原有工作。
+- 归置纠正：phone_context.js 恢复至基线（与 1b8f4edac 逐字节一致）；算法整体迁入 shared/js/phone/chat-role-context.js 并导出 MAOMAOChatRoleContext.buildCharacterSocialPrompt（Object.freeze 契约，纯函数无 IO）；chat-detail 委托改指聊天域，失败闭口错误码 CHAT_ROLE_CONTEXT_SOCIAL_UNAVAILABLE，调用处原有 try/catch + toast + 本轮停止保持不变。
+- 缓存契约：chat-role-context.js 内容变更 → chat-detail/date/journey 三个加载页与 sw.js 预缓存同步 bump ?v=20261120identity2→20261212social1（沿用 CHAT-RP-IDENTITY-002 惯例；rp-default-protocol 版本不动）；同补丁更新 chat-direct-online-identity-guard、chat-persona-source-contract 的版本锚点断言（保护意图不变）。
+- 等价验证：tests/chat-social-context-delegation.test.mjs 4/4——委托+归置边界契约（含 phone_context 负向断言）、输出契约（420/160/360/1100 上限、30 NPC、12 事件、日期倒序、非变异）、golden-master fixture 等价（从 1b8f4edac chat-detail 逐字符提取迁出前实现，String.raw 内嵌，与聊天域模块输出逐字符一致，异常路径同抛）。
+- 定向回归：chat-regression-contract 139/139；chat-role-live-context 9/10（1 项为基线锚点漂移）；test:chat:contract 299/299；context-consumer-contract + role-library-boundary + memory-domain-boundary + memory-weight 19/19；model-caller-inventory 8/8；memory/storage 56/56；PWA/SW 22/22；worldbook:contracts 78/80；vite build + postbuild isolation 3/3 通过。
+- 真实 Chromium（合成账号 MAO-PROBEACCOUNT01，拦截 /chat/completions 抓最终请求体）：单聊最终请求含关系网络/生活线/生活事件/世界书/记忆/人设/昵称；与真基线构建（git archive HEAD 独立构建，8898 端口）请求体逐字节一致（system 7091 字符 + user 完全相同）；group-speaker-page.browser 与 chat-worldbook-block.browser 通过。
+- 基线既有失败（真基线复现归因，非本轮引入，未删断言未降门槛）：chat-role-live-context 1 项（roleBookPolicy.selectWorldbooksForRole 锚点）、worldbook-binding-scope 2 项（bindingBridge.filterBooks / groupReplyPick 锚点）、chat-persona-source-contract 1 项（invalid worldbook collection 锚点）、worldbook:browser 4 项（worldbook-bindings / worldbook-storage-sync / storage-sync-account waitForSelector 超时 + pwa-shell-upgrade SW 加载）。
+- NOT VERIFIED：损坏数据拒绝与失败重试的真实浏览器探针（契约层 corruption guard / chat-retry-transaction 已覆盖）；真实模型响应、真机、QA 发布。
