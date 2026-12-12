@@ -1783,6 +1783,7 @@ html[data-shell="1"] .writing-pop .wp-select{
 }
 html[data-shell="1"] .writing-pop input[type=range]{accent-color:#333}
 html[data-shell="1"] .date-toast{
+  position:fixed;z-index:var(--sys-layer-toast);
   bottom:calc(var(--sys-safe-bottom,0px) + 76px)!important;
   font-family:var(--sys-mono)!important;font-size:var(--sys-text-meta)!important;
   letter-spacing:1px!important;background:rgba(24,24,24,.86)!important;border-radius:2px!important;
@@ -3335,11 +3336,11 @@ html[data-shell="1"] .date-toast{
         if (msg.role === 'user' || msg.role === 'sent') appendYou(text);
         else if (msg.role === 'assistant' || msg.role === 'received') appendAiParagraphs(text, idx);
     }
-    function renderAll() {
+    function renderAll(verifiedHistory) {
         storyEl.innerHTML = '';
         lastScene = '';
         sceneCount = 0;
-        var list = history = loadHistory();
+        var list = history = verifiedHistory || loadHistory();
         // 线上/线下界面隔离：只渲染 mode:'date' 的赴约剧情；
         // 线上聊天消息保留在数据里供 AI 上下文（记忆互通），但不进小说排版。
         list.forEach(function (m, i) {
@@ -3357,6 +3358,28 @@ html[data-shell="1"] .date-toast{
         }
         storyEl.scrollTop = storyEl.scrollHeight;
     }
+
+    function refreshReturnedScene() {
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions ||
+            storyEl.querySelector('.edit-box') || window.__MAO_ACCOUNT_SCOPE__ !== sceneAccountScope ||
+            (sceneAccountScope && !sceneAccountScope.ready)) return;
+        var saved = _storage?.result?.getChatHistory(roleId);
+        var missing = saved?.error?.code === 'NOT_FOUND';
+        if (!missing && (!saved?.ok || saved.meta?.source !== HISTORY_KEY)) {
+            toast('无法确认最新聊天记录，请刷新后重试');
+            return;
+        }
+        var latest = missing ? [] : saved.value;
+        if (JSON.stringify(history) === (saved.meta?.raw || JSON.stringify(latest))) return;
+        var top = storyEl.scrollTop;
+        var readingEarlier = storyEl.scrollHeight - storyEl.clientHeight - top > 40;
+        closeOps();
+        renderAll(latest);
+        if (readingEarlier) storyEl.scrollTop = top;
+    }
+    window.addEventListener('pageshow', function (event) {
+        if (event.persisted) refreshReturnedScene();
+    });
 
     function scrollBottom() { storyEl.scrollTop = storyEl.scrollHeight; }
 
@@ -4059,19 +4082,22 @@ html[data-shell="1"] .date-toast{
             if (!historyReady || historyMutationPending || sending) return;
             var v = ta.value.trim();
             if (!v) { toast('内容不能为空'); return; }
-            var previousHistory = history.slice();
-            history[idx] = Object.assign({}, history[idx], { text: v });
-            if (!await saveHistory(history, previousHistory)) {
-                renderAll();
-                scrollBottom();
+            var next = history.slice();
+            next[idx] = Object.assign({}, next[idx], { text: v });
+            if (!await saveHistory(next, history)) {
+                // Keep the unsaved edit and its original baseline. A retry must
+                // never silently overwrite another page's newer text.
+                ta.focus({ preventScroll: true });
                 return;
             }
             renderAll();
             scrollBottom();
         });
         btnCancel.addEventListener('click', function () {
+            if (historyMutationPending) return;
             box.remove();
             if (editAnchor) editAnchor.style.display = '';
+            refreshReturnedScene();
         });
         setTimeout(function () { try { ta.focus(); } catch (e) {} }, 50);
     }

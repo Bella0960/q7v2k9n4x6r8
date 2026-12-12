@@ -211,5 +211,51 @@ for (const vp of viewports) {
   await page.close();
 }
 
+// Another document can change the same history while this scene is cached
+// or while an inline edit is still open.
+{
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const writer = await ctx.newPage();
+  const page = await ctx.newPage();
+  const key = 'chat_history_scene-return';
+  const url = BASE + '/chat/date/date.html?id=scene-return';
+  await writer.goto(BASE + '/chat/chat/chat-search.html?roleId=scene-return');
+  const write = text => writer.evaluate(({key, text}) => {
+    localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'scene-return', name: '测试角色' }]));
+    localStorage.setItem(key, JSON.stringify([{mid: 'one', mode: 'date', role: 'assistant', time: 1, text}]));
+  }, {key, text});
+  await write('原始场景');
+  await page.goto(url);
+  await page.fill('#dateInput', '未发送的输入');
+  await write('其他页面的更新');
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+  assert.match(await page.innerText('#story'), /其他页面的更新/);
+  assert.equal(await page.inputValue('#dateInput'), '未发送的输入');
+  const edit = async text => {
+    await page.locator('#story .p-ai').click({button: 'right'});
+    await page.locator('.msg-ops').getByText('编辑').click();
+    await page.fill('.edit-box textarea', text);
+  };
+  await edit('本页编辑');
+  await write('另一页已保存');
+  await page.click('.edit-box button:first-child');
+  await page.waitForFunction(() => document.activeElement.matches('.edit-box textarea'));
+  assert.equal(await page.inputValue('.edit-box textarea'), '本页编辑');
+  assert.ok(await page.evaluate(() => {
+    const toast = getComputedStyle(document.querySelector('#dateToast'));
+    return toast.position === 'fixed' &&
+      Number(toast.zIndex) > Number(getComputedStyle(document.querySelector('#dateForm')).zIndex);
+  }), 'conflict feedback must remain visible above the composer');
+  assert.equal(await writer.evaluate(key => JSON.parse(localStorage.getItem(key))[0].text, key), '另一页已保存');
+  await page.click('.edit-box button:last-child');
+  assert.match(await page.innerText('#story'), /另一页已保存/);
+  await edit('确认后的编辑');
+  await page.click('.edit-box button:first-child');
+  await page.getByText('确认后的编辑', {exact:true}).waitFor();
+  await page.reload();
+  assert.match(await page.innerText('#story'), /确认后的编辑/);
+  await ctx.close();
+}
+
 await browser.close();
 console.log(JSON.stringify(report, null, 2));
