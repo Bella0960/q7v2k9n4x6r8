@@ -6,7 +6,8 @@
     <title>记忆空间 · 小手机</title>
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
-    <script src="../../shared/js/phone/phone_storage.js"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
     <script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
     <style>
         /* 全局重置 */
@@ -652,7 +653,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 .mem-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:23px 0 9px 0!important;padding:0 0 8px!important;border-bottom:1px solid #F0F0F0;color:#888!important;font:600 8px/1.25 var(--sans)!important;letter-spacing:.17em!important;text-transform:uppercase}
 .mem-section-title:first-child{margin-top:17px!important}
 .mem-card-glass{margin:0 0 16px!important;padding:13px 0 16px!important;border:0!important;border-bottom:1px solid #F0F0F0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-.mem-card-glass:has(.mem-mood-text){margin:0 0 19px!important;padding:13px 0 17px 14px!important;border-left:1px solid #171717!important;border-bottom:1px solid #e7e7e7!important;background:transparent!important}
+.mem-card-glass:has(.mem-mood-text){margin:0 0 19px!important;padding:13px 0 17px 14px!important;border:0!important;background:transparent!important}
 .mem-label{margin:0 0 9px!important;color:#999!important;font:600 8px/1.4 var(--sans)!important;letter-spacing:.16em!important}
 .mem-mood-text{margin:0 0 6px!important;color:#171717!important;font:400 20px/1.45 var(--sans)!important;letter-spacing:-.035em}
 .mem-event-text{color:#777!important;font:10px/1.85 var(--sans)!important}
@@ -746,21 +747,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 .mem-back svg{display:block!important;width:16px!important;height:16px!important}
 @media(max-width:480px){.mem-tabs{padding-left:23px;padding-right:23px}}
 /* 概览面板：默认收拢为一行摘要，点击展开（面板内容由 v2 注入） */
-#memory-overview{margin:14px 0 0!important;padding:0!important;border:0!important}
-#memory-overview.open{margin:17px 0 22px!important;padding:17px 0 15px!important;border-top:1px solid #171717!important;border-bottom:1px solid #d9d9d9!important}
-#memory-overview>.memory-overview-kicker,
-#memory-overview>.memory-overview-title,
-#memory-overview>.memory-overview-note,
-#memory-overview>.memory-metrics,
-#memory-overview>.memory-archive-cta{display:none!important}
-#memory-overview.open>.memory-overview-kicker,
-#memory-overview.open>.memory-overview-title,
-#memory-overview.open>.memory-overview-note{display:block!important}
-#memory-overview.open>.memory-metrics{display:grid!important}
-#memory-overview.open>.memory-archive-cta{display:flex!important}
-.mem-overview-fold{display:flex;align-items:baseline;justify-content:space-between;gap:12px;width:100%;margin:0;padding:9px 0;border:0;border-bottom:1px solid #171717;background:transparent;color:#777;font:10px/1.5 var(--sans);text-align:left;cursor:pointer}
-.mem-overview-fold b{color:#171717;font-weight:650;font-variant-numeric:tabular-nums}
-.mem-overview-fold .fold-mark{flex-shrink:0;color:#555;font:italic 13px/1 var(--serif)}
+</style>
+<style>
+    body, body .mem-card-glass, body .fold-card, body .mem-stream-panel { background: #fff !important; }
+    body .mem-card-glass, body .fold-card, body .lib-item {
+        border: 0 !important; border-radius: 16px !important; box-shadow: 0 2px 14px #00000010 !important;
+    }
+    body .lib-item { padding: 14px; margin: 0 0 12px; background: #fff; }
+    body .lib-text { color: #333; font-size: 14px; overflow-wrap: anywhere; }
+    body .fold-head, body .mem-subtabs, body .mem-stream-heading, body .mem-subtab { border: 0 !important; }
+    body .mem-subtab.active { background: #f5f5f5; border-radius: 10px; color: #111; }
+    body .mem-stream-panel .mem-list-container { max-height: none !important; overflow: visible !important; }
+    #memoryClear { min-height: 44px; padding: 0 8px; background: #fff; color: #444; border: 0; font-size: 12px; }
+    #memoryClear:disabled { opacity: .45; }
+    .memory-view-actions { display: flex; justify-content: flex-end; margin: 8px 0; }
 </style>
 </head>
 <body>
@@ -811,17 +811,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                     <button type="button" class="mem-subtab" data-sub="library">记忆库</button>
                 </div>
 
+                <div class="memory-view-actions"><button type="button" id="memoryClear">清空当前记忆</button></div>
+
                 <div class="mem-subview" data-sub="stream">
                     <div class="mem-stream-drawer open" id="mem-stream-drawer">
                         <section class="mem-drawer-panel mem-stream-panel" role="region" aria-label="聊天时间流">
                             <div class="mem-stream-heading">
-                                <strong>Memory</strong>
-                                <span>PERSONAL NOTES</span>
+                                <strong>聊天时间流</strong>
                             </div>
                             <div id="mem-list" class="mem-list-container"></div>
-                            <button type="button" class="mem-stream-toggle" id="memStreamToggle" aria-label="展开/收起全部记忆">
-                                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                            </button>
                         </section>
                     </div>
                 </div>
@@ -839,8 +837,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                     </div>
                 </div>
 
-                <!-- 概览面板「回看真实聊天」的桥接按钮，不可见 -->
-                <button type="button" class="mem-preview-open" id="mem-preview-open" hidden>打开时间流</button>
             </section>
 
             <!-- ===== 整理：只做 ===== -->
@@ -1084,14 +1080,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         } catch (e) { return []; }
     }
     function saveMemories(id, arr) {
-        let saved = false;
-        if (_storage) {
-            try { saved = _storage.saveMemories(id, arr) === true; } catch (e) { saved = false; }
-        } else {
-            try { localStorage.setItem('chat_memories_' + id, JSON.stringify(arr)); saved = true; } catch (e) {}
-        }
-        if (!saved) alert('记忆未能保存，整理进度不会推进。请先导出备份并检查存储空间，再重新操作。');
-        return saved;
+        if (_storage) return _storage.saveMemories(id, arr);
+        try { localStorage.setItem('chat_memories_' + id, JSON.stringify(arr)); return true; } catch (e) { return false; }
     }
     function readHistory(id) {
         if (_storage) return _storage.getChatHistory(id);
@@ -1103,7 +1093,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
     function readProcessed(id) {
         const n = parseInt(localStorage.getItem('chat_summary_processed_' + id), 10);
-        return isNaN(n) ? 0 : n;
+        return Number.isSafeInteger(n) && n >= 0 ? n : 0;
     }
     function readAutoOn(id) { return localStorage.getItem('chat_summary_auto_' + id) !== '0'; }
     function readInterval(id) {
@@ -1117,11 +1107,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     // ---- 角色选择器 ----
     function renderCharPicker() {
         const picker = document.getElementById('charPicker');
-        const chars = loadCharacters();
-        const groups = loadGroups();
-        const items = chars.map(c => ({ id: c.id, name: c.name, avatar: c.avatar }))
-            .concat(groups.map(g => ({ id: g.id, name: g.name, avatar: g.avatar })));
+        const groupIds = new Set(loadGroups().filter(group => group?.id != null).map(group => String(group.id)));
+        const items = loadCharacters().filter(character => (
+            character?.id != null && character.type !== 'group' && character.isGroup !== true &&
+            !groupIds.has(String(character.id))
+        ));
         if (!items.length) {
+            currentMemId = null;
             picker.innerHTML = '<div style="font-size:0.75rem;color:#999;padding:8px 0;">还没有角色，去联系人页添加吧</div>';
             return;
         }
@@ -1157,8 +1149,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     // ---- 记忆库 ----
     function refreshLibSub() {
         const arr = loadMemories(currentMemId);
-        const pending = arr.filter(m => m.status === 'pending').length;
-        const fixed = arr.filter(m => m.status === 'fixed').length;
+        const pending = arr.filter(m => m && m.status === 'pending').length;
+        const fixed = arr.filter(m => m && m.status === 'fixed').length;
         const el = document.getElementById('libSub');
         if (!arr.length) { el.textContent = '暂无记忆'; return; }
         let parts = [arr.length + '条记忆'];
@@ -1166,17 +1158,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         if (fixed) parts.push(fixed + '条已固定');
         el.textContent = parts.join(' · ');
     }
+    let renderedMemories = [];
     function renderLib() {
         const list = document.getElementById('libList');
-        const arr = loadMemories(currentMemId);
+        renderedMemories = loadMemories(currentMemId);
+        const arr = renderedMemories.map((memory, index) => ({ memory, index })).filter(entry => entry.memory);
         refreshLibSub();
         if (!arr.length) {
             list.innerHTML = '<div class="lib-empty">暂无记忆，总结后会自动生成</div>';
             return;
         }
         const order = { fixed: 0, pending: 1, confirmed: 2 };
-        arr.sort((a, b) => (order[a.status] || 3) - (order[b.status] || 3));
-        list.innerHTML = arr.map((m, i) => {
+        arr.sort((a, b) => (order[a.memory.status] ?? 3) - (order[b.memory.status] ?? 3));
+        list.innerHTML = arr.map(({ memory: m, index: i }) => {
             const st = m.status || 'confirmed';
             const tagCls = st === 'pending' ? 'pending' : (st === 'fixed' ? 'fixed' : '');
             let btns = '';
@@ -1192,7 +1186,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                        '<button type="button" class="lib-btn ghost" data-act="del" data-i="' + i + '">删除</button>';
             }
             return '<div class="lib-item">' +
-                '<div class="lib-text">' + escapeHtml(m.content) + '</div>' +
+                '<div class="lib-text">' + escapeHtml(m.content || m.text) + '</div>' +
                 '<div class="lib-meta">' +
                     '<span class="lib-tag ' + tagCls + '">' + (STATUS_LABEL[st] || '已确认') + '</span>' +
                     '<span class="lib-tag">' + (CAT_LABEL[m.category] || '生活细节') + '</span>' +
@@ -1207,7 +1201,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     function refreshManual() {
         const total = readHistory(currentMemId).length;
         const processed = readProcessed(currentMemId);
-        const unsum = Math.max(0, total - processed);
+        const unsum = processed > total ? total : total - processed;
         document.getElementById('unsumCount').textContent = unsum;
     }
     function getSelectedCats() {
@@ -1218,15 +1212,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         try { return JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) { return {}; }
     }
     async function runSummary(historySlice, isAll, processedTo) {
-        // Keep the original target across the asynchronous AI request and any UI selection changes.
-        const summaryRoleId = currentMemId;
-        if (!summaryRoleId) return;
+        const summaryId = currentMemId;
+        const commitSummary = _storage?.beginMemorySummary?.(summaryId);
+        if (!commitSummary) { alert('记忆存储不可用，整理进度未推进'); return; }
+        const revision = _storage.getMemoryArchive(summaryId).revision;
         const config = getAiConfig();
         const apiKey = (config.apiKey || '').trim();
         if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
         if (!historySlice.length) { alert('没有可总结的消息'); return; }
-        const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        const apiModel = (config.model || 'gpt-3.5-turbo').trim();
         const cats = getSelectedCats();
         const catNames = cats.map(c => CAT_LABEL[c]).join('、');
         let transcript = historySlice.map(m => {
@@ -1241,83 +1234,50 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const oldText = btn.textContent;
         btn.textContent = '正在总结...';
         try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 30000);
-            const resp = await fetch(baseUrl + '/chat/completions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                signal: controller.signal,
-                body: JSON.stringify({
-                    model: apiModel,
-                    temperature: 0.3,
-                    stream: false,
-                    max_tokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
-                    messages: [
-                        { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
-                        { role: 'user', content: '聊天记录：\n' + transcript }
-                    ]
-                })
-            });
-            clearTimeout(timer);
-            if (!resp.ok) { alert('总结失败（HTTP ' + resp.status + '）'); return; }
-            const data = await resp.json();
-            const text = data.choices && data.choices[0] && data.choices[0].message
-                ? (data.choices[0].message.content || '').trim() : '';
+            const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+            const text = (await window.PhoneAPI.complete({
+                apiConfig: config,
+                temperature: 0.3,
+                timeoutMs: 30000,
+                onDiagnostic: () => {},
+                maxTokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
+                messages: [
+                    { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
+                    { role: 'user', content: '聊天记录：\n' + transcript }
+                ]
+            })).trim();
+            if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || _storage.getMemoryArchive(summaryId).revision !== revision) return;
             const jsonMatch = text.match(/\[[\s\S]*\]/);
             if (!jsonMatch) throw new Error('memory-json-invalid');
             let items;
             try { items = JSON.parse(jsonMatch[0]); } catch (e) { throw new Error('memory-json-invalid'); }
             if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-            const mems = loadMemories(summaryRoleId);
-            const now = Date.now();
-            let autoN = 0, pendingN = 0, reinforcedN = 0;
-            items.forEach(it => {
-                if (!it || !it.content) return;
-                const content = String(it.content).trim().slice(0, 240);
-                const key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                const duplicate = mems.find(e => {
-                    const old = String(e && e.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                    return old && old === key;
-                });
-                const imp = Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3));
-                if (duplicate) {
-                    duplicate.reinforcementCount = Math.max(1, Number(duplicate.reinforcementCount) || 1) + 1;
-                    duplicate.lastReinforcedAt = now;
-                    duplicate.updatedAt = now;
-                    duplicate.importance = Math.max(Number(duplicate.importance) || 3, imp);
-                    reinforcedN++;
-                    return;
-                }
-                const st = imp >= 4 ? 'confirmed' : 'pending';
-                if (st === 'confirmed') autoN++; else pendingN++;
-                mems.push({
-                    id: 'mem_' + now.toString(36) + '_' + mems.length.toString(36),
-                    content: content,
-                    category: ['key', 'plot', 'detail', 'anniversary', 'preference'].indexOf(it.category) !== -1 ? it.category : 'detail',
-                    importance: imp,
-                    status: st,
-                    createdAt: now,
-                    lastReinforcedAt: now,
-                    reinforcementCount: 1,
-                    source: 'manual-summary',
-                    sourceRoleId: String(summaryRoleId),
-                    sourceMessageCount: historySlice.length
-                });
-            });
-            if (!saveMemories(summaryRoleId, mems)) return;
-            // Only chronological "next batch" summaries advance this cursor.
-            // Summarizing recent N messages must never mark older history as processed.
-            if (isAll && Number.isFinite(Number(processedTo))) {
-                try { localStorage.setItem('chat_summary_processed_' + summaryRoleId, String(Number(processedTo))); } catch (e) {}
+            const recall = window.MemoryRecall;
+            const read = recall && typeof recall.readSummaryMemories === 'function' && recall.readSummaryMemories(summaryId);
+            if (!read || !read.ok || typeof recall.mergeSummaryItems !== 'function' ||
+                !_storage || typeof _storage.saveMemories !== 'function') {
+                alert('记忆存储读取失败，未保存，整理进度未推进。请检查存储后重试');
+                return;
             }
-            try { localStorage.setItem('chat_last_summary_' + summaryRoleId, String(now)); } catch (e) {}
+            const mems = read.value;
+            const now = Date.now();
+            const merged = recall.mergeSummaryItems(mems, items, {
+                now:now, roleId:summaryId, source:'manual-summary', messageCount:historySlice.length
+            });
+            const autoN = merged.confirmed, pendingN = merged.pending, reinforcedN = merged.reinforced;
+            // Recent-N summaries must not consume the chronological backlog.
+            if (!await commitSummary(mems, isAll ? processedTo : null, now)) {
+                alert('记忆或进度保存失败，请刷新核对后重试');
+                refreshManual();
+                renderLib();
+                return;
+            }
             let msg = '已整理：' + autoN + ' 条新记忆';
             if (pendingN > 0) msg += '，' + pendingN + ' 条待确认';
             if (reinforcedN > 0) msg += '，强化旧记忆 ' + reinforcedN + ' 条';
+            document.dispatchEvent(new Event('memory-space-change'));
             alert(msg);
-            refreshManual();
-            renderLib();
         } catch (err) {
             alert('总结失败：' + (err.name === 'AbortError' ? '请求超时' : (err.message === 'memory-json-invalid' ? '返回格式不正确，进度未推进，可以重试' : '网络错误')));
         } finally {
@@ -1375,6 +1335,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const box = document.getElementById('toolResult');
         const dedupRoleId = currentMemId;
         if (!dedupRoleId) return;
+        // The preview's numeric positions are valid only for this exact role/history revision.
         const dedupSnapshot = JSON.stringify(loadMemories(dedupRoleId));
         const pairs = findDupes();
         if (!pairs.length) {
@@ -1419,7 +1380,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                 return;
             }
             arr = arr.filter((m, i) => !delIdx.has(i));
-            if (!saveMemories(dedupRoleId, arr)) return;
+            if (!saveMemories(dedupRoleId, arr)) { alert('记忆保存失败，删除未完成，请检查存储空间'); return; }
             box.innerHTML = '';
             alert('已删除 ' + delIdx.size + ' 条重复记忆');
             renderLib();
@@ -1443,8 +1404,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         return est;
     }
     async function doMerge() {
-        // The picker may change while the AI request is pending.
-        const mergeRoleId = currentMemId;
+        const mergeRoleId = currentMemId; // Stable target across AI requests and picker changes.
         if (!mergeRoleId) return;
         const est = mergeEstimate();
         const box = document.getElementById('toolResult');
@@ -1455,8 +1415,6 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const config = getAiConfig();
         const apiKey = (config.apiKey || '').trim();
         if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
-        const baseUrl = (config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
-        const apiModel = (config.model || 'gpt-3.5-turbo').trim();
         const totalFrom = est.reduce((s, e) => s + e.from, 0);
         const totalTo = est.reduce((s, e) => s + e.to, 0);
         box.innerHTML = '<div class="merge-est">合并预估：<br>' +
@@ -1478,26 +1436,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                         && m.category !== 'key' && m.category !== 'anniversary');
                     if (pool.length < 3) continue;
                     const src = pool.map(m => m.content).join('\n');
-                    const controller = new AbortController();
-                    const timer = setTimeout(() => controller.abort(), 30000);
-                    const resp = await fetch(baseUrl + '/chat/completions', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
-                        signal: controller.signal,
-                        body: JSON.stringify({
-                            model: apiModel,
-                            temperature: 0.3,
-                            stream: false,
-                            messages: [
-                                { role: 'system', content: '你是记忆压缩助手。把零散的记忆浓缩成精炼的概括，去掉重复信息。输出 JSON 数组，每条 {"content":"概括内容","importance":1到5}，数量不超过 ' + e.to + ' 条，importance 取其中最高。不要解释。' },
-                                { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
-                            ]
-                        })
-                    });
-                    clearTimeout(timer);
-                    if (!resp.ok) { alert('合并失败（HTTP ' + resp.status + '）'); return; }
-                    const data = await resp.json();
-                    const text = data.choices[0].message.content.trim();
+                    const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                    const sourceSnapshot = JSON.stringify(mems);
+                    const text = (await window.PhoneAPI.complete({
+                        apiConfig: config,
+                        temperature: 0.3,
+                        timeoutMs: 30000,
+                        onDiagnostic: () => {},
+                        messages: [
+                            { role: 'system', content: '你是记忆压缩助手。把零散的记忆浓缩成精炼的概括，去掉重复信息。输出 JSON 数组，每条 {"content":"概括内容","importance":1到5}，数量不超过 ' + e.to + ' 条，importance 取其中最高。不要解释。' },
+                            { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
+                        ]
+                    })).trim();
+                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || JSON.stringify(loadMemories(mergeRoleId)) !== sourceSnapshot) return;
                     const jsonMatch = text.match(/\[[\s\S]*\]/);
                     let items = [];
                     if (jsonMatch) { try { items = JSON.parse(jsonMatch[0]); } catch (err2) {} }
@@ -1516,7 +1467,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                             createdAt: Date.now()
                         });
                     });
-                    if (!saveMemories(mergeRoleId, arr)) return;
+                    if (!saveMemories(mergeRoleId, arr)) {
+                        alert('记忆保存失败，合并进度未继续。请检查存储空间后重试');
+                        return;
+                    }
                 }
                 box.innerHTML = '';
                 alert('合并完成');
@@ -1544,8 +1498,21 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
 
     // ---- 汇总刷新 ----
+    async function restoreSummary() {
+        const id = currentMemId;
+        const ok = await _storage?.recoverMemorySummary?.(id);
+        if (id !== currentMemId) return false;
+        if (!ok) alert('记忆整理进度无法确认，请刷新核对后重试');
+        return ok;
+    }
     function refreshAll() {
+        document.getElementById('memoryClear').disabled = !currentMemId;
         if (!currentMemId) return;
+        if (_storage?.rawGet('chat_summary_pending_v1_' + currentMemId, null) !== null) {
+            restoreSummary().then(ok => {
+                if (ok) document.dispatchEvent(new Event('memory-space-change'));
+            });
+        }
         refreshAutoUI();
         refreshManual();
         refreshLibSub();
@@ -1580,20 +1547,24 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     });
 
     // 手动总结按钮
-    document.getElementById('btnManualRecent').addEventListener('click', () => {
+    document.getElementById('btnManualRecent').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
         const n = parseInt(document.getElementById('manualRange').value, 10);
-        const slice = readHistory(currentMemId).slice(-(isNaN(n) || n < 1 ? 30 : n));
+        const slice = _storage.getMemoryArchiveEntries(currentMemId).slice(-(isNaN(n) || n < 1 ? 30 : n)).map(entry => entry.message);
         runSummary(slice, false);
     });
-    document.getElementById('btnManualAll').addEventListener('click', () => {
+    document.getElementById('btnManualAll').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
         const history = readHistory(currentMemId);
         const total = history.length;
         let start = readProcessed(currentMemId);
         if (start > total) start = 0;
+        const visible = new Set(_storage.getMemoryArchiveEntries(currentMemId, history).map(entry => entry.index));
+        while (start < total && !visible.has(start)) start++;
         const hardEnd = Math.min(total, start + 30);
         let end = start, chars = 0;
         while (end < hardEnd) {
-            const m = history[end] || {};
+            const m = (visible.has(end) && history[end]) || {};
             const content = (m.isError || m.role === 'system_error') ? '' : String(m.text || m.content || m.desc || '').trim();
             const line = content ? (((m.role === 'sent' || m.role === 'user') ? '用户：' : '角色：') + content) : '';
             if (line && chars > 0 && chars + line.length + 1 > 4000) break;
@@ -1601,9 +1572,16 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             if (line) chars += line.length + 1;
             if (chars >= 4000) break;
         }
-        const slice = history.slice(start, end);
-        if (!slice.length) { alert('没有未整理的历史记录'); return; }
+        const slice = history.slice(start, end).filter((message, offset) => visible.has(start + offset));
+        if (!slice.length) { alert('本批没有可整理的记录'); return; }
         runSummary(slice, true, end);
+    });
+
+    document.addEventListener('memory-space-change', refreshAll);
+    document.getElementById('memoryClear').addEventListener('click', () => {
+        if (!currentMemId || !confirm('清空当前会话的时间流和长期记忆？聊天原文会保留。')) return;
+        if (!_storage.clearConversationMemory(currentMemId, false)) { alert('清空失败，请重试'); return; }
+        document.dispatchEvent(new Event('memory-space-change'));
     });
 
     // 记忆库操作（事件委托）
@@ -1613,13 +1591,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         const act = btn.getAttribute('data-act');
         const idx = parseInt(btn.getAttribute('data-i'), 10);
         const arr = loadMemories(currentMemId);
-        if (isNaN(idx) || !arr[idx]) return;
+        if (isNaN(idx) || !renderedMemories[idx]) return;
+        if (act === 'del') {
+            if (!confirm('删除这条记忆？')) return;
+            if (!_storage.deleteMemoryEntry(currentMemId, renderedMemories[idx])) { alert('删除失败，请重试'); return; }
+            document.dispatchEvent(new Event('memory-space-change'));
+            return;
+        }
+        if (JSON.stringify(arr[idx]) !== JSON.stringify(renderedMemories[idx])) { renderLib(); return; }
         if (act === 'confirm') arr[idx].status = 'confirmed';
         else if (act === 'fix') arr[idx].status = 'fixed';
         else if (act === 'unfix') arr[idx].status = 'confirmed';
-        else if (act === 'del') { if (!confirm('删除这条记忆？')) return; arr.splice(idx, 1); }
-        if (!saveMemories(currentMemId, arr)) return;
-        renderLib();
+        if (!saveMemories(currentMemId, arr)) { alert('保存失败，请重试'); return; }
+        document.dispatchEvent(new Event('memory-space-change'));
     });
 
     // 记忆工具
@@ -1644,6 +1628,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
 </script>
 <script src="../../shared/js/statusbar-control.js"></script>
 
+<script src="../../shared/js/phone/group_memory_view.js?v=20261121memory1"></script>
 <script id="memory-space-framework">
 /* 框架脚本：只做视图切换。不改动任何业务函数与存储键。 */
 (function () {
@@ -1685,81 +1670,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         });
     }
 
-    // 概览面板「回看真实聊天」→ 回到记忆页的时间流
-    var previewOpen = document.querySelector('.mem-preview-open');
-    if (previewOpen) {
-        previewOpen.addEventListener('click', function () { setTab('memory'); setSub('stream'); });
-    }
-
-    // 记忆流折叠/展开
-    (function() {
-        var list = document.getElementById('mem-list');
-        var toggle = document.getElementById('memStreamToggle');
-        if (!list || !toggle) return;
-        
-        function checkHeight() {
-            // 先临时去掉max-height测真实高度
-            var old = list.style.maxHeight;
-            list.style.maxHeight = 'none';
-            var realHeight = list.scrollHeight;
-            list.style.maxHeight = old;
-            
-            if (realHeight > 260) {
-                toggle.classList.add('show');
-            } else {
-                toggle.classList.remove('show');
-            }
-        }
-        
-        toggle.addEventListener('click', function() {
-            var expanded = list.classList.toggle('expanded');
-            toggle.classList.toggle('expanded', expanded);
-            toggle.setAttribute('aria-expanded', String(expanded));
-        });
-        
-        // 等内容渲染完再检查
-        setTimeout(checkHeight, 300);
-        // 切换标签后再检查
-        window.addEventListener('resize', checkHeight);
-    })();
-
-    // 概览面板：默认收一行摘要，点击展开（面板由 v2 注入，需等其就绪）
-    function syncOverviewFold(btn) {
-        var get = function (id) { var e = document.getElementById(id); return e ? e.textContent : '0'; };
-        var text = btn.querySelector('.fold-text');
-        if (text) {
-            text.innerHTML = '真实消息 <b>' + get('memory-stat-messages') + '</b> · 长期记忆 <b>' +
-                get('memory-stat-long') + '</b> · 待确认 <b>' + get('memory-stat-pending') + '</b>';
-        }
-    }
-    function setupOverviewFold(ov) {
-        if (ov.querySelector('.mem-overview-fold')) return;
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mem-overview-fold';
-        btn.innerHTML = '<span class="fold-text"></span><span class="fold-mark">展开 +</span>';
-        ov.insertBefore(btn, ov.firstChild);
-        syncOverviewFold(btn);
-        btn.addEventListener('click', function () {
-            var open = ov.classList.toggle('open');
-            btn.querySelector('.fold-mark').textContent = open ? '收起 −' : '展开 +';
-        });
-        if (window.MutationObserver) {
-            var obs = new MutationObserver(function () { syncOverviewFold(btn); });
-            ['memory-stat-messages', 'memory-stat-long', 'memory-stat-pending'].forEach(function (id) {
-                var e = document.getElementById(id);
-                if (e) obs.observe(e, { childList: true, characterData: true, subtree: true });
-            });
-        }
-    }
-    function whenOverviewReady(tries) {
-        var ov = document.getElementById('memory-overview');
-        if (ov) { setupOverviewFold(ov); return; }
-        if (tries > 0) setTimeout(function () { whenOverviewReady(tries - 1); }, 150);
-    }
-    whenOverviewReady(20);
 })();
 </script>
-<script src="../../shared/js/phone/memory_space_v2.js?v=20261024v1"></script>
+<script src="../../shared/js/phone/memory_space_v2.js?v=20261121v2"></script>
 </body>
 </html>

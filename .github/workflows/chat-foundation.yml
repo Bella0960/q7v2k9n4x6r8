@@ -1,0 +1,90 @@
+name: Chat Foundation
+
+on:
+  pull_request:
+    paths:
+      - 'chat/chat/chat-detail.html'
+      - 'shared/js/phone/chat-history-atomic.js'
+      - 'shared/js/phone/phone_storage.js'
+      - 'shared/js/chat-notifier.js'
+      - 'chat/call/call-overlay.js'
+      - 'tests/chat-call-title.browser.test.mjs'
+      - 'chat/date/journey.html'
+      - 'tests/chat-atomic-multipage.browser.mjs'
+      - 'tests/chat-image-reload.browser.test.mjs'
+      - 'tests/r91-delivery-037-phone-navigation.browser.test.mjs'
+      - 'tests/r91-v11-isolation.browser.test.mjs'
+      - 'tests/r91-v11-product.browser.mjs'
+      - 'tests/r91-chat-ui-contract.test.mjs'
+      - 'shared/js/r91-chat-ui.js'
+      - 'shared/js/chat-beauty.js'
+      - 'shared/js/native-feel.js'
+      - 'tests/chat-*.test.mjs'
+      - '.github/workflows/chat-foundation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  chat-foundation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Verify chat history contracts
+        run: >-
+          node --test
+          tests/chat-history-atomic.test.mjs
+          tests/chat-history-corruption-guard.test.mjs
+          tests/chat-journey-atomic.test.mjs
+          tests/chat-retry-transaction.test.mjs
+          tests/chat-primary-send-lock.test.mjs
+          tests/chat-forward-media-rollback.test.mjs
+          tests/chat-regression-contract.test.mjs
+          tests/group-turn-effects.test.mjs
+          tests/group-turn-integration.test.mjs
+          tests/group-private-receipt-recovery.test.mjs
+          tests/group-game-chat-receipts.test.mjs
+          tests/group-game-boundary.test.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Exercise chat in real Chromium tabs
+        run: node tests/chat-atomic-multipage.browser.mjs
+      - name: Build and verify production assets
+        run: npm run build
+      - name: Verify initial call titles in Chromium
+        run: node --test tests/chat-call-title.browser.test.mjs
+      - name: Verify asset images recover after reload
+        run: node --test tests/chat-image-reload.browser.test.mjs
+      - name: Verify phone navigation first frames and permission controls
+        run: node --test tests/r91-delivery-037-phone-navigation.browser.test.mjs
+      - name: Verify V11 route scope and release contracts
+        run: npm run test:r91:chat-ui && npm run test:pwa:navigation
+      - name: Verify real touch and warm PWA route ownership
+        env:
+          R91_SCREENSHOTS: ${{ runner.temp }}/r91-delivery-evidence
+        run: node --test tests/r91-v11-isolation.browser.test.mjs
+      - name: Verify existing V11 function and persistence suite
+        env:
+          R91_TEST_ORIGIN: http://127.0.0.1:5174
+          R91_SCREENSHOTS: ${{ runner.temp }}/r91-delivery-evidence
+        run: |
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 5174 --strictPort &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..50}; do curl -fsS http://127.0.0.1:5174/chat/chat/chat.html >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:5174/chat/chat/chat.html >/dev/null
+          node --test tests/r91-v11-product.browser.mjs
+      - name: Save V11 delivery evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r91-delivery-evidence
+          path: ${{ runner.temp }}/r91-delivery-evidence/*.png
+          if-no-files-found: warn
+          retention-days: 7

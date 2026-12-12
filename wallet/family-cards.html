@@ -6,8 +6,9 @@
 <meta name="theme-color" content="#F7F7F9">
 <title>赠予卡包 · 小手机</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
-<script src="../shared/js/native-feel.js"></script>
+<script src="../shared/js/native-feel.js?v=20261118statusbar1"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
 <style>
 :root{color-scheme:light;--ink:#111;--muted:#8e8e93;--line:#e5e5ea;--paper:#f7f7f9;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -19,7 +20,7 @@ button,a{font:inherit}
 .floating-nav{display:none!important}
 .stage{flex:1;min-height:0;overflow-y:auto;padding:0 16px 30px;scrollbar-width:none}
 .stage::-webkit-scrollbar{display:none}
-.topbar{display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:calc(42px + env(safe-area-inset-top,0px)) 16px 14px}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 14px}
 .icon-button{width:32px;height:32px;border:0;border-bottom:1px solid #bdbdbd;background:none;display:grid;place-items:center;color:#333;cursor:pointer}
 .icon-button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .top-title{font-size:10px;letter-spacing:2px;color:#8e8e93;font-weight:650}
@@ -80,7 +81,7 @@ button,a{font:inherit}
 .footnote{font-size:9px;line-height:1.8;color:#999;text-align:center;padding:18px 10px 0}
 .toast{position:absolute;left:50%;bottom:28px;transform:translate(-50%,10px);opacity:0;pointer-events:none;transition:.2s;background:#111;color:#fff;border-radius:99px;padding:10px 15px;font-size:10px;white-space:nowrap;z-index:40;max-width:calc(100% - 30px);overflow:hidden;text-overflow:ellipsis}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-@media(max-height:620px){.phone-mockup{height:calc(100dvh - 12px);border-radius:32px}.topbar{padding-top:calc(25px + env(safe-area-inset-top,0px))}.hero{padding:15px}.hero h1{font-size:26px}}
+@media(max-height:620px){.phone-mockup{height:calc(100dvh - 12px);border-radius:32px}.topbar{padding-top:calc(8px + env(safe-area-inset-top,0px))}.hero{padding:15px}.hero h1{font-size:26px}}
 </style>
 </head>
 <body>
@@ -271,43 +272,13 @@ button,a{font:inherit}
     clearTimeout(toastTimer);
     toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
   }
-  function appendRoleNotice(card, message) {
-    if (!card || !card.roleId) return false;
-    try {
-      var storage = window.PhoneStorage;
-      var history = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(card.roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + card.roleId) || '[]');
-      if (!Array.isArray(history)) throw new Error('聊天记录格式无法识别');
-
-      var next = history.slice();
-      var notice = { role:'user', type:'text', text:message, time:Date.now() };
-      next.push(notice);
-      var saved = false;
-      if (storage && typeof storage.saveChatHistory === 'function') {
-        saved = storage.saveChatHistory(card.roleId, next) === true;
-      } else {
-        localStorage.setItem('chat_history_' + card.roleId, JSON.stringify(next));
-        saved = true;
-      }
-      if (!saved) throw new Error('聊天记录写入失败');
-
-      var verified = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(card.roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + card.roleId) || '[]');
-      var last = Array.isArray(verified) && verified.length ? verified[verified.length - 1] : null;
-      if (!Array.isArray(verified) || verified.length !== next.length ||
-          !last || last.role !== notice.role || last.type !== notice.type ||
-          last.time !== notice.time || last.text !== notice.text) {
-        throw new Error('聊天记录写入后校验失败');
-      }
-      return true;
-    } catch (error) {
-      console.error('[Wallet:family-cards] chat history persistence failed:', error);
-      return false;
-    }
+  async function appendRoleNotice(card, message) {
+    if (!card || !card.roleId || !window.ChatHistoryAtomic) return false;
+    var notice = { role:'user', type:'text', text:message, time:Date.now() };
+    var saved = await window.ChatHistoryAtomic.appendIf(card.roleId, notice, null, []);
+    return !!(saved && saved.ok);
   }
-  function runAction(action, id) {
+  async function runAction(action, id) {
     if (!api) return;
     var before = api.find(id);
     var result = api.update(id, action);
@@ -322,8 +293,8 @@ button,a{font:inherit}
       pause:'我先把你给我的卡暂停使用了。',
       resume:'我恢复使用你给我的卡了。'
     })[action];
-    var noticeSaved = !verb || appendRoleNotice(card, verb);
     render();
+    var noticeSaved = !verb || await appendRoleNotice(card, verb);
     toast(noticeSaved
       ? (({accept:'已领取，可以在商店和外卖结算使用',reject:'已婉拒这张卡',pause:'卡片已暂停',resume:'卡片已恢复使用'})[action] || '已更新')
       : '卡片操作已保存，但聊天通知未写入，请稍后在对应聊天中补发');

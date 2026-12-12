@@ -61,7 +61,9 @@ function startServer() {
       const data = await readFile(filePath);
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
-        'Cache-Control': path.extname(filePath) === '.html' ? 'no-store' : 'public, max-age=600'
+        'Cache-Control': path.extname(filePath) === '.html'
+          ? (isProtectedPage(rel) ? 'no-store' : 'no-cache, must-revalidate')
+          : 'public, max-age=600'
       });
       res.end(data);
     } catch (error) {
@@ -117,8 +119,17 @@ const readClickMetrics = () => {
   };
 };
 
-async function cacheStats(page, expectedUrls = []) {
-  return page.evaluate(async (expected) => {
+// Independent expected policy: Worker gates every app document except the
+// two public account entry pages. The fixture mirrors the real response cache
+// headers; the browser assertion independently inspects all app caches.
+function isProtectedPage(page) {
+  const rel = page.replace(/^\.\//, '').replace(/^\//, '');
+  return rel !== 'account/index.html' && rel !== 'account/bootstrap.html' &&
+    (rel === '' || /\.html$/i.test(rel));
+}
+
+async function cacheStats(page, expectedUrls = [], protectedUrls = []) {
+  return page.evaluate(async ({ expected, protectedUrls }) => {
     const keys = await caches.keys();
     const appCaches = keys.filter((key) => key.startsWith('phone-app-pwa-')).sort();
     const cacheName = appCaches[appCaches.length - 1] || '';
@@ -127,6 +138,14 @@ async function cacheStats(page, expectedUrls = []) {
     const missing = [];
     for (const url of expected) {
       if (!cache || !(await cache.match(url))) missing.push(url);
+    }
+    const protectedPaths = new Set(protectedUrls.map(url => new URL(url).pathname));
+    const cachedProtected = [];
+    for (const key of appCaches) {
+      const appCache = await caches.open(key);
+      for (const entry of await appCache.keys()) {
+        if (protectedPaths.has(new URL(entry.url).pathname)) cachedProtected.push(entry.url);
+      }
     }
     const registrations = await navigator.serviceWorker.getRegistrations();
     const registration = registrations.find((item) => item.active && item.active.scriptURL.includes('/sw.js')) || null;
@@ -137,9 +156,10 @@ async function cacheStats(page, expectedUrls = []) {
       controlled: !!navigator.serviceWorker.controller,
       activeState: registration && registration.active ? registration.active.state : 'missing',
       expectedCount: expected.length,
-      missing
+      missing,
+      cachedProtected
     };
-  }, expectedUrls);
+  }, { expected: expectedUrls, protectedUrls });
 }
 
 async function waitForServiceWorkerControl(page) {
@@ -167,7 +187,7 @@ async function waitForPrecache(page, minEntries) {
   }, minEntries, { timeout: 20000 });
 }
 
-async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
+async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(() => {
     if (localStorage.getItem('__seeded')) return;
@@ -184,33 +204,77 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls) {
   await sleep(100);
 
   const navEntries = await page.evaluate(() => performance.getEntriesByType('navigation').map((entry) => entry.type));
-  const stats = await cacheStats(page, expectedPrecacheUrls);
+  const stats = await cacheStats(page, expectedPrecacheUrls, protectedUrls);
   const navCountAtSwReady = mainFrameNavigations;
 
   const checks = [];
   checks.push(['首访只有一次文档导航', navCountAtSwReady === 1, { navigations: navCountAtSwReady }]);
   checks.push(['首访文档未被 reload', navEntries.length === 1 && navEntries[0] === 'navigate', { navEntries }]);
   checks.push(['首访页面已受 SW 控制', stats.controlled === true, { controlled: stats.controlled }]);
-  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与全部 HTML 页面清单', stats.missing.length === 0,
+  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与所有允许离线缓存的 HTML 页面', stats.missing.length === 0,
     { cacheName: stats.cacheName, entries: stats.entries, expected: stats.expectedCount, activeState: stats.activeState, missing: stats.missing }]);
 
-  // 离线仍能打开聊天页
+  checks.push(['鉴权 HTML 不得进入任何应用离线缓存', protectedUrls.length > 0 && stats.cachedProtected.length === 0,
+    { protectedCount: protectedUrls.length, cachedProtected: stats.cachedProtected }]);
+
+  // The online identity gate is mandatory. Offline must retain the public
+  // sign-in shell, but never expose a cached private document or fake logout.
   await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
   await sleep(400);
+  // Use an independent controlled tab for the public page so its navigation
+  // cannot cancel the private offline page's online-event recovery.
+  const publicPage = await context.newPage();
+  await publicPage.goto(baseUrl + '/index.html', { waitUntil: 'load' });
+  await waitForServiceWorkerControl(publicPage);
   await context.setOffline(true);
   let offlineOk = false;
   let offlineDetail = null;
+  let publicOfflineOk = false;
+  let publicOfflineDetail = null;
   try {
-    await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded', timeout: 10000 });
-    await page.waitForSelector('#chatListContainer', { timeout: 6000 });
-    const textLength = await page.evaluate(() => (document.body.textContent || '').trim().length);
-    offlineOk = textLength > 0 && page.url().includes('/chat/chat/chat.html');
-    offlineDetail = { textLength, url: page.url() };
+    const response = await page.goto(baseUrl + '/chat/chat/chat.html',
+      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    const body = await page.evaluate(() => ({
+      text: document.body.textContent || '',
+      hasChat: !!document.querySelector('#chatListContainer')
+    }));
+    offlineOk = response?.status() === 503 && !body.hasChat &&
+      body.text.includes('连接暂时中断') &&
+      page.url() === baseUrl + '/chat/chat/chat.html';
+    offlineDetail = { status: response?.status(), hasChat: body.hasChat, url: page.url() };
   } catch (error) {
     offlineDetail = { error: String(error).slice(0, 120) };
   }
+  try {
+    const response = await publicPage.goto(baseUrl + '/account/index.html',
+      { waitUntil: 'domcontentloaded', timeout: 10000 });
+    await publicPage.locator('#loginForm').waitFor({ state: 'attached', timeout: 6000 });
+    const hasLogin = await publicPage.locator('#loginForm').count() === 1;
+    publicOfflineOk = response?.status() === 200 && hasLogin &&
+      publicPage.url() === baseUrl + '/account/index.html';
+    publicOfflineDetail = { status: response?.status(), hasLogin, url: publicPage.url() };
+  } catch (error) {
+    publicOfflineDetail = { error: String(error).slice(0, 120) };
+  } finally {
+    await publicPage.close();
+  }
+  const recoveredResponse = page.waitForResponse(response => response.url() === baseUrl + '/chat/chat/chat.html' && response.status() === 200, { timeout: 15000 }).catch(() => null);
   await context.setOffline(false);
-  checks.push(['离线仍能打开聊天页', offlineOk, offlineDetail]);
+  checks.push(['离线私有聊天页面保留原 URL 并明确拒绝未核验访问', offlineOk, offlineDetail]);
+  checks.push(['离线公共登录页面仍可打开', publicOfflineOk, publicOfflineDetail]);
+  let recoveryOk = false;
+  let recoveryDetail = null;
+  try {
+    // The existing reconnect document reloads itself on the online event.
+    // Observe the actual recovery instead of racing it with an explicit goto.
+    const response = await recoveredResponse;
+    await page.waitForSelector('#chatListContainer', { timeout: 6000 });
+    recoveryOk = response?.status() === 200 && page.url() === baseUrl + '/chat/chat/chat.html';
+    recoveryDetail = { status: response?.status(), url: page.url() };
+  } catch (error) {
+    recoveryDetail = { error: String(error).slice(0, 120) };
+  }
+  checks.push(['恢复网络后聊天页正常加载', recoveryOk, recoveryDetail]);
 
   report.A = { checks, navCount: navCountAtSwReady, precache: stats, offline: offlineDetail, requests: null };
   await context.close();
@@ -235,9 +299,9 @@ async function sectionB(browser, baseUrl, report) {
     if (!page.url().includes('/chat/chat/chat.html')) {
       await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
     }
-    await page.waitForSelector('.nav-tab[href*="contacts"]', { timeout: 10000 });
+    await page.waitForSelector('.archive-v19-rootnav [data-archive-nav-key="contacts"]', { timeout: 10000 });
     await page.evaluate(() => sessionStorage.removeItem('__perf_click'));
-    await page.click('.nav-tab[href*="contacts"]');
+    await page.click('.archive-v19-rootnav [data-archive-nav-key="contacts"]');
     await page.waitForURL('**/chat/contacts/contacts.html', { timeout: 15000 });
     await page.waitForLoadState('load');
     await sleep(500);
@@ -247,7 +311,7 @@ async function sectionB(browser, baseUrl, report) {
     measurements.push(metrics);
 
     // 返回聊天页，验证返回导航仍可用
-    await page.click('.nav-tab[href*="chat/chat/chat.html"]');
+    await page.click('.archive-v19-rootnav [data-archive-nav-key="chat"]');
     await page.waitForURL('**/chat/chat/chat.html', { timeout: 15000 });
     await page.waitForSelector('#chatListContainer', { timeout: 10000 });
   }
@@ -364,17 +428,18 @@ if (!appShellMatch) throw new Error('Unable to read APP_SHELL from sw.js');
 const appShellPaths = Array.from(appShellMatch[1].matchAll(/['"]([^'"]+)['"]/g), (match) => match[1]);
 const expectedPrecacheUrls = Array.from(new Set(
   appShellPaths
-    .concat(pages.map((page) => './' + page))
-    .filter((path) => path !== './')
+    .concat(pages.filter(page => !isProtectedPage(page)).map((page) => './' + page))
+    .filter((path) => !isProtectedPage(path))
     .map((path) => new URL(path, baseUrl + '/').href)
 ));
+const protectedUrls = [baseUrl + '/', ...pages.filter(isProtectedPage).map(page => new URL(page, baseUrl + '/').href)];
 const report = {};
 let browser;
 let failed = false;
 const failures = [];
 try {
   browser = await chromium.launch({ channel: 'msedge', headless: true });
-  await sectionA(browser, baseUrl, report, expectedPrecacheUrls);
+  await sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls);
   await sectionB(browser, baseUrl, report);
   await sectionC(browser, baseUrl, report);
   for (const key of ['A', 'B', 'C']) {

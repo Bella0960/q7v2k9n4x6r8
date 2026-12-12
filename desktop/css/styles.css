@@ -506,7 +506,8 @@ button { color: inherit; font: inherit; }
 
 .dock-bar {
   display: flex;
-  justify-content: space-evenly;
+  /* Keep one or two shortcuts together; the Dock supports up to five. */
+  justify-content: center;
   align-items: center;
   height: 66px;
   min-height: 66px;
@@ -518,7 +519,7 @@ button { color: inherit; font: inherit; }
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06) !important;
   margin-bottom: 8px;
   padding: 0 8px;
-  gap: 8px;
+  gap: 12px;
   transition: all .2s ease;
 }
 
@@ -883,11 +884,13 @@ button { color: inherit; font: inherit; }
   position: fixed !important;
   z-index: 999999 !important;
   pointer-events: none !important;
-  transform: translate(-50%, -50%) scale(1.1) !important;
+  transform: translate3d(var(--drag-x, 0px), var(--drag-y, 0px), 0) translate(-50%, -50%) scale(1.1) !important;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28) !important;
   opacity: 0.92 !important;
   margin: 0 !important;
-  transition: transform 0.06s ease !important;
+  transition: none !important;
+  animation: none !important;
+  will-change: transform;
 }
 .drag-avatar .ds-del {
   display: none !important;
@@ -913,11 +916,43 @@ button { color: inherit; font: inherit; }
 .ds-postcard .pc-bg-top {
   position: absolute; top: 0; left: 0; right: 0;
   height: 67%;
-  background: linear-gradient(135deg, #E8E8EC 0%, #D5D5DB 100%);
+  background: linear-gradient(135deg, #EEEEEC 0%, #E3E3E0 100%);
   background-size: cover;
   background-position: center;
   transition: background 0.3s;
+  filter: none !important;
+  cursor: pointer;
 }
+.ds-postcard .pc-bg-top .r91-home-photo-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 6px;
+  padding-top: 12px;
+  box-sizing: border-box;
+  color: #9b9b97;
+  font-size: 10px;
+  letter-spacing: .1px;
+  pointer-events: none;
+}
+.r91-home-photo-placeholder img {
+  display: block;
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  opacity: .72;
+  filter: grayscale(1) brightness(.72);
+}
+.ds-postcard .pc-bg-top.has-image .r91-home-photo-placeholder,
+.po-img.has-image .r91-home-photo-placeholder {
+  display: none;
+}
+.ds-postcard .pc-body { pointer-events: none; }
+.ds-postcard .pc-avatar,
+.ds-postcard .pc-name,
+.ds-postcard .pc-sign { pointer-events: auto; }
 .ds-postcard .pc-bg-bottom {
   position: absolute; top: 60%; left: 0; right: 0; bottom: 0;
   background: linear-gradient(to bottom, transparent, #F0F0F3 20%);
@@ -997,16 +1032,32 @@ button { color: inherit; font: inherit; }
   flex: 1;
   width: 100%;
   aspect-ratio: 1/1;
-  background: #F4F4F6;
+  position: relative;
+  background: #E9E9E7;
   background-size: cover;
   background-position: center;
-  background-image: linear-gradient(135deg, #E8E8EC, #D5D5DB);
+  background-image: linear-gradient(135deg, #EEEEEC, #E3E3E0);
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 2px;
-  color: #C0C0C5;
+  color: #A3A39F;
   font-size: 1.5rem;
+  filter: none !important;
+}
+.po-img.has-image { background-image: none; }
+.po-img .r91-home-photo-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #9b9b97;
+  font-size: 10px;
+  letter-spacing: .1px;
+  pointer-events: none;
 }
 .po-text {
   position: absolute;
@@ -1853,7 +1904,7 @@ button { color: inherit; font: inherit; }
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.2);
 }
 
-/* Dock：默认只有商店，居中 */
+/* Dock：图标保留固定宽度；一至五个快捷应用整体居中 */
 .dock-bar .dock-item { flex: 0 0 auto; }
 
 /* ===== 桌面预览容器覆盖（删除旧内联 style 后补回） ===== */
@@ -2052,3 +2103,138 @@ html[data-wallpaper-tone="dark"] body.maomao-home .gesture-bar {
 .maomao-home #gridPage0.is-default-layout > [data-drag]:nth-child(9) { grid-column: 4 !important; grid-row: 5 !important; }
 .maomao-home #gridPage0.is-default-layout > [data-drag]:nth-child(10) { grid-column: 3 !important; grid-row: 6 !important; }
 .maomao-home #gridPage0.is-default-layout > [data-drag]:nth-child(11) { grid-column: 4 !important; grid-row: 6 !important; }
+
+/* Desktop motion budget: preserve the configured glass appearance at rest.
+   Disable only live backdrop sampling during page motion/active drag.
+   Avoid dozens of independent edit-mode animation layers during a gesture. */
+body.maomao-home.home-paging .app-icon,
+body.maomao-home.home-paging .app-icon::before,
+body.maomao-home.home-dragging .app-icon,
+body.maomao-home.home-dragging .app-icon::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.maomao-home.home-editing.home-paging .app-tile,
+body.maomao-home.home-editing.home-paging .dock-item,
+body.maomao-home.home-editing.home-paging .ds-widget,
+body.maomao-home.home-editing.home-dragging .app-tile,
+body.maomao-home.home-editing.home-dragging .dock-item,
+body.maomao-home.home-editing.home-dragging .ds-widget,
+body.maomao-home.home-dragging .drag-placeholder {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  body.maomao-home.home-editing .app-tile,
+  body.maomao-home.home-editing .dock-item,
+  body.maomao-home.home-editing .ds-widget {
+    animation: none !important;
+  }
+}
+
+
+/* A desktop tile is a fixed square plus a separate text row. Never allow the
+   flex algorithm to compress its block size to fit a fixed grid track. */
+body.maomao-home {
+  --desktop-icon-edge: 54px;
+  --desktop-dock-edge: 50px;
+  --desktop-icon-row: max(72px, calc(var(--desktop-icon-edge) + 6px + .86rem + 2px));
+}
+html[data-theme="liquid-glass"][data-icon-size="small"] body.maomao-home {
+  --desktop-icon-edge: 44px;
+  --desktop-dock-edge: 40px;
+}
+html[data-theme="liquid-glass"][data-icon-size="large"] body.maomao-home {
+  --desktop-icon-edge: 64px;
+  --desktop-dock-edge: 56px;
+}
+body.maomao-home .desktop-grid {
+  grid-auto-rows: var(--desktop-icon-row);
+}
+body.maomao-home #gridPage0.is-default-layout {
+  grid-template-rows: repeat(6, var(--desktop-icon-row));
+}
+body.maomao-home .desktop-grid .app-icon,
+body.maomao-home .dock-bar .app-icon {
+  flex: 0 0 auto !important;
+  aspect-ratio: 1 / 1 !important;
+  box-sizing: border-box !important;
+  /* The desktop owns touch gestures. Do not allow glass lens stretch to turn
+     an otherwise square icon into a wide or narrow rectangle. */
+  scale: none !important;
+}
+body.maomao-home .desktop-grid .app-icon {
+  min-width: var(--desktop-icon-edge) !important;
+  min-height: var(--desktop-icon-edge) !important;
+}
+body.maomao-home .dock-bar .app-icon {
+  min-width: var(--desktop-dock-edge) !important;
+  min-height: var(--desktop-dock-edge) !important;
+}
+body.maomao-home .desktop-grid .app-name {
+  flex: 0 0 auto;
+  line-height: .86rem !important;
+}
+/* Five large shortcuts still fit a narrow phone without squeezing icons. */
+body.maomao-home .dock-bar {
+  gap: clamp(4px, calc((100% - 306px) / 4), 12px);
+}
+
+
+body.maomao-home .drag-avatar .app-icon {
+  flex-shrink: 0 !important;
+  aspect-ratio: 1 / 1 !important;
+  scale: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.maomao-home .drag-avatar .app-icon::before {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+
+/* Keep square 2×2 widgets inside their actual grid allocation. On wide
+   phones the width of two columns can exceed two icon rows plus the gap.
+   Give those grids a width-aware row budget, with a square fit fallback
+   for browsers without container query units. Do not change saved order. */
+body.maomao-home .desktop-grid {
+  --desktop-track-row: var(--desktop-icon-row);
+  flex: 0 0 auto;
+}
+@supports (container-type: inline-size) and (width: 1cqi) {
+  body.maomao-home .home-page {
+    container-type: inline-size;
+  }
+  body.maomao-home .desktop-grid:has(> :is(.po-wrapper,.ds-dialog,.ds-duo,.ds-photowall,.ds-music,.ds-todo,.ds-cal,.ds-count,.ds-note,.ds-clock)) {
+    /* Page content width minus 4px grid padding, 8px column gap,
+       and 20px for the two-row gap budget, divided across four columns. */
+    --desktop-track-row: max(var(--desktop-icon-row), calc((100cqi - 32px) / 4));
+  }
+}
+body.maomao-home .desktop-grid {
+  grid-auto-rows: var(--desktop-track-row) !important;
+}
+body.maomao-home #gridPage0.is-default-layout {
+  grid-template-rows: repeat(6, var(--desktop-track-row)) !important;
+  grid-auto-rows: var(--desktop-track-row) !important;
+}
+body.maomao-home .desktop-grid > :is(.po-wrapper,.ds-dialog,.ds-duo,.ds-photowall,.ds-music,.ds-todo,.ds-cal,.ds-count,.ds-note,.ds-clock) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  width: min(100%, calc(2 * var(--desktop-track-row) + 10px));
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  justify-self: center;
+  align-self: center;
+}
+body.maomao-home .desktop-grid > .ds-photowall {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+body.maomao-home .ds-photowall > .pw-item {
+  min-width: 0;
+  min-height: 0;
+}

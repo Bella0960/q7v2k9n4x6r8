@@ -75,6 +75,22 @@ function makeRuntime({ store, currentRole = 'roleA', confirmAnswer = true, searc
     getCurrentContactId: () => currentRole,
     getMyProfile: () => ({ name: '我', avatar: '' }),
   };
+  // ChatHistoryAtomic mock used by saveSet when inviting partner to chat.
+  sandbox.ChatHistoryAtomic = {
+    async appendIf(partnerId, message, _token, _lock) {
+      try {
+        const ls = sandbox.localStorage;
+        let history = [];
+        try { history = JSON.parse(ls.getItem('chat_history_' + partnerId) || '[]'); } catch (e) { history = []; }
+        if (!Array.isArray(history)) history = [];
+        history.push(message);
+        ls.setItem('chat_history_' + partnerId, JSON.stringify(history));
+        return { ok: true };
+      } catch (e) {
+        return { ok: false };
+      }
+    }
+  };
   vm.createContext(sandbox);
   vm.runInContext(script, sandbox);
   const get = (id) => (els[id] = els[id] || makeEl(id));
@@ -172,7 +188,7 @@ test('绑定对象来自正式角色列表，不是旧 ai_custom_characters', ()
   assert.equal(values.includes('legacy'), false, '有正式角色时不再混入旧列表');
 });
 
-test('saveSet 写失败：不会出现「名字变了、绑定没变」', () => {
+test('saveSet 写失败：不会出现「名字变了、绑定没变」', async () => {
   const store = makeStore();
   const r = makeRuntime({ store });
   r.sb.openSet();
@@ -181,7 +197,7 @@ test('saveSet 写失败：不会出现「名字变了、绑定没变」', () => 
   r.get('setDate').value = '2024-05-20';
   r.get('setPartner').value = 'roleA';
   store.failWrites(true);
-  r.sb.saveSet();
+  await r.sb.saveSet();
 
   assert.equal(store.raw['maoer_couple_profile_roleA'], undefined, '写失败不得落盘');
   assert.ok(r.get('toast').textContent.includes('没能保存'));
@@ -199,25 +215,25 @@ test('无效深链与失效当前角色：不能写 default 或幽灵角色桶',
   assert.equal(store.raw.maoer_couple_bucket_roleA,undefined);
 });
 
-test('聊天主键损坏：绑定资料可保存，但邀请不能覆盖历史且必须明确告警', () => {
+test('聊天主键损坏：绑定资料可保存，但邀请不能覆盖历史且必须明确告警', async () => {
   const store=makeStore({chat_history_roleB:'{corrupted-chat'});
   const r=makeRuntime({store,currentRole:'roleA'});
   r.get('setNameA').value='玩家';
   r.get('setNameB').value='角色乙';
   r.get('setPartner').value='roleB';
-  r.sb.saveSet();
+  await r.sb.saveSet();
   assert.equal(store.raw.chat_history_roleB,'{corrupted-chat','绝不把损坏记录写成空数组');
   assert.equal(JSON.parse(store.raw.maoer_couple_profile_roleA).partnerId,'roleB');
   assert.match(r.get('toast').textContent,/邀请消息没有写入/);
 });
 
-test('其他角色聊天不变：邀请只追加绑定对象且回读一致', () => {
+test('其他角色聊天不变：邀请只追加绑定对象且回读一致', async () => {
   const firstA=JSON.stringify([{role:'user',text:'A-keep',time:1,type:'text'}]);
   const firstB=JSON.stringify([{role:'user',text:'B-keep',time:2,type:'text'}]);
   const store=makeStore({chat_history_roleA:firstA,chat_history_roleB:firstB});
   const r=makeRuntime({store,currentRole:'roleA'});
   r.get('setNameA').value='玩家';r.get('setNameB').value='角色乙';r.get('setPartner').value='roleB';
-  r.sb.saveSet();
+  await r.sb.saveSet();
   const b=JSON.parse(store.raw.chat_history_roleB);
   assert.equal(store.raw.chat_history_roleA,firstA);
   assert.equal(b.length,2);
@@ -226,7 +242,7 @@ test('其他角色聊天不变：邀请只追加绑定对象且回读一致', ()
   assert.match(r.get('toast').textContent,/已保存/);
 });
 
-test('PhoneStorage.result 显示主聊天损坏：禁止创建替代空历史', () => {
+test('PhoneStorage.result 显示主聊天损坏：禁止创建替代空历史', async () => {
   const store=makeStore({chat_history_roleB:'{corrupt'});
   const r=makeRuntime({store,currentRole:'roleA'});
   let saveCalls=0;
@@ -235,7 +251,7 @@ test('PhoneStorage.result 显示主聊天损坏：禁止创建替代空历史', 
     saveChatHistory:()=>{saveCalls++;return {ok:true};}
   };
   r.get('setNameA').value='玩家';r.get('setPartner').value='roleB';
-  r.sb.saveSet();
+  await r.sb.saveSet();
   assert.equal(saveCalls,0);
   assert.equal(store.raw.chat_history_roleB,'{corrupt');
   assert.match(r.get('toast').textContent,/邀请消息没有写入/);

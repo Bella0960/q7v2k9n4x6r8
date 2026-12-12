@@ -1,0 +1,447 @@
+
+/* MAOMAO R91 · white/grey, low-saturation interaction layer.
+   This file is additive: theme-studio values and existing page logic remain authoritative. */
+/* A clear, neutral placeholder replaces the dark gradient when no cover exists.
+   Uploaded images are shown as-is: no blur and no fog overlay. */
+.main-stage.r91-empty-cover>.cover-gradient-banner{
+  display:block!important;background:var(--chat-placeholder-surface, #e9e9e7)!important;background-image:none!important;
+}
+.main-stage.r91-empty-cover>.cover-spacer{height:135px!important;flex-basis:135px!important}
+.main-stage.r91-empty-cover>.cover-click-area{
+  top:0!important;left:12px!important;right:12px!important;width:auto!important;height:135px!important;
+  display:flex!important;align-items:center;justify-content:center;gap:7px;color:#999;background:transparent;
+}
+.main-stage.r91-empty-cover>.cover-click-area svg{display:block!important;width:21px;height:21px;opacity:.65}
+.main-stage.r91-empty-cover>.cover-click-area:after{content:"点击添加背景";font-size:11px;color:#999;letter-spacing:.2px}
+.cover-gradient-banner:after{display:none!important}
+.cover-gradient-banner,.cover-gradient-banner img,.profile-cover img,.cover-block,.page-wallpaper img{filter:none!important;-webkit-filter:none!important}
+.profile-cover.r91-empty-cover{background:#e9e9e7!important;background-image:none!important}
+.profile-cover.r91-empty-cover:after{content:"点击添加封面";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;letter-spacing:.2px;color:#999;pointer-events:none;white-space:nowrap}
+.profile-cover:not(.r91-empty-cover):after{display:none}
+.profile-cover .cover-placeholder{color:#aaa!important}
+.cover-block.r91-empty-cover{background:#e9e9e7!important;background-image:none!important}
+.cover-block.r91-empty-cover:after{content:"点击添加封面";position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);font-size:11px;color:#999;pointer-events:none;white-space:nowrap}
+.cover-block:not(.r91-empty-cover):after{pointer-events:none}
+.page-wallpaper.r91-clear-wallpaper .wallpaper-veil{display:none!important}
+.page-wallpaper.r91-empty-wallpaper{background:#e9e9e7!important}
+.page-wallpaper.r91-empty-wallpaper:after{content:"点击添加背景";position:absolute;top:190px;left:50%;transform:translateX(-50%);font-size:11px;color:#999;pointer-events:none;white-space:nowrap}
+.page-wallpaper img{filter:none!important;-webkit-filter:none!important}
+
+.nav-circle-btn .r91-header-icon{display:block;width:20px;height:20px;object-fit:contain;filter:grayscale(1) brightness(.58)}
+.plus-item[data-feat="img"] .plus-icon-circle{background:var(--chat-icon-tile, #d5d5d2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.plus-item[data-feat="img"] .r91-photo-icon{display:block;width:25px;height:25px;object-fit:contain;filter:none!important}
+
+/* Swipe actions: soft grey for ordinary actions, pale red only for delete. */
+.r91-chat-row{--r91-actions-width:248px;position:relative;width:100%;overflow:hidden;border-radius:14px;isolation:isolate;touch-action:pan-y}
+.r91-chat-row .r91-chat-actions{
+  position:absolute;inset:0 0 0 auto;width:var(--r91-actions-width);display:grid;grid-template-columns:repeat(4,1fr);
+  align-items:stretch;z-index:1;background:#f0f0ee;border-radius:14px;overflow:hidden;
+}
+.r91-chat-actions button{
+  min-width:0;border:0;padding:0;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  background:#efefed;color:#777;font-size:10px;font-weight:500;transition:background .16s ease,transform .2s ease;
+}
+.r91-chat-actions button:active{transform:scale(.94);background:#e5e5e2}
+.r91-chat-actions button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5}
+.r91-chat-actions button.r91-delete-action{background:var(--chat-danger-soft, #f6e8e7);color:#b87875}
+.r91-chat-actions button.r91-delete-action:active{background:var(--chat-danger-soft-active, #f0d9d7)}
+.r91-chat-row>.chat-slim-card{position:relative;z-index:2;width:100%;transition:transform .24s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.r91-chat-row.revealed>.chat-slim-card{transform:translateX(calc(0px - var(--r91-actions-width)))}
+.r91-chat-row.r91-dragging>.chat-slim-card{transition:none}
+.r91-unread-badge{display:inline-block;width:6px;height:6px;border-radius:50%;background:#999;margin-left:6px;vertical-align:middle}
+.r91-muted-badge{font-size:9px;color:#aaa;margin-left:5px}
+.r91-chat-row.r91-hidden{display:none!important}
+
+@media(max-width:360px){.r91-chat-row{--r91-actions-width:224px}}
+@media(prefers-reduced-motion:reduce){
+  .r91-chat-row>.chat-slim-card,.r91-chat-actions button{transition:none!important;animation:none!important}
+}
+
+.plus-item[data-feat="video"] .r91-video-icon{display:block;width:25px;height:25px;object-fit:contain;filter:grayscale(1) brightness(.58)!important}
+
+/* V11 uses the product routes and the existing theme preset and media stores. */
+body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish) {
+  --r91-surface:#fff;
+  --r91-ink:#303030;
+  --r91-muted:#666;
+  --r91-line:#ebebeb;
+  --r91-tile:#efefef;
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",sans-serif;
+}
+
+.r91-v11-home .status-bar,
+.r91-v11-contacts .status-bar,
+.r91-v11-moments .status-bar,
+.r91-v11-profile .status-bar { display:none !important; }
+.r91-v11-home .r91-home-features {
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);
+  align-items:start;
+  gap:8px;
+  margin:12px 20px 20px;
+}
+.r91-v11-home .r91-home-cover { position:relative; min-width:0; padding-top:158px; }
+.r91-v11-home .r91-home-cover #coverBox,
+.r91-v11-home .r91-home-cover #coverClickArea {
+  position:absolute;
+  inset:0 0 auto;
+  width:100%;
+  height:158px;
+  border-radius:5px;
+}
+.r91-v11-home .r91-home-cover #coverBox {
+  display:block;
+  background:var(--r91-tile) center/cover no-repeat;
+}
+.r91-v11-home .r91-home-cover #coverClickArea svg { display:none; }
+.r91-v11-home .r91-home-share {
+  display:grid;
+  margin-top:21px;
+  color:inherit;
+  text-decoration:none;
+}
+.r91-v11-home .r91-home-share span {
+  display:block;
+  height:112px;
+  border-radius:5px;
+  background:var(--r91-tile);
+}
+.r91-v11-home :is(.r91-home-cover-label,.r91-home-share) { font-size:12px; }
+.r91-v11-home .r91-home-cover-label { padding-top:7px; }
+.r91-v11-home .r91-home-share span { margin-bottom:7px; }
+.r91-v11-home .cover-spacer { display:none !important; }
+.r91-v11-home .main-stage .white-profile-stage {
+  margin-top:0;
+  padding:0 20px 12px;
+  background:var(--r91-surface);
+}
+.r91-v11-home .arch-avatar-bridge { position:static; }
+.r91-v11-home .chat-theme-header h1 { font-size:31px; letter-spacing:-.04em; }
+.r91-conversation-heading { margin:10px 0 2px; font-size:18px; font-weight:650; }
+.r91-v11-home .main-stage #chatListContainer { padding-inline:0; gap:0; }
+.r91-v11-home .main-stage .chat-slim-card {
+  min-height:67px;
+  gap:11px;
+  padding:10px 0;
+  border:0;
+  border-radius:0;
+  background:var(--r91-surface);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+.r91-v11-home .chat-avatar { width:46px; height:46px; }
+.r91-v11-home .chat-time { padding-right:8px; position:relative; align-self:flex-start; }
+.r91-v11-home :is(.group-unread-dot,.r91-unread-badge) {
+  position:absolute;
+  right:9px;
+  top:calc(100% + 5px);
+  width:6px;
+  height:6px;
+  margin:0;
+  background:var(--r91-ink);
+}
+.r91-v11-home .chat-title-row { align-items:flex-start; }
+.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .r91-home-features { display:none; }
+
+.r91-v11-detail .phone-mockup #btn-header-video { display:none !important; }
+.r91-v11-detail .phone-mockup .chat-stage .msg-bubble:is(.r91-text-bubble,.bubble-voice) {
+  box-sizing:border-box;
+  min-height:40px;
+  align-content:center;
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet {
+  inset:auto 0 env(safe-area-inset-bottom,0px) !important;
+  width:100% !important;
+  max-height:86% !important;
+  background:var(--r91-surface) !important;
+  padding:12px 19px 18px !important;
+  border-radius:22px 22px 0 0 !important;
+  color:var(--r91-ink);
+}
+.r91-v11-detail #plusPanelOverlay.active #plusPanelSheet { pointer-events:auto; }
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet::before {
+  width:34px;
+  height:4px;
+  margin:0 auto 13px;
+  border-radius:10px;
+  background:var(--r91-line);
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet :is(.plus-action-row,.plus-action-list) {
+  grid-template-columns:repeat(5,minmax(0,1fr)) !important;
+  gap:8px 4px;
+  padding:0;
+}
+.r91-v11-detail #plusPanelOverlay #plusPanelSheet .plus-item {
+  flex-direction:column !important;
+  justify-content:center !important;
+  gap:6px !important;
+  min-height:62px !important;
+  padding:4px 0 !important;
+  color:var(--r91-ink) !important;
+  text-align:center;
+}
+.r91-v11-detail #plusPanelSheet .plus-label { font-size:11px !important; white-space:normal; }
+
+.r91-v11-settings .settings-card,
+.r91-v11-group .setting,
+.r91-v11-profile .menu-card { box-shadow:none; }
+.r91-v11-group .group-home-tools svg {
+  box-sizing:content-box;
+  width:17px;
+  height:17px;
+  padding:8px;
+  border:1px solid var(--r91-line);
+  border-radius:50%;
+  background:var(--r91-tile);
+}
+.r91-v11-contacts .top-nav-title { font-size:29px; font-weight:680; }
+.r91-v11-moments .moment-card { box-shadow:none; }
+.r91-v11-profile .profile-cover.r91-empty-cover .cover-placeholder,
+.r91-v11-profile .profile-cover.r91-empty-cover::after { display:none; }
+
+@media (prefers-color-scheme:dark) {
+  body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish) {
+    --r91-surface:#171717;
+    --r91-ink:#f4f4f4;
+    --r91-muted:#b3b3b3;
+    --r91-line:#363636;
+    --r91-tile:#292929;
+  }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header) {
+    background:var(--r91-surface);
+    color:var(--r91-ink);
+  }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1) { color:var(--r91-ink); }
+  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time) { color:var(--r91-muted); }
+}
+
+.r91-v11-home .r91-home-share img:not([hidden]) {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:inherit;
+}
+.r91-v11-home .r91-home-cover #coverClickArea::after { content:none; }
+.r91-v11-settings .status-bar,.r91-v11-detail .status-bar { display:none !important; }
+.r91-v11-settings .cs-title { font-size:16px; letter-spacing:0; font-weight:600; }
+.r91-v11-settings .section-label { color:var(--r91-muted); font-size:12px; letter-spacing:0; }
+.r91-v11-contacts .top-nav { padding-inline:20px; justify-content:flex-start; }
+.r91-v11-moments .moment-card { border-radius:0; border-bottom:1px solid var(--r91-line); }
+.r91-v11-profile .profile-name { font-size:24px; font-weight:650; letter-spacing:-.02em; }
+.r91-v11-publish .nav-bar { border-bottom:1px solid var(--r91-line); }
+.r91-v11-publish .text-area { font:inherit; line-height:1.65; }
+.r91-v11-publish .setting-row { min-height:49px; }
+@media (prefers-color-scheme:dark) {
+  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-header,.input-dock) {
+    background:var(--r91-surface) !important;
+    color:var(--r91-ink);
+  }
+  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-user-name,.real-input,.chat-mode-trigger,.voice-input-btn) {
+    color:var(--r91-ink) !important;
+  }
+  .r91-v11-detail #plusPanelSheet .plus-item .plus-icon-circle {
+    background:var(--r91-tile) !important;
+    color:var(--r91-ink) !important;
+  }
+}
+
+.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .wechat-home-header,
+.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .chat-theme-header { display:none !important; }
+.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .chat-theme-header {
+  display:flex !important;
+  align-items:center;
+  justify-content:space-between;
+  padding:calc(17px + env(safe-area-inset-top,0px)) 20px 9px;
+}
+.r91-v11-home .chat-theme-header h1 { margin:0; }
+.r91-v11-home .chat-theme-actions { display:flex; }
+.r91-v11-home .chat-theme-actions button {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+  color:var(--r91-ink);
+  background:transparent;
+  border:0;
+}
+.r91-v11-home .chat-theme-actions svg { width:22px; height:22px; }
+.r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden; }
+.r91-v11-home .chat-slim-card { background:var(--r91-surface) !important; }
+.r91-v11-home .floating-music-card { margin-top:16px; }
+
+.r91-v11-detail #plusPanelOverlay {
+  background:rgba(0,0,0,.20);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+
+.r91-v11-home .r91-home-profile {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:16px;
+}
+.r91-v11-home .r91-home-profile :is(.user-id-text,.avatar-circle) {
+  margin:0;
+  color:var(--r91-muted);
+}
+.r91-v11-home .r91-home-profile .arch-avatar-bridge { width:30px; height:30px; }
+.r91-v11-home .r91-home-profile .avatar-circle { width:30px; height:30px; }
+/* V11 全宽底栏 — 冻结旧版 capsule 导航，所有 V11 页面统一 flat 全宽设计 */
+body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+  width:100% !important;
+  max-width:none !important;
+  border-radius:0 !important;
+  justify-content:space-around !important;
+  background:var(--r91-surface) !important;
+  border-top:1px solid var(--r91-line) !important;
+  bottom:env(safe-area-inset-bottom) !important;
+}
+@media (prefers-color-scheme:dark) {
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab {
+    color:var(--r91-muted) !important;
+  }
+}
+
+@media (prefers-color-scheme:dark) {
+  .r91-v11-settings :is(.phone-mockup,.cs-stage,.cs-topbar,.settings-card),
+  .r91-v11-group :is(.phone,.content,.top,.group-settings-dialog,.setting),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav,.contact-stage,.contact-item,.search-box,.quick-entry),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.space-stage,.moments-main-panel,.moment-card),
+  .r91-v11-profile :is(.phone-mockup,.profile-content,.menu-card,.menu-row),
+  .r91-v11-publish :is(.phone-mockup,.nav-bar,.main-scroll,.setting-row,.text-area) {
+    background-color:var(--r91-surface);
+    color:var(--r91-ink);
+    border-color:var(--r91-line);
+  }
+  .r91-v11-settings :is(.cs-title,.cs-meta,.setting-title,.item-title),
+  .r91-v11-group :is(.group-home-name,.setting-title),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav-title,.contact-name),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.post-name,.post-text),
+  .r91-v11-profile :is(.profile-name,.menu-text),
+  .r91-v11-publish :is(.setting-label,.nav-btn:not(.publish)) {
+    color:var(--r91-ink);
+  }
+  .r91-v11-group .group-home-tools svg { color:var(--r91-ink); }
+}
+
+/* Keep the existing optional return-to-desktop gesture target below, not on
+   top of, the four chat navigation buttons. Only V11 mobile dock pages. */
+@media (max-width: 600px) {
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) {
+    --r91-dock-clearance: max(env(safe-area-inset-bottom,0px), var(--maomao-home-indicator-comment-bottom,0px));
+  }
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+    bottom:var(--r91-dock-clearance) !important;
+  }
+  /* Continue the solid dock surface through its reserved gesture band;
+     the scrolling conversation rows must not appear below the dock. */
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav::after {
+    content:"";
+    position:absolute;
+    top:100%;
+    left:0;
+    right:0;
+    height:var(--r91-dock-clearance);
+    background:inherit;
+    pointer-events:none;
+  }
+  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile) .phone-mockup[data-chat-theme-preset="wechat"] .floating-nav {
+    height:calc(64px + var(--r91-dock-clearance)) !important;
+    padding-bottom:var(--r91-dock-clearance) !important;
+  }
+  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
+    padding-bottom:calc(110px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .main-stage #chatListContainer {
+    padding-bottom:calc(72px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) .contact-stage {
+    padding-bottom:calc(124px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-contacts .phone-mockup[data-chat-theme-preset="wechat"] .contact-stage,
+  body.r91-v11-moments .phone-mockup[data-chat-theme-preset="wechat"] .space-stage {
+    padding-bottom:calc(76px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) .space-stage,
+  body.r91-v11-profile .phone-mockup:not([data-chat-theme-preset="wechat"]) .profile-content {
+    padding-bottom:calc(100px + var(--r91-dock-clearance)) !important;
+  }
+  body.r91-v11-profile .phone-mockup[data-chat-theme-preset="wechat"] .profile-content {
+    padding-bottom:calc(82px + var(--r91-dock-clearance)) !important;
+  }
+}
+
+/* DELIVERY-037: align the actual dark-mode foreground and its own surface.
+   Keep saved message bubbles, wallpapers, WeChat and iMessage settings intact. */
+@media (prefers-color-scheme:dark) {
+  body.chat-light-list.r91-v11-home .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]):not([data-chat-list-theme]) {
+    background-color:var(--r91-surface) !important;
+  }
+  body.chat-light-list.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+    background:var(--r91-surface) !important;
+    border-top-color:var(--r91-line) !important;
+  }
+  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab.active { color:var(--r91-ink) !important; }
+  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.r91-conversation-heading) { color:var(--r91-ink) !important; }
+  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time,.empty-tip) { color:var(--r91-muted) !important; }
+
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) {
+    background-color:var(--r91-surface) !important;
+  }
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {
+    background:var(--r91-surface) !important;
+    color:var(--r91-ink) !important;
+  }
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header :is(.nav-circle-btn,#btn-more-menu,#cloudRoleInbox,.chat-user-name) {
+    color:var(--r91-ink) !important;
+  }
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header .nav-circle-btn svg[stroke] { stroke:currentColor; }
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form.input-dock {
+    background:var(--r91-tile) !important;
+    color:var(--r91-ink) !important;
+  }
+  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form :is(.real-input,.voice-input-btn,.send-icon-btn,.plus-action-btn) {
+    color:var(--r91-ink) !important;
+  }
+
+  body.r91-v11-group { background:var(--r91-surface); color:var(--r91-ink); color-scheme:dark; }
+  body.r91-v11-group .group-home :is(button,.group-home-name) { color:var(--r91-ink); }
+  body.r91-v11-group .group-home :is(.group-home-count,.group-home-expand-label,.group-home-member > span:last-child,.group-home-add-caption,.group-home-row small,.group-settings-status) { color:var(--r91-muted); }
+  body.r91-v11-group .group-home-cover { background-color:var(--r91-tile); }
+  body.r91-v11-group .group-home-avatar { background-color:var(--r91-tile); color:var(--r91-ink); }
+  body.r91-v11-group .group-home-add-icon { border-color:var(--r91-muted); color:var(--r91-muted); }
+  body.r91-v11-group .group-home-row { background:var(--r91-surface); border-color:var(--r91-line); }
+  body.r91-v11-group .group-home-track { background:#454545; border-color:#777; }
+  body.r91-v11-group [aria-checked=true] .group-home-track { background:#b3b3b3; border-color:#b3b3b3; }
+  body.r91-v11-group [aria-checked=true] .group-home-track::after { background:#171717; border-color:#171717; }
+  body.r91-v11-group .group-settings-dialog :is(button,input,textarea) { background:var(--r91-tile); color:var(--r91-ink); border-color:var(--r91-line); }
+}
+
+/* Archive V19 root pages: original 178px two-column text swipe archive.
+ * The existing transactional actions and message read pointers remain in r91-chat-ui.js. */
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe{--r91-actions-width:178px;position:relative;overflow:hidden;border:0!important;border-radius:0!important;isolation:isolate}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions{position:absolute;inset:0 0 0 auto;width:178px;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:4px 3px;padding:0;border:0;background:transparent;box-shadow:none;z-index:1}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button{font:9px 'Courier New',monospace!important;letter-spacing:.3px;min-height:30px;height:auto!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#999!important;text-align:center;white-space:nowrap;box-shadow:none}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#333!important}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#f7f7f7!important;z-index:2;position:relative;transition:transform .3s cubic-bezier(.25,.8,.25,1)}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe.r91-dragging>.chat-slim-card{transition:none}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe.revealed>.chat-slim-card{transform:translateX(-178px)}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .archive-pinned{font:8px 'Courier New',monospace;color:#886060;margin-left:5px}
+body.archive-v19-root :is(.chat-avatar,.contact-avatar,.moment-avatar,#coverAvatar,#profileAvatar)>svg{visibility:hidden}
+body.archive-v19-root .archive-v19-rootnav{flex-shrink:0}
+@media(prefers-color-scheme:dark){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}}
+@media(prefers-reduced-motion:reduce){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{transition:none!important}}
+
+/* V19 portrait fallback: an unillustrated solid gray field, never an icon or a letter. */
+body :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar){
+  background:#dedede!important;background-image:none!important;color:transparent!important;
+  box-shadow:none!important;text-shadow:none!important;
+}
+body .archive-gray-avatar::before,body .archive-gray-avatar::after{content:none!important;display:none!important}
+body .archive-gray-group-tile{display:block;min-width:0;min-height:0;width:100%;height:100%;background:#dedede!important;border:0;box-shadow:none}
+body .group-avatar:not(.group-avatar-custom) .archive-gray-group-tile{width:auto;height:auto;flex:1 1 0;aspect-ratio:1}
+body .archive-gray-avatar>svg,body .archive-gray-avatar>img{display:none!important}
+@media(prefers-color-scheme:dark){body :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar),body .archive-gray-group-tile{background:#444!important}}

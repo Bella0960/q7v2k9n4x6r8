@@ -50,7 +50,7 @@
   /* 本页为全屏编辑类页面，隐藏全局悬浮导航（仅本页 CSS，不改 nav.js） */
   .floating-nav { display: none !important; }
 
-  /* 主滚动区（顶部 50px 让状态栏高度由 .wb-topbar 承担；左右 16；底部避让固定按钮） */
+  /* 主滚动区：顶部间距由标题栏按设备安全区单独处理；底部避让固定按钮 */
   .wb-stage {
     flex: 1;
     overflow-y: auto;
@@ -70,7 +70,13 @@
     align-items: center !important;
     justify-content: space-between !important;
     margin: 0 -16px !important;   /* 抵消 .wb-stage 的左右 16px，内边距由本栏自控 */
-    padding: calc(50px + env(safe-area-inset-top, 0px)) 16px 12px 16px !important;
+    padding: 50px 16px 12px 16px !important; /* 桌面模拟机保留既有外壳布局 */
+  }
+
+  /* 真机全屏：系统状态栏由操作系统绘制，不再预留额外的 50px 假状态栏空白。 */
+  @media (max-width: 480px) {
+    .phone-mockup > .status-bar { display: none !important; }
+    .wb-topbar { padding-top: max(12px, env(safe-area-inset-top, 0px)) !important; }
   }
   /* 左栏收窄，标题紧贴返回按钮 */
   .wb-top-left,
@@ -769,25 +775,28 @@
   var STORAGE_KEY = 'phone_worldbooks';
 
   /* ================= 数据层 ================= */
+  // Filtering is for display only. Never prune unknown entries during a read.
+  var bookSnapshots = new WeakMap();
   function loadBooks() {
-    var list = [];
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        var arr = JSON.parse(raw);
-        if (Array.isArray(arr)) list = arr;
-      }
-    } catch (e) { list = []; }
-
-    // 一次性清除历史脏数据并写回 localStorage，防止"12"等测试数据再次渲染到列表
-    var cleaned = list.filter(function (b) { return isValidBook(b); });
-    if (cleaned.length !== list.length) {
-      try { saveBooks(cleaned); } catch (e) {}
-    }
-    return cleaned;
+      var list = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      bookSnapshots.set(list, { raw: raw, scope: window.__MAO_ACCOUNT_SCOPE__ });
+      return list;
+    } catch (e) { return []; }
   }
-  function saveBooks(list) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+  function saveBooks(list, source) {
+    var snapshot = bookSnapshots.get(source || list);
+    var scope = window.__MAO_ACCOUNT_SCOPE__;
+    var declared = document.querySelector('meta[name="mao-account-id"]');
+    if (!snapshot || snapshot.scope !== scope || (scope && !scope.ready) ||
+        (declared && (!scope || declared.content !== scope.accountId)) ||
+        localStorage.getItem(STORAGE_KEY) !== snapshot.raw) throw Error('WORLD_BOOK_CONFLICT');
+    var bytes = JSON.stringify(list);
+    localStorage.setItem(STORAGE_KEY, bytes);
+    if (localStorage.getItem(STORAGE_KEY) !== bytes) throw Error('WORLD_BOOK_NOT_SAVED');
+    bookSnapshots.delete(source || list);
   }
   function genId() {
     return 'wb_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
@@ -882,6 +891,7 @@
     var title = String(b.title == null ? '' : b.title).trim();
     var content = String(b.content == null ? '' : b.content).trim();
     if (!title && !content) return false;                                   // 标题与内容都为空
+    if (b.id != null && content) return true;  // 有标识和正文的用户记录可使用数字标题
     if (title === '12') return false;                                       // 历史测试记录
     if (content.length >= 20 && /^[0-9\s]+$/.test(content)) return false;   // 纯数字测试串（如一堆 1）
     return true;
@@ -1336,13 +1346,13 @@
     var list = loadBooks();
     if (drawerMode === 'edbook') {
       // 删除整本书
-      var newList = list.filter(function (b) { return String(b.id) !== String(drawerBookId); });
+      var newList = list.filter(function (b) { return !b || String(b.id) !== String(drawerBookId); });
       if (newList.length === list.length) {
         showToast('该世界书不存在');
         return;
       }
       try {
-        saveBooks(newList);
+        saveBooks(newList, list);
       } catch (err) {
         showToast('保存失败，请重试');
         return;
@@ -1442,7 +1452,7 @@
           var added = [normalizeBook({ title: baseTitle, content: text, scope: 'global' }, 'worldbook')];
           var list = loadBooks();
           added.forEach(function (b) { list.push(b); });
-          try { saveBooks(list); } catch (err) { showToast('存储空间不足，导入未完成'); importInput.value = ''; return; }
+          try { saveBooks(list); } catch (err) { showToast(err.name === 'QuotaExceededError' ? '存储空间不足，导入未完成' : '未能确认保存，请刷新核对'); importInput.value = ''; return; }
           renderAll();
           importInput.value = '';
           showToast('导入成功，新增 1 本');
@@ -1519,7 +1529,7 @@
       try {
         saveBooks(list);
       } catch (err) {
-        showToast('存储空间不足，导入未完成');
+        showToast(err.name === 'QuotaExceededError' ? '存储空间不足，导入未完成' : '未能确认保存，请刷新核对');
         return;
       }
       renderAll();

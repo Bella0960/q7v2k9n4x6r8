@@ -6,8 +6,14 @@
 <title>聊天 · 小手机</title>
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
-<script src="../../shared/js/chat-beauty.js?v=20261102v3"></script>
+<script src="../../shared/js/phone/moments-cover-store.js?v=20261124v1"></script>
+<script src="../../shared/js/chat-beauty.js?v=20261124qa158"></script>
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
+<script src="../../shared/js/phone/storage/media-repository.js?v=20261121theme2"></script>
+<script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/social-chat-list.js?v=20261124restore1"></script>
 <style>
   * {
     box-sizing: border-box;
@@ -64,7 +70,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    padding: 44px 0 110px 0;
+    padding: 44px 0 calc(110px + env(safe-area-inset-bottom, 0px)) 0;
     position: relative;
     isolation: isolate;
     scrollbar-width: none;
@@ -109,7 +115,13 @@
     min-width: 110px;
     box-shadow: 0 4px 16px rgba(0,0,0,0.1);
   }
+  .wechat-home-header .wechat-menu { top:100%; right:16px; }
   .wechat-menu .menu-item {
+    width:100%;
+    border:0;
+    background:transparent;
+    font:inherit;
+    text-align:left;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -156,6 +168,25 @@
     z-index: 1;
     pointer-events: none;
   }
+
+  .cover-click-area {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+  .main-stage:not([data-has-cover]) > .cover-gradient-banner { display: none; }
+  .main-stage:not([data-has-cover]) > .cover-spacer { height: 6px; flex-basis: 6px; }
+  .main-stage:not([data-has-cover]) > .cover-click-area {
+    top: 4px;
+    left: auto;
+    right: 58px;
+    width: 44px;
+    height: 44px;
+    color: #555;
+  }
+  .cover-click-area svg { display: none; width: 17px; height: 17px; margin: auto; }
+  .main-stage:not([data-has-cover]) > .cover-click-area svg { display: block; }
+  .phone-mockup[data-chat-theme-preset="wechat"] .main-stage > .cover-click-area { display: none; }
 
   /* 白色卡片上方保持白，向下渐隐透出封面 */
   .white-profile-stage {
@@ -760,15 +791,64 @@
       margin: 0 !important;
     }
   }
+.group-unread-dot{display:inline-block;width:6px;height:6px;margin-inline-start:6px;vertical-align:middle;border-radius:50%;background:#111}
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <script src="../../shared/js/chat-page-theme.js?v=20261105v1"></script>
-<link rel="stylesheet" href="../../shared/css/silver-butterfly-theme.css?v=20261102v5">
-<link rel="stylesheet" href="../../shared/css/wechat-theme-refinements.css?v=20261105v2">
-<link rel="stylesheet" href="../../shared/css/chat-list-editorial-theme.css?v=20261104v2">
-<script src="../../shared/js/chat-list-theme.js?v=20261104v2"></script>
+<link rel="stylesheet" href="../../shared/css/chat-light-surfaces.css?v=20261118v6">
+<!-- Archive V19 first-frame fence: legacy business event anchors stay in the DOM but cannot become visible, even when older cached CSS loads. -->
+<style id="r91-delivery037-critical-home">
+  body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar) { display:none !important; }
+  .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
+  .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#f7f7f7 !important; }
+  .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
+  @media (prefers-color-scheme:dark) {
+    .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card { background:#181818 !important; }
+  }
+  /* Old dock visuals are frozen; only the Archive V19 header is active. */
+</style>
+<style>
+  body .phone-mockup:not([data-chat-theme-preset="wechat"]) .main-stage {
+    padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body .phone-mockup[data-chat-theme-preset="wechat"] .main-stage {
+    padding-bottom: 0 !important;
+  }
+  .phone-mockup[data-chat-theme-preset="wechat"] .main-stage #chatListContainer {
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
+</style>
+<style id="archive-v19-home-layout">
+body.r91-v11-home .phone-mockup{background:#f7f7f7!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
+body.r91-v11-home .phone-mockup>.main-stage{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;width:100%!important;padding:6px 25px 44px!important;box-sizing:border-box!important;overflow-y:auto!important;background:#f7f7f7!important}
+body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar){display:none!important}
+body.r91-v11-home .archive-homebanner{height:140px;min-height:140px;border:0;border-radius:0;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden;background:#dcdcdc;padding:0;box-shadow:none}
+body.r91-v11-home .archive-homebanner #coverBox{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;display:block!important;background-color:#dcdcdc;background-size:cover!important;background-position:center!important;border:0!important;border-radius:0!important;box-shadow:none!important;transition:filter .4s,transform .35s;filter:grayscale(100%)}
+body.r91-v11-home .archive-homebanner:active #coverBox{filter:grayscale(.3);transform:scale(.98)}
+.archive-banner-caption{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;color:white;text-shadow:0 1px 4px #0007;text-align:left;pointer-events:none}
+.archive-banner-caption .archive-mono{display:flex;justify-content:space-between;font:8px 'Courier New',monospace}
+.archive-banner-caption .archive-serif{font:13px 'Songti SC','STSong','SimSun',serif;letter-spacing:2px;color:#fff}
+body.r91-v11-home #chatListContainer.archive-conversation-list{margin-left:19px;border-left:1px solid #e0e0e0;padding-left:15px;background:transparent!important}
+body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card){display:flex!important;flex-direction:row-reverse!important;align-items:center;gap:15px!important;width:100%;min-height:76px!important;height:auto!important;margin:0!important;padding:12px 0!important;border:0!important;border-bottom:1px dashed #eaeaea!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;position:relative}
+body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{content:'+';position:absolute;left:-20px;top:calc(50% - 7px);font:12px 'Courier New',monospace;color:#bfbfbf;background:#f7f7f7}
+body.r91-v11-home #chatListContainer .chat-meta{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+body.r91-v11-home #chatListContainer .chat-title-row{display:flex!important;justify-content:flex-start!important;align-items:baseline!important;gap:8px}
+body.r91-v11-home #chatListContainer .chat-name{font:15px 'Songti SC','STSong','SimSun',serif!important;letter-spacing:1.5px;color:#333!important}
+body.r91-v11-home #chatListContainer .chat-time{font:8px 'Courier New',monospace!important;letter-spacing:.7px;color:#aaa!important;margin:0!important}
+body.r91-v11-home #chatListContainer .chat-time:before{content:'/ '}
+body.r91-v11-home #chatListContainer .chat-last-msg{font:12px/1.8 'Songti SC','STSong','SimSun',serif!important;letter-spacing:1px;color:#777!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.r91-v11-home #chatListContainer .chat-avatar{flex:0 0 34px!important;width:34px!important;height:34px!important;min-width:34px!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#e4e4e4!important;filter:grayscale(100%);margin:0!important}
+body.r91-v11-home #chatListContainer .chat-avatar img{border-radius:0!important;object-fit:cover}
+body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-direction:column;gap:3px;width:34px;flex:0 0 34px}
+.archive-list-portrait .archive-id{font:7px 'Courier New',monospace;color:#aaa;text-align:right}
+.archive-list-portrait .archive-underline{height:1px;background:#d0d0d0;margin-top:1px}
+.archive-home-index{margin:26px 0 0 35px}.archive-home-index summary{list-style:none;display:flex;justify-content:space-between;align-items:center;font:9px 'Courier New',monospace;letter-spacing:1.5px;color:#999;min-height:34px;cursor:pointer}.archive-home-index summary::-webkit-details-marker{display:none}.archive-home-index[open] .archive-index-sign{transform:rotate(45deg)}
+.archive-quiet-links{display:flex;gap:24px;padding:8px 0 0}.archive-quiet-links a{font:12px 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px;color:#555;min-height:40px;text-decoration:none}.archive-quiet-links small{font:8px 'Courier New',monospace;letter-spacing:1px;color:#a0a0a0}
+@media(max-width:430px){body.r91-v11-home .phone-mockup>.main-stage{padding-inline:20px!important}}
+@media(prefers-color-scheme:dark){body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}body.r91-v11-home #chatListContainer .chat-last-msg,.archive-quiet-links a{color:#aaa!important}}
+</style>
 </head>
-<body>
+<body class="chat-light-list r91-v11-home">
 
   <div class="phone-mockup">
     <!-- 项目统一状态栏 -->
@@ -777,34 +857,30 @@
     <!-- 主舞台 -->
     <div class="main-stage">
 
-      <!-- 封面底图（默认深到浅灰渐变，上传后铺满） -->
-      <div class="cover-gradient-banner" id="coverBox"></div>
-      <div class="cover-click-area" id="coverClickArea" aria-label="更换封面"></div>
-
-      <!-- 右上角弹出菜单 -->
-      <div class="wechat-menu" id="wechatMenu" style="display:none;">
-        <div class="menu-item" id="menuBgToggle">
-          <span class="menu-icon">◐</span>
-          <span class="menu-text">切换背景</span>
+      <!-- 微信是合法可选主题；仅选择微信时实例化，不挂载废弃默认界面。 -->
+      <template id="wechatHomeTemplate">
+        <div class="wechat-home-header">
+          <h1>微信</h1>
+          <div class="wechat-home-actions">
+            <button type="button" id="wechatHomeBack" aria-label="返回桌面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+            <button type="button" id="wechatHomeSearch" aria-label="搜索聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
+            <button type="button" id="wechatGroupEntryBtn" aria-label="更多操作" aria-controls="wechatMenu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
+          </div>
+          <div class="wechat-menu" id="wechatMenu" style="display:none;">
+            <button type="button" class="menu-item" id="menuBgToggle">切换背景</button>
+            <button type="button" class="menu-item" id="menuRealFriends" style="display:none;">添加好友</button>
+            <button type="button" class="menu-item" id="menuRealScan" style="display:none;">扫一扫</button>
+            <button type="button" class="menu-item" id="menuGroup">添加群聊</button>
+          </div>
         </div>
-        <div class="menu-item" id="menuGroup">
-          <span class="menu-icon">＋</span>
-          <span class="menu-text">添加群聊</span>
-        </div>
-      </div>
-      <div class="wechat-home-header">
-        <h1>微信</h1>
-        <div class="wechat-home-actions">
-          <button type="button" id="wechatHomeSearch" aria-label="搜索聊天"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></button>
-          <button type="button" id="wechatGroupEntryBtn" aria-label="更多操作"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg></button>
-        </div>
-      </div>
+      </template>
+      <!-- V11 默认标题 -->
       <div class="chat-theme-header">
         <div class="chat-theme-copy">
-          <h1>Chat</h1>
-          <p>Talk to the world<br>in your own way.</p>
+          <h1>聊天</h1>
         </div>
         <div class="chat-theme-actions">
+          <button class="chat-theme-action" id="chatHomeBack" type="button" aria-label="返回桌面"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
           <button class="chat-theme-action" id="chatHomeSearch" type="button" aria-label="搜索聊天">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
               <circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path>
@@ -818,94 +894,103 @@
         </div>
       </div>
       <input type="file" id="coverInput" accept="image/*">
-      <div class="cover-spacer" aria-hidden="true"></div>
-
-      <!-- 白色拱形卡片：上方纯白，向下渐隐透出封面 -->
-      <div class="white-profile-stage">
-        <div class="arch-avatar-bridge" id="avatarBridge" title="点击上传头像">
-          <div class="avatar-circle" id="avatarBox"></div>
-        </div>
-        <input type="file" id="avatarInput" accept="image/*">
-        <div class="user-id-text" id="userHandle">@未设置</div>
-
-        <div class="tier4-floating-stream">
-
-          <!-- 独立毛玻璃音乐舱 -->
-          <div class="floating-music-card">
-            <div class="music-left">
-              <div class="vinyl-disc playing" id="vinylDisc">
-                <div class="chat-home-back" id="chatHomeBack" role="button" aria-label="返回主页">
-                  <svg viewBox="0 0 24 24" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                </div>
-              </div>
-              <div class="music-titles">
-                <span class="m-title" id="musicTitle">誓言是一场有时差的雨</span>
-                <span class="m-sub">NOW PLAYING // 02:45</span>
-              </div>
-            </div>
-
-            <div class="music-right">
-              <button class="group-entry-btn" id="groupEntryBtn" type="button" aria-label="创建群聊">
-                <svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-              </button>
-              <div class="sound-wave playing" id="soundWave">
-                <div class="wave-bar"></div>
-                <div class="wave-bar"></div>
-                <div class="wave-bar"></div>
-              </div>
-              <div class="play-toggle-btn" id="playToggleBtn">
-                <svg id="playIcon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
-              </div>
-            </div>
-          </div>
-          <!-- 原有动态聊天列表；不额外插入通话或通讯录入口 -->
-          <div id="chatListContainer"></div>
-
-        </div>
-      </div>
+      <button class="archive-homebanner" id="coverClickArea" type="button" aria-label="更换封面">
+        <span class="archive-banner-photo" id="coverBox"></span>
+        <span class="archive-banner-caption"><span class="archive-mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="archive-serif">“ 降り積もる、静寂 ”</span></span>
+      </button>
+      <div id="chatListContainer" class="archive-conversation-list"></div>
+      <details class="archive-home-index"><summary><span>ARCHIVE INDEX</span><span class="archive-index-sign">[ + ]</span></summary>
+        <div class="archive-quiet-links"><a href="../../index.html">桌面 <small>DESKTOP</small></a></div>
+      </details>
+      <img id="r91MomentsCover" alt="" hidden style="display:none!important">
 
     </div>
 
-    <!-- 修改昵称抽屉 -->
-    <div class="modal-overlay" id="profileModal">
-      <div class="profile-drawer">
-        <div class="drawer-title-row">
-          <span class="drawer-title">修改昵称</span>
-          <span class="drawer-close" id="drawerClose">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-          </span>
-        </div>
-
-        <div class="field-group">
-          <span class="field-label">NICKNAME</span>
-          <div class="field-input-box">
-            <input type="text" class="field-input" id="inputHandle" maxlength="20" placeholder="输入昵称">
-          </div>
-        </div>
-
-        <div class="save-btn" id="saveProfileBtn">保存</div>
-      </div>
-    </div>
   </div>
 
   <script src="../../shared/js/nav.js"></script>
   <script>
-    /* ===== 返回主页 ===== */
+    /* V11 独立导航；群聊按钮只由页面下方既有创建弹窗绑定。 */
     document.getElementById('chatHomeBack').addEventListener('click', function () {
       window.location.href = '../../index.html';
     });
     document.getElementById('chatHomeSearch').addEventListener('click', function () {
       window.location.href = 'chat-search.html';
     });
-    document.getElementById('silverGroupEntryBtn').addEventListener('click', function (e) {
-      e.stopPropagation();
-      var menu = document.getElementById('wechatMenu');
-      menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-    });
-    document.getElementById('wechatHomeSearch').addEventListener('click', function () {
-      window.location.href = 'chat-search.html';
-    });
-    // wechatGroupEntryBtn 的点击逻辑已改到下面的弹出菜单里
+
+    (function () {
+      var shell = document.querySelector('.phone-mockup');
+      var template = document.getElementById('wechatHomeTemplate');
+      function closeMenu() {
+        var menu = document.getElementById('wechatMenu');
+        var trigger = document.getElementById('wechatGroupEntryBtn');
+        if (menu) menu.style.display = 'none';
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      }
+      function applyBackground(active) {
+        var cover = document.getElementById('coverBox');
+        try {
+          cover.classList.toggle('transparent', active && localStorage.getItem('chat_bg_mode') === 'transparent');
+        } catch (e) { cover.classList.remove('transparent'); }
+      }
+      function syncWechatHeader() {
+        var active = false; // V19 only; archived WeChat template never mounted on this route.
+        var header = shell.querySelector('.wechat-home-header');
+        if (!active) {
+          if (header) header.remove();
+          applyBackground(false);
+          return;
+        }
+        if (header) return;
+        template.before(template.content.cloneNode(true));
+        header = shell.querySelector('.wechat-home-header');
+        var menu = document.getElementById('wechatMenu');
+        var trigger = document.getElementById('wechatGroupEntryBtn');
+        document.getElementById('wechatHomeBack').addEventListener('click', function () {
+          window.location.href = '../../index.html';
+        });
+        document.getElementById('wechatHomeSearch').addEventListener('click', function () {
+          window.location.href = 'chat-search.html';
+        });
+        trigger.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var open = menu.style.display === 'none';
+          menu.style.display = open ? 'block' : 'none';
+          trigger.setAttribute('aria-expanded', String(open));
+        });
+        document.getElementById('menuBgToggle').addEventListener('click', function () {
+          try {
+            var current = localStorage.getItem('chat_bg_mode') || 'gradient';
+            localStorage.setItem('chat_bg_mode', current === 'gradient' ? 'transparent' : 'gradient');
+            applyBackground(true);
+          } catch (e) { /* Keep the current background on storage failure. */ }
+          closeMenu();
+        });
+        ['menuRealFriends','menuRealScan'].forEach(function (id) {
+          var entry = document.getElementById(id);
+          entry.style.display = window.MAOMAORealChatList && window.MAOMAORealChatList.owner() ? '' : 'none';
+          entry.addEventListener('click', function () {
+            if (!window.MAOMAORealChatList || !window.MAOMAORealChatList.owner()) return;
+            window.location.href = id === 'menuRealFriends' ? '../contacts/real-friends.html' : '../contacts/scan-friend.html';
+          });
+        });
+        applyBackground(true);
+      }
+      document.addEventListener('click', function (event) {
+        var menu = document.getElementById('wechatMenu');
+        if (menu && !menu.contains(event.target)) closeMenu();
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') closeMenu();
+      });
+      window.addEventListener('pagehide', closeMenu);
+      window.addEventListener('pageshow', closeMenu);
+      // The existing theme bridge owns subsequent theme changes; initialize before first paint.
+      var initial = window.ChatBeauty && window.ChatBeauty.getThemePreset ? window.ChatBeauty.getThemePreset() : 'default';
+      if (!shell.hasAttribute('data-chat-theme-preset')) shell.setAttribute('data-chat-theme-preset', initial === 'imessage' ? 'default' : initial);
+      syncWechatHeader();
+      new MutationObserver(syncWechatHeader).observe(shell, { attributes:true, attributeFilter:['data-chat-theme-preset'] });
+    })();
   </script>
   <script>
     /* ================= 数据键名（与项目现有逻辑一致） ================= */
@@ -915,11 +1000,7 @@
     var CHAT_LIST_COVER_MIGRATED_KEY = 'chat_list_cover_migrated_v1';
     var CHARACTERS_KEY = 'ai_custom_characters';
     var HIDDEN_CHATS_KEY = 'hidden_chat_dialog_ids';
-    var MUSIC_KEY = 'home_music_state';
-    var DEFAULT_MUSIC_TITLE = '誓言是一场有时差的雨';
 
-    /* 默认灰色细线 SVG 小人（纯内联，无 Emoji） */
-    var USER_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
     var USER_SVG_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#555555" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
 
     var _storage = window.PhoneStorage;
@@ -960,25 +1041,6 @@
       }
     }
 
-    /* 昵称：nickname 为主，name 仅作旧数据兜底显示；保存一律写 nickname，不改数据结构 */
-    function getNickname(profile) {
-      return (profile.nickname || profile.name || '').trim();
-    }
-
-    /* 合并写回 myProfile，保留签名/人设等其他字段 */
-    function mergeProfile(patch) {
-      var data = loadProfile();
-      Object.keys(patch).forEach(function (k) { data[k] = patch[k]; });
-      try {
-        if (_storage) { _storage.saveMyProfile(data); return true; }
-        localStorage.setItem(PROFILE_KEY, JSON.stringify(data));
-      } catch (err) {
-        alert('存储空间不足，请压缩图片');
-        return false;
-      }
-      return true;
-    }
-
     /* ================= 图片 Canvas 压缩（最长边 400，质量 0.7） ================= */
     // mode='cover'：居中正方形裁剪（头像）；mode='contain'：等比缩放（封面）
     function compressImage(file, size, mode, cb) {
@@ -1002,7 +1064,7 @@
               canvas.height = Math.max(1, Math.round(h * scale));
               ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             }
-            cb(canvas.toDataURL('image/jpeg', 0.88));
+            cb(canvas.toDataURL('image/jpeg', mode === 'cover' ? 0.78 : 0.88));
           } catch (err) {
             alert('图片处理失败，请更换图片重试');
             cb('');
@@ -1019,85 +1081,38 @@
     }
 
     /* ================= 资料卡渲染 ================= */
-    function renderProfile() {
-      var profile = loadProfile();
-
-      var coverBox = document.getElementById('coverBox');
-      var chatListCover = loadChatListCover();
-      if (chatListCover) {
-        coverBox.style.backgroundImage = "url('" + chatListCover + "')";
-      } else {
-        coverBox.style.backgroundImage = '';
-      }
-
-      var avatarBox = document.getElementById('avatarBox');
-      if (profile.avatar) {
-        avatarBox.style.backgroundImage = "url('" + profile.avatar + "')";
-        avatarBox.innerHTML = '';
-      } else {
-        avatarBox.style.backgroundImage = '';
-        avatarBox.innerHTML = USER_SVG;
-      }
-
-      var name = getNickname(profile);
-      document.getElementById('userHandle').textContent = name ? '@' + name : '@未设置';
+    function renderMomentsCover() {
+      if (!window.MomentsCoverStore) return;
+      var image = document.getElementById('r91MomentsCover');
+      window.MomentsCoverStore.get().then(function (cover) {
+        if (/^data:image\/(?:jpeg|png|webp);base64,/i.test(cover)) {
+          image.src = cover;
+          image.hidden = false;
+        } else {
+          image.removeAttribute('src');
+          image.hidden = true;
+        }
+      }).catch(function () { /* The grey default remains available when cover storage is offline. */ });
     }
 
-    // ===== 右上角弹出菜单 + 背景模式切换 =====
-    (function () {
-      var menuBtn = document.getElementById('wechatGroupEntryBtn');
-      var menu = document.getElementById('wechatMenu');
+    function renderProfile() {
       var coverBox = document.getElementById('coverBox');
-      if (!menuBtn || !menu) return;
-
-      // 读取保存的背景模式
-      var saved = localStorage.getItem('chat_bg_mode') || 'gradient';
-      applyMode(saved);
-
-      function applyMode(mode) {
-        if (mode === 'transparent') {
-          coverBox.classList.add('transparent');
+      var chatListCover = loadChatListCover();
+      if (coverBox) {
+        coverBox.closest('.main-stage').toggleAttribute('data-has-cover', Boolean(chatListCover));
+        if (chatListCover) {
+          coverBox.style.backgroundImage = "url('" + chatListCover + "')";
         } else {
-          coverBox.classList.remove('transparent');
+          coverBox.style.backgroundImage = '';
         }
       }
 
-      // 点击 + 号弹出菜单
-      menuBtn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-      });
-
-      // 点外面关闭菜单
-      document.addEventListener('click', function () {
-        menu.style.display = 'none';
-      });
-      menu.addEventListener('click', function (e) {
-        e.stopPropagation();
-      });
-
-      // 菜单选项：切换背景
-      document.getElementById('menuBgToggle').addEventListener('click', function () {
-        var current = localStorage.getItem('chat_bg_mode') || 'gradient';
-        var next = current === 'gradient' ? 'transparent' : 'gradient';
-        localStorage.setItem('chat_bg_mode', next);
-        applyMode(next);
-        menu.style.display = 'none';
-      });
-
-      // 菜单选项：添加群聊
-      document.getElementById('menuGroup').addEventListener('click', function () {
-        menu.style.display = 'none';
-        document.getElementById('groupEntryBtn').click();
-      });
-    })();
+    }
 
     /* ================= 上传绑定 ================= */
+    // 封面图片上传（V11 cover 保留）
     document.getElementById('coverClickArea').addEventListener('click', function () {
       document.getElementById('coverInput').click();
-    });
-    document.getElementById('avatarBridge').addEventListener('click', function () {
-      document.getElementById('avatarInput').click();
     });
 
     document.getElementById('coverInput').addEventListener('change', function (e) {
@@ -1108,119 +1123,6 @@
       });
       e.target.value = '';
     });
-
-    document.getElementById('avatarInput').addEventListener('change', function (e) {
-      var file = e.target.files[0];
-      if (!file) return;
-      compressImage(file, 400, 'cover', function (dataUrl) {
-        if (dataUrl && mergeProfile({ avatar: dataUrl })) renderProfile();
-      });
-      e.target.value = '';
-    });
-
-    /* ================= 昵称抽屉 ================= */
-    function openNameModal() {
-      var profile = loadProfile();
-      document.getElementById('inputHandle').value = getNickname(profile);
-      document.getElementById('profileModal').classList.add('active');
-    }
-    function closeNameModal() {
-      document.getElementById('profileModal').classList.remove('active');
-    }
-
-    document.getElementById('userHandle').addEventListener('click', openNameModal);
-    document.getElementById('drawerClose').addEventListener('click', closeNameModal);
-    document.getElementById('profileModal').addEventListener('click', function (e) {
-      if (e.target === this) closeNameModal();
-    });
-    document.getElementById('saveProfileBtn').addEventListener('click', function () {
-      var val = document.getElementById('inputHandle').value.trim();
-      if (!val) {
-        alert('昵称不能为空');
-        return;
-      }
-      if (mergeProfile({ nickname: val })) {
-        closeNameModal();
-        renderProfile();
-      }
-    });
-
-    /* ================= 音乐播放器（状态持久化） ================= */
-    var ICON_PAUSE = '<rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect>';
-    var ICON_PLAY = '<polygon points="6 4 20 12 6 20 6 4"></polygon>';
-
-    function loadMusicState() {
-      try {
-        var raw = localStorage.getItem(MUSIC_KEY);
-        if (raw) {
-          var obj = JSON.parse(raw);
-          if (obj && typeof obj === 'object') return obj;
-        }
-      } catch (e) {}
-      return { playing: true, title: DEFAULT_MUSIC_TITLE };
-    }
-
-    function applyMusicState(state) {
-      var disc = document.getElementById('vinylDisc');
-      var wave = document.getElementById('soundWave');
-      var icon = document.getElementById('playIcon');
-      var titleEl = document.getElementById('musicTitle');
-
-      disc.classList.toggle('playing', !!state.playing);
-      wave.classList.toggle('playing', !!state.playing);
-      icon.innerHTML = state.playing ? ICON_PAUSE : ICON_PLAY;
-      titleEl.textContent = state.title || DEFAULT_MUSIC_TITLE;
-    }
-
-    var musicState = loadMusicState();
-
-    document.getElementById('playToggleBtn').addEventListener('click', function () {
-      musicState.playing = !musicState.playing;
-      applyMusicState(musicState);
-      try {
-        localStorage.setItem(MUSIC_KEY, JSON.stringify(musicState));
-      } catch (e) {}
-    });
-
-    /* ================= 音乐文案可编辑 ================= */
-    function startEditMusicTitle() {
-      var titleEl = document.getElementById('musicTitle');
-      if (!titleEl || titleEl.parentNode.querySelector('.m-title-edit')) return;
-      var input = document.createElement('input');
-      input.type = 'text';
-      input.maxLength = 24;
-      input.value = musicState.title || DEFAULT_MUSIC_TITLE;
-      input.className = 'm-title-edit';
-      titleEl.style.display = 'none';
-      titleEl.parentNode.insertBefore(input, titleEl);
-      input.focus();
-      input.select();
-
-      var done = false;
-      function finish() {
-        if (done || !input.parentNode) return;
-        done = true;
-        var val = input.value.trim();
-        if (val) {
-          musicState.title = val;
-          titleEl.textContent = val;
-          try { localStorage.setItem(MUSIC_KEY, JSON.stringify(musicState)); } catch (e) {}
-          showToast('文案已更新');
-        }
-        input.remove();
-        titleEl.style.display = '';
-      }
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); finish(); }
-        if (e.key === 'Escape') {
-          input.remove();
-          titleEl.style.display = '';
-        }
-      });
-      input.addEventListener('blur', finish);
-    }
-
-    document.getElementById('musicTitle').addEventListener('click', startEditMusicTitle);
 
     /* ================= 聊天列表动态渲染 ================= */
     function loadCharacters() {
@@ -1245,11 +1147,24 @@
       return [];
     }
 
+    function getHiddenChatGroupIds() {
+      try {
+        var raw = localStorage.getItem('hidden_chat_group_ids');
+        if (!raw) return [];
+        var ids = JSON.parse(raw);
+        return Array.isArray(ids) ? ids.map(String) : [];
+      } catch (e) { return []; }
+    }
+
     function loadGroups() {
       try {
         var raw = localStorage.getItem('phone_groups');
         var arr = raw ? JSON.parse(raw) : [];
-        return Array.isArray(arr) ? arr : [];
+        var hidden = getHiddenChatGroupIds();
+        return Array.isArray(arr) ? arr.filter(function (g) {
+          if (!g || g.id == null || hidden.indexOf(String(g.id)) !== -1) return false;
+          return !window.GroupGovernance || window.GroupGovernance.userIsInGroup(g);
+        }) : [];
       } catch (e) { return []; }
     }
 
@@ -1272,7 +1187,7 @@
       }, 1800);
     }
 
-    function getConversationMeta(roleId, fallbackName) {
+    function getConversationMeta(roleId) {
       var arr = [];
       try {
         if (_storage && typeof _storage.getChatHistory === 'function') arr = _storage.getChatHistory(roleId) || [];
@@ -1289,14 +1204,27 @@
       }
       var placeholders = {
         redpacket:'[红包]',transfer:'[转账]',location:'[位置]',anniversary:'[纪念日]',
-        todo:'[共享待办]',moment:'[特别时刻]',gift:'[礼物]'
+        todo:'[共享待办]',moment:'[特别时刻]',gift:'[礼物]',voice:'[语音]',image:'[图片]'
       };
-      var preview = last ? (last.text || placeholders[last.type] ||
+      var preview = last && last.type === 'recalled'
+        ? window.ChatMessagePolicy.recallNotice(last)
+        : last ? (last.text || placeholders[last.type] ||
         (last.type === 'call' ? (last.call && last.call.type === 'video' ? '[视频通话]' : '[语音通话]') : '')) :
-        ('你好，我是' + fallbackName + '！');
+        '暂无消息';
       var time = last ? Number(last.time || last.timestamp || last.createdAt || 0) : 0;
       if (time > 0 && time < 100000000000) time *= 1000;
-      return { preview:preview, time:isFinite(time) ? time : 0 };
+      return { preview:preview, time:isFinite(time) ? time : 0, incoming: last?.role === 'assistant' };
+    }
+
+    // ChatNotifier owns the canonical read cursor. Retain the older group
+    // cursor for migrated installations, but never invent a read at Date.now().
+    function conversationReadCursor(id, isGroup) {
+      function read(key) {
+        var value = Number(localStorage.getItem(key));
+        return isFinite(value) && value > 0 ? value : 0;
+      }
+      var current = read('chat_lastread_' + id);
+      return isGroup ? Math.max(current, read('chat_group_read_' + id)) : current;
     }
 
     function formatConversationTime(timestamp) {
@@ -1346,9 +1274,9 @@
 
       // 置顶排序：chat_pin_<roleId> === 'true' 的排最前；组内保持原有顺序（稳定分区，不用 sort）
       var metaCache = Object.create(null);
-      function cachedMeta(id,name) {
+      function cachedMeta(id) {
         var key = String(id);
-        if (!Object.prototype.hasOwnProperty.call(metaCache,key)) metaCache[key] = getConversationMeta(id,name);
+        if (!Object.prototype.hasOwnProperty.call(metaCache,key)) metaCache[key] = getConversationMeta(id);
         return metaCache[key];
       }
       var pinnedRoles = roles.filter(function (r) {
@@ -1359,17 +1287,22 @@
       });
       // 置顶分区内保持既有顺序；其他会话按最后一条线上消息时间排序。
       otherRoles.sort(function(a,b){
-        return cachedMeta(b.id,b.name||'角色').time - cachedMeta(a.id,a.name||'角色').time;
+        return cachedMeta(b.id).time - cachedMeta(a.id).time;
       });
       roles = pinnedRoles.concat(otherRoles);
 
       // 群聊放在普通角色之前；群内按最近一条线上消息排序。
       var groups = loadGroups();
       groups.sort(function(a,b){
-        return cachedMeta(b.id,b.name||'群聊').time - cachedMeta(a.id,a.name||'群聊').time;
+        var pinned = function (g) { return localStorage.getItem('chat_pin_' + g.id) === 'true' ? 1 : 0; };
+        return pinned(b) - pinned(a) || cachedMeta(b.id).time - cachedMeta(a.id).time;
       });
 
-      if (roles.length === 0 && groups.length === 0) {
+      var groupInvites = window.GroupGovernance ? window.GroupGovernance.pendingInvitations() : [];
+      var realChats = window.MAOMAORealChatList ? window.MAOMAORealChatList.getRows() : [];
+      var realReady = !!(window.MAOMAORealChatList && window.MAOMAORealChatList.owner());
+      ['menuRealFriends','menuRealScan'].forEach(function(id){var item=document.getElementById(id);if(item)item.style.display=realReady?'':'none';});
+      if (roles.length === 0 && groups.length === 0 && groupInvites.length === 0 && realChats.length === 0) {
         container.innerHTML = '<div class="empty-tip">暂无聊天消息</div>';
         return;
       }
@@ -1398,7 +1331,8 @@
           if (alias) displayName = alias;
         } catch (e) {}
         var isCustomAv = !!(g && g.avatar);
-        var groupMeta = cachedMeta(gid,displayName);
+        var groupMeta = cachedMeta(gid);
+        var showUnread = groupMeta.incoming && g.preferences?.muted !== true && groupMeta.time > conversationReadCursor(gid, true);
         var groupPreview = groupMeta.time ? groupMeta.preview : (g.members || []).map(function(m) { return m.name; }).join('、');
         return '' +
           '<div class="chat-slim-card chat-group-card" data-gid="' + escapeHtml(gid) + '">' +
@@ -1406,7 +1340,7 @@
             '<div class="chat-meta">' +
               '<div class="chat-title-row">' +
                 '<span class="chat-name">' + escapeHtml(displayName) + '</span>' +
-                '<span class="chat-time">' + escapeHtml(formatConversationTime(groupMeta.time)) + '</span>' +
+                '<span class="chat-time">' + escapeHtml(formatConversationTime(groupMeta.time)) + (showUnread ? '<span class="group-unread-dot" aria-label="新消息"></span>' : '') + '</span>' +
               '</div>' +
               '<div class="chat-last-msg">' + escapeHtml(groupPreview) + '</div>' +
             '</div>' +
@@ -1418,7 +1352,9 @@
         var avatarInner = safeImgSrc(role.avatar)
           ? '<img src="' + escapeHtml(safeImgSrc(role.avatar)) + '" alt="">'
           : USER_SVG_SMALL;
-        var messageMeta = cachedMeta(role.id,name);
+        var messageMeta = cachedMeta(role.id);
+        var showUnread = messageMeta.incoming &&
+          messageMeta.time > conversationReadCursor(role.id, false);
 
         return '' +
           '<div class="chat-slim-card" data-id="' + escapeHtml(role.id) + '">' +
@@ -1426,14 +1362,71 @@
             '<div class="chat-meta">' +
               '<div class="chat-title-row">' +
                 '<span class="chat-name">' + escapeHtml(name) + '</span>' +
-                '<span class="chat-time">' + escapeHtml(formatConversationTime(messageMeta.time)) + '</span>' +
+                '<span class="chat-time">' + escapeHtml(formatConversationTime(messageMeta.time)) + (showUnread ? '<span class="group-unread-dot" aria-label="新消息"></span>' : '') + '</span>' +
               '</div>' +
               '<div class="chat-last-msg">' + escapeHtml(messageMeta.preview) + '</div>' +
             '</div>' +
           '</div>';
       }).join('');
 
-      container.innerHTML = groupsHTML + rolesHTML;
+      var inviteHTML = groupInvites.map(function (invite) {
+        return '<div class="chat-slim-card group-invitation-card" data-invitation-id="' + escapeHtml(invite.id) + '"' +
+          ' style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:13px 15px;background:#fff;border-radius:14px;margin:0 0 8px">' +
+          '<div class="chat-meta" style="flex:1;min-width:110px">' +
+            '<div class="chat-name">' + escapeHtml(invite.inviterName) + ' 邀请你入群</div>' +
+            '<div class="chat-last-msg">' + escapeHtml(invite.groupName) + '</div>' +
+          '</div>' +
+          '<button type="button" class="group-invite-decline" style="border:0;border-radius:9px;padding:8px 10px;background:#f2f2f4;color:#555">拒绝</button>' +
+          '<button type="button" class="group-invite-accept" style="border:0;border-radius:9px;padding:8px 10px;background:#111;color:white">加入</button>' +
+        '</div>';
+      }).join('');
+      var realHTML = realChats.map(function (conversation) {
+        var name = String(conversation.displayName || conversation.id);
+        var hasMessages = conversation.lastMessageAt !== null;
+        return '' +
+          '<div class="chat-slim-card chat-real-card" data-real-peer="' + escapeHtml(conversation.id) + '">' +
+            '<div class="chat-avatar">' + escapeHtml(Array.from(name)[0] || '?') + '</div>' +
+            '<div class="chat-meta">' +
+              '<div class="chat-title-row">' +
+                '<span class="chat-name">' + escapeHtml(name) + '</span>' +
+                '<span class="chat-time">' + escapeHtml(formatConversationTime(conversation.lastMessageAt)) + '</span>' +
+              '</div>' +
+              '<div class="chat-last-msg">' + (hasMessages ? '真人 · 加密聊天' : '真人 · 开始聊天') + '</div>' +
+            '</div>' +
+          '</div>';
+      }).join('');
+
+      container.innerHTML = inviteHTML + realHTML + groupsHTML + rolesHTML;
+      // V19 portrait and ID are derived from the actual rendered conversation order.
+      container.querySelectorAll('.chat-slim-card:not(.group-invitation-card)').forEach(function(card,i){
+        var avatar=card.querySelector('.chat-avatar');if(!avatar)return;
+        var portrait=document.createElement('span');portrait.className='archive-list-portrait';
+        var label=document.createElement('span');label.className='archive-id';label.textContent='ID:'+String(i+1).padStart(2,'0');
+        var line=document.createElement('span');line.className='archive-underline';
+        avatar.before(portrait);portrait.append(label,avatar,line);
+      });
+      container.querySelectorAll('.chat-real-card').forEach(function (item) {
+        item.addEventListener('click', function () {
+          var peer = item.getAttribute('data-real-peer');
+          if (/^MAO-[A-Z0-9]{12,24}$/.test(peer || '')) {
+            window.location.href = '../contacts/real-chat.html?peer=' + encodeURIComponent(peer);
+          }
+        });
+      });
+
+      container.querySelectorAll('.group-invitation-card').forEach(function (card) {
+        card.addEventListener('click', function (event) {
+          var accept = event.target.closest('.group-invite-accept');
+          var decline = event.target.closest('.group-invite-decline');
+          if (!accept && !decline) return;
+          var result = window.GroupGovernance.resolveInvitation({
+            id: card.getAttribute('data-invitation-id'), accept: !!accept
+          });
+          if (!result.ok) { showToast(result.message || '邀请处理失败'); return; }
+          if (result.accepted) location.href = 'chat-detail.html?id=' + encodeURIComponent(result.groupId);
+          else { showToast('已拒绝入群邀请'); renderChatList(); }
+        });
+      });
 
       /* 群聊点击：进入群聊聊天界面（复用 chat-detail 群聊模式） */
       container.querySelectorAll('.chat-group-card').forEach(function (item) {
@@ -1446,7 +1439,7 @@
       });
 
       /* 原有跳转逻辑：带 roleId 进入聊天详情页 */
-      container.querySelectorAll('.chat-slim-card:not(.chat-group-card)').forEach(function (item) {
+      container.querySelectorAll('.chat-slim-card:not(.chat-group-card):not(.chat-real-card)').forEach(function (item) {
         item.addEventListener('click', function () {
           var roleId = item.getAttribute('data-id');
           if (roleId) {
@@ -1458,12 +1451,27 @@
 
     /* ================= 初始化 ================= */
     renderProfile();
-    applyMusicState(musicState);
+    renderMomentsCover();
     renderChatList();
+    if(window.MAOMAORealChatList){
+      window.MAOMAORealChatList.subscribe(renderChatList);
+      window.MAOMAORealChatList.refresh();
+      window.addEventListener('pagehide',function(){window.MAOMAORealChatList.clear();});
+      document.addEventListener('visibilitychange',function(){if(document.visibilityState === 'visible')window.MAOMAORealChatList.refresh();});
+    }
     
     // 页面重新显示时（从设置页返回），重新渲染列表，置顶生效
     window.addEventListener('pageshow', function() {
+      renderProfile();
+      renderMomentsCover();
       renderChatList();
+      if(window.MAOMAORealChatList)window.MAOMAORealChatList.refresh();
+    });
+    window.addEventListener('storage', function(event) {
+      if (event.key === PROFILE_KEY) renderProfile();
+      if (event.key === CHARACTERS_KEY || event.key === 'phone_groups' || event.key === null ||
+          /^(chat_history_|chat_lastread_|chat_group_read_)/.test(event.key) ||
+          window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key)) renderChatList();
     });
   </script>
 <script src="../../shared/js/statusbar-control.js"></script>
@@ -1488,7 +1496,7 @@
       var backdrop = document.getElementById('groupModalBackdrop');
       var nameInput = document.getElementById('groupNameInput');
       var membersList = document.getElementById('groupMembersList');
-      var selected = {};
+      var selected = Object.create(null);
 
       function loadCharacters() {
         try {
@@ -1499,19 +1507,24 @@
       }
 
       function renderMembers() {
-        var roles = loadCharacters();
+        // Imported role records may contain nulls, quotes or untrusted URLs.
+        // Select only valid IDs, and escape every dynamic attribute and label.
+        var roles = loadCharacters().filter(function (r) {
+          return r && r.id != null && String(r.id).trim();
+        });
         if (!roles.length) {
           membersList.innerHTML = '<div style="text-align:center;color:#999;font-size:13px;padding:14px 0;">暂无角色，先去通讯录添加</div>';
           return;
         }
         membersList.innerHTML = roles.map(function(r) {
           var id = String(r.id);
-          var av = r.avatar
-            ? '<img src="' + r.avatar + '" alt="">'
+          var safeAvatar = safeImgSrc(r.avatar);
+          var av = safeAvatar
+            ? '<img src="' + escapeHtml(safeAvatar) + '" alt="">'
             : '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-          return '<div class="group-member-item" data-id="' + id + '">' +
+          return '<div class="group-member-item" data-id="' + escapeHtml(id) + '">' +
             '<div class="group-member-avatar">' + av + '</div>' +
-            '<div class="group-member-name">' + (r.name || '未命名') + '</div>' +
+            '<div class="group-member-name">' + escapeHtml(String(r.name || '未命名')) + '</div>' +
             '<div class="group-member-check"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>' +
             '</div>';
         }).join('');
@@ -1525,7 +1538,7 @@
       }
 
       function openModal() {
-        selected = {};
+        selected = Object.create(null);
         if (nameInput) nameInput.value = '';
         renderMembers();
         backdrop.classList.add('show');
@@ -1536,18 +1549,17 @@
         backdrop.classList.remove('show');
       }
 
-      document.getElementById('groupEntryBtn').addEventListener('click', function(e) {
+      // 两个主题共用原有创建流程；微信菜单可按主题卸载/重新挂载。
+      document.getElementById('silverGroupEntryBtn').addEventListener('click', function(e) {
         e.stopPropagation();
-        var menu = document.getElementById('wechatMenu');
-        var btnRect = e.currentTarget.getBoundingClientRect();
-        var parentRect = menu.parentElement.getBoundingClientRect();
-
-        // 定位到按钮正下方
-        menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-        if (menu.style.display === 'block') {
-          menu.style.left = (btnRect.left - parentRect.left - 50) + 'px';
-          menu.style.top = (btnRect.bottom - parentRect.top + 8) + 'px';
-        }
+        openModal();
+      });
+      document.addEventListener('click', function(e) {
+        var entry = e.target.closest('#menuGroup');
+        if (!entry || !entry.closest('.phone-mockup[data-chat-theme-preset="wechat"]')) return;
+        document.getElementById('wechatMenu').style.display = 'none';
+        document.getElementById('wechatGroupEntryBtn').setAttribute('aria-expanded', 'false');
+        openModal();
       });
       document.getElementById('groupModalCancel').addEventListener('click', closeModal);
       backdrop.addEventListener('click', function(e) {
@@ -1557,32 +1569,59 @@
       document.getElementById('groupModalCreate').addEventListener('click', function() {
         var name = nameInput ? nameInput.value.trim() : '';
         if (!name) {
+          showToast('请输入群聊名称');
           nameInput.focus();
           nameInput.style.boxShadow = 'inset 0 0 0 1.5px #999';
           setTimeout(function(){ nameInput.style.boxShadow = ''; }, 800);
           return;
         }
-        var roles = loadCharacters();
+        var roles = loadCharacters().filter(function (r) {
+          return r && r.id != null && String(r.id).trim();
+        });
         var memberIds = Object.keys(selected);
         var members = roles.filter(function(r) { return memberIds.indexOf(String(r.id)) !== -1; });
-        var groups = [];
+        if (!members.length) {
+          showToast('请先选择至少一位角色');
+          return;
+        }
+        // 旧数据损坏时严禁用新群覆盖已有群。保存失败要留在弹窗内供重试。
+        var groups;
         try {
           var raw = localStorage.getItem('phone_groups');
-          if (raw) groups = JSON.parse(raw);
-          if (!Array.isArray(groups)) groups = [];
-        } catch(e) {}
-        groups.push({
-          id: 'g' + Date.now(),
+          groups = raw === null ? [] : JSON.parse(raw);
+          if (!Array.isArray(groups)) throw new Error('invalid group list');
+        } catch(e) {
+          showToast('现有群聊记录读取异常，已停止创建以保护数据');
+          return;
+        }
+        var now = Date.now();
+        var groupId = 'g' + now;
+        while (groups.some(function(g) { return g && String(g.id) === groupId; })) {
+          now += 1;
+          groupId = 'g' + now;
+        }
+        var group = {
+          id: groupId,
           name: name,
           members: members.map(function(m) { return { id: String(m.id), name: m.name, avatar: m.avatar || '' }; }),
-          createdAt: Date.now()
-        });
-        localStorage.setItem('phone_groups', JSON.stringify(groups));
+          createdAt: now
+        };
+        try {
+          var updatedGroups = groups.concat([group]);
+          localStorage.setItem('phone_groups', JSON.stringify(updatedGroups));
+          var saved = JSON.parse(localStorage.getItem('phone_groups') || 'null');
+          if (!Array.isArray(saved) || !saved.some(function(g) { return g && g.id === groupId; })) {
+            throw new Error('group write not confirmed');
+          }
+        } catch(e) {
+          showToast('群聊保存失败，请检查存储空间后重试');
+          return;
+        }
         closeModal();
-        renderChatList();  // 群聊直接进入消息列表，不跳转
+        renderChatList();  // 已确认保存，重新渲染群聊列表
+        showToast('群聊已创建');
       });
     })();
   </script>
-<script src="../../shared/js/custom-css.js"></script>
 </body>
 </html>
