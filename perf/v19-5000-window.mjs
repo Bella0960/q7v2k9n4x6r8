@@ -33,17 +33,38 @@ const MIME = {
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2',
 };
 
+// Same synthetic account fixture as the chat browser regression. It exists
+// only in this loopback server, including the session verification response.
+const account = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
+  if (p === '/api/social/e2ee/conversations') {
+    const matches = req.headers['x-mao-account-context'] === account.id;
+    res.writeHead(matches ? 200 : 403, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: matches, ownerAccountId: account.id, conversations: [] }));
+  }
+  if (p === '/api/accounts/me') {
+    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ ok: true, account }));
+  }
+  if (p === '/delayed.gif') {
+    res.writeHead(200, { 'Content-Type': 'image/gif', 'Cache-Control': 'no-store' });
+    return setTimeout(() => res.end(Buffer.from(TINY_IMG.split(',')[1], 'base64')), 350);
+  }
   if (p === '/') p = '/index.html';
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404); res.end('not found'); return;
   }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+  if (p.endsWith('.html')) {
+    const tags = `<meta name="mao-account-id" content="${account.id}"><meta name="mao-account-role" content="${account.role}">` +
+      '<script src="/shared/js/mao-account-scope.js"></script>';
+    return res.end(fs.readFileSync(file, 'utf8').replace(/<head[^>]*>/i, head => head + tags));
+  }
   fs.createReadStream(file).pipe(res);
 });
-await new Promise(r => server.listen(PORT, r));
+await new Promise(r => server.listen(PORT, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const SHORT = [
@@ -80,6 +101,7 @@ function makeHistory(n) {
 const history = makeHistory(N);
 assert.ok(N >= 2508, 'History must include the search and image fixtures');
 const target = 2504;
+history[2507].img = BASE + '/delayed.gif';
 history[target].text = 'V19定位样本 ' + LONG;
 const report = { generatedAt: new Date().toISOString(), throttle: THROTTLE, viewport: '390x844', messages: N, runs: {} };
 
@@ -88,6 +110,7 @@ report.chromium = browser.version();
 for (const mode of ['full', 'window']) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(({ roleId, hist }) => {
+    if (localStorage.getItem('chat_history_' + roleId)) return;
     localStorage.setItem('ai_custom_characters', JSON.stringify([
       { id: roleId, name: '性能对照', persona: '用于 V19 5000 条历史性能对照的合成角色。', avatar: '' }
     ]));
@@ -128,7 +151,12 @@ for (const mode of ['full', 'window']) {
     return el && el.querySelector('.msg-row');
   }, null, { timeout: 180000 });
   const navToRowsMs = Date.now() - t0;
-  await page.waitForTimeout(1200);
+  await page.waitForSelector('#sumDismiss', { timeout: 10000 });
+  const dismissSummary = async () => {
+    const later = page.locator('#sumDismiss');
+    if (await later.isVisible()) await later.click();
+  };
+  await dismissSummary();
 
   const visible = async idx => page.waitForFunction(i => {
     const row = document.querySelector('.msg-row[data-idx="' + i + '"]');
@@ -233,6 +261,27 @@ for (const mode of ['full', 'window']) {
   await visible(N - 1);
   metrics.topAndBottomVerified = true;
   if (mode === 'window') {
+    // Keep the synthetic 60-jump stress test separate from a wheel gesture.
+    await dismissSummary();
+    const bounds = await list.boundingBox();
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    const start = await list.evaluate(el => el.scrollTop);
+    await page.evaluate(() => {
+      window.gestureFrames = [];
+      let last = performance.now();
+      requestAnimationFrame(function sample(now) {
+        window.gestureFrames.push(now - last);
+        last = now;
+        if (window.gestureFrames.length < 60) requestAnimationFrame(sample);
+      });
+    });
+    for (let step = 0; step < 20; step++) await page.mouse.wheel(0, -86);
+    await page.waitForFunction(() => window.gestureFrames.length === 60);
+    const frames = await page.evaluate(() => window.gestureFrames.slice(1).sort((a,b) => a-b));
+    metrics.wheelP95 = +frames[Math.floor(frames.length * .95)].toFixed(1);
+    metrics.wheelTravel = start - await list.evaluate(el => el.scrollTop);
+    assert.ok(metrics.wheelTravel > 0);
+
     await page.goto(BASE + '/chat/chat/chat-search.html?roleId=' + ROLE_ID);
     await page.fill('#searchInput', 'V19定位样本');
     await page.click('.sr-card[data-idx="' + target + '"]');
@@ -244,7 +293,10 @@ for (const mode of ['full', 'window']) {
     const image = page.locator('.msg-row[data-idx="2507"] img.msg-media-img');
     await image.first().waitFor({ state: 'attached' });
     await image.first().evaluate(img => img.decode());
+    assert.ok(await image.first().evaluate(img => img.naturalWidth > 0));
+    metrics.delayedImageDecoded = true;
     await page.waitForTimeout(600);
+    await dismissSummary();
     const anchor = await row.boundingBox();
     metrics.resize = [];
     for (const width of [375, 430, 1280, 390]) {
@@ -257,6 +309,34 @@ for (const mode of ['full', 'window']) {
       assert.ok(rect.height > 0 && img.height > 0);
       metrics.resize.push({ width, top: rect.y, longHeight: rect.height, imageHeight: img.height });
     }
+    // Send through the real composer; only the synthetic provider is local.
+    await page.evaluate(() => localStorage.setItem('api_settings', JSON.stringify({
+      apiKey: 'fixture', baseUrl: 'https://fixture.invalid/v1', model: 'test-model'
+    })));
+    await page.route('https://fixture.invalid/**', route => route.fulfill({
+      status: 200,
+      headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' },
+      body: 'data: ' + JSON.stringify({ choices: [{ delta: { content: '定位后回复测试。' } }] }) + '\n\ndata: [DONE]\n\n'
+    }));
+    await page.fill('#chat-input', '定位后发送测试');
+    const sendStart = Date.now();
+    await page.locator('.send-icon-btn').click();
+    await page.getByText('定位后发送测试', { exact: true }).first().waitFor();
+    metrics.sendToVisibleMs = Date.now() - sendStart;
+    await page.waitForFunction(() => {
+      const saved = JSON.parse(localStorage.getItem('chat_history_perf-v19'));
+      return saved.some(m => m.text === '定位后回复测试。');
+    });
+    const integrity = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem('chat_history_perf-v19'));
+      return { original: saved.filter((m, i) => m.mid === 'v19-mid-' + i).length,
+        sent: saved.filter(m => m.text === '定位后发送测试').length };
+    });
+    assert.deepEqual(integrity, { original: N, sent: 1 });
+    await page.locator('.chat-header a[href="chat.html"]').click();
+    await page.waitForURL(/\/chat[.]html/);
+    await page.waitForSelector('.archive-v19-rootnav');
+    metrics.sendAndReturnVerified = true;
   }
   assert.deepEqual(errors, []);
   report.runs[mode] = { navToRowsMs, ...metrics };
