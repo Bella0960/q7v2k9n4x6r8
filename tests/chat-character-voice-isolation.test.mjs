@@ -128,7 +128,7 @@ test('poisoned historical AI greetings are hidden from human model context but n
 test('chat role lookups use the role library storage reader without rewriting data', () => {
   const settings = readFileSync(new URL('../chat/chat/chat-settings.html', import.meta.url), 'utf8');
   for (const page of [html, settings]) {
-    const match = page.match(/function getRoleById\([^)]*\) \{[\s\S]*?\n( {2}| {8})\}/);
+    const match = page.match(/^([ \t]+)function getRoleById\([^)]*\) \{[\s\S]*?\n\1\}/m);
     assert.ok(match);
     assert.match(match[0], /PhoneStorage\.getCharacters\(\)/);
     assert.doesNotMatch(match[0], /localStorage/);
