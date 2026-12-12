@@ -4171,7 +4171,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         function appendMessageToDOM(msg, idx, container) {
             // Presentation-only appends belong after the stored-history spacer.
             const host = _vl && (!container || container === chatMessages) ? _vl.tail : (container || chatMessages);
-            if (host === chatMessages && chatMessages.childElementCount > VL_THRESHOLD) {
+            if (host === chatMessages && chatMessages.childElementCount > VL_THRESHOLD &&
+                vlShouldEnable(chatMessages.childElementCount)) {
                 const { visible } = computeVisibleList();
                 if (vlShouldEnable(visible.length)) {
                     vlInit(visible);
@@ -4930,6 +4931,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 node.remove();
                 state.mounted.delete(key);
             }
+            // A distant jump has no surviving rows. Attach the new range once.
+            const batch = state.mounted.size === 0 ? document.createDocumentFragment() : null;
             let cursor = state.win.firstElementChild;
             for (let i = start; i < end; i++) {
                 const key = state.keys[i];
@@ -4949,9 +4952,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 node.index = i;
                 node.classList.toggle('vl-last', i === state.list.length - 1);
-                if (node !== cursor) state.win.insertBefore(node, cursor);
+                if (batch) batch.appendChild(node);
+                else if (node !== cursor) state.win.insertBefore(node, cursor);
                 cursor = node.nextElementSibling;
             }
+            if (batch) state.win.appendChild(batch);
             vlSetSpacers(state);
         }
 
@@ -4964,8 +4969,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         function vlRestoreAnchor(state, anchor) {
             const offset = vlAnchorOffset(state, anchor);
+            const destination = state.origin + offset;
+            const needsCorrection = Math.abs(chatMessages.scrollTop - destination) >= 0.5;
             vlPaint(state, offset, chatMessages.clientHeight);
-            chatMessages.scrollTop = state.origin + offset;
+            // Writing scrollTop after a paint forces layout even for a no-op.
+            if (needsCorrection) chatMessages.scrollTop = destination;
             if (anchor === state.jumpAnchor) state.jumpScrollTop = chatMessages.scrollTop;
         }
 
@@ -10116,6 +10124,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 属性赋值也无法用引号闭合出新的标签。
         function fillAvatar(el, src, fallbackHtml) {
             var s = safeUrl(src);
+            // r91-chat-ui replaces the placeholder SVG with this exact V19
+            // state. Avoid parsing and then removing one SVG per mounted row.
+            if (!s && fallbackHtml === USER_SVG && el.classList.contains('msg-avatar') &&
+                (document.body.classList.contains('archive-v19-private') || document.body.classList.contains('archive-v19-group'))) {
+                el.replaceChildren();
+                el.classList.add('archive-gray-avatar');
+                return el;
+            }
             if (!s) { el.innerHTML = fallbackHtml || ''; return el; }
             el.innerHTML = '';
             var img = document.createElement('img');
