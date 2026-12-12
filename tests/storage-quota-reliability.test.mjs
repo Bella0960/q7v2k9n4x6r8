@@ -36,6 +36,7 @@ function environment(quota = 1e9) {
     constructor(type, options) { this.type = type; this.detail = options?.detail; }
   }
   const win = {
+    navigator: {locks: {request: async (_, action) => action()}},
     localStorage, CustomEvent, Date, JSON, Math, Set, Object, Array, String, Number, RegExp,
     console: { log() {}, warn() {}, error() {} },
     dispatchEvent(event) { events.push(event); return true; }
@@ -374,4 +375,37 @@ test('summary rejects stale tabs, scope changes and cursor races without overwri
   assert.equal(data.get('chat_summary_processed_a'), '7');
   assert.equal(await win.PhoneStorage.beginMemorySummary('a')(null, 8, 201), true);
   assert.equal(data.get('chat_summary_processed_a'), '8');
+});
+
+test('recover interrupted summary before retry, keep completed and conflicting writes', async () => {
+  for (const written of [0, 1, 2, 3, 'conflict']) {
+    const {win, data} = environment();
+    const pending = 'chat_summary_pending_v1_a';
+    const keys = ['chat_memories_a', 'chat_summary_processed_a', 'chat_last_summary_a'];
+    const rows = [[null, '[{"content":"saved"}]'], ['2', '3'], [null, '10']];
+    data.set(pending, JSON.stringify(rows));
+    data.set(keys[1], '2');
+    for (let i = 0; i < written; i++) data.set(keys[i], rows[i][1]);
+    if (written === 'conflict') data.set(keys[0], '[{"content":"edited"}]');
+    const snapshot = [...data];
+    assert.equal(win.PhoneStorage.beginMemorySummary('a'), null);
+    assert.equal(await win.PhoneStorage.recoverMemorySummary('a'), written !== 'conflict');
+    if (written === 'conflict') {
+      assert.deepEqual([...data], snapshot);
+      continue;
+    }
+    assert.equal(data.has(pending), false);
+    assert.deepEqual(keys.map(key => data.get(key) ?? null), rows.map(row => row[written === 3 ? 1 : 0]));
+    if (written !== 3) assert.equal(await win.PhoneStorage.beginMemorySummary('a')([{content:'saved'}], 3, 10), true);
+    assert.equal(await win.PhoneStorage.recoverMemorySummary('a'), true);
+    assert.equal(data.get(keys[0]), rows[0][1]);
+  }
+});
+
+test('without either coordinator a summary fails closed before writing', async () => {
+  const {win, data} = environment();
+  win.navigator = {};
+  const snapshot = [...data];
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')([], 1, 10), false);
+  assert.deepEqual([...data], snapshot);
 });

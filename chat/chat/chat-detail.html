@@ -11413,7 +11413,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
     var t = parseInt(localStorage.getItem('chat_last_summary_' + rid), 10);
     return isNaN(t) ? 0 : t;
   }
-  function checkAutoSummary() {
+  async function checkAutoSummary() {
+    if (!await window.PhoneStorage?.recoverMemorySummary?.(rid)) return;
     if (!autoEnabled() || overlay.style.display !== 'none') return;
     var history = getHistory(), processed = getProcessedCount();
     if (processed > history.length) processed = 0;
@@ -11437,6 +11438,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
       var apiKey = (config.apiKey || '').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 
+      if (!await window.PhoneStorage?.recoverMemorySummary?.(rid)) {
+        overlay.style.display = 'none';
+        sumToast('记忆整理进度无法确认，请刷新核对后重试');
+        return;
+      }
       var commitSummary = window.PhoneStorage?.beginMemorySummary?.(rid);
       if (!commitSummary) {
         overlay.style.display = 'none';

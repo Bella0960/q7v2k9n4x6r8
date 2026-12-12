@@ -1093,7 +1093,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
     function readProcessed(id) {
         const n = parseInt(localStorage.getItem('chat_summary_processed_' + id), 10);
-        return isNaN(n) ? 0 : n;
+        return Number.isSafeInteger(n) && n >= 0 ? n : 0;
     }
     function readAutoOn(id) { return localStorage.getItem('chat_summary_auto_' + id) !== '0'; }
     function readInterval(id) {
@@ -1201,7 +1201,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     function refreshManual() {
         const total = readHistory(currentMemId).length;
         const processed = readProcessed(currentMemId);
-        const unsum = Math.max(0, total - processed);
+        const unsum = processed > total ? total : total - processed;
         document.getElementById('unsumCount').textContent = unsum;
     }
     function getSelectedCats() {
@@ -1499,9 +1499,21 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
 
     // ---- 汇总刷新 ----
+    async function restoreSummary() {
+        const id = currentMemId;
+        const ok = await _storage?.recoverMemorySummary?.(id);
+        if (id !== currentMemId) return false;
+        if (!ok) alert('记忆整理进度无法确认，请刷新核对后重试');
+        return ok;
+    }
     function refreshAll() {
         document.getElementById('memoryClear').disabled = !currentMemId;
         if (!currentMemId) return;
+        if (_storage?.rawGet('chat_summary_pending_v1_' + currentMemId, null) !== null) {
+            restoreSummary().then(ok => {
+                if (ok) { refreshManual(); refreshLibSub(); renderLib(); }
+            });
+        }
         refreshAutoUI();
         refreshManual();
         refreshLibSub();
@@ -1536,12 +1548,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     });
 
     // 手动总结按钮
-    document.getElementById('btnManualRecent').addEventListener('click', () => {
+    document.getElementById('btnManualRecent').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
         const n = parseInt(document.getElementById('manualRange').value, 10);
         const slice = _storage.getMemoryArchiveEntries(currentMemId).slice(-(isNaN(n) || n < 1 ? 30 : n)).map(entry => entry.message);
         runSummary(slice, false);
     });
-    document.getElementById('btnManualAll').addEventListener('click', () => {
+    document.getElementById('btnManualAll').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
         const history = readHistory(currentMemId);
         const total = history.length;
         let start = readProcessed(currentMemId);

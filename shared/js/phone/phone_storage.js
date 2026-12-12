@@ -346,6 +346,87 @@
         }
     }
 
+    // Serialize only synchronous storage work. IndexedDB readwrite transactions
+    // also order tabs where Web Locks is missing. No user data goes into IDB.
+    function summaryExclusive(id, scope, operation) {
+        var name = 'maomao:memory-summary:' + JSON.stringify([scope && scope.accountId, String(id)]);
+        function run() {
+            if (!global.indexedDB) return locks ? operation() : false;
+            return new Promise(function (resolve) {
+                var open = global.indexedDB.open('maomao-summary-guard-v1', 1);
+                var stopped = false;
+                var timer = setTimeout(function () { stopped = true; resolve(false); }, 5000);
+                function done(ok) { clearTimeout(timer); stopped = true; resolve(ok); }
+                open.onupgradeneeded = function () { open.result.createObjectStore('guard'); };
+                open.onerror = open.onblocked = function () { done(false); };
+                open.onsuccess = function () {
+                    var db = open.result;
+                    try {
+                        if (stopped) return;
+                        var tx = db.transaction('guard', 'readwrite');
+                        tx.onabort = function () { done(false); };
+                        tx.objectStore('guard').get(name).onsuccess = function () {
+                            if (stopped) return;
+                            try { done(operation()); } catch (_) { done(false); }
+                        };
+                    } catch (_) { done(false); }
+                    finally { db.close(); }
+                };
+            });
+        }
+        var locks = global.navigator && global.navigator.locks;
+        if (!locks || typeof locks.request !== 'function') { locks = null; return run(); }
+        return locks.request(name, run);
+    }
+
+    function summaryActive(scope, accountId) {
+        var meta = global.document?.querySelector?.('meta[name="mao-account-id"]');
+        return global.__MAO_ACCOUNT_SCOPE__ === scope &&
+            (!scope || (scope.ready === true && scope.accountId === accountId)) &&
+            (!meta || (scope && meta.content === accountId));
+    }
+
+    // A closed tab cannot run catch/finally. Only undo an incomplete batch
+    // whose values still match its exact before/after images, in reverse order.
+    NS.recoverMemorySummary = async function (id) {
+        var scope = global.__MAO_ACCOUNT_SCOPE__, accountId = scope && scope.accountId;
+        var pending = 'chat_summary_pending_v1_' + id;
+        try {
+            if (!summaryActive(scope, accountId)) return false;
+            if (localStorage.getItem(pending) === null) return true;
+            return await summaryExclusive(id, scope, function () {
+                if (!summaryActive(scope, accountId)) return false;
+                var raw = localStorage.getItem(pending);
+                if (raw === null) return true;
+                var rows = JSON.parse(raw);
+                var keys = ['chat_memories_' + id, 'chat_summary_processed_' + id, 'chat_last_summary_' + id];
+                if (!Array.isArray(rows) || rows.length !== 3) return false;
+                var complete = true;
+                for (var i = 0; i < keys.length; i++) {
+                    var pair = rows[i], current = localStorage.getItem(keys[i]);
+                    if (!Array.isArray(pair) || pair.length !== 2 ||
+                        !pair.every(function (v) { return v === null || typeof v === 'string'; }) ||
+                        (current !== pair[0] && current !== pair[1])) return false;
+                    if (current !== pair[1]) complete = false;
+                }
+                if (!complete) {
+                    for (var j = keys.length - 1; j >= 0; j--) {
+                        var key = keys[j], old = rows[j][0];
+                        if (!summaryActive(scope, accountId)) return false;
+                        if (localStorage.getItem(key) === old) continue;
+                        if (localStorage.getItem(key) !== rows[j][1]) return false;
+                        if (old === null) localStorage.removeItem(key);
+                        else localStorage.setItem(key, old);
+                        if (localStorage.getItem(key) !== old) return false;
+                    }
+                }
+                if (!summaryActive(scope, accountId) || localStorage.getItem(pending) !== raw) return false;
+                localStorage.removeItem(pending);
+                return localStorage.getItem(pending) === null;
+            });
+        } catch (_) { return false; }
+    };
+
     // Capture the request's inputs before waiting on the model. Both summary
     // entry points serialize only the short commit, never the network call.
     NS.beginMemorySummary = function (contactId) {
@@ -356,9 +437,11 @@
         var cursor = 'chat_summary_processed_' + contactId;
         var last = 'chat_last_summary_' + contactId;
         var history = 'chat_history_' + contactId;
+        var pending = 'chat_summary_pending_v1_' + contactId;
         var before = new Map();
         try {
-            [memories, cursor, last, history, archiveKey(contactId)].forEach(function (key) {
+            if (!summaryActive(scope, accountId) || localStorage.getItem(pending) !== null) return null;
+            [pending, memories, cursor, last, history, archiveKey(contactId)].forEach(function (key) {
                 before.set(key, localStorage.getItem(key));
             });
             if (before.get(memories) === null || before.get(history) === null) {
@@ -368,7 +451,7 @@
         } catch (_) { return null; }
 
         function active() {
-            return global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || (scope.ready === true && scope.accountId === accountId));
+            return summaryActive(scope, accountId);
         }
         if (!active()) return null;
         return async function commitSummary(list, end, now) {
@@ -383,8 +466,13 @@
                 if (list !== null) writes.set(memories, JSON.stringify(list));
                 if (end !== null) writes.set(cursor, String(end));
                 writes.set(last, String(now));
+                var journal = JSON.stringify([memories, cursor, last].map(function (key) {
+                    return [before.get(key), writes.has(key) ? writes.get(key) : before.get(key)];
+                }));
                 var attempted = [];
                 try {
+                    localStorage.setItem(pending, journal);
+                    if (localStorage.getItem(pending) !== journal) throw new Error('JournalNotPersisted');
                     for (var entry of writes) {
                         var key = entry[0], value = entry[1];
                         if (value === before.get(key)) continue;
@@ -407,18 +495,20 @@
                             if (localStorage.getItem(changed) !== before.get(changed)) uncertain = true;
                         } catch (_) { uncertain = true; }
                     }
+                    try {
+                        if (!uncertain && active() && localStorage.getItem(pending) === journal) localStorage.removeItem(pending);
+                    } catch (_) { uncertain = true; }
                     emitStorageFailure(memories, uncertain ? 'RollbackUnverified' : 'SummaryNotSaved');
                     return false;
                 }
+                if (!active() || localStorage.getItem(pending) !== journal) return false;
+                try { localStorage.removeItem(pending); } catch (_) { /* recover verifies completed batches */ }
                 // Legacy data must stay available until all writes were verified.
                 if (list !== null) cleanupLegacyMemories(contactId);
                 return true;
             }
             try {
-                var locks = global.navigator && global.navigator.locks;
-                if (!locks) return commit();
-                return await locks.request('maomao:memory-summary:' +
-                    JSON.stringify([accountId, String(contactId)]), commit);
+                return await summaryExclusive(contactId, scope, commit);
             } catch (_) { return false; }
         };
     };
@@ -499,6 +589,7 @@
             }
             changes.set('chat_memories_' + contactId, null);
             if (includeChat) changes.set('chat_history_' + contactId, null);
+            changes.set('chat_summary_pending_v1_' + contactId, null);
             changes.set('chat_last_summary_' + contactId, null);
             var history = includeChat ? [] : NS.getChatHistory(contactId);
             changes.set('chat_summary_processed_' + contactId, includeChat ? null : String(history.length));
