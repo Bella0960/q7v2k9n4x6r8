@@ -495,3 +495,10 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## 2026-12-12 | APP-NOVEL-003 · 恢复默认资料不得丢失未保存输入
+
+- **真实断点：** `novel/novel-me.html` 的 `resetProfile()` 先 `setForm(defaults)` 再写 `localStorage`；存储拒写（QuotaExceededError）时表单已被默认值覆盖，用户尚未保存的姓名、头像、简介直接丢失，且界面无失败反馈。
+- **最小修复：** 先构造默认对象并删除 `avatarImage`，仅在 `localStorage.setItem` 成功后更新内存 `profile` 与表单；拒写时保留表单和旧持久化资料，显示“恢复默认失败”并 toast 提示。未改存储键、数据结构或视觉。
+- **浏览器验证：** 预置含真实头像图、简介、分类与目标的完整旧资料，输入未保存姓名/头像文字/简介并实际上传新头像图；模拟 `QuotaExceededError` 后点击恢复 → 表单、预览与已上传头像全部保留，完整旧对象逐字段不变；恢复写入后再恢复 → 默认资料完整持久化，刷新后仍保持。375/390/430 无横向溢出、无 pageerror，`NOVEL_RESET_PROFILE_BROWSER_OK`。
+- **边界：** 已普通推送原施工分支 `fix/novel-reset-profile-20261212`；未改共享存储、其他模块或 main。
