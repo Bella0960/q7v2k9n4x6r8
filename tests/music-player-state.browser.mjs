@@ -607,7 +607,9 @@ try {
         src: String(audio.src || ''),
         paused: audio.paused,
         state: JSON.parse(localStorage.getItem('music_state') || 'null'),
-        pauseIcon: document.getElementById('npPauseIcon').style.display
+        pauseIcon: document.getElementById('npPauseIcon').style.display,
+        curTime: document.getElementById('curTime').textContent.trim(),
+        progress: document.getElementById('progressFill').style.width
       };
       togglePlay();
       const cancelled = {
@@ -644,6 +646,8 @@ try {
     assert.equal(switched.during.state.id, localId, '加载中状态必须指向目标曲目');
     assert.equal(switched.during.state.playing, false, '加载中状态不得假称播放中');
     assert.equal(switched.during.state.time, 0, '加载中状态不得沿用上一首断点');
+    assert.equal(switched.during.curTime, '0:00', '本地切歌加载中进度显示应归零');
+    assert.equal(switched.during.progress, '0%', '本地切歌加载中进度条应归零');
     assert.equal(switched.cancelled.paused, true);
     assert.equal(switched.cancelled.state.playing, false);
     assert.equal(switched.afterCancel.src, '', '取消加载后迟到 blob 不得挂载旧源');

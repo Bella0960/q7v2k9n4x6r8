@@ -1117,6 +1117,14 @@
     loadedTrackId = '';
     playing = false;
     updatePlayIcon();
+    var curTime = document.getElementById('curTime');
+    if (curTime) curTime.textContent = '0:00';
+    var totalTime = document.getElementById('totalTime');
+    if (totalTime) totalTime.textContent = '0:00';
+    var progressFill = document.getElementById('progressFill');
+    if (progressFill) progressFill.style.width = '0%';
+    var miniProgress = document.querySelector('.mini-progress i');
+    if (miniProgress) miniProgress.style.width = '0%';
     saveState();
   }
   async function playTrack(trackId) {
