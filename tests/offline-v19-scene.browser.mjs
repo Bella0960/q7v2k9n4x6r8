@@ -155,5 +155,61 @@ for (const vp of viewports) {
   await ctx.close();
 }
 
+// A rewrite must never consume the last online message or delete its target
+// while the replacement is still pending.
+{
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const key = 'chat_history_rewrite';
+  const rows = [
+    { mid: 'q', role: 'user', mode: 'date', text: '几点见？', time: 1 },
+    { mid: 'a', role: 'assistant', mode: 'date', text: '桥头见。', time: 2 },
+    { mid: 'online', role: 'assistant', text: '线上消息', time: 3 }
+  ];
+  await page.goto(BASE + '/chat/chat/chat-search.html?roleId=rewrite');
+  await page.evaluate(({ key, rows }) => {
+    localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'rewrite', name: '测试角色', persona: '喜欢散步。' }]));
+    localStorage.setItem(key, JSON.stringify(rows));
+  }, { key, rows });
+  const read = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  const rewrite = async () => {
+    await page.click('#writingBtn');
+    const folder = page.locator('#writingPop details').filter({ has: page.locator('#actReroll') }).last();
+    if (!await folder.evaluate(el => el.open)) await folder.locator('summary').first().click();
+    await page.click('#actReroll');
+    await page.waitForSelector('#dateSend:enabled');
+  };
+  await page.goto(BASE + '/chat/date/date.html?id=rewrite');
+  await rewrite();
+  assert.deepEqual(await read(), rows);
+  await page.evaluate(() => {
+    localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'fixture', model: 'fixture', baseUrl: 'https://scene.invalid/v1' }));
+    localStorage.setItem('chat_worldbooks_rewrite', '{broken');
+  });
+  await rewrite();
+  assert.deepEqual(await read(), rows);
+  await page.evaluate(() => localStorage.removeItem('chat_worldbooks_rewrite'));
+  let reply = '[记住:测试]';
+  const calls = [];
+  await page.route('https://scene.invalid/**', async route => {
+    calls.push({ messages: route.request().postDataJSON().messages, pending: await read() });
+    await route.fulfill({
+      contentType: 'text/event-stream', headers: { 'Access-Control-Allow-Origin': '*' },
+      body: 'data: ' + JSON.stringify({ choices: [{ delta: { content: reply } }] }) + '\n\ndata: [DONE]\n\n'
+    });
+  });
+  await rewrite();
+  assert.deepEqual(await read(), rows);
+  reply = '五点见。';
+  await rewrite();
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.deepEqual(call.pending, rows);
+    assert.doesNotMatch(JSON.stringify(call.messages), /桥头见|线上消息/);
+  }
+  await page.reload();
+  assert.deepEqual(await read(), [rows[0], { ...rows[1], text: reply }, rows[2]]);
+  await page.close();
+}
+
 await browser.close();
 console.log(JSON.stringify(report, null, 2));

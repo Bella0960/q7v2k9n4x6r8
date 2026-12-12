@@ -3088,6 +3088,7 @@ html[data-shell="1"] .date-toast{
     backLink.setAttribute('aria-label', '返回桌面');
 
     /* ---------- 存取：与线上聊天共用 chat_history_<id> ---------- */
+    var sceneAccountScope = window.__MAO_ACCOUNT_SCOPE__;
     var HISTORY_KEY = 'chat_history_' + roleId;
     var _storage = window.PhoneStorage;
     function loadHistory() {
@@ -3212,7 +3213,7 @@ html[data-shell="1"] .date-toast{
         await saveHistory(history, previousHistory);
     }
     // 本地模拟流式：逐字上屏，最终落库并渲染为气泡
-    function localReplySim() {
+    function localReplySim(rewriteIndex) {
         var text = buildLocalReply();
         var ind = document.getElementById('dateIndicator');
         if (ind) ind.remove();
@@ -3225,7 +3226,9 @@ html[data-shell="1"] .date-toast{
             if (i >= text.length) {
                 clearInterval(timer);
                 var previousHistory = history.slice();
-                history.push({ role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined });
+                var reply = { role: 'assistant', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+                if (rewriteIndex != null) history[rewriteIndex] = Object.assign({}, history[rewriteIndex], { text: text });
+                else history.push(reply);
                 if (!await saveHistory(history, previousHistory)) {
                     appendSys('这段角色回复尚未保存，请先复制上方文字，再检查存储空间后重试。');
                     setSending(false);
@@ -3233,7 +3236,8 @@ html[data-shell="1"] .date-toast{
                     return;
                 }
                 removeStreaming();
-                appendAiParagraphs(text, history.length - 1);
+                if (rewriteIndex != null) renderAll();
+                else appendAiParagraphs(text, history.length - 1);
                 setSending(false);
                 scrollBottom();
             }
@@ -3366,7 +3370,7 @@ html[data-shell="1"] .date-toast{
         }
         return str.slice(0, max) + '\n…（内容过长，已自动截断）';
     }
-    function buildSystemPrompt(source) {
+    function buildSystemPrompt(source, promptHistory) {
         // Build from the same fresh saved role/protocol/activated lore used online.
         // Never truncate a user's persona into a generic offline placeholder.
         var persona = source.persona;
@@ -3454,7 +3458,7 @@ html[data-shell="1"] .date-toast{
         } catch (e) {}
 
         // 最近对话（线上线下连贯：直接取 chat_history 最近 12 条）
-        var recent = loadHistory().slice(-12);
+        var recent = promptHistory.slice(-12);
         var dialogLines = [];
         recent.forEach(function (m) {
             var t = String(m.text || m.content || '').trim();
@@ -3473,17 +3477,37 @@ html[data-shell="1"] .date-toast{
 
     /* ---------- 流式请求（send / continue / reroll 共用） ----------
      * opts.nudge：瞬态指令（如「(请继续)」）——只进 AI 上下文，不写入聊天记录 */
-    function requestReply(nudge) {
+    async function requestReply(nudge, rewriteIndex) {
         var cfg = {};
         try { cfg = JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; } catch (e) {}
-        if (!(cfg.apiKey || '').trim()) {
-            if (isPreview) localReplySim();
-            else {
-                setSending(false);
-                toast('尚未配置聊天 API，本轮没有生成角色回复');
-            }
+        if (isPreview && !String(cfg.apiKey || '').trim()) {
+            localReplySim(rewriteIndex);
             return;
         }
+        try {
+            if (!String(cfg.apiKey || '').trim()) {
+                toast('尚未配置聊天 API，本轮没有生成角色回复');
+                return;
+            }
+            await generateSceneReply(cfg, nudge, rewriteIndex);
+        } catch (error) {
+            removeStreaming();
+            toast('剧情生成中断，请稍后重试');
+        } finally {
+            setSending(false);
+        }
+    }
+
+    function generateSceneReply(cfg, nudge, rewriteIndex) {
+        var rewriting = rewriteIndex != null;
+        var rejected = false;
+        function stillCurrent() {
+            if (window.__MAO_ACCOUNT_SCOPE__ !== sceneAccountScope ||
+                (sceneAccountScope && !sceneAccountScope.ready) || !characterExists(roleId)) rejected = true;
+            return !rejected;
+        }
+        // Keep the original on disk until a complete replacement passes validation.
+        var promptHistory = rewriting ? history.slice(0, rewriteIndex) : loadHistory();
         const currentRole = readRoles().find(function(item) {
             return item && String(item.id) === String(roleId);
         }) || null;
@@ -3497,7 +3521,7 @@ html[data-shell="1"] .date-toast{
                 role:currentRole, storage:localStorage, conversationId:roleId,
                 contextPolicy:window.ChatContextPolicy,
                 currentText:String(nudge || '') + ' ' + String(sceneName || ''),
-                recentMessages:loadHistory(), userName:savedUserName,
+                recentMessages:promptHistory, userName:savedUserName,
                 defaultProtocol:window.MAOMAO_RP_DEFAULT_PROTOCOL
             }) : {ok:false,code:'resolver'};
         if (!source.ok) {
@@ -3507,8 +3531,8 @@ html[data-shell="1"] .date-toast{
         // The scene may have been open for hours. Use the latest saved role.
         character = currentRole;
         charName = String(currentRole.name || 'TA');
-        var apiMessages = [{ role: 'system', content: buildSystemPrompt(source) }];
-        history.slice(-12).forEach(function (m) {
+        var apiMessages = [{ role: 'system', content: buildSystemPrompt(source, promptHistory) }];
+        promptHistory.slice(-12).forEach(function (m) {
             var t = String(m.text || m.content || '').trim();
             if (!t) return;
             t = capText(t, 800);
@@ -3532,7 +3556,7 @@ html[data-shell="1"] .date-toast{
             return;
         }
         streamingP = null;
-        PhoneStream.chat({
+        return PhoneStream.chat({
             baseUrl: cfg.baseUrl || 'https://api.openai.com/v1',
             apiKey: cfg.apiKey || '',
             model: cfg.model || 'gpt-3.5-turbo',
@@ -3540,8 +3564,18 @@ html[data-shell="1"] .date-toast{
             temperature: cfg.temperature != null ? cfg.temperature : 0.8,
             maxTokens: cfg.maxTokens,
             topP: cfg.topP,
-            onPaint: paintStream
+            verifyDispatch: function () {
+                if (!stillCurrent()) throw new Error('SCENE_OWNER_CHANGED');
+            },
+            onPaint: function (text) {
+                if (stillCurrent()) paintStream(text);
+            }
         }).then(async function (result) {
+            if (!stillCurrent()) {
+                removeStreaming();
+                toast('账号或角色已切换，迟到的回复未保存');
+                return;
+            }
             var ind = document.getElementById('dateIndicator');
             if (ind) ind.remove();
             var fullText = (result.fullText || '').trim();
@@ -3559,14 +3593,14 @@ html[data-shell="1"] .date-toast{
                     : e.kind === 'abort'
                         ? (e.reason === 'total' ? '剧情较长已截断（120 秒上限）' : '连接中断了，稍后再续写这一幕')
                         : '网络断开了，剧情停在这里等你回来';
-                if (fullText) {
+                if (rewriting) removeStreaming();
+                if (fullText && !rewriting) {
                     appendSys('连接中断，以上为已写出的内容');
                     var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
                     var previousHistory = history.slice();
                     history.push(aiPartial);
                     if (!await saveHistory(history, previousHistory)) {
                         appendSys('上方部分回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
-                        setSending(false);
                         scrollBottom();
                         return;
                     }
@@ -3575,14 +3609,7 @@ html[data-shell="1"] .date-toast{
                 }
                 appendSys(msg);
                 toast('续写失败，请检查网络或 API 设置');
-                setSending(false);
                 scrollBottom();
-                return;
-            }
-
-            if (!fullText) {
-                appendSys('这一幕没有写出内容，再试一次吧');
-                setSending(false);
                 return;
             }
 
@@ -3593,18 +3620,33 @@ html[data-shell="1"] .date-toast{
                 .replace(/\[记住:[^\]]*\]/g, '')
                 .replace(/\n{3,}/g, '\n\n').trim();
 
+            if (!fullText) {
+                removeStreaming();
+                appendSys('这一幕没有写出内容，再试一次吧');
+                return;
+            }
             var aiMsg = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
             var previousHistory = history.slice();
+            if (rewriting) {
+                // Keep the target's position, scene and stable ID, including later online messages.
+                var next = history.slice();
+                next[rewriteIndex] = Object.assign({}, history[rewriteIndex], { text: fullText });
+                if (Object.prototype.hasOwnProperty.call(next[rewriteIndex], 'content')) {
+                    next[rewriteIndex].content = fullText;
+                }
+                await saveHistory(next, previousHistory);
+                removeStreaming();
+                renderAll();
+                return;
+            }
             history.push(aiMsg);
             if (!await saveHistory(history, previousHistory)) {
                 appendSys('上方角色回复尚未保存，请先复制需要保留的文字，再检查存储空间后重试。');
-                setSending(false);
                 scrollBottom();
                 return;
             }
             if (streamingP) removeStreaming();
             appendAiParagraphs(fullText, history.length - 1);
-            setSending(false);
             scrollBottom();
         });
     }
@@ -3861,25 +3903,11 @@ html[data-shell="1"] .date-toast{
         setSending(true);
         requestReply('(请继续当前剧情，自然地往下写)');
     }
-    // 重 Roll：删掉最后一条 AI 回复（仅一条），基于之前的行动重新生成
-    async function actReroll() {
-        if (!historyReady || historyMutationPending || sending) return;
-        var last = history[history.length - 1];
-        if (!last || !(last.role === 'assistant' || last.role === 'received')) {
-            toast('没有可以重写的回复');
-            return;
-        }
-        var previousHistory = history.slice();
-        history.pop();
-        if (!await saveHistory(history, previousHistory)) {
-            renderAll();
-            scrollBottom();
-            return;
-        }
-        renderAll();   // 气泡结构统一重渲染，避免残留旧气泡
-        scrollBottom();
-        setSending(true);
-        requestReply(null);
+    // The shared history can end with an online reply that this page never displayed.
+    function actReroll() {
+        var idx = history.length - 1;
+        while (idx >= 0 && history[idx]?.mode !== 'date') idx--;
+        rerollMsg(idx);
     }
     // 保存：把当前线下模式剧情导出为 .txt 文稿下载
     function actSave() {
@@ -3984,23 +4012,20 @@ html[data-shell="1"] .date-toast{
         opsMenu.style.left = Math.max(0, Math.min(p.offsetLeft, storyEl.clientWidth - 170)) + 'px';
     }
 
-    // 重写：删掉这条角色回复，基于之前的剧情重新生成
-    async function rerollMsg(idx) {
-        if (!historyReady || historyMutationPending || sending) return;
-        if (sending) return;
+    function rerollMsg(idx) {
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions) return;
         var m = history[idx];
-        if (!m || !(m.role === 'assistant' || m.role === 'received')) { toast('这条不是角色回复'); return; }
-        var previousHistory = history.slice();
-        history.splice(idx, 1);
-        if (!await saveHistory(history, previousHistory)) {
-            renderAll();
-            scrollBottom();
+        if (!m || m.mode !== 'date' || !(m.role === 'assistant' || m.role === 'received')) {
+            toast('没有可以重写的回复');
             return;
         }
-        renderAll();
-        scrollBottom();
+        if (JSON.stringify(loadHistory()) !== JSON.stringify(history)) {
+            renderAll();
+            toast('聊天记录已在其他窗口更新，请确认最新记录后重试');
+            return;
+        }
         setSending(true);
-        requestReply(null);
+        requestReply(null, idx);
     }
 
     // 编辑：就地改为可编辑文本，保存后写回聊天记录
