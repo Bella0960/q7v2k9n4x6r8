@@ -841,3 +841,14 @@ c56d23c2 关页回滚后库为空但统计仍为 1。恢复和手动成功均走
 
 ### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 钱包交接 7650796903
 d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 wallet/，导入三项测试，保留聊天和记忆机制。复现 459 订单双页及丢写重试后余额降到 82。复用交易流水、统一锁和写后校验，保存待完成订单身份，亲属卡消费增加可选交易号。两页复测余额 541、额度和账单一次。外卖同测，等待期间切账号、额度改变、无锁均拒写。构建后 Chromium 虚拟交易 5 项、支付 18 项，Node 钱包/记忆/聊天 174 项通过。未决订单需原商品、支付方式和对象一致方能恢复；未接入锁的旧写入方不享有全局事务。独立复验待办。
+
+### 2026-12-12 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 领域边界归位增量 1–4（PR #650）
+
+- 基线：98c327add（#646 head/验收基线）；分支 arch/domain-boundaries-20261212（独立 worktree，不动 Desktop/mao 未提交咖啡馆成果，不触碰 Codex 的 #646 分支）。登记：web-runtime-lab#10 issuecomment-7653469127 / 7653951824。
+- 0119ae816：世界书消费方清单同步（chat-detail 装配委托 MAOMAOChatRoleContext.buildWorldbookContext，移出页面级清单）+ 委托闭口契约；context-consumer-contract 2/4→5/5，model-caller-inventory 8/8，B03 24/24。
+- 7cc105ae6：角色库归位——移除 chat-detail 死常量 STORAGE_KEY/DEFAULT_ROLES；新增 role-library-boundary 3/3（聊天零角色写、读取必经 PhoneStorage.getCharacters）；encounter-contract 46/46、avatar+collapse 86/86。
+- cf94ade38：记忆域归位——chat-detail 兜底收敛 MemoryRecall；新增 memory-domain-boundary 4/4（raw 键所有权清单；diary 唯一 fail-closed 损坏守卫保留并登记）；memory audit+consent+legacy 24/24、history-atomic 29/29、quota 27/27。
+- 1716c8956：聊天控制器职责分离第一步——记忆权重/淘汰算法抽离 shared/js/phone/memory-weight.js（纯函数无 IO），页面委托+失败闭口，sw 预缓存；memory-weight 3/3；chat-regression-contract 139/139（过时源码模式断言同补丁更新为等价委托断言）；PWA 7/7+10/10+5/5+5/5。
+- 真实页面证据（head 复跑，Chromium 390×844 合成数据）：context-injection 15/15、avatars 11/11、chat-interactions 9/9、worldbook-storage 4/4；vite build+postbuild 通过。
+- 边界：未动 #647/#648/#649、V19 视觉、钱包专项；既有 15 项锚点漂移失败与基线一致，未删断言。
+- NOT VERIFIED：真实模型响应、Worker 真实后端、真机；eng:register 因本机 API 超时未落盘，以 #10 帖内登记为准。
