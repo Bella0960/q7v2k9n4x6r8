@@ -78,12 +78,22 @@ try{
   await page.locator('#sheetBackdrop').click({position:{x:10,y:10}});
   assert.equal(await page.evaluate(()=>window.mockRequests.length),0);
 
-  const first=page.locator('.chapter-page[data-ch="0"] [data-paragraph-comment="0"]');
-  const second=page.locator('.chapter-page[data-ch="0"] [data-paragraph-comment="1"]');
-  await first.click();await page.locator('#generateParagraphComment').click();
+  const firstParagraph=page.locator('.chapter-page[data-ch="0"] [data-reader-paragraph="0"]');
+  const secondParagraph=page.locator('.chapter-page[data-ch="0"] [data-reader-paragraph="1"]');
+  const invite=page.locator('#paragraphInvite');
+  const generate=page.locator('#generateParagraphComment');
+  const openInvite=async()=>{
+   if(!await invite.evaluate(el=>el.open))await invite.locator('summary').click();
+  };
+  const first=firstParagraph.locator('[data-paragraph-comment="0"]');
+  assert.equal(await first.count(),0,'uncommented paragraphs do not show a bubble');
+  await firstParagraph.locator('.reader-paragraph').press('Enter');
+  await openInvite();
+  await generate.click();
   await page.waitForFunction(()=>window.mockRequests.length===1);
   assert.ok(!(await page.evaluate(()=>window.mockRequests[0].opts.user)).includes('未读内容测试'));
-  await page.locator('#closeParagraphSheet').click();await second.click();
+  await page.locator('#closeParagraphSheet').click();
+  await secondParagraph.locator('.reader-paragraph').press('Enter');
   assert.equal(await page.locator('#generateParagraphComment').isDisabled(),true);
   await page.evaluate(()=>window.mockRequests[0].resolve('第一段评论'));
   await page.waitForFunction(()=>!document.getElementById('generateParagraphComment').disabled);
@@ -92,7 +102,12 @@ try{
   await page.locator('#paragraphCommentThread').getByText('第一段评论',{exact:false}).waitFor();
   await page.locator('#coReadReplyInput').fill('我的讨论');
   await page.locator('#coReadReplySend').click();
+  await page.locator('#paragraphCommentThread').getByText('我的讨论',{exact:false}).waitFor();
+  assert.equal(await page.evaluate(()=>window.mockRequests.length),1);
+  await openInvite();
+  await generate.click();
   await page.waitForFunction(()=>window.mockRequests.length===2);
+  assert.match(await page.evaluate(()=>window.mockRequests[1].opts.user),/我的讨论/);
   await page.evaluate(()=>window.mockRequests[1].resolve('讨论回复'));
   await page.locator('#paragraphCommentThread').getByText('讨论回复',{exact:false}).waitFor();
   await page.reload();
@@ -103,7 +118,8 @@ try{
    const orig=Storage.prototype.setItem;
    Storage.prototype.setItem=function(k,v){if(k.includes('maomao_reader_budget_v1:'))throw Error('quota test');return orig.call(this,k,v);};
   });
-  await page.locator('#generateParagraphComment').click();
+  await openInvite();
+  await generate.click();
   await page.waitForFunction(()=>!document.getElementById('generateParagraphComment').disabled);
   assert.equal(await page.evaluate(()=>window.mockRequests.length),0);
   assert.deepEqual(errors,[]);

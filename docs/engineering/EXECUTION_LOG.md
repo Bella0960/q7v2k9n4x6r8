@@ -4,6 +4,62 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-07 · DELIVERY-037 / #640 第49道定向返修
+
+- 总控 #10 comment 7463907830；固定 QA run 47693864443 在第49道全量 Node 回归失败（旧群聊入口测试、主题工作台旧音乐/个人资料预览契约）。锁定父提交 d09e04ab54d71908b56e229e97c0699be69fbbb4。
+- 群聊创建测试按真实默认入口与微信模板委托事件更新，执行页面原创建脚本，保留并补强持久化、单次触发、空名/无成员、坏数据、配额、读回失败、原始角色 ID 与转义断言；产品群创建逻辑不改。
+- 主题工作台预览改为当前今日碎片/分享时刻/最近对话结构，微信主题隐藏两图入口；原封面/底纸素材映射、方案与历史参数保留，旧副标题/音乐参数标明当前不展示。产品首页两卡不恢复。
+- 本环境 GitHub Git 直连 DNS 失败，尚未执行本地完整 Node/浏览器/冲突门禁；新提交 CI 与第49道结果必须按真实精确 SHA 另核，未发布。禁止将本记录当作通过证明。
+
+## 2026-12-07 · DELIVERY-037 / #640 夜间实际截图补正
+
+- 0c52dd35571b3e66502a6c15fa780b4ee043c80d 远端 7/7 全绿。基础契约287/287、真实跨标签30/30、R91契约12/12、PWA契约45/45、新增真实触摸和暖缓存1/1、V11业务3/3。26张截图实际下载复核，夜间首页白底浅字、群设置按钮暗字不合格；原因包括旧关键 CSS 硬编码白底以及群设置的固定深色文字。
+- 同一 PR 定向补正夜间默认首页/详情与群设置可读性；保持白天视觉、合法主题、用户自定义气泡及背景；在既有 V11 四视口日夜真实页面增加实际前景/背景对比度断言（4.5:1），不减少原断言。新 head 结果待核验。未发布。
+
+## 2026-12-07 · DELIVERY-037 / #640 第二阶段隔离与适配验收
+
+- 所有者通过 f4a1bcda93799f1306ffae58631c5cc2a97d7419 阶段验收，七项精确 head 检查最终成功；继续同一 PR，不恢复两卡。
+- 真实缺陷：ChatBeauty 在美化工作台及主题商城也自动加载 R91 DOM 增强；列表 pointerup/cancel 仅监听容器且 cancel 被当成完成滑动。限定现有六个运行时路由，保留 ChatBeauty 通用 API、合法主题与我的朋友圈兼容路径；按页面初始化，文案处理仅联系人。手势以 pointerId 和 document 监听收口，取消与离页清理，不改存储格式。
+- 增补现有 Chat Foundation 门禁：真实构建空/多会话、Chromium CDP 触摸、SW 控制暖导航、合法页面范围及现有 V11 业务与持久化测试、PWA 契约。保留既有断言，截图归档。待新 head CI；真机和完整发布门禁仍须独立核验，未合并未发布。
+
+## 2026-12-07 · DELIVERY-037 / #640 普通窗口接管
+
+- 总控最后两条隔离契约和阶段收件见 #10 评论 7462645781、7462900305；唯一现有施工分支 arch-004/delivery-consistency，接管 head 3e2c9f6dd2298912fa1bd5d452bb36b2f1b0453c。
+- 原远端 Chat Bottom UI run 47687910748 实际失败 0/5，四个视口均等待群聊弹窗超时；同按钮同时跳联系人和打开弹窗。修复提交 51b4e9b03c2f14d81b778116e864289904f64d37 已以精确父 SHA 快进推送，保留两卡 DOM 删除。微信合法主题专属 header/menu 使用 template 按主题挂载、卸载；默认群聊仅一条弹窗路径，恢复搜索与桌面入口，真人好友/扫一扫仍由既有真实账号状态授权。远端 Chat Bottom UI run 47688650090 完整成功，Chat Foundation、perf-gate、tutorial-contract、engineering-tools 已成功；其余检查待核对，不代表当前后续 head 已验收。
+- 后续同线移除无消费者的首页资料抽屉及旧绑定，资料编辑继续走 profile/edit-profile.html；迁移原头像测试至实际保留页面，保留安全渲染和保存失败断言，新增真实上传、返回桌面、资料编辑、截图取证。所有测试的最新 head 结果待 CI；无删测、无生产/QA 发布、无新分支、无合并。当前环境 DNS 无法直连 GitHub，尚不能本地运行 eng:conflicts/eng:register；此项不报通过，须总控复核。未完成全量功能和真实 Android PWA 验收，不报95分。
+
+## 2026-12-06 · R91-V11-DELIVERY-036 统一候选收口
+
+- 总控裁决 `7446324611` 指定本窗口为 #635/#637/#638 重叠路径唯一写入者，交接 checkpoint 分别为 `199e08865b30bd3267a83e3c0887b78f13415f93`、`10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`、`3b6643bd317155e7ee901f06a8922b6981bb7c0a`。本地合并 `2f64eee549d375b3eac857efc69fcdaae493e412` 保留两套 build 后浏览器测试和两条教程更新；相对 #635 为 10 文件，相对 QA 基线 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b` 为 32 文件。
+- 本地实测：全量顺序 Node 2837 项，2836 pass、0 fail、1 skipped；唯一 skip 是 `memory-space-cleanup.browser.test.mjs` 中 `5c8e1c56` 已批准并持续存在的 memory-space 浏览器 E2E quarantine，本候选未改该测试或对应 UI/存储，不能计为通过。`test:chat:contract` 280/280、定向联合 Node 203/203、build 成功；通话标题和图片恢复真实浏览器通过；媒体备份 21/21、聊天表面 8 组、底栏 5/5、V11 专项 3/3。
+- `test:chat:bubbles` 在本地合并树 40/40 共四次。#638 远端失败 `47568913243` 的 503 是测试自身首次 HTTP 503 重试注入；`3b6643bd` 与此前成功的 `62b8b806` 产品树相同，说明长按超时是同代码时序不稳定，具体取消事件/根因尚未证实。未放宽 4000ms、未删断言、未盲目修改长按产品逻辑。
+- 边界：完整固定 QA 51 道远端 verify、真机、真实 bfcache、虚拟列表及 >500 条长会话、旧白色视觉全量退役仍未完成；不得把本地全量 Node 或单 PR CI 等同于 QA 发布通过。没有合并 main、没有生产部署、没有 QA-only release；发布需所有者对最终精确 SHA 另行授权。
+
+## 2026-12-06 · R91-V11-TRAE-035 自审加固（#637/#638）
+
+- 以独立审查视角复查两笔小修复，发现并纠正：①初始视频通话的“切换视频”按钮文案仍反向；②图片回归最初只有源码正则、证明力不足；③浏览器测试误接入 build 前的 `test:images`/`test:chat:call`，导致 CI 找不到 dist（已拆出 `:browser` 脚本并放在 Chat Foundation build 后）；④图片 Object URL 在 pagehide 后迟到结果、同 asset 并发读取和 bfcache 恢复时缺少代次/去重处理。
+- #637 最终 head `10bb5f2e975705c222e7fe7c8e423e43f9cd7d2b`：`call-overlay.js` 初始化标题、aria-label 与反向切换文案；新增真实 Chromium `tests/chat-call-title.browser.test.mjs`（单聊视频/语音、群语音），旧代码回退验证会失败；Node 通话契约 8/8；Chat Foundation 在 build 后执行。六项 PR 检查最终全绿。
+- #638 最终 head `62b8b8067cc3c256f0aa45983a78e44434268cad`：移除离屏 box 的 isConnected 早退；新增真实 Chromium `tests/chat-image-reload.browser.test.mjs`，覆盖上传、缓存整表重渲染、刷新 IDB 恢复、bfcache 式 pagehide/pageshow；同 asset 并发请求去重、pagehide generation 失效并 revoke 迟到 URL、复用既有 pageshow 重渲染避免双重渲染；旧代码回退验证会失败。Node 图片管线 8/8、相关聊天契约 175/175、教程 19/19、build 成功；六项 PR 检查最终全绿。
+- 验证边界：bfcache 用 PageTransitionEvent 模拟，不等同真实手机浏览器往返；虚拟列表默认关闭，未做 >500 条虚拟窗口专项；未做真机、QA release、生产部署。两 PR 均 Draft，未合并/组批/发布。`chat-detail.html` 属 W05 路径，仍需总控协调纳入统一候选。
+- 自评：功能正确性与回归证据较初版明显提高，但未达到可宣称 95 分整体交付的程度；主要扣分项是历史集成/真机/QA 未覆盖、测试仍有静态契约部分、两分支教程插入需合并协调。禁止把单 PR 六项绿等同于 QA 51 道全绿或发布成功。
+
+## 2026-12-06 · R91-V11-FINAL
+
+- 从 V11 施工 head `7456a23ad29a2b2c70bb546095453b4b5258556e` 收尾。已确认现有心跳属于用户设备前台租约，不能解释为联系人在线。聊天详情继续显示真实正在输入状态，静默时只显示线上聊天模式，停用将模式显示成在线绿点的规则。首页仅显示真实未读。
+- 停用详情加号面板旧的半屏列表、磨砂和间距规则。V11 样式继续为唯一面板外观，保留 DOM、扩展、附件、群组、隐藏状态和原事件。修复首次进入首页只在返回事件读取朋友圈封面的时机。
+- 本地构建、产物隔离、正式构建路径 375/390/430/1280px 昼夜与定向契约通过。真机、固定 QA 发布和所有者授权另行记录。
+
+## 2026-12-06 · R91-V11-PRODUCT · 施工检查点
+
+- 派工 [总控 #10](https://github.com/Bella0960/web-runtime-lab/issues/10#issuecomment-7438152728)。开工 main 为 `51f6facc18799891e5f16894a4abc2c588a0ad29`。[#625](https://github.com/Bella0960/q7v2k9n4x6r8/pull/625) head 与在线 QA 回执均为 `513410d0b1d55878cbb8a03be9d9d2f395d5d74b`。分支 `r91-v11-product` 从该 QA 基线分出，预定 PR base 为 `integration/core-joint-006`，当前 merge-base 与部署基线相同。与 main 的 merge-base 为 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。#621 的 R91 head 已在 #625 祖先链内。
+- V11 HTML 和功能清单校验分别匹配 `bcf0b98c4dcb835dcdded1324cf33ba3a42b9b1695192a3d7d51f1161908507b` 和 `942e5c3c70492447c1a21b20ec776a61ab8b0c904c4937e79074a3d7150b8eef`。
+- 首页沿用搜索、群聊、角色和真人会话路由，灰色封面分别读取原聊天封面与朋友圈封面；朋友圈封面在原页面更换。消息未读用真实会话和读取指针渲染，手动未读沿用原快捷操作。首页没有已验证的角色实时在线数据源，在线标记待接线。
+- 单聊和群聊共享原消息渲染及 `#plusPanelOverlay`、`data-feat`、`data-plus-section` 事件。新面板复用原附件隐私确认和文件选择链路。将视频入口收进原更多功能。语音与一行文字达到 40px，文本仍可自然换行。
+- 单聊设置保留主动联系、自然追问、自动来电、自动动态和评论、角色互动、世界书、记忆、回复模式及原字段。群设置复用 GroupSettingsHome、分类布局、群管理权限和扩展钩子。联系人、朋友圈、我的及发表页沿用原数据和入口，施加 V11 样式。QQ 验证、账号和聊天存储保持原消费者。
+- V11 沿用既有 R91 加载入口和正式路由，V11 页面上的旧面板视觉被替换。同一运行时处理主界面和扩展，背景及自定义主题字段继续由现有配置控制。PWA 外壳升至 v314。回滚可以在新的修正提交撤回该差异，历史数据、存储键和账号权限无需迁移。旧视觉规则及其他兼容主题仍在仓库中，尚未完成全量退役核验。
+- 本地构建和产物隔离检查通过。浏览器以真实路由运行 375/390/430/1280 px、浅色和深色，覆盖会话跳转、未读、附件权限确认、群工具和群设置，另完成 WeChat 五页三宽度 15 项验证。原群设置、R91 交互与朋友圈发布浏览器测试共 7 项通过。Node 聊天契约 280/280、聊天隔离 37/37、群治理 103/103、云端移动 QA 契约 8/8、账号候选及其子门禁 143/143、PWA 导航 45/45。真机待测。
+- 风险暂定 F3。拟登记检查 `chat-bottom-ui`、`chat-foundation`、`chat-regression-contract`、`verify-pwa-navigation`。本地 GOV-006 全量扫描收到 GitHub API 限流，文件所有权及候选冲突仍待完整核验。该分支是施工检查点，当前未进入 QA 队列。没有合并、部署或改写 #625。
+
 ## 2026-11-29 · GOV-006 / ENGINEERING-DELIVERY-002 / P0-5-2
 
 - 主线 `9d4f8321c60341d5fb9f7ce921ecc36db304aec4`，修复分支 `gov-006/p0-5-2-candidate-assembly`。已核对线上源码回执和 [QA #101](https://github.com/Bella0960/web-runtime-lab/actions/runs/46149537392)，源码为 `4ab37c82b6e3ef7d1f002fbf9c8ad163637a6d2a`。已读 [失败运行](https://github.com/Bella0960/q7v2k9n4x6r8/actions/runs/46177773321) 的组装日志。
@@ -495,3 +551,293 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## 2026-12-04 · CORE-AUTH-001 / CORE-CLOUD-001
+
+- 基线 `f314fc22ea9ebaec0a42a3d9431033a7ff81cb1c`。择取 #584 邮箱与入口、#600 委托身份保护和测试，沿用现有账号与邀请码表。#585 的独立发件 Worker 保留在历史 PR，候选只接 Cloudflare 原生 Email Sending。普通账号 HTML 的隔离脚本沿用历史实现，放在账号专项目录并匹配 Worker 注入路径。没有动 R90/R91 候选。
+- 迁移 `0017_mao_email_verification` 为追加式，运行测试使用隔离 SQLite。回滚候选使用代码回退，保留已存在的迁移记录与账号数据。
+- 本地账号及管理专项 117 项通过。构建和产物隔离 3 项通过。真实本地 Workerd 两套专项通过，环境仅对 Node 的网络接口枚举使用回环适配，Worker 无运行补丁。邮件发送使用 Wrangler 本地模拟。
+- Cloudflare 只读核验：应用入口代理到预览后端，预览 Worker 委托 `maomao-identity-core`，两者使用独立 SQLite namespace。预览 Cron 每五分钟，根域及身份相关域的 `mao-auth-preview` 每分钟，独立身份核心无 Cron。三个身份/后台 Worker 均未见 EMAIL 绑定，Email Sending 当前 `verified_only`。QA 变更待单独批准。在拟定的隔离身份权威接入 `EMAIL.send` 绑定与 `MAO_EMAIL_FROM` 前，仍需核对获准的测试收件地址与发件域状态。
+- 云端续接仍待 Codex 真人模块、接口回执及公共集成。当前 main 的调度器可排任务，现有生成执行依赖已配对前台设备。关闭页面后服务器端生成、云端同步冲突恢复、真人消息通知和 Android/iOS 锁屏均待完整验证。服务器端生成需要明确的用户同意及云端角色上下文与模型执行契约。真实 QQ 邮件待验，QQ 账号归属待官方授权条件。无合并、发布、生产写入或真实数据迁移。
+
+## 2026-12-04 · CORE-INTEGRATION-002
+- 整合账号与真人模块、迁移、教程、通知接线和单发件适配。运行与剩余事项见 CORE_INTEGRATION_002.md。
+
+## 2026-12-04 · CORE-CLOUD-003
+- 基于 #624 head 95522e9。追加角色简介及版本 CAS 接口和服务端主动联系执行器。默认关闭；当前只接受同库账号、明确提供的角色简介和已绑定设备会话，沿用队列、调度 gate、现有出站及恢复路径。测试使用 SQLite 与合成模型输出。
+- 情侣历史成功判断断言与已有严格布尔判断对齐，保留写后回读和失败提示。
+- 待接入角色授权客户端、委托中央会话及推送、真实 Workerd 关页生成、联合 R90/R91、通用同步和真机。无生产或 QA 写入。
+
+## 2026-12-04 · CORE-FINAL-004
+- 角色单聊接入独立云端消息页，用户明确填写简介与时段后排队。存储同账号/设备作用域，SQLite 出站使用现有回执协议。
+- Chromium 关闭全部前台后，真实 Workerd scheduled 调用隔离模型替身，消息进 SQLite，再用 VAPID 加密投递到网络替身，重开两次仅有一条消息。修复 Workerd 不支持 Web Push redirect:error，使用 manual 并按状态拒绝重定向。
+- 当前验收为同库账号、独立角色收件箱。中央委托环境的后台会话接口、真实模型/VAPID 服务及真机与真实邮箱待验；通用同步和联合组批冻结。
+
+## 2026-12-04 · CORE-FINAL-004 续接（Work 额度耗尽）
+- 基线 #624 `0868c0c39a3ea7a0356ff3a1ab272ab1f33cbe51`。原 head 9 项 CI 中 8 项通过，Performance Budget Gate 的 P0-02 浏览器断言要求预缓存全部 HTML，缺少需在线鉴权的 cloud-inbox。源码清单还存在相对真人页面路径未被 SW 排除的问题。
+- 统一 SW 预缓存、请求绕过和激活清理的鉴权页面判断；测试保留普通页面完整预缓存和离线聊天断言，增加受保护页面不进入应用缓存的负向断言。模拟清单仍提供所有 HTML，用于验证 SW 独立防御。未改变账号、消息数据格式或权限，不合并、不发布。新 head CI 与完整冲突扫描仍待核证。
+
+
+## CORE-CLOSEOUT-005 — delegated background identity wiring (candidate, not accepted)
+
+Base `89309d6915331d7ef20900bdac7f5b251177d1a6`: 9/9 historical CI success. Add opt-in central background session digest verification over the existing identity Service Binding, with a separate shared secret and explicit issuer flag; no raw browser token stored or returned. Check exact local device/account/session and fresh authority before generation and persistence, and after Web Push crypto before network dispatch. Keep local synchronous final guards, opt-out and legacy paths. Account/background synthetic two-SQLite regression added to existing CI. No migrations, production configuration, releases or real credentials changed. Not locally executed (container cannot resolve GitHub); new exact-head CI, two-Worker browser/close-page delegated test, social notification client and full conflict/registration/QA acceptance remain required. Owner-controlled configuration: set `MAO_BACKGROUND_IDENTITY_ISSUER=true` on isolated identity core and the same separately generated `MAO_BACKGROUND_IDENTITY_SECRET` on it and the isolated app worker via secret management; do not enable before review or copy production secrets. Rollback: disable executor/issuer, remove secret from isolated app; retain all existing data.
+
+
+CORE-CLOSEOUT-005 follow-up: add explicit social-only notification opt-in/out in existing friends page (shared scoped device and subscription; no implicit consent); bind final delivery to the exact consented session, permit server opt-out even when the browser subscription is absent. Extend existing Chromium/Workerd fixture to run in delegated two-Worker mode with independent SQLite and real Service Binding; synthetic model/Web Push receiver only; central revocation after closing all pages must block further model calls. Both same-store and delegated tests are wired into existing account verification CI. Tests awaiting exact-head remote execution, no real external delivery claimed.
+
+## CORE-JOINT-017 — isolated QA enrollment compatibility
+
+- The delegated app forwards enrollment only to the explicitly enabled isolated authority after checking its configured founder and readiness. The authority reuses QQ email verification, atomic pending-account creation, and the targeted one-use invite transaction. The flow issues no browser session until a separate login. Production configuration and standard registration retain their existing entry points.
+- The account CI includes the SQLite enrollment scenario. A synthetic delivery supplies the real generated challenge through the normal send endpoint. Tests cover incorrect and consumed codes, rollback after a duplicate-username insert, wrong-account and reused invites, and credential isolation.
+- QA preparation uses the existing preview origin and separate authority/app SQLite namespaces. Enable enrollment on both components only after confirming the expected initialized founder and the isolated authority's mail binding. Keep production bindings and configuration untouched. Actual QQ delivery, external model, lock-screen notification and cross-device sync require separate acceptance.
+
+## CORE-JOINT-018 — conflict preservation and cross-device checks
+
+- Restored the #614 QA-only canned message path from enqueue through Cron and outbox. It stays out of ordinary model queues, observes opt-out and the existing rate limit, and retains the current migration ledger. The older release preflight job was bound to #614; #625 uses its current recurring account, migration, chat and PWA gates.
+- The cloud inbox now exposes explicit sync on a fresh signed-in device, reads all cursor pages, and retries on reconnect for already enrolled devices. Its Workerd/Chromium fixture covers separate browser storage, offline recovery, stale-version rejection, revocation and a separate account. Shared local data and ordinary chat history are outside this inbox protocol.
+- The production Worker again honors the mode-aware social migration inventory. A fresh delegated gateway skips the authority social tables even when feature flags are set. Existing tables and ledger entries are retained. The Workerd fixture checks the actual Worker constructor and the unavailable social consent response.
+
+### 2026-12-05 · CORE-JOINT-023
+
+- 从诊断分支已上传的 TRAE 备份 `caa15b77` 继续修复。在 Chromium 和 WebKit 下，后台云端诊断各通过 10/10。测试单独检查共享账号的只读会话探测，并继续要求每次后台诊断请求携带当前管理员账号上下文。
+- 共读浏览器门禁在 375、390、430 像素通过。测试通过空段落入口打开段评，展开角色邀请，分别验证个人发表和邀请角色回复，同时保留未读内容隔离、异步结果归属、刷新恢复及写入失败时停止请求的检查。
+- QA 登录验收恢复对实际加载的精确版本脚本和密码提示规则的检查，定向用例 23/23。保留原版 QQ 信函和 R91 界面。
+- 门禁全量复测、受影响 CI 和候选登记仍需以对应提交的结果为准。本记录未授予 QA 发布或生产部署权限。
+- 承接 #630 与 #633 重叠部分。真人聊天在响应正文解析期间关闭时拒绝迟到结果，429 和网络错误按重试条件处理。加密聊天增加有效会话下缺失及错配账号上下文的拒绝断言，并接入现有账号 CI。
+
+## 2026-12-06 · R91-V11-DELIVERY-037 · 手机连续导航整改
+
+- 依据所有者 27 秒录屏及总控 #10 的 DELIVERY-037（评论 7447090908），从线上 QA 回执 `9e250173583653224941482e278d2f42408b3891` 建分支 `fix/R91-DELIVERY-037-phone-navigation`。未改 main，未合并、未部署、未更新 APK，未上传录屏或真实聊天内容。
+- 按录屏顺序修复：聊天列表多行操作同时展开；切页整屏白屏；“我的”返回聊天时旧首页标题/头像及原生操作层闪现；云端消息链接原生蓝下划线和换行；单聊钱包权限裸复选框及布局错位。首帧关键 V11 规则内联，完整增强样式异步加载并有重试；页面隐藏、滚动、外部触摸、往返恢复时收敛滑动行。钱包保留原账号/角色作用域存储键与真实读写，只改界面和单次行点击切换。
+- 数据与回滚：未修改消息、角色、账号、群 ID 或存储 schema；无数据迁移。回滚仅需回退本组提交并恢复对应 Service Worker 缓存版本，用户本地数据保持不变。旧微信/氛围等合法主题选择器继续保留，关键首帧规则只作用于非微信默认 V11 首页。
+- 验证：本地完整顺序 Node `2839 tests / 2838 pass / 0 fail / 1 skipped`（既有 quarantine）；聊天定向 213/213、气泡 40/40、世界书账号隔离 31/31、PWA 旧缓存升级 17/17、PWA 契约 26/26、最终契约 34/34。`npm run build` 通过。连续 Chromium WebM 为 `/tmp/r91-037-delivery.webm`（12.92 秒），并逐帧检查慢 CSS 下的聊天→联系人→空间→我的→聊天及详情/设置；无 page error。未验证真机 Android/iOS、真实运营商弱网和真实 bfcache。
+- 首个候选 `0971607f78f3034ce4dbdcfb50320bda5215ecd1` 已推送 `r91-v11-product` 与只读验证引用 `qa/r91-v11-delivery-037-0971607f`，并登记 PR #635。固定 QA verify 请求提交为 web-runtime-lab `0a65ce740a1534eec2cd31aa27bed397f9088cca`、run `47586083768`，仅 verify、不部署、publish/receipt 跳过。
+- CI run `47586010977` 的新浏览器用例在 Ubuntu 失败于固定 `dock width>=380`：实测 378px，但 `radius=0`、无操作层外露，属于宿主滚动条导致的视口宽度差异，不是旧胶囊 dock。测试断言改为 dock 与实际 `.phone-mockup` 同宽且左右间隙≤2px，继续严格检测旧圆角/悬浮几何；未删除或放宽任何产品安全断言。`94eade653b107d1f1b28d5484bea7bf0efb2a9aa` 五项规定 CI 全 success，固定 QA verify run `47587351136` success（不部署）；该 SHA 随后被下述新增竞态修复取代，不能作为最终验收 head。
+- 连续复核额外发现真实竞态：列表异步重渲染会替换手势中的行，且慢资源下迟到的初始 `pageshow` 会关闭首次滑动结果。永久回归新增“第 3 次 pointermove 中途调用真实 renderChatList”，旧实现必现 0 行展开。修复使用稳定会话 ID 重绑定当前节点、仅 bfcache `event.persisted` 恢复时无条件复位、以 `activeId` 跨重渲染恢复唯一展开行，并抑制本次滑动的尾随 click；操作按钮、取消删除、保存失败和正常点击路径保留。JS 版本 `20261206delivery037b`，SW `phone-app-pwa-v316`，无存储 schema 变化。
+- 最终本地证据：生产构建通过；同一连续导航用例 3/3 通过，375×812 与 430×932 各通过，源服务与构建预览均通过；聊天契约 280/280、气泡 40/40、世界书注入 14/14、PWA 旧缓存升级 17/17。最终 120 个采样中 42 个首页帧标题均 31px，重叠/闭合操作外露/多开/旧 dock 均为 0，最多 1 行展开。脱敏 WebM、逐帧 JSON 和摘要保存在工作区未跟踪目录 `.qa-evidence/`，不提交公开仓库、不含真实聊天数据。精确最终 head 的 CI、冲突扫描和 QA verify 待提交后补记；线上 receipt 仍为 `9e250173…`，未发布、未合并、未动生产。
+
+## 2026-12-09 | Archive V19 正式接入第一批（未交付）
+- 依据所有者最新直接施工指令，在现有 #640 / arch-004/delivery-consistency 非强制追加提交，不新建施工线，不覆盖未同步本地分支。基线 e475234f670218bc0f77c5792e65657e08f61f1d；本地 arch/core-integration-20261206 及其源码仍未恢复，未来须按三方差异合并原成果，禁止直接丢弃。
+- 原始 V19 文件 202168 bytes，SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，实际核对。第一批实际源码 f4a23615 / 49f8c96c：chat/chat/chat-detail.html 默认主题单聊顶栏、文字 BACK/MENU、角色名键盘/点击接现有 openChatModeSheet、15px 半透模式面板；保留四模式真实角色 ID、路由、状态、云端消息、通话、其他主题和群聊。QA 诊断在 V19 模式中移至弹层标题，其他主题原触发保留。未改存储 schema/数据。
+- 测试增量 cb14ddb2：tests/r91-chat-ui-contract.test.mjs 原断言全部保留，新增20个静态匹配断言在取得的真实远端源码上逐一检查，20/20。未执行 Node 全套、真实浏览器、构建、eng:conflicts 或51项完整门禁；该 head 暂无可读 CI 结果。原 PR manifest/owner approval 仅对旧 SHA 有效，本次不能据此 READY 或发布。
+- 当前仅单聊顶栏/模式局部接入，未完整退役旧视觉。后续以原 V19 33页源码接入所有真实功能、无气泡流、头像偏好、心声、翻译、矩阵、群聊及其他页面；补齐本地成果衔接、冲突核验、精确 head 登记和独立验收。未申请 QA、未合并 main、未发布生产；不得作为完整 V19 候选交付。
+
+### Archive V19 第二批：单聊消息区与底栏（2026-12-09）
+- 实际产品提交 23f9754c：从原 V19 样式逐项接入单聊默认主题的普通文字无填充流、14px 衬线文字、30px 间距、细线时间标记、译文/引用、相纸图片、细线语音、[ + ] / [ SEND ] 输入栏和原真实加号面板文字矩阵。保留原多选、发送、消息渲染及全部功能 DOM/事件；非默认主题及群聊不受新增作用域影响。仅新增一个独立 style 块；剥离该块后与上一提交的 chat-detail.html 完全一致，15 项既有接口/DOM 锚点计数未变。
+- 4970fc47 新增契约测试；实际远端源码静态匹配 24/24，既有9项功能入口存在性 9/9。尚未实际运行 Node 全套、浏览器、构建及固定发布门禁；静态匹配不等于功能通过。原头像开关、积雪、完整矩阵细节与后续页面待接入；本地未同步成果仍需三方核验。未合并、未发 QA/生产，非完整 V19 交付。
+
+### Archive V19 第三批：原稿细节逐项复核（2026-12-09）
+- 所有者明确要求原 V19 的英文、编号、微交互、留白全部保留；禁止以泛化极简设计替代。再次读取原稿 202168 bytes，SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a；不修改原文件。以原稿第11、151–176、179、225、506行及 matrixItems/extraItems/translateMatrix 实现为准。
+- 16920acb：修正此前时间标记边框和字号偏差，恢复 ARCHIVE / CHAT ↔ [ 对话档案 ]、Write something…、CHAT MODE / SELECT、角色名称、01–04 编号、[ ON ] / [ SELECT ]、[ CLOSE ]，保留真实输入状态、四种原模式及角色路由。角色档案05、独立头像06及对应真实设置尚未接入，不能宣称模式菜单完全还原。
+- 2cbb31f5：恢复 01–10、11–21 原英文顺序、[ MEDIA ARCHIVE ] / [ COMM & TOOLS ]、[ TRANSLATE ] ↔ [ 原 文 ]、MORE 折叠及编号。适配层只委托现有真实控件的 click，不删除原有按钮和事件；动态额外入口保留。CAMERA、FILE 暂无已核实真实处理器，保留设计位置且禁用，待实现后再验收。没有将模拟样机业务拷入产品。现仅默认单聊主题接入，群聊、首页、朋友圈、我的、设置等未完成。
+- de37f3fd：更新过期的状态按钮断言（新原稿要求双语切换，角色名仍负责打开真实模式），增加21项静态正则检查及21个原英文标签顺序校验，均通过；Node 全套、真实浏览器、构建、冲突审计及完整51门禁尚未执行，CI 查询未返回运行。禁止把源码检查当作完整视觉/功能验收，未申请 QA、未合并、未发布。下一批：接通真实 CAMERA/FILE、05/06 角色档案/头像及文字积雪，并逐页使用原稿精确比对。
+
+### Archive V19 第四批：会话独立头像偏好（2026-12-09）
+- 再次实读唯一 V19 原件 202168 bytes，SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a。核对 chatAvatarPrefs/chatAvatarStatus/showChatAvatarSettings、26px/2px 方形灰度头像样式，及 syncSnow 仅用于线下场景的原始条件。
+- 产品提交 04572c64：添加原稿06聊天头像入口和 CHAT PORTRAITS / DISPLAY 01–03 菜单，默认双侧关闭、独立控制、状态 [ ON ] / [ 01 / 02 ] / [ OFF ]。有可确认账号时按账号+会话保存偏好并回读验证；无法确认账号时仅会话页面临时状态，不跨账号写入。03头像管理使用原真实 avatar-manager.html?roleId= 路由；复用原角色和本人头像渲染，不修改头像资源、消息、身份或记忆。仅默认单聊主题显示层接入。
+- d30a5709 增加22项静态源码契约检查，逐项匹配通过。尚未验证真实浏览器持久化、虚拟列表高度变化、账号切换及手机视觉。05角色档案、点击头像查看完整对应档案、设置页对应开关、线下文字积雪、CAMERA/FILE、其他页面尚未接入；不得用临时视图冒充完整原稿。未恢复本地未同步分支，未完成冲突审计、51项门禁或QA验收，未合并/发布。
+
+### Archive V19 第五批：全聊天旧视觉冻结范围确认、顶栏与跨模式积雪（2026-12-09）
+- 所有者最新决定：聊天模块全域唯一 V19；旧聊天、旧头像布局、旧音乐入口视觉、旧通讯录、旧朋友圈、旧我的、旧底部导航及旧设置等视觉版本全部停止继续开发，不再作为最终可见界面；真实业务、数据、角色/记忆、世界书、主题偏好记录和必要回滚能力保留。原稿英文、编号、留白及全部设计细节以原 V19 为准，不擅自删除。唯一授权新增的视觉调整：原文字积雪扩展到线上和线下，可由对话设置中的独立开关控制。冻结决定不等于全域运行时退役已完成。
+- cc2b15f4 / c3bb0e5d：新增共享 archive-v19-text-snow.js，继承原 V19 120粒子、600积雪上限、4层碰撞及50px扫雪半径、白色雪粒和触摸扫雪；限制至消息/文字区域，pointer-events:none，页面不可见/减少动态效果/关闭时停止并清理；按已验证账号+会话同一键持久化，默认 ON，无账号上下文不写入跨账号偏好。8cfe104e 对话设置增加原稿04文字积雪 [ ON ]/[ OFF ] 控件；1e2e5742 / cca04bbd / 5ebed8bb 接入实际线上消息、长线下 story、短线下 travelView，非模拟样机。
+- e829aa0f：shared/js/nav.js 在聊天、通讯录、朋友圈、我的四个现有主路由不实例化旧底部 Dock，改为 V19 CHATS / CONTACTS / MOMENTS / ME 顶部文字导航，按页面显示原稿 SEARCH/ADD、NEW、SYSTEM；ADD 保留原文与编号，连接原有角色管理、创建群聊及原授权扫码入口。e42c176d 保留真实未读角标，原跨页通知与NPC脚本入口仍在；其他模块导航不变。搜索暂委托原真实搜索/输入，未完成原 V19 搜索浮层视觉；未确认其他脚本是否重注入旧底栏，待浏览器核验。四个主页面主体和子页仍需逐页替换，不能称旧版全部退役。
+- cf9ff3e1：12项实际 JS 偏好逻辑测试 + 28项静态源码检查通过，另验证导航/通知模块可解析。未运行完整 Node 回归、真实浏览器、51门禁或冲突审计；未完成本地未同步成果的三方衔接。未发布QA/生产、未合并main，不是交付回执。下一阶段集中完成首页/通讯录/朋友圈/我的主体及群聊、设置和音乐入口等剩余 V19 原稿迁移，再统一完成视觉、功能和发布验收。
+
+### Archive V19 第六批：四个主页面主体替换（2026-12-09）
+- 原件再次实测 SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，原稿不改。按 owner 要求不重新设计。229f9454 首页实际移除旧双卡和白色拱形主体，替换单幅封面、原稿标题、右侧编号头像、档案列表及 ARCHIVE INDEX；沿用真实角色、群聊、真人会话、邀请和封面存储，停止实例化首页微信旧模板。1a7b0e32 通讯录实际改为 CONTACT INDEX 折叠目录、编号头像和可展开联系人条目；真实搜索及已保存群仍在。930af881 朋友圈实际改为240px封面、档案身份与真实数据统计、时间轴和文字点赞评论；原有发帖、角色发帖、评论、封面上传及可见性逻辑保留。17a583d3 我的实际移除旧资料卡和菜单卡，替换 ARCHIVE / 01、PORTRAIT / 01、SYSTEM ARCHIVE、个人功能折叠目录；真实资料、日记、资料库、钱包、个人主页、摇一摇及封面上传入口保留。
+- e57eae6c / fab9f4c9：保留原真实滑动操作存储和移除会话不删除历史逻辑，调整为 V19 PIN/MUTE/UNREAD/DELETE 两列 178px 文字矩阵，停止新主页面和 V19 私聊的旧兔子默认头像注入。f53af860 新增48项静态源码断言，实际逐项执行通过；四个主页面非空内联脚本已做语法检查。未完整跑 Node 全套（批量取21个文件触及工具调用上限）、真实浏览器、构建、冲突审计或发布门禁，不能作为完整 V19 交付。
+- 未完成项：原稿封面素材默认值、首页翻译细节、通讯录分组管理/精确名片及人设跳转、朋友圈展开评论与删除的原稿交互、收藏/黑名单/隐私子页真实功能、我的档案统计完整接入、群聊/设置/音乐及其他子页整体替换、非默认旧主题退役、旧脚本残留视觉和本地未同步成果衔接。所有页面仍需真实浏览器逐页对照。未合并、未发布、未申请 QA。
+
+### Archive V19 第七批：纯灰默认头像（2026-12-09）
+- 所有者明确撤销旧兔子头像及其他图案默认头像要求，统一采用无图案、无文字、无渐变的纯灰留白，保留原稿各页面头像尺寸/排版、真实上传头像及原始资料数据。
+- 24a8ff6e / 85840411 / e06b11e1 / e88e80c2：停止旧兔子注入，历史兼容素材 avatar-bunny.svg 改为仅含 #dedede 矩形；聊天公共显示层默认头像、字母、人形、失效图回落纯灰，保留真实头像与群成员真实图片。深色模式灰块 #444。未删除用户头像或聊天数据。
+- f8fa25ad / 34dfc19c：识别原编辑资料内置三种动物头像数据 URL 的长度及双校验指纹（实际三种均匹配，非内置测试值不匹配），移除旧动物预设菜单，编辑资料仅保留一个纯灰默认选项。历史内置头像只在显示层替换，不批量写回资料。真实上传流程保留。
+- 00295227：更新已失效的旧兔子契约，新增灰块及保留图片的行为检查，27/27 在模拟 DOM 和真实远端源码上通过；另3种旧预设识别检查通过。尚未实际运行完整浏览器、51项门禁及QA发布；对话设置、线下等未全部完成 V19 迁移的子页仍需检查默认头像，不能称全项目已完成。未合并、未发布，V19原稿不改。
+
+### Archive V19 第八批：对话设置及群聊设置主体（2026-12-09）
+- 所有者明确继续完整整改；原 V19 英文、字号、排版、折叠方式优先，缺失的既有功能按同一设计语言补入，不另创风格。再次取回原件并实测 SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，不修改原稿。
+- db1df524 / b7d53d93 / 2964da5c：现有 chat-settings.html 实际增加 V19 PERSONAL ARCHIVE、IDENTITY / PROFILE、SETTINGS INDEX 及七组编号折叠目录，居中英文顶部导航，现有真实设置控件迁入目录而非复制新逻辑。原 151 个 ID 逐一比对全部保留；保留原群聊可见性和权限边界、世界书、真实记忆、清理确认、消息偏好及落雪开关。聊天头像开关复用已知账号+会话的同一偏好键，无账号不写；bfe1e049 增加从设置返回/跨页更新时刷新真实聊天头像显示。上下文条数/时间/气泡/音效标签从原真实状态刷新。原稿森林封面尚未本地化，当前灰色占位；未接入角色完整档案/共享文件等缺失入口，现有群资料旧隐藏区未强制显露。
+- 2a8cb000 / 7316b928 / 219160b2 / 98ba8993：现有 group-settings-home.js、group-play.html、group-settings-layout.js 实际改为 V19 封面、带真实群 ID 及成员数的身份档案、四列编号成员、展开/收起、INVITE/REMOVE、GROUP/NOTIFY/ARCHIVE/GROUP PLAY 目录及居中英文导航。保留现有真实群管理权限检查、原组存储、图片更换、群主限制、邀请/移除、置顶/免打扰、群记忆等处理器，保存后保持目录展开状态。缺省群头像为无图案灰块；成员真实头像保留。原稿群二维码、文件/相册、部分设置浮层及群聊消息主体仍未完整适配，不得作为完整页面验收。
+- 59431179：新增两组契约共77项断言实际逐项检查通过，原151 ID 无缺失，修改的脚本通过 JS 解析检查。GitHub 当前 head CI 查询为空，容器 git DNS 不通，未完成真实浏览器、完整51门禁、冲突审计、本地未同步成果衔接；未合并、未发布 QA/生产，非交付回执。后续继续群聊消息区、工具矩阵、音乐入口及全部剩余子页的 V19 接入、真实功能和视觉验证。
+
+
+## Archive V19｜新窗口唯一接管交接（2026-12-09）
+所有者要求因手机长对话卡顿切换新窗口。旧窗口停止施工；新窗口继承同一 PR #640、同一分支 arch-004/delivery-consistency，不另起施工线。交接前产品及日志基线 de9a6ba6521229129bcaca05f83d8d0024dda1f7；接管时重新核对 PR 最新 HEAD，若后续只有本交接文档变化则直接继承。首先读取 Bella0960/web-runtime-lab#10 最新指令、AGENTS.md、docs/engineering/RELEASE_POLICY.md、本文 V19 第一至第八批记录及实际源码。原设计文件在所有者文件库 archive-preview-v19.html，202168 bytes，SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a；取得完整原件后逐页比较，不修改原件，不以新样机替代。
+
+### 所有者最新设计决定（覆盖以前偏好）
+V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装饰线、布局、折叠和微动效。清冷、克制、优雅，档案式排版；不套用旧微信/iMessage 或萌系界面，不做局部换皮，不生成新设计图。缺少的旧功能按其所在 V19 页面现有设计语言补齐，不堆图标、不擅改已确认设计。默认头像只允许纯灰无图案 #DEDEDE（深色模式 #444），兔子、猫、人形、字母、渐变等全部退役；真实上传头像与原始数据保留。线上、短线下、长线下共用文字积雪开关，默认 ON，保留触摸扫雪，开关位于对话设置。左右聊天头像独立显示、默认关闭。四个主页面只允许 V19 顶部 CHATS / CONTACTS / MOMENTS / ME，不恢复旧底栏。旧视觉冻结不等于删除业务功能；禁止旧版运行入口反向覆盖 V19。
+
+### 已有实际成果，不重复建设
+1. 第一至三批：私聊真实顶栏、消息/输入区、原文 ACTION MATRIX 21 项及翻译、真实模式菜单部分接入。
+2. 第四批：独立头像偏好和头像管理接入。
+3. 第五批：共享文字积雪模块接入三个场景，设置开关与 V19 顶部导航、未读提醒。
+4. 第六批：四个主页面主体结构替换、真实滑动操作矩阵。
+5. 第七批：默认纯灰头像、退役内置动物头像、保留上传图片。
+6. 第八批：对话设置编号折叠目录、原151个控件 ID 保留、群聊资料与成员目录、高级设置及头像开关同步。77项新增源码契约断言通过；各批历史检查见上文。以上均已提交远端，但不是完整视觉/运行时验收。
+
+### 接管后的剩余工作（以真实代码与原稿差异为准）
+优先补齐群聊消息主体、群聊工具矩阵及线上/线下布局，接通 CAMERA/FILE、完整角色档案、头像点击与共享文件/相册等真实能力；然后处理聊天音乐入口及其子页、搜索浮层、通讯录分组与名片、人设入口、朋友圈发布/评论/删除、我的收藏/黑名单/隐私和档案统计、对话设置剩余细节、原稿默认封面素材、其他原稿页面及旧主题/旧视觉残留。逐页对照原稿33页，不重复重写已有效的代码。所有未完成项均以实际核查为准，若已完成只验收，不再次施工。不得把禁用、占位或模拟控件计为真实功能。不要扩大到小手机其他非聊天模块。
+
+### 验收及发布
+目前未完成真实浏览器验收、全套回归、冲突审计、51项固定发布门禁；QA 未发布，main 未合并。查询 CI 此前无运行记录；不能据静态检查宣布95分。此前本地未同步 arch/core-integration-20261206 及 e2cf97a9 等成果仍未恢复，不能声称已继承或覆盖。优先通过已有 GitHub 工具核查当前真实基线及冲突，保留所有未同步成果、业务数据、角色记忆、世界书与权限。实际修复后执行原有完整回归，按375/390/430等手机视口打开真实页面操作、截图与原稿比对；发现问题继续修，100满分95及格，51/51固定门禁通过后提交唯一 QA 发布申请至总控 #10，按授权发布 preview.mao520.com，核验线上版本和真实手机体验。禁止擅自发布生产、降低测试标准、重复派工。用户只有手机，不要求其下载施工包、使用电脑、手改代码。未完成的状态必须如实报告，不把设计意图或源码断言当成交付。
+
+
+### Archive V19 第九批补记与旧视觉运行入口退役（2026-12-09）
+- 所有者再次明确：聊天全面使用 V19，旧视觉退出运行，不再作为可选回退布局；保留原始功能、用户数据、历史配置及源码回滚证据。原稿 SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a 本轮实测一致。
+- c8c1faa2 / 9c29dfc2：群聊共享 V19 对话流、输入区、矩阵与顶栏，群成员名及头像网格保留，群投票/接龙/通话委托原真实控件，群工具权限入口与私聊模式隔离；21 项新增隔离断言在实际源码和 V8 替身中通过，非完整浏览器验收。81f3abf6 对照原稿将群工具原文更正为 POLL / CHAIN / GROUP CALL。
+- 接管时发现同一远端分支已在 9c29dfc2 后追加主题退役提交；已核对差异并继承，不覆盖。包括 ChatBeauty 仅允许 default（V19 运行标识），chat-page-theme 及 chat-list-theme 退役旧布局选择，美化/主题商城入口整改、旧 CSS/JS 加载入口移除；尚未完成全部消费者、PWA 旧缓存及全套测试核验。
+- e088dccc：现有 tests/wechat-theme-browser.mjs 改为验证旧主题配置仍存储但不能覆盖 V19，原 375/390/430 三视口、五页面、横向溢出、运行错误检查保留；新增旧主题重新激活拒绝、旧样式不加载、V19 SEND 原文与无旧悬浮发送控件的断言。仅语法解析通过，浏览器未执行。未降低安全断言；其他旧主题测试的过时视觉预期仍须逐一核查。
+- 74b9ea76：ME 移除旧 profile/atmosphere 主题的四个 CSS/JS 入口，原15个 ID 保留；原来仅氛围主题可用的日记收藏、音乐收藏、海报作品三个真实路由迁入 V19 FAVORITES 编号目录，保留返回及键盘焦点。默认头像本地渲染直接清空为 #DEDEDE（深色 #444），真实上传照片仍显示。未新增伪收藏记录。
+- 81f3abf6 / a208c733 / 2632b60f / d8a081a7：详情、首页、通讯录、朋友圈退出残留氛围控制器，共删除11个旧 CSS/JS 引用（不删除历史文件）；各页原 ID 全部保留。52b7f26d 新增17项源码断言实测通过，同步群工具原文断言。未做用户数据迁移。
+- 状态：五个聊天主界面不再加载上述旧主题控制器，并非所有聊天子页视觉已退役。旧 R91 共享层仍有业务/头像/滑动等消费者；不能整文件盲删，须继续拆分旧视觉、保留真实功能。线下、个人动态、通话、附件、角色档案、黑名单及其他未完成子页仍需按 V19 原稿整改；全部旧主题契约、真实浏览器、51项门禁、冲突审计及未同步本地成果仍未核验。未合并 main、未申请或发布 QA/生产，不能计为95分通过。后续仅沿 #640 当前精确 HEAD，禁止恢复旧视觉。
+
+
+### Archive V19 第九批及第十批｜群聊接入、旧视觉运行入口退役（2026-12-09）
+- 继承 f23f21be 交接。第九批 c8c1faa2 / 9c29dfc2：私聊现有 V19 消息区、顶部、输入区及文字矩阵扩展至群聊；保留真实群成员身份、原群投票/接龙/群通话处理器及群入口门控，单聊模式选择不对群启用。21 项源码及模拟隔离行为断言已实际执行通过，非浏览器验收。
+- 所有者再次明确：旧视觉全面退役，V19 唯一正式视觉，不再允许旧主题作为可选运行界面。原稿重新 sha256sum 校验为 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，未修改原稿。
+- 第十批 e2b0548b / f2a4b408 / 473a4afa / e5143d5b / bfd6c6a8 / 25914ecc：整页主题选择及桥接锁定 default（内部 V19 兼容标记），拒绝微信、QQ、iMessage、银蝶、薄影恢复；退役独立留白列表、旧工作台覆盖、自定义 CSS 注入及旧消息装饰/自定义付款文案动态覆盖。保留历史外观配置与素材原始数据、原壁纸业务接口。52b26d0b / 8b822ffb / 3cc012d9：美化中心、主题商城及商城展示停用旧整页和独立列表主题选项，V19 为唯一正式主题，不改桌面壁纸、小组件及图标功能。
+- 93da06d2 / 6b5c97c4 / be21c6c5 / 72f28041 / 059a3e4e：聊天首页、私聊/群聊详情、通讯录、朋友圈、我的移除合计29处已退役的样式与运行脚本加载；逐页比对全部既有 HTML id，未因这一批卸载而移除任何原 ID。仍承担真实功能的 R91 兼容层保留，不能称全部旧视觉已经清除。旧主题文件留 Git 历史/归档兼容，不再恢复为正式页面。
+- 发现同分支其他追加提交（包括 e088dccc 浏览器旧主题阻断测试、74b9ea76 个人页收藏、52b7f26d 契约、后续其他文件），均按最新真实 HEAD 继承，不覆盖、不强推；这些不是本窗口独立完成的功能。继续写入时以文件 blob SHA 防止覆盖同文件变更。
+- 精确历史 head 74b9ea76 的 Chat Foundation run 48160233982 / job 147810489525 实测 283/287，4项失败分别为仍要求加载 Messages 列表、恢复微信主题、三种动物头像、加载微信 CSS 的旧视觉契约。ebfc5080 定向改为验证退役阻断、保存旧配置、只允许纯灰头像，并保留原 PWA、应用图标、归档 CSS 隔离等安全断言；未删测、未跳测。对 ebfc5080 的5个真实远端 JS 使用 V8 模拟 DOM/存储执行27项检查通过，包括旧主题拒绝、pageshow 锁定、工作台清理、无关变量及已迁移历史配置字节保持。不是 Node 完整运行或浏览器验收；新 head CI 仍待核证。
+- 未完成：仍需逐页替换 R91/老组件残余视觉（含虚拟红包转账票据、语音/视频、搜索、线下及剩余子页），核验旧气泡参数对真实舞台的覆盖与主题商城其余归档路径；保留已有功能、账号/会话数据、纯灰头像和积雪。尚无51/51、完整浏览器截图、冲突审计、未同步本地成果衔接或 QA 发布回执。容器 git DNS 实测仍失败。当前不计95分、不申请发布、不合并 main、不动生产。
+
+
+### Archive V19 第十批：真实浏览器失败定位、矩阵越界修复及 CAMERA 接入（2026-12-09）
+- 当前同一 #640 / arch-004/delivery-consistency，接管基线 2bf28ee6。查阅该 SHA 的实际 Actions 结果：教程通过，聊天基础/综合/底栏/性能失败。旧视觉静态契约已由此前同分支提交修正，新的浏览器失败包含居中矩阵横向越界、旧群成员邀请选择器、未展开折叠设置、已退役底栏的性能测试入口。禁止为通过回归恢复旧视觉。
+- c3ea9abd：V19 矩阵通过更精确的 #plusPanelSheet 选择器覆盖旧 R91 高优先级 inset，显式居中、盒模型、滚动及触摸；保留 V19 磨砂和透明表面。2e80bd12 对应 375/390/430 三宽度真实测试改为实际矩阵、居中、15px 模糊、展开 MORE、滚动、Escape、遮罩关闭及原输入栏/软键盘稳定性断言，不再要求旧 V11 底部位置。
+- ce5ea12d / cd994caa / 9eafb7b5 / 6e0c478b：气泡模式测试先展开 SETTINGS INDEX 和 NOTIFY；性能测试点击真实 V19 顶栏；群邀请、移除、成员目录、通知目录测试采用现有 V19 DOM，保留隔离、持久化及权限测试。阶段 SHA 2e80bd12 的 Performance Budget Gate (48162850597) 已通过；其他测试不能据此宣称通过。
+- 8e1f72e2 / 7873669c / b21c2e3d：CAMERA 复用图片隐私确认及实际 saveChatImageBatch，不额外绕过压缩/MediaRepository/安全追加链路；系统 file input capture=environment、单选，PHOTO 恢复多选并移除 capture，取消不写消息。同步页面和 SW 版本化脚本 URL。066e7309 新增12项源码/隔离行为断言实际通过；真机相机能力与拍摄返回仍需验证。
+- 663541e0 更新批量图片原有测试的提取锚点（不删减回滚、清理、AI 门控断言）与页面/SW脚本版本；c59264b2 更新旧资料编辑文案与状态标签正则，保留资料保存及模式逻辑测试。此前 SHA b21c2e3d 的 Foundation 因两个旧锚点失败，Bottom UI 因两项旧文案预期失败；此处只记录已修正源文件，不声称最新远端复跑已通过。
+- 仍未完成：真实浏览器全部回归、FILE 及剩余子页面完整替换、旧主题和旧缓存消费者全量退役、完整51门禁及冲突审计、本地未同步成果对齐。不得合并 main 或发布生产。未发 QA，未达到95分交付条件。
+
+
+### Archive V19｜闪退窗口续接及三项门禁疏通（2026-12-09）
+- 所有者要求承接现有 #640、全面冻结旧聊天视觉，保留历史业务代码与数据；不重复开发。闪退前精确 HEAD 7eefcd5c（较截图 073898a3 多12个提交、11个文件），已继承 CAMERA/FILE、群聊、V19导航等提交。旧窗口全部实现是否满足原稿33页仍未验收，不能认定完成。
+- 7eefcd5c 的6项 CI 中教程/性能/账号成功，底栏、Foundation、综合契约失败。实际日志：底栏/首次导航仍寻找旧 .floating-nav / .nav-tab / #wechatGroupEntryBtn；综合差分因四项测试身份改名无法关联。05ed410f 恢复原稳定 TAP 测试身份，仅标题及说明变化，保留新版退役与灰头像断言；c1555f8c 按 V19 顶栏、ADD 折叠、真实群创建、账号好友/扫码门控、纯灰头像和旧主题拒绝改造浏览器测试；349942ca 按 V19 连续导航、首帧、钱包折叠目录适配浏览器检查，保留单行滑动、重渲染竞态、账号角色权限写入/撤销和持久化，不跳测。阶段 SHA 349942ca 的 Chat Bottom UI run 48166671311 已 success；教程与性能亦 success。Foundation Node 聊天基础曾实测287/287，随后首帧新断言发现真实旧视觉残留。
+- 49b010e0 修复综合差分揭示的图片隐私确认测试旧函数签名（run 48166371993）；新断言分别要求 PHOTO/CAMERA 都进入同一既有确认机制，取消不写入，保留视觉模型发送范围、媒体存储及现有全部其他断言。b4cb7e44 实际修复 chat.html 首屏：退役 V11 内联高优先级 display:flex 规则，V19 更高特异性永久隐藏旧标题、底栏及微信视觉，保留原群聊等隐藏业务事件锚点与滑动动作，统一首屏冷灰背景。不恢复旧主题。当前精确新提交 CI 尚未确认全绿。
+- 实际枚举 #640 树中 chat/、profile/ 的24个 HTML，四个根页使用 nav.js 的 V19 头部入口；其余20个未加载 nav.js 的旧底栏生成器（footprint 自有导航须单独核对原稿及业务，不以旧聊天 dock 作为替代）。不改其他模块，不把旧导航测试失败等同于底层存储故障。
+- 当前容器实测 git ls-remote 无法解析 github.com，不能本地运行完整构建、51门禁及 eng:conflicts；采用真实远端 Actions 验证，不得声明未取得的结果。未核实的本地独立集成工作树仍待对齐。无 main 合并、无 QA/生产发布、无数据迁移。后续锁定精确最新 HEAD，复核新一轮6项 CI，出现失败按真实日志修复，不恢复旧视觉或降低业务安全断言；继续核对原稿33页及旧子页、完成正式发布门禁。
+
+
+### Archive V19｜连续导航与后续完整浏览器契约（2026-12-09）
+- 基于 0b4b5145 继续，未恢复任何旧版视觉。精确阶段 run 48167320446 Chat Bottom UI、48167320348 Chat Regression Contract、48167320201 Performance、48167320197 Tutorial 均 success；Foundation run 48167320231 首帧样本 oldVisual:false，标题在 y183–201、顶栏 y9–53，原检测缺少纵向相交上界，f402117c 补齐真实矩形相交条件。其 Foundation run 48167697481 随后失败于 header target clipped；已查 native-feel 的整页进入/离开缩放及 a/button active 缩放，针对 V19 四根页保持44px触控几何，保留淡入与透明度触反馈，补充失败几何诊断。缩放是从源码定位的可能成因，修复效果仍需新 head CI 验证。
+- 同步后续 Foundation 阶段两组明确仍使用已退役界面的浏览器契约：冷/热缓存、触摸取消、运行层隔离、灰头像、无气泡流、真实矩阵及群功能、折叠设置、各角色权限和失败写入持久化；保留原测试、安全与行为断言，不恢复 V11 导航/动物头像或旧底栏。未执行本地 Chromium（git ls-remote DNS 失败），新 SHA 仍待真实远端结果。未合并、未发 QA/生产；原稿其他子页及51项门禁、冲突审计仍未交付。
+
+
+### Archive V19｜钱包折叠目录真实触控修复（2026-12-09）
+- 82155c50 的 Foundation run 48168558415 已通过此前首帧/导航/滑动及云收件箱检查，后在 walletPermissionRow 的真实 click 超时：cs-stage / cs-topbar 拦截指针。非钱包存储失败。其他已完成门禁中 Bottom UI、Performance、Tutorial、Account 均 success，综合契约当次读取仍运行。
+- 对 V19 设置滚动容器增加安全区 scroll-padding，避免 sticky 标题遮住滚动定位；浏览器测试使用正常居中滚动和 elementFromPoint 实际命中验证，保留真实 click、单击授权、账号/角色键精确比对、刷新保持、撤销及错误检查，不使用 force/evaluate click，不改钱包权限底层、不恢复旧视觉。修复待新精确 HEAD CI 验证，未发布、未合并。
+
+
+### Archive V19｜附件版本门禁兼容（2026-12-09）
+- 5a5a71e7 精确 HEAD 六项门禁 5/6 成功；Foundation run 48169224603，job 147842334855：Node 基础 287/287、构建回执、通话标题 1/1、图片刷新 1/1、首帧/滑动/钱包授权与撤销 1/1、R91 路由契约 29/29 全部通过；PWA navigation 44/45，唯一失败 release-account-assets-gate.test.mjs:57。实际 chat-detail.html 仅加载一次 chat-extras.js?t=20261209archivefile1，旧断言仅接受 fanwai/cards 后缀。保留日期及数字版本、唯一脚本、番外独立 JS/CSS、构建资产及账号安全全部断言，补充 archivefile 合法后缀，不修改产品加载或缓存行为。后续冷/热缓存及跨视口产品浏览器门禁尚未执行完；待新 SHA 验证。无合并或发布。
+
+
+### Archive V19｜消息流旧气泡视觉隔离（2026-12-09）
+- 继承同分支 a2d98037（附件 loader 版本契约），Foundation run 48169994424/job 147845070792 已推进到最后跨视口产品回归。设置持久化/角色隔离及失败写入、未读语义两组真实浏览器通过；产品视觉组失败于 V19 消息背景实际 color(srgb 0.898039 0.898039 0.917647)，而非透明。检查 chat-light-surfaces.css:17-18 的旧方向选择器与 ChatBeauty 变量，旧语音背景规则的选择器特异性不足。将文本/语音视觉所有权锁定实际 #chat-messages，移除对旧主题 preset 的依赖，并禁止这两类消息的旧气泡尾巴；仅改视觉，不改消息构造、发送、音频播放、历史数据、附件或权限。测试补充实际类名及伪元素诊断、保留透明/无圆角/无阴影等断言。新 HEAD 待远端复跑，尚未完成全套51项门禁或发布。
+
+
+### Archive V19｜原稿搜索子页视觉接管（2026-12-09）
+- 57fdd663 精确 SHA 六项 Actions 6/6 success，Foundation 48170685102/综合 48170684817；57文件差分登记已更新。原稿文件重新核验202168 bytes/SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a，28个显式 create 页面 + 5个循环页面=33。继续原稿覆盖核对，确认 chat/chat/chat-search.html 仍为旧式圆角输入/卡片/动物外的人员占位/假状态栏。
+- 仅接管独立搜索视觉：按原稿居中 Search 顶栏、[ BACK ]、18px宋体下划线输入、ARCHIVE RESULTS、无底色圆角的虚线结果行、日夜模式。保留原真实角色历史、ChatMessagePolicy 过滤、关键词高亮、真实 data-idx 及 id/hl 路由；保留时间信息，使用按钮支持键盘。去掉旧头像渲染而不修改用户头像数据，不植入样机数据。产品浏览器新增8组视口/配色下的真实搜索和点击定位断言。首页无 roleId 的全局搜索目前仍缺真实聚合实现，原稿跨联系人/群/通知/日记/文件搜索并未完成，需独立审计账户范围后接入，不能宣称全局搜索已完成。
+- 本地 git DNS 再次失败，正式 eng:conflicts 和51门禁、33页真机验收尚未执行；本次新 SHA 须重新取得CI，未合并、未发布。仅沿同一分支，未重复开发已通过主页面。
+
+
+### Archive V19｜所有者确认恢复首页透明全局搜索（2026-12-09）
+- 原稿 SHA256 2bd3aeb8af116b1ad607be20c5429fa26ec9adac63663a3e63ccd7c76932ab8a；searchOverlay() 使用 .75 透明浅灰、20px blur、105px+safe-area 顶距、85%/350px 内容、-20px 淡入、SEARCH / ARCHIVE INDEX、[ CLOSE ]。原稿 searchMatches 是样机假数据，不移植。现按原稿在首页真实 phone-mockup 内恢复原地浮层；保留独立 chat-search.html 角色历史入口与通讯录现有搜索。支持键盘、关闭、背景 inert、页面离开清理。
+- 真实搜索使用当前已有角色、成员资格过滤群、群公告、已验证真人会话名称、ChatMessagePolicy 过滤的可见消息/文件、账号受控日记标题。无存储键枚举、无解密真人聊天搜索、无网络上传。群公告复用现有权限守卫 viewer，日记复用当前账号真实 reader，文件走实际聊天定位。新增四视口透明层、实际搜索、无结果、关闭、真实导航检查；尚未完成各类跨账号/真实端到端验证，不宣称全部验收。未发布、未合并；新 SHA 需回归、冲突审计、51门禁与正式登记。
+
+
+### Archive V19｜独立搜索语法故障修复（2026-12-09）
+- 613d1f24 的 Bottom UI 48173512478、Performance、Tutorial success；首页透明搜索四视口专项通过。Foundation 48173512648/job 147857348650 最后一组产品浏览器失败于独立搜索结果超时。真实源码定位为先前 JS String.replace replacement 中 $& 被展开导致 highlight 函数语法破损。改为对原文本 literal regexp 分段、每段 HTML escape 后再标记，保留关键词、消息索引、原 V19 视觉与真实搜索逻辑；无旧界面回退。使用 V8 实际解析全部独立搜索内联脚本及4个高亮用例成功，增加同等 Node 静态回归。新 SHA 待正式CI。
+- 容器本轮实测 git ls-remote DNS 失败，在线 QA receipt curl DNS timeout。连接器无 workflow_dispatch 工具。未运行正式冲突审计、51道门禁、未发布，不宣称手机已更新。
+
+
+### Archive V19｜搜索新增测试语法纠正（2026-12-09）
+- a25bc4ef7 六项门禁 5/6 通过；Foundation run 48174073578/job 147859313339 在 Verify V11 route scope and release contracts 因测试文件正则双重转义报 SyntaxError。修正 tests/r91-chat-ui-contract.test.mjs 的内联脚本匹配正则，保持原有断言和4个高亮用例。提交前 V8 解析整个测试文件（仅为解析将 ESM import 声明及 import.meta.url 适配为函数环境），并执行新增测试真实逻辑及4个断言，成功。产品源码不变，未跳测。新 SHA 待远端复验；未发布。
+
+
+### Archive V19｜固定发布门禁旧主题兼容适配（2026-12-09）
+- QA run 48182336402/job 147888441482 候选 d3772bfc 预检通过，gate-10-of-51-tests 失败于 chat-light-surfaces.test.mjs:28/115/129。同步旧主题预期：拒绝激活、旧设置原样保留、全局/角色覆盖及隔离仍有效，历史测试名保留。gate49 全量 Node 的 atmosphere-theme.test.mjs 同类旧激活断言同步适配；保留归档控制器及原有功能测试。
+- gate48 真实浏览器改为 V19 居中双列 Action Matrix，6个主题种子、4视口，保留真实消息、权限、语言切换、滚动可达、Escape、收藏、输入内容、安全区、44px点击目标及无脚本错误。实际 CSS 修复 matrix min-height 31→44px、行距16→3px保留47px节奏、summary35→44、+36→44px，其他视觉/功能不改。V8 解析3个测试及 detail 内联脚本，并真实执行 ChatBeauty 53个断言成功，未执行完整 Node/Chromium。新 SHA 须复验，不宣称完整51项通过。
+- 已归档旧候选须按正式流程核对实时 QA、预部署失败 reconciliation、所有者明确失效旧候选及重新组批。未改 main/工作流/生产，未部署。
+
+- 追加实际执行第10道测试文件的16个测试、113个断言通过（V8兼容测试 harness，未冒充 Node runner）。另发现 chat-list-theme.js 已禁止 editorial 恢复，补齐其遗留的旧恢复断言，保持历史键不写/不删、旧主题拒绝；将已有记忆提示真实关闭步骤前移到新增模式入口测试前，防止正常弹窗阻挡点击。未改产品视觉、未改发布门禁数量。
+
+- 正式基线调整后教程差分门禁发现原 GUIDE_UPDATES 已在已部署基线，不计为 V19 新增证据。补齐真实 V19 教程：SEARCH 原地浮层、MENU 折叠设置、Action Matrix、TRANSLATE、旧主题退役和数据保留说明；记录 #640 DELIVERY-037 qa-pending，保留历史条目，不宣称发布。旧主题专项15/15、120断言（V8 harness）通过。教程脚本及新增历史证据解析通过，远端待复验。
+
+## 2026-12-10｜Archive V19 B02-02 数据安全适配续施工
+
+- 唯一施工分支：`fix/archive-v19-gates-20261210`
+- 当前施工提交：`a3954819c7d4b954d03b5314ecc724c23aa1d4f1`
+- 本轮提交链：`457ed8ff`（存储与首次发送保护）、`ae38cc95`（旧记录写入测试边界）、`a3954819`（初始化测试转义修正）。
+- 仅修改数据逻辑及测试：`shared/js/phone/phone_storage.js`、`chat/chat/chat-detail.html`、相关测试文件。未改 V19 布局、样式、字体、颜色、文案、图标、留白、动效或原始样机。
+- 旧版记录保护：仅有 `phone_data_v2` 记录时仍允许读取；同步写入、结果写入及追加入口均拒绝自动迁移；损坏/不可用时 fail-closed；成功写入主记录也不删除旧数据源。
+- 首次发送保护：新历史初始化成功后必须从 `chat_history_<id>` 读回有效数组，确认权威主记录后才解除 `_chatHistoryUnreadable`；旧记录、损坏、存储不可用及初始化失败均保持发送保护。
+- 专项测试已覆盖旧记录拒绝迁移、原始字节保留、损坏旧根拒绝写入、首次发送初始化竞态。
+- CI Run `48411259558`：语法检查、构建、V19 聊天浏览器门禁、群聊浏览器门禁、主题/契约 Node 门禁、完整 Node 回归、专项工程测试均通过。
+- 最终门禁仍失败，唯一失败项为 14-PR 内容冲突审计：`contentConflictCount=2`，分别是 PR `#607` 与 PR `#614` 的 `chat/chat/chat-detail.html` 内容冲突。PR `#607` 的其余核心数据安全文件已适配或已存在；旧 PR 的冲突补丁不能直接覆盖 V19 的原子清理实现。
+- PR `#607` 与 `#614` 均保持原状态；未关闭、未合并、未改基。需要所有者决定是否将其登记为当前 V19 候选之外的延期 PR，或授权按“被 V19 替代”方式关闭（保留分支与提交）。
+- 未合并 main，未发布 QA，未发布生产，未更新 APK。
+
+
+## 2026-12-10｜Archive V19 首页与底部 MORE 收尾、候选冲突延期隔离
+
+- 授权基线：沿唯一施工分支 `fix/archive-v19-gates-20261210` 从基线 HEAD `ec8b929b7bde33f4818d225c481ff0c158df65ff` 续作；候选基线为 `qa/r91-v11-delivery-037-e475234f`（`e475234f670218bc0f77c5792e65657e08f61f1d`）。
+- 首页修正：只移除聊天首页 `ARCHIVE INDEX` 中误放的 `../../diary/diary.html` 链接；保留 `DESKTOP` 入口、索引结构、全局搜索和其他聊天内容。未删除或修改独立日记 APP 模块。
+- 底部功能栏修正：加号功能面板的 `MORE` 入口、相关无障碍标签和 V19 Action Matrix 的第 03 项标题统一使用英文 `MORE`。保留原有编号、右侧展开标记的布局占位、按钮顺序、点击代理、翻译开关及其他功能文案；未改 CSS、字体、颜色、间距或动效。
+- 回归保护：在 `tests/r91-chat-ui-contract.test.mjs` 增加首页索引不得包含日记入口、必须保留桌面入口的契约；在 `tests/fanwai-build-browser.smoke.mjs` 增加真实浏览器对 MORE 标题与无障碍占位的断言。
+- 冲突审计复核：基线 HEAD `ec8b929b7bde33f4818d225c481ff0c158df65ff` 对应的 Engineering tooling run `48413090427` 实际报告 3 个内容冲突：
+  - PR `#607`，分支 `task/b02-02-history-read-r33`，HEAD `dac182f191b95e6ee527e3d7165e48d7b1ae1e84`，当前为 Draft；冲突文件：`chat/chat/chat-detail.html`。
+  - PR `#614`，分支 `qa/chat-core-integration-r74`，HEAD `abc22f6154cd91181c04c96787f5afe84a268ce9`，当前仍 open，所有者对该精确 HEAD 的批准已撤销；冲突文件：`chat/chat/chat-detail.html`、`docs/engineering/EXECUTION_LOG.md`。
+  - PR `#618`，分支 `fix/r87-mobile-qa`，HEAD `1457ce9259f4a57e582c1c8363e0cde5a986dd75`，当前为 Draft 且无所有者批准；冲突文件：`chat/chat/chat-detail.html`、`docs/engineering/EXECUTION_LOG.md`、`tests/chat-light-surfaces-browser.mjs`。
+- 候选隔离：按所有者授权，将 `#607`、`#614` 排除在当前 V19 候选的 hard-block 内容冲突集合之外；`#618` 已经是 Draft、无所有者批准，也不属于当前候选，因此同样只作为 advisory-only 记录。三个 PR 均保持原状态；未关闭、未合并、未改基、未修改其分支或提交。完整 open-PR inventory 仍扫描并保留三者，CI 额外断言三者必须继续显示为 `advisory-only`。
+- 当前候选仍执行 11 个活动 PR 的完整内容冲突检查：`#608 #609 #610 #611 #612 #613 #620 #621 #625 #635 #640`。通过条件为 11/11 均实际检查、活动候选内容冲突为 0，且三个延期 PR 仍在完整清单中标记为 advisory-only；不得通过删测、降低断言或覆盖 V19 来放行。
+- 本次未合并 main，未发布 QA，未发布生产，未更新 APK。所有自动门禁需以本次提交触发的远端 CI 结果为准。
+
+
+## 2026-12-10｜MORE 文案回归断言同步
+
+- V19 提交 `2d21e824afe4fffecd9db23fd8dc15d45aa820d9` 的完整 Node 回归首次发现一条旧测试断言：`tests/chat-continue-button.test.mjs` 仍要求 `aria-label="更多功能"`。
+- 该断言与本次已批准的英文 `MORE` 文案不一致；只将测试期望同步为 `aria-label="MORE"`，不回退产品文案、不降低断言、不修改产品逻辑。
+- 首轮 CI run `48418294585` 已通过 V19 聊天浏览器门禁、群聊浏览器门禁、主题与契约 Node 门禁；完整 Node 回归暴露上述单条旧断言，修正后必须重新执行完整回归及最终门禁。
+
+
+## 2026-12-10｜V19 冲突审计脚本引号修正
+
+- CI run `48419216153` 中，聊天浏览器、群聊浏览器、主题与契约、完整 Node 回归、专项工程测试均通过；最终汇总指出冲突审计步骤在执行前解析失败。
+- 根因是 `node --input-type=module -e '...'` 的 shell 单引号包裹脚本中，新增注释误含 `#614's`，导致 shell 提前结束脚本并触发 `SyntaxError: Unexpected end of input`。
+- 仅将注释改为不含单引号的 `owner approval for #614`；候选 PR 清单、延期 PR 列表、advisory-only 断言和审计逻辑均不变。修正后重新执行完整远端门禁。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646
+从 3f2d8a2e 复现角色移除后已拒收的半截回复在刷新时恢复。仅清理当前被拒请求的临时记录，保留已提交消息和正常中断恢复。Chromium 375/390/430 实测，chat-atomic-multipage 32 项、late-request-ownership 3 项通过。后者补齐主历史测试数据，旧备份写保护不变。独立复验请在流式回复期间切换角色并重进对话。未发布。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 搜索
+从 12184707 复现空档案跨页新增后仍禁用、清空不更新及大量命中卡顿。使用现有消息策略、下标和卡片，按帧追加并取消旧查询。前台 Chromium 390×844 同样 5000 条命中，6 次 input 到第二帧中位 302.6 → 27.9 ms，完整列表分帧生成。375/390/430 均可定位 2401、返回、清空。R91 四项分次通过。保留 V19 样式，未整合其他 PR。独立复验重点为连续改词和旧消息定位。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 线下重写
+30319484 的两个重写入口先删除原文，菜单还会误删末尾的线上回复。复用 replaceIfUnchanged，完整有效回包仅替换选定线下记录。无配置、损坏挂载、503、无可见文字、迟到回包、并发历史更新均在本地合成案例保留原文。成功时保留原位置及后续消息。offline-v19-scene 四档和新增重写回归通过。未修改菜单恢复、Token 或样式。请独立复核跨账号切换、慢网和预览模式。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 回包权限
+a3759eba 实测群成员中途禁言后取消提示仍伴随未保存的临时气泡，单聊身份校验拒绝的回复刷新后从检查点恢复，503 标记误报拒收。复用发言权限和临时记录清理，区分服务失败与空回复。真实 Chromium 合成账号请求拦截，普通群发言与禁言负例、单聊刷新、键盘重试均核对界面与落盘。chat-reply-bubbles-browser 41 项、late-request-ownership 4 项通过。请独立复核长流和多端权限变化。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 线下跨页返回和编辑冲突
+接续 66f1c180，另一页写入后 Chromium BFCache 返回仍显示旧剧情，编辑冲突会清空未保存文字。复用 result.getChatHistory 和 replaceIfUnchanged，按已验证主记录刷新缓存页，保留输入与编辑上下文，取消后读取最新正文。修复原提示层被输入框遮挡。375/390/430 真实返回均命中 persisted 并复核保护，offline-v19-scene 四档及编辑/取消/重试/刷新回归通过。独立复验仍需覆盖真机键盘与切换账号。无跨分支整合与发布。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 记忆整理写入失败
+92a386bc 手动整理进度丢写后重试会重复强化，时间戳失败自动整理误报网络错误。两入口共用快照校验、同账号角色 Web Lock、逐键读回和有条件回滚，保留最近 N 条不推进进度的规则。Chromium 拦截模型响应，丢写、配额异常、重试和两页同时完成均核对，刷新后仅一次强化。storage-quota-reliability 25 项通过。无 Web Locks 时依赖快照核对，不能保证跨页互斥或崩溃原子性。待独立真机复核。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 在途模型响应隔离
+b7e8251b Chromium 延迟响应期间替换账号和页面声明后，共享普通接口仍返回旧正文，流式检查点也收到旧正文。绑定原作用域及账号，覆盖正文读取、流片段、重试、图片下载和结果交付，拒绝向新作用域写入旧诊断。复测两路均拒绝，正常响应保留。真实聊天及 PhoneEngine 迟到回包 4 项、监控 7 项通过。合成环境，不代表真实登录验收。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 无锁记忆并发与中断恢复
+438406ff 禁用 Web Locks 后两页在记忆写前交错，三轮各有两个成功；暂停第一键后关闭页面留下孤立记忆。复用账号隔离的 IndexedDB 读写事务串行短提交，保留 Web Locks，二者皆无时拒绝。临时同域快照核对三个键，完整保留、部分回退、冲突停写，清空时同步清理。三轮各一成功，两页真实整理后刷新强化一次，关页重开恢复原状态，存储 27 项及构建通过。快照需额外临时空间，仅保护参与该协议的整理入口。整包另发现历史聊天契约失败，继续区分实际阻断与陈旧断言。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 世界书读写保护
+07701e39 页面首次打开会清掉标题为 12 的有正文记录，原库 JSON 损坏后新建会覆盖原库，静默丢写仍报成功。显示筛选不再落盘，保留未知条目，保存核对来源、账号与写后原文。Chromium 390 实际打开、新建复验三项，损坏原文保持，正常新建和历史数据并存。新增 2 项通过，构建与性能 12 项通过。整包 2922 项中 15 项失败均在 b7e8251b 原始归档同位置复现；未放松旧断言，独立验收待办。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 恢复后二次核对
+c56d23c2 关页回滚后库为空但统计仍为 1。恢复和手动成功均走现有 memory-space-change。禁用 Web Locks 实际关页重开，统计与库同为 0，重新整理同为 1，双页竞争刷新仅一次强化。27 项存储用例通过。无样式调整。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646 钱包交接 7650796903
+d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 wallet/，导入三项测试，保留聊天和记忆机制。复现 459 订单双页及丢写重试后余额降到 82。复用交易流水、统一锁和写后校验，保存待完成订单身份，亲属卡消费增加可选交易号。两页复测余额 541、额度和账单一次。外卖同测，等待期间切账号、额度改变、无锁均拒写。构建后 Chromium 虚拟交易 5 项、支付 18 项，Node 钱包/记忆/聊天 174 项通过。未决订单需原商品、支付方式和对象一致方能恢复；未接入锁的旧写入方不享有全局事务。独立复验待办。

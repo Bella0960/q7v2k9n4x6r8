@@ -132,7 +132,10 @@
 
       if (!icon.classList.contains('maomao-liquid-glass-icon')) addedGlass = true;
       icon.classList.add('glass', 'maomao-liquid-glass-icon');
-      icon.setAttribute('data-glass-interactive', '');
+      // Desktop touch/long-press is handled by the home drag engine. A second
+      // glass press/stretch spring makes icons look flattened and competes
+      // with native paging. Keep optical glass, not duplicate interaction.
+      icon.removeAttribute('data-glass-interactive');
       icon.style.setProperty('--glass-highlight', '0.22');
       icon.style.setProperty('--glass-edge-dark', '0.10');
       icon.style.setProperty('--glass-bezel', '2px');
@@ -171,9 +174,12 @@
     if (shouldUseGlass && addedGlass && window.LiquidGlass && typeof window.LiquidGlass.init === 'function' &&
         window.LiquidGlass.capabilities && window.LiquidGlass.capabilities.engine === 'unknown') {
       window.LiquidGlass.init({
-        selector: '.maomao-liquid-glass-icon',
+        selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])',
+        deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)',
         preset: 'ios26',
-        refraction: 'auto',
+        refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto',
+        maxRefractive: 2,
+        maxRefractiveAreaRatio: 0.12,
         observe: true,
         debug: false
       });

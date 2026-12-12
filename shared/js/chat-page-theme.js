@@ -1,25 +1,16 @@
-/* Silver Butterfly page theme bridge.
- * Reuses ChatBeauty's existing global theme choice; no independent settings are created.
+/* Archive V19 page theme bridge.
+ * V19 owns the live page layout and clears stale attributes from retired list-theme adapters.
  */
 (function (global) {
   'use strict';
 
-  function getTheme() {
-    try {
-      if (global.ChatBeauty && typeof global.ChatBeauty.getThemePreset === 'function') {
-        return global.ChatBeauty.getThemePreset();
-      }
-      return global.localStorage.getItem('maomao_chat_theme_preset') || 'default';
-    } catch (e) {
-      return 'default';
-    }
-  }
-
   function applyTheme() {
-    var theme = getTheme();
+    // V19 is the only live layout, including pages where ChatBeauty is absent.
+    var theme = 'default';
     var shells = document.querySelectorAll('.phone-mockup');
     for (var i = 0; i < shells.length; i++) {
       shells[i].setAttribute('data-chat-theme-preset', theme);
+      shells[i].removeAttribute('data-chat-list-theme');
     }
   }
 

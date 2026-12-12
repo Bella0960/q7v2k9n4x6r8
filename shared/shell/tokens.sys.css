@@ -1,0 +1,30 @@
+/* ARCH-003. Palette and typography from chat/date/DESIGN.md §4 and the
+   existing scene, byline, drawer and composer declarations in chat/date. */
+html[data-shell="1"] {
+  --sys-paper: #fbfbfb;
+  --sys-paper-muted: #f6f6f6;
+  --sys-ink: #333;
+  --sys-ink-soft: #555;
+  --sys-muted: #999;
+  --sys-weak: #aaa;
+  --sys-rule: #dedede;
+  --sys-rule-strong: #ccc;
+  --sys-mono: "Courier New", monospace;
+  --sys-serif: "Songti SC", "STSong", Georgia, serif;
+  --sys-text-label: 10px;
+  --sys-text-meta: 9px;
+  --sys-text-title: 18px;
+  --sys-tracking-label: 1.6px;
+  --sys-space-5: 20px;
+  --sys-gutter: var(--sys-space-5);
+  --sys-tap-min: 44px;
+  --sys-dur-fast: .15s;
+  --sys-dur-base: .25s;
+  --sys-ease: ease;
+  --sys-safe-top: env(safe-area-inset-top, 0px);
+  --sys-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --sys-safe-left: env(safe-area-inset-left, 0px);
+  --sys-safe-right: env(safe-area-inset-right, 0px);
+  --sys-shell-vh: 100vh;
+  --sys-keyboard-inset: 0px;
+}

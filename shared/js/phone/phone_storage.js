@@ -33,7 +33,7 @@
 
     var NS = global.PhoneStorage = {};
 
-    // Extension hook for local persistence failures. Never include stored payloads.
+    // Storage diagnostics extension hook: never emit private content or credentials.
     function emitStorageFailure(key, errorName) {
         try {
             if (typeof global.dispatchEvent === 'function' && typeof global.CustomEvent === 'function') {
@@ -41,7 +41,7 @@
                     detail: { key: String(key), error: String(errorName || 'Error') }
                 }));
             }
-        } catch (ignored) { /* Diagnostics must not affect storage return values. */ }
+        } catch (ignored) { /* Failure reporting must never mask the original write result. */ }
     }
 
     /* ========== 原始读写 ========== */
@@ -97,8 +97,10 @@
 
         // 聊天记录/记忆以现有旧 key 为主，避免读取到旧的重复副本。
         if (appId === 'chat') {
-            var history = NS.rawGet('chat_history_' + contactId, null);
-            if (Array.isArray(history)) return { history: history };
+            var primary = _inspectChatPrimary(contactId);
+            if (primary.state === 'ok') return { history: primary.value };
+            // A damaged/unavailable primary must not be hidden by a stale v2 copy.
+            if (primary.state !== 'missing') return null;
             if (bucket && bucket.chat != null) return bucket.chat;
         }
         if (appId === 'memories') {
@@ -235,10 +237,29 @@
     };
 
     // 聊天记录（按角色）
+    function _inspectChatPrimary(contactId) {
+        try {
+            var raw = localStorage.getItem('chat_history_' + contactId);
+            if (raw === null) return { state: 'missing' };
+            try {
+                var parsed = JSON.parse(raw);
+                return Array.isArray(parsed)
+                    ? { state: 'ok', value: parsed, raw: raw }
+                    : { state: 'corrupt' };
+            } catch (err) {
+                return { state: 'corrupt' };
+            }
+        } catch (err) {
+            return { state: 'unavailable' };
+        }
+    }
+
     NS.getChatHistory = function (contactId) {
-        var v = NS.rawGet('chat_history_' + contactId, null);
-        if (Array.isArray(v)) return v;
-        // 兼容历史版本：如果旧 key 不存在，尝试读取 phone_data_v2 中已有的副本。
+        var primary = _inspectChatPrimary(contactId);
+        if (primary.state === 'ok') return primary.value;
+        // Keep the legacy [] return contract, but never surface a stale duplicate
+        // when the authoritative record is present, corrupt, or cannot be read.
+        if (primary.state !== 'missing') return [];
         var root = NS._getRoot();
         var bucket = root[contactId];
         if (bucket && bucket.chat && Array.isArray(bucket.chat.history)) return bucket.chat.history;
@@ -246,15 +267,30 @@
     };
 
     NS.saveChatHistory = function (contactId, list) {
-        // 聊天记录可能很大。先写入当前主 key，成功后再移除 phone_data_v2 中的重复副本。
-        var saved = NS.rawSet('chat_history_' + contactId, Array.isArray(list) ? list : []);
+        // Reject missing/invalid targets before constructing any storage key.
+        if (typeof contactId !== 'string' || !contactId.trim()) return false;
+        // Do not silently coerce invalid payloads to [], or overwrite broken data.
+        if (!Array.isArray(list)) return false;
+        var primary = _inspectChatPrimary(contactId);
+        if (primary.state !== 'ok' && primary.state !== 'missing') return false;
+        if (primary.state === 'missing') {
+            // Legacy-only history is readable, but this synchronous facade cannot
+            // prove recovery. Never migrate it or delete its original bytes.
+            var legacyRead = NS.result && typeof NS.result.getChatHistory === 'function'
+                ? NS.result.getChatHistory(contactId) : null;
+            if (!legacyRead || legacyRead.ok ||
+                !legacyRead.error || legacyRead.error.code !== 'NOT_FOUND') return false;
+        }
+        var key = 'chat_history_' + contactId;
+        var expected;
+        try { expected = JSON.stringify(list); } catch (err) { return false; }
+        var saved = NS.rawSet(key, expected);
         if (!saved) return false;
-        var root = NS._getRoot();
-        var bucket = root[contactId];
-        if (bucket && bucket.chat != null) {
-            delete bucket.chat;
-            if (!Object.keys(bucket).length) delete root[contactId];
-            NS.rawSet(PHONE_DATA_KEY, root);
+        // A successful primary write is not permission to erase the legacy source.
+        try {
+            if (localStorage.getItem(key) !== expected) return false;
+        } catch (err) {
+            return false;
         }
         return true;
     };
@@ -270,27 +306,23 @@
     };
 
     NS.saveMemories = function (contactId, list) {
-        // Never overwrite a damaged primary memory key with a synthesized empty list.
-        // Legacy phone_data_v2 may be used only when the authoritative key is absent.
+        // A missing primary may be initialized; a malformed primary must not be overwritten.
         if (contactId == null || !String(contactId).trim() || !Array.isArray(list)) return false;
         var key = 'chat_memories_' + contactId;
         try {
-            var previousRaw = localStorage.getItem(key);
-            if (previousRaw !== null) {
-                var previous = JSON.parse(previousRaw);
-                if (!Array.isArray(previous)) {
-                    emitStorageFailure(key, 'CorruptPrimary');
-                    return false;
-                }
+            var oldBytes = localStorage.getItem(key);
+            if (oldBytes !== null && !Array.isArray(JSON.parse(oldBytes))) {
+                emitStorageFailure(key, 'CorruptPrimary');
+                return false;
             }
         } catch (error) {
             emitStorageFailure(key, error && error.name === 'SyntaxError' ? 'CorruptPrimary' : 'PrimaryUnavailable');
             return false;
         }
         var serialized;
-        try { serialized = JSON.stringify(list); }
-        catch (error) { return false; }
+        try { serialized = JSON.stringify(list); } catch (error) { return false; }
         if (!NS.rawSet(key, serialized)) return false;
+        // Silent drops and storage-shim success must not authorize deleting a legacy duplicate.
         try {
             if (localStorage.getItem(key) !== serialized) {
                 emitStorageFailure(key, 'WriteNotPersisted');
@@ -300,6 +332,11 @@
             emitStorageFailure(key, 'ReadbackUnavailable');
             return false;
         }
+        cleanupLegacyMemories(contactId);
+        return true;
+    };
+
+    function cleanupLegacyMemories(contactId) {
         var root = NS._getRoot();
         var bucket = root[contactId];
         if (bucket && bucket.memories != null) {
@@ -307,7 +344,281 @@
             if (!Object.keys(bucket).length) delete root[contactId];
             NS.rawSet(PHONE_DATA_KEY, root);
         }
-        return true;
+    }
+
+    // Serialize only synchronous storage work. IndexedDB readwrite transactions
+    // also order tabs where Web Locks is missing. No user data goes into IDB.
+    function summaryExclusive(id, scope, operation) {
+        var name = 'maomao:memory-summary:' + JSON.stringify([scope && scope.accountId, String(id)]);
+        function run() {
+            if (!global.indexedDB) return locks ? operation() : false;
+            return new Promise(function (resolve) {
+                var open = global.indexedDB.open('maomao-summary-guard-v1', 1);
+                var stopped = false;
+                var timer = setTimeout(function () { stopped = true; resolve(false); }, 5000);
+                function done(ok) { clearTimeout(timer); stopped = true; resolve(ok); }
+                open.onupgradeneeded = function () { open.result.createObjectStore('guard'); };
+                open.onerror = open.onblocked = function () { done(false); };
+                open.onsuccess = function () {
+                    var db = open.result;
+                    try {
+                        if (stopped) return;
+                        var tx = db.transaction('guard', 'readwrite');
+                        tx.onabort = function () { done(false); };
+                        tx.objectStore('guard').get(name).onsuccess = function () {
+                            if (stopped) return;
+                            try { done(operation()); } catch (_) { done(false); }
+                        };
+                    } catch (_) { done(false); }
+                    finally { db.close(); }
+                };
+            });
+        }
+        var locks = global.navigator && global.navigator.locks;
+        if (!locks || typeof locks.request !== 'function') { locks = null; return run(); }
+        return locks.request(name, run);
+    }
+
+    function summaryActive(scope, accountId) {
+        var meta = global.document?.querySelector?.('meta[name="mao-account-id"]');
+        return global.__MAO_ACCOUNT_SCOPE__ === scope &&
+            (!scope || (scope.ready === true && scope.accountId === accountId)) &&
+            (!meta || (scope && meta.content === accountId));
+    }
+
+    // A closed tab cannot run catch/finally. Only undo an incomplete batch
+    // whose values still match its exact before/after images, in reverse order.
+    NS.recoverMemorySummary = async function (id) {
+        var scope = global.__MAO_ACCOUNT_SCOPE__, accountId = scope && scope.accountId;
+        var pending = 'chat_summary_pending_v1_' + id;
+        try {
+            if (!summaryActive(scope, accountId)) return false;
+            if (localStorage.getItem(pending) === null) return true;
+            return await summaryExclusive(id, scope, function () {
+                if (!summaryActive(scope, accountId)) return false;
+                var raw = localStorage.getItem(pending);
+                if (raw === null) return true;
+                var rows = JSON.parse(raw);
+                var keys = ['chat_memories_' + id, 'chat_summary_processed_' + id, 'chat_last_summary_' + id];
+                if (!Array.isArray(rows) || rows.length !== 3) return false;
+                var complete = true;
+                for (var i = 0; i < keys.length; i++) {
+                    var pair = rows[i], current = localStorage.getItem(keys[i]);
+                    if (!Array.isArray(pair) || pair.length !== 2 ||
+                        !pair.every(function (v) { return v === null || typeof v === 'string'; }) ||
+                        (current !== pair[0] && current !== pair[1])) return false;
+                    if (current !== pair[1]) complete = false;
+                }
+                if (!complete) {
+                    for (var j = keys.length - 1; j >= 0; j--) {
+                        var key = keys[j], old = rows[j][0];
+                        if (!summaryActive(scope, accountId)) return false;
+                        if (localStorage.getItem(key) === old) continue;
+                        if (localStorage.getItem(key) !== rows[j][1]) return false;
+                        if (old === null) localStorage.removeItem(key);
+                        else localStorage.setItem(key, old);
+                        if (localStorage.getItem(key) !== old) return false;
+                    }
+                }
+                if (!summaryActive(scope, accountId) || localStorage.getItem(pending) !== raw) return false;
+                localStorage.removeItem(pending);
+                return localStorage.getItem(pending) === null;
+            });
+        } catch (_) { return false; }
+    };
+
+    // Capture the request's inputs before waiting on the model. Both summary
+    // entry points serialize only the short commit, never the network call.
+    NS.beginMemorySummary = function (contactId) {
+        if (contactId == null || !String(contactId).trim()) return null;
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var accountId = scope && scope.accountId;
+        var memories = 'chat_memories_' + contactId;
+        var cursor = 'chat_summary_processed_' + contactId;
+        var last = 'chat_last_summary_' + contactId;
+        var history = 'chat_history_' + contactId;
+        var pending = 'chat_summary_pending_v1_' + contactId;
+        var before = new Map();
+        try {
+            if (!summaryActive(scope, accountId) || localStorage.getItem(pending) !== null) return null;
+            [pending, memories, cursor, last, history, archiveKey(contactId)].forEach(function (key) {
+                before.set(key, localStorage.getItem(key));
+            });
+            if (before.get(memories) === null || before.get(history) === null) {
+                before.set(PHONE_DATA_KEY, localStorage.getItem(PHONE_DATA_KEY));
+            }
+            if (before.get(memories) !== null && !Array.isArray(JSON.parse(before.get(memories)))) return null;
+        } catch (_) { return null; }
+
+        function active() {
+            return summaryActive(scope, accountId);
+        }
+        if (!active()) return null;
+        return async function commitSummary(list, end, now) {
+            if ((list !== null && !Array.isArray(list)) || !Number.isSafeInteger(now) ||
+                (end !== null && (!Number.isSafeInteger(end) || end < 0))) return false;
+            function commit() {
+                if (!active()) return false;
+                for (var pair of before) {
+                    if (localStorage.getItem(pair[0]) !== pair[1]) return false;
+                }
+                var writes = new Map();
+                if (list !== null) writes.set(memories, JSON.stringify(list));
+                if (end !== null) writes.set(cursor, String(end));
+                writes.set(last, String(now));
+                var journal = JSON.stringify([memories, cursor, last].map(function (key) {
+                    return [before.get(key), writes.has(key) ? writes.get(key) : before.get(key)];
+                }));
+                var attempted = [];
+                try {
+                    localStorage.setItem(pending, journal);
+                    if (localStorage.getItem(pending) !== journal) throw new Error('JournalNotPersisted');
+                    for (var entry of writes) {
+                        var key = entry[0], value = entry[1];
+                        if (value === before.get(key)) continue;
+                        if (!active() || localStorage.getItem(key) !== before.get(key)) throw new Error('Conflict');
+                        attempted.push(key);
+                        if (!NS.rawSet(key, value) || localStorage.getItem(key) !== value) throw new Error('WriteNotPersisted');
+                    }
+                } catch (_) {
+                    // Never undo a different writer's value or cross into a new scope.
+                    var uncertain = false;
+                    while (attempted.length) {
+                        var changed = attempted.pop();
+                        try {
+                            if (!active()) { uncertain = true; break; }
+                            var current = localStorage.getItem(changed);
+                            if (current === before.get(changed)) continue;
+                            if (current !== writes.get(changed)) { uncertain = true; continue; }
+                            if (before.get(changed) === null) localStorage.removeItem(changed);
+                            else localStorage.setItem(changed, before.get(changed));
+                            if (localStorage.getItem(changed) !== before.get(changed)) uncertain = true;
+                        } catch (_) { uncertain = true; }
+                    }
+                    try {
+                        if (!uncertain && active() && localStorage.getItem(pending) === journal) localStorage.removeItem(pending);
+                    } catch (_) { uncertain = true; }
+                    emitStorageFailure(memories, uncertain ? 'RollbackUnverified' : 'SummaryNotSaved');
+                    return false;
+                }
+                if (!active() || localStorage.getItem(pending) !== journal) return false;
+                try { localStorage.removeItem(pending); } catch (_) { /* recover verifies completed batches */ }
+                // Legacy data must stay available until all writes were verified.
+                if (list !== null) cleanupLegacyMemories(contactId);
+                return true;
+            }
+            try {
+                return await summaryExclusive(contactId, scope, commit);
+            } catch (_) { return false; }
+        };
+    };
+
+    NS.deleteMemoryEntry = function (contactId, expected) {
+        if (!contactId || !expected) return false;
+        var list = NS.getMemories(contactId);
+        var snapshot = JSON.stringify(expected);
+        var index = list.findIndex(function (entry) { return JSON.stringify(entry) === snapshot; });
+        if (index < 0) return false;
+        list.splice(index, 1);
+        return NS.saveMemories(contactId, list);
+    };
+
+    function archiveKey(contactId) { return 'chat_memory_archive_v1_' + contactId; }
+
+    NS.getMemoryArchive = function (contactId) {
+        var state = NS.rawGet(archiveKey(contactId), null);
+        return state && Array.isArray(state.hidden) ? state : { revision: '', hidden: [] };
+    };
+
+    function archiveEntries(history) {
+        var occurrences = new Map();
+        return history.map(function (message, index) {
+            var m = message || {};
+            var identity = m.mid ?? m.id ?? m.messageId;
+            if (identity == null) {
+                var text = String(m.text || m.content || m.desc || '');
+                var hash = 2166136261;
+                for (var i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+                identity = JSON.stringify([m.time || m.timestamp || 0, m.role, text.length, hash >>> 0]);
+                identity = 'legacy:' + identity;
+            } else {
+                identity = 'id:' + identity;
+            }
+            var occurrence = (occurrences.get(identity) || 0) + 1;
+            occurrences.set(identity, occurrence);
+            return { key: identity + ':' + occurrence, index: index, message: message };
+        });
+    }
+
+    NS.getMemoryArchiveEntries = function (contactId, history) {
+        if (!contactId) return [];
+        var hidden = new Set(NS.getMemoryArchive(contactId).hidden);
+        return archiveEntries(history || NS.getChatHistory(contactId)).filter(function (entry) {
+            return !hidden.has(entry.key);
+        });
+    };
+
+    NS.hideMemoryArchiveEntry = function (contactId, entryKey) {
+        if (!contactId || !entryKey) return false;
+        var state = NS.getMemoryArchive(contactId);
+        if (state.hidden.includes(entryKey)) return true;
+        state.hidden.push(entryKey);
+        state.revision = newArchiveRevision();
+        return NS.rawSet(archiveKey(contactId), state);
+    };
+
+    function newArchiveRevision() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+
+    // Clear primary keys and their legacy fallback as a single synchronous operation.
+    // Restore already-written keys if a later localStorage call fails.
+    NS.clearConversationMemory = function (contactId, includeChat) {
+        if (contactId == null || String(contactId).trim() === '') return false;
+        var changes = new Map();
+        var before = new Map();
+        var applied = [];
+        try {
+            var raw = localStorage.getItem(PHONE_DATA_KEY);
+            var root = raw == null ? {} : JSON.parse(raw);
+            if (!root || typeof root !== 'object' || Array.isArray(root)) return false;
+            var bucket = Object.hasOwn(root, contactId) ? root[contactId] : null;
+            if (bucket && typeof bucket === 'object') {
+                delete bucket.memories;
+                if (includeChat) delete bucket.chat;
+                if (!Object.keys(bucket).length) delete root[contactId];
+                changes.set(PHONE_DATA_KEY, JSON.stringify(root));
+            }
+            changes.set('chat_memories_' + contactId, null);
+            if (includeChat) changes.set('chat_history_' + contactId, null);
+            changes.set('chat_summary_pending_v1_' + contactId, null);
+            changes.set('chat_last_summary_' + contactId, null);
+            var history = includeChat ? [] : NS.getChatHistory(contactId);
+            changes.set('chat_summary_processed_' + contactId, includeChat ? null : String(history.length));
+            changes.set(archiveKey(contactId), JSON.stringify({
+                revision: newArchiveRevision(),
+                hidden: archiveEntries(history).map(function (entry) { return entry.key; })
+            }));
+            changes.forEach(function (_, key) { before.set(key, localStorage.getItem(key)); });
+            changes.forEach(function (value, key) {
+                if (before.get(key) === value) return;
+                if (value === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, value);
+                applied.push(key);
+                if (localStorage.getItem(key) !== value) throw new Error('Storage did not apply the change');
+            });
+            return true;
+        } catch (error) {
+            while (applied.length) {
+                var key = applied.pop();
+                var original = before.get(key);
+                try {
+                    if (original === null) localStorage.removeItem(key);
+                    else localStorage.setItem(key, original);
+                } catch (rollbackError) {
+                    console.warn('[PhoneStorage] Conversation memory rollback failed');
+                }
+            }
+            return false;
+        }
     };
 
     /* ========== 本地空间整理 ========== */
@@ -487,7 +798,8 @@
             DB_BLOCKED:      'DB_BLOCKED',
             DB_UNAVAILABLE:  'DB_UNAVAILABLE',
             CONFLICT:        'CONFLICT',
-            VALIDATION_FAILED:'VALIDATION_FAILED'
+            VALIDATION_FAILED:'VALIDATION_FAILED',
+            BACKUP_VERIFICATION_REQUIRED:'BACKUP_VERIFICATION_REQUIRED'
         };
 
         /* ---------- 构造函数 ---------- */
@@ -608,6 +920,10 @@
         // rawGet: 返回结果对象，不再返回 fallback 或原始字符串
         R.rawGet = function (key, expectedShape) {
             var probe = _probe(key);
+            if (expectedShape === 'string' &&
+                (probe.state === 'ok' || probe.state === 'corrupt')) {
+                return okResult(probe.raw, { found: true, source: key });
+            }
             return _probeToResult(probe, expectedShape);
         };
 
@@ -657,18 +973,24 @@
 
             if (appId === 'chat') {
                 var hist = _probe('chat_history_' + contactId);
-                if (hist.state === 'ok') {
-                    if (Array.isArray(hist.parsed)) {
-                        return okResult({ history: hist.parsed },
-                            { found: true, source: 'chat_history_' + contactId });
-                    }
+                // Only an absent primary permits the legacy v2 fallback. A readable
+                // but non-array primary, or an unavailable read, must fail closed.
+                if (hist.state === 'ok' && Array.isArray(hist.parsed)) {
+                    return okResult({ history: hist.parsed },
+                        { found: true, source: 'chat_history_' + contactId });
                 }
-                // 旧 key 损坏 → 直接返回 CORRUPT_DATA，不要回退到新 key 掩盖问题
-                if (hist.state === 'corrupt') {
+                if (hist.state === 'unavailable') {
+                    return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
+                }
+                if (hist.state !== 'missing') {
                     return failResult(ERR.CORRUPT_DATA,
-                        'chat_history_' + contactId + ' corrupt', false, { raw: hist.raw });
+                        'chat history primary is not a valid array', false);
                 }
+                if (!rootRes.ok) return rootRes;
                 if (bucket && bucket.chat != null) {
+                    if (!Array.isArray(bucket.chat.history)) {
+                        return failResult(ERR.CORRUPT_DATA, 'legacy chat history is not an array', false);
+                    }
                     return okResult(bucket.chat, { found: true, source: 'phone_data_v2' });
                 }
                 return failResult(ERR.NOT_FOUND, 'chat data not found for ' + contactId, false);
@@ -774,47 +1096,104 @@
         /* ---------- Chat history / Memories（per-contact，旧 key 为主） ---------- */
 
         R.getChatHistory = function (contactId) {
-            var probe = _probe('chat_history_' + contactId);
-            if (probe.state === 'corrupt') {
-                return failResult(ERR.CORRUPT_DATA,
-                    'chat_history_' + contactId + ' corrupt', false, { raw: probe.raw });
+            function validHistory(value) {
+                return Array.isArray(value) && value.every(function (row) {
+                    return row !== null && typeof row === 'object' && !Array.isArray(row);
+                });
             }
-            if (probe.state === 'ok' && Array.isArray(probe.parsed)) {
-                return okResult(probe.parsed,
-                    { found: true, source: 'chat_history_' + contactId });
+            function damagedLegacy() {
+                return failResult(ERR.CORRUPT_DATA, 'legacy chat history corrupt', false);
             }
-            // 回退到 phone_data_v2
+            var key = 'chat_history_' + contactId;
+            var probe = _probe(key);
+            if (probe.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
+            }
+            if (probe.state === 'corrupt' || (probe.state === 'ok' && !validHistory(probe.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, key + ' corrupt', false);
+            }
+            if (probe.state === 'ok') {
+                return okResult(probe.parsed, { found: true, source: key, raw: probe.raw });
+            }
+
             var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var bucket = rootRes.value[contactId];
-                if (bucket && bucket.chat && Array.isArray(bucket.chat.history)) {
-                    return okResult(bucket.chat.history,
-                        { found: true, source: 'phone_data_v2' });
-                }
+            if (!rootRes.ok) return rootRes;
+            var root = rootRes.value;
+            var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
+            if (bucket != null && (typeof bucket !== 'object' || Array.isArray(bucket))) return damagedLegacy();
+            var chat = bucket && bucket.chat;
+            if (chat != null && (typeof chat !== 'object' || Array.isArray(chat))) return damagedLegacy();
+            var history = chat && chat.history;
+            if (history != null) {
+                if (!validHistory(history)) return damagedLegacy();
+                return okResult(history, { found: true, source: 'phone_data_v2' });
             }
             return failResult(ERR.NOT_FOUND, 'chat history not found for ' + contactId, false);
         };
 
-        R.saveChatHistory = function (contactId, list) {
-            var arr = Array.isArray(list) ? list : [];
-            var out = _write('chat_history_' + contactId, arr);
-            if (out.state !== 'ok') return _writeToResult(out, 'chat_history_' + contactId);
-            // 清除 phone_data_v2 中的重复副本（与原 saveChatHistory 行为一致）
-            var rootRes = R.getRoot();
-            if (rootRes.ok && rootRes.value) {
-                var root = rootRes.value;
-                var bucket = root[contactId];
-                if (bucket && bucket.chat != null) {
-                    delete bucket.chat;
-                    if (!Object.keys(bucket).length) delete root[contactId];
-                    var sub = _write('phone_data_v2', root);
-                    if (sub.state !== 'ok') {
-                        // 主 key 已写成功，phone_data_v2 写不回去不算致命
-                        console.warn('[PhoneStorage.result] phone_data_v2 cleanup failed', sub.error);
-                    }
-                }
+        R.saveChatHistory = function (contactId, list, expectedPrimary) {
+            if (typeof contactId !== 'string' || !contactId.trim()) {
+                return failResult(ERR.VALIDATION_FAILED, 'chat history requires a target', false);
             }
-            return okResult(true, { written: 'chat_history_' + contactId });
+            var key = 'chat_history_' + contactId;
+            if (!Array.isArray(list)) {
+                return failResult(ERR.VALIDATION_FAILED, 'chat history must be an array', false);
+            }
+            var before = _probe(key);
+            if (before.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'chat history unavailable', true);
+            }
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !Array.isArray(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, 'chat history primary is corrupt', false);
+            }
+            if (before.state === 'missing') {
+                var legacyRead = R.getChatHistory(contactId);
+                if (!legacyRead || legacyRead.ok) {
+                    return failResult(ERR.BACKUP_VERIFICATION_REQUIRED,
+                        'legacy chat history requires verified recovery', false);
+                }
+                if (!legacyRead.error || legacyRead.error.code !== ERR.NOT_FOUND) return legacyRead;
+            }
+            if (expectedPrimary !== undefined && before.raw !== expectedPrimary) {
+                return failResult(ERR.CONFLICT, 'chat history changed before append', true);
+            }
+            var expected;
+            try { expected = JSON.stringify(list); } catch (err) {
+                return failResult(ERR.VALIDATION_FAILED, 'chat history cannot be serialized', false);
+            }
+            var out = _write(key, expected);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var verified = _probe(key);
+            if (verified.state !== 'ok' || verified.raw !== expected) {
+                return failResult(ERR.DB_UNAVAILABLE, 'chat history write not verified', true, {
+                    writeMayHavePersisted: verified.state === 'unavailable' || verified.raw !== before.raw
+                });
+            }
+            // Keep phone_data_v2 untouched until an explicit verified recovery.
+            return okResult(true, { written: key });
+        };
+
+        R.appendChatHistory = function (contactId, message) {
+            if (typeof contactId !== 'string' || !contactId.trim() ||
+                !message || typeof message !== 'object' || Array.isArray(message)) {
+                return failResult(ERR.VALIDATION_FAILED, 'chat append requires a target and message', false);
+            }
+            var primary = _probe('chat_history_' + contactId);
+            var history = [];
+            if (primary.state === 'missing') {
+                var legacyRead = R.getChatHistory(contactId);
+                if (!legacyRead || legacyRead.ok) {
+                    return failResult(ERR.BACKUP_VERIFICATION_REQUIRED,
+                        'legacy chat history requires verified recovery', false);
+                }
+                if (!legacyRead.error || legacyRead.error.code !== ERR.NOT_FOUND) return legacyRead;
+            } else {
+                var read = _probeToResult(primary, 'array');
+                if (!read.ok) return read;
+                history = read.value;
+            }
+            return R.saveChatHistory(contactId, history.concat([message]), primary.raw);
         };
 
         R.getMemories = function (contactId) {
@@ -839,13 +1218,41 @@
         };
 
         R.saveMemories = function (contactId, list) {
-            var arr = Array.isArray(list) ? list : [];
-            var out = _write('chat_memories_' + contactId, arr);
-            if (out.state !== 'ok') return _writeToResult(out, 'chat_memories_' + contactId);
+            if ((typeof contactId !== 'string' && typeof contactId !== 'number') ||
+                (typeof contactId === 'number' && !Number.isFinite(contactId)) ||
+                !String(contactId).trim() || !Array.isArray(list)) {
+                return failResult(ERR.VALIDATION_FAILED, 'memories require a target and an array', false);
+            }
+            var key = 'chat_memories_' + contactId;
+            var before = _probe(key);
+            if (before.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'memory primary unavailable', true);
+            }
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !Array.isArray(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, 'memory primary corrupt', false);
+            }
+            var serialized;
+            try { serialized = JSON.stringify(list); }
+            catch (error) { return failResult(ERR.VALIDATION_FAILED, 'memories cannot be serialized', false); }
+            if (typeof serialized !== 'string' || serialized.charAt(0) !== '[') {
+                return failResult(ERR.VALIDATION_FAILED, 'memories must serialize to an array', false);
+            }
+            var current = _probe(key);
+            if (current.state !== before.state || current.raw !== before.raw) {
+                return failResult(ERR.CONFLICT, 'memory primary changed before write', true);
+            }
+            var out = _write(key, serialized);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var after = _probe(key);
+            if (after.state !== 'ok' || after.raw !== serialized) {
+                emitStorageFailure(key, 'WriteNotPersisted');
+                return failResult(ERR.DB_UNAVAILABLE, 'memory write could not be verified', true);
+            }
             var rootRes = R.getRoot();
             if (rootRes.ok && rootRes.value) {
                 var root = rootRes.value;
-                var bucket = root[contactId];
+                var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
                 if (bucket && bucket.memories != null) {
                     delete bucket.memories;
                     if (!Object.keys(bucket).length) delete root[contactId];
@@ -855,7 +1262,7 @@
                     }
                 }
             }
-            return okResult(true, { written: 'chat_memories_' + contactId });
+            return okResult(true, { written: key });
         };
 
         /* ---------- API profiles / config ---------- */
@@ -891,15 +1298,31 @@
             return R.rawSet('api_settings', cfg || {});
         };
 
+        R.rawSetVerified = function (key, serialized) {
+            if (typeof serialized !== 'string') return failResult(ERR.VALIDATION_FAILED, 'serialized string required', false);
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            var out = _write(key, serialized);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var after = _probe(key);
+            if (after.state === 'unavailable' || after.raw !== serialized)
+                return failResult(ERR.DB_UNAVAILABLE, 'storage write could not be verified: ' + key, true);
+            return okResult(true, { written: key });
+        };
+        R.rawRemoveVerified = function (key) {
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            var out = _remove(key);
+            if (out.state !== 'ok') return failResult(ERR.DB_UNAVAILABLE, 'storage remove failed: ' + key, true);
+            if (_probe(key).state !== 'missing')
+                return failResult(ERR.DB_UNAVAILABLE, 'storage removal could not be verified: ' + key, true);
+            return okResult(true, { removed: key });
+        };
         R.getActiveProfileId = function () {
             var probe = _probe('api_active_profile');
             if (probe.state === 'missing') return okResult('', { found: false });
-            if (probe.state === 'corrupt') {
-                // 这个 key 历史上可能直接存字符串而非 JSON，"corrupt" 不一定是真损坏
-                return okResult(probe.raw, { found: true, source: 'api_active_profile', raw: probe.raw });
-            }
-            return okResult(String(probe.parsed || ''),
-                { found: true, source: 'api_active_profile' });
+            if (probe.state === 'unavailable') return _probeToResult(probe);
+            return okResult(probe.raw, { found: true, source: 'api_active_profile' });
         };
         R.setActiveProfileId = function (id) {
             if (id) return R.rawSet('api_active_profile', String(id));

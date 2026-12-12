@@ -82,10 +82,23 @@
         chatBgDim: 0,
         themePreset: 'default' // built-in theme preset metadata
     };
+    // CHAT-UI-001: only the default page receives the light visual baseline.
+    // Saved global and role values are still layered on top in resolve().
+    var LIGHT_DEFAULTS = {
+        avatarSize: 36, avatarBorderWidth: 0,
+        myBubbleBg: '#18181A', partnerBubbleBg: '#E5E5EA',
+        myBubbleRadius: '18px', partnerBubbleRadius: '18px',
+        myBubbleRadiusTL: 18, myBubbleRadiusTR: 18, myBubbleRadiusBR: 18, myBubbleRadiusBL: 18,
+        partnerBubbleRadiusTL: 18, partnerBubbleRadiusTR: 18, partnerBubbleRadiusBR: 18, partnerBubbleRadiusBL: 18,
+        partnerBubbleBorderWidth: 0, myBubbleFontSize: 14.5, partnerBubbleFontSize: 14.5
+    };
     NS.DEFAULTS = DEFAULTS;
     NS.getDefaults = function () {
         var copy = {};
         for (var key in DEFAULTS) copy[key] = Array.isArray(DEFAULTS[key]) ? DEFAULTS[key].slice() : DEFAULTS[key];
+        if (NS.getThemePreset() === 'default') {
+            for (var lightKey in LIGHT_DEFAULTS) copy[lightKey] = LIGHT_DEFAULTS[lightKey];
+        }
         return copy;
     };
 
@@ -156,6 +169,11 @@
         });
     }
     // Defaults for the page-wide iMessage theme; explicit bubble settings remain higher priority.
+    // WeChat supplies fallback colors only; saved global/role bubble choices still win.
+    var WECHAT_BUBBLE_DEFAULTS = {
+        myBubbleBg: '#95EC69', myBubbleOpacity: 100, myBubbleColor: '#111111',
+        partnerBubbleBg: '#FFFFFF', partnerBubbleOpacity: 100, partnerBubbleColor: '#111111'
+    };
     var IMESSAGE_BUBBLE_DEFAULTS = {
         myBubbleBg: '#007AFF', myBubbleOpacity: 100, myBubbleColor: '#FFFFFF',
         myBubbleRadius: '18px 18px 5px 18px', myBubbleRadiusTL: 18, myBubbleRadiusTR: 18,
@@ -201,10 +219,12 @@
     // Migrate the former page-wide preset into its own global key once, then detach
     // the exact built-in values it previously wrote into the bubble customization configs.
     (function migrateLegacyPageTheme() {
+        // Retired: do not rewrite historical theme preferences on V19 startup.
+        return;
         try {
             if (localStorage.getItem(CHAT_THEME_MIGRATED_FLAG) === '1') return;
             var saved = localStorage.getItem(CHAT_THEME_KEY);
-            if (saved !== 'default' && saved !== 'imessage' && saved !== 'qq' && saved !== 'silver-butterfly' && saved !== 'wechat' &&
+            if (saved !== 'default' && saved !== 'imessage' && saved !== 'qq' && saved !== 'silver-butterfly' && saved !== 'wechat' && saved !== 'atmosphere' &&
                 readScope('global').themePreset === 'imessage') {
                 localStorage.setItem(CHAT_THEME_KEY, 'imessage');
             }
@@ -212,22 +232,11 @@
             localStorage.setItem(CHAT_THEME_MIGRATED_FLAG, '1');
         } catch (e) {}
     })();
-    NS.getThemePreset = function () {
-        try {
-            var saved = localStorage.getItem(CHAT_THEME_KEY);
-            if (saved === 'default' || saved === 'imessage' || saved === 'qq' || saved === 'silver-butterfly' || saved === 'wechat') return saved;
-        } catch (e) {}
-        var legacy = readScope('global').themePreset;
-        return legacy === 'imessage' ? 'imessage' : 'default';
-    };
-    NS.setThemePreset = function (theme) {
-        if (theme !== 'imessage' && theme !== 'qq' && theme !== 'silver-butterfly' && theme !== 'wechat') theme = 'default';
-        cleanupLegacyThemeValues();
-        try {
-            localStorage.setItem(CHAT_THEME_KEY, theme);
-            return localStorage.getItem(CHAT_THEME_KEY) === theme;
-        } catch (e) { return false; }
-    };
+    // Archive V19 is the sole active chat appearance. Historical selections remain
+    // in storage for recovery/export, but must never select another live layout.
+    NS.getThemePreset = function () { return 'default'; };
+    NS.setThemePreset = function (theme) { return theme === 'default'; };
+    NS.isArchiveV19 = function () { return true; };
 
     function paddingCss(sideValue, fallback) {
         var pad = Math.max(2, Math.min(28, num(sideValue, num(fallback, 10))));
@@ -321,6 +330,7 @@
     }
 
     function applyDynamic(rootEl, v) {
+        if (rootEl && rootEl.matches && rootEl.matches('.chat-stage')) return; // Archive V19 owns live message appearance.
         applyBubbleDecorations(rootEl, v);
         applyPaymentText(rootEl, v);
     }
@@ -329,7 +339,7 @@
         if (!rootEl || rootEl.__chatBeautyObserver || !global.MutationObserver) return;
         rootEl.__chatBeautyObserver = new MutationObserver(function (records) {
             var config = rootEl.__chatBeautyVars;
-            if (!config) return;
+            if (!config || (rootEl.matches && rootEl.matches('.chat-stage'))) return;
             // Only inspect newly inserted message rows/subtrees; do not rescan the full history for each new message.
             records.forEach(function (record) {
                 Array.prototype.forEach.call(record.addedNodes || [], function (node) {
@@ -342,6 +352,28 @@
         rootEl.__chatBeautyObserver.observe(rootEl, { childList: true, subtree: true });
     }
 
+    var ATMOSPHERE_BUBBLE_DEFAULTS = {
+        avatarSize: 28, avatarRadius: 3, avatarBorderWidth: 0,
+        bubbleGap: 17, bubbleMaxWidth: 82, bubblePadding: 2,
+        myBubblePadding: 2, partnerBubblePadding: 2,
+        myBubbleBg: '#FFFFFF', partnerBubbleBg: '#FFFFFF',
+        myBubbleOpacity: 0, partnerBubbleOpacity: 0,
+        myBubbleColor: 'var(--at-ink, #202020)', partnerBubbleColor: 'var(--at-ink, #202020)',
+        myBubbleRadius: '0px', partnerBubbleRadius: '0px',
+        myBubbleRadiusTL: 0, myBubbleRadiusTR: 0, myBubbleRadiusBR: 0, myBubbleRadiusBL: 0,
+        partnerBubbleRadiusTL: 0, partnerBubbleRadiusTR: 0, partnerBubbleRadiusBR: 0, partnerBubbleRadiusBL: 0,
+        myBubbleBorderWidth: 0, partnerBubbleBorderWidth: 0,
+        myBubbleFontSize: 13, partnerBubbleFontSize: 13,
+        myBubbleLineHeight: 1.85, partnerBubbleLineHeight: 1.85,
+        messageTimeVisible: true, messageTimeSize: 9, messageTimeColor: 'var(--at-muted, #737373)',
+        imageBubbleRadius: 3, transferBg: 'var(--at-panel, #eeeeee)',
+        transferTextColor: 'var(--at-ink, #202020)', transferBorderWidth: 0
+    };
+
+    NS.getAtmosphereBubbleDefaults = function () {
+        return Object.assign({}, ATMOSPHERE_BUBBLE_DEFAULTS);
+    };
+
     /* ========== 读取与合并 ========== */
 
     // 最终参数 = 内置默认 < 全局 < 单聊；null / 空串视为"未设置"，继续下沉
@@ -349,10 +381,15 @@
         var out = {};
         for (var k in DEFAULTS) out[k] = DEFAULTS[k];
         var activeThemePreset = NS.getThemePreset();
+        if (activeThemePreset === 'default') {
+            for (var lightKey in LIGHT_DEFAULTS) out[lightKey] = LIGHT_DEFAULTS[lightKey];
+        }
         // A page theme supplies default bubble values only. Explicit global and per-role
         // bubble customizations are then layered over it, preserving the editor's purpose.
         var pageBubbleDefaults = activeThemePreset === 'imessage' ? IMESSAGE_BUBBLE_DEFAULTS :
-            (activeThemePreset === 'silver-butterfly' ? SILVER_BUTTERFLY_BUBBLE_DEFAULTS : null);
+            (activeThemePreset === 'silver-butterfly' ? SILVER_BUTTERFLY_BUBBLE_DEFAULTS :
+            (activeThemePreset === 'atmosphere' ? ATMOSPHERE_BUBBLE_DEFAULTS :
+            (activeThemePreset === 'wechat' ? WECHAT_BUBBLE_DEFAULTS : null)));
         if (pageBubbleDefaults) {
             for (var themeKey in pageBubbleDefaults) {
                 if (themeKey in DEFAULTS) out[themeKey] = pageBubbleDefaults[themeKey];
@@ -379,9 +416,10 @@
         var s = rootEl.style;
         // The page shell and the message stage share the same built-in theme.
         // This lets iMessage update the header/composer together with the bubbles.
-        var activeThemePreset = (v.themePreset === 'imessage' || v.themePreset === 'qq' || v.themePreset === 'silver-butterfly' || v.themePreset === 'wechat') ? v.themePreset : 'default';
+        var activeThemePreset = 'default';
         try {
             rootEl.setAttribute('data-chat-theme-preset', activeThemePreset);
+            rootEl.setAttribute('data-at-lines', activeThemePreset === 'atmosphere' && Number(v.myBubbleOpacity) === 0 && Number(v.partnerBubbleOpacity) === 0 ? 'true' : 'false');
             var phoneShell = rootEl.closest ? rootEl.closest('.phone-mockup') : null;
             if (phoneShell) phoneShell.setAttribute('data-chat-theme-preset', activeThemePreset);
         } catch (e) {}
@@ -746,3 +784,31 @@
         } catch (e) {}
     })();
 })(window);
+
+
+/* R91 product UI is limited to its existing chat routes. Theme editors retain ChatBeauty without product DOM enhancement. */
+;(function loadR91ChatUi(){
+  // ChatBeauty is also exercised in a non-DOM VM for storage-isolation tests.
+  // Do not claim the loader slot unless a real browser document is available.
+  if (typeof document === 'undefined' || !document.createElement || !document.head) return;
+  var r91Routes = ['/chat/chat/chat.html', '/chat/chat/chat-detail.html', '/chat/contacts/contacts.html', '/chat/moments/moments.html', '/chat/moments/my-moments.html', '/profile/profile.html'];
+  if (!window.location || r91Routes.indexOf(window.location.pathname) === -1) return;
+  if (window.__MAOMAO_R91_CHAT_UI_LOADER__) return;
+  window.__MAOMAO_R91_CHAT_UI_LOADER__ = true;
+  var current = document.currentScript;
+  var parentRev = '';
+  if (current && current.src) {
+    try {
+      var parsed = new URL(current.src);
+      parentRev = parsed.searchParams.get('mao_rev') || '';
+    } catch (_) { parentRev = ''; }
+  }
+  var baseHref = current && current.src ? current.src : '../../shared/js/chat-beauty.js';
+  var u = new URL('r91-chat-ui.js?v=20261206delivery037b', baseHref);
+  if (parentRev && !u.searchParams.has('mao_rev')) u.searchParams.set('mao_rev', parentRev);
+  var src = u.href;
+  var script = document.createElement('script');
+  script.src = src;
+  script.async = false;
+  document.head.appendChild(script);
+})();

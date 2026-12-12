@@ -3,14 +3,26 @@ import { defineConfig } from 'vite';
 import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
+import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
+
+// Compute a relative path prefix from any HTML file back to the repo root.
+function pathFromRoot(filename) {
+  const rel = filename.includes(__dirname)
+    ? filename.slice(__dirname.length + 1)
+    : filename;
+  const depth = rel.split('/').length - 1; // excludes the filename itself
+  return depth === 0 ? './' : '../'.repeat(depth);
+}
 
 // Auto-detect app HTML entry points only. Never scan dependency/build folders:
 // node_modules contains third-party demo HTML (e.g. Playwright's Vite dashboard)
 // that is not part of this app and may reference assets unavailable to this build.
 const htmlFiles = {};
-const excludedHtmlDirs = new Set(['node_modules', 'dist', '.wrangler', 'tests', 'test-results']);
+// 'output' 是本地预览产物目录（完整构建副本）：它的 html 不是页面入口，
+      // 不排除会把预览副本的整棵页面树当成 MPA 入口重新打进 dist。
+      const excludedHtmlDirs = new Set(['node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output']);
 // Production Worker source and build scripts are never browser pages or assets.
 const privateRuntimeDirs = new Set(['worker', 'scripts']);
 (function collectHtml(dir, prefix) {
@@ -29,13 +41,36 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [{
+    name: 'phone-api-monitor-shell',
+    transformIndexHtml: {
+      order: 'head',
+      handler(html, { filename }) {
+        // Compute a relative prefix from the consuming HTML page back to root.
+        const rel = pathFromRoot(filename);
+        return [
+          {
+            tag: 'link',
+            injectTo: 'head',
+            attrs: { rel: 'stylesheet', href: rel + 'shared/css/phone-api-monitor.css' }
+          },
+          {
+            tag: 'script',
+            injectTo: 'body',
+            attrs: { src: rel + 'shared/js/phone/phone_api_monitor.js', defer: '' }
+          }
+        ];
+      }
+    }
+  }, {
     name: 'copy-static-web-resources',
     apply: 'build',
     generateBundle() {
       // This project uses many classic script tags and relative static URLs.
       // Vite warns that classic scripts are not bundled; copy their referenced
       // files into dist at the same paths so they work after Worker deployment.
-      const excludedDirs = new Set(['.git', '.github', 'node_modules', 'dist', '.wrangler', 'tests', 'test-results']);
+      // 'output' 是本地预览产物目录（完整构建副本）；它不能被打进 dist，
+      // 否则每次构建都会把上一份预览递归复制进产物，并污染部署体积。
+      const excludedDirs = new Set(['.git', '.github', 'node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output']);
       const excludedFiles = new Set([
         '.gitignore', 'CLAUDE.md', 'README.md', 'package.json',
         'package-lock.json', 'bun.lock', 'vite.config.js',
@@ -82,7 +117,9 @@ export default defineConfig({
       // This keeps all app routes reachable from cache on unreliable mobile networks.
       const pageList = Object.keys(htmlFiles)
         // Role-restricted admin HTML must never be precached on ordinary phones.
-        .filter(page => !page.startsWith('admin/'))
+        .filter(page => !page.startsWith('admin/') &&
+          page !== 'chat/chat/cloud-inbox' &&
+          !/^chat\/contacts\/(?:real-(?:chat|friends)|scan-friend)$/.test(page))
         .map(page => page + '.html')
         .sort();
       this.emitFile({
@@ -90,6 +127,9 @@ export default defineConfig({
         fileName: 'pwa-pages.json',
         source: JSON.stringify(pageList)
       });
+    },
+    closeBundle() {
+      stampPwaRelease(resolve(__dirname, 'dist'));
     }
   }],
   server: {

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色云端消息</title>
+<style>
+:root{color-scheme:light dark;--paper:#f7f7f7;--ink:#333;--muted:#888;--rule:#d0d0d0;--serif:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;--mono:'Courier New',monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:var(--paper)}
+body{max-width:430px;min-height:100vh;min-height:100dvh;margin:0 auto;padding:calc(9px + env(safe-area-inset-top,0px)) 25px calc(36px + env(safe-area-inset-bottom,0px));background:var(--paper);color:var(--ink);font:13px/1.8 var(--serif)}
+#back{display:inline-flex;align-items:center;min-height:44px;font:10px var(--mono);letter-spacing:1px;color:var(--ink);text-decoration:none}
+h1{font:24px/1.4 var(--serif);letter-spacing:3px;margin:36px 0 26px;font-weight:400}
+label{display:block;margin:20px 0 10px;color:var(--ink);font-weight:400}
+textarea,input,button{font:inherit;color:inherit;background:transparent;border:0;border-radius:0;box-shadow:none;min-width:0}
+textarea{display:block;width:100%;min-height:88px;resize:vertical;border-bottom:1px solid var(--rule);padding:10px 0;line-height:1.7}
+p{color:var(--muted);font-size:11px;line-height:1.8}
+.cloud-time-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;margin-top:8px}
+input[type=time]{width:100%;min-height:44px;border-bottom:1px solid var(--rule);padding:8px 0;font:13px var(--mono)}
+:is(textarea,input):focus{outline:none;border-bottom-color:var(--ink);box-shadow:none}
+button:focus-visible,#back:focus-visible{outline:1px solid var(--muted);outline-offset:2px}
+button{display:block;width:100%;min-height:44px;text-align:left;padding:12px 0;border-bottom:1px dashed var(--rule);cursor:pointer}
+button:active{opacity:.6}button:disabled{opacity:.45;cursor:default}
+#consent>button{margin:18px 0 24px;border-top:1px dashed var(--rule)}
+.cloud-actions{border-top:1px dashed var(--rule)}
+#status{min-height:1.6em;overflow-wrap:anywhere}
+#messages{list-style:none;padding:0;margin:18px 0}
+#messages li{padding:12px 0;border-bottom:1px dashed var(--rule);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(prefers-color-scheme:dark){:root{--paper:#181818;--ink:#ddd;--muted:#aaa;--rule:#505050}}
+</style>
+</head><body>
+<a id="back" href="./chat.html" aria-label="返回聊天">[ BACK ]</a>
+<h1>角色云端消息</h1>
+<form id="consent">
+<label>允许上传的角色简介<textarea name="description" maxlength="1000" required></textarea></label>
+<p>只上传这里填写的简介。服务器可在关闭网页后生成一条角色问候。</p>
+<label>允许时段 <span class="cloud-time-range"><input name="start" type="time" value="09:00" aria-label="开始时间" required><span>至</span><input name="end" type="time" value="21:00" aria-label="结束时间" required></span></label>
+<button>开启并安排一条问候</button>
+</form>
+<section class="cloud-actions" aria-label="云端消息操作">
+<button id="disable" type="button">关闭云端生成</button>
+<button id="subscribe" type="button">开启通知</button>
+<button id="unsubscribe" type="button">关闭通知</button>
+<button id="sync" type="button">同步云端消息</button>
+</section>
+<p id="status" role="status"></p>
+<ul id="messages"></ul>
+<script type="module" src="./cloud-inbox.js"></script>
+</body></html>

@@ -301,6 +301,7 @@
         }
     </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
+<style id="archive-v19-edit-avatar">.ep-avatar,.ep-avatar-preset,.ep-avatar-preset img{border-radius:0!important}.ep-avatar.archive-gray-avatar,.archive-gray-swatch{background:#dedede!important;display:block}.archive-gray-swatch{width:100%;height:100%}.ep-avatar-preset{padding:2px;border:1px solid #d0d0d0}.ep-avatar-preset[aria-pressed="true"]{border-color:#777}.ep-avatar.archive-gray-avatar>svg{display:none}</style>
 </head>
 <body>
 
@@ -341,15 +342,7 @@
             <div class="ep-avatar-presets" aria-label="选择默认头像">
                 <span class="ep-avatar-presets-label">默认头像</span>
                 <div class="ep-avatar-preset-list">
-                    <button class="ep-avatar-preset" type="button" data-avatar-src="../assets/avatar-bunny.svg" aria-label="兔子头像" aria-pressed="false">
-                        <img src="../assets/avatar-bunny.svg" alt="">
-                    </button>
-                    <button class="ep-avatar-preset" type="button" data-avatar-src="../assets/avatar-cat.svg" aria-label="猫咪头像" aria-pressed="false">
-                        <img src="../assets/avatar-cat.svg" alt="">
-                    </button>
-                    <button class="ep-avatar-preset" type="button" data-avatar-src="../assets/avatar-cat-dark.svg" aria-label="深色猫咪头像" aria-pressed="false">
-                        <img src="../assets/avatar-cat-dark.svg" alt="">
-                    </button>
+                    <button class="ep-avatar-preset" type="button" data-avatar-src="gray" aria-label="纯灰色默认头像" aria-pressed="false"><span class="archive-gray-swatch" aria-hidden="true"></span></button>
                 </div>
             </div>
 
@@ -427,11 +420,18 @@
         var pendingAvatar = '';
         var pendingCover = '';
         // Store built-in SVG avatars as data URLs, matching the existing uploaded-avatar format.
-        var AVATAR_PRESET_DATA = {
-            "../assets/avatar-bunny.svg": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Cellipse%20cx%3D%2268.75%22%20cy%3D%2250%22%20rx%3D%2215.625%22%20ry%3D%2243.75%22%20fill%3D%22%23e8e8ea%22%20transform%3D%22rotate(-8%2068.75%2050)%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22131.25%22%20cy%3D%2250%22%20rx%3D%2215.625%22%20ry%3D%2243.75%22%20fill%3D%22%23e8e8ea%22%20transform%3D%22rotate(8%20131.25%2050)%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22118.75%22%20rx%3D%2262.5%22%20ry%3D%2256.25%22%20fill%3D%22%23f5f5f6%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2278.125%22%20cy%3D%22118.75%22%20r%3D%226.25%22%20fill%3D%22%23555%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22121.875%22%20cy%3D%22118.75%22%20r%3D%226.25%22%20fill%3D%22%23555%22%2F%3E%0A%3C%2Fsvg%3E",
-            "../assets/avatar-cat.svg": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Ccircle%20cx%3D%22100%22%20cy%3D%22100%22%20r%3D%22100%22%20fill%3D%22%23f5f5f6%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M44%2068%20L32%2020%20L76%2044%20Z%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M156%2068%20L168%2020%20L124%2044%20Z%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22106%22%20rx%3D%2268%22%20ry%3D%2262%22%20fill%3D%22%23fafafb%22%2F%3E%0A%20%20%3Crect%20x%3D%2244%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Crect%20x%3D%22106%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cline%20x1%3D%2294%22%20y1%3D%22103%22%20x2%3D%22106%22%20y2%3D%22103%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2272%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22128%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23222%22%2F%3E%0A%3C%2Fsvg%3E",
-            "../assets/avatar-cat-dark.svg": "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Ccircle%20cx%3D%22100%22%20cy%3D%22100%22%20r%3D%22100%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M44%2068%20L32%2020%20L76%2044%20Z%22%20fill%3D%22%23c8c8ca%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M156%2068%20L168%2020%20L124%2044%20Z%22%20fill%3D%22%23c8c8ca%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22106%22%20rx%3D%2268%22%20ry%3D%2262%22%20fill%3D%22%23e0e0e2%22%2F%3E%0A%20%20%3Crect%20x%3D%2244%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Crect%20x%3D%22106%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cline%20x1%3D%2294%22%20y1%3D%22103%22%20x2%3D%22106%22%20y2%3D%22103%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2272%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23333%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22128%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23333%22%2F%3E%0A%3C%2Fsvg%3E"
-        };
+        var AVATAR_PRESET_DATA = {gray:"data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22%23dedede%22%2F%3E%3C%2Fsvg%3E"};
+  function isRetiredBuiltinAvatar(src) {
+    src=String(src||'').trim();
+    if(/^data:image\/svg\+xml[;,]/i.test(src)){
+      var a=2166136261,b=0;
+      for(var i=0;i<src.length;i++){var c=src.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=(Math.imul(b,31)+c)>>>0;}
+      return ["855:575332027:3708955492","1271:2464494304:2778812715","1271:3050287874:3216348523"].includes(src.length+':'+a+':'+b);
+    }
+    try { var url=new URL(src,document.baseURI);return url.origin===new URL(document.baseURI).origin && /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg$/i.test(url.pathname); }
+    catch (_) { return false; }
+  }
+
 
         /* 当前设定入口显示 */
         (function initMaskEntry() {
@@ -497,15 +497,27 @@
         /* ================= 预览渲染 ================= */
         function renderAvatar(dataUrl) {
             var box = document.getElementById('avatarBox');
-            if (dataUrl) {
-                box.innerHTML = '<img src="' + dataUrl + '" alt="头像">';
+            function showDefaultAvatar() {
+                box.replaceChildren();
+                box.classList.add('archive-gray-avatar');
+            }
+            var avatarUrl = typeof dataUrl === 'string' ? dataUrl.trim() : '';
+            if(isRetiredBuiltinAvatar(avatarUrl))avatarUrl='';
+            box.classList.remove('archive-gray-avatar');
+            if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
+                var avatarImg = document.createElement('img');
+                avatarImg.alt = '头像';
+                avatarImg.referrerPolicy = 'no-referrer';
+                avatarImg.onerror = function () { if (avatarImg.parentNode === box) showDefaultAvatar(); };
+                avatarImg.src = avatarUrl;
+                box.replaceChildren(avatarImg);
             } else {
-                box.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+                showDefaultAvatar();
             }
             document.querySelectorAll('.ep-avatar-preset').forEach(function (button) {
                 var selected = false;
                 try {
-                    selected = !!dataUrl && AVATAR_PRESET_DATA[button.getAttribute('data-avatar-src')] === dataUrl;
+                    selected = !avatarUrl || AVATAR_PRESET_DATA[button.getAttribute('data-avatar-src')] === avatarUrl;
                 } catch (err) {}
                 button.setAttribute('aria-pressed', selected ? 'true' : 'false');
             });
@@ -601,9 +613,11 @@
 
             // 4) 写入（try-catch 捕获存储空间超限）
             try {
-                localStorage.setItem(PROFILE_KEY, JSON.stringify(data));
+                var serialized = JSON.stringify(data);
+                localStorage.setItem(PROFILE_KEY, serialized);
+                if (localStorage.getItem(PROFILE_KEY) !== serialized) throw new Error('profile write was not persisted');
             } catch (err) {
-                alert('存储空间不足，请压缩图片');
+                alert('资料保存失败，请检查存储空间后重试');
                 return;
             }
 

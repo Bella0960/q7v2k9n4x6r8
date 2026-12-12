@@ -292,6 +292,19 @@ Acceptance before implementation:
 
 ## Feature implementation
 
+### UI-CONTACT-001 — Unify contacts page shell background
+**Priority:** P2 · **Status:** QA DEPLOYED — OWNER VISUAL CONFIRMATION PENDING
+
+Scope: make the base contacts shell background match the neutral contact content stage, removing the white strip exposed below the list without changing the page's white surfaces.
+
+Acceptance:
+- The default contacts shell and `.contact-stage` both use `#FAFAFA`.
+- Existing white search/list surfaces remain white.
+- Silver Butterfly and WeChat theme-specific shell backgrounds remain intact.
+- Bottom navigation geometry and Home Indicator appearance/behavior remain unchanged.
+
+
+Release receipt: QA Worker v178 deployed from candidate `8abeaf52923ebcb39d5270dbe066b089d33b7faf`; verify run `45784272072` and release run `45785677703` succeeded. No main merge or production deployment.
 ### AI-IMG-001 — Complete role-based image generation and gallery
 **Priority:** P1 · **Status:** IN PROGRESS
 
@@ -512,6 +525,38 @@ Acceptance:
 - Unsupported or platform-limited capabilities are listed honestly; static build success alone is not treated as device verification.
 - No production deployment, Android release, or existing user data is changed without separate approval.
 
+
+## Next version TODO — API-CONFIG-002 / 003 / 004 (owner decision, 2026-11-23)
+
+These three items are approved as tracked technical debt, **not included in v120 scope**.
+Do not mark complete on the strength of UI controls or simulated checks.
+
+### API-CONFIG-002 — Enforce cost and context budgets across actual requests
+**Priority:** P1 · **Status:** TODO (next version)
+
+- Inventory all direct fetch calls and PhoneAPI/PhoneStream callers.
+- Define effective max output tokens and recent N messages precedence when role settings differ.
+- Make limit behavior explicit in UI; preserve role persona, long-term memories and worldbooks while bounding budget.
+- Measure actual outbound payloads against a fixture, including streaming, group and offline chat.
+- Verify limits never silently revert when switching API profiles or returning from background.
+
+### API-CONFIG-003 — Protect stored and exported API credentials
+**Priority:** P1 · **Status:** TODO (next version)
+
+- Password-masked input is not encrypted-at-rest; localStorage and current JSON export store plaintext Key.
+- Evaluate a safe, user-controlled encrypted backup with reliable cross-device restore and recovery messaging.
+- Never claim browser localStorage provides secure secret storage; avoid introducing unrecoverable ciphertext.
+- No automatic export of credentials or sending them to public logs/QA fixtures.
+
+### API-CONFIG-004 — Gemini native protocol support
+**Priority:** P1 · **Status:** TODO (next version)
+
+- Current URL bridge uses Google's OpenAI-compatible endpoint, not native generateContent.
+- Implement explicit protocol adapter(s) for native model listing, request bodies, errors, auth and streaming without changing existing OpenAI/reverse-proxy behavior.
+- Verify actual compatible models and timeout/CORS behavior with opt-in non-public credentials only.
+- Isolate cross-provider request formats to avoid breaking existing stored profiles.
+
+
 ## Parallel work plan
 
 Safe to parallelize:
@@ -528,3 +573,18 @@ Do not parallelize:
 
 
 Only after these reports are reviewed should implementation tasks be assigned.
+
+
+## R91-CHAT-UI-01 — Chat and desktop photo visual finish
+**Priority:** P1 · **Status:** IN PROGRESS · **Authorization:** owner request, 2026-12-04
+
+- Stack on R90 candidate head `b8552b4a408bb2961df4eacce306e884b4f22d98`; do not rewrite main, merge, or publish QA from this task.
+- Keep the existing video-call and photo-picker actions. Replace their camera/image glyphs with approved Mao. Soft SVG assets; do not remove the call button or add another composer button.
+- When chat/profile/Moments covers have no user image, show a clear light-grey upload target. Preserve existing click-to-upload handlers. Uploaded images stay sharp; no blur or fog veil.
+- On the desktop home, the two image areas are the postcard background and polaroid photo. Reset only these two preview/default image values once, preserve avatar/name/signature and all other data, and show neutral grey placeholders. Both areas open the user's image picker; uploads remain sharp.
+- Add mobile chat-list swipe actions for pin, unread, mute and remove. Delete is pale red, requires confirmation, and hides only the list entry; chat history and group records remain intact. Use existing pin/read-pointer contracts and make mute suppress notification popups.
+- Remove the redundant contact-list tagline if it is rendered, including late-rendered copies. Do not add a second contact-group system.
+- Keep the original monochrome bunny only as the missing-avatar fallback; preserve uploaded and group avatars.
+- Moments source already removes preview/test IDs beginning `m_seed_` and `m_test_`, plus SVG placeholder images, while preserving real records. Do not clear all user posts.
+- Acceptance: Node contract tests, Chromium mobile interaction tests, existing chat regression/build gates, and later QA verification at 375/390/430px. No merge, QA publish, or production release is included.
+

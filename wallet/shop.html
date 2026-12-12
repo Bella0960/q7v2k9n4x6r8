@@ -7,7 +7,9 @@
 <title>商店</title>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -684,43 +686,10 @@
   function canUseRoleCard(card, total) {
     return !!(window.RoleFamilyCards && window.RoleFamilyCards.canUse(card, total));
   }
-  function appendChatHistoryMessage(roleId, message) {
-    if (!roleId || !message) return false;
-    try {
-      var storage = window.PhoneStorage;
-      var history = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + roleId) || '[]');
-      if (!Array.isArray(history)) throw new Error('聊天记录格式无法识别');
-
-      var next = history.slice();
-      next.push(message);
-      var saved = false;
-      if (storage && typeof storage.saveChatHistory === 'function') {
-        saved = storage.saveChatHistory(roleId, next) === true;
-      } else {
-        localStorage.setItem('chat_history_' + roleId, JSON.stringify(next));
-        saved = true;
-      }
-      if (!saved) throw new Error('聊天记录写入失败');
-
-      var verified = storage && typeof storage.getChatHistory === 'function'
-        ? storage.getChatHistory(roleId)
-        : JSON.parse(localStorage.getItem('chat_history_' + roleId) || '[]');
-      var last = Array.isArray(verified) && verified.length ? verified[verified.length - 1] : null;
-      if (!Array.isArray(verified) || verified.length !== next.length ||
-          !last || last.role !== message.role || last.type !== message.type ||
-          last.time !== message.time ||
-          (message.text !== undefined && last.text !== message.text) ||
-          (message.gift && (!last.gift || last.gift.name !== message.gift.name ||
-            last.gift.price !== message.gift.price))) {
-        throw new Error('聊天记录写入后校验失败');
-      }
-      return true;
-    } catch (error) {
-      console.error('[Wallet:shop] chat history persistence failed:', error);
-      return false;
-    }
+  async function appendChatHistoryMessage(roleId, message) {
+    if (!roleId || !message || !window.ChatHistoryAtomic) return false;
+    var saved = await window.ChatHistoryAtomic.appendIf(roleId, message, null, []);
+    return !!(saved && saved.ok);
   }
   function notifyRoleCardIssuer(card, message) {
     if (!card || !card.roleId) return false;
@@ -733,8 +702,13 @@
   function renderPayMethods(total) {
     var box = document.getElementById('payMethods');
     var cp = getClosePay();
+    var recovering = false;
+    try {
+      var pending = JSON.parse(localStorage.getItem('shop_checkout_pending_v1'));
+      recovering = !!pending && cp?.history?.some(h => h && h.txnId === pending.id);
+    } catch (_) {}
     var canClose = cp && cp.enabled && cp.roleName &&
-                   (Number(cp.used) || 0) + total <= (Number(cp.limit) || 0);
+                   (recovering || (Number(cp.used) || 0) + total <= (Number(cp.limit) || 0));
     var roleCardApi = window.RoleFamilyCards;
     var roleCards = roleCardApi ? roleCardApi.readAll().filter(function (card) {
       return card && card.status === 'active';
@@ -1028,18 +1002,51 @@
     document.getElementById('cartView').style.display = 'block';
   }
 
+  // 钱包唯一写锁：串行化跨标签支付，页面级 busy 挡连点；每笔订单一个幂等键。
+  var _payBusy = false;
   function doPay() {
+    if (_payBusy) { showToast('订单正在处理，请稍候'); return; }
+    var ledger = window.WalletLedger;
+    if (!ledger?.captureSession) { showToast('钱包账本不可用'); return; }
+    var active = ledger.captureSession(), method = payMethod, itemsKey = JSON.stringify(payItems);
+    var party = function () {
+      var cp = method === 'close_pay' && getClosePay();
+      return cp ? JSON.stringify([cp.roleId, cp.roleName]) : '';
+    };
+    var recipient = party();
+    _payBusy = true;
+    var locks = navigator.locks;
+    if (!locks || typeof locks.request !== 'function') {
+      _payBusy = false;
+      showToast('当前浏览器无法安全锁定钱包，支付未执行');
+      return;
+    }
+    return locks.request('maomao-wallet-workData-v1', { mode: 'exclusive' }, function () {
+      if (!active() || payMethod !== method || itemsKey !== JSON.stringify(payItems) || recipient !== party()) throw Error('stale');
+      return doPayUnderLock(itemsKey, recipient);
+    }).catch(function () {
+      showToast('支付未完成，请检查订单后重试');
+    }).finally(function () {
+      _payBusy = false;
+    });
+  }
+
+  async function doPayUnderLock(itemsKey, recipient) {
     const total = payItems.reduce((s,c) => s + c.price, 0);
+    var checkoutTxn = WalletLedger.checkoutUnderLock(localStorage, 'shop', payFromCart ? JSON.stringify(payItems) : null, itemsKey, payMethod, total, recipient);
+    var txnId = checkoutTxn.id;
     var roleFamilyCard = getRoleCardFromMethod(payMethod);
     if (payMethod.indexOf('role_card:') === 0) {
-      if (!roleFamilyCard || !canUseRoleCard(roleFamilyCard, total)) {
+      var replay = roleFamilyCard?.history?.some(h => h && h.txnId === txnId);
+      if (!roleFamilyCard || (!replay && !canUseRoleCard(roleFamilyCard, total))) {
         showToast('这张亲属卡的额度不足或已停用');
         payMethod = 'normal';
         renderPayMethods(total);
         return;
       }
+      checkoutTxn.start();
       var roleCardSpend = window.RoleFamilyCards.consume(
-        roleFamilyCard.id, total, '商店 · ' + payItems.map(function (item) { return item.cn; }).join('、'), 'shop'
+        roleFamilyCard.id, total, '商店 · ' + payItems.map(function (item) { return item.cn; }).join('、'), 'shop', txnId
       );
       if (!roleCardSpend || !roleCardSpend.ok) {
         showToast(roleCardSpend && roleCardSpend.reason === 'storage' ? '亲属卡记录保存失败，请重试' : '亲属卡额度已变化，请重新选择支付方式');
@@ -1051,71 +1058,55 @@
     const now = new Date();
     const timeStr = (now.getMonth()+1) + '月' + now.getDate() + '日';
     const itemsDesc = payItems.map(c => c.cn).join('、');
-    var chatNoticeFailed = false;
+    var chatNotices = [];
 
-    // 记账：写 finance_records
-    try {
-      const list = JSON.parse(localStorage.getItem('finance_records') || '[]');
-      payItems.forEach(c => {
-        list.push({ amount: c.price, type: 'expense',
-          category: payMethod === 'close_pay' ? '亲密付' : (payMethod.indexOf('role_card:') === 0 ? '亲属卡' : '购物'),
-          note: (payMethod === 'close_pay'
-            ? '亲密付给' + ((getClosePay()||{}).roleName||'TA') + ' · '
-            : (roleFamilyCard ? roleFamilyCard.roleName + ' 亲属卡代付 · ' : '商店 · ')) + c.cn,
-          time: timeStr });
-      });
-      localStorage.setItem('finance_records', JSON.stringify(list));
-    } catch(e) {}
-
-    // 亲密付：扣钱包余额 + 写钱包明细 + 更新额度 + 发聊天消息
     if (payMethod === 'close_pay') {
+      // 亲密付：钱包扣款 + 钱包明细 + finance 投影统一走 WalletLedger，
+      // 幂等键保证重复支付只扣一次，失败不假装成功。
+      var cp = getClosePay();
+      if (!WalletLedger.closePayUnderLock(localStorage, checkoutTxn, cp, total, '商店 · ' + itemsDesc)) {
+        showToast('支付未确认，请核对余额和额度，使用原订单重试');
+        return;
+      }
+      if (cp.roleId) {
+        chatNotices.push(() => appendChatHistoryMessage(cp.roleId, {
+          role: 'user', type: 'text',
+          text: '刚刚帮你付了 ¥' + total + '（' + itemsDesc + '），喜欢就好。',
+          time: Date.now()
+        }));
+      }
+    } else {
+      // 普通/亲属卡支付不扣钱包余额，仅记账；用 txnId 去重防重复入账，
+      // 写后回读验证，失败如实提示而非假装记账成功。
+      if (!roleFamilyCard) checkoutTxn.start();
+      var financeOk = true;
       try {
-        var cp = getClosePay();
-        if (cp) {
-          // 扣钱包余额
-          var wd = JSON.parse(localStorage.getItem('workData') || 'null') || { balance: 1000, history: [] };
-          if (typeof wd.balance !== 'number') wd.balance = 1000;
-          if (!Array.isArray(wd.history)) wd.history = [];
-          wd.balance = Math.round((wd.balance - total) * 100) / 100;
-          wd.history.unshift({ type: 'expense', category: 'close_pay',
-            title: '亲密付 · ' + cp.roleName + ' · ' + itemsDesc,
-            amount: total, time: Date.now() });
-          localStorage.setItem('workData', JSON.stringify(wd));
-
-          // 更新亲密付额度
-          cp.used = Math.round(((Number(cp.used)||0) + total) * 100) / 100;
-          if (!Array.isArray(cp.history)) cp.history = [];
-          cp.history.push({ amount: total, note: '商店 · ' + itemsDesc, time: Date.now() });
-          localStorage.setItem('close_pay', JSON.stringify(cp));
-
-          // 给对方发一条聊天消息；支付状态独立保存，通知失败单独提示。
-          if (cp.roleId) {
-            var noticeSaved = appendChatHistoryMessage(cp.roleId, {
-              role: 'user',
-              type: 'text',
-              text: '刚刚帮你付了 ¥' + total + '（' + itemsDesc + '），喜欢就好。',
-              time: Date.now()
-            });
-            if (!noticeSaved) chatNoticeFailed = true;
-          }
+        const list = JSON.parse(localStorage.getItem('finance_records') || '[]');
+        if (!list.some(r => r && r.txnId === txnId)) {
+          payItems.forEach(c => {
+            list.push({ txnId: txnId, amount: c.price, type: 'expense',
+              category: payMethod.indexOf('role_card:') === 0 ? '亲属卡' : '购物',
+              note: (roleFamilyCard ? roleFamilyCard.roleName + ' 亲属卡代付 · ' : '商店 · ') + c.cn,
+              time: timeStr });
+          });
+          const bytes = JSON.stringify(list);
+          localStorage.setItem('finance_records', bytes);
+          financeOk = localStorage.getItem('finance_records') === bytes;
         }
-      } catch(e) {}
+      } catch(e) { financeOk = false; }
+      if (!financeOk) { showToast('账本未确认，请使用原订单重试'); return; }
     }
 
     if (roleFamilyCard) {
-      if (!notifyRoleCardIssuer(roleFamilyCard,
+      chatNotices.push(() => notifyRoleCardIssuer(roleFamilyCard,
         '我刚刚使用你给我的' + (roleFamilyCard.kind === 'intimate' ? '亲密付' : '亲属卡') +
         '在商店买了' + payItems.map(function (item) { return item.cn; }).join('、') +
         '，共 ¥' + total.toFixed(2) + '。本月已经使用 ¥' +
-        window.RoleFamilyCards.usedThisMonth(roleFamilyCard).toFixed(2) + '。')) {
-        chatNoticeFailed = true;
-      }
+        window.RoleFamilyCards.usedThisMonth(roleFamilyCard).toFixed(2) + '。'));
     }
 
-    // 写入订单
-    const orders = loadOrders();
-    orders.push({ roleName: '我', roleBg: '#111', items: payItems.map(c=>({cn:c.cn,price:c.price})), total, ts: Date.now(), payMethod });
-    saveOrders(orders);
+    checkoutTxn.finish({ roleName: '我', roleBg: '#111', items: payItems.map(c=>({cn:c.cn,price:c.price})), total, ts: Date.now(), payMethod });
+    if (payFromCart) { shopCart = []; updateBadge(); }
     // 弹小票
     document.getElementById('rOrder').textContent = String(Math.floor(Math.random()*9000)+1000);
     document.getElementById('rBody').innerHTML =
@@ -1133,6 +1124,7 @@
        </div>`).join('');
     document.getElementById('payView').style.display = 'none';
     document.getElementById('receiptBox').classList.add('show');
+    var chatNoticeFailed = (await Promise.all(chatNotices.map(send => send()))).includes(false);
     if (chatNoticeFailed) {
       showToast('订单已完成，但聊天通知未保存；请稍后在对应聊天中补发');
     }
@@ -1141,7 +1133,6 @@
   function closeReceipt() {
     document.getElementById('receiptBox').classList.remove('show');
     // 仅购物车结算时清空真实购物车；“立即购买”不动购物车
-    if (payFromCart) { shopCart = []; saveCart(shopCart); }
     payItems = [];
     document.getElementById('doneView').style.display = 'block';
     window.scrollTo(0, 0);
@@ -1166,9 +1157,9 @@
   updateBadge();
 
   // 给指定角色发一条礼物消息（模拟 TA 送你东西）
-  function sendGiftToRole(roleId, product) {
+  async function sendGiftToRole(roleId, product) {
     if (!product) return false;
-    var saved = appendChatHistoryMessage(roleId, {
+    var saved = await appendChatHistoryMessage(roleId, {
       role: 'ai',
       type: 'gift',
       gift: { name: product.cn, price: product.price, status: '正在派送中' },

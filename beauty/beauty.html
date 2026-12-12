@@ -5,6 +5,7 @@
 <title>聊天美化 · 小手机</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
+<script src="../shared/js/statusbar-control.js"></script>
 <script src="../shared/js/wallpaper-store.js?v=20261026v2"></script>
 <script src="../shared/js/chat-beauty.js?v=20261102v3"></script>
 <link rel="stylesheet" href="../shared/css/chat-beauty-runtime.css?v=20261031v1">
@@ -471,6 +472,11 @@
   .theme-art-silver-butterfly .art-left{background:rgba(255,255,255,.82);border:1px solid rgba(215,215,221,.8)}
   .theme-art-silver-butterfly .art-right{background:#d5d5dc}
   .theme-art-silver-butterfly .art-bottom{background:#c9c9d0}
+  .theme-art-atmosphere{background:linear-gradient(180deg,#fafafa 30%,#e6e6e6)}
+  .theme-art-atmosphere .art-top{background:#9a9a9e}
+  .theme-art-atmosphere .art-left{background:transparent;border-bottom:1px solid #252525;border-radius:0;bottom:26px}
+  .theme-art-atmosphere .art-right{background:transparent;border-bottom:1px solid #252525;border-radius:0;bottom:14px}
+  .theme-art-atmosphere .art-bottom{background:#cfcfd3}
   .theme-choice-copy{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:4px}
   .theme-choice-index{font:9px/1.2 Arial,sans-serif;letter-spacing:1.25px;color:#999}
   .theme-choice-copy strong{font-size:15px;line-height:1.35;font-weight:600;color:#111}
@@ -954,38 +960,43 @@
       <div class="theme-page-intro">
         <div class="theme-page-kicker">CHAT DISPLAY / 全局</div>
         <h2>聊天页面主题</h2>
-        <p>这里切换整套聊天界面。气泡颜色、圆角与字号仍在「可视化调节」中独立控制。</p>
+        <p>Archive V19 是当前唯一聊天视觉。历史外观配置保留归档，不再覆盖正式聊天界面。</p>
       </div>
       <div class="theme-choice-list" role="group" aria-label="全局聊天页面主题">
         <button class="theme-choice" type="button" id="chatThemeDefaultOption" data-theme-value="default" aria-pressed="false">
-          <span class="theme-choice-art theme-art-default" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
-          <span class="theme-choice-copy"><span class="theme-choice-index">01 / ORIGINAL</span><strong>默认主题</strong><span class="theme-choice-desc">保留 MAOMAO 原有聊天界面与发送按钮。</span></span>
+          <span class="theme-choice-art" aria-hidden="true" style="background:#f7f7f7;border:1px solid #dedede;border-radius:0;display:grid;place-items:center;font:10px Courier New,monospace;letter-spacing:1px;color:#888">ARCHIVE / V19</span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">01 / ARCHIVE</span><strong>Archive V19</strong><span class="theme-choice-desc">唯一正式聊天视觉。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
-        <button class="theme-choice" type="button" id="chatThemeIMessageOption" data-theme-value="imessage" aria-pressed="false">
+        <button class="theme-choice" type="button" id="chatThemeIMessageOption" hidden disabled style="display:none!important" data-theme-value="imessage" aria-pressed="false">
           <span class="theme-choice-art theme-art-imessage" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
           <span class="theme-choice-copy"><span class="theme-choice-index">02 / MESSAGE</span><strong>iMessage 短信</strong><span class="theme-choice-desc">全局切换顶部、消息区与输入栏的短信风格。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
 
-        <button class="theme-choice" type="button" id="chatThemeQQOption" data-theme-value="qq" aria-pressed="false">
+        <button class="theme-choice" type="button" id="chatThemeQQOption" hidden disabled style="display:none!important" data-theme-value="qq" aria-pressed="false">
           <span class="theme-choice-art theme-art-qq" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
           <span class="theme-choice-copy"><span class="theme-choice-index">03 / QQ</span><strong>QQ 风格</strong><span class="theme-choice-desc">浅灰暖调背景、白色对方气泡、绿色自己气泡、蓝色发送按钮。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
-        <button class="theme-choice" type="button" id="chatThemeSilverButterflyOption" data-theme-value="silver-butterfly" aria-pressed="false">
+        <button class="theme-choice" type="button" id="chatThemeSilverButterflyOption" hidden disabled style="display:none!important" data-theme-value="silver-butterfly" aria-pressed="false">
           <span class="theme-choice-art theme-art-silver-butterfly" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
           <span class="theme-choice-copy"><span class="theme-choice-index">04 / SILVER BUTTERFLY</span><strong>银蝶之境</strong><span class="theme-choice-desc">珍珠雾白、半透明玻璃与银色晶蝶，覆盖聊天、联系人和动态页面。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
-        <button class="theme-choice" type="button" id="chatThemeWechatOption" data-theme-value="wechat" aria-pressed="false">
+        <button class="theme-choice" type="button" id="chatThemeWechatOption" hidden disabled style="display:none!important" data-theme-value="wechat" aria-pressed="false">
           <span class="theme-choice-art theme-art-wechat" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
           <span class="theme-choice-copy"><span class="theme-choice-index">05 / WECHAT</span><strong>微信</strong><span class="theme-choice-desc">整套微信风格页面；消息气泡独立选择，不会随页面主题强制改变。</span></span>
           <span class="theme-choice-mark" aria-hidden="true">✓</span>
         </button>
+        <button class="theme-choice" type="button" id="chatThemeAtmosphereOption" hidden disabled style="display:none!important" data-theme-value="atmosphere" aria-pressed="false">
+          <span class="theme-choice-art theme-art-atmosphere" aria-hidden="true"><i class="art-top"></i><i class="art-left"></i><i class="art-right"></i><i class="art-bottom"></i></span>
+          <span class="theme-choice-copy"><span class="theme-choice-index">06 / MONOCHROME</span><strong>薄影</strong><span class="theme-choice-desc">轻薄文字、无底色消息与侧滑会话面板；支持深浅切换，保留独立气泡设置。</span></span>
+          <span class="theme-choice-mark" aria-hidden="true">✓</span>
+        </button>
       </div>
       <p class="theme-page-status" id="chatThemeStatus" aria-live="polite">正在读取当前聊天主题…</p>
-      <p class="theme-page-footnote">THEME IS GLOBAL · 所有角色共用此主题，不覆盖单独的气泡美化设置。</p>
+      <p class="theme-page-footnote">ARCHIVE V19 · 历史主题与气泡配置已冻结，原始数据保留。</p>
     </div>
 
     <!-- ============ Tab 2：深度自定义（原有 CSS 预设管理，原样保留） ============ -->
@@ -2464,7 +2475,8 @@ document.getElementById('importFile').addEventListener('change', function(e){
      [document.getElementById('chatThemeIMessageOption'), 'imessage'],
      [document.getElementById('chatThemeQQOption'), 'qq'],
      [document.getElementById('chatThemeSilverButterflyOption'), 'silver-butterfly'],
-     [document.getElementById('chatThemeWechatOption'), 'wechat']].forEach(function (pair) {
+     [document.getElementById('chatThemeWechatOption'), 'wechat'],
+     [document.getElementById('chatThemeAtmosphereOption'), 'atmosphere']].forEach(function (pair) {
       if (!pair[0]) return;
       var selected = current === pair[1];
       pair[0].classList.toggle('selected', selected);
@@ -2476,11 +2488,13 @@ document.getElementById('importFile').addEventListener('change', function(e){
       else if (current === 'qq') status.textContent = '当前全局主题：QQ 风格。浅灰暖调背景、白色对方气泡、绿色自己气泡、蓝色发送按钮。';
       else if (current === 'silver-butterfly') status.textContent = '当前全局主题：银蝶之境。聊天首页、聊天详情、联系人和动态将统一使用珍珠白玻璃主题。';
       else if (current === 'wechat') status.textContent = '当前全局主题：微信。聊天首页、单聊、通讯录和朋友圈统一切换；气泡在商城单独选择。';
-      else status.textContent = '当前全局主题：默认聊天主题。原有气泡细节、CSS 预设与聊天记录均会保留。';
+      else if (current === 'atmosphere') status.textContent = '当前全局主题：薄影。轻薄文字、无底色消息与侧滑会话面板，支持深浅切换；独立气泡设置仍然保留。';
+      else status.textContent = '当前全局主题：Archive V19。历史外观已停止生效，聊天记录保留。';
     }
   }
   function chooseChatTheme(theme) {
     var status = document.getElementById('chatThemeStatus');
+    if (theme !== 'default') { if (status) status.textContent = '历史主题已退役，当前仅使用 Archive V19。'; return; }
     if (!window.ChatBeauty || typeof ChatBeauty.setThemePreset !== 'function') {
       if (status) status.textContent = '主题模块尚未加载，请返回后重新打开此页面。';
       return;
@@ -2491,7 +2505,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
     }
     refreshChatThemeSelection();
     try { window.dispatchEvent(new CustomEvent('maomao:chat-theme-change', { detail: { theme: theme } })); } catch (e) {}
-    var msg = theme === 'wechat' ? '已应用微信页面主题' : (theme === 'silver-butterfly' ? '已应用银蝶之境主题' : (theme === 'imessage' ? '已应用 iMessage 短信主题' : (theme === 'qq' ? '已应用 QQ 风格主题' : '已恢复默认聊天主题')));
+    var msg = theme === 'wechat' ? '已应用微信页面主题' : (theme === 'silver-butterfly' ? '已应用银蝶之境主题' : (theme === 'imessage' ? '已应用 iMessage 短信主题' : (theme === 'qq' ? '已应用 QQ 风格主题' : (theme === 'atmosphere' ? '已应用薄影主题' : '当前使用 Archive V19'))));
     if (typeof showToast === 'function') showToast(msg);
   }
   document.getElementById('chatThemeDefaultOption').addEventListener('click', function () { chooseChatTheme('default'); });
@@ -2499,6 +2513,7 @@ document.getElementById('importFile').addEventListener('change', function(e){
   document.getElementById('chatThemeQQOption').addEventListener('click', function () { chooseChatTheme('qq'); });
   document.getElementById('chatThemeSilverButterflyOption').addEventListener('click', function () { chooseChatTheme('silver-butterfly'); });
   document.getElementById('chatThemeWechatOption').addEventListener('click', function () { chooseChatTheme('wechat'); });
+  document.getElementById('chatThemeAtmosphereOption').addEventListener('click', function () { chooseChatTheme('atmosphere'); });
   window.addEventListener('pageshow', refreshChatThemeSelection);
 
   document.getElementById('beautyTabs').addEventListener('click', function (e) {

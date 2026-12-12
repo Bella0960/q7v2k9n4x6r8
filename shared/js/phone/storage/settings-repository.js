@@ -62,7 +62,7 @@
             idField: 'key',         // 用设置项 key 作为"实体 id"
             storage: storage || _PS.result
         });
-        this._keys = {};
+        this._keys = Object.create(null);
         for (var i = 0; i < SETTING_KEYS.length; i++) {
             this._keys[SETTING_KEYS[i].key] = SETTING_KEYS[i];
         }
@@ -117,7 +117,7 @@
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'unmanaged settings key: ' + key, retryable: false } };
         }
-        var r = this._storage.rawGet(key, meta.expectedType === 'object' ? 'object' : undefined);
+        var r = this._storage.rawGet(key, meta.expectedType === 'any' ? undefined : meta.expectedType);
         return r;  // 透传 NOT_FOUND / CORRUPT_DATA / DB_UNAVAILABLE
     };
 
@@ -139,7 +139,20 @@
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'settings key "' + key + '" expects object', retryable: false } };
         }
-        return this._storage.rawSet(key, value);
+        if (!this._storage || typeof this._storage.rawSetVerified !== 'function') {
+            return { ok: false, error: { code: 'DB_UNAVAILABLE', message: 'verified settings write unavailable', retryable: true } };
+        }
+        var serialized;
+        try {
+            serialized = meta.expectedType === 'string' ? value : JSON.stringify(value);
+            if (meta.expectedType === 'object') {
+                var parsed = JSON.parse(serialized);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw Error('invalid object');
+            }
+        } catch (e) {
+            return { ok: false, error: { code: 'VALIDATION_FAILED', message: 'invalid settings serialization', retryable: false } };
+        }
+        return this._storage.rawSetVerified(key, serialized);
     };
 
     /**
@@ -150,7 +163,10 @@
             return { ok: false, error: { code: 'VALIDATION_FAILED',
                 message: 'unmanaged settings key: ' + key, retryable: false } };
         }
-        return this._storage.rawRemove(key);
+        if (!this._storage || typeof this._storage.rawRemoveVerified !== 'function') {
+            return { ok: false, error: { code: 'DB_UNAVAILABLE', message: 'verified settings removal unavailable', retryable: true } };
+        }
+        return this._storage.rawRemoveVerified(key);
     };
 
     /* ---------- 聚合读写 ---------- */

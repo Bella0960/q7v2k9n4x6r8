@@ -5,6 +5,7 @@
   if (global.MAOMAOCallExperience) return;
 
   var activeSession = null;
+  var activeInvitation = null;
 
   function safeImageSource(value) {
     var source = String(value || '').trim();
@@ -107,6 +108,8 @@
       activeSession.open();
       return true;
     }
+    // An explicit outgoing call supersedes an unanswered incoming invitation.
+    if (activeInvitation) activeInvitation.close();
 
     var host = document.querySelector('.phone-mockup') || document.body;
     var fixedLayer = host === document.body;
@@ -222,6 +225,16 @@
     host.appendChild(mini);
 
     var titleEl = layer.querySelector('[data-call-title]');
+    // Initialize the visible title for both private and group calls before any
+    // connection/switch event; the template default is voice-only.
+    titleEl.textContent = isGroupCall
+      ? (type === 'video' ? '群视频通话' : '群语音通话')
+      : (type === 'video' ? '视频通话' : '语音通话');
+    layer.setAttribute('aria-label', titleEl.textContent);
+    var switchLabel = layer.querySelector('[data-switch-label]');
+    // The template defaults to a voice call ("切换视频"); video entry must offer
+    // the actual inverse action immediately, before the first updateMode().
+    if (switchLabel) switchLabel.textContent = type === 'video' ? '切换语音' : '切换视频';
     var timerEl = layer.querySelector('[data-call-timer]');
     var stateEl = layer.querySelector('[data-call-state]');
     var roleNameEl = layer.querySelector('[data-role-name]');
@@ -230,7 +243,6 @@
     var form = layer.querySelector('[data-call-form]');
     var input = layer.querySelector('[data-call-input]');
     var sendButton = layer.querySelector('[data-call-send]');
-    var switchLabel = layer.querySelector('[data-switch-label]');
     var groupView = layer.querySelector('[data-group-view]');
     var groupGrid = layer.querySelector('[data-group-grid]');
     var groupCount = layer.querySelector('[data-group-count]');
@@ -336,7 +348,6 @@
     createAvatar(layer.querySelector('[data-role-video]'), roleAvatar, displayName);
     createAvatar(layer.querySelector('[data-self-avatar]'), myAvatar, myName);
     if (isGroupCall) {
-      titleEl.textContent = type === 'video' ? '群视频通话' : '群语音通话';
       layer.querySelector('.maomao-call-kicker').textContent = 'MAOMAO / GROUP CALL';
       groupView.hidden = false;
       groupCount.textContent = groupParticipants.length + ' 位角色';
@@ -469,7 +480,7 @@
       mini.hidden = false;
     }
 
-    function addCallRecord() {
+    async function addCallRecord() {
       var visibleMessages = currentMessages();
       var record = {
         role: 'user',
@@ -493,7 +504,7 @@
         var history = readHistory();
         // Never mutate a potentially shared history array before persistence succeeds.
         var next = Array.isArray(history) ? history.concat([record]) : null;
-        if (!next || typeof saveMessages !== 'function' || saveMessages(next) !== true) {
+        if (!next || typeof appendChatSafely !== 'function' || !await appendChatSafely([record])) {
           if (typeof showToast === 'function') showToast('通话已结束，但通话记录保存失败');
           return false;
         }
@@ -519,7 +530,9 @@
       if (connectTimer) global.clearTimeout(connectTimer);
       if (tickTimer) global.clearInterval(tickTimer);
       duration = connected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
-      addCallRecord();
+      addCallRecord().catch(function () {
+        if (typeof showToast === 'function') showToast('通话记录保存失败');
+      });
       layer.remove();
       mini.remove();
       global.document.removeEventListener('keydown', onKeydown);
@@ -654,5 +667,57 @@
     return true;
   }
 
-  global.MAOMAOCallExperience = { start: start };
+  // Incoming calls use the same in-chat engine; never navigate to the legacy call page.
+  // A call may start only after the person taps Accept.
+  function invite(character) {
+    if (!character || !character.id || activeSession) return false;
+    var roleId = String(character.id);
+    if (activeInvitation) {
+      if (activeInvitation.roleId === roleId) return true;
+      activeInvitation.close();
+    }
+    var host = document.querySelector('.phone-mockup') || document.body;
+    var panel = document.createElement('section');
+    panel.className = 'maomao-call-invite' + (host === document.body ? ' is-fixed' : '');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', '语音来电');
+    panel.innerHTML = [
+      '<div class="maomao-call-invite-card">',
+        '<div class="maomao-call-invite-avatar" data-invite-avatar></div>',
+        '<strong class="maomao-call-invite-name" data-invite-name></strong>',
+        '<p class="maomao-call-invite-caption">邀请你语音通话</p>',
+        '<div class="maomao-call-invite-actions">',
+          '<button type="button" data-invite-action="decline">拒绝</button>',
+          '<button type="button" data-invite-action="accept">接听</button>',
+        '</div>',
+      '</div>'
+    ].join('');
+    panel.querySelector('[data-invite-name]').textContent = String(character.name || '联系人');
+    createAvatar(panel.querySelector('[data-invite-avatar]'),
+      character.avatar || character.avatarUrl || '', character.name);
+    function onKeydown(event) {
+      if (event.key === 'Escape') dismiss();
+    }
+    function dismiss() {
+      panel.remove();
+      document.removeEventListener('keydown', onKeydown);
+      if (activeInvitation && activeInvitation.element === panel) activeInvitation = null;
+    }
+    panel.addEventListener('click', function (event) {
+      var button = event.target.closest ? event.target.closest('[data-invite-action]') : null;
+      if (!button || !panel.contains(button)) return;
+      var action = button.getAttribute('data-invite-action');
+      dismiss();
+      if (action === 'accept' && !start('voice', character)) {
+        if (typeof global.showToast === 'function') global.showToast('语音通话暂不可用');
+      }
+    });
+    host.appendChild(panel);
+    document.addEventListener('keydown', onKeydown);
+    activeInvitation = { roleId: roleId, element: panel, close: dismiss };
+    return true;
+  }
+
+  global.MAOMAOCallExperience = { start: start, invite: invite };
 })(window);

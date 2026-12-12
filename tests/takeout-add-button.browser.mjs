@@ -313,22 +313,32 @@ async function runBottomBarChecks(page, baseUrl, check) {
     Math.abs(financeModal.x) <= 0.5 && Math.abs(financeModal.bottom - viewport.height) <= 0.5,
     { width: financeModal ? round(financeModal.width) : null, x: financeModal ? round(financeModal.x) : null, bottom: financeModal ? round(financeModal.bottom) : null });
 
-  // 聊天列表底栏（nav.js 注入的悬浮导航）
+  // 聊天列表底栏（R91 V11 flat full-width dock — not the legacy capsule）
   await page.goto(`${baseUrl}/chat/chat/chat.html`, { waitUntil: 'load' });
-  await page.waitForSelector('.floating-nav', { timeout: 5000 });
+  // nav.js renders the V19 root tabs above the list. The list fills
+  // the remaining height, with no legacy dock occupying its bottom edge.
+  const nav = '.archive-v19-rootnav';
+  await page.waitForSelector(nav + ' [data-archive-nav-key="chat"][aria-current="page"]', { timeout: 5000 });
   await settle(page);
-  const floatingNav = await measureElement(page, '.floating-nav');
-  check('聊天列表悬浮底栏未位移且保持居中胶囊', floatingNav && floatingNav.width < viewport.width - 20 &&
-    Math.abs(floatingNav.bottom - (viewport.height - 20)) <= 1 && floatingNav.x > 0,
-    { width: floatingNav ? round(floatingNav.width) : null, bottom: floatingNav ? round(floatingNav.bottom) : null, x: floatingNav ? round(floatingNav.x) : null });
+  const header = await measureElement(page, nav);
+  const list = await measureElement(page, '.main-stage');
+  check('V19 聊天导航可见、全宽、四个入口齐全', header && header.height > 0 &&
+    Math.abs(header.width - viewport.width) <= 2 && Math.abs(header.x) <= 2 &&
+    Math.abs(header.y) <= 2 && await page.locator(nav + ' .archive-tab:visible').count() === 4,
+    header);
+  check('聊天列表衔接导航，全宽贴底，无旧版悬浮栏', list && list.height > 0 &&
+    Math.abs(list.width - viewport.width) <= 2 && Math.abs(list.x) <= 2 &&
+    Math.abs(list.y - header.bottom) <= 1 && Math.abs(list.bottom - viewport.height) <= 1 &&
+    await page.locator('.floating-nav:visible, .bottom-nav:visible').count() === 0, list);
 
   // 聊天详情输入区
   await page.goto(`${baseUrl}/chat/chat/chat-detail.html`, { waitUntil: 'load' });
   await page.waitForSelector('.input-dock');
   await settle(page);
   const inputDock = await measureElement(page, '.input-dock');
-  check('聊天详情输入区贴底且未被撑高', inputDock && Math.abs(inputDock.width - viewport.width) <= 0.5 &&
-    Math.abs(inputDock.bottom - viewport.height) <= 1 && inputDock.height > 30 && inputDock.height < 90,
+  // V19 measures the full dock, including its internal padding.
+  check('V19 详情输入区全宽贴底且未被撑高', inputDock && Math.abs(inputDock.width - viewport.width) <= 0.5 &&
+    Math.abs(inputDock.x) <= 1 && Math.abs(inputDock.bottom - viewport.height) <= 1 && inputDock.height >= 48 && inputDock.height < 90,
     { width: inputDock ? round(inputDock.width) : null, bottom: inputDock ? round(inputDock.bottom) : null, height: inputDock ? round(inputDock.height) : null });
 
   // 设置页返回栏（顶部 header 内的返回按钮）
@@ -337,7 +347,7 @@ async function runBottomBarChecks(page, baseUrl, check) {
   await settle(page);
   const settingsBack = await measureElement(page, '.header .back-btn');
   check('设置页返回按钮未位移且尺寸正常', settingsBack && settingsBack.y > 0 && settingsBack.y < 100 &&
-    settingsBack.width >= 28 && settingsBack.width <= 40 && Math.abs(settingsBack.width - settingsBack.height) <= 1,
+    Math.abs(settingsBack.width - 34) <= 0.5 && Math.abs(settingsBack.height - 38) <= 0.5,
     { y: settingsBack ? round(settingsBack.y) : null, width: settingsBack ? round(settingsBack.width) : null, height: settingsBack ? round(settingsBack.height) : null });
 }
 

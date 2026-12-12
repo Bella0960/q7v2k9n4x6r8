@@ -1,0 +1,92 @@
+{
+  "generatedAt": "2026-12-12T05:14:23.494Z",
+  "throttle": 4,
+  "viewport": "390x844",
+  "messages": 5000,
+  "runs": {
+    "full": {
+      "navToRowsMs": 6150,
+      "firstRowAt": 3296,
+      "msgRows": 5000,
+      "domNodes": 17201,
+      "modeSpecificScrollHeight": 480135,
+      "renderMs": 1384.2,
+      "inputP50": 2.4,
+      "inputP95": 5.5,
+      "scrollP50": 148.5,
+      "scrollP95": 305.7,
+      "scrollJanky": 60,
+      "scrollFrames": 60,
+      "mountedAfterScroll": 5000,
+      "longTaskMeasured": true,
+      "longTasks": 68,
+      "longTaskMs": 19133,
+      "heapMB": 9.1,
+      "historyLength": 5000,
+      "initialTailVisible": true,
+      "firstVisibleIndex": 4993,
+      "topAndBottomVerified": true
+    },
+    "window": {
+      "navToRowsMs": 2084,
+      "firstRowAt": 1483,
+      "msgRows": 12,
+      "domNodes": 54,
+      "modeSpecificScrollHeight": 354945,
+      "renderMs": 49.1,
+      "inputP50": 2,
+      "inputP95": 4.4,
+      "scrollP50": 35.7,
+      "scrollP95": 46.8,
+      "scrollJanky": 36,
+      "scrollFrames": 61,
+      "mountedAfterScroll": 24,
+      "longTaskMeasured": true,
+      "longTasks": 8,
+      "longTaskMs": 1057,
+      "heapMB": 13.3,
+      "historyLength": 5000,
+      "initialTailVisible": true,
+      "firstVisibleIndex": 4993,
+      "topAndBottomVerified": true,
+      "wheelP95": 33.4,
+      "wheelTravel": 1287,
+      "searchHit": 2504,
+      "delayedImageDecoded": true,
+      "resize": [
+        {
+          "width": 375,
+          "top": 421.6875,
+          "longHeight": 220.75,
+          "imageHeight": 180
+        },
+        {
+          "width": 430,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        },
+        {
+          "width": 1280,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        },
+        {
+          "width": 390,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        }
+      ],
+      "sendToVisibleMs": 980,
+      "sendAndReturnVerified": true
+    }
+  },
+  "chromium": "156.0.8078.79",
+  "delta": {
+    "domNodesReduced": 99.7,
+    "navToRowsReductionPct": 66.1,
+    "renderFaster": 96.5
+  }
+}

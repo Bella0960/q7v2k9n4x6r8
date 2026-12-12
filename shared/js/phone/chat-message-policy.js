@@ -154,12 +154,44 @@
     return 'm' + String(time) + '-' + turnKey + '-' + String(index);
   }
 
+  // New online replies alone opt into sentence splitting. Stored content,
+  // translations, markup, links and code keep their original identities.
+  function splitNaturalReplyBubbles(parsed, mode) {
+    if (mode === 'single') return parsed;
+    var bubbles = [], translations = [];
+    parsed.bubbles.forEach(function (text, index) {
+      var translation = parsed.translations[index] || '';
+      if (translation || /https?:\/\/|www\.|[<>\[\]`]|(?:^|\n)\s*(?:[-*]|\d+[.)])\s/.test(text) ||
+          (mode !== 'multi' && Array.from(text).length < 12)) {
+        bubbles.push(text); translations.push(translation); return;
+      }
+      var parts = [], start = 0, match;
+      var boundary = /[。！？!?]+[”’」』）】]*/g;
+      while ((match = boundary.exec(text)) !== null) {
+        var end = match.index + match[0].length;
+        var part = text.slice(start, end).trim();
+        if (part) parts.push(part);
+        start = end;
+      }
+      var tail = text.slice(start).trim();
+      if (tail) parts.push(tail);
+      (parts.length > 1 ? parts : [text]).forEach(function (part) {
+        bubbles.push(part); translations.push('');
+      });
+    });
+    var merged = mergeReplyBubbles(bubbles, translations, mode, false);
+    return { thinks: parsed.thinks, narrations: parsed.narrations, bubbles: merged.bubbles, translations: merged.translations };
+  }
+
   // 把一次 AI 回复拆成逐条消息：一个气泡 = 一条消息，身份各自稳定。
   // 首条气泡携带 <narratage> 旁白，保证整轮旁白只渲染一次。
   // 新增字段 turnId / bubbleIndex / bubbleCount 全部是可选的，老记录读取不受影响。
   function buildReplyMessages(rawText, mode, meta) {
     meta = meta && typeof meta === 'object' ? meta : {};
     var parsed = parseReplyContent(rawText, mode);
+    if (meta.naturalSplit === true && mode !== 'legacy' && !parsed.narrations.length) {
+      parsed = splitNaturalReplyBubbles(parsed, normalizeReplyBubbleMode(mode));
+    }
     var baseTime = Number(meta.time) || Date.now();
     var turnId = String(meta.turnId || ('t' + baseTime));
     var pass = {};
@@ -349,7 +381,7 @@
     for (var i = 0; i < list.length; i++) {
       if (String(list[i] && list[i].mid) === info.mid) { message = list[i]; messageIndex = i; break; }
     }
-    if (!message) return null;
+    if (!message || message.type === 'recalled') return null;
     var group = getMessageBubbles(message);
     var count = group.bubbles.length || 1;
     var index = Math.min(Math.max(info.index, 0), count - 1);
@@ -402,17 +434,46 @@
     return false;
   }
 
-  // This is the historical search-index filter, not the final search-result check.
-  // Error messages remain in the indexed array so display indices stay aligned with
-  // the chat detail DOM; isSearchableMessage excludes errors at query time.
+  // Search indices must match renderAllMessages' visible-row indices exactly.
+  // Keep error messages in the index (but not search results); exclude hidden
+  // arrival and legacy-voice placeholders just like the chat timeline.
   function isOnlineSearchIndexVisible(message) {
-    if (!message || message.mode === 'date' || message.silent) return false;
+    if (!message || isHiddenFromOnlineTimeline(message)) return false;
     var text = String((message && (message.text || message.content)) || '');
     return text.indexOf('定位失败') === -1 && text.indexOf('Timeout expired') === -1;
   }
 
   function isErrorMessage(message) {
     return !!(message && (message.isError || message.role === 'system_error'));
+  }
+
+  function isChatHistoryStorageKey(key, contactId) {
+    if (typeof key !== 'string') return false;
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (scope && !scope.ready) return false;
+    var prefix = scope && scope.role !== 'super_admin'
+      ? '__mao_account_v1__' + encodeURIComponent(scope.accountId) + '__' : '';
+    var logical = prefix + 'chat_history_';
+    return contactId == null ? key.startsWith(logical) : key === logical + contactId;
+  }
+
+  function recallNotice(message) {
+    return message.recallBy ? message.recallBy + ' 撤回了一条消息' : '你撤回了一条消息';
+  }
+
+  function recallMessage(history, index, author) {
+    var target = history[index];
+    if (!target || target.type === 'recalled') return history;
+    return history.map(function (message, i) {
+      if (i === index) return {
+        mid: target.mid, time: target.time, role: 'system', type: 'recalled', recallBy: author
+      };
+      if (message && message.quote && target.mid != null &&
+          String(message.quote.mid) === String(target.mid)) {
+        return Object.assign({}, message, { quote: { mid: target.mid, recalled: true } });
+      }
+      return message;
+    });
   }
 
   function getMessageText(message) {
@@ -424,7 +485,7 @@
   }
 
   function isSearchableMessage(message) {
-    return isOnlineSearchIndexVisible(message) &&
+    return isOnlineSearchIndexVisible(message) && message.type !== 'recalled' &&
       !isErrorMessage(message) &&
       getMessageText(message).length > 0;
   }
@@ -452,6 +513,9 @@
     isHiddenFromOnlineTimeline: isHiddenFromOnlineTimeline,
     isOnlineSearchIndexVisible: isOnlineSearchIndexVisible,
     isErrorMessage: isErrorMessage,
+    isChatHistoryStorageKey: isChatHistoryStorageKey,
+    recallMessage: recallMessage,
+    recallNotice: recallNotice,
     getMessageText: getMessageText,
     isSentMessage: isSentMessage,
     isSearchableMessage: isSearchableMessage

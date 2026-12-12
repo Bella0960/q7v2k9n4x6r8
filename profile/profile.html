@@ -6,7 +6,7 @@
     <title>我的 · 小手机</title>
     <script src="../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../shared/js/native-feel.js"></script>
-    <script src="../shared/js/chat-beauty.js?v=20261102v3"></script>
+    <script src="../shared/js/chat-beauty.js?v=20261124qa158"></script>
     <script src="../shared/js/phone/phone_storage.js"></script>
     <style>
         /* 全局重置 */
@@ -158,8 +158,10 @@
             margin: 0 !important;
             line-height: 1.3;
             font-size: 0.688rem !important;
-            color: rgba(255, 255, 255, 0.85);
-            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+            color: #fff;
+            background: rgba(20, 20, 22, .68);
+            border-radius: 5px;
+            padding: 2px 5px;
             max-width: 190px;
             text-align: left;
             white-space: nowrap;
@@ -275,11 +277,56 @@
         }
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
-<link rel="stylesheet" href="../shared/css/profile-chat-themes.css?v=20261102v2">
-<link rel="stylesheet" href="../shared/css/wechat-theme-refinements.css?v=20261105v2">
+
 <script src="../shared/js/chat-page-theme.js?v=20261105v1"></script>
+
+
+
+<link rel="stylesheet" href="../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
+<style id="archive-v19-me-layout">
+body.r91-v11-profile .phone-mockup{display:flex!important;flex-direction:column!important;background:#f7f7f7!important;overflow:hidden!important}
+body.r91-v11-profile .profile-content{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;width:100%!important;padding:20px 25px 44px!important;box-sizing:border-box!important;overflow-y:auto!important;background:transparent!important;display:block!important}
+.archive-me-hero{position:relative;padding:30px 0}.archive-me-topline{display:flex;justify-content:space-between;margin-bottom:30px;font:9px 'Courier New',monospace;letter-spacing:1px;color:#999}
+.archive-me-portrait{display:flex;align-items:flex-end;gap:20px}.archive-me-frame{position:relative;flex:0 0 65px;width:65px}.archive-me-id{position:absolute;top:-10px;left:0;font:7px 'Courier New',monospace;color:#aaa;white-space:nowrap;max-width:90px;overflow:hidden;text-overflow:ellipsis}
+.archive-me-photo{display:flex;align-items:center;justify-content:center;width:65px;height:90px;padding:0;border:0;box-shadow:none;border-radius:0;background:#ddd;filter:grayscale(100%);mask-image:radial-gradient(ellipse at center,black 60%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse at center,black 60%,transparent 100%)}
+.archive-me-photo img{width:100%;height:100%;object-fit:cover}.archive-me-photo svg{width:26px;height:26px}
+.archive-me-line{height:1px;background:#d0d0d0;margin-top:6px;position:relative}.archive-me-line:after{content:'PORTRAIT / 01';position:absolute;right:0;top:4px;font:7px 'Courier New',monospace;color:#aaa;white-space:nowrap}
+.archive-me-info{min-width:0}.archive-me-info h1{font:24px 'Songti SC','STSong','SimSun',serif;letter-spacing:2px;margin:0 0 8px;overflow-wrap:anywhere;color:#333}.archive-me-mono{font:9px 'Courier New',monospace;color:#999;letter-spacing:1px}
+.archive-me-bio{font:13px/1.9 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px;color:#555;border-left:1px solid #e0e0e0;padding-left:10px;margin:11px 0 0;overflow-wrap:anywhere}
+.archive-me-stats{display:flex;gap:26px;margin:20px 0 40px}.archive-me-stats>div{display:flex;flex-direction:column;gap:4px}.archive-me-stats strong{font:18px 'Courier New',monospace;color:#333}.archive-me-stats small{font:8px 'Courier New',monospace;color:#999;letter-spacing:1px}
+.archive-me-section{display:flex;justify-content:space-between;align-items:baseline;font:9px 'Courier New',monospace;letter-spacing:1.7px;color:#999;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin:0 0 16px}.archive-me-section a{color:#888;text-decoration:none}
+.archive-me-timeline{position:relative;margin-left:19px;padding-left:20px;border-left:1px solid #e0e0e0}.archive-me-link{position:relative;display:flex;justify-content:space-between;align-items:baseline;width:100%;min-height:42px;padding:0 0 21px;box-sizing:border-box;background:transparent;border:0;color:#333;text-align:left;text-decoration:none;font:13px 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px}
+.archive-me-link:before{content:'';position:absolute;width:6px;height:6px;left:-24px;top:6px;background:#d0d0d0;border-radius:50%;transition:transform .2s}.archive-me-link:active:before{background:#111;transform:scale(1.4)}.archive-me-link small{font:8px 'Courier New',monospace;margin-left:10px;color:#aaa}.archive-me-link:disabled{opacity:.5}
+.archive-me-personal summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer;font:13px 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px;border-top:1px dashed #d0d0d0}.archive-me-personal summary::-webkit-details-marker{display:none}.archive-me-personal summary small,.archive-me-personal summary b{font:8px 'Courier New',monospace;color:#999;margin-right:8px}.archive-me-personal[open] summary b{transform:rotate(45deg)}.archive-me-personal summary span>small:first-child{margin-right:10px}
+.archive-me-personal-rows a,.archive-me-personal-rows button{display:flex;align-items:baseline;gap:10px;width:100%;min-height:44px;padding:13px 0;box-sizing:border-box;text-align:left;background:transparent;border:0;border-top:1px dashed #eaeaea;text-decoration:none;color:inherit;font:13px 'Songti SC','STSong','SimSun',serif}.archive-me-personal-rows small,.archive-me-personal-rows span{font:9px 'Courier New',monospace;color:#999}.archive-me-personal-rows span{margin-left:auto}
+.archive-me-system{display:block;text-align:center;margin:30px auto 0;font:9px 'Courier New',monospace;letter-spacing:2px;color:#999;text-decoration:none}
+@media(max-width:430px){body.r91-v11-profile .profile-content{padding-inline:20px!important}}
+@media(prefers-color-scheme:dark){body.r91-v11-profile .phone-mockup{background:#181818!important}.archive-me-info h1,.archive-me-stats strong,.archive-me-link{color:#ddd}.archive-me-bio{color:#aaa}.archive-me-section,.archive-me-timeline,.archive-me-personal summary,.archive-me-personal-rows a,.archive-me-personal-rows button{border-color:#444}}
+
+#archiveFavorites{position:fixed;inset:0;margin:auto;width:min(100%,390px);height:min(100%,844px);max-width:100%;max-height:100%;padding:0;border:0;border-radius:0;background:#f7f7f7;color:#333;box-shadow:none;overflow:auto;font-family:'Songti SC','STSong','SimSun',serif}
+#archiveFavorites::backdrop{background:#f7f7f7}
+.archive-favorites-nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:calc(15px + env(safe-area-inset-top,0px)) 25px 15px;font:9px 'Courier New',monospace;letter-spacing:1px}
+.archive-favorites-nav button{justify-self:start;min-height:44px;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.archive-favorites-body{padding:30px 25px calc(25px + env(safe-area-inset-bottom,0px))}
+.archive-favorites-body .archive-me-section{padding-bottom:10px;margin-bottom:16px}
+.archive-favorites-body .archive-me-personal-rows a{transition:transform .2s}
+.archive-favorites-body .archive-me-personal-rows a:active{transform:translateX(4px)}
+#profileAvatar.archive-gray-avatar{background:#dedede!important;mask-image:none;-webkit-mask-image:none}
+@media(max-width:480px){#archiveFavorites{width:100%;height:100%;max-height:100dvh}}
+@media(prefers-color-scheme:dark){#archiveFavorites,#archiveFavorites::backdrop{background:#181818;color:#ddd}#profileAvatar.archive-gray-avatar{background:#444!important}}
+@media(prefers-reduced-motion:reduce){.archive-favorites-body .archive-me-personal-rows a{transition:none}}
+</style>
+<style id="archive-v19-personal-alignment">
+/* Align the Chinese entry label with the rest of the timeline; preserve its leading index in the DOM. */
+.archive-me-personal>summary{position:relative;padding-right:55px;min-height:44px}
+.archive-me-personal>summary>span>small:first-child{position:absolute;right:24px;margin:0}
+.archive-me-personal>summary>span>small:last-child{margin-left:10px;margin-right:0}
+.archive-me-personal>summary>b{position:absolute;right:0;margin-right:0}
+.archive-me-personal-rows{padding-left:10px}
+
+</style>
 </head>
-<body>
+<body class="r91-v11-profile">
 
     <div class="phone-mockup">
 
@@ -291,72 +338,45 @@
         <main class="profile-content">
 
             <!-- 朋友圈主页式信息区：封面 + 骑上去的信息行 -->
-            <section class="profile-hero">
-                <div class="profile-cover" id="profileCover" title="点击更换封面">
-                    <svg class="cover-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-                </div>
-                <input type="file" id="coverInput" accept="image/*" style="display:none;">
-
-                <div class="info-row">
-                    <div class="profile-avatar" id="profileAvatar" onclick="location.href='edit-profile.html'" style="cursor: pointer;" title="编辑资料">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                            <circle cx="12" cy="7" r="4"/>
-                        </svg>
-                    </div>
-                    <div class="profile-info">
-                        <h1 class="profile-name" id="profileName">未设置昵称</h1>
-                        <p class="profile-sign" id="profileSign">这个人很懒，什么都没有留下</p>
-                    </div>
-                    <a class="profile-edit-btn" href="edit-profile.html">编辑资料</a>
+            <section class="archive-me-hero">
+                <div class="archive-me-topline"><span>ARCHIVE / 01</span><span>EST. 2026</span></div>
+                <div class="archive-me-portrait">
+                    <div class="archive-me-frame"><span class="archive-me-id" id="archiveMeId"></span><button type="button" class="archive-me-photo" id="profileAvatar" onclick="location.href='edit-profile.html'" aria-label="编辑头像"></button><div class="archive-me-line"></div></div>
+                    <div class="archive-me-info"><h1 id="profileName">未设置昵称</h1><span class="archive-me-mono" id="archiveMeHandle"></span><p class="archive-me-bio" id="profileSign"></p></div>
                 </div>
             </section>
-
-            <!-- 菜单卡片 -->
-            <section class="menu-card">
-                <a class="menu-row" href="../chat/moments/my-moments.html">
-                    <span class="menu-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/></svg>
-                    </span>
-                    <span class="menu-text">我的主页</span>
-                    <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-                </a>
-                <div class="menu-divider"></div>
-                <div class="menu-row" id="menuWallet">
-                    <span class="menu-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M16 15h2"/></svg>
-                    </span>
-                    <span class="menu-text">钱包</span>
-                    <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-                </div>
-                <div class="menu-divider"></div>
-                <div class="menu-row" id="menuFavorites">
-                    <span class="menu-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17.75l-6.17 3.24 1.18-6.88-5-4.87 6.9-1 3.09-6.25 3.09 6.25 6.9 1-5 4.87 1.18 6.88z"/></svg>
-                    </span>
-                    <span class="menu-text">我的收藏</span>
-                    <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-                </div>
-                <div class="menu-divider"></div>
-                <a class="menu-row" href="../chat/shake/shake.html">
-                    <span class="menu-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5" ry="2.5"/><path d="M11 18h2"/><path d="M3.5 7l2 1M3.5 17l2-1M20.5 7l-2 1M20.5 17l-2-1"/></svg>
-                    </span>
-                    <span class="menu-text">摇一摇</span>
-                    <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-                </a>
-                <div class="menu-divider"></div>
-                <a class="menu-row" href="../settings/settings.html">
-                    <span class="menu-icon">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                    </span>
-                    <span class="menu-text">设置</span>
-                    <svg class="menu-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
-                </a>
+            <div class="archive-me-stats"><div><strong id="archiveMeFriends">00</strong><small>FRIENDS</small></div><div><strong id="archiveMeMoments">00</strong><small>MOMENTS</small></div><div><strong id="archiveMeArchives">—</strong><small>ARCHIVES</small></div></div>
+            <div class="archive-me-section"><span>SYSTEM ARCHIVE</span><a href="edit-profile.html">[ EDIT ]</a></div>
+            <section class="archive-me-timeline">
+                <button type="button" class="archive-me-link" id="menuFavorites" aria-haspopup="dialog"><span>我的收藏 <small>FAVORITES</small></span><small>01</small></button>
+                <button type="button" class="archive-me-link" id="archiveMeBlocked" disabled title="尚未接入真实黑名单管理"><span>黑名单 <small>BLOCKED</small></span><small>02</small></button>
+                <a class="archive-me-link" href="../settings/settings.html"><span>隐私与权限 <small>PRIVACY</small></span><small>03</small></a>
+                <a class="archive-me-link" href="../diary/diary.html"><span>日记 <small>DIARY</small></span><small>05</small></a>
+                <a class="archive-me-link" href="../library/library.html"><span>资料库 <small>LIBRARY</small></span><small>06</small></a>
+                <details class="archive-me-personal"><summary><span><small>07</small>个人功能 <small>PERSONAL</small></span><b>+</b></summary>
+                    <div class="archive-me-personal-rows">
+                        <a href="../chat/moments/my-moments.html"><small>01</small>我的主页<span>[ VIEW ]</span></a>
+                        <button id="menuWallet" type="button"><small>02</small>钱包<span>[ VIEW ]</span></button>
+                        <a href="../chat/shake/shake.html"><small>03</small>摇一摇<span>[ VIEW ]</span></a>
+                        <button id="profileCover" type="button"><small>04</small>更换封面<span>[ EDIT ]</span></button>
+                        <input type="file" id="coverInput" accept="image/*" hidden>
+                    </div>
+                </details>
             </section>
-
+            <a class="archive-me-system" href="../settings/settings.html">SYSTEM &amp; SETTINGS</a>
         </main>
 
+        <dialog id="archiveFavorites" aria-labelledby="archiveFavoritesTitle">
+            <header class="archive-favorites-nav"><button id="archiveFavoritesBack" type="button">[ BACK ]</button><span>FAVORITES</span><span aria-hidden="true"></span></header>
+            <div class="archive-favorites-body">
+                <div class="archive-me-section"><span id="archiveFavoritesTitle">我的收藏</span><span>FAVORITES</span></div>
+                <nav class="archive-me-personal-rows" aria-label="收藏应用">
+                    <a href="../diary/diary.html#favorites"><small>01</small>日记收藏<span>[ VIEW ]</span></a>
+                    <a href="../music/music.html#favorites"><small>02</small>音乐收藏<span>[ VIEW ]</span></a>
+                    <a href="../poster/poster.html"><small>03</small>海报作品<span>[ VIEW ]</span></a>
+                </nav>
+            </div>
+        </dialog>
         <!-- 轻提示 -->
         <div class="profile-toast" id="profileToast"></div>
 
@@ -384,20 +404,30 @@
             var sign = profile.sign || (profile.wechatId ? 'ID: ' + profile.wechatId : '');
             document.getElementById('profileSign').textContent = sign || DEFAULT_SIGN;
 
-            // 封面图：有值优先显示用户图片（渐变是 CSS 默认背景，无图时自动露出）
+            // Archive V19 keeps the original cover upload in the folded personal section.
             var coverBox = document.getElementById('profileCover');
-            if (profile.cover) {
-                coverBox.innerHTML = '<img src="' + profile.cover + '" alt="封面">';
-            } else {
-                coverBox.innerHTML = '<svg class="cover-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>';
-            }
+            coverBox.title = profile.cover ? '已设置封面；点击更换' : '点击设置封面';
+            document.getElementById('archiveMeHandle').textContent=profile.wechatId?'@'+profile.wechatId:'';
+            document.getElementById('archiveMeId').textContent=profile.id?'ID:'+String(profile.id):'ID: ME';
 
-            // 头像：无图显示 SVG 小人（绝不使用文字或 Emoji）
+            // V19: empty portrait is a plain gray rectangle.
             var avatarBox = document.getElementById('profileAvatar');
-            if (profile.avatar) {
-                avatarBox.innerHTML = '<img src="' + profile.avatar + '" alt="头像">';
+            function showDefaultAvatar() {
+                avatarBox.replaceChildren();
+                avatarBox.classList.add('archive-gray-avatar');
+            }
+            var avatarUrl = typeof profile.avatar === 'string' ? profile.avatar.trim() : '';
+            if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
+                var avatarImg = document.createElement('img');
+                avatarImg.alt = '头像';
+                avatarImg.decoding = 'async';
+                avatarImg.referrerPolicy = 'no-referrer';
+                avatarImg.onerror = function () { if (avatarImg.parentNode === avatarBox) showDefaultAvatar(); };
+                avatarImg.src = avatarUrl;
+                avatarBox.classList.remove('archive-gray-avatar');
+                avatarBox.replaceChildren(avatarImg);
             } else {
-                avatarBox.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+                showDefaultAvatar();
             }
 
             // 好友数实时读取角色数组（统计行已移除，好友数仅保留变量兼容）
@@ -405,6 +435,12 @@
             if (!_storage) {
               try { var roles = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]'); if (Array.isArray(roles)) friendCount = roles.length; } catch (e) {}
             }
+            document.getElementById('archiveMeFriends').textContent=String(friendCount).padStart(2,'0');
+            try {
+                var posts = JSON.parse(localStorage.getItem('moments') || '[]');
+                var own = Array.isArray(posts) ? posts.filter(function(m){return m && m.byAI!==true && (m.authorId==='me' || (profile.id && m.authorId===profile.id) || (m.authorId==null && (m.author==='我'||m.author===profile.nickname)));}).length : 0;
+                document.getElementById('archiveMeMoments').textContent=String(own).padStart(2,'0');
+            } catch(e) { document.getElementById('archiveMeMoments').textContent='—'; }
         }
 
         // 钱包 / 收藏占位提示（不接业务逻辑）
@@ -417,7 +453,14 @@
             toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 1500);
         }
         document.getElementById('menuWallet').addEventListener('click', function () { window.location.href = '../wallet/wallet.html'; });
-        document.getElementById('menuFavorites').addEventListener('click', function () { showToast('功能开发中'); });
+        var favorites = document.getElementById('archiveFavorites');
+        var favoritesEntry = document.getElementById('menuFavorites');
+        favoritesEntry.addEventListener('click', function () {
+            if (!favorites.open) favorites.showModal();
+            document.getElementById('archiveFavoritesBack').focus();
+        });
+        document.getElementById('archiveFavoritesBack').addEventListener('click', function () { favorites.close(); });
+        favorites.addEventListener('close', function () { favoritesEntry.focus(); });
 
         /* ===== 封面图点击上传（Canvas 压缩，与编辑页同规格：最大 600x400 / JPEG 0.7） ===== */
         function compressCover(file, cb) {
@@ -426,13 +469,21 @@
                 var img = new Image();
                 img.onload = function () {
                     try {
-                        var maxW = 600, maxH = 400;
+                        var maxW = 1440, maxH = 960;
                         var scale = Math.min(1, maxW / img.width, maxH / img.height);
                         var canvas = document.createElement('canvas');
                         canvas.width = Math.round(img.width * scale);
                         canvas.height = Math.round(img.height * scale);
                         canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-                        cb(canvas.toDataURL('image/jpeg', 0.7));
+                        var cover = canvas.toDataURL('image/jpeg', 0.86);
+                        if (cover.length > 750000) cover = canvas.toDataURL('image/jpeg', 0.72);
+                        if (cover.length > 750000) {
+                            canvas.width = Math.max(1, Math.round(img.width * scale * 0.65));
+                            canvas.height = Math.max(1, Math.round(img.height * scale * 0.65));
+                            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                            cover = canvas.toDataURL('image/jpeg', 0.78);
+                        }
+                        cb(cover);
                     } catch (err) {
                         alert('图片处理失败，请更换图片重试');
                         cb('');

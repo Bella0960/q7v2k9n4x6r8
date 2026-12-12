@@ -6,6 +6,18 @@
 <title>群聊玩法 · 小手机</title>
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
+<script src="../../shared/js/group-governance.js?v=20261121group1"></script>
+<script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
+<script src="../../shared/js/phone/group-game-session.js?v=20261116game11"></script>
+<script src="../../shared/js/phone/group-memory-events.js?v=20261116gme4"></script>
+<script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
+<script src="../../shared/js/phone/group-game-chat-receipts.js?v=20261116receipt2"></script>
+<script src="../../shared/js/wallpaper-store.js?v=20261026v2"></script>
+<script src="../../shared/js/group-settings-home.js?v=20261121group2" defer></script>
+<link rel="stylesheet" href="../../shared/css/group-settings-home.css?v=20261121group2">
+<script src="../../shared/js/group-settings-layout.js?v=20261121group1" defer></script>
+<script src="../../shared/js/phone/group-game-panel.js?v=20261116gpanel6" defer></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{color-scheme:light;--ink:#111;--muted:#888;--line:#e9e9ed;--paper:#fff;--wash:#f7f7f9}
@@ -109,29 +121,122 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,8px);background:#111;color:#fff;border-radius:10px;padding:9px 14px;font-size:11px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:20;white-space:nowrap}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .error{font-size:13px;line-height:1.8;color:#777;padding:30px 2px}
+/* Group-only IA: five quiet entry rows; existing controls stay intact within one panel. */
+#groupCategoryHome[hidden],.category-pane[hidden]{display:none!important}
+.cat-intro{font-size:11px;line-height:1.85;color:#8b8b8d;margin:5px 0 18px}
+.category-row{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:70px;padding:15px 1px;border:0;border-bottom:1px solid #efeff0;background:#fff;color:#171717;text-align:left;cursor:pointer;font:inherit}
+.category-row:first-of-type{border-top:1px solid #efeff0}
+.category-text{min-width:0;display:flex;flex-direction:column;gap:5px}
+.category-text strong{font-weight:550;font-size:14px;line-height:1.35}
+.category-text small{font-size:10px;line-height:1.5;color:#999;font-weight:400}
+.category-row svg{width:15px;height:15px;flex:none;color:#999}
+.category-row:active,.category-link:active{background:#f8f8f9}
+.category-pane{padding:2px 0 20px}
+.category-heading{font:500 25px/1.4 Georgia,"Songti SC",serif;margin:7px 0 17px;letter-spacing:-.5px}
+.category-back{padding:9px 0;color:#8a8a8a;border:0;background:none;cursor:pointer;font:11px/1.6 -apple-system,BlinkMacSystemFont,sans-serif}
+.category-more{margin-top:14px;padding:0 1px;border-top:1px solid #ededed}
+.category-more>summary{padding:13px 0;cursor:pointer;color:#666;font-size:11px;list-style:none}
+.category-more>summary::-webkit-details-marker{display:none}
+.category-more>summary:after{content:"+";float:right;font-size:15px;color:#888}
+.category-more[open]>summary:after{content:"−"}
+.category-more .setting{padding-left:3px;padding-right:3px}
+.category-link{display:block;margin:13px 0 12px;padding:15px 12px;border:1px solid #ececee;border-radius:12px;background:#fafafa;color:#333;text-decoration:none;font:12px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}
+.category-pane .members{margin-top:8px}
+.category-pane .section{margin-top:27px}
+.category-pane .setting-title{font-size:12px}
+@media(max-width:355px){.category-row{min-height:64px}.category-heading{font-size:23px}}
 @media(min-width:431px){.phone{min-height:calc(100dvh - 24px);margin:12px 0;border-radius:28px;box-shadow:0 12px 45px #0000000c}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
+<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
+<style id="archive-v19-group-settings">
+body.r91-v11-group{--archive-paper:#f7f7f7;--archive-body:#333;--archive-muted:#999;--archive-rule:#d0d0d0;--archive-line:#eaeaea;--archive-serif:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;--archive-mono:'Courier New',monospace;background:var(--archive-paper)!important;color:var(--archive-body)}
+body.r91-v11-group .phone{background:var(--archive-paper)!important}
+body.r91-v11-group .top{position:sticky;top:0;display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,48%) minmax(0,1fr);align-items:center!important;gap:0!important;padding:calc(10px + env(safe-area-inset-top,0px)) 25px 6px!important;min-height:48px;background:var(--archive-paper)!important;border:0!important;box-shadow:none!important}
+body.r91-v11-group .top .back{grid-column:1;justify-self:start;width:auto!important;min-width:44px;height:32px!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;font:9px var(--archive-mono)!important;letter-spacing:1px;color:var(--archive-body)!important}
+body.r91-v11-group .top .back svg{display:none!important}
+body.r91-v11-group .top .back:after{content:'[ BACK ]'}
+body.r91-v11-group .top-copy{grid-column:2;min-width:0;width:100%;text-align:center}
+body.r91-v11-group .top-copy h1{font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;color:var(--archive-muted)!important}
+body.r91-v11-group .content{padding:0 25px calc(44px + env(safe-area-inset-bottom,0px))!important;background:var(--archive-paper)!important;min-height:0}
+body.r91-v11-group #groupCategoryHome.group-home{display:block}
+body.r91-v11-group #groupCategoryHome[hidden],body.r91-v11-group .category-pane[hidden]{display:none!important}
+body.r91-v11-group .group-home-cover{display:block!important;width:calc(100% + 50px)!important;margin:0 -25px;height:220px!important;min-height:220px!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#dedede;mask-image:linear-gradient(to bottom,transparent 0%,black 12%,black 64%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,black 12%,black 64%,transparent 100%)}
+body.r91-v11-group .group-home-photo{filter:grayscale(100%);object-fit:cover}
+body.r91-v11-group .group-home-identity{position:relative;display:flex!important;align-items:flex-end;gap:16px!important;width:100%;margin:-50px 0 26px!important;padding:0!important;text-align:left!important;background:transparent!important;border:0!important}
+.archive-group-portrait-frame{position:relative;flex:0 0 64px}
+.archive-group-id{position:absolute;top:-10px;left:0;font:7px var(--archive-mono);color:var(--archive-muted);max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.r91-v11-group .archive-group-portrait{width:64px!important;height:64px!important;border-radius:0!important}
+.archive-group-identity-text{display:flex;flex-direction:column;gap:7px;min-width:0}
+body.r91-v11-group .group-home-name{font:19px var(--archive-serif)!important;letter-spacing:1.5px;color:var(--archive-body)!important;overflow-wrap:anywhere}
+body.r91-v11-group .group-home-count{font:9px var(--archive-mono)!important;color:var(--archive-muted)!important;letter-spacing:1px}
+body.r91-v11-group .group-home-expand{display:flex!important;align-items:center;justify-content:flex-end;gap:8px!important;min-height:35px;padding:0 0 9px!important;border:0!important;border-bottom:1px dashed var(--archive-rule)!important;background:transparent!important;font:9px var(--archive-mono)!important;color:var(--archive-muted)!important}
+.archive-group-members-label{margin-right:auto;letter-spacing:1px}.archive-group-fold{font:14px var(--archive-mono);color:var(--archive-muted);transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+.group-home-expand[aria-expanded="true"] .archive-group-fold,.archive-group-folder[open]>summary .archive-group-fold{transform:rotate(45deg)}
+body.r91-v11-group .group-home-drawer{display:block!important;opacity:1!important;pointer-events:auto!important}
+body.r91-v11-group .group-home-drawer-inner{display:block!important;overflow:visible!important}
+body.r91-v11-group .group-home-members{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px!important;overflow:visible!important;padding:12px 0 6px!important}
+body.r91-v11-group .group-home-member{display:flex!important;flex-direction:column;align-items:center;gap:4px!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:72px!important;border:0!important;background:transparent!important;padding:0!important}
+body.r91-v11-group .group-home-avatar{width:42px!important;height:42px!important;background:#dedede!important;border-radius:0!important;box-shadow:none!important;color:transparent!important}
+body.r91-v11-group .group-home-avatar img{filter:grayscale(100%);object-fit:cover;border-radius:0!important}
+body.r91-v11-group .archive-group-portrait{width:64px!important;height:64px!important}
+.archive-member-number{font:7px var(--archive-mono);color:var(--archive-muted)}
+body.r91-v11-group .group-home-member>span:last-child{font:11px var(--archive-serif)!important;color:var(--archive-body)!important}
+body.r91-v11-group .group-home-drawer:not(.is-expanded) .group-home-member:nth-child(n+5),body.r91-v11-group .group-home-drawer:not(.is-expanded) .archive-group-member-actions{display:none!important}
+.archive-group-member-actions{display:flex;justify-content:flex-end;gap:18px;padding:9px 0}
+body.r91-v11-group .archive-group-member-actions button,body.r91-v11-group .archive-group-system{border:0;background:transparent;color:var(--archive-muted)!important;font:9px var(--archive-mono)!important;min-height:32px}
+.archive-group-settings{margin-top:30px}
+.archive-group-section-label{display:flex;align-items:center;justify-content:space-between;font:9px var(--archive-mono);letter-spacing:1.5px;color:var(--archive-muted);border-bottom:1px dashed var(--archive-rule)}
+.archive-group-folder{border-bottom:1px dashed var(--archive-line)}
+.archive-group-folder>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:17px 0;cursor:pointer;color:var(--archive-body)}
+.archive-group-folder>summary::-webkit-details-marker{display:none}
+.archive-group-folder-title{display:flex;align-items:baseline;gap:10px;font:13px var(--archive-serif);letter-spacing:1px}
+.archive-group-folder-title small{font:8px var(--archive-mono);letter-spacing:1px;color:var(--archive-muted)}
+.archive-group-folder-body{padding-left:12px}
+body.r91-v11-group .group-home-row,body.r91-v11-group .group-home-toggle{position:relative;width:100%;display:flex!important;align-items:baseline!important;justify-content:space-between;gap:10px;min-height:45px;padding:15px 0 15px 22px!important;border:0!important;border-top:1px dashed var(--archive-line)!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;font:13px/1.5 var(--archive-serif)!important;color:var(--archive-body)!important;text-decoration:none;text-align:left;box-sizing:border-box}
+body.r91-v11-group .group-home-row:before,body.r91-v11-group .group-home-toggle:before{content:attr(data-archive-index);position:absolute;left:0;top:17px;font:7px var(--archive-mono);color:var(--archive-muted)}
+body.r91-v11-group .group-home-row small{font:10px var(--archive-mono)!important;color:var(--archive-muted)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.r91-v11-group .group-home-track{display:inline-block!important;width:auto!important;height:auto!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important}
+body.r91-v11-group .group-home-track:after{content:'[ OFF ]';display:inline!important;width:auto!important;height:auto!important;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;transform:none!important;font:10px var(--archive-mono);color:var(--archive-muted)}
+body.r91-v11-group [aria-checked="true"] .group-home-track:after{content:'[ ON ]';color:var(--archive-body)}
+body.r91-v11-group .group-settings-dialog{width:min(85%,350px)!important;max-height:80dvh!important;border:0!important;border-radius:0!important;background:var(--archive-paper)!important;padding:20px 0!important;box-shadow:none!important;color:var(--archive-body)!important}
+body.r91-v11-group .group-settings-dialog::backdrop{background:#f7f7f77a;backdrop-filter:blur(15px)}
+body.r91-v11-group .group-settings-dialog h2{font:13px var(--archive-serif)!important;letter-spacing:1.5px;border-bottom:1px dashed var(--archive-rule);padding-bottom:12px}
+body.r91-v11-group .group-settings-dialog :is(button,input,textarea){border:0!important;border-bottom:1px solid var(--archive-rule)!important;border-radius:0!important;background:transparent!important;color:var(--archive-body)!important;font:12px var(--archive-serif)!important}
+body.r91-v11-group .category-row,body.r91-v11-group .category-link{background:transparent!important;border:0!important;border-bottom:1px dashed var(--archive-line)!important;color:var(--archive-body)!important;min-height:52px!important;box-shadow:none!important}
+body.r91-v11-group .category-row svg{display:none!important}
+body.r91-v11-group .category-row .category-text strong{font:13px var(--archive-serif)!important;letter-spacing:1px}
+body.r91-v11-group .category-row .category-text small{font:9px var(--archive-mono)!important;color:var(--archive-muted)!important}
+body.r91-v11-group .category-heading,body.r91-v11-group .hero h2{font:20px var(--archive-serif)!important;letter-spacing:2px}
+body.r91-v11-group :is(.setting,.member,.settings,.hero){border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
+body.r91-v11-group .setting{border-bottom:1px dashed var(--archive-line)!important;padding:15px 0!important}
+body.r91-v11-group .setting-title{font:13px var(--archive-serif)!important;letter-spacing:.5px}
+body.r91-v11-group .setting-desc,body.r91-v11-group .cat-intro,body.r91-v11-group .hint{font:10px/1.7 var(--archive-serif)!important;color:var(--archive-muted)!important}
+body.r91-v11-group .avatar{background:#dedede!important;color:transparent!important;border-radius:0!important}
+body.r91-v11-group .avatar img{filter:grayscale(100%);border-radius:0!important}
+body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
+@media(prefers-color-scheme:dark){body.r91-v11-group{--archive-paper:#181818;--archive-body:#ddd;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}body.r91-v11-group .group-home-avatar,body.r91-v11-group .group-home-cover,body.r91-v11-group .avatar{background:#444!important}body.r91-v11-group .group-settings-dialog::backdrop{background:#181818aa}}
+@media(prefers-reduced-motion:reduce){.archive-group-fold{transition:none}}
+</style>
 </head>
-<body>
+<body class="r91-v11-group">
 <div class="phone">
   <header class="top">
     <button class="back" id="backBtn" type="button" aria-label="返回">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
     </button>
-    <div class="top-copy"><div class="kicker">GROUP / SETTINGS</div><h1>群聊玩法设置</h1></div>
+    <div class="top-copy"><h1>Group Settings</h1></div>
   </header>
   <main class="content" id="mainContent">
     <div class="hero">
-      <div class="hero-label">A SMALL WORLD OF CHARACTERS</div>
       <h2 id="groupTitle">群聊设置</h2>
       <p>给群成员安排身份、作息与行动边界，让每一场群聊更像一群真实的人在相处。</p>
       <div class="meta"><span class="meta-dot"></span><span id="memberCount">读取群成员中</span><span>·</span><span>自动保存</span></div>
     </div>
-    <div class="section"><h3>群聊机制</h3><span>BEHAVIOR</span></div>
+    <div class="section"><h3>群聊机制</h3></div>
     <div class="settings" id="settingsList">
       <label class="setting">
-        <span class="setting-copy"><span class="setting-title">作息感知</span><span class="setting-desc">开启后，休息时段的成员不会被选为本轮发言者；每位成员可单独设置活跃时间。</span></span>
+        <span class="setting-copy"><span class="setting-title">作息感知</span><span class="setting-desc">开启后，休息时段的成员不会主动接话。发消息时 @ 指定成员可临时叫醒，禁言仍有效。</span></span>
         <span class="switch"><input type="checkbox" data-setting="scheduleEnabled"><span class="track"></span></span>
       </label>
       <label class="setting">
@@ -143,7 +248,7 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
         <span class="switch"><input type="checkbox" data-setting="spectatorMode"><span class="track"></span></span>
       </label>
       <label class="setting">
-        <span class="setting-copy"><span class="setting-title">允许角色自主管理群聊</span><span class="setting-desc">管理员或群主可按剧情提出改群名、邀请现有角色入群或移除成员；实际变更会保存到群资料。</span></span>
+        <span class="setting-copy"><span class="setting-title">允许角色自主管理群聊</span><span class="setting-desc">管理员或群主可按剧情改群名、邀请或移除角色，也可以根据你明确的指令禁言或解禁成员；权限验证后才会保存。</span></span>
         <span class="switch"><input type="checkbox" data-setting="allowRoleActions"><span class="track"></span></span>
       </label>
       <label class="setting">
@@ -194,7 +299,16 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       <button type="button" id="transferOwnerBtn" style="width:100%;height:40px;margin-top:10px;border:1px solid #111;border-radius:10px;background:#111;color:#fff;font:inherit;font-size:12px;cursor:pointer;">确认转让群主</button>
       <p class="hint">转让仅改变群聊内的模拟群主身份，不会影响角色库。群主仍可在本页面管理群设置。</p>
     </div>
+    <details style="margin:14px 0 2px;font-size:12px;color:#666">
+      <summary style="cursor:pointer;padding:10px 1px">··· 更多群管理</summary>
+      <button id="leaveGroupBtn" type="button" style="width:100%;height:39px;border:1px solid #e8e8ec;background:#fafafc;border-radius:10px;margin-top:8px;color:#333;font:inherit;cursor:pointer">退出群聊</button>
+      <p class="hint">退出后群聊会从你的列表隐藏。角色可以再次邀请你，但必须经过你同意才能重新入群；原聊天记录保留。</p>
+    </details>
 
+    <div class="setting" style="margin-top:14px">
+      <span class="setting-copy"><span class="setting-title">允许角色向我发起群邀请</span><span class="setting-desc">退出群聊后，群里的角色可以邀请你回来；是否接受始终由你决定。</span></span>
+      <span class="switch"><input type="checkbox" data-setting="allowRoleInvitations"><span class="track"></span></span>
+    </div>
     <div class="section"><h3>成员资料</h3><span>IDENTITY / HOURS</span></div>
     <div id="membersList" class="members"></div>
     <p class="hint">群昵称和专属头衔只影响群聊显示，不会修改角色库原始资料。禁言与作息只影响该角色能否被选中发言。</p>
@@ -228,12 +342,12 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
     return readArray('phone_groups').find(function(g){return g&&String(g.id)===String(groupId);})||null;
   }
   var group=findGroup();
-  if(!group || String(group.id).charAt(0)!=='g'){
+  if(!group || String(group.id).charAt(0)!=='g'||!window.GroupGovernance?.userIsInGroup(group)){
     document.getElementById('mainContent').innerHTML='<div class="error">没有找到这条群聊记录。<br>可能群聊已经被解散，或链接已失效。</div>';
     document.getElementById('groupTitle').textContent='群聊不存在';
   }else{
     if(!group.settings||typeof group.settings!=='object')group.settings={};
-    var defaults={scheduleEnabled:false,memorySharing:false,spectatorMode:false,allowRoleActions:false,allowPrivateMessages:true,autoTalkEnabled:false,relationshipDynamicsEnabled:true,followUpEnabled:false};
+    var defaults={scheduleEnabled:false,memorySharing:false,spectatorMode:false,allowRoleActions:false,allowRoleInvitations:true,allowPrivateMessages:true,autoTalkEnabled:false,relationshipDynamicsEnabled:true,followUpEnabled:false};
     Object.keys(defaults).forEach(function(key){if(typeof group.settings[key]!=='boolean')group.settings[key]=defaults[key];});
     var autoRounds=Number(group.settings.autoTalkRounds);
     if([0,1,2].indexOf(autoRounds)===-1)group.settings.autoTalkRounds=1;
@@ -246,7 +360,7 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
         if(String(groups[i]&&groups[i].id)===String(group.id)){groups[i]=group;found=true;break;}
       }
       if(!found){notify('群聊已不存在，保存失败');return false;}
-      try{localStorage.setItem('phone_groups',JSON.stringify(groups));if(message)notify(message);return true;}
+      try{var encoded=JSON.stringify(groups);localStorage.setItem('phone_groups',encoded);if(localStorage.getItem('phone_groups')!==encoded){notify('设置保存失败，请重试');return false;}if(message)notify(message);return true;}
       catch(e){notify('保存失败：本地存储空间不足');return false;}
     }
     if (!group.ownerId) group.ownerId='__user';
@@ -276,7 +390,8 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       var transferBtn=document.getElementById('transferOwnerBtn');
       var currentOwnerId=String(group.ownerId||'__user');
       transferBtn.textContent=String(select.value)===currentOwnerId?'当前群主':(select.value==='__user'?'转让群主给我':'确认转让群主');
-      transferBtn.disabled=String(select.value)===currentOwnerId;
+      select.disabled=currentOwnerId!=='__user';
+      transferBtn.disabled=currentOwnerId!=='__user'||String(select.value)===currentOwnerId;
       transferBtn.style.opacity=transferBtn.disabled?'.58':'1';
       transferBtn.style.cursor=transferBtn.disabled?'default':'pointer';
     }
@@ -285,32 +400,43 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       var isCurrent=String(this.value)===currentOwnerId;
       var button=document.getElementById('transferOwnerBtn');
       button.textContent=isCurrent?'当前群主':(this.value==='__user'?'转让群主给我':'确认转让群主');
-      button.disabled=isCurrent;
+      button.disabled=currentOwnerId!=='__user'||isCurrent;
       button.style.opacity=isCurrent?'.58':'1';
       button.style.cursor=isCurrent?'default':'pointer';
     });
+    // Keep the existing storage and settings contract. A rejected write must
+    // restore the control, and dependent cleanup must only follow a saved change.
+    function commitGroupSetting(key,value,message){
+      var previous=group.settings[key];
+      group.settings[key]=value;
+      if(!persist(message)){
+        group.settings[key]=previous;
+        renderSettings();
+        return false;
+      }
+      return true;
+    }
     document.querySelectorAll('[data-setting]').forEach(function(input){
       input.addEventListener('change',function(){
-        group.settings[input.getAttribute('data-setting')]=!!input.checked;
-        if(input.getAttribute('data-setting')==='followUpEnabled'&&!input.checked){
+        var key=input.getAttribute('data-setting');
+        var value=!!input.checked;
+        if(commitGroupSetting(key,value,'设置已保存')&&key==='followUpEnabled'&&!value){
           try{localStorage.removeItem('chat_followup_state_group_'+groupId);}catch(e){}
         }
-        persist('设置已保存');
       });
     });
     document.getElementById('groupChatMode').addEventListener('change',function(){
-      group.settings.chatMode=this.value==='offline'?'offline':'online';
-      persist(group.settings.chatMode==='offline'?'已切换为线下群聊':'已切换为线上群聊');
+      var mode=this.value==='offline'?'offline':'online';
+      commitGroupSetting('chatMode',mode,mode==='offline'?'已切换为线下群聊':'已切换为线上群聊');
     });
     document.getElementById('autoTalkRounds').addEventListener('change',function(){
       var rounds=parseInt(this.value,10);
-      group.settings.autoTalkRounds=[0,1,2].indexOf(rounds)!==-1?rounds:1;
-      persist('自动接话次数已保存');
+      commitGroupSetting('autoTalkRounds',[0,1,2].indexOf(rounds)!==-1?rounds:1,'自动接话次数已保存');
     });
     var expandedMembers={};
     var CHEVRON_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
     function memberSummary(member){
-      return '角色 · '+escapeHtml(member.name||'未命名角色')+(member.nickname?' · 群昵称 · '+escapeHtml(member.nickname):'');
+      return '角色 · '+escapeHtml(member.name||'未命名角色')+(member.nickname?' · 群昵称 · '+escapeHtml(member.nickname):'')+(member.isAdmin?' · 管理员':'')+(window.GroupGovernance&&window.GroupGovernance.isMuted(member)?' · 禁言中':'');
     }
     function renderMembers(){
       var list=document.getElementById('membersList');
@@ -334,7 +460,7 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
               '<span class="member-heading"><span class="member-name">'+escapeHtml(member.nickname||member.name||'未命名成员')+'</span><span class="member-id">'+memberSummary(member)+'</span></span>'+
               '<span class="chevron">'+CHEVRON_SVG+'</span>'+
             '</button>'+
-            '<button type="button" class="remove" data-remove-member="'+escapeHtml(id)+'">移出群聊</button>'+
+            '<button type="button" class="remove" data-remove-member="'+escapeHtml(id)+'" '+(String(group.ownerId||'__user')!=='__user'?'disabled title="只有群主或管理员可移除成员"':'')+'>移出群聊</button>'+
           '</div>'+
           '<div class="member-body">'+
           '<div class="fields">'+
@@ -494,12 +620,13 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
     document.getElementById('transferOwnerBtn').addEventListener('click',function(){
       var nextOwnerId=document.getElementById('ownerSelect').value||'__user';
       var oldOwner=String(group.ownerId||'__user');
+      if(oldOwner!=='__user'){notify('只有当前群主才能转让群主身份');return;}
       if(nextOwnerId===oldOwner){notify('这位成员已经是群主');return;}
       var nextOwner=(group.members||[]).find(function(m){return String(m.id)===String(nextOwnerId);});
       var nextName=nextOwner?(nextOwner.nickname||nextOwner.name||'群成员'):'你自己';
-      if(!confirm('确定将群主转让给「'+nextName+'」吗？'))return;
+      if(!confirm('确定将群主转让给「'+nextName+'」吗？转让后你不能自行收回群主权限。'))return;
       group.ownerId=nextOwner?String(nextOwner.id):'__user';
-      if(nextOwner)nextOwner.isAdmin=true;
+      if(nextOwner){nextOwner.isAdmin=true;nextOwner.memberRole='owner';}
       persist('群主已更新');
       renderMembers();renderOwner();
     });
@@ -510,6 +637,23 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       var member=(group.members||[]).find(function(m){return String(m.id)===String(card.getAttribute('data-member-id'));});
       if(!member)return;
       var field=input.getAttribute('data-member-field');
+      if((field==='isAdmin'||field==='muted')&&window.GroupGovernance){
+        var action=field==='isAdmin'?(input.checked?'promote':'demote'):(input.checked?'mute':'unmute');
+        var result=window.GroupGovernance.apply({group:group,actorId:'__user',action:action,target:String(member.id),save:function(){return persist();}});
+        if(!result.ok)notify(result.message||'没有群管理权限');
+        else notify(result.message||'群管理已保存');
+        renderMembers();renderOwner();renderRelationships();
+        return;
+      }
+      if(field==='title'){
+        var updatedTitle=window.GroupGovernance?window.GroupGovernance.apply({
+          group:group,actorId:'__user',action:'set-title',target:String(member.id),
+          options:{title:input.value.trim()},save:function(){return persist();}
+        }):{ok:false,message:'群管理模块未加载'};
+        notify(updatedTitle.message||(updatedTitle.ok?'头衔已保存':'没有群管理权限'));
+        renderMembers();renderOwner();renderRelationships();
+        return;
+      }
       if(input.type==='checkbox')member[field]=input.checked;
       else if(field==='talkativeness')member.talkativeness=Math.max(0,Math.min(1,Number(input.value)||0));
       else if(field==='replyThreshold')member.replyThreshold=Math.max(30,Math.min(85,parseInt(input.value,10)||55));
@@ -538,15 +682,25 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
       if(!button)return;
       var id=button.getAttribute('data-remove-member');
       if(!confirm('确定将这位角色移出群聊？已有聊天记录会保留。'))return;
-      group.members=(group.members||[]).filter(function(m){return String(m.id)!==String(id);});
-      if(String(group.ownerId)===String(id))group.ownerId='__user';
+      var removed=window.GroupGovernance?window.GroupGovernance.apply({
+        group:group,actorId:'__user',action:'remove',target:String(id),save:function(){return persist();}
+      }):{ok:false,message:'群管理模块未加载'};
+      if(!removed.ok){notify(removed.message||'没有操作权限');return;}
       delete expandedMembers[String(id)];
-      persist('已移出群聊');renderMembers();renderOwner();renderRelationships();
+      notify('已移出群聊');renderMembers();renderOwner();renderRelationships();
+    });
+    document.getElementById('leaveGroupBtn').addEventListener('click',function(){
+      if(!window.GroupGovernance){notify('群管理模块未加载');return;}
+      if(!confirm('确定退出「'+String(group.name||'群聊')+'」？原有聊天记录会保留。'))return;
+      var result=window.GroupGovernance.leave({group:group,save:function(){return persist();}});
+      if(!result.ok){notify(result.message||'退群没有成功');return;}
+      location.href='chat.html';
     });
     renderSettings();renderMembers();renderOwner();renderRelationships();
   }
   document.getElementById('backBtn').addEventListener('click',function(){
-    location.href='chat-settings.html?roleId='+encodeURIComponent(groupId);
+    var advanced=params.get('panel')==='advanced'||params.has('category');
+    location.href=(advanced?'group-play.html':'chat-detail.html')+'?id='+encodeURIComponent(groupId);
   });
 })();
 </script>
