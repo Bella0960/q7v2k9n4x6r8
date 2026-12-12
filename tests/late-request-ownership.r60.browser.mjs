@@ -237,6 +237,8 @@ test('真实聊天页：流式请求中途账号作用域变化，迟到回复�
     seed('phone_worldbooks', '[]');
     seed('chat_worldbooks_a', '[]');
     seed('phone_data_v2', JSON.stringify({a: {chat: {history: []}}}));
+    // Seed the verified primary too. Legacy-only history intentionally blocks writes.
+    seed('chat_history_a', '[]');
     seed('api_settings', JSON.stringify({model:'fixture', apiKey:'fixture', baseUrl:'https://model.invalid/v1'}));
   }, {prefix});
 

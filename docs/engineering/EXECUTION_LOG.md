@@ -808,3 +808,6 @@ V19 是唯一视觉定稿，完整保留英文、编号、字体、留白、装�
 - CI run `48419216153` 中，聊天浏览器、群聊浏览器、主题与契约、完整 Node 回归、专项工程测试均通过；最终汇总指出冲突审计步骤在执行前解析失败。
 - 根因是 `node --input-type=module -e '...'` 的 shell 单引号包裹脚本中，新增注释误含 `#614's`，导致 shell 提前结束脚本并触发 `SyntaxError: Unexpected end of input`。
 - 仅将注释改为不含单引号的 `owner approval for #614`；候选 PR 清单、延期 PR 列表、advisory-only 断言和审计逻辑均不变。修正后重新执行完整远端门禁。
+
+### 2026-12-12 · V19-MOBILE-ACCEPTANCE-20261211 · #646
+从 3f2d8a2e 复现角色移除后已拒收的半截回复在刷新时恢复。仅清理当前被拒请求的临时记录，保留已提交消息和正常中断恢复。Chromium 375/390/430 实测，chat-atomic-multipage 32 项、late-request-ownership 3 项通过。后者补齐主历史测试数据，旧备份写保护不变。独立复验请在流式回复期间切换角色并重进对话。未发布。

@@ -10,6 +10,7 @@ import { chromium } from 'playwright';
 const source = fs.readFileSync(new URL('../shared/js/phone/chat-history-atomic.js', import.meta.url), 'utf8');
 const repo = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
 const testAccount = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
+let finishPendingReply;
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/accounts/me') {
@@ -20,7 +21,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/v1/chat/completions') {
     res.writeHead(200, { 'content-type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'checkpoint fixture text' } }] }) + '\n\n');
-    const timer = setTimeout(() => res.end('data: [DONE]\n\n'), 10000);
+    finishPendingReply = () => res.end('data: [DONE]\n\n');
+    const timer = setTimeout(finishPendingReply, 10000);
     res.on('close', () => clearTimeout(timer));
     return;
   }
@@ -285,6 +287,31 @@ try {
       });
     }
   });
+  await scenario('rejected stream stays discarded after role restoration and reload', async () => {
+    await a.evaluate(root => {
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture', persona: 'fixture' }]));
+      localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'fixture', model: 'fixture', baseUrl: root + '/v1' }));
+      localStorage.setItem('chat_history_role-a', '[]');
+    }, root);
+    await a.goto(root + '/chat/chat/chat-detail.html?id=role-a');
+    await a.locator('#chat-input').fill('saved user message');
+    await a.locator('#chat-input').press('Enter');
+    const hasCheckpoint = () => Object.keys(localStorage).some(key => key.startsWith('chat_stream_checkpoint_role-a:'));
+    await a.waitForFunction(hasCheckpoint);
+    const roles = await b.evaluate(() => {
+      const previous = localStorage.getItem('ai_custom_characters');
+      localStorage.setItem('ai_custom_characters', '[]');
+      return previous;
+    });
+    finishPendingReply();
+    await a.getByText('账号或角色已切换，迟到的回复未保存', { exact: true }).waitFor();
+    assert.equal(await a.evaluate(hasCheckpoint), false);
+    await b.evaluate(roles => localStorage.setItem('ai_custom_characters', roles), roles);
+    await a.reload();
+    await a.evaluate(() => ensureChatHistoryReady());
+    assert.deepEqual((await history('role-a')).map(m => m.text), ['saved user message']);
+  });
+
   await scenario('real chat preserves existing history while recovering an interrupted stream checkpoint', async () => {
     await a.evaluate(root => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'role-a', name: 'fixture', persona: 'fixture' }]));

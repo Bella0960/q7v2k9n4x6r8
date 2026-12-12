@@ -6004,6 +6004,18 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
         let inflightSnapshot = null;
         let streamCheckpoint = null;
+        // A rejected partial reply must never become a recoverable interruption.
+        function discardRejectedCheckpoint() {
+            if (!streamCheckpoint) return;
+            const key = streamCheckpoint.key;
+            streamCheckpoint = null;
+            inflightSnapshot = null;
+            try {
+                localStorage.removeItem(key);
+            } catch (error) {
+                if (typeof showToast === 'function') showToast('回复临时记录清理失败，请检查存储权限');
+            }
+        }
         function writeStreamCheckpoint() {
             if (!streamCheckpoint || !inflightSnapshot) return;
             const message = Object.assign({}, inflightSnapshot, {
@@ -6025,6 +6037,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
         window.addEventListener('pagehide', function () {
             if (!streamCheckpoint) return;
+            if (!streamCheckpoint.authorized()) {
+                discardRejectedCheckpoint();
+                return;
+            }
             try {
                 const raw = localStorage.getItem(streamCheckpoint.key);
                 if (raw) {
@@ -7834,8 +7850,15 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     .replace(/\[(?:游|游戏|游戏私|游戏私聊|游戏猜|游戏猜测|游戏揭|游戏揭晓|群|群私|群私聊)[^\]\r\n]{0,1000}$/g, '');
             }
             const checkpointId = 'stream:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+            let streamRejected = false;
+            function streamAuthorized() {
+                if (!streamRejected && typeof chatPrivacy.stillAuthorized === 'function') {
+                    streamRejected = !chatPrivacy.stillAuthorized();
+                }
+                return !streamRejected;
+            }
             streamCheckpoint = isRegen || isGroupChat || momentsAction ? null : {
-                mid: checkpointId, time: Date.now(),
+                mid: checkpointId, time: Date.now(), authorized: streamAuthorized,
                 anchor: historyList.length ? historyList[historyList.length - 1] : null,
                 key: 'chat_stream_checkpoint_' + encodeURIComponent(String(currentCharacter.id)) + ':' + checkpointId
             };
@@ -7843,7 +7866,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (!streamCheckpoint) return;
                 // R60: a stream may outlive its account/role. Never persist a
                 // checkpoint for a context this page can no longer prove.
-                if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' && !chatPrivacy.stillAuthorized()) return;
+                if (!streamAuthorized()) {
+                    discardRejectedCheckpoint();
+                    return;
+                }
                 inflightSnapshot = { text: sanitizeStreamSnapshot(text), voiceMode: presenceMode || 'online' };
                 writeStreamCheckpoint();
             }
@@ -7863,6 +7889,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     .replace(/\[建群邀请[:：][^\]]{0,180}\]/g, '').replace(/\[建群邀请[:：][^\]]{0,}$/g, ''));
             }
             function paintStreamLive(text) {
+                if (streamRejected) return;
                 // Do not display a draft post or an unverified success claim during streaming.
                 if (momentsAction) {
                     lastPaintedStreamText = typeof text === 'string' ? text : '';
@@ -8043,8 +8070,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // stream was in flight. Commit nothing for a context this page can no
             // longer prove; the late reply belongs to neither the new account nor
             // the new role.
-            if (chatPrivacy && typeof chatPrivacy.stillAuthorized === 'function' &&
-                !chatPrivacy.stillAuthorized()) {
+            if (!streamAuthorized()) {
+                discardRejectedCheckpoint();
                 inflightSnapshot = null;
                 for (var staleNode = 0; staleNode < streamNodes.length; staleNode++) {
                     if (streamNodes[staleNode] && streamNodes[staleNode].parentNode) {
