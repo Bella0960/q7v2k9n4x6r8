@@ -1213,6 +1213,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     }
     async function runSummary(historySlice, isAll, processedTo) {
         const summaryId = currentMemId;
+        const commitSummary = _storage?.beginMemorySummary?.(summaryId);
+        if (!commitSummary) { alert('记忆存储不可用，整理进度未推进'); return; }
         const revision = _storage.getMemoryArchive(summaryId).revision;
         const config = getAiConfig();
         const apiKey = (config.apiKey || '').trim();
@@ -1264,13 +1266,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
                 now:now, roleId:summaryId, source:'manual-summary', messageCount:historySlice.length
             });
             const autoN = merged.confirmed, pendingN = merged.pending, reinforcedN = merged.reinforced;
-            if (!saveMemories(summaryId, mems)) { alert('记忆保存失败，请重试'); return; }
-            // Only chronological "next batch" summaries advance this cursor.
-            // Summarizing recent N messages must never mark older history as processed.
-            if (isAll && Number.isFinite(Number(processedTo))) {
-                try { localStorage.setItem('chat_summary_processed_' + summaryId, String(Number(processedTo))); } catch (e) {}
+            // Recent-N summaries must not consume the chronological backlog.
+            if (!await commitSummary(mems, isAll ? processedTo : null, now)) {
+                alert('记忆或进度保存失败，请刷新核对后重试');
+                refreshManual();
+                renderLib();
+                return;
             }
-            try { localStorage.setItem('chat_last_summary_' + summaryId, String(now)); } catch (e) {}
             let msg = '已整理：' + autoN + ' 条新记忆';
             if (pendingN > 0) msg += '，' + pendingN + ' 条待确认';
             if (reinforcedN > 0) msg += '，强化旧记忆 ' + reinforcedN + ' 条';

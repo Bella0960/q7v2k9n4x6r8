@@ -200,9 +200,11 @@ test('failure reporting cannot itself cause a second failure', () => {
 test('chat summary cursor advances only after successful memory persistence', () => {
   const html = source('chat/chat/chat-detail.html');
   const guard = html.indexOf('if (!memSaved)');
-  const cursor = html.lastIndexOf("localStorage.setItem('chat_summary_processed_' + rid");
-  assert.ok(guard !== -1 && cursor > guard);
-  const block = html.slice(guard, cursor);
+  const commit = html.indexOf('await commitSummary(existing, endIndex, now)');
+  const success = html.indexOf("var message = '本批整理", guard);
+  assert.ok(commit !== -1 && guard > commit && success > guard);
+  assert.doesNotMatch(html, /localStorage\.setItem\('chat_summary_processed_' \+ rid/);
+  const block = html.slice(guard, success);
   // Chinese copy was refined from "没有保存" to "未保存" during UX review.
   assert.match(block, /sumToast\('本批记忆未保存/);
   assert.match(block, /return;/);
@@ -217,7 +219,8 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   const summary = html.slice(start, end);
   // Variable renamed to summaryId (stable across AI requests + picker changes).
   assert.match(summary, /const summaryId = currentMemId;/);
-  assert.match(summary, /if \(!saveMemories\(summaryId, mems\)\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.match(summary, /beginMemorySummary\?\.\(summaryId\)/);
+  assert.match(summary, /if \(!await commitSummary\(mems, isAll \? processedTo : null, now\)\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
   assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
 });
@@ -319,4 +322,56 @@ test('summary merge keeps manual and automatic source metadata distinct', () => 
       assert.equal(Object.hasOwn(list[0],'sourceStartIndex'),false);
     }
   }
+});
+
+test('summary write failure at any key preserves the complete previous batch and legacy sources', async () => {
+  for (const failure of ['chat_memories_a', 'chat_summary_processed_a', 'chat_last_summary_a']) {
+    for (const mode of ['drop', 'throw', 'after-write']) {
+      const { win, data, localStorage } = environment();
+      localStorage.setItem('phone_data_v2', JSON.stringify({a: {memories: {items: [{content:'old'}]}}}));
+      localStorage.setItem('chat_summary_processed_a', '1');
+      localStorage.setItem('chat_last_summary_a', '42');
+      localStorage.setItem('chat_memories_b', '[]');
+      const original = [...data];
+      const set = localStorage.setItem;
+      let fail = true;
+      localStorage.setItem = (key, value) => {
+        if (key !== failure || !fail) return set(key, value);
+        fail = false;
+        if (mode === 'drop') return;
+        if (mode === 'after-write') set(key, value);
+        throw new Error('quota');
+      };
+      const save = win.PhoneStorage.beginMemorySummary('a');
+      const list = [{content: 'old'}, {content: 'new', reinforcementCount: 1}];
+      assert.equal(await save(list, 2, 100), false);
+      assert.deepEqual([...data], original, failure + '/' + mode);
+      assert.equal(await save(list, 2, 101), true);
+      assert.equal(await save(list, 2, 102), false, 'an old completion must not commit twice');
+      assert.deepEqual(JSON.parse(data.get('chat_memories_a')), list);
+      assert.equal(data.get('chat_summary_processed_a'), '2');
+      assert.equal(data.get('chat_last_summary_a'), '101');
+    }
+  }
+});
+
+test('summary rejects stale tabs, scope changes and cursor races without overwriting newer values', async () => {
+  for (const key of ['chat_history_a', 'chat_memories_a', 'chat_summary_processed_a', 'chat_memory_archive_v1_a', 'scope', 'account']) {
+    const { win, data, localStorage } = environment();
+    win.__MAO_ACCOUNT_SCOPE__ = { ready: true, accountId: 'one' };
+    localStorage.setItem('chat_memories_a', '[{"content":"saved"}]');
+    const commit = win.PhoneStorage.beginMemorySummary('a');
+    if (key === 'scope') win.__MAO_ACCOUNT_SCOPE__ = {ready:true, accountId:'two'};
+    else if (key === 'account') win.__MAO_ACCOUNT_SCOPE__.accountId = 'two';
+    else localStorage.setItem(key, '[]');
+    const changed = [...data];
+    assert.equal(await commit([], 10, 120), false);
+    assert.deepEqual([...data], changed);
+  }
+  const { win, data } = environment();
+  data.set('chat_summary_processed_a', '7');
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')([], null, 200), true);
+  assert.equal(data.get('chat_summary_processed_a'), '7');
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')(null, 8, 201), true);
+  assert.equal(data.get('chat_summary_processed_a'), '8');
 });

@@ -11437,6 +11437,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
       var apiKey = (config.apiKey || '').trim();
       if (!apiKey) { sumToast('请先到设置页配置 API Key'); overlay.style.display = 'none'; return; }
 
+      var commitSummary = window.PhoneStorage?.beginMemorySummary?.(rid);
+      if (!commitSummary) {
+        overlay.style.display = 'none';
+        sumToast('记忆存储不可用，整理进度未推进');
+        return;
+      }
       var history = getHistory(), startIndex = getProcessedCount();
       if (startIndex > history.length) startIndex = 0;
       var archive = window.PhoneStorage?.getMemoryArchiveEntries(rid, history);
@@ -11469,10 +11475,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         return;
       }
       if (!transcript) {
-        localStorage.setItem('chat_summary_processed_' + rid, String(endIndex));
-        localStorage.setItem('chat_last_summary_' + rid, String(Date.now()));
+        var skipped = await commitSummary(null, endIndex, Date.now());
         overlay.style.display = 'none';
-        sumToast('这批没有可整理的文字消息');
+        sumToast(skipped ? '这批没有可整理的文字消息' : '整理进度保存失败，请刷新核对后重试');
         return;
       }
       var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
@@ -11510,17 +11515,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         now:now, roleId:rid, source:'auto-summary', startIndex:startIndex, endIndex:endIndex
       });
       var confirmed = merged.confirmed, pending = merged.pending, reinforced = merged.reinforced;
-      var memSaved = false;
-      try { memSaved = recall.saveMemories(rid, existing) === true; }
-      catch (e) { memSaved = false; }
+      var memSaved = await commitSummary(existing, endIndex, now);
+      overlay.style.display = 'none';
       if (!memSaved) {
-        overlay.style.display = 'none';
-        sumToast('本批记忆未保存，整理进度未推进。请备份并检查存储空间后重试');
+        sumToast('本批记忆未保存或进度未确认，请刷新核对后重试');
         return;
       }
-      localStorage.setItem('chat_summary_processed_' + rid, String(endIndex));
-      localStorage.setItem('chat_last_summary_' + rid, String(now));
-      overlay.style.display = 'none';
       var message = '本批整理：' + confirmed + ' 条确认';
       if (pending) message += ' · ' + pending + ' 条待确认';
       if (reinforced) message += ' · 强化旧记忆 ' + reinforced + ' 条';

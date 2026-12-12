@@ -332,6 +332,11 @@
             emitStorageFailure(key, 'ReadbackUnavailable');
             return false;
         }
+        cleanupLegacyMemories(contactId);
+        return true;
+    };
+
+    function cleanupLegacyMemories(contactId) {
         var root = NS._getRoot();
         var bucket = root[contactId];
         if (bucket && bucket.memories != null) {
@@ -339,7 +344,83 @@
             if (!Object.keys(bucket).length) delete root[contactId];
             NS.rawSet(PHONE_DATA_KEY, root);
         }
-        return true;
+    }
+
+    // Capture the request's inputs before waiting on the model. Both summary
+    // entry points serialize only the short commit, never the network call.
+    NS.beginMemorySummary = function (contactId) {
+        if (contactId == null || !String(contactId).trim()) return null;
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var accountId = scope && scope.accountId;
+        var memories = 'chat_memories_' + contactId;
+        var cursor = 'chat_summary_processed_' + contactId;
+        var last = 'chat_last_summary_' + contactId;
+        var history = 'chat_history_' + contactId;
+        var before = new Map();
+        try {
+            [memories, cursor, last, history, archiveKey(contactId)].forEach(function (key) {
+                before.set(key, localStorage.getItem(key));
+            });
+            if (before.get(memories) === null || before.get(history) === null) {
+                before.set(PHONE_DATA_KEY, localStorage.getItem(PHONE_DATA_KEY));
+            }
+            if (before.get(memories) !== null && !Array.isArray(JSON.parse(before.get(memories)))) return null;
+        } catch (_) { return null; }
+
+        function active() {
+            return global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || (scope.ready === true && scope.accountId === accountId));
+        }
+        if (!active()) return null;
+        return async function commitSummary(list, end, now) {
+            if ((list !== null && !Array.isArray(list)) || !Number.isSafeInteger(now) ||
+                (end !== null && (!Number.isSafeInteger(end) || end < 0))) return false;
+            function commit() {
+                if (!active()) return false;
+                for (var pair of before) {
+                    if (localStorage.getItem(pair[0]) !== pair[1]) return false;
+                }
+                var writes = new Map();
+                if (list !== null) writes.set(memories, JSON.stringify(list));
+                if (end !== null) writes.set(cursor, String(end));
+                writes.set(last, String(now));
+                var attempted = [];
+                try {
+                    for (var entry of writes) {
+                        var key = entry[0], value = entry[1];
+                        if (value === before.get(key)) continue;
+                        if (!active() || localStorage.getItem(key) !== before.get(key)) throw new Error('Conflict');
+                        attempted.push(key);
+                        if (!NS.rawSet(key, value) || localStorage.getItem(key) !== value) throw new Error('WriteNotPersisted');
+                    }
+                } catch (_) {
+                    // Never undo a different writer's value or cross into a new scope.
+                    var uncertain = false;
+                    while (attempted.length) {
+                        var changed = attempted.pop();
+                        try {
+                            if (!active()) { uncertain = true; break; }
+                            var current = localStorage.getItem(changed);
+                            if (current === before.get(changed)) continue;
+                            if (current !== writes.get(changed)) { uncertain = true; continue; }
+                            if (before.get(changed) === null) localStorage.removeItem(changed);
+                            else localStorage.setItem(changed, before.get(changed));
+                            if (localStorage.getItem(changed) !== before.get(changed)) uncertain = true;
+                        } catch (_) { uncertain = true; }
+                    }
+                    emitStorageFailure(memories, uncertain ? 'RollbackUnverified' : 'SummaryNotSaved');
+                    return false;
+                }
+                // Legacy data must stay available until all writes were verified.
+                if (list !== null) cleanupLegacyMemories(contactId);
+                return true;
+            }
+            try {
+                var locks = global.navigator && global.navigator.locks;
+                if (!locks) return commit();
+                return await locks.request('maomao:memory-summary:' +
+                    JSON.stringify([accountId, String(contactId)]), commit);
+            } catch (_) { return false; }
+        };
     };
 
     NS.deleteMemoryEntry = function (contactId, expected) {
