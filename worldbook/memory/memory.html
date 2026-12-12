@@ -1276,9 +1276,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             let msg = '已整理：' + autoN + ' 条新记忆';
             if (pendingN > 0) msg += '，' + pendingN + ' 条待确认';
             if (reinforcedN > 0) msg += '，强化旧记忆 ' + reinforcedN + ' 条';
+            document.dispatchEvent(new Event('memory-space-change'));
             alert(msg);
-            refreshManual();
-            renderLib();
         } catch (err) {
             alert('总结失败：' + (err.name === 'AbortError' ? '请求超时' : (err.message === 'memory-json-invalid' ? '返回格式不正确，进度未推进，可以重试' : '网络错误')));
         } finally {
@@ -1511,7 +1510,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
         if (!currentMemId) return;
         if (_storage?.rawGet('chat_summary_pending_v1_' + currentMemId, null) !== null) {
             restoreSummary().then(ok => {
-                if (ok) { refreshManual(); refreshLibSub(); renderLib(); }
+                if (ok) document.dispatchEvent(new Event('memory-space-change'));
             });
         }
         refreshAutoUI();
