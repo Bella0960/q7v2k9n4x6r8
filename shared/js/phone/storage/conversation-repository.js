@@ -76,14 +76,18 @@
     /* ---------- 按 contactId 读取 ---------- */
 
     ConversationRepository.prototype.readHistory = function (contactId) {
-        if (!contactId) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'contactId is required', retryable: false } };
+        if (!contactId || (typeof contactId !== 'string' && typeof contactId !== 'number') || !String(contactId).trim() ||
+            (typeof contactId === 'number' && !Number.isFinite(contactId))) {
+            return { ok: false, error: { code: 'VALIDATION_FAILED', message: 'contactId is required', retryable: false } };
         }
-        var r = this._storage.rawGet(_key(contactId), 'array');
-        if (r.ok) return r;
+        var r = this._storage.getChatHistory(String(contactId));
+        if (r.ok) {
+            if (r.meta && r.meta.source === _key(contactId) && typeof r.meta.raw === 'string') return r;
+            return { ok: false, error: { code: 'BACKUP_VERIFICATION_REQUIRED',
+                message: 'legacy chat history requires verified recovery', retryable: false } };
+        }
         if (r.error && r.error.code === 'NOT_FOUND') {
-            return { ok: true, value: [], meta: { found: false, contactId: contactId } };
+            return { ok: true, value: [], meta: { found: false, contactId: contactId, raw: null } };
         }
         return r;
     };
@@ -129,16 +133,22 @@
     };
 
     /** 保存整段历史（覆盖写） */
-    ConversationRepository.prototype.save = function (contactId, history) {
-        if (!contactId) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'contactId is required', retryable: false } };
+    ConversationRepository.prototype.save = function (contactId, history, expectedPrimary) {
+        if (!contactId || (typeof contactId !== 'string' && typeof contactId !== 'number') || !String(contactId).trim() ||
+            (typeof contactId === 'number' && !Number.isFinite(contactId))) {
+            return { ok: false, error: { code: 'VALIDATION_FAILED', message: 'contactId is required', retryable: false } };
         }
-        if (!Array.isArray(history)) {
-            return { ok: false, error: { code: 'VALIDATION_FAILED',
-                message: 'history must be array', retryable: false } };
+        if (!Array.isArray(history) || !history.every(function (m) {
+            return m && typeof m === 'object' && !Array.isArray(m);
+        })) {
+            return { ok: false, error: { code: 'VALIDATION_FAILED', message: 'history must contain message objects', retryable: false } };
         }
-        return this._storage.rawSet(_key(contactId), history);
+        if (expectedPrimary === undefined) {
+            var before = this.readHistory(contactId);
+            if (!before.ok) return before;
+            expectedPrimary = before.meta.raw;
+        }
+        return this._storage.saveChatHistory(String(contactId), history, expectedPrimary);
     };
 
     /** 追加单条消息（append-only，符合对话历史的自然语义） */
@@ -151,7 +161,7 @@
         if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
         var arr = r.ok ? r.value : [];
         arr.push(message);
-        var wr = this.save(contactId, arr);
+        var wr = this.save(contactId, arr, r.meta.raw);
         if (!wr.ok) return wr;
         return { ok: true, value: message, meta: { index: arr.length - 1, total: arr.length } };
     };
@@ -166,7 +176,7 @@
         if (!r.ok && !(r.error && r.error.code === 'NOT_FOUND')) return r;
         var arr = r.ok ? r.value : [];
         for (var i = 0; i < messages.length; i++) arr.push(messages[i]);
-        var wr = this.save(contactId, arr);
+        var wr = this.save(contactId, arr, r.meta.raw);
         if (!wr.ok) return wr;
         return { ok: true, value: { appended: messages.length, total: arr.length } };
     };
@@ -185,7 +195,7 @@
             return { ok: false, error: { code: 'NOT_FOUND',
                 message: 'message not found: ' + mid, retryable: false } };
         }
-        return this.save(contactId, filtered);
+        return this.save(contactId, filtered, r.meta.raw);
     };
 
     /** 删除整个会话的历史 */
@@ -259,7 +269,7 @@
         merged.revision = existingRev + 1;
 
         arr[foundIdx] = merged;
-        var wr = this.save(contactId, arr);
+        var wr = this.save(contactId, arr, r.meta.raw);
         if (!wr.ok) return wr;
 
         return { ok: true, value: merged,
@@ -328,7 +338,7 @@
         });
         Object.keys(map).forEach(function (mid) { merged.push(map[mid]); });
 
-        var wr2 = this.save(contactId, merged);
+        var wr2 = this.save(contactId, merged, r.meta.raw);
         if (!wr2.ok) return wr2;
         return { ok: true, value: { imported: items.length, mergedInto: merged.length,
             overwrite: false, contactId: contactId } };

@@ -221,3 +221,58 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
   assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
 });
+
+
+test('Result memory writes verify persistence before removing legacy backup', () => {
+  const { win, localStorage } = environment();
+  const legacy = JSON.stringify({ a: { memories: { items: [{ content: 'old' }] } } });
+  localStorage.setItem('phone_data_v2', legacy);
+  const set = localStorage.setItem;
+  localStorage.setItem = (key, value) => { if (key !== 'chat_memories_a') set(key, value); };
+  assert.equal(win.PhoneStorage.result.saveMemories('a', [{ content: 'new' }]).ok, false);
+  assert.equal(localStorage.getItem('phone_data_v2'), legacy);
+  assert.equal(localStorage.getItem('chat_memories_a'), null);
+});
+
+test('Result memory writes refuse corrupt primary and invalid input', () => {
+  const { win, localStorage } = environment();
+  localStorage.setItem('chat_memories_a', '{"broken":');
+  assert.equal(win.PhoneStorage.result.saveMemories('a', []).ok, false);
+  assert.equal(localStorage.getItem('chat_memories_a'), '{"broken":');
+  assert.equal(win.PhoneStorage.result.saveMemories('b', null).ok, false);
+  assert.equal(localStorage.getItem('chat_memories_b'), null);
+});
+
+test('Result raw string mode preserves exact bytes and JSON consumers remain strict', () => {
+  const { win, localStorage } = environment();
+  for (const value of ['', '001', 'false', 'null', '"quoted"', '[]', '  text  ']) {
+    localStorage.setItem('test_string', value);
+    assert.equal(win.PhoneStorage.result.rawGet('test_string', 'string').value, value);
+  }
+  localStorage.setItem('test_string', '001');
+  assert.equal(win.PhoneStorage.result.rawGet('test_string', 'array').ok, false);
+  localStorage.setItem('api_active_profile', '001');
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().value, '001');
+});
+
+test('verified Result write and removal reject silent storage failures', () => {
+  const { win, localStorage } = environment();
+  const storage = win.PhoneStorage.result;
+  assert.equal(storage.rawSetVerified('test_verified', 'original').ok, true);
+  const set = localStorage.setItem;
+  localStorage.setItem = (key, value) => { if (key !== 'test_verified') set(key, value); };
+  assert.equal(storage.rawSetVerified('test_verified', 'changed').ok, false);
+  assert.equal(localStorage.getItem('test_verified'), 'original');
+  const remove = localStorage.removeItem;
+  localStorage.removeItem = key => { if (key !== 'test_verified') remove(key); };
+  assert.equal(storage.rawRemoveVerified('test_verified').ok, false);
+  assert.equal(localStorage.getItem('test_verified'), 'original');
+});
+
+test('Result active profile distinguishes missing from unavailable storage', () => {
+  const { win, localStorage } = environment();
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().meta.found, false);
+  const get = localStorage.getItem;
+  localStorage.getItem = key => { if (key === 'api_active_profile') throw new Error('unavailable'); return get(key); };
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().ok, false);
+});

@@ -748,6 +748,10 @@
         // rawGet: 返回结果对象，不再返回 fallback 或原始字符串
         R.rawGet = function (key, expectedShape) {
             var probe = _probe(key);
+            if (expectedShape === 'string' &&
+                (probe.state === 'ok' || probe.state === 'corrupt')) {
+                return okResult(probe.raw, { found: true, source: key });
+            }
             return _probeToResult(probe, expectedShape);
         };
 
@@ -1042,13 +1046,41 @@
         };
 
         R.saveMemories = function (contactId, list) {
-            var arr = Array.isArray(list) ? list : [];
-            var out = _write('chat_memories_' + contactId, arr);
-            if (out.state !== 'ok') return _writeToResult(out, 'chat_memories_' + contactId);
+            if ((typeof contactId !== 'string' && typeof contactId !== 'number') ||
+                (typeof contactId === 'number' && !Number.isFinite(contactId)) ||
+                !String(contactId).trim() || !Array.isArray(list)) {
+                return failResult(ERR.VALIDATION_FAILED, 'memories require a target and an array', false);
+            }
+            var key = 'chat_memories_' + contactId;
+            var before = _probe(key);
+            if (before.state === 'unavailable') {
+                return failResult(ERR.DB_UNAVAILABLE, 'memory primary unavailable', true);
+            }
+            if (before.state === 'corrupt' ||
+                (before.state === 'ok' && !Array.isArray(before.parsed))) {
+                return failResult(ERR.CORRUPT_DATA, 'memory primary corrupt', false);
+            }
+            var serialized;
+            try { serialized = JSON.stringify(list); }
+            catch (error) { return failResult(ERR.VALIDATION_FAILED, 'memories cannot be serialized', false); }
+            if (typeof serialized !== 'string' || serialized.charAt(0) !== '[') {
+                return failResult(ERR.VALIDATION_FAILED, 'memories must serialize to an array', false);
+            }
+            var current = _probe(key);
+            if (current.state !== before.state || current.raw !== before.raw) {
+                return failResult(ERR.CONFLICT, 'memory primary changed before write', true);
+            }
+            var out = _write(key, serialized);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var after = _probe(key);
+            if (after.state !== 'ok' || after.raw !== serialized) {
+                emitStorageFailure(key, 'WriteNotPersisted');
+                return failResult(ERR.DB_UNAVAILABLE, 'memory write could not be verified', true);
+            }
             var rootRes = R.getRoot();
             if (rootRes.ok && rootRes.value) {
                 var root = rootRes.value;
-                var bucket = root[contactId];
+                var bucket = Object.prototype.hasOwnProperty.call(root, contactId) ? root[contactId] : null;
                 if (bucket && bucket.memories != null) {
                     delete bucket.memories;
                     if (!Object.keys(bucket).length) delete root[contactId];
@@ -1058,7 +1090,7 @@
                     }
                 }
             }
-            return okResult(true, { written: 'chat_memories_' + contactId });
+            return okResult(true, { written: key });
         };
 
         /* ---------- API profiles / config ---------- */
@@ -1094,15 +1126,31 @@
             return R.rawSet('api_settings', cfg || {});
         };
 
+        R.rawSetVerified = function (key, serialized) {
+            if (typeof serialized !== 'string') return failResult(ERR.VALIDATION_FAILED, 'serialized string required', false);
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            var out = _write(key, serialized);
+            if (out.state !== 'ok') return _writeToResult(out, key);
+            var after = _probe(key);
+            if (after.state === 'unavailable' || after.raw !== serialized)
+                return failResult(ERR.DB_UNAVAILABLE, 'storage write could not be verified: ' + key, true);
+            return okResult(true, { written: key });
+        };
+        R.rawRemoveVerified = function (key) {
+            var before = _probe(key);
+            if (before.state === 'unavailable') return _probeToResult(before);
+            var out = _remove(key);
+            if (out.state !== 'ok') return failResult(ERR.DB_UNAVAILABLE, 'storage remove failed: ' + key, true);
+            if (_probe(key).state !== 'missing')
+                return failResult(ERR.DB_UNAVAILABLE, 'storage removal could not be verified: ' + key, true);
+            return okResult(true, { removed: key });
+        };
         R.getActiveProfileId = function () {
             var probe = _probe('api_active_profile');
             if (probe.state === 'missing') return okResult('', { found: false });
-            if (probe.state === 'corrupt') {
-                // 这个 key 历史上可能直接存字符串而非 JSON，"corrupt" 不一定是真损坏
-                return okResult(probe.raw, { found: true, source: 'api_active_profile', raw: probe.raw });
-            }
-            return okResult(String(probe.parsed || ''),
-                { found: true, source: 'api_active_profile' });
+            if (probe.state === 'unavailable') return _probeToResult(probe);
+            return okResult(probe.raw, { found: true, source: 'api_active_profile' });
         };
         R.setActiveProfileId = function (id) {
             if (id) return R.rawSet('api_active_profile', String(id));
