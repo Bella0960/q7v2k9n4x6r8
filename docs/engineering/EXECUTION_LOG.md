@@ -863,3 +863,18 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - 真实 Chromium（合成账号 MAO-PROBEACCOUNT01，拦截 /chat/completions 抓最终请求体）：单聊最终请求含关系网络/生活线/生活事件/世界书/记忆/人设/昵称；与真基线构建（git archive HEAD 独立构建，8898 端口）请求体逐字节一致（system 7091 字符 + user 完全相同）；group-speaker-page.browser 与 chat-worldbook-block.browser 通过。
 - 基线既有失败（真基线复现归因，非本轮引入，未删断言未降门槛）：chat-role-live-context 1 项（roleBookPolicy.selectWorldbooksForRole 锚点）、worldbook-binding-scope 2 项（bindingBridge.filterBooks / groupReplyPick 锚点）、chat-persona-source-contract 1 项（invalid worldbook collection 锚点）、worldbook:browser 4 项（worldbook-bindings / worldbook-storage-sync / storage-sync-account waitForSelector 超时 + pwa-shell-upgrade SW 加载）。
 - NOT VERIFIED：损坏数据拒绝与失败重试的真实浏览器探针（契约层 corruption guard / chat-retry-transaction 已覆盖）；真实模型响应、真机、QA 发布。
+
+### 2026-12-13 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 增量 6：验收缺口补齐（门禁接线 + 失败闭口浏览器验证）+ 统一接口核查
+
+- **缺口 1 门禁接线**：tests/chat-social-context-delegation.test.mjs 接入 package.json 的 test:chat:contract 与 test:chat:v19-contract（CI chat-foundation.yml / chat-regression-contract.yml 经 test:chat:contract 生效，无需改触发器）；接线后 test:chat:contract **303/303**（299+4）。
+- **缺口 2 失败闭口**：新增 tests/chat-social-context-failclosed.browser.mjs（自起 http 服务 repo 根目录，同 chat-atomic-multipage 模式，CI 可 build 前运行），真实 Chromium 三场景 **13/13**：A 正向恰好 1 次 /chat/completions 且请求体含【主角色的人物关系网络】/【主角色生活状态与长期安排】/【主角色近期生活事件】；B 模块加载失败 → **0 次请求** + 用户可见 toast「角色生活资料读取失败，本轮已停止」；C 模块函数运行时抛错（整体替换 MAOMAOChatRoleContext，注：其 Object.freeze 使属性级 monkey-patch 静默失效，测试已改为整体对象替换并验证注入生效）→ **0 次请求** + 同 toast；三场景页面均无未捕获异常。无旧算法回退（B/C 请求计数为 0 即功能证明，源码级无内联由委托契约测试锁定）。
+- **共享消费者核对**：chat-role-context.js 全仓加载页 = chat-detail / date / journey / **diary**（diary 此前遗漏）；diary/diary.html script 补 `?v=20261212social1`；diary 在 948/975 真实消费 MAOMAOChatRoleContext + ChatContextPolicy + RoleWorldbookBindings，本次仅补缓存参数未改行为。
+- **CI 接线**：chat-foundation.yml 浏览器步骤后追加一行 `node tests/chat-social-context-failclosed.browser.mjs`（纯 additive，触发器/权限零改动）；新增 npm 脚本 test:chat:social:browser。
+- **统一接口核查（第一阶段，源码级证据）**：
+  - 01 ACCOUNT-SCOPE：Worker 双脚本注入 `/account/account-scope.js?v=2`（旧入口，455 行）+ `/shared/js/mao-account-scope.js?v=4`（完整运行时，629 行，含 IndexedDB 句柄撤销/会话探测/runtime key 防重复包装）；两文件头部注释一致但后者为超集，分层共存无双重包装。角色/世界书/记忆桥均有 accountGuard。**发现待办**：`ai_custom_characters` 原始键绕过 PhoneStorage 的直接读写 12+ 处（call-overlay、avatar-manager【聊天域写角色存储】、chat.html、chat-fanwai、date、journey、footprint、moments 等），登记为后续 CHARACTER-SERVICE 迁移清单。
+  - 02 CHARACTER-SERVICE：PhoneStorage.getCharacters 为角色库正式入口（role-library-boundary 3/3 锁定 chat-detail 零角色写）；chat-detail 已零原始键（增量 2）；其余页面绕过清单见 01。
+  - 03 WORLDBOOK-SERVICE：真实链路 = RoleWorldbookBindings + MAOMAOChatRoleContext.buildWorldbookContext/selectWorldbooksFor*（context-consumer-contract 5/5 锁定 chat-detail 委托）；**WorldbookResolver 存在但零页面消费者**（仅自身文件），登记为「未接线模块」；diary/diary.html:957 直读 phone_worldbooks（1 处绕过）。
+  - 04 MEMORY-SERVICE：MemoryRecall 消费者 = chat-detail、chat-fanwai、group-memory-events、group_memory_view、memory_space_v2、memory-weight、storage/memory-repository、worldbook/memory.html；diary/diary.html:962 直读 chat_memories_（1 处绕过）；weight/半衰期/总结条件未改动。
+  - 05 EVENT-CORE：world-events.js + world-events-memory.js 存在，消费者仅 chat-detail、footprint、forum（3 处页面 + forum-world-events 桥）；games/wallet/novel/companion/diary 均未接入——「全应用事件系统」未完成，与总控评估一致。
+  - 06 PHONE-API/STREAM：PhoneAPI.complete/completeJSON/PhoneStream.chat 调用者覆盖 10+ 应用区（chat/date/journey/moments/shake/footprint/wallet-finance/forum×3/novel/notifier/image-generation/npc-social/phone_engine）；model-caller-inventory 8/8 锁定调用矩阵。
+- NOT VERIFIED：真实模型响应、真机、QA 发布。
