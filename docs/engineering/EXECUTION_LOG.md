@@ -506,3 +506,11 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 测试：`tests/music-playback-checkpoint.test.mjs` 5/5；`tests/music-player-state.browser.mjs` 375/390/430 全通过；既有 `tests/music-storage.browser.mjs` 375/390/430 通过；`tests/music-storage-trust.test.mjs` 通过；`npm run build` 成功（postbuild 3/3）。
 - `npm run eng:conflicts` 未完成：未认证 GitHub API 触发限流，结果 NOT VERIFIED；未据此宣称无冲突。
 - 未触碰 #646/#642/独立日记/V19 定稿视觉，未合并、未部署、未发 QA。
+
+## 2026-12-12 | APP-MUSIC-004 · 断点/歌词拒写、legacy 本地曲与播放失败状态修正
+
+- **断点保存：** `saveState()` 返回真实写入结果；`shouldAutoSaveCheckpoint` 只在写入成功后标记已保存，失败同桶最多每秒重试一次并复用 `warnMusicStorage` 单次提示，避免每帧重试或 toast 风暴。
+- **歌词设置：** 显示与自动滚动改用既有 `saveLocal`（写入 + 回读校验）；拒写时保留原设置并提示“设置保存失败”，不再假称已持久化。
+- **legacy 本地曲：** `mergeLocalTracks` 默认补回 `source:'local'`，同时保留 `tags:['local']`，旧元数据缺少 source 时仍能从 IndexedDB 取 blob 播放。
+- **播放失败：** `playTrack`/`togglePlay` 等待 `play()` 结果，拒绝时保持未播放并提示；请求令牌阻止快速切歌的过期 promise 改写当前状态与最近播放。
+- **验证：** `music-playback-checkpoint` 6/6；`music-player-state.browser` 375/390/430 全通过（含拒写重试、歌词拒写、播放拒绝、快速切歌、legacy IndexedDB 本地曲）；`music-storage.browser` 375/390/430 通过；`music-storage-trust` 9/9；构建成功。

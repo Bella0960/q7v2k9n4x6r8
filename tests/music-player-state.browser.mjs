@@ -157,6 +157,156 @@ try {
       });
       assert.equal(pagehideSaved, 47.25, '页面退出/刷新应兜底保存断点');
 
+      // 断点写入失败：不得提前标记成功，恢复存储后同桶应重试并成功
+      if (width === 375) {
+        const retry = await page.evaluate(async () => {
+          await playTrack('demo_1');
+          const audio = window.audio;
+          audio.__ct = 20.0;
+          const original = Storage.prototype.setItem;
+          let failures = 0, retryWrites = 0, restored = false;
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'music_state' && !restored) {
+              failures += 1;
+              throw Object.assign(new Error('SyntheticQuotaExceeded'), { name: 'QuotaExceededError' });
+            }
+            if (key === 'music_state' && restored) retryWrites += 1;
+            return original.call(this, key, value);
+          };
+          audio.dispatchEvent(new Event('timeupdate'));
+          const afterFailure = JSON.parse(localStorage.getItem('music_state') || 'null');
+          await new Promise(resolve => setTimeout(resolve, 1100));
+          restored = true;
+          audio.dispatchEvent(new Event('timeupdate'));
+          Storage.prototype.setItem = original;
+          return {
+            failures,
+            retryWrites,
+            afterFailure,
+            final: JSON.parse(localStorage.getItem('music_state') || 'null'),
+            toast: (document.getElementById('musicToast') || {}).textContent || ''
+          };
+        });
+        assert.ok(retry.failures >= 1, '必须真实触发 music_state 写入失败');
+        assert.ok(retry.retryWrites >= 1, '失败后同桶必须有一次重试写入');
+        assert.equal(retry.final.time, 20, '重试成功后应保存当前断点');
+        assert.equal(retry.final.playing, true, '重试成功后播放状态应为 true');
+      }
+
+      // 歌词设置拒写：保留原设置、明确提示，不得假称已持久化
+      if (width === 390) {
+        const lyricFailure = await page.evaluate(() => {
+          localStorage.setItem('music_lyrics_visible', '0');
+          localStorage.setItem('music_lyrics_auto', '1');
+          window.showLyrics = false;
+          window.autoLyrics = true;
+          const original = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (key, value) {
+            if (key === 'music_lyrics_visible' || key === 'music_lyrics_auto') {
+              throw Object.assign(new Error('SyntheticQuotaExceeded'), { name: 'QuotaExceededError' });
+            }
+            return original.call(this, key, value);
+          };
+          const row = document.getElementById('settingLyrics').parentElement;
+          toggleLyrics();
+          toggleAutoLyrics(row);
+          Storage.prototype.setItem = original;
+          return {
+            show: window.showLyrics,
+            auto: window.autoLyrics,
+            visible: localStorage.getItem('music_lyrics_visible'),
+            autoRaw: localStorage.getItem('music_lyrics_auto'),
+            text: document.getElementById('settingLyrics').textContent.trim(),
+            toast: (document.getElementById('musicToast') || {}).textContent || ''
+          };
+        });
+        assert.equal(lyricFailure.show, false, '歌词显示拒写后必须保留原状态');
+        assert.equal(lyricFailure.auto, true, '自动滚动拒写后必须保留原状态');
+        assert.equal(lyricFailure.visible, '0', '歌词显示持久化值不得被假写');
+        assert.equal(lyricFailure.autoRaw, '1', '自动滚动持久化值不得被假写');
+        assert.equal(lyricFailure.text, '开 ›', '自动滚动设置文案不得假称已关闭');
+        assert.match(lyricFailure.toast, /设置保存失败/);
+      }
+
+      // 播放失败不得显示为正在播放
+      if (width === 390) {
+        const playFailed = await page.evaluate(async () => {
+          await playTrack('demo_2');
+          const audio = window.audio;
+          const originalPlay = audio.play;
+          audio.play = () => Promise.reject(new Error('NotAllowedError'));
+          await playTrack('demo_3');
+          const state = {
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            playIcon: document.getElementById('npPlayIcon').style.display,
+            toast: (document.getElementById('musicToast') || {}).textContent || ''
+          };
+          audio.play = originalPlay;
+          return state;
+        });
+        assert.equal(playFailed.pauseIcon, 'none', '播放拒绝时不得显示暂停图标');
+        assert.equal(playFailed.playIcon, 'block', '播放拒绝时应显示播放图标');
+        assert.match(playFailed.toast, /播放失败/);
+      }
+
+      // 快速切歌：旧 play() promise 迟到不得覆盖新曲目的状态/历史
+      if (width === 390) {
+        const stale = await page.evaluate(async () => {
+          await playTrack('demo_2');
+          const audio = window.audio;
+          const originalPlay = audio.play;
+          let releaseOld;
+          audio.play = () => new Promise(resolve => { releaseOld = resolve; });
+          const oldPlay = playTrack('demo_1');
+          await new Promise(resolve => setTimeout(resolve, 20));
+          audio.play = () => Promise.resolve();
+          await playTrack('demo_3');
+          releaseOld();
+          await oldPlay;
+          await new Promise(resolve => setTimeout(resolve, 20));
+          audio.play = originalPlay;
+          return {
+            recent: JSON.parse(localStorage.getItem('music_recent') || '[]'),
+            title: document.getElementById('npTitle').textContent.trim(),
+            pauseIcon: document.getElementById('npPauseIcon').style.display
+          };
+        });
+        assert.equal(stale.recent[0], 'demo_3', '过期 play promise 不得把旧曲目写回最近播放首位');
+        assert.equal(stale.title, 'In The Androgynous Dark');
+        assert.equal(stale.pauseIcon, 'block', '新曲目应保持播放状态');
+      }
+
+      // legacy 本地曲缺少 source 时仍按 local 兼容，IndexedDB 音频可播放
+      if (width === 430) {
+        await page.evaluate(async () => {
+          await putAudioBlob({
+            id: 'legacy_local_1', name: '旧本地曲', artist: '本地导入',
+            mimeType: 'audio/mpeg', size: 3, blob: new Blob(['abc'], { type: 'audio/mpeg' })
+          });
+          localStorage.setItem('music_local_tracks', JSON.stringify([{
+            id: 'legacy_local_1', name: '旧本地曲', artist: '本地导入', dur: '本地', durSec: 0, lyrics: ['旧本地曲']
+          }]));
+        });
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.locator('#recent-list .track-item').first().waitFor();
+        const legacy = await page.evaluate(async () => {
+          const t = getTrackById('legacy_local_1');
+          await playTrack('legacy_local_1');
+          return {
+            source: t && t.source,
+            tags: t && t.tags,
+            src: String(window.audio.src || ''),
+            hero: document.getElementById('heroSub').textContent.trim(),
+            pauseIcon: document.getElementById('npPauseIcon').style.display
+          };
+        });
+        assert.equal(legacy.source, 'local', 'legacy 本地曲必须补回 source:local 默认');
+        assert.ok(Array.isArray(legacy.tags) && legacy.tags.includes('local'), 'legacy 本地曲应保留 local 标签');
+        assert.ok(legacy.src.startsWith('blob:'), '本地曲必须从 IndexedDB 取到 blob 并播放');
+        assert.equal(legacy.hero, '6 songs · 2012', '本地曲应计入专辑歌曲数');
+        assert.equal(legacy.pauseIcon, 'block', '本地曲播放成功应显示暂停图标');
+      }
+
       // 歌词显示 / 自动滚动设置持久化
       if (width === 390) {
         await page.evaluate(() => { toggleLyrics(); toggleAutoLyrics(document.getElementById('settingLyrics').parentElement); });

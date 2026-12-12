@@ -915,7 +915,7 @@
     localMeta.forEach(function (meta) {
       if (!meta || !meta.id) return;
       if (tracks.find(function (t) { return t.id === meta.id; })) return;
-      tracks.push(Object.assign({ tags: ['local'] }, meta));
+      tracks.push(Object.assign({ source: 'local', tags: ['local'] }, meta));
     });
   }
   // 读取并升级"最近播放"——旧格式是数字下标，新格式是 id 字符串
@@ -1074,11 +1074,19 @@
 
   // ===== 真实音频播放 =====
 
+  var playRequestId = 0;
+  var pendingLocalResumeId = '';
+  var pendingLocalResumeTime = 0;
   async function playTrack(trackId) {
     var t = getTrackById(trackId);
     if (!t) { toast('曲目不存在'); return; }
+    var requestId = ++playRequestId;
     currentIdx = tracks.indexOf(t);
-    lastAutoSaveKey = '';
+    resetAutoSaveCheckpoint();
+    if (pendingLocalResumeId && pendingLocalResumeId !== t.id) {
+      pendingLocalResumeId = '';
+      pendingLocalResumeTime = 0;
+    }
     document.getElementById('miniName').textContent = t.name;
     document.getElementById('miniArtist').textContent = t.artist;
     document.getElementById('npTitle').textContent = t.name;
@@ -1093,6 +1101,7 @@
     if (t.source === 'local') {
       try {
         var blob = await getAudioBlob(t.id);
+        if (requestId !== playRequestId) return;
         if (!blob) {
           toast('本地音频文件缺失，已从历史/收藏中移除');
           removeTrackFromRecent(t.id);
@@ -1104,13 +1113,29 @@
         currentBlobUrl = url;
         window.audio.src = url;
       } catch (e) {
+        if (requestId !== playRequestId) return;
         toast('音频加载失败');
         return;
       }
     } else {
       window.audio.src = t.url;
     }
-    window.audio.play().catch(function () {});
+    if (requestId !== playRequestId) return;
+    if (pendingLocalResumeId && pendingLocalResumeId === t.id && pendingLocalResumeTime > 0) {
+      try { window.audio.currentTime = pendingLocalResumeTime; } catch (e) {}
+      pendingLocalResumeId = '';
+      pendingLocalResumeTime = 0;
+    }
+    try {
+      await window.audio.play();
+    } catch (e) {
+      if (requestId !== playRequestId) return;
+      playing = false;
+      updatePlayIcon();
+      toast('播放失败，请稍后重试');
+      return;
+    }
+    if (requestId !== playRequestId) return;
     playing = true;
     renderAlbum();
     updatePlayIcon();
@@ -1150,7 +1175,19 @@
 
   function togglePlay() {
     if (playing) { window.audio.pause(); playing = false; saveState(); }
-    else { window.audio.play().catch(() => {}); playing = true; }
+    else {
+      var requestId = ++playRequestId;
+      window.audio.play().then(function () {
+        if (requestId !== playRequestId) return;
+        playing = true;
+        updatePlayIcon();
+      }).catch(function () {
+        if (requestId !== playRequestId) return;
+        playing = false;
+        updatePlayIcon();
+        toast('播放失败，请稍后重试');
+      });
+    }
     updatePlayIcon();
     const btn = document.getElementById('npPlayBtn');
     btn.style.transform = 'scale(0.92)';
@@ -1158,15 +1195,35 @@
     if (navigator.vibrate) navigator.vibrate(10);
   }
 
-  // ===== 断点保存限频：同曲目同一 5 秒断点只写一次 =====
+  // ===== 断点保存限频：同曲目同一 5 秒断点成功写入后只写一次 =====
   var lastAutoSaveKey = '';
-  function shouldAutoSaveCheckpoint(trackId, timeSec) {
-    var key = String(trackId == null ? '' : trackId) + ':' + Math.floor((Number(timeSec) || 0) / 5);
+  var lastCheckpointAttemptKey = '';
+  var lastCheckpointAttemptAt = 0;
+  function checkpointKey(trackId, timeSec) {
+    return String(trackId == null ? '' : trackId) + ':' + Math.floor((Number(timeSec) || 0) / 5);
+  }
+  function shouldAutoSaveCheckpoint(trackId, timeSec, nowMs) {
+    var key = checkpointKey(trackId, timeSec);
     if (key === lastAutoSaveKey) return false;
-    lastAutoSaveKey = key;
+    var now = Number(nowMs);
+    if (!Number.isFinite(now)) now = Date.now();
+    // 写入失败时同桶最多每秒重试一次，避免 timeupdate 每帧重复写和重复提示。
+    if (key === lastCheckpointAttemptKey && now - lastCheckpointAttemptAt < 1000) return false;
+    lastCheckpointAttemptKey = key;
+    lastCheckpointAttemptAt = now;
     return true;
   }
-  window.audio.addEventListener('seeked', function () { lastAutoSaveKey = ''; });
+  function markAutoSaveCheckpoint(trackId, timeSec) {
+    lastAutoSaveKey = checkpointKey(trackId, timeSec);
+    lastCheckpointAttemptKey = '';
+    lastCheckpointAttemptAt = 0;
+  }
+  function resetAutoSaveCheckpoint() {
+    lastAutoSaveKey = '';
+    lastCheckpointAttemptKey = '';
+    lastCheckpointAttemptAt = 0;
+  }
+  window.audio.addEventListener('seeked', resetAutoSaveCheckpoint);
 
   // 音频事件：进度更新
   window.audio.addEventListener('timeupdate', () => {
@@ -1192,9 +1249,13 @@
         window.lastLyricLine = li;
       }
     }
-    // 保存断点（每 5 秒存一次；同一断点不重复写）
+    // 保存断点（每 5 秒存一次；仅写入成功后标记，失败留出重试机会）
     var curTrack = tracks[currentIdx];
-    if (shouldAutoSaveCheckpoint(curTrack ? curTrack.id : null, window.audio.currentTime)) saveState();
+    var checkpointTrackId = curTrack ? curTrack.id : null;
+    var checkpointTime = window.audio.currentTime;
+    if (shouldAutoSaveCheckpoint(checkpointTrackId, checkpointTime) && saveState()) {
+      markAutoSaveCheckpoint(checkpointTrackId, checkpointTime);
+    }
   });
 
   // 点击"词"按钮切换歌词显示
@@ -1202,7 +1263,9 @@
     try { var v = localStorage.getItem(key); return v == null ? fallback : v; } catch (e) { return fallback; }
   }
   function writeMusicFlag(key, value) {
-    try { localStorage.setItem(key, value); } catch (e) {}
+    var ok = saveLocal(key, value, true);
+    if (!ok) toast('设置保存失败，刷新后会恢复原设置');
+    return ok;
   }
   window.showLyrics = readMusicFlag('music_lyrics_visible', '0') === '1';
   window.autoLyrics = readMusicFlag('music_lyrics_auto', '1') !== '0';
@@ -1211,8 +1274,9 @@
     document.getElementById('lyricView').style.display = window.showLyrics ? 'block' : 'none';
   }
   function toggleLyrics() {
-    window.showLyrics = !window.showLyrics;
-    writeMusicFlag('music_lyrics_visible', window.showLyrics ? '1' : '0');
+    var next = !window.showLyrics;
+    if (!writeMusicFlag('music_lyrics_visible', next ? '1' : '0')) return;
+    window.showLyrics = next;
     applyLyricsVisibility();
   }
 
@@ -1586,13 +1650,15 @@
   function saveState() {
     try {
       var currentT = tracks[currentIdx];
-      saveLocal('music_state', JSON.stringify({
+      var ok = saveLocal('music_state', JSON.stringify({
         id: currentT ? currentT.id : null,
         idx: currentIdx,
         time: window.audio.currentTime || 0,
         playing: playing
       }), true);
-    } catch(e) {}
+      if (!ok) warnMusicStorage();
+      return ok;
+    } catch(e) { warnMusicStorage(); return false; }
   }
   window.addEventListener('pagehide', function () { saveState(); });
   function loadState() {
@@ -1613,10 +1679,14 @@
         return l ? `<div class="lyric-line" data-idx="${idx}" style="padding:8px 0;transition:color .3s,font-weight .3s;">${l}</div>`
           : `<div style="height:12px;"></div>`;
       }).join('');
-      // 本地曲的 audio.src 延迟到用户点击播放时再走 playTrack 的 async 分支
+      // 本地曲的 audio.src 延迟到用户点击播放时再走 playTrack 的 async 分支；
+      // 先记住目标曲目与秒数，等 blob 真正挂载后再恢复，避免本地曲丢断点。
       if (t.source !== 'local') {
         window.audio.src = t.url;
         if (s.time) window.audio.currentTime = s.time;
+      } else {
+        pendingLocalResumeId = t.id;
+        pendingLocalResumeTime = Number(s.time) || 0;
       }
       updateHeartIcon();
       renderAlbum();
@@ -1716,10 +1786,11 @@
     document.getElementById('settingSheet').classList.remove('show');
   }
   function toggleAutoLyrics(row) {
-    window.autoLyrics = !window.autoLyrics;
-    writeMusicFlag('music_lyrics_auto', window.autoLyrics ? '1' : '0');
+    var next = !window.autoLyrics;
+    if (!writeMusicFlag('music_lyrics_auto', next ? '1' : '0')) return;
+    window.autoLyrics = next;
     var el = row.querySelector('.sr-val');
-    el.textContent = window.autoLyrics ? '开 ›' : '关 ›';
+    if (el) el.textContent = window.autoLyrics ? '开 ›' : '关 ›';
   }
   function clearHistory() {
     localStorage.removeItem('music_recent');
