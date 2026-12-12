@@ -1099,11 +1099,32 @@
       return requestId === playRequestId ? 'failure' : 'stale';
     });
   }
+  var loadedTrackId = '';
+  function stopPlayback() {
+    ++playRequestId;
+    playPending = false;
+    try { window.audio.pause(); } catch (e) {}
+    playing = false;
+    updatePlayIcon();
+    saveState();
+  }
+  function prepareTrackSwitch() {
+    try { window.audio.pause(); } catch (e) {}
+    window.audio.removeAttribute('src');
+    try { window.audio.load(); } catch (e) {}
+    try { window.audio.currentTime = 0; } catch (e) {}
+    revokeCurrentUrl();
+    loadedTrackId = '';
+    playing = false;
+    updatePlayIcon();
+    saveState();
+  }
   async function playTrack(trackId) {
     var t = getTrackById(trackId);
     if (!t) { toast('曲目不存在'); return; }
     var requestId = beginPlayRequest();
     currentIdx = tracks.indexOf(t);
+    prepareTrackSwitch();
     resetAutoSaveCheckpoint();
     if (pendingLocalResumeId && pendingLocalResumeId !== t.id) {
       pendingLocalResumeId = '';
@@ -1119,7 +1140,6 @@
     }).join('');
     window.lastLyricLine = -1;
     // 音频源赋值（本地曲需要 async 从 IndexedDB 取 blob）
-    revokeCurrentUrl();
     if (t.source === 'local') {
       try {
         var blob = await getAudioBlob(t.id);
@@ -1135,6 +1155,7 @@
         var url = URL.createObjectURL(blob);
         currentBlobUrl = url;
         window.audio.src = url;
+        loadedTrackId = t.id;
       } catch (e) {
         if (requestId !== playRequestId) return;
         if (settlePlayRequest(requestId, false)) saveState();
@@ -1143,6 +1164,8 @@
       }
     } else {
       window.audio.src = t.url;
+      loadedTrackId = t.id;
+      try { window.audio.currentTime = 0; } catch (e) {}
     }
     if (requestId !== playRequestId) return;
     if (pendingLocalResumeId && pendingLocalResumeId === t.id && pendingLocalResumeTime > 0) {
@@ -1198,23 +1221,26 @@
   function togglePlay() {
     if (playing || playPending) {
       // 暂停/停止加载同样使旧 play() 请求过期，避免它回来覆盖用户选择。
-      ++playRequestId;
-      playPending = false;
-      window.audio.pause();
-      playing = false;
-      updatePlayIcon();
-      saveState();
+      stopPlayback();
     } else {
-      var requestId = beginPlayRequest();
-      playAudioRequest(requestId).then(function (result) {
-        if (result === 'stale') return;
-        if (result === 'success') {
-          if (settlePlayRequest(requestId, true)) saveState();
-        } else if (settlePlayRequest(requestId, false)) {
-          saveState();
-          toast('播放失败，请稍后重试');
-        }
-      });
+      var t = tracks[currentIdx];
+      if (!t) return;
+      // 刷新/上次加载取消后，内存里只有选中曲目没有实际音源；必须重新走 playTrack 的
+      // 本地 blob / 断点恢复路径，不能直接对旧 src 调 play()。
+      if (loadedTrackId !== t.id || !window.audio.src) {
+        playTrack(t.id);
+      } else {
+        var requestId = beginPlayRequest();
+        playAudioRequest(requestId).then(function (result) {
+          if (result === 'stale') return;
+          if (result === 'success') {
+            if (settlePlayRequest(requestId, true)) saveState();
+          } else if (settlePlayRequest(requestId, false)) {
+            saveState();
+            toast('播放失败，请稍后重试');
+          }
+        });
+      }
     }
     const btn = document.getElementById('npPlayBtn');
     btn.style.transform = 'scale(0.92)';
@@ -1721,10 +1747,12 @@
       // 先记住目标曲目与秒数，等 blob 真正挂载后再恢复，避免本地曲丢断点。
       if (t.source !== 'local') {
         window.audio.src = t.url;
+        loadedTrackId = t.id;
         if (s.time) window.audio.currentTime = s.time;
       } else {
         pendingLocalResumeId = t.id;
         pendingLocalResumeTime = Number(s.time) || 0;
+        loadedTrackId = '';
       }
       updateHeartIcon();
       renderAlbum();
@@ -1804,7 +1832,8 @@
       remaining--;
       if (remaining <= 0) {
         clearInterval(timerCountdown);
-        window.audio.pause(); playing = false; updatePlayIcon();
+        timerCountdown = null;
+        stopPlayback();
         status.textContent = '已停止播放';
         document.getElementById('settingTimer').textContent = '未开启 ›';
         document.querySelectorAll('#timerOpts .timer-opt').forEach(el => el.classList.remove('active'));

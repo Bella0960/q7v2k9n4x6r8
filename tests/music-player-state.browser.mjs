@@ -405,6 +405,52 @@ try {
         assert.equal(loopFailure.unhandled, 0, '播放失败不得产生未处理 Promise 异常');
       }
 
+      // 睡眠定时停止：与暂停共用统一停止，迟到 play() 不得恢复播放
+      if (width === 390) {
+        const timerStop = await page.evaluate(async () => {
+          await playTrack('demo_2');
+          const audio = window.audio;
+          const originalPlay = audio.play;
+          let release;
+          audio.play = () => new Promise(resolve => { release = resolve; });
+          const pending = playTrack('demo_1');
+          await new Promise(resolve => setTimeout(resolve, 20));
+          const originalSetInterval = window.setInterval;
+          let tick;
+          window.setInterval = function (fn) { tick = fn; return 1; };
+          setTimer(1);
+          window.setInterval = originalSetInterval;
+          for (let i = 0; i < 60; i++) tick();
+          const stopped = {
+            paused: audio.__playing,
+            pauseIcon: document.getElementById('npPauseIcon').style.display,
+            playIcon: document.getElementById('npPlayIcon').style.display,
+            state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+            status: document.getElementById('timerStatus').textContent.trim()
+          };
+          release();
+          await pending;
+          await new Promise(resolve => setTimeout(resolve, 30));
+          audio.play = originalPlay;
+          return {
+            stopped,
+            after: {
+              paused: audio.__playing,
+              pauseIcon: document.getElementById('npPauseIcon').style.display,
+              playIcon: document.getElementById('npPlayIcon').style.display,
+              state: JSON.parse(localStorage.getItem('music_state') || 'null')
+            }
+          };
+        });
+        assert.equal(timerStop.stopped.paused, false, '定时停止必须立即停止媒体');
+        assert.equal(timerStop.stopped.state.playing, false, '定时停止必须立即持久化为未播放');
+        assert.equal(timerStop.stopped.status, '已停止播放');
+        assert.equal(timerStop.after.paused, false, '定时停止后迟到 play() 不得恢复媒体');
+        assert.equal(timerStop.after.pauseIcon, 'none', '定时停止后不得显示暂停图标');
+        assert.equal(timerStop.after.playIcon, 'block', '定时停止后应保持播放图标');
+        assert.equal(timerStop.after.state.playing, false, '定时停止后持久化仍应为未播放');
+      }
+
       // legacy 本地曲缺少 source 时仍按 local 兼容，IndexedDB 音频可播放
       if (width === 430) {
         await page.evaluate(async () => {
@@ -514,6 +560,158 @@ try {
     assert.deepEqual(pageErrors, [], '真实媒体播放不得有未捕获异常');
   } finally {
     await realContext.close();
+  }
+
+  // 本地曲真实 IndexedDB：异步切歌取消后重试必须加载目标曲，不得复播旧源。
+  const localContext = await browser.newContext({
+    viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block'
+  });
+  try {
+    const localWav = makeWav(2);
+    await localContext.route('**/SoundHelix-Song-*.mp3', route => route.fulfill({
+      status: 200, contentType: 'audio/wav', body: localWav,
+      headers: { 'accept-ranges': 'bytes', 'content-length': String(localWav.length) }
+    }));
+    const page = await localContext.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.locator('#recent-list .track-item').first().waitFor();
+    const localId = 'local_real_1';
+    const b64 = localWav.toString('base64');
+    await page.evaluate(async ({ id, b64 }) => {
+      const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+      const blob = new Blob([bytes], { type: 'audio/wav' });
+      await putAudioBlob({ id, name: '本地测试曲', artist: '本地', mimeType: 'audio/wav', size: blob.size, blob });
+      const list = JSON.parse(localStorage.getItem('music_local_tracks') || '[]');
+      list.push({ id, name: '本地测试曲', artist: '本地', dur: '本地', durSec: 0, source: 'local', lyrics: ['本地测试曲'] });
+      localStorage.setItem('music_local_tracks', JSON.stringify(list));
+    }, { id: localId, b64 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#recent-list .track-item').first().waitFor();
+
+    const switched = await page.evaluate(async id => {
+      await playTrack('demo_1');
+      const audio = window.audio;
+      const originalGet = window.getAudioBlob;
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      window.getAudioBlob = function (tid) {
+        if (tid === id) return gate.then(() => originalGet(tid));
+        return originalGet(tid);
+      };
+      const switching = playTrack(id);
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const during = {
+        title: document.getElementById('npTitle').textContent.trim(),
+        src: String(audio.src || ''),
+        paused: audio.paused,
+        state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+        pauseIcon: document.getElementById('npPauseIcon').style.display
+      };
+      togglePlay();
+      const cancelled = {
+        src: String(audio.src || ''),
+        paused: audio.paused,
+        state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+        pauseIcon: document.getElementById('npPauseIcon').style.display
+      };
+      release();
+      await switching;
+      await new Promise(resolve => setTimeout(resolve, 80));
+      const afterCancel = {
+        src: String(audio.src || ''),
+        paused: audio.paused,
+        state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+        pauseIcon: document.getElementById('npPauseIcon').style.display
+      };
+      window.getAudioBlob = originalGet;
+      togglePlay();
+      await new Promise(resolve => setTimeout(resolve, 600));
+      const resumed = {
+        title: document.getElementById('npTitle').textContent.trim(),
+        src: String(audio.src || ''),
+        paused: audio.paused,
+        time: audio.currentTime,
+        state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+        pauseIcon: document.getElementById('npPauseIcon').style.display
+      };
+      return { during, cancelled, afterCancel, resumed };
+    }, localId);
+    assert.equal(switched.during.title, '本地测试曲');
+    assert.equal(switched.during.src, '', '本地异步切歌加载中不得保留上一首音源');
+    assert.equal(switched.during.paused, true, '本地异步切歌加载中必须停止旧媒体');
+    assert.equal(switched.during.state.id, localId, '加载中状态必须指向目标曲目');
+    assert.equal(switched.during.state.playing, false, '加载中状态不得假称播放中');
+    assert.equal(switched.during.state.time, 0, '加载中状态不得沿用上一首断点');
+    assert.equal(switched.cancelled.paused, true);
+    assert.equal(switched.cancelled.state.playing, false);
+    assert.equal(switched.afterCancel.src, '', '取消加载后迟到 blob 不得挂载旧源');
+    assert.equal(switched.afterCancel.paused, true, '取消加载后不得恢复播放');
+    assert.equal(switched.afterCancel.state.playing, false);
+    assert.equal(switched.resumed.src.startsWith('blob:'), true, '重试必须挂载目标本地曲 blob');
+    assert.equal(switched.resumed.paused, false, '重试后真实本地曲必须播放');
+    assert.equal(switched.resumed.state.id, localId);
+    assert.equal(switched.resumed.state.playing, true);
+    assert.equal(switched.resumed.pauseIcon, 'block');
+
+    // 刷新后从迷你播放器恢复本地曲及断点。
+    await page.evaluate(id => {
+      if (!window.audio.paused) togglePlay();
+      localStorage.setItem('music_state', JSON.stringify({ id, idx: 0, time: 0.45, playing: false }));
+    }, localId);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#recent-list .track-item').first().waitFor();
+    await page.locator('.m-ctrl').tap();
+    await page.waitForFunction(() => {
+      const s = JSON.parse(localStorage.getItem('music_state') || 'null');
+      return window.audio && !window.audio.paused && window.audio.currentTime > 0.2 && s.playing === true && document.getElementById('npPauseIcon').style.display === 'block';
+    }, null, { timeout: 10000 });
+    const miniRestore = await page.evaluate(() => ({
+      title: document.getElementById('npTitle').textContent.trim(),
+      src: String(window.audio.src || ''),
+      paused: window.audio.paused,
+      time: window.audio.currentTime,
+      state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+      pauseIcon: document.getElementById('npPauseIcon').style.display
+    }));
+    assert.equal(miniRestore.title, '本地测试曲');
+    assert.equal(miniRestore.src.startsWith('blob:'), true, '迷你播放器必须加载 IndexedDB 本地曲');
+    assert.equal(miniRestore.paused, false, '迷你播放器恢复后应播放');
+    assert.ok(miniRestore.time > 0.2, '迷你播放器恢复应回到保存断点');
+    assert.equal(miniRestore.state.id, localId);
+    assert.equal(miniRestore.pauseIcon, 'block');
+
+    // 刷新后从完整播放器恢复同一本地曲及另一断点。
+    await page.evaluate(id => {
+      if (!window.audio.paused) togglePlay();
+      localStorage.setItem('music_state', JSON.stringify({ id, idx: 0, time: 0.35, playing: false }));
+    }, localId);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#recent-list .track-item').first().waitFor();
+    await page.evaluate(() => showNP());
+    await page.locator('#npPlayBtn').tap();
+    await page.waitForFunction(() => {
+      const s = JSON.parse(localStorage.getItem('music_state') || 'null');
+      return window.audio && !window.audio.paused && window.audio.currentTime > 0.15 && s.playing === true && document.getElementById('npPauseIcon').style.display === 'block';
+    }, null, { timeout: 10000 });
+    const npRestore = await page.evaluate(() => ({
+      title: document.getElementById('npTitle').textContent.trim(),
+      src: String(window.audio.src || ''),
+      paused: window.audio.paused,
+      time: window.audio.currentTime,
+      state: JSON.parse(localStorage.getItem('music_state') || 'null'),
+      pauseIcon: document.getElementById('npPauseIcon').style.display
+    }));
+    assert.equal(npRestore.title, '本地测试曲');
+    assert.equal(npRestore.src.startsWith('blob:'), true, '完整播放器必须加载 IndexedDB 本地曲');
+    assert.equal(npRestore.paused, false, '完整播放器恢复后应播放');
+    assert.ok(npRestore.time > 0.15, '完整播放器恢复应回到保存断点');
+    assert.equal(npRestore.state.id, localId);
+    assert.equal(npRestore.pauseIcon, 'block');
+    assert.deepEqual(pageErrors, [], '本地曲恢复不得有未捕获异常');
+  } finally {
+    await localContext.close();
   }
 } finally {
   await browser?.close();

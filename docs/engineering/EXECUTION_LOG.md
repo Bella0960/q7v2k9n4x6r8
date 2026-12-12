@@ -523,3 +523,13 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - **最小修复：** 复用 `playRequestId`，新增 `playPending` 与 `beginPlayRequest`/`settlePlayRequest`/`playAudioRequest`；`playTrack`、`togglePlay`、`ended` 单曲循环统一走同一请求令牌与媒体状态收口。暂停时递增令牌并清空 pending；播放成功/拒绝/同步抛错都只由当前令牌结算，旧请求返回 stale 不更新 UI 或存储。单曲循环失败后显示播放图标并提示，恢复成功后重新显示暂停图标。
 - **验证：** `music-player-state.browser` 375/390/430 通过，新增切歌加载中暂停后旧 promise 迟到不覆盖、连续播放推进、单曲循环拒绝无未处理异常且可恢复；此前 Play Now/Shuffle 真实 WAV 起播、断点保存、歌词拒写、legacy 本地曲覆盖均保留。`music-playback-checkpoint` 6/6、`music-storage.browser` 375/390/430、`music-storage-trust` 9/9、构建通过。
 - **边界：** 未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
+
+
+## 2026-12-12 | APP-MUSIC-006 · 本地异步切歌、刷新恢复与睡眠定时统一停止
+
+- **真实断点一：** 播放 A 时切换到本地 B，`getAudioBlob` 挂起期间只更新了选中曲目，音源仍是 A；`saveState` 会写出 `{id:B,time:A的时间,playing:true}`。暂停取消 B 后再点播放，`togglePlay` 直接对旧 `audio` 调 `play()`，会复播 A 或使用错误断点。
+- **真实断点二：** 刷新后本地曲只记录 `pendingLocalResumeId/time`，迷你/完整播放器的播放按钮仍直接 `audio.play()`，没有进入 `playTrack` 的 IndexedDB blob 加载与断点恢复路径。
+- **真实断点三：** 睡眠定时到点直接 `audio.pause()`，没有递增 `playRequestId`、清 pending 或保存停止态；迟到的 `play()` 会把 `playing` 改回 true。
+- **最小修复：** 增加 `loadedTrackId` 记录实际挂载音源；切歌统一调用 `prepareTrackSwitch()`，先暂停、移除旧 src、`load()`、清空 blob URL，再以目标曲目和 0 秒/未播放状态落盘。本地 blob 返回后才挂载并记录 loaded id；取消后旧请求因令牌过期丢弃。`togglePlay` 在 loaded id 与当前曲不一致或没有实际 src 时重新走 `playTrack`，恢复 IndexedDB 与 `pendingLocalResume`。新增 `stopPlayback()` 统一手动暂停、睡眠定时和所有停止入口；暂停/定时停止/加载取消都递增令牌并持久化。
+- **验证：** 真实 WAV + 真实 IndexedDB 测试通过：本地 B 异步加载中 `src` 为空、状态为 B/0/false；取消后迟到 blob 不挂载、不复播 A；再次播放正确加载 B blob。刷新后分别点击迷你播放器和完整播放器，均从 IndexedDB 加载本地曲并恢复到 0.45s/0.35s 断点，标题、src、图标、进度、持久化一致。睡眠定时 60 次受控 tick 后迟到 `play()` 不覆盖，状态与图标保持停止。`music-player-state.browser` 375/390/430 通过；`music-playback-checkpoint` 6/6；`music-storage.browser` 375/390/430；`music-storage-trust` 9/9；构建通过。
+- **自审：** 第一遍核对播放状态全入口，`audio.play()` 只保留统一 `playAudioRequest`，`playing` 只由 `settlePlayRequest`/`stopPlayback` 收口；第二遍反向检查快切、暂停、定时停止、单曲循环、随机、加载失败、刷新恢复与旧功能，未发现新增未捕获异常或数据迁移。未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
