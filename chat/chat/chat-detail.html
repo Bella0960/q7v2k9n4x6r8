@@ -2432,8 +2432,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         })();
 
-        const STORAGE_KEY = 'ai_custom_characters';
-        const DEFAULT_ROLES = [];
+        // 角色资料权威来源是角色库（PhoneStorage.getCharacters）；聊天页不再持有存储键常量。
 
         function getRoleById(roleId) {
             if (!roleId) return null;
