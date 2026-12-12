@@ -17,7 +17,7 @@ function mount(fetchImpl) {
     window, fetch: fetchImpl, AbortController, setTimeout, clearTimeout,
     console, Date, Math
   });
-  return { api: window.PhoneAPI, logs };
+  return { api: window.PhoneAPI, logs, window };
 }
 
 function abortException() {
@@ -65,4 +65,21 @@ test('internal timeout is still reported as timeout rather than user cancellatio
     app.api.complete({ system: 'timeout-test', user: 'ping', timeoutMs: 7 }),
     /请求超时/
   );
+});
+
+test('late response cannot deliver text or log into a replacement account session', async () => {
+  for (const change of ['replace', 'invalidate', 'mutate']) {
+    const body = Promise.withResolvers();
+    const reading = Promise.withResolvers();
+    const app = mount(async () => ({ok: true, json() { reading.resolve(); return body.promise; }}));
+    const scope = app.window.__MAO_ACCOUNT_SCOPE__ = {accountId: 'a', ready: true};
+    const result = app.api.complete({user: 'test'});
+    await reading.promise;
+    if (change === 'replace') app.window.__MAO_ACCOUNT_SCOPE__ = {...scope};
+    if (change === 'invalidate') scope.ready = false;
+    if (change === 'mutate') scope.accountId = 'b';
+    body.resolve({choices: [{message: {content: 'old account'}}]});
+    await assert.rejects(result, {code: 'ACCOUNT_SCOPE_CHANGED'});
+    assert.deepEqual(app.logs, []);
+  }
 });

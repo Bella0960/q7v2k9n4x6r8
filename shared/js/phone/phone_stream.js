@@ -48,6 +48,11 @@
         opts = opts || {};
         var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
         var attempts = 0;
+        var verifyScope = global.PhoneAPI?.captureRequestScope?.();
+        function active() {
+            try { verifyScope?.(); return true; } catch (_) { return false; }
+        }
+        var denied = { kind: 'config', detail: '页面身份已失效' };
         function report(stage, error, attemptId) {
             try {
                 opts.onDiagnostic?.({
@@ -57,11 +62,13 @@
             } catch { /* Diagnostics cannot change the request outcome. */ }
         }
         var result = await runChat(opts, function (options) {
-            return chatOnce(options, function () {
+            if (!active()) return { ok: false, fullText: '', error: denied };
+            return chatOnce(options, active, function () {
                 var attemptId = requestId + ':' + (++attempts);
                 return function (error) { report('attempt-terminal', error, attemptId); };
             });
         });
+        if (!active()) return { ok: false, fullText: '', error: denied };
         report('request-terminal', result.error);
         return result;
     };
@@ -131,7 +138,7 @@
               /\b(?:no capacity available|model (?:is )?overloaded|resource_exhausted.*capacity)\b/i.test(error.detail)));
     }
 
-    function chatOnce(opts, beginAttempt) {
+    function chatOnce(opts, active, beginAttempt) {
         return new Promise(function (resolve) {
 
             /* ---------- 出参组装 ---------- */
@@ -162,6 +169,10 @@
                 if (reader) {
                     try { Promise.resolve(reader.cancel()).catch(function () {}); } catch (_) {}
                     try { reader.releaseLock(); } catch (_) {}
+                }
+                if (!active()) {
+                    resolve({ ok: false, fullText: '', error: { kind: 'config', detail: '页面身份已失效' } });
+                    return;
                 }
                 result.ok = !err;
                 result.fullText = fullText;
@@ -251,7 +262,7 @@
                 paintScheduled = true;
                 requestAnimationFrame(function () {
                     paintScheduled = false;
-                    if (!settled && !streamDone && fullText && typeof opts.onPaint === 'function') {
+                    if (active() && !settled && !streamDone && fullText && typeof opts.onPaint === 'function') {
                         opts.onPaint(fullText);
                     }
                 });
@@ -280,6 +291,7 @@
             // Same shared identity guard as PhoneAPI.complete: streaming callers
             // cannot spend a request when the page account lost its scope.
             try {
+                if (!active()) throw new Error('ACCOUNT_SCOPE_CHANGED');
                 global.PhoneAPI?.assertDispatchAllowed?.();
             } catch (_) {
                 clearAllTimers();
@@ -309,6 +321,7 @@
                 return;
             }
             Promise.resolve(pendingFetch).then(function (response) {
+                if (!active()) stop('caller');
                 if (settled) {
                     if (response?.body && typeof response.body.cancel === 'function') {
                         try { Promise.resolve(response.body.cancel()).catch(function () {}); } catch (_) {}
@@ -382,7 +395,7 @@
                     var delta = choice && choice.delta && choice.delta.content;
                     if (typeof delta === 'string' && delta) {
                         fullText += delta;
-                        if (typeof opts.onCheckpoint === 'function') opts.onCheckpoint(fullText);
+                        if (active() && typeof opts.onCheckpoint === 'function') opts.onCheckpoint(fullText);
                         schedulePaint();
                     }
                 };
@@ -392,6 +405,7 @@
                 function pump() {
                     if (settled || streamDone) return Promise.resolve();
                     return reader.read().then(function (chunk) {
+                        if (!active()) return stop('caller');
                         if (settled || chunk.done) return;
                         armWatchdog();   // 收到新数据：重置 30s 无数据看门狗
                         buffer += decoder.decode(chunk.value, { stream: true });
@@ -407,6 +421,7 @@
                 }
 
                 return pump().then(function () {
+                    if (!active()) return stop('caller');
                     if (settled) return;
                     clearAllTimers();
                     // R5：残留 buffer 收尾——服务器最后一条 data 行可能不带换行，
@@ -443,7 +458,7 @@
                         throw prematureEnd;
                     }
                     // 兜底：同步补一次渲染，保证最后一段增量上屏
-                    if (fullText && typeof opts.onPaint === 'function') opts.onPaint(fullText);
+                    if (active() && fullText && typeof opts.onPaint === 'function') opts.onPaint(fullText);
                 });
 
             }).then(function () {

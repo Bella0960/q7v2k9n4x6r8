@@ -81,6 +81,21 @@
             throw mismatch;
         }
     };
+    // Bind all attempts and callbacks to the original document session, even
+    // when a later session has the same account ID.
+    NS.captureRequestScope = function () {
+        var scope = global.__MAO_ACCOUNT_SCOPE__;
+        var id = scope && scope.accountId;
+        return function () {
+            if (global.__MAO_ACCOUNT_SCOPE__ !== scope ||
+                (scope && (!scope.ready || scope.accountId !== id))) {
+                var error = new Error('CONTEXT_ACCOUNT_CHANGED');
+                error.code = 'ACCOUNT_SCOPE_CHANGED';
+                throw error;
+            }
+            NS.assertDispatchAllowed();
+        };
+    };
     NS.serializeChatRequest = function (body) {
         if (!body || typeof body.model !== 'string' || !body.model.trim() ||
             typeof body.stream !== 'boolean' || !Number.isFinite(body.temperature) ||
@@ -192,7 +207,8 @@
             controller.abort();
         }
         function onCallerAbort() { abortRequest(true); }
-        function ensureActive() { if (controller.signal.aborted) throw abortError(); }
+        var verifyScope = NS.captureRequestScope();
+        function ensureActive() { verifyScope(); if (controller.signal.aborted) throw abortError(); }
         function bounded(promise) { return Promise.race([promise, abortPromise]); }
         function httpError(detail) {
             var error = new Error('HTTP ' + httpStatus + (opts.onDiagnostic || !detail ? '' : ' ' + String(detail).slice(0, 200)));
@@ -281,6 +297,7 @@
             return text;
         } catch (err) {
             terminal = true;
+            verifyScope(); // Never report old response data into the next session.
             if (cancelledByCaller) err = abortError();
             else if (timedOut && (!httpStatus || httpStatus >= 500)) {
                 err = abortError();
@@ -380,6 +397,8 @@
             return new Blob([bytes], { type: mimeType || 'image/png' });
         }
 
+        var verifyScope = NS.captureRequestScope();
+        try { verifyScope(); } catch (error) { clearTimeout(timer); return Promise.reject(error); }
         var observe = observeRequest(endpointUrl.href, [{ content: body.prompt }]);
         var httpStatus;
         var usage;
@@ -400,6 +419,7 @@
             }
             return response.json();
         }).then(function (payload) {
+            verifyScope();
             usage = payload?.usage;
             var item = payload && Array.isArray(payload.data) ? payload.data[0] : null;
             if (!item) throw new Error('图片生成服务没有返回图片');
@@ -430,6 +450,7 @@
             }
             throw new Error('图片生成服务返回格式不受支持（需要 data[0].b64_json 或 data[0].url）');
         }).then(function (blob) {
+            verifyScope();
             if (!blob || !blob.size || String(blob.type || '').toLowerCase().indexOf('image/') !== 0) {
                 throw new Error('图片生成服务返回了无效图片文件');
             }
@@ -438,9 +459,10 @@
             observe?.('', null, usage);
             return { blob: blob, mimeType: blob.type, model: model };
         }).catch(function (error) {
+            clearTimeout(timer);
+            verifyScope();
             observe?.('', httpStatus ? { kind: 'http', status: httpStatus }
                 : { kind: error?.name === 'AbortError' ? 'abort' : 'network' });
-            clearTimeout(timer);
             if (error && error.name === 'AbortError') error = new Error('图片生成请求超时（' + timeoutMs + 'ms）');
             log('error', model, start, error && error.message ? error.message : String(error));
             throw error;
