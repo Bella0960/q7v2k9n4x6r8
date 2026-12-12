@@ -5634,6 +5634,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             var previousLength = historyList.length;
             var previousTransferStates = [];
             items.forEach(function (item) {
+                var refundOfMid = '';
                 if (item.type === 'transfer' && /退回|退还|还给你/.test(String(item.message || ''))) {
                     for (var pi = historyList.length - 1; pi >= 0; pi--) {
                         var previous = historyList[pi];
@@ -5647,6 +5648,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                             });
                             previous.status = 'returning';
                             previous.returnRequestedAt = Date.now();
+                            if (previous.mid != null && String(previous.mid) && historyList.filter(function (entry) {
+                                return entry && entry.mid != null && String(entry.mid) === String(previous.mid);
+                            }).length === 1) refundOfMid = String(previous.mid);
                             break;
                         }
                     }
@@ -5659,6 +5663,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     status: 'unopened',
                     timestamp: Date.now()
                 };
+                if (refundOfMid) payMsg.refundOfMid = refundOfMid;
                 historyList.push(payMsg);
             });
             if (!await saveMessagesAtomically(historyList)) {
@@ -10179,7 +10184,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const msg = liveMatches[0];
             const savedCard = matches[0];
             if (savedCard.type !== msg.type || savedCard.role !== msg.role ||
-                String(savedCard.amount) !== String(msg.amount) || savedCard.status !== msg.status) {
+                String(savedCard.amount) !== String(msg.amount) || savedCard.status !== msg.status ||
+                String(savedCard.refundOfMid || '') !== String(msg.refundOfMid || '')) {
                 showToast('收款卡片已变化，请刷新聊天后重试');
                 return;
             }
@@ -10221,62 +10227,62 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 return;
             }
 
-            // 1. 先落钱包账本，并以消息 mid 做幂等键，避免状态存储失败后重复加钱。
-            if (typeof getWorkData !== 'function' || typeof saveWorkData !== 'function') {
-                showToast('钱包暂不可用，未完成收款');
-                return;
-            }
+            // Wallet owns the receipt, balance and verified finance projection.
+            // The chat controller only confirms the persisted source card.
             const paymentId = mid;
-            const wd = getWorkData();
-            if (!wd || typeof wd !== 'object') {
-                showToast('钱包数据读取失败，未完成收款');
+            const conversationId = currentCharacter && currentCharacter.id != null
+                ? String(currentCharacter.id) : '';
+            if (!conversationId || storageKey !== 'chat_history_' + conversationId ||
+                !window.WalletLedger || typeof window.WalletLedger.receiveUnderLock !== 'function') {
+                showToast('钱包或会话身份无法确认，未完成收款');
                 return;
             }
-            if (!Array.isArray(wd.history)) wd.history = [];
-            if (wd.history.some(function (entry) { return entry && String(entry.paymentId || '') === String(paymentId); })) {
-                var duplicatePreviousStatus = msg.status;
-                msg.status = isRed ? 'opened' : 'received';
-                var duplicateStatusSaved = await saveMessagesAtomically(list);
-                if (!duplicateStatusSaved) msg.status = duplicatePreviousStatus;
-                renderAllMessages();
-                showToast(duplicateStatusSaved
-                    ? '这笔款项已经入账'
-                    : '这笔款项已经入账，但聊天卡片状态未保存；请刷新后检查');
-                return;
-            }
-            const oldBalance = Number(wd.balance);
-            wd.balance = Math.round(((isFinite(oldBalance) ? oldBalance : 0) + amountNum) * 100) / 100;
-            wd.history.unshift({
-                type: 'income',
-                category: msg.type,
-                title: isRed ? '收到红包' : '收到转账',
-                amount: amountNum,
-                time: Date.now(),
-                paymentId: paymentId
+            try {
+                if (localStorage.getItem(storageKey) !== _chatHistoryBaselines.get(list)) {
+                    showToast('聊天记录已变化，请刷新后重试');
+                    return;
+                }
+            } catch (_) { showToast('聊天记录读取失败，未完成收款'); return; }
+            const receipt = window.WalletLedger.receiveUnderLock(localStorage, {
+                paymentId:paymentId,conversationId:conversationId,role:msg.role,kind:msg.type,
+                amount:msg.amount,note:(currentCharacter ? currentCharacter.name : '角色') +
+                    (isRed ? ' 发的红包' : ' 转账给我'),now:Date.now()
             });
-            if (!saveWorkData(wd)) return;
+            if (!receipt.ok) {
+                showToast(receipt.code === 'finance-pending'
+                    ? '款项已入账，账单尚未确认，请再次点击此卡恢复'
+                    : receipt.code === 'finance-uncertain'
+                        ? '账单写入状态无法确认，未重复入账，请检查钱包和记账本'
+                        : '交易身份或存储状态无法确认，请检查钱包记录');
+                return;
+            }
 
-            // 交易已入账后，再单独保存聊天卡片状态；聊天写入失败不能回滚已完成的虚拟收款。
+            // Initial and repeated receipts share one atomic card-state commit.
+            // A failed chat write must not undo or duplicate a verified receipt.
             var statusSnapshots = [{ message: msg, status: msg.status, returnedAt: msg.returnedAt }];
+            var refundUnresolved = false;
             if (!isRed && /退回|退还|还给你/.test(String(msg.message || ''))) {
-                for (let ri = list.length - 1; ri >= 0; ri--) {
-                    const previous = list[ri];
-                    if (previous && (previous.role === 'user' || previous.role === 'sent') &&
+                var candidates = list.slice(0,list.indexOf(msg)).filter(function (previous) {
+                    return previous && (previous.role === 'user' || previous.role === 'sent') &&
                         previous.type === 'transfer' && previous.status === 'returning' &&
-                        Number(previous.amount) === amountNum) {
-                        statusSnapshots.push({
-                            message: previous,
-                            status: previous.status,
-                            returnedAt: previous.returnedAt
-                        });
-                        previous.status = 'returned';
-                        previous.returnedAt = Date.now();
-                        break;
-                    }
+                        Number(previous.amount) === amountNum && previous.mid != null &&
+                        String(previous.mid) && (!msg.refundOfMid || String(previous.mid) === String(msg.refundOfMid)) &&
+                        list.filter(function (entry) {
+                            return entry && entry.mid != null && String(entry.mid) === String(previous.mid);
+                        }).length === 1;
+                });
+                if (candidates.length === 1) {
+                    var previous = candidates[0];
+                    statusSnapshots.push({message:previous,status:previous.status,returnedAt:previous.returnedAt});
+                    previous.status = 'returned';
+                    previous.returnedAt = Date.now();
+                } else {
+                    refundUnresolved = true;
                 }
             }
             msg.status = isRed ? 'opened' : 'received';
-            var chatStatusSaved = await saveMessagesAtomically(list);
+            var chatStatusSaved = false;
+            try { chatStatusSaved = await saveMessagesAtomically(list); } catch (_) {}
             if (!chatStatusSaved) {
                 statusSnapshots.forEach(function (snapshot) {
                     if (snapshot.status == null) delete snapshot.message.status;
@@ -10285,29 +10291,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     else snapshot.message.returnedAt = snapshot.returnedAt;
                 });
             }
-
-            // 记账本只在真正收款时记收入，避免 AI 生成卡片但用户尚未领取就提前入账。
-            try {
-                let fin = JSON.parse(localStorage.getItem('finance_records') || '[]');
-                if (!Array.isArray(fin)) fin = [];
-                if (!fin.some(function (entry) { return entry && String(entry.paymentId || '') === String(paymentId); })) {
-                    fin.push({
-                        paymentId: paymentId,
-                        amount: amountNum,
-                        type: 'income',
-                        category: isRed ? '红包' : '转账',
-                        note: (currentCharacter ? currentCharacter.name : '角色') + (isRed ? ' 发的红包' : ' 转账给我'),
-                        time: Date.now()
-                    });
-                    localStorage.setItem('finance_records', JSON.stringify(fin));
-                }
-            } catch (e) {}
             renderAllMessages();
             if (!chatStatusSaved) {
                 showToast('款项已入账，但聊天卡片状态没有保存；请检查存储空间后刷新聊天');
+                return;
             }
-
-            // 3. 结果弹窗：红包「已存入余额」，转账「收款成功」
+            if (refundUnresolved) {
+                showToast('款项已入账，原转账身份无法确认，未修改原转账卡片');
+                return;
+            }
+            if (receipt.duplicate) {
+                showToast('这笔款项已经入账');
+                return;
+            }
             openPayResult('+' + amountNum.toFixed(2), isRed ? '已存入余额' : '收款成功');
         }
 

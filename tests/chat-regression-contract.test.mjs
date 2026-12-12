@@ -2436,10 +2436,11 @@ test('chat detail: a failed AI reply save leaves copyable on-screen text but not
 });
 
 test('chat detail: payment ledger success is independent from chat-card status persistence', () => {
-  assert.match(detail, /if \(!saveWorkData\(wd\)\) return/);
-  assert.match(detail, /var chatStatusSaved = await saveMessagesAtomically\(list\)/);
+  assert.match(detail, /const receipt = window\.WalletLedger\.receiveUnderLock\(localStorage,/);
+  assert.match(detail, /if \(!receipt\.ok\) \{[\s\S]*?return;/);
+  assert.match(detail, /chatStatusSaved = await saveMessagesAtomically\(list\)/);
   assert.match(detail, /款项已入账，但聊天卡片状态没有保存/);
-  assert.match(detail, /duplicateStatusSaved\s*\? '这笔款项已经入账'/);
+  assert.match(detail, /if \(receipt\.duplicate\) \{\s*showToast\('这笔款项已经入账'\)/);
   assert.match(detail, /msg\.status = isRed \? 'opened' : 'received'/);
 });
 
@@ -3092,4 +3093,153 @@ test('incoming payment requires a persisted card identity and old finance income
   assert.match(finance,/function isFinanceIncome\(type\) \{ return type === 'income' \|\| type === '收入'; \}/);
   assert.match(finance,/isFinanceIncome\(r\.type\)/);
   assert.match(finance,/isFinanceIncome\(target\.type\)/);
+});
+
+function incomingReceiptFixture() {
+  const scope={window:{}};
+  runInNewContext(read('wallet/js/wallet-ledger.js'),scope);
+  const data=new Map();
+  let mode='';
+  const storage={
+    getItem:key=>data.get(key) ?? null,
+    setItem(key,value) {
+      if (key==='finance_records' && mode==='drop-finance') return;
+      if (key==='finance_records' && mode==='throw-finance') throw Error('quota');
+      if (key==='workData' && mode==='drop-wallet') return;
+      if (key==='workData' && mode==='drop-confirm' &&
+          JSON.parse(value).history[0].receiptProjection==='confirmed') return;
+      data.set(key,value);
+      if (key==='finance_records' && mode==='throw-after-finance') throw Error('after write');
+    }
+  };
+  const input={paymentId:'m1',conversationId:'r1',kind:'transfer',role:'assistant',
+    amount:10,note:'synthetic receipt',now:123};
+  const pay=overrides=>scope.window.WalletLedger.receiveUnderLock(storage,{...input,...overrides});
+  const wallet=()=>JSON.parse(data.get('workData'));
+  const finance=()=>JSON.parse(data.get('finance_records') || '[]');
+  return {scope,data,storage,pay,wallet,finance,mode:value=>{mode=value;}};
+}
+
+test('incoming wallet receipt credits once and rejects a conflicting identity or amount',()=>{
+  const f=incomingReceiptFixture();
+  assert.equal(f.pay().ok,true);
+  assert.equal(f.wallet().balance,1010);
+  assert.equal(f.finance().length,1);
+  assert.equal(f.pay().duplicate,true);
+  assert.equal(f.pay({conversationId:'r2'}).ok,false);
+  assert.equal(f.pay({amount:11}).ok,false);
+  assert.equal(f.pay({kind:'redpacket'}).ok,false);
+  assert.equal(f.wallet().balance,1010);
+  assert.equal(f.wallet().history.length,1);
+  assert.equal(f.finance().length,1);
+});
+
+test('incoming wallet receipt preserves corrupt data and rejects invalid payments before credit',()=>{
+  const f=incomingReceiptFixture();
+  for(const amount of [0,-1,NaN,Infinity,0.001,Number.MAX_SAFE_INTEGER,true]) {
+    assert.equal(f.pay({amount}).ok,false);
+  }
+  assert.equal(f.pay({role:'user'}).ok,false);
+  f.data.set('finance_records','{bad');
+  assert.equal(f.pay().ok,false);
+  assert.equal(f.data.get('finance_records'),'{bad');
+  assert.equal(f.data.has('workData'),false);
+  f.data.delete('finance_records');
+  f.data.set('workData','{bad');
+  assert.equal(f.pay().ok,false);
+  assert.equal(f.data.get('workData'),'{bad');
+});
+
+test('incoming receipt recovers finance failure without a second credit',()=>{
+  for(const mode of ['drop-finance','throw-finance']) {
+    const f=incomingReceiptFixture();
+    f.mode(mode);
+    assert.equal(f.pay().code,'finance-pending');
+    assert.equal(f.wallet().balance,1010);
+    assert.equal(f.wallet().history[0].receiptProjection,'pending');
+    assert.equal(f.finance().length,0);
+    f.mode('');
+    assert.equal(f.pay().ok,true);
+    assert.equal(f.wallet().balance,1010);
+    assert.equal(f.finance().length,1);
+    assert.equal(f.wallet().history[0].receiptProjection,'confirmed');
+  }
+});
+
+test('incoming receipt handles ambiguous writes conservatively and respects finance deletion',()=>{
+  const f=incomingReceiptFixture();
+  f.mode('drop-confirm');
+  assert.equal(f.pay().ok,false);
+  assert.equal(f.wallet().balance,1010);
+  assert.equal(f.finance().length,1);
+  assert.equal(f.wallet().history[0].receiptProjection,'writing');
+  f.mode('');
+  assert.equal(f.pay().ok,true);
+  f.data.delete('finance_records');
+  assert.equal(f.pay().ok,true);
+  assert.equal(f.finance().length,0,'confirmed receipt must not recreate a deleted projection');
+  const uncertain=incomingReceiptFixture();
+  uncertain.mode('drop-confirm');
+  assert.equal(uncertain.pay().ok,false);
+  uncertain.data.delete('finance_records');
+  uncertain.mode('');
+  assert.equal(uncertain.pay().code,'finance-uncertain');
+  assert.equal(uncertain.wallet().balance,1010);
+  assert.equal(uncertain.finance().length,0);
+});
+
+test('incoming receipt does not claim success for a silent wallet write or guess a legacy identity',()=>{
+  const f=incomingReceiptFixture();
+  f.mode('drop-wallet');
+  assert.equal(f.pay().ok,false);
+  assert.equal(f.data.has('workData'),false);
+  assert.equal(f.finance().length,0);
+  f.mode('');
+  f.data.set('workData',JSON.stringify({balance:1010,history:[{
+    paymentId:'m1',type:'income',category:'transfer',amount:10}]}));
+  const before=f.data.get('workData');
+  assert.equal(f.pay().code,'payment-identity');
+  assert.equal(f.data.get('workData'),before);
+  assert.equal(f.finance().length,0);
+  const written=incomingReceiptFixture();
+  written.mode('throw-after-finance');
+  assert.equal(written.pay().ok,true);
+  assert.equal(written.wallet().balance,1010);
+  assert.equal(written.finance().length,1);
+});
+
+test('incoming chat card retries both refund statuses after a failed atomic history write',async()=>{
+  const f=incomingReceiptFixture();
+  const history=[
+    {mid:'out1',type:'transfer',role:'user',amount:10,status:'returning'},
+    {mid:'m1',type:'transfer',role:'assistant',amount:10,status:'unopened',message:'退回',refundOfMid:'out1'}
+  ];
+  const key='chat_history_r1';
+  f.data.set(key,JSON.stringify(history));
+  const baselines=new WeakMap([[history,f.data.get(key)]]);
+  const toasts=[],results=[];
+  let saved=false;
+  const source=detail.slice(detail.indexOf('async function handlePayCardClickUnderLock'),
+    detail.indexOf('// ===== 群投票',detail.indexOf('async function handlePayCardClickUnderLock')));
+  const handler=new Function('window','localStorage','storageKey','currentCharacter','loadMessages',
+    '_chatHistoryBaselines','_chatHistoryUnreadable','saveMessagesAtomically','renderAllMessages',
+    'showToast','openPayResult',source+'\nreturn handlePayCardClickUnderLock;')(
+      f.scope.window,f.storage,key,{id:'r1',name:'synthetic'},()=>history,baselines,false,
+      async list=>{if(!saved)return false;f.data.set(key,JSON.stringify(list));baselines.set(list,f.data.get(key));return true;},
+      ()=>{},text=>toasts.push(text),(...args)=>results.push(args));
+  const card={getAttribute:name=>name==='data-mid'?'m1':null};
+  await handler(card);
+  assert.equal(history[0].status,'returning');
+  assert.equal(history[1].status,'unopened');
+  assert.equal(f.wallet().balance,1010);
+  assert.equal(f.finance().length,1);
+  assert.equal(results.length,0);
+  saved=true;
+  await handler(card);
+  assert.equal(history[0].status,'returned');
+  assert.equal(history[1].status,'received');
+  assert.equal(f.wallet().balance,1010);
+  assert.equal(f.finance().length,1);
+  assert.equal(results.length,0);
+  assert.match(toasts[toasts.length-1],/已经入账/);
 });
