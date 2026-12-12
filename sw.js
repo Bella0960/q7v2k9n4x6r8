@@ -66,6 +66,7 @@ const APP_SHELL = [
   './chat/moments/moments.html',
   './chat/footprint/footprint.html',
   './wallet/takeout.html',
+  './wallet/js/wallet-ledger.js?v=20261212ledger1',
   './assets/takeout/s1-noodle.jpg',
   './assets/takeout/s2-milktea.jpg',
   './assets/takeout/s3-bbq.jpg',

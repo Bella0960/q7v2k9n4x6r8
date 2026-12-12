@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
     <link rel="stylesheet" href="../call/call-overlay.css?v=20261121call1">
     <script src="../../shared/js/phone/phone_storage.js?v=20261202history-read"></script>
+    <script src="../../wallet/js/wallet-ledger.js?v=20261212ledger1"></script>
     <script src="../../shared/js/phone/phone_context.js?v=r53"></script>
     <script src="../../shared/js/phone/chat-history-atomic.js?v=20261202backup-gate"></script>
     <script src="../../shared/js/phone/chat-regex-policy.js?v=20261120prompt1"></script>
@@ -10124,33 +10125,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return "url('" + s.replace(/[\\'")(\s]/g, function (c) { return '\\' + c.charCodeAt(0).toString(16) + ' '; }) + "')";
         }
 
-        // ========== 钱包余额 workData：安全读写 ==========
-        // 结构非法 / 余额非有限数字时一律回落 { balance: 1000 }，绝不把脏数据带进计算
-        const WORK_DATA_KEY = 'workData';
+        // Wallet owns balance persistence; chat-extras keeps its existing call signatures.
         function getWorkData() {
-            let wd = null;
-            try {
-                const raw = localStorage.getItem(WORK_DATA_KEY);
-                if (raw) wd = JSON.parse(raw);
-            } catch (e) {}
-            if (!wd || typeof wd !== 'object' || Array.isArray(wd)) {
-                wd = { balance: 1000 };
-            }
-            if (typeof wd.balance !== 'number' || !isFinite(wd.balance)) {
-                wd.balance = 1000;
-            }
-            // 交易明细：history 缺失或非法时补空数组（老数据自动兼容）
-            if (!Array.isArray(wd.history)) wd.history = [];
-            return wd;
+            return window.WalletLedger ? window.WalletLedger.read(localStorage) : null;
         }
         function saveWorkData(wd) {
-            try {
-                localStorage.setItem(WORK_DATA_KEY, JSON.stringify(wd));
-                return true;
-            } catch (e) {
-                showToast('保存失败：本地存储空间不足');
-                return false;
-            }
+            if (window.WalletLedger && window.WalletLedger.save(localStorage, wd)) return true;
+            showToast('钱包保存状态无法确认，请检查钱包记录');
+            return false;
         }
 
         // ========== 红包/转账结果弹窗 ==========
@@ -10190,17 +10172,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         async function handlePayCardClickUnderLock(cardEl) {
             if (!cardEl) return;
             const mid = cardEl.getAttribute('data-mid') || '';
-            const indexStr = cardEl.getAttribute('data-index');
-
-            // 必须按稳定 mid 查全量历史，不能把过滤了 silent/date 的显示序号当数组下标。
             const list = loadMessages();
-            let index = mid ? list.findIndex(function (item) { return item && ensureMid(item) === mid; }) : -1;
-            if (index < 0 && indexStr !== '' && indexStr != null) {
-                const legacyIndex = parseInt(indexStr, 10);
-                if (!isNaN(legacyIndex) && legacyIndex >= 0) index = legacyIndex;
+            // A render-time ID or stale array position is not payment identity.
+            let persisted;
+            try { persisted = JSON.parse(_chatHistoryBaselines.get(list)); } catch (_) {}
+            const matches = Array.isArray(persisted) && mid ? persisted.filter(function(item) {
+                return item && item.mid != null && String(item.mid) === mid;
+            }) : [];
+            const liveMatches = mid ? list.filter(function(item) {
+                return item && item.mid != null && String(item.mid) === mid;
+            }) : [];
+            if (_chatHistoryUnreadable || matches.length !== 1 || liveMatches.length !== 1) {
+                showToast('收款卡片身份无法确认，请刷新聊天后重试');
+                return;
             }
-            if (index < 0 || index >= list.length) return;
-            const msg = list[index];
+            const msg = liveMatches[0];
+            const savedCard = matches[0];
+            if (savedCard.type !== msg.type || savedCard.role !== msg.role ||
+                String(savedCard.amount) !== String(msg.amount) || savedCard.status !== msg.status) {
+                showToast('收款卡片已变化，请刷新聊天后重试');
+                return;
+            }
             if (!msg || (msg.type !== 'redpacket' && msg.type !== 'transfer')) return;
             const isRed = msg.type === 'redpacket';
 
@@ -10244,7 +10236,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 showToast('钱包暂不可用，未完成收款');
                 return;
             }
-            const paymentId = ensureMid(msg);
+            const paymentId = mid;
             const wd = getWorkData();
             if (!wd || typeof wd !== 'object') {
                 showToast('钱包数据读取失败，未完成收款');
@@ -10312,7 +10304,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     fin.push({
                         paymentId: paymentId,
                         amount: amountNum,
-                        type: '收入',
+                        type: 'income',
                         category: isRed ? '红包' : '转账',
                         note: (currentCharacter ? currentCharacter.name : '角色') + (isRed ? ' 发的红包' : ' 转账给我'),
                         time: Date.now()

@@ -3049,3 +3049,46 @@ test('chat extras: unsupported lock mechanism fails closed before wallet writes'
   assert.equal(ai, 0);
   assert.match(messages[0], /无法安全锁定钱包/);
 });
+
+test('wallet domain rejects corrupt storage, stale snapshots and silent writes', () => {
+  const scope = {window:{}};
+  runInNewContext(read('wallet/js/wallet-ledger.js'), scope);
+  const ledger = scope.window.WalletLedger;
+  const data = new Map();
+  let drop = false;
+  const storage = {getItem:key=>data.get(key) ?? null,setItem:(key,value)=>{if(!drop)data.set(key,value);}};
+  const first = ledger.read(storage);
+  assert.equal(first.balance,1000);
+  first.balance = 1010;
+  assert.equal(ledger.save(storage,first),true);
+  const a = ledger.read(storage), b = ledger.read(storage);
+  a.balance = 1015;
+  assert.equal(ledger.save(storage,a),true);
+  b.balance = 1020;
+  assert.equal(ledger.save(storage,b),false);
+  assert.equal(JSON.parse(data.get('workData')).balance,1015);
+  const next = ledger.read(storage);
+  next.balance = 1030;
+  drop = true;
+  assert.equal(ledger.save(storage,next),false);
+  assert.equal(JSON.parse(data.get('workData')).balance,1015);
+  data.set('workData','{bad');
+  assert.equal(ledger.read(storage),null);
+  assert.equal(data.get('workData'),'{bad');
+  assert.equal(ledger.save(storage,{balance:999,history:[]}),false);
+});
+
+test('incoming payment requires a persisted card identity and old finance income keeps its sign', () => {
+  const start = detail.indexOf('async function handlePayCardClickUnderLock');
+  const end = detail.indexOf('// ===== 群投票',start);
+  assert.ok(start >= 0 && end > start);
+  const handler = detail.slice(start,end);
+  assert.doesNotMatch(handler,/data-index|ensureMid\(msg\)/);
+  assert.match(handler,/_chatHistoryBaselines\.get\(list\)/);
+  assert.match(handler,/matches\.length !== 1 \|\| liveMatches\.length !== 1/);
+  assert.match(handler,/const paymentId = mid;/);
+  const finance = read('wallet/finance.html');
+  assert.match(finance,/function isFinanceIncome\(type\) \{ return type === 'income' \|\| type === '收入'; \}/);
+  assert.match(finance,/isFinanceIncome\(r\.type\)/);
+  assert.match(finance,/isFinanceIncome\(target\.type\)/);
+});
