@@ -513,4 +513,4 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - **歌词设置：** 显示与自动滚动改用既有 `saveLocal`（写入 + 回读校验）；拒写时保留原设置并提示“设置保存失败”，不再假称已持久化。
 - **legacy 本地曲：** `mergeLocalTracks` 默认补回 `source:'local'`，同时保留 `tags:['local']`，旧元数据缺少 source 时仍能从 IndexedDB 取 blob 播放。
 - **播放失败：** `playTrack`/`togglePlay` 等待 `play()` 结果，拒绝时保持未播放并提示；请求令牌阻止快速切歌的过期 promise 改写当前状态与最近播放。
-- **验证：** `music-playback-checkpoint` 6/6；`music-player-state.browser` 375/390/430 全通过（含拒写重试、歌词拒写、播放拒绝、快速切歌、legacy IndexedDB 本地曲）；`music-storage.browser` 375/390/430 通过；`music-storage-trust` 9/9；构建成功。
+- **验证：** `music-playback-checkpoint` 6/6；`music-player-state.browser` 375/390/430 全通过（含拒写重试、歌词拒写、播放拒绝、快速切歌、legacy IndexedDB 本地曲），并用本地合成 WAV 经路由返回验证 Play Now 与 Shuffle 的真实媒体起播（`paused=false`、`currentTime` 前进、解码就绪）；`music-storage.browser` 375/390/430 通过；`music-storage-trust` 9/9；构建成功。

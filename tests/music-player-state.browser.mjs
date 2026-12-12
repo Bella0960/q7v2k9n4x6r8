@@ -2,7 +2,7 @@
  * APP-MUSIC-002 / APP-MUSIC-003: 真实浏览器验收
  * 覆盖：断点保存限频、最近播放即时排序、Play Now/专辑 Shuffle 真播放、
  * 搜索标签筛选、专辑歌曲数、歌词显示与自动滚动设置持久化、三视口横向溢出。
- * 不请求真实音频源：仅替换 HTMLMediaElement 的播放与时间读数。
+ * 主循环使用受控媒体读数验证状态；末尾额外用本地合成 WAV 验证 Play Now/Shuffle 的真实媒体播放。
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -16,6 +16,30 @@ const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.me
 const server = spawn(process.execPath,
   [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
   { stdio: 'ignore' });
+
+function makeWav(seconds = 1) {
+  const sampleRate = 44100;
+  const samples = sampleRate * seconds;
+  const buffer = Buffer.alloc(44 + samples * 2);
+  buffer.write('RIFF', 0);
+  buffer.writeUInt32LE(36 + samples * 2, 4);
+  buffer.write('WAVE', 8);
+  buffer.write('fmt ', 12);
+  buffer.writeUInt32LE(16, 16);
+  buffer.writeUInt16LE(1, 20);
+  buffer.writeUInt16LE(1, 22);
+  buffer.writeUInt32LE(sampleRate, 24);
+  buffer.writeUInt32LE(sampleRate * 2, 28);
+  buffer.writeUInt16LE(2, 32);
+  buffer.writeUInt16LE(16, 34);
+  buffer.write('data', 36);
+  buffer.writeUInt32LE(samples * 2, 40);
+  for (let i = 0; i < samples; i++) {
+    buffer.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 440 * i / sampleRate) * 8000), 44 + i * 2);
+  }
+  return buffer;
+}
+
 let browser;
 try {
   let ready = false;
@@ -28,7 +52,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   assert.equal(ready, true, 'Vite preview must serve music page');
-  browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
 
   for (const width of [375, 390, 430]) {
     const context = await browser.newContext({
@@ -325,6 +349,65 @@ try {
     } finally {
       await context.close();
     }
+  }
+
+  // 真实媒体播放：本地合成 WAV 经路由返回，验证 Play Now / Shuffle 不是只改 UI。
+  const realContext = await browser.newContext({
+    viewport: { width: 375, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block'
+  });
+  try {
+    const wav = makeWav(1);
+    await realContext.route('**/SoundHelix-Song-*.mp3', route => route.fulfill({
+      status: 200, contentType: 'audio/wav', body: wav,
+      headers: { 'accept-ranges': 'bytes', 'content-length': String(wav.length) }
+    }));
+    const page = await realContext.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
+    await page.locator('#recent-list .track-item').first().waitFor();
+
+    await page.locator('.hero-btn').tap();
+    await page.waitForFunction(() => window.audio && !window.audio.paused && window.audio.currentTime > 0.05, null, { timeout: 10000 });
+    const played = await page.evaluate(() => ({
+      title: document.getElementById('npTitle').textContent.trim(),
+      src: String(window.audio.src || ''),
+      paused: window.audio.paused,
+      time: window.audio.currentTime,
+      ready: window.audio.readyState,
+      error: window.audio.error && window.audio.error.code,
+      pauseIcon: document.getElementById('npPauseIcon').style.display
+    }));
+    assert.equal(played.title, 'To Speak Of Solitude');
+    assert.match(played.src, /SoundHelix-Song-1\.mp3/);
+    assert.equal(played.paused, false, 'Play Now 必须让真实媒体进入播放状态');
+    assert.ok(played.time > 0.05, 'Play Now 后真实媒体时间必须前进');
+    assert.ok(played.ready >= 2, '真实媒体必须完成解码准备');
+    assert.equal(played.error, null);
+    assert.equal(played.pauseIcon, 'block', '真实播放成功应显示暂停图标');
+
+    await page.evaluate(() => { document.getElementById('npOverlay').classList.remove('show'); switchTab('library'); });
+    const beforeTitle = await page.evaluate(() => document.getElementById('npTitle').textContent.trim());
+    await page.locator('button:has-text("Shuffle")').first().click();
+    await page.waitForFunction(title => window.isShuffle === true && document.getElementById('npTitle').textContent.trim() !== title, beforeTitle, { timeout: 10000 });
+    await page.waitForFunction(() => window.audio && !window.audio.paused && window.audio.currentTime > 0.05, null, { timeout: 10000 });
+    const shuffled = await page.evaluate(() => ({
+      title: document.getElementById('npTitle').textContent.trim(),
+      shuffle: window.isShuffle,
+      idx: currentIdx,
+      paused: window.audio.paused,
+      time: window.audio.currentTime,
+      pauseIcon: document.getElementById('npPauseIcon').style.display
+    }));
+    assert.equal(shuffled.shuffle, true);
+    assert.notEqual(shuffled.title, beforeTitle, 'Shuffle 必须切换到另一首曲目');
+    assert.notEqual(shuffled.idx, 0, 'Shuffle 不得继续播放当前首曲');
+    assert.equal(shuffled.paused, false, 'Shuffle 必须让真实媒体进入播放状态');
+    assert.ok(shuffled.time > 0.05, 'Shuffle 后真实媒体时间必须前进');
+    assert.equal(shuffled.pauseIcon, 'block');
+    assert.deepEqual(pageErrors, [], '真实媒体播放不得有未捕获异常');
+  } finally {
+    await realContext.close();
   }
 } finally {
   await browser?.close();
