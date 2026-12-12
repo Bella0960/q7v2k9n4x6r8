@@ -214,6 +214,8 @@
         .msg-row.sent, .msg-row.right {
             align-self: flex-end;
         }
+        /* 全量模式的离屏占位不能被 flex 压缩，否则首次置底会落在历史中段。 */
+        #chat-messages > .msg-row { flex-shrink: 0; }
         .chat-stage.vl-active { overflow-anchor: none; }
         .vl-lane, .vl-window, .vl-item, .vl-tail {
             display: flex;
@@ -9776,6 +9778,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     window.__groupPrivateReceiptRecoveryRunning = false;
                 }
             })();
+        }
+        // 全量行在文档末尾的主题样式生效后才取得最终高度。只校正首次打开，
+        // 不覆盖搜索定位、窗口化定位或加载期间已经开始的手动阅读。
+        if (!_vl && chatMessages.childElementCount > VL_THRESHOLD && document.readyState === 'loading' && !new URLSearchParams(location.search).has('hl')) {
+            const cancelPin = new AbortController();
+            const cancel = () => cancelPin.abort();
+            for (const type of ['pointerdown', 'wheel', 'keydown', 'touchstart']) {
+                document.addEventListener(type, cancel, { capture: true, passive: true, signal: cancelPin.signal });
+            }
+            document.addEventListener('DOMContentLoaded', () => {
+                cancel();
+                if (!_vl) scrollToBottom(true);
+            }, { once: true, signal: cancelPin.signal });
         }
         highlightMessageFromUrl();
 

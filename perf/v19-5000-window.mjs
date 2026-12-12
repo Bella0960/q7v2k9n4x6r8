@@ -181,11 +181,12 @@ for (const mode of ['full', 'window']) {
     return row && row.getBoundingClientRect().top < box.bottom ? Number(row.dataset.idx) : null;
   });
   assert.notEqual(firstVisible, null);
-  if (mode === 'window') await visible(N - 1);
+  await visible(N - 1);
   const initialTailVisible = await page.evaluate(() => {
     const el = document.querySelector('#chat-messages');
     return el.scrollHeight - el.scrollTop - el.clientHeight < 2;
   });
+  assert.ok(initialTailVisible, mode + ': initial viewport must reach the latest message');
   const metrics = await page.evaluate(async () => {
     const el = document.getElementById('chat-messages');
     const out = { firstRowAt: Math.round(window.__firstRowAt) };
