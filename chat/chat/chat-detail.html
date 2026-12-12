@@ -11519,50 +11519,22 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
       var items = JSON.parse(jsonMatch[0]);
       if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-      var existing = [];
-      try {
-        var raw = localStorage.getItem('chat_memories_' + rid);
-        existing = raw ? JSON.parse(raw) : [];
-        if (!Array.isArray(existing)) existing = [];
-      } catch (e) {}
-      var now = Date.now(), confirmed = 0, pending = 0, reinforced = 0;
-      items.forEach(function (it) {
-        if (!it || !it.content) return;
-        var content = String(it.content).trim().slice(0, 240);
-        var key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-        var duplicate = existing.find(function (m) {
-          return String(m && m.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '') === key;
-        });
-        var importance = Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3));
-        if (duplicate && key) {
-          duplicate.reinforcementCount = Math.max(1, Number(duplicate.reinforcementCount) || 1) + 1;
-          duplicate.lastReinforcedAt = now;
-          duplicate.updatedAt = now;
-          duplicate.importance = Math.max(Number(duplicate.importance) || 3, importance);
-          duplicate.sourceStartIndex = startIndex;
-          duplicate.sourceEndIndex = endIndex - 1;
-          reinforced++;
-          return;
-        }
-        var status = importance >= 4 ? 'confirmed' : 'pending';
-        if (status === 'confirmed') confirmed++; else pending++;
-        existing.push({
-          id: 'mem_' + now.toString(36) + '_' + existing.length.toString(36),
-          content: content,
-          category: ['key','plot','detail','anniversary','preference'].indexOf(it.category) >= 0 ? it.category : 'detail',
-          importance: importance, status: status, createdAt: now, lastReinforcedAt: now,
-          reinforcementCount: 1, source: 'auto-summary', sourceRoleId: String(rid),
-          sourceStartIndex: startIndex, sourceEndIndex: endIndex - 1
-        });
-      });
-      var memSaved = false;
-      if (window.MemoryRecall && typeof window.MemoryRecall.saveMemories === 'function') {
-        try { memSaved = window.MemoryRecall.saveMemories(rid, existing) === true; }
-        catch (e) { memSaved = false; }
-      } else {
-        try { localStorage.setItem('chat_memories_' + rid, JSON.stringify(existing)); memSaved = true; }
-        catch (e) { memSaved = false; }
+      var recall = window.MemoryRecall;
+      var read = recall && typeof recall.readSummaryMemories === 'function' && recall.readSummaryMemories(rid);
+      if (!read || !read.ok || typeof recall.mergeSummaryItems !== 'function' ||
+          typeof recall.saveMemories !== 'function' || typeof window.PhoneStorage?.saveMemories !== 'function') {
+        overlay.style.display = 'none';
+        sumToast('本批记忆未保存，存储读取失败，整理进度未推进。请检查存储后重试');
+        return;
       }
+      var existing = read.value, now = Date.now();
+      var merged = recall.mergeSummaryItems(existing, items, {
+        now:now, roleId:rid, source:'auto-summary', startIndex:startIndex, endIndex:endIndex
+      });
+      var confirmed = merged.confirmed, pending = merged.pending, reinforced = merged.reinforced;
+      var memSaved = false;
+      try { memSaved = recall.saveMemories(rid, existing) === true; }
+      catch (e) { memSaved = false; }
       if (!memSaved) {
         overlay.style.display = 'none';
         sumToast('本批记忆未保存，整理进度未推进。请备份并检查存储空间后重试');

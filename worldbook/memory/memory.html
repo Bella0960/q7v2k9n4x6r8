@@ -1251,42 +1251,19 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             try { items = JSON.parse(jsonMatch[0]); } catch (e) { throw new Error('memory-json-invalid'); }
             if (!Array.isArray(items)) throw new Error('memory-json-invalid');
 
-            const mems = loadMemories(summaryId);
+            const recall = window.MemoryRecall;
+            const read = recall && typeof recall.readSummaryMemories === 'function' && recall.readSummaryMemories(summaryId);
+            if (!read || !read.ok || typeof recall.mergeSummaryItems !== 'function' ||
+                !_storage || typeof _storage.saveMemories !== 'function') {
+                alert('记忆存储读取失败，未保存，整理进度未推进。请检查存储后重试');
+                return;
+            }
+            const mems = read.value;
             const now = Date.now();
-            let autoN = 0, pendingN = 0, reinforcedN = 0;
-            items.forEach(it => {
-                if (!it || !it.content) return;
-                const content = String(it.content).trim().slice(0, 240);
-                const key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                const duplicate = mems.find(e => {
-                    const old = String(e && e.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g, '');
-                    return old && old === key;
-                });
-                const imp = Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3));
-                if (duplicate) {
-                    duplicate.reinforcementCount = Math.max(1, Number(duplicate.reinforcementCount) || 1) + 1;
-                    duplicate.lastReinforcedAt = now;
-                    duplicate.updatedAt = now;
-                    duplicate.importance = Math.max(Number(duplicate.importance) || 3, imp);
-                    reinforcedN++;
-                    return;
-                }
-                const st = imp >= 4 ? 'confirmed' : 'pending';
-                if (st === 'confirmed') autoN++; else pendingN++;
-                mems.push({
-                    id: 'mem_' + now.toString(36) + '_' + mems.length.toString(36),
-                    content: content,
-                    category: ['key', 'plot', 'detail', 'anniversary', 'preference'].indexOf(it.category) !== -1 ? it.category : 'detail',
-                    importance: imp,
-                    status: st,
-                    createdAt: now,
-                    lastReinforcedAt: now,
-                    reinforcementCount: 1,
-                    source: 'manual-summary',
-                    sourceRoleId: String(summaryId),
-                    sourceMessageCount: historySlice.length
-                });
+            const merged = recall.mergeSummaryItems(mems, items, {
+                now:now, roleId:summaryId, source:'manual-summary', messageCount:historySlice.length
             });
+            const autoN = merged.confirmed, pendingN = merged.pending, reinforcedN = merged.reinforced;
             if (!saveMemories(summaryId, mems)) { alert('记忆保存失败，请重试'); return; }
             // Only chronological "next batch" summaries advance this cursor.
             // Summarizing recent N messages must never mark older history as processed.

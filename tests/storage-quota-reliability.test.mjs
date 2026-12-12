@@ -276,3 +276,47 @@ test('Result active profile distinguishes missing from unavailable storage', () 
   localStorage.getItem = key => { if (key === 'api_active_profile') throw new Error('unavailable'); return get(key); };
   assert.equal(win.PhoneStorage.result.getActiveProfileId().ok, false);
 });
+
+test('summary reads preserve legacy-only memories and reject corrupt primary', () => {
+  const { win, localStorage } = environment();
+  const old = {id:'old',content:'old',status:'fixed',importance:5};
+  localStorage.setItem('phone_data_v2', JSON.stringify({ a: { memories: { items: [old] }, other:{keep:true} } }));
+  const read = win.MemoryRecall.readSummaryMemories('a');
+  assert.equal(read.ok,true);
+  assert.equal(read.value.length,1);
+  const merged = win.MemoryRecall.mergeSummaryItems(read.value,[{content:'new',importance:4}],{
+    now:1000,roleId:'a',source:'auto-summary',startIndex:0,endIndex:3
+  });
+  assert.equal(merged.confirmed,1);
+  assert.equal(win.MemoryRecall.saveMemories('a',read.value),true);
+  const stored = JSON.parse(localStorage.getItem('chat_memories_a'));
+  assert.equal(stored[0].id,'old');
+  assert.equal(stored[1].sourceEndIndex,2);
+  assert.equal(JSON.parse(localStorage.getItem('phone_data_v2')).a.other.keep,true);
+  localStorage.setItem('chat_memories_a','{"broken":');
+  assert.equal(win.MemoryRecall.readSummaryMemories('a').ok,false);
+  assert.equal(localStorage.getItem('chat_memories_a'),'{"broken":');
+});
+
+test('summary merge keeps manual and automatic source metadata distinct', () => {
+  const { win } = environment();
+  for (const source of ['manual-summary','auto-summary']) {
+    const list = [{id:'keep',content:'tea',status:'fixed',importance:5,reinforcementCount:1}];
+    const result = win.MemoryRecall.mergeSummaryItems(list,[
+      {content:'TEA',importance:2}, {content:'new',category:'detail',importance:3}
+    ],{now:1000,roleId:'a',source,startIndex:4,endIndex:7,messageCount:8});
+    assert.equal(result.reinforced,1);
+    assert.equal(result.pending,1);
+    assert.equal(list[0].status,'fixed');
+    assert.equal(list[0].importance,5);
+    assert.equal(list[1].source,source);
+    assert.equal(list[1].sourceRoleId,'a');
+    if (source === 'auto-summary') {
+      assert.equal(list[0].sourceStartIndex,4);
+      assert.equal(list[1].sourceEndIndex,6);
+    } else {
+      assert.equal(list[1].sourceMessageCount,8);
+      assert.equal(Object.hasOwn(list[0],'sourceStartIndex'),false);
+    }
+  }
+});
