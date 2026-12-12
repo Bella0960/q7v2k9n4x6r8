@@ -162,10 +162,15 @@
       : { ok: false, reason: 'storage', card: card };
   }
 
-  function consume(cardId, amount, note, appId) {
+  function consume(cardId, amount, note, appId, txnId) {
     var cards = readAll();
     var card = cards.find(function (item) { return String(item.id) === String(cardId); });
     if (!card) return { ok: false, reason: 'missing', card: null };
+    if (txnId && Array.isArray(card.history)) {
+      var prior = card.history.find(item => item && item.txnId === txnId);
+      if (prior) return prior.appId === appId && prior.amount === amount
+        ? {ok:true, card:card, record:prior} : {ok:false, reason:'conflict'};
+    }
     if (!canUse(card, amount)) return { ok: false, reason: 'limit', card: card };
     if (!Array.isArray(card.history)) card.history = [];
     var row = {
@@ -174,10 +179,11 @@
       appId: String(appId || 'shop'),
       time: Date.now()
     };
+    if (txnId) row.txnId = txnId;
     card.history.push(row);
     while (card.history.length > 80) card.history.shift();
     card.lastUsedAt = row.time;
-    return writeAll(cards) ? { ok: true, reason: '', card: card, record: row }
+    return writeAll(cards) && (!txnId || localStorage.getItem(KEY) === JSON.stringify(cards)) ? { ok: true, reason: '', card: card, record: row }
       : { ok: false, reason: 'storage', card: card };
   }
 

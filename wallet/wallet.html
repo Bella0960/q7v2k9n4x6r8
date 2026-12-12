@@ -7,6 +7,7 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js?v=20261118statusbar1"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
@@ -754,6 +755,7 @@
 
   function openAmountModal(mode) {
     amountMode = mode;
+    amountConfirm._txnId = null; // 每次打开弹窗生成新的交易身份
     amountTitle.textContent = mode === 'charge' ? '充值' : '提现';
     amountInput.value = '';
     amountError.textContent = '';
@@ -780,8 +782,11 @@
     amountError.textContent = '';
   });
 
-  // 确认：充值加余额、提现减余额（余额不足提示），并把这笔操作写进明细最前面
+  // 确认：充值加余额、提现减余额。走钱包唯一写锁 + WalletLedger 幂等交易，
+  // 重复点击/并发标签不会重复入账或扣款；失败不假装成功。
+  var _amountSubmitting = false;
   amountConfirm.addEventListener('click', function () {
+    if (_amountSubmitting) return;
     var raw = amountInput.value.trim();
     var val = parseFloat(raw);
     if (raw === '' || !isFinite(val) || val <= 0) {
@@ -790,27 +795,60 @@
     }
     val = Math.round(val * 100) / 100; // 金额保留两位
 
-    var wd = getWorkData();
-    if (amountMode === 'withdraw' && val > wd.balance) {
-      amountError.textContent = '余额不足';
-      return;
+    var kind = amountMode === 'charge' ? 'charge' : 'withdraw';
+    // 幂等键：同一次确认会话稳定；关闭弹窗后重新确认为新交易。
+    if (!amountConfirm._txnId) {
+      amountConfirm._txnId = (kind + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10));
     }
-    if (amountMode === 'charge') {
-      wd.balance = Math.round((wd.balance + val) * 100) / 100;
-      wd.history.unshift({ type: 'income', category: 'charge', title: '充值', amount: val, time: Date.now() });
-    } else {
-      wd.balance = Math.round((wd.balance - val) * 100) / 100;
-      wd.history.unshift({ type: 'expense', category: 'withdraw', title: '提现', amount: val, time: Date.now() });
+    var txnId = amountConfirm._txnId;
+    var active = window.WalletLedger?.captureSession?.();
+
+    function apply() {
+      if (!active?.() || amountConfirm._txnId !== txnId || typeof window.WalletLedger.transactUnderLock !== 'function') {
+        amountError.textContent = '钱包账本不可用，操作未执行';
+        return false;
+      }
+      return window.WalletLedger.transactUnderLock(localStorage, {
+        id: txnId, kind: kind, amount: val, now: Date.now(),
+        category: kind, title: kind === 'charge' ? '充值' : '提现'
+      });
     }
-    try {
-      localStorage.setItem('workData', JSON.stringify(wd));
-    } catch (e) {
-      amountError.textContent = '保存失败：本地存储空间不足';
-      return;
-    }
-    renderBalance();
-    renderHistory();
-    closeAmountModal();
+
+    _amountSubmitting = true;
+    amountConfirm.disabled = true;
+    var locks = navigator.locks;
+    var run = function () {
+      if (!locks || typeof locks.request !== 'function') {
+        amountError.textContent = '当前浏览器无法安全锁定钱包，操作未执行';
+        return Promise.resolve(false);
+      }
+      return locks.request('maomao-wallet-workData-v1', { mode: 'exclusive' }, function () {
+        return apply();
+      });
+    };
+    Promise.resolve()
+      .then(run)
+      .then(function (res) {
+        if (!active?.() || amountConfirm._txnId !== txnId) return;
+        if (!res) return;
+        if (res.ok !== true) {
+          amountError.textContent = res && res.code === 'insufficient-balance'
+            ? '余额不足'
+            : '保存失败，请核对钱包记录后重试';
+          return;
+        }
+        renderBalance();
+        renderHistory();
+        amountConfirm._txnId = null;
+        closeAmountModal();
+      })
+      .catch(function () {
+        amountError.textContent = '钱包操作未完成，请检查交易记录后重试';
+      })
+      .finally(function () {
+        _amountSubmitting = false;
+        amountConfirm.disabled = false;
+      });
   });
 
   // 初始化：页面加载即渲染真实余额与交易明细

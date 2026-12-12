@@ -9,6 +9,7 @@
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -689,8 +690,13 @@
 
     // 原有的「我给角色代付」亲密付继续保留；下面另列出角色赠予我的卡。
     var cp = getClosePay();
+    var recovering = false;
+    try {
+      var pending = JSON.parse(localStorage.getItem('takeout_checkout_pending_v1'));
+      recovering = !!pending && cp?.history?.some(h => h && h.txnId === pending.id);
+    } catch (_) {}
     var canClose = cp && cp.enabled && cp.roleName &&
-                   (Number(cp.used)||0) + total <= (Number(cp.limit)||0);
+                   (recovering || (Number(cp.used) || 0) + total <= (Number(cp.limit) || 0));
     var roleCardApi = window.RoleFamilyCards;
     var roleCards = roleCardApi ? roleCardApi.readAll().filter(function (card) {
       return card && card.status === 'active';
@@ -744,7 +750,36 @@
   }
     function closeCheckout() { document.getElementById('checkoutOverlay').classList.remove('open'); }
 
-  async function doPay() {
+  // 钱包唯一写锁：串行化跨标签支付，页面级 busy 挡连点；每笔订单一个幂等键。
+  var _payBusy = false;
+  function doPay() {
+    if (_payBusy) { toast('订单正在处理，请稍候'); return; }
+    var ledger = window.WalletLedger;
+    if (!ledger?.captureSession) { toast('钱包账本不可用'); return; }
+    var active = ledger.captureSession(), method = payMethod, itemsKey = JSON.stringify(cartItems());
+    var party = function () {
+      var cp = method === 'close_pay' && getClosePay();
+      return cp ? JSON.stringify([cp.roleId, cp.roleName]) : '';
+    };
+    var recipient = party();
+    _payBusy = true;
+    var locks = navigator.locks;
+    if (!locks || typeof locks.request !== 'function') {
+      _payBusy = false;
+      toast('当前浏览器无法安全锁定钱包，支付未执行');
+      return;
+    }
+    return locks.request('maomao-wallet-workData-v1', { mode: 'exclusive' }, function () {
+      if (!active() || payMethod !== method || itemsKey !== JSON.stringify(cartItems()) || recipient !== party()) throw Error('stale');
+      return doPayUnderLock(itemsKey, recipient);
+    }).catch(function () {
+      toast('支付未完成，请检查订单后重试');
+    }).finally(function () {
+      _payBusy = false;
+    });
+  }
+
+  async function doPayUnderLock(itemsKey, recipient) {
     var items = cartItems();
     if (!items.length) { toast('购物车是空的'); return; }
     var orderShop = getCartShop();
@@ -754,17 +789,21 @@
       return;
     }
     var total = cartTotal();
+    var checkoutTxn = WalletLedger.checkoutUnderLock(localStorage, 'takeout', JSON.stringify(cart), itemsKey, payMethod, total, recipient);
+    var txnId = checkoutTxn.id;
     var roleFamilyCard = getRoleCardFromMethod(payMethod);
     if (payMethod.indexOf('role_card:') === 0) {
-      if (!roleFamilyCard || !canUseRoleCard(roleFamilyCard, total)) {
+      var replay = roleFamilyCard?.history?.some(h => h && h.txnId === txnId);
+      if (!roleFamilyCard || (!replay && !canUseRoleCard(roleFamilyCard, total))) {
         toast('这张亲属卡的额度不足或已停用');
         payMethod = 'normal';
         closeCheckout();
         openCheckout();
         return;
       }
+      checkoutTxn.start();
       var familySpend = window.RoleFamilyCards.consume(
-        roleFamilyCard.id, total, '外卖 · ' + items.map(function (it) { return it.dish.name + '×' + it.qty; }).join('、'), 'takeout'
+        roleFamilyCard.id, total, '外卖 · ' + items.map(function (it) { return it.dish.name + '×' + it.qty; }).join('、'), 'takeout', txnId
       );
       if (!familySpend || !familySpend.ok) {
         toast(familySpend && familySpend.reason === 'storage' ? '亲属卡记录保存失败，请重试' : '亲属卡额度已变化，请重新选择');
@@ -779,73 +818,58 @@
     var itemsDesc = items.map(it => it.dish.name + '×' + it.qty).join('、');
     var chatNotices = [];
 
-    // 1. 写记账
-    try {
-      var list = JSON.parse(localStorage.getItem('finance_records') || '[]');
-      items.forEach(it => {
-        list.push({ amount: it.dish.price * it.qty, type: 'expense',
-          category: payMethod === 'close_pay' ? '亲密付' : (payMethod.indexOf('role_card:') === 0 ? '亲属卡' : '外卖'),
-          note: (payMethod==='close_pay'
-            ? '亲密付给' + (getClosePay()||{}).roleName + ' · '
-            : (roleFamilyCard ? roleFamilyCard.roleName + ' 亲属卡代付 · ' : '外卖 · ')) + itemsDesc,
-          time: timeStr });
-      });
-      localStorage.setItem('finance_records', JSON.stringify(list));
-    } catch(e) {}
-
-    // 2. 亲密付：扣钱包 + 更新额度 + 发聊天
+    // 1 + 2: 亲密付的钱包扣款 + finance 投影统一走 WalletLedger（幂等 + 快照验证）
     if (payMethod === 'close_pay') {
+      var cp = getClosePay();
+      if (!WalletLedger.closePayUnderLock(localStorage, checkoutTxn, cp, total, '外卖 · ' + itemsDesc)) {
+        toast('支付未确认，请核对余额和额度，使用原订单重试');
+        return;
+      }
+      if (cp.roleId) {
+        chatNotices.push(() => appendChatHistoryMessage(cp.roleId, {
+          role:'user', type:'text',
+          text: '刚刚帮你点了外卖：' + itemsDesc + '，¥' + total + '，等好吃的到吧～',
+          time: Date.now()
+        }));
+      }
+    } else {
+      // 普通/亲属卡支付不扣钱包余额，仅记账；用 txnId 去重防重复入账，
+      // 写后回读验证，失败如实提示而非假装记账成功。
+      if (!roleFamilyCard) checkoutTxn.start();
+      var financeOk = true;
       try {
-        var cp = getClosePay();
-        if (cp) {
-          var wd = JSON.parse(localStorage.getItem('workData') || 'null') || { balance: 1000, history: [] };
-          if (typeof wd.balance !== 'number') wd.balance = 1000;
-          if (!Array.isArray(wd.history)) wd.history = [];
-          wd.balance = Math.round((wd.balance - total) * 100) / 100;
-          wd.history.unshift({ type:'expense', category:'close_pay',
-            title: '外卖亲密付 · ' + cp.roleName + ' · ' + itemsDesc,
-            amount: total, time: Date.now() });
-          localStorage.setItem('workData', JSON.stringify(wd));
-
-          cp.used = Math.round(((Number(cp.used)||0) + total) * 100) / 100;
-          if (!Array.isArray(cp.history)) cp.history = [];
-          cp.history.push({ amount: total, note: '外卖 · ' + itemsDesc, time: Date.now() });
-          localStorage.setItem('close_pay', JSON.stringify(cp));
-
-          if (cp.roleId) {
-            chatNotices.push(appendChatHistoryMessage(cp.roleId, {
-              role:'user', type:'text',
-              text: '刚刚帮你点了外卖：' + itemsDesc + '，¥' + total + '，等好吃的到吧～',
-              time: Date.now()
-            }));
-          }
+        var list = JSON.parse(localStorage.getItem('finance_records') || '[]');
+        if (!list.some(r => r && r.txnId === txnId)) {
+          items.forEach(it => {
+            list.push({ txnId: txnId, amount: it.dish.price * it.qty, type: 'expense',
+              category: payMethod.indexOf('role_card:') === 0 ? '亲属卡' : '外卖',
+              note: (roleFamilyCard ? roleFamilyCard.roleName + ' 亲属卡代付 · ' : '外卖 · ') + itemsDesc,
+              time: timeStr });
+          });
+          const bytes = JSON.stringify(list);
+          localStorage.setItem('finance_records', bytes);
+          financeOk = localStorage.getItem('finance_records') === bytes;
         }
-      } catch(e) {}
+      } catch(e) { financeOk = false; }
+      if (!financeOk) { toast('账本未确认，请使用原订单重试'); return; }
     }
 
     if (roleFamilyCard) {
-      chatNotices.push(notifyRoleCardIssuer(roleFamilyCard,
+      chatNotices.push(() => notifyRoleCardIssuer(roleFamilyCard,
         '我刚刚使用你给我的' + (roleFamilyCard.kind === 'intimate' ? '亲密付' : '亲属卡') +
         '点了外卖：' + itemsDesc + '，共 ¥' + total.toFixed(2) + '。本月已使用 ¥' +
         window.RoleFamilyCards.usedThisMonth(roleFamilyCard).toFixed(2) + '。'));
     }
 
-    // 3. 写订单
-    try {
-      var orders = JSON.parse(localStorage.getItem('takeout_orders') || '[]');
-      orders.push({ items: items.map(it => ({name:it.dish.name, price:it.dish.price, qty:it.qty})),
+    checkoutTxn.finish({ items: items.map(it => ({name:it.dish.name, price:it.dish.price, qty:it.qty})),
         total, shop: orderShop.name, shopId: orderShop.id, delivery: orderShop.delivery, payMethod, ts: Date.now() });
-      localStorage.setItem('takeout_orders', JSON.stringify(orders));
-    } catch(e) {}
-
-    // 清购物车
     cart = {};
     cartShopId = '';
-    saveCart();
+    localStorage.removeItem('takeout_cart_shop_id');
     closeCheckout();
     if (currentShop) renderDishes();
     else updateCartUI();
-    var chatNoticeFailed = (await Promise.all(chatNotices)).includes(false);
+    var chatNoticeFailed = (await Promise.all(chatNotices.map(send => send()))).includes(false);
     toast(chatNoticeFailed
       ? '下单成功，但聊天通知未保存，请稍后在对应聊天中补发'
       : '下单成功，预计 ' + orderShop.delivery + ' 送达');

@@ -9,6 +9,7 @@
   function accountIdentity() {
     var declared = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
     var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (scope && (scope.ready !== true || !scope.accountId)) return null;
     if (declared && (!scope || scope.ready !== true || scope.accountId !== declared)) return null;
     return String(scope?.accountId || '');
   }
@@ -145,5 +146,200 @@
       return fail('finance-uncertain');
     } catch (_) { return fail('finance-uncertain'); }
   }
-  global.WalletLedger = Object.freeze({read:read, save:save, receiveUnderLock:receiveUnderLock});
+  // Generic wallet-owned transaction for every balance mutation that is not an
+  // incoming chat receipt (charge / withdraw / spend / refund). Callers MUST hold
+  // the existing 'maomao-wallet-workData-v1' lock. Idempotent by input.id: the
+  // same id can credit/debit at most once, while an interrupted finance
+  // projection is recoverable on a later retry. Snapshot verification guards
+  // concurrent writers; no legacy record is rewritten or guessed.
+  function transactUnderLock(storage, input) {
+    input = input || {};
+    var id = input.id;
+    var kind = input.kind;                 // charge | withdraw | spend | refund
+    var amount = cents(input.amount);
+    var account = accountIdentity();
+    var credits = { charge:true, refund:true };
+    function fail(code) { return { ok:false, code:code }; }
+    if (account === null || typeof id !== 'string' || !id.trim() ||
+        ['charge','withdraw','spend','refund'].indexOf(kind) < 0 ||
+        amount === null || amount <= 0 || !Number.isFinite(input.now))
+      return fail('invalid-transaction');
+    var wallet = read(storage);
+    if (!wallet || accountIdentity() !== account) return fail('wallet-unreadable');
+    var matches = wallet.history.filter(function (row) {
+      return row && String(row.transactionId || '') === id;
+    });
+    if (matches.length > 1) return fail('transaction-conflict');
+    var entry = matches[0], duplicate = !!entry;
+    var isCredit = credits[kind] === true;
+    if (entry) {
+      if (entry.projectFinance !== (input.projectFinance === true) || entry.kind !== kind || cents(entry.amount) !== amount ||
+          (entry.type === 'income') !== isCredit) return fail('transaction-conflict');
+      if (entry.txProjection === 'confirmed') return { ok:true, duplicate:true };
+      if (entry.txProjection !== 'pending' && entry.txProjection !== 'writing')
+        return fail('transaction-identity');
+    }
+    // Verify the finance projection BEFORE any wallet write. A corrupt
+    // projection must never be paired with an already-applied debit/credit.
+    var raw, finance, rows = [];
+    if (input.projectFinance === true) {
+      try {
+        raw = storage.getItem(FINANCE_KEY);
+        finance = raw === null ? [] : JSON.parse(raw);
+        if (!Array.isArray(finance) || accountIdentity() !== account) return fail('finance-unreadable');
+      } catch (_) { return fail('finance-unreadable'); }
+      rows = finance.filter(function (row) {
+        return row && String(row.transactionId || '') === id;
+      });
+      if (rows.length > 1 || (!entry && rows.length)) return fail('finance-conflict');
+      if (rows.length && (cents(rows[0].amount) !== amount ||
+          ((rows[0].type === 'income' || rows[0].type === '收入') !== isCredit)))
+        return fail('finance-conflict');
+    }
+    if (!entry) {
+      var balance = cents(wallet.balance);
+      if (balance === null) return fail('balance-invalid');
+      var signed = isCredit ? amount : -amount;
+      if (!Number.isSafeInteger(balance + signed)) return fail('balance-range');
+      if (!isCredit && balance + signed < 0) return fail('insufficient-balance');
+      entry = {
+        type: isCredit ? 'income' : 'expense',
+        kind: kind,
+        category: String(input.category || kind),
+        title: String(input.title || kind),
+        amount: amount / 100,
+        note: String(input.note || ''),
+        time: input.now,
+        transactionId: id,
+        projectFinance: input.projectFinance === true,
+        txProjection: 'pending'
+      };
+      wallet.balance = (balance + signed) / 100;
+      wallet.history.unshift(entry);
+      if (!save(storage, wallet)) return fail('wallet-unconfirmed');
+    }
+    function finish() {
+      entry.txProjection = 'confirmed';
+      return save(storage, wallet) ? { ok:true, duplicate:duplicate } : fail('finance-pending');
+    }
+    if (input.projectFinance !== true) return finish();
+    if (rows.length) return finish();
+    if (entry.txProjection === 'writing') return fail('finance-uncertain');
+    entry.txProjection = 'writing';
+    if (!save(storage, wallet)) return fail('finance-uncertain');
+    try {
+      if (accountIdentity() !== account) return fail('finance-uncertain');
+      if (storage.getItem(FINANCE_KEY) !== raw) {
+        entry.txProjection = 'pending';
+        save(storage, wallet);
+        return fail('finance-pending');
+      }
+      finance.push({
+        transactionId: id,
+        amount: amount / 100,
+        type: isCredit ? 'income' : 'expense',
+        category: String(input.financeCategory || entry.category),
+        note: String(input.financeNote || entry.note || entry.title),
+        time: entry.time
+      });
+      var bytes = JSON.stringify(finance);
+      try { storage.setItem(FINANCE_KEY, bytes); } catch (_) {}
+      if (accountIdentity() !== account) return fail('finance-uncertain');
+      var observed = storage.getItem(FINANCE_KEY);
+      if (observed === bytes) return finish();
+      if (observed === raw) {
+        entry.txProjection = 'pending';
+        return save(storage, wallet) ? fail('finance-pending') : fail('finance-uncertain');
+      }
+      return fail('finance-uncertain');
+    } catch (_) { return fail('finance-uncertain'); }
+  }
+  function captureSession() {
+    var session = global.__MAO_ACCOUNT_SCOPE__, id = accountIdentity();
+    return function () {
+      return id !== null && session === global.__MAO_ACCOUNT_SCOPE__ && accountIdentity() === id;
+    };
+  }
+
+  // One durable intent per checkout. The same cart must resume the original
+  // debit until the order and cart removal have both been verified.
+  function checkoutUnderLock(storage, app, cart, signature, method, total, party) {
+    var active = captureSession();
+    var key = app + '_checkout_pending_v1', orderKey = app + '_orders';
+    function put(k, value) {
+      if (!active()) throw Error('account');
+      var bytes = JSON.stringify(value);
+      storage.setItem(k, bytes);
+      if (!active() || storage.getItem(k) !== bytes) throw Error('unverified');
+    }
+    function list(k) {
+      var raw = storage.getItem(k);
+      var rows = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(rows)) throw Error('invalid-list');
+      return rows;
+    }
+    if (!active() || !cents(total) || total <= 0 ||
+        (cart !== null && storage.getItem(app + '_cart') !== cart)) throw Error('stale-cart');
+    var pending = storage.getItem(key);
+    var intent = pending === null ? null : JSON.parse(pending);
+    var identity = JSON.stringify([accountIdentity(), cart, signature, method, total, party]);
+    if (pending !== null && (!intent || !intent.id || intent.identity !== identity)) throw Error('pending-order');
+    list(orderKey);
+    list(FINANCE_KEY);
+    if (intent && typeof intent.id !== 'string') throw Error('invalid-intent');
+    if (!intent) {
+      intent = { id: app + '_' + Date.now() + '_' + Math.random().toString(36).slice(2), identity: identity };
+    }
+    return {
+      id: intent.id,
+      start: function () { if (!pending) put(key, intent); },
+      cancel: function () { if (!pending && active()) storage.removeItem(key); },
+      finish: function (order) {
+        var orders = list(orderKey);
+        if (!orders.some(function (o) { return o && o.txnId === intent.id; })) {
+          order.txnId = intent.id;
+          orders.push(order);
+          put(orderKey, orders);
+        }
+        if (cart !== null && storage.getItem(app + '_cart') === cart) {
+          put(app + '_cart', app === 'shop' ? [] : {});
+        }
+        if (!active()) throw Error('account');
+        storage.removeItem(key);
+        if (storage.getItem(key) !== null) throw Error('pending');
+      }
+    };
+  }
+
+  function closePayUnderLock(storage, checkout, cp, amount, note) {
+    if (!cp || !cp.enabled || !cp.roleName || (cp.history != null && !Array.isArray(cp.history))) return false;
+    var active = captureSession();
+    var raw = storage.getItem('close_pay');
+    var used = cents(cp.used == null ? 0 : cp.used), limit = cents(cp.limit);
+    var cost = cents(amount);
+    var history = cp.history || [];
+    var existing = history.find(function (row) { return row && row.txnId === checkout.id; });
+    if (used === null || used < 0 || limit === null || cost === null || cost <= 0 ||
+        (existing ? cents(existing.amount) !== cost : used + cost > limit)) return false;
+    checkout.start();
+    var result = transactUnderLock(storage, {
+      id: checkout.id, kind: 'spend', amount: amount, now: Date.now(),
+      category: 'close_pay', title: '亲密付 · ' + cp.roleName + ' · ' + note,
+      projectFinance: true, financeCategory: '亲密付', financeNote: '亲密付给' + cp.roleName + ' · ' + note
+    });
+    if (!result.ok) {
+      if (['insufficient-balance','wallet-unreadable','balance-invalid','balance-range'].includes(result.code)) checkout.cancel();
+      return false;
+    }
+    if (existing) return true;
+    if (!active() || storage.getItem('close_pay') !== raw) return false;
+    cp.used = (used + cost) / 100;
+    cp.history = history;
+    history.push({txnId:checkout.id, amount:amount, note:note, time:Date.now()});
+    var bytes = JSON.stringify(cp);
+    storage.setItem('close_pay', bytes);
+    return storage.getItem('close_pay') === bytes;
+  }
+
+  global.WalletLedger = Object.freeze({captureSession, checkoutUnderLock, closePayUnderLock, read:read, save:save, receiveUnderLock:receiveUnderLock, transactUnderLock:transactUnderLock});
 })(window);
