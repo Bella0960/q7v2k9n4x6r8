@@ -315,25 +315,30 @@ async function runBottomBarChecks(page, baseUrl, check) {
 
   // 聊天列表底栏（R91 V11 flat full-width dock — not the legacy capsule）
   await page.goto(`${baseUrl}/chat/chat/chat.html`, { waitUntil: 'load' });
-  await page.waitForSelector('.floating-nav', { timeout: 5000 });
+  // nav.js renders the V19 root tabs above the list. The list fills
+  // the remaining height, with no legacy dock occupying its bottom edge.
+  const nav = '.archive-v19-rootnav';
+  await page.waitForSelector(nav + ' [data-archive-nav-key="chat"][aria-current="page"]', { timeout: 5000 });
   await settle(page);
-  const floatingNav = await measureElement(page, '.floating-nav');
-  // V11 flat dock spans the viewport width (within 2px margin) and sits flush on the bottom.
-  // Legacy capsule design checked width < viewport-20 and x > 0; R91 V11 is full-width.
-  check('聊天列表悬浮底栏未位移且匹配 R91 V11 全宽设计', floatingNav &&
-    Math.abs(floatingNav.width - viewport.width) <= 2 &&
-    Math.abs(floatingNav.x - 0) <= 2 &&
-    floatingNav.bottom >= viewport.height - floatingNav.height - 5,
-    { width: floatingNav ? round(floatingNav.width) : null, bottom: floatingNav ? round(floatingNav.bottom) : null, x: floatingNav ? round(floatingNav.x) : null });
+  const header = await measureElement(page, nav);
+  const list = await measureElement(page, '.main-stage');
+  check('V19 聊天导航可见、全宽、四个入口齐全', header && header.height > 0 &&
+    Math.abs(header.width - viewport.width) <= 2 && Math.abs(header.x) <= 2 &&
+    Math.abs(header.y) <= 2 && await page.locator(nav + ' .archive-tab:visible').count() === 4,
+    header);
+  check('聊天列表衔接导航，全宽贴底，无旧版悬浮栏', list && list.height > 0 &&
+    Math.abs(list.width - viewport.width) <= 2 && Math.abs(list.x) <= 2 &&
+    Math.abs(list.y - header.bottom) <= 1 && Math.abs(list.bottom - viewport.height) <= 1 &&
+    await page.locator('.floating-nav:visible, .bottom-nav:visible').count() === 0, list);
 
   // 聊天详情输入区
   await page.goto(`${baseUrl}/chat/chat/chat-detail.html`, { waitUntil: 'load' });
   await page.waitForSelector('.input-dock');
   await settle(page);
   const inputDock = await measureElement(page, '.input-dock');
-  // The accepted light-surface composer has 12px horizontal insets and an 8px bottom inset.
-  check('聊天详情输入区保持新版底部留白且未被撑高', inputDock && Math.abs(inputDock.width - (viewport.width - 24)) <= 0.5 &&
-    Math.abs(inputDock.x - 12) <= 1 && Math.abs(inputDock.bottom - (viewport.height - 8)) <= 1 && inputDock.height >= 48 && inputDock.height < 90,
+  // V19 measures the full dock, including its internal padding.
+  check('V19 详情输入区全宽贴底且未被撑高', inputDock && Math.abs(inputDock.width - viewport.width) <= 0.5 &&
+    Math.abs(inputDock.x) <= 1 && Math.abs(inputDock.bottom - viewport.height) <= 1 && inputDock.height >= 48 && inputDock.height < 90,
     { width: inputDock ? round(inputDock.width) : null, bottom: inputDock ? round(inputDock.bottom) : null, height: inputDock ? round(inputDock.height) : null });
 
   // 设置页返回栏（顶部 header 内的返回按钮）
