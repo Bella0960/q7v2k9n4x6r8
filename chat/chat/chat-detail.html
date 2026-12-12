@@ -25,6 +25,7 @@
     <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
     <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
     <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
+    <script src="../../shared/js/phone/context-assembler.js?v=20261213ca1"></script>
     <script src="../../shared/js/phone/inspect_interaction_bridge.js?v=20261112v5"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=20261115cancel1"></script>
@@ -6619,6 +6620,40 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             var relationshipRole = isGroupChat
                 ? (groupReplyPick ? getRoleById(groupReplyPick.id) : null)
                 : roleForTurn;
+            // 统一上下文协调（单聊先行）：账号/角色/会话校验 + 人设完整性、
+            // 人物关系与生活线、世界书解析统一经 ContextAssembler 协调。
+            // 数据全部来自既有领域接口（角色库 getCharacters、聊天域模块），
+            // 输出直通不复制算法；协调层不可用或硬失败时本轮停止，禁止回退
+            // 页面内重复算法。群聊路径暂不接入（后续增量独立提交）。
+            var assemblerSections = null;
+            if (!isGroupChat) {
+                if (!(window.MAOMAOContextAssembler &&
+                    typeof window.MAOMAOContextAssembler.build === 'function')) {
+                    console.error('[ChatPersonaSources] context assembler unavailable');
+                    await stopForMissingRoleSource('context-assembler', '上下文协调模块不可用，本轮已停止');
+                    return;
+                }
+                const builtContext = window.MAOMAOContextAssembler.build({
+                    scene: 'chat-single',
+                    accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '',
+                    actingRoleId: String(roleForTurn.id),
+                    conversationId: String(aliasRoleId),
+                    socialRole: relationshipRole,
+                    worldbook: {
+                        role: roleForTurn,
+                        currentText: String(text || ''),
+                        recentMessages: roleModelHistory,
+                        validateAlias: String(aliasRoleId)
+                    }
+                });
+                if (!builtContext.ok) {
+                    console.error('[ChatPersonaSources] context assembler failed:', builtContext.code);
+                    await stopForMissingRoleSource('context-assembler-' + builtContext.code,
+                        '上下文协调失败（' + builtContext.code + '），本轮已停止');
+                    return;
+                }
+                assemblerSections = builtContext.sections;
+            }
             // Group name is the conversation title, NOT a character identity.
             // Anchor this turn to the selected member's full role record.
             const turnSpeakerName = isGroupChat && groupReplyPick
@@ -6628,19 +6663,41 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 ? String(relationshipRole && (relationshipRole.persona || relationshipRole.prompt) || '').trim()
                 : rolePersona;
             const personaPolicy = window.MAOMAOChatRoleContext;
-            const personaIncomplete = !!(relationshipRole && personaPolicy &&
-                typeof personaPolicy.isPersonaIncomplete === 'function' &&
-                personaPolicy.isPersonaIncomplete(relationshipRole));
+            var personaIncomplete = false;
+            if (isGroupChat) {
+                personaIncomplete = !!(relationshipRole && personaPolicy &&
+                    typeof personaPolicy.isPersonaIncomplete === 'function' &&
+                    personaPolicy.isPersonaIncomplete(relationshipRole));
+            } else {
+                const roleStateSection = assemblerSections.roleState;
+                if (!roleStateSection.ok) {
+                    console.error('[ChatPersonaSources] role state unavailable:', roleStateSection.code);
+                    await stopForMissingRoleSource('context-assembler-role-state', '角色状态读取失败，本轮已停止');
+                    return;
+                }
+                personaIncomplete = roleStateSection.personaIncomplete;
+            }
             const turnSpeakerPersona = personaIncomplete
                 ? personaPolicy.MINIMAL_PERSONA_PROMPT
                 : (personaPolicy && typeof personaPolicy.stripEncounterEditorNote === 'function'
                     ? personaPolicy.stripEncounterEditorNote(rawSpeakerPersona, relationshipRole).trim()
                     : rawSpeakerPersona);
             var characterSocialPrompt = '';
-            try { characterSocialPrompt = buildCharacterSocialPrompt(relationshipRole); } catch (socialContextError) {
-                console.error('[ChatPersonaSources] role social context unavailable:', socialContextError);
-                if (typeof showToast === 'function') showToast('角色生活资料读取失败，本轮已停止');
-                return;
+            if (isGroupChat) {
+                try { characterSocialPrompt = buildCharacterSocialPrompt(relationshipRole); } catch (socialContextError) {
+                    console.error('[ChatPersonaSources] role social context unavailable:', socialContextError);
+                    if (typeof showToast === 'function') showToast('角色生活资料读取失败，本轮已停止');
+                    return;
+                }
+            } else {
+                const relationshipsSection = assemblerSections.relationships;
+                if (!relationshipsSection.ok) {
+                    console.error('[ChatPersonaSources] role social context unavailable:',
+                        relationshipsSection.error || relationshipsSection.code);
+                    if (typeof showToast === 'function') showToast('角色生活资料读取失败，本轮已停止');
+                    return;
+                }
+                characterSocialPrompt = relationshipsSection.text;
             }
             if (characterSocialPrompt.length > 24000) {
                 if (typeof showToast === 'function') showToast('角色生活资料过长，请整理后重试；内容不会被悄悄截断');
@@ -6736,16 +6793,21 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (isGroupChat && (!groupReplyPick || groupReplyPick.id == null))
                     throw Error('group speaker is missing');
                 const speaker = isGroupChat ? getRoleById(String(groupReplyPick.id)) : roleForTurn;
-                const lore = window.MAOMAOChatRoleContext.buildWorldbookContext({
-                    role:speaker, group:isGroupChat,
-                    speakerId:isGroupChat ? String(groupReplyPick.id) : undefined,
-                    conversationId:isGroupChat ? String(aliasRoleId) : String(roleForTurn && roleForTurn.id || aliasRoleId),
-                    validateAlias:String(aliasRoleId), currentText:text,
-                    recentMessages:isGroupChat ? historyList.filter(function(m) {
-                        return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
-                            m.visibility !== 'private' && m.visibility !== 'role_only';
-                    }) : roleModelHistory
-                });
+                // 单聊：世界书解析已在 ContextAssembler.build 内经同一接口完成
+                // （同参数直通），此处直接消费 section，错误码沿用既有处理路径；
+                // 群聊仍走页面内直通调用（后续增量接入）。
+                const lore = isGroupChat
+                    ? window.MAOMAOChatRoleContext.buildWorldbookContext({
+                        role:speaker, group:isGroupChat,
+                        speakerId:isGroupChat ? String(groupReplyPick.id) : undefined,
+                        conversationId:isGroupChat ? String(aliasRoleId) : String(roleForTurn && roleForTurn.id || aliasRoleId),
+                        validateAlias:String(aliasRoleId), currentText:text,
+                        recentMessages:isGroupChat ? historyList.filter(function(m) {
+                            return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
+                                m.visibility !== 'private' && m.visibility !== 'role_only';
+                        }) : roleModelHistory
+                    })
+                    : assemblerSections.worldbook;
                 if (!lore.ok) throw Error(lore.code);
                 worldbookText = lore.worldbook;
             } catch (e) { worldbookReadError = e; }

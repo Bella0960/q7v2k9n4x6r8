@@ -878,3 +878,14 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
   - 05 EVENT-CORE：world-events.js + world-events-memory.js 存在，消费者仅 chat-detail、footprint、forum（3 处页面 + forum-world-events 桥）；games/wallet/novel/companion/diary 均未接入——「全应用事件系统」未完成，与总控评估一致。
   - 06 PHONE-API/STREAM：PhoneAPI.complete/completeJSON/PhoneStream.chat 调用者覆盖 10+ 应用区（chat/date/journey/moments/shake/footprint/wallet-finance/forum×3/novel/notifier/image-generation/npc-social/phone_engine）；model-caller-inventory 8/8 锁定调用矩阵。
 - NOT VERIFIED：真实模型响应、真机、QA 发布。
+
+### 2026-12-13 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 增量 7：统一 ContextAssembler 建立（chat-single v1）并接线单聊
+
+- **新模块** shared/js/phone/context-assembler.js（MAOMAOContextAssembler v1）：统一上下文协调入口 `build({scene, accountId, actingRoleId, conversationId, worldbook, socialRole})`。职责=账号身份验证（权威来源 meta+作用域，调用方自报账号仅作比对，不一致即 ACCOUNT_SCOPE_MISMATCH）→ 角色存在性验证（经 PhoneStorage.getCharacters，不直读原始键）→ 会话不变量校验（chat-single 会话=角色本人）→ 四段 section 直通：character（验证记录）、roleState（isPersonaIncomplete 直通）、relationships（buildCharacterSocialPrompt 直通）、worldbook（buildWorldbookContext 同参数直通）。各 section 错误捕获为 {ok:false, code/error} 交回页面既有错误路径，协调层不吞错、不降级、不重试；记忆召回/用户资料/应用上下文/跨应用事件 v1 如实登记 warnings 委托边界，不伪造数据。群聊/赴约等场景返回 SCENE_ADAPTER_UNAVAILABLE，由后续增量接入。
+- **页面接线**（chat-detail 单聊路径，群聊保持原路径零改动）：build 调用点置于 relationshipRole 确立之后（text/roleModelHistory 已就绪，text 声明于 6088 无 TDZ）；roleState/relationships/worldbook 三段改为消费 assembler section；世界书 lore.ok!==ok 时沿用既有 throw→失败消息标记路径；协调模块缺失 → stopForMissingRoleSource('context-assembler') 失败闭口。script 标签 + sw.js 预缓存 ?v=20261213ca1 同步。
+- **测试**：新增 tests/context-assembler.test.mjs **5/5**（12 步协调与 warnings 边界、三段直通逐字节等价、硬失败闭口 ACCOUNT_SCOPE_UNAVAILABLE/MISMATCH/ROLE_NOT_FOUND/CONVERSATION_MISMATCH/SCENE_ADAPTER_UNAVAILABLE、软失败 section 错误码、源码边界：协调层零原始键/零 localStorage 直读写/零网络）。VM 沙箱要点：window.document 与 VM 全局 document 双挂载（模块经 window 读、绑定桥读裸全局）；localStorage 同一桩双挂载；补加载 chat-context-policy.js。
+- **门禁**：context-assembler.test.mjs 接入 test:chat:contract 与 test:chat:v19-contract，接线后 **308/308**。
+- **失败闭口浏览器测试扩展**：tests/chat-social-context-failclosed.browser.mjs 新增 B2 场景（context-assembler.js 加载失败 → 0 次模型请求 + toast「上下文协调模块不可用，本轮已停止」），**17/17**；B/C 场景 toast 断言更新为失败闭口族（协调层 roleState 段先于 relationships 捕获聊天域模块缺失，两处均为用户可见停止，0 请求语义不变）。
+- **等价验收（真实 Chromium）**：接线后构建与 HEAD 基线构建最终请求体**逐字节一致**（system 7091 字符 + user 完全相同，拦截 /chat/completions 对照）；内容检查 8/8。
+- **回归**：chat-regression-contract 139/139；test:chat:contract 308/308；混合回归 185/187（2 项为增量 5 已登记基线锚点漂移）；SW+记忆+存储 78/78；worldbook:contracts 78/80（2 项基线）；group-speaker-page.browser 14/14、chat-worldbook-block.browser 7/7（接线后复跑无回归）；build + postbuild isolation 3/3。
+- NOT VERIFIED：账号切换的实时浏览器双上下文探针（ACCOUNT_SCOPE_MISMATCH 路径由单元契约锁定）；群聊/赴约/其他应用场景接入；记忆召回/用户资料段迁移（v1 边界已登记）；真实模型响应、真机、QA 发布。

@@ -85,7 +85,7 @@ const INIT_SCOPE = `(() => {
   for (const [k,v] of Object.entries(d)) localStorage.setItem(k,v);
 })();`;
 
-async function runScenario(browser, name, { abortModule, corruptModule }) {
+async function runScenario(browser, name, { abortModule, abortAssembler, corruptModule }) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const completions = [];
@@ -102,6 +102,7 @@ async function runScenario(browser, name, { abortModule, corruptModule }) {
       });
     }
     if (abortModule && /chat-role-context\.js/.test(url)) return route.abort();
+    if (abortAssembler && /context-assembler\.js/.test(url)) return route.abort();
     return route.continue();
   });
 
@@ -142,7 +143,9 @@ async function runScenario(browser, name, { abortModule, corruptModule }) {
   const moduleState = await page.evaluate(() => ({
     hasModule: !!window.MAOMAOChatRoleContext,
     hasSocialFn: !!(window.MAOMAOChatRoleContext &&
-      typeof window.MAOMAOChatRoleContext.buildCharacterSocialPrompt === 'function')
+      typeof window.MAOMAOChatRoleContext.buildCharacterSocialPrompt === 'function'),
+    hasAssembler: !!(window.MAOMAOContextAssembler &&
+      typeof window.MAOMAOContextAssembler.build === 'function')
   }));
 
   await ctx.close();
@@ -156,6 +159,7 @@ async function main() {
   try {
     results.push(await runScenario(browser, 'A-normal', {}));
     results.push(await runScenario(browser, 'B-module-missing', { abortModule: true }));
+    results.push(await runScenario(browser, 'B2-assembler-missing', { abortAssembler: true }));
     results.push(await runScenario(browser, 'C-module-throw', { corruptModule: true }));
   } finally {
     await browser.close();
@@ -168,7 +172,7 @@ async function main() {
     console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  << ' + detail));
   };
 
-  const [a, b, c] = results;
+  const [a, b, b2, c] = results;
 
   check('A: 模块正常加载', a.moduleState.hasModule && a.moduleState.hasSocialFn, JSON.stringify(a.moduleState));
   check('A: 恰好 1 次模型请求', a.completions.length === 1, 'count=' + a.completions.length);
@@ -180,15 +184,23 @@ async function main() {
 
   check('B: 模块确实未加载', !b.moduleState.hasModule, JSON.stringify(b.moduleState));
   check('B: 0 次模型请求（失败闭口，不发送）', b.completions.length === 0, 'count=' + b.completions.length);
-  check('B: 用户可见失败闭口 toast', b.toastText.some(t => t.includes('角色生活资料读取失败')),
-    JSON.stringify(b.toastText));
+  // 失败闭口族 toast：聊天域模块缺失/异常时，协调层 roleState/relationships
+  // 段谁先捕获取决于段序（roleState 在前），但都必须用户可见并停止本轮。
+  const failClosedToastSeen = list => list.some(t =>
+    t.includes('角色状态读取失败') || t.includes('角色生活资料读取失败') || t.includes('上下文协调'));
+  check('B: 用户可见失败闭口 toast', failClosedToastSeen(b.toastText), JSON.stringify(b.toastText));
   check('B: 页面无未捕获异常（异常被调用处消化）', b.errors.length === 0, JSON.stringify(b.errors));
 
   check('C: 模块在位且函数仍为函数', c.moduleState.hasModule && c.moduleState.hasSocialFn, JSON.stringify(c.moduleState));
   check('C: 0 次模型请求（模块异常即停）', c.completions.length === 0, 'count=' + c.completions.length);
-  check('C: 用户可见失败闭口 toast', c.toastText.some(t => t.includes('角色生活资料读取失败')),
-    JSON.stringify(c.toastText));
+  check('C: 用户可见失败闭口 toast', failClosedToastSeen(c.toastText), JSON.stringify(c.toastText));
   check('C: 页面无未捕获异常', c.errors.length === 0, JSON.stringify(c.errors));
+
+  check('B2: 协调模块确实未加载', !b2.moduleState.hasAssembler, JSON.stringify(b2.moduleState));
+  check('B2: 0 次模型请求（协调缺失即停）', b2.completions.length === 0, 'count=' + b2.completions.length);
+  check('B2: 用户可见失败闭口 toast', b2.toastText.some(t => t.includes('上下文协调模块不可用')),
+    JSON.stringify(b2.toastText));
+  check('B2: 页面无未捕获异常', b2.errors.length === 0, JSON.stringify(b2.errors));
 
   const failed = findings.filter(f => !f.ok);
   console.log('---');
