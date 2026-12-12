@@ -406,8 +406,8 @@
           <div class="hero-left">
             <div class="tag">FEATURED ALBUM</div>
             <h2>Charcoal<br>Brambles</h2>
-            <div class="sub">8 songs · 2012</div>
-            <button class="hero-btn" onclick="openAlbum()">
+            <div class="sub" id="heroSub">8 songs · 2012</div>
+            <button class="hero-btn" onclick="playFeaturedAlbum()">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               Play Now
             </button>
@@ -440,12 +440,12 @@
         </div>
         <div class="section-head"><h3>Trending</h3></div>
         <div class="chip-row" id="chipRow">
-          <div class="chip active" onclick="setChip(this)">All</div>
-          <div class="chip" onclick="setChip(this)">Lo-fi</div>
-          <div class="chip" onclick="setChip(this)">Ambient</div>
-          <div class="chip" onclick="setChip(this)">Piano</div>
-          <div class="chip" onclick="setChip(this)">Cinematic</div>
-          <div class="chip" onclick="setChip(this)">Focus</div>
+          <div class="chip active" data-tag="all" onclick="setChip(this)">All</div>
+          <div class="chip" data-tag="lo-fi" onclick="setChip(this)">Lo-fi</div>
+          <div class="chip" data-tag="ambient" onclick="setChip(this)">Ambient</div>
+          <div class="chip" data-tag="piano" onclick="setChip(this)">Piano</div>
+          <div class="chip" data-tag="cinematic" onclick="setChip(this)">Cinematic</div>
+          <div class="chip" data-tag="focus" onclick="setChip(this)">Focus</div>
         </div>
         <div id="search-results"></div>
       </div>
@@ -457,7 +457,7 @@
         <button class="icon-btn" onclick="switchTab('home')">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
         </button>
-        <div style="font-size:13px;color:#999;text-align:center">Album · 8 songs · 2012</div>
+        <div id="albumMetaLine" style="font-size:13px;color:#999;text-align:center">Album · 8 songs · 2012</div>
         <button class="icon-btn">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2"><circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/></svg>
         </button>
@@ -470,11 +470,11 @@
           <div class="a-title">Charcoal</div>
           <div class="a-meta">Brambles</div>
           <div class="play-btns">
-            <button class="btn-dark" onclick="playTrack('demo_2')">
+            <button class="btn-dark" onclick="playAlbumFromStart()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               Play
             </button>
-            <button class="btn-light">
+            <button class="btn-light" onclick="shufflePlay()">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6"/></svg>
               Shuffle
             </button>
@@ -767,19 +767,19 @@
   // ===== 歌曲数据（带音频链接+歌词） =====
   // url 是示例音频链接，可自行替换成你的真实歌曲 mp3
   const tracks = [
-    { id: 'demo_1', name: "To Speak Of Solitude", artist: "Brambles", dur: "4:21", durSec: 261, source: 'remote',
+    { id: 'demo_1', tags: ['ambient'], name: "To Speak Of Solitude", artist: "Brambles", dur: "4:21", durSec: 261, source: 'remote',
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
       lyrics: ["Speak to me in whispers", "Let the silence fall", "In the quiet of the morning", "I can hear it all", "", "Solitude, my old friend", "You stay with me until the end"] },
-    { id: 'demo_2', name: "Unsayable", artist: "Brambles", dur: "2:52", durSec: 172, source: 'remote',
+    { id: 'demo_2', tags: ['piano'], name: "Unsayable", artist: "Brambles", dur: "2:52", durSec: 172, source: 'remote',
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
       lyrics: ["There are words I cannot say", "Things I keep inside", "Every memory fades away", "In the dark I hide", "", "Unsayable, unspoken", "Broken words unbroken"] },
-    { id: 'demo_3', name: "In The Androgynous Dark", artist: "Brambles", dur: "4:43", durSec: 283, source: 'remote',
+    { id: 'demo_3', tags: ['lo-fi'], name: "In The Androgynous Dark", artist: "Brambles", dur: "4:43", durSec: 283, source: 'remote',
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
       lyrics: ["Step into the shadow", "Where the lines all blur", "Neither here nor there now", "Neither them nor her", "", "In the androgynous dark", "We forget who we are"] },
-    { id: 'demo_4', name: "Salt Photographs", artist: "Brambles", dur: "6:54", durSec: 414, source: 'remote',
+    { id: 'demo_4', tags: ['cinematic'], name: "Salt Photographs", artist: "Brambles", dur: "6:54", durSec: 414, source: 'remote',
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
       lyrics: ["Salt on the windows", "Fading photographs", "Memories in slow motion", "All coming back", "", "Salt photographs of you", "Every shade of blue"] },
-    { id: 'demo_5', name: "Pink And Golden Billows", artist: "Brambles", dur: "2:58", durSec: 178, source: 'remote',
+    { id: 'demo_5', tags: ['focus'], name: "Pink And Golden Billows", artist: "Brambles", dur: "2:58", durSec: 178, source: 'remote',
       url: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3",
       lyrics: ["Pink and golden billows", "Roll across the sky", "Watch them as they're falling", "Watch them drift by", "", "Pink and golden light", "Holding you tonight"] },
   ];
@@ -915,7 +915,7 @@
     localMeta.forEach(function (meta) {
       if (!meta || !meta.id) return;
       if (tracks.find(function (t) { return t.id === meta.id; })) return;
-      tracks.push(Object.assign({ source: 'local' }, meta));
+      tracks.push(Object.assign({ tags: ['local'] }, meta));
     });
   }
   // 读取并升级"最近播放"——旧格式是数字下标，新格式是 id 字符串
@@ -1003,7 +1003,15 @@
 
   // ===== 渲染专辑歌单 =====
   const albumSongs = document.getElementById('album-songs');
+  function updateAlbumCounts() {
+    var n = tracks.length;
+    var hs = document.getElementById('heroSub');
+    if (hs) hs.textContent = n + ' songs · 2012';
+    var am = document.getElementById('albumMetaLine');
+    if (am) am.textContent = 'Album · ' + n + ' songs · 2012';
+  }
   function renderAlbum() {
+    updateAlbumCounts();
     albumSongs.innerHTML = '';
     tracks.forEach(function (t, i) {
       var isCur = i === currentIdx;
@@ -1070,6 +1078,7 @@
     var t = getTrackById(trackId);
     if (!t) { toast('曲目不存在'); return; }
     currentIdx = tracks.indexOf(t);
+    lastAutoSaveKey = '';
     document.getElementById('miniName').textContent = t.name;
     document.getElementById('miniArtist').textContent = t.artist;
     document.getElementById('npTitle').textContent = t.name;
@@ -1113,6 +1122,7 @@
     recent.unshift(t.id);
     if (recent.length > 20) recent = recent.slice(0, 20);
     saveRecentIds(recent);
+    renderRecent();
     // 更新播放计数
     var played = parseInt(localStorage.getItem('music_played_count') || '0', 10) + 1;
     saveLocal('music_played_count', String(played), true);
@@ -1139,7 +1149,7 @@
   }
 
   function togglePlay() {
-    if (playing) { window.audio.pause(); playing = false; }
+    if (playing) { window.audio.pause(); playing = false; saveState(); }
     else { window.audio.play().catch(() => {}); playing = true; }
     updatePlayIcon();
     const btn = document.getElementById('npPlayBtn');
@@ -1147,6 +1157,16 @@
     setTimeout(() => btn.style.transform = '', 150);
     if (navigator.vibrate) navigator.vibrate(10);
   }
+
+  // ===== 断点保存限频：同曲目同一 5 秒断点只写一次 =====
+  var lastAutoSaveKey = '';
+  function shouldAutoSaveCheckpoint(trackId, timeSec) {
+    var key = String(trackId == null ? '' : trackId) + ':' + Math.floor((Number(timeSec) || 0) / 5);
+    if (key === lastAutoSaveKey) return false;
+    lastAutoSaveKey = key;
+    return true;
+  }
+  window.audio.addEventListener('seeked', function () { lastAutoSaveKey = ''; });
 
   // 音频事件：进度更新
   window.audio.addEventListener('timeupdate', () => {
@@ -1168,20 +1188,32 @@
           l.style.color = active ? '#000' : '#999';
           l.style.fontWeight = active ? '700' : '400';
         });
-        lines[li].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (window.autoLyrics) lines[li].scrollIntoView({ block: 'center', behavior: 'smooth' });
         window.lastLyricLine = li;
       }
     }
-    // 保存断点（每 5 秒存一次）
-    if (Math.floor(window.audio.currentTime) % 5 === 0) saveState();
+    // 保存断点（每 5 秒存一次；同一断点不重复写）
+    var curTrack = tracks[currentIdx];
+    if (shouldAutoSaveCheckpoint(curTrack ? curTrack.id : null, window.audio.currentTime)) saveState();
   });
 
   // 点击"词"按钮切换歌词显示
-  window.showLyrics = false;
-  function toggleLyrics() {
-    window.showLyrics = !window.showLyrics;
+  function readMusicFlag(key, fallback) {
+    try { var v = localStorage.getItem(key); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function writeMusicFlag(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
+  window.showLyrics = readMusicFlag('music_lyrics_visible', '0') === '1';
+  window.autoLyrics = readMusicFlag('music_lyrics_auto', '1') !== '0';
+  function applyLyricsVisibility() {
     document.getElementById('npCover').style.display = window.showLyrics ? 'none' : 'block';
     document.getElementById('lyricView').style.display = window.showLyrics ? 'block' : 'none';
+  }
+  function toggleLyrics() {
+    window.showLyrics = !window.showLyrics;
+    writeMusicFlag('music_lyrics_visible', window.showLyrics ? '1' : '0');
+    applyLyricsVisibility();
   }
 
   // 进度条点击跳转
@@ -1205,14 +1237,24 @@
 
   // ===== Shuffle / Loop / Heart =====
   window.loopState = 0; // 0=关闭 1=列表循环 2=单曲循环
-  function toggleShuffle() {
-    window.isShuffle = !window.isShuffle;
+  function syncShuffleButton() {
     const el = document.getElementById('btnShuffle');
+    if (!el) return;
     el.style.color = window.isShuffle ? '#000' : '#999';
     el.style.opacity = window.isShuffle ? '1' : '0.4';
+  }
+  function toggleShuffle() {
+    window.isShuffle = !window.isShuffle;
+    syncShuffleButton();
+    const el = document.getElementById('btnShuffle');
     el.style.transform = 'scale(1.15)';
     setTimeout(() => el.style.transform = '', 150);
     if (navigator.vibrate) navigator.vibrate(10);
+  }
+  function shufflePlay() {
+    window.isShuffle = true;
+    syncShuffleButton();
+    nextTrack();
   }
   function toggleLoop() {
     window.loopState = (window.loopState + 1) % 3;
@@ -1274,17 +1316,30 @@
   }
 
   // ===== 搜索 =====
-  function doSearch(q) {
-    q = q.toLowerCase().trim();
-    if (!q) { renderSearch(tracks); return; }
-    const matched = tracks.filter(t => t.name.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q));
+  window.activeTag = 'all';
+  function trackMatchesTag(t, tag) {
+    if (!tag || tag === 'all') return true;
+    if (tag === 'local') return t.source === 'local';
+    return (t.tags || []).indexOf(tag) !== -1;
+  }
+  function applySearchFilter() {
+    var input = document.getElementById('searchInput');
+    var q = (input && input.value ? input.value : '').toLowerCase().trim();
+    var matched = tracks.filter(function (t) {
+      if (!trackMatchesTag(t, window.activeTag)) return false;
+      if (!q) return true;
+      return t.name.toLowerCase().indexOf(q) !== -1 || t.artist.toLowerCase().indexOf(q) !== -1;
+    });
     renderSearch(matched);
   }
+  function doSearch() { applySearchFilter(); }
 
   // ===== Chip 标签 =====
   function setChip(el) {
     document.querySelectorAll('#chipRow .chip').forEach(c => c.classList.remove('active'));
     el.classList.add('active');
+    window.activeTag = el.getAttribute('data-tag') || 'all';
+    applySearchFilter();
   }
 
   // ===== 换封面：点封面上传自定义图 =====
@@ -1308,6 +1363,12 @@
 
   // ===== 页面切换 =====
   function openAlbum() { switchTab('library'); }
+  function playFeaturedAlbum() {
+    if (tracks[0]) playTrack(tracks[0].id);
+  }
+  function playAlbumFromStart() {
+    if (tracks[0]) playTrack(tracks[0].id);
+  }
   function showNP() {
     // 打开全屏播放时，确保歌词已渲染
     if (!document.getElementById('lyrics').innerHTML) {
@@ -1533,6 +1594,7 @@
       }), true);
     } catch(e) {}
   }
+  window.addEventListener('pagehide', function () { saveState(); });
   function loadState() {
     try {
       var s = JSON.parse(localStorage.getItem('music_state') || 'null');
@@ -1654,9 +1716,10 @@
     document.getElementById('settingSheet').classList.remove('show');
   }
   function toggleAutoLyrics(row) {
+    window.autoLyrics = !window.autoLyrics;
+    writeMusicFlag('music_lyrics_auto', window.autoLyrics ? '1' : '0');
     var el = row.querySelector('.sr-val');
-    var on = el.textContent.trim().startsWith('开');
-    el.textContent = on ? '关 ›' : '开 ›';
+    el.textContent = window.autoLyrics ? '开 ›' : '关 ›';
   }
   function clearHistory() {
     localStorage.removeItem('music_recent');
@@ -1705,6 +1768,9 @@
   // 初始渲染当前歌曲歌词
   (function initLyrics() {
     loadState();
+    applyLyricsVisibility();
+    var settingLyrics = document.getElementById('settingLyrics');
+    if (settingLyrics) settingLyrics.textContent = window.autoLyrics ? '开 ›' : '关 ›';
     const t = tracks[currentIdx];
     document.getElementById('lyrics').innerHTML = t.lyrics.map((l, idx) =>
       l ? `<div class="lyric-line" data-idx="${idx}" style="font-size:16px;color:#ccc;padding:11px 0;transition:all .3s;">${l}</div>`

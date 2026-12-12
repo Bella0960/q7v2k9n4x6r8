@@ -495,3 +495,14 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## 2026-12-12 | APP-MUSIC-002/003 独立应用修复（豆包）
+
+- 基线 `origin/main d6e8ce64acbfb6e61150e2f1cbf64f52d135e3cd`，分支 `fix/music-player-state-20261212`。
+- 修复 `timeupdate` 中 `Math.floor(currentTime)%5===0` 导致同一 5 秒断点整秒内重复同步写 `music_state` 的性能问题：改为同曲目同断点只写一次，`seeked` 后允许重存，切歌重置。
+- 接通既有入口：首页 Play Now 与专辑 Play 真正起播第一首；专辑 Shuffle 按钮补上随机播放；播放后立即刷新“最近播放”顺序；首页/专辑歌曲数改用真实 `tracks.length`。
+- 搜索标签由仅切换选中态改为真实筛选（曲目 `tags` 为运行时新增字段，不改存储格式）；歌词显示与“自动滚动歌词”开关持久化并真实控制滚动。
+- 暂停与 `pagehide` 立即保存断点，保持切歌/拖动/循环/恢复与存储失败反馈不变。
+- 测试：`tests/music-playback-checkpoint.test.mjs` 5/5；`tests/music-player-state.browser.mjs` 375/390/430 全通过；既有 `tests/music-storage.browser.mjs` 375/390/430 通过；`tests/music-storage-trust.test.mjs` 通过；`npm run build` 成功（postbuild 3/3）。
+- `npm run eng:conflicts` 未完成：未认证 GitHub API 触发限流，结果 NOT VERIFIED；未据此宣称无冲突。
+- 未触碰 #646/#642/独立日记/V19 定稿视觉，未合并、未部署、未发 QA。
