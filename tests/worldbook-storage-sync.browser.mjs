@@ -5,6 +5,7 @@
  * 运行：node tests/worldbook-storage-sync.browser.mjs
  */
 import { chromium } from 'playwright';
+import { revealSettingsControl } from './reveal-settings-control.mjs';
 
 const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
 const results = [];
@@ -56,6 +57,7 @@ async function main() {
 
       const p2 = await ctx.newPage();
       await p2.goto(`${BASE}/chat/chat/chat-settings.html?roleId=role_a`);
+      await revealSettingsControl(p2, '#actionMount');
       await p2.waitForSelector('#actionMount', { timeout: 15000 });
       await p2.click('#actionMount');
       await p2.waitForSelector('#wbMountList .wb-mount-item', { timeout: 10000 });
@@ -85,6 +87,7 @@ async function main() {
       // 另一标签页改掉挂载
       const p2 = await ctx.newPage();
       await p2.goto(`${BASE}/chat/chat/chat-settings.html?roleId=role_a`);
+      await revealSettingsControl(p2, '#actionMount');
       await p2.waitForSelector('#actionMount', { timeout: 15000 });
       await p2.click('#actionMount');
       await p2.waitForSelector('#wbMountList .wb-mount-item', { timeout: 10000 });
@@ -109,6 +112,7 @@ async function main() {
         els => els.map(e => e.getAttribute('data-book-id')));
       const p2 = await ctx.newPage();
       await p2.goto(`${BASE}/chat/chat/chat-settings.html?roleId=role_a`);
+      await revealSettingsControl(p2, '#actionMount');
       await p2.waitForSelector('#actionMount', { timeout: 15000 });
       await p2.evaluate(() => localStorage.setItem('unrelated_key', 'x'));
       await page.waitForTimeout(500);

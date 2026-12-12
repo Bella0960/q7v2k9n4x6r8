@@ -43,7 +43,6 @@ const files = walk(root).map(full => ({
    chat-notifier 只检测共享模块可用性，注入由 chat-role-context /
    chat-scheduled-role-context 完成，因此不在页面级清单内。 */
 const PAGE_CONSUMERS = [
-  'chat/chat/chat-detail.html',
   'diary/diary.html',
   'library/library.html'
 ];
@@ -70,6 +69,18 @@ test('世界书注入消费方清单与精确 head 一致（唯一注入实现�
   }
 });
 
+test('聊天页只能经共享角色上下文注入并拒绝读取失败', () => {
+  const detail = files.find(f => f.path === 'chat/chat/chat-detail.html').source;
+  const shared = files.find(f => f.path === 'shared/js/phone/chat-role-context.js').source;
+  assert.doesNotMatch(detail, /localStorage\.getItem\(\s*['"]phone_worldbooks['"]/);
+  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(detail, /if \(!lore\.ok\) throw Error\(lore\.code\)/);
+  assert.doesNotMatch(detail, /scope\s*!?===?\s*['"]local['"]/);
+  assert.match(shared, /global\.RoleWorldbookBindings/);
+  assert.match(shared, /bridge\.filterBooks\(conversationId, books, role\)/);
+  assert.match(shared, /bridge\.selectMountedBooks\(books, group\.ids\.concat\(own\.ids\)\)/);
+});
+
 test('页面消费方不得自行实现世界书 scope / 挂载过滤', () => {
   for (const path of PAGE_CONSUMERS) {
     const file = files.find(item => item.path === path);
@@ -94,7 +105,7 @@ test('每个页面消费方都显式处理绑定开关与禁用书（fail-closed
 
 test('页面消费方都登记在模型调用者清单中（上下文只用于真实请求）', () => {
   const inventory = readFileSync(resolve(root, 'tests/model-caller-inventory.test.mjs'), 'utf8');
-  for (const path of PAGE_CONSUMERS) {
+  for (const path of [...PAGE_CONSUMERS, 'chat/chat/chat-detail.html']) {
     assert.ok(inventory.includes("'" + path + "'"),
       path + ' 必须同时登记在 model-caller-inventory 调用者清单');
   }

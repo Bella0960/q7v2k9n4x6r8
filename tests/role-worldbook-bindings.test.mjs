@@ -176,7 +176,8 @@ test('role editor and chat settings both load the same bridge before handlers', 
   assert.match(manager, /RoleWorldbookBindings\.save\(savedRoleId/);
   assert.match(settings, /RoleWorldbookBindings\.read\(roleId/);
   assert.match(settings, /RoleWorldbookBindings\.save\(roleId, mountIds/);
-  assert.match(detail, /bindingBridge\.filterBooks\(/);
+  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(read('shared/js/phone/chat-role-context.js'), /bridge\.filterBooks\(conversationId, books, role\)/);
   assert.match(detail, /本轮未请求 AI/);
   assert.match(context, /RoleWorldbookBindings\.filterBooks\(/);
 });
@@ -454,13 +455,14 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
   async function execute(opts = {}) {
     const initial = {
       ai_custom_characters: json(roles),
+      phone_groups: json([{id:'g1', members:roles}]),
       phone_worldbooks: json(books),
       ...(opts.mounts || {})
     };
     if (opts.noBooks) delete initial.phone_worldbooks;
     const { binding, storage } = harness(initial);
     const window = {
-      RoleWorldbookBindings: binding,
+      localStorage: storage, RoleWorldbookBindings: binding,
       ChatContextPolicy: {
         buildWorldbookInjectionText(selected) { return selected.map(b => b.title).join('|'); }
       }

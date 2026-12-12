@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import { runInNewContext } from 'node:vm';
+const window = {};
+runInNewContext(readFileSync(new URL('../shared/js/phone/chat-send-policy.js', import.meta.url), 'utf8'), {window});
 const detail = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
 const markerStart = detail.indexOf('        function _locateUserMessageIndex(');
 const markerEnd = detail.indexOf('        // Retry is a read-only', markerStart);
@@ -12,7 +15,7 @@ assert.ok(helperStart > 0 && helperEnd > helperStart, 'real source-stop handler 
 const actualMark = detail.slice(markerStart, markerEnd);
 const actualStop = detail.slice(helperStart, helperEnd);
 const setup = new Function(
-  'sourceGateUser', 'historyList', 'saveMessagesAtomically', '_vl', 'vlRefresh',
+  'window', 'sourceGateUser', 'historyList', 'saveMessagesAtomically', '_vl', 'vlRefresh',
   'renderAllMessages', 'showToast', 'retryTarget',
   actualMark + '\n' + actualStop + '\nreturn stopForMissingRoleSource;'
 );
@@ -35,7 +38,7 @@ function fixture(opts={}) {
   };
   const target=opts.newUser === false ? null : {mid:user.mid,time:user.time};
   const retry=opts.retry ? {mid:user.mid,time:user.time} : null;
-  const stop=setup(target,list,onSave,null,()=>renderCount++,()=>renderCount++,
+  const stop=setup(window,target,list,onSave,null,()=>renderCount++,()=>renderCount++,
     text=>notices.push(text),retry);
   return {stop, list, user, previous, notices, get saved(){return saved;},
     get rendered(){return renderCount;}, get saves(){return saveCount;}};

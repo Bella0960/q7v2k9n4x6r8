@@ -45,18 +45,21 @@ function storage(values) {
 async function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['local_a'] },
                    group = false, text = '深圳的地铁', faults = {}, alerts = [] } = {}) {
   const raw = faults.raw ?? JSON.stringify(books || []);
-  const initial = { phone_worldbooks: raw };
+  const initial = { phone_worldbooks: raw, ai_custom_characters: JSON.stringify([speaker]),
+    phone_groups: JSON.stringify(group ? [{id:'group', members:[{id:speaker.id}]}] : []) };
   if (mount !== undefined) initial['chat_worldbooks_' + (group ? 'group' : 'a')] = JSON.stringify(mount);
   const db = storage(initial);
   const policyWindow = faults.moduleMissing
     ? { MAOMAOChatRoleContext: sandbox.window.MAOMAOChatRoleContext }
     : { ...sandbox.window };
+  policyWindow.localStorage = db;
+  vm.runInNewContext(read('shared/js/phone/chat-role-context.js'), { window: policyWindow });
   if (!faults.moduleMissing) {
     vm.runInNewContext(read('shared/js/phone/role-worldbook-bindings.js'),
       { window: policyWindow, localStorage: db });
   }
   const before = db.snapshot();
-  const result = await loreRead(db, policyWindow, group ? 'group' : 'a', speaker, group,
+  const result = await loreRead(db, policyWindow, group ? 'group' : speaker.id, speaker, group,
     [], [], text, msg => alerts.push(msg));
   return { result, alerts, before, after: db.snapshot() };
 }
@@ -170,7 +173,9 @@ test('worldbook parse and activation errors block a turn; overbudget lore is rep
   const tooLong = await getLore({ books, mount: ['global'] });
   assert.equal(tooLong.result, undefined);
   assert.match(tooLong.alerts[0], /世界书过长/);
-  assert.match(detail, /maxEntries: Math\.max\(1, wbList\.reduce/);
+  const shared = read('shared/js/phone/chat-role-context.js');
+  assert.match(shared, /var maxEntries = Math\.max\(1, chosen\.reduce/);
+  assert.match(shared, /completeEntries:true[\s\S]*maxEntries:maxEntries/);
   assert.doesNotMatch(detail, /worldbookText = capText\(worldbookText, CTX_CAP\.worldbook\)/);
 });
 

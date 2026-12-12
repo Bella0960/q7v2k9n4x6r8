@@ -48,6 +48,21 @@ async function openPage(browser, origin, pathName, html) {
   return page;
 }
 
+async function assertGrayFallback(page, selector) {
+  const host = page.locator(selector);
+  assert.equal(await host.evaluate(el => el.classList.contains('archive-gray-avatar')), true);
+  assert.equal(await host.locator('svg, img').count(), 0);
+  assert.equal(await host.evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(222, 222, 222)');
+  const src = '/assets/mao-soft/round02/star-white.svg';
+  await host.evaluate((el, url) => {
+    const image = new Image();
+    image.src = url;
+    el.appendChild(image);
+  }, src);
+  await page.waitForFunction(sel => !document.querySelector(sel).classList.contains('archive-gray-avatar'), selector);
+  assert.equal(await host.locator('img').getAttribute('src'), src);
+}
+
 async function swipeLeft(page, rowLocator) {
   const row = rowLocator;
   const box = await row.boundingBox();
@@ -145,7 +160,7 @@ test('R91 keeps video and photo actions, replaces only their icons, and preserve
     assert.match(await page.locator('#btn-header-video img').getAttribute('src'), /star-white\.svg/);
     assert.match(await page.locator('.plus-item[data-feat="img"] img').getAttribute('src'), /flower-white\.svg/);
     assert.match(await page.locator('.plus-item[data-feat="video"] img').getAttribute('src'), /moon-white\.svg/);
-    assert.match(await page.locator('.msg-avatar img').getAttribute('src'), /avatar-bunny\.svg/);
+    await assertGrayFallback(page, '.msg-avatar');
     await page.locator('#btn-header-video').click();
     assert.equal(await page.evaluate(() => !!window.__videoClicked), true);
     await page.close();
@@ -188,6 +203,7 @@ test('R91 keeps profile editing and makes an empty cover a clear grey upload tar
     assert.equal(await page.locator('#profileCover').evaluate((el) => el.classList.contains('r91-empty-cover')), true);
     await page.locator('#profileCover').click();
     assert.equal(await page.evaluate(() => !!window.__coverClicked), true);
+    await assertGrayFallback(page, '#profileAvatar');
     await page.locator('#profileAvatar').click();
     assert.equal(await page.evaluate(() => !!window.__avatarClicked), true);
     assert.equal(await page.locator('#profileAvatar img').count(), 1);

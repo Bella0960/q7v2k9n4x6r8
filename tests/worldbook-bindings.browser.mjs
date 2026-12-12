@@ -5,6 +5,7 @@
  * 运行：node tests/worldbook-bindings.browser.mjs
  */
 import { chromium } from 'playwright';
+import { revealSettingsControl } from './reveal-settings-control.mjs';
 
 const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
 const results = [];
@@ -58,6 +59,7 @@ async function openCharsEditor(page) {
 
 async function openChatSettings(page, roleId = 'role_a') {
   await page.goto(`${BASE}/chat/chat/chat-settings.html?roleId=${roleId}`);
+  await revealSettingsControl(page, '#actionMount');
   await page.waitForSelector('#actionMount', { timeout: 15000 });
 }
 

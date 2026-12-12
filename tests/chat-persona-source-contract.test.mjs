@@ -74,9 +74,10 @@ test('settings and both chat modes use one global user-authored protocol; fail c
   assert.match(page, /worldbook: worldbookText/);
   assert.match(page, /if \(!personaAudit\.ok\) \{/);
   assert.match(page, /chat-role-context\.js\?v=20261120identity2/);
-  assert.match(page, /invalid worldbook collection/);
-  assert.match(page, /invalid worldbook mounts/);
-  assert.match(page, /worldbook mount read failed/);
+  assert.match(page, /if \(!lore\.ok\) throw Error\(lore\.code\)/);
+  assert.match(roleSource, /if \(!Array\.isArray\(books\)\) throw Error\('books'\)/);
+  assert.match(roleSource, /throw new Error\('invalid-worldbook-mounts'\)/);
+  assert.match(roleSource, /!selected\.ok \|\| !Array\.isArray\(selected\.books\)\) throw Error\('binding-read'\)/);
   const scripts = [...page.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]);
   const main = scripts.find(s => s.includes('async function sendMsg(opts)'));
   assert.ok(main);

@@ -131,9 +131,9 @@ test('所有世界书都要求角色或会话显式绑定，不自动继承全�
     Array.from(policy.selectWorldbooksForRole(books, { id: 'role_c' }, []), b => b.id),
     []);
   assert.equal(JSON.stringify(books), original, '过滤不得改写原始世界书');
-  assert.match(detail, /roleBookPolicy\.selectWorldbooksForRole\(/);
-  assert.match(detail, /selected\.books, roleForTurn, mountedBookIds/);
-  assert.match(detail, /roleBookPolicy\.selectWorldbooksForGroupSpeaker\(/);
+  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(script, /bridge\.filterBooks\(conversationId, books, role\)/);
+  assert.match(script, /bridge\.selectMountedBooks\(books, group\.ids\.concat\(own\.ids\)\)/);
 });
 
 test('旧邂逅档案的编辑器说明不进入模型；保留全部真实人物设定原文', () => {

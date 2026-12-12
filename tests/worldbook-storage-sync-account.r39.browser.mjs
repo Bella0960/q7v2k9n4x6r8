@@ -20,6 +20,7 @@
  * 运行：node tests/worldbook-storage-sync-account.r39.browser.mjs
  */
 import { chromium } from 'playwright';
+import { revealSettingsControl } from './reveal-settings-control.mjs';
 
 const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
 const ACCOUNT_A = 'MAO-AAAAAAAAAAAA';
@@ -125,6 +126,7 @@ async function openEditor(page) {
 
 async function openChatSettings(page) {
   await page.goto(`${BASE}/chat/chat/chat-settings.html?roleId=${ROLE}`, { waitUntil: 'domcontentloaded' });
+  await revealSettingsControl(page, '#actionMount');
   await page.waitForSelector('#actionMount', { timeout: 20000 });
   await page.click('#actionMount', { force: true });
   await page.waitForSelector('#wbMountList .wb-mount-item', { timeout: 10000 });
@@ -212,6 +214,7 @@ async function main() {
       const settingsPage = await newAccountPage(ctx, { accountId: ACCOUNT_A, role: 'user' });
       await settingsPage.goto(`${BASE}/chat/chat/chat-settings.html?roleId=${ROLE}`,
         { waitUntil: 'domcontentloaded' });
+      await revealSettingsControl(settingsPage, '#actionMount');
       await settingsPage.waitForSelector('#actionMount', { timeout: 20000 });
 
       await settingsPage.evaluate(() => {
@@ -259,6 +262,7 @@ async function main() {
       const pageB = await newAccountPage(ctx, { accountId: ACCOUNT_B, role: 'user' });
       await pageB.goto(`${BASE}/chat/chat/chat-settings.html?roleId=${ROLE}`,
         { waitUntil: 'domcontentloaded' });
+      await revealSettingsControl(pageB, '#actionMount');
       await pageB.waitForSelector('#actionMount', { timeout: 20000 });
       const bSeen = await pageB.evaluate(r => window.localStorage.getItem('chat_worldbooks_' + r), ROLE);
       check('3a B 读不到 A 的挂载', bSeen === null, String(bSeen));
@@ -392,6 +396,7 @@ async function main() {
       const otherAccount = await newAccountPage(ctx, {accountId: ACCOUNT_B, role:'user'});
       await openChatSettings(otherAccount);
       check('wallet grant does not cross accounts', !await otherAccount.locator('#walletContextPermission').isChecked());
+      await revealSettingsControl(page, '#walletContextPermission');
       await toggle.uncheck();
       await page.reload({waitUntil:'domcontentloaded'});
       check('wallet revocation survives reload', !await toggle.isChecked());

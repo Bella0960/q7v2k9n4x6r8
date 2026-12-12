@@ -95,6 +95,53 @@ try {
   const noLock = await page2.evaluate(() => ({ raw: localStorage.getItem('workData'), err: document.getElementById('amountError').textContent }));
   check('无锁环境拒绝且不写', noLock.raw === before2 && /锁定|失败|不可用/.test(noLock.err), JSON.stringify(noLock));
 
+  // Same browser profile, real namespace installer, synthetic authenticated HTML.
+  const scoped = await browser.newContext({viewport:{width:390,height:844}});
+  await scoped.route('**/*', r => r.request().url().startsWith(u.origin + '/') ? r.continue() : r.abort());
+  async function accountPage(id, path) {
+    const p = await scoped.newPage();
+    p.setDefaultTimeout(9000);
+    p.on('pageerror', err => errors.push(err.message));
+    await p.route('**/api/accounts/me', r => r.fulfill({json:{account:{id,role:'user',status:'active'}}}));
+    await p.route('**/wallet/*.html', async r => {
+      const response = await r.fetch();
+      const tags = `<meta name="mao-account-id" content="${id}"><meta name="mao-account-role" content="user"><script src="/shared/js/mao-account-scope.js"></script>`;
+      await r.fulfill({response,body:(await response.text()).replace(/<head\b[^>]*>/i, head => head + tags)});
+    });
+    await p.goto(new URL('wallet/' + path + '.html',base).href);
+    await p.waitForFunction(() => window.__MAO_ACCOUNT_SCOPE__?.ready);
+    return p;
+  }
+  const A = 'MAO-SYNTHACCOUNT01', B = 'MAO-SYNTHACCOUNT02';
+  const first = await accountPage(A,'wallet'), second = await accountPage(A,'wallet');
+  const other = await accountPage(B,'wallet');
+  async function charge(p, amount) {
+    await p.click('#cardCharge');
+    await p.fill('#amountInput',String(amount));
+    await p.click('#amountConfirm');
+    await p.waitForFunction(() => !document.querySelector('#amountOverlay').classList.contains('open'));
+  }
+  await Promise.all([charge(first,13),charge(second,17),charge(other,40)]);
+  const read = p => p.evaluate(() => {
+    const wallet = JSON.parse(localStorage.getItem('workData'));
+    return [wallet.balance,wallet.history.length];
+  });
+  await first.reload(); await other.reload();
+  assert.deepEqual(await read(first),[1030,2]);
+  assert.deepEqual(await read(other),[1040,1]);
+  check('同账号跨页两笔充值均保留，另一账号独立',true,'A 1030 / B 1040');
+  const book = await accountPage(A,'finance');
+  await book.evaluate(() => { localStorage.setItem('finance_records','{bad'); openSheet('expense'); });
+  await book.fill('#amountInput','25');
+  await book.click('.btn-confirm');
+  await book.waitForFunction(() => document.querySelector('#toast').textContent.includes('未确认'));
+  assert.equal(await book.evaluate(() => localStorage.getItem('finance_records')),'{bad');
+  await book.evaluate(() => localStorage.setItem('finance_records','[]'));
+  await book.click('.btn-confirm');
+  await book.waitForFunction(() => JSON.parse(localStorage.getItem('finance_records')).length === 1);
+  assert.equal(await other.evaluate(() => localStorage.getItem('finance_records')),null);
+  check('损坏账本保留，原输入重试只写入当前账号',true,'25');
+  await scoped.close();
   check('无未捕获异常', errors.length === 0, JSON.stringify(errors));
   await context.close();
 } catch (e) {

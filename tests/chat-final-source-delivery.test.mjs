@@ -66,8 +66,9 @@ test('group member uses group book mounts plus OWN bound local lore, not other m
   const chosen=policy.selectWorldbooksForGroupSpeaker(books,['group-bound'],speaker);
   assert.deepEqual(Array.from(chosen.map(x=>x.id)),['group-bound','speaker-local']);
   assert.deepEqual(Array.from(policy.selectWorldbooksForGroupSpeaker(books,[],null).map(x=>x.id)),[]);
-  assert.match(detail,/selectWorldbooksForGroupSpeaker\(/);
-  assert.match(detail,/groupReplyPick && getRoleById\(groupReplyPick\.id\)/);
+  assert.match(detail,/isGroupChat \? getRoleById\(String\(groupReplyPick\.id\)\) : roleForTurn/);
+  assert.match(detail,/MAOMAOChatRoleContext\.buildWorldbookContext\(\{\s*role:speaker, group:isGroupChat/);
+  assert.match(script,/bridge\.selectMountedBooks\(books, group\.ids\.concat\(own\.ids\)\)/);
 });
 
 test('chat always verifies last assembled apiMessages before PhoneStream.chat and never substitutes a stale group member snapshot', () => {

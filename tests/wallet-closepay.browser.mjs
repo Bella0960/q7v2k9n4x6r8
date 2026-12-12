@@ -144,6 +144,39 @@ try {
       await ctx.close();
     }
   }
+  // A last-limit purchase must remain selectable for projection repair.
+  for (const app of ['shop', 'takeout']) {
+    const ctx = await browser.newContext({viewport:{width:390,height:844}});
+    await ctx.route('**/*', r => r.request().url().startsWith(u.origin + '/') ? r.continue() : r.abort());
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(4000);
+    await p.addInitScript(() => {
+      if (!localStorage.shop_cart) localStorage.shop_cart = JSON.stringify([{id:3,name:'ZINO',cn:'音箱',price:459}]);
+    });
+    for (const initial of [true,false]) {
+      await p.goto(new URL('wallet/' + app + '.html',base).href);
+      await p.evaluate(({app,initial}) => {
+        if (app === 'takeout' && initial) { currentShop = SHOPS[0]; addDish(currentShop.dishes[0].id); }
+        if (initial) {
+          const total = app === 'shop' ? 459 : cartTotal();
+          RoleFamilyCards.writeAll([{id:'demo',status:'active',roleId:'r',roleName:'小叶',
+            monthlyLimit:total,singleLimit:total,history:[]}]);
+          const set = Storage.prototype.setItem;
+          Storage.prototype.setItem = function (k,v) {
+            if (k !== 'finance_records') return set.call(this,k,v);
+          };
+        }
+        if (app === 'shop') { openCart(); checkout(); } else openCheckout();
+      },{app,initial});
+      await p.click(app === 'shop' ? '[data-method="role_card:demo"]' : '[data-m="role_card:demo"]');
+      await p.evaluate(() => doPay());
+      const state = await p.evaluate(app => [RoleFamilyCards.find('demo').history.length,
+        JSON.parse(localStorage.finance_records || '[]').length, JSON.parse(localStorage[app+'_orders'] || '[]').length],app);
+      assert.deepEqual(state,initial ? [1,0,0] : [1,1,1]);
+    }
+    check(app + ' 亲属卡刚好用尽额度后仍能补记原订单',true,'1/1/1');
+    await ctx.close();
+  }
   console.log(`\n${results.filter(Boolean).length}/${results.length} close-pay checks passed`);
 } catch (e) {
   console.error('HARNESS ERROR', e); results.push(false);

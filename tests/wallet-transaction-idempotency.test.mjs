@@ -158,3 +158,33 @@ test('refund credits and its finance projection records income', () => {
   assert.equal(f.finance()[0].type, 'income');
   assert.equal(f.finance()[0].amount, 12.5);
 });
+
+test('an interrupted projection cannot be bypassed by changing the transaction contract', () => {
+  const f = fixture();
+  f.mode('drop-finance');
+  assert.equal(f.run({projectFinance:true}).code, 'finance-pending');
+  f.mode('');
+  assert.equal(f.run().code, 'transaction-conflict');
+  assert.equal(f.wallet().history[0].txProjection, 'pending');
+  assert.equal(f.run({projectFinance:true}).ok, true);
+  assert.equal(f.finance().length, 1);
+  assert.equal(f.wallet().balance, 1050);
+});
+
+test('family card retry at the exact limit consumes once and detects a lost write', () => {
+  const f = fixture();
+  const src = readFileSync(resolve(root, 'shared/js/phone/role_family_cards.js'), 'utf8');
+  runInNewContext(src, {window:f.scope.window, localStorage:f.storage});
+  const cards = f.scope.window.RoleFamilyCards;
+  f.data.set(cards.key, JSON.stringify([{id:'f',status:'active',monthlyLimit:50,singleLimit:50,history:[]}]));
+  const consume = () => cards.consume('f', 50, 'order', 'shop', 'order-id');
+  const put = f.storage.setItem;
+  f.storage.setItem = () => {};
+  assert.equal(consume().ok,false);
+  f.storage.setItem = put;
+  assert.equal(consume().ok,true);
+  assert.equal(consume().ok,true);
+  assert.equal(cards.consume('f', 49, 'order', 'shop', 'order-id').ok,false);
+  assert.equal(cards.usedThisMonth(cards.find('f')),50);
+  assert.equal(cards.find('f').history.length,1);
+});
