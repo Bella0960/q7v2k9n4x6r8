@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -6,6 +7,7 @@ const OUT = process.env.OUT || '/tmp/mao-v19-offline-shots';
 mkdirSync(OUT, { recursive: true });
 
 const viewports = [
+  { name: '1280x800', width: 1280, height: 800 },
   { name: '375x812', width: 375, height: 812 },
   { name: '390x844', width: 390, height: 844 },
   { name: '430x932', width: 430, height: 932 }
@@ -18,15 +20,26 @@ for (const vp of viewports) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
     deviceScaleFactor: 2,
-    isMobile: true,
-    hasTouch: true
+    isMobile: vp.width < 500,
+    hasTouch: vp.width < 500
   });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
   const errors = [];
+  page.on('requestfailed', r => errors.push(r.url() + ' ' + r.failure()?.errorText));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  await page.goto(BASE + '/chat/date/date.html?preview=1', { waitUntil: 'networkidle' });
+  await ctx.addInitScript(() => {
+    localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'scene-test', name: '测试角色' }]));
+    localStorage.setItem('chat_history_scene-test', JSON.stringify(Array.from({ length: 36 }, (_, i) => ({
+      mid: 'scene-' + i, mode: 'date', time: Date.now() - 60000 + i,
+      role: i % 2 ? 'user' : 'assistant',
+      text: i % 2 ? '我推开窗。' : '窗外的雨停了。\n\n“出发吗？”'
+    }))));
+  });
+  await page.goto(BASE + '/chat/date/date.html?id=scene-test', { waitUntil: 'networkidle' });
   await page.waitForTimeout(400);
 
   const probe = await page.evaluate(() => {
@@ -71,7 +84,7 @@ for (const vp of viewports) {
     return {
       shown: pop.classList.contains('show'),
       left: Math.round(r.left), width: Math.round(r.width),
-      centered: Math.abs((r.left + r.width / 2) - window.innerWidth / 2) < 3,
+      centered: Math.abs(r.top + r.height / 2 - innerHeight / 2) < 3 && Math.abs((r.left + r.width / 2) - window.innerWidth / 2) < 3,
       position: cs.position, bg: cs.backgroundColor,
       layer: pop.getAttribute('data-sys-layer'),
       stack: (window.MAOAppShell || {}).layers ? window.MAOAppShell.layers.length : null
@@ -88,7 +101,32 @@ for (const vp of viewports) {
     focus: document.activeElement && document.activeElement.id
   }));
 
+  assert.ok(probe.shellReady && probe.sceneBlocks && probe.genVisible, JSON.stringify(probe));
+  assert.ok(probe.kinds.dialogue && probe.kinds.narration && probe.kinds.action);
+  assert.match(probe.navText, /BACK/);
+  assert.match(probe.menuText, /MENU/);
+  assert.match(probe.sendText, /SEND/);
+  assert.equal(probe.scrollOwners, 1);
+  assert.ok(sheet.shown && sheet.centered && sheet.stack === 1 && sheet.layer === 'open');
+  assert.match(sheet.bg, /rgba.*0[.]\d+\)/);
+  assert.deepEqual(afterEsc, { shown: false, stack: 0, focus: 'writingBtn' });
+  const url = page.url();
+  await page.click('#writingBtn');
+  await page.waitForFunction(() => MAOAppShell.layers.length === 1);
+  await page.goBack();
+  await page.waitForFunction(() => !MAOAppShell.layers.length);
+  assert.equal(page.url(), url);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'writingBtn');
+  assert.equal(await page.locator('#writingPop.show').count(), 0);
+  await page.goForward();
+  await page.waitForSelector('#writingPop.show');
+  await page.goBack();
+  await page.waitForSelector('#writingPop.show', { state: 'hidden' });
+  await page.click('#writingBtn');
+  await page.click('#closeWritingPop');
+  await page.waitForFunction(() => !MAOAppShell.layers.length);
   report.push({ viewport: vp.name, probe, sheet, afterEsc, errors });
+  assert.deepEqual(errors, []);
   await ctx.close();
 }
 

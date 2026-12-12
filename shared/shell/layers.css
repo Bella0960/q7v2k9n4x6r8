@@ -39,9 +39,9 @@ html[data-shell="1"] .sys-layer-scrim {
 html[data-shell="1"] .sys-layer-sheet {
   z-index: var(--sys-layer-sheet);
   display: flex;
-  align-items: flex-start;
+  align-items: safe center;
   justify-content: center;
-  padding: calc(var(--sys-safe-top) + 96px) var(--sys-space-5) calc(var(--sys-safe-bottom) + var(--sys-space-5));
+  padding: calc(var(--sys-safe-top) + var(--sys-space-5)) var(--sys-space-5) calc(var(--sys-safe-bottom) + var(--sys-space-5));
   overflow-y: auto;
   background: transparent;
 }

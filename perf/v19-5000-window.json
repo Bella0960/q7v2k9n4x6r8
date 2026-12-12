@@ -1,53 +1,87 @@
 {
-  "generatedAt": "2026-12-11T15:31:23.174Z",
+  "generatedAt": "2026-12-12T00:19:05.947Z",
   "throttle": 4,
   "viewport": "390x844",
   "messages": 5000,
   "runs": {
     "full": {
-      "navToRowsMs": 4997,
-      "firstRowAt": 1885,
+      "navToRowsMs": 7616,
+      "firstRowAt": 3564,
       "msgRows": 5000,
-      "domNodes": 17701,
-      "scrollHeight": 162204,
-      "renderMs": 1020,
-      "inputP50": 0.7,
-      "inputP95": 1.9,
-      "scrollP50": 130.3,
-      "scrollP95": 304.9,
+      "domNodes": 17201,
+      "modeSpecificScrollHeight": 162219,
+      "renderMs": 2116.6,
+      "inputP50": 1.2,
+      "inputP95": 4.7,
+      "scrollP50": 161.3,
+      "scrollP95": 219.3,
       "scrollJanky": 61,
       "scrollFrames": 61,
       "mountedAfterScroll": 5000,
       "longTaskMeasured": true,
-      "longTasks": 73,
-      "longTaskMs": 15610,
-      "heapMB": 9.5,
-      "historyLength": 5000
+      "longTasks": 72,
+      "longTaskMs": 21798,
+      "heapMB": 9.1,
+      "historyLength": 5000,
+      "initialTailVisible": false,
+      "firstVisibleIndex": 2067,
+      "topAndBottomVerified": true
     },
     "window": {
-      "navToRowsMs": 918,
-      "firstRowAt": 679,
+      "navToRowsMs": 1575,
+      "firstRowAt": 1046,
       "msgRows": 12,
       "domNodes": 54,
-      "scrollHeight": 354881,
-      "renderMs": 31.7,
-      "inputP50": 0.7,
-      "inputP95": 3.9,
-      "scrollP50": 17.9,
-      "scrollP95": 26.7,
-      "scrollJanky": 2,
-      "scrollFrames": 61,
+      "modeSpecificScrollHeight": 354912,
+      "renderMs": 43.6,
+      "inputP50": 1.9,
+      "inputP95": 6.9,
+      "scrollP50": 39.5,
+      "scrollP95": 93.2,
+      "scrollJanky": 50,
+      "scrollFrames": 60,
       "mountedAfterScroll": 22,
       "longTaskMeasured": true,
-      "longTasks": 3,
-      "longTaskMs": 364,
-      "heapMB": 13.6,
-      "historyLength": 5000
+      "longTasks": 12,
+      "longTaskMs": 1190,
+      "heapMB": 12.1,
+      "historyLength": 5000,
+      "initialTailVisible": true,
+      "firstVisibleIndex": 4993,
+      "topAndBottomVerified": true,
+      "searchHit": 2504,
+      "resize": [
+        {
+          "width": 375,
+          "top": 421.6875,
+          "longHeight": 220.75,
+          "imageHeight": 180
+        },
+        {
+          "width": 430,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        },
+        {
+          "width": 1280,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        },
+        {
+          "width": 390,
+          "top": 421.3125,
+          "longHeight": 194.15625,
+          "imageHeight": 180
+        }
+      ]
     }
   },
+  "chromium": "156.0.8078.79",
   "delta": {
     "domNodesReduced": 99.7,
-    "firstPaintFaster": 81.6,
-    "renderFaster": 96.9
+    "navToRowsReductionPct": 79.3,
+    "renderFaster": 97.9
   }
 }

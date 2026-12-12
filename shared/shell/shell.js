@@ -68,13 +68,13 @@
     api.conflicts = owners.slice(1).map(function (el) {
       return el.id || el.className;
     });
-    candidates.forEach(function (el, i) {
+    candidates.forEach(function (el) {
       if (owners.length > 1 && owners[0] !== el && owners.indexOf(el) !== -1) {
         el.setAttribute('data-sys-scroll-conflict', '1');
       } else {
         el.removeAttribute('data-sys-scroll-conflict');
       }
-      if (i === 0) el.setAttribute('data-sys-scroll-primary', '1');
+      el.toggleAttribute('data-sys-scroll-primary', el === owners[0]);
     });
     if (owners.length > 1 && root.console && root.console.warn) {
       root.console.warn('[shell] more than one scrolling container:', api.conflicts.join(', '));
@@ -84,28 +84,60 @@
 
   /* ---------- 3. overlay stack ---------- */
   var scrims = new WeakMap();
+  var pendingBack = false;
+  var forward = [];
+  var serial = 0;
+  var session = Date.now() + '-';
 
-  function topLayer() {
-    return api.layers.length ? api.layers[api.layers.length - 1] : null;
+  function ownsEntry(record) {
+    return record && record.id && history.state && history.state.maoShell === record.id;
   }
 
-  function onKeydown(event) {
-    if (event.key !== 'Escape') return;
+  root.addEventListener('popstate', function () {
+    if (pendingBack) {
+      pendingBack = false;
+      return;
+    }
+    // Replay only entries owned by this document. A new push discards
+    // the browser's forward branch and its corresponding callbacks.
+    var next = forward[forward.length - 1];
+    if (ownsEntry(next)) {
+      forward.pop();
+      present(next.el, next);
+      return;
+    }
     var layer = topLayer();
-    if (!layer) return;
+    if (layer && !ownsEntry(scrims.get(layer))) dismiss(layer);
+  });
+
+  function topLayer() { return api.layers[api.layers.length - 1] || null; }
+
+  function onKeydown(event) {
+    if (event.key !== 'Escape' || event.repeat || !topLayer()) return;
     event.preventDefault();
-    api.closeLayer(layer);
+    api.closeLayer();
   }
 
   api.openLayer = function (el, options) {
-    if (!el || api.layers.indexOf(el) !== -1) return false;
+    if (pendingBack || !el || api.layers.indexOf(el) !== -1) return false;
     options = options || {};
-    var previous = doc.activeElement;
+    var record = {
+      el: el, id: session + (++serial), options: options,
+      previous: options.trigger || doc.activeElement
+    };
+    history.pushState(Object.assign({}, history.state, { maoShell: record.id }), '');
+    forward.length = 0;
+    return present(el, record);
+  };
+
+  function present(el, record) {
+    var options = record.options;
+    if (options.onOpen) options.onOpen();
     el.setAttribute('data-sys-layer', 'open');
     el.setAttribute('role', el.getAttribute('role') || 'dialog');
     el.setAttribute('aria-modal', 'true');
     api.layers.push(el);
-    scrims.set(el, { previous: previous, onClose: options.onClose || null });
+    scrims.set(el, record);
     var scroller = el.hasAttribute('data-sys-sheet-scroll')
       ? el
       : el.querySelector('[data-sys-sheet-scroll]');
@@ -122,20 +154,36 @@
     var layer = el || topLayer();
     if (!layer) return false;
     var index = api.layers.indexOf(layer);
-    if (index === -1) return false;
+    if (index !== api.layers.length - 1 || pendingBack) return false;
+    if (ownsEntry(scrims.get(layer))) {
+      pendingBack = true;
+      history.back();
+    }
+    return dismiss(layer);
+  };
+
+  function dismiss(layer) {
+    var index = api.layers.length - 1;
     api.layers.splice(index, 1);
     layer.removeAttribute('data-sys-layer');
     if (!api.layers.length) html.removeAttribute('data-shell-layer');
     var record = scrims.get(layer);
     if (record) {
+      forward.push(record);
+      if (record.options.onClose) record.options.onClose();
       if (record.previous && record.previous.focus) record.previous.focus({ preventScroll: true });
-      if (record.onClose) record.onClose();
     }
     return true;
   };
 
   api.closeAllLayers = function () {
-    while (api.layers.length) api.closeLayer(api.layers[api.layers.length - 1]);
+    var depth = api.layers.length;
+    if (pendingBack || !depth) return;
+    if (ownsEntry(scrims.get(topLayer()))) {
+      pendingBack = true;
+      history.go(-depth);
+    }
+    while (api.layers.length) dismiss(topLayer());
   };
 
   /* ---------- 4. lifecycle ---------- */
@@ -179,11 +227,13 @@
     // scroll-owner audit has to re-run on real content changes, not once at DOM ready.
     if (root.MutationObserver) {
       var observer = new MutationObserver(scheduleAudit);
-      [].slice.call(doc.querySelectorAll('.sys-scroll')).forEach(function (el) {
-        observer.observe(el, { childList: true });
+      observer.observe(doc.body, {
+        subtree: true, childList: true, characterData: true,
+        attributes: true, attributeFilter: ['class', 'style', 'hidden']
       });
     }
-    root.addEventListener('load', scheduleAudit);
+    root.addEventListener('resize', scheduleAudit);
+    doc.addEventListener('load', scheduleAudit, true);
     doc.addEventListener('maoshell:layersettled', scheduleAudit);
     html.setAttribute('data-shell-ready', '1');
     api.ready = true;

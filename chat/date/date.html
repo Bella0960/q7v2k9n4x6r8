@@ -1717,8 +1717,8 @@ html[data-shell="1"] .writing-backdrop{
   -webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important;
 }
 html[data-shell="1"] .writing-pop{
-  top:calc(var(--sys-safe-top,0px) + 92px)!important;left:50%!important;right:auto!important;bottom:auto!important;
-  transform:translate(-50%,8px)!important;
+  top:50%!important;left:50%!important;right:auto!important;bottom:auto!important;
+  transform:translate(-50%,calc(-50% + 8px))!important;
   width:85%!important;max-width:350px!important;height:auto!important;
   max-height:calc(var(--sys-shell-vh,100vh) - 150px)!important;
   padding:0 18px 22px!important;border:0!important;border-left:0!important;border-radius:0!important;
@@ -1727,7 +1727,7 @@ html[data-shell="1"] .writing-pop{
   z-index:var(--sys-layer-sheet)!important;overflow-y:auto!important;overflow-x:hidden!important;
   transition:transform var(--sys-dur-base) var(--sys-ease),opacity var(--sys-dur-base) var(--sys-ease)!important;
 }
-html[data-shell="1"] .writing-pop.show{transform:translate(-50%,0)!important}
+html[data-shell="1"] .writing-pop.show{transform:translate(-50%,-50%)!important}
 html[data-shell="1"] .writing-pop .drawer-head{
   position:sticky!important;top:0!important;z-index:2;
   margin:0 0 14px!important;padding:0 0 10px!important;
@@ -1789,7 +1789,7 @@ html[data-shell="1"] .date-toast{
 }
 
 @media (max-height:600px){
-  html[data-shell="1"] .writing-pop{top:calc(var(--sys-safe-top,0px) + 20px)!important;max-height:calc(var(--sys-shell-vh,100vh) - 40px)!important}
+  html[data-shell="1"] .writing-pop{max-height:calc(var(--sys-shell-vh,100vh) - 40px)!important}
 }
 @media (prefers-color-scheme:dark){
   html[data-shell="1"] .masthead.scene-header{background:rgba(24,24,24,.88)!important}
@@ -2947,22 +2947,19 @@ html[data-shell="1"] .date-toast{
     var closeWritingPop = document.getElementById('closeWritingPop');
     function shellOpen() { return window.MAOAppShell && window.MAOAppShell.ready; }
     function closeWritingMenu() {
-        if (writingPop) writingPop.classList.remove('show');
-        if (writingBackdrop) writingBackdrop.classList.remove('show');
-        if (writingBtn) writingBtn.setAttribute('aria-expanded', 'false');
-        if (writingPop && shellOpen()) window.MAOAppShell.closeLayer(writingPop);
+        if (shellOpen()) window.MAOAppShell.closeLayer(writingPop);
+    }
+    function showWritingMenu(visible) {
+        writingPop.classList.toggle('show', visible);
+        if (writingBackdrop) writingBackdrop.classList.toggle('show', visible);
+        writingBtn.setAttribute('aria-expanded', String(visible));
     }
     function openWritingMenu() {
-        if (writingPop) writingPop.classList.add('show');
-        if (writingBackdrop) writingBackdrop.classList.add('show');
-        if (writingBtn) writingBtn.setAttribute('aria-expanded', 'true');
-        // ARCH-003: the sheet is a registered layer, so Escape / back only closes
-        // the top overlay and focus returns to [ MENU ] instead of being lost.
-        if (writingPop && shellOpen()) window.MAOAppShell.openLayer(writingPop, { onClose: function () {
-            if (writingPop) writingPop.classList.remove('show');
-            if (writingBackdrop) writingBackdrop.classList.remove('show');
-            if (writingBtn) writingBtn.setAttribute('aria-expanded', 'false');
-        } });
+        if (shellOpen()) window.MAOAppShell.openLayer(writingPop, {
+            trigger: writingBtn,
+            onOpen: function () { showWritingMenu(true); },
+            onClose: function () { showWritingMenu(false); }
+        });
     }
     if (writingBtn && writingPop) {
         writingBtn.addEventListener('click', function (e) {
@@ -2974,12 +2971,8 @@ html[data-shell="1"] .date-toast{
             e.stopPropagation();
             if (e.target.closest('#actContinue,#actReroll,#actSave')) closeWritingMenu();
         });
-        document.addEventListener('click', function () { closeWritingMenu(); });
         if (writingBackdrop) writingBackdrop.addEventListener('click', closeWritingMenu);
         if (closeWritingPop) closeWritingPop.addEventListener('click', closeWritingMenu);
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') closeWritingMenu();
-        });
     }
 
     function readRoles() {

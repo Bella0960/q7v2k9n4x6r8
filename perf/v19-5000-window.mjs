@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 /**
  * V19 5000 条历史 · 窗口化 A/B 对照
  *
@@ -6,7 +7,7 @@
  *   full   → vl=0 强制全量挂载（改造前行为）
  *   window → 默认窗口化（当前行为）
  *
- * 测量：首屏可交互、挂载 DOM、全量重渲染、输入处理 p50/p95、滚动帧 p95、
+ * 测量：首次检测到消息行、挂载 DOM、全量重渲染、输入处理 p50/p95、滚动帧 p95、
  *       >50ms 长任务、长任务总时长、JS 堆占用。
  *
  * 运行： THROTTLE=4 node perf/v19-5000-window.mjs
@@ -66,7 +67,7 @@ function makeHistory(n) {
   for (let i = 0; i < n; i++) {
     const base = { mid: 'v19-mid-' + i, time: t0 + i * 60000 };
     if (i % 50 === 7) {
-      arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', type: 'image', image: TINY_IMG, desc: '路上拍的' });
+      arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', type: 'image', img: TINY_IMG, desc: '路上拍的' });
     } else if (i % 50 === 21) {
       arr.push({ ...base, role: i % 2 ? 'assistant' : 'user', type: 'voice', text: '语音转写：我先到楼下了，你慢慢来。', duration: 6 });
     } else {
@@ -77,9 +78,13 @@ function makeHistory(n) {
 }
 
 const history = makeHistory(N);
+assert.ok(N >= 2508, 'History must include the search and image fixtures');
+const target = 2504;
+history[target].text = 'V19定位样本 ' + LONG;
 const report = { generatedAt: new Date().toISOString(), throttle: THROTTLE, viewport: '390x844', messages: N, runs: {} };
 
 const browser = await chromium.launch();
+report.chromium = browser.version();
 for (const mode of ['full', 'window']) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
   await ctx.addInitScript(({ roleId, hist }) => {
@@ -90,7 +95,7 @@ for (const mode of ['full', 'window']) {
     localStorage.setItem('chat_history_' + roleId, JSON.stringify(hist));
     localStorage.setItem('myProfile', JSON.stringify({ name: '我', avatar: '', bio: '合成资料' }));
     localStorage.setItem('phone_data_v2', JSON.stringify({}));
-    // 记录首次出现消息行的时刻，用于「首屏可交互」对比
+    // 记录首次出现消息行的时刻，用于「首次检测到消息行」对比
     window.__firstRowAt = 0;
     window.__lt = [];
     try {
@@ -108,6 +113,10 @@ for (const mode of ['full', 'window']) {
   }, { roleId: ROLE_ID, hist: history });
 
   const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
+  page.on('requestfailed', r => errors.push(r.url()));
   const client = await ctx.newCDPSession(page);
   if (THROTTLE > 1) await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
 
@@ -117,22 +126,51 @@ for (const mode of ['full', 'window']) {
   await page.waitForFunction(() => {
     const el = document.getElementById('chat-messages');
     return el && el.querySelector('.msg-row');
-  }, { timeout: 180000 });
+  }, null, { timeout: 180000 });
   const navToRowsMs = Date.now() - t0;
   await page.waitForTimeout(1200);
 
+  const visible = async idx => page.waitForFunction(i => {
+    const row = document.querySelector('.msg-row[data-idx="' + i + '"]');
+    const box = document.querySelector('#chat-messages').getBoundingClientRect();
+    const r = row?.getBoundingClientRect();
+    return r && r.bottom > box.top && r.top < box.bottom;
+  }, idx, { timeout: 30000 });
+  // Browser layout can keep moving while images acquire intrinsic size.
+  // Record the initial visible message separately from explicit tail navigation.
+  const firstVisible = await page.evaluate(() => {
+    const list = document.querySelector('#chat-messages');
+    const box = list.getBoundingClientRect();
+    // Binary search avoids forcing layout of every content-visibility row.
+    const rows = list.querySelectorAll('.msg-row');
+    let lo = 0, hi = rows.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (rows[mid].getBoundingClientRect().bottom <= box.top) lo = mid + 1;
+      else hi = mid;
+    }
+    const row = rows[lo];
+    return row && row.getBoundingClientRect().top < box.bottom ? Number(row.dataset.idx) : null;
+  });
+  assert.notEqual(firstVisible, null);
+  if (mode === 'window') await visible(N - 1);
+  const initialTailVisible = await page.evaluate(() => {
+    const el = document.querySelector('#chat-messages');
+    return el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+  });
   const metrics = await page.evaluate(async () => {
     const el = document.getElementById('chat-messages');
     const out = { firstRowAt: Math.round(window.__firstRowAt) };
     out.msgRows = el.querySelectorAll('.msg-row').length;
     out.domNodes = el.getElementsByTagName('*').length;
-    out.scrollHeight = Math.round(el.scrollHeight);
+    // Diagnostic only. Window spacers include estimated heights.
+    out.modeSpecificScrollHeight = Math.round(el.scrollHeight);
 
     // 全量重渲染耗时（AI 回复结束后的真实开销）
     const rt = [];
     for (let i = 0; i < 3; i++) {
       const s = performance.now();
-      if (typeof window.renderAllMessages === 'function') window.renderAllMessages();
+      window.renderAllMessages();
       rt.push(performance.now() - s);
     }
     rt.sort((a, b) => a - b);
@@ -182,6 +220,45 @@ for (const mode of ['full', 'window']) {
     return out;
   });
 
+  metrics.initialTailVisible = initialTailVisible;
+  metrics.firstVisibleIndex = firstVisible;
+  assert.equal(metrics.historyLength, N);
+  assert.ok(metrics.firstRowAt > 0);
+  assert.ok(mode === 'window' ? metrics.msgRows < N : metrics.msgRows === N);
+  const list = page.locator('#chat-messages');
+  await list.evaluate(el => el.scrollTo(0, 0));
+  await visible(0);
+  // Exercise the application's normal multi-frame tail correction.
+  await page.evaluate(() => window.scrollToBottom(true));
+  await visible(N - 1);
+  metrics.topAndBottomVerified = true;
+  if (mode === 'window') {
+    await page.goto(BASE + '/chat/chat/chat-search.html?roleId=' + ROLE_ID);
+    await page.fill('#searchInput', 'V19定位样本');
+    await page.click('.sr-card[data-idx="' + target + '"]');
+    await page.waitForURL(/chat-detail[.]html/);
+    await visible(target);
+    const row = page.locator('.msg-row[data-idx="' + target + '"]');
+    assert.match(await row.innerText(), /V19定位样本/);
+    metrics.searchHit = target;
+    const image = page.locator('.msg-row[data-idx="2507"] img.msg-media-img');
+    await image.first().waitFor({ state: 'attached' });
+    await image.first().evaluate(img => img.decode());
+    await page.waitForTimeout(600);
+    const anchor = await row.boundingBox();
+    metrics.resize = [];
+    for (const width of [375, 430, 1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForTimeout(500);
+      await visible(target);
+      const rect = await row.boundingBox();
+      const img = await image.first().boundingBox();
+      assert.ok(Math.abs(rect.y - anchor.y) < 5, JSON.stringify({ width, anchor, rect }));
+      assert.ok(rect.height > 0 && img.height > 0);
+      metrics.resize.push({ width, top: rect.y, longHeight: rect.height, imageHeight: img.height });
+    }
+  }
+  assert.deepEqual(errors, []);
   report.runs[mode] = { navToRowsMs, ...metrics };
   await ctx.close();
 }
@@ -192,7 +269,7 @@ server.close();
 const full = report.runs.full, win = report.runs.window;
 report.delta = {
   domNodesReduced: full.domNodes ? +(100 - (win.domNodes / full.domNodes) * 100).toFixed(1) : null,
-  firstPaintFaster: full.navToRowsMs && win.navToRowsMs ? +(100 - (win.navToRowsMs / full.navToRowsMs) * 100).toFixed(1) : null,
+  navToRowsReductionPct: full.navToRowsMs && win.navToRowsMs ? +(100 - (win.navToRowsMs / full.navToRowsMs) * 100).toFixed(1) : null,
   renderFaster: full.renderMs && win.renderMs ? +(100 - (win.renderMs / full.renderMs) * 100).toFixed(1) : null
 };
 fs.writeFileSync(OUT, JSON.stringify(report, null, 2));

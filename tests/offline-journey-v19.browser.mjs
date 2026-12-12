@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 
@@ -6,6 +7,7 @@ const OUT = process.env.OUT || '/tmp/mao-v19-offline-shots';
 mkdirSync(OUT, { recursive: true });
 
 const viewports = [
+  { name: '1280x800', width: 1280, height: 800 },
   { name: '375x812', width: 375, height: 812 },
   { name: '390x844', width: 390, height: 844 },
   { name: '430x932', width: 430, height: 932 }
@@ -17,14 +19,20 @@ const report = [];
 for (const vp of viewports) {
   const ctx = await browser.newContext({
     viewport: { width: vp.width, height: vp.height },
-    deviceScaleFactor: 2, isMobile: true, hasTouch: true
+    deviceScaleFactor: 2, isMobile: vp.width < 500, hasTouch: vp.width < 500
   });
   const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
   const errors = [];
+  page.on('requestfailed', r => errors.push(r.url() + ' ' + r.failure()?.errorText));
+  page.on('response', r => { if (r.status() >= 400) errors.push(r.status() + ' ' + r.url()); });
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
-  await page.goto(BASE + '/chat/date/journey.html', { waitUntil: 'networkidle' });
+  await page.clock.install();
+  await ctx.addInitScript(() => localStorage.setItem('ai_custom_characters',
+    JSON.stringify([{ id: 'v19-test', name: '测试角色' }])));
+  await page.goto(BASE + '/chat/date/journey.html?id=v19-test', { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
 
   const setup = await page.evaluate(() => {
@@ -50,19 +58,14 @@ for (const vp of viewports) {
 
   await page.screenshot({ path: `${OUT}/journey-${vp.name}-setup.png` });
 
-  // 无角色上下文时产品会禁用「开始赴约」（群聊/直连限制），这里只做视觉探针：
-  // 直接切到 travelView，避免伪造角色数据。行为链路由真实角色会话单独验证。
-  const beginDisabled = await page.evaluate(() => document.querySelector('#beginJourney').disabled);
-  await page.evaluate(() => {
-    document.querySelector('#setupView').hidden = true;
-    const tv = document.querySelector('#travelView');
-    tv.hidden = false;
-    document.querySelector('#progressValue').style.width = '46%';
-    document.querySelector('#tl0').classList.add('done');
-    document.querySelector('#tl1').classList.replace('current', 'done');
-    document.querySelector('#tl2').classList.add('current');
-  });
-  await page.waitForTimeout(400);
+  assert.ok(setup.shellReady && !setup.backHasSvg && setup.backText.includes('BACK'));
+  await page.locator('[data-scene="海边"]').click();
+  assert.equal(await page.inputValue('#sceneInput'), '海边');
+  const beginDisabled = await page.isDisabled('#beginJourney');
+  assert.equal(beginDisabled, false);
+  await page.click('#beginJourney');
+  await page.waitForSelector('#travelView');
+  await page.clock.fastForward(12000);
   const travel = await page.evaluate(() => {
     const v = document.querySelector('#travelView');
     const dot = document.querySelector('.timeline-dot');
@@ -77,7 +80,17 @@ for (const vp of viewports) {
   });
   await page.screenshot({ path: `${OUT}/journey-${vp.name}-travel.png` });
 
+  assert.ok(travel.setupHidden && travel.travelShown && travel.title.includes('海边'));
+  assert.ok(parseFloat(travel.progress) > 0);
+  assert.equal(await page.locator('.sys-scroll:visible').count(), 1);
+  assert.ok(await page.evaluate(() => MAOAppShell.scrollOwners <= 1));
+  await page.clock.fastForward(20000);
+  await page.clock.fastForward(1600);
+  await page.waitForURL(/date[.]html.*arrived=1/);
+  assert.equal(new URL(page.url()).searchParams.get('scene'), '海边');
+  await page.waitForSelector('#story');
   report.push({ viewport: vp.name, beginDisabled, setup, travel, errors });
+  assert.deepEqual(errors, []);
   await ctx.close();
 }
 
