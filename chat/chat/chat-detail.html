@@ -3771,17 +3771,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         // ================= 发送失败重试：按 mid 复用原用户消息，不新增重复记录 =================
-        // 旧数据可能没有 mid：找不到 mid 时退回 time 匹配，只为定位，不补写、不迁移历史数据。
+        // 已提供 mid 时禁止回退时间；无 mid 的旧记录只允许唯一匹配。
         function _locateRetryMessage(list, mid, time) {
-            if (!Array.isArray(list)) return -1;
-            for (var i = 0; i < list.length; i++) {
-                var m = list[i];
-                if (!m || m.role !== 'user' || !m.sendFailed) continue;
-                if (mid && m.mid === mid) return i;
-                if (mid && !m.mid && time != null && String(m.time) === String(time)) return i;
-                if (!mid && time != null && String(m.time) === String(time)) return i;
-            }
-            return -1;
+            var policy = window.ChatSendPolicy;
+            return policy && typeof policy.locateUserMessage === 'function'
+                ? policy.locateUserMessage(list, mid, time, true) : -1;
         }
 
         // 只清除原记录上的失败标记并交给调用方落库；返回 previous 供保存失败时回滚。
@@ -3798,15 +3792,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 重试后 API 请求失败：按 mid（旧数据回退 time）在同一条用户消息上重新打失败标记。
         // 只更新现有记录，不新增消息、不迁移历史。
         function _locateUserMessageIndex(list, mid, time) {
-            if (!Array.isArray(list)) return -1;
-            var timeIndex = -1;
-            for (var i = 0; i < list.length; i++) {
-                var m = list[i];
-                if (!m || m.role !== 'user') continue;
-                if (mid && m.mid === mid) return i;
-                if (timeIndex === -1 && time != null && String(m.time) === String(time)) timeIndex = i;
-            }
-            return timeIndex;
+            var policy = window.ChatSendPolicy;
+            return policy && typeof policy.locateUserMessage === 'function'
+                ? policy.locateUserMessage(list, mid, time, false) : -1;
         }
 
         async function _markUserSendFailed(list, mid, time, reason) {
@@ -3852,9 +3840,16 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (typeof showToast === 'function') showToast('这条消息已不存在或无需重试');
                 return;
             }
+            // A render-generated ID is not evidence that the original message was saved.
+            var savedList;
+            try { savedList = JSON.parse(_chatHistoryBaselines.get(list)); } catch (_) {}
+            if (_chatHistoryUnreadable || mid == null || String(mid) === '' ||
+                _locateRetryMessage(savedList, mid, time) < 0) {
+                if (typeof showToast === 'function') showToast('失败消息标识尚未确认保存，请刷新聊天后重试');
+                return;
+            }
             // No user bubble inserted, no localStorage write and no fake success here.
-            var original = list[idx];
-            var rowMid = mid || original.mid || '';
+            var rowMid = String(mid);
             _retryInFlight = true;
             Promise.resolve().then(function () {
                 return sendMsg({ contextOnly: true, retryTarget: { mid: rowMid, time: time } });
@@ -3871,14 +3866,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // assistant reply and cleared marker are verified in the same write.
         function _buildRetryModelHistory(list, target) {
             if (!target) return list;
-            var index = _locateRetryMessage(list, target.mid, target.time);
-            if (index < 0) return null;
-            var projected = list.slice();
-            var copy = Object.assign({}, projected[index]);
-            delete copy.sendFailed;
-            delete copy.sendFailedReason;
-            projected[index] = copy;
-            return projected;
+            var policy = window.ChatSendPolicy;
+            return policy && typeof policy.buildRetryModelHistory === 'function'
+                ? policy.buildRetryModelHistory(list, target) : null;
         }
 
         // ================= 礼物拆开动画 =================
@@ -6327,9 +6317,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
             }
             if (retryTarget && !visionImageMids.length) {
-                var retrySource = historyList.find(function (item) {
-                    return item && String(item.mid || '') === String(retryTarget.mid || '');
-                });
+                var retrySourceIndex = _locateRetryMessage(historyList, retryTarget.mid, retryTarget.time);
+                var retrySource = retrySourceIndex >= 0 ? historyList[retrySourceIndex] : null;
                 if (retrySource && Array.isArray(retrySource.visionImageMids)) {
                     visionImageMids = retrySource.visionImageMids.map(function (mid) { return String(mid || ''); })
                         .filter(Boolean).slice(0, 4);
@@ -7432,9 +7421,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
             // Explicit Moments requests reuse this chat turn's model call.
             // Capture the actual role and persisted user message, never use the global selected role.
-            var momentRetrySource = retryTarget && contextOnly && historyList.find(function (item) {
-                return item && item.role === 'user' && String(item.mid || '') === String(retryTarget.mid || '');
-            });
+            var momentRetryIndex = retryTarget && contextOnly
+                ? _locateRetryMessage(historyList, retryTarget.mid, retryTarget.time) : -1;
+            var momentRetrySource = momentRetryIndex >= 0 ? historyList[momentRetryIndex] : null;
             var momentRequestText = momentRetrySource ? momentRetrySource.text : text;
             var momentsAction = (!isGroupChat && !isRegen && (!contextOnly || momentRetrySource) && !silent &&
                 presenceMode === 'online' && window.MomentsChatAction &&
@@ -8427,9 +8416,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         }
                         if (replySaved && retryResolved) {
                             var retryRowMid = String(retryTarget.mid || retryResolved.message.mid || '');
-                            var retryRow = retryRowMid ? chatMessages.querySelector('.msg-row[data-mid="' + retryRowMid + '"]') : null;
-                            if (!retryRow && retryTarget.time != null)
-                                retryRow = chatMessages.querySelector('.msg-row[data-time="' + String(retryTarget.time) + '"]');
+                            var retryRows = retryRowMid ? Array.from(chatMessages.querySelectorAll('.msg-row[data-mid]')).filter(function (row) {
+                                return row.dataset.mid === retryRowMid;
+                            }) : [];
+                            var retryRow = retryRows.length === 1 ? retryRows[0] : null;
                             var retryMark = retryRow && retryRow.querySelector('.msg-send-failed');
                             if (retryMark) retryMark.remove();
                         }

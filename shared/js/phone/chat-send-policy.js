@@ -55,8 +55,38 @@
     return 'ready';
   }
 
+  function locateUserMessage(history, mid, time, failedOnly) {
+    if (!Array.isArray(history)) return -1;
+    var hasId = mid != null && String(mid) !== '';
+    var matches = [];
+    for (var i = 0; i < history.length; i++) {
+      var m = history[i];
+      if (!m || typeof m !== 'object') continue;
+      if (hasId ? (m.mid != null && String(m.mid) === String(mid))
+                : ((m.mid == null || m.mid === '') && time != null && String(m.time) === String(time))) matches.push(i);
+    }
+    if (matches.length !== 1) return -1;
+    var target = history[matches[0]];
+    if (target.role !== 'user' || (failedOnly && !target.sendFailed)) return -1;
+    return matches[0];
+  }
+
+  function buildRetryModelHistory(history, target) {
+    if (!target) return history;
+    var index = locateUserMessage(history, target.mid, target.time, true);
+    if (index < 0) return null;
+    var projected = history.slice();
+    var copy = Object.assign({}, projected[index]);
+    delete copy.sendFailed;
+    delete copy.sendFailedReason;
+    projected[index] = copy;
+    return projected;
+  }
+
   global.ChatSendPolicy = {
     normalizeOptions: normalizeOptions,
-    evaluatePreflight: evaluatePreflight
+    evaluatePreflight: evaluatePreflight,
+    locateUserMessage: locateUserMessage,
+    buildRetryModelHistory: buildRetryModelHistory
   };
 })(typeof window !== 'undefined' ? window : globalThis);

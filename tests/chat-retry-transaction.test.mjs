@@ -12,17 +12,19 @@ const failedMessage = (id='m1') => ({
   role:'user',mid:id,time:1234,text:'这条消息不要丢失',
   sendFailed:true,sendFailedReason:'api-error'
 });
-const locate = (history,mid,time) => history.findIndex(m=>
-  m.role==='user' && m.sendFailed &&
-  ((mid && m.mid===mid) || (!mid && String(m.time)===String(time))));
-function createRetryEnv(messages,sendMsg, pending=false) {
-  const window={};
+const policyWindow={};
+new Function('window',readFileSync(new URL('../shared/js/phone/chat-send-policy.js',import.meta.url),'utf8'))(policyWindow);
+const policy=policyWindow.ChatSendPolicy;
+const locate = (history,mid,time) => policy.locateUserMessage(history,mid,time,true);
+function createRetryEnv(messages,sendMsg, pending=false,persisted=messages) {
+  const window={ChatSendPolicy:policy};
+  const baselines=new WeakMap([[messages,JSON.stringify(persisted)]]);
   const config=()=>({apiKey:'FAKE_NOT_USED'});
   const init = new Function('window','getAiConfig','loadMessages','sendMsg',
-    'aiSending','singleChatSendPending','isBlocked','aliasRoleId','showToast','_locateRetryMessage','console',
+    'aiSending','singleChatSendPending','isBlocked','aliasRoleId','showToast','_locateRetryMessage','console','_chatHistoryBaselines','_chatHistoryUnreadable',
     retryCode+'\nreturn _buildRetryModelHistory;');
   const project=init(window,config,()=>messages,sendMsg,false,pending,()=>false,'role1',
-    ()=>{},locate,{warn(){}});
+    ()=>{},locate,{warn(){}},baselines,false);
   return {window,project};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
@@ -82,11 +84,11 @@ test('old persisted failed marker is cleared only inside verified atomic reply s
   for(const success of attempts) {
     const history=[failedMessage(),{role:'assistant',mid:'generated',text:'回复已经生成'}];
     let markerRemoved=false,written=null;
-    const row={querySelector:()=>({remove(){markerRemoved=true;}})};
+    const row={dataset:{mid:'m1'},querySelector:()=>({remove(){markerRemoved=true;}})};
     const result=await run(history,{mid:'m1',time:1234},{ok:true},
       [history[1]],[],[],locate,
       list=>{written=list.map(m=>({...m}));return success;},
-      {querySelector:()=>row},{memories:[]},false,()=>{}, {changes:[]},()=>false);
+      {querySelectorAll:()=>[row]},{memories:[]},false,()=>{}, {changes:[]},()=>false);
     assert.equal(result.replySaved,success);
     assert.equal(history.filter(m=>m.role==='user').length,1);
     assert.equal(history[0].sendFailed,success?undefined:true);
@@ -127,4 +129,26 @@ test('wallet, memory, calls and group actions require complete saved replies',()
   assert.match(page,/if \(streamResult\.ok && replySaved && fullText && parsedHeart\.hearts\.length\)/);
   assert.match(page,/if \(streamResult\.ok && replySaved && parsedImg\.images\.length\)/);
   assert.match(page,/groupTurnEffects\.finalize\(replySaved && streamResult\.ok\)/);
+});
+
+
+test('retry policy rejects ambiguous identities and never falls back from a supplied mid',()=>{
+  const legacy={...failedMessage(),mid:undefined};
+  assert.equal(locate([legacy],'missing',1234),-1);
+  assert.equal(locate([legacy,legacy],null,1234),-1);
+  assert.equal(locate([legacy],null,1234),0);
+  assert.equal(locate([failedMessage(),{role:'assistant',mid:'m1'}],'m1',1234),-1);
+  assert.equal(locate([failedMessage(7)],'7',999),0);
+  assert.equal(policy.buildRetryModelHistory([legacy],{mid:'missing',time:1234}),null);
+});
+
+test('retry refuses a render-generated mid not yet in verified history',async()=>{
+  const live=[failedMessage()];
+  const saved=[{...failedMessage(),mid:undefined}];
+  let calls=0;
+  const env=createRetryEnv(live,async()=>{calls++;},false,saved);
+  env.window.retryFailedMessage('m1',1234);
+  await tick();
+  assert.equal(calls,0);
+  assert.equal(live[0].sendFailed,true);
 });
