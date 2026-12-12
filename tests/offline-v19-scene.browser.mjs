@@ -125,6 +125,21 @@ for (const vp of viewports) {
   await page.click('#writingBtn');
   await page.click('#closeWritingPop');
   await page.waitForFunction(() => !MAOAppShell.layers.length);
+  await page.click('#replyOptionsBtn');
+  await page.waitForSelector('#replySuggestionsPanel');
+  assert.match(await page.innerText('#replySuggestionsStatus'), /配置 API Key/);
+  await page.click('#closeReplyOptions');
+  await page.waitForSelector('#replySuggestionsPanel', { state: 'hidden' });
+
+  const action = '我收好雨伞，走向门口。';
+  await page.fill('#dateInput', action);
+  await page.click('#dateSend');
+  await page.locator('#story .scene-action').filter({ hasText: action }).waitFor();
+  assert.equal(await page.inputValue('#dateInput'), '');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_scene-test')));
+  assert.equal(saved.length, 37);
+  assert.equal(saved.at(-1).text, action);
+  assert.equal(saved.at(-1).mode, 'date');
   report.push({ viewport: vp.name, probe, sheet, afterEsc, errors });
   assert.deepEqual(errors, []);
   await ctx.close();

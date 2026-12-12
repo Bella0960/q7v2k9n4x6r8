@@ -61,6 +61,9 @@ try {
         }))));
       }, theme);
       const page = await context.newPage();
+      // Measure after native-feel releases its root translate/scale on entry.
+      const waitForEntry = () => page.waitForFunction(
+        () => !document.documentElement.classList.contains('nf-enter'), null, { timeout: 3000 });
       const safeBottom = width <= 430 ? 34 : 0;
       if (safeBottom) {
         const cdp = await context.newCDPSession(page);
@@ -190,6 +193,7 @@ try {
         if (theme === 'default' && width <= 430) {
           await page.addInitScript(() => { window.__MAOMAO_BUILD_INFO__ ||= {release:'fixture-v19-mobile',gitShort:'fixture'}; });
           await page.goto(new URL('chat/chat/chat-settings.html?roleId=light-qa',base).href);
+          await waitForEntry();
           await page.locator('#archiveSettingsIndex > summary').waitFor();
           const fit = await page.evaluate(() => {
             const shell = document.querySelector('.phone-mockup');
@@ -207,6 +211,7 @@ try {
           assert.equal(await page.locator('#archiveSettingsIndex').getAttribute('open'),'');
           await page.locator('#archiveSettingsIndex > summary').click();
           await page.goto(new URL('chat/chat/cloud-inbox.html?id=light-qa',base).href);
+          await waitForEntry();
           const cloudFit=await page.evaluate(()=>{
             const a=document.querySelector('[name=start]').getBoundingClientRect();
             const b=document.querySelector('[name=end]').getBoundingClientRect();
@@ -216,14 +221,18 @@ try {
           assert.equal(await page.locator('#consent textarea').count(),1);
           assert.equal(await page.locator('#disable,#subscribe,#unsubscribe,#sync').count(),4);
           await page.goto(new URL('profile/profile.html',base).href);
+          await waitForEntry();
           await page.locator('.archive-me-personal > summary').click();
           assert.equal(await page.locator('.archive-me-personal').getAttribute('open'),'');
           assert.ok(await page.locator('#menuWallet').isVisible(),'personal folder still opens');
           await page.goto(new URL('forum/post-create.html',base).href);
+          await waitForEntry();
           await page.locator('#contentInput').fill('V19 mobile compose fixture');
           assert.equal(await page.locator('#charNum').innerText(),String('V19 mobile compose fixture'.length));
           await page.locator('#rowVisibility').click();
           await page.locator('#permSheet.show').waitFor();
+          await page.waitForFunction(() => document.querySelector('#permSheet')
+            .getAnimations().every(a => a.playState === 'finished'), null, { timeout: 3000 });
           const perm=await page.locator('#permSheet').boundingBox();
           assert.ok(perm && perm.x>=0 && perm.x+perm.width<=width+1 && Math.abs(perm.y+perm.height/2-422)<4,'visibility chooser is centered and fits');
           await page.locator('#permClose').click();

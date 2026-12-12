@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-12',
+      pr: 646,
+      taskId: 'V19-MOBILE-ACCEPTANCE-20261211',
+      guideIds: ['chat-offline-scene'],
+      title: '线下赴约与场景设置',
+      status: 'qa-pending',
+      highlights: ['补充开始赴约、关闭设置浮层和返回聊天的操作。']
+    },
+    {
       date: '2026-12-11',
       pr: 644,
       taskId: 'V19-FINAL',
@@ -287,6 +296,18 @@
       test: '用测试角色依次验证置顶、未读、免打扰和删除确认；删除后检查聊天历史仍存在。再上传一张测试背景，确认清晰显示且返回后仍可使用。',
       href: '../chat/chat/chat.html', action: '打开聊天', issue: true,
       defaultNote: '本功能仍待 R91 的 Chromium 与 Android/iPhone QA 验收；不要用唯一真实聊天进行删除测试。'
+    },
+    {
+      id: 'chat-offline-scene', category: '聊天', title: '赴约和线下场景设置',
+      summary: '短线下会先显示赴约路线，长线下直接进入剧情。',
+      location: '单人聊天 → 聊天模式。',
+      steps: [
+        '选择「短线下 · 赴约」，选好目的地后点 BEGIN。抵达后会自动进入剧情。',
+        '想直接进入剧情时，选择「长线下 · 小说」。',
+        '在剧情页点 [ MENU ] 打开设置。按 Esc 或浏览器返回键可关闭最上层浮层，继续阅读。'
+      ],
+      test: '关闭设置后确认仍在原场景，焦点已回到 [ MENU ]。',
+      href: '../chat/chat/chat.html', action: '打开聊天'
     },
     {
       id: 'chat-message-recall-delete', category: '聊天', title: '撤回和删除单条消息',
