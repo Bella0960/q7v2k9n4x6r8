@@ -292,6 +292,18 @@ async function main() {
   });
 
   try {
+    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA');
+    await setSeed(page, { chat_history_bubA: '[]' });
+    await page.reload();
+    mockReplyText = '哈哈你好呀！虽然我是一个人工智能，没办法跟你一起开黑打游戏，但我可以给你推荐文字游戏。';
+    await page.evaluate(() => window.sendMsg({ text: '今晚一起玩吗？' }));
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key =>
+      key.startsWith('chat_stream_checkpoint_bubA:'))), false);
+    await page.reload();
+    await page.evaluate(() => ensureChatHistoryReady());
+    assert.deepEqual((await readHistory(page, 'chat_history_bubA')).map(m => m.text), ['今晚一起玩吗？']);
+    results.push('被拒收的人设偏移回复刷新后不从检查点恢复');
+
     for (const [status, reply, reason] of [
       [503, '', 'api-error'],
       [200, '', 'empty-reply'],
@@ -312,7 +324,10 @@ async function main() {
 
       mockStatus = 200;
       mockReplyText = '重试成功';
-      await page.locator('.msg-send-failed').click();
+      const retry = page.locator('.msg-send-failed');
+      const reasonLabel = reason === 'api-error' ? '请求失败' : '未收到有效回复';
+      assert.equal(await retry.getAttribute('aria-label'), reasonLabel + '，消息已保存，点击重试');
+      await retry.click();
       await page.waitForFunction(storageKey =>
         JSON.parse(localStorage.getItem(storageKey)).some(message => message.role === 'assistant' && /^重试成功[。！!]?$/.test(message.text)),
       key);

@@ -267,3 +267,40 @@ test('真实聊天页：流式请求中途账号作用域变化，迟到回复�
   });
   assert.deepEqual(leaked, [], '账号切换后的迟到回复不得写入任何本地存储：' + leaked.join(','));
 });
+
+test('group speaker muted before response leaves no temporary bubble or saved reply', {timeout: 20000}, async t => {
+  const {server, origin} = await startServer();
+  t.after(() => server.close());
+  const browser = await chromium.launch({headless: true});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport: {width: 390, height: 844}});
+  const local = documentRoutes('chat/chat/chat-detail.html', origin);
+  let calls = 0;
+  await page.route('**/*', async route => {
+    if (new URL(route.request().url()).origin !== MODEL_ORIGIN) return local(route);
+    calls++;
+    await page.evaluate(() => {
+      const groups = JSON.parse(localStorage.getItem('phone_groups'));
+      groups[0].members[0].muted = true;
+      localStorage.setItem('phone_groups', JSON.stringify(groups));
+    });
+    return route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'data: {"choices":[{"delta":{"content":"等会儿见。"}}]}\n\ndata: [DONE]\n\n'
+    });
+  });
+  await page.addInitScript(prefix => {
+    const roles = [{id: 'a', name: '阿甲', persona: '住在海边。'}];
+    const seed = (key, data) => localStorage.setItem(prefix + key, JSON.stringify(data));
+    seed('ai_custom_characters', roles);
+    seed('phone_groups', [{id: 'g1', name: '测试群', ownerId: '__user', members: roles}]);
+    seed('chat_history_g1', []);
+    seed('api_settings', {model: 'fixture', apiKey: 'fixture', baseUrl: 'https://model.invalid/v1'});
+  }, scopePrefix(ACCOUNT));
+  await page.goto(origin + '/chat/chat/chat-detail.html?id=g1');
+  await page.evaluate(() => window.sendMsg({text: '@阿甲 几点见？'}));
+  assert.equal(calls, 1);
+  assert.doesNotMatch(await page.locator('#chat-messages').innerText(), /等会儿见/);
+  assert.deepEqual(await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('chat_history_g1')).map(m => m.role)), ['user']);
+});

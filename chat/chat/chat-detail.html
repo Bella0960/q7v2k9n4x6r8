@@ -4669,8 +4669,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     var failedMark = document.createElement('span');
                     failedMark.className = 'msg-send-failed';
                     failedMark.textContent = '!';
-                    failedMark.title = (msg.sendFailedReason === 'worldbook-read' ? '世界书读取失败，AI 尚未回复' :
-                        (msg.sendFailedReason === 'missing-api-key' ? '尚未配置 API Key；消息已保存' : '消息已发出，但被对方拒收了')) + '，点击重试';
+                    var failureLabel = msg.sendFailedReason === 'worldbook-read' ? '世界书读取失败，AI 尚未回复' :
+                        msg.sendFailedReason === 'missing-api-key' ? '尚未配置 API Key；消息已保存' :
+                        msg.sendFailedReason === 'api-error' ? '请求失败，消息已保存' :
+                        msg.sendFailedReason === 'empty-reply' ? '未收到有效回复，消息已保存' :
+                        msg.sendFailedReason ? '回复失败，消息已保存' : '消息已发出，但被对方拒收了';
+                    failedMark.title = failureLabel + '，点击重试';
+                    failedMark.setAttribute('aria-label', failedMark.title);
                     failedMark.setAttribute('role', 'button');
                     failedMark.setAttribute('tabindex', '0');
                     var startRetry = function (event) {
@@ -6005,10 +6010,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         let inflightSnapshot = null;
         let streamCheckpoint = null;
         // A rejected partial reply must never become a recoverable interruption.
-        function discardRejectedCheckpoint() {
+        function discardRejectedCheckpoint(partial) {
             if (!streamCheckpoint) return;
             const key = streamCheckpoint.key;
-            streamCheckpoint = null;
+            // A later chunk may complete a valid sentence. Retain its turn ID.
+            if (!partial) streamCheckpoint = null;
             inflightSnapshot = null;
             try {
                 localStorage.removeItem(key);
@@ -7888,8 +7894,21 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 return redactGroupPrivateStream(snapshotText.replace(/\[群邀请[:：][^\]]{0,100}\]/g, '').replace(/\[群邀请[:：][^\]]{0,}$/g, '')
                     .replace(/\[建群邀请[:：][^\]]{0,180}\]/g, '').replace(/\[建群邀请[:：][^\]]{0,}$/g, ''));
             }
+            function authorizedGroup() {
+                var liveGroup = loadGroupById(currentRoleId);
+                var liveSpeaker = liveGroup && (liveGroup.members || []).find(function (m) {
+                    return m && String(m.id) === String(groupReplyPick.id);
+                });
+                return liveGroup && window.GroupGovernance.userIsInGroup(liveGroup) &&
+                    liveSpeaker && !window.GroupGovernance.isMuted(liveSpeaker) ? liveGroup : null;
+            }
             function paintStreamLive(text) {
                 if (streamRejected) return;
+                if (isGroupChat && currentGroup && groupReplyPick && window.GroupGovernance && !authorizedGroup()) {
+                    streamRejected = true;
+                    streamNodes.forEach(function (node) { node.remove(); });
+                    return;
+                }
                 // Do not display a draft post or an unverified success claim during streaming.
                 if (momentsAction) {
                     lastPaintedStreamText = typeof text === 'string' ? text : '';
@@ -7944,6 +7963,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         role: getRoleById(roleForTurn.id), text: tmpText
                     });
                     if (!directPartialQuality.ok) {
+                        discardRejectedCheckpoint(true);
                         inflightSnapshot = null;
                         if (streamBubble) streamBubble.textContent = '';
                         return;
@@ -8070,38 +8090,26 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // stream was in flight. Commit nothing for a context this page can no
             // longer prove; the late reply belongs to neither the new account nor
             // the new role.
-            if (!streamAuthorized()) {
+            // Recheck permission even if the last chunk never produced a paint.
+            var groupDenied = false;
+            if (isGroupChat && currentGroup && groupReplyPick && window.GroupGovernance) {
+                var liveGroup = authorizedGroup();
+                groupDenied = !liveGroup || streamRejected;
+                if (!groupDenied) currentGroup = liveGroup;
+            }
+            if (groupDenied || !streamAuthorized()) {
                 discardRejectedCheckpoint();
                 inflightSnapshot = null;
-                for (var staleNode = 0; staleNode < streamNodes.length; staleNode++) {
-                    if (streamNodes[staleNode] && streamNodes[staleNode].parentNode) {
-                        streamNodes[staleNode].parentNode.removeChild(streamNodes[staleNode]);
-                    }
-                }
+                streamNodes.forEach(function (node) { node.remove(); });
                 streamNodes = [];
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
                 if (_vl) vlRefresh(); else renderAllMessages();
                 if (typeof showToast === 'function') {
-                    showToast('账号或角色已切换，迟到的回复未保存');
+                    showToast(groupDenied ? '这位成员已不在可发言状态，本轮回复已取消' :
+                        '账号或角色已切换，迟到的回复未保存');
                 }
                 return;
-            }
-
-            // Recheck live membership before committing the reply: a muted/removed role
-            // must not speak even if another tab changed permissions mid-stream.
-            if (isGroupChat && currentGroup && groupReplyPick && window.GroupGovernance) {
-                var liveGroup = loadGroupById(currentRoleId);
-                var liveSpeaker = liveGroup && (liveGroup.members || []).find(function (m) {
-                    return m && String(m.id) === String(groupReplyPick.id);
-                });
-                if (!liveGroup || !window.GroupGovernance.userIsInGroup(liveGroup) ||
-                    !liveSpeaker || window.GroupGovernance.isMuted(liveSpeaker)) {
-                    fullText = '';
-                    if (typeof showToast === 'function') showToast('这位成员已不在可发言状态，本轮回复已取消');
-                } else {
-                    currentGroup = liveGroup;
-                }
             }
 
             // 错误分类与日志（成功/失败都记录；文案在下方收尾分支组装成气泡）
@@ -8178,6 +8186,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         text: stripInternalReasoning(fullText)
                     }) : {ok:false,code:'quality-policy-missing'};
                 if (!directQuality.ok) {
+                    discardRejectedCheckpoint();
                     inflightSnapshot = null;
                     for (var rejectedNode = 0; rejectedNode < streamNodes.length; rejectedNode++) {
                         if (streamNodes[rejectedNode] && streamNodes[rejectedNode].parentNode) {
