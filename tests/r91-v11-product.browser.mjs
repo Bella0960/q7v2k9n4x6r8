@@ -285,3 +285,51 @@ test('V11 real unread semantics: missing and legacy pointers, seen messages, one
     await ctx.close();
   } finally { await browser.close(); }
 });
+
+test('archive search follows role history changes and cancels stale result batches', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const writer = await context.newPage();
+    const page = await context.newPage();
+    const url = origin + '/chat/chat/chat-search.html?roleId=archive';
+    await writer.goto(url + '-other');
+    await page.goto(url);
+    const input = page.locator('#searchInput');
+    const cards = page.locator('#searchResults .sr-card');
+    assert.equal(await input.isDisabled(), true);
+    await writer.evaluate(() => {
+      localStorage.setItem('chat_history_archive-other', JSON.stringify([{ text: '别的角色' }]));
+      const rows = Array.from({ length: 500 }, (_, i) => ({ role: 'user', text: '记录 ' + i }));
+      rows.unshift({ type: 'recalled', text: '记录 旧' }, { mode: 'date', text: '记录 线下' });
+      localStorage.setItem('chat_history_archive', JSON.stringify(rows));
+    });
+    await input.fill('记录');
+    await page.locator('.sr-card[data-idx="1"]').waitFor();
+    assert.equal(await cards.count(), 500);
+    assert.equal(await cards.first().getAttribute('data-idx'), '500');
+    await input.evaluate(el => {
+      for (const query of ['记录 2', '记录 241']) {
+        el.value = query;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await cards.count(), 1);
+    assert.equal(await cards.first().getAttribute('data-idx'), '242');
+    await writer.evaluate(() => localStorage.setItem('chat_history_archive', JSON.stringify([
+      { type: 'recalled', text: '记录 241' }, { role: 'system_error', text: '错误' }
+    ])));
+    await page.locator('#searchInput:disabled').waitFor();
+    assert.equal(await cards.count(), 0);
+    assert.equal(await page.locator('.sr-empty').innerText(), '暂无聊天记录');
+    await writer.evaluate(() => localStorage.setItem('chat_history_archive', JSON.stringify([
+      { role: 'user', text: '记录 241' }
+    ])));
+    await cards.first().waitFor();
+    assert.equal(await input.isEnabled(), true);
+    assert.equal(await cards.first().getAttribute('data-idx'), '0');
+  } finally {
+    await browser.close();
+  }
+});

@@ -103,7 +103,7 @@
     });
 
   }
-  var displayList = readDisplayList();
+
 
   function isSentMsg(m) {
     if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isSentMessage === 'function') {
@@ -155,22 +155,36 @@
     searchResults.innerHTML = '<div class="sr-empty">' + escapeHtml(text) + '</div>';
   }
 
+  var searchPlaceholder = searchInput.placeholder;
+  var pendingFrame = 0;
   function renderResults(keyword) {
-    displayList = readDisplayList();
+    cancelAnimationFrame(pendingFrame);
+    searchResults.removeAttribute('aria-busy');
+    var displayList = readDisplayList();
     var kw = keyword.trim();
     var kwLower = kw.toLowerCase();
 
     // 携带在 displayList 中的真实下标，供跳转定位（聊天页参数名为 id）
     var matched = [];
+    var hasRecords = false;
     for (var i = 0; i < displayList.length; i++) {
       var mm = displayList[i];
       if (mm.type === 'recalled') continue;
       if (window.ChatMessagePolicy && typeof window.ChatMessagePolicy.isSearchableMessage === 'function') {
         if (!window.ChatMessagePolicy.isSearchableMessage(mm)) continue;
       } else if (isErrorMsg(mm)) continue;
-      if (kwLower && msgText(mm).toLowerCase().indexOf(kwLower) !== -1) {
+      if (!msgText(mm)) continue;
+      hasRecords = true;
+      if (!kwLower) break;
+      if (msgText(mm).toLowerCase().indexOf(kwLower) !== -1) {
         matched.push({ msg: mm, idx: i });
       }
+    }
+    searchInput.disabled = !hasRecords;
+    searchInput.placeholder = hasRecords ? searchPlaceholder : '暂无聊天记录';
+    if (!hasRecords || !kwLower) {
+      renderEmpty(hasRecords ? '输入关键词开始搜索' : '暂无聊天记录');
+      return;
     }
     matched.reverse(); // 最新的在前
 
@@ -179,16 +193,32 @@
       return;
     }
 
-    var html = matched.map(function (item) {
+    function renderCard(item) {
       var m = item.msg;
       return '' +
         '<button type="button" class="sr-card" data-idx="' + item.idx + '">' +
           '<span class="sr-body"><span class="sr-text">' + highlight(msgText(m), kw) + '</span></span>' +
           '<span class="sr-time">' + escapeHtml(formatTime(m.time)) + '</span>' +
         '</button>';
-    }).join('');
+    }
 
-    searchResults.innerHTML = html;
+    // Show the newest hits immediately. A new query or storage event cancels
+    // the only outstanding frame before replacing the list.
+    var offset = 0;
+    searchResults.textContent = '';
+    function appendBatch() {
+      var batch = matched.slice(offset, offset + 64);
+      offset += batch.length;
+      searchResults.insertAdjacentHTML('beforeend', batch.map(renderCard).join(''));
+      if (offset < matched.length) {
+        searchResults.setAttribute('aria-busy', 'true');
+        pendingFrame = requestAnimationFrame(appendBatch);
+      } else {
+        searchResults.removeAttribute('aria-busy');
+        pendingFrame = 0;
+      }
+    }
+    appendBatch();
   }
 
   // 点击结果：回聊天页并定位到该消息（?id=<roleId>&hl=<序号>）
@@ -200,29 +230,17 @@
     window.location.href = 'chat-detail.html?id=' + encodeURIComponent(roleId) + '&hl=' + idx;
   });
 
-  // 初始状态：完全没有历史 -> 暂无聊天记录；否则提示开始搜索
-  if (displayList.filter(function (m) { return !isErrorMsg(m); }).length === 0) {
-    renderEmpty('暂无聊天记录');
-    searchInput.disabled = true;
-    searchInput.placeholder = '暂无聊天记录';
-  } else {
-    renderEmpty('输入关键词开始搜索');
-    searchInput.addEventListener('input', function () {
-      if (searchInput.value.trim() === '') {
-        renderEmpty('输入关键词开始搜索');
-        return;
-      }
-      renderResults(searchInput.value);
-    });
-  }
-
   function refreshSearch() {
-    if (searchInput.value.trim()) renderResults(searchInput.value);
+    renderResults(searchInput.value);
   }
+  searchInput.addEventListener('input', refreshSearch);
+  refreshSearch();
   window.addEventListener('storage', function (event) {
     if (event.key === null || window.ChatMessagePolicy?.isChatHistoryStorageKey(event.key, roleId)) refreshSearch();
   });
-  window.addEventListener('pageshow', refreshSearch);
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted || searchInput.value) refreshSearch();
+  });
 
   // 返回上一页；无历史时兜底回聊天列表
   document.getElementById('btnBack').addEventListener('click', function () {
