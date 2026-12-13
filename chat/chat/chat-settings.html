@@ -1742,14 +1742,6 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
               </span>
             </span>
           </button>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px 10px 58px;">
-            <span style="font-size:11px;color:#888;">最短联系间隔</span>
-            <select id="proactiveContactInterval" aria-label="主动联系间隔" style="height:31px;min-width:112px;border:1px solid #e8e8ec;border-radius:8px;background:#fafafc;padding:0 8px;font:inherit;font-size:11px;color:#111;">
-              <option value="24">24 小时</option>
-              <option value="48">48 小时</option>
-              <option value="72">72 小时</option>
-            </select>
-          </div>
           <p style="padding:0 14px 12px 58px;font-size:10px;line-height:1.6;color:#999;">仅在 MAOMAO 前台打开时检查；至少安静 8 小时、每天全局最多一次判断。需要 API 额度，关闭后不再主动联系。</p>
         </div>
 
@@ -1840,6 +1832,25 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
             <span class="action-arrow"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
           </button>
         </div>
+        <div class="settings-card" id="proactiveIntervalCard">
+          <button type="button" class="action-row" id="actionProactiveInterval">
+            <span class="action-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <span class="action-body">
+              <span class="action-title">最短联系间隔</span>
+              <span class="action-sub">两次主动联系的最小时间间隔</span>
+            </span>
+          </button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px 10px 58px;">
+            <span style="font-size:11px;color:#888;">间隔时长</span>
+            <select id="proactiveContactInterval" aria-label="主动联系间隔" style="height:31px;min-width:112px;border:1px solid #e8e8ec;border-radius:8px;background:#fafafc;padding:0 8px;font:inherit;font-size:11px;color:#111;">
+              <option value="24">24 小时</option>
+              <option value="48">48 小时</option>
+              <option value="72">72 小时</option>
+            </select>
+          </div>
+        </div>
       </div>
 
       <div class="section-label" style="margin-top:18px;">聊天工具</div>
@@ -1899,6 +1910,21 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
               <button type="button" class="wb-save-btn" id="wbSaveBtn">保存挂载</button>
             </div>
           </div>
+        </div>
+
+        <div class="settings-card">
+          <button type="button" class="action-row" id="actionMemoryArchive" onclick="window.location.href='../../worldbook/memory/memory.html'">
+            <span class="action-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+            </span>
+            <span class="action-body">
+              <span class="action-title">记忆空间</span>
+              <span class="action-sub">打开记忆空间归档</span>
+            </span>
+            <span class="action-arrow">
+              <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+            </span>
+          </button>
         </div>
 
         <div class="settings-card">
@@ -4099,7 +4125,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     'actionSearchHistory':[2,'01','[ SEARCH ]'],'actionBackground':[2,'02','[ VIEW ]'],'actionClear':[2,'04','[ CLEAR ]'],
     'actionAutoCall':[3,'04',''],'actionCallSettings':[3,'05','[ VIEW ]'],
     'actionAlias':[4,'01','[ EDIT ]'],'actionAvatarManage':[4,'02','[ VIEW ]'],'archiveSnowToggle':[4,'04',''],
-    'actionAutoMoment':[5,'01',''],'actionFollowUp':[5,'03',''],'actionAutoComment':[5,'04',''],'actionAutoInteract':[5,'05',''],'actionSmGen':[5,'06','[ VIEW ]'],'时刻':[5,'07','[ VIEW ]'],
+    'actionProactiveInterval':[5,'02',''],'actionMemoryArchive':[0,'02','[ ARCHIVE ]'],'actionAutoMoment':[5,'01',''],'actionFollowUp':[5,'03',''],'actionAutoComment':[5,'04',''],'actionAutoInteract':[5,'05',''],'actionSmGen':[5,'06','[ VIEW ]'],'时刻':[5,'07','[ VIEW ]'],
     '足迹':[6,'01','[ VIEW ]'],'面具':[6,'02','[ VIEW ]'],'actionExport':[6,'03','[ TXT ]']
   };
   const originalLists=Array.from(stage.querySelectorAll('.settings-list')).filter(n=>n.parentElement===stage||(group&&n.parentElement.id==='groupInfoSection'&&n.parentElement.style.display!=='none'));
