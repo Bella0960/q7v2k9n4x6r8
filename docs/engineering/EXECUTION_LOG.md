@@ -906,3 +906,13 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - **任务 03 ChatService 第二阶段 / 任务 04 日记适配器：本轮未动工**（预算去向：01 探针+perf 修复、05 清理、全量回归）。接线前置研究结论已登记：conversation-repository 为持久化唯一入口；diary 已具备 MAOMAOChatRoleContext/ChatContextPolicy/RoleWorldbookBindings 消费基础。
 - 回归：test:chat:contract **323/323**；avatar/vision 112/112；边界+assembler+adapters+service 42/42；build + postbuild isolation 3/3；eng:conflicts 已跑。
 - NOT VERIFIED：前进/后退 BFCache 场景（#646 分支 offline-v19 套件覆盖）、SW 新旧版本一致性（pwa-release-stamp + navigation-cache 22/22 绿）、真实模型、真机、QA 发布。
+
+### 2026-12-13 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 增量 10：赴约统一上下文 + WorldbookResolver 裁定 + 跨域清扫收尾（任务 01/04/05 完成；02/03 未动工如实登记）
+
+- **10a 任务 01 `92cbe759d` 赴约/线下上下文统一**：前置核实（增量 9 结论落地）——date.html 上下文已委托聊天域 buildSavedSourceEnvelope（内部含账号作用域校验/绑定桥/注入策略），journey/diary 亦经 MAOMAOChatRoleContext/ChatContextPolicy。真实缺口 = 离线场景无统一入口。MAOMAOContextAssembler 新增 scene=offline-writing：账号验证（meta+作用域权威）→ 角色存在性经 result.getCharacters → buildSavedSourceEnvelope 直通为 sections.sourceEnvelope（分段错误捕获）；赴约业务（叙事/文风/历史快照/界面）留在 date 应用并登记 warnings。date.html 接线（envelope 结果形状不变 → 下游 prompt 装配与 validateFinalApiMessages 零改动；协调缺失失败闭口「上下文协调模块不可用」）；date 页补 assembler script + sw 预缓存。测试：assembler 单元 **15/15**（+2 离线用例：envelope 逐字节直通含世界书与协议展开、ROLE_NOT_FOUND/ACCOUNT_SCOPE_MISMATCH/envelope 失败透传）；新增 tests/date-context.browser.mjs **8/8**（真实 date 页恰好 1 次请求含人设展开协议与挂载世界书；协调缺失 0 请求+可见停止；toast 2.4s 时序需 1.5s 内捕获）；**接线后 date 请求体与接线前逐字节一致（system 1322 字符）**；journey 业务差异核实后未强行合并。
+- **10b 任务 04 `c18e09cb3` WorldbookResolver 归并裁定**：源码证据裁定——生产链路唯一所有者 = RoleWorldbookBindings.filterBooks（经 buildWorldbookContext 服务 chat-detail 单聊/群聊、date 线下 envelope、diary）；WorldbookResolver.resolve 为未接线同职责实现（diagnostics 更丰富）+ 专属测试（round25），自增量 6 起零生产消费者。处置：保留源码与测试、模块头登记裁定、context-consumer-contract 新增断言锁定**零生产消费者**状态（出现新消费者必须先归并或重新裁定）——不强行接入不合适模块、不单方删除共享面代码。context-consumer-contract 6/6；binding-scope 2 项基线既有失败不变。
+- **10c 任务 05 `bef2aebbb` 跨域清扫收尾**：call-overlay、chat-fanwai（2 处）、chat.html、date、journey（第二处）、moments 的只读直读全部接口优先化（PhoneStorage.getCharacters + 存储缺失防御兜底保留）；footprint 已是接口优先（核实未改）。**剩余 raw 键触点（全部刻意保留）**：avatar-manager/image-generation/footprint/journey-305 的接口缺失兜底 + diary chat_memories_ 损坏守卫（已登记特例）。
+- **缓存纪律（反向审查抓取）**：assembler 内容变更（新增场景）→ chat-detail/date/sw 三处 bump ca2→ca3（`b411f2946`）。
+- 回归：test:chat:contract **325/325**；context-assembler 15/15 + context-consumer 6/6 + date-context 8/8；build + postbuild isolation 3/3；五浏览器套件本日全绿；eng:conflicts 已跑（推送窗口网络 502×4 后恢复）。
+- **任务 02 ChatService 第二阶段 / 任务 03 日记适配器：本轮未动工**（预算执行完 01/04/05 三个完整切片）。03 前置补充结论：diary envelope 调用已具备 adapter 化条件（loadOfflineSandbox 模式可直接复用）。
+- NOT VERIFIED：真实模型、真机、QA 发布；date 页刷新/BFCache 恢复（历史快照归属页面，未纳入浏览器探针）；任务 02/03 未动工部分。
