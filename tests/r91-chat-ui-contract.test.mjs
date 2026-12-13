@@ -563,8 +563,8 @@ test('Archive V19 CAMERA uses the existing privacy-gated image picker and does n
   assert.match(detail,/data-feat="camera"/);
   assert.match(detail,/\['CAMERA','拍摄','camera'\]/);
   assert.match(extras,/case 'camera': featCamera\(\); break;/);
-  assert.ok(detail.includes('js/chat-extras.js?t=20261213r21voice'));
-  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261213r21voice'));
+  assert.ok(detail.includes('js/chat-extras.js?t=20261213archivefile2'));
+  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261213archivefile2'));
   const start=extras.indexOf('function openChatImagePicker(');
   const end=extras.indexOf('// ============================================================',start);
   assert.ok(start>=0 && end>start);

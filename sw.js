@@ -120,7 +120,7 @@ const APP_SHELL = [
   './chat/chat/chat-settings.html',
   './chat/chat/avatar-manager.html',
   './chat/chat/avatar-manager.js?v=20261117v1',
-  './chat/chat/js/chat-extras.js?t=20261213r21voice',
+  './chat/chat/js/chat-extras.js?t=20261213archivefile2',
   './worldbook/characters/characters.html',
   './chat/footprint/footprint.html',
   './chat/footprint/footprint-ai.js?v=20261123-persona-json-v1',
