@@ -137,3 +137,16 @@ test('聊天页世界书装配只经共享模块委托，不回退页面级实�
   assert.match(bridge.source, /enabled/,
     '共享模块必须处理禁用书（enabled 状态）');
 });
+
+test('增量 10 任务 04：WorldbookResolver 保持零生产消费者（唯一解析所有者裁定）', () => {
+  const resolver = files.find(item => item.path === 'shared/js/phone/worldbook-resolver.js');
+  assert.ok(resolver, 'worldbook-resolver.js 必须存在（归并裁定保留源码与测试）');
+  assert.match(resolver.source, /归并裁定/, '归并裁定头注释必须登记');
+  // 生产链路（页面与其余共享模块）不得消费 resolve()——防止出现第二决策源。
+  const productionConsumers = files
+    .filter(file => file.path !== 'shared/js/phone/worldbook-resolver.js')
+    .filter(file => /WorldbookResolver\.resolve\s*\(/.test(file.source))
+    .map(file => file.path);
+  assert.deepEqual(productionConsumers, [],
+    '出现新的 WorldbookResolver.resolve 生产消费者：必须先归并到 RoleWorldbookBindings 或重新裁定');
+});

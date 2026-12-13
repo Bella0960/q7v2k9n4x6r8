@@ -1,6 +1,19 @@
 /* ============================================================
  * worldbook-resolver.js  —— 决定「一次模型请求该注入哪些世界书」
  *
+ * 【2026-12-13 归并裁定（ARCH-DOMAIN-BOUNDARIES-20261212 增量 10 任务 04）】
+ * 本模块为「挂载→选书」决策的未接线实现：全仓零生产消费者（增量 6 清单 +
+ * context-consumer-contract 锁定）。生产链路唯一所有者是
+ * RoleWorldbookBindings.filterBooks（经 MAOMAOChatRoleContext.buildWorldbookContext，
+ * 服务 chat-detail 单聊/群聊、date/journey 线下 envelope、diary 消费方）。
+ * 两套实现职责重叠：resolve({contactId, speakerContactId, ...}) 与
+ * filterBooks 的挂载过滤语义等价（R54 显式挂载契约），本模块差异仅在
+ * diagnostics 更丰富（bindingState/boundBy/includedIds）。
+ * 处置：保留源码与本测试（worldbook-resolver.round25 / binding-scope），
+ * 由 context-consumer-contract 锁定「零生产消费者」状态——防止其静默变成
+ * 第二个决策源。如未来需要 diagnostics 能力，应把诊断字段并入
+ * RoleWorldbookBindings.filterBooks 返回值，而不是复活本模块。
+ *
  * 背景：
  *   世界书定义存在 phone_worldbooks（整库，所有角色共享同一份主数据），
  *   每本带 scope 字段：'global'（全局）| 'local'（局部）。
