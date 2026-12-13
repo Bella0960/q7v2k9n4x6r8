@@ -1500,6 +1500,12 @@ body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-di
 
       function loadCharacters() {
         try {
+          // 角色资料权威来源是角色库接口（PhoneStorage.getCharacters）。
+          var storage = window.PhoneStorage;
+          if (storage && typeof storage.getCharacters === 'function') {
+            var viaStorage = storage.getCharacters();
+            if (Array.isArray(viaStorage)) return viaStorage;
+          }
           var raw = localStorage.getItem('ai_custom_characters');
           var arr = raw ? JSON.parse(raw) : [];
           return Array.isArray(arr) ? arr : [];

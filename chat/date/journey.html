@@ -538,7 +538,10 @@ html[data-shell="1"] .live-dot{width:4px;height:4px;background:var(--sys-muted)}
     }
     var freshRole=null;
     try{
-      var roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
+      var storage = window.PhoneStorage;
+      var roles = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
       if(Array.isArray(roles))freshRole=roles.find(function(item){return item&&String(item.id)===String(roleId)})||null;
     }catch(e){}
     var meName='';

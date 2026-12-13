@@ -2990,7 +2990,10 @@ html[data-shell="1"] .date-toast{
 
     function readRoles() {
         try {
-            var list = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+            var storage = window.PhoneStorage;
+            var list = storage && typeof storage.getCharacters === 'function'
+              ? storage.getCharacters()
+              : JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
             return Array.isArray(list) ? list : [];
         } catch (e) { return []; }
     }

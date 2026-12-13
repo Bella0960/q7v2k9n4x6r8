@@ -1104,6 +1104,12 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
 
         function loadCharacters() {
             try {
+                // 角色资料权威来源是角色库接口（PhoneStorage.getCharacters）。
+                var storage = window.PhoneStorage;
+                if (storage && typeof storage.getCharacters === 'function') {
+                    var viaStorage = storage.getCharacters();
+                    if (Array.isArray(viaStorage)) return viaStorage;
+                }
                 var raw = localStorage.getItem('ai_custom_characters');
                 if (raw) {
                     var arr = JSON.parse(raw);
