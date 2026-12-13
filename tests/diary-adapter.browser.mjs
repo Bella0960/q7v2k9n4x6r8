@@ -41,6 +41,7 @@ const seedData = {
     { source: 'manual', status: 'fixed', content: '林晚的私人记忆：上周去旧书店。', createdAt: 1 }
   ]),
   api_settings: JSON.stringify({ apiKey: 'sk-probe', baseUrl: 'https://probe.invalid/v1', model: 'probe-model' }),
+  char_peek_enabled: '0',
   myProfile: JSON.stringify({ nickname: '阿毛' })
 };
 
@@ -75,9 +76,11 @@ async function main() {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e && e.message || e)));
+    const completions = [];
     await page.route('**/*', route => /\/chat\/completions/.test(route.request().url())
-      ? route.fulfill({ status: 200, contentType: 'application/json',
-          body: JSON.stringify({ choices: [{ message: { content: '今天的日记内容。' } }] }) })
+      ? (completions.push(route.request().postDataJSON()),
+        route.fulfill({ status: 200, contentType: 'application/json',
+          body: JSON.stringify({ choices: [{ message: { content: '林晚的日记：今天在画室待了一整天，把那三张内页的底稿重新描了一遍，铅笔灰蹭了满手。傍晚去旧书店翻了翻画册，回来路上买了热豆浆，感觉不错。' } }] }) }))
       : route.continue());
     await page.addInitScript(`(() => {
       window.__MAO_ACCOUNT_SCOPE__ = { ready: true, accountId: 'MAO-PROBEACCOUNT01', role: 'super_admin' };
@@ -134,6 +137,38 @@ async function main() {
       broken.code === 'ADAPTER_FAILED' && broken.message.includes('人设档案'),
       JSON.stringify(broken).slice(0, 200));
 
+    // ── D1 完整功能闭环：真实 UI 手动生成 → 适配器 → 实际请求 → 实际写盘 ──
+    await page.click('#moreBtn');
+    await page.waitForTimeout(400);
+    await page.click('#personRecordOpen');
+    await page.waitForTimeout(500);
+    await page.click('#personNameSelect');
+    await page.waitForTimeout(300);
+    await page.click('#personNameOptions button');
+    await page.waitForTimeout(300);
+    await page.click('#personRecordGenerate');
+    await page.waitForTimeout(7000);
+
+    check('D1: 恰好 1 次模型请求', completions.length === 1, 'count=' + completions.length);
+    const diaryBody = JSON.stringify(completions[0] || {});
+    check('D1: 请求 system 含适配器上下文（人设）', diaryBody.includes('自由插画师'), '');
+    check('D1: 请求 system 含挂载世界书', diaryBody.includes('画具必须按颜色排列'), '');
+    check('D1: 请求 system 含授权记忆', diaryBody.includes('上周去旧书店'), '');
+    check('D1: 请求 system 含日记任务提示', diaryBody.includes('创作一篇自己的私人日记'), '');
+    const persisted = await page.evaluate(() => {
+      const raw = localStorage.getItem('maomao_diary_entries_v1');
+      try {
+        const arr = JSON.parse(raw || '[]');
+        const charEntries = arr.filter(e => e && e.charWritten === true && e.noteType === '日记');
+        return { total: arr.length, charEntries: charEntries.map(e => ({ author: e.author, content: String(e.content || '').slice(0, 40) })) };
+      } catch (_) { return { total: -1, charEntries: [] }; }
+    });
+    check('D1: 生成结果实际写盘', persisted.total > 0 && persisted.charEntries.length === 1,
+      JSON.stringify(persisted));
+    check('D1: 写盘内容来自模型回复', persisted.charEntries.length === 1 &&
+      persisted.charEntries[0].content.includes('画室'), JSON.stringify(persisted.charEntries));
+    check('D1: 写盘归属本角色', persisted.charEntries.length === 1 &&
+      persisted.charEntries[0].author === 'role_x', '');
     check('页面无未捕获异常', errors.length === 0, JSON.stringify(errors));
     await ctx.close();
   } finally {
