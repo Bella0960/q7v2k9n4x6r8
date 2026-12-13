@@ -379,3 +379,64 @@ test('chat-group：GroupMemoryEvents 缺失 → 群记忆段显式失败（页�
   assert.equal(result.sections.groupMemory.ok, false);
   assert.equal(result.sections.groupMemory.code, 'GROUP_MEMORY_UNAVAILABLE');
 });
+
+
+/* ── offline-writing 场景（增量 10 任务 01）──────────────────────────── */
+
+function loadOfflineSandbox(overrides = {}) {
+  const w = loadSandbox({
+    accountMeta: 'MAO-PROBEACCOUNT01',
+    scope: { ready: true, accountId: 'MAO-PROBEACCOUNT01', role: 'super_admin' },
+    resultAdapter: true,
+    ...overrides
+  });
+  w.localStorage.setItem('chat_rp_protocol_', '你是{{char}}。世界书：{{worldbook}}');
+  return w;
+}
+
+const OFFLINE_OPTS = () => ({
+  scene: 'offline-writing',
+  accountId: 'MAO-PROBEACCOUNT01',
+  actingRoleId: 'role_x',
+  conversationId: 'role_x',
+  socialRole: ROLE,
+  envelope: { role: ROLE, conversationId: 'role_x', currentText: '看展览', recentMessages: [] }
+});
+
+test('offline-writing：身份验证 + envelope 直通，输出含世界书与协议', () => {
+  const w = loadOfflineSandbox();
+  const result = w.MAOMAOContextAssembler.build(OFFLINE_OPTS());
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.scene, 'offline-writing');
+  const env = result.sections.sourceEnvelope;
+  assert.equal(env.ok, true, JSON.stringify(env));
+  assert.ok(env.worldbook.includes('画具必须按颜色排列'), '挂载世界书进入 envelope');
+  assert.ok(env.expandedProtocol.includes('你是林晚'), '协议模板变量已展开');
+  assert.equal(env.worldbookPolicyReady, true);
+  const RC = w.MAOMAOChatRoleContext;
+  const direct = RC.buildSavedSourceEnvelope(OFFLINE_OPTS().envelope);
+  assert.deepEqual(JSON.parse(JSON.stringify(env)).worldbook,
+    JSON.parse(JSON.stringify(direct.worldbook)), 'envelope 段与直通调用逐字节一致');
+  assert.ok(result.warnings.includes('offline-writing-business-owned-by-date-app'),
+    '赴约业务归属边界必须登记');
+});
+
+test('offline-writing：角色不存在 / 账号不匹配 / envelope 失败透传', () => {
+  const noRole = loadOfflineSandbox({ characters: [] });
+  const r1 = noRole.MAOMAOContextAssembler.build(OFFLINE_OPTS());
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, 'ROLE_NOT_FOUND');
+
+  const w = loadOfflineSandbox();
+  const r2 = w.MAOMAOContextAssembler.build({ ...OFFLINE_OPTS(), accountId: 'MAO-OTHERACCOUNT01' });
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'ACCOUNT_SCOPE_MISMATCH');
+
+  // envelope 失败原样透传（无协议 → envelope 自身 code 'protocol'）。
+  const noProtocol = loadOfflineSandbox();
+  noProtocol.localStorage.setItem('chat_rp_protocol_', '');
+  const r3 = noProtocol.MAOMAOContextAssembler.build(OFFLINE_OPTS());
+  assert.equal(r3.ok, true, '身份验证独立于 envelope 失败');
+  assert.equal(r3.sections.sourceEnvelope.ok, false);
+  assert.equal(r3.sections.sourceEnvelope.code, 'protocol');
+});

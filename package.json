@@ -107,7 +107,8 @@
     "test:chat:social:browser": "node tests/chat-social-context-failclosed.browser.mjs",
     "test:chat:group:browser": "node tests/chat-group-context.browser.mjs",
     "test:app:adapters": "node --test tests/app-adapters.test.mjs tests/context-assembler.test.mjs",
-    "test:chat:account:browser": "node tests/chat-account-switch.browser.mjs"
+    "test:chat:account:browser": "node tests/chat-account-switch.browser.mjs",
+    "test:date:context:browser": "node tests/date-context.browser.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",

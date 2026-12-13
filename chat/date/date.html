@@ -16,6 +16,7 @@
 <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
 <script src="../../shared/js/phone/chat-context-policy.js?v=20261118groupvoice1"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
+    <script src="../../shared/js/phone/context-assembler.js?v=20261213ca2"></script>
 <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
 <style>
   /* ============================================================
@@ -3539,14 +3540,35 @@ html[data-shell="1"] .date-toast{
             savedUserName = String(JSON.parse(localStorage.getItem('myProfile') || '{}').nickname || '');
         } catch (_) {}
         const sourceResolver = window.MAOMAOChatRoleContext;
-        const source = sourceResolver && typeof sourceResolver.buildSavedSourceEnvelope === 'function'
-            ? sourceResolver.buildSavedSourceEnvelope({
-                role:currentRole, storage:localStorage, conversationId:roleId,
-                contextPolicy:window.ChatContextPolicy,
-                currentText:String(nudge || '') + ' ' + String(sceneName || ''),
-                recentMessages:promptHistory, userName:savedUserName,
-                defaultProtocol:window.MAOMAO_RP_DEFAULT_PROTOCOL
-            }) : {ok:false,code:'resolver'};
+        // 统一上下文协调（赴约/线下写作）：账号与角色身份验证经 ContextAssembler，
+        // envelope 经 buildSavedSourceEnvelope 直通（内部含账号作用域校验、绑定桥、
+        // 注入策略）；赴约业务（叙事、文风、历史快照、界面）仍归本应用。协调模块
+        // 缺失或硬失败时本轮停止，禁止回退页面内旧算法。
+        const sourceAssembler = window.MAOMAOContextAssembler;
+        let source;
+        if (sourceAssembler && typeof sourceAssembler.build === 'function') {
+            const built = sourceAssembler.build({
+                scene: 'offline-writing',
+                accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '',
+                actingRoleId: String(currentRole && currentRole.id || ''),
+                conversationId: String(roleId),
+                socialRole: currentRole,
+                envelope: {
+                    role:currentRole, storage:localStorage, conversationId:roleId,
+                    contextPolicy:window.ChatContextPolicy,
+                    currentText:String(nudge || '') + ' ' + String(sceneName || ''),
+                    recentMessages:promptHistory, userName:savedUserName,
+                    defaultProtocol:window.MAOMAO_RP_DEFAULT_PROTOCOL
+                }
+            });
+            source = built.ok ? built.sections.sourceEnvelope : {ok:false, code:built.code};
+        } else if (sourceResolver && typeof sourceResolver.buildSavedSourceEnvelope === 'function') {
+            console.error('[ChatPersonaSources] context assembler unavailable');
+            toast('上下文协调模块不可用，本轮已停止');
+            return;
+        } else {
+            source = {ok:false, code:'resolver'};
+        }
         if (!source.ok) {
             toast('角色档案、伴侣协议或世界书未完整加载（' + source.code + '），本轮已停止');
             return;

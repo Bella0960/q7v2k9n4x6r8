@@ -26,6 +26,7 @@
   var ACCOUNT_ID_PATTERN = /^MAO-[A-Z0-9]{12,24}$/;
   var CHAT_SINGLE = 'chat-single';
   var CHAT_GROUP = 'chat-group';
+  var OFFLINE_WRITING = 'offline-writing';
 
   function readAccountIdentity() {
     var doc = global.document;
@@ -107,6 +108,83 @@
       if (member && !Array.isArray(member) && String(member.id) === id) return member;
     }
     return null;
+  }
+
+  /* offline-writing 场景（赴约/线下写作）：账号与角色身份验证后，把既有
+   * MAOMAOChatRoleContext.buildSavedSourceEnvelope 的完整结果原样透传给调用方。
+   * 赴约/线下业务（叙事、文风、历史快照、界面）仍归各自应用；协调层只验证
+   * 身份并协调 envelope，不复制 envelope 内的世界书/协议/人设算法。
+   * opts: { accountId, actingRoleId, conversationId, socialRole,
+   *         envelope: buildSavedSourceEnvelope 的原始参数对象 } */
+  function buildOfflineWriting(opts) {
+    var warnings = [];
+
+    // ---- 第 1 步：验证账号身份 ----
+    var identity = readAccountIdentity();
+    if (!identity.ok) return { ok: false, code: identity.code };
+    var accountId = identity.accountId;
+    var callerAccount = String(opts.accountId == null ? '' : opts.accountId).trim();
+    if (callerAccount && accountId && callerAccount !== accountId) {
+      return { ok: false, code: 'ACCOUNT_SCOPE_MISMATCH' };
+    }
+
+    // ---- 第 2 步：验证当前角色（result 契约，损坏不掩盖）----
+    var actingRoleId = String(opts.actingRoleId == null ? '' : opts.actingRoleId).trim();
+    if (!actingRoleId) return { ok: false, code: 'ROLE_NOT_SPECIFIED' };
+    var storage = global.PhoneStorage;
+    var rolesResult = resultArray(storage, 'getCharacters');
+    if (rolesResult === null) return { ok: false, code: 'CHARACTER_SERVICE_UNAVAILABLE' };
+    if (!rolesResult.ok) {
+      return { ok: false, code: mapStorageCode(rolesResult.error && rolesResult.error.code, 'ROLE') };
+    }
+    var storedRole = findRoleById(rolesResult.value || [], actingRoleId);
+    if (!storedRole) return { ok: false, code: 'ROLE_NOT_FOUND' };
+
+    var roleContext = global.MAOMAOChatRoleContext;
+
+    // ---- 第 5 步：角色人设 + 世界书 + 协议（buildSavedSourceEnvelope 直通；
+    // envelope 内部已含账号作用域校验、群发言者校验、绑定桥与注入策略）----
+    var envelope = { ok: false, code: 'SECTION_UNAVAILABLE' };
+    if (!roleContext || typeof roleContext.buildSavedSourceEnvelope !== 'function') {
+      envelope = { ok: false, code: 'CHAT_ROLE_CONTEXT_UNAVAILABLE' };
+    } else {
+      var env = capture(function () {
+        return roleContext.buildSavedSourceEnvelope(opts.envelope || {});
+      });
+      envelope = env.ok ? env.value : { ok: false, code: 'ENVELOPE_READ_FAILED', error: env.error };
+    }
+
+    // ---- 边界登记 ----
+    warnings.push('offline-writing-business-owned-by-date-app');
+    warnings.push('history-snapshot-authority-remains-with-page');
+    warnings.push('life-events-included-in-envelope-output');
+
+    return {
+      ok: true,
+      accountId: accountId,
+      accountMode: identity.mode,
+      actingRoleId: actingRoleId,
+      conversationId: String(opts.conversationId == null ? '' : opts.conversationId).trim(),
+      scene: OFFLINE_WRITING,
+      contextVersion: CONTEXT_VERSION,
+      sections: {
+        character: { ok: true, roleId: actingRoleId, resolvedVia: 'PhoneStorage.result.getCharacters' },
+        userProfile: null,
+        worldbook: envelope.ok ? { ok: true, worldbook: envelope.worldbook,
+          activeBookCount: envelope.activeBookCount, worldbookPolicyReady: envelope.worldbookPolicyReady === true }
+          : envelope,
+        personalMemory: null,
+        groupMemory: null,
+        relationships: null,
+        roleState: { ok: true, personaIncomplete: !!(envelope && envelope.persona === undefined &&
+          roleContext && typeof roleContext.isPersonaIncomplete === 'function' &&
+          roleContext.isPersonaIncomplete(opts.socialRole || storedRole)) },
+        lifeEvents: null,
+        appContext: null,
+        sourceEnvelope: envelope
+      },
+      warnings: warnings
+    };
   }
 
   /* chat-group 场景：本轮发言角色上下文 + 群身份/归属验证 + 群公开记忆白名单。
@@ -285,11 +363,12 @@
 
     // ---- 场景适配器分发（chat-single / chat-group）----
     var scene = String(opts.scene || '');
-    if (scene !== CHAT_SINGLE && scene !== CHAT_GROUP) {
+    if (scene !== CHAT_SINGLE && scene !== CHAT_GROUP && scene !== OFFLINE_WRITING) {
       return { ok: false, code: 'SCENE_ADAPTER_UNAVAILABLE',
-        message: 'ContextAssembler v1 仅支持 chat-single 与 chat-group 场景' };
+        message: 'ContextAssembler v1 支持 chat-single / chat-group / offline-writing 场景' };
     }
     if (scene === CHAT_GROUP) return buildChatGroup(opts);
+    if (scene === OFFLINE_WRITING) return buildOfflineWriting(opts);
 
     var warnings = [];
 

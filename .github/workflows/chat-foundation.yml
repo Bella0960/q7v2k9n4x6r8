@@ -61,6 +61,8 @@ jobs:
         run: node tests/chat-group-context.browser.mjs
       - name: Verify dual-account isolation and late-response protection in real Chromium
         run: node tests/chat-account-switch.browser.mjs
+      - name: Verify date offline-writing unified context in real Chromium
+        run: node tests/date-context.browser.mjs
       - name: Build and verify production assets
         run: npm run build
       - name: Verify initial call titles in Chromium
