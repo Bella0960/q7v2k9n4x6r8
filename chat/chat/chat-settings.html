@@ -2341,7 +2341,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     function syncGroupCard(g) {
       showIdentity(g.name || '群聊', g.avatar);
       document.querySelector('.archive-settings-kicker').textContent =
-        (Array.isArray(g.members) ? g.members.length : 0) + ' MEMBERS';
+        (1 + (Array.isArray(g.members) ? g.members.length : 0)) + ' MEMBERS';
       renderGroupCover(g);
     }
     syncGroupCard(selectedGroup);
@@ -3147,6 +3147,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   }
 
   if (actionBackground && bgFileInput) {
+    const returnToGroup = isGroupSetting && new URLSearchParams(location.search).get('wallpaper') === '1';
     const dialog = document.getElementById('archiveWallpaper');
     const preview = dialog.querySelector('.wallpaper-preview');
     const save = dialog.querySelector('[data-save]');
@@ -3167,6 +3168,10 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       dialog.close();
       draft = '';
       preview.style.backgroundImage = 'none';
+      if (returnToGroup) {
+        if (document.referrer.split('?')[0] === new URL('group-play.html', location.href).href) history.back();
+        else location.replace('group-play.html?id=' + encodeURIComponent(roleId));
+      }
     }
     dialog.addEventListener('cancel', event => { event.preventDefault(); closePreview(); });
     dialog.querySelector('[data-back]').onclick = closePreview;
@@ -3229,6 +3234,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
         dialog.querySelector('[role=status]').textContent = error.message || '壁纸保存失败，请重试';
       } finally { saving = save.disabled = false; }
     };
+    if (returnToGroup) actionBackground.click();
   }
 
   refreshBgSub();

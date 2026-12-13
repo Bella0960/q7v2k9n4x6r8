@@ -157,7 +157,7 @@
       var name = group.name || '未命名群聊';
       var me = profile();
 
-      // The photo is intentionally text-free. Background takes precedence over group avatar.
+      // R21 keeps the group portrait, shared cover and personal chat wallpaper distinct.
       var cover = button('', 'cover');
       cover.className = 'group-home-cover';
       cover.setAttribute('aria-label', '管理群图片');
@@ -171,10 +171,12 @@
         photo.hidden = false;
         cover.classList.add('has-photo');
       }
-      if(!/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(group.avatar||''))usePhoto(group.avatar);
+      var covers = ['snow', 'forest', 'ridge'];
+      var selectedCover = covers.includes(group.archiveCover);
+      usePhoto('./assets/r21-' + (selectedCover ? group.archiveCover : 'snow') + '.jpg');
       photo.addEventListener('error',function(){photo.hidden=true;cover.classList.remove('has-photo');});
       cover.append(photo);
-      if (wallpaper && typeof wallpaper.getByKey === 'function') {
+      if (!selectedCover && wallpaper && typeof wallpaper.getByKey === 'function') {
         Promise.resolve(wallpaper.getByKey(bgKey)).then(function (url) {
           if (typeof url === 'string' && /^data:image\//i.test(url)) usePhoto(url);
         }).catch(function () {});
@@ -382,7 +384,9 @@
         if (!current) return;
         var changeAvatar = button('更换群头像', 'avatar');
         changeAvatar.disabled = governance.rank(current.group, '__user') < 2;
-        show('群图片', [changeAvatar, button('更换群背景', 'background')]);
+        var actions = [changeAvatar, button('更换群背景', 'background')];
+        if (governance.rank(current.group, '__user') >= 3) actions.push(button('更换群封面', 'cycle-cover'));
+        show('群图片', actions);
       },
       expand: function () {
         drawerExpanded = !drawerExpanded;
@@ -443,7 +447,20 @@
       mute: function (id) { apply('mute', id); },
       unmute: function (id) { apply('unmute', id); },
       avatar: function () { chooseImage('avatar'); },
-      background: function () { chooseImage('background'); },
+      'cycle-cover': function () {
+        var current = state();
+        if (!current || governance.rank(current.group, '__user') < 3) return;
+        var covers = ['snow', 'forest', 'ridge'];
+        current.group.archiveCover = covers[(Math.max(0, covers.indexOf(current.group.archiveCover)) + 1) % covers.length];
+        if (!current.save()) return report('群封面未保存');
+        dialog.close();
+        render();
+      },
+      background: function () {
+        if (!state()) return;
+        if (dialog.open) return chooseImage('background');
+        location.href = 'chat-settings.html?roleId=' + encodeURIComponent(gid) + '&groupOptions=1&wallpaper=1';
+      },
       'reset-background': async function () {
         try {
           if (!state() || !await wallpaper.removeByKey(bgKey)) return report('背景恢复失败。');

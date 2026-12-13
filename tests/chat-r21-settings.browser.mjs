@@ -59,6 +59,15 @@ try {
       await page.tap('#archiveWallpaper [data-back]');
     }
     assert.notEqual(await read('g1'),await read('peer'));
+    await page.goto(base+'group-play.html?id=g1');
+    await page.locator('.group-home-photo').waitFor();
+    assert.match(await page.getAttribute('.group-home-photo','src'),/forest/);
+    assert.equal(await page.innerText('.group-home-name'),'群名');
+    await page.tap('.archive-group-folder[data-archive-folder="03"] > summary');
+    await page.tap('[data-group-action="background"]');
+    await page.locator('#archiveWallpaper[open]').waitFor();
+    await page.tap('#archiveWallpaper [data-back]');
+    await page.waitForURL(base+'group-play.html?id=g1');
     await page.goto(base+'chat-detail.html?id=g1');
     await page.waitForFunction(async ()=>getComputedStyle(document.getElementById('chat-messages')).backgroundImage.includes(await MAOMAOWallpaperStore.getByKey('chat_bg_g1')));
     await page.goto(base+'chat-detail.html?id=peer');
