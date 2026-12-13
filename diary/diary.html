@@ -539,26 +539,55 @@ html,body{background:#f7f7f8}
 .person-record-hint{font-size:10px;color:#888;line-height:1.6;margin:12px 0 0}
 .person-record-status{padding:12px 0;color:#777;font-size:12px;line-height:1.7}
 @media(max-width:500px){.person-record-backdrop{position:fixed}}
+/* Diary Archive V19 V4 — structure-driven visual (approved 65e9d153…). Real entries only. */
+.v4-diary{background:#f7f7f7;--ink:#111;--body:#333;--muted:#999;--faint:#b5b5b5;--line:#eaeaea;--rule:#d0d0d0;--accent:#886060;--serif:'Songti SC','STSong','Noto Serif SC','SimSun',Georgia,serif;--mono:'Courier New',monospace}
+.v4-diary .app-head.v4-nav{padding:calc(18px + env(safe-area-inset-top,0px)) 25px 12px;align-items:center;gap:8px}
+.v4-nav-btn{border:0;background:transparent;font:8px var(--mono);letter-spacing:1.4px;color:#888;padding:4px 0;min-height:30px;min-width:44px;text-align:left;white-space:nowrap}
+.v4-nav-btn:last-child{text-align:right}
+.v4-nav-btn:active{color:var(--accent)}
+.v4-nav-spacer{flex:1}
+.v4-diary .app-scroll{padding:0;background:#f7f7f7}
+.v4-bg{position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(circle at 72% 16%,#dcdcdc 0,transparent 46%),radial-gradient(circle at 18% 78%,#e4e4e4 0,transparent 52%);filter:grayscale(1) contrast(1.1) brightness(1.15);opacity:.16}
+.v4-home{position:relative;min-height:calc(100% - 4px);padding:64px 25px 120px;display:flex;flex-direction:column;justify-content:center}
+.v4-home>*{position:relative;z-index:1}
+.v4-home .bigdate{font:400 96px/1 var(--serif);letter-spacing:-.06em;color:#151515;margin:0 0 26px}
+.v4-home .bigdate span{font-size:34px;color:#b0b0b0;letter-spacing:-.03em}
+.v4-home .quote{font:400 17px/1.7 var(--serif);letter-spacing:.02em;color:#222;border-left:1px solid var(--rule);padding-left:14px;margin:0 0 46px;max-width:280px}
+.v4-home .quote .sub{display:block;font:8px/1.4 var(--mono);letter-spacing:1.6px;color:#9a9a9a;margin-top:9px}
+#fragments{display:flex;flex-direction:column}
+#fragments .fragment{display:flex;align-items:baseline;gap:16px;border:0;border-bottom:1px solid var(--line);background:transparent;padding:13px 0;text-align:left;min-height:34px}
+#fragments .fragment .mono{font:9px var(--mono);letter-spacing:1px;color:#9a9a9a;flex:0 0 46px}
+#fragments .fragment .serif{font:400 13px/1.5 var(--serif);color:#333;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fragments .fragment:active{background:transparent;color:var(--accent)}
+.v4-empty{font:11px/1.7 var(--serif);color:#aaa;padding:12px 0}
+.v4-diary .bottom-tabs.v4-tabs{padding:0 25px calc(16px + env(safe-area-inset-bottom,0px));background:transparent;border-top:0;backdrop-filter:none;gap:0;align-items:center}
+.v4-tabs .tab-btn{min-width:0;padding:8px 6px;min-height:30px;font:8px var(--mono);letter-spacing:1.2px;color:#aaa;flex:0 0 auto;white-space:nowrap}
+.v4-tabs .tab-btn.active{color:#111}
+.v4-tabs .tab-btn.active span{border-bottom:1px solid #111;padding-bottom:2px}
+.v4-tabs .v4-write{flex:1;text-align:center;color:#777;white-space:nowrap;padding:8px 14px}
+.v4-tabs .v4-write span{font-size:8px;letter-spacing:1px}
+.v4-diary .editor-backdrop,.v4-diary .menu-backdrop,.v4-diary .reader-backdrop,.v4-diary .person-record-backdrop{background:rgba(240,240,240,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);align-items:center}
+.v4-diary .editor-sheet,.v4-diary .menu-sheet,.v4-diary .reader-book,.v4-diary .person-record-card{border-radius:0;border:1px solid var(--rule);box-shadow:0 12px 40px rgba(0,0,0,.06);max-width:430px}
+.v4-diary input,.v4-diary textarea{border-radius:0!important;box-shadow:none!important;outline:none!important;border-top:0!important;border-left:0!important;border-right:0!important;border-bottom:1px solid var(--rule)!important}
+.v4-diary input:focus,.v4-diary textarea:focus{border-bottom-color:#666!important}
+@media(prefers-reduced-motion:reduce){.v4-diary *{transition:none!important}}
 </style>
 </head>
 <body>
-<div class="phone-mockup">
-  <header class="app-head">
-    <div class="head-left">
-      <button class="round-btn" id="backHome" aria-label="返回桌面" title="返回桌面"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg></button>
-    </div>
-    <div class="head-actions">
-      <button class="round-btn" id="searchToggle" aria-label="搜索日记" title="搜索"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.6"/><path d="m16 16 4.5 4.5"/></svg></button>
-      <button class="round-btn" id="moreBtn" aria-label="更多选项" title="更多"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
-    </div>
+<div class="phone-mockup v4-diary">
+  <header class="app-head v4-nav">
+    <button id="backHome" class="v4-nav-btn" aria-label="返回桌面" title="返回桌面">[ BACK ]</button>
+    <span class="v4-nav-spacer"></span>
+    <button id="searchToggle" class="v4-nav-btn" aria-label="搜索日记" title="搜索">[ 中文 ]</button>
+    <button id="moreBtn" class="v4-nav-btn" aria-label="更多选项" title="更多">[ ARCHIVE ]</button>
   </header>
   <main class="app-scroll" id="appScroll"><div id="viewRoot"></div></main>
-  <nav class="bottom-tabs" aria-label="日记导航">
-    <button class="tab-btn active" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v15H4z"/><path d="M8 3.5v4M16 3.5v4M4 10h16M8 14h4M8 17h7"/></svg><span>记录</span></button>
-    <button class="tab-btn" data-view="calendar"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></svg><span>日历</span></button>
-    <button class="tab-add diary-write-fab" id="newEntryBtn" aria-label="写日记" title="写一篇日记"><svg viewBox="0 0 24 24"><path d="m4 17.5 10.8-10.8a2.1 2.1 0 0 1 3 3L7 20.5 3 21z"/><path d="m13.5 8.5 3 3"/></svg></button>
-    <button class="tab-btn" data-view="favorites"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg><span>收藏</span></button>
-    <button class="tab-btn" data-view="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>关于</span></button>
+  <nav class="bottom-tabs v4-tabs" aria-label="日记导航">
+    <button class="tab-btn active" data-view="home"><span>ARCHIVE</span></button>
+    <button class="tab-btn" data-view="calendar"><span>CALENDAR</span></button>
+    <button class="tab-btn v4-write" id="newEntryBtn" aria-label="写日记" title="写一篇日记"><span>WRITE NEW ENTRY&nbsp; —————&nbsp; +</span></button>
+    <button class="tab-btn" data-view="favorites"><span>FAVORITES</span></button>
+    <button class="tab-btn" data-view="about"><span>ABOUT</span></button>
   </nav>
 
   <div class="editor-backdrop" id="editorBackdrop" role="dialog" aria-modal="true" aria-labelledby="editorHeading">
@@ -1242,11 +1271,29 @@ html,body{background:#f7f7f8}
   }
   function renderHome(){
     var list=filteredEntries();
-    var filters=['日记','备忘'];
-    return '<section class="diary-list-head"><div><span class="diary-kicker">A LITTLE RECORD OF LIFE</span><h1 class="head-en">Journal</h1></div><span class="diary-total">'+entries.length+' 篇</span></section>'+
-      '<div class="diary-search '+(searchOpen||query?'is-open':'')+'" id="searchWrap">'+svg('search')+'<input id="diarySearch" type="search" value="'+esc(query)+'" placeholder="搜索日记" aria-label="搜索日记"><button class="mini-action" id="clearSearch" style="'+(query?'':'display:none')+'" aria-label="清除搜索">×</button></div>'+
-      '<div class="diary-list-tools"><div class="diary-type-filter">'+filters.map(function(f){return '<button class="filter-chip '+(noteTypeFilter===f?'active':'')+'" data-note-type-filter="'+esc(f)+'" aria-pressed="'+(noteTypeFilter===f)+'">'+esc(f)+'</button>'}).join('')+'</div><span class="type-en" aria-hidden="true">DAILY NOTES</span></div>'+
-      (personWriting?'<div class="person-record-status" role="status">'+esc(personWriting.name)+' 正在写'+(personWriting.kind==='备忘'?'备忘录':'日记')+'…</div>':personWritingError?'<div class="person-record-status" role="status">'+esc(personWritingError)+'</div>':'')+renderCards(list,'还没有记录','点一下左下角的笔，写日记或备忘录。');
+    // V19 V4 archive composition: one large date + quote + time fragments.
+    // All content comes from real diary entries (no sample data).
+    var sorted=list.slice().sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''))});
+    var lead=sorted[0];
+    var dateKey=lead?String(lead.date||todayKey()):todayKey();
+    var dp=dateKey.split('-');
+    var bigDay=dp[2]||'01', bigMonth=dp[1]||'01';
+    var leadText=lead?String(lead.content||lead.title||''):'';
+    var quote=leadText?leadText.split(/[\n。！？]/)[0].slice(0,24):'还没有写下这一页';
+    var frags=sorted.slice(0,6).map(function(e){
+      var t=String(e.time||'').slice(0,5);
+      if(!t){var ts=e.createdAt||e.updatedAt;if(ts){var d=new Date(ts);if(!isNaN(d.getTime()))t=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}}
+      var frag=String(e.content||e.title||'这一天，留下一点空白。').split(/[\n。！？]/)[0].slice(0,30);
+      return '<button class="fragment" data-open-entry="'+esc(e.id)+'"><span class="mono">'+esc(t||shortDate(e.date))+'</span><span class="serif">'+esc(frag)+'</span></button>';
+    }).join('');
+    return '<div class="diary-bg v4-bg" aria-hidden="true"></div>'+
+      '<div class="diary-home v4-home">'+
+        '<div class="bigdate">'+esc(bigDay)+'<span>.'+esc(bigMonth)+'</span></div>'+
+        '<div class="quote">“ '+esc(quote)+' ”<span class="sub">THE QUIET BEFORE EVERYTHING.</span></div>'+
+        '<div id="fragments">'+(frags||'<div class="v4-empty">还没有记录。写下第一篇。</div>')+'</div>'+
+      '</div>'+
+      (searchOpen?'<div class="diary-search is-open" id="searchWrap">'+svg('search')+'<input id="diarySearch" type="search" value="'+esc(query)+'" placeholder="搜索日记" aria-label="搜索日记"><button class="mini-action" id="clearSearch" aria-label="清除搜索">×</button></div>':'')+
+      (personWriting?'<div class="person-record-status" role="status">'+esc(personWriting.name)+' 正在写'+(personWriting.kind==='备忘'?'备忘录':'日记')+'…</div>':personWritingError?'<div class="person-record-status" role="status">'+esc(personWritingError)+'</div>':'');
   }
   function renderCalendar(){
     var first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);

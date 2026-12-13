@@ -1802,34 +1802,46 @@ html[data-shell="1"] .date-toast{
     background:radial-gradient(120% 72% at 50% 0%,rgba(32,32,32,.90),rgba(26,26,26,.92) 46%,rgba(20,20,20,.95) 100%);
   }
 }
+.v5-scene{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--line:#EAEAEA;--accent:#886060;--serif:"Songti SC","STSong",Georgia,serif;--mono:"Courier New",monospace}
+.v5-scene .scene-bg{filter:grayscale(100%) contrast(1.08);opacity:.10}
+.v5-scene .scene-header{display:flex;justify-content:space-between;padding:calc(20px + env(safe-area-inset-top,0px)) 25px 15px;z-index:60;gap:8px}
+.top-avatar-wrap{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:transparent;padding:0}
+.avatar-frame{width:34px;height:34px;border:1px solid #eaeaea;border-radius:50%;overflow:hidden;background:#ececec}
+.top-avatar{width:100%;height:100%;border-radius:50%;background-size:cover}
+.top-name{font:9px var(--mono);letter-spacing:1px;color:#333}
+.scene-meta{display:flex;flex-direction:column;gap:3px;align-items:flex-end;border:0;border-bottom:1px solid var(--line);background:transparent;font:8px/1.4 var(--mono);letter-spacing:1px;color:var(--accent);text-align:right}
+.v5-back,.v5-menu{border:0;background:transparent;font:8px var(--mono);letter-spacing:1px;color:#999;padding:3px 0}
+.v5-scene .narration{font:italic 400 13px/1.9 var(--serif);color:#444}
+.v5-scene .narration-wrap{border-bottom:1px solid var(--line);margin-bottom:22px;padding-bottom:18px}
+.v5-scene .dialogue .text{font:400 17px/1.7 var(--serif);color:#1a1a1a}
+.v5-scene .dialogue .scene-block-label{font:8px var(--mono);letter-spacing:1.4px;color:var(--accent)}
+.v5-scene .composer-tip{font:8px var(--mono);letter-spacing:1.6px;color:#aaa;text-align:center;padding:6px 0 2px}
+.v5-scene .scene-composer textarea{font:13px/1.6 var(--serif);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;outline:none;resize:none}
+.v5-scene .scene-composer textarea:focus{border-bottom-color:#666;box-shadow:none}
+.v5-scene .scene-gen-label,.v5-scene .send-btn{font:9px var(--mono);letter-spacing:1.2px}
+.scene-quote-slot{display:none}
+
 </style>
 </head>
 <body>
-<div class="page sys-root">
-  <div class="scene-bg" aria-hidden="true"></div>
-  <header class="masthead sys-header scene-header">
-    <a class="mast-link scene-nav" id="backLink" href="../chat/chat-detail.html" aria-label="返回桌面">[ BACK ]</a>
-    <span class="mast-word scene-word" aria-hidden="true">OFFLINE</span>
-    <div class="mast-right scene-actions">
-      <button class="mast-action scene-nav menu-trigger" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
-    </div>
-
+<div class="page sys-root v5-scene">
+  <div class="scene-bg" id="sceneBg" aria-hidden="true"></div>
+  <canvas class="snow-canvas" id="snowCanvas" aria-hidden="true"></canvas>
+  <header class="scene-header">
+    <button class="top-avatar-wrap" id="profileBtn" type="button" aria-label="角色资料">
+      <span class="avatar-frame"><span class="character-portrait top-avatar" id="characterPortrait" aria-hidden="true"><span id="characterInitial">TA</span></span></span>
+      <span class="top-name" id="byName">TA</span>
+    </button>
+    <button class="scene-meta" id="sceneMeta" type="button" aria-label="赴约设置" title="赴约设置">
+      <span class="place" id="byMeta">SAPPORO / CAFE</span>
+      <span class="weather" id="weatherDisplay">面对面</span>
+    </button>
+    <a class="v5-back" id="backLink" href="../chat/chat-detail.html" aria-label="返回桌面">[ BACK ]</a>
+    <button class="v5-menu" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
   </header>
-
-  <!-- 沉浸式阅读器：角色信息毛玻璃卡片 -->
   <h1 class="title" id="dateTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">线下模式</h1>
-  <div class="role-info-card scene-identity" id="byline">
-    <span class="character-portrait scene-avatar top-avatar-wrap" id="characterPortrait" aria-hidden="true">
-      <span id="characterInitial">TA</span>
-    </span>
-    <div class="scene-identity-copy">
-      <div class="card-name scene-name" id="byName">TA</div>
-      <div class="card-desc scene-meta" id="byMeta">面对面</div>
-    </div>
-    <div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div>
-  </div>
-
-  <main class="story sys-scroll scene-scroll" id="story" tabindex="0" aria-label="线下场景"></main>
+  <div class="scene-quote-slot" id="byline"><div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div></div>
+<main class="story sys-scroll scene-scroll" id="story" tabindex="0" aria-label="线下场景"></main>
 
   <section class="reply-suggestions reply-options" id="replySuggestionsPanel" aria-label="AI 自动回复选项" hidden>
     <div class="reply-suggestions-head">
@@ -1842,6 +1854,7 @@ html[data-shell="1"] .date-toast{
     <p class="reply-suggestions-status" id="replySuggestionsStatus" aria-live="polite">根据当前剧情与已勾选的预设生成回复。</p>
     <div class="reply-suggestions-list" id="replySuggestionsList"></div>
   </section>
+  <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
     <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
     <button type="button" class="reply-options-trigger scene-gen" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">

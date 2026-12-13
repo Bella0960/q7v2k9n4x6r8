@@ -315,31 +315,43 @@
   }
 
 
+.appearance-v4{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--line:#EAEAEA;--accent:#886060;--serif:"Songti SC","STSong",Georgia,serif;--mono:"Courier New",monospace}
+.appearance-v4 .header.v4-head{padding:calc(20px + env(safe-area-inset-top,0px)) 25px 8px;display:flex;justify-content:space-between;align-items:center;border:0;background:transparent}
+.v4-back{border:0;background:transparent;font:8px var(--mono);letter-spacing:1.2px;color:#888;padding:4px 0;min-height:24px}
+.v4-index{font:8px var(--mono);letter-spacing:1.4px;color:#aaa}
+.v4-hero{padding:22px 25px 26px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end}
+.v4-hero h1{font:400 34px/1.2 var(--serif);letter-spacing:.02em;color:#151515;margin:0}
+.v4-form{font:400 40px/1 var(--serif);color:#d8d8d8;text-align:right}
+.v4-form small{display:block;font:8px var(--mono);letter-spacing:1.4px;color:#aaa;margin-top:8px}
+.appearance-v4 .content{padding:0 25px 40px}
+.appearance-v4 .group-title{font:8px var(--mono);letter-spacing:1.5px;color:#999;border-bottom:1px solid var(--line);padding:22px 0 8px;margin:0;display:flex;justify-content:space-between}
+.appearance-v4 .group-title small{font-size:8px;color:#bbb}
+.appearance-v4 .card{border:0;border-radius:0;background:transparent;box-shadow:none;padding:0;margin:0}
+.appearance-v4 .row{border:0;border-bottom:1px dashed var(--line);border-radius:0;background:transparent;padding:14px 0}
+.appearance-v4 .row-title{font:400 14px var(--serif);letter-spacing:.02em}
+.appearance-v4 .row-sub{font:8px var(--mono);letter-spacing:.06em;color:#999}
+.appearance-v4 .row-icon,.appearance-v4 .row-check{border-radius:0;background:transparent}
+.appearance-v4 .btn-primary,.appearance-v4 .btn-secondary,.appearance-v4 .wallpaper-actions button{border-radius:0;box-shadow:none}
+.appearance-v4 input,.appearance-v4 textarea{border-radius:0!important;box-shadow:none!important}
+.appearance-v4 input:focus,.appearance-v4 textarea:focus{border-bottom:1px solid #666!important;box-shadow:none!important;outline:none!important}
+
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 </head>
 <body>
-<div class="phone-mockup">
+<div class="phone-mockup appearance-v4">
 
-  <div class="status-bar">
-    <span class="status-time">09:41</span>
-    <div class="status-icons">
-      <svg width="15" height="10" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1 8.5V3.5M5.5 9.5V2.5M10 10V1.5M14.5 8V4"/></svg>
-      <svg width="18" height="10" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="2" width="13" height="8" rx="2"/><path d="M16 5v2"/></svg>
-    </div>
-  </div>
-
-  <header class="header">
-    <button type="button" class="icon-btn" onclick="location.href='settings.html'" aria-label="返回">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-    </button>
-    <h1 class="header-title">Appearance</h1>
+  <header class="header v4-head">
+    <button type="button" id="appBack" class="v4-back" onclick="location.href='settings.html'" aria-label="返回">[ BACK ]</button>
+    <span class="v4-index">05 / PERSONAL SYSTEM / SETTINGS</span>
   </header>
-
-  <main class="content">
+  <div class="v4-hero">
+    <h1>外观与显示</h1>
+    <span class="v4-form">FORM<small>[ VISUAL FIELD ]</small></span>
+  </div>  <main class="content">
 
     <!-- 图标样式 -->
-    <div class="group-title">ICON STYLE</div>
+    <div class="group-title"><span>01 / THEME</span><small>ICON STYLE</small></div>
     <section class="card">
       <div class="row" id="rowGlass" data-style="glass">
         <div class="row-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2.5 4 6 6.5 6 9.5a6 6 0 0 1-12 0C6 9.5 9.5 7 12 3z"/></svg></div>
@@ -360,7 +372,7 @@
     </section>
 
     <!-- 独立主题切换：不影响图标、壁纸等原有外观配置 -->
-    <div class="group-title">INTERFACE THEME</div>
+    <div class="group-title"><span>02 / APPEARANCE</span><small>INTERFACE THEME</small></div>
     <section class="card theme-picker" aria-label="界面主题">
       <div class="row theme-row" id="themeClassicOption" data-theme-value="classic" role="button" tabindex="0" aria-label="切换经典极简主题">
         <div class="theme-thumb theme-thumb-classic" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -384,7 +396,7 @@
     </div>
 
     <!-- 壁纸 -->
-    <div class="group-title">WALLPAPER</div>
+    <div class="group-title"><span>03 / WALLPAPER &amp; ICONS</span><small>IMAGE ARCHIVE</small></div>
     <section class="card">
       <div class="wallpaper-preview" id="wallpaperPreviewBox">
         <div class="wallpaper-empty" id="wallpaperEmptyText">当前：纯白默认</div>
