@@ -1821,6 +1821,59 @@ html[data-shell="1"] .date-toast{
 .v5-scene .scene-gen-label,.v5-scene .send-btn{font:9px var(--mono);letter-spacing:1.2px}
 .scene-quote-slot{display:none}
 
+
+/* ===== V19-V5 赴约设置抽屉（签收原件 1:1） ===== */
+/* 新增：左侧隐藏目录；关闭时不占据主页面空间 */
+.v5-scene .scrim {position:absolute;inset:0;background:rgba(40,40,40,.09);z-index:79;opacity:0;visibility:hidden;transition:opacity .32s,visibility .32s;border:0}
+.v5-scene .drawer {position:absolute;inset:0 auto 0 0;width:79%;max-width:316px;z-index:80;background:rgba(247,247,247,.96);backdrop-filter:blur(16px);border-right:1px solid #dedede;transform:translateX(-101%);visibility:hidden;transition:transform .34s cubic-bezier(.22,.8,.3,1),visibility .34s;display:flex;flex-direction:column;color:var(--ink);touch-action:pan-y}
+.v5-scene.page.drawer-open .drawer{transform:translateX(0);visibility:visible}
+.v5-scene.page.drawer-open .scrim{opacity:1;visibility:visible}
+.v5-scene .drawer-head {padding:calc(28px + env(safe-area-inset-top)) 25px 27px;display:flex;justify-content:space-between;align-items:flex-start}
+.v5-scene .index-label {font:8px var(--mono);letter-spacing:2px;color:var(--muted);margin-bottom:12px}
+.v5-scene .drawer-title {font:22px var(--serif);font-weight:400;letter-spacing:3px}
+.v5-scene .drawer-close {border:0;background:none;color:var(--muted);font:9px var(--mono);letter-spacing:1px;min-height:32px}
+.v5-scene .drawer-body {min-height:0;flex:1;overflow:auto;scrollbar-width:none;padding:0 25px 24px}
+.v5-scene .drawer-body details {border-top:1px solid #e4e4e4}
+.v5-scene .drawer-body details:last-child {border-bottom:1px solid #e4e4e4}
+.v5-scene .drawer summary {list-style:none;cursor:pointer;min-height:68px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:9px;align-items:center}
+.v5-scene .drawer summary::-webkit-details-marker {display:none}
+.v5-scene .mark {font:9px var(--mono);color:#888}
+.v5-scene .mark:after {content:'[ + ]'}
+.v5-scene details[open]>.mark:after, .v5-scene details[open]>summary .mark:after {content:'[ − ]'}
+.v5-scene .panel {padding:0 0 20px 29px;display:flex;flex-direction:column;gap:19px}
+.v5-scene .setting-row {display:flex;align-items:center;justify-content:space-between;gap:10px;font:12px var(--serif);letter-spacing:.6px;min-height:30px}
+.v5-scene .setting-row label {min-width:0}
+.v5-scene .small-value {font:10px var(--mono);color:#555;white-space:nowrap}
+.v5-scene .choice-row {display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap}
+.v5-scene .choice {border:0;background:none;padding:8px 1px;font:11px var(--serif);color:#888;letter-spacing:.5px}
+.v5-scene .choice[aria-pressed=true] {color:#111;border-bottom:1px solid #888}
+.v5-scene .line-input {min-width:0;width:100%;background:none;border:0;border-bottom:1px solid #c0c0c0;padding:6px 0;color:#333;font:12px/1.7 var(--serif)}
+.v5-scene .number-input {width:64px;text-align:right;font:12px var(--mono)}
+.v5-scene .range-line {display:flex;align-items:center;gap:12px}
+.v5-scene .range-line input {min-width:0;flex:1;appearance:none;background:none;height:24px}
+.v5-scene .range-line input::-webkit-slider-runnable-track {height:1px;background:#c0c0c0}
+.v5-scene .range-line input::-webkit-slider-thumb {appearance:none;width:8px;height:8px;margin-top:-3.5px;background:#666;border-radius:50%}
+.v5-scene .range-line input::-moz-range-track {height:1px;background:#c0c0c0}
+.v5-scene .range-line input::-moz-range-thumb {width:8px;height:8px;background:#666;border:0;border-radius:50%}
+.v5-scene .state-btn, .v5-scene .plain-btn {border:0;background:none;font:10px var(--mono);letter-spacing:1px;color:#777;padding:9px 0;white-space:nowrap}
+.v5-scene .state-btn[aria-pressed=true] {color:#111}
+.v5-scene .drawer-foot {padding:16px 25px calc(20px + env(safe-area-inset-bottom));font:9px var(--mono);color:#aaa;letter-spacing:1.5px;display:flex;justify-content:space-between;align-items:center}
+.v5-scene .drawer-foot button {background:none;border:0;font:9px var(--mono);color:#888;letter-spacing:1px;min-height:30px}
+.v5-scene .hint {font:9px/1.6 var(--serif);color:#888;letter-spacing:.4px}
+.v5-scene .drawer-body .major {border-top:1px solid #e4e4e4}
+.v5-scene .drawer-body .major:last-child {border-bottom:1px solid #e4e4e4}
+.v5-scene .drawer-body .minor {border:0;border-top:1px solid #e9e9e9}
+.v5-scene .drawer-body .minor:last-child {border-bottom:0}
+.v5-scene .drawer .minor>summary {min-height:40px;display:flex;justify-content:space-between;font:12px var(--serif);letter-spacing:.5px;gap:8px}
+.v5-scene .drawer .major>.panel {gap:10px}
+.v5-scene .sub-panel {display:flex;flex-direction:column;gap:13px;padding:3px 0 12px}
+.v5-scene .drawer input[type=color] {appearance:none;background:none;border:0;width:24px;height:24px;padding:3px;cursor:pointer}
+.v5-scene .drawer input[type=color]::-webkit-color-swatch-wrapper {padding:0}
+.v5-scene .drawer input[type=color]::-webkit-color-swatch {border:1px solid #c6c6c6;border-radius:0}
+.v5-scene .action-link {display:flex;justify-content:space-between;align-items:center;width:100%;font:12px var(--serif);color:#333;text-align:left}
+.v5-scene .action-link span {font:9px var(--mono);color:#888}
+.v5-scene .drawer input:focus-visible {outline:none;box-shadow:none}
+.v5-scene .drawer input[type=range]:focus-visible {outline:1px solid #999;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -1854,6 +1907,7 @@ html[data-shell="1"] .date-toast{
     <p class="reply-suggestions-status" id="replySuggestionsStatus" aria-live="polite">根据当前剧情与已勾选的预设生成回复。</p>
     <div class="reply-suggestions-list" id="replySuggestionsList"></div>
   </section>
+<button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button><aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert><header class="drawer-head"><div><div class="index-label">SCENE / INDEX</div><h1 class="drawer-title">赴约</h1></div><button id="closeDrawer" class="drawer-close">[ CLOSE ]</button></header><div class="drawer-body"><details class="major"><summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary><div class="panel"><button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button><div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div></div></details><details class="major"><summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>生成预设</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">回复预设</div><div class="choice-row"><button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button><button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button><button type="button" class="choice" data-setting="preset" data-option="克制">克制</button><button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button></div></div></div></details><details class="minor"><summary><span>回复长度</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">生成篇幅</div><div class="choice-row" id="lengthChoices"><button class="choice" data-length="200">短篇</button><button class="choice" data-length="600">标准</button><button class="choice" data-length="1200">长篇</button></div></div><div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div><output id="wordRange" class="small-value"></output></div></details><details class="minor"><summary><span>叙述方式</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">我方叙述人称</div><div class="choice-row" id="perspective"><button class="choice" data-value="第一人称">第一人称</button><button class="choice" data-value="第二人称">第二人称</button><button class="choice" data-value="第三人称">第三人称</button></div></div><div><div class="setting-row">角色叙述人称</div><div class="choice-row"><button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button></div></div><div><div class="setting-row">对话主动方</div><div class="choice-row"><button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button><button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button><button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>我的回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div><div id="myPresets"></div><button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button></div></details><details class="minor"><summary><span>角色回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于角色生成内容，不替换角色人设。</div><div id="charPresets"></div><button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button></div></details></div></details><details class="major"><summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>字体与字号</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div><div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div></div><div><div class="setting-row">字体</div><div class="choice-row"><button type="button" class="choice" data-setting="family" data-option="serif">宋体</button><button type="button" class="choice" data-setting="family" data-option="sans">黑体</button><button type="button" class="choice" data-setting="family" data-option="kai">楷体</button><button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button><button type="button" class="choice" data-setting="family" data-option="mono">等宽</button></div></div><div><div class="setting-row">粗细</div><div class="choice-row"><button type="button" class="choice" data-setting="weight" data-option="400">常规</button><button type="button" class="choice" data-setting="weight" data-option="500">中等</button><button type="button" class="choice" data-setting="weight" data-option="600">略粗</button></div></div></div></details><details class="minor"><summary><span>文字颜色</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div><div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div><div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div></div></details><details class="minor"><summary><span>行距与留白</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div><div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div></div><div><div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div><div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div></div><div><div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div><div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div></div></div></details><details class="minor"><summary><span>正文对齐与分隔</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">正文对齐</div><div class="choice-row"><button type="button" class="choice" data-setting="align" data-option="justify">原稿</button><button type="button" class="choice" data-setting="align" data-option="left">左对齐</button><button type="button" class="choice" data-setting="align" data-option="center">居中</button></div></div><div><div class="setting-row">段落分隔</div><div class="choice-row"><button type="button" class="choice" data-setting="breakMode" data-option="none">无</button><button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button><button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button></div></div><div><div class="setting-row">排版密度</div><div class="choice-row"><button type="button" class="choice" data-setting="density" data-option="original">原稿</button><button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary><div class="panel"><div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div><details class="minor"><summary><span>背景美化</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div><div><div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div><div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div></div><button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button><input type="file" id="bgFile" accept="image/*" hidden><button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button></div></details><details class="minor"><summary><span>地点与天气</span><span class="mark"></span></summary><div class="sub-panel"><div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div><div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div><div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div><div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div></div></details></div></details><details class="major"><summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>顶部头像与名字</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">头像显示</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button><button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button></div></div><div><div class="setting-row">头像形状</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button><button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button></div></div><div><div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div><div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div></div><div><div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div><div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div></div><div><div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div><div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div></div><div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div><div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div></div></details><button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button></div></details></div><footer class="drawer-foot"><span>OFFLINE / 10</span><button id="resetBtn">[ RESET ]</button></footer></aside>
   <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
     <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
@@ -2349,6 +2403,18 @@ html[data-shell="1"] .date-toast{
     function saveWritingOpts() {
         try { localStorage.setItem(WOPT_KEY, JSON.stringify(writingOpts)); } catch (e) {}
     }
+    /* V19-V5 抽屉桥：settings 并入 date_writing_opts，单一数据源 */
+    window.__dateWopts = {
+        get: function () { return writingOpts; },
+        set: function (k, v) { writingOpts[k] = v; saveWritingOpts(); if (typeof applyReadingStyle === 'function') applyReadingStyle(); },
+        setList: function (list, i, k, v) { if (writingOpts[list] && writingOpts[list][i]) { writingOpts[list][i][k] = v; saveWritingOpts(); } },
+        addList: function (list) {
+            var arr = writingOpts[list] || (writingOpts[list] = []);
+            var n = arr.length + 1;
+            arr.push({ id: list + '-n' + Date.now(), name: '预设 ' + n, prompt: '', selected: arr.every(function (x) { return !x.selected; }) });
+            saveWritingOpts();
+        }
+    };
     function wordRangeText(wb) {
         var lo = Math.round(wb * 0.8), hi = Math.round(wb * 1.2);
         return lo + '–' + hi + ' 字';
@@ -2980,22 +3046,11 @@ html[data-shell="1"] .date-toast{
         if (shellOpen()) window.MAOAppShell.openLayer(writingPop, writingMenuOptions());
     }
     if (writingBtn && writingPop) {
-        document.addEventListener('maoshell:ready', function () {
-            function restoreWritingMenu() {
-                window.MAOAppShell.restoreRootLayer(writingPop, writingMenuOptions());
-            }
-            restoreWritingMenu();
-            // Run after Shell's normal replay when navigating from a reloaded base.
-            window.addEventListener('popstate', restoreWritingMenu);
-        }, { once: true });
-        writingBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            if (writingPop.classList.contains('show')) closeWritingMenu();
-            else openWritingMenu();
-        });
+        // V19-V5 抽屉落地后，[MENU] 改开签收原件的 SCENE/INDEX 侧栏（见文件尾 V5 抽屉段）；
+        // writingPop 不再由 [MENU] 打开，DOM 保留以承接 actContinue 等被桥接的控件。
+        writingPop.style.display = 'none';
         writingPop.addEventListener('click', function (e) {
             e.stopPropagation();
-            if (e.target.closest('#actContinue,#actReroll,#actSave')) closeWritingMenu();
         });
         if (writingBackdrop) writingBackdrop.addEventListener('click', closeWritingMenu);
         if (closeWritingPop) closeWritingPop.addEventListener('click', closeWritingMenu);
@@ -4216,5 +4271,96 @@ html[data-shell="1"] .date-toast{
 </script>
 <script src="../../shared/shell/shell.js?v=arch003-2"></script>
 <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#story',text:'.msg-block'});</script>
+
+<script>
+/* ===== V19-V5 赴约设置抽屉：按签收原件 offline-cinematic-v10-sidebar-v5 1:1 落地 ===== */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var drawer = $('drawer'), scrim = $('scrim');
+  var page = document.querySelector('.page.sys-root');
+  if (!drawer || !page) return;
+  var D = { snow: true, haptic: true, bg: true, placeEn: 'SAPPORO / CAFE', placeZh: '札幌 / 咖啡馆', weatherEn: '-2°C / SNOW', weatherZh: '-2℃ / 雪', paperColor: '#f7f7f7', wash: 92, avatarVisible: 'yes', avatarShape: 'square', avatarSize: 36, nameSize: 13, infoGap: 12, nameColor: '#111111', frameColor: '#c0c0c0' };
+  var V5KEY = 'date_v5_scene_opts';
+  function load() { try { return Object.assign({}, D, JSON.parse(localStorage.getItem(V5KEY) || '{}')); } catch (e) { return Object.assign({}, D); } }
+  function save() { try { localStorage.setItem(V5KEY, JSON.stringify(S)); } catch (e) {} }
+  var S = load();
+  function applyScene() {
+    var bg = $('sceneBg');
+    if (bg) { bg.style.display = S.bg ? '' : 'none'; bg.style.backgroundColor = S.paperColor; }
+    var bm = $('byMeta'); if (bm) bm.textContent = S.placeEn;
+    var wd = $('weatherDisplay'); if (wd) wd.textContent = S.weatherEn;
+    ['placeEn', 'placeZh', 'weatherEn', 'weatherZh'].forEach(function (id) { var el = $(id); if (el) el.value = S[id]; });
+    [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) { b.setAttribute('aria-pressed', String(S[p[1]])); b.textContent = S[p[1]] ? '[ ON ]' : '[ OFF ]'; } });
+    var av = $('characterPortrait'), fw = av ? av.closest('.avatar-frame') : null, wrap = $('profileBtn');
+    if (av) av.style.display = S.avatarVisible === 'yes' ? '' : 'none';
+    if (fw) { fw.style.borderRadius = S.avatarShape === 'round' ? '50%' : '0'; fw.style.width = S.avatarSize + 'px'; fw.style.height = S.avatarSize + 'px'; fw.style.borderColor = S.frameColor; }
+    if (wrap) { var nm = wrap.querySelector('.top-name'); if (nm) { nm.style.fontSize = S.nameSize + 'px'; nm.style.color = S.nameColor; } }
+    var head = document.querySelector('.v5-scene .scene-header'); if (head) head.style.gap = S.infoGap + 'px';
+  }
+  function change(k, v) { S[k] = v; save(); applyScene(); }
+  [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) b.onclick = function () { change(p[1], !S[p[1]]); }; });
+  ['placeEn', 'placeZh', 'weatherEn', 'weatherZh'].forEach(function (id) { var el = $(id); if (el) el.onchange = function () { change(id, el.value.trim() || D[id]); }; });
+  document.querySelectorAll('.v5-scene [data-field]').forEach(function (el) { el.oninput = function () { change(el.dataset.field, el.type === 'range' ? +el.value : el.value); }; });
+  document.querySelectorAll('.v5-scene [data-read]').forEach(function (el) {
+    var f = el.dataset.read, inp = $('x-' + f) || $(f);
+    if (!inp) return;
+    function up() { el.textContent = inp.value + (el.dataset.unit || ''); }
+    inp.addEventListener('input', up); up();
+  });
+  var bridge = window.__dateWopts;
+  function clickIf(id, target) { var a = $(id), b = $(target); if (a && b) a.onclick = function () { b.click(); }; }
+  clickIf('continueBtn', 'actContinue'); clickIf('rerollBtn', 'actReroll'); clickIf('exportBtn', 'actSave');
+  var rc = $('recordCount');
+  if (rc) setInterval(function () { var st = $('story'); if (st) rc.textContent = String(st.children.length).padStart(2, '0'); }, 2000);
+  var presetMap = { '均衡': 'default', '细腻': 'literary', '克制': 'concise', '戏剧': 'dramatic' };
+  var persMap = { '第一人称': '我', '第二人称': '你', '第三人称': '他' };
+  var initMap = { '角色': 'char', '我方': 'self', '双方': 'both' };
+  function syncGroup(btn) { btn.parentElement.querySelectorAll('.choice').forEach(function (x) { x.setAttribute('aria-pressed', String(x === btn)); }); }
+  document.querySelectorAll('.v5-scene [data-setting="preset"]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('preset', presetMap[b.dataset.option] || 'default'); syncGroup(b); }; });
+  document.querySelectorAll('.v5-scene [data-value]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('userPersona', persMap[b.dataset.value] || b.dataset.value); syncGroup(b); }; });
+  document.querySelectorAll('.v5-scene [data-setting="charPerspective"]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('charPersona', persMap[b.dataset.value] || b.dataset.value); syncGroup(b); }; });
+  document.querySelectorAll('.v5-scene [data-setting="initiator"]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('initiator', initMap[b.dataset.option] || b.dataset.option); syncGroup(b); }; });
+  var wc = $('wordCount'); if (wc && bridge) wc.onchange = function () { bridge.set('wordBase', Math.max(100, Math.min(5000, +wc.value || 600))); };
+  var fsEl = $('fontSize');
+  if (fsEl) fsEl.oninput = function () { if (bridge) bridge.set('fontSize', +fsEl.value); var fv = $('fontValue'); if (fv) fv.textContent = fsEl.value + ' px'; };
+  var sp = $('spacing');
+  if (sp) sp.oninput = function () { if (bridge) bridge.set('paragraphGap', (+sp.value / 35) * 0.9); var gv = $('gapValue'); if (gv) gv.textContent = sp.value + ' px'; };
+  [['family', null], ['weight', +1], ['align', null], ['breakMode', null], ['density', null]].forEach(function (p) {
+    document.querySelectorAll('.v5-scene [data-setting="' + p[0] + '"]').forEach(function (b) {
+      b.onclick = function () { if (bridge) bridge.set(p[0] === 'weight' ? 'fontWeight' : p[0] === 'density' ? 'layoutMode' : p[0] === 'align' ? 'textAlign' : 'breakMode', p[1] ? +b.dataset.option : b.dataset.option); syncGroup(b); };
+    });
+  });
+  function renderPresets(holderId, list) {
+    var h = $(holderId); if (!h || !bridge) return;
+    var arr = bridge.get()[list] || []; h.innerHTML = '';
+    arr.forEach(function (it, i) {
+      var d = document.createElement('details'); d.className = 'minor';
+      d.innerHTML = '<summary><span>' + it.name + (it.selected ? ' ·' : '') + '</span><span class="mark"></span></summary><div class="sub-panel"><textarea class="line-input" rows="3"></textarea></div>';
+      var ta = d.querySelector('textarea'); ta.value = it.prompt;
+      ta.onchange = function () { bridge.setList(list, i, 'prompt', ta.value); };
+      var sm = d.querySelector('summary');
+      sm.onclick = function (e) { e.preventDefault(); bridge.setList(list, i, 'selected', true); renderAll(); };
+      h.appendChild(d);
+    });
+  }
+  function renderAll() { renderPresets('myPresets', 'replyStyles'); renderPresets('charPresets', 'characterStyles'); }
+  var addMy = $('addMy'); if (addMy) addMy.onclick = function () { if (bridge) { bridge.addList('replyStyles'); renderAll(); } };
+  var addChar = $('addChar'); if (addChar) addChar.onclick = function () { if (bridge) { bridge.addList('characterStyles'); renderAll(); } };
+  clickIf('uploadBg', 'bgImageBtn'); clickIf('clearBg', 'bgClearBtn');
+  var rb = $('resetBtn'); if (rb) rb.onclick = function () { if (confirm('恢复默认设置？')) { S = Object.assign({}, D); save(); applyScene(); renderAll(); } };
+  var opened = false;
+  function setDrawer(on) {
+    if (opened === on) return; opened = on;
+    page.classList.toggle('drawer-open', on);
+    drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
+    if (scrim) scrim.inert = !on;
+  }
+  var mb = $('writingBtn'); if (mb) mb.onclick = function () { setDrawer(!opened); };
+  var cd = $('closeDrawer'); if (cd) cd.onclick = function () { setDrawer(false); };
+  if (scrim) scrim.onclick = function () { setDrawer(false); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && opened) setDrawer(false); });
+  applyScene(); renderAll();
+})();
+</script>
 </body>
 </html>
