@@ -961,9 +961,23 @@ html,body{background:#f7f7f8}
     var selected=binder.filterBooks(role.id,books,role);
     if(!selected||!selected.ok||!Array.isArray(selected.books))throw Error('角色世界书绑定读取失败');
     var lore=policy.buildWorldbookInjectionText(selected.books,{completeEntries:true,currentText:topic||'',maxEntries:Math.max(1,selected.books.reduce(function(n,b){return n+(Array.isArray(b.entries)&&b.entries.length?b.entries.length:1);},0)),maxChars:1000000});
-    var primaryMemory=localStorage.getItem('chat_memories_'+role.id);
-    if(primaryMemory!==null&&!Array.isArray(JSON.parse(primaryMemory)))throw Error('角色记忆资料异常，未发出请求');
-    var memories=window.PhoneStorage&&typeof PhoneStorage.getMemories==='function'?PhoneStorage.getMemories(role.id):[];
+    // 记忆读取经记忆领域结果契约（MemoryRecall.getMemoriesResult，增量 12 任务 04）：
+    // 缺键=合法空态放行、损坏=CORRUPT_DATA 中止（原文案）、读取失败=中止；与原
+    // 始守卫逐项等价（memory-result-contract 契约测试证明），原始直读已移除。
+    var memories;
+    if(window.MemoryRecall&&typeof MemoryRecall.getMemoriesResult==='function'){
+      var memoryProbe=MemoryRecall.getMemoriesResult(role.id);
+      if(!memoryProbe.ok){
+        var memCode=memoryProbe.error&&memoryProbe.error.code;
+        if(memCode==='NOT_FOUND'){memories=[];}
+        else{throw Error(memCode==='CORRUPT_DATA'?'角色记忆资料异常，未发出请求':'角色记忆读取失败，未发出请求');}
+      }else{
+        memories=memoryProbe.value;
+      }
+    }else{
+      memories=window.PhoneStorage&&typeof PhoneStorage.getMemories==='function'?PhoneStorage.getMemories(role.id):[];
+      if(!Array.isArray(memories))throw Error('角色记忆读取失败');
+    }
     if(!Array.isArray(memories))throw Error('角色记忆读取失败');
     var memory=[typeof role.memory==='string'?role.memory:''].concat(memories.filter(function(m){return m&&(!m.status||m.status==='fixed'||m.status==='confirmed');}).map(function(m){return String(m.content||m.text||'');})).filter(Boolean).join('\n');
     if(persona.length>64000||tone.length>16000||lore.length>32000||memory.length>32000)throw Error('角色资料过长，未发出请求');

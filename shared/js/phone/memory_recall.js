@@ -39,6 +39,33 @@
       return Array.isArray(arr) ? arr : [];
     } catch (e) { return []; }
   }
+  /* 结果契约读取（增量 12 任务 04）：区分「不存在/损坏/读取失败」，供
+   * 日记等应用做等价损坏保护。缺键 = 合法空态（found:false，不视为损坏）；
+   * 损坏/不可用 = {ok:false, error:{code}}。经 PhoneStorage.result.getMemories
+   * 委托（含 phone_data_v2 兜底）；无 result 适配器的环境走等价 legacy 直读。 */
+  function getMemoriesResult(roleId) {
+    var id = String(roleId == null ? '' : roleId);
+    if (!id) return { ok: false, error: { code: 'VALIDATION_FAILED', message: 'roleId is required', retryable: false } };
+    var storage = global.PhoneStorage;
+    if (storage && storage.result && typeof storage.result.getMemories === 'function') {
+      try {
+        return storage.result.getMemories(id);
+      } catch (_) {
+        return { ok: false, error: { code: 'DB_UNAVAILABLE', message: 'memory read failed', retryable: true } };
+      }
+    }
+    try {
+      var raw = global.localStorage.getItem('chat_memories_' + id);
+      if (raw == null) return { ok: true, value: [], meta: { found: false } };
+      var arr = JSON.parse(raw);
+      if (!Array.isArray(arr)) {
+        return { ok: false, error: { code: 'CORRUPT_DATA', message: 'chat_memories_' + id + ' corrupt', retryable: false } };
+      }
+      return { ok: true, value: arr, meta: { found: true } };
+    } catch (_) {
+      return { ok: false, error: { code: 'CORRUPT_DATA', message: 'chat_memories_' + id + ' corrupt', retryable: false } };
+    }
+  }
   function saveMemories(roleId, list) {
     if (!roleId) return false;
     try {
@@ -262,7 +289,7 @@
   }
   global.MemoryRecall = {
     cleanText:cleanText, normalize:normalize, tokensOf:tokensOf,
-    getMemories:getMemories, saveMemories:saveMemories, upsertMemory:upsertMemory,
+    getMemories:getMemories, getMemoriesResult:getMemoriesResult, saveMemories:saveMemories, upsertMemory:upsertMemory,
     searchHistoryMessages:searchHistoryMessages, buildHistoricalRecallText:buildHistoricalRecallText,
     mergeSummaryItems:mergeSummaryItems, readSummaryMemories:readSummaryMemories,
     memoryValue:memoryValue
