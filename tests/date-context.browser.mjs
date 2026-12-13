@@ -98,7 +98,11 @@ async function runScenario(browser, name, { abortAssembler }) {
 
   await page.fill('#dateInput', '我们去看展览吧');
   await page.click('#dateSend');
-  // toast 2.4s 自动隐藏：先在 1.5s 捕获，再等流完成。
+  // The send handler builds context asynchronously. Capture the actual visible
+  // error before the 2.4 s dismissal, then keep observing for late requests.
+  if (abortAssembler) {
+    await page.locator('#dateToast.show').waitFor({state: 'visible', timeout: 6000});
+  }
   const toastText = await page.evaluate(() => {
     const els = Array.from(document.querySelectorAll('.toast, [class*="toast"], #dateToast'));
     return els.map(e => e.textContent.trim()).filter(Boolean);
