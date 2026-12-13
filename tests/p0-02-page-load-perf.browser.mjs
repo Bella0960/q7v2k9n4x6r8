@@ -5,6 +5,7 @@ import path from 'node:path';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 /**
  * P0-02 页面加载性能回归测试（真实浏览器，本机 Edge）。
@@ -13,7 +14,8 @@ import { chromium } from 'playwright';
  * C: 联系人排序复用同一个 Intl.Collator，构造次数不随联系人数量增长，排序结果与基线一致。
  */
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const built = process.env.PERF_DIST === '1';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', built ? 'dist' : '.');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -211,7 +213,7 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protecte
   checks.push(['首访只有一次文档导航', navCountAtSwReady === 1, { navigations: navCountAtSwReady }]);
   checks.push(['首访文档未被 reload', navEntries.length === 1 && navEntries[0] === 'navigate', { navEntries }]);
   checks.push(['首访页面已受 SW 控制', stats.controlled === true, { controlled: stats.controlled }]);
-  checks.push(['活动 SW 缓存完整覆盖 APP_SHELL 与所有允许离线缓存的 HTML 页面', stats.missing.length === 0,
+  checks.push(['活动 SW 缓存覆盖预装资源和公开 HTML 页面', stats.missing.length === 0,
     { cacheName: stats.cacheName, entries: stats.entries, expected: stats.expectedCount, activeState: stats.activeState, missing: stats.missing }]);
 
   checks.push(['鉴权 HTML 不得进入任何应用离线缓存', protectedUrls.length > 0 && stats.cachedProtected.length === 0,
@@ -290,7 +292,8 @@ async function sectionB(browser, baseUrl, report) {
   });
   const page = await context.newPage();
   await page.goto(baseUrl + '/index.html', { waitUntil: 'load' });
-  await waitForPrecache(page, 150);
+  if (built) await waitForServiceWorkerControl(page);
+  else await waitForPrecache(page, 150);
   await sleep(500);
 
   const measurements = [];
@@ -420,14 +423,27 @@ async function sectionC(browser, baseUrl, report) {
   await context.close();
 }
 
-const { server, pages } = await startServer();
-const baseUrl = `http://127.0.0.1:${server.address().port}`;
+// Stamped scripts must be served with the matching X-Mao-Release header.
+const fixture = built ? await startPwaBuiltServer({root}) : await startServer();
+const pages = built ? listPages() : fixture.pages;
+const baseUrl = built ? fixture.origin : `http://127.0.0.1:${fixture.server.address().port}`;
 const swSource = await readFile(resolve(root, 'sw.js'), 'utf8');
 const appShellMatch = swSource.match(/const APP_SHELL = \[([\s\S]*?)\n\];/);
 if (!appShellMatch) throw new Error('Unable to read APP_SHELL from sw.js');
 const appShellPaths = Array.from(appShellMatch[1].matchAll(/['"]([^'"]+)['"]/g), (match) => match[1]);
+// Release builds prefetch scripts/styles and public account entries.
+// Check on-demand media and manifest availability independently.
+const prefetch = built ? appShellPaths.filter(url => /\.(?:m?js|css)(?:\?|$)/i.test(url)) : appShellPaths;
+if (built) {
+  const core = JSON.parse(swSource.match(/^const BUILD_CORE_ASSETS = (\[.*\]);$/m)?.[1] || '[]');
+  if (!core.length) {
+    await fixture.close();
+    throw new Error('Empty build core');
+  }
+  prefetch.push(...core);
+}
 const expectedPrecacheUrls = Array.from(new Set(
-  appShellPaths
+  prefetch
     .concat(pages.filter(page => !isProtectedPage(page)).map((page) => './' + page))
     .filter((path) => !isProtectedPage(path))
     .map((path) => new URL(path, baseUrl + '/').href)
@@ -438,7 +454,15 @@ let browser;
 let failed = false;
 const failures = [];
 try {
-  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  if (built) {
+    for (const path of appShellPaths) {
+      if (isProtectedPage(path) || prefetch.includes(path)) continue;
+      const response = await fetch(new URL(path, baseUrl));
+      if (!response.ok) throw new Error('Unavailable shell asset: ' + path);
+      await response.arrayBuffer();
+    }
+  }
+  browser = await chromium.launch({ channel: process.env.PERF_BROWSER === 'chromium' ? undefined : 'msedge', headless: true });
   await sectionA(browser, baseUrl, report, expectedPrecacheUrls, protectedUrls);
   await sectionB(browser, baseUrl, report);
   await sectionC(browser, baseUrl, report);
@@ -452,7 +476,8 @@ try {
   console.log(`pages=${pages.length}`);
 } finally {
   if (browser) await browser.close();
-  await new Promise((r) => server.close(r));
+  if (built) await fixture.close();
+  else await new Promise((r) => fixture.server.close(r));
 }
 if (failed) {
   console.error(`FAILED: ${failures.join('; ')}`);
