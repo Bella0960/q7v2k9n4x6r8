@@ -63,7 +63,8 @@ test('MUSIC-UI-001: import persists binary then catalog, rejects quota errors, p
   const play = music.slice(music.indexOf('async function playTrack(trackId)'), music.indexOf('function prevTrack()'));
   assert.doesNotMatch(play, /removeTrackFromFav\(/);
   assert.doesNotMatch(play, /removeTrackFromRecent\(/);
-  assert.match(play, /try \{ await window\.audio\.play\(\); \}/);
+  assert.match(play, /await playAudioRequest\(requestId\)/);
+  assert.match(play, /if \(playResult === 'stale'\) return/);
 });
 
 test('MUSIC-UI-001: real cover assets and no base64 music image persistence', () => {
@@ -194,10 +195,10 @@ test('MUSIC-UI-001: no fake statusbar and local audio can resume after reload', 
   assert.doesNotMatch(music, /class="statusbar status-bar" data-maomao-system-statusbar/);
   assert.doesNotMatch(music, /<div class="phone-camera"><\/div>/);
   assert.match(music, /src="\.\.\/shared\/js\/statusbar-control\.js"/);
-  const play = music.slice(music.indexOf('async function togglePlay()'), music.indexOf('// 音频事件', music.indexOf('async function togglePlay()')));
-  assert.match(play, /selected\.source === 'local' && !currentBlobUrl/);
-  assert.match(play, /await playTrack\(selected\.id\)/);
-  assert.match(play, /resumeTime > 0/);
+  const play = music.slice(music.indexOf('function togglePlay()'), music.indexOf('function resetAutoSaveCheckpoint()'));
+  assert.match(play, /loadedTrackId !== t\.id \|\| !window\.audio\.src/);
+  assert.match(play, /playTrack\(t\.id\)/);
+  assert.match(music, /pendingLocalResumeTime > 0[\s\S]*window\.audio\.currentTime = pendingLocalResumeTime/);
 });
 
 test('MUSIC-UI-001: local toast exists and favorites/progress fail closed without false success', () => {
