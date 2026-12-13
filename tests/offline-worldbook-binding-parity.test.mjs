@@ -113,12 +113,18 @@ test('entry keyword activation still uses latest user input without leaking untr
 
 test('both existing offline pages load the shared binding before the updated resolver; PWA caches the same assets',()=>{
   const binder='role-worldbook-bindings.js?v=20261119-qa1';
-  const role='chat-role-context.js?v=20261120identity2';
+  const role='chat-role-context.js?v=20261212social1';
   for(const page of [datePage,journeyPage]){
     assert.ok(page.includes(binder));
     assert.ok(page.includes(role));
     assert.ok(page.indexOf(binder)<page.indexOf(role));
-    assert.match(page,/buildSavedSourceEnvelope\(/);
+    if (page === datePage) {
+      assert.match(page, /sourceAssembler\.build\(\{\s*scene: 'offline-writing'/);
+      assert.match(page, /built\.sections\.sourceEnvelope/);
+      assert.match(read('shared/js/phone/context-assembler.js'), /roleContext\.buildSavedSourceEnvelope\(opts\.envelope/);
+    } else {
+      assert.match(page, /buildSavedSourceEnvelope\(/);
+    }
     assert.match(page,/validateFinalApiMessages\(/);
   }
   const cacheVersion = Number(sw.match(/phone-app-pwa-v(\d+)/)?.[1] || 0);

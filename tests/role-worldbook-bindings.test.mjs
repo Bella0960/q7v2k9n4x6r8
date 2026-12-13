@@ -176,7 +176,7 @@ test('role editor and chat settings both load the same bridge before handlers', 
   assert.match(manager, /RoleWorldbookBindings\.save\(savedRoleId/);
   assert.match(settings, /RoleWorldbookBindings\.read\(roleId/);
   assert.match(settings, /RoleWorldbookBindings\.save\(roleId, mountIds/);
-  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(detail, /const lore = assemblerSections\.worldbook/);
   assert.match(read('shared/js/phone/chat-role-context.js'), /bridge\.filterBooks\(conversationId, books, role\)/);
   assert.match(detail, /本轮未请求 AI/);
   assert.match(context, /RoleWorldbookBindings\.filterBooks\(/);
@@ -467,7 +467,15 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
         buildWorldbookInjectionText(selected) { return selected.map(b => b.title).join('|'); }
       }
     };
+    window.PhoneStorage = {
+      getCharacters: () => roles,
+      result: {
+        getCharacters: () => ({ok:true, value:roles}),
+        getGroups: () => ({ok:true, value:JSON.parse(initial.phone_groups)})
+      }
+    };
     vm.runInNewContext(policySource, { window });
+    vm.runInNewContext(read('shared/js/phone/context-assembler.js'), { window });
     const result = { stopped: true, text: null, failures: [], notices: [] };
     const task = new AsyncFunction('env', `
       const { window, localStorage, roles, result, opts } = env;
@@ -487,6 +495,15 @@ test('latest QA AI prompt actually filters private/group lore and blocks bad sto
       const _markUserSendFailed = (items, mid, time, reason) => {
         result.failures.push({ mid, time, reason }); return true;
       };
+      const built = window.MAOMAOContextAssembler.build({
+        scene: isGroupChat ? 'chat-group' : 'chat-single',
+        accountId: '', actingRoleId: roleForTurn.id, conversationId: aliasRoleId,
+        groupId: isGroupChat ? aliasRoleId : undefined, socialRole: roleForTurn,
+        worldbook: {role: roleForTurn, speakerId: groupReplyPick?.id,
+          currentText: text, recentMessages: roleModelHistory, validateAlias: aliasRoleId}
+      });
+      if (!built.ok) throw Error(built.code);
+      const assemblerSections = built.sections;
       ${snippet}
       result.stopped = false;
       result.text = worldbookText;
