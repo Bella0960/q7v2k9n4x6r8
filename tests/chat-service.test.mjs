@@ -149,3 +149,48 @@ test('源码边界：门面零存储、零原始键、零 DOM、零持久化', (
   assert.doesNotMatch(source, /fetch\(/,
     '门面不直接发起网络请求（统一经 PhoneStream）');
 });
+
+/* ── markSendFailure 生命周期（增量 12 任务 01 切片）────────────────── */
+
+test('markSendFailure：定位→标记→CAS 落库成功；失败回滚保持原状态', async () => {
+  const { NS } = load({ streamImpl: () => ({ ok: true }) });
+  const message = { role: 'user', text: '你好', mid: 'm1' };
+  const list = [message];
+  let persistCalls = 0;
+  const ok = await NS.markSendFailure({
+    list, reason: 'api-error',
+    locate: l => l.findIndex(m => m.mid === 'm1'),
+    persist: l => { persistCalls += 1; return true; }
+  });
+  assert.equal(ok, true);
+  assert.equal(persistCalls, 1);
+  assert.equal(message.sendFailed, true);
+  assert.equal(message.sendFailedReason, 'api-error');
+
+  // 落库失败：已有失败标记的回滚（恢复原 reason）。
+  const prev = { role: 'user', text: 'x', sendFailed: true, sendFailedReason: 'empty-reply' };
+  const list2 = [prev];
+  const r2 = await NS.markSendFailure({ list: list2, reason: 'api-error',
+    locate: () => 0, persist: () => false });
+  assert.equal(r2, false);
+  assert.equal(prev.sendFailed, true, '原失败标记保留');
+  assert.equal(prev.sendFailedReason, 'empty-reply', '原 reason 恢复');
+
+  // 落库失败：首次标记回滚（标记删除）。
+  const fresh = { role: 'user', text: 'y' };
+  const r3 = await NS.markSendFailure({ list: [fresh], reason: 'api-error',
+    locate: () => 0, persist: () => false });
+  assert.equal(r3, false);
+  assert.equal(fresh.sendFailed, undefined, '未落库的标记必须回滚');
+  assert.equal(fresh.sendFailedReason, undefined);
+});
+
+test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不落库', async () => {
+  const { NS } = load({});
+  const list = [{ mid: 'm1' }];
+  assert.equal(await NS.markSendFailure({ list, locate: () => -1, persist: () => true }), false);
+  assert.equal(await NS.markSendFailure({ list, locate: () => 5, persist: () => true }), false);
+  assert.equal(await NS.markSendFailure({ list, locate: () => 0 }), false, '无 persist 不得标记');
+  assert.equal(list[0].sendFailed, undefined);
+  assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
+});

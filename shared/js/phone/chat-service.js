@@ -27,6 +27,34 @@
 
   var DEFAULT_TIMEOUT_MS = 60000;
 
+  /* 发送失败标记的持久化生命周期（增量 12 任务 01 切片）：
+   * 定位 → 标记 → CAS 落库 → 落库失败回滚内存状态。定位与持久化由页面提供
+   * （_locateUserMessageIndex / saveMessagesAtomically），本门面拥有失败状态
+   * 的业务生命周期语义（先落库才生效；写失败必须回滚，不得吞掉原状态）。 */
+  NS.markSendFailure = async function (opts) {
+    opts = opts || {};
+    var list = opts.list;
+    if (!Array.isArray(list)) return false;
+    var idx = typeof opts.locate === 'function' ? opts.locate(list) : -1;
+    if (idx === -1 || idx < 0 || idx >= list.length) return false;
+    var message = list[idx];
+    if (!message || typeof message !== 'object') return false;
+    var previousFailed = message.sendFailed;
+    var previousReason = message.sendFailedReason;
+    message.sendFailed = true;
+    message.sendFailedReason = opts.reason || 'api-error';
+    var saved = typeof opts.persist === 'function' ? await opts.persist(list) : false;
+    if (!saved) {
+      // 标记只在真正落库后才生效；写失败回滚内存状态，交由调用方继续既有错误提示。
+      if (previousFailed) message.sendFailed = true;
+      else delete message.sendFailed;
+      if (previousReason != null) message.sendFailedReason = previousReason;
+      else delete message.sendFailedReason;
+      return false;
+    }
+    return true;
+  };
+
   NS.sendTurnStream = async function (opts) {
     opts = opts || {};
     var phoneContext = global.PhoneContext;

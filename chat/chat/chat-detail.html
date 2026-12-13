@@ -26,7 +26,7 @@
     <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
     <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
     <script src="../../shared/js/phone/context-assembler.js?v=20261213ca3"></script>
-    <script src="../../shared/js/phone/chat-service.js?v=20261213cs1"></script>
+    <script src="../../shared/js/phone/chat-service.js?v=20261213cs2"></script>
     <script src="../../shared/js/phone/inspect_interaction_bridge.js?v=20261112v5"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=20261115cancel1"></script>
@@ -3800,22 +3800,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         async function _markUserSendFailed(list, mid, time, reason) {
-            var idx = _locateUserMessageIndex(list, mid, time);
-            if (idx === -1) return false;
-            var message = list[idx];
-            var previousFailed = message.sendFailed;
-            var previousReason = message.sendFailedReason;
-            message.sendFailed = true;
-            message.sendFailedReason = reason || 'api-error';
-            if (!await saveMessagesAtomically(list)) {
-                // 标记只在真正落库后才生效；写失败就回滚内存状态，交由调用方继续按既有规则处理错误提示。
-                if (previousFailed) message.sendFailed = true;
-                else delete message.sendFailed;
-                if (previousReason != null) message.sendFailedReason = previousReason;
-                else delete message.sendFailedReason;
+            // 失败标记生命周期（标记→CAS→回滚）已归位 ChatService.markSendFailure；
+            // 页面仅提供定位与 CAS 持久化闭包，DOM 提示与重试交互保留在本页。
+            if (!(window.MAOMAOChatService &&
+                typeof window.MAOMAOChatService.markSendFailure === 'function')) {
+                console.error('[ChatPersonaSources] chat service markSendFailure unavailable');
                 return false;
             }
-            return true;
+            return await window.MAOMAOChatService.markSendFailure({
+                list: list,
+                locate: function (l) { return _locateUserMessageIndex(l, mid, time); },
+                persist: function (l) { return saveMessagesAtomically(l); },
+                reason: reason
+            });
         }
 
         // Retry is a read-only request until an AI reply has been confirmed in storage.
