@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-13',
+      pr: 651,
+      taskId: 'MAO-INC16',
+      guideIds: ['chat-history-recovery', 'worldbook-bindings', 'other-apps'],
+      title: '聊天资料与应用返回',
+      status: 'qa-pending',
+      highlights: ['世界书读取失败时，检查当前角色或群聊的挂载后再重试。', '查手机从详情返回列表时保留原来的滚动位置。']
+    },
+    {
       date: '2026-12-12',
       pr: 646,
       taskId: 'V19-MOBILE-ACCEPTANCE-20261211',

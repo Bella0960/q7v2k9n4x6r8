@@ -62,7 +62,7 @@ const APP_SHELL = [
   './inspect-phone/inspect-native-view.js?v=20261121v7',
   './inspect-phone/inspect-feature.js?v=20261213inc16',
   './inspect-phone/inspect-native.css?v=20261121v7',
-  './tutorial/tutorial.js?v=20261203-r72',
+  './tutorial/tutorial.js?v=20261213-inc16',
   './beauty/beauty.html',
   './theme-store/theme-store.html',
   './chat/chat/chat.html',

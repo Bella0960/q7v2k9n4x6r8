@@ -183,6 +183,13 @@
       createAppBar();
     }
     applyPreference();
+    // R21 dispatches this independently of the bottom indicator preference.
+    if (/\/chat\/chat\/chat\.html$/.test(window.location.pathname)) {
+      window.addEventListener('mao:return-to-desktop', function (event) {
+        event.preventDefault();
+        returnToHome();
+      });
+    }
     window.addEventListener('pageshow', applyPreference);
     window.addEventListener('storage', function (event) {
       if (!event.key || event.key === PREF_KEY) applyPreference();
