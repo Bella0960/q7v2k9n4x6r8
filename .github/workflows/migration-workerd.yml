@@ -1,0 +1,35 @@
+name: Migration Workerd
+
+on:
+  pull_request:
+    paths:
+      - 'worker/lib/migrations.js'
+      - 'worker/migrations/**'
+      - 'tests/migration-inventory*.mjs'
+      - 'package-lock.json'
+      - '.github/workflows/migration-workerd.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-workerd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Install pinned local Workerd harness
+        run: npm install --prefix "$RUNNER_TEMP/migration-workerd" --no-save --no-package-lock miniflare@5.20261119.0-beta
+      - name: Run inventory and SQLite restore regression
+        run: node --test tests/migration-inventory.test.mjs tests/social-restore-v161.test.mjs
+      - name: Run production migrations in isolated Workerd SQLite DOs
+        run: |
+          export MIGRATION_WORKERD_DEPS="$RUNNER_TEMP/migration-workerd"
+          node --test tests/migration-inventory-workerd.runtime.mjs

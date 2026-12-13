@@ -17,6 +17,10 @@ h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(42px,12vw,64px);f
 .intro{font-size:13px;line-height:1.8;color:#777;max-width:310px}.rolebar{display:flex;gap:10px;margin:24px 0 30px}.rolebar input{min-width:0;flex:1;border:1px solid var(--line);border-radius:12px;padding:13px 14px;outline:none;background:#fff}.rolebar button,.primary{border:1px solid #111;background:#111;color:#fff;border-radius:12px;padding:12px 16px}.section-title{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--ink);padding-bottom:10px;margin:28px 0 0}.section-title h2{font-size:19px;font-weight:600;margin:0}.section-title span{font-size:10px;letter-spacing:1.5px;color:#888}
 .feature{padding:20px 0;border-bottom:1px solid var(--line)}.feature-head{display:flex;gap:15px;align-items:flex-start}.index{font-family:Georgia,serif;font-size:25px;color:#bbb;line-height:1.1;width:34px;flex-shrink:0}.feature-main{flex:1;min-width:0}.feature h3{font-size:17px;margin:0 0 6px;font-weight:600}.desc{font-size:12px;line-height:1.7;color:#888;margin:0 0 15px}.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid #dedee2;border-radius:10px;background:#fff;padding:10px 13px;color:#222;font-size:12px}.btn.dark{background:#111;color:#fff;border-color:#111}.btn:active,.primary:active{transform:scale(.98)}.subpanel{display:none;margin:16px 0 0 49px;padding:15px;background:#f7f7f9;border-radius:14px;animation:rise .24s ease}.subpanel.open{display:block}.field{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}.field label{font-size:11px;color:#777}.field input,.field select{width:100%;padding:11px;border:1px solid #e2e2e5;border-radius:9px;background:#fff;min-width:0}.alarm-row,.chat-line{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #e4e4e6;font-size:12px}.alarm-row:last-child{border-bottom:0}.pill{font-size:10px;color:#777;border:1px solid #ddd;padding:4px 7px;border-radius:999px}.live-stage{background:#111;color:#fff;padding:20px;border-radius:14px;position:relative;overflow:hidden;min-height:150px}.live-stage:after{content:"";position:absolute;width:180px;height:180px;border:1px solid #444;border-radius:50%;right:-50px;top:-70px}.live-status{font-size:10px;letter-spacing:2px;color:#bbb}.live-title{font-family:Georgia,serif;font-size:27px;margin:14px 0 4px}.live-copy{font-size:11px;color:#aaa}.live-comments{font-size:12px;color:#555;line-height:1.8;max-height:100px;overflow:auto;margin:12px 0}.inline-form{display:flex;gap:7px}.inline-form input{min-width:0;flex:1;border:1px solid #ddd;border-radius:9px;padding:10px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.metric{background:#f7f7f9;border-radius:12px;padding:15px}.metric strong{display:block;font-family:Georgia,serif;font-size:30px;font-weight:400}.metric span{font-size:10px;color:#888;letter-spacing:1px}.note{font-size:10px;color:#999;line-height:1.7;margin:12px 0 0}.toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,12px);background:#111;color:#fff;padding:11px 16px;border-radius:999px;font-size:12px;opacity:0;pointer-events:none;transition:.2s;z-index:20;white-space:nowrap}.toast.show{opacity:1;transform:translate(-50%,0)}.modal{position:fixed;inset:0;background:rgba(0,0,0,.42);display:none;align-items:center;justify-content:center;padding:24px;z-index:30}.modal.show{display:flex}.call-card{width:min(340px,100%);background:#fff;border-radius:24px;padding:26px 22px;text-align:center;animation:rise .25s ease}.call-orb{width:78px;height:78px;border:1px solid #ddd;border-radius:50%;display:grid;place-items:center;margin:12px auto 18px;font:30px Georgia}.call-card h2{font-size:21px;margin:0 0 7px}.call-card p{font-size:12px;color:#888;margin:0 0 22px}.call-actions{display:flex;gap:10px}.call-actions button{flex:1;border-radius:12px;padding:13px;border:1px solid #ddd;background:#fff}.call-actions .answer{background:#111;color:#fff;border-color:#111}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/phone/phone_api.js?v=r55"></script>
+<script src="../shared/js/phone/role-worldbook-bindings.js"></script>
+<script src="../shared/js/phone/phone_context.js"></script>
 </head>
 <body>
 <main class="shell">
@@ -24,7 +28,7 @@ h1{font-family:Georgia,"Times New Roman",serif;font-size:clamp(42px,12vw,64px);f
 <div class="eyebrow">SMALL MOMENTS, TOGETHER</div>
 <h1>Stay<br>Connected.</h1>
 <p class="intro">把日常变成共同经历。来电、音乐、直播与轻量运动，都从这里开始。</p>
-<div class="rolebar"><input id="roleName" maxlength="30" placeholder="输入角色名字"><button id="saveRole">确认角色</button></div>
+<div class="rolebar"><input id="roleName" maxlength="30" placeholder="输入角色名字"><button id="saveRole">确认角色</button><select id="replyRole" aria-label="回复角色"></select></div>
 <div class="section-title"><h2>陪伴功能</h2><span>02 — 05</span></div>
 
 <section class="feature">
@@ -84,22 +88,59 @@ $('topicBtn').addEventListener('click',()=>{const text=topics[Math.floor(Math.ra
 $('heartBtn').addEventListener('click',()=>{state.likes++;save();$('heartCount').textContent=state.likes;addComment('你点亮了一次互动。');});
 function addComment(text){state.comments=state.comments||[];state.comments.push(text);state.comments=state.comments.slice(-30);save();renderComments()}
 function renderComments(){const box=$('liveComments');box.innerHTML='';(state.comments||[]).forEach(t=>{const div=document.createElement('div');div.textContent=t;box.appendChild(div)});box.scrollTop=box.scrollHeight}
-$('commentForm').addEventListener('submit',e=>{e.preventDefault();const t=$('commentInput').value.trim();if(!t)return;addComment('你 · '+t);$('commentInput').value=''});
+const replyHistory=new Map();
+$('commentForm').addEventListener('submit',e=>{
+ e.preventDefault();
+ const text=$('commentInput').value.trim();
+ if(!text)return;
+ const roleId=$('replyRole').value;
+ if(roleId)replyHistory.set(roleId,[...(replyHistory.get(roleId)||[]),text.slice(0,180)].slice(-10));
+ addComment('你 · '+text);
+ $('commentInput').value='';
+});
 async function inviteRoleReply(){
  const btn=$('askRoleBtn');const config=(()=>{try{return JSON.parse(localStorage.getItem('api_settings')||'{}')}catch(e){return {}}})();
- const apiKey=String(config.apiKey||'').trim();const baseUrl=String(config.baseUrl||'https://api.openai.com/v1').trim().replace(/\/+$/,'');const model=String(config.model||'gpt-3.5-turbo').trim();
+ const apiKey=String(config.apiKey||'').trim();
  if(!apiKey){toast('请先到设置页配置 API Key');return}
- let profile={};try{const list=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');if(Array.isArray(list)){profile=list.find(x=>String(x.name||'')===String(state.role||''))||{}}}catch(e){}
- const persona=String(profile.personality||profile.description||profile.prompt||profile.systemPrompt||profile.characterDescription||'请用自然、温和、有个性的日常口吻回应。').slice(0,1800);
- const history=(state.comments||[]).slice(-10).map(x=>String(x).slice(0,180)).join('\n')||'直播间刚刚开始，还没有留言。';
+ const roleId=$('replyRole').value;
+ if(!roleId){toast('请先选择回复角色');return}
+ const character=PhoneStorage.getCharacters().find(item=>String(item.id)===roleId);
+ if(!character){toast('角色已不可用');return}
+ const history=(replyHistory.get(roleId)||[]).join('\n')||'直播间刚刚开始，还没有留言。';
  btn.disabled=true;btn.textContent='角色正在回应…';
- const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);
+ const requestRole=character.name||'TA';
  try{
-  const response=await fetch(baseUrl+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+apiKey},signal:controller.signal,body:JSON.stringify({model,messages:[{role:'system',content:'你正在 MAOMAO 的私人模拟直播间中扮演角色「'+role()+'」。角色人设参考：'+persona+'。请保持角色口吻，针对最近的直播留言自然回应，中文 1-3 句，不要声称自己真的在现实中直播、看见用户或执行了现实动作。不要输出标题或列表。'},{role:'user',content:'直播间最近的留言：\n'+history+'\n请给直播间观众一段简短回应。'}],temperature:0.8,max_tokens:180,stream:false})});
-  if(!response.ok){let detail='';try{const data=await response.json();detail=data.error?.message||''}catch(e){}throw new Error(response.status===401?'API Key 无效或已过期':response.status===429?'API 额度不足或请求过频':('请求失败（HTTP '+response.status+'）'+(detail?'：'+detail.slice(0,100):'')))}
-  const data=await response.json();const reply=String(data.choices?.[0]?.message?.content||'').trim();if(!reply)throw new Error('角色没有返回内容');addComment(role()+' · '+reply);toast('角色已回应')
- }catch(e){toast(e.name==='AbortError'?'请求超时，请稍后重试':(e.message||'请求失败'))}
- finally{clearTimeout(timeout);btn.disabled=false;btn.textContent='邀请角色回应'}
+  const prompt=PhoneContext.prepareAppPrompt(roleId,'companion-rituals',
+    '\n你正在私人模拟直播间。请用角色口吻回应留言，中文一到三句。不要声称进行了现实直播或现实行为。');
+  if(!prompt.ok)throw new Error('角色资料超过请求上限');
+  const verifyDispatch=()=>{
+    if($('replyRole').value!==roleId)throw new Error('CONTEXT_TARGET_CHANGED');
+    prompt.verify();
+  };
+  const reply=(await window.PhoneAPI.complete({
+   apiConfig:config,
+   verifyDispatch,
+   messages:[{role:'system',content:prompt.text},{role:'user',content:'直播间最近的留言：\n'+history+'\n请给直播间观众一段简短回应。'}],
+   temperature:0.8,
+   maxTokens:180,
+   timeoutMs:20000,
+   onDiagnostic:()=>{}
+  })).trim();
+  verifyDispatch();
+  if(!reply)throw new Error('角色没有返回内容');
+  addComment(requestRole+' · '+reply);
+  toast('角色已回应');
+ }catch(e){
+  if($('replyRole').value!==roleId)return;
+  toast(e.status===401?'API Key 无效或已过期':e.status===429?'API 额度不足或请求过频':(e.message||'请求失败'));
+ }finally{
+  btn.disabled=false;
+  btn.textContent='邀请角色回应';
+ }
+}
+$('replyRole').append(new Option('选择回复角色',''));
+for(const item of PhoneStorage.getCharacters()){
+ if(item?.id!=null)$('replyRole').append(new Option(item.name||'未命名角色',String(item.id)));
 }
 $('askRoleBtn').addEventListener('click',inviteRoleReply);
 function today(){return new Date().toLocaleDateString('en-CA')}

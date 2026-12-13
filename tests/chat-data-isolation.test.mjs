@@ -15,6 +15,7 @@ const chatDetailSource = read('chat/chat/chat-detail.html');
 const datePageSource = read('chat/date/date.html');
 const forumDetailSource = read('forum/forum-detail.html');
 const callPageSource = read('chat/call/call.html');
+const atomicCallSource = read('shared/js/phone/chat-history-atomic.js');
 const couplePageSource = read('couple/couple.html');
 const shopPageSource = read('wallet/shop.html');
 const takeoutPageSource = read('wallet/takeout.html');
@@ -390,37 +391,62 @@ test('封面：两套独立封面都存在时，编辑 myProfile.cover 不改变
 
 /* ---------- 名片：真实执行 chat-detail.html 的历史读写函数 ---------- */
 
-function loadHistoryFunctions(storageSlots) {
+function loadHistoryFunctions(storageSlots, contactId = 'roleA', sharedStorage) {
+  const warnings = [];
+  // Real chat pages bind storageKey to the role opened at page load. A role
+  // switch requires a new page; changing the global role must never reroute
+  // reads or writes to a different conversation.
+  const localStorage = sharedStorage || createLocalStorage();
+  for (const [id, history] of Object.entries(storageSlots)) {
+    const key = 'chat_history_' + id;
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, JSON.stringify(history));
+    }
+  }
   const sandbox = {
     isGroupChat: false,
     singleChatTurnSnapshots: new WeakMap(),
     _chatHistoryUnreadable: false,
-    console,
-    localStorage: createLocalStorage(),
-    currentCharacter: { id: 'roleA' },
-    removeLegacyStickerCaptions: (list) => list,
+    console: { ...console, warn(message, ...args) { warnings.push([message, ...args]); } },
+    warnings,
+    localStorage,
+    currentCharacter: { id: contactId },
+    storageKey: 'chat_history_' + contactId,
+    removeLegacyStickerCaptions: (list, raw) => sandbox._rememberChatBaseline(list, raw),
     getInitialMessages: () => [],
     _resetWarnCooldown() {},
     _shouldWarnAgain: () => false,
+    _chatHistoryUnreadable: false,
     showToast() {},
     _storage: {
-      getChatHistory(contactId) {
-        const slot = storageSlots[contactId];
-        return Array.isArray(slot) ? slot.slice() : [];
+      getChatHistory(id) {
+        const raw = localStorage.getItem('chat_history_' + id);
+        if (raw === null) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) throw new Error('chat history is not an array');
+        return parsed;
       },
-      saveChatHistory(contactId, list) {
-        storageSlots[contactId] = JSON.parse(JSON.stringify(list));
+      saveChatHistory(id, list) {
+        // Simulate the real PhoneStorage contract: persist to the authoritative
+        // per-role key so chat-detail can independently verify the readback.
+        if (typeof id !== 'string' || !id || !Array.isArray(list)) return false;
+        const key = 'chat_history_' + id;
+        const before = localStorage.getItem(key);
+        if (before !== null && !Array.isArray(JSON.parse(before))) return false;
+        const bytes = JSON.stringify(list);
+        localStorage.setItem(key, bytes);
+        if (localStorage.getItem(key) !== bytes) return false;
+        storageSlots[id] = JSON.parse(bytes);
         return true;
       }
     }
   };
-  Object.defineProperty(sandbox, 'storageKey', {
-    enumerable: true,
-    get() {
-      return 'chat_history_' + (sandbox.currentCharacter && sandbox.currentCharacter.id);
-    }
-  });
-  const code = ['_messageIdentity', '_readBackHistory', '_verifyHistoryRoundTrip', 'loadMessages', 'saveMessages']
+  sandbox.ensureChatHistoryReady = (initial) => {
+    const key = 'chat_history_' + sandbox.currentCharacter.id;
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(initial ?? []));
+  };
+  const code = 'var _chatHistoryBaselines = new WeakMap();\n' +
+    ['_rememberChatBaseline', '_inheritChatBaseline', '_messageIdentity', '_readBackHistory', '_verifyHistoryRoundTrip', 'loadMessages', 'saveMessages']
     .map((name) => extractFunction(chatDetailSource, name))
     .join('\n');
   runInNewContext(code, sandbox, { filename: 'chat/chat/chat-detail.html#history' });
@@ -429,7 +455,8 @@ function loadHistoryFunctions(storageSlots) {
 
 test('名片：卡片快照只写入当前会话历史，不在其他会话出现', () => {
   const slots = {};
-  const sandbox = loadHistoryFunctions(slots);
+  const shared = createLocalStorage();
+  const roleA = loadHistoryFunctions(slots, 'roleA', shared);
   const card = {
     role: 'user',
     type: 'card',
@@ -438,17 +465,18 @@ test('名片：卡片快照只写入当前会话历史，不在其他会话出�
     mid: 'm1'
   };
 
-  sandbox.currentCharacter = { id: 'roleA' };
-  const listA = sandbox.loadMessages();
+  roleA.loadMessages(); // allow fixture initialization before taking the write snapshot
+  const listA = roleA.loadMessages();
   listA.push(card);
-  assert.equal(sandbox.saveMessages(listA), true);
-  assert.deepEqual(sandbox.loadMessages(), [card]);
+  assert.equal(roleA.saveMessages(listA), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(roleA.loadMessages())), [card]);
   assert.match(JSON.stringify(slots.roleA), /卡片甲/);
+  assert.match(shared.getItem('chat_history_roleA'), /卡片甲/);
 
-  sandbox.currentCharacter = { id: 'roleB' };
-  assert.deepEqual(sandbox.loadMessages(), []);
+  const roleB = loadHistoryFunctions(slots, 'roleB', shared);
+  assert.deepEqual(JSON.parse(JSON.stringify(roleB.loadMessages())), []);
   assert.equal(JSON.stringify(slots.roleB || []).includes('卡片甲'), false);
-  assert.equal(sandbox.localStorage.getItem('chat_history_roleB'), null);
+  assert.equal((shared.getItem('chat_history_roleB') || '').includes('卡片甲'), false);
 });
 
 test('名片：刷新后仍只从所属会话读回，不与其他角色共享存储槽', () => {
@@ -456,18 +484,33 @@ test('名片：刷新后仍只从所属会话读回，不与其他角色共享�
     roleA: [{ role: 'user', type: 'card', card: { id: 'card-1', name: '卡片甲', avatar: '' }, time: 1, mid: 'm1' }],
     roleB: [{ role: 'received', text: 'B 的普通消息', time: 2, mid: 'm2' }]
   };
-  const sandbox = loadHistoryFunctions(slots);
-
-  sandbox.currentCharacter = { id: 'roleA' };
-  const reloadedA = sandbox.loadMessages();
+  const shared = createLocalStorage();
+  const roleA = loadHistoryFunctions(slots, 'roleA', shared);
+  const reloadedA = roleA.loadMessages();
   assert.equal(reloadedA.length, 1);
   assert.equal(reloadedA[0].card.name, '卡片甲');
 
-  sandbox.currentCharacter = { id: 'roleB' };
-  const reloadedB = sandbox.loadMessages();
+  const roleB = loadHistoryFunctions(slots, 'roleB', shared);
+  const reloadedB = roleB.loadMessages();
   assert.equal(reloadedB.length, 1);
   assert.equal(reloadedB[0].text, 'B 的普通消息');
   assert.equal(reloadedB.some((msg) => msg.type === 'card'), false);
+});
+
+test('名片：页面打开后角色 ID 变化不能将名片写入另一会话', () => {
+  const slots = { roleB: [{ role: 'received', text: '原角色 B 的消息', mid: 'b1' }] };
+  const shared = createLocalStorage();
+  const roleA = loadHistoryFunctions(slots, 'roleA', shared);
+  roleA.loadMessages();
+  const originalB = shared.getItem('chat_history_roleB');
+  roleA.currentCharacter = { id: 'roleB' };
+  assert.deepEqual(JSON.parse(JSON.stringify(roleA.loadMessages())), []);
+  assert.equal(roleA.saveMessages([
+    { role: 'user', type: 'card', card: { name: '不应串写的名片' }, mid: 'm2' }
+  ]), false);
+  assert.equal(shared.getItem('chat_history_roleB'), originalB);
+  assert.equal(JSON.stringify(slots.roleB).includes('不应串写的名片'), false);
+  assert.ok(roleA.warnings.some(([message]) => String(message).includes('聊天角色标识发生变化')), 'role switch must emit the isolation warning');
 });
 
 
@@ -476,83 +519,117 @@ test('名片：刷新后仍只从所属会话读回，不与其他角色共享�
 function loadDateSaveHistory(storage, localStorage = createLocalStorage()) {
   const toasts = [];
   const sandbox = {
-    _storage: storage,
+    window: { ChatHistoryAtomic: storage },
+    historyMutationPending: false,
     roleId: 'roleA',
     HISTORY_KEY: 'chat_history_roleA',
     localStorage,
     toast: (message) => toasts.push(message),
     console: { error() {} }
   };
-  runInNewContext(extractFunction(datePageSource, 'saveHistory'), sandbox, {
+  runInNewContext('async ' + extractFunction(datePageSource, 'saveHistory'), sandbox, {
     filename: 'chat/date/date.html#saveHistory'
   });
   return { save: sandbox.saveHistory, toasts, localStorage };
 }
 
-test('赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功', () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功', async () => {
   const original = [{ role: 'user', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
   const sandbox = loadDateSaveHistory({
-    getChatHistory: () => original.slice(),
-    saveChatHistory: () => false
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'QUOTA_EXCEEDED' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original, '失败时必须恢复原数组，避免 UI 将未保存消息留作已完成状态');
   assert.equal(sandbox.toasts.length, 1);
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-test('赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚', () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '待保存', time: 2 });
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: () => true,
-    getChatHistory: () => original.slice()
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'VERIFY_FAILED' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-test('赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败', () => {
+test('赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败', async () => {
+  const key = 'chat_history_roleA';
+  const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
+  const candidate = original.concat([{ role: 'user', text: '待保存', time: 2, mode: 'date' }]);
+  const expectedLength = candidate.length;
+  const storage = createLocalStorage({ [key]: JSON.stringify(original) });
+  let attemptedWrites = 0;
+  const adapter = {
+    getItem: key => storage.getItem(key),
+    setItem(key, raw) {
+      attemptedWrites++;
+      const list = JSON.parse(raw);
+      assert.equal(list.length, expectedLength);
+      list[list.length - 1].text = '被错误改写的内容';
+      storage.setItem(key, JSON.stringify(list));
+    }
+  };
+  const win = {
+    localStorage: adapter,
+    navigator: { locks: { request: async (_name, _opts, callback) => callback() } }
+  };
+  runInNewContext(atomicCallSource, { window: win }, {
+    filename: 'shared/js/phone/chat-history-atomic.js'
+  });
+  const sandbox = loadDateSaveHistory(win.ChatHistoryAtomic, adapter);
+  assert.equal(await sandbox.save(candidate, original), false,
+    'the real atomic writer must reject equal-length altered readback');
+  assert.deepEqual(candidate, original, 'restore only the in-memory candidate');
+  assert.equal(attemptedWrites, 1, 'do not overwrite uncertain persisted data');
+  const readback = JSON.parse(storage.getItem(key));
+  assert.equal(readback.length, expectedLength);
+  assert.equal(readback[1].text, '被错误改写的内容');
+  assert.match(sandbox.toasts[0], /保存失败/);
+});
+
+test('赴约历史：其他标签页修改历史时回滚本次写入', async () => {
   const original = [{ role: 'assistant', text: '旧回复', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '我刚发送的内容', time: 2, mode: 'date' });
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: () => true,
-    getChatHistory: () => [
-      { role: 'assistant', text: '旧回复', time: 1 },
-      { role: 'user', text: '被错误改写的内容', time: 2, mode: 'date' }
-    ]
+    replaceIfUnchanged: async () => ({ ok: false, error: { code: 'CONFLICT' } })
   });
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
-  assert.match(sandbox.toasts[0], /保存失败/);
+  assert.match(sandbox.toasts[0], /其他窗口更新/);
 });
 
-test('赴约历史：成功写入后必须完整读回同一数组才返回成功', () => {
+test('赴约历史：成功写入后必须完整读回同一数组才返回成功', async () => {
   let persisted = [];
   const candidate = [{ role: 'user', text: '新消息', time: 2, mode: 'date', scene: '咖啡馆' }];
   const sandbox = loadDateSaveHistory({
-    saveChatHistory: (id, list) => {
+    replaceIfUnchanged: async (id, expected, list, initial) => {
       assert.equal(id, 'roleA');
+      assert.equal(expected.length, 0);
+      assert.equal(initial.length, 0);
       persisted = JSON.parse(JSON.stringify(list));
-      return true;
-    },
-    getChatHistory: () => JSON.parse(JSON.stringify(persisted))
+      return { ok: true };
+    }
   });
 
-  assert.equal(sandbox.save(candidate, []), true);
+  assert.equal(await sandbox.save(candidate, []), true);
   assert.deepEqual(persisted, candidate);
   assert.deepEqual(sandbox.toasts, []);
 });
 
-test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚', () => {
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚', async () => {
   const original = [{ role: 'assistant', text: '旧内容', time: 1 }];
   const candidate = original.slice();
   candidate.push({ role: 'user', text: '新内容', time: 2 });
@@ -562,52 +639,50 @@ test('赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回�
   };
   const sandbox = loadDateSaveHistory(null, localStorage);
 
-  assert.equal(sandbox.save(candidate, original), false);
+  assert.equal(await sandbox.save(candidate, original), false);
   assert.deepEqual(candidate, original);
   assert.match(sandbox.toasts[0], /保存失败/);
 });
 
-function loadForumSharePost(storage, localStorage = createLocalStorage()) {
+function loadForumSharePost(atomic, localStorage = createLocalStorage()) {
   const alerts = [];
   const sandbox = {
-    window: { PhoneStorage: storage },
+    window: { ChatHistoryAtomic: atomic },
     localStorage,
     alert: (message) => alerts.push(message),
     console: { warn() {}, error() {} },
     postBody: () => '测试帖子正文',
     postTitle: () => '测试帖子标题'
   };
-  runInNewContext(extractFunction(forumDetailSource, 'sharePost'), sandbox, {
+  runInNewContext('async ' + extractFunction(forumDetailSource, 'sharePost'), sandbox, {
     filename: 'forum/forum-detail.html#sharePost'
   });
   localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'roleA', name: '角色甲' }]));
   return { share: sandbox.sharePost, alerts, localStorage };
 }
 
-test('论坛分享：PhoneStorage 保存失败时不显示分享成功', () => {
+test('论坛分享：PhoneStorage 保存失败时不显示分享成功', async () => {
   const sandbox = loadForumSharePost({
-    getChatHistory: () => [],
-    saveChatHistory: () => false
+    appendIf: async () => ({ ok: false })
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(sandbox.alerts.length, 1);
   assert.match(sandbox.alerts[0], /分享失败/);
   assert.doesNotMatch(sandbox.alerts[0], /已分享给/);
 });
 
-test('论坛分享：保存并读回目标角色消息后才显示成功', () => {
+test('论坛分享：保存并读回目标角色消息后才显示成功', async () => {
   let persisted = [];
   const sandbox = loadForumSharePost({
-    getChatHistory: () => JSON.parse(JSON.stringify(persisted)),
-    saveChatHistory: (id, list) => {
+    appendIf: async (id, message) => {
       assert.equal(id, 'roleA');
-      persisted = JSON.parse(JSON.stringify(list));
-      return true;
+      persisted.push(message);
+      return { ok: true };
     }
   });
 
-  sandbox.share();
+  await sandbox.share();
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].role, 'user');
   assert.match(persisted[0].text, /测试帖子正文/);
@@ -616,14 +691,30 @@ test('论坛分享：保存并读回目标角色消息后才显示成功', () =>
 });
 
 
-function loadGroupCallEndCall(storage, localStorage = createLocalStorage()) {
+function loadGroupCallEndCall(options = {}) {
   const alerts = [];
   const sessionValues = {};
+  const original = options.history || [{ mid: 'saved', type: 'image', assetId: 'old-photo' }];
+  const localStorage = createLocalStorage({
+    chat_history_groupA: JSON.stringify(original)
+  });
+  const callWindow = {
+    localStorage,
+    navigator: options.withLocks === false ? {} : {
+      locks: { request: async (_name, _opts, callback) => callback() }
+    },
+    location: { href: '' }
+  };
+  runInNewContext(atomicCallSource, { window: callWindow }, {
+    filename: 'shared/js/phone/chat-history-atomic.js'
+  });
+  const hangup = { disabled: false };
   const sandbox = {
     connectTimer: null,
     tickTimer: null,
     clearTimeout() {},
     clearInterval() {},
+    document: { getElementById: () => hangup },
     sessionStorage: {
       setItem(key, value) { sessionValues[key] = String(value); }
     },
@@ -633,45 +724,52 @@ function loadGroupCallEndCall(storage, localStorage = createLocalStorage()) {
     seconds: 65,
     isGroupCall: true,
     currentGroup: { members: [{ nickname: '成员甲' }] },
-    window: { PhoneStorage: storage, location: { href: '' } },
+    window: callWindow,
     localStorage,
     formatTime: (seconds) => String(seconds),
     alert: (message) => alerts.push(message),
     console: { error() {} },
     encodeURIComponent
   };
-  runInNewContext(extractFunction(callPageSource, 'endCall'), sandbox, {
+  // endCall is now async; extractFunction handles the body but not the prefix.
+  runInNewContext('var endingCall=false;\nasync ' +
+    extractFunction(callPageSource, 'endCall'), sandbox, {
     filename: 'chat/call/call.html#endCall'
   });
-  return { endCall: sandbox.endCall, alerts, sessionValues, window: sandbox.window };
+  return {
+    endCall: sandbox.endCall, alerts, sessionValues, window: callWindow,
+    hangup, history: () => JSON.parse(localStorage.getItem('chat_history_groupA'))
+  };
 }
 
-test('群通话：保存并读回通话卡片后才视为聊天记录已保存', () => {
-  let persisted = [];
-  const sandbox = loadGroupCallEndCall({
-    getChatHistory: () => JSON.parse(JSON.stringify(persisted)),
-    saveChatHistory: (id, list) => {
-      assert.equal(id, 'groupA');
-      persisted = JSON.parse(JSON.stringify(list));
-      return true;
-    }
-  });
-
-  sandbox.endCall();
-  assert.equal(persisted.length, 1);
-  assert.equal(persisted[0].type, 'call');
-  assert.equal(persisted[0].call.title, '群语音通话');
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('群通话：保存并读回通话卡片后才视为聊天记录已保存', async () => {
+  const sandbox = loadGroupCallEndCall();
+  await sandbox.endCall();
+  const history = sandbox.history();
+  assert.equal(history.length, 2);
+  assert.deepEqual(history[0], { mid: 'saved', type: 'image', assetId: 'old-photo' });
+  assert.equal(history[1].type, 'call');
+  assert.equal(history[1].call.title, '群语音通话');
+  assert.deepEqual(Array.from(history[1].call.participants), ['成员甲']);
+  assert.equal(sandbox.hangup.disabled, true);
   assert.deepEqual(sandbox.alerts, []);
   assert.match(sandbox.window.location.href, /chat-detail\.html\?id=groupA/);
 });
 
-test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成功', () => {
-  const sandbox = loadGroupCallEndCall({
-    getChatHistory: () => [],
-    saveChatHistory: () => false
-  });
+test('群通话：重复点击挂断只产生一张通话卡片', async () => {
+  const sandbox = loadGroupCallEndCall();
+  await Promise.all([sandbox.endCall(), sandbox.endCall()]);
+  assert.equal(sandbox.history().length, 2);
+});
 
-  sandbox.endCall();
+// Keep the historical regression identity for the replacement atomic storage implementation.
+test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成功', async () => {
+  const sandbox = loadGroupCallEndCall({ withLocks: false });
+  await sandbox.endCall();
+  assert.deepEqual(sandbox.history(), [
+    { mid: 'saved', type: 'image', assetId: 'old-photo' }
+  ]);
   assert.equal(sandbox.alerts.length, 1);
   assert.match(sandbox.alerts[0], /群通话记录未能保存/);
   assert.match(sandbox.window.location.href, /chat-detail\.html\?id=groupA/);
@@ -679,26 +777,26 @@ test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成�
 
 test('情侣绑定：邀请消息持久化结果与资料保存提示保持区分', () => {
   assert.match(couplePageSource, /let invitationSaved = true/);
-  assert.match(couplePageSource, /storage\.saveChatHistory\(profile\.partnerId, next\) === true/);
-  assert.match(couplePageSource, /聊天记录写入后校验失败/);
+  assert.match(couplePageSource, /await atomic\.appendIf\(partnerId, message, null, \[\]\)/);
+  assert.match(couplePageSource, /invitationSaved = !!\(saved && saved\.ok\)/);
   assert.match(couplePageSource, /资料已保存，但邀请消息没有写入聊天记录/);
 });
 
 
 function loadWalletMessageWriter(source, functionName, storage, localStorage = createLocalStorage()) {
   const sandbox = {
-    window: { PhoneStorage: storage },
+    window: { ChatHistoryAtomic: storage },
     localStorage,
     console: { error() {} },
     toast() {}
   };
-  runInNewContext(extractFunction(source, functionName), sandbox, {
+  runInNewContext('async ' + extractFunction(source, functionName), sandbox, {
     filename: 'wallet#' + functionName
   });
   return { write: sandbox[functionName], localStorage };
 }
 
-test('钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话', () => {
+test('钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话', async () => {
   for (const [source, functionName] of [
     [shopPageSource, 'appendChatHistoryMessage'],
     [takeoutPageSource, 'appendChatHistoryMessage']
@@ -708,16 +806,15 @@ test('钱包消息：商店与外卖写入器只追加到指定角色，不串�
       roleB: [{ role: 'assistant', text: 'B 的旧消息', time: 2 }]
     };
     const storage = {
-      getChatHistory: (id) => JSON.parse(JSON.stringify(records[id] || [])),
-      saveChatHistory: (id, list) => {
-        records[id] = JSON.parse(JSON.stringify(list));
-        return true;
+      appendIf: async (id, message) => {
+        records[id].push(message);
+        return { ok: true };
       }
     };
     const writer = loadWalletMessageWriter(source, functionName, storage);
     const notice = { role: 'user', type: 'text', text: '只属于 A 的付款通知', time: 3 };
 
-    assert.equal(writer.write('roleA', notice), true);
+    assert.equal(await writer.write('roleA', notice), true);
     assert.equal(records.roleA.length, 2);
     assert.equal(records.roleA[1].text, notice.text);
     assert.equal(records.roleB.length, 1);
@@ -725,78 +822,85 @@ test('钱包消息：商店与外卖写入器只追加到指定角色，不串�
   }
 });
 
-test('钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功', () => {
+test('钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功', async () => {
   const failedSave = loadWalletMessageWriter(shopPageSource, 'appendChatHistoryMessage', {
-    getChatHistory: () => [],
-    saveChatHistory: () => false
+    appendIf: async () => ({ ok: false })
   });
-  assert.equal(failedSave.write('roleA', {
+  assert.equal(await failedSave.write('roleA', {
     role: 'user', type: 'text', text: '失败通知', time: 4
   }), false);
 
   const failedReadback = loadWalletMessageWriter(takeoutPageSource, 'appendChatHistoryMessage', {
-    getChatHistory: () => [],
-    saveChatHistory: () => true
+    appendIf: async () => undefined
   });
-  assert.equal(failedReadback.write('roleA', {
+  assert.equal(await failedReadback.write('roleA', {
     role: 'user', type: 'text', text: '读回缺失', time: 5
   }), false);
 });
 
-test('亲属卡通知：失败状态不会被普通卡片成功提示覆盖', () => {
+test('亲属卡通知：失败状态不会被普通卡片成功提示覆盖', async () => {
   const writer = loadWalletMessageWriter(familyCardsPageSource, 'appendRoleNotice', {
-    getChatHistory: () => [],
-    saveChatHistory: () => false
+    appendIf: async () => ({ ok: false })
   });
-  assert.equal(writer.write({ roleId: 'roleA' }, '卡片通知'), false);
-  assert.match(familyCardsPageSource, /var noticeSaved = !verb \|\| appendRoleNotice\(card, verb\)/);
+  assert.equal(await writer.write({ roleId: 'roleA' }, '卡片通知'), false);
+  assert.match(familyCardsPageSource, /var noticeSaved = !verb \|\| await appendRoleNotice\(card, verb\)/);
   assert.match(familyCardsPageSource, /卡片操作已保存，但聊天通知未写入/);
 });
 
-test('商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态', () => {
-  assert.match(shopPageSource, /var chatNoticeFailed = false/);
+test('商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态', async () => {
+  assert.match(shopPageSource, /var chatNoticeFailed = \(await Promise\.all\(chatNotices\)\)\.includes\(false\)/);
   assert.match(shopPageSource, /订单已完成，但聊天通知未保存/);
-  assert.match(takeoutPageSource, /var chatNoticeFailed = false/);
+  assert.match(takeoutPageSource, /var chatNoticeFailed = \(await Promise\.all\(chatNotices\)\)\.includes\(false\)/);
   assert.match(takeoutPageSource, /下单成功，但聊天通知未保存/);
   assert.match(takeoutPageSource, /if \(!forwarded\)[\s\S]*?return;[\s\S]*?toast\('已转发给 '/);
 });
 
 
 function loadJourneyMessageWriter(storage, saved = []) {
+  // Exercise the CURRENT atomic append pathway, not the retired saveHistory
+  // whole-history writer. Seed the same authoritative primary key read by the page.
   let persisted = JSON.parse(JSON.stringify(saved));
   let attempts = 0;
   let warnings = 0;
   let stateWrites = 0;
+  const localStorage = createLocalStorage({
+    chat_history_roleA: JSON.stringify(saved)
+  });
   const sandbox = {
-    window: {},
-    localStorage: createLocalStorage(),
+    window: {
+      ChatHistoryAtomic: {
+        async appendIf(id, entry, predicate) {
+          attempts += 1;
+          assert.equal(id, 'roleA');
+          const latest = JSON.parse(localStorage.getItem('chat_history_roleA'));
+          if (!predicate(latest)) return { ok: false, error: { code: 'STALE_CONTEXT' } };
+          const next = latest.concat([JSON.parse(JSON.stringify(entry))]);
+          const savedOk = await storage.saveChatHistory(id, next, (value) => {
+            persisted = JSON.parse(JSON.stringify(value));
+            localStorage.setItem('chat_history_roleA', JSON.stringify(value));
+          });
+          return savedOk
+            ? { ok: true }
+            : { ok: false, error: { code: 'STORAGE_WRITE_FAILED' } };
+        }
+      }
+    },
+    localStorage,
     roleId: 'roleA',
     historyKey: 'chat_history_roleA',
     stateKey: 'chat_journey_state_roleA',
     state: { startedAt: 1000, scene: '咖啡馆', sentStages: [], messages: ['刚出门'] },
     stages: [{ at: 0 }],
-    fallbackMessages: ['刚出门'],
-    PhoneStorage: undefined,
     console: { error() {} },
     saveState() { stateWrites += 1; },
-    showStorageWarning() { warnings += 1; },
-    generateFallbackText() { return '刚出门'; },
-    loadHistory() { return JSON.parse(JSON.stringify(persisted)); }
+    showStorageWarning() { warnings += 1; }
   };
-  sandbox.window.PhoneStorage = storage ? {
-    saveChatHistory(id, list) {
-      attempts += 1;
-      return storage.saveChatHistory(id, list, (next) => {
-        persisted = JSON.parse(JSON.stringify(next));
-      });
-    },
-    getChatHistory() {
-      return JSON.parse(JSON.stringify(persisted));
-    }
-  } : null;
+  assert.match(journeyPageSource, /async function appendJourneyMessage\(/);
   const source = [
-    extractFunction(journeyPageSource, 'saveHistory'),
-    extractFunction(journeyPageSource, 'appendJourneyMessage')
+    'var pendingJourneyStageWrites = Object.create(null);',
+    extractFunction(journeyPageSource, 'readJourneyPrimary'),
+    extractFunction(journeyPageSource, 'hasJourneyStage'),
+    extractFunction(journeyPageSource, 'appendJourneyMessage').replace(/^function /, 'async function ')
   ].join('\n') + '\nappendJourneyMessage;';
   const append = runInNewContext(source, sandbox, { filename: 'chat/date/journey.html#appendJourneyMessage' });
   return {
@@ -809,7 +913,7 @@ function loadJourneyMessageWriter(storage, saved = []) {
   };
 }
 
-test('赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试', () => {
+test('赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试', async () => {
   let allowSave = false;
   const writer = loadJourneyMessageWriter({
     saveChatHistory(id, list, persist) {
@@ -820,13 +924,13 @@ test('赴约行程：阶段消息写入失败时不标记已发送，并在下�
     }
   });
 
-  writer.append(0);
+  await writer.append(0);
   assert.deepEqual(writer.state.sentStages, [], '失败时不能写入 sentStages');
   assert.equal(writer.read().length, 0);
   assert.equal(writer.warnings, 1);
 
   allowSave = true;
-  writer.append(0);
+  await writer.append(0);
   assert.deepEqual(writer.state.sentStages, [0]);
   assert.equal(writer.read().length, 1);
   assert.equal(writer.read()[0].mode, 'journey');
@@ -834,7 +938,7 @@ test('赴约行程：阶段消息写入失败时不标记已发送，并在下�
   assert.equal(writer.attempts, 2);
 });
 
-test('赴约行程：历史中已存在相同 journeyId/stage 时不重复插入', () => {
+test('赴约行程：历史中已存在相同 journeyId/stage 时不重复插入', async () => {
   const existing = [{
     role: 'assistant',
     type: 'text',
@@ -851,7 +955,7 @@ test('赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
     }
   }, existing);
 
-  writer.append(0);
+  await writer.append(0);
   assert.equal(writer.read().length, 1);
   assert.deepEqual(writer.state.sentStages, [0]);
   assert.equal(writer.attempts, 0);
@@ -861,14 +965,15 @@ test('赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
 function loadShakeCharacterWriter(storage) {
   const sandbox = {
     PhoneStorage: storage,
+    window: { ChatHistoryAtomic: storage },
     console: { error() {} }
   };
-  const source = extractFunction(shakePageSource, 'persistShakeCharacter') + '\npersistShakeCharacter;';
+  const source = 'async ' + extractFunction(shakePageSource, 'persistShakeCharacter') + '\npersistShakeCharacter;';
   const persist = runInNewContext(source, sandbox, { filename: 'chat/shake/shake.html#persistShakeCharacter' });
   return persist;
 }
 
-test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息', () => {
+test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息', async () => {
   let characters = [];
   let history = [];
   const persist = loadShakeCharacterWriter({
@@ -883,13 +988,13 @@ test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息',
     },
     getCharacters: () => JSON.parse(JSON.stringify(characters)),
     getChatHistory: () => JSON.parse(JSON.stringify(history)),
-    saveChatHistory: (id, list) => {
+    replaceIfUnchanged: async (id, expected, list) => {
       assert.equal(id, 'shake_new');
       history = JSON.parse(JSON.stringify(list));
-      return true;
+      return { ok: true };
     }
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_new', name: '新联系人' },
     { role: 'assistant', text: '你好，很高兴认识你。', time: '12:30' }
   );
@@ -902,7 +1007,7 @@ test('摇一摇：联系人列表保存并读回成功后才创建欢迎消息',
   assert.equal(history[0].text, '你好，很高兴认识你。');
 });
 
-test('摇一摇：联系人列表写入失败时不继续生成聊天记录', () => {
+test('摇一摇：联系人列表写入失败时不继续生成聊天记录', async () => {
   let historyWrites = 0;
   const persist = loadShakeCharacterWriter({
     result: {
@@ -911,9 +1016,9 @@ test('摇一摇：联系人列表写入失败时不继续生成聊天记录', ()
     },
     getCharacters: () => [],
     getChatHistory: () => [],
-    saveChatHistory: () => { historyWrites += 1; return true; }
+    replaceIfUnchanged: async () => { historyWrites += 1; return { ok: true }; }
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_failed', name: '未保存联系人' },
     { role: 'assistant', text: '你好', time: '12:31' }
   );
@@ -923,7 +1028,7 @@ test('摇一摇：联系人列表写入失败时不继续生成聊天记录', ()
   assert.equal(historyWrites, 0);
 });
 
-test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态', () => {
+test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态', async () => {
   let characters = [];
   const persist = loadShakeCharacterWriter({
     result: {
@@ -937,9 +1042,9 @@ test('摇一摇：联系人已保存但欢迎消息失败时分别返回状态',
     },
     getCharacters: () => JSON.parse(JSON.stringify(characters)),
     getChatHistory: () => [],
-    saveChatHistory: () => false
+    replaceIfUnchanged: async () => ({ ok: false })
   });
-  const result = persist(
+  const result = await persist(
     { id: 'shake_no_greeting', name: '未写入欢迎消息' },
     { role: 'assistant', text: '你好', time: '12:32' }
   );

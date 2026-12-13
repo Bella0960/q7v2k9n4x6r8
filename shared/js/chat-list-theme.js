@@ -16,26 +16,16 @@
     var shell = document.querySelector('.phone-mockup');
     if (!shell) return;
 
-    if (readTheme() === THEME_ID) {
-      shell.setAttribute('data-chat-list-theme', THEME_ID);
-    } else {
-      shell.removeAttribute('data-chat-list-theme');
-    }
+    shell.removeAttribute('data-chat-list-theme');
   }
 
   function setTheme(theme) {
-    try {
-      if (theme === THEME_ID) global.localStorage.setItem(STORAGE_KEY, THEME_ID);
-      else global.localStorage.removeItem(STORAGE_KEY);
-    } catch (error) {
-      return false;
-    }
     applyTheme();
-    return true;
+    return theme === '' || theme === 'default' || theme == null;
   }
 
   global.MAOMAOChatListTheme = {
-    get: readTheme,
+    get: function () { return ''; },
     set: setTheme,
     refresh: applyTheme
   };
@@ -47,8 +37,9 @@
   }
 
   global.addEventListener('pageshow', applyTheme);
+  global.addEventListener('maomao:chat-theme-change', applyTheme);
   global.addEventListener('maomao:chat-list-theme-change', applyTheme);
   global.addEventListener('storage', function (event) {
-    if (!event || event.key === STORAGE_KEY) applyTheme();
+    if (!event || event.key === STORAGE_KEY || event.key === 'maomao_chat_theme_preset') applyTheme();
   });
 })(window);

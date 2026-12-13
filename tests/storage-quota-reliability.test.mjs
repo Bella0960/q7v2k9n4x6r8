@@ -36,6 +36,7 @@ function environment(quota = 1e9) {
     constructor(type, options) { this.type = type; this.detail = options?.detail; }
   }
   const win = {
+    navigator: {locks: {request: async (_, action) => action()}},
     localStorage, CustomEvent, Date, JSON, Math, Set, Object, Array, String, Number, RegExp,
     console: { log() {}, warn() {}, error() {} },
     dispatchEvent(event) { events.push(event); return true; }
@@ -182,11 +183,13 @@ test('memory management actions do not claim success after storage failure', () 
   assert.match(html, /const dedupRoleId = currentMemId;/);
   assert.match(html, /String\(currentMemId\) !== String\(dedupRoleId\)/);
   assert.match(html, /JSON\.stringify\(arr\) !== dedupSnapshot/);
-  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\) return;/);
-  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\) return;/);
+  // saveMemories failures surface an alert before returning (UX improvement),
+  // so the return is wrapped in a block rather than inline.
+  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
+  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
   assert.match(html, /const mergeRoleId = currentMemId;/);
   assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
-  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\) return;\s*renderLib\(\);/);
+  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
 });
 
 test('failure reporting cannot itself cause a second failure', () => {
@@ -198,10 +201,13 @@ test('failure reporting cannot itself cause a second failure', () => {
 test('chat summary cursor advances only after successful memory persistence', () => {
   const html = source('chat/chat/chat-detail.html');
   const guard = html.indexOf('if (!memSaved)');
-  const cursor = html.lastIndexOf("localStorage.setItem('chat_summary_processed_' + rid");
-  assert.ok(guard !== -1 && cursor > guard);
-  const block = html.slice(guard, cursor);
-  assert.match(block, /sumToast\('本批记忆没有保存/);
+  const commit = html.indexOf('await commitSummary(existing, endIndex, now)');
+  const success = html.indexOf("var message = '本批整理", guard);
+  assert.ok(commit !== -1 && guard > commit && success > guard);
+  assert.doesNotMatch(html, /localStorage\.setItem\('chat_summary_processed_' \+ rid/);
+  const block = html.slice(guard, success);
+  // Chinese copy was refined from "没有保存" to "未保存" during UX review.
+  assert.match(block, /sumToast\('本批记忆未保存/);
   assert.match(block, /return;/);
   assert.match(html, /addEventListener\('phone:storage-failure'/);
 });
@@ -212,8 +218,194 @@ test('manual summary uses a stable role and does not advance after a rejected sa
   const end = html.indexOf('// ---- 记忆工具 ----', start);
   assert.ok(start !== -1 && end > start);
   const summary = html.slice(start, end);
-  assert.match(summary, /const summaryRoleId = currentMemId;/);
-  assert.match(summary, /if \(!saveMemories\(summaryRoleId, mems\)\) return;/);
+  // Variable renamed to summaryId (stable across AI requests + picker changes).
+  assert.match(summary, /const summaryId = currentMemId;/);
+  assert.match(summary, /beginMemorySummary\?\.\(summaryId\)/);
+  assert.match(summary, /if \(!await commitSummary\(mems, isAll \? processedTo : null, now\)\)\s*\{[\s\S]*?return;\s*\}/);
   assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
   assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
+});
+
+
+test('Result memory writes verify persistence before removing legacy backup', () => {
+  const { win, localStorage } = environment();
+  const legacy = JSON.stringify({ a: { memories: { items: [{ content: 'old' }] } } });
+  localStorage.setItem('phone_data_v2', legacy);
+  const set = localStorage.setItem;
+  localStorage.setItem = (key, value) => { if (key !== 'chat_memories_a') set(key, value); };
+  assert.equal(win.PhoneStorage.result.saveMemories('a', [{ content: 'new' }]).ok, false);
+  assert.equal(localStorage.getItem('phone_data_v2'), legacy);
+  assert.equal(localStorage.getItem('chat_memories_a'), null);
+});
+
+test('Result memory writes refuse corrupt primary and invalid input', () => {
+  const { win, localStorage } = environment();
+  localStorage.setItem('chat_memories_a', '{"broken":');
+  assert.equal(win.PhoneStorage.result.saveMemories('a', []).ok, false);
+  assert.equal(localStorage.getItem('chat_memories_a'), '{"broken":');
+  assert.equal(win.PhoneStorage.result.saveMemories('b', null).ok, false);
+  assert.equal(localStorage.getItem('chat_memories_b'), null);
+});
+
+test('Result raw string mode preserves exact bytes and JSON consumers remain strict', () => {
+  const { win, localStorage } = environment();
+  for (const value of ['', '001', 'false', 'null', '"quoted"', '[]', '  text  ']) {
+    localStorage.setItem('test_string', value);
+    assert.equal(win.PhoneStorage.result.rawGet('test_string', 'string').value, value);
+  }
+  localStorage.setItem('test_string', '001');
+  assert.equal(win.PhoneStorage.result.rawGet('test_string', 'array').ok, false);
+  localStorage.setItem('api_active_profile', '001');
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().value, '001');
+});
+
+test('verified Result write and removal reject silent storage failures', () => {
+  const { win, localStorage } = environment();
+  const storage = win.PhoneStorage.result;
+  assert.equal(storage.rawSetVerified('test_verified', 'original').ok, true);
+  const set = localStorage.setItem;
+  localStorage.setItem = (key, value) => { if (key !== 'test_verified') set(key, value); };
+  assert.equal(storage.rawSetVerified('test_verified', 'changed').ok, false);
+  assert.equal(localStorage.getItem('test_verified'), 'original');
+  const remove = localStorage.removeItem;
+  localStorage.removeItem = key => { if (key !== 'test_verified') remove(key); };
+  assert.equal(storage.rawRemoveVerified('test_verified').ok, false);
+  assert.equal(localStorage.getItem('test_verified'), 'original');
+});
+
+test('Result active profile distinguishes missing from unavailable storage', () => {
+  const { win, localStorage } = environment();
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().meta.found, false);
+  const get = localStorage.getItem;
+  localStorage.getItem = key => { if (key === 'api_active_profile') throw new Error('unavailable'); return get(key); };
+  assert.equal(win.PhoneStorage.result.getActiveProfileId().ok, false);
+});
+
+test('summary reads preserve legacy-only memories and reject corrupt primary', () => {
+  const { win, localStorage } = environment();
+  const old = {id:'old',content:'old',status:'fixed',importance:5};
+  localStorage.setItem('phone_data_v2', JSON.stringify({ a: { memories: { items: [old] }, other:{keep:true} } }));
+  const read = win.MemoryRecall.readSummaryMemories('a');
+  assert.equal(read.ok,true);
+  assert.equal(read.value.length,1);
+  const merged = win.MemoryRecall.mergeSummaryItems(read.value,[{content:'new',importance:4}],{
+    now:1000,roleId:'a',source:'auto-summary',startIndex:0,endIndex:3
+  });
+  assert.equal(merged.confirmed,1);
+  assert.equal(win.MemoryRecall.saveMemories('a',read.value),true);
+  const stored = JSON.parse(localStorage.getItem('chat_memories_a'));
+  assert.equal(stored[0].id,'old');
+  assert.equal(stored[1].sourceEndIndex,2);
+  assert.equal(JSON.parse(localStorage.getItem('phone_data_v2')).a.other.keep,true);
+  localStorage.setItem('chat_memories_a','{"broken":');
+  assert.equal(win.MemoryRecall.readSummaryMemories('a').ok,false);
+  assert.equal(localStorage.getItem('chat_memories_a'),'{"broken":');
+});
+
+test('summary merge keeps manual and automatic source metadata distinct', () => {
+  const { win } = environment();
+  for (const source of ['manual-summary','auto-summary']) {
+    const list = [{id:'keep',content:'tea',status:'fixed',importance:5,reinforcementCount:1}];
+    const result = win.MemoryRecall.mergeSummaryItems(list,[
+      {content:'TEA',importance:2}, {content:'new',category:'detail',importance:3}
+    ],{now:1000,roleId:'a',source,startIndex:4,endIndex:7,messageCount:8});
+    assert.equal(result.reinforced,1);
+    assert.equal(result.pending,1);
+    assert.equal(list[0].status,'fixed');
+    assert.equal(list[0].importance,5);
+    assert.equal(list[1].source,source);
+    assert.equal(list[1].sourceRoleId,'a');
+    if (source === 'auto-summary') {
+      assert.equal(list[0].sourceStartIndex,4);
+      assert.equal(list[1].sourceEndIndex,6);
+    } else {
+      assert.equal(list[1].sourceMessageCount,8);
+      assert.equal(Object.hasOwn(list[0],'sourceStartIndex'),false);
+    }
+  }
+});
+
+test('summary write failure at any key preserves the complete previous batch and legacy sources', async () => {
+  for (const failure of ['chat_memories_a', 'chat_summary_processed_a', 'chat_last_summary_a']) {
+    for (const mode of ['drop', 'throw', 'after-write']) {
+      const { win, data, localStorage } = environment();
+      localStorage.setItem('phone_data_v2', JSON.stringify({a: {memories: {items: [{content:'old'}]}}}));
+      localStorage.setItem('chat_summary_processed_a', '1');
+      localStorage.setItem('chat_last_summary_a', '42');
+      localStorage.setItem('chat_memories_b', '[]');
+      const original = [...data];
+      const set = localStorage.setItem;
+      let fail = true;
+      localStorage.setItem = (key, value) => {
+        if (key !== failure || !fail) return set(key, value);
+        fail = false;
+        if (mode === 'drop') return;
+        if (mode === 'after-write') set(key, value);
+        throw new Error('quota');
+      };
+      const save = win.PhoneStorage.beginMemorySummary('a');
+      const list = [{content: 'old'}, {content: 'new', reinforcementCount: 1}];
+      assert.equal(await save(list, 2, 100), false);
+      assert.deepEqual([...data], original, failure + '/' + mode);
+      assert.equal(await save(list, 2, 101), true);
+      assert.equal(await save(list, 2, 102), false, 'an old completion must not commit twice');
+      assert.deepEqual(JSON.parse(data.get('chat_memories_a')), list);
+      assert.equal(data.get('chat_summary_processed_a'), '2');
+      assert.equal(data.get('chat_last_summary_a'), '101');
+    }
+  }
+});
+
+test('summary rejects stale tabs, scope changes and cursor races without overwriting newer values', async () => {
+  for (const key of ['chat_history_a', 'chat_memories_a', 'chat_summary_processed_a', 'chat_memory_archive_v1_a', 'scope', 'account']) {
+    const { win, data, localStorage } = environment();
+    win.__MAO_ACCOUNT_SCOPE__ = { ready: true, accountId: 'one' };
+    localStorage.setItem('chat_memories_a', '[{"content":"saved"}]');
+    const commit = win.PhoneStorage.beginMemorySummary('a');
+    if (key === 'scope') win.__MAO_ACCOUNT_SCOPE__ = {ready:true, accountId:'two'};
+    else if (key === 'account') win.__MAO_ACCOUNT_SCOPE__.accountId = 'two';
+    else localStorage.setItem(key, '[]');
+    const changed = [...data];
+    assert.equal(await commit([], 10, 120), false);
+    assert.deepEqual([...data], changed);
+  }
+  const { win, data } = environment();
+  data.set('chat_summary_processed_a', '7');
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')([], null, 200), true);
+  assert.equal(data.get('chat_summary_processed_a'), '7');
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')(null, 8, 201), true);
+  assert.equal(data.get('chat_summary_processed_a'), '8');
+});
+
+test('recover interrupted summary before retry, keep completed and conflicting writes', async () => {
+  for (const written of [0, 1, 2, 3, 'conflict']) {
+    const {win, data} = environment();
+    const pending = 'chat_summary_pending_v1_a';
+    const keys = ['chat_memories_a', 'chat_summary_processed_a', 'chat_last_summary_a'];
+    const rows = [[null, '[{"content":"saved"}]'], ['2', '3'], [null, '10']];
+    data.set(pending, JSON.stringify(rows));
+    data.set(keys[1], '2');
+    for (let i = 0; i < written; i++) data.set(keys[i], rows[i][1]);
+    if (written === 'conflict') data.set(keys[0], '[{"content":"edited"}]');
+    const snapshot = [...data];
+    assert.equal(win.PhoneStorage.beginMemorySummary('a'), null);
+    assert.equal(await win.PhoneStorage.recoverMemorySummary('a'), written !== 'conflict');
+    if (written === 'conflict') {
+      assert.deepEqual([...data], snapshot);
+      continue;
+    }
+    assert.equal(data.has(pending), false);
+    assert.deepEqual(keys.map(key => data.get(key) ?? null), rows.map(row => row[written === 3 ? 1 : 0]));
+    if (written !== 3) assert.equal(await win.PhoneStorage.beginMemorySummary('a')([{content:'saved'}], 3, 10), true);
+    assert.equal(await win.PhoneStorage.recoverMemorySummary('a'), true);
+    assert.equal(data.get(keys[0]), rows[0][1]);
+  }
+});
+
+test('without either coordinator a summary fails closed before writing', async () => {
+  const {win, data} = environment();
+  win.navigator = {};
+  const snapshot = [...data];
+  assert.equal(await win.PhoneStorage.beginMemorySummary('a')([], 1, 10), false);
+  assert.deepEqual([...data], snapshot);
 });

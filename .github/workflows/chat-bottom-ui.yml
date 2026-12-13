@@ -1,0 +1,51 @@
+name: Chat Bottom UI
+
+on:
+  push:
+    branches:
+      - UI-CONTACT-001-unify-contacts-background
+  pull_request:
+    paths:
+      - 'shared/js/nav.js'
+      - 'chat/chat/chat.html'
+      - 'chat/contacts/contacts.html'
+      - 'shared/css/mobile-fit.css'
+      - 'shared/css/*theme*.css'
+      - 'tests/chat-bottom-ui.browser.mjs'
+      - 'tests/chat-home-avatar-and-mode-label.test.mjs'
+      - 'profile/profile.html'
+      - 'profile/edit-profile.html'
+      - '.github/workflows/chat-bottom-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  chat-bottom-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Verify retained profile save and retired home cards
+        run: node --test tests/chat-home-avatar-and-mode-label.test.mjs
+      - name: Test chat and contacts in Chromium
+        env:
+          CHAT_BOTTOM_UI_SCREENSHOTS: ${{ runner.temp }}/chat-bottom-ui-screenshots
+        run: node --test tests/chat-bottom-ui.browser.mjs
+      - name: Save synthetic browser screenshots
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: chat-bottom-ui-screenshots
+          path: ${{ runner.temp }}/chat-bottom-ui-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7

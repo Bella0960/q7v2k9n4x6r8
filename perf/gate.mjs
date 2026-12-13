@@ -12,6 +12,7 @@
  * 运行： node perf/gate.mjs          （桌面，默认；CI 用它）
  *        THROTTLE=4 node perf/gate.mjs  （可选：移动端降频对照，不作为 CI 门禁）
  */
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -78,6 +79,47 @@ console.log('\n═════════════════════�
 console.log(`  性能预算门禁  |  Chromium / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(移动端对照)' : '(桌面 CI)'}`);
 console.log('══════════════════════════════════════════════════════════════════\n');
 
+// Default route uses the mounted window. A refresh reuses identical rows;
+// it must not serve as the denominator for the full-render ratio below.
+for (const N of [1000, 2000]) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript(({ roleId, history, profile }) => {
+    localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: roleId, name: '性能测试', avatar: profile.avatar }]));
+    localStorage.setItem('phone_current_contact', roleId);
+    localStorage.setItem('chat_history_' + roleId, JSON.stringify(history));
+    localStorage.setItem('myProfile', JSON.stringify(profile));
+    localStorage.setItem('phone_data_v2', '{}');
+  }, { roleId: ROLE_ID, history: makeHistory(N), profile: makeProfile(60) });
+  const page = await ctx.newPage();
+  if (THROTTLE > 1) {
+    const client = await ctx.newCDPSession(page);
+    await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
+  }
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`);
+  await page.waitForSelector('.vl-window .msg-row[data-idx="' + (N - 1) + '"]');
+  const result = await page.evaluate(() => {
+    const rows = () => document.querySelectorAll('#chat-messages .msg-row').length;
+    const refresh = [], append = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      window.renderAllMessages();
+      refresh.push(performance.now() - t0);
+      const before = rows();
+      const t1 = performance.now();
+      window.appendMessageToDOM({ role: 'assistant', mid: 'append-' + i, time: Date.now(), text: '增量追加回归校验消息。' });
+      append.push(performance.now() - t1);
+      if (rows() !== before + 1) throw new Error('Missing appended row');
+    }
+    return { refresh, append, mounted: rows(), total: window.__vlDebug().total };
+  });
+  assert.equal(result.total, N);
+  assert.ok(result.mounted > 1 && result.mounted < N);
+  const limit = N === 1000 ? BUDGET.fixA_withA_1000_max : BUDGET.fixA_withA_2000_max;
+  record('窗口刷新 N=' + N, median(result.refresh).toFixed(2) + 'ms', '< ' + limit + 'ms', median(result.refresh) < limit);
+  record('窗口追加 N=' + N, median(result.append).toFixed(2) + 'ms', '< ' + BUDGET.fixC_incMs_max + 'ms', median(result.append) < BUDGET.fixC_incMs_max);
+  await ctx.close();
+}
+
 // ---------- Fix C：增量追加不可回退 ----------
 {
   const N = 2000;
@@ -94,9 +136,11 @@ console.log('══════════════════════�
   );
   const page = await ctx.newPage();
   if (THROTTLE > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, { timeout: 60000 });
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
+  await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, null, { timeout: 60000 });
   await page.waitForTimeout(400);
+  assert.equal(await page.locator('#chat-messages .msg-row').count(), N);
+  assert.equal(await page.locator('.vl-window').count(), 0);
 
   const r = await page.evaluate(() => {
     const el = document.getElementById('chat-messages');
@@ -112,6 +156,7 @@ console.log('══════════════════════�
     }
     return { full, inc, before: el.querySelectorAll('.msg-row').length };
   });
+  assert.equal(r.before, N + 2, 'multi-paragraph append must retain history and render both bubbles');
   r.fullMs = median(r.full);
   r.incMs = median(r.inc);
   const ratio = r.incMs / Math.max(r.fullMs, 0.01);
@@ -135,9 +180,11 @@ for (const N of [1000, 2000]) {
   );
   const page = await ctx.newPage();
   if (THROTTLE > 1) { const c = await ctx.newCDPSession(page); await c.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE }); }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, { timeout: 60000 });
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
+  await page.waitForFunction(() => { const el = document.getElementById('chat-messages'); return el && el.querySelectorAll('.msg-row').length > 0; }, null, { timeout: 60000 });
   await page.waitForTimeout(400);
+  assert.equal(await page.locator('#chat-messages .msg-row').count(), N);
+  assert.equal(await page.locator('.vl-window').count(), 0);
 
   const withA = [];
   for (let i = 0; i < 3; i++) withA.push(await page.evaluate(() => { const t0 = performance.now(); window.renderAllMessages(); return performance.now() - t0; }));

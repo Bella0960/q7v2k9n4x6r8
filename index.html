@@ -14,18 +14,35 @@
     <link rel="manifest" href="%BASE_URL%manifest.json" />
     <link rel="icon" type="image/png" sizes="192x192" href="%BASE_URL%assets/mao-bunny-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%assets/mao-bunny-192.png" />
+    <!-- Apply the saved fake-statusbar visibility before the first rendered frame.
+         The editor toolbar below still exists and the Home Indicator is independent. -->
+    <style id="maomao-statusbar-prepaint-root">
+      html[data-maomao-statusbar-hidden] .status-bar,
+      html[data-maomao-statusbar-hidden] [data-maomao-system-statusbar] { display: none !important; }
+    </style>
+    <script id="maomao-statusbar-early-root">
+      (function () {
+        try {
+          if (localStorage.getItem('settings_statusbar') === '0')
+            document.documentElement.setAttribute('data-maomao-statusbar-hidden', '');
+          else
+            document.documentElement.removeAttribute('data-maomao-statusbar-hidden');
+        } catch (e) {}
+      })();
+    </script>
     <title>MAo</title>
     <meta name="description" content="MAo · 私人互动小手机，支持聊天、论坛、音乐、记忆、世界书等完整手机功能" />
     <meta property="og:title" content="MAo" />
     <meta property="og:description" content="沉浸式手机模拟器，支持聊天、论坛、音乐、记忆、世界书等完整手机功能" />
     <script src="shared/js/font-loader.js?v=20261022v1"></script>
     <script src="shared/js/wallpaper-store.js?v=20261026v2"></script>
-<script src="shared/js/native-feel.js?v=20261026-statusbar2"></script>
-    <link rel="stylesheet" href="desktop/css/styles.css?v=20261106-home-layout2">
+<script src="shared/js/native-feel.js?v=20261118statusbar1"></script>
+<script src="shared/js/haptics.js"></script>
+    <link rel="stylesheet" href="desktop/css/styles.css?v=20261124-motion1">
   <link rel="stylesheet" href="shared/css/mobile-fit.css?v=20261106-home-layout2">
     <link rel="stylesheet" href="shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0">
-    <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon', preset: 'ios26', refraction: 'auto', observe: true, debug: false };</script>
-    <script defer src="shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0"></script>
+    <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])', deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)', preset: 'ios26', refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto', maxRefractive: 2, maxRefractiveAreaRatio: 0.12, observe: true, debug: false };</script>
+    <script defer src="shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0-mao-motion1"></script>
   <style>
     /* ===== 添加挂件：跳转独立挂件管理页（desktop/widgets.html） ===== */
     .edit-add-btn { margin-right: 8px; }
@@ -58,7 +75,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="inspect-phone/select.html" data-drag="app_inspect" data-name="查手机" title="查手机">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 18.5h3"/><circle cx="11.7" cy="11.7" r="2.7"/><path d="m13.9 13.9 2.6 2.6"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/kitten-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">查手机</span>
                   <span class="ds-del" title="移除">×</span>
@@ -66,7 +83,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="worldbook/worldbook/worldbook.html" data-drag="app_worldbook" data-name="世界书" title="世界书">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/house-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">世界书</span>
                   <span class="ds-del" title="移除">×</span>
@@ -74,7 +91,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="worldbook/memory/memory.html" data-drag="app_memory" data-name="记忆" title="记忆">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/cloud-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">记忆</span>
                   <span class="ds-del" title="移除">×</span>
@@ -83,7 +100,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="forum/forum.html" data-drag="app_forum" data-name="论坛" title="论坛">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/ghost-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">论坛</span>
                   <span class="ds-del" title="移除">×</span>
@@ -91,7 +108,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="wallet/wallet.html" data-drag="app_wallet" data-name="钱包" title="钱包">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><circle cx="18" cy="14" r="1"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/pudding-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">钱包</span>
                   <span class="ds-del" title="移除">×</span>
@@ -99,7 +116,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="music/music.html" data-drag="app_music" data-name="音乐" title="音乐">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/approved/music-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">音乐</span>
                   <span class="ds-del" title="移除">×</span>
@@ -107,15 +124,23 @@
 
                 <button class="app-card app-tile" type="button" data-href="beauty/beauty.html" data-drag="app_beauty" data-name="聊天美化" title="聊天美化">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/bow-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">聊天美化</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
+                <button class="app-card app-tile" type="button" data-href="theme-studio/theme-studio.html" data-drag="app_theme_studio" data-name="主题工作台" title="主题工作台">
+                  <span class="app-icon">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/berry-white.svg" width="32" height="32"/></svg>
+                  </span>
+                  <span class="app-name">主题工作台</span>
+                  <span class="ds-del" title="移除">×</span>
+                </button>
+
                 <button class="app-card app-tile" type="button" data-href="theme-store/theme-store.html" data-drag="app_theme_store" data-name="主题商城" title="主题商城">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4z"/><path d="M7.5 9h9M7.5 12h5M7.5 15h7"/><circle cx="17" cy="15" r="1.1"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/flower-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">主题商城</span>
                   <span class="ds-del" title="移除">×</span>
@@ -123,7 +148,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="worldbook/characters/characters.html" data-drag="app_characters" data-name="角色库" title="角色库">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/bear-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">角色库</span>
                   <span class="ds-del" title="移除">×</span>
@@ -131,7 +156,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="chat/footprint/footprint.html" data-drag="app_footprint" data-name="角色足迹" title="角色足迹">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16c2 0 3-1.5 3-3.5S5 9 3.5 9C2 9 1 10.5 1 12.5 1 16 4 16z"/><path d="M20 8c-2 0-3 1.5-3 3.5s2 3.5 3.5 3.5C22 15 23 13.5 23 11.5 23 9 20 8 20 8z"/><path d="M8 19c1.5 0 2.5-1 2.5-2.5S9.5 14 8 14c-1.5 0-2.5 1-2.5 2.5S6.5 19 8 19z"/><path d="M16 5c-1.5 0-2.5 1-2.5 2.5S14.5 10 16 10c1.5 0 2.5-1 2.5-2.5S17.5 5 16 5z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/paw-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">角色足迹</span>
                   <span class="ds-del" title="移除">×</span>
@@ -139,15 +164,23 @@
 
                 <button class="app-card app-tile" type="button" data-href="settings/settings.html" data-drag="app_settings" data-name="设置" title="设置">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/mitten-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">设置</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
+                <button class="app-card app-tile" type="button" data-href="admin/admin-center.html" data-drag="app_admin_center" data-name="管理中心" title="管理中心" hidden>
+                  <span class="app-icon">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/milk-white.svg" width="32" height="32"/></svg>
+                  </span>
+                  <span class="app-name">管理中心</span>
+                  <span class="ds-del" title="移除">×</span>
+                </button>
+
                 <button class="app-card app-tile" type="button" data-href="tutorial/tutorial.html" data-drag="app_tutorial" data-name="教程" title="教程" aria-label="打开使用教程">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h10.5L19 7v13.5H5z"/><path d="M15 3.5V7h4M8 11h8M8 14.5h8M8 18h5"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/chick-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">教程</span>
                   <span class="ds-del" title="移除">×</span>
@@ -155,7 +188,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="wallet/finance.html" data-drag="app_finance" data-name="记账" title="记账">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/acorn-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">记账</span>
                   <span class="ds-del" title="移除">×</span>
@@ -163,7 +196,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="wallet/takeout.html" data-drag="app_takeout" data-name="外卖" title="外卖">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/toast-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">外卖</span>
                   <span class="ds-del" title="移除">×</span>
@@ -172,7 +205,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="couple/couple.html" data-drag="app_couple" data-name="情侣空间" title="情侣空间">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/><path d="M7 12h3l1.2-2.5L13 15l1.2-3H17"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/heart-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">情侣空间</span>
                   <span class="ds-del" title="移除">×</span>
@@ -180,7 +213,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="growth/growth.html" data-drag="app_growth" data-name="共同成长" title="共同成长">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M5 16l4-5 3 2 6-8"/><path d="M14 5h4v4"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/tulip-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">共同成长</span>
                   <span class="ds-del" title="移除">×</span>
@@ -188,7 +221,7 @@
 
                 <button class="app-card app-tile" type="button" data-href="companion/companion.html" data-drag="app_companion" data-name="陪伴日历" title="陪伴日历">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="17" rx="1.5"/><path d="M7 2.5v4M17 2.5v4M3 9h18M8 13h3M8 17h7"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/moon-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">陪伴日历</span>
                   <span class="ds-del" title="移除">×</span>
@@ -196,15 +229,23 @@
 
                 <button class="app-card app-tile" type="button" data-href="games/games.html" data-drag="app_games" data-name="游戏大厅" title="游戏大厅">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="3" ry="3" fill="none" stroke="currentColor" stroke-width="1.5"/><line x1="7" y1="12" x2="11" y2="12" stroke="currentColor" stroke-width="1.5"/><line x1="9" y1="10" x2="9" y2="14" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13" r="1" fill="currentColor"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/candy-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">游戏大厅</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
+                <button class="app-card app-tile" type="button" data-href="luck-room/luck-room.html" data-drag="app_luckroom" data-name="一点运气" title="一点运气">
+                  <span class="app-icon">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/hedgehog-white.svg" width="32" height="32"/></svg>
+                  </span>
+                  <span class="app-name">一点运气</span>
+                  <span class="ds-del" title="移除">×</span>
+                </button>
+
                 <button class="app-card app-tile" type="button" data-href="cafe/cafe.html" data-drag="app_cafe" data-name="咖啡馆" title="咖啡馆经营">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h2a3 3 0 0 1 0 6h-3"/><path d="M8 3c0 1.5 1.5 1.5 1.5 3M13 3c0 1.5 1.5 1.5 1.5 3"/><path d="M3 22h17"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/teacup-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">咖啡馆</span>
                   <span class="ds-del" title="移除">×</span>
@@ -213,7 +254,7 @@
                 <!-- 独立直播间入口 -->
                 <button class="app-card app-tile" type="button" data-href="companion/live.html" data-drag="app_live_room" data-name="直播间" title="直播间">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m9 10 6 2-6 2z"/><path d="M8 3h8"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/jellyfish-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">直播间</span>
                   <span class="ds-del" title="移除">×</span>
@@ -222,7 +263,7 @@
                 <!-- 独立互动海报档案入口 -->
                 <button class="app-card app-tile" type="button" data-href="poster/poster.html" data-drag="app_poster" data-name="视觉档案" title="互动海报档案">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M7 7h10M7 10h6M7 17l3-3 2 2 3-4 2 5"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/planet-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">视觉档案</span>
                   <span class="ds-del" title="移除">×</span>
@@ -231,7 +272,7 @@
                 <!-- 阅读书架：私人藏书室 -->
                 <button class="app-card app-tile" type="button" data-href="library/library.html" data-drag="app_library" data-name="阅读" title="私人藏书室">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/penguin-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">阅读</span>
                   <span class="ds-del" title="移除">×</span>
@@ -248,16 +289,25 @@
                 <!-- 信封：私人信件往来 -->
                 <button class="app-card app-tile" type="button" data-href="envelope/envelope.html" data-drag="app_envelope" data-name="信封" title="信封">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="1.8"/><path d="m3.5 6 8.5 7 8.5-7"/><path d="M3 18l6.2-5M21 18l-6.2-5"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/letter-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">信封</span>
+                  <span class="ds-del" title="移除">×</span>
+                </button>
+
+                <!-- 邂逅：本地抽卡 / 收藏候选人物 -->
+                <button class="app-card app-tile" type="button" data-href="encounter/encounter.html" data-drag="app_encounter" data-name="邂逅" title="邂逅">
+                  <span class="app-icon">
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/croissant-white.svg" width="32" height="32"/></svg>
+                  </span>
+                  <span class="app-name">邂逅</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
                 <!-- 日记 App：黑白极简私人手账 -->
                 <button class="app-card app-tile" type="button" data-href="diary/diary.html" data-drag="app_diary" data-name="日记" title="日记">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h9l4 4V20a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5.5a2 2 0 0 1 2-2Z"/><path d="M14.5 3.5V8H19M8 12h8M8 15.5h8"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/approved/diary-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">日记</span>
                   <span class="ds-del" title="移除">×</span>
@@ -265,7 +315,7 @@
 
 <!-- 小说创作与作者模拟器：独立应用 -->
                 <button class="app-card app-tile" type="button" data-href="novel/novel.html" data-drag="app_novelstudio" data-name="小说工坊" title="小说工坊">
-                  <span class="app-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 1 4 17.5z"/><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 6h8M8 9h8M8 12h5"/></svg></span>
+                  <span class="app-icon"><svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round03/mushroom-white.svg" width="32" height="32"/></svg></span>
                   <span class="app-name">小说工坊</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
@@ -273,7 +323,7 @@
                                 <!-- 触梦旅行：幻想目的地探索 -->
                 <button class="app-card app-tile" type="button" data-href="travel/dream-travel.html" data-drag="app_dreamtravel" data-name="触梦旅行" title="触梦旅行">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m15.8 8.2-2.2 5.4-5.4 2.2 2.2-5.4z"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/snail-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">触梦旅行</span>
                   <span class="ds-del" title="移除">×</span>
@@ -283,7 +333,7 @@
                 <!-- 赴约 App：线下沉浸式剧情模式（简称：线下模式） -->
                 <button class="app-card app-tile" type="button" data-href="chat/date/date.html" data-drag="app_date" data-name="线下模式" title="线下模式">
                   <span class="app-icon">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
+                    <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/fish-white.svg" width="32" height="32"/></svg>
                   </span>
                   <span class="app-name">线下模式</span>
                   <span class="ds-del" title="移除">×</span>
@@ -291,7 +341,12 @@
 
                 <!-- ========== 明信片组件（4×2）：3层设计 ========== -->
                 <div class="ds-postcard ds-widget" data-drag="postcard">
-                  <div class="pc-bg-top" id="pcBgTop"></div>
+                  <div class="pc-bg-top" id="pcBgTop">
+                    <span class="r91-home-photo-placeholder" aria-hidden="true">
+                      <img src="./assets/mao-soft/round02/flower-white.svg" alt="">
+                      <span>点击添加背景</span>
+                    </span>
+                  </div>
                   <div class="pc-bg-bottom"></div>
                   <div class="pc-body">
                     <div class="pc-avatar" id="pcAvatar"></div>
@@ -307,13 +362,12 @@
                   <div class="po-card po-back1"></div>
                   <div class="po-card po-front">
                     <div class="po-img" id="poImg">
-                      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#C0C0C5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="3" width="18" height="18" rx="2"/>
-                        <circle cx="8.5" cy="8.5" r="1.5"/>
-                        <path d="m21 15-5-5L5 21"/>
-                      </svg>
+                      <span class="r91-home-photo-placeholder" aria-hidden="true">
+                        <img src="./assets/mao-soft/round02/star-white.svg" alt="">
+                        <span>点击添加照片</span>
+                      </span>
                     </div>
-                    <span class="po-text">CLICK · UPLOAD</span>
+                    <span class="po-text">分享时刻</span>
                   </div>
                   <span class="ds-del" title="移除组件">×</span>
                 </div>
@@ -559,7 +613,7 @@
 
               <button class="dock-item app-tile" type="button" data-href="chat/chat/chat.html" data-drag="app_chat" data-name="聊天" title="聊天">
                 <span class="app-icon">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/approved/chat-white.svg" width="32" height="32"/></svg>
                 </span>
                 <span class="app-name">聊天</span>
                 <span class="ds-del" title="移除">×</span>
@@ -568,7 +622,7 @@
 
               <button class="dock-item app-tile" type="button" data-href="wallet/shop.html" data-drag="app_shop" data-name="店铺" title="店铺">
                 <span class="app-icon">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></svg>
+                  <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round02/star-white.svg" width="32" height="32"/></svg>
                 </span>
                 <span class="app-name">店铺</span>
                 <span class="ds-del" title="移除">×</span>
@@ -596,7 +650,7 @@
       </div>
     </div>
 
-    <script src="desktop/js/script.js?v=20261022v1"></script>
+    <script src="desktop/js/script.js?v=20261203-r88"></script>
   <script src="shared/js/statusbar-control.js?v=20261023v2"></script>
   <script>
     // ===== 手机桌面拖拽引擎：实时自动让位 + 跨页流转 + Dock 自由布局 =====
@@ -609,6 +663,15 @@
       var dragClone = null;
       var placeholder = null;
       var dragOriginPage = null;
+      var dragFrame = null;
+      var pendingDragPoint = null;
+      var latestDragPoint = null;
+      var dragBounds = null;
+      var dragGeometry = null;
+      var dragResizeObserver = null;
+      var dragMutationObserver = null;
+      var dragReorderAnimations = new Map();
+      var edgeCooldownTimer = null;
 
       var activePageIndex = 0;
       var edgeTimer = null;
@@ -641,7 +704,7 @@
           v: 14,
           pages: [
             ['clock-lg', 'app_inspect', 'app_worldbook', 'app_memory', 'app_forum', 'duo', 'photowall', 'app_wallet', 'app_music', 'app_beauty', 'app_theme_store'],
-            ['app_characters', 'app_footprint', 'app_settings', 'app_tutorial', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_cafe', 'app_live_room', 'app_poster'],
+            ['app_characters', 'app_encounter', 'app_footprint', 'app_settings', 'app_tutorial', 'app_theme_studio', 'app_finance', 'app_takeout', 'app_couple', 'app_growth', 'app_companion', 'app_games', 'app_luckroom', 'app_cafe', 'app_live_room', 'app_poster'],
             ['app_library', 'app_envelope', 'app_diary', 'app_novelstudio', 'app_dreamtravel', 'app_date']
           ],
           dock: ['app_chat', 'app_shop'],
@@ -725,6 +788,25 @@
         saveLayout(currentLayout);
       })();
 
+      // ASSET-RECOVERY-001: 为旧桌面增量补入独立幸运屋，尊重用户已移除/自行排列的记录。
+      (function addLuckRoomShortcutToExistingLayouts() {
+        var id = 'app_luckroom';
+        var exists = (currentLayout.pages || []).some(function(page) {
+          return page.indexOf(id) !== -1;
+        }) || (currentLayout.dock || []).indexOf(id) !== -1
+          || (currentLayout.removed || []).indexOf(id) !== -1;
+        if (exists) return;
+        var pageIndex = (currentLayout.pages || []).findIndex(function(page) {
+          return page.indexOf('app_games') !== -1;
+        });
+        if (pageIndex < 0) pageIndex = Math.min(1, Math.max(0, currentLayout.pages.length - 1));
+        while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
+        var page = currentLayout.pages[pageIndex];
+        var anchor = page.indexOf('app_games');
+        page.splice(anchor >= 0 ? anchor + 1 : page.length, 0, id);
+        saveLayout(currentLayout);
+      })();
+
       // 新增主题商城入口：保留用户已有的桌面排列，并把新入口放在聊天美化附近。
       (function addThemeStoreShortcutToExistingLayouts() {
         var id = 'app_theme_store';
@@ -737,6 +819,22 @@
         while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
         var beautyIndex = currentLayout.pages[pageIndex].indexOf('app_beauty');
         currentLayout.pages[pageIndex].splice(beautyIndex >= 0 ? beautyIndex + 1 : currentLayout.pages[pageIndex].length, 0, id);
+        saveLayout(currentLayout);
+      })();
+
+      // 手机主题工作台：旧布局只新增入口，绝不重排已有图标、挂件和 Dock。
+      (function addThemeStudioShortcut() {
+        var id = 'app_theme_studio';
+        var exists = (currentLayout.pages || []).some(function (page) { return page.indexOf(id) >= 0; })
+          || (currentLayout.dock || []).indexOf(id) >= 0
+          || (currentLayout.removed || []).indexOf(id) >= 0;
+        if (exists) return;
+        var pageIndex = (currentLayout.pages || []).findIndex(function (page) { return page.indexOf('app_settings') >= 0; });
+        if (pageIndex < 0) pageIndex = 1;
+        while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
+        var anchor = currentLayout.pages[pageIndex].indexOf('app_tutorial');
+        if (anchor < 0) anchor = currentLayout.pages[pageIndex].indexOf('app_settings');
+        currentLayout.pages[pageIndex].splice(anchor < 0 ? currentLayout.pages[pageIndex].length : anchor + 1, 0, id);
         saveLayout(currentLayout);
       })();
 
@@ -753,6 +851,64 @@
         while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
         var anchor = currentLayout.pages[pageIndex].indexOf('app_settings');
         currentLayout.pages[pageIndex].splice(anchor >= 0 ? anchor + 1 : currentLayout.pages[pageIndex].length, 0, id);
+        saveLayout(currentLayout);
+      })();
+
+      // 邂逅新应用：只增量插入现有角色入口旁，不重置用户已排列的桌面。
+      (function addEncounterShortcutToExistingLayouts() {
+        var id = 'app_encounter';
+        var exists = (currentLayout.pages || []).some(function(page){return page.indexOf(id) !== -1;})
+          || (currentLayout.dock || []).indexOf(id) !== -1
+          || (currentLayout.removed || []).indexOf(id) !== -1;
+        if (exists) return; // 用户主动移除过的入口绝不能擅自恢复
+        var pageIndex = (currentLayout.pages || []).findIndex(function(page){
+          return page.indexOf('app_characters') !== -1;
+        });
+        if (pageIndex < 0) pageIndex = 1;
+        while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
+        var page = currentLayout.pages[pageIndex];
+        var anchor = page.indexOf('app_characters');
+        page.splice(anchor >= 0 ? anchor + 1 : page.length, 0, id);
+        saveLayout(currentLayout);
+      })();
+
+      // 管理中心是创作者独占应用。普通账号不保留该快捷方式；
+      // 超级管理员登录后将入口加入其现有桌面，不改变其他用户的布局。
+      (function configureCreatorAdminShortcut() {
+        var roleMeta = document.querySelector('meta[name="mao-account-role"]');
+        var isSuperAdmin = !!(roleMeta && roleMeta.content === 'super_admin');
+        var id = 'app_admin_center';
+        var tile = document.querySelector('[data-drag="' + id + '"]');
+        if (!tile) return;
+        if (isSuperAdmin) {
+          tile.hidden = false;
+          // A creator must always be able to open the management center.
+          // Older/custom layouts may have this new app ID in the removed bucket;
+          // that is not a visible desktop placement, so restore it next to Settings.
+          currentLayout.removed = (currentLayout.removed || []).filter(function (item) {
+            return item !== id;
+          });
+          var existsOnDesktop = (currentLayout.pages || []).some(function (page) { return page.indexOf(id) !== -1; })
+            || (currentLayout.dock || []).indexOf(id) !== -1;
+          if (!existsOnDesktop) {
+            var pageIndex = (currentLayout.pages || []).findIndex(function (page) { return page.indexOf('app_settings') !== -1; });
+            if (pageIndex < 0) pageIndex = 0;
+            while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
+            var settingsIndex = currentLayout.pages[pageIndex].indexOf('app_settings');
+            currentLayout.pages[pageIndex].splice(settingsIndex >= 0 ? settingsIndex + 1 : currentLayout.pages[pageIndex].length, 0, id);
+          }
+        } else {
+          // A hidden but still indexed app would be re-added by restoreLayout's
+          // remaining-app pass and later persisted on an unrelated drag.
+          // Account switches reload the document; authorized owners get the
+          // original tile from HTML. This is desktop isolation, not auth.
+          tile.remove();
+          currentLayout.pages = (currentLayout.pages || []).map(function (page) {
+            return page.filter(function (item) { return item !== id; });
+          });
+          currentLayout.dock = (currentLayout.dock || []).filter(function (item) { return item !== id; });
+          currentLayout.removed = (currentLayout.removed || []).filter(function (item) { return item !== id; });
+        }
         saveLayout(currentLayout);
       })();
 
@@ -968,11 +1124,12 @@
         }
         // 如果当前正停留在被清掉的页，退回到最后一页
         var left = getPages().length;
-        if (activePageIndex >= left) {
+        var pageChanged = activePageIndex >= left;
+        if (pageChanged) {
           activePageIndex = left - 1;
           homeScreen.scrollTo({ left: activePageIndex * (homeScreen.clientWidth || 360) });
         }
-        updateDotsUI();
+        if (pageChanged || left !== pages.length) updateDotsUI();
       }
 
       // ===== 进入与退出编辑模式 =====
@@ -991,7 +1148,7 @@
         document.body.classList.remove('home-editing');
         if (editModeIndicator) editModeIndicator.style.display = 'none';
 
-        if (isDragging) endDrag();
+        if (isDragging) { endDrag(); return; }
         cleanupEmptyTrailingPages();
         persistCurrentDOM();
       }
@@ -1122,15 +1279,26 @@
 
       // ===== 拖拽系统核心实现 =====
       function startDrag(targetItem, cx, cy) {
-        if (!targetItem) return;
+        if (!targetItem || isDragging) return;
+        stopDragReorderAnimations();
+        latestDragPoint = { x: cx, y: cy };
         if (!editing) enterEdit();
 
+        // Capture source geometry before hiding/reparenting it. Detached
+        // ghosts must not fall back to the classic icon or widget dimensions.
+        var sourceWidth = targetItem.offsetWidth;
+        var sourceHeight = targetItem.offsetHeight;
+        var sourceIcon = targetItem.querySelector('.app-icon');
+        var iconWidth = sourceIcon ? sourceIcon.offsetWidth : 0;
+        var iconHeight = sourceIcon ? sourceIcon.offsetHeight : 0;
         var dragCols = getDraggedGridSpan(targetItem, 'column');
         var dragRows = getDraggedGridSpan(targetItem, 'row');
         var originalPageElement = targetItem.closest('.home-page');
         dragOriginPage = originalPageElement ? getPages().indexOf(originalPageElement) : null;
         isDragging = true;
         dragEl = targetItem;
+        document.body.classList.add('home-dragging');
+        document.addEventListener('touchmove', handleActiveDragTouch, { passive: false });
         var firstGrid = document.getElementById('gridPage0');
         if (firstGrid) firstGrid.classList.remove('is-default-layout');
 
@@ -1162,96 +1330,254 @@
         var delIcon = dragClone.querySelector('.ds-del');
         if (delIcon) delIcon.remove();
 
-        dragClone.style.left = cx + 'px';
-        dragClone.style.top = cy + 'px';
+        dragClone.style.setProperty('width', sourceWidth + 'px', 'important');
+        dragClone.style.setProperty('height', sourceHeight + 'px', 'important');
+        // A visual clone must never become a second live glass-engine instance.
+        dragClone.querySelectorAll('.maomao-liquid-glass-icon').forEach(function (icon) {
+          icon.setAttribute('data-home-drag-ghost', '');
+        });
+        var ghostIcon = dragClone.querySelector('.app-icon');
+        if (ghostIcon && iconWidth && iconHeight) {
+          ghostIcon.style.setProperty('width', iconWidth + 'px', 'important');
+          ghostIcon.style.setProperty('height', iconHeight + 'px', 'important');
+          ghostIcon.style.setProperty('flex-shrink', '0', 'important');
+        }
+        dragClone.style.left = '0px';
+        dragClone.style.top = '0px';
+        setDragAvatarPosition(cx, cy);
         document.body.appendChild(dragClone);
+        startDragGeometry();
 
         vibrate(18);
+      }
+
+      // A stable slot does not require measuring every tile on every frame.
+      // Invalidate after a real layout mutation, scrolling, resize or content size change.
+      function invalidateDragGeometry() {
+        dragBounds = null;
+        dragGeometry = null;
+      }
+      function startDragGeometry() {
+        invalidateDragGeometry();
+        document.addEventListener('scroll', invalidateDragGeometry, true);
+        window.addEventListener('resize', invalidateDragGeometry);
+        if (typeof ResizeObserver === 'function') {
+          dragResizeObserver = new ResizeObserver(invalidateDragGeometry);
+          [homeScreen, dockBar].concat(Array.from(homeScreen.querySelectorAll('.home-page, .desktop-grid, [data-drag]')),
+            Array.from(dockBar.children)).forEach(function (el) { dragResizeObserver.observe(el); });
+        }
+        if (typeof MutationObserver === 'function') {
+          dragMutationObserver = new MutationObserver(invalidateDragGeometry);
+          [homeScreen, dockBar].concat(Array.from(homeScreen.querySelectorAll('.desktop-grid')))
+            .forEach(function (el) { dragMutationObserver.observe(el, { childList: true }); });
+        }
+      }
+      function stopDragGeometry() {
+        document.removeEventListener('scroll', invalidateDragGeometry, true);
+        window.removeEventListener('resize', invalidateDragGeometry);
+        if (dragResizeObserver) dragResizeObserver.disconnect();
+        if (dragMutationObserver) dragMutationObserver.disconnect();
+        dragResizeObserver = null;
+        dragMutationObserver = null;
+        stopDragReorderAnimations();
+        invalidateDragGeometry();
+      }
+      function getDragBounds() {
+        if (!dragBounds) dragBounds = {
+          home: homeScreen.getBoundingClientRect(),
+          dock: dockBar.getBoundingClientRect()
+        };
+        return dragBounds;
+      }
+      function getDragGeometry(container) {
+        if (dragGeometry && dragGeometry.container === container) return dragGeometry;
+        var entries = Array.from(container.children).filter(function (child) {
+          return child !== placeholder && child !== dragEl;
+        }).map(function (el) { return { el: el, rect: getDragTileRect(el) }; });
+        dragGeometry = {
+          container: container,
+          entries: entries,
+          slot: placeholder.parentNode === container ? placeholder.getBoundingClientRect() : null
+        };
+        return dragGeometry;
+      }
+      // Keep the current slot until the pointer leaves a small hysteresis band.
+      // This suppresses oscillation when the grid reflows beneath a moving finger.
+      function isPointInDragSlot(slot, cx, cy, margin) {
+        return !!slot && cx >= slot.left - margin && cx <= slot.right + margin &&
+          cy >= slot.top - margin && cy <= slot.bottom + margin;
+      }
+      // Keep collision coordinates independent of the visual reorder animation.
+      // Individual translate leaves existing tile transforms and sizing intact.
+      function getDragTileRect(el) {
+        var rect = el.getBoundingClientRect();
+        if (!dragReorderAnimations.has(el)) return rect;
+        var translate = window.getComputedStyle(el).translate;
+        if (!translate || translate === 'none') return rect;
+        var parts = translate.split(/\s+/);
+        var x = parseFloat(parts[0]);
+        var y = parts.length > 1 ? parseFloat(parts[1]) : 0;
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return rect;
+        // Also works in a scaled desktop phone shell.
+        x *= el.offsetWidth ? rect.width / el.offsetWidth : 1;
+        y *= el.offsetHeight ? rect.height / el.offsetHeight : 1;
+        return { left: rect.left - x, right: rect.right - x,
+          top: rect.top - y, bottom: rect.bottom - y, width: rect.width, height: rect.height };
+      }
+      function stopDragReorderAnimations() {
+        dragReorderAnimations.forEach(function (animation) { animation.cancel(); });
+        dragReorderAnimations.clear();
+      }
+      function canAnimateDragReorder() {
+        return typeof window !== 'undefined' && typeof CSS !== 'undefined' &&
+          CSS.supports('translate', '1px 1px') &&
+          !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      }
+      function placeDragPlaceholder(container, sibling) {
+        if (placeholder.parentNode === container && nextPlaceableSibling(placeholder) === sibling) return false;
+        var before = [];
+        if (placeholder.parentNode === container && canAnimateDragReorder()) {
+          before = Array.from(container.children).filter(function (el) {
+            return el !== placeholder && el !== dragEl && typeof el.animate === 'function';
+          }).map(function (el) { return { el: el, rect: el.getBoundingClientRect() }; });
+        }
+        // Sample the displayed positions before canceling prior motion, so a
+        // rapid reversal starts from the current visual position, not a jump.
+        stopDragReorderAnimations();
+        container.insertBefore(placeholder, sibling);
+        invalidateDragGeometry();
+        if (before.length) {
+          // Read all destination positions first; only then start animations.
+          var moves = before.map(function (entry) {
+            var rect = entry.el.getBoundingClientRect();
+            var sx = entry.el.offsetWidth ? rect.width / entry.el.offsetWidth : 1;
+            var sy = entry.el.offsetHeight ? rect.height / entry.el.offsetHeight : 1;
+            return { el: entry.el, dx: (entry.rect.left - rect.left) / (sx || 1),
+              dy: (entry.rect.top - rect.top) / (sy || 1) };
+          });
+          moves.forEach(function (move) {
+            if (Math.abs(move.dx) < 1 && Math.abs(move.dy) < 1) return;
+            try {
+              var animation = move.el.animate([
+                { translate: move.dx + 'px ' + move.dy + 'px' },
+                { translate: '0px 0px' }
+              ], { duration: 180, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' });
+              dragReorderAnimations.set(move.el, animation);
+              animation.onfinish = animation.oncancel = function () {
+                if (dragReorderAnimations.get(move.el) === animation) dragReorderAnimations.delete(move.el);
+              };
+            } catch (_) { /* Unsupported animation: retain correct final layout. */ }
+          });
+        }
+        return true;
+      }
+
+      function setDragAvatarPosition(cx, cy) {
+        if (!dragClone) return;
+        dragClone.style.setProperty('--drag-x', cx + 'px');
+        dragClone.style.setProperty('--drag-y', cy + 'px');
+      }
+
+      // High-frequency input may deliver several events before one paint.
+      // Keep the newest coordinate and do at most one layout/collision pass per frame.
+      function queueDragMove(cx, cy) {
+        if (!isDragging) return;
+        latestDragPoint = pendingDragPoint = { x: cx, y: cy };
+        if (dragFrame !== null) return;
+        dragFrame = requestAnimationFrame(function () {
+          dragFrame = null;
+          flushDragMove();
+        });
+      }
+      function flushDragMove() {
+        if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+        dragFrame = null;
+        var point = pendingDragPoint;
+        pendingDragPoint = null;
+        if (point && isDragging) moveDrag(point.x, point.y);
+      }
+      function resetDragMotion() {
+        if (dragFrame !== null) cancelAnimationFrame(dragFrame);
+        dragFrame = null;
+        pendingDragPoint = null;
+        latestDragPoint = null;
+        clearDragEdgeIntent();
+        if (edgeCooldownTimer !== null) clearTimeout(edgeCooldownTimer);
+        edgeCooldownTimer = null;
+        lastEdgeSide = null;
+        edgeCooldown = false;
+        document.body.classList.remove('home-dragging');
+        document.removeEventListener('touchmove', handleActiveDragTouch);
+        stopDragGeometry();
+      }
+      function lockDragEdge() {
+        edgeCooldown = true;
+        if (edgeCooldownTimer !== null) clearTimeout(edgeCooldownTimer);
+        edgeCooldownTimer = setTimeout(function () {
+          edgeCooldownTimer = null;
+          edgeCooldown = false;
+        }, 480);
       }
 
       function moveDrag(cx, cy) {
         if (!isDragging || !dragClone || !placeholder) return;
 
-        // 1. 跟随手指
-        dragClone.style.left = cx + 'px';
-        dragClone.style.top = cy + 'px';
+        // Read collision geometry before writing the compositor-only ghost transform.
+        try { updateDragTarget(cx, cy); }
+        finally { setDragAvatarPosition(cx, cy); }
+      }
 
-        // 2. 跨页边缘触发检测（拖拽至左右边缘停留时滑向上一页/下一页）
-        var cRect = homeScreen.getBoundingClientRect();
-        var edgeThreshold = 42;
+      function clearDragEdgeIntent() {
+        if (edgeTimer !== null) clearTimeout(edgeTimer);
+        edgeTimer = null;
+        lastEdgeSide = null;
+      }
+      function pointOverDragDock(rect, cx, cy) {
+        return rect.width > 0 && rect.height > 0 &&
+          cy >= rect.top - 16 && cy <= rect.bottom + 20 &&
+          cx >= rect.left - 10 && cx <= rect.right + 10;
+      }
+      function getDragEdgeSide(bounds, cx, cy, pageIndex, pageCount) {
+        if (pageIndex < 0 || pageIndex >= pageCount || pointOverDragDock(bounds.dock, cx, cy)) return null;
+        if (cy < bounds.home.top || cy > bounds.home.bottom) return null;
+        if (cx < bounds.home.left + 42) return pageIndex > 0 ? 'left' : null;
+        if (cx > bounds.home.right - 42) return pageIndex < MAX_PAGES - 1 ? 'right' : null;
+        return null;
+      }
+      function updateDragEdgeIntent(cx, cy) {
+        var side = getDragEdgeSide(getDragBounds(), cx, cy, activePageIndex, getPages().length);
+        if (!side) { clearDragEdgeIntent(); return; }
+        if (side !== lastEdgeSide) clearDragEdgeIntent();
+        if (edgeCooldown || lastEdgeSide === side) return;
+        lastEdgeSide = side;
+        edgeTimer = setTimeout(function () {
+          edgeTimer = null;
+          // Validate the most recent input even if its rAF has not executed.
+          if (!isDragging || !placeholder || !latestDragPoint) return;
+          var pages = getPages();
+          if (getDragEdgeSide(getDragBounds(), latestDragPoint.x, latestDragPoint.y,
+              activePageIndex, pages.length) !== side) {
+            clearDragEdgeIntent();
+            return;
+          }
+          var targetIdx = activePageIndex + (side === 'left' ? -1 : 1);
+          if (targetIdx === pages.length && pages.length < MAX_PAGES) {
+            createPageIfNeeded();
+            pages = getPages();
+          }
+          var target = pages[targetIdx];
+          var grid = target && target.querySelector('.desktop-grid');
+          if (!grid) { clearDragEdgeIntent(); return; }
+          goToPage(targetIdx);
+          placeDragPlaceholder(grid, null);
+          vibrate(15);
+          lockDragEdge();
+        }, 320);
+      }
+      function updateDragTarget(cx, cy) {
+        updateDragEdgeIntent(cx, cy);
         var pages = getPages();
-
-        if (cx < cRect.left + edgeThreshold) {
-          // 左边缘
-          if (activePageIndex > 0 && !edgeCooldown) {
-            if (lastEdgeSide !== 'left') {
-              lastEdgeSide = 'left';
-              clearTimeout(edgeTimer);
-              edgeTimer = setTimeout(function () {
-                if (!isDragging) return;
-                var targetIdx = activePageIndex - 1;
-                goToPage(targetIdx);
-                // 把占位符带到新页
-                var newGrid = pages[targetIdx] ? pages[targetIdx].querySelector('.desktop-grid') : null;
-                if (newGrid && placeholder.parentNode !== newGrid) {
-                  newGrid.appendChild(placeholder);
-                }
-                vibrate(15);
-                edgeCooldown = true;
-                setTimeout(function () { edgeCooldown = false; }, 480);
-              }, 320);
-            }
-          }
-        } else if (cx > cRect.right - edgeThreshold) {
-          // 右边缘
-          if (!edgeCooldown) {
-            if (lastEdgeSide !== 'right') {
-              lastEdgeSide = 'right';
-              clearTimeout(edgeTimer);
-              edgeTimer = setTimeout(function () {
-                if (!isDragging) return;
-                var targetIdx = activePageIndex + 1;
-                if (targetIdx < pages.length) {
-                  goToPage(targetIdx);
-                  var newGrid = pages[targetIdx] ? pages[targetIdx].querySelector('.desktop-grid') : null;
-                  if (newGrid && placeholder.parentNode !== newGrid) {
-                    newGrid.appendChild(placeholder);
-                  }
-                  vibrate(15);
-                } else if (pages.length < MAX_PAGES) {
-                  // 在末尾拉出新页
-                  createPageIfNeeded();
-                  pages = getPages();
-                  targetIdx = pages.length - 1;
-                  goToPage(targetIdx);
-                  var freshGrid = pages[targetIdx] ? pages[targetIdx].querySelector('.desktop-grid') : null;
-                  if (freshGrid && placeholder.parentNode !== freshGrid) {
-                    freshGrid.appendChild(placeholder);
-                  }
-                  vibrate(15);
-                }
-                edgeCooldown = true;
-                setTimeout(function () { edgeCooldown = false; }, 480);
-              }, 320);
-            }
-          }
-        } else {
-          // 离开了边缘区
-          lastEdgeSide = null;
-          if (edgeTimer) {
-            clearTimeout(edgeTimer);
-            edgeTimer = null;
-          }
-        }
-
-        // 3. 实时碰撞检测与自动让位
-        var dockRect = dockBar.getBoundingClientRect();
-        var isOverDock = (
-          cy >= dockRect.top - 16 &&
-          cy <= dockRect.bottom + 20 &&
-          cx >= dockRect.left - 10 &&
-          cx <= dockRect.right + 10
-        );
+        var isOverDock = pointOverDragDock(getDragBounds().dock, cx, cy);
 
         var isWidget = dragEl.classList.contains('ds-widget');
 
@@ -1262,63 +1588,70 @@
             return;
           }
 
-          var dockItems = Array.from(dockBar.children).filter(function (child) {
-            return child !== placeholder && child !== dragEl;
-          });
+          var dockGeometry = getDragGeometry(dockBar);
+          var dockItems = dockGeometry.entries;
 
           // 限制 Dock 最多容纳 5 个应用
           if (dockItems.length >= 5 && placeholder.parentNode !== dockBar) {
             return;
           }
 
+          if (isPointInDragSlot(dockGeometry.slot, cx, cy, 5)) return;
+
           // 寻找插入位置（水平排列让位）
           var targetDockSibling = null;
           for (var i = 0; i < dockItems.length; i++) {
-            var itemRect = dockItems[i].getBoundingClientRect();
+            var itemRect = dockItems[i].rect;
             var midX = itemRect.left + itemRect.width / 2;
             if (cx < midX) {
-              targetDockSibling = dockItems[i];
+              targetDockSibling = dockItems[i].el;
               break;
             }
           }
 
-          if (placeholder.parentNode !== dockBar || placeholder.nextSibling !== targetDockSibling) {
-            dockBar.insertBefore(placeholder, targetDockSibling);
-          }
+          placeDragPlaceholder(dockBar, targetDockSibling);
 
         } else {
           // 悬停在桌面网格区
           pages = getPages();
+          // During smooth edge paging, the destination is not yet under the
+          // finger. Preserve its placeholder until the target page has settled.
+          var pageWidth = homeScreen.clientWidth || 360;
+          if (Math.abs(homeScreen.scrollLeft - activePageIndex * pageWidth) > 4) return;
           var curPage = pages[activePageIndex] || pages[0];
           if (!curPage) return;
           var curGrid = curPage.querySelector('.desktop-grid');
           if (!curGrid) return;
 
-          var gridItems = Array.from(curGrid.children).filter(function (child) {
-            return child !== placeholder && child !== dragEl;
-          });
+          var geometry = getDragGeometry(curGrid);
+          var gridItems = geometry.entries;
 
           if (gridItems.length === 0) {
             if (placeholder.parentNode !== curGrid) {
-              curGrid.appendChild(placeholder);
+              placeDragPlaceholder(curGrid, null);
             }
             return;
           }
 
+          // A finger over its existing slot must not oscillate between
+          // neighbours as the grid reflows.
+          if (isPointInDragSlot(geometry.slot, cx, cy, 5)) return;
           // 寻找最佳插入网格槽位并进行动态插队让位
+          var directHit = false;
           var hitSibling = null;
           var closestSibling = null;
           var minDistance = Infinity;
 
           for (var j = 0; j < gridItems.length; j++) {
-            var el = gridItems[j];
-            var r = el.getBoundingClientRect();
+            var el = gridItems[j].el;
+            var r = gridItems[j].rect;
             var itemCenterX = r.left + r.width / 2;
             var itemCenterY = r.top + r.height / 2;
 
             // 1. 直接命中当前元素边界：即刻确定在其前或在其后
             if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-              hitSibling = (cx < itemCenterX) ? el : el.nextSibling;
+              directHit = true;
+              hitSibling = (cx < itemCenterX) ? el : nextPlaceableSibling(el);
               break;
             }
 
@@ -1329,22 +1662,27 @@
               if (cy < itemCenterY - 14 || (Math.abs(cy - itemCenterY) <= 32 && cx < itemCenterX)) {
                 closestSibling = el;
               } else {
-                closestSibling = el.nextSibling;
+                closestSibling = nextPlaceableSibling(el);
               }
             }
           }
 
-          var targetSibling = hitSibling || closestSibling;
-          if (placeholder.parentNode !== curGrid || placeholder.nextSibling !== targetSibling) {
-            curGrid.insertBefore(placeholder, targetSibling);
-          }
+          var targetSibling = directHit ? hitSibling : closestSibling;
+          placeDragPlaceholder(curGrid, targetSibling);
         }
+      }
+
+      function nextPlaceableSibling(el) {
+        var next = el.nextElementSibling;
+        while (next && (next === placeholder || next === dragEl)) next = next.nextElementSibling;
+        return next;
       }
 
       // A system-interrupted touch is not a completed drop.
       // The original DOM element stays in its original parent until endDrag().
       function cancelDrag() {
         if (!isDragging) return;
+        resetDragMotion();
         isDragging = false;
         if (edgeTimer) {
           clearTimeout(edgeTimer);
@@ -1375,8 +1713,23 @@
         dragOriginPage = null;
       }
 
-      function endDrag() {
+      function endDrag(finalPoint) {
         if (!isDragging) return;
+        // Release coordinates may be newer than the last move event. Settle
+        // a pending page flip before hit-testing the actual final position.
+        var pageWidth = homeScreen.clientWidth || 360;
+        if (Math.abs(homeScreen.scrollLeft - activePageIndex * pageWidth) > 4) {
+          homeScreen.scrollTo({ left: activePageIndex * pageWidth, behavior: 'instant' });
+          invalidateDragGeometry();
+          if (latestDragPoint) pendingDragPoint = latestDragPoint;
+        }
+        if (finalPoint && Number.isFinite(finalPoint.x) && Number.isFinite(finalPoint.y) &&
+            (!latestDragPoint || finalPoint.x !== latestDragPoint.x || finalPoint.y !== latestDragPoint.y)) {
+          latestDragPoint = pendingDragPoint = finalPoint;
+        }
+        // The final touch may arrive before the scheduled paint.
+        flushDragMove();
+        resetDragMotion();
         isDragging = false;
 
         if (edgeTimer) {
@@ -1433,7 +1786,18 @@
       }
 
       // 1. Touch Events
+      var pendingGlassTouchTarget = null;
+      function clearPendingGlassTouch() {
+        pendingGlassTouchTarget = null;
+        if (!isDragging) document.removeEventListener('touchmove', handleActiveDragTouch);
+      }
       document.addEventListener('touchstart', function (e) {
+        clearPendingGlassTouch();
+        if (e.touches.length !== 1) {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+          if (isDragging) cancelDrag();
+          return;
+        }
         var t = e.target.closest('[data-drag]');
         if (!t) return;
         if (e.target.classList.contains('ds-del')) return;
@@ -1445,9 +1809,16 @@
         hasMoved = false;
 
         if (editing) {
-          // 编辑模式下点按直接准备拖拽
+          // Preserve short taps; a fast move in glass edit mode must start, not cancel, the drag.
+          if (document.documentElement.getAttribute('data-theme') === 'liquid-glass' &&
+              t.matches('.app-tile, .dock-item')) {
+            pendingGlassTouchTarget = t;
+            // Install before the first move; a listener added during that event cannot claim it.
+            document.addEventListener('touchmove', handleActiveDragTouch, { passive: false });
+          }
           pressTimer = setTimeout(function () {
             pressTimer = null;
+            pendingGlassTouchTarget = null;
             startDrag(t, startX, startY);
           }, 40);
         } else {
@@ -1464,31 +1835,52 @@
         var touch = e.touches[0];
         var cx = touch.clientX, cy = touch.clientY;
 
-        if (pressTimer) {
+        if (pressTimer && !pendingGlassTouchTarget) {
           if (Math.hypot(cx - startX, cy - startY) > 9) {
-            // 手指滑动位移大于阈值，判定为普通页面滑动，取消长按
             clearTimeout(pressTimer);
             pressTimer = null;
           }
         }
 
-        if (isDragging) {
-          if (e.cancelable) e.preventDefault();
-          moveDrag(cx, cy);
-        }
-      }, { passive: false });
+      }, { passive: true });
 
-      document.addEventListener('touchend', function () {
+      // Ordinary swipes remain passive. A glass edit tile claims its first
+      // moving touch synchronously, before the browser starts native scrolling.
+      function handleActiveDragTouch(e) {
+        if (!e.touches || e.touches.length !== 1) return;
+        var touch = e.touches[0];
+        if (!isDragging && pendingGlassTouchTarget) {
+          if (!editing || !pendingGlassTouchTarget.isConnected) {
+            if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+            clearPendingGlassTouch();
+            return;
+          }
+          if (Math.hypot(touch.clientX - startX, touch.clientY - startY) <= 9) return;
+          if (e.cancelable) e.preventDefault();
+          var target = pendingGlassTouchTarget;
+          pendingGlassTouchTarget = null;
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+          startDrag(target, startX, startY);
+        }
+        if (!isDragging) return;
+        if (e.cancelable) e.preventDefault();
+        queueDragMove(touch.clientX, touch.clientY);
+      }
+
+      document.addEventListener('touchend', function (e) {
+        clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
           pressTimer = null;
         }
         if (isDragging) {
-          endDrag();
+          var touch = e.changedTouches && e.changedTouches[0];
+          endDrag(touch ? { x: touch.clientX, y: touch.clientY } : null);
         }
       });
 
       document.addEventListener('touchcancel', function () {
+        clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
           pressTimer = null;
@@ -1499,12 +1891,19 @@
       });
 
       // Interruption outside the page must not leave a hidden source or a ghost.
-      window.addEventListener('blur', function () {
+      function interruptHomeDrag() {
+        clearPendingGlassTouch();
         if (pressTimer) {
           clearTimeout(pressTimer);
           pressTimer = null;
         }
         if (isDragging) cancelDrag();
+        else stopDragReorderAnimations();
+      }
+      window.addEventListener('blur', interruptHomeDrag);
+      window.addEventListener('pagehide', interruptHomeDrag);
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) interruptHomeDrag();
       });
 
       // 2. Mouse Events
@@ -1540,17 +1939,17 @@
         }
         if (isDragging) {
           e.preventDefault();
-          moveDrag(e.clientX, e.clientY);
+          queueDragMove(e.clientX, e.clientY);
         }
       });
 
-      document.addEventListener('mouseup', function () {
+      document.addEventListener('mouseup', function (e) {
         if (pressTimer) {
           clearTimeout(pressTimer);
           pressTimer = null;
         }
         if (isDragging) {
-          endDrag();
+          endDrag({ x: e.clientX, y: e.clientY });
         }
       });
 
@@ -1669,15 +2068,35 @@
 
       // 4. 监听桌面横向滑动同步 dot
       if (homeScreen) {
-        homeScreen.addEventListener('scroll', function () {
+        var lastTouchSwipeAt = -Infinity;
+        homeScreen.addEventListener('touchstart', function () {
+          lastTouchSwipeAt = Date.now();
+        }, { passive: true });
+        var scrollFrame = null;
+        var scrollIdle = null;
+        function updateScrolledPage() {
+          scrollFrame = null;
+          // A programmatic drag-edge flip has already selected the target.
+          if (isDragging) return;
           var cur = getCurrentPageFromScroll();
           if (cur !== activePageIndex) {
+            if (!editing && Date.now() - lastTouchSwipeAt < 1200 &&
+                window.MAOMAOHaptics) window.MAOMAOHaptics.trigger('swipe');
             activePageIndex = cur;
             var dots = document.querySelectorAll('.page-dots .dot');
             dots.forEach(function (d, i) {
               d.classList.toggle('active', i === cur);
             });
           }
+        }
+        homeScreen.addEventListener('scroll', function () {
+          document.body.classList.add('home-paging');
+          if (scrollIdle !== null) clearTimeout(scrollIdle);
+          scrollIdle = setTimeout(function () {
+            scrollIdle = null;
+            document.body.classList.remove('home-paging');
+          }, 140);
+          if (scrollFrame === null) scrollFrame = requestAnimationFrame(updateScrolledPage);
         }, { passive: true });
       }
 
@@ -1809,6 +2228,26 @@
       var DIALOG_KEY = 'ds_dialog_v1';
       var MUSIC_KEY = 'ds_music_v1';
 
+      // R91: reset only the two preview/default home photos once. Preserve avatar, name, signature and all other settings.
+      var R91_HOME_PHOTO_RESET_KEY = 'ds_r91_home_photo_reset_v1';
+      try {
+        if (localStorage.getItem(R91_HOME_PHOTO_RESET_KEY) !== '1') {
+          var postcardReset = load(POSTCARD_KEY);
+          if (!postcardReset || typeof postcardReset !== 'object' || Array.isArray(postcardReset)) {
+            postcardReset = { bgTop: '', avatar: '', name: '关于我', sign: '保持微笑 每一刻都值得被记录' };
+          }
+          postcardReset.bgTop = '';
+          save(POSTCARD_KEY, postcardReset);
+
+          var polaroidReset = load(POLAROID_KEY);
+          if (!polaroidReset || typeof polaroidReset !== 'object' || Array.isArray(polaroidReset)) polaroidReset = { img: '' };
+          polaroidReset.img = '';
+          save(POLAROID_KEY, polaroidReset);
+
+          localStorage.setItem(R91_HOME_PHOTO_RESET_KEY, '1');
+        }
+      } catch (e) {}
+
       // --- 明信片 ---
       (function () {
         var data = load(POSTCARD_KEY) || {
@@ -1818,7 +2257,7 @@
         var avEl = document.getElementById('pcAvatar');
         var nameEl = document.getElementById('pcName');
         var signEl = document.getElementById('pcSign');
-        if (bgEl && data.bgTop) bgEl.style.backgroundImage = 'url(' + data.bgTop + ')';
+        if (bgEl && data.bgTop) { bgEl.style.backgroundImage = 'url(' + data.bgTop + ')'; bgEl.classList.add('has-image'); }
         if (avEl && data.avatar) avEl.style.backgroundImage = 'url(' + data.avatar + ')';
         if (nameEl) nameEl.textContent = data.name;
         if (signEl) signEl.textContent = data.sign;
@@ -1841,8 +2280,10 @@
           fi.click();
         });
 
-        // 点击上半部分 → 上传背景
-        if (bgEl) bgEl.addEventListener('click', function (e) {
+        // 点击明信片背景空白处 → 上传背景；头像、标题、签名仍走各自原有交互。
+        var postcardEl = document.querySelector('.ds-postcard');
+        if (postcardEl) postcardEl.addEventListener('click', function (e) {
+          if (e.target.closest('.pc-avatar,.pc-name,.pc-sign,.ds-del')) return;
           e.stopPropagation();
           if (document.body.classList.contains('home-editing')) return;
           var fi = document.createElement('input');
@@ -1852,6 +2293,7 @@
             var r = new FileReader();
             r.onload = function () {
               bgEl.style.backgroundImage = 'url(' + r.result + ')';
+              bgEl.classList.add('has-image');
               data.bgTop = r.result; save(POSTCARD_KEY, data);
             };
             r.readAsDataURL(fi.files[0]);
@@ -1891,6 +2333,7 @@
         if (imgEl && data.img) {
           imgEl.innerHTML = '';
           imgEl.style.backgroundImage = 'url(' + data.img + ')';
+          imgEl.classList.add('has-image');
         }
         if (imgEl) imgEl.addEventListener('click', function (e) {
           e.stopPropagation();
@@ -1903,6 +2346,7 @@
             r.onload = function () {
               imgEl.innerHTML = '';
               imgEl.style.backgroundImage = 'url(' + r.result + ')';
+              imgEl.classList.add('has-image');
               data.img = r.result; save(POLAROID_KEY, data);
             };
             r.readAsDataURL(fi.files[0]);
@@ -2177,9 +2621,10 @@
       function tick() {
         var d = new Date();
         var time = pad(d.getHours()) + ':' + pad(d.getMinutes());
-        if (smallTime) smallTime.textContent = time;
-        if (largeTime) largeTime.textContent = time;
-        if (dateEl) dateEl.textContent = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + week[d.getDay()];
+        if (smallTime && smallTime.textContent !== time) smallTime.textContent = time;
+        if (largeTime && largeTime.textContent !== time) largeTime.textContent = time;
+        var dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + week[d.getDay()];
+        if (dateEl && dateEl.textContent !== dateText) dateEl.textContent = dateText;
       }
 
       applyClockColor(savedColor, false);
@@ -2455,10 +2900,14 @@
       var MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
         'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 
+      var renderedDay = '';
       function render() {
         var now = new Date();
         var y = now.getFullYear(), m = now.getMonth();
-        monthEl.textContent = MONTHS[m];
+        var dayKey = y + '-' + m + '-' + now.getDate();
+        if (renderedDay === dayKey) return;
+        renderedDay = dayKey;
+        if (monthEl.textContent !== MONTHS[m]) monthEl.textContent = MONTHS[m];
         var firstDay = new Date(y, m, 1).getDay();
         var days = new Date(y, m + 1, 0).getDate();
         gridEl.innerHTML = '';
@@ -2489,13 +2938,15 @@
       if (!daysEl) return;
 
       function refresh() {
-        eventEl.textContent = data.event;
-        dateEl.textContent = data.target;
+        // Minute tick must never overwrite text during an in-progress edit.
+        if (!eventEl.isContentEditable && eventEl.textContent !== data.event) eventEl.textContent = data.event;
+        if (dateEl.textContent !== data.target) dateEl.textContent = data.target;
         var now = new Date();
         now.setHours(0, 0, 0, 0);
         var t = new Date(data.target + 'T00:00:00');
         var diff = Math.round((t - now) / 86400000);
-        daysEl.textContent = Math.abs(diff);
+        var remaining = String(Math.abs(diff));
+        if (daysEl.textContent !== remaining) daysEl.textContent = remaining;
       }
 
       eventEl.addEventListener('click', function (e) {
@@ -2787,9 +3238,15 @@
       var store = window.MAOMAOWallpaperStore;
       if (!store || !store.getByKey) return;
       var KEY_PREFIX = 'home_icon_img_';
+      var appliedIcons = new WeakMap();
+      var iconRefreshRevision = 0;
+      var iconRefreshTimer = null;
 
-      function applyIcon(appId, iconEl) {
-        store.getByKey(KEY_PREFIX + appId).then(function (dataUrl) {
+      function applyIcon(source, iconEl, revision) {
+        return source.then(function (dataUrl) {
+          if (revision !== iconRefreshRevision || !iconEl.isConnected) return;
+          dataUrl = dataUrl || '';
+          if (appliedIcons.get(iconEl) === dataUrl) return;
           var svg = iconEl.querySelector('svg');
           if (!dataUrl) {
             // 预设切换或单个恢复为默认图标时，清除上一次自定义图标留下的内联样式。
@@ -2799,6 +3256,7 @@
             iconEl.style.removeProperty('background-color');
             iconEl.style.removeProperty('border-radius');
             if (svg) svg.style.removeProperty('display');
+            appliedIcons.set(iconEl, dataUrl);
             return;
           }
           /* CSS 里 .app-icon 有 background: var(--icon-bg) !important，必须用 !important 内联样式才能覆盖 */
@@ -2808,30 +3266,43 @@
           iconEl.style.setProperty('background-color', 'transparent', 'important');
           iconEl.style.borderRadius = '22%';
           if (svg) svg.style.display = 'none';
+          appliedIcons.set(iconEl, dataUrl);
         }).catch(function () {});
       }
 
       function refreshAll() {
+        if (iconRefreshTimer !== null) clearTimeout(iconRefreshTimer);
+        iconRefreshTimer = null;
+        var revision = ++iconRefreshRevision;
+        var reads = new Map();
+        var work = [];
         document.querySelectorAll('.app-tile[data-drag]').forEach(function (btn) {
           var appId = btn.dataset.drag;
           if (!appId || appId.indexOf('app_') !== 0) return;
           var iconEl = btn.querySelector('.app-icon');
-          if (iconEl) applyIcon(appId, iconEl);
+          if (!iconEl) return;
+          if (!reads.has(appId)) reads.set(appId, store.getByKey(KEY_PREFIX + appId));
+          work.push(applyIcon(reads.get(appId), iconEl, revision));
         });
+        return Promise.all(work);
+      }
+      function scheduleIconRefresh() {
+        if (iconRefreshTimer !== null) return;
+        iconRefreshTimer = setTimeout(refreshAll, 100);
       }
       refreshAll();
       window.MAOMAORefreshCustomIcons = refreshAll;
 
-      // 从设置页上传图标后切回本页时，自动重新加载
-      window.addEventListener('focus', refreshAll);
+      // Focus and visibility normally arrive together. Do not start two full reads.
+      window.addEventListener('focus', scheduleIconRefresh);
       document.addEventListener('visibilitychange', function () {
-        if (!document.hidden) refreshAll();
+        if (!document.hidden) scheduleIconRefresh();
       });
     })();
   </script>
     <script>
       // 注册并主动检查 Service Worker 更新。sw.js 使用版本化缓存，部署后可替换旧的 app shell。
-      // 检测到新 SW 已 waiting 时自动刷新一次，让用户立刻拿到新版，不用手动清缓存。
+      // 版本切换只发生于正常页面导航；不在用户编辑或输入期间强制刷新。
       (function () {
         if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
         // Netlify Deploy Preview is a temporary review environment, not an installed PWA.
@@ -2862,17 +3333,26 @@
               console.warn('PWA 更新检查失败：', error);
             });
         });
-        // 收到 SW 发过来的"已接管"消息，刷新页面拿新资源。
-        // 首访安装时 sw.js 会 clients.claim() 让本页立刻收到 controllerchange，
-        // 此时预缓存已就绪，无需重载；只有本页加载时已有旧 controller（真正更新）才刷新。
+        // SW 接管会立即淘汰旧缓存，但不要在桌面打开期间强制刷新：
+        // 强制导航会重复经过账号守卫，短时网络中断曾把私有页替换成登录页。
+        // 后续正常打开应用时即由新版 SW 获取全新资源。
         var hadController = !!navigator.serviceWorker.controller;
-        var reloaded = false;
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           if (!hadController) { hadController = true; return; }
-          if (reloaded) return;
-          reloaded = true;
-          location.reload();
+          document.documentElement.setAttribute('data-maomao-sw-updated', '1');
         });
+        // Returning to a desktop tab checks for updates without forcing a reload.
+        // A normal navigation receives fresh server-verified HTML and exact build URLs.
+        var lastUpdateCheck = 0;
+        function checkUpdateOnReturn() {
+          if (document.hidden || Date.now() - lastUpdateCheck < 60000) return;
+          lastUpdateCheck = Date.now();
+          navigator.serviceWorker.getRegistration().then(function (registration) {
+            if (registration) return registration.update();
+          }).catch(function () {});
+        }
+        window.addEventListener('pageshow', checkUpdateOnReturn);
+        window.addEventListener('online', checkUpdateOnReturn);
       })();
     </script>
 <script>
@@ -2880,9 +3360,12 @@
   'use strict';
   var store = window.MAOMAOWallpaperStore;
   var root = document.documentElement;
-  var lastApplied = '';
+  var lastApplied = null;
+  var wallpaperRevision = 0;
+  var wallpaperTimer = null;
 
   function setDesktopWallpaper(dataUrl) {
+    if (lastApplied === dataUrl) return;
     if (dataUrl) {
       root.style.setProperty('--desktop-bg-img', 'url("' + dataUrl + '")');
       root.setAttribute('data-home-wallpaper', 'custom');
@@ -2898,8 +3381,11 @@
 
   function applyDesktopWallpaper() {
     if (!store || typeof store.get !== 'function') return Promise.resolve('');
+    if (wallpaperTimer !== null) clearTimeout(wallpaperTimer);
+    wallpaperTimer = null;
+    var revision = ++wallpaperRevision;
     return store.get().then(function (dataUrl) {
-      setDesktopWallpaper(dataUrl || '');
+      if (revision === wallpaperRevision) setDesktopWallpaper(dataUrl || '');
       return dataUrl || '';
     }).catch(function (error) {
       console.warn('[MAOMAO wallpaper] Unable to read saved wallpaper', error);
@@ -2907,16 +3393,20 @@
     });
   }
 
-  /* Initial load, return from Settings, and tab/app refocus all re-read the saved image. */
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', applyDesktopWallpaper, { once: true });
-  } else {
-    applyDesktopWallpaper();
+  function scheduleWallpaperRefresh() {
+    if (wallpaperTimer !== null) return;
+    wallpaperTimer = setTimeout(applyDesktopWallpaper, 100);
   }
-  window.addEventListener('pageshow', applyDesktopWallpaper);
-  window.addEventListener('focus', applyDesktopWallpaper);
+  /* Coalesce the startup/pageshow/focus burst. Explicit settings refresh stays immediate. */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', scheduleWallpaperRefresh, { once: true });
+  } else {
+    scheduleWallpaperRefresh();
+  }
+  window.addEventListener('pageshow', scheduleWallpaperRefresh);
+  window.addEventListener('focus', scheduleWallpaperRefresh);
   window.addEventListener('storage', function (event) {
-    if (!event.key || event.key === 'home_custom_wallpaper') applyDesktopWallpaper();
+    if (!event.key || event.key === 'home_custom_wallpaper') scheduleWallpaperRefresh();
   });
 
   window.MAOMAOApplyDesktopWallpaper = applyDesktopWallpaper;
@@ -2946,7 +3436,7 @@
 </script>
 
 <script src="shared/js/dock-control.js?v=20261023v1"></script>
-<script src="shared/js/liquid-glass-controls.js?v=20261023v11"></script>
-<script src="shared/js/chat-notifier.js?v=20261102v3"></script>
+<script src="shared/js/liquid-glass-controls.js?v=20261125motion2"></script>
+<script src="shared/js/chat-notifier.js?v=20261119scheduled1"></script>
 </body>
 </html>
