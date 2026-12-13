@@ -2847,6 +2847,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         // 用户手动上翻阅读历史时解除吸附；滚回底部附近自动恢复
         chatMessages.addEventListener('scroll', function () {
+            // A queued tail scroll can arrive after the viewport or rows resized.
+            // An unchanged programmatic offset is not a reader scrolling away.
+            if (_vl && stickToBottom && chatMessages.scrollTop === _vl.tailScrollTop) return;
             stickToBottom = isNearBottom();
         }, { passive: true });
 
@@ -5002,7 +5005,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const viewport = chatMessages.clientHeight;
             const total = state.heights.offset(state.list.length);
             vlPaint(state, Math.max(0, total - viewport), viewport);
-            chatMessages.scrollTop = chatMessages.scrollHeight;
+            // Commit the range and its position together, even in smooth themes.
+            // Intermediate scroll positions would recycle the just-mounted tail.
+            chatMessages.scrollTo({ top: chatMessages.scrollHeight, behavior: 'instant' });
+            state.tailScrollTop = chatMessages.scrollTop;
         }
 
         function vlRestoreAnchor(state, anchor) {
@@ -5140,6 +5146,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             state.scrollFrame = requestAnimationFrame(() => {
                 state.scrollFrame = 0;
                 if (_vl !== state) return;
+                if (stickToBottom && chatMessages.scrollTop === state.tailScrollTop) return;
                 const offset = chatMessages.scrollTop - state.origin;
                 const viewport = chatMessages.clientHeight;
                 const safeStart = state.heights.offset(state.start) + VL_OVERSCAN_PX / 2;
