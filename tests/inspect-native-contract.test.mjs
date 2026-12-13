@@ -172,3 +172,13 @@ test('微信联系人显示自然昵称，并且搜索栏是可输入的而非�
   assert.match(u.body.innerHTML,/data-native-search/);
   assert.match(feature,/addEventListener\('input'/);
 });
+
+test('inspect shell precaches the same script and stylesheet revisions as phone.html', () => {
+  const worker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const shell = worker.slice(worker.indexOf('const APP_SHELL = ['), worker.indexOf('];', worker.indexOf('const APP_SHELL = [')));
+  const entries = new Set([...shell.matchAll(/['"]([^'"]+\.(?:js|css)(?:\?[^'"]*)?)['"]/g)]
+    .map(match => new URL(match[1], 'https://app.test/').href));
+  for (const [, path] of phone.matchAll(/(?:src|href)="(\.[^"]+\.(?:js|css)(?:\?[^"]*)?)"/g)) {
+    assert.ok(entries.has(new URL(path, 'https://app.test/inspect-phone/phone.html').href), path);
+  }
+});

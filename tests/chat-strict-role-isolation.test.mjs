@@ -196,8 +196,14 @@ test('global identity seal leads default and saved agreements; weak role identit
 });
 
 test('online system uses same minimal fallback and preserves current persona source barriers',()=>{
-  assert.match(detail,/const personaIncomplete = !!\(relationshipRole && personaPolicy/);
-  assert.match(detail,/personaPolicy\.isPersonaIncomplete\(relationshipRole\)/);
+  const assembler = read('shared/js/phone/context-assembler.js');
+  assert.match(assembler, /roleContext\.isPersonaIncomplete\(socialRole\)/);
+  assert.match(assembler, /policy\.isPersonaIncomplete\(socialRole\)/);
+  for (const state of ['groupRoleState', 'roleStateSection']) {
+    assert.ok(detail.includes('const ' + state + ' = assemblerSections.roleState;'));
+    assert.ok(detail.includes('if (!' + state + '.ok)'));
+    assert.ok(detail.includes('personaIncomplete = ' + state + '.personaIncomplete;'));
+  }
   assert.match(detail,/const turnSpeakerPersona = personaIncomplete/);
   assert.match(detail,/rpProtocol = rpProtocol\.trim\(\) \|\| String\(window\.MAOMAO_RP_DEFAULT_PROTOCOL \|\| ''\)\.trim\(\)/);
   assert.match(detail,/const canonicalProtocolAtSend = storedProtocolAtSend\.trim\(\) \|\|\s*String\(window\.MAOMAO_RP_DEFAULT_PROTOCOL \|\| ''\)\.trim\(\)/);

@@ -138,7 +138,9 @@ test('所有世界书都要求角色或会话显式绑定，不自动继承全�
     Array.from(policy.selectWorldbooksForRole(books, { id: 'role_c' }, []), b => b.id),
     []);
   assert.equal(JSON.stringify(books), original, '过滤不得改写原始世界书');
-  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(detail, /const lore = assemblerSections\.worldbook/);
+  const assembler = readFileSync(resolve(root, 'shared/js/phone/context-assembler.js'), 'utf8');
+  assert.match(assembler, /roleContext\.buildWorldbookContext\(/);
   assert.match(script, /bridge\.filterBooks\(conversationId, books, role\)/);
   assert.match(script, /bridge\.selectMountedBooks\(books, group\.ids\.concat\(own\.ids\)\)/);
 });

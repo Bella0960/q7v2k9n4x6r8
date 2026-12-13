@@ -138,7 +138,9 @@ test('worldbook activation settings still decide which entries enter an AI turn'
   assert.ok(!initial.includes('地铁终点') && !initial.includes('不能出现在群里'));
   assert.ok(triggered.includes('地铁终点'));
   assert.ok(!triggered.includes('隐藏的怪物'));
-  assert.match(detail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
+  assert.match(detail, /const lore = assemblerSections\.worldbook/);
+  const assembler = readFileSync(resolve(root, 'shared/js/phone/context-assembler.js'), 'utf8');
+  assert.match(assembler, /roleContext\.buildWorldbookContext\(/);
   assert.match(roleScript, /bridge\.selectMountedBooks\(books, group\.ids\.concat\(own\.ids\)\)/);
   assert.match(roleScript, /bridge\.filterBooks\(conversationId, books, role\)[\s\S]*chosen = selected\.books/);
   assert.match(roleScript, /policy\.buildWorldbookInjectionText\(chosen,/);
