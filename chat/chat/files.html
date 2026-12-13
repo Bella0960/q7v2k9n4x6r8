@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>共享档案 · 小手机</title>
+<script src="../../shared/js/font-loader.js?v=20261022v1"></script>
+<script src="../../shared/js/native-feel.js"></script>
+<script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background-color: #e5e5e5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #111111;
+  }
+  .phone-mockup {
+    position: relative;
+    width: min(390px, calc(100vw - 24px));
+    height: min(844px, calc(100vh - 24px));
+    background-color: #FFFFFF;
+    border-radius: 45px;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.08);
+    overflow: hidden;
+    border: 1px solid rgba(0,0,0,0.06);
+    display: flex;
+    flex-direction: column;
+  }
+  .floating-nav { display: none !important; }
+  /* ===== V19-R21 共享档案：nav + hero + file rows（签收原件 1:1） ===== */
+  :root { --serif: "Songti SC", "STSong", Georgia, serif; --mono: "Courier New", monospace; --line: #EAEAEA; --ink: #111; --muted: #999; }
+  .fa-page { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+  .fa-topbar { display: flex; justify-content: space-between; align-items: center; padding: calc(18px + env(safe-area-inset-top, 0px)) 25px 12px; }
+  .fa-topbar button { border: 0; background: transparent; font: 8px var(--mono); letter-spacing: 1.2px; color: #888; padding: 4px 0; min-height: 24px; cursor: pointer; }
+  .fa-index { font: 8px var(--mono); letter-spacing: 1.4px; color: #aaa; }
+  .fa-hero { position: relative; height: 150px; margin: 0 0 26px; }
+  .fa-hero .fa-cover { position: absolute; inset: 0; border: 0; padding: 0; background: #dedede url("assets/r21-forest.jpg") center/cover; opacity: 1;
+    mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.78) 12%, #000 30%, #000 64%, rgba(0,0,0,.78) 82%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,.78) 12%, #000 30%, #000 64%, rgba(0,0,0,.78) 82%, transparent 100%); }
+  .fa-hero .fa-hero-title { position: absolute; bottom: 10px; left: 25px; font: 24px var(--serif); letter-spacing: 4px; color: var(--ink); }
+  .fa-hero .fa-hero-title small { display: block; font: 9px var(--mono); letter-spacing: 2px; color: var(--muted); margin-top: 9px; }
+  .fa-body { flex: 1; overflow-y: auto; padding: 0 25px 40px; }
+  .file-row { display: block; width: 100%; padding: 22px 0; border-bottom: 1px dashed var(--line); background: transparent; border-top: 0; border-left: 0; border-right: 0; text-align: left; cursor: pointer; }
+  .file-meta, .file-footer { display: flex; justify-content: space-between; align-items: baseline; font: 9px var(--mono); color: #999; letter-spacing: 1px; }
+  .file-name { font: 15px/1.5 var(--serif); letter-spacing: 1px; margin: 10px 0 12px; color: #1a1a1a; }
+  .file-type { border: 1px solid #d8d8d8; padding: 2px 6px; }
+  .fa-empty { padding: 46px 0; text-align: center; font: 10px var(--mono); letter-spacing: 1.4px; color: #bbb; }
+  .fa-overlay { position: absolute; inset: 0; background: rgba(250,250,250,.97); z-index: 60; display: none; padding: calc(60px + env(safe-area-inset-top, 0px)) 30px 40px; }
+  .fa-overlay.show { display: block; }
+  .fa-overlay .sysheader { display: flex; justify-content: space-between; font: 8px var(--mono); letter-spacing: 1.6px; color: #999; margin-bottom: 22px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .fa-overlay .fa-ov-name { font: 18px/1.8 var(--serif); letter-spacing: 1px; color: #1a1a1a; margin-bottom: 14px; }
+  .fa-overlay .fa-ov-sub { font: 9px var(--mono); letter-spacing: 1px; color: #aaa; }
+  .fa-overlay .fa-ov-close { margin-top: 34px; border: 0; background: transparent; font: 8px var(--mono); letter-spacing: 1.2px; color: #888; cursor: pointer; padding: 4px 0; }
+</style>
+</head>
+<body>
+  <div class="phone-mockup">
+    <div class="fa-page">
+      <div class="fa-topbar">
+        <button type="button" onclick="location.href='chat-settings.html'" aria-label="返回对话设置">[ BACK ]</button>
+        <span class="fa-index">04 / CHAT / ARCHIVE</span>
+      </div>
+      <div class="fa-hero">
+        <div class="fa-cover" aria-hidden="true"></div>
+        <div class="fa-hero-title">共享档案<small>SHARED FILES</small></div>
+      </div>
+      <div class="fa-body" id="fileList"></div>
+    </div>
+    <div class="fa-overlay" id="fileOverlay">
+      <div class="sysheader"><span>FILE ARCHIVE</span><span id="ovKind">—</span></div>
+      <p class="fa-ov-name" id="ovName">—</p>
+      <span class="fa-ov-sub" id="ovMeta">—</span>
+      <button type="button" class="fa-ov-close" onclick="document.getElementById('fileOverlay').classList.remove('show')">[ CLOSE ]</button>
+    </div>
+  </div>
+<script>
+/* ===== V19-R21 共享档案：聚合聊天文件消息（type=file），file-row 结构按签收原件 1:1 ===== */
+(function () {
+  function fmtSize(bytes) {
+    var n = Number(bytes);
+    if (!Number.isFinite(n) || n < 0) return '—';
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+    if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+    return n + ' B';
+  }
+  function loadHistory(id) {
+    try { var v = JSON.parse(localStorage.getItem('chat_history_' + id) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  function collect() {
+    var out = [];
+    var roles = [];
+    try { roles = (window.PhoneStorage && typeof PhoneStorage.getCharacters === 'function') ? (PhoneStorage.getCharacters() || []) : []; } catch (e) { roles = []; }
+    var nameById = {};
+    roles.forEach(function (r) { if (r && r.id != null) nameById[String(r.id)] = r.name || r.id; });
+    Object.keys(localStorage).forEach(function (k) {
+      if (!/^chat_history_/.test(k)) return;
+      var roleId = k.slice('chat_history_'.length);
+      var who = nameById[roleId] || 'TA';
+      loadHistory(roleId).forEach(function (m) {
+        if (!m || m.type !== 'file' || !m.file) return;
+        var info = m.file;
+        var sender = m.from === 'me' ? 'ME.' : String(who).toUpperCase() + '.';
+        var when = String(m.time || m.date || '').trim();
+        out.push({ name: String(info.name || '文件不可用'), size: fmtSize(info.size), kind: String(info.kind || 'FILE'), sender: sender, when: when, ts: Date.parse(m.date && m.date.length >= 8 ? m.date + 'T' + (m.time || '00:00') : '') || 0 });
+      });
+    });
+    out.sort(function (a, b) { return b.ts - a.ts; });
+    return out;
+  }
+  var items = collect();
+  var list = document.getElementById('fileList');
+  if (!items.length) {
+    list.innerHTML = '<div class="fa-empty">NO SHARED FILES YET</div>';
+    return;
+  }
+  var html = items.map(function (f, i) {
+    var no = 'F-' + String(i + 1).padStart(2, '0');
+    return '<button type="button" class="file-row" data-i="' + i + '">' +
+      '<span class="file-meta"><span>' + no + '</span><span>' + f.size + '</span></span>' +
+      '<div class="file-name">' + f.name + '</div>' +
+      '<span class="file-footer"><span>POSTED BY: ' + f.sender + (f.when ? ' · ' + f.when : '') + '</span><span class="file-type">[ ' + f.kind + ' ]</span></span>' +
+      '</button>';
+  }).join('');
+  list.innerHTML = html;
+  list.addEventListener('click', function (e) {
+    var btn = e.target.closest('.file-row');
+    if (!btn) return;
+    var f = items[+btn.dataset.i];
+    if (!f) return;
+    document.getElementById('ovKind').textContent = f.kind;
+    document.getElementById('ovName').textContent = f.name;
+    document.getElementById('ovMeta').textContent = f.size + ' · POSTED BY: ' + f.sender;
+    document.getElementById('fileOverlay').classList.add('show');
+  });
+})();
+</script>
+</body>
+</html>
