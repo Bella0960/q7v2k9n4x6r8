@@ -122,8 +122,12 @@ test('book order and non-array input are handled without throwing', () => {
 test('chat detail routes single-chat and group worldbooks through the same resolver', () => {
   assert.match(chatDetail, /role-worldbook-bindings\.js\?v=/);
   const shared = read('shared/js/phone/chat-role-context.js');
-  assert.match(chatDetail, /MAOMAOChatRoleContext\.buildWorldbookContext\(/);
-  assert.match(chatDetail, /conversationId:isGroupChat \? String\(aliasRoleId\)/);
+  assert.match(chatDetail, /const lore = assemblerSections\.worldbook/);
+  assert.match(chatDetail, /scene: 'chat-group',[\s\S]*?conversationId: String\(aliasRoleId\)/);
+  const assembler = read('shared/js/phone/context-assembler.js');
+  for (const group of ['true', 'false']) {
+    assert.ok(assembler.replace(/\s+/g, ' ').includes('roleContext.buildWorldbookContext({ role: wb.role, group: ' + group));
+  }
   assert.match(shared, /bridge\.filterBooks\(conversationId, books, role\)/);
   assert.match(shared, /var own = bridge\.read\(speakerId\)/);
   assert.match(shared, /var group = bridge\.read\(conversationId\)/);
@@ -203,5 +207,8 @@ test('a speaker id equal to the conversation id is not read twice', () => {
 
 test('group chat passes the speaker id only from the current turn pick', () => {
   assert.match(chatDetail, /if \(isGroupChat && \(!groupReplyPick \|\| groupReplyPick\.id == null\)\)\s*throw Error/);
-  assert.match(chatDetail, /speakerId:isGroupChat \? String\(groupReplyPick\.id\) : undefined/);
+  assert.match(chatDetail, /speakerId: String\(groupReplyPick && groupReplyPick\.id\)/);
+  const assembler = read('shared/js/phone/context-assembler.js');
+  assert.match(assembler, /group: true,\s*speakerId: String\(wb\.speakerId == null \? actingRoleId : wb\.speakerId\)/);
+  assert.match(assembler, /group: false,\s*speakerId: undefined/);
 });
