@@ -101,9 +101,12 @@ test('角色的最新人设、说话习惯、生活线、记忆与邂逅来源�
   assert.match(detail, /resolveRole\(currentCharacter\.id, currentCharacter, getRoleById\)/);
   assert.match(detail, /rawCurrentPersona = \(roleForTurn\.persona \|\| roleForTurn\.prompt/);
   assert.match(detail, /var relationshipRole = isGroupChat[\s\S]*?: roleForTurn/);
-  assert.match(detail, /buildCharacterSocialPrompt\(relationshipRole\)/);
-  assert.match(detail, /window\.MAOMAOChatRoleContext\.buildCharacterSocialPrompt\(role\)/,
-    '生活线算法归位聊天域模块，页面仅委托');
+  assert.match(detail, /characterSocialPrompt = groupRelationships\.text/,
+    '群聊发言角色的社会上下文经 ContextAssembler relationships 段进入同一轮请求');
+  assert.match(detail, /characterSocialPrompt = relationshipsSection\.text/,
+    '单聊角色的社会上下文经 ContextAssembler relationships 段进入同一轮请求');
+  assert.match(detail, /assemblerSections\.relationships/,
+    '生活线算法归位聊天域模块，页面经 ContextAssembler 段委托');
   assert.match(script, /role\.lifeLine/,
     '生活线与生活事件算法权威在 chat-role-context 聊天域模块');
   assert.match(script, /role\.lifeEvents/,

@@ -55,16 +55,18 @@ test('主角色社会上下文算法归位聊天域模块，聊天页仅委托�
   assert.doesNotMatch(phoneContext, /buildCharacterSocialPrompt/,
     'phone_context.js 不得包含聊天专属社会上下文算法（归 MAOMAOChatRoleContext）');
 
-  assert.match(chatDetail, /function buildCharacterSocialPrompt\(role\)/,
-    '页面保留同签名委托入口');
-  assert.match(chatDetail, /window\.MAOMAOChatRoleContext\.buildCharacterSocialPrompt\(role\)/,
-    '页面必须委托聊天域模块');
+  assert.match(chatDetail, /assemblerSections\.relationships/,
+    '页面必须经 ContextAssembler relationships 段委托聊天域模块');
+  assert.match(chatDetail, /assemblerSections\.roleState/,
+    '页面必须经 ContextAssembler roleState 段委托聊天域模块');
   assert.doesNotMatch(chatDetail, /主角色的人物关系网络/,
     '页面不得保留内联算法实现');
   assert.doesNotMatch(chatDetail, /主角色近期生活事件/,
     '页面不得保留内联算法实现');
-  assert.match(chatDetail, /CHAT_ROLE_CONTEXT_SOCIAL_UNAVAILABLE/,
-    '域模块缺失时必须失败闭口');
+  assert.doesNotMatch(chatDetail, /function buildCharacterSocialPrompt\(role\)/,
+    '页面不得保留页面级委托包装（单聊与群聊统一经 ContextAssembler）');
+  assert.match(chatDetail, /上下文协调模块不可用/,
+    '协调模块缺失时必须失败闭口');
   assert.match(chatDetail, /角色生活资料读取失败，本轮已停止/,
     '闭口必须对用户可见并停止本轮，禁止静默降级');
   assert.match(chatDetail, new RegExp('chat-role-context\\.js\\?v=' + SOCIAL_VERSION),

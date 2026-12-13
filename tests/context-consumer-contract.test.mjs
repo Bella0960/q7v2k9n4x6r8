@@ -111,12 +111,19 @@ test('聊天页世界书装配只经共享模块委托，不回退页面级实�
   const file = files.find(item => item.path === CHAT_DETAIL);
   assert.ok(file, CHAT_DETAIL + ' 必须存在');
   // 委托入口必须存在：角色解析、模型历史与世界书装配全部走 MAOMAOChatRoleContext。
-  for (const entry of ['MAOMAOChatRoleContext.buildWorldbookContext',
-    'MAOMAOChatRoleContext.resolveRole',
+  // 世界书装配自增量 8 起经 ContextAssembler worldbook 段直通同一实现
+  // （MAOMAOChatRoleContext.buildWorldbookContext），页面级直调已移除。
+  for (const entry of ['MAOMAOChatRoleContext.resolveRole',
     'MAOMAOChatRoleContext.getModelHistory']) {
     assert.match(file.source, new RegExp(entry.replace(/\./g, '\\.') + '\\s*\\('),
       CHAT_DETAIL + ' 必须经 ' + entry + ' 委托（唯一注入实现）');
   }
+  assert.match(file.source, /assemblerSections\.worldbook/,
+    CHAT_DETAIL + ' 的世界书装配必须经 ContextAssembler worldbook 段委托');
+  const assemblerFile = files.find(item => item.path === 'shared/js/phone/context-assembler.js');
+  assert.ok(assemblerFile, 'shared/js/phone/context-assembler.js 必须存在');
+  assert.match(assemblerFile.source, /roleContext\.buildWorldbookContext\(/,
+    'ContextAssembler 必须经 MAOMAOChatRoleContext.buildWorldbookContext 直通（唯一装配实现）');
   // 不得出现页面级注入调用或直接世界书库读取（feature-detection 除外）。
   assert.doesNotMatch(file.source, /(window\.)?ChatContextPolicy\.buildWorldbookInjectionText\s*\(/,
     CHAT_DETAIL + ' 不得页面级调用注入封装，应委托 MAOMAOChatRoleContext');

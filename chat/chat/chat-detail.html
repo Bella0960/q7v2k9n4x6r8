@@ -25,7 +25,7 @@
     <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
     <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
     <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
-    <script src="../../shared/js/phone/context-assembler.js?v=20261213ca1"></script>
+    <script src="../../shared/js/phone/context-assembler.js?v=20261213ca2"></script>
     <script src="../../shared/js/phone/inspect_interaction_bridge.js?v=20261112v5"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=20261115cancel1"></script>
@@ -6606,16 +6606,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
 
             // 当前主角色专属的人物关系与生活线；群聊只读取本轮发言角色自己的关系资料。
-            // 算法已抽到聊天域模块 chat-role-context.js（MAOMAOChatRoleContext.buildCharacterSocialPrompt，
-            // 纯函数无 IO，输出逐字符一致）；页面仅委托，域模块缺失或抛错时由下方
-            // 调用处失败闭口，禁止页面内回退自建实现。通用 PhoneContext 不接管聊天专属上下文。
-            function buildCharacterSocialPrompt(role) {
-                if (!(window.MAOMAOChatRoleContext &&
-                    typeof window.MAOMAOChatRoleContext.buildCharacterSocialPrompt === 'function')) {
-                    throw new Error('CHAT_ROLE_CONTEXT_SOCIAL_UNAVAILABLE');
-                }
-                return window.MAOMAOChatRoleContext.buildCharacterSocialPrompt(role);
-            }
+            // 算法权威在聊天域模块 chat-role-context.js（MAOMAOChatRoleContext
+            // .buildCharacterSocialPrompt，纯函数无 IO）；单聊与群聊统一经
+            // ContextAssembler 协调（relationship 段直通同一函数），域模块缺失或
+            // 抛错时由下方 section 消费处失败闭口，禁止页面内回退自建实现。
+            // 通用 PhoneContext 不接管聊天专属上下文。
 
             var relationshipRole = isGroupChat
                 ? (groupReplyPick ? getRoleById(groupReplyPick.id) : null)
@@ -6653,6 +6648,62 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     return;
                 }
                 assemblerSections = builtContext.sections;
+            } else {
+                // 群游戏身份牌检测（自 systemPrompt 装配区前移）：同一检查、同一中止
+                // 语义；正文文本仍在原位置消费，不改变提示词拼接顺序。
+                var groupGameActiveForPrompt = false;
+                var groupGameSessionForPrompt = '';
+                var ownGameContextForPrompt = null;
+                if (window.GroupGameSessions) {
+                    var ownGameContext = window.GroupGameSessions.buildRoleContext({
+                        groupId: String(currentGroup.id), roleId: String(groupReplyPick.id)
+                    });
+                    if (!ownGameContext.ok) {
+                        if (typeof showToast === 'function') showToast(ownGameContext.message || '游戏身份牌不可用，本轮回复已停止');
+                        return;
+                    }
+                    if (ownGameContext.active) {
+                        groupGameActiveForPrompt = true;
+                        groupGameSessionForPrompt = String(ownGameContext.sessionId || '');
+                        ownGameContextForPrompt = ownGameContext;
+                    }
+                }
+                // 群聊统一上下文协调：账号/群身份/发言者归属校验 + 发言角色上下文、
+                // 本群世界书、群公开记忆直通。发言者由既有机制（GroupChatPolicy/
+                // GroupGovernance/GroupGameSessions）选出，协调层只验证不重选。
+                // 协调层不可用或硬失败时本轮停止，禁止回退页面内旧算法。
+                if (!(window.MAOMAOContextAssembler &&
+                    typeof window.MAOMAOContextAssembler.build === 'function')) {
+                    console.error('[ChatPersonaSources] context assembler unavailable');
+                    await stopForMissingRoleSource('context-assembler', '上下文协调模块不可用，本轮已停止');
+                    return;
+                }
+                const builtGroupContext = window.MAOMAOContextAssembler.build({
+                    scene: 'chat-group',
+                    accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '',
+                    actingRoleId: String((relationshipRole && relationshipRole.id) || (groupReplyPick && groupReplyPick.id) || ''),
+                    conversationId: String(aliasRoleId),
+                    groupId: String(currentGroup && currentGroup.id || ''),
+                    socialRole: relationshipRole,
+                    worldbook: {
+                        role: relationshipRole,
+                        speakerId: String(groupReplyPick && groupReplyPick.id),
+                        currentText: String(text || ''),
+                        recentMessages: historyList.filter(function(m) {
+                            return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
+                                m.visibility !== 'private' && m.visibility !== 'role_only';
+                        }),
+                        validateAlias: String(aliasRoleId)
+                    },
+                    groupMemory: { activeGame: groupGameActiveForPrompt, maxChars: 440 }
+                });
+                if (!builtGroupContext.ok) {
+                    console.error('[ChatPersonaSources] context assembler failed:', builtGroupContext.code);
+                    await stopForMissingRoleSource('context-assembler-' + builtGroupContext.code,
+                        '上下文协调失败（' + builtGroupContext.code + '），本轮已停止');
+                    return;
+                }
+                assemblerSections = builtGroupContext.sections;
             }
             // Group name is the conversation title, NOT a character identity.
             // Anchor this turn to the selected member's full role record.
@@ -6665,9 +6716,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const personaPolicy = window.MAOMAOChatRoleContext;
             var personaIncomplete = false;
             if (isGroupChat) {
-                personaIncomplete = !!(relationshipRole && personaPolicy &&
-                    typeof personaPolicy.isPersonaIncomplete === 'function' &&
-                    personaPolicy.isPersonaIncomplete(relationshipRole));
+                const groupRoleState = assemblerSections.roleState;
+                if (!groupRoleState.ok) {
+                    console.error('[ChatPersonaSources] role state unavailable:', groupRoleState.code);
+                    await stopForMissingRoleSource('context-assembler-role-state', '角色状态读取失败，本轮已停止');
+                    return;
+                }
+                personaIncomplete = groupRoleState.personaIncomplete;
             } else {
                 const roleStateSection = assemblerSections.roleState;
                 if (!roleStateSection.ok) {
@@ -6684,11 +6739,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     : rawSpeakerPersona);
             var characterSocialPrompt = '';
             if (isGroupChat) {
-                try { characterSocialPrompt = buildCharacterSocialPrompt(relationshipRole); } catch (socialContextError) {
-                    console.error('[ChatPersonaSources] role social context unavailable:', socialContextError);
+                const groupRelationships = assemblerSections.relationships;
+                if (!groupRelationships.ok) {
+                    console.error('[ChatPersonaSources] role social context unavailable:',
+                        groupRelationships.error || groupRelationships.code);
                     if (typeof showToast === 'function') showToast('角色生活资料读取失败，本轮已停止');
                     return;
                 }
+                characterSocialPrompt = groupRelationships.text;
             } else {
                 const relationshipsSection = assemblerSections.relationships;
                 if (!relationshipsSection.ok) {
@@ -6792,22 +6850,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             try {
                 if (isGroupChat && (!groupReplyPick || groupReplyPick.id == null))
                     throw Error('group speaker is missing');
-                const speaker = isGroupChat ? getRoleById(String(groupReplyPick.id)) : roleForTurn;
-                // 单聊：世界书解析已在 ContextAssembler.build 内经同一接口完成
-                // （同参数直通），此处直接消费 section，错误码沿用既有处理路径；
-                // 群聊仍走页面内直通调用（后续增量接入）。
-                const lore = isGroupChat
-                    ? window.MAOMAOChatRoleContext.buildWorldbookContext({
-                        role:speaker, group:isGroupChat,
-                        speakerId:isGroupChat ? String(groupReplyPick.id) : undefined,
-                        conversationId:isGroupChat ? String(aliasRoleId) : String(roleForTurn && roleForTurn.id || aliasRoleId),
-                        validateAlias:String(aliasRoleId), currentText:text,
-                        recentMessages:isGroupChat ? historyList.filter(function(m) {
-                            return m && m.type !== 'group_private' && m.type !== 'group_game_private' &&
-                                m.visibility !== 'private' && m.visibility !== 'role_only';
-                        }) : roleModelHistory
-                    })
-                    : assemblerSections.worldbook;
+                // 单聊与群聊的世界书解析均已在 ContextAssembler.build 内经同一接口
+                // 完成（同参数直通），此处直接消费 section；ok=false 时沿用既有
+                // throw → 失败消息标记/重试路径，不在此处直接停止。
+                const lore = assemblerSections.worldbook;
                 if (!lore.ok) throw Error(lore.code);
                 worldbookText = lore.worldbook;
             } catch (e) { worldbookReadError = e; }
@@ -6964,31 +7010,28 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 // A role receives only its own game card, not another player's secret.
                 // Group public memories are filtered separately from role-private vaults.
-                var groupGameActiveForPrompt = false;
-                var groupGameSessionForPrompt = '';
-                if (window.GroupGameSessions) {
-                    var ownGameContext = window.GroupGameSessions.buildRoleContext({
-                        groupId: String(currentGroup.id), roleId: String(groupReplyPick.id)
-                    });
-                    if (!ownGameContext.ok) {
-                        if (typeof showToast === 'function') showToast(ownGameContext.message || '游戏身份牌不可用，本轮回复已停止');
+                // 游戏身份牌检测已前移至统一上下文协调区（同一检查同一中止语义）；
+                // 此处仅消费其正文文本，拼接顺序不变。
+                if (ownGameContextForPrompt) {
+                    systemPrompt += '\n\n' + ownGameContextForPrompt.text;
+                    if (ownGameContextForPrompt.canWhisper) {
+                        systemPrompt += '\n你可以在必要时私下给本局其他角色或主持人（主持人的收件人ID为__user）发一条不超过240字的游戏消息：在回复末尾附 [游戏私聊:准确角色ID:内容]。每轮最多一条，只向这个收件人开放，不要在公开正文复述。';
+                    }
+                }
+                // 群公开共同记忆：经 ContextAssembler groupMemory 段直通同一白名单
+                // 接口（GroupMemoryEvents.getPublicPrompt）；读取失败即停止本轮，
+                // 不静默跳过。
+                var publicGroupMemory = '';
+                {
+                    const groupMemorySection = assemblerSections.groupMemory;
+                    if (!groupMemorySection.ok) {
+                        console.error('[ChatPersonaSources] group public memory unavailable:', groupMemorySection.code);
+                        await stopForMissingRoleSource('context-assembler-group-memory', '群公开记忆读取失败，本轮已停止');
                         return;
                     }
-                    if (ownGameContext.active) {
-                        groupGameActiveForPrompt = true;
-                        groupGameSessionForPrompt = String(ownGameContext.sessionId || '');
-                        systemPrompt += '\n\n' + ownGameContext.text;
-                        if (ownGameContext.canWhisper) {
-                            systemPrompt += '\n你可以在必要时私下给本局其他角色或主持人（主持人的收件人ID为__user）发一条不超过240字的游戏消息：在回复末尾附 [游戏私聊:准确角色ID:内容]。每轮最多一条，只向这个收件人开放，不要在公开正文复述。';
-                        }
-                    }
+                    publicGroupMemory = groupMemorySection.text;
                 }
-                if (window.GroupMemoryEvents) {
-                    var publicGroupMemory = window.GroupMemoryEvents.getPublicPrompt({
-                        groupId:String(currentGroup.id), activeGame:groupGameActiveForPrompt, maxChars:440
-                    });
-                    if (publicGroupMemory) systemPrompt += '\n\n' + publicGroupMemory;
-                }
+                if (publicGroupMemory) systemPrompt += '\n\n' + publicGroupMemory;
                 // CHAT-GROUP-MEMORY-BOUNDARY: private 1:1 memory never enters another member's turn.
                 if (groupSettings.memorySharing && !groupGameActiveForPrompt && relationshipRole) {
                     // Even when memory sharing is enabled, one person's private 1:1

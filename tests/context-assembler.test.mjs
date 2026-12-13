@@ -34,12 +34,15 @@ const ROLE = {
   lifeEvents: [{ title: '投稿截稿', date: '2026-12-28', status: 'planned', createdAt: 5 }]
 };
 
-function loadSandbox({ characters = [ROLE], worldbooks = WORLDBOOKS, mounts = ['wx'], accountMeta = '', scope = null } = {}) {
+function loadSandbox({ characters = [ROLE], worldbooks = WORLDBOOKS, mounts = ['wx'], accountMeta = '', scope = null, groups = null, resultAdapter = false, groupMemoryModule = null } = {}) {
   const storageData = {
     ai_custom_characters: JSON.stringify(characters),
     phone_worldbooks: JSON.stringify(worldbooks),
-    chat_worldbooks_role_x: JSON.stringify(mounts)
+    chat_worldbooks_role_x: JSON.stringify(mounts),
+    chat_worldbooks_role_y: JSON.stringify(['wy']),
+    chat_worldbooks_g1: JSON.stringify(['g_common'])
   };
+  if (groups) storageData.phone_groups = JSON.stringify(groups);
   const documentStub = {
     querySelector(selector) {
       if (selector === 'meta[name="mao-account-id"]') {
@@ -60,6 +63,28 @@ function loadSandbox({ characters = [ROLE], worldbooks = WORLDBOOKS, mounts = ['
     getCharacters() { return JSON.parse(storageData.ai_custom_characters); },
     getWorldbooks() { return JSON.parse(storageData.phone_worldbooks); }
   };
+  if (resultAdapter) {
+    // result 适配器（PhoneStorage.result）：真实 probe 契约（区分 NOT_FOUND / CORRUPT_DATA）。
+    const probe = key => {
+      if (!Object.prototype.hasOwnProperty.call(storageData, key)) {
+        return { ok: false, error: { code: 'NOT_FOUND', message: 'missing ' + key, retryable: true } };
+      }
+      try {
+        const parsed = JSON.parse(storageData[key]);
+        if (!Array.isArray(parsed)) {
+          return { ok: false, error: { code: 'CORRUPT_DATA', message: 'expected array: ' + key, retryable: false } };
+        }
+        return { ok: true, value: parsed, meta: { found: true } };
+      } catch (_) {
+        return { ok: false, error: { code: 'CORRUPT_DATA', message: 'JSON parse failed: ' + key, retryable: false } };
+      }
+    };
+    sandbox.window.PhoneStorage.result = {
+      getCharacters() { return probe('ai_custom_characters'); },
+      getGroups() { return probe('phone_groups'); }
+    };
+  }
+  if (groupMemoryModule) sandbox.window.GroupMemoryEvents = groupMemoryModule;
   const localStorageStub = {
     getItem(key) { return Object.prototype.hasOwnProperty.call(storageData, key) ? storageData[key] : null; },
     setItem(key, value) { storageData[key] = value; },
@@ -158,8 +183,8 @@ test('硬失败闭口：账号身份无效 / 角色缺失 / 会话不匹配 / �
   const r5 = w.MAOMAOContextAssembler.build({ ...BASE_OPTS(), conversationId: 'role_other' });
   assert.equal(r5.ok, false);
   assert.equal(r5.code, 'CONVERSATION_MISMATCH');
-  // 场景适配器未支持 → 明确失败，不假装成功。
-  const r6 = w.MAOMAOContextAssembler.build({ ...BASE_OPTS(), scene: 'chat-group' });
+  // 场景适配器未支持 → 明确失败，不假装成功（chat-group 自增量 8 起受支持）。
+  const r6 = w.MAOMAOContextAssembler.build({ ...BASE_OPTS(), scene: 'chat-date' });
   assert.equal(r6.ok, false);
   assert.equal(r6.code, 'SCENE_ADAPTER_UNAVAILABLE');
 });
@@ -193,4 +218,164 @@ test('源码边界：协调层不直读角色/世界书/记忆原始键、无 lo
     '协调层不得直接读写 localStorage');
   assert.doesNotMatch(assemblerSource, /PhoneStream|PhoneAPI|fetch\(/,
     '协调层不发起网络请求');
+});
+
+
+/* ── chat-group 场景（增量 8）────────────────────────────────────────── */
+
+const GROUP = { id: 'g1', name: '测试群', members: [
+  { id: 'role_x', name: '林晚' }, { id: 'role_y', name: '陈屿' }], avatar: '' };
+const GROUP_BOOKS = [
+  { id: 'g_common', title: '群共享', scope: 'local', content: '群内共享设定。' },
+  { id: 'wx', title: 'X私设', scope: 'local', content: '林晚的私设：画具必须按颜色排列。' },
+  { id: 'wy', title: 'Y私设', scope: 'local', content: '陈屿的私设：只在船坞工作。' }
+];
+
+function groupOpts(overrides = {}) {
+  return {
+    scene: 'chat-group',
+    actingRoleId: 'role_x',
+    conversationId: 'g1',
+    groupId: 'g1',
+    socialRole: ROLE,
+    worldbook: { role: ROLE, speakerId: 'role_x', currentText: '大家晚上好',
+      recentMessages: [], validateAlias: 'g1' },
+    groupMemory: { activeGame: false, maxChars: 440 },
+    ...overrides
+  };
+}
+
+function loadGroupSandbox(overrides = {}) {
+  return loadSandbox({
+    characters: [ROLE, { id: 'role_y', name: '陈屿', persona: '船舶维修师。' }],
+    worldbooks: GROUP_BOOKS,
+    mounts: ['wx'],
+    groups: [GROUP],
+    resultAdapter: true,
+    groupMemoryModule: { getPublicPrompt(o) { return '[群共同记忆·' + o.groupId + '] 周三聚餐'; } },
+    ...overrides
+  });
+}
+
+test('chat-group：正常群聊产出全部 section，群身份与发言者归属验证通过', () => {
+  const w = loadGroupSandbox();
+  const result = w.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.scene, 'chat-group');
+  assert.equal(result.groupId, 'g1');
+  assert.equal(result.actingRoleId, 'role_x');
+  assert.equal(result.sections.group.ok, true);
+  assert.equal(result.sections.group.speakerIsMember, true);
+  assert.equal(result.sections.character.ok, true);
+  assert.equal(result.sections.roleState.ok, true);
+  assert.equal(result.sections.relationships.ok, true);
+  assert.match(result.sections.relationships.text, /【主角色的人物关系网络】/);
+  assert.ok(result.warnings.includes('speaker-own-memory-handled-by-page-memory-sharing-rule'),
+    '发言者本人单聊记忆边界必须登记');
+});
+
+test('chat-group：世界书 section 直通且发言者私人书进入、他人私人书不进入', () => {
+  const w = loadGroupSandbox();
+  const result = w.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(result.sections.worldbook.ok, true, JSON.stringify(result.sections.worldbook));
+  const wbText = result.sections.worldbook.worldbook;
+  assert.ok(wbText.includes('画具必须按颜色排列'), '发言者 role_x 的私设必须进入');
+  assert.ok(!wbText.includes('只在船坞工作'), 'role_y 的私设不得进入 role_x 的上下文');
+  const RC = w.MAOMAOChatRoleContext;
+  const direct = RC.buildWorldbookContext({
+    role: ROLE, group: true, speakerId: 'role_x', conversationId: 'g1',
+    validateAlias: 'g1', currentText: '大家晚上好', recentMessages: []
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.sections.worldbook)),
+    JSON.parse(JSON.stringify(direct)), 'worldbook 段与直通调用逐字节一致');
+});
+
+test('chat-group：群公开记忆经 GroupMemoryEvents 白名单直通', () => {
+  const w = loadGroupSandbox();
+  const result = w.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(result.sections.groupMemory.ok, true);
+  assert.equal(result.sections.groupMemory.text, '[群共同记忆·g1] 周三聚餐');
+});
+
+test('chat-group：不同发言角色得到各自的上下文（role_y 视角）', () => {
+  const roleY = { id: 'role_y', name: '陈屿', persona: '船舶维修师。', tone: '大嗓门' };
+  const w = loadGroupSandbox();
+  const result = w.MAOMAOContextAssembler.build(groupOpts({
+    actingRoleId: 'role_y', socialRole: roleY,
+    worldbook: { role: roleY, speakerId: 'role_y', currentText: '在', recentMessages: [], validateAlias: 'g1' }
+  }));
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.sections.character.roleId, 'role_y');
+  const wbText = result.sections.worldbook.worldbook;
+  assert.ok(wbText.includes('只在船坞工作'), 'role_y 的私设进入');
+  assert.ok(!wbText.includes('画具必须按颜色排列'), 'role_x 的私设不得进入 role_y 上下文');
+});
+
+test('chat-group：发言者不属于群 / 群不存在 / 角色不存在 / 会话不匹配 / 账号不匹配全部硬失败', () => {
+  const w = loadGroupSandbox();
+  const cases = [
+    ['GROUP_NOT_FOUND', groupOpts({ groupId: 'g_missing', conversationId: 'g_missing' })],
+    ['CONVERSATION_MISMATCH', groupOpts({ conversationId: 'role_x' })],
+  ];
+  // 账号不匹配：必须在账号模式（meta+作用域就绪）下才可校验自报账号。
+  const accountMode = loadGroupSandbox({ accountMeta: 'MAO-PROBEACCOUNT01', scope: { ready: true, accountId: 'MAO-PROBEACCOUNT01', role: 'super_admin' } });
+  const rAcc = accountMode.MAOMAOContextAssembler.build(groupOpts({ accountId: 'MAO-OTHERACCOUNT01' }));
+  assert.equal(rAcc.ok, false);
+  assert.equal(rAcc.code, 'ACCOUNT_SCOPE_MISMATCH');
+  for (const [code, opts] of cases) {
+    const r = w.MAOMAOContextAssembler.build(opts);
+    assert.equal(r.ok, false, code + ' 应硬失败: ' + JSON.stringify(r));
+    assert.equal(r.code, code, code + ' 错误码不符: ' + JSON.stringify(r));
+  }
+  // role_z 在角色库中存在但不属于群 → 归属校验硬失败。
+  const outsider = loadGroupSandbox({ characters: [ROLE, { id: 'role_y', name: '陈屿', persona: 'x' }, { id: 'role_z', name: '外人', persona: 'x' }] });
+  const rOut = outsider.MAOMAOContextAssembler.build(groupOpts({ actingRoleId: 'role_z', socialRole: { id: 'role_z', name: '外人' } }));
+  assert.equal(rOut.ok, false);
+  assert.equal(rOut.code, 'SPEAKER_NOT_IN_GROUP');
+  const noRole = loadGroupSandbox({ characters: [] });
+  const r = noRole.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'ROLE_NOT_FOUND');
+});
+
+test('chat-group：群数据损坏必须失败闭口，不退化为空数组掩盖', () => {
+  const corruptGroups = loadGroupSandbox();
+  // 直接污染存储：phone_groups 非数组 → result 契约返回 CORRUPT_DATA。
+  corruptGroups.localStorage.setItem('phone_groups', '{"broken":true}');
+  const r = corruptGroups.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'GROUP_DATA_CORRUPT');
+  // 角色库损坏同理。
+  const corruptRoles = loadGroupSandbox();
+  corruptRoles.localStorage.setItem('ai_custom_characters', 'not-json');
+  const r2 = corruptRoles.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, 'ROLE_DATA_CORRUPT');
+  // 群不存在（键缺失）→ NOT_FOUND 语义。
+  const noGroups = loadGroupSandbox({ groups: null });
+  const r3 = noGroups.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(r3.ok, false);
+  assert.equal(r3.code, 'GROUP_NOT_FOUND');
+});
+
+test('chat-group：世界书损坏时 section 透传错误码，由页面既有路径处理', () => {
+  const w = loadGroupSandbox();
+  // 污染群挂载键使绑定桥读取失败 → buildWorldbookContext 返回 {ok:false,...} 原样透传。
+  w.localStorage.setItem('chat_worldbooks_g1', 'not-json');
+  const result = w.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(result.ok, true, '身份验证独立于世界书段');
+  assert.equal(result.sections.worldbook.ok, false, '世界书段必须携带失败');
+  assert.notEqual(result.sections.worldbook.code, 'SECTION_UNAVAILABLE');
+});
+
+test('chat-group：GroupMemoryEvents 缺失 → 群记忆段显式失败（页面据此停止本轮）', () => {
+  const w = loadSandbox({
+    characters: [ROLE, { id: 'role_y', name: '陈屿', persona: 'x' }],
+    worldbooks: GROUP_BOOKS, mounts: ['wx'], groups: [GROUP], resultAdapter: true,
+    groupMemoryModule: null
+  });
+  const result = w.MAOMAOContextAssembler.build(groupOpts());
+  assert.equal(result.ok, true);
+  assert.equal(result.sections.groupMemory.ok, false);
+  assert.equal(result.sections.groupMemory.code, 'GROUP_MEMORY_UNAVAILABLE');
 });

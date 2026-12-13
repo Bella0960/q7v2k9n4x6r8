@@ -1002,9 +1002,10 @@ test('shared policy is loaded by both relevant pages and precached for PWA', () 
   assert.ok(sendPolicyVersion, 'chat page must load a versioned send policy');
   assert.equal(sendPolicyVersion, precachedSendPolicyVersion, 'PWA must cache the same send-policy revision');
   assert.match(detail, /chat-context-policy\.js\?v=20261118historybudget1/);
-  assert.match(detail, /function buildCharacterSocialPrompt\(role\)/);
-  assert.match(detail, /window\.MAOMAOChatRoleContext\.buildCharacterSocialPrompt\(role\)/,
-    '主角色社会上下文算法归位聊天域模块，页面仅委托');
+  assert.match(detail, /assemblerSections\.relationships/,
+    '单聊与群聊的社会上下文统一经 ContextAssembler relationships 段委托');
+  assert.match(detail, /assemblerSections\.worldbook/,
+    '世界书解析统一经 ContextAssembler worldbook 段委托');
   assert.match(chatRoleContextSource, /role\.npcCharacters/,
     '人物关系网络算法权威在 chat-role-context 聊天域模块');
   assert.match(detail, /relationshipRole/);
