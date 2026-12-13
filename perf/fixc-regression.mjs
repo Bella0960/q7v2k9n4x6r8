@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..', process.env.PERF_DIST === '1' ? 'dist' : '.');
 const PORT = 5179;
 const THROTTLE = Number(process.env.THROTTLE || 1);
 
@@ -58,10 +58,11 @@ function makeHistory(n) {
 }
 
 const SCALES = [200, 1000, 2000];
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--force-device-scale-factor=1'] });
+const useChromium = process.env.PERF_BROWSER === 'chromium';
+const browser = await chromium.launch({ channel: useChromium ? undefined : 'msedge', headless: useChromium, args: ['--force-device-scale-factor=1'] });
 
 console.log('\n══════════════════════════════════════════════════════════════════');
-console.log(`  Fix C 回归验证  |  Edge / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(模拟移动端)' : '(桌面)'}`);
+console.log(`  Fix C 回归验证  |  ${useChromium ? "Chromium" : "Edge"} / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(模拟移动端)' : '(桌面)'}`);
 console.log('══════════════════════════════════════════════════════════════════\n');
 
 const missing = [];
@@ -82,12 +83,15 @@ for (const N of SCALES) {
     const client = await ctx.newCDPSession(page);
     await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
   }
-  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`, { waitUntil: 'load' });
+  await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
   await page.waitForFunction(() => {
     const el = document.getElementById('chat-messages');
     return el && el.querySelectorAll('.msg-row').length > 0;
-  }, { timeout: 60000 });
+  }, null, { timeout: 60000 });
   await page.waitForTimeout(500);
+  if (await page.locator('#chat-messages .msg-row').count() !== N || await page.locator('.vl-window').count()) {
+    throw new Error('Expected full history of ' + N + ' rows');
+  }
 
   const r = await page.evaluate((sampleAi) => {
     const el = document.getElementById('chat-messages');
@@ -116,7 +120,7 @@ for (const N of SCALES) {
     inc.sort((a, b) => a - b);
     out.incMs = +inc[1].toFixed(2);
     out.msgRowsAfter = el.querySelectorAll('.msg-row').length;
-    // 校验增量追加确实只多渲染了 1 条（思维链/旁白展开后气泡数可能 >1，但 .msg-row 行数应 +1）
+    // 样本有三个可见段落，思维链不单独生成消息行。
     out.rowDelta = out.msgRowsAfter - out.msgRowsBefore;
     return out;
   }, SAMPLE_AI);
@@ -124,16 +128,17 @@ for (const N of SCALES) {
   if (r.error) { missing.push(`${N} 条: ${r.error}`); await ctx.close(); continue; }
 
   const speedup = (r.fullMs / Math.max(r.incMs, 0.01)).toFixed(0);
-  const pass = r.incMs < r.fullMs * 0.05; // 增量耗时应 < 全量的 5%
+  const pass = r.rowDelta === 3 && r.incMs < r.fullMs * 0.05; // 增量耗时应 < 全量的 5%
+  if (!pass) process.exitCode = 1;
   console.log(
     `${String(N).padStart(4)} 条 | 全量 ${String(r.fullMs).padStart(7)}ms  →  增量 ${String(r.incMs).padStart(6)}ms` +
     `  | 提速 ${speedup}×  | 行数 Δ=${r.rowDelta}  | ${pass ? '✅ PASS' : '❌ FAIL'}`
   );
-  console.log(`         （DOM 核对：追加前 ${r.msgRowsBefore} 行，追加后 ${r.msgRowsAfter} 行，应 +1）`);
+  console.log(`         （DOM 核对：追加前 ${r.msgRowsBefore} 行，追加后 ${r.msgRowsAfter} 行，应 +3）`);
   await ctx.close();
 }
 
 await browser.close();
 server.close();
 if (missing.length) { console.log('\n⚠️  部分规模缺失：', missing.join('; ')); process.exit(1); }
-console.log('\n✅ Fix C 落地验证完成：增量追加耗时稳定在全量重渲染的极小比例，且 DOM 行数正确 +1。');
+if (!process.exitCode) console.log('\n✅ Fix C 落地验证完成：增量追加耗时稳定在全量重渲染的极小比例，且 DOM 行数正确 +3。');
