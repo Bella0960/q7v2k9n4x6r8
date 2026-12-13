@@ -2237,6 +2237,12 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       var el = document.getElementById(id);
       if (el) el.style.display = '';
     });
+  } else {
+    // 单聊视图：群聊专属置底卡不进 V19-R21 归档目录（原件单聊 folder 07 仅足迹/面具/导出）
+    ['gpClearRecordCard', 'gpDismissCard'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
   }
 
   // ================= 群聊信息（GROUP 区块：头像 / 群名 / 备注 / 公告 / 管理） =================
