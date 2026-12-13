@@ -16,6 +16,15 @@
       { "name": "CLOUD_DB", "class_name": "CloudDatabase" }
     ]
   },
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_sender_addresses": ["no-reply@mail.mao520.com"]
+    }
+  ],
+  "vars": {
+    "MAO_EMAIL_FROM": "no-reply@mail.mao520.com"
+  },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CloudDatabase"] }
   ],

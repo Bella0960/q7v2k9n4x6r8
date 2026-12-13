@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   parseTaskManifest,
   renderTaskManifest,
@@ -339,7 +339,7 @@ globalThis.fetch = async (input, init = {}) => {
 `;
   writeFileSync(stubPath, stub);
   const result = spawnSync(process.execPath, [
-    '--import', stubPath, queueScript,
+    '--import', pathToFileURL(stubPath).href, queueScript,
     'register', '10', 'CHAT-FIX-001', 'F2',
     'Node Tests', 'Vite Build', '--depends-on=CHAT-BASE-001'
   ], {
@@ -698,7 +698,7 @@ function runQueueAssembleCli(t, specs, options = {}) {
   const command = options.command ?? 'assemble';
   const candidateRef = 'refs/heads/integration/qa-batch-' + baseline.slice(0, 12);
   const receiptPath = join(cwd, '.git', 'maomao-qa-batch-receipts', 'qa-batch-' + baseline + '.json');
-  const runQueue = (args, extraEnv = {}) => spawnSync(process.execPath, ['--import', stubPath, queueScript, ...args], {
+  const runQueue = (args, extraEnv = {}) => spawnSync(process.execPath, ['--import', pathToFileURL(stubPath).href, queueScript, ...args], {
     cwd,
     encoding: 'utf8',
     env: {

@@ -19,7 +19,7 @@ function slice(from, to) {
   return page.slice(start, end);
 }
 
-const toastBlock = slice('  var musicToastTimer = null;', '  function removeTrackFromRecent(');
+const toastBlock = slice('  let musicToastTimer = null;', '  function removeTrackFromRecent(');
 const listBlock = slice('  function saveRecentIds(ids) {', '  function removeTrackFromRecent(');
 const profileBlock = slice('  function persistProfileFields(fields) {', "  document.getElementById('musicImport')");
 
@@ -55,12 +55,17 @@ function makeSandbox({ store, fields = {} }) {
     setTimeout,
     document: {
       getElementById: (id) => fields[id] || null,
+      querySelector: () => null,
+      body: { appendChild: (el) => appended.push(el) },
       createElement: (tag) => {
         const el = {
           tag,
           id: '',
           className: '',
           textContent: '',
+          setAttribute() {},
+          removeAttribute() {},
+          appendChild() {},
           classList: { _on: false, add() { this._on = true; }, remove() { this._on = false; }, contains() { return this._on; } },
         };
         created.push(el);
@@ -69,6 +74,7 @@ function makeSandbox({ store, fields = {} }) {
       body: { appendChild: (el) => appended.push(el) },
     },
   };
+  sandbox.addEventListener = () => {};
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(toastBlock + '\n' + listBlock, sandbox);
@@ -212,7 +218,7 @@ test('个人资料三字段：第三项写失败时原三项全部回滚', () =>
 });
 
 test('源码守卫：toast 已定义，且播放计数/收藏计数不再裸写', () => {
-  assert.ok(page.includes('function toast(text)'), 'toast must be defined');
+  assert.ok(page.includes('function toast('), 'toast must be defined');
   assert.ok(page.includes("id = 'musicToast'"), 'toast must own a node');
   assert.equal(page.includes("localStorage.setItem('music_played_count'"), false, 'played count must go through saveLocal');
   assert.equal(page.includes("localStorage.setItem('music_fav_count'"), false, 'fav count must go through saveLocal');

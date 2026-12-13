@@ -9,8 +9,8 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js?v=20261026-statusbar2"></script>
 <script src="../shared/js/phone/phone_storage.js?v=20261031-envelope1"></script>
-<script src="../shared/js/phone/phone_api.js?v=20261031-envelope1"></script>
-<script src="../shared/js/phone/phone_context.js?v=20261102npc1"></script>
+<script src="../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script><script src="../shared/js/phone/phone_api.js?v=20261031-envelope1"></script>
+<script src="../shared/js/phone/role-worldbook-bindings.js?v=r54"></script><script src="../shared/js/phone/phone_context.js?v=20261102npc1"></script>
 <style>
 :root{
   --bg:#F7F6F2;--paper:#FCFBF7;--ink:#292825;--muted:#898781;--line:#E5E1D8;
@@ -1505,14 +1505,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     };
     openComposer(draft,null);
   }
+  function verifiedLetterAccount(){
+    var scope=window.__MAO_ACCOUNT_SCOPE__;
+    var identity=document.querySelector('meta[name="mao-account-id"]')?.content;
+    return scope?.ready === true && identity && scope.accountId === identity ? identity : null;
+  }
   function askCharacterToReply(){
     var letter=currentData.letters.find(function(l){return l.id===activeLetterId;});
     if(!letter || !currentRole) return;
     if(!window.PhoneAPI || !window.PhoneContext){toast('信件回信服务暂不可用');return;}
     var button=$('askReplyButton');
+    var context;
+    try {
+      context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
+      if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
+    } catch (_) {
+      toast('角色资料暂不可用，未发送请求');
+      return;
+    }
     button.disabled=true;button.textContent='正在等一封回信…';
-    var context='';
-    try{context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');}catch(e){}
     var system=context+
       '\n【当前任务：写一封私人回信】\n'+
       '你现在就是角色本人，请按照你的人设、记忆、与你的对方的关系和说话习惯，亲自写一封私人信件。'+
@@ -1524,7 +1535,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '\n标题：'+(letter.title||'未命名信件')+
       '\n正文：\n'+(letter.content||'（来信附有图片）')+
       '\n\n请以'+(currentRole.name||'角色本人')+'的身份，写一封自然、完整、有私人信件感觉的回信。';
+    var originalAccount=verifiedLetterAccount();
+    var originalRole=currentContactId;
+    var originalData=currentData;
+    var storedMailbox=Storage.getData(originalRole,'letters');
+    var originalStored=JSON.stringify(storedMailbox);
+    var originalLetter=JSON.stringify(letter);
+    if (!originalAccount || JSON.stringify(storedMailbox?.letters?.find(item => item.id === letter.id)) !== originalLetter) {
+      button.disabled=false;button.textContent='请 TA 回信';
+      toast('信件或账号已变化，请重新打开信件');
+      return;
+    }
     PhoneAPI.complete({system:system,user:user,temperature:0.85,timeoutMs:30000}).then(function(text){
+      if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData ||
+          JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
+      if (JSON.stringify(currentData.letters.find(item => item.id === letter.id)) !== originalLetter) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的回信内容');
       var incoming={
@@ -1533,8 +1559,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         content:content,images:[],envelopeColor:letterColor(letter),
         direction:'received',replyTo:letter.id,generated:true,createdAt:Date.now(),updatedAt:Date.now()
       };
-      currentData.letters.unshift(incoming);
-      if(!persistData()) throw new Error('回信没有保存成功，请检查本机储存空间');
+      if(!mutateAndPersist(function(){currentData.letters.unshift(incoming);}))
+        throw new Error('回信没有保存成功，请检查本机储存空间');
       toast('收到一封新回信');
       setView('homeView');currentFilter='received';updateFilterButtons();renderLetters();
       openLetter(incoming.id);
@@ -1549,9 +1575,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     if(!window.PhoneAPI || !window.PhoneContext){toast('信件回信服务暂不可用');return;}
     var button=$('homeNew');
     var originalText=button.textContent;
+    var context;
+    try {
+      context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
+      if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
+    } catch (_) {
+      toast('角色资料暂不可用，未发送请求');
+      return;
+    }
     button.disabled=true;button.textContent='等一封来信…';
-    var context='';
-    try{context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');}catch(e){}
     var system=context+
       '\n【当前任务：主动写一封私人信件】\n'+
       '你现在就是角色本人，请按照你的人设、记忆、与你的对方的关系和说话习惯，主动写一封信给对方。'+
@@ -1559,7 +1591,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
       '不要编造重大共同经历，不要写成即时聊天，不要使用项目符号，不要解释生成过程。只输出信件正文。';
     var user='请以'+(currentRole.name||'角色本人')+'的身份，给'+currentUserName+'写一封自然、真诚、有私人信件感觉的信。'+
       '请结合你们已有的聊天、记忆与关系，不要使用固定模板。';
+    var originalAccount=verifiedLetterAccount();
+    var originalRole=currentContactId;
+    var originalData=currentData;
+    var originalStored=JSON.stringify(Storage.getData(originalRole,'letters'));
     PhoneAPI.complete({system:system,user:user,temperature:0.88,timeoutMs:30000}).then(function(text){
+      if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
+          currentContactId !== originalRole || currentData !== originalData ||
+          JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的信件内容');
       var incoming={

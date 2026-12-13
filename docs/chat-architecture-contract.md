@@ -127,16 +127,6 @@ chat-extras.js 当前依赖详情页中的 loadMessages、saveMessages、appendM
 
 在聊天服务接口完成前，这些全局函数视为兼容入口：保持现有名字和大致行为，不可只移动或重命名函数而不迁移调用点。后续由稳定的 ChatBridge/ChatService 门面逐步承接，然后让扩展模块一类一类改接。
 
-### 3.8 心声历史与发言者隔离
-
-- 心声是角色私有的短期内心表达，不是普通聊天气泡，也不写入群共享记忆。
-- 新历史键为 `chat_heart_history_v1_<conversationId>_<speakerId>`，必须同时包含会话 ID 与实际发言角色 ID。
-- 单聊可只读兼容旧 `latest_heart_<roleId>` 值；旧值保留，不在读取时删除。旧群聊键没有可靠成员归属，不得迁移、展示给任意群成员或继续写入。
-- 群聊消息渲染保留 `memberId` 到 DOM 行身份；旧消息缺少 memberId 时，只有唯一成员名称匹配才允许读取对应心声。
-- 心声历史有界保存（最多 24 条、单条最多 200 字），主记录写入后必须读回验证；写入失败不能提示成功。
-- 只有本轮可见 AI 回复成功保存后，才允许提交该轮心声；重试、失败或只有心声标记而没有正常回复时不得落库。
-- 心声提示遵循已加载角色人设、世界书、记忆与关系上下文，不要求每轮生成；群聊只生成本轮发言者自己的心声。
-
 ## 4. 目标职责边界（尚未实施）
 
 渐进式目标，而非一次性重写：
@@ -149,8 +139,6 @@ chat-extras.js 当前依赖详情页中的 loadMessages、saveMessages、appendM
 6. **AI Gateway**：根据任务类型适配 PhoneStream 或 PhoneAPI，明确区分流式与非流式任务。
 7. **Memory Service**：逐步协调记忆读取、强化、检索、注入与总结，但不在首次抽离中改变记忆策略。
 8. **外部适配器**：为聊天扩展、搜索、线下模式、通话、钱包和论坛分享提供明确的调用边界。
-9. **Role Behavior Context**：复用现有说话习惯、短期情绪线索、生活连续性与自主性策略，按本轮发言者组合成有界上下文；不另建平行人设系统。
-10. **Role Action Dispatcher**：将旁白动作与真实状态变更分开；所有状态变更统一经过身份、权限、状态、幂等和持久化验证。
 
 已将可见性/搜索规则、推理文本清理、记忆标记提取、旁白与气泡解析、保护式回复清洗、历史映射、历史条数选择、召回参数、用户动态记忆角色筛选，以及长期记忆注入文案分层抽离为共享纯函数。`ChatSendPolicy` 负责发送参数与前置判断；`ChatContextPolicy` 负责上下文相关的纯数据决策。新模块不操作 DOM、存储或网络请求，页面保留旧逻辑兜底。`buildWeightedMemoryInjectionText` 只负责按既有规则组织 fixed、confirmed、pending 与清晰/模糊记忆文案；记忆权重计算、半衰期、存储读写、`MemoryRecall` 搜索算法、systemPrompt 构建、世界书注入、API 参数、并发锁主体及消息落库顺序仍保持原位置。无角色 ID 的旧版动态记忆仍是兼容性全局条目。下一步优先在真实页面验收召回排除区间、实际注入输出和不同角色的数据隔离。
 
@@ -227,8 +215,15 @@ chat-extras.js 当前依赖详情页中的 loadMessages、saveMessages、appendM
 
 ## 9. 本次状态
 
-本契约依据当前源码持续维护。`sendMsg` 现通过 `ChatContextPolicy` 处理历史映射、角色历史条数优先级、最近历史切片、本地历史召回参数、用户动态记忆角色筛选和长期记忆注入文案分层；显式带角色 ID 的条目按角色注入，无角色 ID 的旧版条目保留全局兼容。`ChatPresencePolicy` 已包含说话习惯、短期情绪连续性、角色本人近期生活线索和自主性提示；聊天详情目前将它们作为多个片段分别组合，下一步应统一本轮行为上下文而非重写算法。群管理、群关系、投票/接龙等动作标记仍分布在聊天详情控制器中，尚无统一动作分发层。PWA Service Worker 已递增到 `phone-app-pwa-v123`，并预缓存上下文策略 v5。2026-10-29 的 GitHub Actions [回归运行记录](https://github.com/Bella0960/MAOMAO/actions/runs/40879318959) 已在 Node.js 22 执行 `npm run test:chat:contract`，25/25 项通过。自动测试覆盖纯逻辑与静态源码契约，但不等于浏览器/PWA 端到端验证；手机端仍需实测历史召回排除范围、固定/待确认记忆注入和不同角色隔离。
+本契约依据当前源码持续维护。`sendMsg` 现通过 `ChatContextPolicy` 处理历史映射、角色历史条数优先级、最近历史切片、本地历史召回参数、用户动态记忆角色筛选和长期记忆注入文案分层；显式带角色 ID 的条目按角色注入，无角色 ID 的旧版条目保留全局兼容。PWA Service Worker 已递增到 `phone-app-pwa-v123`，并预缓存上下文策略 v5。2026-10-29 的 GitHub Actions [回归运行记录](https://github.com/Bella0960/MAOMAO/actions/runs/40879318959) 已在 Node.js 22 执行 `npm run test:chat:contract`，25/25 项通过。自动测试覆盖纯逻辑与静态源码契约，但不等于浏览器/PWA 端到端验证；手机端仍需实测历史召回排除范围、固定/待确认记忆注入和不同角色隔离。
 
+## 10. 2026-11-20 AI 模型输出格式契约（CHAT-PARSER-001）
 
-
-**2026-11-26 · ROLE-MIND-001（Draft PR #545）：** 心声历史已在独立分支实现会话/发言者双维度隔离、私聊旧键只读兼容、群旧键拒绝归属、有限历史和写入读回验证；未合并、未部署。后续工作已登记为 ROLE-BEHAVIOR-001、ROLE-ACTION-001、ROLE-LIFE-001，分别处理行为上下文整合、动作执行统一和生活事件生命周期。
+- 新增无副作用 shared/js/phone/ai-response-parser.js，公共函数 AIResponseParser.parseJSON(raw, validator?)、chatText(raw)、replyOptions(raw, styles)。
+- 严格业务 JSON：按完整 JSON、Markdown 围栏 JSON 和成对括号候选顺序解析，返回 ok/data/raw 或失败结果；无效自然语言不能冒充帖子、转账、角色记录或番外剧场数据。
+- 聊天自然语言：chatText 只解包完整、成功且明确包含聊天字段的 JSON 回复。普通自然语言、Markdown、旁白、记忆标记、不完整流和历史消息原文不得被强制清洗；本层不负责分气泡、角色身份审核或持久化。
+- 面对面候选回复：replyOptions 兼容单对象、options/replies/choices 数组、Markdown 混合 JSON 和纯文本兜底；该宽松文本兜底不施加于严格业务 JSON。
+- 主聊天 chat/chat/chat-detail.html 的私聊、群聊、多气泡和 regenerate 共用 sendMsg，在成功流完成后、身份验证及动作标记处理前做解析；流失败仍保留原有错误语义。
+- 线下 chat/date/date.html 共用候选解析、成功剧情格式解包；chat/date/journey.html 共用严格 JSON 提取且仍要求 4 条有效消息。
+- PhoneAPI.completeJSON 在模块已加载时委托严格解析；其他页面与主动联系动态依赖按需加载同一模块。原 ID、角色协议、世界书、存储键和旧消息格式不变。
+- 验收：tests/ai-response-parser.test.mjs、tests/date-reply-options-parser.test.mjs、npm run test:chat:contract，以及原 QA 完整 Node/Vite/Chromium 发布门禁；Android/iOS 真机另行验收。

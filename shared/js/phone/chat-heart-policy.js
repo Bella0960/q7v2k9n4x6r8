@@ -193,6 +193,7 @@
         id: 'heart-' + timestamp + '-' + (next.length + index + 1),
         text: value,
         createdAt: timestamp,
+        turnId: text(options.turnId),
         conversationId: scope.conversationId,
         speakerId: scope.speakerId
       });

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(__dirname, '..', process.env.PERF_DIST === '1' ? 'dist' : '.');
 const PORT = 5181;
 const THROTTLE = Number(process.env.THROTTLE || 1);
 
@@ -53,10 +53,11 @@ function makeHistory(n) {
 }
 
 const SCALES = [200, 1000, 2000];
-const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--force-device-scale-factor=1'] });
+const useChromium = process.env.PERF_BROWSER === 'chromium';
+const browser = await chromium.launch({ channel: useChromium ? undefined : 'msedge', headless: useChromium, args: ['--force-device-scale-factor=1'] });
 
 console.log('\n══════════════════════════════════════════════════════════════════');
-console.log(`  Fix A+B 回归验证  |  Edge / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(模拟移动端)' : '(桌面)'}`);
+console.log(`  Fix A+B 回归验证  |  ${useChromium ? "Chromium" : "Edge"} / 390×844  |  CPU 降频 ${THROTTLE}× ${THROTTLE > 1 ? '(模拟移动端)' : '(桌面)'}`);
 console.log('══════════════════════════════════════════════════════════════════\n');
 
 function median(a) { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
@@ -80,11 +81,14 @@ for (const N of SCALES) {
       const client = await ctx.newCDPSession(page);
       await client.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
     }
-    await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`, { waitUntil: 'load' });
+    await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}&vl=0`, { waitUntil: 'load' });
     await page.waitForFunction(() => {
       const el = document.getElementById('chat-messages');
       return el && el.querySelectorAll('.msg-row').length > 0;
-    }, { timeout: 60000 });
+    }, null, { timeout: 60000 });
+    if (await page.locator('#chat-messages .msg-row').count() !== N || await page.locator('.vl-window').count()) {
+      throw new Error('Expected full history of ' + N + ' rows');
+    }
     await page.waitForTimeout(400);
 
     const withA = [];
@@ -125,6 +129,7 @@ for (const N of SCALES) {
     const abReasonable = withAMs < (N >= 1000 && THROTTLE > 1 ? 320 : 9999);
     const bWorks = parseCount === 1; // 3 次重渲染只解析 myProfile 一次 = 缓存命中
     const pass = aHelps && abReasonable && bWorks;
+    if (!pass) process.exitCode = 1;
 
     console.log(`${String(N).padStart(4)} 条 | Fix A+B ${String(withAMs).padStart(7)}ms  vs  关A ${String(noAMs).padStart(7)}ms  →  Fix A 省 ${String(aSave).padStart(6)}ms`);
     console.log(`         myProfile JSON.parse 次数(3次重渲染) = ${parseCount}  [期望 1=${'缓存命中 ✓'}]  | ${pass ? '✅ PASS' : '❌ FAIL'}`);
@@ -134,4 +139,4 @@ for (const N of SCALES) {
 
 await browser.close();
 server.close();
-console.log('\n✅ Fix A+B 验证完成：content-visibility 降低全量重渲染耗时，头像缓存使 myProfile 仅解析一次。');
+if (!process.exitCode) console.log('\n✅ Fix A+B 验证完成：content-visibility 降低全量重渲染耗时，头像缓存使 myProfile 仅解析一次。');
