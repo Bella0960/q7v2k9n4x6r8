@@ -164,6 +164,7 @@ const APP_SHELL = [
   './shared/js/phone/rp-default-protocol.js?v=20261120identity2',
   './shared/js/phone/chat-role-context.js?v=20261212social1',
   './shared/js/phone/context-assembler.js?v=20261213ca3',
+  './shared/js/phone/app-adapters.js?v=20261213aa1',
   './shared/js/phone/chat-service.js?v=20261213cs1',
   './shared/js/phone/chat-scheduled-role-context.js?v=20261119scheduled1',
   './shared/js/group-governance.js?v=20261121group1',
