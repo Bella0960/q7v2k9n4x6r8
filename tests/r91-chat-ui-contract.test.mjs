@@ -368,14 +368,12 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   const profile=read('profile/profile.html');
   assert.match(home,/class="archive-homebanner" id="coverClickArea"/);
   assert.match(home,/id="chatListContainer" class="archive-conversation-list"/);
-  assert.match(home,/class="archive-home-index"/);
+  assert.doesNotMatch(home,/class="archive-home-index"/);
   assert.match(home,/TOKYO \/ 35\.68°N/);
   assert.match(home,/降り積もる、静寂/);
-  assert.match(home,/ARCHIVE INDEX/);
-  const homeIndex=home.match(/<details class="archive-home-index">([\s\S]*?)<\/details>/)?.[1]||'';
-  assert.ok(homeIndex);
-  assert.doesNotMatch(homeIndex,/diary\/diary\.html|DIARY|日记/i);
-  assert.match(homeIndex,/href="\.\.\/\.\.\/index\.html"/);
+  assert.match(home,/class="r21-desktop-return" aria-label="返回桌面">\[ RETURN TO DESKTOP \]/);
+  assert.match(home,/mao:return-to-desktop/);
+  assert.doesNotMatch(home,/diary\/diary\.html/);
   assert.match(home,/var active = false; \/\/ V19 only/);
   assert.doesNotMatch(home,/<div class="r91-home-features">/);
   assert.doesNotMatch(home,/<div class="white-profile-stage">/);

@@ -18,11 +18,23 @@ try {
     const dispatch = () => window.dispatchEvent(new CustomEvent('mao:return-to-desktop', {cancelable: true}));
     await page.goto(server.origin + '/chat/chat/chat-detail.html?id=probe');
     await page.locator('.maomao-global-home-indicator').waitFor({state:'attached'});
+    assert.equal(await page.locator('.r21-desktop-return').count(), 0);
     assert.equal(await page.evaluate(dispatch), true, 'detail must not handle the home event');
     assert.equal(new URL(page.url()).pathname, '/chat/chat/chat-detail.html');
     await page.goto(server.origin + '/chat/chat/chat.html');
     await page.locator('.maomao-global-home-indicator').waitFor({state:'attached'});
-    assert.equal(await page.evaluate(dispatch), false, 'the home event must be handled');
+    const entry = page.locator('#coverClickArea + .r21-desktop-divider > .r21-desktop-return');
+    assert.equal(await entry.innerText(), '[ RETURN TO DESKTOP ]');
+    assert.deepEqual(await entry.evaluate(button => {
+      const style = getComputedStyle(button);
+      const gap = button.parentElement;
+      const cover = gap.previousElementSibling.getBoundingClientRect();
+      const list = gap.nextElementSibling.getBoundingClientRect();
+      return [style.fontSize, style.fontFamily.includes('Courier New'), style.color,
+        style.borderTopWidth, button.childElementCount, list.top - cover.bottom,
+        cover.right - button.getBoundingClientRect().right, gap.nextElementSibling.id];
+    }), ['9px', true, 'rgb(153, 153, 153)', '0px', 0, 35, 0, 'chatListContainer']);
+    await entry.tap();
     await page.waitForURL(server.origin + '/index.html');
     await page.locator('body.maomao-home').waitFor();
     console.log('PASS', width, 'chat home event opened the desktop');

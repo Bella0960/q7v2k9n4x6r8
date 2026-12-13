@@ -91,7 +91,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await checkDock(page,'聊天','.main-stage','.chat-slim-card');
         assert.equal(await page.locator('.r91-home-profile, .floating-music-card, #avatarBridge, #avatarInput, #userHandle, #playToggleBtn, #musicTitle').count(), 0, 'retired cards and entry points stay absent');
         assert.equal(await page.locator('.wechat-home-header, #wechatMenu').count(), 0, 'WeChat controls are not mounted in V11');
-        assert.ok(await page.locator('.archive-home-index summary').isVisible());
+        assert.ok(await page.locator('.r21-desktop-return').isVisible());
         const originalUrl = page.url();
         await page.locator('.main-stage').evaluate(el=>{el.scrollTop=0;});
         if (shots) await page.screenshot({path:shots+'/archive-v19-'+width+'.png'});
@@ -149,8 +149,7 @@ test('bottom controls on real chat, contacts and standalone pages', async t => {
         await page.waitForURL(/chat-detail[.]html[?]id=fixture-34$/);
         await page.goBack();
         assert.equal(await page.locator('.archive-v19-search-overlay').count(),0);
-        await page.locator('.archive-home-index summary').click();
-        await page.locator('.archive-quiet-links a[href$="index.html"]').click();
+        await page.locator('.r21-desktop-return').click();
         await page.waitForURL('**/index.html');
         await page.goBack();
         await page.locator('.archive-v19-rootnav a.archive-tab').nth(1).click();

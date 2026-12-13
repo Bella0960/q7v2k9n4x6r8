@@ -822,7 +822,7 @@
 body.r91-v11-home .phone-mockup{background:#f7f7f7!important;display:flex!important;flex-direction:column!important;overflow:hidden!important}
 body.r91-v11-home .phone-mockup>.main-stage{position:relative!important;inset:auto!important;flex:1 1 0!important;min-height:0!important;height:auto!important;width:100%!important;padding:6px 25px 44px!important;box-sizing:border-box!important;overflow-y:auto!important;background:#f7f7f7!important}
 body.chat-light-list.r91-v11-home .phone-mockup :is(.chat-theme-header,.wechat-home-header,.floating-nav,.bottom-nav,.chat-bottom-bar){display:none!important}
-body.r91-v11-home .archive-homebanner{height:140px;min-height:140px;border:0;border-radius:0;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden;background:#dcdcdc;padding:0;box-shadow:none}
+body.r91-v11-home .archive-homebanner{height:140px;min-height:140px;border:0;border-radius:0;position:relative;margin:14px 0 0;display:block;width:100%;overflow:hidden;background:#dcdcdc;padding:0;box-shadow:none}
 body.r91-v11-home .archive-homebanner #coverBox{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;display:block!important;background-color:#dcdcdc;background-size:cover!important;background-position:center!important;border:0!important;border-radius:0!important;box-shadow:none!important;transition:filter .4s,transform .35s;filter:grayscale(100%)}
 body.r91-v11-home .archive-homebanner:active #coverBox{filter:grayscale(.3);transform:scale(.98)}
 .archive-banner-caption{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;color:white;text-shadow:0 1px 4px #0007;text-align:left;pointer-events:none}
@@ -842,10 +842,11 @@ body.r91-v11-home #chatListContainer .chat-avatar img{border-radius:0!important;
 body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-direction:column;gap:3px;width:34px;flex:0 0 34px}
 .archive-list-portrait .archive-id{font:7px 'Courier New',monospace;color:#aaa;text-align:right}
 .archive-list-portrait .archive-underline{height:1px;background:#d0d0d0;margin-top:1px}
-.archive-home-index{margin:26px 0 0 35px}.archive-home-index summary{list-style:none;display:flex;justify-content:space-between;align-items:center;font:9px 'Courier New',monospace;letter-spacing:1.5px;color:#999;min-height:34px;cursor:pointer}.archive-home-index summary::-webkit-details-marker{display:none}.archive-home-index[open] .archive-index-sign{transform:rotate(45deg)}
-.archive-quiet-links{display:flex;gap:24px;padding:8px 0 0}.archive-quiet-links a{font:12px 'Songti SC','STSong','SimSun',serif;letter-spacing:1.5px;color:#555;min-height:40px;text-decoration:none}.archive-quiet-links small{font:8px 'Courier New',monospace;letter-spacing:1px;color:#a0a0a0}
+body.r91-v11-home .r21-desktop-divider{height:35px;display:flex;justify-content:flex-end;align-items:center;position:sticky;top:0;z-index:6;background:inherit}
+body.r91-v11-home .r21-desktop-return{font:9px 'Courier New',monospace;letter-spacing:1px;color:#999;min-height:35px;padding:0;border:0;background:none;white-space:nowrap}
+body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:430px){body.r91-v11-home .phone-mockup>.main-stage{padding-inline:20px!important}}
-@media(prefers-color-scheme:dark){body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}body.r91-v11-home #chatListContainer .chat-last-msg,.archive-quiet-links a{color:#aaa!important}}
+@media(prefers-color-scheme:dark){body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}body.r91-v11-home #chatListContainer .chat-last-msg{color:#aaa!important}}
 </style>
 </head>
 <body class="chat-light-list r91-v11-home">
@@ -898,10 +899,10 @@ body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-di
         <span class="archive-banner-photo" id="coverBox"></span>
         <span class="archive-banner-caption"><span class="archive-mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="archive-serif">“ 降り積もる、静寂 ”</span></span>
       </button>
+      <div class="r21-desktop-divider">
+        <button type="button" class="r21-desktop-return" aria-label="返回桌面">[ RETURN TO DESKTOP ]</button>
+      </div>
       <div id="chatListContainer" class="archive-conversation-list"></div>
-      <details class="archive-home-index"><summary><span>ARCHIVE INDEX</span><span class="archive-index-sign">[ + ]</span></summary>
-        <div class="archive-quiet-links"><a href="../../index.html">桌面 <small>DESKTOP</small></a></div>
-      </details>
       <img id="r91MomentsCover" alt="" hidden style="display:none!important">
 
     </div>
@@ -911,6 +912,11 @@ body.r91-v11-home #chatListContainer .archive-list-portrait{display:flex;flex-di
   <script src="../../shared/js/nav.js"></script>
   <script>
     /* V11 独立导航；群聊按钮只由页面下方既有创建弹窗绑定。 */
+    document.querySelector('.r21-desktop-return').addEventListener('click', function () {
+      if (window.dispatchEvent(new CustomEvent('mao:return-to-desktop', { cancelable: true }))) {
+        window.location.href = '../../index.html';
+      }
+    });
     document.getElementById('chatHomeBack').addEventListener('click', function () {
       window.location.href = '../../index.html';
     });
