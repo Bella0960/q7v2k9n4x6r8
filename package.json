@@ -106,7 +106,8 @@
     "test:chat:v19-contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-social-context-delegation.test.mjs tests/context-assembler.test.mjs tests/chat-service.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
     "test:chat:social:browser": "node tests/chat-social-context-failclosed.browser.mjs",
     "test:chat:group:browser": "node tests/chat-group-context.browser.mjs",
-    "test:app:adapters": "node --test tests/app-adapters.test.mjs tests/context-assembler.test.mjs"
+    "test:app:adapters": "node --test tests/app-adapters.test.mjs tests/context-assembler.test.mjs",
+    "test:chat:account:browser": "node tests/chat-account-switch.browser.mjs"
   },
   "devDependencies": {
     "playwright": "^1.64.1",

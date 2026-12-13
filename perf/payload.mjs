@@ -29,6 +29,14 @@ const server = http.createServer((req, res) => {
   if (p === '/') p = '/index.html';
   const file = path.join(ROOT, p);
   if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
+  if (p.endsWith('chat-detail.html')) {
+    // 聊天发送链路要求账号上下文（prepareChatPrivacy 等），此处注入本地探针账号。
+    const html = fs.readFileSync(file, 'utf8')
+      .replace('<head>', '<head><meta name="mao-account-id" content="MAO-PERFACCOUNT01">');
+    res.writeHead(200, { 'Content-Type': MIME['.html'] });
+    res.end(html);
+    return;
+  }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 });
@@ -109,6 +117,9 @@ for (const scale of scenarios) {
   });
 
   const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    window.__MAO_ACCOUNT_SCOPE__ = { ready: true, accountId: 'MAO-PERFACCOUNT01', role: 'super_admin' };
+  });
   await page.goto(`${BASE}/chat/chat/chat-detail.html?id=${ROLE_ID}`, { waitUntil: 'load' });
   await page.waitForFunction(() => document.querySelectorAll('.msg-row').length > 0, { timeout: 60000 });
   await page.waitForTimeout(600);
