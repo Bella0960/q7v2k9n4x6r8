@@ -916,3 +916,16 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - 回归：test:chat:contract **325/325**；context-assembler 15/15 + context-consumer 6/6 + date-context 8/8；build + postbuild isolation 3/3；五浏览器套件本日全绿；eng:conflicts 已跑（推送窗口网络 502×4 后恢复）。
 - **任务 02 ChatService 第二阶段 / 任务 03 日记适配器：本轮未动工**（预算执行完 01/04/05 三个完整切片）。03 前置补充结论：diary envelope 调用已具备 adapter 化条件（loadOfflineSandbox 模式可直接复用）。
 - NOT VERIFIED：真实模型、真机、QA 发布；date 页刷新/BFCache 恢复（历史快照归属页面，未纳入浏览器探针）；任务 02/03 未动工部分。
+
+### 2026-12-13 · ARCH-DOMAIN-BOUNDARIES-20261212 · P0 增量 11：任务 A 源码证据处置 + 任务 B 日记真实适配器落地（11b 提交）
+
+- **任务 B `d28a21b1c` 日记成为 APP-ADAPTERS 首个生产消费者**：diary 页启动时注册自己的 manifest（业务留在日记应用；prepareContext 复用 diaryRoleContext 既有实现，数据损坏/未授权抛错由注册层转译为 ADAPTER_FAILED 并携带原始 message——不吞错不降级不把损坏当空数据）；**真实生产路径接入**：generatePersonRecord（用户手动+自动日记/备忘写作）经 MAOMAOAppAdapters.prepareContext 取得归属校验后的上下文，适配层缺失或失败用户可见停止；diaryWritingPrompt 支持预计算 contextText（未提供时保持原直调，两路径输出逐字节一致；提交前陈旧性复查仍走 2 参全新重算）。缓存：app-adapters ?v=20261213aa1 页面+sw 同步（并新增契约测试锁定页面↔sw 版本一致性——ca 反复遗漏教训已固化为门禁）。测试：diary-adapter.test.mjs **4/4**（注册、真实路径消费禁止绕过、等价契约、缓存同步）→ 门禁 **329/329**；diary-adapter.browser.mjs **9/9**（真实 diary 页：注册、归属校验 accountId+ownerType+ownerId、contextText 含人设/挂载世界书/记忆、场景拒绝不调适配器、人设缺失 → ADAPTER_FAILED 原始 message、无未捕获异常）。B5 结论：MemoryRecall 现契约无法区分损坏 → diary 原始记忆损坏守卫**保留**（等价保护成立前不移除）；B6：diaryWritingPrompt 内嵌重复已由 contextText 参数收编。
+- **任务 A 源码证据处置（诚实登记，不做机械搬运）**：
+  - A1 持久化协调**已 repository-backed**：loadMessages 经 _storage.result.getChatHistory（区分 NOT_FOUND/CORRUPT/legacy display-only）；saveMessagesAtomically 经 replaceChatSafely CAS（_chatHistoryBaselines 基线校验，防跨标签覆盖）；「ConversationRepository 管持久化、页面管会话生命周期」分工已成立。
+  - A2 会话身份守卫已双层：持久化层 storageKey !== 'chat_history_'+currentCharacter.id 阻止跨会话读写 + 分发层 PhoneAPI.captureRequestScope 与 8c 四关 privacyVerify。
+  - A3 迟到响应/取消协调已落地并实测：8c sendTurnStream 统一入口 + 增量 9 S3 探针（流中作用域失效 → 迟到响应不落盘 14/14）。
+  - A4 草稿/引用/撤回/转发核查：撤回守卫（recallsBeforePrompt）已统一进 8c 四关 historyRecallGuard；引用/转发/失败标记无双轨状态管理（chat-forward-media-rollback 等契约锁定）。
+  - A5 清理：8c 已移除旧分发块，无新死代码。
+  - **结论**：post-stream 区域（8088-8162）质量门+DOM 清理+toast+锁释放交织，强行抽取将制造第二个巨型聊天服务文件——违反本任务自身约束，故 A 的剩余迁移点（_markUserSendFailed 协调、多气泡 staging）登记为下轮候选，需独立窗口等价验证。
+- 回归：test:chat:contract **329/329**；diary-adapter 4/4 + app-adapters 8/8 + diary-storage-trust 10/10；fail-closed 17/17、account-switch 14/14、date-context 8/8、group 16/16、group-speaker 14/14、worldbook-block 7/7；build + postbuild isolation 3/3。
+- NOT VERIFIED：真实模型、真机、QA 发布；diary 手动 UI 触发的端到端浏览器写盘（探针经真实页面注册表调用验证契约，写入链路由既有 diary 测试覆盖）；任务 A 剩余候选切片。
