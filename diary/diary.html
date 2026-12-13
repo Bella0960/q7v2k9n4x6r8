@@ -954,7 +954,8 @@ html,body{background:#f7f7f8}
     if(nameOnly&&requirePersona)throw Error('请先完善该角色的人设档案');
     if(nameOnly)persona=contract.MINIMAL_PERSONA_PROMPT+'\n'+contract.buildWeakPersonaNameGuard(role.name);
     var tone=[role.tone,role.speechStyle,role.speech].filter(function(v){return typeof v==='string'&&v.trim();}).map(function(v){return v.trim();})[0]||'';
-    var rawBooks=localStorage.getItem('phone_worldbooks'),books=rawBooks===null?[]:JSON.parse(rawBooks);
+    // 世界书读取经角色库/世界书接口（PhoneStorage.getWorldbooks），不再直读原始键。
+    var books=window.PhoneStorage&&typeof PhoneStorage.getWorldbooks==='function'?PhoneStorage.getWorldbooks():[];
     if(!Array.isArray(books))throw Error('世界书资料异常');
     var selected=binder.filterBooks(role.id,books,role);
     if(!selected||!selected.ok||!Array.isArray(selected.books))throw Error('角色世界书绑定读取失败');

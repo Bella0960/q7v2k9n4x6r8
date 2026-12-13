@@ -54,3 +54,13 @@ test('角色写权限仅存在于角色库编辑面（characters / chat-settings
   assert.ok(/ai_custom_characters/.test(settings),
     'chat-settings 持有角色挂载/资料写路径');
 });
+
+test('增量 9：聊天域头像管理器读写必须经角色库接口，不得直写原始键', () => {
+  const avatarManager = read('chat/chat/avatar-manager.js');
+  assert.match(avatarManager, /storage\.getCharacters\(\)/,
+    '读取必须经 PhoneStorage.getCharacters');
+  assert.match(avatarManager, /storage\.saveCharacters\(roles\)/,
+    '写入必须经 PhoneStorage.saveCharacters');
+  assert.doesNotMatch(avatarManager, /localStorage\.setItem\(['"]ai_custom_characters['"]/,
+    '聊天页不得直写角色原始键');
+});
