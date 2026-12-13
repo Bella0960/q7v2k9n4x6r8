@@ -19,7 +19,7 @@ const CURRENT = 'c'.repeat(24);  // 新版本 release
 const PREVIOUS = 'p'.repeat(24); // 旧版本 release
 const LEGACY = 'l'.repeat(24);   // 更旧版本 release
 const ORIGIN = 'https://app.invalid';
-const CACHE_PREFIX = 'phone-app-pwa-v316-';
+const CACHE_PREFIX = 'phone-app-pwa-v317-';
 
 // ---------- sw.js VM harness ----------
 function makeSwHarness({ buildRelease, cacheName = CACHE_PREFIX, remoteResponses = {} } = {}) {
@@ -194,15 +194,15 @@ function makeSwHarness({ buildRelease, cacheName = CACHE_PREFIX, remoteResponses
 test('T1a: activation deletes stale app-shell caches but preserves font and account scopes', async () => {
   const h = makeSwHarness({ buildRelease: CURRENT });
   // Simulate existing stale caches
-  await h.caches.open('phone-app-pwa-v316-' + PREVIOUS);
+  await h.caches.open('phone-app-pwa-v317-' + PREVIOUS);
   await h.caches.open('phone-app-pwa-v312-' + LEGACY);
   await h.caches.open('maomao-font-assets-v1');
   await h.caches.open('__mao_account_v1__MAO-AAAAAA__maomao-font-assets-v1');
   await h.activate();
   const keys = await h.caches.keys();
-  assert.ok(!keys.includes('phone-app-pwa-v316-' + PREVIOUS), 'previous app-shell cache deleted');
+  assert.ok(!keys.includes('phone-app-pwa-v317-' + PREVIOUS), 'previous app-shell cache deleted');
   assert.ok(!keys.includes('phone-app-pwa-v312-' + LEGACY), 'legacy app-shell cache deleted');
-  assert.ok(keys.includes('phone-app-pwa-v316-' + CURRENT), 'current app-shell cache survives');
+  assert.ok(keys.includes('phone-app-pwa-v317-' + CURRENT), 'current app-shell cache survives');
   assert.ok(keys.includes('maomao-font-assets-v1'), 'font assets preserved');
   assert.ok(keys.includes('__mao_account_v1__MAO-AAAAAA__maomao-font-assets-v1'), 'account-scoped caches preserved');
 });
@@ -277,7 +277,7 @@ test('T4: stamp-pwa-release.mjs appends mao_rev to all APP_SHELL JS/CSS entries'
 
     const swAfter = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
     assert.ok(swAfter.includes("BUILD_RELEASE = '" + release + "'"));
-    assert.ok(swAfter.includes("CACHE_NAME = 'phone-app-pwa-v316-" + release + "'"));
+    assert.ok(swAfter.includes("CACHE_NAME = 'phone-app-pwa-v317-" + release + "'"));
 
     // All APP_SHELL entries that end with .js/.css/.mjs should carry mao_rev
     const shellMatch = swAfter.match(/const APP_SHELL = \[([\s\S]*?)\];/);
@@ -469,7 +469,7 @@ test('T7d: release-stamped URL from old release cache cannot satisfy current rel
   const h = makeSwHarness({ buildRelease: CURRENT });
   // Pre-write the release cache with a LEGACY entry (no x-mao-release header)
   // to simulate an SW that wrote before the strict header check was added.
-  const releaseCache = await h.caches.open('phone-app-pwa-v316-' + CURRENT);
+  const releaseCache = await h.caches.open('phone-app-pwa-v317-' + CURRENT);
   const legacyUrl = ORIGIN + '/shared/js/r91-chat-ui.js?v=037b&mao_rev=' + CURRENT;
   await releaseCache.put(
     new Request(legacyUrl),

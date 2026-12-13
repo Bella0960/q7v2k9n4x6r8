@@ -160,7 +160,7 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v316/);
+  assert.match(serviceWorker, /phone-app-pwa-v317/);
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });
@@ -563,8 +563,8 @@ test('Archive V19 CAMERA uses the existing privacy-gated image picker and does n
   assert.match(detail,/data-feat="camera"/);
   assert.match(detail,/\['CAMERA','拍摄','camera'\]/);
   assert.match(extras,/case 'camera': featCamera\(\); break;/);
-  assert.ok(detail.includes('js/chat-extras.js?t=20261209archivefile1'));
-  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261209archivefile1'));
+  assert.ok(detail.includes('js/chat-extras.js?t=20261213r21voice'));
+  assert.ok(sw.includes('./chat/chat/js/chat-extras.js?t=20261213r21voice'));
   const start=extras.indexOf('function openChatImagePicker(');
   const end=extras.indexOf('// ============================================================',start);
   assert.ok(start>=0 && end>start);

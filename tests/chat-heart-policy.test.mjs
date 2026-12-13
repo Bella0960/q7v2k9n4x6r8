@@ -150,13 +150,13 @@ test('chat detail wires speaker identity, verified saves, scoped reads, and the 
   const detail = read('chat/chat/chat-detail.html');
   const serviceWorker = read('sw.js');
   const packageJson = JSON.parse(read('package.json'));
-  assert.ok(detail.includes('chat-heart-policy.js?v=20261126mind1'));
+  assert.ok(detail.includes('chat-heart-policy.js?v=20261213r21heart'));
   assert.match(detail, /row\.dataset\.memberId\s*=\s*String\(msg\.memberId\)/);
   assert.match(detail, /streamResult\.ok\s*&&\s*replySaved\s*&&\s*fullText\s*&&\s*parsedHeart\.hearts\.length/);
   assert.match(detail, /ChatHeartPolicy\.appendHearts/);
   assert.match(detail, /ChatHeartPolicy\.readHistory/);
   assert.match(detail, /ChatHeartPolicy\.buildPrompt/);
-  assert.ok(serviceWorker.includes('chat-heart-policy.js?v=20261126mind1'));
+  assert.ok(serviceWorker.includes('chat-heart-policy.js?v=20261213r21heart'));
   assert.match(serviceWorker, /phone-app-pwa-v\d+/);
   assert.ok(packageJson.scripts['test:chat:v19-contract'].includes('tests/chat-heart-policy.test.mjs'));
 });

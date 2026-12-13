@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v316';
+const CACHE_NAME = 'phone-app-pwa-v317';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -120,7 +120,7 @@ const APP_SHELL = [
   './chat/chat/chat-settings.html',
   './chat/chat/avatar-manager.html',
   './chat/chat/avatar-manager.js?v=20261117v1',
-  './chat/chat/js/chat-extras.js?t=20261209archivefile1',
+  './chat/chat/js/chat-extras.js?t=20261213r21voice',
   './worldbook/characters/characters.html',
   './chat/footprint/footprint.html',
   './chat/footprint/footprint-ai.js?v=20261123-persona-json-v1',
@@ -164,7 +164,7 @@ const APP_SHELL = [
   'shared/js/phone/chat-send-policy.js?v=20261122-draftfix1',
   'shared/js/phone/chat-context-policy.js?v=20261118historybudget1',
   './shared/js/phone/chat-presence-policy.js?v=20261119scheduled1',
-  './shared/js/phone/chat-heart-policy.js?v=20261126mind1',
+  './shared/js/phone/chat-heart-policy.js?v=20261213r21heart',
   './shared/js/phone/role-public-timeline.js?v=20261102v1',
   './shared/js/phone/group-chat-policy.js?v=20261118groupvoice1',
   './shared/js/phone/rp-default-protocol.js?v=20261120identity2',

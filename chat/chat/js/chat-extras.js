@@ -833,35 +833,24 @@
   // 功能：语音消息（纯模拟：手选时长 + 转写文案；不调用麦克风）
   // ============================================================
   function featVoiceMsg() {
-    openModal('发语音',
-      '<div class="x-chips" id="vmChips">' +
-        [3, 5, 10, 15].map(function (s) {
-          return '<button class="x-chip' + (s === 5 ? ' active' : '') + '" data-sec="' + s + '" type="button">' + s + ' 秒</button>';
-        }).join('') +
-      '</div>' +
-      '<textarea class="x-textarea" id="vmText" placeholder="说点什么（会转成文字一起发出去）"></textarea>' +
-      '<div class="x-row">' +
-        '<button class="x-btn x-btn-ghost" id="vmCancel">取消</button>' +
-        '<button class="x-btn x-btn-primary" id="vmSend">发送语音</button>' +
-      '</div>'
-    );
-    let picked = 5;
-    const chips = document.getElementById('vmChips');
-    if (chips) {
-      chips.querySelectorAll('.x-chip').forEach(function (b) {
-        b.onclick = function () {
-          picked = parseInt(b.getAttribute('data-sec'), 10) || 5;
-          chips.querySelectorAll('.x-chip').forEach(function (x) { x.classList.remove('active'); });
-          b.classList.add('active');
-        };
-      });
-    }
+    openModal('VOICE', `<div id="r11VoiceForm"><label class="r11-voice-field"><span>语音时长</span><span class="r11-duration"><input id="r11VoiceSeconds" type="number" inputmode="numeric" min="1" max="60" step="1" value="8" aria-label="时长（秒）"><span class="mono muted">SEC</span></span></label><label class="r11-voice-field"><span>语音文字</span><textarea id="vmText" rows="4" maxlength="2000" placeholder="填写语音文字…" aria-label="语音文字"></textarea></label><p id="r11VoiceError" role="status" class="b1-hint"></p><div class="actions"><button id="vmCancel">[ CANCEL ]</button><button id="vmSend">[ SEND ]</button></div></div>`);
     document.getElementById('vmCancel').onclick = closeModal;
     document.getElementById('vmSend').onclick = async function () {
       const t = document.getElementById('vmText').value.trim();
-      if (!t) { showToast('请先写下要说的话'); return; }
-      closeModal();
-      if (!await insertChatMessage({ role: 'user', type: 'voice', duration: picked, text: t })) return;
+      const picked = Number(document.getElementById('r11VoiceSeconds').value);
+      const error = document.getElementById('r11VoiceError');
+      if (!Number.isInteger(picked) || picked < 1 || picked > 60) {
+        error.textContent = '请选择 1–60 秒的整数时长。';
+        return;
+      }
+      if (!t) { error.textContent = '请先写下要说的话'; return; }
+      this.disabled = true;
+      try {
+        if (!await insertChatMessage({ role: 'user', type: 'voice', duration: picked, text: t })) return;
+      } finally {
+        this.disabled = false;
+      }
+      if (this.isConnected) closeModal();
       sendSilentInstruction('[语音消息] ' + t);
     };
   }

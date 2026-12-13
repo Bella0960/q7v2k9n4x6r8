@@ -43,7 +43,7 @@
     <script src="../../shared/js/phone/chat-send-policy.js?v=20261122-draftfix1"></script>
     <script src="../../shared/js/phone/chat-context-policy.js?v=20261118historybudget1"></script>
     <script src="../../shared/js/phone/chat-presence-policy.js?v=20261119scheduled1"></script>
-    <script src="../../shared/js/phone/chat-heart-policy.js?v=20261126mind1"></script>
+    <script src="../../shared/js/phone/chat-heart-policy.js?v=20261213r21heart"></script>
     <script src="../../shared/js/phone/role-public-timeline.js?v=20261102v1"></script>
     <script src="../../shared/js/phone/moments-chat-action.js?v=20261124v4"></script>
     <script src="../../shared/js/phone/world-events.js?v=20261123-eco2"></script>
@@ -2133,9 +2133,30 @@ body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-c
 body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox::before{content:'[';margin-right:3px;font:9px 'Courier New',monospace;color:#999}
 body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox::after{content:']';margin-left:3px;font:9px 'Courier New',monospace;color:#999}
 body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header-actions{max-width:none;flex-wrap:nowrap;gap:4px}
-body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:#fafafa;--archive-menu-ink:#333;--archive-menu-rule:#dedede;--archive-menu-muted:#888;counter-reset:archive-msg-action;background:var(--archive-menu-paper)!important;border:1px solid var(--archive-menu-rule)!important;border-radius:2px!important;box-shadow:0 3px 16px rgba(0,0,0,.045)!important;min-width:156px;max-width:min(210px,calc(100% - 16px));padding:5px 12px!important;max-height:calc(100% - 24px);overflow-y:auto}
+#msgSheetOverlay.active{background:rgba(247,247,247,.13)}
+#chat-messages .msg-voice .bubble-voice:has(.voice-note){padding:0!important;background:none!important;box-shadow:none!important;border:none!important}
+#chat-messages .voice-note{display:flex;align-items:center;justify-content:space-between;gap:6px;width:140px;max-width:100%;font:10px 'Courier New',monospace;color:#b5b5b5;letter-spacing:2px;background:none;border:0;border-bottom:1px solid #eaeaea;padding:0 0 5px;min-height:24px}
+#chat-messages .voice-note .voice-dur{font:inherit;color:inherit}
+#chat-messages .msg-voice .voice-transcript[hidden]{display:none!important}
+#chat-messages .msg-voice:has(.voice-note) .voice-transcript{font:12px/1.6 'Songti SC','STSong',serif;letter-spacing:normal;margin-top:5px;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
+.r13-transcript-label{font:8px 'Courier New',monospace;color:#b5b5b5;display:block}
+.archive-reply-column{min-width:0;max-width:100%}
+.chat-heart-entry{display:block;font:10px/1.5 'Songti SC','STSong',serif;color:#999;letter-spacing:1px;min-height:24px;border:0;background:none;padding:0}
+#heartContent{max-height:48vh;overflow:auto;white-space:pre-wrap;font:14px/1.8 'Songti SC','STSong',serif!important;letter-spacing:1.5px}
+#heartContent.r20-inner-empty{color:#999!important}
+#heartContent button{display:block;background:none;color:inherit;border:0;font:inherit}
+#heartContent .inner-hint{font:8px/1.8 'Courier New',monospace;letter-spacing:1px;color:#999}
+#r11VoiceForm .actions{display:flex;justify-content:space-between}
+#r11VoiceForm .actions button{background:none;border:0;font:10px 'Courier New',monospace;min-height:40px;color:inherit}
+#r11VoiceForm .r11-voice-field{display:flex;flex-direction:column;gap:8px;font:13px/1.8 'Songti SC','STSong',serif;margin:16px 0 22px;color:inherit}
+#r11VoiceForm .r11-duration{display:flex;align-items:center;gap:10px}
+#r11VoiceForm .r11-voice-field input,#r11VoiceForm .r11-voice-field textarea{border:0;border-bottom:1px solid #ddd;border-radius:0;box-shadow:none;outline:none;padding:6px 0;background:transparent;color:inherit;font:14px/1.8 'Songti SC','STSong',serif}
+#r11VoiceForm .r11-voice-field input{width:80px;font-family:'Courier New',monospace}
+#r11VoiceForm .r11-voice-field textarea{width:100%;min-height:90px}
+#r11VoiceForm .r11-voice-field :is(input,textarea):focus{border-bottom-color:#333;box-shadow:none;outline:none}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:rgba(247,247,247,.88);--archive-menu-ink:#333;--archive-menu-rule:#dedede;--archive-menu-muted:#999;counter-reset:archive-msg-action;background:var(--archive-menu-paper)!important;border:1px solid var(--archive-menu-rule)!important;border-radius:2px!important;box-shadow:0 3px 16px rgba(0,0,0,.045)!important;width:min(240px,calc(100% - 40px));min-width:0;max-width:240px;box-sizing:border-box;padding:16px 20px 10px!important;max-height:calc(100% - 32px);overflow-y:auto;backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);scrollbar-width:none;inset:0!important;margin:auto;height:fit-content}
 body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList::after{display:none!important}
-body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item{counter-increment:archive-msg-action;font:13px/1.5 'Songti SC','STSong','Noto Serif SC','SimSun',serif!important;letter-spacing:.5px;color:var(--archive-menu-ink)!important;padding:8px 0!important;height:auto;min-height:44px;gap:10px;border:0;border-bottom:1px dashed var(--archive-menu-rule);border-radius:0;white-space:normal}
+body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item{counter-increment:archive-msg-action;justify-content:space-between;flex-direction:row-reverse;font:14px/1.6 'Songti SC','STSong','Noto Serif SC','SimSun',serif!important;letter-spacing:1px;color:var(--archive-menu-ink)!important;padding:7px 0!important;height:auto;min-height:40px;gap:12px;border:0;border-bottom:1px dashed var(--archive-menu-rule);border-radius:0;white-space:normal}
 body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item::before{content:counter(archive-msg-action,decimal-leading-zero);flex:0 0 16px;font:9px 'Courier New',monospace;letter-spacing:1px;color:var(--archive-menu-muted)}
 body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item svg{display:none!important}
 body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList .msg-sheet-item:last-child{border-bottom:0}
@@ -4250,20 +4271,26 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             } else if (msg.type === 'voice') {
                 bubble.classList.add('bubble-voice');
                 var voiceSecs = Math.max(1, parseInt(msg.duration, 10) || 3);
+                const archiveVoice = !document.querySelector('.phone-mockup').dataset.chatThemePreset ||
+                    document.querySelector('.phone-mockup').dataset.chatThemePreset === 'default';
                 var voiceBars = '';
-                for (var vb = 0; vb < 16; vb++) {
+                for (var vb = 0; !archiveVoice && vb < 16; vb++) {
                     voiceBars += '<i style="height:' + (5 + Math.round(Math.random() * 13)) + 'px"></i>';
                 }
                 bubble.innerHTML = '<div class="voice-row"><span class="voice-wave" data-bars="1">' + voiceBars + '</span>' +
                     '<span class="voice-dur">' + voiceSecs + '"</span></div>';
-                if (msg.text) {
+                if (archiveVoice) {
+                    bubble.innerHTML = '<button type="button" class="voice-note" aria-expanded="false" aria-label="语音文字，' +
+                        voiceSecs + '秒"><span aria-hidden="true">| | | | |</span><span class="voice-dur">' + voiceSecs + '"</span></button>';
+                }
+                if (msg.text || archiveVoice) {
                     var vWrap = document.createElement('div');
                     vWrap.className = 'msg-voice';
                     vWrap.appendChild(bubble);
-                    // 转写文字常驻显示：原来是 <details> 折叠（点"转文字"才展开、再点又收起），
+                    // V19 按原稿点按展开，其他主题保留常驻显示。
                     // 改为直接铺在波形气泡下面。双语模式下转写可能带 [中译:...]，
                     // 拆成「原文 + 灰色中文」两行，与正文气泡的双语渲染保持一致。
-                    var vtRaw = String(msg.text);
+                    var vtRaw = String(msg.text || '暂无文字记录');
                     var vtMain = vtRaw, vtZh = '';
                     var vtMatch = vtRaw.match(/\[中译[:：]([\s\S]*?)\]/);
                     if (vtMatch) {
@@ -4279,6 +4306,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                             vZh.className = 'msg-translation';
                             vZh.textContent = vtZh;
                             vTranscript.appendChild(vZh);
+                        }
+                        if (archiveVoice) {
+                            vTranscript.hidden = true;
+                            const label = document.createElement('span');
+                            label.className = 'r13-transcript-label';
+                            label.textContent = '[ TRANSCRIPT ]';
+                            vTranscript.prepend(label);
                         }
                         vWrap.appendChild(vTranscript);
                     }
@@ -4678,6 +4712,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 row.appendChild(avatar);
             } else {
                 row.appendChild(avatar);
+                if (isAiMsg && rawText && !msg.recalled) {
+                    const column = document.createElement('div');
+                    column.className = 'archive-reply-column';
+                    column.appendChild(attachEl);
+                    const entry = document.createElement('button');
+                    entry.type = 'button';
+                    entry.className = 'chat-heart-entry';
+                    entry.textContent = '[ 心声 ]';
+                    entry.setAttribute('aria-label', '查看角色心声');
+                    entry.addEventListener('click', function () { openTurnHeart(msg); });
+                    column.appendChild(entry);
+                    attachEl = column;
+                }
                 row.appendChild(attachEl);
             }
 
@@ -5325,7 +5372,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         // 心声落库：群聊按成员隔离，单聊按当前角色。通过 ChatHeartPolicy 做 verified save。
-        function insertHeartCards(historyList, texts, speakerId) {
+        function insertHeartCards(historyList, texts, speakerId, turnId) {
             if (!window.ChatHeartPolicy || typeof window.ChatHeartPolicy.appendHearts !== 'function') {
                 if (typeof showToast === 'function') showToast('心声模块暂不可用，内容没有保存');
                 return false;
@@ -5334,6 +5381,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 ? String(speakerId == null ? '' : speakerId).trim()
                 : String(aliasRoleId || currentCharacter.id || currentRoleId || '');
             var result = window.ChatHeartPolicy.appendHearts(localStorage, {
+                turnId: turnId,
                 conversationId: String(currentRoleId || ''),
                 speakerId: resolvedSpeakerId,
                 isGroupChat: isGroupChat,
@@ -8719,7 +8767,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     }
                     if (streamResult.ok && replySaved && fullText && parsedHeart.hearts.length) {
                         insertHeartCards(historyList, parsedHeart.hearts,
-                            isGroupChat && groupReplyPick ? groupReplyPick.id : aliasRoleId);
+                            isGroupChat && groupReplyPick ? groupReplyPick.id : aliasRoleId,
+                            replyMessages[0] && replyMessages[0].turnId);
                     }
                     if (streamResult.ok && replySaved && parsedImg.images.length) {
                         await insertVImageCards(historyList, parsedImg.images);
@@ -8997,6 +9046,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             html += sheetItemHTML('forward', '转发给…', MSG_ICON_FORWARD, false);
             html += sheetItemHTML('quote', '引用回复', MSG_ICON_QUOTE, false);
             if (hasText) html += sheetItemHTML('translate', 'AI 翻译', MSG_ICON_TRANSLATE, false);
+            if (isAi && hasText) html += sheetItemHTML('heart', '心声', '', false);
             if (isAi) html += sheetItemHTML('rewrite', '改写这条回复', MSG_ICON_REWRITE, false);
             if (hasText) html += sheetItemHTML('edit', '编辑内容', MSG_ICON_EDIT, false);
             if (canRecallMessage(msg)) html += sheetItemHTML('recall', '撤回', '', false);
@@ -9073,6 +9123,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (!resolved) return;
                 var msg = resolved.message;
                 var bubbleText = String(resolved.text || '') || plainTextOf(msg);
+                if (act === 'heart') { openTurnHeart(msg); return; }
                 if (act === 'select') { enterSelection(bubbleId); return; }
                 if (act === 'copy') { copyMessageText({ text: bubbleText }); return; }
                 if (act === 'forward') { openForwardSheet(bubbleId, resolved); return; }
@@ -9485,6 +9536,42 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         }
 
         
+        // Only a verified conversation, speaker and turn may supply a message preview.
+        function openTurnHeart(msg) {
+            const speaker = isGroupChat ? msg.memberId : (aliasRoleId || currentCharacter.id || currentRoleId);
+            const panel = document.getElementById('heartContent');
+            const overlay = document.getElementById('heartOverlay');
+            panel.replaceChildren();
+            panel.classList.add('r20-inner-empty');
+            const result = speaker != null && String(speaker).trim() && window.ChatHeartPolicy &&
+                window.ChatHeartPolicy.readHistory(localStorage, {
+                    conversationId: String(currentRoleId || ''), speakerId: String(speaker), isGroupChat: isGroupChat
+                });
+            if (!result || !result.ok) {
+                panel.textContent = '心声暂时无法读取，请稍后重试';
+            } else {
+                const text = result.records.filter(record => msg.turnId && record.turnId === msg.turnId)
+                    .map(record => record.text).join('\n');
+                if (!text) panel.textContent = '暂无心声记录。';
+                else {
+                    panel.classList.remove('r20-inner-empty');
+                    const reveal = document.createElement('button');
+                    reveal.type = 'button';
+                    reveal.className = 'inner-hint';
+                    reveal.textContent = 'TAP TO DECRYPT INNER VOICE';
+                    const voice = document.createElement('button');
+                    voice.type = 'button';
+                    voice.className = 'inner-voice';
+                    voice.textContent = '******';
+                    reveal.onclick = voice.onclick = function () {
+                        panel.textContent = text;
+                    };
+                    panel.append(reveal, voice);
+                }
+            }
+            overlay.style.display = 'flex';
+        }
+
         // 点 AI 头像 → 读取该条消息所属角色/成员的心声历史（群聊隔离）
         chatMessages.addEventListener('click', function (e) {
             var avatar = e.target.closest('.msg-row.received .msg-avatar');
@@ -9510,6 +9597,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             var hc = document.getElementById('heartContent');
             var ho = document.getElementById('heartOverlay');
             if (hc && ho) {
+                hc.classList.remove('r20-inner-empty');
                 hc.style.maxHeight = '48vh';
                 hc.style.overflowY = 'auto';
                 hc.style.whiteSpace = 'pre-wrap';
@@ -9547,6 +9635,14 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         chatMessages.addEventListener('click', function (e) {
             var vbubble = e.target.closest('.msg-bubble');
             if (!vbubble || !vbubble.classList.contains('bubble-voice')) return;
+            const toggle = vbubble.querySelector('.voice-note');
+            if (toggle) {
+                const transcript = vbubble.nextElementSibling;
+                if (!transcript || selectingMode) return;
+                transcript.hidden = !transcript.hidden;
+                toggle.setAttribute('aria-expanded', String(!transcript.hidden));
+                return;
+            }
             var wave = vbubble.querySelector('.voice-wave');
             if (!wave || wave.dataset.playing === '1') return;
             wave.dataset.playing = '1';
@@ -11064,7 +11160,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         })();
 
     </script>
-    <script src="js/chat-extras.js?t=20261209archivefile1"></script>
+    <script src="js/chat-extras.js?t=20261213r21voice"></script>
     <script src="../call/call-overlay.js?v=20261129atomic1"></script>
     <script>
     function openNarrationModal() {
