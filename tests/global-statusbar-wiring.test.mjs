@@ -52,18 +52,21 @@ function boot(initialStatus = '0', gestureBars = []) {
   return { root, styles, values, window, documentEvents, windowEvents };
 }
 
-test('every real HTML page with .status-bar loads the existing shared controller', () => {
+test('decorative fake status bars stay removed from app pages (owner directive 2026-12-14)', () => {
   const pages = projectHtml();
   assert.ok(pages.length >= 80, 'unexpected app page inventory shrinkage');
-  let checked = 0;
+  const offenders = [];
   for (const page of pages) {
     const html = fs.readFileSync(page, 'utf8');
-    if (!/class\s*=\s*["'][^"']*\bstatus-bar\b/i.test(html)) continue;
-    checked++;
-    assert.match(html, /<script\b[^>]*src=["'][^"']*shared\/js\/statusbar-control\.js/i,
-      'status-bar missing shared control script: ' + path.relative(projectRoot, page));
+    if (/class\s*=\s*["'][^"']*\bstatus-bar\b/i.test(html)) {
+      offenders.push(path.relative(projectRoot, page));
+    }
   }
-  assert.ok(checked >= 20, 'expected status-bar-bearing app pages were not scanned');
+  assert.deepEqual(
+    offenders,
+    [],
+    'decorative status-bar DOM must not return (no phone time / fake status bar at page top): ' + offenders.join(', ')
+  );
 });
 
 test('explicitly marked native custom system bars reuse the same controller', () => {

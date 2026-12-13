@@ -1,27 +1,3 @@
-// ===== 状态栏时间 =====
-(function () {
-  var el = document.querySelector('#status-time');
-  if (!el) return;
-
-  var timer;
-  function tick() {
-    clearTimeout(timer);
-    if (document.hidden) return;
-
-    var now = new Date();
-    var hours = String(now.getHours()).padStart(2, '0');
-    var minutes = String(now.getMinutes()).padStart(2, '0');
-    var time = hours + ':' + minutes;
-    if (el.textContent !== time) el.textContent = time;
-
-    // The status bar displays minutes. Wake at the next minute boundary.
-    timer = setTimeout(tick, 60000 - (now.getTime() % 60000));
-  }
-  document.addEventListener('visibilitychange', tick);
-  window.addEventListener('pageshow', tick);
-  tick();
-})();
-
 // ===== Toast =====
 var toastEl = document.querySelector('#toast');
 var toastTimer = null;

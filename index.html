@@ -54,19 +54,11 @@
         <div class="phone-camera" aria-hidden="true"></div>
 
         <div class="phone-screen">
-          <header class="status-bar">
-            <time id="status-time">09:41</time>
-            <div class="edit-mode-indicator" id="editModeIndicator" style="display: none;">
-              <button class="edit-done-btn edit-add-btn" id="editAddWidgetBtn" type="button">＋ 挂件</button>
-              <button class="edit-done-btn" id="editGlassBtn" type="button" aria-label="自定义主屏幕图标">自定义</button>
-              <button class="edit-done-btn" id="editDoneBtn" type="button">✓ 完成</button>
-            </div>
-            <div class="status-icons" aria-label="设备状态">
-              <span class="signal-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-              <span class="wifi-icon" aria-hidden="true"></span>
-              <span class="battery-icon" aria-hidden="true"><b></b></span>
-            </div>
-          </header>
+          <div class="edit-mode-indicator" id="editModeIndicator" style="display: none;">
+            <button class="edit-done-btn edit-add-btn" id="editAddWidgetBtn" type="button">＋ 挂件</button>
+            <button class="edit-done-btn" id="editGlassBtn" type="button" aria-label="自定义主屏幕图标">自定义</button>
+            <button class="edit-done-btn" id="editDoneBtn" type="button">✓ 完成</button>
+          </div>
 
           <section class="pages-container" id="homeScreen">
             <!-- 元素仓库（初始内容）：每个应用/挂件在这里只写一次；实际显示在哪一页由下方脚本按保存的布局决定，每一页都可以混放应用和挂件 -->
