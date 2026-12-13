@@ -996,3 +996,11 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - **最小修复：** 增加 `loadedTrackId` 记录实际挂载音源；切歌统一调用 `prepareTrackSwitch()`，先暂停、移除旧 src、`load()`、清空 blob URL、同步把进度显示与进度条归零，再以目标曲目和 0 秒/未播放状态落盘。本地 blob 返回后才挂载并记录 loaded id；取消后旧请求因令牌过期丢弃。`togglePlay` 在 loaded id 与当前曲不一致或没有实际 src 时重新走 `playTrack`，恢复 IndexedDB 与 `pendingLocalResume`。新增 `stopPlayback()` 统一手动暂停、睡眠定时和所有停止入口；暂停/定时停止/加载取消都递增令牌并持久化。
 - **验证：** 真实 WAV + 真实 IndexedDB 测试通过：本地 B 异步加载中 `src` 为空、状态为 B/0/false；取消后迟到 blob 不挂载、不复播 A；再次播放正确加载 B blob。刷新后分别点击迷你播放器和完整播放器，均从 IndexedDB 加载本地曲并恢复到 0.45s/0.35s 断点，标题、src、图标、进度、持久化一致。睡眠定时 60 次受控 tick 后迟到 `play()` 不覆盖，状态与图标保持停止。`music-player-state.browser` 375/390/430 通过；`music-playback-checkpoint` 6/6；`music-storage.browser` 375/390/430；`music-storage-trust` 9/9；构建通过。
 - **自审：** 第一遍核对播放状态全入口，`audio.play()` 只保留统一 `playAudioRequest`，`playing` 只由 `settlePlayRequest`/`stopPlayback` 收口；第二遍反向检查快切、暂停、定时停止、单曲循环、随机、加载失败、刷新恢复与旧功能，未发现新增未捕获异常或数据迁移。未改界面、未触碰 #646/#648/#649，未合并、未部署、未发 QA。
+
+## 2026-12-12 | APP-INSPECT-004 · 详情返回恢复列表滚动位置
+
+- **真实断点：** `inspect-phone/inspect-feature.js` 的返回按钮在详情页只清空 `view` 后重渲染列表，`open()` 无条件把 `appBody.scrollTop` 置 0，从长列表进入联系人再返回会跳回顶部，用户需要重新寻找刚才的位置。
+- **核验既有七项：** 基线中未找到可解析的 `738384714` 对象（`git cat-file` 不存在），按内容核对锁屏上滑阈值、纯 CDP 触摸、窄屏贴边、误触守卫、刷新持久化均仍在；既有 `inspect-phone-gesture` 真实浏览器 26/26 通过，未重复修改。
+- **最小修复：** 进入详情前记录列表 `scrollTop`，返回时通过一次性 `restoreScroll` 恢复；聊天详情仍按原逻辑定位最新消息。资源版本号更新为 `20261212v1`，避免旧缓存继续引用旧脚本。
+- **浏览器验证：** 375/390/430 三视口真实触摸（tap）通过：18 条联系人滚至中部进入第 9 条详情，返回恢复原滚动位置；连续进退两轮逐轮恢复；切换音乐板块再回聊天不误跳；刷新并重新解锁后 18 条联系人、已选板块与返回定位保持；窄屏手机壳左右贴边、无横向溢出、无 pageerror。`INSPECT_PHONE_NAV_BROWSER_OK`。
+- **边界：** 已普通推送原施工分支 `fix/inspect-phone-nav-20261212`；未改共享存储、其他模块或 main。

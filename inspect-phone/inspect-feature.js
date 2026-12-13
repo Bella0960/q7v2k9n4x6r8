@@ -605,6 +605,7 @@
     var home=opts.appHome;
     // 每次实际进入手机都重新询问，不沿用上次页面留下的许可。
     var current='',view=null,selected=arr(data.selected),permission=null,waiting=false;
+    var listScroll=0,restoreScroll=null;
     var unlockedNotes=false,unlockedAlbum=false,pinView='',sessionStarted=Date.now(),switches=0,lockedAttempts=0,pendingChat=null;
     var affection=num(role.affection,num(role.favorability,num(role.intimacy,60)));
     var revealCount=affection>=80?3:affection>=60?2:affection>=35?1:0;
@@ -672,10 +673,12 @@
       if(topMore&&topMore.style)topMore.style.visibility=nativePage?'visible':'hidden';
       appLayer.classList.add('open');
       if(home)home.hidden=false;
-      if(nativePage&&typeof appBody.querySelector==='function'){
-        var scrollable=appBody.querySelector('.nv-content');
-        if(scrollable)scrollable.scrollTop=(current==='chat'&&view&&view.kind==='chat')?scrollable.scrollHeight:0;
-      }else appBody.scrollTop=0;
+      var scrollable=scrollContainer();
+      scrollable.scrollTop=(current==='chat'&&view&&view.kind==='chat')?scrollable.scrollHeight:(restoreScroll===null?0:restoreScroll);
+      restoreScroll=null;
+    }
+    function scrollContainer(){
+      return (typeof appBody.querySelector==='function'&&appBody.querySelector('.nv-content'))||appBody;
     }
     function close(){
       appLayer.classList.remove('open');current='';view=null;pinView='';notice='';
@@ -1416,7 +1419,7 @@
       if(current==='browser'&&view&&view.kind==='bookmark-legacy'){
         view={kind:'browser-bookmarks'};render();return;
       }
-      if(view){view=null;render();return;}
+      if(view){restoreScroll=listScroll;view=null;render();return;}
       if(current==='caught'){close();return;}
       close();
     });
@@ -1484,6 +1487,7 @@
         if(current==='browser'&&/^browser-/.test(kind)){
           browserOpen(kind,index);return;
         }
+        listScroll=scrollContainer().scrollTop;
         view={kind:kind,index:index};notice='';render();return;
       }
       var action=e.target.closest('[data-action]');if(!action)return;
