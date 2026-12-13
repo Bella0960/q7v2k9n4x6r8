@@ -1,0 +1,122 @@
+/* ARCH-003 — layout contract.
+ *
+ * Opt-in only: nothing here applies unless the page sets
+ * <html lang="zh-CN" data-shell="1">.
+ *
+ * Contract, in the order the browser resolves it:
+ *   1. One shell root owns the viewport height (--sys-shell-vh, kept in sync by
+ *      shell.js with visualViewport, so the keyboard shrinks the shell instead
+ *      of pushing the composer off-screen).
+ *   2. One .sys-scroll element is the only vertical scroll container. Header and
+ *      composer never scroll with content.
+ *   3. Safe areas are padding on the fixed shell regions, never on the scroll
+ *      content, so a scroll to the end does not hide the last line under the
+ *      home indicator.
+ *   4. Overlays come from layers.css, not from feature CSS.
+ */
+html[data-shell="1"],
+html[data-shell="1"] body {
+  height: 100%;
+  margin: 0;
+}
+
+html[data-shell="1"] body {
+  background: var(--sys-paper);
+  color: var(--sys-ink);
+  overscroll-behavior: none;
+}
+
+html[data-shell="1"] .sys-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: var(--sys-shell-vh);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--sys-paper);
+}
+
+html[data-shell="1"] .sys-header {
+  flex: 0 0 auto;
+  z-index: var(--sys-layer-header);
+  padding-top: var(--sys-safe-top);
+  padding-left: var(--sys-safe-left);
+  padding-right: var(--sys-safe-right);
+  background: var(--sys-paper);
+}
+
+html[data-shell="1"] .sys-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+html[data-shell="1"] .sys-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+html[data-shell="1"] .sys-composer {
+  flex: 0 0 auto;
+  z-index: var(--sys-layer-composer);
+  padding-bottom: var(--sys-safe-bottom);
+  padding-left: var(--sys-safe-left);
+  padding-right: var(--sys-safe-right);
+  background: var(--sys-paper);
+}
+
+/* The shell owns focus presentation: a hairline underline, never a coloured
+   rectangle or a box-shadow ring (V19 hard rule). */
+html[data-shell="1"] :focus-visible {
+  outline: none;
+}
+
+html[data-shell="1"] :focus-visible:not(input):not(textarea):not(select) {
+  outline: 1px solid var(--sys-ink-soft);
+  outline-offset: 2px;
+}
+
+html[data-shell="1"] input:focus,
+html[data-shell="1"] textarea:focus,
+html[data-shell="1"] select:focus {
+  outline: none;
+  border-color: var(--sys-ink-soft);
+  box-shadow: none;
+}
+
+/* Small shared primitives. Text labels are the approved V19 navigation shape
+   ("[ BACK ]", "[ MENU ]"), not arrows and not floating caps. */
+html[data-shell="1"] .sys-label {
+  font: var(--sys-text-label) / 1.5 var(--sys-mono);
+  letter-spacing: var(--sys-tracking-label);
+  text-transform: uppercase;
+  color: var(--sys-muted);
+}
+
+html[data-shell="1"] .sys-tap {
+  min-width: var(--sys-tap-min);
+  min-height: var(--sys-tap-min);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-shell="1"] [data-sys-paused="1"] *,
+html[data-shell="1"] [data-sys-paused="1"] *::before,
+html[data-shell="1"] [data-sys-paused="1"] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-shell="1"] * {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

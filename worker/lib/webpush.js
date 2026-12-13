@@ -173,42 +173,113 @@ export async function sendWebPush(
   subscription,
   payloadText,
   keys,
-  { nowMs = Date.now(), fetchImpl = fetch, beforeSend = null } = {}
+  { nowMs = Date.now(), fetchImpl = fetch, beforeSend = null, authorizeSend = null, deliveryMode = 'standard' } = {}
 ) {
   const endpoint = subscription.endpoint;
   const authorization = await buildVapidAuthorization(endpoint, keys, nowMs);
-  const body = await encryptPayload(subscription, payloadText);
+  const isNoPayload = deliveryMode === 'no_payload';
+  const body = isNoPayload ? null : await encryptPayload(subscription, payloadText);
 
-  // This callback must be synchronous: it runs after asynchronous crypto work
-  // and immediately before fetchImpl is invoked, with no intervening await.
-  // Callers use it to close the gap where a device/subscription is revoked
-  // while VAPID signing and payload encryption are in progress.
+  // A delegated caller may need fresh authority confirmation after crypto.
+  // The existing synchronous local guard still runs immediately before fetch.
+  if (typeof authorizeSend === 'function' && !(await authorizeSend())) {
+    return { ok: false, statusCode: 0, gone: false, skipped: true };
+  }
+
+  const baseHeaders = {
+    Authorization: authorization,
+    TTL: String(PUSH_TTL_SECONDS),
+    Urgency: 'normal'
+  };
+  if (!isNoPayload) {
+    baseHeaders['Content-Encoding'] = 'aes128gcm';
+    baseHeaders['Content-Type'] = 'application/octet-stream';
+  }
+
+  async function doFetch(url) {
+    // beforeSend guard runs before the first fetch and before any redirect
+    // follow-up so a revoked subscription cannot be reached after redirect.
+    if (typeof beforeSend === 'function' && !beforeSend()) {
+      return { skipped: true };
+    }
+    const fetchOptions = {
+      method: 'POST',
+      redirect: 'manual',
+      headers: baseHeaders,
+      signal: null
+    };
+    if (!isNoPayload) fetchOptions.body = body;
+
+    let response;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    let timeoutId = null;
+    try {
+      if (controller && typeof setTimeout === 'function') {
+        timeoutId = setTimeout(() => controller.abort(), PUSH_SEND_TIMEOUT_MS);
+        fetchOptions.signal = controller.signal;
+      }
+      response = await fetchImpl(url, fetchOptions);
+    } catch (error) {
+      const err = new PushSendError(0, `推送网络请求失败`);
+      err.failurePhase = 'transport';
+      err.failureKind = classifyNetworkError(error);
+      err.transportReason = extractTransportReason(error);
+      throw err;
+    } finally {
+      if (timeoutId != null && typeof clearTimeout === 'function') clearTimeout(timeoutId);
+    }
+    return response;
+  }
+
+  // Initial beforeSend guard — the synchronous check before any network I/O.
   if (typeof beforeSend === 'function' && !beforeSend()) {
     return { ok: false, statusCode: 0, gone: false, skipped: true };
   }
 
-  let response;
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   let timeoutId = null;
+  let response;
+  let finalEndpoint = endpoint;
   try {
     if (controller && typeof setTimeout === 'function') {
       timeoutId = setTimeout(() => controller.abort(), PUSH_SEND_TIMEOUT_MS);
     }
-    response = await fetchImpl(endpoint, {
+    const fetchOptions = {
       method: 'POST',
-      redirect: 'error',
-      headers: {
-        Authorization: authorization,
-        'Content-Encoding': 'aes128gcm',
-        'Content-Type': 'application/octet-stream',
-        TTL: String(PUSH_TTL_SECONDS),
-        Urgency: 'normal'
-      },
-      body,
+      redirect: 'manual',
+      headers: baseHeaders,
       signal: controller?.signal
-    });
+    };
+    if (!isNoPayload) fetchOptions.body = body;
+
+    response = await fetchImpl(endpoint, fetchOptions);
+
+    // Manual 307 redirect follow — keep POST method and preserve VAPID
+    // auth only for same-origin targets. Do not replay POST across origins
+    // or for 301/302 which browsers would demote to GET.
+    if (response.status === 307) {
+      const location = response.headers?.get?.('location')
+        || (response.headers?.location != null ? String(response.headers.location) : null);
+      if (location) {
+        try {
+          const originalOrigin = new URL(endpoint).origin;
+          const targetUrl = new URL(location, endpoint);
+          if (targetUrl.origin === originalOrigin) {
+            if (typeof beforeSend === 'function' && !beforeSend()) {
+              return { ok: false, statusCode: 0, gone: false, skipped: true };
+            }
+            finalEndpoint = targetUrl.href;
+            response = await fetchImpl(finalEndpoint, fetchOptions);
+          }
+        } catch { /* invalid Location URL — stay on original response */ }
+      }
+    }
   } catch (error) {
-    throw new PushSendError(0, `推送网络请求失败: ${error?.message || error}`);
+    const err = new PushSendError(0, `推送网络请求失败`);
+    err.failurePhase = 'transport';
+    err.failureKind = classifyNetworkError(error);
+    err.transportReason = extractTransportReason(error);
+    throw err;
   } finally {
     if (timeoutId != null && typeof clearTimeout === 'function') clearTimeout(timeoutId);
   }
@@ -219,4 +290,16 @@ export async function sendWebPush(
     statusCode,
     gone: statusCode === 404 || statusCode === 410
   };
+}
+
+function classifyNetworkError(error) {
+  if (error?.name === 'AbortError') return 'request_timeout';
+  return 'network_error';
+}
+
+function extractTransportReason(error) {
+  const cause = error?.cause;
+  if (!cause || typeof cause.code !== 'string') return null;
+  const codeMap = { ENOTFOUND: 'dns', ERR_TLS_CERT_ALTNAME_INVALID: 'tls' };
+  return codeMap[cause.code] || null;
 }

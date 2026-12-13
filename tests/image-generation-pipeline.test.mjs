@@ -164,3 +164,49 @@ test('settings, backup, and chat are connected to the assetId-based image record
     assert.match(chatSource, /image-action-button/);
     assert.match(chatSource, /maomao-character-image\.png/);
 });
+
+test('cached asset images still attach while batch history rows are detached', () => {
+    // Regression: renderAllMessages() assembles rows in a DocumentFragment before
+    // appending. The old attach() returned early when box.isConnected was false;
+    // on reload the cached object URL took that synchronous path and the image
+    // stayed a placeholder forever. Do not reintroduce an isConnected guard here.
+    const start = chatSource.indexOf('function resolveGeneratedImage(');
+    const end = chatSource.indexOf("window.addEventListener('pagehide'", start);
+    assert.ok(start >= 0 && end > start, 'resolveGeneratedImage helper exists');
+    const resolver = chatSource.slice(start, end);
+    const attachStart = resolver.indexOf('function attach(url) {');
+    const attachEnd = resolver.indexOf('var cached =', attachStart);
+    assert.ok(attachStart >= 0 && attachEnd > attachStart, 'attach body is inspectable');
+    const attach = resolver.slice(attachStart, attachEnd);
+    const executable = attach.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.doesNotMatch(executable, /isConnected/, 'detached fragment boxes must still render the image');
+    assert.match(attach, /box\.innerHTML = ''/);
+    assert.match(attach, /image\.className = 'msg-media-img'/);
+    assert.match(attach, /image\.src = url/);
+});
+
+test('late image object URLs are revoked after pagehide and reactivated on pageshow', () => {
+    const start = chatSource.indexOf('function resolveGeneratedImage(');
+    const end = chatSource.indexOf('function releaseDeletedChatImageReferences', start);
+    assert.ok(start >= 0 && end > start);
+    const resolver = chatSource.slice(start, end);
+    assert.match(resolver, /if \(!_chatImagePageActive \|\| generation !== _chatImageGeneration\)/);
+    assert.match(resolver, /value\.revoke\(\)/);
+    assert.match(resolver, /_chatImageObjectUrls\[assetId\] = value/);
+    assert.match(resolver, /_chatImagePendingObjectUrls\[assetId\]/, 'concurrent rows share one IDB read');
+
+    const pagehide = chatSource.indexOf("window.addEventListener('pagehide'", start);
+    assert.ok(pagehide >= 0);
+    const cleanup = chatSource.slice(pagehide, pagehide + 500);
+    assert.match(cleanup, /_chatImagePageActive = false/);
+    assert.match(cleanup, /_chatImageGeneration \+= 1/);
+    assert.match(cleanup, /_chatImagePendingObjectUrls = Object\.create\(null\)/);
+    assert.match(cleanup, /\.revoke\(\)/);
+
+    // Reuse the existing pageshow render path, not a second full re-render.
+    const earlyPageshow = chatSource.indexOf("window.addEventListener('pageshow'");
+    assert.ok(earlyPageshow >= 0);
+    const early = chatSource.slice(earlyPageshow, earlyPageshow + 400);
+    assert.match(early, /_chatImagePageActive = true/);
+    assert.match(early, /if \(e\.persisted && typeof renderAllMessages === 'function'\)/);
+});

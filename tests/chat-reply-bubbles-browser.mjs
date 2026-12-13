@@ -17,6 +17,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const TEST_ACCOUNT = { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' };
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -33,6 +34,11 @@ const MIME = {
 function startServer() {
   const server = http.createServer((req, res) => {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (urlPath === '/api/accounts/me') {
+      res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: true, account: TEST_ACCOUNT }));
+      return;
+    }
     const filePath = path.resolve(ROOT, '.' + urlPath);
     if (!filePath.startsWith(ROOT)) {
       res.writeHead(403);
@@ -49,6 +55,13 @@ function startServer() {
         'Content-Type': MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
         'Cache-Control': 'no-store'
       });
+      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(urlPath)) {
+        const accountTags = `<meta name="mao-account-id" content="${TEST_ACCOUNT.id}">` +
+          `<meta name="mao-account-role" content="${TEST_ACCOUNT.role}">` +
+          '<script src="/shared/js/mao-account-scope.js"></script>';
+        res.end(fs.readFileSync(filePath, 'utf8').replace(/<head[^>]*>/i, head => head + accountTags));
+        return;
+      }
       fs.createReadStream(filePath).pipe(res);
     });
   });
@@ -279,6 +292,18 @@ async function main() {
   });
 
   try {
+    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA');
+    await setSeed(page, { chat_history_bubA: '[]' });
+    await page.reload();
+    mockReplyText = '哈哈你好呀！虽然我是一个人工智能，没办法跟你一起开黑打游戏，但我可以给你推荐文字游戏。';
+    await page.evaluate(() => window.sendMsg({ text: '今晚一起玩吗？' }));
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key =>
+      key.startsWith('chat_stream_checkpoint_bubA:'))), false);
+    await page.reload();
+    await page.evaluate(() => ensureChatHistoryReady());
+    assert.deepEqual((await readHistory(page, 'chat_history_bubA')).map(m => m.text), ['今晚一起玩吗？']);
+    results.push('被拒收的人设偏移回复刷新后不从检查点恢复');
+
     for (const [status, reply, reason] of [
       [503, '', 'api-error'],
       [200, '', 'empty-reply'],
@@ -299,7 +324,10 @@ async function main() {
 
       mockStatus = 200;
       mockReplyText = '重试成功';
-      await page.locator('.msg-send-failed').click();
+      const retry = page.locator('.msg-send-failed');
+      const reasonLabel = reason === 'api-error' ? '请求失败' : '未收到有效回复';
+      assert.equal(await retry.getAttribute('aria-label'), reasonLabel + '，消息已保存，点击重试');
+      await retry.click();
       await page.waitForFunction(storageKey =>
         JSON.parse(localStorage.getItem(storageKey)).some(message => message.role === 'assistant' && /^重试成功[。！!]?$/.test(message.text)),
       key);
@@ -327,6 +355,8 @@ async function main() {
 
     // ================= 1. 设置页三种模式 =================
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
 
     const initialMode = await page.evaluate(() => {
@@ -348,6 +378,8 @@ async function main() {
     results.push('点击连续多条写入角色对象并更新副标题');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.equal(
       await page.evaluate(() => {
@@ -361,6 +393,8 @@ async function main() {
 
     await page.locator('#bubbleModeOptions .bubble-mode-opt[data-mode="single"]').click();
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.match(await page.textContent('#bubbleModeSub'), /单条/);
     assert.equal(
@@ -373,6 +407,8 @@ async function main() {
     results.push('单条模式写入并刷新保持');
 
     await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubC', { waitUntil: 'domcontentloaded' });
+    await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
     await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
     assert.equal(
       await page.evaluate(() => {
@@ -389,7 +425,7 @@ async function main() {
       { mode: 'multi', reply: '第一句。\n第二句。\n第三句。', expected: ['第一句。', '第二句。', '第三句。'] },
       { mode: 'auto', reply: '甲段。\n\n乙段。\n\n丙段。', expected: ['甲段。', '乙段。', '丙段。'] },
       { mode: 'single', reply: '甲段。\n\n乙段。\n\n丙段。', expected: ['甲段。\n乙段。\n丙段。'] },
-      { label: 'legacy', mode: undefined, reply: '老角色第一段。\n\n老角色第二段。\n\n老角色第三段。\n\n老角色第四段。\n\n老角色第五段。\n\n老角色第六段。\n\n老角色第七段。', expected: ['老角色第一段。', '老角色第二段。', '老角色第三段。', '老角色第四段。', '老角色第五段。', '老角色第六段。', '老角色第七段。'] }
+      { label: 'legacy', mode: undefined, reply: '老角色第一段。\n\n老角色第二段。\n\n老角色第三段。\n\n老角色第四段。\n\n老角色第五段。\n\n老角色第六段。\n\n老角色第七段。', expected: ['老角色第一段。', '老角色第二段。', '老角色第三段。', '老角色第四段。', '老角色第五段。\n老角色第六段。\n老角色第七段。'] }
     ];
     const generatedIds = {};
 
@@ -438,6 +474,41 @@ async function main() {
       generatedIds[caseName] = turn.map((m) => m.mid);
       results.push(`${caseName} 模式：落库 ${turn.length} 条、逐条上屏、刷新后身份与文本不变`);
     }
+
+    // Star continuation: stable title, immediate typing, no fabricated user
+    // message and no temporary whole-paragraph bubble.
+    await setSeed(page, {
+      ai_custom_characters: rolesWith('auto'),
+      api_settings: API_SETTINGS,
+      chat_history_bubA: JSON.stringify([{role:'user',text:'开始',time:1000,mid:'m_star_user'}])
+    });
+    await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA',{waitUntil:'domcontentloaded'});
+    await waitForRows(page,1);
+    const status=page.locator('#chat-status-sub');
+    const star=page.locator('#voice-input-btn');
+    const titleBefore=await page.locator('#chat-title').textContent();
+    assert.equal(await status.getAttribute('data-presence'),'online');
+    assert.equal(await status.textContent(),'ARCHIVE / CHAT');
+    mockReplyText='今天阳光很好！我刚刚买了一杯咖啡。等会儿准备去书店。';
+    await star.click();
+    const typing = await page.waitForFunction(()=>{
+      const status=document.getElementById('chat-status-sub');
+      const star=document.getElementById('voice-input-btn');
+      if(status.dataset.presence!=='typing'||star.getAttribute('aria-busy')!=='true') return false;
+      return {text:status.textContent,title:document.getElementById('chat-title').textContent,
+        disabled:star.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
+        border:getComputedStyle(document.getElementById('plus-action-btn')).borderLeftWidth};
+    });
+    assert.deepEqual(await typing.jsonValue(),{text:'正在输入：'+titleBefore,title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
+    await page.waitForFunction(()=>document.querySelectorAll('#chat-messages .msg-row').length===2);
+    assert.equal(await status.getAttribute('data-presence'),'typing');
+    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
+    assert.equal(await star.isEnabled(),true);
+    assert.equal(await status.textContent(),'ARCHIVE / CHAT');
+    const starHistory=await readHistory(page,'chat_history_bubA');
+    assert.equal(starHistory.filter(m=>m.role==='user').length,1);
+    assert.deepEqual(starHistory.filter(m=>m.role==='assistant').map(m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
+    results.push('星星触发即时输入状态，角色名不变化，完整回复逐条显示，结束恢复绿点');
 
     // ================= 2b. 浏览器真实链路：用户发送持久化失败 =================
     // 故障注入仅针对当前角色聊天记录，不改其他本地设置，不调用正式 AI。
@@ -685,7 +756,7 @@ async function main() {
     const EIGHT = ['一', '二', '三', '四', '五', '六', '七', '八'];
     const eightText = EIGHT.join('\n\n');
     await setSeed(page, {
-      // 缺 replyBubbleMode 的老角色：生成与历史展示都走 legacy，不受 5 条上限约束。
+      // 缺模式字段的旧记录及其重生成保持 legacy，不改变既有 8 条气泡身份。
       ai_custom_characters: JSON.stringify([ROLE_A]),
       api_settings: API_SETTINGS,
       chat_history_bubA: JSON.stringify([
@@ -954,7 +1025,9 @@ async function main() {
         chat_history_bubA: widthHistory
       });
       await page.goto(origin + '/chat/chat/chat-settings.html?roleId=bubA', { waitUntil: 'domcontentloaded' });
-      await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
+      await page.locator('#archiveSettingsIndex > summary').click();
+    await page.locator('#archiveSettingsIndex .archive-settings-folder > summary').filter({hasText:'NOTIFY'}).click();
+    await page.locator('#bubbleModeCard').waitFor({ state: 'visible', timeout: 8000 });
 
       const settingsLayout = await page.evaluate(() => {
         const card = document.getElementById('bubbleModeCard');
@@ -1003,6 +1076,9 @@ async function main() {
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
+  } catch (error) {
+    for (const issue of pageIssues.slice(-12)) console.error(issue);
+    throw error;
   } finally {
     await context.close();
     await browser.close();

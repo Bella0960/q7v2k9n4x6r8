@@ -1,0 +1,54 @@
+{
+  "app": "date",
+  "version": "v19-offline-scene",
+  "entry": [
+    "chat/date/journey.html",
+    "chat/date/date.html"
+  ],
+  "shell": {
+    "optIn": true,
+    "attribute": "html[data-shell=\"1\"]",
+    "sharedFiles": [
+      "shared/shell/tokens.sys.css",
+      "shared/shell/layers.css",
+      "shared/shell/shell.css",
+      "shared/shell/shell.js"
+    ],
+    "scrollOwner": {
+      "journey": "main.journey-main.sys-scroll",
+      "date": "main#story.sys-scroll"
+    },
+    "layers": ["content:0", "header:40", "composer:45", "fx:50", "scrim:70", "sheet:80", "toast:90"],
+    "physicalKeyboard": {
+      "driver": "visualViewport",
+      "vars": ["--sys-shell-vh", "--sys-keyboard-inset"]
+    }
+  },
+  "scene": {
+    "classes": {
+      "narration": ["scene-block", "scene-narration", "narration-wrap"],
+      "dialogue": ["scene-block", "scene-dialogue", "dialogue"],
+      "action": ["scene-block", "scene-action", "action-group"],
+      "header": "scene-header",
+      "avatar": ["scene-avatar", "top-avatar-wrap"],
+      "composer": "scene-composer",
+      "replyOptions": "reply-options",
+      "settingsSheet": "writing-pop"
+    },
+    "dialogueLeadPattern": "^[\\s]*[\u201c\"\u300c\u300e]",
+    "userColorVar": "--story-user-color",
+    "defaultAvatar": { "shape": "square", "sizePx": 26 }
+  },
+  "userAdjustableVars": [
+    "--story-font-size", "--story-line-height", "--story-letter-spacing",
+    "--story-text-align", "--story-text-color", "--story-user-color",
+    "--story-text-indent", "--story-paragraph-gap",
+    "--profile-card-background", "--profile-card-border", "--profile-card-radius",
+    "--profile-card-avatar-size", "--profile-card-blur"
+  ],
+  "viewports": ["375x812", "390x844", "430x932", "1280x800"],
+  "knownGaps": [
+    "scene meta shows place only; weather data source absent",
+    "pixel diff against archive-preview-v19.html impossible: original file not in repo"
+  ]
+}

@@ -30,6 +30,7 @@ build/
 *secret*
 *credentials*
 *token*
+!/shared/shell/tokens.sys.css
 api_config*.json
 
 # ===== 日志与临时文件 =====
@@ -53,3 +54,6 @@ perf/virtual-regression.mjs
 .zip
 .rar
 .7z
+
+# 本地回执与 Playwright 截图不可提交
+test-results/

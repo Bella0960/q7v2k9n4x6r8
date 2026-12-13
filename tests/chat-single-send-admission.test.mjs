@@ -9,13 +9,13 @@ const admission = source.slice(
     source.indexOf('        async function sendMsgTurn(opts) {')
 );
 const retry = source.slice(
-    source.indexOf('        window.retryFailedMessage ='),
+    source.indexOf('        var _retryInFlight'),
     source.indexOf('        // ================= 礼物拆开动画')
 );
 
 function setup(isGroupChat, sendMsgTurn) {
     const toasts = [];
-    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message) };
+    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
     runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
 }
