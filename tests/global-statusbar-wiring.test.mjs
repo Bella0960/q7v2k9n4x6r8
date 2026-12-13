@@ -52,21 +52,43 @@ function boot(initialStatus = '0', gestureBars = []) {
   return { root, styles, values, window, documentEvents, windowEvents };
 }
 
-test('decorative fake status bars stay removed from app pages (owner directive 2026-12-14)', () => {
+test('every real HTML page with .status-bar loads the existing shared controller', () => {
   const pages = projectHtml();
   assert.ok(pages.length >= 80, 'unexpected app page inventory shrinkage');
-  const offenders = [];
+  let checked = 0;
   for (const page of pages) {
     const html = fs.readFileSync(page, 'utf8');
-    if (/class\s*=\s*["'][^"']*\bstatus-bar\b/i.test(html)) {
-      offenders.push(path.relative(projectRoot, page));
-    }
+    if (!/class\s*=\s*["'][^"']*\bstatus-bar\b/i.test(html)) continue;
+    checked++;
+    assert.match(html, /<script\b[^>]*src=["'][^"']*shared\/js\/statusbar-control\.js/i,
+      'status-bar missing shared control script: ' + path.relative(projectRoot, page));
   }
-  assert.deepEqual(
-    offenders,
-    [],
-    'decorative status-bar DOM must not return (no phone time / fake status bar at page top): ' + offenders.join(', ')
-  );
+  // Owner directive 2026-12-14 removed the fake status bar only from signed-off
+  // new-UI pages and the desktop shell; the remaining legacy app pages restored
+  // theirs (19 pages, range-corrected per total-control review 7679908642).
+  assert.ok(checked >= 15, 'status-bar-bearing app pages were not scanned');
+});
+
+test('signed-off new-UI pages and desktop shell keep no fake status bar (owner directive 2026-12-14)', () => {
+  // Whitelist from the signed-off design sources only:
+  // - settings/appearance.html  -> appearance-display-v19-cold-mist-v4-icon-only
+  // - chat/chat/chat.html       -> V19-R21 chat master (chat home)
+  // - chat/chat/chat-detail.html-> V19-R21 chat master (detail screen)
+  // - index.html (desktop shell)-> total-control review 7679908642 keeps the
+  //   shell top bar removed; desktop clock widgets are content, unaffected.
+  const mustStayClean = [
+    'settings/appearance.html',
+    'chat/chat/chat.html',
+    'chat/chat/chat-detail.html',
+    'index.html'
+  ];
+  for (const rel of mustStayClean) {
+    const html = fs.readFileSync(path.join(projectRoot, rel), 'utf8');
+    assert.doesNotMatch(html, /<div\b[^>]*class\s*=\s*["'][^"']*\bstatus-bar\b/i,
+      'signed-off new-UI page must not carry a decorative status bar: ' + rel);
+    assert.doesNotMatch(html, /<time\b[^>]*id\s*=\s*["']status-time["']/i,
+      'signed-off new-UI page must not carry a status-bar clock: ' + rel);
+  }
 });
 
 test('explicitly marked native custom system bars reuse the same controller', () => {

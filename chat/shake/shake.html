@@ -333,6 +333,7 @@
 <body>
 
 <div class="phone-mockup" id="phoneMockup">
+  <div class="status-bar"><span id="statusTime">4:41</span></div>
 
   <!-- 顶部导航 -->
   <div class="shake-nav">
@@ -393,6 +394,16 @@
   var currentMatch = null;
   var isShaking = false;
   var isSearching = false;
+
+  // ===== 状态栏时钟 =====
+  function updateTime() {
+    var d = new Date();
+    var h = d.getHours();
+    var m = d.getMinutes();
+    document.getElementById('statusTime').textContent = h + ':' + (m < 10 ? '0' + m : m);
+  }
+  updateTime();
+  setInterval(updateTime, 10000);
 
   // ===== 咔哒音效（Web Audio） =====
   var audioCtx = null;
