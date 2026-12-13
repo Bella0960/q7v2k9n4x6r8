@@ -1170,11 +1170,25 @@ body.r91-v11-settings .cs-top-left,body.r91-v11-settings .cs-top-right{width:aut
 body.r91-v11-settings #btnBack{width:auto!important;height:32px!important;min-width:44px;border:0!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;color:var(--archive-ink)!important}
 body.r91-v11-settings #btnBack svg{display:none!important}
 body.r91-v11-settings #btnBack:after{content:'[ BACK ]'}
-body.r91-v11-settings .cs-title{position:static!important;transform:none!important;width:100%;min-width:0;font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;text-transform:uppercase;text-align:center!important;color:var(--archive-muted)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.r91-v11-settings .cs-title,body.r91-v11-settings .wp-title{position:static!important;transform:none!important;width:100%;min-width:0;font:9px/1.5 var(--archive-mono)!important;letter-spacing:1px;text-transform:uppercase;text-align:center!important;color:var(--archive-muted)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .archive-settings-hero{position:relative;height:160px;margin:0 -25px 30px}.archive-settings-cover{position:absolute;inset:0;background:#dedede;mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.78) 12%,#000 30%,#000 64%,rgba(0,0,0,.78) 82%,transparent 100%);-webkit-mask-image:linear-gradient(to bottom,transparent 0%,rgba(0,0,0,.78) 12%,#000 30%,#000 64%,rgba(0,0,0,.78) 82%,transparent 100%)}
+.archive-settings-hero .archive-settings-cover{width:100%;height:100%;border:0;padding:0;background:#dedede url("assets/r21-forest.jpg") center/cover;opacity:1}
+.archive-settings-group .cs-stage .archive-settings-hero{height:220px}
+.archive-settings-group .cs-stage .archive-settings-hero-title{display:none}
 .archive-settings-hero-title{position:absolute;bottom:8px;left:25px;font:24px var(--archive-serif);letter-spacing:4px;color:var(--archive-ink)}
 .archive-settings-hero-title small{display:block;font:9px var(--archive-mono);letter-spacing:2px;color:var(--archive-muted);margin-top:9px}
-.archive-settings-identity{display:flex;align-items:flex-end;gap:16px;margin:0 0 26px;min-width:0}
+#archiveWallpaper{margin:auto;width:min(100%,430px);height:100%;max-width:100%;max-height:100%;border:0;padding:0 25px 44px;background:var(--archive-paper);color:var(--archive-ink);font:10px var(--archive-mono);letter-spacing:1px;overscroll-behavior:contain}
+#archiveWallpaper button{background:none;position:relative;font:inherit;color:inherit;border:none;padding:0}
+#archiveWallpaper button:disabled{opacity:.5}
+#archiveWallpaper .wallpaper-preview{height:300px;position:relative;margin-bottom:30px;border-radius:2px;background:center/cover}
+#archiveWallpaper .wallpaper-preview span{position:absolute;bottom:10px;right:10px;color:#999}
+#archiveWallpaper .wp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:25px 12px;margin-top:24px}
+#archiveWallpaper .wp-grid button{aspect-ratio:3/4}
+#archiveWallpaper .wp-grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#archiveWallpaper button.selected:after{content:"";position:absolute;bottom:-5px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--archive-ink)}
+#archiveWallpaper [data-upload]{border:1px dashed #d0d0d0;font-size:18px;color:#999}
+#archiveWallpaper [data-photo=""]{border:1px solid var(--archive-line)}
+.archive-settings-identity{width:100%;background:none;color:inherit;text-align:left;border:none;padding:0;opacity:1;display:flex;align-items:flex-end;gap:16px;margin:0 0 26px;min-width:0}
 .archive-settings-portrait{width:72px;height:90px;flex:0 0 72px;background:#dedede;overflow:hidden}
 .archive-settings-portrait img{width:100%;height:100%;object-fit:cover;filter:grayscale(100%);display:block}
 .archive-settings-name{display:block;font:22px var(--archive-serif);letter-spacing:2px;overflow-wrap:anywhere}
@@ -1238,6 +1252,20 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     <!-- 状态栏 -->
     <div class="status-bar"><span>4:41</span></div>
 
+    <dialog id="archiveWallpaper" aria-label="聊天背景">
+      <div class="cs-topbar"><button type="button" data-back>[ BACK ]</button><span class="wp-title">Wallpaper</span><button type="button" data-save disabled>[ SAVE ]</button></div>
+      <div class="archive-settings-hero"><div class="archive-settings-cover"></div><div class="archive-settings-hero-title">聊天背景<small>CHAT WALLPAPER</small></div></div>
+      <div class="wallpaper-preview"><span>PREVIEW / NONE</span></div>
+      <div>SELECT ARCHIVE IMAGE</div>
+      <div class="wp-grid">
+        <button type="button" data-photo="01"><img src="assets/r21-snow.jpg" alt="01"></button>
+        <button type="button" data-photo="02"><img src="assets/r21-forest.jpg" alt="02"></button>
+        <button type="button" data-photo="03"><img src="assets/r21-ridge.jpg" alt="03"></button>
+        <button type="button" data-upload aria-label="选择本地图片">+</button>
+        <button type="button" data-photo="">[ NONE ]</button>
+      </div>
+      <p role="status"></p>
+    </dialog>
     <main class="cs-stage">
 
       <!-- 顶部导航 -->
@@ -1252,8 +1280,8 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       </div>
 
       <!-- 当前对话信息 -->
-      <section class="archive-settings-hero"><div class="archive-settings-cover"></div><div class="archive-settings-hero-title"><span id="archiveSettingsTitle">对话设置</span><small>PERSONAL ARCHIVE</small></div></section>
-      <section class="archive-settings-identity"><span class="archive-settings-portrait" id="archiveSettingsPortrait"></span><div><span class="archive-settings-name" id="archiveSettingsName"></span><span class="archive-settings-kicker">IDENTITY / PROFILE</span><div class="cs-meta" id="metaInfo">加载中…</div></div></section>
+      <section class="archive-settings-hero"><button type="button" disabled class="archive-settings-cover" aria-hidden="true"></button><div class="archive-settings-hero-title"><span id="archiveSettingsTitle">对话设置</span><small>PERSONAL ARCHIVE</small></div></section>
+      <button type="button" class="archive-settings-identity" disabled><span class="archive-settings-portrait" id="archiveSettingsPortrait"></span><span><span class="archive-settings-name" id="archiveSettingsName"></span><span class="archive-settings-kicker">IDENTITY / PROFILE</span><span class="cs-meta" id="metaInfo">加载中…</span></span></button>
 
       <!-- 群聊信息（仅群聊显示） -->
       <div id="groupInfoSection" style="display:none;">
@@ -2121,16 +2149,34 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   var isGroupSetting = !!selectedGroup;
   document.body.classList.toggle('archive-settings-group',isGroupSetting);
   var archiveName=document.getElementById('archiveSettingsName');
-  if(archiveName)archiveName.textContent=contactName;
   var archivePortrait=document.getElementById('archiveSettingsPortrait');
-  var archiveImage=isGroupSetting?selectedGroup.avatar:role.avatar;
-  if(archivePortrait && typeof archiveImage==='string' && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif)[;,]|https?:\/\/|blob:|\.{1,2}\/)/i.test(archiveImage) && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(archiveImage)){
+  var identityCard=document.querySelector('.archive-settings-identity');
+  function showIdentity(name, archiveImage) {
+    archiveName.textContent=name;
+    archivePortrait.replaceChildren();
+    if(archivePortrait && typeof archiveImage==='string' && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif)[;,]|https?:\/\/|blob:|\.{1,2}\/)/i.test(archiveImage) && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(archiveImage)){
       var archiveImg=document.createElement('img');archiveImg.alt='';archiveImg.src=archiveImage;
       archiveImg.addEventListener('error',function(){archiveImg.remove();},{once:true});archivePortrait.appendChild(archiveImg);
+    }
+  }
+  function syncSelfCard() {
+    var own = null;
+    try { own = window.PhoneStorage.result.getMyProfile().value; } catch (_) {}
+    var nickname = typeof own?.nickname === 'string' ? own.nickname.trim() : '';
+    identityCard.disabled = !nickname;
+    showIdentity(nickname || '身份未确认', nickname && own.avatar);
+  }
+  if (!isGroupSetting && !explicitGroupOptions) {
+    syncSelfCard();
+    window.addEventListener('pageshow', syncSelfCard);
+    identityCard.addEventListener('click', function () {
+      syncSelfCard();
+      if (!identityCard.disabled) location.href = '../../profile/profile.html';
+    });
   }
   if(isGroupSetting){
       document.getElementById('archiveSettingsTitle').textContent='群聊设置';
-      document.querySelector('.archive-settings-hero-title small').textContent='GROUP ARCHIVE';
+      document.querySelector('.cs-stage .archive-settings-hero-title small').textContent='GROUP ARCHIVE';
   }
   if (isGroupSetting && (!window.GroupGovernance?.userIsInGroup(selectedGroup) ||
       !explicitGroupOptions)) {
@@ -2283,9 +2329,34 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
         el.innerHTML = GROUP_SVG;
       }
     }
+    const coverButton = document.querySelector('.cs-stage .archive-settings-cover');
+    const coverOptions = ['snow','forest','ridge'];
+    function renderGroupCover(group) {
+      const photo = coverOptions.includes(group.archiveCover) ? group.archiveCover : 'snow';
+      coverButton.style.backgroundImage = 'url("assets/r21-' + photo + '.jpg")';
+      coverButton.disabled = window.GroupGovernance.rank(group, '__user') < 3;
+      coverButton.removeAttribute('aria-hidden');
+      coverButton.setAttribute('aria-label', '更换群封面');
+    }
+    function syncGroupCard(g) {
+      showIdentity(g.name || '群聊', g.avatar);
+      document.querySelector('.archive-settings-kicker').textContent =
+        (Array.isArray(g.members) ? g.members.length : 0) + ' MEMBERS';
+      renderGroupCover(g);
+    }
+    syncGroupCard(selectedGroup);
+    coverButton.onclick = function () {
+      const g = loadCurrentGroup();
+      if (!g || !window.GroupGovernance.userIsInGroup(g)) return;
+      const index = Math.max(0, coverOptions.indexOf(g.archiveCover));
+      g.archiveCover = coverOptions[(index+1) % coverOptions.length];
+      if (saveCurrentGroup(g)) renderGroupCover(g);
+      else showToast('群封面未保存');
+    };
     function renderGroupInfo() {
       var g = loadCurrentGroup();
       if (!g) return;
+      syncGroupCard(g);
       gpNameText.textContent = g.name || '群聊';
       var members = Array.isArray(g.members) ? g.members : [];
       gpMetaSub.textContent = '成员 · ' + members.length + '人';
@@ -3076,28 +3147,88 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   }
 
   if (actionBackground && bgFileInput) {
-    actionBackground.addEventListener('click', function () {
-      bgFileInput.click();
+    const dialog = document.getElementById('archiveWallpaper');
+    const preview = dialog.querySelector('.wallpaper-preview');
+    const save = dialog.querySelector('[data-save]');
+    const pick = dialog.querySelector('[data-upload]');
+    const choices = Array.from(dialog.querySelectorAll('[data-photo]'));
+    let draft = '', request = 0, saving = false, changed = false;
+    function selectPhoto(value, choice) {
+      draft = value;
+      choices.forEach(button => button.classList.toggle('selected', button === choice));
+      preview.style.backgroundImage = value ? 'url("' + value + '")' : 'none';
+      preview.firstElementChild.style.color = value ? '#fff' : '#999';
+      preview.firstElementChild.textContent = 'PREVIEW / ' + (value ? choice?.dataset.photo || '04' : 'NONE');
+      save.disabled = !changed;
+    }
+    function closePreview() {
+      if (saving) return;
+      request++;
+      dialog.close();
+      draft = '';
+      preview.style.backgroundImage = 'none';
+    }
+    dialog.addEventListener('cancel', event => { event.preventDefault(); closePreview(); });
+    dialog.querySelector('[data-back]').onclick = closePreview;
+    actionBackground.addEventListener('click', async function () {
+      if (!roleId || (explicitGroupOptions && !isGroupSetting)) return;
+      const token = ++request;
+      changed = false;
+      dialog.querySelector('[role=status]').textContent = '';
+      selectPhoto('', null);
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      try {
+        const value = await readBackgroundImage();
+        if (token === request) selectPhoto(value, value ? null : choices[3]);
+      } catch (_) { if (token === request) dialog.querySelector('[role=status]').textContent = '壁纸读取失败'; }
     });
-
-    bgFileInput.addEventListener('change', function () {
-      var file = bgFileInput.files && bgFileInput.files[0];
-      if (!file) return;
-      showToast('正在处理壁纸…');
-      bgFileInput.disabled = true;
-
-      compressImageFile(file).then(function (dataUrl) {
-        return saveBackgroundImage(dataUrl);
-      }).then(function () {
+    choices.forEach(button => button.onclick = function () {
+      if (saving) return;
+      request++;
+      changed = true;
+      selectPhoto(button.dataset.photo ? button.querySelector('img').src : '', button);
+    });
+    pick.onclick = () => { if (!saving) bgFileInput.click(); };
+    bgFileInput.addEventListener('change', async function () {
+      const file = bgFileInput.files[0];
+      bgFileInput.value = '';
+      if (!file || saving || !dialog.open) return;
+      const token = ++request;
+      save.disabled = true;
+      try {
+        const value = await compressImageFile(file);
+        if (request !== token) return;
+        changed = true;
+        selectPhoto(value, null);
+      } catch (error) {
+        if (request === token) {
+          save.disabled = !changed;
+          dialog.querySelector('[role=status]').textContent = error.message;
+        }
+      }
+    });
+    save.onclick = async function () {
+      if (saving || !changed) return;
+      saving = save.disabled = true;
+      try {
+        let value = draft;
+        if (value && !value.startsWith('data:')) {
+          const response = await fetch(value);
+          if (!response.ok) throw new Error('背景图片加载失败');
+          value = await compressImageFile(await response.blob());
+        }
+        if (value) await saveBackgroundImage(value);
+        else if (wallpaperStore) await wallpaperStore.removeByKey(BG_KEY);
+        else localStorage.removeItem(BG_KEY);
         refreshBgSub();
+        saving = false;
+        closePreview();
         showToast('聊天壁纸已更新');
-      }).catch(function (error) {
-        showToast(error && error.message ? error.message : '壁纸保存失败，请重试');
-      }).finally(function () {
-        bgFileInput.disabled = false;
-        bgFileInput.value = '';
-      });
-    });
+      } catch (error) {
+        dialog.querySelector('[role=status]').textContent = error.message || '壁纸保存失败，请重试';
+      } finally { saving = save.disabled = false; }
+    };
   }
 
   refreshBgSub();
@@ -3935,7 +4066,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   const stage=document.querySelector('.cs-stage');
   if(!stage||document.getElementById('archiveSettingsIndex'))return;
   const group=document.body.classList.contains('archive-settings-group');
-  const title=document.querySelector('.cs-title');
+  const title=document.querySelector('.cs-stage .cs-title');
   if(title)title.textContent=group?'Group Settings':'Chat Settings';
   function el(tag,cls,value){const n=document.createElement(tag);if(cls)n.className=cls;if(value!==undefined)n.textContent=value;return n;}
   function folder(i,cn,en,open){
