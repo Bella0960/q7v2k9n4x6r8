@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -6,7 +7,7 @@ import { resolve, sep } from 'node:path';
 import { chromium } from 'playwright';
 
 test('diary real mobile browser: separate user comments from role-authored diaries', {timeout:180000}, async()=>{
- const root=resolve(new URL('..',import.meta.url).pathname);
+ const root=resolve(fileURLToPath(new URL('..',import.meta.url)));
  const server=createServer(async(req,res)=>{
   try{
    const path=resolve(root,'.'+new URL(req.url,'http://localhost').pathname);

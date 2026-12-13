@@ -103,6 +103,9 @@ test('the global build hook injects both assets at root and nested routes', () =
         assert.equal(css.attrs.href, prefix + 'shared/css/phone-api-monitor.css');
         assert.match(script.attrs.src, /phone_api_monitor\.js/);
         assert.ok(script.attrs.src.startsWith(prefix + 'shared/'));
+        const windows = hook('', { filename: filename.replaceAll('/', '\\') });
+        assert.equal(windows[0].attrs.href, css.attrs.href);
+        assert.equal(windows[1].attrs.src, script.attrs.src);
     }
 });
 

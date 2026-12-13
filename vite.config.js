@@ -9,10 +9,11 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 // Compute a relative path prefix from any HTML file back to the repo root.
 function pathFromRoot(filename) {
-  const rel = filename.includes(__dirname)
-    ? filename.slice(__dirname.length + 1)
-    : filename;
-  const depth = rel.split('/').length - 1; // excludes the filename itself
+  // Vite may pass either native or slash-normalized absolute paths.
+  const root = __dirname.replaceAll('\\', '/');
+  const file = filename.replaceAll('\\', '/');
+  const rel = file.startsWith(root) ? file.slice(root.length) : file;
+  const depth = rel.split('/').length - 1;
   return depth === 0 ? './' : '../'.repeat(depth);
 }
 
