@@ -43,8 +43,15 @@ test('prompt keeps the saved protocol before output-format rules and preserves r
   assert.match(detail,/if \(regexSystemHead\) systemPrompt = regexSystemHead \+ '\\n\\n' \+ systemPrompt;/);
   assert.match(detail,/const apiMessages = \[[\s\S]*?role: 'system', content: systemPrompt/);
   assert.match(detail,/validateFinalApiMessages\(\{[\s\S]*?messages: apiMessages/);
-  assert.match(detail,/messages: apiMessages,/);
-  assert.match(detail,/await window\.MAOMAOPromptDiagnostic\.beforeSend\(apiMessages\)/);
+  // 增量 8c：分发统一经 ChatService 门面（参数规范映射在门面内）。
+  assert.match(detail,/MAOMAOChatService\.sendTurnStream\(/);
+  const chatServiceSrc = source('shared/js/phone/chat-service.js');
+  assert.match(chatServiceSrc,/messages: messages,/);
+  assert.match(detail,/beforeSend: window\.MAOMAOPromptDiagnostic && window\.MAOMAOPromptDiagnostic\.isEnabled\(\)/,
+    '页面把诊断钩子传给门面（isEnabled 才启用）');
+  const chatServiceSource = source('shared/js/phone/chat-service.js');
+  assert.match(chatServiceSource,/typeof opts\.beforeSend === 'function'\) await opts\.beforeSend\(messages\)/,
+    '门面在篡改检查前调用诊断钩子');
   assert.doesNotMatch(detail,/【发送前的角色一致性核对】|【群聊口吻纠偏】|【本轮普通群聊的说话方式】/);
   for(const marker of ['【最终设定优先级】','【世界书 / 角色生活背景】',
     '【群聊模式：线下共同场景】','[发起语音通话]','[群私聊:'])
@@ -72,7 +79,12 @@ test('chat binds the saved role name literally and puts the identity rules befor
 });
 test('chat gives both response headers and stream inactivity a 60 second budget', () => {
   assert.match(detail, /const chatResponseTimeoutMs = 60000;/);
-  assert.match(detail, /PhoneStream\.chat\(\{[^}]*connectMs: chatResponseTimeoutMs,[^}]*watchdogMs: chatResponseTimeoutMs,/);
+  // 增量 8c：流式传输统一经门面（超时预算规范映射在门面内，默认 60s）。
+  assert.match(detail, /connectMs: chatResponseTimeoutMs,/);
+  const serviceSrc60 = source('shared/js/phone/chat-service.js');
+  assert.match(serviceSrc60, /var connectMs = Number\(opts\.connectMs\) > 0 \? Number\(opts\.connectMs\) : DEFAULT_TIMEOUT_MS/);
+  assert.match(serviceSrc60, /watchdogMs: Number\(opts\.watchdogMs\) > 0 \? Number\(opts\.watchdogMs\) : connectMs/);
+  assert.match(serviceSrc60, /var DEFAULT_TIMEOUT_MS = 60000/);
   assert.doesNotMatch(detail, /15秒未响应/);
 });
 

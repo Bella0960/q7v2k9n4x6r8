@@ -1003,7 +1003,9 @@ html,body{background:#f7f7f8}
         return Promise.resolve({
           ok: true, appId: 'diary', version: '1',
           ownership: {
-            accountId: (input.accountScope && input.accountScope.accountId) || '',
+            // 本地模式（无账号上下文）用显式 'local' 归属标记——注册表要求
+            // 归属字段非空；账号模式下为真实 accountId 并受跨账号校验保护。
+            accountId: (input.accountScope && input.accountScope.accountId) || 'local',
             ownerType: 'role',
             ownerId: role && String(role.id) || ''
           },

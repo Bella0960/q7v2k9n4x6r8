@@ -66,13 +66,20 @@ test('group member uses group book mounts plus OWN bound local lore, not other m
   const chosen=policy.selectWorldbooksForGroupSpeaker(books,['group-bound'],speaker);
   assert.deepEqual(Array.from(chosen.map(x=>x.id)),['group-bound','speaker-local']);
   assert.deepEqual(Array.from(policy.selectWorldbooksForGroupSpeaker(books,[],null).map(x=>x.id)),[]);
-  assert.match(detail,/selectWorldbooksForGroupSpeaker\(/);
+  // 增量 8-10：群聊世界书经 ContextAssembler worldbook 段直通 buildWorldbookContext
+  // （绑定桥为唯一决策源）；策略函数仍由 chat-scheduled-role-context 生产消费。
+  assert.match(detail,/assemblerSections\.worldbook/);
   assert.match(detail,/groupReplyPick && getRoleById\(groupReplyPick\.id\)/);
+  const scheduledSource=readFileSync(new URL('../shared/js/phone/chat-scheduled-role-context.js',import.meta.url),'utf8');
+  assert.match(scheduledSource,/selectWorldbooksForGroupSpeaker\(/,
+    '策略函数保持生产消费（scheduled 链路）');
 });
 
 test('chat always verifies last assembled apiMessages before PhoneStream.chat and never substitutes a stale group member snapshot', () => {
   const audit=detail.indexOf('const finalPayloadAudit =');
-  const send=detail.indexOf('streamResult = await PhoneStream.chat(',audit);
+  // 增量 8c：传输统一经 ChatService 门面（PhoneStream.chat 直调移入门面，其
+  // 四关门禁先于传输由 chat-service 单元契约锁定）。
+  const send=detail.indexOf('MAOMAOChatService.sendTurnStream(',audit);
   assert.ok(audit>0&&send>audit,'final audit must precede transport');
   assert.match(detail.slice(audit,send),/messages: apiMessages/);
   assert.match(detail.slice(audit,send),/if \(!finalPayloadAudit\.ok \|\| missingRegex\)\s*\{/);

@@ -41,15 +41,20 @@ function envelope(currentText, overrides={}) {
 }
 
 test('offline/short routes load the same fresh source scripts, without fallback generic character persona', () => {
+  // 增量 10：date 的 envelope 调用经 ContextAssembler 协调（buildSavedSourceEnvelope
+  // 直通为 sourceEnvelope 段）；short 路由保持直调。两路由的来源脚本契约不变。
   for(const page of [long,short]){
     assert.match(page,/rp-default-protocol\.js/);
     assert.match(page,/chat-context-policy\.js/);
     assert.match(page,/chat-role-context\.js/);
     assert.match(page,/role-worldbook-bindings\.js/);
     assert.ok(page.indexOf('role-worldbook-bindings.js') < page.indexOf('chat-role-context.js'));
-    assert.match(page,/buildSavedSourceEnvelope\(/);
     assert.match(page,/validateFinalApiMessages\(/);
   }
+  assert.match(long,/MAOMAOContextAssembler/);
+  assert.match(long,/context-assembler\.js/);
+  assert.match(long,/scene: 'offline-writing'/);
+  assert.match(short,/buildSavedSourceEnvelope\(/);
   assert.doesNotMatch(long, /persona = capText\(\(character\.persona/);
   assert.doesNotMatch(short, /String\(character\.persona\|\|character\.prompt\|\|character\.description/);
   assert.doesNotMatch(short,/messages:fallbackMessages\.slice\(\)/);

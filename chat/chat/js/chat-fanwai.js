@@ -611,8 +611,8 @@
       var characters = storage && typeof storage.getCharacters === 'function'
         ? storage.getCharacters()
         : JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
-      if (Array.isArray(roles)) {
-        return roles.find(function (role) { return String(role.id) === String(roleId); }) || null;
+      if (Array.isArray(characters)) {
+        return characters.find(function (role) { return String(role.id) === String(roleId); }) || null;
       }
     } catch (e) {}
     return null;

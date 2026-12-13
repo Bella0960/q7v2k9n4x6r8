@@ -139,11 +139,11 @@ test('group voice and recall changes reach real app and PWA without changing the
   assert.match(detail,/recallOptions\.groupMembers/);
   assert.match(detail,/chat-presence-policy\.js\?v=20261119scheduled1/);
   assert.match(detail,/group-chat-policy\.js\?v=20261118groupvoice1/);
-  assert.match(detail,/memory_recall\.js\?v=20261118groupmemory1/);
+  assert.match(detail,/memory_recall\.js\?v=20261213memresult1/);
   const cacheVersion = Number(sw.match(/phone-app-pwa-v(\d+)/)?.[1] || 0);
   assert.ok(cacheVersion >= 254, 'group voice and recall cache must not regress below v254');
   for(const key of ['chat-presence-policy.js?v=20261119scheduled1',
-    'group-chat-policy.js?v=20261118groupvoice1','memory_recall.js?v=20261118groupmemory1']) {
+    'group-chat-policy.js?v=20261118groupvoice1','memory_recall.js?v=20261213memresult1']) {
     assert.ok(sw.includes(key));
   }
 });
@@ -220,9 +220,9 @@ test('group persona output guard is before persistence and leaves offline/role d
   assert.match(detail,/var partialQuality = window\.MAOMAOChatRoleContext\.validateGroupOnlineReply\(\{/);
   assert.match(detail,/if \(!partialQuality\.ok\) \{[\s\S]{0,140}inflightSnapshot = null;/);
   assert.match(detail,/currentGroup\.settings\.chatMode !== 'offline'/);
-  assert.match(detail,/chat-role-context\.js\?v=20261120identity2/);
+  assert.match(detail,/chat-role-context\.js\?v=20261212social1/);
   assert.match(rolePolicy,/validateGroupOnlineReply: validateGroupOnlineReply/);
-  assert.ok(sw.includes('chat-role-context.js?v=20261120identity2'));
+  assert.ok(sw.includes('chat-role-context.js?v=20261212social1'));
   const version=Number(sw.match(/phone-app-pwa-v(\d+)/)?.[1]||0);
   assert.ok(version>=258);
 });

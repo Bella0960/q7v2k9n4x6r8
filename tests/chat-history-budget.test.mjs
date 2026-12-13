@@ -56,7 +56,12 @@ test('final chat integration applies model-only budget before vision hydration a
   const start=chatSource.indexOf("var historyBudget = window.ChatContextPolicy.budgetRecentHistory(recentHistory, 9000)");
   assert.ok(start>0);
   assert.ok(start < chatSource.indexOf('ChatImageVision.prepareHistory',start));
-  assert.ok(start < chatSource.indexOf('PhoneStream.chat({',start));
+  // 增量 8c：API 传输统一经 ChatService 门面（PhoneStream.chat 直调移入门面）。
+  assert.ok(start < chatSource.indexOf('MAOMAOChatService.sendTurnStream(',start));
+  const chatServiceSrc=chatSource.match(/chat-service\.js\?v=([^"']+)/);
+  assert.ok(chatServiceSrc,'页面引用 chat-service.js 版本参数');
+  const serviceSource=readFileSync(new URL('../shared/js/phone/chat-service.js',import.meta.url),'utf8');
+  assert.ok(serviceSource.indexOf('await stream.chat(')>0,'门面直调 PhoneStream.chat');
   assert.match(chatSource.slice(start,start+520),/historyBudget\.tooLong/);
   assert.match(chatSource,/chat-context-policy\.js\?v=20261118historybudget1/);
   assert.match(chatSource,/validateFinalApiMessages\(/);

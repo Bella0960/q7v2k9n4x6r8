@@ -57,16 +57,19 @@ test('MemoryRecall 仍是 raw 键兜底的唯一实现（域内）', () => {
     'chat-detail 必须引入 memory_recall.js');
 });
 
-test('diary 的 raw 记忆访问仅限一处 fail-closed 损坏守卫', () => {
+test('diary 记忆读取经记忆领域结果契约（增量 12：等价保护成立后原始守卫归位）', () => {
   const diary = read('diary/diary.html');
+  // 增量 12：MemoryRecall.getMemoriesResult 具备等价损坏保护（缺键空态/CORRUPT_DATA/
+  // DB_UNAVAILABLE），diary 的 raw chat_memories_ 直读已清零。
   const rawReads = diary.match(/localStorage\.getItem\(\s*['"]chat_memories_/g) || [];
-  assert.equal(rawReads.length, 1,
-    'diary 只保留一处损坏守卫 raw 读（fail-closed），新增访问必须先归位');
+  assert.equal(rawReads.length, 0,
+    'diary 不得直读记忆原始键（结果契约已具备等价保护能力）');
+  assert.match(diary, /MemoryRecall\.getMemoriesResult\(role\.id\)/,
+    'diary 记忆读取必须经记忆领域结果契约');
   assert.match(diary, /角色记忆资料异常，未发出请求/,
-    '损坏守卫必须在请求发出前失败闭口');
-  // 守卫之后的正式读取仍走领域接口。
-  assert.match(diary, /PhoneStorage\.getMemories\s*\(/,
-    'diary 正式记忆读取经 PhoneStorage.getMemories');
+    '损坏仍必须在请求发出前失败闭口（CORRUPT_DATA 分支，原文案保留）');
+  assert.match(diary, /memCode==='NOT_FOUND'\)\{memories=\[\];\}/,
+    '缺键按合法空态放行（与原 null 键语义一致）');
 });
 
 test('raw 键所有权清单与仓库实际一致（新增消费方必须先审计）', () => {

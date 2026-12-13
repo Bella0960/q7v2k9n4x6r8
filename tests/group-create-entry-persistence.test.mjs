@@ -120,10 +120,22 @@ function simulateCreate(scenario) {
   assert.ok(helpersStart > 0 && helpersEnd > helpersStart);
   const helpers = new Function(chat.slice(helpersStart, helpersEnd) +
     '\nreturn { escapeHtml, safeImgSrc };')();
+  // 增量 12 后 loadCharacters 优先 window.PhoneStorage.getCharacters（接口优先，
+  // 原始键兜底保留）；window 桩复用同一测试存储，保证生产语义与断言一致。
+  const windowStub = {
+    PhoneStorage: {
+      getCharacters() {
+        try {
+          const arr = JSON.parse(storage.getItem('ai_custom_characters') || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) { return []; }
+      }
+    }
+  };
   new Function('document', 'localStorage', 'setTimeout', 'renderChatList', 'showToast',
-    'escapeHtml', 'safeImgSrc', creationScript)(
+    'escapeHtml', 'safeImgSrc', 'window', creationScript)(
     fakeDocument, storage, () => 0, () => { renderCount++; }, text => notices.push(text),
-    helpers.escapeHtml, helpers.safeImgSrc
+    helpers.escapeHtml, helpers.safeImgSrc, windowStub
   );
   // Both existing entry routes use the actual creation script and DOM IDs.
   (wechat || scenario === 'wrongTheme' ? elements.menuGroupChild : elements.silverGroupEntryBtn).fire();

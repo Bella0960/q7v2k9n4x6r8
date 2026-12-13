@@ -1,6 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+// 增量 12：失败标记生命周期归位 ChatService.markSendFailure —— 沙箱加载真实
+// 实现（生产语义链路），供页面块内的 window.MAOMAOChatService 引用。
+const serviceSource = readFileSync(new URL('../shared/js/phone/chat-service.js', import.meta.url), 'utf8');
+const serviceSandbox = { window: {}, Promise, Date, JSON, Array, String, Number, Object, Boolean, Error, TypeError, console };
+// 页面定位委托 window.ChatSendPolicy.locateUserMessage —— 沙箱加载真实策略（生产链路）。
+const sendPolicySource = readFileSync(new URL('../shared/js/phone/chat-send-policy.js', import.meta.url), 'utf8');
+vm.runInNewContext(sendPolicySource, serviceSandbox);
+vm.runInNewContext(serviceSource, serviceSandbox);
+const realMarkSendFailure = serviceSandbox.window.MAOMAOChatService.markSendFailure;
+const serviceWindowStub = {
+  MAOMAOChatService: { markSendFailure: opts => realMarkSendFailure(opts) },
+  ChatSendPolicy: serviceSandbox.window.ChatSendPolicy
+};
 
 const detail = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
 const markerStart = detail.indexOf('        function _locateUserMessageIndex(');
@@ -13,7 +28,7 @@ const actualMark = detail.slice(markerStart, markerEnd);
 const actualStop = detail.slice(helperStart, helperEnd);
 const setup = new Function(
   'sourceGateUser', 'historyList', 'saveMessagesAtomically', '_vl', 'vlRefresh',
-  'renderAllMessages', 'showToast', 'retryTarget',
+  'renderAllMessages', 'showToast', 'retryTarget', 'window',
   actualMark + '\n' + actualStop + '\nreturn stopForMissingRoleSource;'
 );
 
@@ -36,7 +51,7 @@ function fixture(opts={}) {
   const target=opts.newUser === false ? null : {mid:user.mid,time:user.time};
   const retry=opts.retry ? {mid:user.mid,time:user.time} : null;
   const stop=setup(target,list,onSave,null,()=>renderCount++,()=>renderCount++,
-    text=>notices.push(text),retry);
+    text=>notices.push(text),retry,serviceWindowStub);
   return {stop, list, user, previous, notices, get saved(){return saved;},
     get rendered(){return renderCount;}, get saves(){return saveCount;}};
 }
