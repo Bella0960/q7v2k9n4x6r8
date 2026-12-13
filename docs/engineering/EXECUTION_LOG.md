@@ -1066,3 +1066,23 @@ af8982a5 对齐查手机依赖与 SW 版本，增加预缓存契约。99f38475�
 - 交互自审。聊天首页、单聊、群聊及二级设置、背景、返回、心声、长按、输入语音与转写按实际路由回归。tests/chat-r21-settings.browser.mjs 三档宽度通过，含同页本人/群头像姓名、无身份、群封面切换、来源羽化、预览取消、不同会话写入、刷新、消息区显示、清除及从群首页归档往返。查看 375px 单群设置和壁纸截图。账号切换 14/14，群聊上下文 16/16，社交失败闭口 17/17，赴约 8/8。世界书与群发言人脚本需要回环静态服务，首次未启动，改用 Vite 本地构建预览后分别 7/7、14/14。
 - 源码自审。单聊设置身份取 PhoneStorage.result.getMyProfile，身份不明禁用，不更改聊天对象。群设置取群自身资料，封面选项只写原群记录的可选 archiveCover，保留群主管理检查。聊天壁纸继续走 MAOMAOWallpaperStore 的 chat_bg_ 会话键，取消不落盘。群主入口和二级归档复用已有功能，SW 与群设置脚本及样式版本一致。未改头像业务、群权限、聊天标题或输入栏。
 - 范围说明。R21 中联系人/申请/群、动态/发布/权限、个人档案/编辑、搜索、文件/收藏/黑名单、记忆/世界书、管理/公告等对应功能保留既有路由，未对全部子屏做逐像素独验。样机内 settings、offline 与 diary 系列不代替独立签收稿。缺独立设置、独立赴约、日记 V19 V4 的最终 HTML 和指纹，总控未给出准确附件名。Windows 真机、设备实测、#646 独验仍待办。最终测试结果及精确头以总控后续收件为准。
+
+#### R21 逐屏接线复核与剩余范围
+
+以锁定稿的 create 页面和五个循环创建页为索引。操作验证用本地合成数据，源码对照不等同全屏视觉独验。c011d556 远端 15/15，包括性能 run 49103586229 的 12 项，2000 条窗口刷新 3.2ms、追加 0.2ms、全绘 80.9ms，联系人点击至首帧中位 145.5ms。以下保留缺件与待反查项。
+
+| 原稿页面 | 产品入口及核对结果 |
+| --- | --- |
+| home、chat、search | 聊天首页实点桌面、详情长按和心声、语音、2000 条历史已验。搜索沿用 chat-search 与 hl 定位。 |
+| chatSettings、groupSettings、wallpaper | chat-settings、group-play 主入口及高级设置均保留。本人卡和群卡分离。三张原图、保存、取消、清除、刷新和群聊往返通过。 |
+| manage、notices | 沿用 group-settings-home 与 GroupGovernance。成员与偏好已验，公告未逐项重发。 |
+| contacts、addContact、contactPersona、contactRequests、contactGroups | 联系人及好友和扫码路由验证通过。角色、人设、申请与分组沿用现有入口，未把样机联系人移入产品。分组编辑细节待独验。 |
+| moments、composeMoment、momentVisibility | 三个宽度的动态发布和封面验证通过。可见性选项未逐个复测。 |
+| me、profile、editRecord、avatarArchive | 个人档案、编辑与聊天头像管理保留原接口。检查个人导航与身份来源。头像档案全量操作待独验。 |
+| favorites、blocked | 收藏保留日记、音乐、海报真实去向。发现黑名单原入口 disabled，接入现有 chat_blocked_ids 和 PhoneStorage 角色名。两屏采用原稿 forest 羽化。tests/chat-r21-blocked.browser.mjs 实测取消、解除、刷新、记录保留、切账号和损坏数据保护。 |
+| privacy、settings | 继续走 settings/settings.html，未用聊天样机替换独立设置签收稿。 |
+| files、library | 共享文件继续走 chat-extras 的 FILE ARCHIVE，独立资料库由 library 负责。与样机相册交互的差异待反查。 |
+| memory、worldbook | 保留独立记忆和世界书接口。记忆清理隔离四个宽度、世界书异常保护与群成员作用域已验。 |
+| diary、diaryRead、diaryCompose、diaryTimeline、offline | 日记适配 17/17、赴约 8/8。待取得独立原件后做签收对照，不使用 R21 内嵌样机替代。 |
+
+整机抽验另含音乐真实播放、小说工坊恢复、查手机返回、钱包交易 7/7。亲密付首次外卖 close_pay 故障重试后，原页曾读到订单 0，余额和额度各扣一次。完整复跑 20/20，再定向重复 10 次，重试页、原页及刷新后均只有一笔扣款与一张订单，未复现，不推断原因为环境，保留跨页写入时序反查。未修改钱包或放松断言。此轮界面、群控、记忆清理与动态合计 10/10，PWA 导航 46/46，R91 UI 30/30。
