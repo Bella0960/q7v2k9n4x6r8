@@ -145,7 +145,15 @@ test('DELIVERY-037 keeps V11 first frames, one swipe row, header and wallet cont
   async function swipe(id, dx, { rerenderAtMove = 0 } = {}) {
     const card = page.locator(`.r91-chat-row[data-r91-id="${id}"] .chat-slim-card`);
     await card.scrollIntoViewIfNeeded();
-    const box = await card.boundingBox();
+    // The list may replace a card between scrolling and measuring it.
+    // Resolve and measure the live row in the same browser task.
+    const handle = await page.waitForFunction(id => {
+      const row = document.querySelector(`.r91-chat-row[data-r91-id="${id}"] .chat-slim-card`);
+      const box = row?.getBoundingClientRect();
+      return box?.width && box.height ? box.toJSON() : false;
+    }, id);
+    const box = await handle.jsonValue();
+    await handle.dispose();
     const y = box.y + box.height / 2;
     await page.mouse.move(box.x + box.width * .8, y);
     await page.mouse.down();
