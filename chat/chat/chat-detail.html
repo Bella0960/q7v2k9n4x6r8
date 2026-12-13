@@ -26,6 +26,7 @@
     <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
     <script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
     <script src="../../shared/js/phone/context-assembler.js?v=20261213ca2"></script>
+    <script src="../../shared/js/phone/chat-service.js?v=20261213cs1"></script>
     <script src="../../shared/js/phone/inspect_interaction_bridge.js?v=20261112v5"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=20261115cancel1"></script>
@@ -7958,64 +7959,48 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 pinToBottom();
             }
 
-            aiSending = true;
-            try {
-                if (!window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('FINAL_PAYLOAD_BUDGET');
-                const inspected = JSON.stringify(apiMessages);
-                if (window.MAOMAOPromptDiagnostic?.isEnabled()) {
-                    await window.MAOMAOPromptDiagnostic.beforeSend(apiMessages);
-                }
-                if (JSON.stringify(apiMessages) !== inspected ||
-                    !window.PhoneContext.checkFinalMessages(apiMessages, requestFields).ok) throw new Error('PAYLOAD_CHANGED');
-                chatPrivacy.verify();
-                if (recalledIds(loadMessages()).some(function (id) { return !recallsBeforePrompt.has(id); })) {
-                    throw new Error('HISTORY_RECALLED');
-                }
-            } catch (_) {
-                aiSending = false;
-                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
-                await stopForMissingRoleSource('context-access', '提示词超限或授权已变化，未发送请求');
-                return;
-            }
-
             // 流式请求：核心引擎已抽离至 shared/js/phone/phone_stream.js
             //（三段式超时 / SSE 半包解析 / 残留收尾 / rAF 节流 / 中断保文，全部内聚在模块内）
             // 永不 reject：结果对象 { ok, fullText, error }，fullText 中断时 = 已收到的部分
             const chatResponseTimeoutMs = 60000;
             let streamResult;
-            try {
-                streamResult = await PhoneStream.chat({
+            aiSending = true;
+            // 发送前置校验与流式传输统一经 ChatService 门面（四关顺序与参数
+            // 规范映射保持页面既有实现）；门面失败码映射回既有失败收尾，
+            // PhoneStream「永不 reject」契约与失败结果形状原样保留。
+            const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
+                apiMessages: apiMessages,
+                requestFields: requestFields,
+                privacyVerify: () => chatPrivacy.verify(),
+                historyRecallGuard: function () {
+                    return recalledIds(loadMessages()).some(function (id) {
+                        return !recallsBeforePrompt.has(id);
+                    });
+                },
+                beforeSend: window.MAOMAOPromptDiagnostic && window.MAOMAOPromptDiagnostic.isEnabled()
+                    ? function (messages) { return window.MAOMAOPromptDiagnostic.beforeSend(messages); }
+                    : null,
+                apiConfig: {
                     baseUrl: baseUrl,
                     apiKey: apiKey,
                     model: apiModel,
-                    messages: apiMessages,
-                    fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels
-                        : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []),
-                    temperature: config.temperature != null ? config.temperature : 0.7,
+                    fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels : [],
+                    temperature: config.temperature,
                     maxTokens: config.maxTokens,
-                    topP: config.topP,
-                    connectMs: chatResponseTimeoutMs,
-                    watchdogMs: chatResponseTimeoutMs,
-                    verifyDispatch: chatPrivacy.verify,
-                    onCheckpoint: checkpointStream,
-                    onPaint: paintStreamLive
-                });
-                if (!streamResult || typeof streamResult !== 'object') {
-                    throw new Error('流式请求未返回有效结果');
-                }
-            } catch (streamErr) {
-                // PhoneStream 的正常契约是返回结果对象；这里专门防护其意外抛错/拒绝，
-                // 避免 sendMsg 中断后 aiSending 锁一直保持 true。后续仍走统一错误收尾。
-                console.error('[chat-detail] PhoneStream 未预期异常:', streamErr);
-                streamResult = {
-                    ok: false,
-                    fullText: lastPaintedStreamText,
-                    error: {
-                        kind: 'network',
-                        detail: (streamErr && streamErr.message) ? String(streamErr.message) : '流式请求意外中断'
-                    }
-                };
+                    topP: config.topP
+                },
+                connectMs: chatResponseTimeoutMs,
+                onCheckpoint: checkpointStream,
+                onPaint: paintStreamLive,
+                lastPaintedStreamText: lastPaintedStreamText
+            });
+            if (!dispatchResult.ok) {
+                aiSending = false;
+                if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
+                await stopForMissingRoleSource('context-access', '提示词超限或授权已变化，未发送请求');
+                return;
             }
+            streamResult = dispatchResult.streamResult;
             fullText = typeof streamResult.fullText === 'string'
                 ? streamResult.fullText
                 : lastPaintedStreamText;

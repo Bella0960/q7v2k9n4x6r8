@@ -41,6 +41,7 @@ runInNewContext(contextPolicySource, { window: contextPolicyWindow, globalThis: 
 const contextPolicy = contextPolicyWindow.ChatContextPolicy;
 const phoneContextSource = read('shared/js/phone/phone_context.js');
 const chatRoleContextSource = read('shared/js/phone/chat-role-context.js');
+const chatServiceSource = read('shared/js/phone/chat-service.js');
 const phoneContextWindow = { PhoneStorage: {} };
 runInNewContext(phoneContextSource, { window: phoneContextWindow });
 const phoneContext = phoneContextWindow.PhoneContext;
@@ -1049,7 +1050,10 @@ test('message identity and model-context mapping keep compatibility fields', () 
 });
 
 test('streaming stays behind PhoneStream and keeps partial-reply handling', () => {
-  assert.match(detail, /let streamResult;\s*try\s*\{\s*streamResult = await PhoneStream\.chat\(/);
+  // 增量 8c：分发与传输调用统一经 ChatService 门面；PhoneStream.chat 直调
+  // 移入门面（参数规范映射在此），页面保留 onPaint/部分文本处理。
+  assert.match(detail, /MAOMAOChatService\.sendTurnStream\(/);
+  assert.match(chatServiceSource, /await stream\.chat\(/);
   assert.match(detail, /onPaint: paintStreamLive/);
   assert.match(detail, /typeof streamResult\.fullText === 'string'/);
   assert.match(stream, /result\.fullText = fullText/);
@@ -1061,13 +1065,15 @@ test('streaming stays behind PhoneStream and keeps partial-reply handling', () =
 test('unexpected stream rejection is converted to the normal error path and keeps last painted text', () => {
   assert.match(detail, /let lastPaintedStreamText = ''/);
   assert.match(detail, /lastPaintedStreamText = typeof text === 'string' \? text : ''/);
-  assert.match(detail, /let streamResult;\s*try\s*\{\s*streamResult = await PhoneStream\.chat\(/);
-  assert.match(detail, /catch \(streamErr\)/);
-  assert.match(detail, /fullText: lastPaintedStreamText/);
-  assert.match(detail, /kind: 'network'/);
-  const fallbackIndex = detail.indexOf('fullText: lastPaintedStreamText');
-  const unlockIndex = detail.indexOf('aiSending = false;   // R3：所有出口统一解锁', fallbackIndex);
-  assert.ok(fallbackIndex >= 0 && unlockIndex > fallbackIndex, 'recovered request path should continue to the existing send-lock release');
+  assert.match(detail, /lastPaintedStreamText: lastPaintedStreamText/,
+    '页面把已绘制部分交给门面防护');
+  assert.match(chatServiceSource, /catch \(streamError\)/);
+  assert.match(chatServiceSource, /lastPaintedStreamText/);
+  assert.match(chatServiceSource, /kind: 'network'/);
+  assert.match(detail, /streamResult = dispatchResult\.streamResult;/);
+  const dispatchIndex = detail.indexOf('streamResult = dispatchResult.streamResult;');
+  const unlockIndex = detail.indexOf('aiSending = false;   // R3：所有出口统一解锁', dispatchIndex);
+  assert.ok(dispatchIndex >= 0 && unlockIndex > dispatchIndex, 'recovered request path should continue to the existing send-lock release');
 });
 
 
@@ -1397,7 +1403,7 @@ test('chat detail stages multi-bubble replies and preserves the existing stream 
   assert.match(detail, /\+\+aiBubblePacingRunId/);
   assert.match(detail, /prefers-reduced-motion: reduce/);
   assert.match(detail, /activeChatModeForPrompt !== 'narration'/);
-  assert.match(detail, /PhoneStream\.chat\(\{/);
+  assert.match(chatServiceSource, /await stream\.chat\(\{/);
   assert.match(detail, /inflightSnapshot = null/);
   assert.match(detail, /await saveMessagesAtomically\(historyList\)/);
 });
