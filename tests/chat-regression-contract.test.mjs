@@ -40,6 +40,8 @@ const contextPolicyWindow = {};
 runInNewContext(contextPolicySource, { window: contextPolicyWindow, globalThis: {} });
 const contextPolicy = contextPolicyWindow.ChatContextPolicy;
 const phoneContextSource = read('shared/js/phone/phone_context.js');
+const chatRoleContextSource = read('shared/js/phone/chat-role-context.js');
+const chatServiceSource = read('shared/js/phone/chat-service.js');
 const phoneContextWindow = { PhoneStorage: {} };
 runInNewContext(phoneContextSource, { window: phoneContextWindow });
 const phoneContext = phoneContextWindow.PhoneContext;
@@ -1001,8 +1003,12 @@ test('shared policy is loaded by both relevant pages and precached for PWA', () 
   assert.ok(sendPolicyVersion, 'chat page must load a versioned send policy');
   assert.equal(sendPolicyVersion, precachedSendPolicyVersion, 'PWA must cache the same send-policy revision');
   assert.match(detail, /chat-context-policy\.js\?v=20261118historybudget1/);
-  assert.match(detail, /function buildCharacterSocialPrompt\(role\)/);
-  assert.match(detail, /role\.npcCharacters/);
+  assert.match(detail, /assemblerSections\.relationships/,
+    '单聊与群聊的社会上下文统一经 ContextAssembler relationships 段委托');
+  assert.match(detail, /assemblerSections\.worldbook/,
+    '世界书解析统一经 ContextAssembler worldbook 段委托');
+  assert.match(chatRoleContextSource, /role\.npcCharacters/,
+    '人物关系网络算法权威在 chat-role-context 聊天域模块');
   assert.match(detail, /relationshipRole/);
   assert.match(serviceWorker, /chat-context-policy\.js\?v=20261118historybudget1/);
   assert.match(serviceWorker, /group-chat-policy\.js\?v=20261118groupvoice1/);
@@ -1044,7 +1050,10 @@ test('message identity and model-context mapping keep compatibility fields', () 
 });
 
 test('streaming stays behind PhoneStream and keeps partial-reply handling', () => {
-  assert.match(detail, /let streamResult;\s*try\s*\{\s*streamResult = await PhoneStream\.chat\(/);
+  // 增量 8c：分发与传输调用统一经 ChatService 门面；PhoneStream.chat 直调
+  // 移入门面（参数规范映射在此），页面保留 onPaint/部分文本处理。
+  assert.match(detail, /MAOMAOChatService\.sendTurnStream\(/);
+  assert.match(chatServiceSource, /await stream\.chat\(/);
   assert.match(detail, /onPaint: paintStreamLive/);
   assert.match(detail, /typeof streamResult\.fullText === 'string'/);
   assert.match(stream, /result\.fullText = fullText/);
@@ -1056,13 +1065,15 @@ test('streaming stays behind PhoneStream and keeps partial-reply handling', () =
 test('unexpected stream rejection is converted to the normal error path and keeps last painted text', () => {
   assert.match(detail, /let lastPaintedStreamText = ''/);
   assert.match(detail, /lastPaintedStreamText = typeof text === 'string' \? text : ''/);
-  assert.match(detail, /let streamResult;\s*try\s*\{\s*streamResult = await PhoneStream\.chat\(/);
-  assert.match(detail, /catch \(streamErr\)/);
-  assert.match(detail, /fullText: lastPaintedStreamText/);
-  assert.match(detail, /kind: 'network'/);
-  const fallbackIndex = detail.indexOf('fullText: lastPaintedStreamText');
-  const unlockIndex = detail.indexOf('aiSending = false;   // R3：所有出口统一解锁', fallbackIndex);
-  assert.ok(fallbackIndex >= 0 && unlockIndex > fallbackIndex, 'recovered request path should continue to the existing send-lock release');
+  assert.match(detail, /lastPaintedStreamText: lastPaintedStreamText/,
+    '页面把已绘制部分交给门面防护');
+  assert.match(chatServiceSource, /catch \(streamError\)/);
+  assert.match(chatServiceSource, /lastPaintedStreamText/);
+  assert.match(chatServiceSource, /kind: 'network'/);
+  assert.match(detail, /streamResult = dispatchResult\.streamResult;/);
+  const dispatchIndex = detail.indexOf('streamResult = dispatchResult.streamResult;');
+  const unlockIndex = detail.indexOf('aiSending = false;   // R3：所有出口统一解锁', dispatchIndex);
+  assert.ok(dispatchIndex >= 0 && unlockIndex > dispatchIndex, 'recovered request path should continue to the existing send-lock release');
 });
 
 
@@ -1089,7 +1100,11 @@ test('memory marker parsing and weighted memory semantics remain present', () =>
   assert.match(detail, /function extractMemoryMarkers\(raw\)/);
   assert.match(detail, /function saveUserMemories\(memories\)/);
   assert.match(detail, /MemoryRecall\.upsertMemory\(/);
-  assert.match(detail, /function trimMemoriesByWeight\(arr, max\)/);
+  // 2026-12-12（ARCH-DOMAIN-BOUNDARIES-20261212）：权重/淘汰算法抽离到
+  // shared/js/phone/memory-weight.js（纯函数域模块），页面经委托使用，
+  // 语义等价断言改为「引入模块 + 委托 + sw 预缓存」，固定钉住语义由模块测试锁定。
+  assert.match(detail, /memory-weight\.js/);
+  assert.match(detail, /window\.MemoryWeight\.trimMemoriesByWeight/);
   assert.match(detail, /m\.status === 'fixed'/);
   assert.match(detail, /m\.status === 'confirmed'/);
   assert.match(memoryRecall, /reinforcementCount/);
@@ -1388,7 +1403,7 @@ test('chat detail stages multi-bubble replies and preserves the existing stream 
   assert.match(detail, /\+\+aiBubblePacingRunId/);
   assert.match(detail, /prefers-reduced-motion: reduce/);
   assert.match(detail, /activeChatModeForPrompt !== 'narration'/);
-  assert.match(detail, /PhoneStream\.chat\(\{/);
+  assert.match(chatServiceSource, /await stream\.chat\(\{/);
   assert.match(detail, /inflightSnapshot = null/);
   assert.match(detail, /await saveMessagesAtomically\(historyList\)/);
 });

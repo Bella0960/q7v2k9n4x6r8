@@ -55,6 +55,14 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Exercise chat in real Chromium tabs
         run: node tests/chat-atomic-multipage.browser.mjs
+      - name: Verify social-context delegation fail-closed in real Chromium
+        run: node tests/chat-social-context-failclosed.browser.mjs
+      - name: Verify group unified context assembly in real Chromium
+        run: node tests/chat-group-context.browser.mjs
+      - name: Verify dual-account isolation and late-response protection in real Chromium
+        run: node tests/chat-account-switch.browser.mjs
+      - name: Verify date offline-writing unified context in real Chromium
+        run: node tests/date-context.browser.mjs
       - name: Build and verify production assets
         run: npm run build
       - name: Verify initial call titles in Chromium

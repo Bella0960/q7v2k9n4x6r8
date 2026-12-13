@@ -75,7 +75,10 @@
 
   function readCharacters() {
     try {
-      var roles = JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
+      var storage = global.PhoneStorage;
+      var roles = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
       return Array.isArray(roles) ? roles : [];
     } catch (error) {
       return [];

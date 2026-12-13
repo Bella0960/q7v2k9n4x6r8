@@ -547,6 +547,83 @@
     return {ok:true};
   }
 
+  /* ========== 聊天控制器契约：主角色社会上下文（chat-detail 委托） ========== */
+
+  // 从 chat-detail 页面内联迁出（2026-12-12 ARCH-DOMAIN-BOUNDARIES-20261212 P0 增量 5）。
+  // 归属：聊天域角色上下文模块（本文件），不是通用 PhoneContext——PhoneContext 继续只承担
+  // 通用共享能力，聊天专属上下文归聊天域协调。与 phone_context.js 内 buildPhoneRoleContext
+  // 专用变体（buildRelationshipNetworkText / buildCharacterLifeText）刻意保持各自线上输出：
+  // 本契约输出逐字符一致（主角色前缀标题、逐字段 420/160/360 上限、30 名 NPC、
+  // lifeLine 1100、12 条生活事件）。纯函数无 IO；聊天页在域模块缺失时失败闭口，
+  // 禁止页面回退自建实现。
+  function buildCharacterSocialPrompt(role) {
+    if (!role || typeof role !== 'object') return '';
+    var lines = [];
+    var speechStyle = String(role.tone || role.speechStyle || role.speech || '').trim();
+    if (speechStyle) lines.push('【主角色说话与表达习惯】\n' + speechStyle);
+    var npcs = Array.isArray(role.npcCharacters) ? role.npcCharacters : [];
+    var awarenessLabels = {
+      known: '用户已认识此人',
+      heard: '用户听说过此人，但不代表熟悉或见过',
+      unknown: '用户尚未认识此人'
+    };
+    var categoryLabels = {
+      family: '家人',
+      friend: '朋友',
+      work: '工作 / 学习',
+      other: '其他关系'
+    };
+
+    if (npcs.length) {
+      lines.push('【主角色的人物关系网络】');
+      npcs.slice(0, 30).forEach(function (npc) {
+        if (!npc || !String(npc.name || '').trim()) return;
+        var relation = String(npc.relation || categoryLabels[npc.category] || '其他关系').trim();
+        var category = categoryLabels[npc.category] || '其他关系';
+        var awareness = awarenessLabels[npc.awareness] || awarenessLabels.known;
+        lines.push('人物：' + String(npc.name).trim() + '；关系：' + relation + '；分类：' + category + '；' + awareness + '。');
+        [
+          ['身份 / 职业', npc.profession],
+          ['性格', npc.personality],
+          ['背景', npc.background],
+          ['与主角色的相处方式', npc.relationNotes],
+          ['与其他人物的关系', npc.connections],
+          ['说话习惯', npc.speechStyle],
+          ['个人生活与近况', npc.currentStatus]
+        ].forEach(function (field) {
+          var value = String(field[1] || '').trim();
+          if (value) lines.push(field[0] + '：' + value.slice(0, 420));
+        });
+      });
+      lines.push('人物关系规则：这些人是主角色生活中的独立个体，也有自己的生活与关系。严格依据档案，不擅自编造既成事实或共同经历。用户已认识的人可以在合适语境自然提起；用户听说过的人不代表熟悉；用户尚未认识的人不能被说成用户的熟人，若要引入应先自然介绍。不要每轮强行提 NPC，也不要逐条背诵档案。');
+    }
+
+    var lifeLine = String(role.lifeLine || '').trim();
+    if (lifeLine) lines.push('【主角色生活状态与长期安排】\n' + lifeLine.slice(0, 1100));
+
+    var events = Array.isArray(role.lifeEvents) ? role.lifeEvents.slice() : [];
+    var statusLabels = { planned: '计划中', ongoing: '进行中', done: '已发生' };
+    events.sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || ''))
+        || Number(b.createdAt || 0) - Number(a.createdAt || 0);
+    });
+    if (events.length) {
+      lines.push('【主角色近期生活事件】');
+      events.slice(0, 12).forEach(function (item) {
+        if (!item || !String(item.title || '').trim()) return;
+        lines.push('事件：' + String(item.title).trim()
+          + (item.date ? '；日期：' + String(item.date) : '')
+          + (statusLabels[item.status] ? '；状态：' + statusLabels[item.status] : ''));
+        if (item.people) lines.push('涉及人物：' + String(item.people).slice(0, 160));
+        if (item.detail) lines.push('事件细节：' + String(item.detail).slice(0, 360));
+      });
+    }
+
+    if (!lines.length) return '';
+    lines.push('生活连续性规则：把人物关系和生活线当作持续背景，而不是固定播报任务。计划中的事件不能说成已完成，过去事件不能随意改写；仅在话题相关、角色确实想到或适合分享时自然提起。');
+    return lines.join('\n');
+  }
+
   global.MAOMAOChatRoleContext = Object.freeze({
     version: 1,
     resolveRole: resolveRole,
@@ -567,6 +644,7 @@
     isBrokenAssistantIdentity: isBrokenAssistantIdentity,
     buildIdentityAnswerGuidance: buildIdentityAnswerGuidance,
     validateDirectOnlineReply: validateDirectOnlineReply,
-    validateGroupOnlineReply: validateGroupOnlineReply
+    validateGroupOnlineReply: validateGroupOnlineReply,
+    buildCharacterSocialPrompt: buildCharacterSocialPrompt
   });
 })(window);

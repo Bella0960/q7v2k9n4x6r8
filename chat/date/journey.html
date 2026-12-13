@@ -14,7 +14,7 @@
 <script src="../../shared/js/phone/rp-default-protocol.js?v=20261120identity2"></script>
 <script src="../../shared/js/phone/chat-context-policy.js?v=20261118groupvoice1"></script>
 <script src="../../shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1"></script>
-<script src="../../shared/js/phone/chat-role-context.js?v=20261120identity2"></script>
+<script src="../../shared/js/phone/chat-role-context.js?v=20261212social1"></script>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="../../shared/shell/tokens.sys.css">
 <link rel="stylesheet" href="../../shared/shell/layers.css">
@@ -538,7 +538,10 @@ html[data-shell="1"] .live-dot{width:4px;height:4px;background:var(--sys-muted)}
     }
     var freshRole=null;
     try{
-      var roles=JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
+      var storage = window.PhoneStorage;
+      var roles = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(localStorage.getItem('ai_custom_characters')||'[]');
       if(Array.isArray(roles))freshRole=roles.find(function(item){return item&&String(item.id)===String(roleId)})||null;
     }catch(e){}
     var meName='';

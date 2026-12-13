@@ -344,7 +344,10 @@
     // 优先尊重现有角色库中的确切 ID；旧群记录丢失时仍保持群聊默认隐藏。
     var knownRole = false;
     try {
-      var characters = JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
+      var storage = global.PhoneStorage;
+      var characters = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
       knownRole = Array.isArray(characters) && characters.some(function (role) {
         return role && String(role.id) === roleId;
       });
@@ -604,9 +607,12 @@
 
   function roleInfo() {
     try {
-      var roles = JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
-      if (Array.isArray(roles)) {
-        return roles.find(function (role) { return String(role.id) === String(roleId); }) || null;
+      var storage = global.PhoneStorage;
+      var characters = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
+      if (Array.isArray(characters)) {
+        return characters.find(function (role) { return String(role.id) === String(roleId); }) || null;
       }
     } catch (e) {}
     return null;

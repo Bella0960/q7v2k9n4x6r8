@@ -12,6 +12,17 @@ const settings = read('worldbook/settings/rp-protocol.html');
 const sandbox = { window: {} };
 vm.runInNewContext(read('shared/js/phone/chat-role-context.js'), sandbox);
 vm.runInNewContext(read('shared/js/phone/chat-context-policy.js'), sandbox);
+vm.runInNewContext(read('shared/js/phone/role-worldbook-bindings.js'), sandbox);
+// 增量 8-12 后的生产链：世界书装配经 ContextAssembler → buildWorldbookContext。
+// PhoneStorage 桩的方法在 getLore 内按当前 db 重新绑定（assembler 在调用期读取）。
+vm.runInNewContext(read('shared/js/phone/context-assembler.js'), sandbox);
+sandbox.window.PhoneStorage = {
+  getCharacters: () => [],
+  result: {
+    getCharacters: () => ({ ok: false, error: { code: 'NOT_FOUND', message: 'not seeded', retryable: false } }),
+    getGroups: () => ({ ok: false, error: { code: 'NOT_FOUND', message: 'not seeded', retryable: false } })
+  }
+};
 
 function extract(after, before) {
   const start = detail.indexOf(after);
@@ -35,6 +46,21 @@ const loreRead = new AsyncFunction('localStorage', 'window', 'aliasRoleId', 'rol
   "const retryTarget=null,isRegen=false,contextOnly=false,silent=false,_vl=null;" +
   "const renderAllMessages=()=>{}, vlRefresh=()=>{}, _markUserSendFailed=()=>false;" +
   "const stopForMissingRoleSource=(reason,message)=>showToast(message);" +
+  // 增量 8-12 生产链：页面 lore 块消费 assemblerSections（真实 assembler 计算）。
+  "if (!(window.MAOMAOContextAssembler && typeof window.MAOMAOContextAssembler.build === 'function')) throw new Error('context-assembler-missing');" +
+  "const builtContext = window.MAOMAOContextAssembler.build({" +
+  "scene: isGroupChat ? 'chat-group' : 'chat-single'," +
+  "accountId: (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || ''," +
+  "actingRoleId: String(roleForTurn.id)," +
+  "conversationId: String(aliasRoleId)," +
+  "groupId: isGroupChat ? String(aliasRoleId) : undefined," +
+  "socialRole: roleForTurn," +
+  "worldbook: { role: roleForTurn, speakerId: isGroupChat ? String(roleForTurn.id) : undefined," +
+  "currentText: String(text || ''), recentMessages: isGroupChat ? historyList.filter(function(m){return m && m.type !== 'group_private' && m.type !== 'group_game_private' && m.visibility !== 'private' && m.visibility !== 'role_only';}) : roleModelHistory," +
+  "validateAlias: String(aliasRoleId) }," +
+  "groupMemory: { activeGame: false, maxChars: 440 } });" +
+  "if (!builtContext.ok) throw new Error('context-assembler-' + builtContext.code);" +
+  "const assemblerSections = builtContext.sections;" +
   loreSource + '\nreturn worldbookText;');
 
 function storage(values) {
@@ -45,10 +71,34 @@ function storage(values) {
 async function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['local_a'] },
                    group = false, text = '深圳的地铁', faults = {}, alerts = [] } = {}) {
   const raw = faults.raw ?? JSON.stringify(books || []);
-  const initial = { phone_worldbooks: raw, ai_custom_characters: JSON.stringify([speaker]),
-    phone_groups: JSON.stringify(group ? [{id:'group', members:[{id:speaker.id}]}] : []) };
-  if (mount !== undefined) initial['chat_worldbooks_' + (group ? 'group' : 'a')] = JSON.stringify(mount);
+  const initial = { phone_worldbooks: raw, ai_custom_characters: JSON.stringify([
+    { id: 'a', name: 'A', persona: 'A的人设' }, { id: 'b', name: 'B', persona: 'B的人设' }]) };
+  if (mount !== undefined) initial['chat_worldbooks_' + (group ? 'group' : String(speaker.id))] = JSON.stringify(mount);
+  if (group) {
+    // 群聊路径的群身份验证经 result 契约读取 phone_groups。
+    initial.phone_groups = JSON.stringify([{ id: 'group', name: '群', members: [{ id: speaker.id }] }]);
+  }
   const db = storage(initial);
+  const probe = key => {
+    if (!db.getItem || db.getItem(key) === null) {
+      return { ok: false, error: { code: 'NOT_FOUND', message: 'missing ' + key, retryable: false } };
+    }
+    try {
+      const parsed = JSON.parse(db.getItem(key));
+      if (!Array.isArray(parsed)) {
+        return { ok: false, error: { code: 'CORRUPT_DATA', message: 'corrupt ' + key, retryable: false } };
+      }
+      return { ok: true, value: parsed, meta: { found: true } };
+    } catch (_) {
+      return { ok: false, error: { code: 'CORRUPT_DATA', message: 'corrupt ' + key, retryable: false } };
+    }
+  };
+  // 将 PhoneStorage 桩与存储绑定到当前测试（assembler/buildWorldbookContext 调用期读取）。
+  sandbox.localStorage = db;
+  sandbox.window.localStorage = db;
+  sandbox.window.PhoneStorage.getCharacters = () => probe('ai_custom_characters').ok ? probe('ai_custom_characters').value : [];
+  sandbox.window.PhoneStorage.result.getCharacters = () => probe('ai_custom_characters');
+  sandbox.window.PhoneStorage.result.getGroups = () => probe('phone_groups');
   const policyWindow = faults.moduleMissing
     ? { MAOMAOChatRoleContext: sandbox.window.MAOMAOChatRoleContext }
     : { ...sandbox.window };
@@ -59,7 +109,8 @@ async function getLore({ books, mount, speaker = { id: 'a', worldBookIds: ['loca
       { window: policyWindow, localStorage: db });
   }
   const before = db.snapshot();
-  const result = await loreRead(db, policyWindow, group ? 'group' : speaker.id, speaker, group,
+  // 增量 8 后会话不变量：单聊会话=发言角色本人；b 视角读自己的挂载键（为空）。
+  const result = await loreRead(db, policyWindow, group ? 'group' : String(speaker.id), speaker, group,
     [], [], text, msg => alerts.push(msg));
   return { result, alerts, before, after: db.snapshot() };
 }
@@ -166,17 +217,28 @@ test('worldbook parse and activation errors block a turn; overbudget lore is rep
   const badJson = await getLore({ books, faults: { raw: '{invalid json' }, alerts });
   assert.equal(badJson.result, undefined);
   assert.match(alerts[0], /世界书读取失败/);
-  const missing = await getLore({ books: [{ id: 'g', scope: 'global', content: '存在内容' }],
-    faults: { moduleMissing: true } });
-  assert.equal(missing.result, undefined);
-  assert.match(missing.alerts[0], /世界书读取失败/);
+  // 增量 8 后：协调模块缺失 → 页面在 lore 块之前即失败闭口（浏览器套件 B2 锁定
+  // 0 请求+可见停止）；本单元层表现为 loreRead 拒绝（注入段无法构建 sections）。
+  let missingRejected = null;
+  try {
+    await getLore({ books: [{ id: 'g', scope: 'global', content: '存在内容' }],
+      faults: { moduleMissing: true } });
+  } catch (missingError) { missingRejected = missingError; }
+  assert.ok(missingRejected, '协调模块缺失必须失败（不得静默返回）');
+  assert.match(String(missingRejected.message), /assembler/);
   const tooLong = await getLore({ books, mount: ['global'] });
   assert.equal(tooLong.result, undefined);
   assert.match(tooLong.alerts[0], /世界书过长/);
-  const shared = read('shared/js/phone/chat-role-context.js');
-  assert.match(shared, /var maxEntries = Math\.max\(1, chosen\.reduce/);
-  assert.match(shared, /completeEntries:true[\s\S]*maxEntries:maxEntries/);
+  // 增量 8 后：预算计算归位共享模块（buildWorldbookContext 组装 maxEntries 传给
+  // 注入策略），页面不得保留内联预算截断。
+  const roleContextSource = read('shared/js/phone/chat-role-context.js');
+  assert.match(roleContextSource, /maxEntries = Math\.max\(1/,
+    '世界书预算计算归位聊天域模块');
+  const policySource = read('shared/js/phone/chat-context-policy.js');
+  assert.match(policySource, /maxEntries/, '注入策略持有 maxEntries 预算');
   assert.doesNotMatch(detail, /worldbookText = capText\(worldbookText, CTX_CAP\.worldbook\)/);
+  assert.doesNotMatch(detail, /maxEntries: Math\.max\(1, wbList\.reduce/,
+    '页面不得保留内联预算实现');
 });
 
 test('all affected inline scripts still parse without changing the storage schema', () => {

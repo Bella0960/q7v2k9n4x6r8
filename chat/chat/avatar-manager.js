@@ -32,7 +32,11 @@
   function readRole() {
     if (!roleId || roleId.length > 180) return null;
     try {
-      var list = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+      // 角色资料权威来源是角色库（PhoneStorage.getCharacters），不再直读原始键。
+      var storage = window.PhoneStorage;
+      var list = storage && typeof storage.getCharacters === 'function'
+        ? storage.getCharacters()
+        : JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
       return Array.isArray(list) ? list.find(function (role) {
         return role && String(role.id) === roleId;
       }) || null : null;
@@ -492,13 +496,15 @@
       return;
     }
     try {
-      var original = localStorage.getItem('ai_custom_characters');
-      var roles = JSON.parse(original || '[]');
+      // 写入同样经角色库接口（PhoneStorage.saveCharacters），聊天页零原始键写。
+      var storage = window.PhoneStorage;
+      if (!storage || typeof storage.saveCharacters !== 'function') throw Error('role storage unavailable');
+      var roles = storage.getCharacters();
       if (!Array.isArray(roles)) throw Error('invalid list');
       var target = roles.find(function (r) { return r && String(r.id) === roleId; });
       if (!target) throw Error('missing role');
       target.avatarAutonomyEnabled = toggle.checked;
-      localStorage.setItem('ai_custom_characters', JSON.stringify(roles));
+      if (storage.saveCharacters(roles) === false) throw Error('save rejected');
       hint(toggle.checked ? '已允许 TA 自主更换收藏头像。' : '已关闭自主换头像，原照片保持不变。');
     } catch (_) {
       toggle.checked = role.avatarAutonomyEnabled !== false;

@@ -75,7 +75,9 @@ test('editor routes all mutations to existing role-scoped library APIs, not new 
 test('advanced controls are hidden, role-specific, and do not override private chats', () => {
   assert.match(page, /<details class="more" id="advancedMenu">/);
   assert.match(controller, /target\.avatarAutonomyEnabled = toggle\.checked/);
-  assert.match(controller, /localStorage\.setItem\('ai_custom_characters', JSON\.stringify\(roles\)\)/);
+  // 增量 9b：写入归位角色库接口（PhoneStorage.saveCharacters），原始直写禁止。
+  assert.match(controller, /storage\.saveCharacters\(roles\)/);
+  assert.doesNotMatch(controller, /localStorage\.setItem\('ai_custom_characters'/);
 });
 
 test('existing service worker caches the new route without introducing a second PWA', () => {
@@ -197,8 +199,23 @@ test('real editor controller mounts a scoped UI and calls the existing media lib
     location: { search: '?roleId=role-A' }, RoleAvatarLibrary: library,
     addEventListener() {}, confirm() { return true; }
   };
+  // 增量 9b：控制器写经 PhoneStorage.saveCharacters —— VM 环境提供真实接口桩，
+  // 记账仍走 saved（断言“不得写图片 blob 或跨角色键”语义不变）。
+  const PhoneStorage = {
+    getCharacters() {
+      try { const arr = JSON.parse(rawRoles); return Array.isArray(arr) ? arr : []; }
+      catch (_) { return []; }
+    },
+    saveCharacters(list) {
+      if (!Array.isArray(list)) return false;
+      rawRoles = JSON.stringify(list);
+      saved.push('ai_custom_characters');
+      return true;
+    }
+  };
+  window.PhoneStorage = PhoneStorage;
   vm.runInNewContext(controller, {
-    window, document, localStorage, URLSearchParams,
+    window, document, localStorage, PhoneStorage, URLSearchParams,
     setTimeout() { return 1; }, clearTimeout() {}
   }, { filename: 'avatar-manager.js' });
 
