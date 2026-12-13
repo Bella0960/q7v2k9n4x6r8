@@ -284,8 +284,9 @@ function saveProfile(event){
  try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));setForm();$('saveState').textContent='已保存到本机';toast('作者资料已保存')}catch(error){$('saveState').textContent='保存失败';toast('保存失败：请检查浏览器储存空间')}
 }
 function resetProfile(){
- profile={...defaults};delete profile.avatarImage;
- try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profile));setForm();$('saveState').textContent='已恢复默认资料';toast('已恢复默认资料')}catch(error){setForm();toast('本机储存空间不足，无法保存')}
+ const next={...defaults};delete next.avatarImage;
+ try{localStorage.setItem(PROFILE_KEY,JSON.stringify(next))}catch(error){$('saveState').textContent='恢复默认失败';toast('本机储存空间不足，无法保存');return}
+ profile=next;setForm();$('saveState').textContent='已恢复默认资料';toast('已恢复默认资料');
 }
 $('back').addEventListener('click',()=>{location.href='novel.html'});
 $('profileForm').addEventListener('submit',saveProfile);

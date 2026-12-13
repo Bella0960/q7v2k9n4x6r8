@@ -951,3 +951,10 @@ d1e2b42e 五个钱包 blob 及 ZIP 五项摘要核对，原差分仅应用 walle
 - **全量失败分类（114→62；@923dbe8 基线对照逐项）**：本分支引入 **45→2**——剩余 2 项均为环境/外来类并附证据：①diary-author-isolation.browser（node --test 子进程 0 调用 vs 同条件独立复现 2 调用+写盘成功——环境类分歧，集成窗口根因）②phone-api-monitor build-hook（pathFromRoot Windows 路径分隔符 split("/") vs 反斜杠——外来 lineage 测试，非本分支回归）。基线既有 60 项（qa-queue 48 工具类+strict-isolation/data-isolation/phone-api-monitor 等各 1，非门禁范围）+并发互扰类（forum-gossip/encounter 隔离复跑全绿）。
 - **回归终态**：全量 2925 过/62 败；门禁 **331/331**；七浏览器套件 **93 项断言全绿**；perf:payload 22.1-46.2KB；build + isolation 3/3。
 - NOT VERIFIED：真实外部模型、Android 真机、diary-author-isolation 的 node --test 环境分歧根因、非门禁 60 项基线失败的逐项深挖（已分类登记）。
+
+## 2026-12-12 | APP-NOVEL-003 · 恢复默认资料不得丢失未保存输入
+
+- **真实断点：** `novel/novel-me.html` 的 `resetProfile()` 先 `setForm(defaults)` 再写 `localStorage`；存储拒写（QuotaExceededError）时表单已被默认值覆盖，用户尚未保存的姓名、头像、简介直接丢失，且界面无失败反馈。
+- **最小修复：** 先构造默认对象并删除 `avatarImage`，仅在 `localStorage.setItem` 成功后更新内存 `profile` 与表单；拒写时保留表单和旧持久化资料，显示“恢复默认失败”并 toast 提示。未改存储键、数据结构或视觉。
+- **浏览器验证：** 预置含真实头像图、简介、分类与目标的完整旧资料，输入未保存姓名/头像文字/简介并实际上传新头像图；模拟 `QuotaExceededError` 后点击恢复 → 表单、预览与已上传头像全部保留，完整旧对象逐字段不变；恢复写入后再恢复 → 默认资料完整持久化，刷新后仍保持。375/390/430 无横向溢出、无 pageerror，`NOVEL_RESET_PROFILE_BROWSER_OK`。
+- **边界：** 已普通推送原施工分支 `fix/novel-reset-profile-20261212`；未改共享存储、其他模块或 main。
