@@ -39,9 +39,11 @@
 ### 角色级
 
 - 09 主面板 `#rolePage` 的角色下拉改为真实 `ai_custom_characters`；语言/音效/震动/长按/TTS/Voice ID/主动联系均按 `chat_*_<roleId>` 回填与保存。
+- 签收页自身还保留一份预览草稿 `chat_experience_settings:role`，其点击处理会调用 `renderRolePage()` 把其它控件重置成草稿默认值。桥在 `#rolePage` 捕获阶段接管 `data-role-inherit / data-role-own / data-role-segment` 点击，并在子页打开时重新 hydrate 真实值，避免“点一个开关把其它开关冲掉”。
 - 继承 ON 删除角色键，继承 OFF 写显式值；主动联系写 `chat_proactive_contact_<id>` 的 `'true'/'false'`，已注册设备再调 `setCharacterAutonomy`。
 - document 层孤立子页 `#sub-role-chat-preferences` 的三个签收 pill 也已接同一组真实键，保存按钮不再弹“预览已保存”假 toast。
 - 实测：ROLE_A 主动联系 false → true 保存后键为 `'true'`，ROLE_B 保持 `false`；ROLE_A 语言从 `ja` 切继承后键被删除；ROLE_B 音效 `ding` 不受影响。
+- 双向往返：ROLE_B 继承 ON → OFF、语言 `ja`、收消息音效 `ding`、主动联系 ON，保存后键为 `ja/ding/true`；重开子页回填继承 OFF、`ja`、`ding`、ON。反向继承 ON 保存后键删除，重开回填继承 ON。
 
 ### 判定与边界
 

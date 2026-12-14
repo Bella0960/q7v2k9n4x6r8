@@ -1281,7 +1281,7 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 
 **01 逐项复核与修复**
 - 08：V9 以 `maomao_mcp_connections_v1` 为真实源，保留 id/name/updatedAt、localhost 行与删除语义；展开服务行真实 `initialize + tools/list`；新增 `[ OPEN CONNECTION MANAGER ]` 入口复用既有 `settings/mcp-connections.html` 的 `tools/call`；认证改为连接管理页会话内输入，不落本地。
-- 09：记忆条数同时写活动方案 `api_profiles_v1` 与 `api_settings` 镜像，滑杆补 `pointerup/keydown/keyup/blur`；`#rolePage` 角色级键与 document 层孤立子页三个 pill 均接真实键，保存不再只弹预览 toast。
+- 09：记忆条数同时写活动方案 `api_profiles_v1` 与 `api_settings` 镜像，滑杆补 `pointerup/keydown/keyup/blur`；`#rolePage` 角色级键与 document 层孤立子页三个 pill 均接真实键，保存不再只弹预览 toast；桥在 `#rolePage` 捕获阶段接管 inherit/own/segment 点击，避免签收页预览草稿重置其它控件，并在子页打开时重新 hydrate。
 - 04：`hydrate04` 不再用活动角色覆盖全局 `cloud_devices.contact`；缺失默认 true，显式 false 保留；`syncGlobalAutonomy` 调既有云端接口；`chat-notifier` 增加全局总闸，false 时所有角色不主动联系。
 - 10：核对 5 个真实通话键、视频背景消费与重置范围；重置仅 5 项，实测不清聊天记录/角色。
 

@@ -72,6 +72,7 @@
 
 ### 09 对话体验
 - 第八阶段已接线：角色级语言/音效/震动/长按/TTS/Voice ID/主动联系按 `chat_*_<roleId>` 回填与保存；继承 ON 删除角色键，OFF 写显式值。
+- 签收页自身预览草稿会在点击时重置其它控件；桥在 `#rolePage` 捕获阶段接管 inherit/own/segment 点击，并在子页打开时重新 hydrate 真实值，双向往返已实测。
 - 全局语言/流式/震动/长按/TTS 写既有真实键；记忆条数同时写活动方案 `api_profiles_v1[active]` 与 `api_settings` 镜像，滑杆补 `pointerup/keydown/keyup/blur`。
 - document 层孤立子页 `#sub-role-chat-preferences` 的三个 pill 已接同一组键；主面板 `#rolePage` 是可用入口，孤立子页暂无导航入口。
 - 判定 **A（本地偏好）/ B（云端主动联系）**。

@@ -1684,11 +1684,64 @@
     if (sub.classList.contains('active')) hydrateRoleChatPrefs();
   }
 
-  /* ---------------- 09 角色可联系时段（V9 子页真实接入） ----------------
-   * 签收子页只签收了「允许角色主动联系」一个开关，没有作息编辑控件。
-   * 这里在子页正文尾部注入一个默认收起的折叠块，复用 MaomaoCloud 的
-   * GET/PUT /api/characters/{id}/schedule；不改签收原件、不改主视觉。
-   */
+  /* The signed 09 role subpage keeps a second, preview-only draft
+   * (`chat_experience_settings:role`). Its click handler calls renderRolePage()
+   * and resets every other control to that draft, which overwrites the real
+   * keys hydrated by the bridge. Capture the controls before the signed
+   * handler, toggle only the target, and re-hydrate real values whenever the
+   * subpage opens. */
+  function guardRolePanel(root) {
+    var page = root.getElementById('rolePage');
+    if (!page || page.dataset.maoRoleGuard === '1') return;
+    page.dataset.maoRoleGuard = '1';
+    page.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var inherit = target.closest('[data-role-inherit]');
+      if (inherit) {
+        event.preventDefault();
+        event.stopPropagation();
+        var key = String(inherit.getAttribute('data-role-inherit') || '');
+        var on = !isSwitchOn(inherit);
+        setSwitchState(inherit, on);
+        var box = root.getElementById('role' + key.charAt(0).toUpperCase() + key.slice(1) + 'Override');
+        if (box) box.hidden = on;
+        return;
+      }
+      var own = target.closest('[data-role-own]');
+      if (own) {
+        event.preventDefault();
+        event.stopPropagation();
+        setSwitchState(own, !isSwitchOn(own));
+        return;
+      }
+      var segment = target.closest('[data-role-segment] button');
+      if (segment) {
+        event.preventDefault();
+        event.stopPropagation();
+        var group = segment.parentElement;
+        if (group) group.querySelectorAll('button').forEach(function (button) {
+          button.classList.toggle('active', button === segment);
+        });
+      }
+    }, true);
+    page.addEventListener('change', function (event) {
+      var target = event.target;
+      if (target && target.closest && target.closest('#roleReceiveSound, #roleSendSound')) {
+        event.stopPropagation();
+      }
+    }, true);
+    function rehydrate() {
+      setTimeout(function () { try { hydrateRolePanel(root); } catch (e) {} }, 0);
+    }
+    try {
+      var observer = new MutationObserver(function () {
+        if (page.classList.contains('active')) rehydrate();
+      });
+      observer.observe(page, { attributes: true, attributeFilter: ['class', 'inert'] });
+    } catch (e) {}
+    if (page.classList.contains('active')) rehydrate();
+  }
   var RS_UI = 'roleScheduleBlock';
   var RS_STYLE_ID = 'roleScheduleStyle';
   function rsTime(value) {
@@ -2073,6 +2126,7 @@
     // 角色可联系时段：签收子页缺控件，桥在子页内注入并接真实 GET/PUT。幂等，13 屏都尝试。
     ensureRoleSchedule(root);
     ensureRoleChatPrefs(root);
+    guardRolePanel(root);
     var handler = SYNC[key];
     if (!handler) return;
     // 签收页自身已写自身键；冒泡后同步到应用真实键（幂等，仅在页面状态变化时触发）。
