@@ -1,0 +1,1677 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>记忆空间 · 小手机</title>
+    <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
+    <script src="../../shared/js/native-feel.js"></script>
+    <script src="../../shared/js/phone/phone_storage.js?v=20261121memory1"></script>
+    <script src="../../shared/js/phone/phone_api.js?v=r55"></script>
+    <script src="../../shared/js/phone/memory_recall.js?v=20261024v2"></script>
+    <style>
+        /* 全局重置 */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background-color: #FFFFFF;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* 手机外壳（与项目其他页面一致） */
+        .phone-mockup {
+            position: relative;
+            width: min(390px, calc(100vw - 24px));
+            height: min(844px, calc(100vh - 24px));
+            min-height: 0;
+            background-color: #FFFFFF !important;
+            border-radius: 45px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.08);
+            overflow: hidden;
+            border: 8px solid #ffffff;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 状态栏 */
+        .status-bar {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            display: flex;
+            justify-content: flex-start;
+            align-items: center;
+            padding: 14px 28px;
+            font-size: 0.813rem;
+            font-weight: 500;
+            color: #111111;
+            z-index: 50;
+            font-family: 'Space Grotesk', -apple-system, sans-serif;
+            letter-spacing: .03em;
+        }
+
+        /* ===== 记忆空间页面 ===== */
+        .mem-page {
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            background-color: #FFFFFF !important;
+        }
+
+        /* 顶部：圆形返回 + 大中文衬线标题 */
+        .mem-header {
+            padding: calc(72px + env(safe-area-inset-top, 0px)) 22px 16px;
+            background: #FFFFFF;
+            flex-shrink: 0;
+            border-bottom: none;
+        }
+        .mem-header-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+        .mem-back {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: #F6F6F4;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: transform .15s ease, background .15s ease;
+        }
+        .mem-back:active {
+            transform: scale(0.94);
+            background: #EEEEEE;
+        }
+        .mem-back svg {
+            width: 16px;
+            height: 16px;
+            stroke: #333333;
+        }
+        .mem-title {
+            font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #171717;
+            letter-spacing: 0.02em;
+            flex: 1;
+        }
+
+        /* 滚动区域 */
+        .mem-scroll-area {
+            flex: 1; overflow-y: auto; padding: 0 22px 24px;
+            -webkit-overflow-scrolling: touch;
+            background-color: #FFFFFF !important;
+        }
+        .mem-scroll-area::-webkit-scrollbar { display: none; }
+
+        /* 卡片 — 不用卡片墙，只用细分隔线和留白 */
+        .mem-card-glass {
+            background: #FFFFFF !important;
+            border-radius: 0 !important;
+            padding: 14px 0 !important;
+            margin-bottom: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+            border-bottom: 1px solid #E5E5E5 !important;
+        }
+        .mem-label {
+            font-size: 0.75rem !important; color: #888888 !important;
+            font-weight: 500 !important; margin-bottom: 10px !important;
+        }
+        .mem-mood-text {
+            font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+            font-size: 1.125rem !important; font-weight: 600 !important;
+            color: #171717 !important; margin-bottom: 6px !important;
+        }
+        .mem-event-text {
+            font-size: 0.813rem !important; color: #555555 !important;
+            line-height: 1.5;
+        }
+
+        /* 小节标题 — 衬线、精致 */
+        .mem-section-title {
+            font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+            font-size: 0.813rem !important; color: #171717 !important;
+            margin: 0 0 6px 0 !important; font-weight: 600 !important;
+            letter-spacing: 0.04em;
+        }
+
+        /* 记忆流：去掉大灰卡，改成白底+细分隔 */
+        .mem-list-container {
+            background: #FFFFFF !important;
+            border-radius: 0 !important;
+            padding: 4px 0 !important;
+            display: flex;
+            flex-direction: column;
+            border-bottom: none !important;
+        }
+        .mem-group {
+            padding: 4px 0;
+        }
+        .mem-group + .mem-group {
+            border-top: none;
+            margin-top: 4px;
+            padding-top: 8px;
+            border-bottom: 1px solid #F0F0F0;
+            padding-bottom: 4px;
+        }
+        .mem-group-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+        .mem-group-date {
+            font-size: 0.813rem;
+            font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif;
+            color: #171717;
+            font-weight: 600;
+        }
+        .mem-group-count {
+            font-size: 0.688rem;
+            color: #B8B8B8;
+        }
+        .mem-line {
+            display: flex;
+            align-items: baseline;
+            gap: 10px;
+            padding: 6px 0;
+        }
+        .mem-line-time {
+            flex-shrink: 0;
+            font-size: 0.688rem;
+            color: #B8B8B8;
+            font-variant-numeric: tabular-nums;
+            min-width: 34px;
+        }
+        .mem-line-content {
+            flex: 1;
+            font-size: 0.813rem;
+            color: #333333;
+            line-height: 1.5;
+            word-break: break-word;
+        }
+        .mem-line-del {
+            flex-shrink: 0;
+            width: 20px;
+            height: 20px;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            color: #B8B8B8;
+            font-size: 1rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0;
+            transition: color .15s ease;
+        }
+        .mem-line-del:active { color: #171717; }
+        .mem-group-more {
+            font-size: 0.813rem;
+            color: #888888;
+            padding: 6px 0 2px;
+            cursor: pointer;
+            text-align: left;
+        }
+        .mem-group-more:active { color: #171717; }
+        .mem-empty {
+            text-align: center;
+            color: #B8B8B8;
+            padding: 24px 0;
+            font-size: 0.813rem;
+        }
+
+        .mem-safe-bottom {
+            height: 20px; flex-shrink: 0;
+            background-color: #FFFFFF !important;
+        }
+
+        /* ===== 记忆总结设置（滑块） ===== */
+        .sum-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            margin-bottom: 4px;
+        }
+        .sum-row:first-child { margin-top: 0; }
+        .sum-label {
+            font-size: 0.813rem;
+            color: #555555;
+            font-weight: 500;
+        }
+        .sum-value {
+            font-size: 0.813rem;
+            color: #171717;
+            font-weight: 600;
+            font-variant-numeric: tabular-nums;
+        }
+        .sum-seg {
+            display: flex;
+            background: #F6F6F4;
+            border-radius: 4px;
+            padding: 2px;
+            gap: 2px;
+        }
+        .sum-seg-btn {
+            border: none;
+            background: transparent;
+            padding: 6px 12px;
+            border-radius: 3px;
+            font-size: 0.75rem;
+            color: #888888;
+            cursor: pointer;
+            transition: all .2s ease;
+            font-family: inherit;
+        }
+        .sum-seg-btn.active {
+            background: #FFFFFF;
+            color: #171717;
+            font-weight: 500;
+            border: 1px solid #E5E5E5;
+        }
+        .sum-slider {
+            width: 100%;
+            height: 2px;
+            -webkit-appearance: none;
+            appearance: none;
+            background: #E5E5E5;
+            border-radius: 1px;
+            outline: none;
+            margin: 4px 0 0 0;
+        }
+        .sum-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #171717;
+            cursor: pointer;
+            border: none;
+        }
+        .sum-slider::-moz-range-thumb {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #171717;
+            cursor: pointer;
+            border: none;
+        }
+
+        /* ===== 角色选择 ===== */
+        .char-picker {
+            display: flex;
+            gap: 14px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+        }
+        .char-picker::-webkit-scrollbar { display: none; }
+        .char-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            flex-shrink: 0;
+            padding: 4px 2px;
+        }
+        .char-avatar {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: #F6F6F4;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 1px solid transparent;
+            transition: border-color .2s ease;
+        }
+        .char-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .char-avatar svg { width: 18px; height: 18px; stroke: #888888; }
+        .char-item.active .char-avatar { border-color: #171717; }
+        .char-name {
+            font-size: 0.688rem;
+            color: #888888;
+            max-width: 56px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .char-item.active .char-name { color: #171717; font-weight: 500; }
+
+        /* ===== 折叠卡片 — 不用卡片墙，细分隔线 ===== */
+        .fold-card {
+            background: #FFFFFF;
+            border-radius: 0;
+            margin-bottom: 0;
+            overflow: hidden;
+            border-bottom: 1px solid #F0F0F0;
+        }
+        .fold-head {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 0;
+            cursor: pointer;
+            user-select: none;
+        }
+        .fold-title {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #171717;
+            flex-shrink: 0;
+        }
+        .fold-sub {
+            flex: 1;
+            font-size: 0.75rem;
+            color: #888888;
+            text-align: right;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .fold-arrow {
+            flex-shrink: 0;
+            width: 14px;
+            height: 14px;
+            stroke: #B8B8B8;
+            transition: transform .2s ease;
+        }
+        .fold-card.open .fold-arrow { transform: rotate(90deg); }
+        .fold-body {
+            max-height: 0;
+            overflow: hidden;
+            transition: max-height .22s ease;
+        }
+        .fold-card.open .fold-body { max-height: 1200px; }
+        .fold-inner { padding: 0 0 16px; }
+
+        /* 开关 */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 0;
+        }
+        .toggle-label { font-size: 0.813rem; color: #333333; }
+        .toggle-hint { font-size: 0.688rem; color: #888888; margin-top: 2px; }
+        .mem-toggle {
+            position: relative;
+            width: 40px;
+            height: 22px;
+            border-radius: 11px;
+            background: #E5E5E5;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: background 0.2s ease;
+        }
+        .mem-toggle::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #FFFFFF;
+            box-shadow: none;
+            border: 1px solid #E5E5E5;
+            transition: left 0.2s ease;
+        }
+        .mem-toggle.on { background: #171717; }
+        .mem-toggle.on::after { left: 20px; border-color: transparent; }
+
+        /* 数字输入 */
+        .num-input {
+            width: 100%;
+            height: 36px;
+            border: 1px solid #E5E5E5;
+            border-radius: 4px;
+            background: #FFFFFF;
+            padding: 0 10px;
+            font-size: 0.813rem;
+            color: #171717;
+            font-family: inherit;
+            outline: none;
+        }
+        .field-label {
+            font-size: 0.75rem;
+            color: #888888;
+            margin: 12px 0 6px;
+        }
+
+        /* 按钮 */
+        .btn-primary {
+            width: 100%;
+            height: 40px;
+            border: none;
+            border-radius: 4px;
+            background: #171717;
+            color: #FFFFFF;
+            font-size: 0.813rem;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            transition: opacity .15s ease;
+        }
+        .btn-primary:active { opacity: 0.8; }
+        .btn-primary:disabled { opacity: 0.4; }
+        .btn-ghost {
+            width: 100%;
+            height: 40px;
+            border: none;
+            border-radius: 4px;
+            background: #FFFFFF;
+            color: #333333;
+            font-size: 0.813rem;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background .15s ease;
+            border: 1px solid #E5E5E5;
+        }
+        .btn-ghost:active { background: #F6F6F4; }
+
+        /* 手动总结横幅 */
+        .manual-banner {
+            background: #FFFFFF;
+            border-radius: 0;
+            padding: 12px 0;
+            font-size: 0.813rem;
+            color: #555555;
+            line-height: 1.6;
+            margin-bottom: 4px;
+            border: none;
+            border-bottom: 1px solid #E5E5E5;
+        }
+        .manual-banner b { color: #171717; font-weight: 600; }
+
+        /* 分类勾选 — 灰阶 */
+        .cat-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin: 6px 0 4px;
+        }
+        .cat-chip {
+            padding: 6px 12px;
+            border-radius: 4px;
+            background: #FFFFFF;
+            border: 1px solid #E5E5E5;
+            font-size: 0.75rem;
+            color: #555555;
+            cursor: pointer;
+            transition: all .15s ease;
+            font-family: inherit;
+        }
+        .cat-chip.on {
+            background: #171717;
+            border-color: #171717;
+            color: #FFFFFF;
+            font-weight: 500;
+        }
+
+        /* 记忆库 */
+        .lib-item {
+            background: #FFFFFF;
+            border-radius: 0;
+            padding: 10px 0;
+            margin-top: 0;
+            border: none;
+            border-bottom: 1px solid #F0F0F0;
+        }
+        .lib-text {
+            font-size: 0.813rem;
+            color: #171717;
+            line-height: 1.5;
+            margin-bottom: 6px;
+            word-break: break-all;
+        }
+        .lib-meta { font-size: 0.688rem; color: #888888; margin-bottom: 8px; }
+        .lib-tag {
+            display: inline-block;
+            padding: 1px 6px;
+            border-radius: 0;
+            background: #F6F6F4;
+            color: #555555;
+            margin-right: 4px;
+            font-size: 0.625rem;
+            border: 1px solid #E5E5E5;
+        }
+        .lib-tag.pending { color: #888888; }
+        .lib-tag.fixed { color: #171717; background: #E5E5E5; border-color: #E5E5E5; }
+        .lib-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+        .lib-btn {
+            height: 28px;
+            padding: 0 10px;
+            border: none;
+            border-radius: 3px;
+            background: #F6F6F4;
+            color: #333333;
+            font-size: 0.75rem;
+            font-weight: 500;
+            font-family: inherit;
+            cursor: pointer;
+            transition: background .15s ease;
+            border: 1px solid #E5E5E5;
+        }
+        .lib-btn:active { background: #E5E5E5; }
+        .lib-btn.dark { background: #171717; color: #FFFFFF; border-color: #171717; }
+        .lib-btn.ghost { background: #FFFFFF; }
+        .lib-empty { padding: 20px 0; text-align: center; font-size: 0.75rem; color: #B8B8B8; }
+
+        /* 记忆工具 */
+        .tool-row { display: flex; gap: 10px; margin-top: 4px; }
+        .tool-row .btn-ghost, .tool-row .btn-primary { flex: 1; }
+        .dedup-item {
+            background: #FFFFFF;
+            border: none;
+            border-radius: 0;
+            padding: 10px 0;
+            margin-top: 0;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            border-bottom: 1px solid #F0F0F0;
+        }
+        .dedup-check {
+            width: 16px;
+            height: 16px;
+            border-radius: 0;
+            border: 1px solid #B8B8B8;
+            background: #FFFFFF;
+            flex-shrink: 0;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: 1px;
+        }
+        .dedup-check.on { background: #171717; border-color: #171717; }
+        .dedup-check.on::after {
+            content: '';
+            width: 8px;
+            height: 8px;
+            border-radius: 0;
+            background: #FFFFFF;
+        }
+        .dedup-text { flex: 1; font-size: 0.75rem; color: #555555; line-height: 1.5; }
+        .dedup-text b { color: #171717; font-weight: 500; }
+        .merge-est {
+            background: #FFFFFF;
+            border: none;
+            border-radius: 0;
+            padding: 10px 0;
+            margin-top: 0;
+            font-size: 0.75rem;
+            color: #555555;
+            line-height: 1.6;
+            border-bottom: 1px solid #F0F0F0;
+        }
+        .merge-est b { color: #171717; font-weight: 500; }
+        .tool-note {
+            font-size: 0.688rem;
+            color: #B8B8B8;
+            margin-top: 10px;
+            line-height: 1.6;
+        }
+    </style>
+<link rel="stylesheet" href="../../shared/css/mobile-fit.css">
+<style id="memory-editorial-redesign">
+/* Reference-led editorial restyle. Visual-only overrides; feature scripts/storage stay intact. */
+:root{color-scheme:light;--paper:#fff;--ink:#171717;--copy:#555;--muted:#888;--line:#dedede;--serif:"Bodoni MT","Didot","Times New Roman","Songti SC",serif;--sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","PingFang SC","Microsoft YaHei",sans-serif}
+html,body{margin:0!important;background:#fff!important;color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+body{min-height:100dvh;align-items:flex-start!important}
+button,input,textarea,select{font:inherit}button{-webkit-tap-highlight-color:transparent;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid #777!important;outline-offset:4px}
+.phone-mockup{position:relative;width:min(440px,100vw)!important;height:100dvh!important;min-height:0!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;overflow:hidden}
+.status-bar{top:0;height:24px;padding:max(8px,env(safe-area-inset-top,0px)) 24px 2px!important;color:#222!important;font:600 10px/1 var(--sans)!important;letter-spacing:.03em!important;z-index:60}
+.mem-page{min-height:0;background:#fff!important}
+.mem-header{position:relative;flex-shrink:0;padding:calc(41px + env(safe-area-inset-top,0px)) 24px 15px!important;background:#fff!important;border:0!important}
+.mem-header:before{content:"PERSONAL ARCHIVE";display:block;margin:0 0 19px;color:#858585;font:600 8px/1.2 var(--sans);letter-spacing:.19em}
+.mem-header-row{display:block!important;min-height:0!important}
+.mem-title{display:block;width:fit-content;color:#171717!important;font:300 clamp(48px,12vw,60px)/.82 var(--serif)!important;letter-spacing:-.075em!important;text-align:left!important}
+.mem-header:after{content:"PERSONAL ARCHIVE  ·  私人记忆档案";display:block;margin-top:16px;padding-bottom:15px;border-bottom:1px solid #F0F0F0;color:#777;font:9px/1.5 var(--sans);letter-spacing:.09em}
+.mem-back{position:absolute;top:calc(43px + env(safe-area-inset-top,0px));right:22px;display:grid;place-items:center;width:28px!important;height:28px!important;background:transparent!important;border:0!important;border-radius:0!important;color:#444;cursor:pointer}
+.mem-back svg{display:block!important}.mem-back:before{content:none!important}.mem-back:active{background:transparent!important;transform:scale(.92)}
+.mem-scroll-area{flex:1 1 0%!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain;padding:0 24px calc(24px + env(safe-area-inset-bottom,0px))!important;background:#fff!important;-webkit-overflow-scrolling:touch}
+.mem-scroll-area::-webkit-scrollbar{display:none!important}
+.mem-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:23px 0 9px 0!important;padding:0 0 8px!important;border-bottom:1px solid #F0F0F0;color:#888!important;font:600 8px/1.25 var(--sans)!important;letter-spacing:.17em!important;text-transform:uppercase}
+.mem-section-title:first-child{margin-top:17px!important}
+.mem-card-glass{margin:0 0 16px!important;padding:13px 0 16px!important;border:0!important;border-bottom:1px solid #F0F0F0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.mem-card-glass:has(.mem-mood-text){margin:0 0 19px!important;padding:13px 0 17px 14px!important;border:0!important;background:transparent!important}
+.mem-label{margin:0 0 9px!important;color:#999!important;font:600 8px/1.4 var(--sans)!important;letter-spacing:.16em!important}
+.mem-mood-text{margin:0 0 6px!important;color:#171717!important;font:400 20px/1.45 var(--sans)!important;letter-spacing:-.035em}
+.mem-event-text{color:#777!important;font:10px/1.85 var(--sans)!important}
+.char-picker{display:flex;gap:15px!important;overflow-x:auto;padding:1px 0 4px!important}.char-picker::-webkit-scrollbar{display:none!important}
+.char-item{display:flex;flex-direction:column;align-items:center;gap:6px!important;padding:2px 0 4px!important;cursor:pointer}
+.char-avatar{width:44px!important;height:44px!important;border:1px solid #e1e1e1!important;border-radius:50%!important;background:#f4f4f3!important;overflow:hidden;transition:border-color .2s,transform .2s}
+.char-avatar img{width:100%;height:100%;object-fit:cover;filter:grayscale(100%)}.char-avatar svg{width:19px;height:19px;stroke:#888!important}
+.char-item.active .char-avatar{border:1px solid #171717!important}.char-item:active .char-avatar{transform:scale(.96)}
+.char-name{max-width:62px!important;color:#888!important;font:9px/1.4 var(--sans)!important}.char-item.active .char-name{color:#171717!important;font-weight:650!important}
+.mem-list-container{display:flex;flex-direction:column;padding:0!important;border-radius:0!important;background:transparent!important}
+.mem-group{padding:13px 0 14px!important}.mem-group+.mem-group{margin-top:0!important;padding-top:14px!important;border-top:1px solid #e7e7e7!important}
+.mem-group-head{margin-bottom:8px!important}.mem-group-date{color:#222!important;font:400 17px/1.1 var(--serif)!important;letter-spacing:-.035em}.mem-group-count{color:#aaa!important;font:8px/1.3 var(--sans)!important;letter-spacing:.1em}
+.mem-line{align-items:flex-start!important;gap:11px!important;padding:8px 0!important;border-bottom:1px solid #f1f1f1}
+.mem-line-time{min-width:35px!important;padding-top:3px;color:#aaa!important;font:9px/1.45 var(--sans)!important;font-variant-numeric:tabular-nums}
+.mem-line-content{color:#424242!important;font:10px/1.8 var(--sans)!important;overflow-wrap:anywhere}
+.mem-line-del{width:22px!important;height:22px!important;margin:-2px -3px 0 0;color:#aaa!important;border:0!important;border-radius:0!important;background:transparent!important;font:16px/1 var(--sans)!important}
+.mem-group-more{padding:8px 0 1px!important;color:#555!important;font:9px/1.5 var(--sans)!important;border-bottom:1px solid #bbb;width:fit-content}
+.mem-empty{text-align:left!important;color:#aaa!important;padding:21px 0!important;font-size:10px!important}
+.mem-summary-heading{border-bottom:1px solid #171717}
+.mem-inline-toggle{padding:2px 0 5px!important;border:0!important;border-bottom:1px solid #999!important;border-radius:0!important;background:transparent!important;color:#555!important;font:italic 13px/1 var(--serif)!important;white-space:nowrap}
+#summarySettingsCard{display:none!important}#summarySettingsCard.is-open{display:block!important}
+.sum-row{gap:12px;margin:13px 0 7px!important}.sum-row:first-child{margin-top:0!important}
+.sum-label{color:#555!important;font:10px/1.5 var(--sans)!important}.sum-value{color:#171717!important;font:600 10px/1.5 var(--sans)!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum-seg{gap:12px!important;padding:0!important;border-radius:0!important;background:transparent!important}
+.sum-seg-btn{position:relative;padding:7px 0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#999!important;font:9px/1.4 var(--sans)!important;box-shadow:none!important}
+.sum-seg-btn.active{color:#171717!important;font-weight:700!important;box-shadow:none!important}.sum-seg-btn.active:after{content:"";position:absolute;left:0;right:0;bottom:1px;height:1px;background:#171717}
+.sum-slider{height:2px!important;margin:4px 0 10px!important;border-radius:0!important;background:#e5e5e5!important}
+.sum-slider::-webkit-slider-thumb{width:12px!important;height:12px!important;border:1px solid #171717!important;border-radius:50%!important;background:#fff!important;box-shadow:none!important}
+.sum-slider::-moz-range-thumb{width:12px!important;height:12px!important;border:1px solid #171717!important;border-radius:50%!important;background:#fff!important;box-shadow:none!important}
+.fold-card{margin:0!important;overflow:hidden;border:0!important;border-top:1px solid #e5e5e5!important;border-radius:0!important;background:transparent!important}
+.fold-card:last-of-type{border-bottom:1px solid #e5e5e5!important}
+.fold-head{position:relative;min-height:51px;gap:10px!important;padding:14px 23px 14px 0!important;cursor:pointer;transition:opacity .2s}
+.fold-head:active{opacity:.6}.fold-title{color:#222!important;font:500 11px/1.5 var(--sans)!important}.fold-sub{color:#999!important;font:9px/1.5 var(--sans)!important;text-align:right}
+.fold-arrow{display:none!important}.fold-head:after{content:"+";position:absolute;right:1px;top:50%;transform:translateY(-50%);color:#777;font:400 17px/1 var(--serif)}.fold-card.open .fold-head:after{content:"−"}
+.fold-body{max-height:0;overflow:hidden;transition:max-height .25s ease}.fold-card.open .fold-body{max-height:3000px!important}.fold-inner{padding:0 0 17px!important}
+.toggle-row{padding:11px 0!important}.toggle-label{color:#222!important;font-size:10px!important}.toggle-hint{color:#999!important;font-size:9px!important;line-height:1.7}
+.mem-toggle{width:37px!important;height:21px!important;border-radius:20px!important;background:#e0e0e0!important}.mem-toggle:after{width:17px!important;height:17px!important;top:2px!important;left:2px!important;background:#fff!important;box-shadow:0 1px 2px rgba(0,0,0,.15)!important}
+.mem-toggle.on{background:#171717!important}.mem-toggle.on:after{left:18px!important}
+.num-input{height:36px!important;border:0!important;border-bottom:1px solid #ccc!important;border-radius:0!important;background:transparent!important;padding:0 2px!important;color:#222!important;font:12px/1.4 var(--sans)!important}
+.field-label{margin:12px 0 6px!important;color:#999!important;font:9px/1.5 var(--sans)!important;letter-spacing:.04em}
+.btn-primary,.btn-ghost{min-height:34px!important;height:auto!important;padding:7px 0!important;border:0!important;border-bottom:1px solid #bbb!important;border-radius:0!important;background:transparent!important;color:#222!important;font:10px/1.4 var(--sans)!important;letter-spacing:.02em}
+.btn-primary{border-bottom-color:#171717!important;font-weight:650!important}.btn-primary:active,.btn-ghost:active{transform:translateY(1px);opacity:.65}
+.manual-banner{margin:0 0 5px!important;padding:12px 0!important;border:0!important;border-top:1px solid #e5e5e5!important;border-bottom:1px solid #e5e5e5!important;border-radius:0!important;background:transparent!important;color:#777!important;font:10px/1.8 var(--sans)!important}
+.manual-banner b{color:#171717!important;font:400 24px/1 var(--serif)!important}
+.cat-grid{gap:6px 13px!important;margin:9px 0 5px!important}
+.cat-chip{padding:5px 0!important;border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:transparent!important;color:#888!important;font:9px/1.4 var(--sans)!important}
+.cat-chip.on{border-bottom-color:#171717!important;background:transparent!important;color:#171717!important;font-weight:650!important}
+.lib-item,.dedup-item,.merge-est{display:block;margin-top:8px!important;padding:12px 0!important;border:0!important;border-top:1px solid #e8e8e8!important;border-radius:0!important;background:transparent!important}
+.lib-text{margin-bottom:7px!important;color:#333!important;font:10px/1.85 var(--sans)!important;overflow-wrap:anywhere}
+.lib-meta{margin:7px 0 9px!important;color:#999!important;font-size:8px!important;line-height:1.7}
+.lib-tag{display:inline-block;padding:0!important;margin:0 8px 3px 0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#888!important;font:8px/1.4 var(--sans)!important}
+.lib-tag.fixed{background:transparent!important;color:#171717!important;text-decoration:underline;text-underline-offset:3px}
+.lib-actions{gap:12px!important}
+.lib-btn{min-height:26px!important;height:auto!important;padding:4px 0!important;border:0!important;border-bottom:1px solid #ccc!important;border-radius:0!important;background:transparent!important;color:#555!important;font:9px/1.4 var(--sans)!important}
+.lib-btn.dark{background:transparent!important;border-color:#171717!important;color:#171717!important}.lib-btn.ghost{background:transparent!important;border-color:#ddd!important;color:#777!important}
+.lib-empty{padding:17px 0!important;color:#aaa!important;font:10px/1.8 var(--sans)!important}
+.tool-row{gap:15px!important;margin-top:7px!important}.tool-note{color:#999!important;font:9px/1.8 var(--sans)!important}
+.dedup-check{width:15px!important;height:15px!important;border-radius:50%!important;border-color:#aaa!important}.dedup-check.on{background:#171717!important;border-color:#171717!important}.dedup-check.on:after{width:5px!important;height:5px!important;border-radius:50%!important;background:#fff!important}
+.dedup-text,.merge-est{color:#666!important;font:10px/1.8 var(--sans)!important}.dedup-text b,.merge-est b{color:#222!important}
+.mem-safe-bottom{height:calc(10px + env(safe-area-inset-bottom,0px))!important;flex-shrink:0;background:#fff!important}
+@media(max-width:480px){body{background:#fff!important}.phone-mockup{width:100vw!important}.mem-header{padding-left:23px!important;padding-right:23px!important}.mem-scroll-area{padding-left:23px!important;padding-right:23px!important}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+</style>
+<style id="memory-space-framework">
+/* 统一框架：顶部两段主导航（记忆 / 整理）+ 记忆视图切换。
+   替代先前的多层抽屉与重复入口。所有功能节点与 ID 保持原位。 */
+.mem-tabs{display:flex;gap:20px;flex-shrink:0;padding:0 24px;border-bottom:1px solid #171717;background:#fff}
+.mem-tab{position:relative;border:0;border-bottom:2px solid transparent;background:transparent;padding:11px 0 8px;color:#999;font:600 10px/1 var(--sans);letter-spacing:.14em;cursor:pointer}
+.mem-tab.active{color:#171717;border-bottom-color:#171717}
+.mem-view[hidden],.mem-subview[hidden]{display:none!important}
+.mem-view>.mem-section-title:first-child{margin-top:14px!important}
+.mem-subtabs{position:sticky;top:0;z-index:20;display:flex;gap:16px;margin:20px 0 4px;padding:10px 0 9px;border-bottom:1px solid #e8e8e8;background:#fff}
+.mem-subtab{border:0;background:transparent;padding:3px 0 5px;color:#999;font:10px/1.4 var(--sans);cursor:pointer}
+.mem-subtab.active{color:#171717;font-weight:650;border-bottom:1px solid #171717}
+.mem-scope-note{display:block;color:#999!important;font:9px/1.7 var(--sans)!important;margin:-4px 0 7px!important}
+/* 时间流：由全屏抽屉改为页内常驻视图（ID 与结构保留，v2 依赖节点仍在位） */
+.mem-stream-drawer{position:static!important;inset:auto!important;z-index:auto!important;display:block!important;align-items:stretch!important;background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.mem-stream-panel{max-height:none!important;min-height:0!important;padding:0!important;background:transparent!important;box-shadow:none!important;animation:none!important}
+.mem-stream-heading{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:10px!important;margin-bottom:2px!important;border-bottom:1px solid #e5e5e5!important}
+.mem-stream-heading strong{font:400 22px/1 var(--serif);letter-spacing:-.05em;color:#171717}
+.mem-stream-heading span{font:8px/1 var(--sans);color:#999;letter-spacing:.15em}
+.mem-stream-panel .mem-list-container{max-height:240px!important;overflow:hidden!important;position:relative;transition:max-height .3s ease}
+.mem-stream-panel .mem-list-container.expanded{max-height:100%!important;overflow:visible!important}
+.mem-stream-toggle{display:none;align-items:center;justify-content:center;width:100%;padding:8px 0;margin-top:4px;border:0;background:transparent;color:#999;cursor:pointer}
+.mem-stream-toggle.show{display:flex}
+.mem-stream-toggle svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .3s ease}
+.mem-stream-toggle.expanded svg{transform:rotate(180deg)}
+/* 返回按钮：回到左上角箭头样式 */
+.mem-back{left:16px!important;right:auto!important;top:calc(62px + env(safe-area-inset-top,0px))!important;display:flex!important;align-items:center!important;width:auto!important;height:24px!important;opacity:0.7}
+.mem-back:before{content:none!important}
+.mem-back svg{display:block!important;width:16px!important;height:16px!important}
+@media(max-width:480px){.mem-tabs{padding-left:23px;padding-right:23px}}
+/* 概览面板：默认收拢为一行摘要，点击展开（面板内容由 v2 注入） */
+</style>
+<style>
+    body, body .mem-card-glass, body .fold-card, body .mem-stream-panel { background: #fff !important; }
+    body .mem-card-glass, body .fold-card, body .lib-item {
+        border: 0 !important; border-radius: 16px !important; box-shadow: 0 2px 14px #00000010 !important;
+    }
+    body .lib-item { padding: 14px; margin: 0 0 12px; background: #fff; }
+    body .lib-text { color: #333; font-size: 14px; overflow-wrap: anywhere; }
+    body .fold-head, body .mem-subtabs, body .mem-stream-heading, body .mem-subtab { border: 0 !important; }
+    body .mem-subtab.active { background: #f5f5f5; border-radius: 10px; color: #111; }
+    body .mem-stream-panel .mem-list-container { max-height: none !important; overflow: visible !important; }
+    #memoryClear { min-height: 44px; padding: 0 8px; background: #fff; color: #444; border: 0; font-size: 12px; }
+    #memoryClear:disabled { opacity: .45; }
+    .memory-view-actions { display: flex; justify-content: flex-end; margin: 8px 0; }
+</style>
+</head>
+<body>
+<div class="phone-mockup">
+    <!-- 状态栏 -->
+    <div class="status-bar">
+        <span id="status-time">9:41</span>
+    </div>
+
+    <!-- 记忆空间页面 -->
+    <div class="mem-page" id="memory-page">
+        <div class="mem-header">
+            <div class="mem-header-row">
+                <div class="mem-back" onclick="window.location.href='../../index.html';">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </div>
+                <span class="mem-title">记忆空间</span>
+            </div>
+        </div>
+
+        <!-- 两段主导航：记忆（看内容）/ 整理（做操作） -->
+        <nav class="mem-tabs" aria-label="记忆空间分区">
+            <button type="button" class="mem-tab active" data-tab="memory">记忆</button>
+            <button type="button" class="mem-tab" data-tab="studio">整理</button>
+        </nav>
+
+        <div class="mem-scroll-area">
+
+            <!-- ===== 记忆：只看 ===== -->
+            <section class="mem-view" data-view="memory">
+                <div class="mem-section-title">角色</div>
+                <div class="mem-card-glass" style="padding-top:14px !important;">
+                    <div class="char-picker" id="charPicker"></div>
+                </div>
+
+                <!-- 今日碎片（v2 会改写为「最近一次真实对话」） -->
+                <div class="mem-card-glass">
+                    <div class="mem-label">今日碎片</div>
+                    <div id="mem-daily-mood" class="mem-mood-text">载入中...</div>
+                    <div id="mem-daily-event" class="mem-event-text">捕捉思维中...</div>
+                </div>
+
+                <!-- 记忆的两种视图：原始聊天时间流 / 提炼后的长期记忆 -->
+                <div class="mem-subtabs" role="tablist" aria-label="记忆视图">
+                    <button type="button" class="mem-subtab active" data-sub="stream">时间流</button>
+                    <button type="button" class="mem-subtab" data-sub="library">记忆库</button>
+                </div>
+
+                <div class="memory-view-actions"><button type="button" id="memoryClear">清空当前记忆</button></div>
+
+                <div class="mem-subview" data-sub="stream">
+                    <div class="mem-stream-drawer open" id="mem-stream-drawer">
+                        <section class="mem-drawer-panel mem-stream-panel" role="region" aria-label="聊天时间流">
+                            <div class="mem-stream-heading">
+                                <strong>聊天时间流</strong>
+                            </div>
+                            <div id="mem-list" class="mem-list-container"></div>
+                        </section>
+                    </div>
+                </div>
+
+                <div class="mem-subview" data-sub="library" hidden>
+                    <div class="fold-card open" id="libCard">
+                        <div class="fold-head" id="libHead">
+                            <span class="fold-title">记忆库</span>
+                            <span class="fold-sub" id="libSub">暂无记忆</span>
+                            <svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                        </div>
+                        <div class="fold-body">
+                            <div class="fold-inner" id="libList"></div>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+            <!-- ===== 整理：只做 ===== -->
+            <section class="mem-view" data-view="studio" hidden>
+                <div class="mem-section-title">自动总结</div>
+                <div class="fold-card" id="autoCard">
+                    <div class="fold-head" id="autoHead">
+                        <span class="fold-title">自动总结</span>
+                        <span class="fold-sub" id="autoSub">已开启 · 每20条提醒</span>
+                        <svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </div>
+                    <div class="fold-body">
+                        <div class="fold-inner">
+                            <div class="toggle-row">
+                                <div>
+                                    <div class="toggle-label">总结提醒</div>
+                                    <div class="toggle-hint">只提醒，不会自动扣费；确认后每次整理最多 30 条，并额外调用一次 API</div>
+                                </div>
+                                <div class="mem-toggle on" id="autoToggle"></div>
+                            </div>
+                            <div class="field-label">触发阈值</div>
+                            <span class="mem-scope-note">作用于聊天页：未整理消息累计到该条数时弹出提醒。</span>
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <input type="number" class="num-input" id="autoInterval" min="1" max="200" style="flex:1;">
+                                <span style="font-size:0.688rem;color:#999;white-space:nowrap;">1 ~ 200 条</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mem-section-title">手动总结</div>
+                <div class="fold-card" id="manualCard">
+                    <div class="fold-head" id="manualHead">
+                        <span class="fold-title">手动总结</span>
+                        <span class="fold-sub" id="manualSub">选择范围与分类</span>
+                        <svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </div>
+                    <div class="fold-body">
+                        <div class="fold-inner">
+                            <div class="manual-banner">当前有 <b id="unsumCount">0</b> 条消息待整理。每次最多处理 30 条，完整原文不会被覆盖。</div>
+                            <div class="field-label">总结分类</div>
+                            <div class="cat-grid" id="catChips">
+                                <button type="button" class="cat-chip on" data-cat="plot">剧情</button>
+                                <button type="button" class="cat-chip on" data-cat="key">关键事件</button>
+                                <button type="button" class="cat-chip on" data-cat="detail">生活细节</button>
+                                <button type="button" class="cat-chip on" data-cat="anniversary">纪念日</button>
+                                <button type="button" class="cat-chip on" data-cat="preference">互动偏好</button>
+                            </div>
+                            <div class="field-label">只总结最近</div>
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <input type="number" class="num-input" id="manualRange" min="1" max="200" value="30" style="flex:1;">
+                                <span style="font-size:0.688rem;color:#999;white-space:nowrap;">条</span>
+                            </div>
+                            <div style="display:flex;gap:10px;margin-top:14px;">
+                                <button type="button" class="btn-ghost" id="btnManualRecent">总结最近30条</button>
+                                <button type="button" class="btn-primary" id="btnManualAll">整理下一批未总结</button>
+                            </div>
+                            <div style="display:flex;gap:10px;margin-top:10px;">
+                                <button type="button" class="btn-ghost" id="btnManualBusy" style="display:none;">正在总结...</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mem-section-title">记忆工具</div>
+                <div class="fold-card" id="toolCard">
+                    <div class="fold-head" id="toolHead">
+                        <span class="fold-title">记忆工具</span>
+                        <span class="fold-sub" id="toolSub">去重与合并</span>
+                        <svg class="fold-arrow" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                    </div>
+                    <div class="fold-body">
+                        <div class="fold-inner">
+                            <div class="tool-row">
+                                <button type="button" class="btn-ghost" id="btnDedup">快速去重</button>
+                                <button type="button" class="btn-primary" id="btnMerge">智能合并</button>
+                            </div>
+                            <div id="toolResult"></div>
+                            <div class="tool-note">快速去重为纯本地算法，不消耗额度；智能合并会调用 AI，固定记忆与关键事件、纪念日不会被合并。</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mem-section-title mem-summary-heading" style="margin-top:28px;">
+                    <span>高级参数</span>
+                    <button type="button" class="mem-inline-toggle" id="summarySettingsToggle" aria-expanded="false">调节 +</button>
+                </div>
+                <div class="mem-card-glass" id="summarySettingsCard">
+                    <div class="sum-row">
+                        <div class="sum-label">总结模式</div>
+                        <div class="sum-seg">
+                            <button class="sum-seg-btn active" data-mode="separate" type="button">分开总结</button>
+                            <button class="sum-seg-btn" data-mode="merge" type="button">合并总结</button>
+                        </div>
+                    </div>
+                    <div class="sum-row">
+                        <div class="sum-label">总结回合数</div>
+                        <div class="sum-value" id="sum-turns-val">20 轮</div>
+                    </div>
+                    <span class="mem-scope-note">与上方「触发阈值」不是同一个值；此项目前没有逻辑读取它。</span>
+                    <input type="range" class="sum-slider" id="sum-turns" min="5" max="50" value="20">
+                    <div class="sum-row">
+                        <div class="sum-label">总结最少字数</div>
+                        <div class="sum-value" id="sum-min-chars-val">100 字</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-min-chars" min="50" max="500" step="10" value="100">
+                    <div class="sum-row">
+                        <div class="sum-label">单次总结最多生成</div>
+                        <div class="sum-value" id="sum-max-output-val">500 字</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-max-output" min="100" max="1000" step="50" value="500">
+                    <div class="sum-row">
+                        <div class="sum-label">核心记忆重要阈值</div>
+                        <div class="sum-value" id="sum-core-threshold-val">70</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-core-threshold" min="0" max="100" value="70">
+                    <div class="sum-row">
+                        <div class="sum-label">长期记忆重要阈值</div>
+                        <div class="sum-value" id="sum-long-threshold-val">50</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-long-threshold" min="0" max="100" value="50">
+                    <div class="sum-row">
+                        <div class="sum-label">核心记忆单条上限</div>
+                        <div class="sum-value" id="sum-core-max-val">200 字</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-core-max" min="50" max="500" step="10" value="200">
+                    <div class="sum-row">
+                        <div class="sum-label">长期记忆单条上限</div>
+                        <div class="sum-value" id="sum-long-max-val">500 字</div>
+                    </div>
+                    <input type="range" class="sum-slider" id="sum-long-max" min="100" max="1000" step="50" value="500">
+                </div>
+            </section>
+
+        </div>
+        <div class="mem-safe-bottom"></div>
+    </div>
+</div>
+
+<script src="../../shared/js/memory.js?v=20261013c"></script>
+<script>
+    // ===== 记忆总结设置 =====
+    const SUM_KEY = 'memory_summary_config';
+    const sumDefaults = {
+        mode: 'separate',
+        turns: 20,
+        minChars: 100,
+        maxOutput: 500,
+        coreThreshold: 70,
+        longThreshold: 50,
+        coreMax: 200,
+        longMax: 500
+    };
+    let sumConfig = { ...sumDefaults };
+    try {
+        const saved = JSON.parse(localStorage.getItem(SUM_KEY));
+        if (saved) sumConfig = { ...sumDefaults, ...saved };
+    } catch(e) {}
+
+    function saveSum() {
+        localStorage.setItem(SUM_KEY, JSON.stringify(sumConfig));
+    }
+
+    // 分段切换
+    document.querySelectorAll('.sum-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.sum-seg-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            sumConfig.mode = btn.dataset.mode;
+            saveSum();
+        });
+    });
+    document.querySelectorAll('.sum-seg-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === sumConfig.mode);
+    });
+
+    // 滑块绑定
+    function bindSlider(id, valId, suffix) {
+        const el = document.getElementById(id);
+        const valEl = document.getElementById(valId);
+        if (!el || !valEl) return;
+        const keyMap = {
+            'sum-turns': 'turns',
+            'sum-min-chars': 'minChars',
+            'sum-max-output': 'maxOutput',
+            'sum-core-threshold': 'coreThreshold',
+            'sum-long-threshold': 'longThreshold',
+            'sum-core-max': 'coreMax',
+            'sum-long-max': 'longMax'
+        };
+        const key = keyMap[id];
+        el.value = sumConfig[key];
+        valEl.textContent = sumConfig[key] + (suffix || '');
+        el.addEventListener('input', () => {
+            sumConfig[key] = parseInt(el.value);
+            valEl.textContent = sumConfig[key] + (suffix || '');
+            saveSum();
+        });
+    }
+    bindSlider('sum-turns', 'sum-turns-val', ' 轮');
+    bindSlider('sum-min-chars', 'sum-min-chars-val', ' 字');
+    bindSlider('sum-max-output', 'sum-max-output-val', ' 字');
+    bindSlider('sum-core-threshold', 'sum-core-threshold-val', '');
+    bindSlider('sum-long-threshold', 'sum-long-threshold-val', '');
+    bindSlider('sum-core-max', 'sum-core-max-val', ' 字');
+    bindSlider('sum-long-max', 'sum-long-max-val', ' 字');
+
+    // ===== 角色选择 + 记忆管理 =====
+    const CHAR_STORAGE = 'ai_custom_characters';
+    const GROUP_STORAGE = 'phone_groups';
+    const PERSON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    let currentMemId = null;
+
+    const CAT_LABEL = { key: '关键事件', plot: '剧情', detail: '生活细节', anniversary: '纪念日', preference: '互动偏好' };
+    const STATUS_LABEL = { pending: '待确认', confirmed: '已确认', fixed: '已固定' };
+
+    var _storage = window.PhoneStorage;
+
+    function loadCharacters() {
+        if (_storage) return _storage.getCharacters();
+        try {
+            const raw = localStorage.getItem(CHAR_STORAGE);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+    function loadGroups() {
+        if (_storage) return _storage.getGroups();
+        try {
+            const raw = localStorage.getItem(GROUP_STORAGE);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+    function loadMemories(id) {
+        if (_storage) return _storage.getMemories(id);
+        try {
+            const raw = localStorage.getItem('chat_memories_' + id);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+    function saveMemories(id, arr) {
+        if (_storage) return _storage.saveMemories(id, arr);
+        try { localStorage.setItem('chat_memories_' + id, JSON.stringify(arr)); return true; } catch (e) { return false; }
+    }
+    function readHistory(id) {
+        if (_storage) return _storage.getChatHistory(id);
+        try {
+            const raw = localStorage.getItem('chat_history_' + id);
+            const arr = raw ? JSON.parse(raw) : [];
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+    }
+    function readProcessed(id) {
+        const n = parseInt(localStorage.getItem('chat_summary_processed_' + id), 10);
+        return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+    }
+    function readAutoOn(id) { return localStorage.getItem('chat_summary_auto_' + id) !== '0'; }
+    function readInterval(id) {
+        let n = parseInt(localStorage.getItem('chat_summary_interval_' + id), 10);
+        if (isNaN(n) || n < 1) n = 20;
+        if (n > 200) n = 200;
+        return n;
+    }
+    function escapeHtml(s) { return String(s || '').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+    // ---- 角色选择器 ----
+    function renderCharPicker() {
+        const picker = document.getElementById('charPicker');
+        const groupIds = new Set(loadGroups().filter(group => group?.id != null).map(group => String(group.id)));
+        const items = loadCharacters().filter(character => (
+            character?.id != null && character.type !== 'group' && character.isGroup !== true &&
+            !groupIds.has(String(character.id))
+        ));
+        if (!items.length) {
+            currentMemId = null;
+            picker.innerHTML = '<div style="font-size:0.75rem;color:#999;padding:8px 0;">还没有角色，去联系人页添加吧</div>';
+            return;
+        }
+        if (!currentMemId || !items.some(i => String(i.id) === String(currentMemId))) {
+            currentMemId = items[0].id;
+        }
+        picker.innerHTML = items.map(it => {
+            const av = it.avatar ? '<img src="' + it.avatar + '" alt="">' : PERSON_SVG;
+            return '<div class="char-item' + (String(it.id) === String(currentMemId) ? ' active' : '') + '" data-id="' + it.id + '">' +
+                '<div class="char-avatar">' + av + '</div>' +
+                '<div class="char-name">' + escapeHtml(it.name) + '</div>' +
+            '</div>';
+        }).join('');
+        picker.querySelectorAll('.char-item').forEach(el => {
+            el.addEventListener('click', function () {
+                currentMemId = this.getAttribute('data-id');
+                picker.querySelectorAll('.char-item').forEach(x => x.classList.remove('active'));
+                this.classList.add('active');
+                refreshAll();
+            });
+        });
+    }
+
+    // ---- 自动总结 ----
+    function refreshAutoUI() {
+        const on = readAutoOn(currentMemId);
+        const n = readInterval(currentMemId);
+        document.getElementById('autoToggle').classList.toggle('on', on);
+        document.getElementById('autoSub').textContent = on ? ('已开启 · 每' + n + '条提醒') : '已关闭';
+        document.getElementById('autoInterval').value = n;
+    }
+
+    // ---- 记忆库 ----
+    function refreshLibSub() {
+        const arr = loadMemories(currentMemId);
+        const pending = arr.filter(m => m && m.status === 'pending').length;
+        const fixed = arr.filter(m => m && m.status === 'fixed').length;
+        const el = document.getElementById('libSub');
+        if (!arr.length) { el.textContent = '暂无记忆'; return; }
+        let parts = [arr.length + '条记忆'];
+        if (pending) parts.unshift(pending + '条待确认');
+        if (fixed) parts.push(fixed + '条已固定');
+        el.textContent = parts.join(' · ');
+    }
+    let renderedMemories = [];
+    function renderLib() {
+        const list = document.getElementById('libList');
+        renderedMemories = loadMemories(currentMemId);
+        const arr = renderedMemories.map((memory, index) => ({ memory, index })).filter(entry => entry.memory);
+        refreshLibSub();
+        if (!arr.length) {
+            list.innerHTML = '<div class="lib-empty">暂无记忆，总结后会自动生成</div>';
+            return;
+        }
+        const order = { fixed: 0, pending: 1, confirmed: 2 };
+        arr.sort((a, b) => (order[a.memory.status] ?? 3) - (order[b.memory.status] ?? 3));
+        list.innerHTML = arr.map(({ memory: m, index: i }) => {
+            const st = m.status || 'confirmed';
+            const tagCls = st === 'pending' ? 'pending' : (st === 'fixed' ? 'fixed' : '');
+            let btns = '';
+            if (st === 'pending') {
+                btns = '<button type="button" class="lib-btn dark" data-act="confirm" data-i="' + i + '">确认记忆</button>' +
+                       '<button type="button" class="lib-btn" data-act="fix" data-i="' + i + '">钉住</button>' +
+                       '<button type="button" class="lib-btn ghost" data-act="del" data-i="' + i + '">删除</button>';
+            } else if (st === 'confirmed') {
+                btns = '<button type="button" class="lib-btn" data-act="fix" data-i="' + i + '">钉住</button>' +
+                       '<button type="button" class="lib-btn ghost" data-act="del" data-i="' + i + '">删除</button>';
+            } else {
+                btns = '<button type="button" class="lib-btn" data-act="unfix" data-i="' + i + '">取消钉住</button>' +
+                       '<button type="button" class="lib-btn ghost" data-act="del" data-i="' + i + '">删除</button>';
+            }
+            return '<div class="lib-item">' +
+                '<div class="lib-text">' + escapeHtml(m.content || m.text) + '</div>' +
+                '<div class="lib-meta">' +
+                    '<span class="lib-tag ' + tagCls + '">' + (STATUS_LABEL[st] || '已确认') + '</span>' +
+                    '<span class="lib-tag">' + (CAT_LABEL[m.category] || '生活细节') + '</span>' +
+                    '<span class="lib-tag">重要性 ' + (m.importance || 3) + '/5</span>' +
+                '</div>' +
+                '<div class="lib-actions">' + btns + '</div>' +
+            '</div>';
+        }).join('');
+    }
+
+    // ---- 手动总结 ----
+    function refreshManual() {
+        const total = readHistory(currentMemId).length;
+        const processed = readProcessed(currentMemId);
+        const unsum = processed > total ? total : total - processed;
+        document.getElementById('unsumCount').textContent = unsum;
+    }
+    function getSelectedCats() {
+        const chips = document.querySelectorAll('#catChips .cat-chip.on');
+        return Array.from(chips).map(c => c.getAttribute('data-cat'));
+    }
+    function getAiConfig() {
+        try { return JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch (e) { return {}; }
+    }
+    async function runSummary(historySlice, isAll, processedTo) {
+        const summaryId = currentMemId;
+        const commitSummary = _storage?.beginMemorySummary?.(summaryId);
+        if (!commitSummary) { alert('记忆存储不可用，整理进度未推进'); return; }
+        const revision = _storage.getMemoryArchive(summaryId).revision;
+        const config = getAiConfig();
+        const apiKey = (config.apiKey || '').trim();
+        if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
+        if (!historySlice.length) { alert('没有可总结的消息'); return; }
+        const cats = getSelectedCats();
+        const catNames = cats.map(c => CAT_LABEL[c]).join('、');
+        let transcript = historySlice.map(m => {
+            if (!m || m.isError || m.role === 'system_error') return '';
+            const who = (m.role === 'sent' || m.role === 'user') ? '用户' : '角色';
+            return who + '：' + String(m.text || m.content || m.desc || '').trim();
+        }).filter(Boolean).join('\n');
+        // Keep summary input bounded. The original messages are never changed or deleted.
+        if (transcript.length > 4000) transcript = transcript.slice(0, 3800) + '\n…（摘要输入达到上限，原文仍完整保留）';
+        const btn = isAll ? document.getElementById('btnManualAll') : document.getElementById('btnManualRecent');
+        btn.disabled = true;
+        const oldText = btn.textContent;
+        btn.textContent = '正在总结...';
+        try {
+            const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+            const text = (await window.PhoneAPI.complete({
+                apiConfig: config,
+                temperature: 0.3,
+                timeoutMs: 30000,
+                onDiagnostic: () => {},
+                maxTokens: Math.max(100, Math.min(1200, Number(sumConfig.maxOutput) || 500)),
+                messages: [
+                    { role: 'system', content: '你是记忆整理助手。阅读聊天记录，只提取以下分类的记忆：' + catNames + '。每条记忆输出一个 JSON 对象：{"content":"简短陈述","category":"' + cats.join('|') + '","importance":1到5的整数}。importance：关键事件5，重要4，一般3。只输出 JSON 数组，不要解释；没有值得记住的事就输出 []。' },
+                    { role: 'user', content: '聊天记录：\n' + transcript }
+                ]
+            })).trim();
+            if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || _storage.getMemoryArchive(summaryId).revision !== revision) return;
+            const jsonMatch = text.match(/\[[\s\S]*\]/);
+            if (!jsonMatch) throw new Error('memory-json-invalid');
+            let items;
+            try { items = JSON.parse(jsonMatch[0]); } catch (e) { throw new Error('memory-json-invalid'); }
+            if (!Array.isArray(items)) throw new Error('memory-json-invalid');
+
+            const recall = window.MemoryRecall;
+            const read = recall && typeof recall.readSummaryMemories === 'function' && recall.readSummaryMemories(summaryId);
+            if (!read || !read.ok || typeof recall.mergeSummaryItems !== 'function' ||
+                !_storage || typeof _storage.saveMemories !== 'function') {
+                alert('记忆存储读取失败，未保存，整理进度未推进。请检查存储后重试');
+                return;
+            }
+            const mems = read.value;
+            const now = Date.now();
+            const merged = recall.mergeSummaryItems(mems, items, {
+                now:now, roleId:summaryId, source:'manual-summary', messageCount:historySlice.length
+            });
+            const autoN = merged.confirmed, pendingN = merged.pending, reinforcedN = merged.reinforced;
+            // Recent-N summaries must not consume the chronological backlog.
+            if (!await commitSummary(mems, isAll ? processedTo : null, now)) {
+                alert('记忆或进度保存失败，请刷新核对后重试');
+                refreshManual();
+                renderLib();
+                return;
+            }
+            let msg = '已整理：' + autoN + ' 条新记忆';
+            if (pendingN > 0) msg += '，' + pendingN + ' 条待确认';
+            if (reinforcedN > 0) msg += '，强化旧记忆 ' + reinforcedN + ' 条';
+            document.dispatchEvent(new Event('memory-space-change'));
+            alert(msg);
+        } catch (err) {
+            alert('总结失败：' + (err.name === 'AbortError' ? '请求超时' : (err.message === 'memory-json-invalid' ? '返回格式不正确，进度未推进，可以重试' : '网络错误')));
+        } finally {
+            btn.disabled = false;
+            btn.textContent = oldText;
+        }
+    }
+
+    // ---- 记忆工具 ----
+    function normalizeText(s) {
+        return String(s || '').replace(/[，。！？、,.!?…\s：:；;"'“”]/g, '').toLowerCase();
+    }
+    function simScore(a, b) {
+        const A = normalizeText(a), B = normalizeText(b);
+        if (!A.length || !B.length) return 0;
+        if (A === B) return 1;
+        const grams = t => {
+            const s = new Set();
+            for (let i = 0; i < t.length - 1; i++) s.add(t.substr(i, 2));
+            return s;
+        };
+        const setA = grams(A), setB = grams(B);
+        let inter = 0;
+        setA.forEach(g => { if (setB.has(g)) inter++; });
+        const union = setA.size + setB.size - inter;
+        // 覆盖度：共同片段占较短文本的比例（包含式重复得高分）
+        const shortLen = Math.min(setA.size, setB.size);
+        const cover = shortLen ? inter / shortLen : 0;
+        const jaccard = union ? inter / union : 0;
+        return Math.max(jaccard, cover);
+    }
+    // 快速去重：候选 = 非 fixed、非 key/anniversary；找出高度相似（≥0.8）的重复条目
+    function findDupes() {
+        const arr = loadMemories(currentMemId);
+        const cands = arr.map((m, i) => ({ m, i }))
+            .filter(x => x.m.status !== 'fixed' && x.m.category !== 'key' && x.m.category !== 'anniversary');
+        const dupePairs = [];
+        for (let a = 0; a < cands.length; a++) {
+            for (let b = a + 1; b < cands.length; b++) {
+                const score = simScore(cands[a].m.content, cands[b].m.content);
+                if (score >= 0.8) dupePairs.push({ keep: cands[a], dupe: cands[b], score });
+            }
+        }
+        // 一条重复只保留首次出现的 pairing，避免重复展示
+        const seen = new Set();
+        const pairs = [];
+        dupePairs.forEach(p => {
+            if (seen.has(p.dupe.i)) return;
+            seen.add(p.dupe.i);
+            pairs.push(p);
+        });
+        return pairs;
+    }
+    function renderDedupPreview() {
+        const box = document.getElementById('toolResult');
+        const dedupRoleId = currentMemId;
+        if (!dedupRoleId) return;
+        // The preview's numeric positions are valid only for this exact role/history revision.
+        const dedupSnapshot = JSON.stringify(loadMemories(dedupRoleId));
+        const pairs = findDupes();
+        if (!pairs.length) {
+            box.innerHTML = '<div class="merge-est">未发现高度相似的重复记忆。</div>';
+            return;
+        }
+        box.innerHTML = '<div class="field-label" style="margin-top:14px;">发现 ' + pairs.length + ' 组相似记忆，勾选后删除：</div>' +
+            pairs.map((p, idx) =>
+                '<div class="dedup-item" data-idx="' + idx + '">' +
+                    '<div class="dedup-check on" data-idx="' + idx + '"></div>' +
+                    '<div class="dedup-text">' +
+                        '<b>' + escapeHtml(p.dupe.m.content) + '</b><br>' +
+                        '与「' + escapeHtml(p.keep.m.content) + '」相似度 ' + Math.round(p.score * 100) + '%' +
+                    '</div>' +
+                '</div>').join('') +
+            '<div style="display:flex;gap:10px;margin-top:12px;">' +
+                '<button type="button" class="btn-ghost" id="btnDedupCancel">取消</button>' +
+                '<button type="button" class="btn-primary" id="btnDedupConfirm">删除已勾选</button>' +
+            '</div>';
+        box.querySelectorAll('.dedup-check').forEach(chk => {
+            chk.addEventListener('click', () => {
+                chk.classList.toggle('on');
+            });
+        });
+        document.getElementById('btnDedupCancel').addEventListener('click', () => { box.innerHTML = ''; });
+        document.getElementById('btnDedupConfirm').addEventListener('click', () => {
+            const delIdx = new Set();
+            box.querySelectorAll('.dedup-check.on').forEach(chk => {
+                const idx = parseInt(chk.getAttribute('data-idx'), 10);
+                if (!isNaN(idx) && pairs[idx]) delIdx.add(pairs[idx].dupe.i);
+            });
+            if (!delIdx.size) { alert('没有勾选任何条目'); return; }
+            if (String(currentMemId) !== String(dedupRoleId)) {
+                alert('角色已切换，请重新检查重复记忆');
+                box.innerHTML = '';
+                return;
+            }
+            let arr = loadMemories(dedupRoleId);
+            if (JSON.stringify(arr) !== dedupSnapshot) {
+                alert('记忆已更新，请重新检查重复记忆');
+                box.innerHTML = '';
+                return;
+            }
+            arr = arr.filter((m, i) => !delIdx.has(i));
+            if (!saveMemories(dedupRoleId, arr)) { alert('记忆保存失败，删除未完成，请检查存储空间'); return; }
+            box.innerHTML = '';
+            alert('已删除 ' + delIdx.size + ' 条重复记忆');
+            renderLib();
+        });
+    }
+    // 智能合并预估
+    function mergeEstimate() {
+        const arr = loadMemories(currentMemId);
+        const pools = { plot: [], detail: [], preference: [] };
+        arr.forEach(m => {
+            if (m.status === 'fixed' || m.status === 'pending') return;
+            if (m.category === 'key' || m.category === 'anniversary') return;
+            if (pools[m.category]) pools[m.category].push(m);
+        });
+        const est = [];
+        Object.keys(pools).forEach(cat => {
+            if (pools[cat].length >= 3) {
+                est.push({ cat, from: pools[cat].length, to: Math.max(1, Math.round(pools[cat].length / 2)) });
+            }
+        });
+        return est;
+    }
+    async function doMerge() {
+        const mergeRoleId = currentMemId; // Stable target across AI requests and picker changes.
+        if (!mergeRoleId) return;
+        const est = mergeEstimate();
+        const box = document.getElementById('toolResult');
+        if (!est.length) {
+            box.innerHTML = '<div class="merge-est">暂无可合并的记忆（需要同分类已确认记忆至少 3 条，且不含固定记忆、关键事件、纪念日）。</div>';
+            return;
+        }
+        const config = getAiConfig();
+        const apiKey = (config.apiKey || '').trim();
+        if (!apiKey) { alert('请先到设置页配置 API Key'); return; }
+        const totalFrom = est.reduce((s, e) => s + e.from, 0);
+        const totalTo = est.reduce((s, e) => s + e.to, 0);
+        box.innerHTML = '<div class="merge-est">合并预估：<br>' +
+            est.map(e => CAT_LABEL[e.cat] + '：' + e.from + ' 条 → ' + e.to + ' 条').join('<br>') +
+            '<br><br>合计 ' + totalFrom + ' 条 → ' + totalTo + ' 条，固定记忆与关键事件、纪念日不会被合并。</div>' +
+            '<div style="display:flex;gap:10px;margin-top:12px;">' +
+                '<button type="button" class="btn-ghost" id="btnMergeCancel">取消</button>' +
+                '<button type="button" class="btn-primary" id="btnMergeConfirm">确认合并</button>' +
+            '</div>';
+        document.getElementById('btnMergeCancel').addEventListener('click', () => { box.innerHTML = ''; });
+        document.getElementById('btnMergeConfirm').addEventListener('click', async () => {
+            const btn = document.getElementById('btnMergeConfirm');
+            btn.disabled = true;
+            btn.textContent = '合并中...';
+            try {
+                for (const e of est) {
+                    const mems = loadMemories(mergeRoleId);
+                    const pool = mems.filter(m => m.status === 'confirmed' && m.category === e.cat
+                        && m.category !== 'key' && m.category !== 'anniversary');
+                    if (pool.length < 3) continue;
+                    const src = pool.map(m => m.content).join('\n');
+                    const requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                    const sourceSnapshot = JSON.stringify(mems);
+                    const text = (await window.PhoneAPI.complete({
+                        apiConfig: config,
+                        temperature: 0.3,
+                        timeoutMs: 30000,
+                        onDiagnostic: () => {},
+                        messages: [
+                            { role: 'system', content: '你是记忆压缩助手。把零散的记忆浓缩成精炼的概括，去掉重复信息。输出 JSON 数组，每条 {"content":"概括内容","importance":1到5}，数量不超过 ' + e.to + ' 条，importance 取其中最高。不要解释。' },
+                            { role: 'user', content: '分类：' + CAT_LABEL[e.cat] + '\n记忆：\n' + src }
+                        ]
+                    })).trim();
+                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount || JSON.stringify(loadMemories(mergeRoleId)) !== sourceSnapshot) return;
+                    const jsonMatch = text.match(/\[[\s\S]*\]/);
+                    let items = [];
+                    if (jsonMatch) { try { items = JSON.parse(jsonMatch[0]); } catch (err2) {} }
+                    if (!Array.isArray(items) || !items.length) continue;
+                    let arr = loadMemories(mergeRoleId);
+                    // 删除该类原已确认记忆
+                    arr = arr.filter(m => !(m.status === 'confirmed' && m.category === e.cat));
+                    // 追加合并结果
+                    items.forEach(it => {
+                        if (!it || !it.content) return;
+                        arr.push({
+                            content: String(it.content).slice(0, 160),
+                            category: e.cat,
+                            importance: Math.max(1, Math.min(5, parseInt(it.importance, 10) || 3)),
+                            status: 'confirmed',
+                            createdAt: Date.now()
+                        });
+                    });
+                    if (!saveMemories(mergeRoleId, arr)) {
+                        alert('记忆保存失败，合并进度未继续。请检查存储空间后重试');
+                        return;
+                    }
+                }
+                box.innerHTML = '';
+                alert('合并完成');
+                renderLib();
+            } catch (err) {
+                alert('合并失败：' + (err.name === 'AbortError' ? '请求超时' : '网络错误'));
+            }
+        });
+    }
+
+    // ---- 折叠卡片 ----
+    function bindFold(headId, cardId) {
+        const head = document.getElementById(headId);
+        const card = document.getElementById(cardId);
+        head.addEventListener('click', () => {
+            const willOpen = !card.classList.contains('open');
+            document.querySelectorAll('.fold-card.open').forEach(c => c.classList.remove('open'));
+            if (willOpen) {
+                card.classList.add('open');
+                if (cardId === 'libCard') renderLib();
+                if (cardId === 'toolCard') { }
+                if (cardId === 'manualCard') refreshManual();
+            }
+        });
+    }
+
+    // ---- 汇总刷新 ----
+    async function restoreSummary() {
+        const id = currentMemId;
+        const ok = await _storage?.recoverMemorySummary?.(id);
+        if (id !== currentMemId) return false;
+        if (!ok) alert('记忆整理进度无法确认，请刷新核对后重试');
+        return ok;
+    }
+    function refreshAll() {
+        document.getElementById('memoryClear').disabled = !currentMemId;
+        if (!currentMemId) return;
+        if (_storage?.rawGet('chat_summary_pending_v1_' + currentMemId, null) !== null) {
+            restoreSummary().then(ok => {
+                if (ok) document.dispatchEvent(new Event('memory-space-change'));
+            });
+        }
+        refreshAutoUI();
+        refreshManual();
+        refreshLibSub();
+        renderLib();
+    }
+
+    // ---- 初始化 ----
+    renderCharPicker();
+    refreshAll();
+
+    // 自动总结交互
+    document.getElementById('autoToggle').addEventListener('click', () => {
+        const next = !readAutoOn(currentMemId);
+        localStorage.setItem('chat_summary_auto_' + currentMemId, next ? '1' : '0');
+        refreshAutoUI();
+    });
+    document.getElementById('autoInterval').addEventListener('change', function () {
+        let n = parseInt(this.value, 10);
+        if (isNaN(n)) n = 20;
+        if (n < 1) n = 1;
+        if (n > 200) n = 200;
+        this.value = n;
+        localStorage.setItem('chat_summary_interval_' + currentMemId, n);
+        refreshAutoUI();
+    });
+
+    // 分类 chips
+    document.getElementById('catChips').addEventListener('click', e => {
+        const chip = e.target.closest ? e.target.closest('.cat-chip') : null;
+        if (!chip) return;
+        chip.classList.toggle('on');
+    });
+
+    // 手动总结按钮
+    document.getElementById('btnManualRecent').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
+        const n = parseInt(document.getElementById('manualRange').value, 10);
+        const slice = _storage.getMemoryArchiveEntries(currentMemId).slice(-(isNaN(n) || n < 1 ? 30 : n)).map(entry => entry.message);
+        runSummary(slice, false);
+    });
+    document.getElementById('btnManualAll').addEventListener('click', async () => {
+        if (!await restoreSummary()) return;
+        const history = readHistory(currentMemId);
+        const total = history.length;
+        let start = readProcessed(currentMemId);
+        if (start > total) start = 0;
+        const visible = new Set(_storage.getMemoryArchiveEntries(currentMemId, history).map(entry => entry.index));
+        while (start < total && !visible.has(start)) start++;
+        const hardEnd = Math.min(total, start + 30);
+        let end = start, chars = 0;
+        while (end < hardEnd) {
+            const m = (visible.has(end) && history[end]) || {};
+            const content = (m.isError || m.role === 'system_error') ? '' : String(m.text || m.content || m.desc || '').trim();
+            const line = content ? (((m.role === 'sent' || m.role === 'user') ? '用户：' : '角色：') + content) : '';
+            if (line && chars > 0 && chars + line.length + 1 > 4000) break;
+            end++;
+            if (line) chars += line.length + 1;
+            if (chars >= 4000) break;
+        }
+        const slice = history.slice(start, end).filter((message, offset) => visible.has(start + offset));
+        if (!slice.length) { alert('本批没有可整理的记录'); return; }
+        runSummary(slice, true, end);
+    });
+
+    document.addEventListener('memory-space-change', refreshAll);
+    document.getElementById('memoryClear').addEventListener('click', () => {
+        if (!currentMemId || !confirm('清空当前会话的时间流和长期记忆？聊天原文会保留。')) return;
+        if (!_storage.clearConversationMemory(currentMemId, false)) { alert('清空失败，请重试'); return; }
+        document.dispatchEvent(new Event('memory-space-change'));
+    });
+
+    // 记忆库操作（事件委托）
+    document.getElementById('libList').addEventListener('click', e => {
+        const btn = e.target.closest ? e.target.closest('.lib-btn') : null;
+        if (!btn) return;
+        const act = btn.getAttribute('data-act');
+        const idx = parseInt(btn.getAttribute('data-i'), 10);
+        const arr = loadMemories(currentMemId);
+        if (isNaN(idx) || !renderedMemories[idx]) return;
+        if (act === 'del') {
+            if (!confirm('删除这条记忆？')) return;
+            if (!_storage.deleteMemoryEntry(currentMemId, renderedMemories[idx])) { alert('删除失败，请重试'); return; }
+            document.dispatchEvent(new Event('memory-space-change'));
+            return;
+        }
+        if (JSON.stringify(arr[idx]) !== JSON.stringify(renderedMemories[idx])) { renderLib(); return; }
+        if (act === 'confirm') arr[idx].status = 'confirmed';
+        else if (act === 'fix') arr[idx].status = 'fixed';
+        else if (act === 'unfix') arr[idx].status = 'confirmed';
+        if (!saveMemories(currentMemId, arr)) { alert('保存失败，请重试'); return; }
+        document.dispatchEvent(new Event('memory-space-change'));
+    });
+
+    // 记忆工具
+    document.getElementById('btnDedup').addEventListener('click', () => { renderDedupPreview(); });
+    document.getElementById('btnMerge').addEventListener('click', () => { doMerge(); });
+
+    // 折叠绑定
+    bindFold('autoHead', 'autoCard');
+    bindFold('manualHead', 'manualCard');
+    bindFold('libHead', 'libCard');
+    bindFold('toolHead', 'toolCard');
+</script>
+<script>
+    // 状态栏时间
+    function updateStatusBarTime() {
+        const el = document.getElementById('status-time');
+        if (!el) return;
+        el.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+    updateStatusBarTime();
+    setInterval(updateStatusBarTime, 30000);
+</script>
+<script src="../../shared/js/statusbar-control.js"></script>
+
+<script src="../../shared/js/phone/group_memory_view.js?v=20261121memory1"></script>
+<script id="memory-space-framework">
+/* 框架脚本：只做视图切换。不改动任何业务函数与存储键。 */
+(function () {
+    var tabs = document.querySelectorAll('.mem-tab');
+    var views = document.querySelectorAll('.mem-view');
+    var scroller = document.querySelector('.mem-scroll-area');
+    function setTab(key) {
+        Array.prototype.forEach.call(views, function (v) { v.hidden = v.getAttribute('data-view') !== key; });
+        Array.prototype.forEach.call(tabs, function (t) { t.classList.toggle('active', t.getAttribute('data-tab') === key); });
+        if (scroller) scroller.scrollTop = 0;
+    }
+    Array.prototype.forEach.call(tabs, function (t) {
+        t.addEventListener('click', function () { setTab(t.getAttribute('data-tab')); });
+    });
+
+    var subs = document.querySelectorAll('.mem-subtab');
+    var subviews = document.querySelectorAll('.mem-subview');
+    function setSub(key) {
+        Array.prototype.forEach.call(subviews, function (v) { v.hidden = v.getAttribute('data-sub') !== key; });
+        Array.prototype.forEach.call(subs, function (b) { b.classList.toggle('active', b.getAttribute('data-sub') === key); });
+    }
+    Array.prototype.forEach.call(subs, function (b) {
+        b.addEventListener('click', function () {
+            setSub(b.getAttribute('data-sub'));
+            // 切换后把切换条滚到顶部，内容紧随其后，避免「点了没反应」
+            var bar = document.querySelector('.mem-subtabs');
+            if (bar && bar.scrollIntoView) bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        });
+    });
+
+    // 高级参数折叠（class 与 CSS 的 is-open 保持一致）
+    var sumToggle = document.getElementById('summarySettingsToggle');
+    var sumCard = document.getElementById('summarySettingsCard');
+    if (sumToggle && sumCard) {
+        sumToggle.addEventListener('click', function () {
+            var opened = sumCard.classList.toggle('is-open');
+            sumToggle.setAttribute('aria-expanded', String(opened));
+            sumToggle.textContent = opened ? '收起 −' : '调节 +';
+        });
+    }
+
+})();
+</script>
+<script src="../../shared/js/phone/memory_space_v2.js?v=20261121v2"></script>
+</body>
+</html>

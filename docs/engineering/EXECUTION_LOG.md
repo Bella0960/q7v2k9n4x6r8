@@ -1106,3 +1106,25 @@ WorkBuddy 隔离 worktree（mao-build-16），分支 integration/mao-inc16-w1 �
 - 5108b3a83 diary 按 V19-V4 原稿补齐草稿交互：关闭拦截弹层（保留/不保留）、diary_editor_draft_v1 持久化、重开恢复+toast、保存/删除清草稿，Playwright 全流程实测。弹层视觉与签收编辑器同体系。
 - a102cb749 date.html 补齐 V19-V5 动态落雪引擎（4383 字符 1:1 搬运，适配 page/story/dateForm 结构），settings.snow 驱动+抽屉开合联动+五路同步，实测零错误。适配过程中清除原件专有引用（presetEdit/composer/scroll）三处残留。
 - 登记待件不变：群二维码真实生成、notices/momentVisibility 独立页、writingPop 超集、旧版 5 页待签收设计。生成/发送链路的 AI 调用需 owner 配置 API Key 后真机验证。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 独立记忆空间 V5 正式接入
+
+owner 下发 `mao-memory-original-plus-v5.html`（SHA-256 `4766f0d9…ecc1e9`，归档 `D:/MAOMAO/handoff`），要求以该文件为记忆空间唯一视觉母版，逐控件接真实业务、视觉冻结、缺件登记。基线 `2f3127e13`，未 push。
+
+- 落点：`worldbook/memory/memory.html` 原位替换为 V5 视觉（母版 148 条 CSS 规则逐条一致，新增适配层仅 5 条：多角色横向滚动、超长角色名省略、真实空态）；真实业务集中在新文件 `worldbook/memory/memory-v5-runtime.js`，零样机数据、零新记忆引擎。
+- 能力复用：角色 `PhoneStorage.getCharacters/getGroups`，记忆 `chat_memories_<roleId>` 经 `getMemories/saveMemories`，检索 `getChatHistory` + `MemoryRecall.cleanText`，整理 `PhoneAPI.complete` + `MemoryRecall.mergeSummaryItems` + `PhoneStorage.beginMemorySummary` 原子提交（失败回滚、账号校验、revision 竞态检测），提醒/阈值写 `chat_summary_auto_/interval_` 由 chat-detail `checkAutoSummary` 真实消费。
+- 旧页原样保留为 `worldbook/memory/memory-legacy.html`，承载群记忆视图（`group-settings-layout.js` 群入口改指该页）；桌面/对话设置/教程入口仍指新 V5 页，未改路由。`sw.js` 升 v318 并登记 runtime。
+- 控件语义真实化（已登记待 owner 确认）：`m-loc` 地点→记忆分类英文索引，`m-mood` MOOD→STATUS（pending/confirmed/fixed 循环，主题类随状态），`SECURE RECORD` 作为待确认未解密态，`highlight` 用于已固定记忆首句；面板"样机不调用真实 API"文案改为真实行为说明。
+- 核验：`_verify-memory-v5-visual.mjs` 7/7（CSS 规则逐条、18 元素×19 属性计算样式、几何、桌面居中、四视口无溢出）；`_verify-memory-v5-fn.mjs` 17/17（真实读写、状态/固定/编辑/删除、刷新恢复、角色隔离、检索入库、统计、提醒阈值、无 Key 拒绝、参数保存、写入失败保护、空态、聊天召回）；`_verify-memory-v5-account.mjs` 7/7（A/B 命名空间物理键并存不覆盖）；`_verify-memory-v5-summary.mjs` 4/4（去重真实删除、整理真实落库并推进游标、提交失败不推进）。
+- 兼容：同 patch 更新 4 个既有测试的过期断言（群记忆契约指向 legacy 落点并新增 V5 共享记忆域断言；raw 键所有权清单换 legacy 并新增"V5 不持有 raw 键"；模型调用者清单登记 runtime 与 legacy；存储可靠性断言改指 runtime 的等价结构，保留失败不宣称成功语义）。7 个契约文件 75/75，legacy 浏览器测试四宽度通过，`npm run build` 成功。
+- 待接线登记：群记忆视图、分类/重要性编辑、归档隐藏、清空当前记忆、每日心情卡片（V5 无控件，未擅自新增）；母版 `m-content` 800px 上限对超长记忆会裁切，未改设计。未验证：真实 Key 的网络调用（已用注入返回验证落库链路）、dist 浏览器截图、Android/Windows 真机。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 记忆空间 V5 语义返工与收口（owner 裁定）
+
+owner 裁定：保留全部有效成果、不追分；原稿地点翻译、情绪主题、打字解密、墨水晕染与酒红高亮必须保留；分类与记忆状态改用现有隐藏管理入口，不自改原稿语义；群记忆保留现有业务并登记设计缺口；核实桌面/聊天设置两入口的角色定位与返回路径；90 分门槛只做必要核验后收口。
+
+- 撤回上一版的语义映射（地点→分类、MOOD→STATUS）：`m-loc` 恢复英文地点 ↔ 中文译名切换（选中 `#886060`），无 `place` 字段时如实显示 `UNRECORDED` / `[ 未记录 ]`；`m-mood` 恢复 `[ MOOD: WARM ] / [ MOOD: QUIET ]` 只切阅读主题并新增刷新恢复，不写任何记忆字段；打字解密、`inkSpread`、酒红 `#886060` 默认高亮全部保留（固定记忆首句高亮）。
+- 分类调整改走母版既有 `[ ... ]` 隐藏管理入口（循环 5 分类真实写 `category`），状态仍由确认/固定/取消固定/删除入口承载；主界面状态回显保留在索引面板「记忆库」。
+- 入口定位：聊天设置入口属当前角色，`?roleId=` 优先、缺参时从 referrer 的同一工作流 `roleId` 定位；桌面入口沿用记忆空间上次查看角色；BACK 均回来源页。实测 `chat-settings?roleId=TEST_SEM_B` 进入显示 B 并正确返回，桌面进入与返回正确。
+- 核验：新增 `_verify-memory-v5-original-semantics.mjs` 11/11（地点翻译色值、酒红高亮与 `inkSpread`、WARM/QUIET 主题色与斜体、刷新恢复、记忆字段零变化、加密态打字解密、分类入口落库、入口定位与返回路径）；`_verify-memory-v5-fn.mjs` 17/17、视觉 7/7、账号隔离 7/7、整理链路 4/4、契约测试 64/64，零 JS 错误。
+- 待接线维持：群记忆新版设计（由 GPT 补齐，施工方不自制）、地点字段数据源、重要性分级、归档隐藏/清空/每日心情卡片、母版 800px 正文上限。未验证：真实 API Key 网络调用、dist 浏览器截图、真机。

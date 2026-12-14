@@ -31,8 +31,12 @@ test('group chat has one categorized page; preserves all original editable contr
   assert.doesNotMatch(js, /群聊对话设置/, 'retired V11 group title must stay absent');
 });
 
-test('memory groups integrate into original Memory Space and share MemoryRecall', () => {
-  const html = read('worldbook/memory/memory.html');
+test('memory groups integrate into the memory-space group view and share MemoryRecall', () => {
+  // 记忆空间 V5（个人记忆主界面）没有群视图控件；群记忆视图保留在既有落点 memory-legacy.html，
+  // 两者共用同一 MemoryRecall 存储，不另建记忆引擎。
+  const html = read('worldbook/memory/memory-legacy.html');
+  const v5 = read('worldbook/memory/memory.html');
+  const runtime = read('worldbook/memory/memory-v5-runtime.js');
   const js = read('shared/js/phone/group_memory_view.js');
   assert.match(html, /group_memory_view\.js\?v=20261121memory1/);
   assert.ok(html.indexOf('group_memory_view.js') < html.indexOf('<script id="memory-space-framework"'),
@@ -44,6 +48,13 @@ test('memory groups integrate into original Memory Space and share MemoryRecall'
   assert.match(js, /source: 'group_manual'/);
   assert.match(js, /typeof root\.MemoryRecall\.upsertMemory/);
   assert.doesNotMatch(js, /localStorage\.setItem\(['"]chat_memories_/, 'do not create parallel memory store');
+  // V5 主界面必须复用同一记忆域模块与存储通道，且不复制记忆引擎。
+  assert.match(v5, /memory_recall\.js/);
+  assert.match(v5, /phone_storage\.js/);
+  assert.match(runtime, /PhoneStorage/);
+  assert.match(runtime, /MemoryRecall/);
+  assert.doesNotMatch(runtime, /localStorage\.(getItem|setItem)\(\s*['"]chat_memories_/,
+    'V5 runtime must not own the raw memory key');
 });
 
 test('group memory IDs isolate from individual characters and other groups', () => {
@@ -82,11 +93,12 @@ test('PWA includes both group modules and opens genuine existing group/memory pa
   assert.match(sw, /APP_SHELL\.concat\(pageEntries\)/,
     'QA must retain its dynamic PWA page manifest');
   for (const page of ['chat/chat/group-play.html',
-    'worldbook/memory/memory.html']) {
+    'worldbook/memory/memory.html',
+    'worldbook/memory/memory-legacy.html']) {
     assert.ok(fs.existsSync(path.join(root, page)), page);
   }
   const group = read('shared/js/group-settings-layout.js');
-  assert.match(group, /worldbook\/memory\/memory.html\?view=groups/);
+  assert.match(group, /worldbook\/memory\/memory-legacy.html\?view=groups/);
   assert.match(group, /chat-detail\.html\?id=/);
 });
 

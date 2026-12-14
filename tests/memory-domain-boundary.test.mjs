@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url';
  * raw 键 `chat_memories_<roleId>` 只允许存在于：
  *  1. 共享记忆域模块（memory_recall.js / memory_space_v2.js / phone_context.js /
  *     phone_storage.js / storage/memory-repository.js）；
- *  2. 记忆空间应用本体（worldbook/memory/memory.html，域内 UI）；
+ *  2. 记忆空间既有落点（worldbook/memory/memory-legacy.html，域内 UI）；
+ *     记忆空间 V5（memory.html + memory-v5-runtime.js）只经 PhoneStorage/MemoryRecall 域通道访问；
  *  3. 备份基础设施（settings/js/backup-modules.js，导出/导入需要原键）；
  *  4. diary.html 的一处 fail-closed 损坏守卫（见下）。
  * 聊天页（chat-detail）不得直接读写 raw 键：读取经 PhoneStorage.getMemories
@@ -27,7 +28,7 @@ const RAW_KEY_DOMAIN_OWNERS = [
   'shared/js/phone/phone_context.js',
   'shared/js/phone/phone_storage.js',
   'shared/js/phone/storage/memory-repository.js',
-  'worldbook/memory/memory.html',
+  'worldbook/memory/memory-legacy.html',
   'settings/js/backup-modules.js'
 ];
 
@@ -70,6 +71,17 @@ test('diary 记忆读取经记忆领域结果契约（增量 12：等价保护�
     '损坏仍必须在请求发出前失败闭口（CORRUPT_DATA 分支，原文案保留）');
   assert.match(diary, /memCode==='NOT_FOUND'\)\{memories=\[\];\}/,
     '缺键按合法空态放行（与原 null 键语义一致）');
+});
+
+test('记忆空间 V5 经记忆域通道访问，不持有 raw 键', () => {
+  const v5 = read('worldbook/memory/memory.html');
+  const runtime = read('worldbook/memory/memory-v5-runtime.js');
+  assert.doesNotMatch(v5, /localStorage\.(getItem|setItem|removeItem)\(\s*['"]chat_memories_/);
+  assert.doesNotMatch(runtime, /localStorage\.(getItem|setItem|removeItem)\(\s*['"]chat_memories_/,
+    'V5 不得直读/直写记忆原始键');
+  assert.match(runtime, /S\.saveMemories\(roleId, list\)/, '写入必须经 PhoneStorage.saveMemories');
+  assert.match(runtime, /R\.upsertMemory/, '索引加入长期记忆必须经 MemoryRecall');
+  assert.match(runtime, /R\.readSummaryMemories/, '整理读取必须经 MemoryRecall 结果契约');
 });
 
 test('raw 键所有权清单与仓库实际一致（新增消费方必须先审计）', () => {

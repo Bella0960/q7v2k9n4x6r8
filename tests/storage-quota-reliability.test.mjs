@@ -179,17 +179,15 @@ test('invalid memory target or non-array input does not write new records', () =
 });
 
 test('memory management actions do not claim success after storage failure', () => {
-  const html = source('worldbook/memory/memory.html');
-  assert.match(html, /const dedupRoleId = currentMemId;/);
-  assert.match(html, /String\(currentMemId\) !== String\(dedupRoleId\)/);
-  assert.match(html, /JSON\.stringify\(arr\) !== dedupSnapshot/);
-  // saveMemories failures surface an alert before returning (UX improvement),
-  // so the return is wrapped in a block rather than inline.
-  assert.match(html, /if \(!saveMemories\(dedupRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
-  assert.match(html, /if \(!saveMemories\(mergeRoleId, arr\)\)\s*\{[\s\S]*?return;\s*\}/);
-  assert.match(html, /const mergeRoleId = currentMemId;/);
-  assert.match(html, /const mems = loadMemories\(mergeRoleId\);/);
-  assert.match(html, /if \(!saveMemories\(currentMemId, arr\)\)\s*\{[\s\S]*?return;\s*\}[\s\S]*?memory-space-change/);
+  // 记忆空间 V5：去重/合并的定位与快照逻辑在接入层，角色固定为 roleId，保存失败先提示后返回。
+  const js = source('worldbook/memory/memory-v5-runtime.js');
+  assert.match(js, /var snapshot = JSON\.stringify\(memories\(roleId\)\);/);
+  assert.match(js, /if \(JSON\.stringify\(memories\(roleId\)\) !== snapshot\)/);
+  assert.match(js, /if \(!saveMemories\(roleId, list\)\) \{ say\('删除失败[\s\S]*?return; \}/);
+  assert.match(js, /if \(!saveMemories\(roleId, next\)\) \{ say\('记忆保存失败[\s\S]*?return; \}/);
+  assert.match(js, /function doMerge\(roleId, estimate, button\)/);
+  assert.match(js, /var list = memories\(roleId\);/);
+  assert.match(js, /document\.dispatchEvent\(new Event\('memory-space-change'\)\)/);
 });
 
 test('failure reporting cannot itself cause a second failure', () => {
@@ -213,19 +211,21 @@ test('chat summary cursor advances only after successful memory persistence', ()
 });
 
 test('manual summary uses a stable role and does not advance after a rejected save', () => {
-  const html = source('worldbook/memory/memory.html');
-  const start = html.indexOf('async function runSummary(historySlice, isAll, processedTo)');
-  const end = html.indexOf('// ---- 记忆工具 ----', start);
+  const js = source('worldbook/memory/memory-v5-runtime.js');
+  const start = js.indexOf('async function runSummary(roleId, slice, endIndex, button)');
+  const end = js.indexOf('function archiveMessages', start);
   assert.ok(start !== -1 && end > start);
-  const summary = html.slice(start, end);
-  // Variable renamed to summaryId (stable across AI requests + picker changes).
-  assert.match(summary, /const summaryId = currentMemId;/);
-  assert.match(summary, /beginMemorySummary\?\.\(summaryId\)/);
-  assert.match(summary, /if \(!await commitSummary\(mems, isAll \? processedTo : null, now\)\)\s*\{[\s\S]*?return;\s*\}/);
-  assert.doesNotMatch(summary, /saveMemories\(currentMemId/);
-  assert.doesNotMatch(summary, /'chat_summary_processed_' \+ currentMemId/);
+  const summary = js.slice(start, end);
+  // 角色在请求前固定为参数 roleId，AI 返回后仍按该角色落库。
+  assert.match(summary, /S\.beginMemorySummary\(roleId\)/, '整理必须按固定角色开启原子提交');
+  assert.match(summary, /var saved = await commit\(read\.value, endIndex, Date\.now\(\)\);/);
+  const guard = summary.indexOf('if (!saved)');
+  const success = summary.indexOf('say(message)', guard);
+  assert.ok(guard !== -1 && success > guard, '拒绝保存必须先于成功提示');
+  assert.match(summary.slice(guard, success), /say\('记忆或进度保存失败[\s\S]*?return;/);
+  assert.doesNotMatch(summary, /currentRoleId\(\)/, '整理期间不得回到可变的当前角色');
+  assert.doesNotMatch(summary, /localStorage\.setItem\('chat_summary_processed_'/);
 });
-
 
 test('Result memory writes verify persistence before removing legacy backup', () => {
   const { win, localStorage } = environment();

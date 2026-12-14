@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v317';
+const CACHE_NAME = 'phone-app-pwa-v318';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -191,6 +191,7 @@ const APP_SHELL = [
   'shared/js/phone/memory_recall.js?v=20261213memresult1',
   'shared/js/phone/memory-weight.js?v=20261212mw1',
   'shared/js/phone/memory_space_v2.js?v=20261121v2',
+  './worldbook/memory/memory-v5-runtime.js?v=20261214v5',
   './shared/js/chat-notifier.js?v=20261119scheduled1',
   'shared/js/phone/storage/repository.js',
   'shared/js/phone/storage/media-repository.js?v=20261107v2',

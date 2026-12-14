@@ -37,7 +37,7 @@ try {
             ]));
             localStorage.setItem('phone_data_v2', JSON.stringify({ group: { chat: { history }, memories: { items: [{ content: '群记忆' }] } } }));
         });
-        await page.goto(base + '/worldbook/memory/memory.html');
+        await page.goto(base + '/worldbook/memory/memory-legacy.html');
         assert.deepEqual(await page.locator('#charPicker .char-item').evaluateAll(items =>
             items.map(item => item.dataset.id)), ['solo', 'single']);
         const layout = await page.locator('#mem-list').evaluate(list => {

@@ -73,7 +73,8 @@ const EXPECTED_CALLERS = [
   'wallet/finance.html',
   'worldbook/characters/js/character-ai-drafts.js',
   'worldbook/characters/js/characters-manager.js',
-  'worldbook/memory/memory.html'
+  'worldbook/memory/memory-v5-runtime.js',
+  'worldbook/memory/memory-legacy.html'
 ];
 
 /* 真实调用形态：PhoneAPI.complete(...) / PhoneAPI.completeJSON(...) /

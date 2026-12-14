@@ -141,7 +141,7 @@
     var memoryPane = paneMap.memory;
     takeSetting('memorySharing', memoryPane);
     infoLink(memoryPane, '打开本群记忆空间',
-      '../../worldbook/memory/memory.html?view=groups&groupId=' + encodeURIComponent(gid),
+      '../../worldbook/memory/memory-legacy.html?view=groups&groupId=' + encodeURIComponent(gid),
       '本群的确认记忆与原始群聊分开保存。单聊隐私和游戏秘密不会自动成为群共同记忆。');
 
     // 目前实际存在的玩法入口。尚未上线的秘密游戏开关不做假按钮。
