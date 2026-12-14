@@ -357,8 +357,164 @@
 
   /* ---------------- 桥接口 ---------------- */
 
+
+  /* ---------------- 04 云端与设备（真实能力：主动联系角色开关 + 浏览器通知权限） ---------------- */
+
+  function rolesOf() {
+    var list = getJSON('ai_custom_characters', null);
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (role) {
+      return role && role.id != null && String(role.id).trim() && role.type !== 'group' && role.isGroup !== true;
+    });
+  }
+  function activeRoleId() {
+    var list = rolesOf();
+    if (!list.length) return '';
+    var wanted = '';
+    try { wanted = getJSON('mao_memory_space_ui_v1', null) && getJSON('mao_memory_space_ui_v1', null).active || ''; } catch (e) {}
+    for (var i = 0; i < list.length; i++) { if (String(list[i].id) === String(wanted)) return String(list[i].id); }
+    return String(list[0].id);
+  }
+  function notificationGranted() {
+    try { return !!(global.Notification && global.Notification.permission === 'granted'); } catch (e) { return false; }
+  }
+  function hydrate04() {
+    var own = getJSON('cloud_devices', null);
+    var next = own && typeof own === 'object' ? Object.assign({}, own) : {};
+    next.push = notificationGranted();
+    var roleId = activeRoleId();
+    if (roleId) next.contact = getItem('chat_proactive_contact_' + roleId) === 'true';
+    setJSON('cloud_devices', next);
+  }
+  function sync04(root) {
+    var own = getJSON('cloud_devices', null);
+    if (!own || typeof own !== 'object') return;
+    var failed = false;
+    if (typeof own.contact === 'boolean') {
+      rolesOf().forEach(function (role) {
+        if (!setItem('chat_proactive_contact_' + String(role.id), own.contact ? 'true' : 'false')) failed = true;
+      });
+    }
+    // 推送状态以浏览器通知权限为准：未授予时不得显示为已开启。
+    if (own.push === true && !notificationGranted()) {
+      own.push = false;
+      setJSON('cloud_devices', own);
+      var push = root.getElementById('pushSwitch');
+      if (push) {
+        push.classList.remove('on');
+        push.setAttribute('aria-pressed', 'false');
+      }
+      var pushState = root.getElementById('pushState');
+      if (pushState) pushState.textContent = 'OFF';
+      toast(root, 'SYSTEM NOTIFICATION PERMISSION REQUIRED');
+    }
+    if (failed) toast(root, 'CONTACT SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
+  }
+  function requestNotifyOnClick(root, event) {
+    var target = event.target;
+    if (!target || !target.closest || !target.closest('#pushSwitch')) return;
+    var own = getJSON('cloud_devices', null);
+    var turningOn = !(own && own.push === true);
+    if (!turningOn) return;
+    try {
+      if (global.Notification && global.Notification.permission === 'default' && global.Notification.requestPermission) {
+        global.Notification.requestPermission().then(function (state) {
+          if (state !== 'granted') toast(root, 'SYSTEM NOTIFICATION PERMISSION DENIED');
+        }).catch(function () {});
+      } else if (!notificationGranted()) {
+        toast(root, 'SYSTEM NOTIFICATION PERMISSION REQUIRED');
+      }
+    } catch (e) {}
+  }
+
+  /* ---------------- 08 外部工具与插件（真实 MCP 连接配置：maomao_mcp_connections_v1） ---------------- */
+
+  function mcpId(url) {
+    var hash = 2166136261;
+    var text = String(url || '');
+    for (var i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return 'mcp_' + (hash >>> 0).toString(36);
+  }
+  function validMcpUrl(url) {
+    var value = String(url || '').trim();
+    if (!value || value.length > 2048) return '';
+    try {
+      if (global.MaoMcpClient && typeof global.MaoMcpClient.validateEndpoint === 'function') {
+        var result = global.MaoMcpClient.validateEndpoint(value);
+        return typeof result === 'string' ? result : '';
+      }
+    } catch (e) { return ''; }
+    if (value.slice(0, 8).toLowerCase() !== 'https://') return '';
+    return /\s/.test(value) ? '' : value;
+  }
+  function mcpRows() {
+    var rows = getJSON('maomao_mcp_connections_v1', null);
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(function (row) { return row && typeof row.url === 'string'; });
+  }
+  function hydrate08() {
+    var rows = mcpRows();
+    if (!rows.length) return;
+    var own = getJSON('external_tools_services', null);
+    var list = Array.isArray(own) ? own.slice() : [];
+    var byUrl = {};
+    list.forEach(function (item) { if (item && item.url) byUrl[String(item.url)] = item; });
+    rows.forEach(function (row) {
+      if (byUrl[row.url]) return;
+      list.push({
+        id: 'svc_' + String(row.id || mcpId(row.url)).replace(/^mcp_/, ''),
+        name: String(row.name || 'MCP SERVICE'),
+        url: row.url,
+        auth: 'none',
+        authLabel: '由 MCP 服务端校验'
+      });
+    });
+    setJSON('external_tools_services', list);
+  }
+  function sync08(root) {
+    var own = getJSON('external_tools_services', null);
+    if (!Array.isArray(own)) return;
+    var next = [], rejected = 0;
+    own.forEach(function (item) {
+      if (!item || typeof item.url !== 'string') return;
+      var url = validMcpUrl(item.url);
+      if (!url) { rejected += 1; return; }
+      next.push({
+        id: mcpId(url),
+        name: String(item.name || 'MCP SERVICE').slice(0, 60) || 'MCP SERVICE',
+        url: url,
+        updatedAt: Date.now()
+      });
+    });
+    if (!setJSON('maomao_mcp_connections_v1', next)) {
+      toast(root, 'MCP SERVICES NOT SAVED · STORAGE UNAVAILABLE');
+      return;
+    }
+    if (rejected) toast(root, rejected + ' SERVICE(S) REJECTED · HTTPS ENDPOINT REQUIRED');
+  }
+
+  /* ---------------- 09 角色独立偏好（角色音效 → sound_char_<roleId>） ---------------- */
+
+  function selectedRoleId(root) {
+    var select = root.getElementById('roleSelect');
+    if (select && select.value) return String(select.value);
+    return activeRoleId();
+  }
+  function sync09Role(root) {
+    var roleId = selectedRoleId(root);
+    if (!roleId) return;
+    var pick = root.getElementById('roleSound');
+    var value = pick ? String(pick.value || pick.textContent || '').trim() : '';
+    if (!value) return;
+    var key = /^(default|none|ding|dong|bubble|pop|whoosh|ring|tri)$/.test(value) ? value : '';
+    if (!key) return;
+    if (!setItem('sound_char_' + roleId, key)) toast(root, 'ROLE SOUND NOT APPLIED · STORAGE UNAVAILABLE');
+  }
+
   var SYNC = {
     '03': sync03,
+    '04': sync04,
+    '08': sync08,
     '09': sync09,
     '10': sync10
   };
@@ -366,7 +522,9 @@
   function prepare(key, root) {
     // 脚本执行前：把真实键并入签收页自身键，让签收页自己的 readState 读到真实值。
     try {
-      if (key === '09') hydrate09();
+      if (key === '04') hydrate04();
+      else if (key === '08') hydrate08();
+      else if (key === '09') hydrate09();
       else if (key === '10') hydrate10();
     } catch (e) {}
   }
@@ -410,10 +568,14 @@
       }
       return;
     }
+    if (key === '04') {
+      // 通知权限必须在用户手势内请求（异步 setTimeout 会失去手势上下文）。
+      root.addEventListener('click', function (event) { requestNotifyOnClick(root, event); }, false);
+    }
     var handler = SYNC[key];
     if (!handler) return;
     // 签收页自身已写自身键；冒泡后同步到应用真实键（幂等，仅在页面状态变化时触发）。
-    function flush() { setTimeout(function () { try { handler(root); } catch (e) {} }, 0); }
+    function flush() { setTimeout(function () { try { handler(root); if (key === '09') sync09Role(root); } catch (e) {} }, 0); }
     root.addEventListener('click', flush, false);
     root.addEventListener('change', flush, false);
   }

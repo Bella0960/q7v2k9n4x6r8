@@ -7370,6 +7370,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         roleStickerLibraries,
                         16
                     );
+                    // 贴纸大图存放在 IndexedDB（mediaKey）：聊天侧按需取回，保证显示与发送可用。
+                    if (roleStickerCatalog.length && typeof window.RoleStickerLibrary.hydrateCatalog === 'function') {
+                        roleStickerCatalog = await window.RoleStickerLibrary.hydrateCatalog(roleStickerCatalog);
+                    }
                     var roleStickerPrompt = window.RoleStickerLibrary.buildReplyPrompt(roleStickerCatalog);
                     if (roleStickerPrompt) systemPrompt += '\n\n' + roleStickerPrompt;
                 } catch (stickerPromptError) {

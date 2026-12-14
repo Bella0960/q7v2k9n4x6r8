@@ -274,7 +274,7 @@ const mounter = `
 `;
 const bodyEnd = shell.lastIndexOf('</body>');
 // 正式备份/恢复引擎：backup-modules.js 必须先于 backup.js（项目契约）
-const engineScripts = '<script src="../shared/js/wallpaper-store.js"><\/script>\n<script src="js/backup-modules.js"><\/script>\n<script src="js/backup.js"><\/script>\n<script src="js/v9-real-bridge.js"><\/script>\n';
+const engineScripts = '<script src="../shared/js/wallpaper-store.js"><\/script>\n<script src="../shared/js/phone/mcp-client.js?v=20261124restore1"><\/script>\n<script src="js/backup-modules.js"><\/script>\n<script src="js/backup.js"><\/script>\n<script src="js/v9-real-bridge.js"><\/script>\n';
 shell = shell.slice(0, bodyEnd) + engineScripts + mounter + shell.slice(bodyEnd);
 writeFileSync('settings/settings.html', shell);
 console.log('built shadow version bytes=' + shell.length);

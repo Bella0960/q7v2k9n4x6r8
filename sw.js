@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v319';
+const CACHE_NAME = 'phone-app-pwa-v320';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -210,6 +210,8 @@ const APP_SHELL = [
   'shared/js/mask.js',
   'settings/js/settings.js',
   './settings/js/v9-real-bridge.js?v=20261214v9',
+  'shared/js/phone/mcp-client.js?v=20261124restore1',
+  'shared/js/phone/mcp-role-permissions.js?v=20261124restore1',
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/mao-bunny-192.png',

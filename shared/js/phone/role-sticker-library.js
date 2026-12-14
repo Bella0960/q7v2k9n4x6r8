@@ -82,7 +82,7 @@
       if (!library || !Array.isArray(library.stickers)) continue;
       for (var j = 0; j < library.stickers.length && out.length < maxItems; j++) {
         var sticker = library.stickers[j];
-        if (!sticker || !sticker.img || sticker.id == null) continue;
+        if (!sticker || (!sticker.img && !sticker.mediaKey) || sticker.id == null) continue;
         var key = stickerKey(library.id, sticker.id);
         if (!key || seen[key] || selectedIds.indexOf(key) === -1) continue;
         seen[key] = true;
@@ -91,7 +91,8 @@
           libraryId: String(library.id),
           stickerId: String(sticker.id),
           libraryName: String(library.name || ''),
-          img: String(sticker.img),
+          img: String(sticker.img || ''),
+          mediaKey: sticker.mediaKey ? String(sticker.mediaKey) : '',
           desc: String(sticker.desc || '')
         });
       }
@@ -134,7 +135,7 @@
       var index = Number(number) - 1;
       if (index >= 0 && index < items.length && selected.length < cap) {
         var item = items[index];
-        if (item && item.img) selected.push(item);
+        if (item && (item.img || item.mediaKey)) selected.push(item);
       }
       return '';
     });
@@ -149,12 +150,30 @@
     return value.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
+  /* 贴纸媒体存放在 IndexedDB（MAOMAOWallpaperStore）：localStorage 只保存 mediaKey。
+   * 这里按需把图片取回 img，供聊天渲染与发送使用；取不到的条目会被剔除，不显示空图。 */
+  function hydrateCatalog(catalog) {
+    var items = Array.isArray(catalog) ? catalog : [];
+    var store = global.MAOMAOWallpaperStore;
+    if (!store || typeof store.getByKey !== 'function') return Promise.resolve(items);
+    return Promise.all(items.map(function (item) {
+      if (!item || item.img || !item.mediaKey) return Promise.resolve(item);
+      return store.getByKey(item.mediaKey).then(function (url) {
+        if (url) item.img = String(url);
+        return item;
+      }).catch(function () { return item; });
+    })).then(function (rows) {
+      return rows.filter(function (item) { return item && item.img; });
+    });
+  }
+
   global.RoleStickerLibrary = {
     list: list,
     has: has,
     toggle: toggle,
     stickerKey: stickerKey,
     resolveSelected: resolveSelected,
+    hydrateCatalog: hydrateCatalog,
     buildReplyPrompt: buildReplyPrompt,
     parseReply: parseReply,
     stripStreamMarker: stripStreamMarker

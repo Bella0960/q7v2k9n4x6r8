@@ -1138,3 +1138,14 @@ owner 派工：设置 13 分类逐页接真实业务，90 分只是体验门槛�
 - 阻断登记（不虚报）：云端设备（`cloud_devices` 无消费方，设备注册/撤销/推送需云端服务与凭据，`mao.cloud.device` 为设备身份不可写）、外部工具（`external_tools_services` 无消费方，页面已标注"不代表已连接"）、账户邮箱/密码/设备会话/退出（需账号后端）、09 流式/振动强度与触发点/长按与长操作（无既有消费方）。
 - 核验：`_verify-settings-v9-integration.mjs` 27/27（回填/保存/失败保护/刷新恢复/13 诊断真实）；`_verify-settings-v9-consumers.mjs` 7/7（chat-detail、call-settings、minimax-tts、index 实际读取设置值）；`_verify-settings-v9-visual-freeze.mjs` 3/3；零 JS 错误；`sw.js` 升 v319 并登记新脚本；`npm run build` 成功。
 - 既有失败：`_verify-nav13.mjs` 2/16 为过期脚本（断言 shell 层标题，V9 挂载后标题在 shadow），回退 settings.html 复跑同样 2/16，非本轮引入。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 设置 V9 第二阶段（云端设备 / MCP / 贴纸媒体 / 备份媒体）
+
+owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码仓库 PR #10 的同号评论，已纠正）。派工要求：字段级优先四组映射，不得以新键无消费方判定模块无能力；贴纸 mediaKey 跨应用与备份媒体缺口定向修复；失效旧测试适配 V9。
+
+- 04 云端与设备：`chat_proactive_contact_<roleId>`（chat-notifier 真实消费）接"角色主动联系"，保存时写入全部角色；"云端推送"以 `Notification.permission` 为真实态，未授权时**强制回退 OFF** 并提示 `SYSTEM NOTIFICATION PERMISSION REQUIRED`，不写假开启。可联系时段/上下文授权/设备配对/撤销/诊断/断开仍缺云端 `/api/devices` 与账号凭据（NOT VERIFIED 登记）。
+- 08 外部工具：接入真实 MCP 契约 `maomao_mcp_connections_v1`（id/name/url/updatedAt，MaoMcpClient.validateEndpoint 校验，HTTPS 与保留域安全规则），新增服务经 `settings/mcp-connections.html` 真实读取；`settings.html` 引入既有 `mcp-client.js` 以共用同一校验。HTTP 与保留 TLD 被拒，写失败提示不谎报。
+- 贴纸媒体跨应用：`role-sticker-library.js` 允许 mediaKey 贴纸进入目录与 `parseReply`，新增 `hydrateCatalog` 从 `MAOMAOWallpaperStore`（IndexedDB）回填图片；`chat-detail.html` 在表情目录解析后 await 回填，聊天显示与角色发贴纸恢复可用。
+- 备份媒体闭环：`MAOMAOBackupEngine.exportAll()` 快照含 `indexedDB['maomao-media-store'].wallpapers`（贴纸媒体 key），清空 IDB 后 `importFile` 恢复图片；分类备份（如 settings scope）不含媒体属既定 scope 语义。
+- 核验：`_verify-settings-v9-stage2.mjs` 11/11（04 主动联系全角色落库、推送不假开启、08 MCP 真实读写与拒绝非法地址、MCP 页读取）；`_verify-sticker-backup-media.mjs` 7/7（目录含 mediaKey、IDB 回填、可发送、导出含媒体、清空后恢复）；聊天回归 147/149（2 项既有失败非本轮）。
+- 未完成并登记：05 外观（字体/图标/壁纸/密度签收页为预览，真实能力在 font-settings/壁纸存储，尚未接）；09 流式/长按/角色独立偏好（页面脚本未实现角色列表，缺消费方）；旧失效测试适配 V9（nav13 断言 shell 标题、api-settings-editorial 针对旧 #api 表单）待下一轮按 shadow 层改写；`sw.js` 升 v320 登记 mcp 客户端与桥。
