@@ -1339,3 +1339,24 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 新增 `docs/engineering/STAGE9-FUNCTIONAL-CLOSURE.md`；更新 `STAGE7-SETTINGS-MATRIX.md`。
 - 未 push/merge/deploy/QA；未改 worker；未删 D 盘原始证据；未改签收视觉。
 - 真机、真实账号/API/TTS/云端、OAuth/PLUGINS、孤立子页去留：NOT VERIFIED / BLOCKED。
+
+### 2026-12-15 · integration/mao-inc16-w1 · 第十阶段最终收尾补验（V19 输入栏 + PWA Manifest）
+
+**01 任务 A：V19 输入栏恢复**
+- 以 `C:\Users\32770\Downloads\V19-R21(2).html` 为唯一母版，修改 `chat/chat/chat-detail.html`：新增真实 `.send-pair`，结构 `[ + ] 输入框 [ GEN | SEND ]`；archive 默认主题隐藏旧星星/旧 send，其他主题不动。
+- GEN 接回正式 `window.sendMsg({contextOnly:true,manualContinue:true})`，与旧星星共用 `pending` 锁；SEND 继续原表单 submit、清空、失败处理、持久化、回车发送。
+- 单聊/群聊真实链路均通过（各 2 次请求），刷新恢复；375/390/430/1280 四视口截图来自 release `2c7c...`，pair 91.5×44、GEN/SEND 28×44、10px Courier New、#777，无星星/地球/麦克风。
+- 当天审查：星星来自 `84e1d8acc`（2026-11-18）；当天 `b58965413` 只加 4 行性能代码，无图标改动；无重复按钮/监听；未回退其他成果。
+
+**02 任务 B：Manifest/图标/构建**
+- 根因：`%BASE_URL%manifest.json` 被 Vite 哈希到 `assets/manifest-*.json`，相对图标解析成 `assets/assets/...` 404，`start_url` 也错。
+- `vite.config.js` 新增 `mao-root-manifest-link`，构建后把 `<link rel="manifest">` 改为 `./manifest.json` 并删除哈希 manifest；`dist/assets` 无第二份 Manifest。
+- 192/512 图标原文件本身截断；从原始 IDAT 重建 192（2,632 字节），512 用浏览器 canvas 补齐底部 4 行（26,750 字节）；损坏原件备份在 `D:\MAOMAO\cache\stage10-icon-corrupt-backup-919d38c`。
+- 最终 Release `2c7c93289e44b90e52020c06`；486 文件 / 29,286,674 字节；HTML/pwa-release/SW/build-receipt 身份一致；SW CACHE `phone-app-pwa-v320-2c7c93289e44b90e52020c06`。
+- 4180 实测：`/manifest.json` 200 JSON；192/512 均 200 `image/png` 且可 `createImageBitmap`；installability errors `[]`；SW active/controlled。
+
+**03 Android 与评分**
+- `adb devices -l` 为空，vivo V2417A 未连接；当前 Release 的全新安装、standalone、冷启动/热启动、SW 缓存、后台恢复、离线门禁全部 NOT VERIFIED，未用旧 WebAPK/快捷方式冒充。
+- 回归：`test:pwa:release` 12/12、`r91-chat-ui-contract` 30/30、`chat-continue-button` 6/6、`chat-regression-contract` 139/139、`chat-reply-bubbles-browser` 41/41、`forum-media + image-generation` 18/18、`perf:gate` 12/12、postbuild 3/3。
+- 评分 75/100（A 45/45、Manifest 30/30、Android 0/25），低于 95 门槛；最终状态 NOT PASSED。
+- 未 push/merge/deploy/QA；未改 worker；未改 V19 原件或其他聊天页面；其他窗口 untracked 成果未触碰。

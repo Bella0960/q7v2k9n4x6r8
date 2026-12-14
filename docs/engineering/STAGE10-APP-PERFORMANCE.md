@@ -632,3 +632,304 @@ PWA CACHE：phone-app-pwa-v320-f3fdb380fc846d6386dde3a0
 ```
 
 本轮仍未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。文档回执提交在 `de72c6d74` 之后单独生成，不参与运行时 Release 计算。
+
+## 12 最终收尾补验：V19 输入栏恢复与 PWA Manifest 修复（2026-12-15）
+
+本节只承接第十阶段最后两个缺口：A 聊天输入栏、B PWA Manifest 与安装。第十阶段已签收的图片压缩、首页按需加载、聊天虚拟列表、106 页冒烟、92 视口样本、落雪性能、离线身份门禁、图片生成契约均不重做。第 11 节是上一轮口径；本轮最终 Release、评分和状态以本节为准。
+
+### 12.1 现场与版本
+
+| 项目 | 实际值 |
+| --- | --- |
+| 工作树 | `D:\MAOMAO\worktrees\mao-build-16` |
+| 分支 | `integration/mao-inc16-w1` |
+| 本轮开工 HEAD | `919d38c259b7741bbb2e07ba42615a67bd18b22c` |
+| 本轮源码/测试提交 | `008c2c70359bf7fe9d0922483adc614d4131026a` |
+| 性能代码提交 | `b58965413150472588eea3b20f4820e1d4981e7d` |
+| 最终 Release | `2c7c93289e44b90e52020c06` |
+| V19 母版 | `C:\Users\32770\Downloads\V19-R21(2).html`，330,400 字节，未修改 |
+
+开工前已核对 `git status`、当前分支、HEAD、`STAGE10-APP-PERFORMANCE.md`、`AGENTS.md` 与总控 #10。工作区中原有的 `visual-proof/_dark-proof/*`、`visual-proof/_inc16-proof/*`、`visual-proof/_pwa-proof/*`、`visual-proof/_verify-B-isolation.mjs`、`visual-proof/shots-memory-v5/new-mobile-390.miora` 属于其他窗口成果，本轮未触碰、未提交、未覆盖。
+
+### 12.2 交付 A：V19-R21(2) 聊天输入栏恢复
+
+#### 12.2.1 唯一母版与结构
+
+V19 原件主聊天页的实际结构已逐行核对，输入栏为：
+
+```html
+<form class="composer-row" onsubmit="sendMsg(event)">
+  <button type="button" class="plus" id="plusBtn" onclick="toggleMatrix()">[ + ]</button>
+  <input id="messageInput" placeholder="Write something…">
+  <span class="send-pair" role="group" aria-label="生成与发送">
+    <span aria-hidden="true">[</span>
+    <button type="button" class="gen" onclick="v19GenerateReply()" aria-label="生成回复">GEN</button>
+    <span aria-hidden="true">|</span>
+    <button type="submit" class="send" aria-label="发送文字">SEND</button>
+    <span aria-hidden="true">]</span>
+  </span>
+</form>
+```
+
+V19 关键样式：`.send-pair{gap:4px;color:#777;font:10px var(--mono);letter-spacing:.5px;white-space:nowrap}`；按钮 `min-width:28px;min-height:44px`；`#p-chat .composer-row{gap:12px}`；`.composer{padding:10px 25px calc(15px + env(safe-area-inset-bottom));background:#f7f7f7f2}`；plus `min-width:36px;min-height:44px`。
+
+V19 的 `v19GenerateReply()` 只是样机示例函数，本轮没有把它搬进正式项目，正式 GEN 必须走项目真实生成链路。
+
+#### 12.2.2 正式页面实现
+
+只修改 `chat/chat/chat-detail.html` 的输入栏局部，保留原有表单、加号、输入框和旧控件，新增真实 `.send-pair`：
+
+```html
+<span class="send-pair" role="group" aria-label="生成与发送">
+  <span class="send-pair-bracket" aria-hidden="true">[</span>
+  <button class="send-pair-gen" id="chat-gen-btn" type="button" aria-label="生成回复">GEN</button>
+  <span class="send-pair-sep" aria-hidden="true">|</span>
+  <button class="send-pair-send" type="submit" aria-label="发送文字" disabled>SEND</button>
+  <span class="send-pair-bracket" aria-hidden="true">]</span>
+</span>
+```
+
+- 左侧 `#plus-action-btn` 保持原位置、原 `toggleMatrix()` 入口，archive 下 `min-width:36px`、高 44px。
+- 中间继续使用原 `textarea#chat-input`，占剩余宽度。
+- 右侧 `[ GEN | SEND ]` 为真实 DOM，不是截图覆盖，不是 SVG，不是两个大卡片，没有第三个按钮。
+- 基础样式 `.send-pair{display:none}`；只在 archive 默认主题（无 `data-chat-theme-preset` 或 `default`）下显示。其他主题仍使用旧控件，未获批准不扩展到其他主题。
+- archive 默认主题下旧 `.voice-input-btn`（星星）与 `.send-icon-btn` 用 `display:none!important` 隐藏；它们仍在 DOM 中，但不可见、不可点击，避免重复按钮。
+
+#### 12.2.3 实测视觉参数
+
+四个视口均来自 `http://127.0.0.1:4180`，页面 `meta[name="mao-build-release"]` 为 `2c7c93289e44b90e52020c06`，不是 V19 样机截图。
+
+| 视口 | `.send-pair` | GEN | SEND | 文本 | 旧 star / 旧 send |
+| --- | --- | --- | --- | --- | --- |
+| 375 | x258.5 y748 91.5×44 | x269 28×44 | x311.5 28×44 | `[ GEN \| SEND ]` | `display:none` |
+| 390 | x273.5 y780 91.5×44 | x284 28×44 | x326.5 28×44 | `[ GEN \| SEND ]` | `display:none` |
+| 430 | x313.5 y868 91.5×44 | x324 28×44 | x366.5 28×44 | `[ GEN \| SEND ]` | `display:none` |
+| 1280 | x738.5 y836 91.5×44 | x749 28×44 | x791.5 28×44 | `[ GEN \| SEND ]` | `display:none` |
+
+GEN/SEND 字体为 `10px "Courier New", monospace`，颜色 `rgb(119,119,119)`；pair 内部 gap 4px；composer-row gap 12px；按钮透明背景、无边框、无磨砂、无彩色焦点框；两按钮同基线、同高 44px。四个视口均无星星、地球、麦克风图标。
+
+截图：
+
+- `.build-tmp/a-release-chat-375.png`
+- `.build-tmp/a-release-chat-390.png`
+- `.build-tmp/a-release-chat-430.png`
+- `.build-tmp/a-release-chat-1280.png`
+- 特写：`.build-tmp/a-release-composer-{375,390,430,1280}.png`
+- 数据：`.build-tmp/a-release-screens.json`
+
+#### 12.2.4 GEN / SEND 真实事件链路
+
+GEN 与 SEND 是两个不同业务动作：
+
+- GEN：`#chat-gen-btn` 点击后调用 `window.sendMsg({contextOnly:true,manualContinue:true})`，与旧星星 `#voice-input-btn` 共用同一个 `pending` 锁。真实请求最后一条为“请依据自己的人设、当下生活和我们的聊天上下文，主动自然地接着说……”，不是用户输入，不是固定回复。
+- SEND：`form#chat-form` submit 继续走原 `sendMsg()`；输入框清空、发送失败处理、消息持久化、刷新恢复、回车发送均保留。
+- `updateSendBtnState()` 同时更新 `.send-icon-btn` 和 `.send-pair-send`；空输入时 SEND disabled，输入后 enabled。
+- 生成中 GEN 与旧星星一样进入 busy/disabled；错误 toast 与防重复请求逻辑未删除。
+
+单聊实测（release `2c7c93289e44b90e52020c06`）：
+
+```text
+输入栏文本：[ GEN | SEND ]
+SEND 后最后气泡：SEND 真实回复。 [ 心声 ]
+GEN 后最后气泡：GEN 真实回复。 [ 心声 ]
+真实请求数：2
+请求消息数：5 条（SEND）、7 条（GEN）
+刷新后：消息和输入栏均恢复
+```
+
+群聊实测（同一 release，独立干净上下文）：
+
+```text
+群：gv19test；成员：v19-member-a / v19-member-b
+输入栏文本：[ GEN | SEND ]
+SEND 后最后气泡：成员乙 群聊 SEND 真实回复。 [ 心声 ]
+GEN 后最后气泡：成员甲 群聊 GEN 真实回复。 [ 心声 ]
+真实请求数：2
+请求消息数：3 条（SEND）、5 条（GEN）
+刷新后：消息和输入栏均恢复
+```
+
+测试使用本地 `**/mock/v1/chat/completions` SSE 作为传输端点，目的是不依赖外部 API Key 和公网；应用侧走的是正式 `sendMsg()` 生成/发送链路，不是样机假数据，也没有写死回复。证据：`.build-tmp/a-release-events.json`、`.build-tmp/a-group-release.json`、`.build-tmp/a-release-events-final.log`、`.build-tmp/a-group-release-final.log`。
+
+#### 12.2.5 当天错误施工审查
+
+| 问题 | 结论 |
+| --- | --- |
+| 星星按钮来自哪里 | 同一文件 `chat/chat/chat-detail.html`；最早由 `84e1d8acc`（2026-11-18，CHAT-MIC-001）引入，后续 `6bcb48874`（2026-12-13）触碰过该文件 |
+| 白天是否错误引入其他图标 | 没有。当天唯一相关提交 `b58965413` 在该文件只增加 4 行性能相关代码，没有 star / earth / globe / microphone 图标改动 |
+| 是否修改原始输入栏 DOM | 只增加 `.send-pair`，保留原表单、加号、输入框、旧 star、旧 send；旧控件在 archive 默认主题下隐藏，其他主题不动 |
+| 是否改变 GEN/SEND 实际事件 | SEND 仍为原表单 submit；GEN 接回正式 `sendMsg({contextOnly:true,manualContinue:true})`；未把 GEN 变成发送用户消息 |
+| 是否重复按钮/重复监听 | 没有。`#chat-gen-btn` 与 `#voice-input-btn` 各绑定一次，共用同一个 `pending` 锁；没有第二个 GEN 或第二个 SEND |
+| 是否有 CSS 把文字按钮变成图标 | 没有。`.send-pair` 内只有 `[`、`GEN`、`\|`、`SEND`、`]` 五个文本节点，无 SVG/背景图 |
+| 是否回退其他成果 | 没有。未重置工作区、未回退当天性能提交、未覆盖其他窗口文件 |
+
+关键词检索 `star|earth|globe|microphone|v19GenerateReply|send-pair|\.gen|\.send` 在当前文件中只命中一处英文注释 “keep the microphone on the left”，没有生产图标或旧样机函数。
+
+#### 12.2.6 未修改的相邻界面
+
+本轮没有修改线下赴约页、线下场景独立输入栏、通话页输入框、朋友圈评论框、论坛编辑框，也没有统一改其他应用的 GEN/SEND 控件。
+
+### 12.3 交付 B：PWA Manifest 与真实安装
+
+#### 12.3.1 根因
+
+修复前 `index.html` 为：
+
+```html
+<link rel="manifest" href="%BASE_URL%manifest.json" />
+```
+
+Vite 把根 `manifest.json` 当作普通资产哈希成 `assets/manifest-*.json`。该文件内：
+
+```json
+"icons": [
+  { "src": "./assets/mao-bunny-192.png", "sizes": "192x192" },
+  { "src": "./assets/mao-bunny-512.png", "sizes": "512x512" }
+],
+"start_url": "./index.html",
+"scope": "./"
+```
+
+相对 `assets/` 解析后变成 `assets/assets/mao-bunny-*.png`，404；`start_url` 也会解析成 `assets/index.html`。根 `dist/manifest.json` 路径正确，但 Chrome 实际读的是 HTML 里那份哈希 manifest，所以只修根文件不够。
+
+#### 12.3.2 源码修复
+
+在 `vite.config.js` 增加 `mao-root-manifest-link` 插件：
+
+- `apply:'build'`、`enforce:'post'`；
+- 模块级 `resolvedBase` 捕获 `config.base`；
+- `transformIndexHtml` 的 `order:'post'` 阶段把 `<link rel="manifest">` 的 href 重写为 `./manifest.json`；
+- 从 `ctx.bundle` 删除 `assets/manifest-*.json` 哈希资产，避免生成第二份 Manifest。
+
+修复后 `dist/index.html`：
+
+```html
+<link rel="manifest" href="./manifest.json" />
+```
+
+`dist/assets` 中不再有 `manifest-*.json`。没有修改 Service Worker、离线安全门禁、PWA 缓存版本机制、首页布局或图标设计。
+
+#### 12.3.3 图标损坏修复
+
+构建校验时发现 `assets/mao-bunny-192.png`、`assets/mao-bunny-512.png` 本身是截断 PNG，不是路径问题：
+
+- 192 原文件 2,633 字节，IHDR 192×192、PLTE 192，IDAT 声明 6,797，实际数据只到 2,384；按真实 IDAT 长度和 CRC 重建后 2,632 字节，可解码。
+- 512 原文件 7,050 字节，zlib 只能解出 260,625 字节（508 行 + 21 字节），缺最后约 4 行；第一次重建视觉正常但 `createImageBitmap` 报 `InvalidStateError`。随后用浏览器 canvas 栅格化并补底部 4 行为不透明黑色，输出 26,750 字节 RGBA PNG，`createImageBitmap` 与 `<img>` 均正常。
+
+损坏原图备份：`D:\MAOMAO\cache\stage10-icon-corrupt-backup-919d38c\mao-bunny-192.png`、`mao-bunny-512.png`。原 Git blob `385dd01b9f52e5092d2728fbe0ce590500c7f2e1`，远端同样损坏，不是本地 checkout 问题。修复只重建损坏像素数据，没有重新设计兔子图标；是否最终接受由所有者验收确认。
+
+修复后：
+
+```text
+192：2,632 字节，192×192，SHA256 EB5D3BE5...D515F7
+512：26,750 字节，512×512，SHA256 16995A47...389F8A55
+```
+
+#### 12.3.4 构建与 Release 身份
+
+| 项目 | 实际值 |
+| --- | --- |
+| 构建命令 | `npm run build`（PATH 含 `C:\Program Files\Git\cmd`） |
+| 构建结果 | Vite 成功；`postbuild` 3/3 PASS |
+| 文件数/体积 | 486 文件 / 29,286,674 字节 |
+| HTML manifest | `<link rel="manifest" href="./manifest.json" />` |
+| `dist/manifest.json` | `start_url:"./index.html"`、`scope:"./"`、`display:"standalone"`、背景/主题 `#F7F7F9` |
+| `dist/pwa-release.json` | `{"release":"2c7c93289e44b90e52020c06","schema":1}` |
+| `dist/sw.js` | `BUILD_RELEASE='2c7c93289e44b90e52020c06'`；`CACHE_NAME='phone-app-pwa-v320-2c7c93289e44b90e52020c06'` |
+| `dist/index.html` | `mao-build-release` 为 `2c7c93289e44b90e52020c06` |
+| `dist/build-receipt.json` | release `2c7c...`、git `008c2c70359bf7fe9d0922483adc614d4131026a`、built `2026-12-14T16:54:22.067Z` |
+
+486 个文件中包含一个上一版未被当前 HTML/SW 引用的 `shared/js/font-loader.mao-45eba7aec4ba7732b73d8f7b.js`；这是 `build.emptyOutDir:false` 的既有构建行为，当前 HTML/SW 引用的是 `...2c7c...` 版本。本轮没有改缓存机制，也没有用旧 Release 的测试结果冒充新 Release。
+
+#### 12.3.5 浏览器实测（release 2c7c）
+
+预览：`http://127.0.0.1:4180`，PID 14420，`dist` 为 `2c7c...`。
+
+| 检查 | 结果 |
+| --- | --- |
+| Manifest 请求 | `http://127.0.0.1:4180/manifest.json` → 200，`application/json` |
+| `start_url` | 解析为 `http://127.0.0.1:4180/index.html` |
+| `scope` | `http://127.0.0.1:4180/` |
+| 192 图标 | `http://127.0.0.1:4180/assets/mao-bunny-192.png` → 200，`image/png`，2,632 字节，`createImageBitmap` 192×192 |
+| 512 图标 | `http://127.0.0.1:4180/assets/mao-bunny-512.png` → 200，`image/png`，26,750 字节，`createImageBitmap` 512×512 |
+| maskable | 同源，路径正确 |
+| installability | `Page.getInstallabilityErrors` 返回 `[]` |
+| Service Worker | 首次 installing，reload 后 active/activated，`controlled:true` |
+| 缓存 | 只有 `phone-app-pwa-v320-2c7c93289e44b90e52020c06` |
+| 4xx/5xx | 无 |
+
+证据：`.build-tmp/b-manifest-result.json`、`.build-tmp/b-manifest-icons-loaded.png`（标题 release 2c7c，两个图标均正常）。
+
+#### 12.3.6 Android 真机（NOT VERIFIED）
+
+本轮多次执行：
+
+```text
+adb devices -l
+List of devices attached
+（空）
+```
+
+设备未连接。上一轮已授权的 vivo V2417A（序列号 `10AEC32L6Z001DS`、Android 15/API 35、Chrome 157.0.8103.14）只是历史记录，不能作为本轮在线证据。
+
+因此以下全部 **NOT VERIFIED**，没有写成 PASS：
+
+- 当前 Release `2c7c...` 的 Android 全新 PWA 安装；
+- WebAPK minting / 安装结果；
+- standalone 启动；
+- 首次冷启动、第二次热启动；
+- 首页组件、聊天列表与 600 条历史、连续滚动与输入；
+- 外卖/商城图片；
+- 页面连续切换；
+- 落雪隐藏/恢复/退出；
+- 后台切换与返回；
+- 刷新恢复与 PWA 缓存；
+- 公共账户页离线 200、私有应用页离线 503 身份门禁；
+- 内存与资源释放。
+
+没有用 2026-02-03 安装的旧 WebAPK 壳冒充新 Release，也没有用 Chrome 快捷方式冒充安装成功，没有卸载所有者日常 PWA 或清理其数据。`webapk.googleapis.com:443` 此前在设备和 PC 上均超时；本轮设备不在线，无法重新测试该网络项。
+
+### 12.4 最终回归
+
+| 检查 | 结果 |
+| --- | --- |
+| `npm run test:pwa:release` | 12/12 PASS |
+| `tests/r91-chat-ui-contract.test.mjs` | 30/30 PASS |
+| `tests/chat-continue-button.test.mjs` | 6/6 PASS |
+| `tests/chat-regression-contract.test.mjs` | 139/139 PASS |
+| `tests/chat-reply-bubbles-browser.mjs` | 41/41 PASS |
+| `tests/forum-media.test.mjs` + `tests/image-generation-pipeline.test.mjs` | 18/18 PASS |
+| `npm run perf:gate` | 12/12 PASS；N=2000 全量 67.1ms、增量 0.70ms、Fix A ratio 0.44、Fix B 命中 1 次/3 渲染 |
+| `npm run build` + `postbuild` | PASS；3/3；Release `2c7c...` |
+| 图片资源 | 49 张原图备份保留；外卖 21 + 商城 18 + 立绘 10 引用未改；0 缺失 |
+| 聊天长历史 | 第十阶段 600 条数据继续有效；本轮只改输入栏局部，未改虚拟列表 |
+| 视觉签收保护 | 首页、设置、其他聊天页面未改；V19 原件未改 |
+
+图片生成契约本轮未重做；第九阶段原失败 `api-image-model` / `api-image-endpoint` 已在第十阶段按“过时测试”修正，`forum-media` 10/10、`image-generation-pipeline` 8/8，没有新增假字段，没有删除有效业务覆盖。
+
+### 12.5 评分与最终状态
+
+| 项目 | 得分 | 说明 |
+| --- | --- | --- |
+| 任务 A：V19 输入栏 | 45/45 | 结构、视觉、GEN/SEND 真实链路、单聊/群聊、刷新、四视口截图均完成 |
+| 任务 B：Manifest/构建 | 30/30 | 根因修复、单一 Manifest、图标 200/可解码、Release 身份一致 |
+| 任务 B：Android 全新安装与回归 | 0/25 | 设备未连接，全部 NOT VERIFIED，不能计分 |
+| 合计 | **75/100** | 低于 95 分门槛 |
+
+只看本轮已完成的 A 与 Manifest 部分，质量分为 100/100；但验收规则要求整体 95 分且 Android 安装是硬门槛。设备未连接导致 B 的安装/回归无法验证，因此最终状态继续保留 **NOT PASSED**，不能写成通过。
+
+扣分理由只有一项：Android 真机不在线，当前 Release 的全新 PWA 安装、standalone、冷启动/热启动、SW 缓存、后台恢复与离线门禁均未验证。Manifest 解析、图标加载、installability、PWA 运行缓存已通过浏览器实测，但不能替代真机安装。
+
+### 12.6 最终 SHA 与边界
+
+```text
+分支：integration/mao-inc16-w1
+最终源码/测试 HEAD：008c2c70359bf7fe9d0922483adc614d4131026a
+性能代码提交：b58965413150472588eea3b20f4820e1d4981e7d
+最终 Release：2c7c93289e44b90e52020c06
+PWA CACHE：phone-app-pwa-v320-2c7c93289e44b90e52020c06
+正式构建：486 文件 / 29,286,674 字节
+工作区：tracked 干净；其他窗口 untracked 成果保留
+```
+
+本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。文档提交在本节之后单独生成，不参与运行时 Release 计算。
