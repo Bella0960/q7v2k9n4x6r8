@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
+let resolvedBase = './';
 
 // Compute a relative path prefix from any HTML file back to the repo root.
 function pathFromRoot(filename) {
@@ -60,6 +61,41 @@ export default defineConfig({
             attrs: { src: rel + 'shared/js/phone/phone_api_monitor.js', defer: '' }
           }
         ];
+      }
+    }
+  }, {
+    name: 'mao-root-manifest-link',
+    apply: 'build',
+    enforce: 'post',
+    configResolved(config) {
+      resolvedBase = config.base || './';
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        // Vite treats the root manifest.json as a hashed asset when referenced by
+        // %BASE_URL%manifest.json. The hashed copy sits under assets/, so its
+        // relative icon paths resolve to assets/assets/... (404). Point the page
+        // at the root manifest that copy-static-web-resources emits verbatim.
+        let manifestLinks = 0;
+        const nextHtml = html.replace(/<link\b[^>]*>/gi, (tag) => {
+          if (!/\brel\s*=\s*["']manifest["']/i.test(tag)) return tag;
+          manifestLinks += 1;
+          return tag.replace(/\bhref\s*=\s*["'][^"']*["']/i,
+            'href="' + resolvedBase + 'manifest.json"');
+        });
+        if (manifestLinks > 0 && ctx.bundle) {
+          Object.keys(ctx.bundle).forEach((fileName) => {
+            const item = ctx.bundle[fileName];
+            if (!fileName.startsWith('assets/') || !item ||
+                item.type !== 'asset' || !/manifest-[^/]+\.json$/i.test(fileName)) return;
+            const names = [item.name].concat(Array.isArray(item.names) ? item.names : []);
+            if (names.some((name) => String(name || '').endsWith('manifest.json'))) {
+              delete ctx.bundle[fileName];
+            }
+          });
+        }
+        return nextHtml;
       }
     }
   }, {

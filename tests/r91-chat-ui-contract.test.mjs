@@ -160,7 +160,7 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v317/);
+  assert.match(serviceWorker, /phone-app-pwa-v320/);
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });
@@ -224,7 +224,10 @@ test('Archive V19 stream and composer preserve the real message and action contr
   assert.match(css, /\.bubble-media:has\(\.msg-media-img\)/);
   assert.match(css, /\.bubble-voice\{/);
   assert.match(css, /content:"\[ \+ \]"/);
-  assert.match(css, /content:"\[ SEND \]"/);
+  assert.match(detail, /class="send-pair" role="group" aria-label="生成与发送"/);
+  assert.match(detail, /class="send-pair-gen" id="chat-gen-btn" type="button" aria-label="生成回复">GEN<\/button>/);
+  assert.match(detail, /class="send-pair-sep" aria-hidden="true">\|<\/span>/);
+  assert.match(detail, /class="send-pair-send" type="submit" aria-label="发送文字" disabled>SEND<\/button>/);
   assert.match(css, /content:"ACTION MATRIX"/);
   assert.match(css, /backdrop-filter:blur\(15px\)/);
   assert.match(css, /\.plus-item\[hidden\].*\.plus-action-list\[hidden\]\{display:none!important/);

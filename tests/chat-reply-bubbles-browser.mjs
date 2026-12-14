@@ -475,7 +475,7 @@ async function main() {
       results.push(`${caseName} 模式：落库 ${turn.length} 条、逐条上屏、刷新后身份与文本不变`);
     }
 
-    // Star continuation: stable title, immediate typing, no fabricated user
+    // GEN continuation: stable title, immediate typing, no fabricated user
     // message and no temporary whole-paragraph bubble.
     await setSeed(page, {
       ai_custom_characters: rolesWith('auto'),
@@ -485,30 +485,30 @@ async function main() {
     await page.goto(origin + '/chat/chat/chat-detail.html?id=bubA',{waitUntil:'domcontentloaded'});
     await waitForRows(page,1);
     const status=page.locator('#chat-status-sub');
-    const star=page.locator('#voice-input-btn');
+    const gen=page.locator('#chat-gen-btn');
     const titleBefore=await page.locator('#chat-title').textContent();
     assert.equal(await status.getAttribute('data-presence'),'online');
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     mockReplyText='今天阳光很好！我刚刚买了一杯咖啡。等会儿准备去书店。';
-    await star.click();
+    await gen.click();
     const typing = await page.waitForFunction(()=>{
       const status=document.getElementById('chat-status-sub');
-      const star=document.getElementById('voice-input-btn');
-      if(status.dataset.presence!=='typing'||star.getAttribute('aria-busy')!=='true') return false;
+      const gen=document.getElementById('chat-gen-btn');
+      if(status.dataset.presence!=='typing'||gen.getAttribute('aria-busy')!=='true') return false;
       return {text:status.textContent,title:document.getElementById('chat-title').textContent,
-        disabled:star.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
+        disabled:gen.disabled,placeholderCount:document.querySelectorAll('#chat-messages .loading-dots').length,
         border:getComputedStyle(document.getElementById('plus-action-btn')).borderLeftWidth};
     });
     assert.deepEqual(await typing.jsonValue(),{text:'正在输入：'+titleBefore,title:titleBefore,disabled:true,placeholderCount:0,border:'0px'});
     await page.waitForFunction(()=>document.querySelectorAll('#chat-messages .msg-row').length===2);
     assert.equal(await status.getAttribute('data-presence'),'typing');
-    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('voice-input-btn').disabled,null,{timeout:25000});
-    assert.equal(await star.isEnabled(),true);
+    await page.waitForFunction(()=>document.getElementById('chat-status-sub').dataset.presence==='online' && !document.getElementById('chat-gen-btn').disabled,null,{timeout:25000});
+    assert.equal(await gen.isEnabled(),true);
     assert.equal(await status.textContent(),'ARCHIVE / CHAT');
     const starHistory=await readHistory(page,'chat_history_bubA');
     assert.equal(starHistory.filter(m=>m.role==='user').length,1);
     assert.deepEqual(starHistory.filter(m=>m.role==='assistant').map(m=>m.text),['今天阳光很好！','我刚刚买了一杯咖啡。','等会儿准备去书店。']);
-    results.push('星星触发即时输入状态，角色名不变化，完整回复逐条显示，结束恢复绿点');
+    results.push('GEN 触发即时输入状态，角色名不变化，完整回复逐条显示，结束恢复绿点');
 
     // ================= 2b. 浏览器真实链路：用户发送持久化失败 =================
     // 故障注入仅针对当前角色聊天记录，不改其他本地设置，不调用正式 AI。

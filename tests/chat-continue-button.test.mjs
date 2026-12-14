@@ -36,8 +36,8 @@ test('CHAT-REPLY-UX-001: direct continuation uses the single header state and no
   assert.match(main, /if \(isManualContinue\) return;[\s\S]*?if \(!tmpText\) return;/);
   assert.match(main, /if \(naturalOnlineBubbles && replyBubbleMode !== 'single'\) return;/);
   assert.match(main, /const replyBubbleMode = getActiveReplyBubbleMode\(!naturalOnlineBubbles\)/);
-  assert.match(continuation, /btn\.disabled=true/);
-  assert.match(continuation, /\.finally\(function\(\)\{[\s\S]*?btn\.disabled=false/);
+  assert.match(continuation, /setBusy\(true\)/);
+  assert.match(continuation, /\.finally\(function\(\)\{[\s\S]*?setBusy\(false\)/);
   assert.match(page, /data-presence="online"[^>]*aria-live="polite"/);
   assert.doesNotMatch(page, /\[data-presence="online"\]::before\{[^}]*background:#42b96b/);
 });
