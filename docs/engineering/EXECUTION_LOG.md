@@ -1086,3 +1086,16 @@ af8982a5 对齐查手机依赖与 SW 版本，增加预缓存契约。99f38475�
 | diary、diaryRead、diaryCompose、diaryTimeline、offline | 日记适配 17/17、赴约 8/8。待取得独立原件后做签收对照，不使用 R21 内嵌样机替代。 |
 
 整机抽验另含音乐真实播放、小说工坊恢复、查手机返回、钱包交易 7/7。亲密付首次外卖 close_pay 故障重试后，原页曾读到订单 0，余额和额度各扣一次。完整复跑 20/20，再定向重复 10 次，重试页、原页及刷新后均只有一笔扣款与一张订单，未复现，不推断原因为环境，保留跨页写入时序反查。未修改钱包或放松断言。此轮界面、群控、记忆清理与动态合计 10/10，PWA 导航 46/46，R91 UI 30/30。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 签收页接线与全域反筛
+
+WorkBuddy 隔离 worktree（mao-build-16），分支 integration/mao-inc16-w1 自 6bcb48874 起 11 个本地提交，未 push。owner 指令：签收视觉冻结、只接线不重设计、D 盘施工、顶部无手机时间。
+
+- 6cbbb4e65 落盘 diary/appearance/date 三签收视觉接线与 vite output 排除。70b6cabd4 清理 15 页+桌面壳假状态栏后，经总控 7679908642 范围纠正（f1d9e42f3）恢复 19 个未签收页状态栏局部，测试契约改为白名单守卫（仅签收四页+桌面壳禁假状态栏）。inspect-phone 工具页与桌面时钟挂件保留。
+- 6de0a729c/618264bf8 对话设置对齐：时刻归组 07、注入记忆空间 02 与最短联系间隔 02（先修复 settings-list 嵌套导致归组漏采的根因）。9514e4125 按 owner 裁定移出原件外的手动生成动态入口（display:none 保留业务）。
+- 4bdb98c84 date.html 按 offline-cinematic-v10-sidebar-v5 落地设置抽屉：三件套脚本化搬运（CSS .v5-scene 前缀隔离）、双 settings 体系合并（场景字段独立键、排版生成参数经桥并入 date_writing_opts），雪/振动/背景/地点天气/字号间距/头像形状全部真实接线，实测变量写入与持久化。
+- 9620a93a0 owner 批准后落地 files 共享档案页（R21 files 屏 1:1），聚合 chat_history_<id> 的 file 消息；chat-settings 归档分组补 03 行。
+- 8297ed404 反筛修复 group-play 无群崩溃（innerHTML 重写后 groupTitle 判空）并移除 chat-settings 状态栏（该页属 chatSettings 屏签收范围）。
+- fbfd0eafd 群聊设置对齐 R21 groupSettings：修复 groupInfoSection 遗留 display:none 与归组矛盾，新增群二维码/免打扰（chat_group_dnd_<gid> 持久化）/群相册/群玩法三入口七张群聊专属卡（单聊自动隔离），03 共享文件复用既有卡换群聊映射位，fallback 禁用（群聊未匹配卡隐藏原位保留，05 更多设置不再展示），行标题与群语境文案对齐原件。3530433a3 补单聊视图群聊置底卡隐藏。
+- 全域验证：整机 10 路由 PASS（零 JS 错误）、聊天域 23 页扫描（13 干净/7 页状态栏=恢复清单预期/2 真问题已修）、全应用域 102 页扫描（零 JS 错误、6 个断链报告经核为绝对路径解析误报，目标文件均存在）、钱包余额读取/音乐播放器/论坛加载抽查正常、chat-search 实测关键词命中。
+- 登记待件：群二维码真实生成、notices 与 momentVisibility 独立页形态、writingPop 超集功能（档案卡美化，已隐藏暂存）、call×2/sticker/shake/my-moments 旧版页待签收设计。全量测试回归进行中，结果以本轮后续记录为准。
