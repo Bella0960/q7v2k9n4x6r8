@@ -463,31 +463,59 @@ D:\MAOMAO\cache\stage10-image-originals\manifest.json
 
 本轮只补两个缺口：Android 真机验收、图片生成契约失败。没有重做第十阶段，没有修改任何签收视觉。
 
-### 11.1 Android 真机
+### 11.1 Android 真机（设备接入后复验）
 
-已找到本机 Android SDK 中的 `adb`：
-
-```text
-C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe
-Android Debug Bridge version 1.0.41
-Version 37.0.1-15733141
-```
-
-实际检查结果：
+设备已连接并完成复验：
 
 ```text
-$ adb devices -l
-List of devices attached
-
-$ adb mdns services
-List of discovered mdns services
+adb：C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe
+adb 1.0.41 / 37.0.1-15733141
+序列号：10AEC32L6Z001DS
+vivo V2417A
+Android 15 / API 35
+屏幕：1260×2800，物理密度 560，覆盖密度 490
+Chrome：157.0.8103.14
+CSS 视口：411×818，DPR 3.0625
 ```
 
-同时检查 Windows PnP 设备，未发现 Android、ADB、MTP 或手机设备。没有连接设备，无法执行 PWA 安装、首次冷启动、第二次热启动、聊天 600 条历史滚动、外卖/商城图片、页面连续切换、落雪隐藏恢复、后台返回、刷新恢复、离线账户页和资源释放的真机验证。
+测试使用本机 `127.0.0.1:4180` 生产契约预览，release `f3fdb380fc846d6386dde3a0`；没有清除日常 PWA 数据，没有部署公网。另用设备上既有的 `127.0.0.1:8000` WebAPK 壳加载同一 `f3fd` 构建，验证 standalone 启动。
 
-**Android 真机：NOT VERIFIED。**
+| 验收项 | 结果 | 真机实测 |
+| --- | --- | --- |
+| PWA 安装性（manifest） | PASS | `Page.getAppManifest` 0 错误，`Page.getInstallabilityErrors` 为空 |
+| PWA 实际安装 | **FAIL** | Chrome 弹层“无法安装此应用”，只提供在 Chrome 中打开的快捷方式；设备访问 `webapk.googleapis.com:443` 超时 |
+| PWA standalone 启动 | PASS | 既有 WebAPK 壳加载当前 `f3fd`，`display-mode: standalone` 为 true，SW controller 为 true，缓存为 `phone-app-pwa-v320-f3fd...` |
+| 首次冷启动 | PASS | Activity `LaunchState: COLD`，TotalTime 195ms；页面导航 457ms、DCL 445ms、FCP 476ms；30 个应用卡、2/2 图片 |
+| 第二次热启动 | PASS | Activity `LaunchState: WARM`，TotalTime 100ms；30 个应用卡，standalone 状态保持 |
+| 首页组件 | PASS | 30 个 `.app-card.app-tile`、30 个图标、2 张图片全部加载；DCL 187ms、FCP 216ms |
+| 聊天列表 / 600 条历史 | PASS | 聊天列表 DCL 126ms；600 条详情 DCL 120–192ms，实际挂载 6–9 行，传输 750KB，无页面异常 |
+| 聊天连续滚动 | PASS | 10 次真实触摸滑动，931 帧，平均 16.37ms，**61.1fps**，p95 16.7ms，最大 33.1ms，**0 个 >50ms 长帧**；滚动 1843px |
+| 消息输入 | PASS | 输入 115 字，输入框高度 76px，`scrollWidth === clientWidth`，页面无横向溢出 |
+| 外卖 / 商城图片 | PASS | 外卖 6/6、商城 22/22 张 WebP 全部 `complete` 且 `naturalWidth > 0`，0 broken |
+| 页面连续切换 | PASS | 聊天/论坛/钱包/外卖/商城/设置/聊天详情 7 页，DCL 39–192ms，0 页面异常，0 横向溢出 |
+| 落雪隐藏 / 恢复 / 退出 | PASS | 开：canvas display `block`、446 个像素；关：display `none`、0 像素；再开：628 个像素；离开再返回：1071 个像素，正常重挂载 |
+| 后台切换及返回 | PASS | HOME 后重新启动 WebAPK：`WARM` 100ms，30 个应用卡，standalone 保持；Chrome Android 的 visibility API 仍报 visible |
+| 刷新恢复 / PWA 缓存 | PASS | 刷新后 DCL 61ms、controller true、缓存 156 条、30 个应用卡，数据未丢 |
+| 公共账户页离线 | PASS | 移除 adb reverse 模拟服务不可达后，`/account/index.html` 从 SW 返回 200，页面完整 |
+| 私有应用页离线 | PASS | 同一条件下 `/chat/chat/chat-detail.html` 返回 **503** + `Cache-Control: no-store`，没有用公共登录页替代 |
+| 内存 / 资源释放 | PASS | 聊天页 9.86MB heap / 6623 nodes；回首页并 GC 后 7.93MB（−19.7%），Documents/Frames 47 未增长 |
+| PWA manifest 图标 | **发现项** | 构建后的 manifest 链接指向 `assets/manifest-*.json`，其中 `./assets/mao-bunny-*.png` 解析成 `assets/assets/...` 返回 404；改用根 `manifest.json` 后图标路径正确，但实际安装仍被 WebAPK 服务阻断 |
 
-因此本轮没有手机型号、Android 版本、手机浏览器版本、真机冷启动/热启动、真机滚动帧率、真机内存或真机图片显示数据。没有用 390×844 桌面 Chromium 模拟视口替代真机结果，也没有把已有的桌面数据写成 Android PASS。
+补充说明：真机断开 Wi-Fi/移动数据后，`127.0.0.1` 仍可通过 USB `adb reverse` 到达，不能代表公网离线；因此离线项目用“移除 adb reverse 使服务不可达”模拟，测试后已恢复网络和转发。`/api/accounts/me` 的 404 来自本地契约预览没有 Worker API，不是生产页面脚本异常；全程 `pageerror` 为 0。
+
+**Android 结论：运行、性能、聊天、图片、落雪、离线门禁均 PASS；PWA 实际安装 FAIL（外部 WebAPK 服务不可达），严格硬门槛未满足。**
+
+证据：
+
+- `.build-tmp/stage10-android-result.json`
+- `.build-tmp/android-device.txt`
+- `.build-tmp/android-final-home.png`
+- `.build-tmp/android-final-chat.png`
+- `.build-tmp/android-final-takeout.png`
+- `.build-tmp/android-final-shop.png`
+- `.build-tmp/android-final-settings.png`
+- `.build-tmp/android-install3.png`
+- `.build-tmp/android-webapk-reload.png`
 
 ### 11.2 图片生成契约
 
@@ -567,7 +595,7 @@ image-generation-pipeline:    8/8 PASS
 | 最终交付构建 | release `f3fdb380fc846d6386dde3a0`，487 文件 / 29,266,916 字节；恢复自验证前精确备份 |
 | `perf/gate.mjs` | 12/12 PASS；N=2000 全量 61.1ms、增量 0.6ms、Fix A ratio 0.48 |
 | `test:pwa:release` | 12/12 PASS |
-| PWA 实际安装 | cache `phone-app-pwa-v320-f3fd...`，124 条；控制器已接管 |
+| PWA 运行缓存 | cache `phone-app-pwa-v320-f3fd...`，124–156 条（按 8000/4180 预览来源）；控制器已接管 |
 | PWA 版本契约 | 正确资源 200 + `x-mao-release: f3fd...`；错误 `mao_rev` 409 |
 | PWA 离线 | 公共账户页 200；私有应用页 503，身份门禁未被绕过 |
 | 图片资源 | 外卖 21 + 商城 18 + 立绘 10 = 49 张 WebP；页面引用与 `sw.js` 缓存路径逐项复核，0 缺失；原图 manifest 49 条 |
@@ -582,13 +610,16 @@ image-generation-pipeline:    8/8 PASS
 
 | 项目 | 结果 |
 | --- | --- |
-| Android 真机 | NOT VERIFIED（−5） |
+| Android 真机运行、性能、聊天、图片、落雪、离线门禁 | PASS |
+| Android PWA 实际安装 | **FAIL**（`webapk.googleapis.com:443` 超时，只得到 Chrome 快捷方式） |
 | 图片生成契约 | PASS（原失败为过时测试，已修正） |
-| 性能门禁、构建、PWA、图片、聊天、视觉 | PASS |
+| 性能门禁、构建、PWA 启动、图片、聊天、视觉 | PASS |
 | 综合评分 | **95/100** |
 | 最终状态 | **NOT PASSED** |
 
-95 分是分数门槛，但不能替代真机硬门槛。按所有者第 10 节停止条件，Android 真机未验证时继续保留未通过状态，不能写成 PASS。
+扣分理由：唯一扣分是 PWA 实际安装未完成（−5）。应用 manifest 解析 0 错误、installability 检查为空，问题在设备网络无法访问 Google WebAPK minting 服务；但“实际安装”是硬门槛，不能因为应用本身可安装就写成 PASS。
+
+95 分达到分数门槛，但硬门槛未满足，因此最终状态继续保留 NOT PASSED，不能写成通过。
 
 ### 11.5 最终 SHA 与回执
 

@@ -6,11 +6,11 @@ This is the durable checkpoint for owner-assigned, multi-step work. Update it af
 
 ## 2026-12-14 · 第十阶段最终补验
 
-- Android 真机未完成：已找到 `C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe`（1.0.41 / 37.0.1），`adb devices -l` 无设备，`adb mdns services` 无服务，Windows PnP 也未识别 Android/MTP。PWA 安装、冷热启动、真机滚动、图片、后台恢复、资源释放均 **NOT VERIFIED**，没有用桌面模拟视口替代。
+- Android 真机已接入：vivo V2417A / Android 15 / API 35 / Chrome 157.0.8103.14，`adb devices -l` 显示 `10AEC32L6Z001DS device`。在 `127.0.0.1:4180` 契约预览实测：首页 30 卡、DCL 187ms；600 条聊天 DCL 120–192ms、实际挂载 6–9 行；10 次触摸滚动 931 帧 / 61.1fps / p95 16.7ms / 0 个 >50ms；输入 115 字无溢出；外卖 6/6、商城 22/22 张 WebP 全部加载；落雪开/关/恢复/退出均正常；公共账户离线 200、私有聊天离线 503；回首页 GC 后 heap 9.86MB→7.93MB。PWA 实际安装仍失败：Chrome 显示“无法安装此应用”，仅提供快捷方式，`webapk.googleapis.com:443` 超时；既有 8000 端口 WebAPK 壳加载当前 `f3fd`，standalone true，冷启动 Activity 195ms / 导航 457ms，热启动 100ms。严格按“实际安装”硬门槛仍为 **FAIL / NOT PASSED**。
 - 图片生成契约原失败在 `330c1eb` 与 `b850964` 均为 16/18（forum-media 9/10、image-generation-pipeline 7/8）。真实配置源是 `settings/backup-center.html` + `settings/js/settings.js`，`PhoneAPI.generateImage()` 读取 `api_settings.imageModel/imageEndpoint`；`settings.html` 的角色生图是预览样机，不写配置。裁定为过时测试契约，只修正 `tests/forum-media.test.mjs` 与 `tests/image-generation-pipeline.test.mjs`，修正后 18/18、相关组 60/60。
 - `npm run build` 成功，postbuild 3/3；验证 build release `19f037f2...`（488 文件 / 29,281,961 字节）未交付。最终运行时仍为 `f3fdb380fc846d6386dde3a0`（487 文件 / 29,266,916 字节），逐文件恢复自验证前备份，避免测试-only 变更触发 PWA 缓存失效。
 - 复验：`perf/gate.mjs` 12/12；`test:pwa:release` 12/12；PWA cache 124 条、正确资源 200 + `x-mao-release=f3fd...`、错误 rev 409、公共账户离线 200、私有应用离线 503；600 条聊天 DCL 448ms / DOM 517 / 0 异常；首页/聊天/设置截图 0 异常。
-- 最终状态：评分 **95/100**（Android −5），但 Android 真机硬门槛未满足，状态 **NOT PASSED**。代码/测试 HEAD `de72c6d74`，性能代码提交 `b58965413`，Release `f3fdb380fc846d6386dde3a0`。未 push、未 merge、未 deploy、未触发远端 QA、未改 `worker/`。
+- 最终状态：评分 **95/100**（唯一扣分为 PWA 实际安装被 WebAPK 服务网络阻断），Android 运行/性能全 PASS，但“实际安装”硬门槛未满足，状态 **NOT PASSED**。代码/测试 HEAD `de72c6d74`，性能代码提交 `b58965413`，Release `f3fdb380fc846d6386dde3a0`。未 push、未 merge、未 deploy、未触发远端 QA、未改 `worker/`。
 
 ## 2026-12-14 · 第十阶段 · 全应用性能与整机体验
 
