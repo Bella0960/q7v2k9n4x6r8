@@ -1099,3 +1099,10 @@ WorkBuddy 隔离 worktree（mao-build-16），分支 integration/mao-inc16-w1 �
 - fbfd0eafd 群聊设置对齐 R21 groupSettings：修复 groupInfoSection 遗留 display:none 与归组矛盾，新增群二维码/免打扰（chat_group_dnd_<gid> 持久化）/群相册/群玩法三入口七张群聊专属卡（单聊自动隔离），03 共享文件复用既有卡换群聊映射位，fallback 禁用（群聊未匹配卡隐藏原位保留，05 更多设置不再展示），行标题与群语境文案对齐原件。3530433a3 补单聊视图群聊置底卡隐藏。
 - 全域验证：整机 10 路由 PASS（零 JS 错误）、聊天域 23 页扫描（13 干净/7 页状态栏=恢复清单预期/2 真问题已修）、全应用域 102 页扫描（零 JS 错误、6 个断链报告经核为绝对路径解析误报，目标文件均存在）、钱包余额读取/音乐播放器/论坛加载抽查正常、chat-search 实测关键词命中。
 - 登记待件：群二维码真实生成、notices 与 momentVisibility 独立页形态、writingPop 超集功能（档案卡美化，已隐藏暂存）、call×2/sticker/shake/my-moments 旧版页待签收设计。全量测试回归进行中，结果以本轮后续记录为准。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 群聊对齐回归固化与日记/赴约专项
+
+- 994dfbaf2 新增 group-settings-alignment.browser.test.mjs：群聊设置四分组 R21 逐项断言、05 兜底禁用、免打扰持久化、二维码如实提示、群玩法跳转、单聊隔离，try/finally 防挂起。diary-author-isolation 136 行断言更新 V4 语义（home=今日页+时间碎片）。
+- 5108b3a83 diary 按 V19-V4 原稿补齐草稿交互：关闭拦截弹层（保留/不保留）、diary_editor_draft_v1 持久化、重开恢复+toast、保存/删除清草稿，Playwright 全流程实测。弹层视觉与签收编辑器同体系。
+- a102cb749 date.html 补齐 V19-V5 动态落雪引擎（4383 字符 1:1 搬运，适配 page/story/dateForm 结构），settings.snow 驱动+抽屉开合联动+五路同步，实测零错误。适配过程中清除原件专有引用（presetEdit/composer/scroll）三处残留。
+- 登记待件不变：群二维码真实生成、notices/momentVisibility 独立页、writingPop 超集、旧版 5 页待签收设计。生成/发送链路的 AI 调用需 owner 配置 API Key 后真机验证。
