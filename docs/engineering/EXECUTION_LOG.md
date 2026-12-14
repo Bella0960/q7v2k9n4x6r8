@@ -1361,3 +1361,27 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 评分 75/100（A 45/45、Manifest 30/30、Android 0/25），低于 95 门槛；最终状态 NOT PASSED。
 - 补验收尾再次监测 `adb devices -l` 60 秒仍为空；`adb mdns services` 无服务；`Get-NetNeighbor` 仅网关；第二个 Windows 环境与 Linux 云主机均无 ADB/USB 设备；已向所有者发出连接确认请求，等待 120 秒无响应。设备不在线仍是唯一阻断，未伪造安装。
 - 未 push/merge/deploy/QA；未改 worker；未改 V19 原件或其他聊天页面；其他窗口 untracked 成果未触碰。
+
+### 2026-12-15 · 第十阶段 Android 真机安装最终补验（设备未连接 + 512 图标透明缝）
+
+**01 现场**
+- 分支 `integration/mao-inc16-w1`，HEAD `92f9d2c1584397028ea812b3744deb0de8292fbf`，源码/测试提交 `008c2c70359bf7fe9d0922483adc614d4131026a`，Release `2c7c93289e44b90e52020c06`。
+- `dist` 486 文件 / 29,286,674 字节；`dist/index.html` Manifest 为 `./manifest.json`；`dist/sw.js` CACHE `phone-app-pwa-v320-2c7c93289e44b90e52020c06`，BUILD_RELEASE `2c7c...`；`dist/assets` 无哈希 Manifest。
+
+**02 设备**
+- 两个 Windows 环境和 Linux 云主机均执行 `adb devices -l`，全部为空；`adb mdns services` 无服务；`Get-PnpDevice` 无 Android/ADB/vivo/MTP/Portable 设备；局域网 ping sweep 仅网关和本机，无 5555 开放。
+- vivo V2417A 未连接；当前 Release 的全新安装、WebAPK、standalone、冷/热启动、SW 缓存、后台恢复、离线门禁全部 NOT VERIFIED；未用旧 WebAPK 或快捷方式冒充。
+
+**03 Manifest 与图标**
+- 4180 实测：`/manifest.json` 200 JSON 2119 字节；192 200 PNG 2632 字节可解码；512 200 PNG 26750 字节可解码；`Page.getInstallabilityErrors` 为 `[]`；SW active/controlled，缓存仅 v320；无 4xx/5xx。
+- 192 图标底部 alpha 全 255，PASS。
+- 512 图标底部 FAIL：y504–507 alpha 0，y508–511 不透明黑；浅色背景下显示为一条白线。已生成 `.build-tmp/icon-512-bottom-compare.png` 和 `.build-tmp/mao-bunny-512-gapfill-preview.png` 作为证据与候选修复；正式 `assets/mao-bunny-512.png` 未改，等待所有者批准。
+- Android 桌面图标、启动画面依赖真机，NOT VERIFIED。
+
+**04 网络与测试**
+- `webapk.googleapis.com` DNS 返回 8 条 A 记录；直连 TCP/curl 均超时；通过本机代理 `127.0.0.1:7890` 请求 `/` 返回 HTTP 404（TLS 可达），`play.google.com` 返回 200。手机网络是否可完成 WebAPK minting 仍未验证。
+- `npm run test:pwa:release` 12/12 PASS；未重复跑其他已通过门禁。
+
+**05 评分**
+- 70/100：A 45/45、Manifest/构建 20/20、图标视觉 5/10、Android 安装与回归 0/25；低于 95，最终 NOT PASSED。
+- 未 push/merge/deploy/QA；未改 worker；未改 V19 原件或其他聊天页面；其他窗口 untracked 成果保留。

@@ -935,3 +935,170 @@ PWA CACHE：phone-app-pwa-v320-2c7c93289e44b90e52020c06
 ```
 
 本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。文档提交在本节之后单独生成，不参与运行时 Release 计算。
+
+## 13. Android 真机安装最终补验（2026-12-15，验收补齐）
+
+### 13.1 现场与版本核对
+
+本轮开工核对结果：
+
+```text
+分支：integration/mao-inc16-w1
+当前 HEAD：92f9d2c1584397028ea812b3744deb0de8292fbf
+源码/测试提交：008c2c70359bf7fe9d0922483adc614d4131026a
+性能代码提交：b58965413150472588eea3b20f4820e1d4981e7d
+Release：2c7c93289e44b90e52020c06
+正式构建：486 文件 / 29,286,674 字节
+```
+
+已核对：
+
+- `dist/pwa-release.json` 为 `{"release":"2c7c93289e44b90e52020c06","schema":1}`。
+- `dist/build-receipt.json` 的 git 为 `008c2c70359bf7fe9d0922483adc614d4131026a`，release 为 `2c7c...`。
+- `dist/index.html` 的 `mao-build-release` 为 `2c7c...`，Manifest 引用为 `./manifest.json`。
+- `dist/sw.js` 的 `CACHE_NAME` 为 `phone-app-pwa-v320-2c7c93289e44b90e52020c06`，`BUILD_RELEASE` 为 `2c7c...`。
+- `dist/assets` 没有 `manifest-*.json`；Manifest 只有根目录 `dist/manifest.json` 一份。
+
+### 13.2 手机在线检查（FAIL / NOT VERIFIED）
+
+在本机两个 Windows 环境和 Linux 云主机分别检查：
+
+```text
+adb devices -l
+List of devices attached
+（空）
+```
+
+补充证据：
+
+- `adb mdns services` 未发现无线调试服务。
+- `Get-PnpDevice` 未发现 Android、ADB、vivo、MTP 或 Portable 设备；USB 列表只有根集线器和 `USB\VID_174F&PID_244C` 复合设备。
+- 局域网 ping sweep 只发现网关 `192.168.133.110` 和本机 `192.168.133.242`，没有手机；存活主机均未开放 `5555`。
+- 2026-12-15 再次重启 ADB server 并复查，仍为空列表。
+
+结论：vivo V2417A 当前未连接。历史设备信息（序列号 `10AEC32L6Z001DS`、Android 15/API 35、Chrome 157.0.8103.14）只是上一轮记录，不能作为本轮在线证据。
+
+### 13.3 构建与 Manifest 复核（PASS）
+
+本地预览 `http://127.0.0.1:4180` 实测：
+
+| 请求 | 结果 |
+| --- | --- |
+| `/manifest.json` | 200，`application/json`，2119 字节 |
+| `/assets/mao-bunny-192.png` | 200，`image/png`，2632 字节，可解码 192×192 |
+| `/assets/mao-bunny-512.png` | 200，`image/png`，26750 字节，可解码 512×512 |
+| `/index.html` | 200，`text/html`，186683 字节 |
+| `/sw.js` | 200，`text/javascript`，47435 字节 |
+
+浏览器实测：
+
+- `linkHref="./manifest.json"`。
+- `manifestUrl=http://127.0.0.1:4180/manifest.json`。
+- `startUrl=http://127.0.0.1:4180/index.html`。
+- `scope=http://127.0.0.1:4180/`。
+- `display=standalone`。
+- `Page.getInstallabilityErrors` 返回 `[]`。
+- SW 首次 `installing`，reload 后 `active/activated`、`controlled:true`。
+- 缓存只有 `phone-app-pwa-v320-2c7c93289e44b90e52020c06`。
+- 没有 4xx/5xx 响应。
+
+证据：`.build-tmp/b-manifest-result.json`、`.build-tmp/icon-192-actual.png`、`.build-tmp/icon-512-actual.png`。
+
+### 13.4 图标视觉复核（FAIL）
+
+192 图标：2632 字节，192×192，最后 8 行 alpha 均为 255，显示正常，**PASS**。
+
+512 图标：26750 字节，512×512，浏览器可解码，但底部存在数据修复残留：
+
+```text
+y=504 alpha 0
+y=505 alpha 0
+y=506 alpha 0
+y=507 alpha 0
+y=508 alpha 255, RGB 0,0,0
+y=509 alpha 255, RGB 0,0,0
+y=510 alpha 255, RGB 0,0,0
+y=511 alpha 255, RGB 0,0,0
+```
+
+也就是说，有效图像在 y=503 结束，y=504–507 是 4px 全透明缝，y=508–511 才是后补的黑色。放在白色或浅色背景上时，这条透明缝显示为一条白线，属于可见瑕疵。
+
+证据：
+
+- 512 实际显示：`.build-tmp/icon-512-actual.png`。
+- 底部放大对照：`.build-tmp/icon-512-bottom-compare.png`。
+- 候选修复预览：`.build-tmp/mao-bunny-512-gapfill-preview.png`。
+
+候选修复只把 y=504–507 填为不透明黑色，不改形状、颜色或设计。正式 `assets/mao-bunny-512.png` **未修改**；按本轮“发现缺陷先记录、不得借验收扩大修改”的边界，等待所有者确认后才可替换并重新构建。
+
+Android 桌面应用图标和启动画面截图依赖真机，当前 **NOT VERIFIED**，不能用浏览器渲染图冒充。
+
+### 13.5 Android 安装与整机回归（NOT VERIFIED）
+
+设备未连接，以下项目全部没有执行，也没有写成 PASS：
+
+- 当前 Release 的 Chrome 识别与真正的 PWA 安装。
+- WebAPK 包信息、安装来源和 `start_url` 核实。
+- 从 Android 桌面独立启动。
+- `standalone` 显示模式。
+- 首次冷启动和第二次热启动。
+- 首页首屏、桌面组件、滚动、触摸、页面切换、返回桌面。
+- 聊天列表、600 条历史、连续滚动、输入与发送、GEN 真实生成、SEND 正常发送、单聊/群聊、刷新恢复、页面返回恢复。
+- 外卖与商城图片、加载失败处理、连续切换后的资源释放。
+- 落雪显示、关闭、重开、退出、后台切换、返回恢复。
+- Service Worker 注册、当前 Release 缓存、刷新恢复、公共账户页离线 200、私有应用页离线 503、网络恢复重连。
+- 首屏加载、页面连续切换、长列表滚动、聊天输入响应、图片加载、内存增长、监听器和动画资源释放。
+
+没有用 2026-02-03 安装的旧 WebAPK 壳冒充新 Release，没有用 Chrome 快捷方式冒充安装，没有卸载所有者日常 PWA，也没有清理手机数据。
+
+### 13.6 WebAPK 网络复核
+
+DNS 可解析：
+
+```text
+webapk.googleapis.com -> 172.217.112.4 ... 172.217.119.4（8 条 A 记录）
+```
+
+直连测试：
+
+```text
+TCP webapk.googleapis.com:443 -> TIMEOUT after 6048ms
+curl https://webapk.googleapis.com/ -> timeout after 10013ms
+TCP play.google.com:443 -> 一次 TIMEOUT 6009ms，另一次 OPEN 97ms
+```
+
+通过本机系统代理 `127.0.0.1:7890`：
+
+```text
+Invoke-WebRequest https://webapk.googleapis.com/ -> HTTP 404（TLS 可达）
+Invoke-WebRequest https://play.google.com/ -> HTTP 200
+```
+
+结论：WebAPK 服务不是完全不可达，直连与代理结果不一致；手机当前网络是否可完成 WebAPK minting 仍未验证。当前最直接的阻断仍是设备未连接，不是已确认的 WebAPK 服务故障。
+
+### 13.7 评分与最终状态
+
+按本轮更细的验收口径：
+
+| 项目 | 得分 | 说明 |
+| --- | --- | --- |
+| 任务 A：V19 输入栏 | 45/45 | 结构、视觉、GEN/SEND 真实链路、单聊/群聊、刷新、四视口截图 |
+| Manifest / 构建身份 | 20/20 | 单一 Manifest、图标 200/可解码、Release 身份一致、SW 缓存一致 |
+| 图标视觉 | 5/10 | 192 正常；512 底部 4px 透明缝形成可见白线 |
+| Android 全新安装与整机回归 | 0/25 | 设备未连接，全部 NOT VERIFIED |
+| 合计 | **70/100** | 低于 95 分门槛 |
+
+即使沿用上一轮的 75 分口径，也仍低于 95 分。最终状态继续保留 **NOT PASSED**。
+
+扣分理由：
+
+1. vivo V2417A 未连接，当前 Release 的安装、standalone、冷/热启动、SW 缓存、离线门禁和整机回归无法验证。
+2. 512 图标底部有 4px 透明缝，浅色背景下可见白线；候选修复未获所有者批准，正式资源未改。
+
+### 13.8 下一步所需条件
+
+- 将 vivo V2417A 通过 USB 连接到当前电脑，手机端选择“传输文件”，并允许 USB 调试；或在同一局域网启用无线调试并提供配对信息。
+- 若接受 512 图标候选修复，批准将 `assets/mao-bunny-512.png` 的 y=504–507 填为不透明黑色，然后重新构建并生成新 Release；真机安装必须使用新 Release。
+- 设备在线后按第 13.5 节逐项执行，每项单独记录 PASS / FAIL / NOT VERIFIED，不使用历史截图或旧 WebAPK 替代。
+
+本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/`，未修改 V19 原件、其他聊天页面视觉或生产图标资源。
