@@ -4,7 +4,7 @@ import path from 'node:path';
 
 // Local-only fixture emulates the deployed versioned public static asset
 // contract. It deliberately does not simulate login or authorize private APIs.
-export async function startPwaBuiltServer({root='dist'}={}) {
+export async function startPwaBuiltServer({root='dist',port=0}={}) {
   function readSnapshot(dir) {
     const absolute=path.resolve(dir);
     return {root:absolute,release:JSON.parse(fs.readFileSync(path.join(absolute,'pwa-release.json'),'utf8')).release};
@@ -35,7 +35,7 @@ export async function startPwaBuiltServer({root='dist'}={}) {
       res.writeHead(200,headers).end(bytes);
     });
   });
-  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
   return {origin:'http://127.0.0.1:'+server.address().port,
     get release(){return snapshot.release;},
     switchRoot(dir){snapshot=readSnapshot(dir);return snapshot.release;},

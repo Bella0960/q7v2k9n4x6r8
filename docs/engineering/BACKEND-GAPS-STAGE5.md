@@ -175,3 +175,147 @@
 
 三项中只有「角色可联系时段」在本轮落地（前端接入 + 双端契约），邮箱改绑与上下文共享仍为方案态，
 未修改 `worker/` 任何生产代码。
+
+---
+
+## 第七阶段细化（2026-12-14，交付准备）
+
+状态：**仍为方案，未实施。** 本轮没有修改 `worker/`、没有新增路由、没有动数据库迁移。
+两项都需要所有者批准后才进入实施；实施时单独开分支、单独验证，不与设置前端改动混在一起。
+
+### A. 邮箱改绑（接口、契约、权限、测试）
+
+#### A1 路由与请求
+
+`POST /api/accounts/email/rebind/send`
+
+```json
+{ "email": "new@qq.com" }
+```
+
+`POST /api/accounts/email/rebind`
+
+```json
+{ "email": "new@qq.com", "code": "123456", "password": "当前密码" }
+```
+
+#### A2 权限边界
+
+| 检查 | 失败语义 |
+| --- | --- |
+| 有效账号会话（沿用 `authenticateAccount`） | `401 SESSION_REQUIRED` |
+| 账号 `status='active'` | `403 ACCOUNT_NOT_ACTIVE` |
+| 当前密码复核（复用现有 KDF 校验） | `400 PASSWORD_INVALID`，且**不消耗验证码** |
+| 挑战必须属于当前 `account_id` | 他人账号的码一律 `400 EMAIL_CODE_INVALID`（不泄露存在性） |
+| 设备会话可选校验 | 被撤销设备 `403 DEVICE_REVOKED` |
+
+不允许 body 里传 `accountId` 或 `userId`；一律从会话取。
+
+#### A3 发送阶段（反枚举）
+
+- 只接受与注册一致的 QQ 邮箱格式，否则 `400 INVALID_EMAIL`。
+- 限流：同一账号 60 秒 1 次、15 分钟 5 次；同一 IP 15 分钟 20 次；超限 `429 EMAIL_VERIFICATION_RATE_LIMITED`。
+- **不在发送阶段暴露邮箱是否已被占用**：即使占用也返回 `{ "sent": true, "expiresIn": 300 }`，
+  否则接口会变成邮箱枚举器。占用检测放在兑付阶段。
+- 验证码：6 位数字，存 `code_hash`，`purpose='rebind'`，TTL 300 秒，`attempts` 上限 5。
+- 发新码时把同账号、`purpose='rebind'`、未消费的旧码置为已消费，保证只有最后一枚有效。
+- 投递失败：`503 EMAIL_DELIVERY_FAILED`；未配置：`503 EMAIL_DELIVERY_NOT_CONFIGURED`。
+
+#### A4 兑付阶段（顺序固定）
+
+1. 会话 + `status='active'`
+2. 密码复核（失败不消耗码）
+3. 取挑战：`account_id` + `email` + `purpose='rebind'` + `consumed_at IS NULL`
+4. 过期 → `410 EMAIL_VERIFICATION_EXPIRED`；尝试次数超限 → `429 EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED`
+5. 码哈希比对失败：`attempts+1`，返回 `400 EMAIL_CODE_INVALID`
+6. 占用预检：`SELECT id FROM mao_accounts WHERE qq_email=? AND qq_email_verified_at IS NOT NULL AND id<>?`
+   → `409 EMAIL_IN_USE`
+7. 事务内：写新邮箱、`qq_email_verified_at=now`、消费挑战、写审计
+8. 捕获 `SQLITE_CONSTRAINT_UNIQUE` 兜底回滚 → `409 EMAIL_IN_USE`（并发窗口）
+9. 成功后吊销该账号除当前会话外的其他会话（建议默认开启，需产品确认）
+
+#### A5 数据契约
+
+- `mao_email_verification_challenges` 增列：`purpose TEXT NOT NULL DEFAULT 'enrollment'`、`account_id TEXT`、`email TEXT`；
+  索引 `(account_id, purpose, consumed_at)`。
+- 审计 `mao_account_audit`：`action='email_rebind'`、`account_id`、`actor='self'`、`ip`、`user_agent`、
+  `before`/`after` 存脱敏邮箱（如 `a***@qq.com`）。
+- 幂等：同一码第二次提交返回 `409 EMAIL_ALREADY_REBOUND`；不复用"码已消费"与"邮箱已改"两种语义。
+
+#### A6 错误码总表
+
+`400 INVALID_EMAIL` / `400 PASSWORD_INVALID` / `400 EMAIL_CODE_INVALID` /
+`401 SESSION_REQUIRED` / `403 ACCOUNT_NOT_ACTIVE` / `403 DEVICE_REVOKED` /
+`409 EMAIL_IN_USE` / `409 EMAIL_ALREADY_REBOUND` /
+`410 EMAIL_VERIFICATION_EXPIRED` / `429 EMAIL_VERIFICATION_RATE_LIMITED` /
+`429 EMAIL_VERIFICATION_ATTEMPTS_EXCEEDED` / `503 EMAIL_DELIVERY_FAILED` / `503 EMAIL_DELIVERY_NOT_CONFIGURED`
+
+#### A7 测试方案
+
+- 单元：邮箱格式；码格式；过期；尝试次数；`purpose` 隔离（注册码不能用于改绑）。
+- 集成：成功改绑；错密码不消耗码；码重放；用他人账号的码；邮箱被占用；两账号并发改同一邮箱（唯一索引兜底）；限流。
+- 安全：发送阶段不泄露占用；密码校验先于码校验；改绑后旧会话被吊销。
+- 回归：改绑后能登录、能收信；旧邮箱不再作为登录标识。
+
+---
+
+### B. 上下文共享（接口、撤销、隔离、测试）
+
+#### B1 P0 总开关
+
+表：
+
+```sql
+CREATE TABLE IF NOT EXISTS user_context_sharing (
+  user_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+  granularity_json TEXT NOT NULL DEFAULT '{}',
+  version INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+```
+
+| 方法 | 路径 | 权限 | 成功 | 失败 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/autonomy/context-sharing` | 设备认证 | `{ "enabled": false, "granularity": {}, "version": 0, "source": "default" }` | `401` |
+| PUT | `/api/autonomy/context-sharing` | 设备认证 + 设备未撤销 | `{ "enabled": true, "granularity": {}, "version": 1 }` | `400 INVALID_CONTEXT_SHARING`、`403 DEVICE_REVOKED`、`409 STALE_VERSION` |
+
+- **默认拒绝**：无记录、能力未上线、数据库不可用时都返回 `enabled:false`，不返回 404，不让前端把错误显示成开启。
+- `PUT` 只接受布尔 `enabled` 与可选 `granularity` 对象；未知字段、非布尔一律 400。
+- 关闭时强制 `granularity_json='{}'`，并清空该用户待上传的上下文快照队列（避免关掉后仍有在途数据）。
+- `version` 每次写递增；客户端带旧 `version` 写入返回 409，防止多设备互相覆盖。
+
+#### B2 P1 粒度细分（前置依赖未满足前不上线）
+
+- 字段：`persona / worldbook / history / memory / crossCharacter`，全部默认 `false`。
+- 服务端二次校验：请求体按段提交，未授权段非空 → `403 CONTEXT_SCOPE_DENIED`；不能只靠客户端开关。
+- 客户端必须先做真实裁剪（当前 `context-snapshot` 是一整包），并补测试；
+  否则"关掉 memory 仍上传记忆"属于隐私违约，禁止上线。
+- 角色隔离：快照键 `(user_id, character_id)`；`crossCharacter` 只允许同一用户下的角色，
+  跨账号一律拒绝；`user_id` 只从会话取。
+
+#### B3 撤销语义
+
+- 用户关开关 → 立即停止新上传；删除待上传队列；保留已生成的历史快照还是同步删除，需要产品口径（建议提供"同时删除已共享内容"选项）。
+- 设备被撤销 → 该设备后续 `GET/PUT` 返回 `403 DEVICE_REVOKED`。
+- 会话失效 → `401`，不回退到默认开启。
+
+#### B4 测试方案
+
+- 默认拒绝：无记录 / 接口异常 → `enabled:false`。
+- 开关往返：开 → 关 → 再开，刷新后状态一致，`version` 单调递增。
+- 部分粒度：只开 `persona` 时上传含 `memory` → 403；关掉 `memory` 后客户端不再带该段。
+- 撤销：关闭后队列被清空，不再产生新上传。
+- 隔离：A 账号不能读写 B 账号；角色 A 的快照不能挂到角色 B。
+- 并发：两台设备用同一旧 `version` 写入，只有一台成功，另一台 409。
+
+---
+
+### C. 实施顺序与批准点
+
+1. 所有者批准 A、B 的接口与错误码。
+2. 先做 A（邮箱改绑），因为它只影响账号自身；再做 B 的 P0 总开关。
+3. B 的 P1 粒度必须等客户端裁剪完成并通过测试后再开。
+4. 每一步单独分支、单独 QA，不与前端设置或视觉改动混提。
+
+未批准前，前端保持现状：邮箱改绑表单不接线；上下文共享显示"未接入真实 API"，不虚报开启。

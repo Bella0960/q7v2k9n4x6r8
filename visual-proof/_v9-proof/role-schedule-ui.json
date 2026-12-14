@@ -1,0 +1,47 @@
+{
+  "base": "http://127.0.0.1:5177",
+  "shots": [
+    "role-schedule-collapsed.png",
+    "role-schedule-expanded.png",
+    "role-schedule-block.png",
+    "role-schedule-page-375.png"
+  ],
+  "block": {
+    "outerHTML": "<details id=\"roleScheduleBlock\" open=\"\"><summary>可联系时段 · CONTACT WINDOW</summary><div class=\"rs-grid\"><label><span>角色</span><select id=\"rsRole\"><option value=\"r1\">沈青禾</option><option value=\"r2\">周叙</option></select></label><label><span>时区（IANA）</span><input id=\"rsTimeZone\" type=\"text\" placeholder=\"Asia/Shanghai\" autocomplete=\"off\" spellcheck=\"false\" style=\"\"></label><label><span>允许开始</span><input id=\"rsActiveStart\" type=\"text\" inputmode=\"numeric\" placeholder=\"08:00\" autocomplete=\"off\" style=\"\"></label><label><span>允许结束</span><input id=\"rsActiveEnd\" type=\"text\" inputmode=\"numeric\" placeholder=\"23:00\" autocomplete=\"off\" style=\"\"></label><label><span>忙碌开始（可选）</span><input id=\"rsBusyStart\" type=\"text\" inputmode=\"numeric\" placeholder=\"HH:MM\" autocomplete=\"off\" style=\"\"></label><label><span>忙碌结束（可选）</span><input id=\"rsBusyEnd\" type=\"text\" inputmode=\"numeric\" placeholder=\"HH:MM\" autocomplete=\"off\" style=\"\"></label><label><span>休息开始（可选）</span><input id=\"rsAsleepStart\" type=\"text\" inputmode=\"numeric\" placeholder=\"HH:MM\" autocomplete=\"off\" style=\"\"></label><label><span>休息结束（可选）</span><input id=\"rsAsleepEnd\" type=\"text\" inputmode=\"numeric\" placeholder=\"HH:MM\" autocomplete=\"off\" style=\"\"></label></div><label class=\"rs-check\"><input id=\"rsAway\" type=\"checkbox\" style=\"\"><span>当前设为外出</span></label><div class=\"rs-actions\"><button id=\"rsSave\" class=\"rs-save\" type=\"button\">保存到云端</button><span id=\"rsState\" class=\"rs-state\">已保存的作息</span></div><p class=\"rs-note\">允许时段为必填；忙碌与休息可留空。跨午夜可写 22:00 → 06:00。未保存有效作息的角色不会进入云端调度。</p></details>",
+    "css": "#roleScheduleBlock{margin-top:20px;border-top:1px solid var(--line,rgba(0,0,0,.12));padding-top:14px}#roleScheduleBlock>summary{list-style:none;cursor:pointer;font:10px var(--mono,\"Courier New\",monospace);letter-spacing:1.4px;color:var(--muted,#888);padding:4px 0}#roleScheduleBlock>summary::-webkit-details-marker{display:none}#roleScheduleBlock .rs-note{font:11px var(--serif,serif);line-height:1.7;color:var(--muted,#888);margin:10px 0 0}#roleScheduleBlock .rs-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}#roleScheduleBlock label{display:flex;flex-direction:column;gap:5px;min-width:0}#roleScheduleBlock label>span{font:9px var(--mono,\"Courier New\",monospace);letter-spacing:1px;color:var(--muted,#888)}#roleScheduleBlock input[type=text],#roleScheduleBlock select{width:100%;min-height:34px;border:1px solid var(--line,rgba(0,0,0,.14));background:transparent;border-radius:8px;padding:0 10px;font:13px var(--serif,serif);color:var(--ink,#111)}#roleScheduleBlock .rs-check{flex-direction:row;align-items:center;gap:8px;margin-top:12px}#roleScheduleBlock .rs-check input{width:14px;height:14px}#roleScheduleBlock .rs-actions{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}#roleScheduleBlock .rs-save{font:10px var(--mono,\"Courier New\",monospace);letter-spacing:1.2px;color:var(--ink,#111);min-height:32px}#roleScheduleBlock .rs-state{font:9px var(--mono,\"Courier New\",monospace);letter-spacing:.5px;color:var(--muted,#888);line-height:1.5}",
+    "geometry": {
+      "width": 338,
+      "height": 396,
+      "fontFamily": "sans-serif",
+      "fontSize": "16px",
+      "color": "rgb(0, 0, 0)",
+      "background": "rgba(0, 0, 0, 0)",
+      "border": "",
+      "summaryFontSize": "10px",
+      "summaryLetterSpacing": "1.4px",
+      "inputFontSize": "13px",
+      "inputBorder": "1px solid rgb(234, 234, 234)"
+    }
+  },
+  "geometry": {
+    "width": 338,
+    "height": 396,
+    "fontFamily": "sans-serif",
+    "fontSize": "16px",
+    "color": "rgb(0, 0, 0)",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "",
+    "summaryFontSize": "10px",
+    "summaryLetterSpacing": "1.4px",
+    "inputFontSize": "13px",
+    "inputBorder": "1px solid rgb(234, 234, 234)"
+  },
+  "fail": [],
+  "verdict": "PASS",
+  "viewport375": {
+    "x": 26,
+    "right": 349,
+    "vw": 375,
+    "overflowX": false
+  }
+}

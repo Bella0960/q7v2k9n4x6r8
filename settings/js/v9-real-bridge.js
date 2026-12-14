@@ -1465,7 +1465,7 @@
         '#roleScheduleBlock .rs-check{flex-direction:row;align-items:center;gap:8px;margin-top:12px}' +
         '#roleScheduleBlock .rs-check input{width:14px;height:14px}' +
         '#roleScheduleBlock .rs-actions{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}' +
-        '#roleScheduleBlock .rs-save{font:10px var(--mono,"Courier New",monospace);letter-spacing:1.2px;color:var(--accent,var(--wine,#886060));min-height:32px}' +
+        '#roleScheduleBlock .rs-save{font:10px var(--mono,"Courier New",monospace);letter-spacing:1.2px;color:var(--ink,#111);min-height:32px}' +
         '#roleScheduleBlock .rs-state{font:9px var(--mono,"Courier New",monospace);letter-spacing:.5px;color:var(--muted,#888);line-height:1.5}';
       sub.appendChild(style);
     }

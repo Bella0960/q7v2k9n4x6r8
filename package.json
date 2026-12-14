@@ -16,6 +16,7 @@
     "dev": "vite --host 0.0.0.0 --port 3000",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
+    "preview:contract": "node scripts/preview-contract.mjs",
     "lint": "node -e 'console.log(\"Lint passed\")'",
     "test:chat:contract": "node --test tests/chat-heart-policy.test.mjs tests/chat-regression-contract.test.mjs tests/chat-role-sticker-library.test.mjs tests/role-avatar-library.test.mjs tests/chat-image-vision.test.mjs tests/role-gallery-image-autonomy.test.mjs tests/storage-quota-reliability.test.mjs",
     "posttest:chat:reply": "node --test tests/chat-social-context-delegation.test.mjs tests/context-assembler.test.mjs tests/chat-service.test.mjs tests/diary-adapter.test.mjs",

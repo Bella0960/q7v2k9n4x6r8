@@ -1252,3 +1252,27 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 邮箱改绑、上下文共享：等待批准。
 - 真机 Android / Windows、真实账号与云端凭据：NOT VERIFIED。
 - 本地预览必须用契约服务器；`vite preview` 会 409（已查明，不是缺陷）。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 第七阶段（交付准备，只读核验 + 文档/入口）
+
+**01 设置 13 分类真实功能清单**
+- 新增 `docs/engineering/STAGE7-SETTINGS-MATRIX.md`，按 A 已接通且验证 / B 已接通缺真实服务验证 / C 尚未实现 / D 等待视觉签收 四类逐屏登记。
+- 06 正则、07 伴侣协议本轮复跑 `tests/settings-v9-consumer-contract.test.mjs` 3/3，判 A。
+- 新发现（只登记未施工）：08 服务列表无消费方；09 全局对话项写 `chat_experience_settings` 无消费方、子页三个 toggle 无脚本；10 视频背景/重置为预览逻辑；01 邮箱改绑表单未接线。
+
+**02 角色作息未签收 UI 审阅包**
+- 新增 `docs/engineering/STAGE7-ROLE-SCHEDULE-UI.md`，附 `visual-proof/_v9-proof/` 四张截图与 `role-schedule-ui.json`（DOM/CSS/度量）。
+- 修正注入块保存按钮的酒红兜底 `var(--wine,#886060)` → `var(--ink,#111)`，保持纯灰阶；diff 仍为 151 行纯插入。
+- 375/390/430 视口实测无横向溢出（375 下 x=26、right=349）。
+
+**03 后端方案细化（仍为方案，未改 worker）**
+- `BACKEND-GAPS-STAGE5.md` 177 → 321 行：邮箱改绑补反枚举发送、密码前置、码单次兑付、并发唯一索引兜底、错误码总表与测试矩阵；上下文共享补 GET/PUT 契约、默认拒绝、撤销清队列、version 防覆盖、粒度服务端二次校验与隔离测试。
+
+**04 发布准备**
+- 新增 `scripts/preview-contract.mjs` 与 `npm run preview:contract`；`tests/helpers/pwa-built-server.mjs` 支持固定端口。
+- 实测：页面 200；正确 `mao_rev` 返回 `x-mao-release` + immutable；错误 `mao_rev` 返回 409。
+- 新增 `docs/engineering/STAGE7-DELIVERY-PREP.md`：构建身份核对、预览入口、测试命令、QA 前置条件、Android PWA 清单、回滚方案、发布申请模板。
+
+**05 边界**
+- 未改 V19 聊天、V9 签收主视觉、V5 记忆空间；未改 `worker/`；未 push / merge / deploy / QA。
+- 真实生产 Worker、真机 Android/Windows、真实账号投递：NOT VERIFIED。
