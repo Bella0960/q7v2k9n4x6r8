@@ -1286,7 +1286,7 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 10：核对 5 个真实通话键、视频背景消费与重置范围；重置仅 5 项，实测不清聊天记录/角色。
 
 **02 构建**
-- `vite.config.js` 排除 `visual-proof/docs/perf/previews`；清空 dist 重建 **486 文件**（原 639），`release=b499a973104c7cc887011bb5`，SW `CACHE_NAME=phone-app-pwa-v320-b499a973104c7cc887011bb5`，四处身份一致；preview contract 200/409 通过。
+- `vite.config.js` 排除 `visual-proof/docs/perf/previews`；清空 dist 重建 **486 文件**（原 639），`release=530d6f73c822a5632161b830`，SW `CACHE_NAME=phone-app-pwa-v320-530d6f73c822a5632161b830`，四处身份一致；preview contract 200/409 通过。
 
 **03 测试**
 - `settings-v9 + chat-prefs` 5/5；`chat-regression` 139/139；PWA 四套 39/39；postbuild 3/3。

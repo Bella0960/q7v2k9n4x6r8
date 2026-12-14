@@ -2,7 +2,7 @@
 
 - 施工基线：`7cc7a95f78805b7dd52a889664b0cedd2878a698`（`integration/mao-inc16-w1`）
 - 施工方式：先按“实际入口 → 控件事件 → 权威契约 → 实际消费者”复核，再只修真实未接线或退化项；不重做第七阶段已通过项。
-- 构建身份：`release=b499a973104c7cc887011bb5`；`dist` 486 文件；`sw.js` 的 `BUILD_RELEASE`、`CACHE_NAME`、`pwa-release.json`、HTML `mao-build-release` 四处一致。
+- 构建身份：`release=530d6f73c822a5632161b830`；`dist` 486 文件；`sw.js` 的 `BUILD_RELEASE`、`CACHE_NAME`、`pwa-release.json`、HTML `mao-build-release` 四处一致。
 
 ## 01 · 08 外部工具与 MCP
 
@@ -79,10 +79,10 @@
 - 清空 `dist` 重建：**486 文件**（上一轮 639，净减少 153；含原 143 个 `visual-proof` 文件）。
 - `dist/visual-proof`、`dist/docs`、`dist/perf`、`dist/previews` 均为 0；`pwa-pages.json` 不含这些非产品页面。
 - 构建身份四处一致：
-  - `pwa-release.json` = `b499a973104c7cc887011bb5`
-  - `sw.js` `BUILD_RELEASE` = `b499a973104c7cc887011bb5`
-  - `sw.js` `CACHE_NAME` = `phone-app-pwa-v320-b499a973104c7cc887011bb5`
-  - `settings/settings.html` `mao-build-release` = `b499a973104c7cc887011bb5`
+  - `pwa-release.json` = `530d6f73c822a5632161b830`
+  - `sw.js` `BUILD_RELEASE` = `530d6f73c822a5632161b830`
+  - `sw.js` `CACHE_NAME` = `phone-app-pwa-v320-530d6f73c822a5632161b830`
+  - `settings/settings.html` `mao-build-release` = `530d6f73c822a5632161b830`
 - `npm run preview:contract`：页面 200；正确 `mao_rev` 返回 `X-Mao-Release` + `immutable`；错误 `mao_rev` 返回 409。
 
 ## 06 · 测试
