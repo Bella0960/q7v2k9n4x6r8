@@ -1295,3 +1295,28 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 **04 边界**
 - 未改 `worker/`；未 push/merge/deploy/QA；未删 D 盘原始证据；未改字体颜色、状态栏、群记忆、小说工坊、深色定稿。
 - 真机、真实云端主动联系、生产 MCP/OAuth、角色级工具授权：NOT VERIFIED。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 第九阶段（真实功能闭环与整机体验）
+
+**01 设置真实缺陷修复**
+- 01 头像：桥接改捕获阶段读取 File，canvas 256px JPEG；受控接口验证密码 busy/错误/成功、设备二次确认撤销、退出登录。
+- 02：活动档 `api_profiles_v1 + api_active_profile` 为权威读取；`apiRequest` 15s 超时；诊断 Key 脱敏。
+- 03：TTS `enabled` 门控、账号/凭据缓存隔离、stop 不吊销缓存、请求序列防旧响应。
+- 04：全局主动联系总闸不覆盖 per-role；`chat-notifier` 请求后、追问、落库四处复核。
+- 05：颜色模式只由 `#saveSettings` 回写；字号/字体颜色消费实测。
+- 08：MCP 首屏懒加载、探活序列令牌 + finally 断开；管理页 CRUD/call/角色授权/Token 不落盘实测。
+- 09：角色 TTS 未改控件时保持继承，不再误冻结。
+- 10：来电默认类型、铃声清理、接听/挂断、`call_video_bg` plain/gradient/blur 接入聊天视频层。
+- 11：贴纸媒体入 IndexedDB，删除清媒体，聊天选择器读 mediaKey。
+- 12：备份增加贴纸媒体完整性阻断；完整恢复、模块隔离、API Key 不回灌实测。
+- 13：真实扫描确认，无清理按钮。
+
+**02 构建与性能**
+- 全新 `dist` **486 文件 / 96.84MB**；排除 visual-proof/docs/perf/previews/tests/scripts/worker。
+- 生产设置 DCL 57ms、FCP 72ms、DOM 741、资源 7；聊天 600 条 DCL 285ms、DOM 517、`.msg-row` 13。
+- 375/390/430/1280 无横向溢出；`preview:contract` 200/409 与 immutable/no-store 通过；postbuild 3/3。
+
+**03 回执**
+- 新增 `docs/engineering/STAGE9-FUNCTIONAL-CLOSURE.md`；更新 `STAGE7-SETTINGS-MATRIX.md`。
+- 未 push/merge/deploy/QA；未改 worker；未删 D 盘原始证据；未改签收视觉。
+- 真机、真实账号/API/TTS/云端、OAuth/PLUGINS、孤立子页去留：NOT VERIFIED / BLOCKED。

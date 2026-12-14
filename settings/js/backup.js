@@ -1415,7 +1415,7 @@
         snap = snap && typeof snap === 'object' ? snap : {};
         var idb = indexedDBData && typeof indexedDBData === 'object' ? indexedDBData : {};
         var result = { errors: [], warnings: [],
-            missingAudio: [], missingImages: [], missingFonts: [] };
+            missingAudio: [], missingImages: [], missingFonts: [], missingStickers: [] };
 
         var mediaStores = idb['maomao-media-store'] || {};
         var audio = Array.isArray(mediaStores.audio) ? mediaStores.audio : [];
@@ -1469,6 +1469,36 @@
         var assetCheck = analyzeAssetIntegrity(assetStores);
         assetCheck.errors.forEach(function (msg) { result.errors.push(msg); });
 
+        // 贴纸只保存 mediaKey，原始图片在 maomao-media-store/wallpapers。
+        // 备份若缺少对应记录，恢复后贴纸会是空图，必须在写入前拦下。
+        var wallpaperRows = Array.isArray(mediaStores.wallpapers) ? mediaStores.wallpapers : [];
+        var wallpaperKeys = Object.create(null);
+        wallpaperRows.forEach(function (rec) {
+            if (!rec || rec.__key == null) return;
+            var raw = rec.__value;
+            var dataUrl = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' ? raw.dataUrl : '');
+            if (typeof dataUrl === 'string' && /^data:image\//i.test(dataUrl) && dataUrl.length > 64) {
+                wallpaperKeys[String(rec.__key)] = true;
+            }
+        });
+        if (snap.sticker_libraries) {
+            try {
+                var stickerLibraries = JSON.parse(snap.sticker_libraries);
+                if (!Array.isArray(stickerLibraries)) throw new Error('invalid sticker libraries');
+                stickerLibraries.forEach(function (library) {
+                    if (!library || !Array.isArray(library.stickers)) return;
+                    library.stickers.forEach(function (sticker) {
+                        if (!sticker || !sticker.mediaKey) return;
+                        var key = String(sticker.mediaKey);
+                        // 旧版 saveByKey 失败时会退回 localStorage 同名键。
+                        if (!wallpaperKeys[key] && typeof snap[key] !== 'string') result.missingStickers.push(key);
+                    });
+                });
+            } catch (e) {
+                result.errors.push('sticker_libraries 无法解析，贴纸媒体引用不可验证');
+            }
+        }
+
         var fontCheck = analyzeFontIntegrity(idb['maomao-font-presets'] || {});
         fontCheck.missingBlobs.forEach(function (id) { result.missingFonts.push(id); });
         fontCheck.errors.forEach(function (msg) { result.errors.push(msg); });
@@ -1489,6 +1519,7 @@
         result.missingAudio = uniqueStrings(result.missingAudio);
         result.missingImages = uniqueStrings(result.missingImages);
         result.missingFonts = uniqueStrings(result.missingFonts);
+        result.missingStickers = uniqueStrings(result.missingStickers);
         if (result.missingAudio.length)
             result.errors.push('本地音频缺少可恢复的原始字节：' + result.missingAudio.length + ' 首（'
                 + result.missingAudio.slice(0, 5).join('、')
@@ -1497,6 +1528,10 @@
             result.errors.push('音乐封面/背景缺少原始图片：' + result.missingImages.length + ' 项（'
                 + result.missingImages.slice(0, 5).join('、')
                 + (result.missingImages.length > 5 ? ' 等' : '') + '）');
+        if (result.missingStickers.length)
+            result.errors.push('贴纸缺少可恢复的原始图片：' + result.missingStickers.length + ' 项（'
+                + result.missingStickers.slice(0, 5).join('、')
+                + (result.missingStickers.length > 5 ? ' 等' : '') + '）');
         result.errors = uniqueStrings(result.errors);
         result.warnings = uniqueStrings(result.warnings);
         return result;

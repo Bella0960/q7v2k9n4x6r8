@@ -510,33 +510,54 @@ async function fetchModels() {
     }
 }
 
+function applyConfigView(parsed) {
+    apiNameInput.value = parsed.name || '默认配置';
+    apiUrlInput.value = parsed.baseUrl || 'https://api.openai.com/v1';
+    apiKeyInput.value = parsed.apiKey || '';
+    apiModelInput.value = parsed.model || '';
+    if (apiImageModelInput) apiImageModelInput.value = parsed.imageModel || '';
+    if (apiImageEndpointInput) apiImageEndpointInput.value = parsed.imageEndpoint || '';
+    window.__loadedPrompt = parsed.prompt || '';
+    if (apiPromptInput) apiPromptInput.value = parsed.prompt || '';
+    apiMemoryInput.value = parsed.memoryCount != null ? parsed.memoryCount : 20;
+    apiTemperatureInput.value = parsed.temperature != null ? parsed.temperature : 0.7;
+    if (apiMaxTokensInput) apiMaxTokensInput.value = parsed.maxTokens != null ? parsed.maxTokens : '';
+    if (apiTopPInput) apiTopPInput.value = (parsed.topP != null && parsed.topP !== '') ? Number(parsed.topP) : 1;
+    apiTimeAwareInput.checked = parsed.timeAware !== false;
+    let matchedProvider = 'custom';
+    if (parsed.baseUrl) {
+        for (const key in PROVIDER_PRESETS) {
+            if (PROVIDER_PRESETS[key].url === parsed.baseUrl) { matchedProvider = key; break; }
+        }
+    }
+    apiProviderSelect.value = parsed.provider || matchedProvider;
+}
+
 function loadConfig() {
     try {
+        // api_profiles_v1 + api_active_profile are authoritative. The old code
+        // rendered only the api_settings mirror, so a lagging mirror showed (and
+        // then re-saved) stale credentials even though the active profile was
+        // correct. Read the profile first; use the mirror only as a legacy
+        // fallback when no profile exists.
+        const active = getActiveProfile();
+        if (active) {
+            const view = Object.assign({}, active);
+            try {
+                const mirror = JSON.parse(localStorage.getItem(API_STORAGE_KEY) || 'null');
+                if (mirror && typeof mirror === 'object' && !Array.isArray(mirror)) {
+                    if (view.memoryCount == null) view.memoryCount = mirror.memoryCount;
+                    if (view.timeAware == null) view.timeAware = mirror.timeAware;
+                }
+            } catch (e) {}
+            applyConfigView(view);
+            return;
+        }
         const raw = localStorage.getItem(API_STORAGE_KEY);
         if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed) {
-                apiNameInput.value = parsed.name || '默认配置';
-                apiUrlInput.value = parsed.baseUrl || 'https://api.openai.com/v1';
-                apiKeyInput.value = parsed.apiKey || '';
-                apiModelInput.value = parsed.model || '';
-                if (apiImageModelInput) apiImageModelInput.value = parsed.imageModel || '';
-                if (apiImageEndpointInput) apiImageEndpointInput.value = parsed.imageEndpoint || '';
-                window.__loadedPrompt = parsed.prompt || '';
-                if (apiPromptInput) apiPromptInput.value = parsed.prompt || '';
-                apiMemoryInput.value = parsed.memoryCount != null ? parsed.memoryCount : 20;
-                apiTemperatureInput.value = parsed.temperature != null ? parsed.temperature : 0.7;
-                if (apiMaxTokensInput) apiMaxTokensInput.value = parsed.maxTokens != null ? parsed.maxTokens : '';
-                if (apiTopPInput) apiTopPInput.value = (parsed.topP != null && parsed.topP !== '') ? Number(parsed.topP) : 1;
-                apiTimeAwareInput.checked = parsed.timeAware !== false;
-                // 根据 baseUrl 反推服务商
-                let matchedProvider = 'custom';
-                if (parsed.baseUrl) {
-                    for (const key in PROVIDER_PRESETS) {
-                        if (PROVIDER_PRESETS[key].url === parsed.baseUrl) { matchedProvider = key; break; }
-                    }
-                }
-                apiProviderSelect.value = parsed.provider || matchedProvider;
+                applyConfigView(parsed);
                 return;
             }
         }

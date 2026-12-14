@@ -105,6 +105,15 @@
     try { return localStorage.getItem('call_default_type') === 'video' ? 'video' : 'voice'; }
     catch (error) { return 'voice'; }
   }
+  // call_video_bg：视频通话背景模式。默认 plain 保持既有签收画面不变。
+  function videoBackgroundMode() {
+    try {
+      var mode = localStorage.getItem('call_video_bg');
+      return mode === 'gradient' || mode === 'blur' ? mode : 'plain';
+    } catch (error) {
+      return 'plain';
+    }
+  }
   // call_ringtone：来电铃声开关（签收默认开启）。用 SoundSystem 既有 'call' 音，不新增音频文件。
   var inviteRingTimer = null;
   function startInviteRing() {
@@ -158,6 +167,7 @@
 
     var layer = document.createElement('section');
     layer.className = 'maomao-call-layer' + (fixedLayer ? ' is-fixed' : '') + (type === 'video' ? ' is-video' : '') + (isGroupCall ? ' is-group' : '');
+    layer.setAttribute('data-video-bg', videoBackgroundMode());
     layer.setAttribute('role', 'dialog');
     layer.setAttribute('aria-modal', 'true');
     layer.setAttribute('aria-label', type === 'video' ? '视频通话' : '语音通话');

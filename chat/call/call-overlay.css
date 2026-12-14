@@ -195,6 +195,19 @@
   background: linear-gradient(180deg, transparent, rgba(0,0,0,.42));
   pointer-events: none;
 }
+/* call_video_bg：只改变视频通话画面，plain 保持签收默认。 */
+.maomao-call-layer.is-video[data-video-bg="gradient"] .maomao-call-video-image::after {
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 20%, rgba(58,58,64,.34) 0%, rgba(23,23,26,.72) 55%, rgba(10,10,12,.90) 100%);
+}
+.maomao-call-layer.is-video[data-video-bg="blur"] .maomao-call-video-image img {
+  filter: blur(3px) saturate(.82);
+  transform: scale(1.04);
+}
+.maomao-call-layer.is-video[data-video-bg="blur"] .maomao-call-video-image::after {
+  inset: 0;
+  background: linear-gradient(180deg, rgba(12,12,15,.18), rgba(0,0,0,.62));
+}
 .maomao-call-video-label {
   position: absolute;
   z-index: 2;

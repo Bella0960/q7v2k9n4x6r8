@@ -11329,6 +11329,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 ? String((currentCharacter && currentCharacter.id) || currentRoleId || '')
                 : '';
             var activeView = roleId && roleLibrary && roleLibrary.list(roleId).length ? 'role' : 'all';
+            var stickerRenderSeq = 0;
 
             if (!overlay || !grid || !openBtn) return;
 
@@ -11349,7 +11350,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     libs.forEach(function (lib) {
                         if (!lib || !Array.isArray(lib.stickers)) return;
                         lib.stickers.forEach(function (sticker) {
-                            if (!sticker || !sticker.img) return;
+                            if (!sticker || (!sticker.img && !sticker.mediaKey)) return;
                             out.push({
                                 sticker: sticker,
                                 key: roleLibrary ? roleLibrary.stickerKey(lib.id, sticker.id) : '',
@@ -11397,6 +11398,22 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         return entry.key && favorites.indexOf(entry.key) !== -1;
                     });
                 }
+                var seq = ++stickerRenderSeq;
+                var hydrate = (window.RoleStickerLibrary && typeof window.RoleStickerLibrary.hydrateCatalog === 'function')
+                    ? window.RoleStickerLibrary.hydrateCatalog(entries.map(function (entry) { return entry.sticker; }))
+                    : Promise.resolve(entries.map(function (entry) { return entry.sticker; }));
+                hydrate.then(function () {
+                    if (seq !== stickerRenderSeq) return;
+                    paintEntries(entries.filter(function (entry) {
+                        return entry && entry.sticker && entry.sticker.img;
+                    }));
+                }).catch(function () {
+                    if (seq !== stickerRenderSeq) return;
+                    paintEntries([]);
+                });
+            }
+
+            function paintEntries(entries) {
                 grid.innerHTML = '';
                 updateTabs();
 

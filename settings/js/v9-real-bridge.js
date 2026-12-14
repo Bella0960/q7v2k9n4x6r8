@@ -218,14 +218,42 @@
   function saveAvatar01(root, file) {
     if (!file || !/^image\//.test(file.type || '')) return;
     if (file.size > 1024 * 1024) { toast(root, 'AVATAR TOO LARGE · MAX 1 MB'); return; }
-    var reader = new FileReader();
-    reader.onload = function () {
-      var dataUrl = String(reader.result || '');
-      if (!dataUrl) return;
-      var profile = Object.assign(readProfile(), { avatar: dataUrl });
-      if (!setJSON('myProfile', profile)) toast(root, 'AVATAR SAVED LOCALLY ONLY · STORAGE UNAVAILABLE');
+    var objectUrl = '';
+    try { objectUrl = global.URL.createObjectURL(file); } catch (e) {}
+    if (!objectUrl) { toast(root, 'AVATAR NOT READABLE'); return; }
+    var image = new global.Image();
+    var finish = function () { try { global.URL.revokeObjectURL(objectUrl); } catch (e) {} };
+    image.onload = function () {
+      try {
+        var max = 256;
+        var width = image.naturalWidth || image.width || max;
+        var height = image.naturalHeight || image.height || max;
+        var scale = Math.min(1, max / Math.max(width, height));
+        var canvas = global.document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        var ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas unavailable');
+        // LocalStorage is shared with every other setting. A 1 MB base64 avatar
+        // could exhaust the origin quota and break unrelated saves, so re-encode
+        // to a bounded 256 px JPEG before persisting.
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (!dataUrl || dataUrl.length > 700000) throw new Error('avatar too large after compression');
+        var profile = Object.assign(readProfile(), { avatar: dataUrl });
+        if (!setJSON('myProfile', profile)) toast(root, 'AVATAR SAVED LOCALLY ONLY · STORAGE UNAVAILABLE');
+        var button = root.getElementById('avatarButton');
+        if (button) button.style.backgroundImage = 'url("' + dataUrl.replace(/"/g, '%22') + '")';
+      } catch (e) {
+        toast(root, 'AVATAR NOT SAVED · IMAGE UNSUPPORTED');
+      } finally {
+        finish();
+      }
     };
-    try { reader.readAsDataURL(file); } catch (e) {}
+    image.onerror = function () { finish(); toast(root, 'AVATAR NOT READABLE'); };
+    image.src = objectUrl;
   }
 
   /* ---------------- 03 语音合成（minimax_tts_config） ---------------- */
@@ -407,7 +435,25 @@
       init.headers['content-type'] = 'application/json';
       init.body = JSON.stringify(body);
     }
-    return global.fetch(path, init).then(function (response) {
+    var controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = null;
+    if (controller) {
+      init.signal = controller.signal;
+      timer = global.setTimeout(function () { try { controller.abort(); } catch (e) {} }, 15000);
+    }
+    return global.fetch(path, init).catch(function (error) {
+      if (error && (error.name === 'AbortError' || error.code === 20)) {
+        var timeout = new Error('请求超时，请检查网络后重试');
+        timeout.code = 'REQUEST_TIMEOUT';
+        timeout.status = 0;
+        throw timeout;
+      }
+      if (error && !error.status) {
+        error.code = error.code || 'NETWORK_ERROR';
+        error.message = '网络连接异常，请稍后重试';
+      }
+      throw error;
+    }).then(function (response) {
       return response.json().catch(function () { return {}; }).then(function (payload) {
         var okFlag = payload && payload.ok !== false;
         if (!response.ok || !okFlag) {
@@ -418,6 +464,8 @@
         }
         return payload;
       });
+    }).finally(function () {
+      if (timer) global.clearTimeout(timer);
     });
   }
   function formatStamp(value) {
@@ -577,6 +625,7 @@
     });
   }
   function submitPassword(root, form) {
+    if (form.dataset.maoBusy === '1') return;
     var oldInput = root.getElementById('oldPassword');
     var newInput = root.getElementById('newPassword');
     var confirmInput = root.getElementById('confirmPassword');
@@ -591,6 +640,9 @@
     if (values.newPassword.length < 8) { fail('新密码至少需要 8 位。'); return; }
     if (values.newPassword !== values.confirmPassword) { fail('两次输入的新密码不一致。'); return; }
     if (errorBox) errorBox.textContent = '';
+    form.dataset.maoBusy = '1';
+    var submitButton = form.querySelector('button[type="submit"], button:not([type])');
+    if (submitButton) submitButton.disabled = true;
     apiRequest('/api/accounts/password/change', 'POST', values).then(function (result) {
       if (oldInput) oldInput.value = '';
       if (newInput) newInput.value = '';
@@ -602,15 +654,21 @@
       });
     }).catch(function (error) {
       fail(error && error.status === 401 ? '当前未登录，无法修改密码。' : String((error && error.message) || '密码修改失败。'));
+    }).finally(function () {
+      delete form.dataset.maoBusy;
+      if (submitButton) submitButton.disabled = false;
     });
   }
   function revokeAccountEntry(root, button) {
+    if (button.dataset.maoBusy === '1') return;
     var id = String(button.dataset.accountId || '');
     var kind = button.dataset.kind === 'session' ? 'session' : 'device';
     if (!id) { toast(root, 'NO TARGET SELECTED'); return; }
     var path = kind === 'session'
       ? '/api/accounts/sessions/' + encodeURIComponent(id) + '/revoke'
       : '/api/accounts/devices/' + encodeURIComponent(id) + '/revoke';
+    button.dataset.maoBusy = '1';
+    button.disabled = true;
     apiRequest(path, 'POST', {}).then(function () {
       toast(root, kind === 'session' ? '会话已撤销' : '设备已撤销');
       return apiRequest('/api/accounts/security').then(function (security) {
@@ -619,14 +677,21 @@
       });
     }).catch(function (error) {
       toast(root, '撤销失败 · ' + String((error && error.code) || 'REQUEST_FAILED'));
+    }).finally(function () {
+      delete button.dataset.maoBusy;
+      if (button.isConnected) button.disabled = false;
     });
   }
   function logoutAccount(root) {
+    var button = root.getElementById('logoutButton');
+    if (button && button.dataset.maoBusy === '1') return;
+    if (button) { button.dataset.maoBusy = '1'; button.disabled = true; }
     apiRequest('/api/accounts/logout', 'POST', {}).then(function () {
       toast(root, '已退出登录');
       global.setTimeout(function () { global.location.replace('/account/index.html'); }, 600);
     }).catch(function (error) {
       toast(root, error && error.status === 401 ? '当前未登录' : '退出失败 · ' + String((error && error.code) || 'REQUEST_FAILED'));
+      if (button) { delete button.dataset.maoBusy; button.disabled = false; }
     });
   }
 
@@ -677,11 +742,31 @@
       client.getGlobalAutonomy().then(function (payload) {
         var enabled = Boolean(payload && payload.enabled === true);
         CLOUD.autonomy = enabled;
-        applyContactVisual(root, enabled);
+        // Explicit local choice wins; only seed the key when this install has
+        // never chosen. The old code overwrote a fresh "off" with a stale cloud
+        // value on every settings open.
         var own = getJSON('cloud_devices', null);
-        var next = own && typeof own === 'object' ? Object.assign({}, own, { contact: enabled, autonomous: enabled }) : { contact: enabled, autonomous: enabled };
+        var hasLocal = own && typeof own === 'object' && typeof own.contact === 'boolean';
+        if (hasLocal) {
+          applyContactVisual(root, own.contact !== false);
+          return;
+        }
+        applyContactVisual(root, enabled);
+        var next = own && typeof own === 'object'
+          ? Object.assign({}, own, { contact: enabled, autonomous: enabled })
+          : { contact: enabled, autonomous: enabled };
         setJSON('cloud_devices', next);
-      }).catch(function () {});
+      }).catch(function () {
+        // Cloud unavailable: keep the documented legacy default (master open).
+        // Only fill a missing key; never overwrite a local explicit choice.
+        var own = getJSON('cloud_devices', null);
+        if (own && typeof own === 'object' && typeof own.contact === 'boolean') return;
+        var next = own && typeof own === 'object'
+          ? Object.assign({}, own, { contact: true, autonomous: true })
+          : { contact: true, autonomous: true };
+        setJSON('cloud_devices', next);
+        applyContactVisual(root, true);
+      });
     }
   }
   function toggleCloudPush(root) {
@@ -822,25 +907,24 @@
   function hydrate04() {
     var own = getJSON('cloud_devices', null);
     var next = own && typeof own === 'object' ? Object.assign({}, own) : {};
-    next.push = notificationGranted();
+    // A denied system permission is authoritative, but an explicit user "off"
+    // must survive reopening settings. Only seed an unset key.
+    if (typeof next.push !== 'boolean') next.push = notificationGranted();
     // Global contact is a master switch, not a mirror of whichever role is
-    // active. Legacy installs have no global key; keep the master open and let
-    // each role's own switch decide, matching chat-notifier's fallback.
-    if (typeof next.contact !== 'boolean') next.contact = true;
+    // active. Defer the legacy default until the cloud read fails, otherwise a
+    // freshly seeded `true` would look like an explicit local choice.
+    var client = cloudClient();
+    if (typeof next.contact !== 'boolean' &&
+        (!client || typeof client.getGlobalAutonomy !== 'function')) next.contact = true;
     setJSON('cloud_devices', next);
   }
   function sync04(root) {
     var own = getJSON('cloud_devices', null);
     if (!own || typeof own !== 'object') return;
-    var failed = false;
-    if (typeof own.contact === 'boolean') {
-      // 全局开关只作为「未单独设置角色」的默认值：已有独立偏好的角色绝不被覆盖。
-      rolesOf().forEach(function (role) {
-        var key = 'chat_proactive_contact_' + String(role.id);
-        if (getItem(key) != null) return;
-        if (!setItem(key, own.contact ? 'true' : 'false')) failed = true;
-      });
-    }
+    // The global switch is a runtime master gate (chat-notifier reads it on
+    // every attempt). Never materialise per-role keys here: doing so turned a
+    // temporary global pause into a permanent per-role opt-out and made
+    // "restore each role's original preference" impossible.
     // 推送状态以浏览器通知权限为准：未授予时不得显示为已开启。
     if (own.push === true && !notificationGranted()) {
       own.push = false;
@@ -854,7 +938,6 @@
       if (pushState) pushState.textContent = 'OFF';
       toast(root, 'SYSTEM NOTIFICATION PERMISSION REQUIRED');
     }
-    if (failed) toast(root, 'CONTACT SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
   }
   function syncGlobalAutonomy(root) {
     var own = getJSON('cloud_devices', null);
@@ -1037,24 +1120,34 @@
   function probe08(rowEl, url) {
     var status = rowEl.querySelector('.row-status');
     if (!status) return;
+    // Expanding a row probes immediately; repeated taps used to start parallel
+    // initialize/listTools sessions against the same endpoint. Keep only the
+    // newest probe allowed to paint UI and disconnect every client in finally.
+    var seq = String((Number(rowEl.dataset.probeSeq) || 0) + 1);
+    rowEl.dataset.probeSeq = seq;
+    function current() { return rowEl.dataset.probeSeq === seq; }
     status.textContent = '连接中…';
     status.setAttribute('data-state', 'checking');
     status.removeAttribute('title');
     ensureMcpClient().then(function (Client) {
+      if (!current()) return;
       var client = Client.createClient({ url: url });
       return client.initialize().then(function () {
         return client.listTools();
       }).then(function (tools) {
+        if (!current()) return;
         status.textContent = '已连接 · ' + tools.length + ' 工具';
         status.setAttribute('data-state', 'ok');
-        try { client.disconnect(); } catch (e) {}
       }).catch(function (error) {
+        if (!current()) return;
         status.textContent = '连接失败';
         status.setAttribute('data-state', 'error');
         status.title = String(error && error.message || '').slice(0, 160);
+      }).finally(function () {
         try { client.disconnect(); } catch (e) {}
       });
     }).catch(function () {
+      if (!current()) return;
       status.textContent = '客户端不可用';
       status.setAttribute('data-state', 'error');
     });
@@ -1471,7 +1564,15 @@
     // 语音：chat_tts_<id> 显式值优先，未设置时展示全局 TTS 真实状态（继承语义）
     var roleTts = getItem('chat_tts_' + roleId);
     var ttsOn = roleTts === '0' || roleTts === '1' ? roleTts === '1' : ttsConfig().enabled === true;
-    setSwitchState(root.querySelector('[data-role-own="tts"]'), ttsOn);
+    var ttsSwitch = root.querySelector('[data-role-own="tts"]');
+    setSwitchState(ttsSwitch, ttsOn);
+    // Saving an unrelated preference must not freeze TTS inheritance. Remember
+    // the hydrated effective value and whether an explicit per-role key exists;
+    // only a real user toggle writes a new role override.
+    if (ttsSwitch) {
+      ttsSwitch.dataset.maoInitialTts = ttsOn ? '1' : '0';
+      ttsSwitch.dataset.maoRoleTts = roleTts === '0' || roleTts === '1' ? roleTts : '';
+    }
     var voiceId = root.getElementById('roleVoiceId');
     if (voiceId) voiceId.value = getItem('chat_voice_id_' + roleId) || '';
   }
@@ -1511,8 +1612,21 @@
       removeItem('chat_longpress_' + roleId);
     } else if (!setItem('chat_longpress_' + roleId, longpress)) failed.push('longpress');
 
-    var ttsOn = isSwitchOn(root.querySelector('[data-role-own="tts"]'));
-    if (!setItem('chat_tts_' + roleId, ttsOn ? '1' : '0')) failed.push('tts');
+    var ttsSwitch = root.querySelector('[data-role-own="tts"]');
+    var ttsOn = isSwitchOn(ttsSwitch);
+    var ttsInitial = ttsSwitch ? String(ttsSwitch.dataset.maoInitialTts || '') : '';
+    var ttsPrevious = ttsSwitch ? String(ttsSwitch.dataset.maoRoleTts || '') : '';
+    if (ttsInitial && ttsInitial === (ttsOn ? '1' : '0')) {
+      // Untouched control: keep an existing explicit override, otherwise leave
+      // the role inheriting the global TTS switch.
+      if (ttsPrevious) {
+        if (!setItem('chat_tts_' + roleId, ttsPrevious)) failed.push('tts');
+      } else {
+        removeItem('chat_tts_' + roleId);
+      }
+    } else if (!setItem('chat_tts_' + roleId, ttsOn ? '1' : '0')) {
+      failed.push('tts');
+    }
     var voiceInput = root.getElementById('roleVoiceId');
     var voiceId = voiceInput ? String(voiceInput.value || '').trim() : '';
     if (voiceId) {
@@ -1942,10 +2056,13 @@
       if (nameForm) nameForm.addEventListener('submit', function () { saveName01(root); }, true);
       var avatarInput = root.getElementById('avatarInput');
       if (avatarInput) {
+        // Capture phase is required: the signed page clears input.value at the
+        // end of its own bubble listener, so a bubble listener here would see an
+        // empty FileList and silently never persist the avatar.
         avatarInput.addEventListener('change', function (event) {
           var file = event.target && event.target.files && event.target.files[0];
           saveAvatar01(root, file);
-        }, false);
+        }, true);
       }
       // 真实密码修改：接管签收页的预览分支。
       root.addEventListener('submit', function (event) {
@@ -2059,7 +2176,12 @@
         toast(root, '桌面布局已保存 · 返回桌面即可生效');
       });
       // 主题保存：颜色模式独立键，绝不写 maomao_theme（主题模式 classic / liquid-glass）
-      root.addEventListener('click', function () {
+      // Only the signed page's SAVE action owns appearance_settings; listening
+      // on the whole panel let any font/wallpaper/icon click re-apply a stale
+      // theme over a colour mode changed elsewhere.
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest || !target.closest('#saveSettings')) return;
         setTimeout(function () {
           try {
             var stored = getJSON('appearance_settings', null);
@@ -2135,6 +2257,16 @@
     root.addEventListener('change', flush, false);
   }
 
+  function inspectSafeConfig(value) {
+    if (!value || typeof value !== 'object') return value;
+    var copy = Object.assign({}, value);
+    // Debug snapshots may be inspected or copied by diagnostics; never expose
+    // the raw API key. Keep only whether one exists.
+    if (Object.prototype.hasOwnProperty.call(copy, 'apiKey')) {
+      copy.apiKey = copy.apiKey ? '[REDACTED]' : '';
+    }
+    return copy;
+  }
   global.MAOMAO_V9_BRIDGE = {
     prepare: prepare,
     after: after,
@@ -2142,8 +2274,8 @@
     // 供核验脚本只读探测
     inspect: function () {
       return {
-        api: currentApiMirror(),
-        tts: ttsConfig(),
+        api: inspectSafeConfig(currentApiMirror()),
+        tts: inspectSafeConfig(ttsConfig()),
         experience: getJSON(EXP_KEY, null),
         call: getJSON('call_settings', null),
         profile: readProfile(),

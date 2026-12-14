@@ -15,8 +15,10 @@
   var cache = new Map();     // key: model|voice|text → objectURL
   var audio = null;
   var currentUrl = '';
+  var currentCached = false;
   var currentAbort = null;
   var lastError = '';
+  var requestSeq = 0;
 
   function readConfig() {
     var raw = null;
@@ -35,6 +37,7 @@
   function configFor(roleId) {
     var cfg = readConfig();
     return {
+      enabled: cfg.enabled === true,
       apiKey: String(cfg.apiKey || '').trim(),
       groupId: String(cfg.groupId || '').trim(),
       model: String(cfg.model || 'speech-01').trim() || 'speech-01',
@@ -42,9 +45,17 @@
       voiceId: roleVoice(roleId) || String(cfg.voiceId || '').trim()
     };
   }
+  function accountTag(cfg) {
+    // Cache must never outlive the account that produced it. Hash the credential
+    // and group id instead of keeping either in the cache key.
+    var text = String(cfg.version || '') + '\u0000' + String(cfg.groupId || '') + '\u0000' + String(cfg.apiKey || '');
+    var hash = 2166136261;
+    for (var i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(36);
+  }
   function isConfigured(roleId) {
     var cfg = configFor(roleId);
-    return Boolean(cfg.apiKey && cfg.groupId);
+    return Boolean(cfg.enabled && cfg.apiKey && cfg.groupId);
   }
   function hexToBytes(hex) {
     var text = String(hex || '').trim();
@@ -54,16 +65,20 @@
     return bytes;
   }
   function stop() {
+    requestSeq++;
     if (currentAbort) { try { currentAbort.abort(); } catch (e) {} currentAbort = null; }
     if (audio) {
       try { audio.pause(); } catch (e) {}
       audio.removeAttribute('src');
       audio = null;
     }
-    if (currentUrl) {
+    // Cached object URLs are still owned by `cache`; revoking one here used to
+    // poison the cache so the next play of the same line failed silently.
+    if (currentUrl && !currentCached) {
       try { URL.revokeObjectURL(currentUrl); } catch (e) {}
-      currentUrl = '';
     }
+    currentUrl = '';
+    currentCached = false;
   }
   function requestAudio(text, cfg, signal) {
     var body = {
@@ -113,12 +128,15 @@
     if (!content) return Promise.reject(new Error('没有可朗读的文本'));
     var cfg = configFor(options.roleId);
     if (!cfg.apiKey || !cfg.groupId) return Promise.reject(new Error('未配置 MiniMax 语音（API Key / GroupId）'));
-    var key = cfg.model + '|' + cfg.voiceId + '|' + content;
+    if (!cfg.enabled) return Promise.reject(new Error('语音朗读已在设置中关闭'));
+    var key = cfg.model + '|' + cfg.voiceId + '|' + accountTag(cfg) + '|' + content;
     var onState = typeof options.onState === 'function' ? options.onState : function () {};
 
     stop();
+    var mySeq = ++requestSeq;
     function play(blobUrl, cached) {
       currentUrl = blobUrl;
+      currentCached = Boolean(cached);
       audio = new Audio(blobUrl);
       onState('playing', { cached: cached, voiceId: cfg.voiceId });
       audio.onended = function () { onState('ended'); };
@@ -142,6 +160,7 @@
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     currentAbort = controller;
     return requestAudio(content, cfg, controller ? controller.signal : undefined).then(function (blob) {
+      if (mySeq !== requestSeq) throw new Error('朗读已取消');
       var objectUrl = URL.createObjectURL(blob);
       cache.set(key, objectUrl);
       if (cache.size > 8) {
@@ -150,6 +169,9 @@
       }
       return play(objectUrl, false);
     }).catch(function (error) {
+      if (mySeq !== requestSeq || (error && error.name === 'AbortError')) {
+        return { played: false, cached: false, aborted: true, voiceId: cfg.voiceId };
+      }
       lastError = (error && error.message) || '语音合成失败';
       onState('error', { message: lastError });
       throw error;
@@ -164,6 +186,7 @@
     stop: stop,
     lastError: function () { return lastError; },
     clearCache: function () {
+      stop();
       cache.forEach(function (url) { try { URL.revokeObjectURL(url); } catch (e) {} });
       cache.clear();
     }

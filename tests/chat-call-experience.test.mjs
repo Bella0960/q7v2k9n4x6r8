@@ -28,7 +28,8 @@ test('AI incoming and group call entries use the unified in-chat engine', () => 
   assert.match(overlay, /function invite\(character\)/);
   assert.match(overlay, /data-invite-action="accept"/);
   assert.match(overlay, /data-invite-action="decline"/);
-  assert.match(overlay, /action === 'accept' && !start\('voice', character\)/);
+  assert.match(overlay, /action === 'accept' && !start\(inviteType, character\)/);
+  assert.match(overlay, /var inviteType = defaultCallType\(\)/);
   assert.match(styles, /\.maomao-call-invite-card/);
 });
 

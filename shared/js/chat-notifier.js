@@ -719,6 +719,7 @@
             if (!result || result.ok !== true || !result.data || result.data.send !== true) return;
 
             var content = cleanProactiveMessage(result.data.text);
+            if (!proactiveGlobalEnabled()) return;
             if (!content || !scheduledReplyMatchesIdentity(scheduled.role, content, false, candidate.latest.text) ||
                 safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return;
             if (document.visibilityState === 'hidden') return;
@@ -732,6 +733,7 @@
                 proactiveContact: true
             };
             var saved = await global.ChatHistoryAtomic.appendIf(candidate.contact.id, newMessage, function (latest) {
+                if (!proactiveGlobalEnabled()) return false;
                 if (document.visibilityState === 'hidden' ||
                     safeGet('chat_proactive_contact_' + candidate.contact.id) !== 'true') return false;
                 var last = newestMeaningfulMessage(latest);
@@ -1002,6 +1004,7 @@
         }
 
         if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return;
+        if (!proactiveGlobalEnabled()) return;
         if (scope === 'group') {
             var currentGroup = readGroups().find(function (item) { return item && String(item.id) === String(contact.id); });
             if (!currentGroup || !currentGroup.settings || currentGroup.settings.followUpEnabled !== true) return;
@@ -1019,6 +1022,7 @@
             followUpTopic: candidate.topic
         };
         var saved = await global.ChatHistoryAtomic.appendIf(contact.id, newMessage, function (freshHistory) {
+            if (!proactiveGlobalEnabled()) return false;
             if (global.document.visibilityState === 'hidden') return false;
             if (scope === 'private' && safeGet('chat_followup_enabled_' + contact.id) !== 'true') return false;
             if (scope === 'group') {
@@ -1058,6 +1062,7 @@
     }
     async function checkFollowUpTasks() {
         if (!automaticStorageReady()) return;
+        if (!proactiveGlobalEnabled()) return;
         if (followUpRequestPending || proactiveRequestPending || document.visibilityState === 'hidden') return;
         var now = Date.now();
         var lockAt = Number(safeGet(FOLLOW_UP_LOCK_KEY)) || 0;
