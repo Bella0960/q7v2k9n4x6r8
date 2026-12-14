@@ -2159,17 +2159,18 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
 });
 
 
-// Stable historical TAP identity for exact-base differential; current contract: MAo keeps its installed app icon but Archive V19 exposes only a plain gray default chat avatar.
-test('MAo uses the bunny as its installed app icon and exposes the three default avatar presets', () => {
+// Official app icon changed from the retired bunny to the approved cat on 2026-12-15.
+test('MAo uses the cat as its installed app icon and exposes the three default avatar presets', () => {
   const manifest = JSON.parse(read('manifest.json'));
   assert.equal(manifest.name, 'MAo');
   assert.equal(manifest.short_name, 'MAo');
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-bunny-192.png' && icon.sizes === '192x192'));
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-bunny-512.png' && icon.purpose === 'maskable'));
+  assert.ok(manifest.icons.every(icon => !icon.src.includes('mao-bunny')), 'official manifest icons must not reference the retired bunny');
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-192.png' && icon.sizes === '192x192'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-512.png' && icon.purpose === 'maskable'));
 
   assert.ok(homePage.includes('<title>MAo</title>'));
   assert.match(homePage, /name="apple-mobile-web-app-title" content="MAo"/);
-  assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-bunny-192.png'));
+  assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-cat-192.png'));
 
   for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg']) {
     assert.ok(!profileEditor.includes('data-avatar-src="../assets/' + asset + '"'), 'retired avatar must not be selectable: ' + asset);
@@ -2181,8 +2182,10 @@ test('MAo uses the bunny as its installed app icon and exposes the three default
   assert.match(read('assets/avatar-bunny.svg'), /<rect[^>]*fill="#dedede"\/>/);
   assert.doesNotMatch(read('assets/avatar-bunny.svg'), /<(?:path|circle|ellipse|text|image)\b/);
   assert.match(profileEditor,/isRetiredBuiltinAvatar\(avatarUrl\)/);
-  assert.ok(serviceWorker.includes('./assets/mao-bunny-192.png'));
-  assert.ok(serviceWorker.includes('./assets/mao-bunny-512.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-cat-192.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-cat-512.png'));
+  assert.ok(!serviceWorker.includes('./assets/mao-bunny-192.png'));
+  assert.ok(!serviceWorker.includes('./assets/mao-bunny-512.png'));
 });
 
 

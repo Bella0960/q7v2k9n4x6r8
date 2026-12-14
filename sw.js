@@ -214,8 +214,8 @@ const APP_SHELL = [
   'shared/js/phone/mcp-role-permissions.js?v=20261124restore1',
   './assets/icon-192.png',
   './assets/icon-512.png',
-  './assets/mao-bunny-192.png',
-  './assets/mao-bunny-512.png',
+  './assets/mao-cat-192.png',
+  './assets/mao-cat-512.png',
   './assets/avatar-bunny.svg',
   './assets/avatar-cat.svg',
   './assets/avatar-cat-dark.svg'
@@ -811,7 +811,7 @@ async function showUnlinkedTestNotification() {
     body: '测试通知已送达，打开小手机查看。',
     tag: 'maomao-test',
     data: { kind: 'test' },
-    icon: './assets/mao-bunny-192.png',
+    icon: './assets/mao-cat-192.png',
     badge: './assets/icon-192.png',
     renotify: false,
     silent: false
@@ -868,7 +868,7 @@ self.addEventListener('push', event => {
       body: cloudInbox ? '打开查看新消息' : visiblePushText(payload.body, 120) || '发来一条新消息',
       tag: tag,
       data: { kind: 'chat_message', roleId: roleId, accountId: accountId, ...(cloudInbox ? { cloudInbox: true } : {}) },
-      icon: './assets/mao-bunny-192.png',
+      icon: './assets/mao-cat-192.png',
       badge: './assets/icon-192.png',
       renotify: false, silent: false
     });

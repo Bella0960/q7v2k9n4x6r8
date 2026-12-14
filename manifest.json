@@ -18,7 +18,7 @@
       "url": "./cafe/cafe.html",
       "icons": [
         {
-          "src": "./assets/icon-192.png",
+          "src": "./assets/mao-cat-192.png",
           "sizes": "192x192",
           "type": "image/png",
           "purpose": "any"
@@ -32,7 +32,7 @@
       "url": "./games/games.html",
       "icons": [
         {
-          "src": "./assets/icon-192.png",
+          "src": "./assets/mao-cat-192.png",
           "sizes": "192x192",
           "type": "image/png",
           "purpose": "any"
@@ -45,7 +45,7 @@
       "url": "./diary/diary.html",
       "icons": [
         {
-          "src": "./assets/icon-192.png",
+          "src": "./assets/mao-cat-192.png",
           "sizes": "192x192",
           "type": "image/png",
           "purpose": "any"
@@ -58,7 +58,7 @@
       "url": "worldbook/worldbook/worldbook.html",
       "icons": [
         {
-          "src": "./assets/icon-192.png",
+          "src": "./assets/mao-cat-192.png",
           "sizes": "192x192",
           "type": "image/png",
           "purpose": "any"
@@ -68,19 +68,19 @@
   ],
   "icons": [
     {
-      "src": "./assets/mao-bunny-192.png",
+      "src": "./assets/mao-cat-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./assets/mao-bunny-512.png",
+      "src": "./assets/mao-cat-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./assets/mao-bunny-512.png",
+      "src": "./assets/mao-cat-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
