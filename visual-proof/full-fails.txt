@@ -1,0 +1,45 @@
+not ok 1241 - desktop status clock schedules one minute boundary and catches up on resume
+not ok 1261 - diary real mobile browser: separate user comments from role-authored diaries
+not ok 1384 - the exact revisions are run independently and either unavailable revision fails closed
+not ok 1395 - command line scans exact Git paths across committed and working-tree changes
+not ok 1440 - scheduled QA publication with matching live receipt becomes the automatic baseline
+not ok 1442 - CLI assemble resolves its baseline with no SHA argument
+not ok 1444 - CLI assemble exits successfully without a candidate when ready changes are already deployed
+not ok 1445 - an exact deployed task retains advisory overlap without blocking a new candidate
+not ok 1446 - the hard conflict audit remains active with none deployment evidence
+not ok 1447 - the hard conflict audit remains active with wrong-task deployment evidence
+not ok 1448 - the hard conflict audit remains active with wrong-base deployment evidence
+not ok 1449 - the hard conflict audit remains active with wrong-head deployment evidence
+not ok 1450 - the hard conflict audit remains active with missing-head deployment evidence
+not ok 1451 - the hard conflict audit remains active with duplicate-head deployment evidence
+not ok 1452 - the hard conflict audit remains active with missing-release deployment evidence
+not ok 1453 - the hard conflict audit remains active with advanced deployment evidence
+not ok 1454 - the hard conflict audit remains active with wrong-request deployment evidence
+not ok 1455 - the hard conflict audit remains active with wrong-source deployment evidence
+not ok 1456 - the hard conflict audit remains active with failed-release deployment evidence
+not ok 1457 - the hard conflict audit remains active with duplicate-run deployment evidence
+not ok 1458 - a fully reverted deployment remains in the hard-audit scope
+not ok 1459 - approval withdrawn before assembly fails closed without creating a candidate
+not ok 1460 - saved candidate with a reverted recorded task is refused without modifying it
+not ok 1461 - a newly failing check before assembly blocks candidate generation
+not ok 1462 - the audit fails closed if a deployed PR changes after the queue checks its head
+not ok 1463 - CLI assemble blocks a dependent task when its prerequisite is not ready and keeps independent work
+not ok 1464 - CLI assemble topologically orders ready tasks and retains dependencies in the receipt
+not ok 1465 - CLI assemble explicitly blocks a task whose prerequisite is absent
+not ok 1466 - CLI assemble explicitly blocks dependency cycles before candidate creation
+not ok 1467 - CLI assemble reports a dependent add/add conflict without saving a candidate or receipt
+not ok 1468 - CLI assemble includes independent tasks with no dependencies
+not ok 1470 - accepts the latest successful release SHA, ignores newer verify-only runs, and retains deployed files
+not ok 1471 - applies a main-based PR delta onto the deployed QA baseline without importing unrelated main changes
+not ok 1472 - removes a local candidate when the successful QA release baseline changes during assembly
+not ok 1475 - recognizes a rerun of an older release as the latest actual QA deployment
+not ok 1476 - CLI assemble persists an immutable candidate receipt and resumes the same SHA after a failed push
+not ok 1477 - CLI recovery keeps the archive but refuses to push after loss of owner approval
+not ok 1478 - CLI assemble refuses to overwrite a remote candidate with a different SHA
+not ok 1479 - CLI assemble only invalidates a local candidate after exact coordinator confirmation
+not ok 1480 - CLI invalidate refuses to delete a candidate that already exists remotely
+not ok 1483 - archive discovery deduplicates a pushed handoff only when it came from the owner workflow
+not ok 1485 - CLI invalidate deletes a remote candidate only with exact SHA and explicit remote-delete confirmation
+not ok 1486 - CLI remote invalidation leaves the candidate intact when the marker transaction fails
+not ok 1487 - CLI invalidate never deletes a different remote SHA even with explicit remote-delete confirmation
+not ok 2142 - memory-space browser storage isolation and UI at phone widths

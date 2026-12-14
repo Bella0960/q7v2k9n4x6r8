@@ -1,0 +1,641 @@
+[
+ {
+  "rel": "account/bootstrap.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "account/index.html",
+  "status": "DEADLINK[/account/bootstrap.html]",
+  "errs": [],
+  "deadLinks": [
+   "/account/bootstrap.html"
+  ]
+ },
+ {
+  "rel": "account/manage.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "beauty/beauty.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "cafe/cafe.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/call/call-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/call/call-ui.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/call/call.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/avatar-manager.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/chat-detail.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/chat-search.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/chat-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/chat.html",
+  "status": "DEADLINK[/chat/chat/chat.html,/chat/contacts/contacts.html,/chat/moments/moments.html,/profile/profile.html]",
+  "errs": [],
+  "deadLinks": [
+   "/chat/chat/chat.html",
+   "/chat/contacts/contacts.html",
+   "/chat/moments/moments.html",
+   "/profile/profile.html"
+  ]
+ },
+ {
+  "rel": "chat/chat/cloud-inbox.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/files.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/chat/group-play.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/contacts/contacts.html",
+  "status": "DEADLINK[/chat/chat/chat.html,/chat/contacts/contacts.html,/chat/moments/moments.html,/profile/profile.html]",
+  "errs": [],
+  "deadLinks": [
+   "/chat/chat/chat.html",
+   "/chat/contacts/contacts.html",
+   "/chat/moments/moments.html",
+   "/profile/profile.html"
+  ]
+ },
+ {
+  "rel": "chat/contacts/npc-friends.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/contacts/real-chat.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/contacts/real-friends.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/contacts/scan-friend.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/date/date.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/date/journey.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/footprint/footprint.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/moments/moments.html",
+  "status": "DEADLINK[/chat/chat/chat.html,/chat/contacts/contacts.html,/chat/moments/moments.html,/profile/profile.html]",
+  "errs": [],
+  "deadLinks": [
+   "/chat/chat/chat.html",
+   "/chat/contacts/contacts.html",
+   "/chat/moments/moments.html",
+   "/profile/profile.html"
+  ]
+ },
+ {
+  "rel": "chat/moments/my-moments.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/shake/shake.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "chat/sticker/sticker-manager.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "companion/companion.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "companion/live.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "companion/rituals.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "couple/couple.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "design/note-ribbon-gallery.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "desktop/widgets.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "diary/diary.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "docs/audit-report.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "encounter/encounter.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "envelope/envelope.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-detail.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-editorial.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-my-content.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-notifications.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-profile.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/forum.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "forum/post-create.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/cooking.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/diagnose.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/force-unlock.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/games.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/reset-cases.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/story-create.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "games/story.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "growth/growth.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "library/library.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "luck-room/luck-room.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "music/music.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-achievements.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-bible.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-continuity.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-detail.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-editor.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-live-room.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-me.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-planning.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-read.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-readers.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-setup.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel-stats.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "novel/novel.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "poster/poster.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "previews/diary-redesign-v2.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "previews/diary-redesign.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "profile/edit-profile.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "profile/profile.html",
+  "status": "DEADLINK[/chat/chat/chat.html,/chat/contacts/contacts.html,/chat/moments/moments.html,/profile/profile.html]",
+  "errs": [],
+  "deadLinks": [
+   "/chat/chat/chat.html",
+   "/chat/contacts/contacts.html",
+   "/chat/moments/moments.html",
+   "/profile/profile.html"
+  ]
+ },
+ {
+  "rel": "settings/appearance.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/cloud-push.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/font-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/icon-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/image-generation.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/mcp-connections.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/minimax-tts.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "settings/sound-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "theme-store/theme-store.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "theme-studio/theme-studio.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "tools/api-logs.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "travel/dream-travel.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "tutorial/tutorial.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/close-pay.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/family-cards.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/finance.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/shop-admin.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/shop.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/takeout.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "wallet/wallet.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/characters/characters.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/mask/mask.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/memory/memory.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/settings/regex-settings.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/settings/rp-protocol.html",
+  "status": "OK",
+  "errs": [],
+  "deadLinks": []
+ },
+ {
+  "rel": "worldbook/worldbook/worldbook.html",
+  "status": "DEADLINK[/chat/chat/chat.html,/chat/contacts/contacts.html,/chat/moments/moments.html,/profile/profile.html]",
+  "errs": [],
+  "deadLinks": [
+   "/chat/chat/chat.html",
+   "/chat/contacts/contacts.html",
+   "/chat/moments/moments.html",
+   "/profile/profile.html"
+  ]
+ }
+]

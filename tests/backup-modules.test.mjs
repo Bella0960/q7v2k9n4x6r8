@@ -5,7 +5,8 @@ import { runInNewContext } from 'node:vm';
 
 const registrySource=readFileSync(new URL('../settings/js/backup-modules.js',import.meta.url),'utf8');
 const backupSource=readFileSync(new URL('../settings/js/backup.js',import.meta.url),'utf8');
-const html=readFileSync(new URL('../settings/settings.html',import.meta.url),'utf8');
+// 真实备份 UI 宿主：V9 R3 签收后旧版完整备份界面保留在 backup-center.html。
+const html=readFileSync(new URL('../settings/backup-center.html',import.meta.url),'utf8');
 const injection='    // 新功能使用 MAOMAOBackupRegistry.register()';
 assert.ok(backupSource.includes(injection),'test hook must match the real settings backup script');
 

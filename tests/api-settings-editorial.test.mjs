@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const html=readFileSync(new URL('../settings/settings.html',import.meta.url),'utf8');
+// V9 R3 签收后旧版 API 表单真实功能保留在 backup-center.html，本组契约继续守护它。
+const html=readFileSync(new URL('../settings/backup-center.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('../settings/css/api-editorial.css',import.meta.url),'utf8');
 const originalJs=readFileSync(new URL('../settings/js/settings.js',import.meta.url),'utf8');
 const migration=readFileSync(new URL('../settings/js/api-config-tools.js',import.meta.url),'utf8');

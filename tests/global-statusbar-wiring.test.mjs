@@ -213,7 +213,8 @@ test('first visit defaults to a visible status bar if setting is absent', () => 
 });
 
 function bootStatusbarSettings(writeMode = 'ok') {
-  const page = fs.readFileSync(path.join(projectRoot, 'settings/settings.html'), 'utf8');
+  // V9 R3 后旧版状态栏开关 handler 保留在 backup-center.html，本组 mock 继续守护其持久化契约。
+  const page = fs.readFileSync(path.join(projectRoot, 'settings/backup-center.html'), 'utf8');
   const block = page.match(/\/\/ 状态栏开关：[^\n]*\n([\s\S]*?)\n\s*\/\/ 聊天语言：/);
   assert.ok(block, 'settings page status bar handler missing');
   const values = new Map([['settings_statusbar', '1']]);

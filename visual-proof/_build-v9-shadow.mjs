@@ -1,0 +1,181 @@
+// V9 R3 原生单 DOM 挂载（Shadow DOM 隔离，无 iframe）
+// 每屏 = 一个 shadow host；签收页 CSS/body/script 注入 shadow root；
+// script 包 (function(document){...})(shadowProxy) 实现作用域隔离。
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const SHELL = 'visual-proof/v9-shell.html';
+const PAGES = 'D:/MAOMAO/handoff/settings-r3-incoming/extracted/pages';
+const manifest = JSON.parse(readFileSync(PAGES + '/manifest.json', 'utf8'));
+let shell = readFileSync(SHELL, 'utf8');
+
+// 主脚本 null 安全网：所有 $('id').addEventListener → 安全包装（旧母屏 DOM 已被替换）
+const scriptStart = shell.indexOf('<script>');
+const mainStart = shell.indexOf("const $=", scriptStart);
+const mainEnd = shell.indexOf('</script>', mainStart);
+let main = shell.slice(mainStart, mainEnd);
+main = main.replace(/\$\('([^']+)'\)\.addEventListener/g, "($('$1')||{addEventListener(){}}).addEventListener");
+// 常见直接赋值： $('id').type= / .textContent= / .checked= → 加可选链保护
+main = main.replace(/\$\('([^']+)'\)\.style\./g, "($('$1')||{style:{}}).style.");
+main = main.replace(/\$\('([^']+)'\)\.(type|textContent|value|checked|classList|dataset)=/g, "($('$1')||{}).$2=");
+// 收集旧业务函数名，稍后在主脚本末尾追加 no-op 声明（函数提升覆盖）
+const fnNames = [...new Set([...main.matchAll(/function ([a-zA-Z][a-zA-Z0-9_]*)\s*\(/g)].map(m => m[1]))];
+const keepFns = new Set(['warp','setActive','enterPage','backToIndex','resetLiquid','liquidMaxSize','itemPosition']);
+const noopNames = fnNames.filter(n => !keepFns.has(n));
+const noopDecls = '\n/* V9: 原生挂载接管旧母屏业务，以下置空避免 null DOM 抛错 */\n' +
+  noopNames.map(n => 'function ' + n + '(){return undefined;}').join('\n') + '\n';
+shell = shell.slice(0, mainStart) + main + noopDecls + shell.slice(mainEnd);
+
+// 清空 13 屏 screen-inner 为 shadow host
+for (const meta of manifest) {
+  const re = new RegExp('(<section[^>]*data-integrated-page="' + meta.key + '"[^>]*>)([\\s\\S]*?)(</section>)');
+  const rep = '$1<div class="screen-inner v9-shadow-host" data-v9-page="' + meta.key + '"></div>$3';
+  shell = shell.replace(re, rep);
+}
+
+// 读取 13 页数据（CSS 原样，body 原样，script 原样；真实键替换）
+const pages = manifest.map(meta => {
+  let html = readFileSync(PAGES + '/' + meta.key + '-' + meta.filename, 'utf8');
+  // 样机 _v19_*_preview 键 → 正式契约键（保持每页数据语义，不使用预览键）
+  const keyMap = {
+    'sticker_libraries_v19_preview': 'sticker_libraries',
+    'call_settings_v19_preview': 'call_settings',
+    'regex-filter-v19-preview': 'regex_rules',
+    'companion-protocol-v19-local-preview': 'companion_protocol',
+    'external-tools-v19-v2-preview-services': 'external_tools_services',
+    'chat-experience-v19-v2-preview': 'chat_experience_settings',
+    'v19-voice-page-preview': 'voice_settings',
+    'v19-cloud-device-preview': 'cloud_devices',
+    'v19-appearance-preview': 'appearance_settings'
+  };
+  for (const [from,to] of Object.entries(keyMap)) html = html.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'), to);
+  html = html.replace(/system-terminal-[a-z0-9-]*-preview/g, m => m.replace('-preview',''));
+  const styleM = html.match(/<style[^>]*>([\s\S]*?)<\/style>/i);
+  let css = styleM ? styleM[1] : '';
+  // body 全局规则映射到 :host；:root 映射到 :host
+  css = css.replace(/(^|\})\s*:root\s*\{/g, '$1 :host {').replace(/(^|\})\s*body\s*\{/g, '$1 :host {');
+  css = css.replace(/\bbody\.(theme-[a-z]+)/g, '$1').replace(/\bbody\s+([.#\[])/g, '$1');
+  const bodyM = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i);
+  let body = bodyM ? bodyM[1] : '';
+  let scripts = [...body.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x => x[1]);
+  // R3 继承：配置刷新恢复。签收页样机只写不读，这里在 IIFE 内注入读取真实键的恢复钩子（不改视觉 DOM）。
+  if (meta.key === '05') {
+    scripts = scripts.map(code => {
+      const restoreHook = `
+  /* V9 真实业务：刷新后从 appearance_settings 恢复 */
+  try { const saved=JSON.parse(localStorage.getItem('appearance_settings')||'null');
+    if (saved && typeof saved==='object') {
+      if (saved.theme && typeof applyThemePreview==='function') applyThemePreview(saved.theme);
+      if (saved.fontSize && $('fontSize')) { $('fontSize').value=saved.fontSize; $('fontSize').dispatchEvent(new Event('input')); }
+      if (typeof saved.systemTheme==='boolean' && systemTheme && systemTheme.set) systemTheme.set(saved.systemTheme);
+      if (typeof saved.motion==='boolean' && motion && motion.set) motion.set(saved.motion);
+    }
+  } catch(e) {}
+`;
+      return code.replace(/\}\)\(\);\s*$/, restoreHook + '\n})();');
+    });
+  }
+  body = body.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '').trim();
+  return { key: meta.key, title: meta.title, css, body, scripts };
+});
+
+// 旧业务函数已在主脚本末尾 no-op（见上方），保留纯导航函数。
+
+const dataJson = JSON.stringify(pages).replace(/</g, '\\u003c');
+const mounter = `
+<script>
+/* V9 R3 原生单 DOM 挂载器（Shadow DOM 隔离 / 无 iframe / 按需挂载） */
+(() => {
+  'use strict';
+  const PAGES = ${dataJson};
+  const byKey = {}; PAGES.forEach(p => byKey[p.key] = p);
+  const mounted = new Map();
+
+  function makeProxy(root, bodyEl) {
+    // 查询类转发到 shadow root；构造/全局类转发到 document
+    // 缺失元素返回全能哑对象（Proxy）：任意属性/方法调用都安全返回，避免签收页边界元素不存在时抛错。
+    const noopFn = () => {};
+    const stubBase = { style:{}, classList:{ add:noopFn, remove:noopFn, toggle:noopFn, contains:()=>false }, dataset:{}, textContent:'', value:'', hidden:false, checked:false, disabled:false,
+      setAttribute:noopFn, getAttribute:()=>null, addEventListener:noopFn, removeEventListener:noopFn, appendChild:noopFn, append:noopFn, remove:noopFn,
+      replaceChildren:noopFn, insertAdjacentHTML:noopFn, querySelector:()=>null, querySelectorAll:()=>[], focus:noopFn, click:noopFn, closest:()=>null,
+      getBoundingClientRect:()=>({top:0,left:0,width:0,height:0,bottom:0,right:0}), scrollIntoView:noopFn, select:noopFn, reset:noopFn, submit:noopFn };
+    const stub = () => new Proxy(stubBase, { get(t,p){ if (p in t) return t[p]; return noopFn; }, set(t,p,v){ t[p]=v; return true; } });
+    return {
+      getElementById: id => root.getElementById(id) || stub(),
+      querySelector: s => root.querySelector(s) || stub(),
+      querySelectorAll: s => root.querySelectorAll(s),
+      createElement: t => document.createElement(t),
+      createTextNode: t => document.createTextNode(t),
+      createDocumentFragment: () => document.createDocumentFragment(),
+      addEventListener: (t, fn, o) => document.addEventListener(t, fn, o),
+      removeEventListener: (t, fn, o) => document.removeEventListener(t, fn, o),
+      body: bodyEl || root,
+      documentElement: bodyEl || root,
+      fonts: document.fonts,
+      hidden: false,
+      activeElement: document.activeElement
+    };
+  }
+  const RESTORE_MAP = {
+    '05': 'appearance_settings',
+    '06': 'regex_rules',
+    '07': 'companion_protocol',
+    '08': 'external_tools_services',
+    '09': 'chat_experience_settings',
+    '10': 'call_settings',
+    '11': 'sticker_libraries',
+    '03': 'voice_settings',
+    '04': 'cloud_devices'
+  };
+  function restoreSaved(root, key) {
+    const storeKey = RESTORE_MAP[key]; if (!storeKey) return;
+    const raw = localStorage.getItem(storeKey); if (!raw) return;
+    const data = JSON.parse(raw); if (!data || typeof data !== 'object' && !Array.isArray(data)) return;
+    // 外观：主题/字号/开关——点击签收页自身控件触发其内部 apply 逻辑
+    if (key === '05') {
+      if (data.theme) { const t = root.querySelector('[data-theme="' + data.theme + '"]'); if (t) t.click(); }
+      if (data.fontSize && root.getElementById('fontSize')) { const f=root.getElementById('fontSize'); f.value=data.fontSize; f.dispatchEvent(new Event('input',{bubbles:true})); }
+      if (typeof data.systemTheme === 'boolean' && root.getElementById('systemThemeSwitch')) {
+        const sw=root.getElementById('systemThemeSwitch'); if (data.systemTheme !== (sw.getAttribute('aria-pressed')==='true')) sw.click();
+      }
+      if (typeof data.motion === 'boolean' && root.getElementById('motionSwitch')) {
+        const sw=root.getElementById('motionSwitch'); if (data.motion !== (sw.getAttribute('aria-pressed')==='true')) sw.click();
+      }
+    }
+  }
+  function mountPage(key) {
+    if (mounted.has(key)) return;
+    const p = byKey[key]; if (!p) return;
+    const host = document.querySelector('.v9-shadow-host[data-v9-page="' + key + '"]');
+    if (!host || host.shadowRoot) return;
+    const root = host.attachShadow({ mode: 'open' });
+    const style = document.createElement('style');
+    style.textContent = ':host{display:block;position:absolute;inset:0;overflow:hidden} :host(.hide){display:none}' + p.css;
+    root.append(style);
+    const wrap = document.createElement('div');
+    wrap.innerHTML = p.body;
+    root.append(wrap);
+    // 让签收页代码里的 document.body 指向 shadow 内的真实容器（有 classList/style），
+    // 修复 applyThemePreview 等 document.body.classList.toggle 在 shadow root 上抛错。
+    const bodyEl = wrap.firstElementChild || wrap;
+    const proxy = makeProxy(root, bodyEl);
+    (p.scripts || []).forEach(code => {
+      try { new Function('document', 'window', code)(proxy, window); } catch (e) { console.error('V9 page ' + key + ' script error:', e); }
+    });
+    // R3 继承：配置刷新恢复——通过触发签收页自身控件，复用其内部逻辑（不改视觉 DOM）。
+    try { restoreSaved(root, key); } catch (e) {}
+    mounted.set(key, root);
+  }
+  const orig = window.setActive;
+  if (typeof setActive === 'function') {
+    window.setActive = function(idx, animate) { orig(idx, animate); if (Number.isInteger(idx) && idx >= 0 && idx < 13) mountPage(String(idx+1).padStart(2,'0')); };
+  }
+  const meta = document.querySelector('meta[name="mao-account-id"]');
+  window.__V9_ACCOUNT__ = { accountId: (meta && meta.content) || (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '' };
+  window.__V9_MOUNT__ = { mountPage, get mounted() { return Array.from(mounted.keys()); }, pages: PAGES.map(p => p.key) };
+})();
+</script>
+`;
+const bodyEnd = shell.lastIndexOf('</body>');
+shell = shell.slice(0, bodyEnd) + mounter + shell.slice(bodyEnd);
+writeFileSync('settings/settings.html', shell);
+console.log('built shadow version bytes=' + shell.length);

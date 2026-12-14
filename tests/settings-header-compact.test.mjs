@@ -5,7 +5,9 @@ import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const css = readFileSync(resolve(root, 'settings/css/settings.css'), 'utf8');
-const html = readFileSync(resolve(root, 'settings/settings.html'), 'utf8');
+// V9 R3 签收后 settings/settings.html 为 System Terminal 单 DOM 版；
+// 旧版设置（状态栏/API 表单/备份入口）真实功能保留在 backup-center.html，由本组旧契约继续守护。
+const html = readFileSync(resolve(root, 'settings/backup-center.html'), 'utf8');
 const compact = css.slice(css.lastIndexOf('/* Settings home only: compact header'));
 
 test('Settings uses a native status bar without an extra simulated top strip', () => {
