@@ -4,6 +4,14 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-14 · 第十阶段最终补验
+
+- Android 真机未完成：已找到 `C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe`（1.0.41 / 37.0.1），`adb devices -l` 无设备，`adb mdns services` 无服务，Windows PnP 也未识别 Android/MTP。PWA 安装、冷热启动、真机滚动、图片、后台恢复、资源释放均 **NOT VERIFIED**，没有用桌面模拟视口替代。
+- 图片生成契约原失败在 `330c1eb` 与 `b850964` 均为 16/18（forum-media 9/10、image-generation-pipeline 7/8）。真实配置源是 `settings/backup-center.html` + `settings/js/settings.js`，`PhoneAPI.generateImage()` 读取 `api_settings.imageModel/imageEndpoint`；`settings.html` 的角色生图是预览样机，不写配置。裁定为过时测试契约，只修正 `tests/forum-media.test.mjs` 与 `tests/image-generation-pipeline.test.mjs`，修正后 18/18、相关组 60/60。
+- `npm run build` 成功，postbuild 3/3；验证 build release `19f037f2...`（488 文件 / 29,281,961 字节）未交付。最终运行时仍为 `f3fdb380fc846d6386dde3a0`（487 文件 / 29,266,916 字节），逐文件恢复自验证前备份，避免测试-only 变更触发 PWA 缓存失效。
+- 复验：`perf/gate.mjs` 12/12；`test:pwa:release` 12/12；PWA cache 124 条、正确资源 200 + `x-mao-release=f3fd...`、错误 rev 409、公共账户离线 200、私有应用离线 503；600 条聊天 DCL 448ms / DOM 517 / 0 异常；首页/聊天/设置截图 0 异常。
+- 最终状态：评分 **95/100**（Android −5），但 Android 真机硬门槛未满足，状态 **NOT PASSED**。代码/测试 HEAD `de72c6d74`，性能代码提交 `b58965413`，Release `f3fdb380fc846d6386dde3a0`。未 push、未 merge、未 deploy、未触发远端 QA、未改 `worker/`。
+
 ## 2026-12-14 · 第十阶段 · 全应用性能与整机体验
 
 - 工作树 `D:\MAOMAO\worktrees\mao-build-16`，分支 `integration/mao-inc16-w1`，第九阶段基线 `330c1eb66c993789474cf0f64e8f2a0c5ed35fb7`；本阶段代码提交 `b58965413150472588eea3b20f4820e1d4981e7d`。未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/`。

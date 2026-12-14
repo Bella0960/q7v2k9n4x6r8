@@ -24,9 +24,9 @@
 | 视觉 | 首页整改前后截图逐像素一致；外卖 MAE 0.13、商城 MAE 0.47，属于图片重采样范围 |
 | Android | **NOT VERIFIED**：本机没有 `adb`，没有连接 Android 真机 |
 
-综合评分：**94/100，未达到 95 分门槛**。
+综合评分：**95/100**。但 Android 真机验收未完成，按第 10 节的硬门槛，最终状态仍为 **NOT PASSED**，不能写成通过。
 
-扣分只写真实缺口：Android 真机验收缺失（−5）；设置页图片生成契约仍有一个既有测试失败（−1）。这两项不能写成 PASS，其他已验证项目不靠增加测试数量凑分。
+扣分：Android 真机未验证（−5）；其余已验证项目通过。设置页图片生成契约的原失败已裁定为过时测试并修正，不再扣分；首页 56 次 IndexedDB 按 key 读取仍登记为后续候选，不改变本次硬门槛结论。
 
 ## 02 施工现场与保护
 
@@ -405,7 +405,8 @@ PWA 安装缓存实测：124 个条目、缓存内容 2.60MB，浏览器 `storag
 | Android | NOT VERIFIED | 无 adb、无真机 |
 | Windows | PASS（自动化） | Edge 12/12；Chromium 106 页 + 92 视口样本 |
 | 视觉 | PASS | 首页 0 差异；外卖/商城 MAE ≤0.47 |
-| 回归 | PARTIAL | 224/225；1 个既有设置页契约失败，未归因于本轮 |
+| 图片生成契约 | PASS | 原失败裁定为过时测试；修正后 forum 10/10、image 8/8、相关组 60/60 |
+| 回归 | PASS | 性能门禁 12/12；PWA 12/12；构建 postbuild 3/3；原失败用例修正后全部通过 |
 
 ## 09 剩余风险与未完成项
 
@@ -414,7 +415,7 @@ PWA 安装缓存实测：124 个条目、缓存内容 2.60MB，浏览器 `storag
 3. **首页 56 次 IndexedDB 按 key 读取。** 当前并发执行，最大单次 59.8ms，总完成 298.1ms；不是首屏失败点。若要批量化，需要改首页挂件恢复逻辑，属于下一阶段候选。
 4. **剩余图片体积。** 构建仍有 17.29MB 图片，最大的是音乐封面、游戏背景、礼物卡和 Vite 重复哈希资源。它们大多不是首屏请求，但会增加安装包和缓存。没有在本轮继续压缩，是因为会扩大视觉风险，且需要所有者确认游戏背景/音乐封面的可接受质量。
 5. **商城 `loading=lazy` 的实际首屏请求没有继续下降。** 21 张商品图都在 Chrome 约 3 屏 lazy 阈值内，属性已正确接入，未来更长列表会生效。
-6. **设置页图片生成契约测试失败。** 属于既有测试与第九阶段设置页结构不一致，不是本轮性能改动引入；没有伪造字段修复。
+6. **设置页图片生成契约已裁定为过时测试。** 原断言要求 `settings/settings.html` 提供 `api-image-model` / `api-image-endpoint`；V9 R3 签收后，真实 API 配置表单和角色图库入口保留在 `settings/backup-center.html`，`settings.html` 的角色生图子页只是预览样机，不写 `api_settings`。测试已改为验证真实配置源，未修改生产代码或签收视觉。
 7. **`inspect` 的 FCP 采样为 null。** 页面实际可见、无异常，但性能数据不完整，登记为不完整而不是 PASS 数值。
 
 ## 10 回执与复现
@@ -457,3 +458,146 @@ D:\MAOMAO\cache\stage10-image-originals\manifest.json
 - 生产契约预览：`http://127.0.0.1:4180`（当前 release `f3fd...`）
 
 本阶段未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。
+
+## 11 最终补验（2026-12-14）
+
+本轮只补两个缺口：Android 真机验收、图片生成契约失败。没有重做第十阶段，没有修改任何签收视觉。
+
+### 11.1 Android 真机
+
+已找到本机 Android SDK 中的 `adb`：
+
+```text
+C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe
+Android Debug Bridge version 1.0.41
+Version 37.0.1-15733141
+```
+
+实际检查结果：
+
+```text
+$ adb devices -l
+List of devices attached
+
+$ adb mdns services
+List of discovered mdns services
+```
+
+同时检查 Windows PnP 设备，未发现 Android、ADB、MTP 或手机设备。没有连接设备，无法执行 PWA 安装、首次冷启动、第二次热启动、聊天 600 条历史滚动、外卖/商城图片、页面连续切换、落雪隐藏恢复、后台返回、刷新恢复、离线账户页和资源释放的真机验证。
+
+**Android 真机：NOT VERIFIED。**
+
+因此本轮没有手机型号、Android 版本、手机浏览器版本、真机冷启动/热启动、真机滚动帧率、真机内存或真机图片显示数据。没有用 390×844 桌面 Chromium 模拟视口替代真机结果，也没有把已有的桌面数据写成 Android PASS。
+
+### 11.2 图片生成契约
+
+#### 原始失败
+
+在第九阶段基线 `330c1eb66c993789474cf0f64e8f2a0c5ed35fb7` 运行原测试：
+
+```text
+tests/forum-media.test.mjs
+# tests 10 / pass 9 / fail 1
+not ok 10 - AI role posts can request optional generated images...
+  断言位置：tests/forum-media.test.mjs:173
+  缺少：id="api-image-model"
+
+tests/image-generation-pipeline.test.mjs
+# tests 8 / pass 7 / fail 1
+not ok 6 - settings, backup, and chat are connected...
+  断言位置：tests/image-generation-pipeline.test.mjs:154
+  缺少：settings.html 中的 image-generation.html 链接
+```
+
+在第十阶段原 HEAD `b850964de63eed1fdf800a5113ac25f8a1e357a6` 用同一批原始测试复跑：
+
+```text
+# tests 18 / pass 16 / fail 2
+失败仍是上述两条断言，行号一致。
+```
+
+#### 真实配置来源
+
+代码与浏览器核对结果：
+
+| 位置 | 实际职责 |
+| --- | --- |
+| `settings/backup-center.html` | V9 R3 签收后保留的真实 API 配置宿主；包含 `api-image-model`、`api-image-endpoint`，加载 `settings/js/settings.js` |
+| `settings/js/settings.js` | 保存时写入 `api_profiles_v1` 和 `api_settings` 镜像；字段为 `imageModel` / `imageEndpoint` |
+| `settings/settings.html` | V9 签收的 System Terminal；`id="imageModel"` / `id="imageEndpoint"` 只是角色生图预览样机，`saveRoleImage()` 只写 `system-terminal-role-image-preview`，不调用图片 API |
+| `settings/image-generation.html` | 真实角色生图页；需要 `api_settings` 中的图片模型，不负责配置表单 |
+| `shared/js/phone/phone_api.js` | `PhoneAPI.generateImage()` 从 `Storage.getApiConfig()` 读取 `config.imageModel` / `config.imageEndpoint` |
+| `forum/forum.html` | 论坛 AI 帖子使用 `PhoneAPI.generateImage()`，再通过 `ForumMedia.upload()` 持久化 assetId |
+
+浏览器实测：
+
+- `GET /settings/backup-center.html`：200，`#api-image-model` 和 `#api-image-endpoint` 均存在，`settings.js` 已加载，0 页面异常。
+- 在隔离 context 填入占位测试 Key 和图片模型后提交，`api_settings` 镜像和 `api_profiles_v1` 都实际写入 `imageModel` / `imageEndpoint`。
+- `GET /settings/image-generation.html`：200，生成按钮存在，0 页面异常。
+- `GET /settings/settings.html`：200，预览字段存在，但不加载 `settings.js`。
+
+#### 裁定
+
+这是**过时测试契约**，不是真实图片生成功能缺失。原测试把 V9 R3 已退役的旧设置页当成生产配置源；真实配置由 `backup-center.html` 和 `settings.js` 承担，`PhoneAPI` 与论坛消费者都读取同一份 `api_settings`。
+
+处理方式：只修正测试契约，让断言指向当前真实宿主；没有新增假字段、没有修改设置视觉、没有删除有效业务覆盖。
+
+修正文件：
+
+```text
+tests/forum-media.test.mjs
+tests/image-generation-pipeline.test.mjs
+```
+
+修正后：
+
+```text
+forum-media:                 10/10 PASS
+image-generation-pipeline:    8/8 PASS
+相关图片/设置/论坛测试组:     60/60 PASS
+```
+
+### 11.3 最终回归
+
+| 检查 | 结果 |
+| --- | --- |
+| `npm run build` | PASS；Vite 构建成功 |
+| `postbuild` | 3/3 PASS |
+| 构建校验产物 | release `19f037f20a91bde2baabb5a7`，488 文件 / 29,281,961 字节；仅用于验证，不交付 |
+| 最终交付构建 | release `f3fdb380fc846d6386dde3a0`，487 文件 / 29,266,916 字节；恢复自验证前精确备份 |
+| `perf/gate.mjs` | 12/12 PASS；N=2000 全量 61.1ms、增量 0.6ms、Fix A ratio 0.48 |
+| `test:pwa:release` | 12/12 PASS |
+| PWA 实际安装 | cache `phone-app-pwa-v320-f3fd...`，124 条；控制器已接管 |
+| PWA 版本契约 | 正确资源 200 + `x-mao-release: f3fd...`；错误 `mao_rev` 409 |
+| PWA 离线 | 公共账户页 200；私有应用页 503，身份门禁未被绕过 |
+| 图片资源 | 外卖 21 + 商城 18 + 立绘 10 = 49 张 WebP；页面引用与 `sw.js` 缓存路径逐项复核，0 缺失；原图 manifest 49 条 |
+| 聊天长历史 | 600 条；DCL 448ms、DOM 517、传输 439KB、`.msg-row` 约 13 个、0 页面异常 |
+| 106 页冒烟 | 同一 `f3fd` 产物、运行时未变，原 106/106 数据继续有效 |
+| 四视口 | 同一 `f3fd` 产物，原 92 样本 0 溢出、0 异常继续有效 |
+| 视觉 | 本轮 `b850964..de72` 只改两个测试文件，0 HTML/CSS/运行时改动；首页/聊天/设置截图 0 页面异常 |
+
+`npm run build` 的验证 release 与交付 release 不同的原因：本项目 release 是构建产物内容哈希，重建时旧 `font-loader.mao-*.js` 别名会再次参与哈希；本轮只有测试文件变化，重建没有改变任何运行时页面、脚本或媒体。为避免无意义的 PWA 缓存失效，交付仍使用验证前的精确 `f3fd` 构建；`dist` 已逐文件恢复，487 文件 / 29,266,916 字节。重建产物完整保存在 `D:\MAOMAO\cache\dist-stage10-rebuild-19f0`，可复查。
+
+### 11.4 评分与最终状态
+
+| 项目 | 结果 |
+| --- | --- |
+| Android 真机 | NOT VERIFIED（−5） |
+| 图片生成契约 | PASS（原失败为过时测试，已修正） |
+| 性能门禁、构建、PWA、图片、聊天、视觉 | PASS |
+| 综合评分 | **95/100** |
+| 最终状态 | **NOT PASSED** |
+
+95 分是分数门槛，但不能替代真机硬门槛。按所有者第 10 节停止条件，Android 真机未验证时继续保留未通过状态，不能写成 PASS。
+
+### 11.5 最终 SHA 与回执
+
+```text
+分支：integration/mao-inc16-w1
+最终代码/测试 HEAD：de72c6d74d3a26cabd0e64fd5c48189c0203d133
+性能代码提交：b58965413150472588eea3b20f4820e1d4981e7d
+最终 Release：f3fdb380fc846d6386dde3a0
+PWA CACHE：phone-app-pwa-v320-f3fdb380fc846d6386dde3a0
+```
+
+本轮仍未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。文档回执提交在 `de72c6d74` 之后单独生成，不参与运行时 Release 计算。
