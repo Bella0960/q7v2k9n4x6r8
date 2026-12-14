@@ -13,7 +13,10 @@
     <script>
     (function () {
         try {
-            if (localStorage.getItem('settings_dark_mode') === '1') {
+            // 统一键 maomao_color_mode 优先；未设置时兼容旧键 settings_dark_mode
+            var mode = localStorage.getItem('maomao_color_mode');
+            var on = mode === 'dark' || (!mode && localStorage.getItem('settings_dark_mode') === '1');
+            if (on) {
                 document.documentElement.classList.add('dark');
             }
         } catch (error) {}
@@ -356,6 +359,9 @@
         html.dark .cloud-input,
         html.dark .cloud-control-row select { background: var(--card-2); }
     </style>
+<link rel="stylesheet" href="../shared/css/color-mode.css">
+<link rel="stylesheet" href="../shared/css/settings-tools-dark.css">
+<script src="../shared/js/appearance-runtime.js"></script>
 </head>
 <body class="cloud-push-page">
 <div class="phone-mockup">

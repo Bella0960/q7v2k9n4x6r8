@@ -16,10 +16,12 @@
   var MODE_KEY = 'maomao_color_mode';
   var WATCHED = [
     'maomao_color_mode',
+    'settings_dark_mode',
     'custom_font_family', 'custom_font_latin', 'custom_font_weight',
     'home_icon_density', 'home_desktop_opacity',
     'active_font_preset_id', 'custom_font_url'
   ];
+  var LEGACY_DARK_KEY = 'settings_dark_mode';
   var FONT_STACKS = {
     cjk: {
       songti: '"Songti SC","STSong","SimSun",serif',
@@ -91,6 +93,27 @@
     }
   }
 
+  // 旧设置页体系（settings/css/settings.css、cloud-push、backup-center、admin/cloud）
+  // 用 html.dark 类切换深色变量。这里把新颜色模式同步过去，两套体系不再各走各的。
+  function systemPrefersDark() {
+    try {
+      return !!(global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)').matches);
+    } catch (e) { return false; }
+  }
+  function resolveDarkClass() {
+    var mode = resolveMode();
+    if (mode === 'dark') return true;
+    if (mode === 'light') return false;
+    // system：从未设置新键时兼容旧开关 settings_dark_mode=1，其余跟随系统
+    if (!read(MODE_KEY) && read(LEGACY_DARK_KEY) === '1') return true;
+    return systemPrefersDark();
+  }
+  function applyLegacyDarkClass() {
+    var el = root();
+    if (resolveDarkClass()) el.classList.add('dark');
+    else el.classList.remove('dark');
+  }
+
   function applyAppBackground() {
     var rootEl = root();
     var store = global.MAOMAOWallpaperStore;
@@ -116,6 +139,7 @@
     applying = true;
     try {
       applyColorMode();
+      applyLegacyDarkClass();
       applyFont();
       applyDensity();
     } finally { applying = false; }
@@ -128,6 +152,16 @@
         event.key === 'app_page_wallpaper') applyAll();
   });
 
+  // system 模式下跟随操作系统明暗切换（单一监听器，非轮询）
+  try {
+    var darkQuery = global.matchMedia && global.matchMedia('(prefers-color-scheme: dark)');
+    if (darkQuery && typeof darkQuery.addEventListener === 'function') {
+      darkQuery.addEventListener('change', function () {
+        if (resolveMode() === 'system') applyAll();
+      });
+    }
+  } catch (e) {}
+
   var runtime = {
     version: 1,
     watched: WATCHED.slice(),
@@ -136,6 +170,10 @@
     refreshAppBackground: applyAppBackground
   };
   global.MAOMAOAppearanceRuntime = runtime;
+
+  // 首屏防闪：head 内加载时立即同步打上颜色属性与 dark 类（此时 documentElement 已存在），
+  // 字体/密度/底图等需要完整文档的部分留给 DOMContentLoaded。
+  try { applyColorMode(); applyLegacyDarkClass(); } catch (e) {}
 
   if (doc().readyState === 'loading') {
     doc().addEventListener('DOMContentLoaded', applyAll, { once: true });

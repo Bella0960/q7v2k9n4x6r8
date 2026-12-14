@@ -13,7 +13,10 @@
     <script>
     (function () {
         try {
-            if (localStorage.getItem('settings_dark_mode') === '1') {
+            // 统一键 maomao_color_mode 优先；未设置时兼容旧键 settings_dark_mode
+            var mode = localStorage.getItem('maomao_color_mode');
+            var on = mode === 'dark' || (!mode && localStorage.getItem('settings_dark_mode') === '1');
+            if (on) {
                 document.documentElement.classList.add('dark');
             }
         } catch (e) {}
@@ -21,6 +24,9 @@
     </script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <link rel="stylesheet" href="css/api-editorial.css">
+<link rel="stylesheet" href="../shared/css/color-mode.css">
+<link rel="stylesheet" href="../shared/css/settings-tools-dark.css">
+<script src="../shared/js/appearance-runtime.js"></script>
 </head>
 <body class="settings-home">
     <div class="phone-mockup">
@@ -443,6 +449,8 @@
             darkToggle.addEventListener('change', function () {
                 document.documentElement.classList.toggle('dark', darkToggle.checked);
                 try {
+                    // 写入统一键，让 V9 设置页与其他工具页同步；旧键继续保留兼容
+                    localStorage.setItem('maomao_color_mode', darkToggle.checked ? 'dark' : 'light');
                     localStorage.setItem('settings_dark_mode', darkToggle.checked ? '1' : '0');
                 } catch (e) {}
             });

@@ -1,0 +1,216 @@
+/* MAOMAO 设置工具页深色层
+ *
+ * 作用域：settings/ 下独立工具页（sound-settings / font-settings / minimax-tts /
+ *         mcp-connections / image-generation / icon-settings / appearance 等）
+ * 开关：html.dark，由 shared/js/appearance-runtime.js 依据 maomao_color_mode 同步：
+ *         dark   → 加 dark 类
+ *         light  → 去 dark 类
+ *         system → 跟随操作系统（兼容旧键 settings_dark_mode）
+ * 原则：只改颜色，不改布局、字体、间距、圆角与任何签收结构；
+ *       所有规则都挂在 html.dark 下，浅色模式零变化。
+ */
+
+/* ---------- 深色变量（与 settings/css/settings.css 的 html.dark 同值，供使用变量体系的页面共用） ---------- */
+html.dark {
+  color-scheme: dark;
+  --bg: #111111;
+  --card: #1C1C1E;
+  --card-2: #2C2C2E;
+  --ink: #F5F5F7;
+  --text: #F5F5F7;
+  --sub: #B0B0B5;
+  --aux: #98989D;
+  --weak: #8E8E93;
+  --muted: #98989D;
+  --line: #38383A;
+  --soft: #1C1C1E;
+  --paper: #111111;
+}
+
+/* ---------- 通用外壳（sound / font / minimax-tts / appearance） ---------- */
+html.dark body { background-color: #000 !important; color: #F5F5F7; }
+html.dark .phone-mockup {
+  background-color: #111 !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55) !important;
+}
+html.dark .status-bar, html.dark .status { color: #B0B0B5 !important; }
+html.dark .topbar-title, html.dark .event-title { color: #F5F5F7 !important; }
+html.dark .back-btn { color: #F5F5F7 !important; border-bottom-color: #48484A !important; }
+html.dark .card { background: #1C1C1E !important; border-color: #2C2C2E !important; }
+html.dark .card-label, html.dark .hint-line, html.dark .hint { color: #98989D !important; }
+html.dark .stage::-webkit-scrollbar { display: none; }
+
+/* ---------- sound-settings ---------- */
+html.dark .chip {
+  background: #2C2C2E !important;
+  border-color: #38383A !important;
+  color: #B0B0B5 !important;
+}
+html.dark .chip.active {
+  background: #F5F5F7 !important;
+  border-color: #F5F5F7 !important;
+  color: #111 !important;
+}
+html.dark .haptics-toggle { background: #3A3A3C !important; }
+html.dark .haptics-toggle::before { background: #F5F5F7 !important; }
+html.dark .haptics-toggle[aria-checked="true"] { background: #F5F5F7 !important; }
+html.dark .haptics-toggle[aria-checked="true"]::before { background: #111 !important; }
+
+/* ---------- font-settings ---------- */
+html.dark .url-input { background: #2C2C2E !important; color: #F5F5F7 !important; }
+html.dark .url-input::placeholder { color: #636366 !important; }
+html.dark .font-divider { background: #38383A !important; }
+html.dark .file-pick {
+  background: #2C2C2E !important;
+  border-color: #38383A !important;
+  color: #F5F5F7 !important;
+}
+html.dark .file-name, html.dark .text-action, html.dark .color-name { color: #98989D !important; }
+html.dark .scheme-select { background: #2C2C2E !important; color: #F5F5F7 !important; }
+html.dark .restore-default { color: #FF6961 !important; }
+html.dark .apply-btn { background: #F5F5F7 !important; color: #111 !important; }
+html.dark .preview-block { border-top-color: #38383A !important; }
+html.dark .preview-text, html.dark .fs-preview, html.dark .fs-value,
+html.dark .color-chip.active .color-name { color: #F5F5F7 !important; }
+html.dark .fs-btn { background: #2C2C2E !important; color: #F5F5F7 !important; }
+html.dark .color-chip.active .color-dot {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 0 2px #111, 0 0 0 3.5px #F5F5F7 !important;
+}
+
+/* ---------- minimax-tts ---------- */
+html.dark .topbar { background: #111 !important; border-bottom-color: #38383A !important; }
+html.dark .topbar-sub, html.dark .group-label, html.dark .row-desc,
+html.dark .field label, html.dark .model-card .m-tags { color: #98989D !important; }
+html.dark .row-label { color: #F5F5F7 !important; }
+html.dark .switch .slider { background: #3A3A3C !important; }
+html.dark .switch .slider:before { background: #F5F5F7 !important; }
+html.dark .switch input:checked + .slider { background: #F5F5F7 !important; }
+html.dark .switch input:checked + .slider:before { background: #111 !important; }
+html.dark .pill {
+  background: #2C2C2E !important;
+  border-color: #38383A !important;
+  color: #F5F5F7 !important;
+}
+html.dark .pill.active, html.dark .pill-row .pill.active {
+  background: #F5F5F7 !important;
+  border-color: #F5F5F7 !important;
+  color: #111 !important;
+}
+html.dark .field input {
+  background: #2C2C2E !important;
+  border-color: #38383A !important;
+  color: #F5F5F7 !important;
+}
+html.dark .field input:focus {
+  border-color: #F5F5F7 !important;
+  box-shadow: 0 0 0 1.5px #F5F5F7 !important;
+}
+html.dark .field input::placeholder { color: #636366 !important; }
+html.dark .eye-btn { color: #98989D !important; }
+html.dark .eye-btn:active { color: #F5F5F7 !important; }
+html.dark .site-link { color: #64A8FF !important; border-bottom-color: rgba(100, 168, 255, 0.35) !important; }
+html.dark .model-card { background: #2C2C2E !important; border-color: #38383A !important; }
+html.dark .model-grid .model-card.active { background: #1C1C1E !important; border-color: #F5F5F7 !important; }
+html.dark .model-card .m-name { color: #F5F5F7 !important; }
+html.dark .model-card .m-desc { color: #B0B0B5 !important; }
+html.dark .model-card.active .m-check { color: #F5F5F7 !important; }
+html.dark .btn-save { background: #F5F5F7 !important; color: #111 !important; }
+html.dark .notice {
+  background: #1C1C1E !important;
+  border-left-color: #F5F5F7 !important;
+  color: #B0B0B5 !important;
+}
+html.dark .notice b { color: #F5F5F7 !important; }
+html.dark .toast { background: rgba(245, 245, 247, 0.92) !important; color: #111 !important; }
+
+/* ---------- mcp-connections ---------- */
+html.dark body { background: #000 !important; }
+html.dark .page { background: #111 !important; }
+html.dark .head { border-bottom-color: #38383A !important; }
+html.dark .back, html.dark .title { color: #F5F5F7 !important; }
+html.dark .intro, html.dark .field span, html.dark .status,
+html.dark .saved-item button { color: #B0B0B5 !important; }
+html.dark .panel, html.dark .saved-item { border-color: #38383A !important; }
+html.dark .field input, html.dark .tool-input, html.dark .role-permissions select {
+  background: #2C2C2E !important;
+  border-color: #38383A !important;
+  color: #F5F5F7 !important;
+}
+html.dark .field input:focus, html.dark .tool-input:focus { border-color: #8E8E93 !important; }
+html.dark .btn { background: #F5F5F7 !important; border-color: #F5F5F7 !important; color: #111 !important; }
+html.dark .btn.secondary { background: #2C2C2E !important; border-color: #48484A !important; color: #F5F5F7 !important; }
+html.dark .status.error { color: #FF6961 !important; }
+html.dark .role-permissions { background: #1C1C1E !important; }
+html.dark .tool-permission { border-top-color: #2C2C2E !important; }
+html.dark .tool-permission-status, html.dark .tool-desc { color: #98989D !important; }
+html.dark .tool-result { background: #1C1C1E !important; color: #D1D1D6 !important; }
+html.dark .empty { color: #636366 !important; }
+html.dark .notice { background: #1C1C1E !important; color: #B0B0B5 !important; }
+
+/* ---------- image-generation ---------- */
+html.dark .phone-shell { background: #111 !important; }
+html.dark .back, html.dark h1 { color: #F5F5F7 !important; }
+html.dark .intro, html.dark .status-note, html.dark .hint,
+html.dark .image-meta, html.dark .empty { color: #98989D !important; }
+html.dark label, html.dark .privacy-row,
+html.dark .image-buttons button { color: #B0B0B5 !important; }
+html.dark select, html.dark textarea, html.dark input[type=text] {
+  background: #1C1C1E !important;
+  border-color: #38383A !important;
+  color: #F5F5F7 !important;
+}
+html.dark select:focus, html.dark textarea:focus, html.dark input:focus {
+  background: #2C2C2E !important;
+  border-color: #8E8E93 !important;
+}
+html.dark .primary { background: #F5F5F7 !important; color: #111 !important; }
+html.dark .secondary { background: #2C2C2E !important; border-color: #48484A !important; color: #F5F5F7 !important; }
+html.dark .privacy-row input { accent-color: #F5F5F7 !important; }
+html.dark .api-note { background: #1C1C1E !important; color: #B0B0B5 !important; }
+html.dark .api-note a { color: #F5F5F7 !important; }
+html.dark .filter { color: #98989D !important; }
+html.dark .filter[aria-pressed=true] { background: #F5F5F7 !important; color: #111 !important; }
+html.dark .image-item { border-top-color: #2C2C2E !important; }
+html.dark .thumb { background: #1C1C1E !important; }
+html.dark .image-scene { color: #E5E5EA !important; }
+html.dark .section-title { color: #F5F5F7 !important; }
+
+/* ---------- icon-settings（settings.css 变量体系，补 --text/--aux 与少量硬编码色） ---------- */
+html.dark .icon-name, html.dark .icon-preset-name,
+html.dark .icon-preset-current-copy strong { color: #F5F5F7 !important; }
+html.dark .icon-state, html.dark .tip,
+html.dark .icon-preset-meta, html.dark .icon-preset-empty,
+html.dark .icon-preset-feedback { color: #98989D !important; }
+html.dark .icon-btns button.restore {
+  color: #FF6961 !important;
+  border-color: rgba(255, 105, 97, 0.35) !important;
+}
+html.dark .icon-preview:has(svg image) { background-color: #3A3A3C !important; }
+
+/* ---------- appearance（变量体系已在文件顶部统一覆盖，这里补少量硬编码） ---------- */
+html.dark .footnote, html.dark .row-desc { color: #98989D !important; }
+html.dark .group-title { color: #B0B0B5 !important; }
+
+/* appearance 的 v4 排版层自带一套浅色变量，需要单独接管（只换色，不动字号/间距/衬线） */
+html.dark .appearance-v4 {
+  --paper: #111111;
+  --ink: #F5F5F7;
+  --body: #B0B0B5;
+  --muted: #8E8E93;
+  --line: #38383A;
+}
+html.dark .appearance-v4 .v4-hero h1 { color: #F5F5F7 !important; }
+html.dark .appearance-v4 .v4-form { color: #2C2C2E !important; }
+html.dark .appearance-v4 .v4-form small,
+html.dark .appearance-v4 .group-title small { color: #636366 !important; }
+html.dark .appearance-v4 .v4-back,
+html.dark .appearance-v4 .v4-index,
+html.dark .appearance-v4 .group-title,
+html.dark .appearance-v4 .row-sub { color: #8E8E93 !important; }
+html.dark .btn-primary { color: #111111 !important; }
+
+/* 首页指示条开关（原轨道 #D8D8DE / 选中 #333338，深色下需要反相才能看见） */
+html.dark .home-indicator-switch-track { background: #3A3A3C !important; }
+html.dark .home-indicator-switch input:checked + .home-indicator-switch-track { background: #F5F5F7 !important; }
+html.dark .home-indicator-switch input:checked + .home-indicator-switch-track::after { background: #111 !important; }

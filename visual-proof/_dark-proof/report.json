@@ -1,0 +1,184 @@
+{
+  "base": "http://127.0.0.1:4173",
+  "checkedAt": "2026-12-14T09:15:18.098Z",
+  "pages": [
+    {
+      "page": "sound-settings",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(229, 229, 229)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "font-settings",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(229, 229, 229)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "minimax-tts",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(229, 229, 229)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "mcp-connections",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(244, 244, 245)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "image-generation",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(242, 242, 244)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "icon-settings",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(233, 233, 235)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": "n/a",
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "appearance",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(233, 233, 235)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": true,
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "backup-center",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(233, 233, 235)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": "n/a",
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    },
+    {
+      "page": "cloud-push",
+      "runtime": true,
+      "dark": {
+        "darkClass": true,
+        "bodyBg": "rgb(0, 0, 0)",
+        "surfaceBg": "rgb(17, 17, 17)"
+      },
+      "darkPersist": true,
+      "light": {
+        "darkClass": false,
+        "bodyBg": "rgb(255, 255, 255)",
+        "surfaceBg": "rgb(255, 255, 255)"
+      },
+      "lightBaselineOk": "n/a",
+      "sysDarkOk": true,
+      "sysLightOk": true,
+      "darkSurfaceIsDark": true
+    }
+  ],
+  "crossPage": {
+    "before": false,
+    "after": true,
+    "ok": true
+  },
+  "fail": [],
+  "verdict": "PASS"
+}
