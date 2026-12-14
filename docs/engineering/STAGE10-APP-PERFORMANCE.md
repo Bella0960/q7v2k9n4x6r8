@@ -1114,7 +1114,7 @@ Invoke-WebRequest https://play.google.com/ -> HTTP 200
 | 项目 | 实际值 |
 | --- | --- |
 | 本轮开工 HEAD | `92f9d2c1584397028ea812b3744deb0de8292fbf` |
-| 当前 HEAD（仅文档提交） | `3e8b5e9de1d671170abf5ca697e00de02aa1fecf` |
+| 当前 HEAD（文档提交前） | `3e8b5e9de1d671170abf5ca697e00de02aa1fecf` |
 | 源码/测试提交 | `008c2c70359bf7fe9d0922483adc614d4131026a` |
 | 性能代码提交 | `b58965413150472588eea3b20f4820e1d4981e7d` |
 | 运行时 Release | `2c7c93289e44b90e52020c06` |
