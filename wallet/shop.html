@@ -316,7 +316,7 @@
     </div>
 
     <div class="banner">
-      <img src="../assets/shop/banner.jpg" alt="banner">
+      <img src="../assets/shop/banner.webp" alt="banner" fetchpriority="high">
       <div class="banner-text">
         <div class="banner-tag">NEW SEASON 2026</div>
         <div class="banner-title">极简生活系列</div>
@@ -550,26 +550,26 @@
 
   function productIcon(type) {
     const map = {
-      headphone: '../assets/shop/p-headphone.jpg',
-      earbud: '../assets/shop/p-earbud.jpg',
-      speaker: '../assets/shop/p-speaker.jpg',
-      watch: '../assets/shop/p-watch.jpg',
-      bag: '../assets/shop/p-bag.jpg',
-      keyboard: '../assets/shop/p-keyboard.jpg',
-      lamp: '../assets/shop/p-lamp.jpg',
-      pen: '../assets/shop/p-pen.jpg',
-      coffee: '../assets/shop/p-coffee.jpg',
-      nuts: '../assets/shop/p-nuts.jpg',
-      matcha: '../assets/shop/p-matcha.jpg',
-      cookie: '../assets/shop/p-cookie.jpg',
-      chocolate: '../assets/shop/p-chocolate.jpg',
-      granola: '../assets/shop/p-granola.jpg',
-      hoodie: '../assets/shop/p-hoodie.jpg',
-      tshirt: '../assets/shop/p-tshirt.jpg',
-      beanie: '../assets/shop/p-beanie.jpg',
+      headphone: '../assets/shop/p-headphone.webp',
+      earbud: '../assets/shop/p-earbud.webp',
+      speaker: '../assets/shop/p-speaker.webp',
+      watch: '../assets/shop/p-watch.webp',
+      bag: '../assets/shop/p-bag.webp',
+      keyboard: '../assets/shop/p-keyboard.webp',
+      lamp: '../assets/shop/p-lamp.webp',
+      pen: '../assets/shop/p-pen.webp',
+      coffee: '../assets/shop/p-coffee.webp',
+      nuts: '../assets/shop/p-nuts.webp',
+      matcha: '../assets/shop/p-matcha.webp',
+      cookie: '../assets/shop/p-cookie.webp',
+      chocolate: '../assets/shop/p-chocolate.webp',
+      granola: '../assets/shop/p-granola.webp',
+      hoodie: '../assets/shop/p-hoodie.webp',
+      tshirt: '../assets/shop/p-tshirt.webp',
+      beanie: '../assets/shop/p-beanie.webp',
     };
     const src = map[type] || map.headphone;
-    return '<img src="' + src + '" alt="" style="width:100%;height:100%;object-fit:cover;display:block;">';
+    return '<img src="' + src + '" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;">';
   }
 
   function renderCats() {

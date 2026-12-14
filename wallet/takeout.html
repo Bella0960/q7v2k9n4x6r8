@@ -333,45 +333,45 @@
 <script>
   // ===== 餐厅数据 =====
   const SHOPS = [
-    { id:'s1', name:'巷子里的小面', logo:'🍜', img:'../assets/takeout/s1-noodle.jpg', cat:'noodle', rating:4.8, sales:'月售2300',
+    { id:'s1', name:'巷子里的小面', logo:'🍜', img:'../assets/takeout/s1-noodle.webp', cat:'noodle', rating:4.8, sales:'月售2300',
       delivery:'30分钟', fee:'免配送费', tags:['重庆小面','豌杂面','加蛋'],
       dishes:[
-        { id:'d1', name:'豌杂面', desc:'豌豆软烂，杂酱香浓，重庆味道', price:16, img:'../assets/takeout/d1-noodle.jpg' },
-        { id:'d2', name:'牛肉面', desc:'大块牛肉，汤头浓郁', price:22, img:'../assets/takeout/d2-beef.jpg' },
+        { id:'d1', name:'豌杂面', desc:'豌豆软烂，杂酱香浓，重庆味道', price:16, img:'../assets/takeout/d1-noodle.webp' },
+        { id:'d2', name:'牛肉面', desc:'大块牛肉，汤头浓郁', price:22, img:'../assets/takeout/d2-beef.webp' },
         { id:'d3', name:'煎蛋', desc:'现煎溏心蛋', price:3, emoji:'🥚' },
-        { id:'d4', name:'冰粉', desc:'手搓冰粉，红糖水', price:8, img:'../assets/takeout/d4-bingfen.jpg' }
+        { id:'d4', name:'冰粉', desc:'手搓冰粉，红糖水', price:8, img:'../assets/takeout/d4-bingfen.webp' }
       ]},
-    { id:'s2', name:'日系奶茶屋', logo:'🧋', img:'../assets/takeout/s2-milktea.jpg', cat:'drink', rating:4.9, sales:'月售5100',
+    { id:'s2', name:'日系奶茶屋', logo:'🧋', img:'../assets/takeout/s2-milktea.webp', cat:'drink', rating:4.9, sales:'月售5100',
       delivery:'25分钟', fee:'满20免配送', tags:['珍珠奶茶','拿铁','抹茶'],
       dishes:[
-        { id:'d5', name:'珍珠奶茶', desc:'黑糖珍珠，鲜奶现做', price:14, img:'../assets/takeout/d5-boba.jpg' },
-        { id:'d6', name:'抹茶拿铁', desc:'宇治抹茶，微糖', price:18, img:'../assets/takeout/d6-matcha.jpg' },
-        { id:'d7', name:'芋圆波波', desc:'手工芋圆，Q弹', price:16, img:'../assets/takeout/d7-taro.jpg' }
+        { id:'d5', name:'珍珠奶茶', desc:'黑糖珍珠，鲜奶现做', price:14, img:'../assets/takeout/d5-boba.webp' },
+        { id:'d6', name:'抹茶拿铁', desc:'宇治抹茶，微糖', price:18, img:'../assets/takeout/d6-matcha.webp' },
+        { id:'d7', name:'芋圆波波', desc:'手工芋圆，Q弹', price:16, img:'../assets/takeout/d7-taro.webp' }
       ]},
-    { id:'s3', name:'深夜烧烤摊', logo:'🍢', img:'../assets/takeout/s3-bbq.jpg', cat:'bbq', rating:4.7, sales:'月售1800',
+    { id:'s3', name:'深夜烧烤摊', logo:'🍢', img:'../assets/takeout/s3-bbq.webp', cat:'bbq', rating:4.7, sales:'月售1800',
       delivery:'40分钟', fee:'配送费¥3', tags:['烤肉串','烤茄子','啤酒'],
       dishes:[
-        { id:'d8', name:'羊肉串(5串)', desc:'现切现烤，孜然辣椒', price:25, img:'../assets/takeout/d8-skewer.jpg' },
-        { id:'d9', name:'烤茄子', desc:'蒜蓉茄子，葱花', price:12, img:'../assets/takeout/d9-eggplant.jpg' },
-        { id:'d10', name:'烤韭菜', desc:'蒜蓉韭菜', price:8, img:'../assets/takeout/d10-chive.jpg' }
+        { id:'d8', name:'羊肉串(5串)', desc:'现切现烤，孜然辣椒', price:25, img:'../assets/takeout/d8-skewer.webp' },
+        { id:'d9', name:'烤茄子', desc:'蒜蓉茄子，葱花', price:12, img:'../assets/takeout/d9-eggplant.webp' },
+        { id:'d10', name:'烤韭菜', desc:'蒜蓉韭菜', price:8, img:'../assets/takeout/d10-chive.webp' }
       ]},
-    { id:'s4', name:'轻食沙拉馆', logo:'🥗', img:'../assets/takeout/s4-salad.jpg', cat:'healthy', rating:4.6, sales:'月售900',
+    { id:'s4', name:'轻食沙拉馆', logo:'🥗', img:'../assets/takeout/s4-salad.webp', cat:'healthy', rating:4.6, sales:'月售900',
       delivery:'35分钟', fee:'免配送费', tags:['鸡胸沙拉','牛油果','低卡'],
       dishes:[
-        { id:'d11', name:'鸡胸肉沙拉', desc:'蔬菜+煎鸡胸，油醋汁', price:28, img:'../assets/takeout/d11-salad.jpg' },
-        { id:'d12', name:'牛油果鸡胸碗', desc:'糙米+牛油果+鸡胸', price:32, img:'../assets/takeout/d12-bowl.jpg' }
+        { id:'d11', name:'鸡胸肉沙拉', desc:'蔬菜+煎鸡胸，油醋汁', price:28, img:'../assets/takeout/d11-salad.webp' },
+        { id:'d12', name:'牛油果鸡胸碗', desc:'糙米+牛油果+鸡胸', price:32, img:'../assets/takeout/d12-bowl.webp' }
       ]},
-    { id:'s5', name:'街角咖啡店', logo:'☕', img:'../assets/takeout/s5-coffee.jpg', cat:'drink', rating:4.8, sales:'月售1500',
+    { id:'s5', name:'街角咖啡店', logo:'☕', img:'../assets/takeout/s5-coffee.webp', cat:'drink', rating:4.8, sales:'月售1500',
       delivery:'20分钟', fee:'免配送费', tags:['美式','拿铁','甜点'],
       dishes:[
-        { id:'d13', name:'美式咖啡', desc:'深烘豆，冰热可选', price:12, img:'../assets/takeout/d13-americano.jpg' },
-        { id:'d14', name:'拿铁', desc:'丝滑奶泡', price:16, img:'../assets/takeout/d14-latte.jpg' },
-        { id:'d15', name:'可颂', desc:'法式黄油可颂', price:10, img:'../assets/takeout/d15-croissant.jpg' }
+        { id:'d13', name:'美式咖啡', desc:'深烘豆，冰热可选', price:12, img:'../assets/takeout/d13-americano.webp' },
+        { id:'d14', name:'拿铁', desc:'丝滑奶泡', price:16, img:'../assets/takeout/d14-latte.webp' },
+        { id:'d15', name:'可颂', desc:'法式黄油可颂', price:10, img:'../assets/takeout/d15-croissant.webp' }
       ]},
-    { id:'s6', name:'妈妈的盒饭', logo:'🍱', img:'../assets/takeout/s6-bento.jpg', cat:'rice', rating:4.9, sales:'月售3200',
+    { id:'s6', name:'妈妈的盒饭', logo:'🍱', img:'../assets/takeout/s6-bento.webp', cat:'rice', rating:4.9, sales:'月售3200',
       delivery:'35分钟', fee:'免配送费', tags:['两荤一素','例汤','米饭'],
       dishes:[
-        { id:'d16', name:'两荤一素盒饭', desc:'当日菜品，配例汤', price:18, img:'../assets/takeout/d16-bento.jpg' },
+        { id:'d16', name:'两荤一素盒饭', desc:'当日菜品，配例汤', price:18, img:'../assets/takeout/d16-bento.webp' },
         { id:'d17', name:'加卤蛋', desc:'入味卤蛋', price:3, emoji:'🥚' }
       ]}
   ];

@@ -44,7 +44,32 @@
   <link rel="stylesheet" href="shared/css/mobile-fit.css?v=20261106-home-layout2">
     <link rel="stylesheet" href="shared/vendor/liquid-glass/liquid-glass.css?v=1.2.0">
     <script>window.LiquidGlassConfig = { selector: '.maomao-liquid-glass-icon:not([data-home-drag-ghost])', deferDuring: 'body.maomao-home:is(.home-editing,.home-dragging,.home-paging):not(.lg-controls-open)', preset: 'ios26', refraction: window.matchMedia && window.matchMedia('(pointer: coarse)').matches ? 'off' : 'auto', maxRefractive: 2, maxRefractiveAreaRatio: 0.12, observe: true, debug: false };</script>
-    <script defer src="shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0-mao-motion1"></script>
+    <script>
+(function(){
+  var requested=false;
+  function shouldLoad(){
+    return document.documentElement.getAttribute('data-theme')==='liquid-glass';
+  }
+  function loadLiquidGlass(){
+    if(requested)return;
+    requested=true;
+    var native=document.querySelector('script[src*="native-feel"]');
+    var release='';
+    try{release=new URL(native.src).searchParams.get('mao_rev')||''}catch(_){}
+    var s=document.createElement('script');
+    s.src='shared/vendor/liquid-glass/liquid-glass.js?v=1.2.0-mao-motion1'+(release?'&mao_rev='+release:'');
+    s.defer=true;
+    document.head.appendChild(s);
+  }
+  if(shouldLoad())loadLiquidGlass();
+  else{
+    new MutationObserver(function(){
+      if(shouldLoad())loadLiquidGlass();
+    }).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    window.addEventListener('pageshow',function(){if(shouldLoad())loadLiquidGlass();});
+  }
+})();
+</script>
   <style>
     /* ===== 添加挂件：跳转独立挂件管理页（desktop/widgets.html） ===== */
     .edit-add-btn { margin-right: 8px; }

@@ -9840,6 +9840,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         function fitInputHeight() {
             if (!chatInput) return;
+            if (!chatInput.value && document.activeElement !== chatInput) {
+                chatInput.style.height = '';
+                return;
+            }
             chatInput.style.height = 'auto';
             chatInput.style.height = Math.min(chatInput.scrollHeight, 76) + 'px';
         }

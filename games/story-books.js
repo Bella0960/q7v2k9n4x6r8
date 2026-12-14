@@ -37,10 +37,10 @@ var STORY_BOOKS = {
     coverBg: 'bg-dawn',
     chars: ['江屿', '陈野', '苏念'],
     charsImg: {
-      jiang: 'assets/char-jiang.png',
-      chen: 'assets/char-chen.png',
-      su: 'assets/char-su.png',
-      linwan: 'assets/char-linwan.png'
+      jiang: 'assets/char-jiang.webp',
+      chen: 'assets/char-chen.webp',
+      su: 'assets/char-su.webp',
+      linwan: 'assets/char-linwan.webp'
     },
     charsName: { jiang:'江屿', chen:'陈野', su:'苏念', linwan:'林晚' },
     statNames: {
@@ -555,7 +555,7 @@ endNormal:{
     tag: '古言 · 重生 · 宅斗 · 四结局',
     coverBg: 'bg-night',
     chars: ['萧珩', '沈惊鸿', '碧荷'],
-    charsImg: { jiang:'assets/char-xiaoheng.png?v=7', chen:'assets/char-shen.png?v=7', su:'assets/char-bihe.png?v=7' },
+    charsImg: { jiang:'assets/char-xiaoheng.webp?v=7', chen:'assets/char-shen.webp?v=7', su:'assets/char-bihe.webp?v=7' },
     charsName: { jiang:'萧珩', chen:'沈惊鸿', su:'碧荷' },
     statNames: {
       jiang:'萧珩好感', chen:'沈惊鸿好感', su:'碧荷忠诚',
@@ -870,7 +870,7 @@ gyEndNormal:{
     tag: '现代 · 重生 · 娱乐圈 · 四结局',
     coverBg: 'bg-sunset',
     chars: ['陆时衍', '顾星眠', '唐糖'],
-    charsImg: { jiang:'assets/char-lu.png?v=3', chen:'assets/char-gu.png?v=7', su:'assets/char-tang.png?v=3' },
+    charsImg: { jiang:'assets/char-lu.webp?v=3', chen:'assets/char-gu.webp?v=7', su:'assets/char-tang.webp?v=3' },
     charsName: { jiang:'陆时衍', chen:'顾星眠', su:'唐糖' },
     statNames: {
       jiang:'陆时衍好感', chen:'顾星眠好感', su:'唐糖信任',
