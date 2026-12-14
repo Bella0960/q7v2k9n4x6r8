@@ -1296,7 +1296,8 @@ test('takeout cart stays bound to one restaurant and checkout uses the cart rest
 });
 
 test('partner protocol is managed globally from desktop settings and shared by every chat', () => {
-  assert.match(globalSettings, /window\.location\.href='\.\.\/worldbook\/settings\/rp-protocol\.html'/);
+  // V9：伴侣协议管理收进设置 07 页本体（直接编辑 chat_rp_protocol_），入口不再是独立链接。
+  assert.match(globalSettings, /chat_rp_protocol_/);
   assert.match(globalSettings, /伴侣协议/);
   assert.doesNotMatch(chatSettings, /rp-protocol\.html|伴侣协议/);
   assert.match(rpProtocolPage, /var STORAGE_KEY = 'chat_rp_protocol_';/);
@@ -2237,8 +2238,9 @@ test('the shared default portrait is displayed across music, chat calls, setting
   assert.ok(callUi.includes('phone_storage.js'));
   assert.ok(callUi.includes('PhoneStorage.getMyProfile()'), 'outgoing call UI initializes and reads the shared profile');
 
-  assert.ok(settings.includes('PhoneStorage.getMyProfile()'));
-  assert.ok(settings.includes('avatarImage.src = avatarSrc'));
+  // V9：设置页头像由真实业务桥渲染（myProfile），不再是旧页内联 DOM。
+  assert.ok(settings.includes('v9-real-bridge.js'));
+  assert.match(read('settings/js/v9-real-bridge.js'), /getJSON\('myProfile'/);
   assert.ok(finance.includes('PhoneStorage.getMyProfile()'));
   assert.ok(finance.includes('financeUserAvatar'));
   assert.ok(finance.includes('image.src = src'));

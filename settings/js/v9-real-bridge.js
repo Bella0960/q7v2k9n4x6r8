@@ -391,8 +391,11 @@
     if (!own || typeof own !== 'object') return;
     var failed = false;
     if (typeof own.contact === 'boolean') {
+      // 全局开关只作为「未单独设置角色」的默认值：已有独立偏好的角色绝不被覆盖。
       rolesOf().forEach(function (role) {
-        if (!setItem('chat_proactive_contact_' + String(role.id), own.contact ? 'true' : 'false')) failed = true;
+        var key = 'chat_proactive_contact_' + String(role.id);
+        if (getItem(key) != null) return;
+        if (!setItem(key, own.contact ? 'true' : 'false')) failed = true;
       });
     }
     // 推送状态以浏览器通知权限为准：未授予时不得显示为已开启。
