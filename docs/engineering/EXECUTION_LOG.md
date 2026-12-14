@@ -1400,3 +1400,30 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 **05 评分**
 - 70/100：A 45/45、Manifest/构建 20/20、图标视觉 5/10、Android 安装与回归 0/25；低于 95，最终 NOT PASSED。
 - 未 push/merge/deploy/QA；未改 worker；未改 V19 原件或其他聊天页面；其他窗口 untracked 成果保留。
+
+### 2026-12-15 · 第十阶段定向修复与重新验收（409 / 商城 / 内存 / 626 WebAPK）
+
+**01 P0：CSS/JS 409**
+- 根因：`sw.js` 440–460 对带 `mao_rev` 的 JS/CSS 要求响应头 `x-mao-release` 与请求版本一致，缺失即 409；4180 `vite preview` 没有注入该头。`preview-contract`、`tests/helpers/pwa-built-server.mjs`、生产 `worker.js` 65–85 行本来正确。
+- 修复：`vite.config.js` 新增 `previewReleaseContract()`，读取 `dist/pwa-release.json`；正确版本注入 `X-Mao-Release` + immutable，错误版本仍 409。未改 `sw.js`、`worker.js`，未删除 `mao_rev`。
+- 验证：4180/4181 正确版本 CSS/JS 200、MIME 正确、带 626 Release 头；错误版本 409；桌面 11 styles、`maomao-home`、0 page error；626 WebAPK 11 styles、CSS 200。
+
+**02 商城与内存**
+- `wallet/shop.html`：商品图/banner 增加 `data-src`、`onerror`、`.img-fallback`、`shopImageFallback`、`retryShopImages`；失败时隐藏图片且保留卡片底色，online/visibility 仅重试一次。
+- 626 构建：正常 21/21；阻断后 21/21 隐藏、0 破图、0 残留 src；恢复 21/21；外卖 6/6；商品卡尺寸不变。Android WebAPK 626 同样通过。
+- 五轮连续切换：Android home3 后稳定在 40 docs / 5,472 nodes / 602 listeners，JS Heap `4,866,136 → 4,359,548 → 4,355,832`；桌面 home3/home5 均 67 docs / 2,067 nodes / 239 listeners。堆快照无新增 Document/Detached/Listener；判断为 bfcache 阶段性保留，无确认的无界泄漏。
+
+**03 512 与 626**
+- 512 原图实际为 `y=501–507` 7 行 alpha 0，`y=508–511` 黑色；完整补缝候选只改 3,584 像素，SHA256 `7B4CE25E...F738164B`，浅色/深色/Android 遮罩均无白线；未替换正式资源，等待所有者确认。
+- 626 Release `626375649f18bc94e9b8d630`，485 文件 / 29,273,188 字节，代码/构建 HEAD `6568c3cfa27f3d75009a05d80c36422e247a1129`；现有 WebAPK `a942...` 通过 SW 更新到 626，未重新 minting、未卸载。
+- 626 standalone：`standalone:true`、`411×874`、11 styles、`maomao-home`、缓存 `phone-app-pwa-v320-626375...` 126 项；冷启动 196ms，暖启动 108ms。
+- 聊天：604 条历史，8 行虚拟列表，V19 输入栏 `[ + ] Write something… [ GEN | SEND ]`，无可见星星/地球/麦克风；刷新恢复。
+- 离线：停 4181 后 `/account/index.html` 200、`/index.html` 503；4181 重启后恢复 200、standalone、626。
+- 启动画面和桌面图标已截图；626 WebAPK 是现有包更新，626 全新 minting 未验证。
+
+**04 GEN / HTTPS / 评分**
+- GEN 真实生成仍 NOT VERIFIED：测试账户没有 API Key；未用 Mock。
+- 公网 HTTPS 未部署、未验证；正式安装需所有者授权部署、TLS 域名、当前 dist、Worker 契约、Manifest/图标和 Android WebAPK minting 条件。
+- 626 构建复跑 `test:pwa:release` 12/12、`test:r91:chat-ui` 30/30，均 PASS。
+- 按同一 100 分表重算 95/100（A 45、Manifest 20、图标 5、Android 25），但 512 正式资源 FAIL、GEN 与公网 HTTPS NOT VERIFIED，最终仍为 **NOT PASSED**，不能签收。
+- 未 push/merge/deploy/QA；未改 worker；未重做聊天或已签收应用；其他窗口 `visual-proof/` 未清理。

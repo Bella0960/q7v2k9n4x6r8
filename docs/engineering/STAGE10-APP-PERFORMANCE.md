@@ -8,6 +8,8 @@
 - 施工日期：2026-12-14
 - 本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。
 
+> **当前口径（2026-12-15 定向修复后）：** 代码/构建 HEAD `6568c3cfa27f3d75009a05d80c36422e247a1129`，当前 Release `626375649f18bc94e9b8d630`，当前评分 **95/100**，最终状态 **NOT PASSED**。原因是 512 图标正式资源仍 FAIL、GEN 真实生成 NOT VERIFIED、公网 HTTPS/626 全新 minting NOT VERIFIED。**第 14 节是权威结论；01–13 节是历史阶段记录，不再代表当前 Release。**
+
 ## 01 结论
 
 这一轮解决的是真实体积和真实首屏成本，不是只写一份性能报告。
@@ -24,7 +26,7 @@
 | 视觉 | 首页整改前后截图逐像素一致；外卖 MAE 0.13、商城 MAE 0.47，属于图片重采样范围 |
 | Android | **NOT VERIFIED**：本机没有 `adb`，没有连接 Android 真机 |
 
-综合评分：**95/100**。但 Android 真机验收未完成，按第 10 节的硬门槛，最终状态仍为 **NOT PASSED**，不能写成通过。
+历史口径（本节为性能整改阶段，不代表当前 Release）：综合评分 **95/100**，但当时 Android 真机验收未完成，按第 10 节的硬门槛，最终状态为 **NOT PASSED**。当前结论以文首“当前口径”和第 14 节为准。
 
 扣分：Android 真机未验证（−5）；其余已验证项目通过。设置页图片生成契约的原失败已裁定为过时测试并修正，不再扣分；首页 56 次 IndexedDB 按 key 读取仍登记为后续候选，不改变本次硬门槛结论。
 
@@ -1226,3 +1228,276 @@ org.chromium.webapk.ad6bf587a559e9cda_v2
 5. 本次是 localhost 契约安装，公网 HTTPS 正式安装未验证；临时代理和 4181 预览是环境依赖。
 
 达到 95 分并签收所需的最小条件：所有者批准 512 图标 4px 填黑并重建 Release；修复图片失败占位；定位并修复或证明监听器/iframe 增长为可接受缓存；提供可用 API Key 完成 GEN 真实生成；在公网 HTTPS 环境重做一次全新安装与 standalone 验收。上述任何一项未完成，都不能把 NOT VERIFIED 写成 PASS。
+
+## 14 第十阶段定向修复与重新验收（2026-12-15，覆盖 13.9）
+
+本节只处理第十阶段遗留失败项：P0 的 CSS/JS 409、512 图标底部白线、商城图片失败占位、内存与监听器生命周期、GEN 真实生成、公网 HTTPS 安装条件。已通过的 V19 输入栏、Manifest 路径、192 图标、聊天单聊/群聊、落雪和既有性能门禁不重做。**最终评分和签收结论以本节为准，13.9 的 93 分是修复前口径。**
+
+### 14.1 版本与现场
+
+| 项目 | 实际值 |
+| --- | --- |
+| 分支 | `integration/mao-inc16-w1` |
+| 代码/构建 HEAD | `6568c3cfa27f3d75009a05d80c36422e247a1129` |
+| 本轮开工前 HEAD | `2fab22b110a5dc664e009d13727ccd2e515e43f0` |
+| 第一笔代码提交 | `a86116f8717b1161a528257f2862fe7ca49685bb` |
+| 第二笔代码提交 | `6568c3cfa27f3d75009a05d80c36422e247a1129` |
+| 当前 Release | `626375649f18bc94e9b8d630` |
+| 当前构建 | 485 文件 / 29,273,188 字节 |
+| `dist/pwa-release.json` | `{"release":"626375649f18bc94e9b8d630","schema":1}` |
+| `dist/build-receipt.json` git | `6568c3cfa27f3d75009a05d80c36422e247a1129` |
+| SW `BUILD_RELEASE` / `CACHE_NAME` | `626375649f18bc94e9b8d630` / `phone-app-pwa-v320-626375649f18bc94e9b8d630` |
+| 本地预览 | 4180 `vite preview`；4181 `scripts/preview-contract.mjs`；均服务当前 `dist` |
+| 旧基线 | Release `2c7c93289e44b90e52020c06`，备份在 `.build-tmp/dist-release-2c7c-clean` |
+
+构建过程中出现过一次 `postbuild` 找不到 `git` 的环境问题，导致中间 Release `c4b3eb3ffa720314646c9d63` 的 `build-receipt.git` 为空。把 `C:\Program Files\Git\cmd` 加入 PATH 后重新干净构建，最终 626 的回执已正确；`c4b3` 只作失败留档，不是候选 Release。
+
+### 14.2 P0：CSS/JS 大面积 409（PASS）
+
+#### 现象与证据
+
+修复前，4180 页面由 SW 控制，带 `?mao_rev=2c7c93289e44b90e52020c06` 的 CSS 请求返回：
+
+```text
+GET /shared/css/liquid-glass-theme.css?v=20261024v1&mao_rev=2c7c93289e44b90e52020c06
+409
+cache-control: no-store
+content-type: text/plain; charset=UTF-8
+body: 空
+```
+
+同一页面首轮只有 5 个 stylesheet，`bodyBackground` 为透明；第二轮仍能复现 409。证据：`.build-tmp/p0-409-before.json`、`.build-tmp/p0-409-before.png`。
+
+#### 根因链
+
+1. 浏览器请求带 `mao_rev` 的 JS/CSS 时，`sw.js` 第 440–460 行走 release 校验分支。
+2. SW 先从当前 Release 缓存取；缓存未命中时 `fetch` 服务器，并要求响应头 `x-mao-release` 必须存在且等于请求的 `mao_rev`。
+3. 4180 的 `vite preview` 只做静态文件服务，没有像生产 Worker 那样注入 `x-mao-release`；SW 因此按 fail-closed 返回 409。
+4. `scripts/preview-contract.mjs` 和 `tests/helpers/pwa-built-server.mjs` 本来就实现了该契约：正确版本注入头并设置 immutable，错误版本 409；生产 `worker.js` 第 65–85 行也本来正确。问题不是生产 Worker 或 SW 校验失效，而是**本地 `vite preview` 没有实现构建产物的 Release 响应头契约**。
+
+#### 修复
+
+只改 `vite.config.js`，新增 `previewReleaseContract()` 并放在 plugins 第一位：
+
+- 读取 `dist/pwa-release.json` 的当前 Release。
+- 对带 `mao_rev` 的 `.js/.mjs/.css` 请求：版本不匹配仍返回 409；匹配则注入 `X-Mao-Release` 和 `Cache-Control: public, max-age=31536000, immutable`。
+- 没有删除 `mao_rev`、没有关闭 SW 版本保护、没有把 409 改成 200、没有修改 `sw.js` 或 `worker.js`。
+
+#### 修复后验证
+
+| 检查 | 4180 | 4181 |
+| --- | --- | --- |
+| 正确版本 CSS | 200，`text/css`，`x-mao-release:626375...`，immutable | 200，`text/css; charset=utf-8`，同 Release 头 |
+| 正确版本 JS | 200，`text/javascript`，同 Release 头 | 200，`text/javascript; charset=utf-8`，同 Release 头 |
+| 错误版本 `deadbeef` | 409 | 409 |
+| 页面 stylesheet | 11 | 11 |
+| 页面 `bodyClass` | `maomao-home` | `maomao-home` |
+| 页面 `bodyBackground` | `rgb(232, 232, 236)` | `rgb(232, 232, 236)` |
+| Release 身份 | HTML meta、`pwa-release.json`、SW、CSS 参数全部 626 | 同上 |
+
+4180/4181 的完整桌面证据在 `.build-tmp/p0-after-4180.json`、`.build-tmp/p0-after-4181.json`。正常加载没有 page error；故意请求错误版本的测试会产生一次预期内的 409 console error，不代表正常页面失败。
+
+Android 侧：626 WebAPK 的 11 个 stylesheet 全部存在，CSS 探测 200 且带 `x-mao-release:626375...`；聊天页 V19 输入栏和消息区样式正常。证据：`.build-tmp/webapk-626-state.json`、`.build-tmp/android-chat-626-clean2.png`。
+
+**P0 状态：PASS。** 409 根因已落到具体代码位置，修复在本地预览层，版本保护仍然有效。无样式的旧截图不再作为视觉验收证据。
+
+### 14.3 512 图标底部白线（正式资源 FAIL；候选 PASS，待批准）
+
+重新读取 `assets/mao-bunny-512.png` 的实际 alpha 后，修正了上一轮“只有 504–507 透明”的判断：
+
+- `y=501–507` 共 7 行 alpha 全为 0。
+- `y=508–511` 为不透明黑色（RGB 0,0,0，alpha 255）。
+- 在 512 实际尺寸的白色背景上，底部仍能看到一条白线；626 Release 仍使用原图，`assets/mao-bunny-512.png` 未替换。
+
+新候选 `.build-tmp/mao-bunny-512-gapfill-full-preview.png`：
+
+- 只把 `y=501–507` 填为黑色，像素差异严格为 512×7=3,584 个；无意外区域变化。
+- 26,734 字节；SHA256 `7B4CE25EAA80EEA28ECC4C4C68A2D038FF1D80E90739254E0EC96D67F738164B`。
+- 浅色、深色、22% 圆角 Android 遮罩和 4× 底部裁切对照均不再出现白线；对照图 `.build-tmp/icon-512-visual-compare.png`。
+- 候选实际显示截图：`.build-tmp/icon-512-candidate-actual-626.png`；原图实际显示：`.build-tmp/icon-512-actual-626.png`；192 正常：`.build-tmp/icon-192-actual-626.png`。
+
+候选没有覆盖正式 `assets/mao-bunny-512.png`，没有进入当前 Release。**正式图标视觉仍为 FAIL；候选本身通过视觉检查，等待所有者确认后才能替换并重建 Release。** 这属于资源完整性修复，不是重新设计兔子图标。
+
+### 14.4 商城图片失败占位（PASS）
+
+修改只在 `wallet/shop.html` 的商品图片与 banner 组件：
+
+- 新增 `data-src` 与统一的 `onerror` 回调 `shopImageFallback(img)`。
+- 失败时设置 `data-shop-image-failed=1`、移除 `src`、`hidden=true`，父容器加 `.img-fallback`。
+- 新增 `.img-fallback img { display:none !important; }`，压过作者样式 `.p-img img { display:block }` 的优先级，避免“数据上 hidden、视觉上仍显示破图”。
+- 新增 `retryShopImages()`，只在 `online` 和 `visibilitychange` 时对失败图片重试一次，不在 error 回调里无限重试。
+
+626 构建上的实测：
+
+| 场景 | 结果 |
+| --- | --- |
+| 正常网络，商城 | 21/21 商品图加载，0 破图；商品卡 169×246 不变 |
+| 阻断 `assets/shop/*` | 21/21 隐藏、21 个父容器进入 fallback、0 个可见破图、0 个残留 `src` |
+| 解除阻断并触发 `online` | 21/21 恢复加载，fallback 清零 |
+| 外卖页 | 6/6 图片正常，不受商城改动影响 |
+| Android WebAPK 626 | 阻断后 21/21 隐藏、0 破图；恢复后 21/21 加载；商品卡 179.7×261.0（设备 CSS 像素） |
+
+证据：`.build-tmp/shop-fallback-built.json`、`.build-tmp/shop-built-blocked.png`、`.build-tmp/shop-built-recovered.png`、`.build-tmp/shop-fallback-android-626.json`、`.build-tmp/android-shop-fallback-blocked.png`、`.build-tmp/android-shop-fallback-recovered.png`。**PASS。**
+
+### 14.5 内存与监听器生命周期（PASS，带阶段性缓存说明）
+
+本轮不是只看三轮数字，而是做了五轮连续 `home → shop → takeout → chat → home` 切换，并在每轮 GC 后取数。
+
+Android WebAPK 626 五轮：
+
+| 轮次 | JS Heap（字节） | Documents | Nodes | Listeners |
+| --- | ---: | ---: | ---: | ---: |
+| home1 | 2,736,592 | 36 | 3,044 | 360 |
+| home2 | 3,805,580 | 38 | 4,258 | 481 |
+| home3 | 4,866,136 | 40 | 5,472 | 602 |
+| home4 | 4,359,548 | 40 | 5,472 | 602 |
+| home5 | 4,355,832 | 40 | 5,472 | 602 |
+
+桌面 Chromium 五轮同样在 home3 后进入平台期：67 docs / 2,067 nodes / 239 listeners，home5 不变；JS Heap `1,128,964 → 1,127,488`。
+
+堆快照对比 home3 / home5：
+
+- `HTMLDocument` 均为 1。
+- `XMLDocument` 均为 66。
+- `ShadowRoot` 均为 45。
+- `detachedness=1` 的节点均为 306。
+- 事件监听相关节点均为 975。
+- 没有新增 Document、Detached DOM 或监听器类别。
+
+结论：前三轮的增长与 bfcache/页面保留一致，home3 后达到平台期，GC 后 JS 堆没有继续上升；**没有确认的无界泄漏**。旧页面并非全部立即释放，但“持续累积的无界增长”没有成立。因此没有为了降低数字删除正常监听器或功能。证据：`.build-tmp/memory-cycles-android-5round.json`、`.build-tmp/memory-cycles-5round.json`、`.build-tmp/memory-heap-analysis.json`。**PASS（阶段性保留，非无界泄漏）。**
+
+### 14.6 Android 626 安装、standalone 与整机回归
+
+#### 设备与包
+
+| 项目 | 实际值 |
+| --- | --- |
+| 序列号 | `10AEC32L6Z001DS` |
+| 型号 | vivo V2417A / product PD2417 |
+| Android | 15 / API 35 |
+| Chrome | 157.0.8103.14，versionCode 810301404 |
+| 屏幕 | 1260×2800；WebAPK CSS 411×874，DPR 3.0625 |
+| 当前 WebAPK | `org.chromium.webapk.a942652a2e14e84f4_v2` |
+| 安装时间 | 2026-12-15 05:19:32，installer `com.android.chrome` |
+| 主 Activity | `org.chromium.webapk.shell_apk.h2o.H2OOpaqueMainActivity` |
+
+设备上 5 个 WebAPK 包均保留，没有卸载、清数据或重置手机：
+
+```text
+org.chromium.webapk.ad5e4e51aa6ea5027_v2
+org.chromium.webapk.a942652a2e14e84f4_v2
+org.chromium.webapk.abd7ea9484732dda6_v2
+org.chromium.webapk.ae2a4d5b9929fd870_v2
+org.chromium.webapk.ad6bf587a559e9cda_v2
+```
+
+本次 **626 是通过现有 WebAPK 的 Service Worker 更新到新 Release，不是重新 minting 一个新包**。因此“626 的 standalone 与功能回归”已实测；“626 的全新 WebAPK 安装包”仍是 NOT VERIFIED，不能把更新写成全新安装。
+
+#### standalone 证据
+
+- `href=http://localhost:4181/index.html`
+- `title=MAo`
+- `standalone:true`
+- `bodyClass=maomao-home`
+- `inner 411×874`
+- 11 个 stylesheet；CSS 请求 200 且带 `x-mao-release:626375...`
+- controller `http://localhost:4181/sw.js`
+- 缓存只有 `phone-app-pwa-v320-626375649f18bc94e9b8d630`，126 项
+- 构建身份 `626375... / 6568c3c`
+- 冷启动 `COLD / 196ms`；暖启动 `WARM / 108ms`
+- 启动画面截图：`.build-tmp/android-webapk-626-splash-a.png`，灰底黑图标白兔，无底部白线
+- standalone 首页：`.build-tmp/p0-webapk-626-standalone.png`；更新后首页：`.build-tmp/android-webapk-626-cold-home.png`
+- Android 桌面图标：`.build-tmp/android-home-webapk-icons-both-626.png`，当前无 Chrome 角标的 MAo 图标显示正常
+
+#### 聊天与 V19
+
+626 WebAPK 聊天页 `chat-detail.html?id=android-stage10-perf`：
+
+- 总历史 604 条（记忆整理弹层显示“604 条历史消息”）；虚拟列表当前只渲染 8 行 `.msg-row`，符合既有虚拟列表设计。
+- 输入栏仍是 `[ + ] Write something… [ GEN | SEND ]`。
+- `#plus-action-btn`、`#chat-input`、`#chat-gen-btn` 可见；SEND 按钮可见；`#chat-input` placeholder 为 `Write something…`。
+- 旧 `#voice-input-btn`、旧 `.send-icon-btn` 仍为 `display:none / 0×0`，没有出现在可见输入栏；没有新增可见的星星、地球、麦克风图标。
+- 刷新后仍为 604 条、8 行、V19 输入栏存在。
+- 当前历史中有 2 条旧 `msg-send-failed` 记录，是此前无 API Key 时 SEND/GEN 的真实失败，不是本轮引入；本轮没有用 Mock 冒充成功。
+
+证据：`.build-tmp/android-chat-626.json`、`.build-tmp/android-chat-626-form.json`、`.build-tmp/android-chat-626-clean2.png`。
+
+626 构建复跑：`npm run test:pwa:release` 12/12 PASS；`npm run test:r91:chat-ui` 30/30 PASS。
+
+#### 离线与恢复
+
+停 4181 后，用真实 WebAPK 导航：
+
+| 页面 | `responseStatus` | 结果 |
+| --- | ---: | --- |
+| `/account/index.html` | 200 | 标题 `MAO · 私人空间`，公共账户入口完整 |
+| `/index.html` | 503 | 标题 `暂时无法连接`，正文“登录状态尚未确认，没有退出账号” |
+
+4181 重启后重新打开 `/index.html`：`responseStatus=200`、`bodyClass=maomao-home`、`release=626375...`、`standalone:true`、11 styles、缓存仍为 626。证据：`.build-tmp/android-offline-626.json`、`.build-tmp/android-offline-account-626.png`、`.build-tmp/android-offline-private-626.png`、`.build-tmp/android-webapk-626-recovered.json`。
+
+#### 商城与外卖
+
+Android WebAPK 626 阻断商城图片后 21/21 隐藏、0 破图；恢复后 21/21 加载；商品卡尺寸不变；外卖 6/6 正常。证据见 14.4。
+
+**Android 626 回归结论：** standalone、V19 聊天、商城回退、外卖、离线门禁、恢复重连均 PASS；626 全新 minting 与公网 HTTPS 安装 NOT VERIFIED。
+
+### 14.7 GEN 真实生成与公网 HTTPS（NOT VERIFIED）
+
+#### GEN
+
+测试账户 `android-stage10-acct` 的 localStorage 中没有 API Key/Token/Secret 类配置；真实 GEN 返回“请先到【设置页 → API 设置】配置 API Key”。本轮没有合法凭据，因此：
+
+- GEN 接线仍为 PASS（按钮点击进入 `window.sendMsg({contextOnly:true,manualContinue:true})`）。
+- GEN 真实单聊/群聊生成：**NOT VERIFIED**。
+- 没有使用 Mock、固定回复或本地假数据冒充真实生成。
+- 没有把 API Key 写入源码、提交记录或日志。
+
+#### 公网 HTTPS 正式安装
+
+本轮没有部署、没有另建测试站、没有修改生产 Worker、没有覆盖现有 QA 站。正式 HTTPS 安装仍需以下条件全部满足：
+
+1. 所有者明确授权部署 `mao` Worker 与当前 `dist`（Release `626375...`）。
+2. 有效 TLS 域名与正确的 Worker 绑定；`app.mao520.com` 当前绑定的是 `curly-dream-324c`，不能与 `mao` 混用。
+3. 生产 Worker 保持 `ASSETS=./dist`、`run_worker_first`、`keep_vars`、`CloudDatabase` Durable Object，以及 `x-mao-release` 契约。
+4. 当前 Manifest、192 图标、512 图标（需先决定候选是否替换）随 Release 一起部署。
+5. Android 侧可访问 `webapk.googleapis.com` 完成 WebAPK minting；本地契约安装依赖 USB `adb reverse` 和临时代理，不能替代公网验收。
+6. 在 HTTPS 环境重做一次全新安装、standalone 启动、聊天/商城/外卖/落雪/离线回归。
+
+**公网 HTTPS 安装：NOT VERIFIED。** 没有把 localhost 契约安装写成正式安装。
+
+### 14.8 重新评分与签收结论
+
+本轮不直接在旧 93 分上加分；按 13.9 的同一张 100 分表，用新证据重算：
+
+| 项目 | 得分 | 依据 |
+| --- | ---: | --- |
+| 任务 A：V19 输入栏 | 45/45 | 626 上 `[ + ] Write something… [ GEN \| SEND ]`、604 条历史、8 行虚拟列表、刷新恢复；单聊/群聊、SEND、GEN 接线沿用已通过门禁 |
+| Manifest / 构建身份 | 20/20 | 626 Release、485 文件 / 29,273,188 字节；Manifest 200；192/512 200；HTML/Release JSON/SW/build receipt 一致 |
+| 图标视觉 | 5/10 | 192 正常；正式 512 仍有底部白线，候选未获批准、未替换 |
+| Android 安装与整机回归 | 25/25 | 安装/standalone 8/8；聊天 8/8；图片 3/3（商城失败回退已修复）；落雪 2/2；PWA 2/2；性能 2/2（冷启动 196ms、五轮内存平台期） |
+| **合计** | **95/100** | 达到数字门槛，但硬门槛未清零 |
+
+**最终状态：NOT PASSED。** 95 分不是自动签收，以下三项仍不能写成 PASS：
+
+1. **512 图标正式资源 FAIL。** `assets/mao-bunny-512.png` 的 `y=501–507` 仍是透明行，实际 512 显示有白线；完整补缝候选已通过视觉检查，但未获所有者确认，未替换正式资源。
+2. **GEN 真实生成 NOT VERIFIED。** 没有合法 API Key；只验证了接线，没有真实请求/响应/持久化证据。
+3. **公网 HTTPS 与 626 全新 minting NOT VERIFIED。** 626 是现有 WebAPK 的 SW 更新；公网部署未授权，正式安装未执行。
+
+本轮已完成并可以签收的部分：P0 409 根因修复、626 资源加载完整性、商城图片失败回退、五轮内存平台期、Android 626 的 standalone/聊天/离线/外卖/商城回归。未完成的只有上述三项硬门槛；没有用隐藏错误、删除 `mao_rev`、关闭 SW 校验或 Mock 冒充。
+
+### 14.9 本轮证据索引
+
+| 证据 | 文件 |
+| --- | --- |
+| 409 修复前 | `.build-tmp/p0-409-before.json`、`.build-tmp/p0-409-before.png` |
+| 409 修复后桌面 | `.build-tmp/p0-after-4180.json`、`.build-tmp/p0-after-4181.json`、`.build-tmp/p0-after-4180.png`、`.build-tmp/p0-after-4181.png` |
+| 626 WebAPK 状态 | `.build-tmp/webapk-626-state.json`、`.build-tmp/android-webapk-626-recovered.json` |
+| 626 首页/启动画面 | `.build-tmp/p0-webapk-626-standalone.png`、`.build-tmp/android-webapk-626-cold-home.png`、`.build-tmp/android-webapk-626-splash-a.png` |
+| Android 桌面图标 | `.build-tmp/android-home-webapk-icons-both-626.png` |
+| 聊天 V19 | `.build-tmp/android-chat-626.json`、`.build-tmp/android-chat-626-form.json`、`.build-tmp/android-chat-626-clean2.png` |
+| 离线 | `.build-tmp/android-offline-626.json`、`.build-tmp/android-offline-account-626.png`、`.build-tmp/android-offline-private-626.png` |
+| 商城回退 | `.build-tmp/shop-fallback-built.json`、`.build-tmp/shop-fallback-android-626.json`、`.build-tmp/android-shop-fallback-blocked.png`、`.build-tmp/android-shop-fallback-recovered.png` |
+| 内存 | `.build-tmp/memory-cycles-android-5round.json`、`.build-tmp/memory-cycles-5round.json`、`.build-tmp/memory-heap-analysis.json` |
+| 512 图标 | `.build-tmp/icon-alpha-check.json`、`.build-tmp/icon-512-actual-626.png`、`.build-tmp/icon-512-candidate-actual-626.png`、`.build-tmp/icon-512-visual-compare.png`、`.build-tmp/mao-bunny-512-gapfill-full-preview.png` |
+
+**边界：** 未 push、未 merge、未 deploy、未触发远端 QA；未修改 `worker/`；未重做聊天、V19 布局或已签收应用；未清理其他窗口的 `visual-proof/` untracked 文件。
