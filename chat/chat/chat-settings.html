@@ -1290,8 +1290,8 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
             <button type="button" class="action-row" id="actionGroupInfo">
               <span class="gp-avatar" id="gpAvatar"></span>
               <span class="action-body">
-                <span class="action-title" id="gpNameText">群聊</span>
-                <span class="action-sub" id="gpMetaSub">成员 · 0人</span>
+                <span class="action-title">群聊名称</span>
+                <span class="action-sub" id="gpNameText">群聊</span>
               </span>
               <span class="action-arrow">
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
@@ -1320,7 +1320,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
               </span>
               <span class="action-body">
-                <span class="action-title">群备注</span>
+                <span class="action-title">我在本群的昵称</span>
                 <span class="action-sub" id="gpAliasSub">给这个群一个专属称呼</span>
               </span>
               <span class="action-arrow">
@@ -1370,7 +1370,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
                 <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3 8-10V5l-8-3-8 3v7c0 7 8 10 8 10z"/></svg>
               </span>
               <span class="action-body">
-                <span class="action-title">群管理</span>
+                <span class="action-title">群成员管理</span>
                 <span class="action-sub">管理群成员</span>
               </span>
               <span class="action-arrow">
@@ -1395,13 +1395,113 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
             </div>
           </div>
 
+          <!-- V19-R21 群设置：群二维码（04） -->
+          <div class="settings-card" id="gpQrCard">
+            <button type="button" class="action-row" id="actionGroupQr">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM21 14v7h-7v-3"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">群二维码</span>
+                <span class="action-sub" id="gpQrSub">群聊入口二维码</span>
+              </span>
+              <span class="action-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </button>
+          </div>
+
+          <!-- V19-R21 群设置：群聊玩法入口（02 群主与权限 / 03 成员资料与发言 / 04 成员关系与熟悉度） -->
+          <div class="settings-card" id="gpPlayOwnerCard">
+            <button type="button" class="action-row" id="gpPlayOwner">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M20 18.5a9 9 0 1 0-16 0"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">群主与权限</span>
+                <span class="action-sub">群主转让与管理员设定</span>
+              </span>
+              <span class="action-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </button>
+          </div>
+          <div class="settings-card" id="gpPlayMembersCard">
+            <button type="button" class="action-row" id="gpPlayMembers">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">成员资料与发言</span>
+                <span class="action-sub">成员发言频率与资料设定</span>
+              </span>
+              <span class="action-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </button>
+          </div>
+          <div class="settings-card" id="gpPlayRelationsCard">
+            <button type="button" class="action-row" id="gpPlayRelations">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l8.8 8.8 8.8-8.8a5.5 5.5 0 0 0 0-7.8z"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">成员关系与熟悉度</span>
+                <span class="action-sub">成员之间的亲疏与互动</span>
+              </span>
+              <span class="action-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </button>
+          </div>
+
+          <!-- V19-R21 群设置：02 通知 消息免打扰（02） -->
+          <div class="settings-card" id="gpDndCard">
+            <button type="button" class="action-row" id="actionGroupDnd">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/><path d="m2 2 20 20"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">消息免打扰</span>
+                <span class="action-sub" id="gpDndSub">关闭后仍接收消息但不提醒</span>
+              </span>
+              <span class="ios-switch">
+                <input type="checkbox" id="gpDndToggle" aria-label="消息免打扰">
+                <span class="toggle-track">
+                  <span class="knob-wrapper">
+                    <span class="knob-inner">
+                      <span class="knob-txt knob-txt-on">ON</span>
+                      <span class="knob-txt knob-txt-off">OFF</span>
+                    </span>
+                  </span>
+                </span>
+              </span>
+            </button>
+          </div>
+
+          <!-- V19-R21 群设置：03 归档 群相册（04） -->
+          <div class="settings-card" id="gpAlbumCard">
+            <button type="button" class="action-row" id="actionGroupAlbum" onclick="window.location.href='../../library/library.html'">
+              <span class="action-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+              </span>
+              <span class="action-body">
+                <span class="action-title">群相册</span>
+                <span class="action-sub">打开图库归档</span>
+              </span>
+              <span class="action-arrow">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>
+              </span>
+            </button>
+          </div>
+
           <div class="settings-card" id="gpAdvancedCard">
             <button type="button" class="action-row" id="gpAdvancedEntry">
               <span class="action-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="6"/><path d="m9.5 12 1.7 1.7 3.4-3.8"/></svg>
               </span>
               <span class="action-body">
-                <span class="action-title">群聊对话设置</span>
+                <span class="action-title">群聊机制</span>
                 <span class="action-sub">氛围 · 成员关系 · 记忆 · 游戏 · 群主管理</span>
               </span>
               <span class="action-arrow">
@@ -2249,7 +2349,6 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     var PERSON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
     var groupInfoSection = document.getElementById('groupInfoSection');
     var gpNameText = document.getElementById('gpNameText');
-    var gpMetaSub = document.getElementById('gpMetaSub');
     var gpAvatar = document.getElementById('gpAvatar');
     var gpAvatarEdit = document.getElementById('gpAvatarEdit');
     var gpAvatarInput = document.getElementById('gpAvatarInput');
@@ -2403,9 +2502,8 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       var g = loadCurrentGroup();
       if (!g) return;
       syncGroupCard(g);
-      gpNameText.textContent = g.name || '群聊';
       var members = Array.isArray(g.members) ? g.members : [];
-      gpMetaSub.textContent = '成员 · ' + members.length + '人';
+      gpNameText.textContent = '成员 · ' + members.length + '人 · ' + (g.name || '群聊');
       renderGroupAvatar(gpAvatar, g);
       renderGroupAvatar(gpAvatarEdit, g);
       gpNameInput.value = g.name || '';
@@ -2611,7 +2709,44 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       });
     }
 
-    groupInfoSection.style.display = 'none';
+    // V19-R21 群设置：群资料区块参与归档目录归组（归组遍历要求非 display:none）
+    // V19-R21 群设置新行：群二维码 / 消息免打扰 / 群玩法入口
+    var gpDndToggle = document.getElementById('gpDndToggle');
+    var GP_DND_KEY = 'chat_group_dnd_' + roleId;
+    function refreshGroupDnd() {
+      var on = false;
+      try { on = localStorage.getItem(GP_DND_KEY) === '1'; } catch (e) {}
+      if (gpDndToggle) gpDndToggle.checked = on;
+      var sub = document.getElementById('gpDndSub');
+      if (sub) sub.textContent = on ? '已开启 · 群消息不提醒' : '关闭后仍接收消息但不提醒';
+    }
+    if (gpDndToggle) {
+      refreshGroupDnd();
+      gpDndToggle.addEventListener('change', function () {
+        try {
+          localStorage.setItem(GP_DND_KEY, gpDndToggle.checked ? '1' : '0');
+          if (localStorage.getItem(GP_DND_KEY) !== (gpDndToggle.checked ? '1' : '0')) throw new Error('readback');
+          refreshGroupDnd();
+        } catch (e) { showToast('免打扰设置未能保存，请检查浏览器存储空间'); }
+      });
+      window.addEventListener('storage', function (e) { if (!e.key || e.key === GP_DND_KEY) refreshGroupDnd(); });
+      window.addEventListener('pageshow', refreshGroupDnd);
+    }
+    var gpQrBtn = document.getElementById('actionGroupQr');
+    if (gpQrBtn) {
+      gpQrBtn.addEventListener('click', function () {
+        var gName = (selectedGroup && selectedGroup.name) || '本群';
+        showToast('「' + gName + '」群二维码生成尚未接入，暂无法展示');
+      });
+    }
+    ['gpPlayOwner', 'gpPlayMembers', 'gpPlayRelations'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.addEventListener('click', function () {
+        window.location.href = 'group-play.html?id=' + encodeURIComponent(roleId);
+      });
+    });
+
+    groupInfoSection.style.display = '';
   }
   var storageKey = 'chat_history_' + role.id;
 
@@ -4133,7 +4268,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   ];
   const folders=sections.map(x=>folder(...x,false));folders.forEach(x=>root.body.appendChild(x.d));
   const mappings=group?{
-    'actionGroupInfo':[0,'01','[ EDIT ]'],'actionGroupNotice':[0,'02','[ VIEW ]'],'actionGroupAlias':[0,'03','[ EDIT ]'],'actionGroupManage':[0,'05','[ VIEW ]'],
+    'actionGroupInfo':[0,'01','[ EDIT ]'],'actionGroupNotice':[0,'02','[ VIEW ]'],'actionGroupAlias':[0,'03','[ EDIT ]'],'actionGroupQr':[0,'04','[ QR ]'],'actionGroupManage':[0,'05','[ VIEW ]'],'actionGroupDnd':[1,'02',''],'actionSharedFiles':[2,'02','[ FILES ]'],'actionGroupAlbum':[2,'04','[ VIEW ]'],'gpPlayOwner':[3,'02','[ VIEW ]'],'gpPlayMembers':[3,'03','[ VIEW ]'],'gpPlayRelations':[3,'04','[ VIEW ]'],
     'actionPin':[1,'01',''],'actionSound':[1,'03','[ DEFAULT ]'],
     'actionSearchHistory':[2,'01','[ SEARCH ]'],'actionBackground':[2,'03','[ WALLPAPER ]'],'actionExport':[2,'05','[ TXT ]'],'actionGpClearRecord':[2,'06','[ CLEAR ]'],
     'gpAdvancedEntry':[3,'01','[ VIEW ]']
@@ -4162,13 +4297,16 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       manage.body.appendChild(card);moved.add(card);row.dataset.archiveIndex=String(manage.body.children.length).padStart(2,'0');continue;
     }
     const info=mappings[k]||mappings[label];
-    const index=info?info[0]:(group?4:6);
+    const index=info?info[0]:(group?-1:6);
     const number=info?info[1]:'99';
     const val=info?info[2]:'[ VIEW ]';
     row.dataset.archiveIndex=number;
     if(!row.querySelector('input[type="checkbox"]')&&val&&!row.classList.contains('archive-snow-setting')){
       const v=el('span','archive-settings-value',val);v.setAttribute('aria-hidden','true');row.appendChild(v);
       if(['actionMemoryLimit','actionTimeAware','bubbleModeCard','actionSound'].includes(k))liveValues.push({key:k,row,v});
+    }
+    if(index<0){ /* 群聊视图：R21 群设置四分组之外的单聊卡不展示（业务代码与数据原样保留） */
+      card.style.display='none';moved.add(card);continue;
     }
     card.dataset.archiveSort=number;folders[index].body.appendChild(card);moved.add(card);
   }
@@ -4192,6 +4330,16 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   function syncValues(){for(const x of liveValues){let t=x.row.querySelector('.action-sub')?.textContent.trim()||'';let value='';if(x.key==='actionMemoryLimit')value=t.match(/\d+/)?.[0]||'[ SET ]';else if(x.key==='actionTimeAware')value=t.includes('虚拟')?'[ VIRTUAL ]':t.includes('真实')?'[ REAL ]':t.includes('关闭')?'[ OFF ]':'[ SET ]';else if(x.key==='bubbleModeCard'){const mode=document.querySelector('#bubbleModeOptions [aria-checked="true"]')?.dataset.mode;value=mode==='single'?'[ SINGLE ]':mode==='multi'?'[ MULTI ]':'[ AUTO ]';}else if(x.key==='actionSound')value=t.includes('默认')?'[ DEFAULT ]':'[ SET ]';if(value&&x.v.textContent!==value)x.v.textContent=value;}}
   syncValues();new MutationObserver(syncValues).observe(stage,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-checked']});
   folders.forEach(f=>{Array.from(f.body.children).sort((a,b)=>String(a.dataset.archiveSort||'99').localeCompare(String(b.dataset.archiveSort||'99'))).forEach(c=>f.body.appendChild(c));});
+  /* R21 群设置仅四分组：无有效内容行的分组不展示（如群聊视图的「05 更多设置」兜底位） */
+  if(group)folders.forEach(f=>{var hasLive=Array.from(f.body.children).some(c=>c.style.display!=='none');if(!hasLive)f.d.style.display='none';});
+  /* R21 群设置语境文案（原件 02 通知：置顶聊天 / 消息提示音）——仅群聊视图，不影响单聊 */
+  if(group){
+    var notifyFolder=folders[1];
+    var pinTitle=notifyFolder&&notifyFolder.querySelector('.action-row[data-archive-index="01"] .action-title');
+    if(pinTitle&&pinTitle.textContent.trim()==='置顶对话')pinTitle.textContent='置顶聊天';
+    var soundTitle=notifyFolder&&notifyFolder.querySelector('.action-row[data-archive-index="03"] .action-title');
+    if(soundTitle&&soundTitle.textContent.trim()==='消息音效')soundTitle.textContent='消息提示音';
+  }
   if(manage.body.children.length)root.body.appendChild(manage.d);
   // Only retire emptied presentation wrappers; keep any unknown real controls/warnings accessible.
   const remainder=folder('08','补充设置','MORE',false);
