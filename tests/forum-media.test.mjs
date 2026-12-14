@@ -167,11 +167,14 @@ test('forum inline scripts parse without syntax errors', () => {
 });
 
 test('AI role posts can request optional generated images and persist them through ForumMedia', () => {
-  const settingsHtml = read('settings/settings.html');
+  // V9 R3 签收后，真实 API 配置表单继续由 backup-center.html + settings.js 承担；
+  // settings.html 的“角色生图”子页只是预览样机，不写 api_settings，不能作为生产配置来源。
+  const settingsHtml = read('settings/backup-center.html');
   const settingsJs = read('settings/js/settings.js');
   const phoneApi = read('shared/js/phone/phone_api.js');
   assert.match(settingsHtml, /id="api-image-model"/);
   assert.match(settingsHtml, /id="api-image-endpoint"/);
+  assert.match(settingsHtml, /js\/settings\.js/);
   assert.match(settingsJs, /imageModel:/);
   assert.match(settingsJs, /imageEndpoint:/);
   assert.match(phoneApi, /NS\.generateImage\s*=/);

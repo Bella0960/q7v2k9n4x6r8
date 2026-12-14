@@ -8,7 +8,9 @@ const root = process.cwd();
 const serviceSource = readFileSync(resolve(root, 'shared/js/phone/image-generation.js'), 'utf8');
 const mediaSource = readFileSync(resolve(root, 'shared/js/phone/storage/media-repository.js'), 'utf8');
 const backupSource = readFileSync(resolve(root, 'settings/js/backup.js'), 'utf8');
-const settingsSource = readFileSync(resolve(root, 'settings/settings.html'), 'utf8');
+// V9 R3 签收后，角色图库入口和真实 API 配置表单保留在 backup-center.html；
+// settings.html 是 V9 签收主界面，不再包含旧版设置菜单链接。
+const settingsSource = readFileSync(resolve(root, 'settings/backup-center.html'), 'utf8');
 const imagePageSource = readFileSync(resolve(root, 'settings/image-generation.html'), 'utf8');
 const chatSource = readFileSync(resolve(root, 'chat/chat/chat-detail.html'), 'utf8');
 
