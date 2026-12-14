@@ -1313,7 +1313,7 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 
 **02 构建与性能**
 - 全新 `dist` **486 文件 / 96.84MB**；排除 visual-proof/docs/perf/previews/tests/scripts/worker。
-- 生产设置 DCL 57ms、FCP 72ms、DOM 741、资源 7；聊天 600 条 DCL 285ms、DOM 517、`.msg-row` 13。
+- 生产设置 DCL 65ms、FCP 80ms、DOM 741、资源 7；04 挂载 139ms、长任务 0；聊天 600 条 DCL 303ms、DOM 517、`.msg-row` 13、heap 8MB。
 - 375/390/430/1280 无横向溢出；`preview:contract` 200/409 与 immutable/no-store 通过；postbuild 3/3。
 
 **03 回执**
