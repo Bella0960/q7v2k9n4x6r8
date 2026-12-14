@@ -208,6 +208,9 @@
 
   /* 商品图 */
   .p-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* 图片请求失败时保留卡片尺寸，只显示原有中性底色，不出现浏览器破图图标。 */
+  .img-fallback { background: #F4F4F6 !important; }
+  .banner.img-fallback { background: #ECECEF !important; }
 
   /* 物流详情 */
   .logi-card { margin: 0 20px 12px; background: #fff; border: 1px solid #ECECEF; border-radius: 14px; padding: 16px; }
@@ -316,7 +319,7 @@
     </div>
 
     <div class="banner">
-      <img src="../assets/shop/banner.webp" alt="banner" fetchpriority="high">
+      <img src="../assets/shop/banner.webp" data-src="../assets/shop/banner.webp" alt="banner" fetchpriority="high" onerror="window.__shopImageFallback && window.__shopImageFallback(this)">
       <div class="banner-text">
         <div class="banner-tag">NEW SEASON 2026</div>
         <div class="banner-title">极简生活系列</div>
@@ -569,8 +572,34 @@
       beanie: '../assets/shop/p-beanie.webp',
     };
     const src = map[type] || map.headphone;
-    return '<img src="' + src + '" alt="" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;display:block;">';
+    return '<img src="' + src + '" data-src="' + src + '" alt="" loading="lazy" decoding="async" onerror="window.__shopImageFallback && window.__shopImageFallback(this)" style="width:100%;height:100%;object-fit:cover;display:block;">';
   }
+
+  // 商城图片失败回退：保留商品卡/详情图原有尺寸，移除破图图标；
+  // 只在网络恢复或页面重新可见时重试一次，不在 error 回调里自动重试，避免请求风暴。
+  function shopImageFallback(img) {
+    if (!img || img.dataset.shopImageFailed === '1') return;
+    img.dataset.shopImageFailed = '1';
+    img.removeAttribute('src');
+    img.hidden = true;
+    if (img.parentElement) img.parentElement.classList.add('img-fallback');
+  }
+  window.__shopImageFallback = shopImageFallback;
+
+  function retryShopImages() {
+    document.querySelectorAll('img[data-shop-image-failed="1"]').forEach(img => {
+      const src = img.getAttribute('data-src');
+      if (!src) return;
+      img.hidden = false;
+      img.removeAttribute('data-shop-image-failed');
+      if (img.parentElement) img.parentElement.classList.remove('img-fallback');
+      img.src = src;
+    });
+  }
+  window.addEventListener('online', retryShopImages);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) retryShopImages();
+  });
 
   function renderCats() {
     document.getElementById('catTabs').innerHTML = CATS.map(c =>

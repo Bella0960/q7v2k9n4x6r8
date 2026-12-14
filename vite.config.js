@@ -8,6 +8,39 @@ import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
 
+// vite preview 只负责静态文件，不会像生产 Worker 一样为带 mao_rev 的构建资源
+// 注入 X-Mao-Release。SW 对已盖章资源采用 fail-closed：缺少该头会返回 409，
+// 这是版本边界保护，不能关闭。这里在本地预览层补上同一份发布契约，使
+// `vite preview` 与 scripts/preview-contract.mjs 行为一致；生产 Worker 不变。
+function previewReleaseContract() {
+  return {
+    name: 'mao-preview-release-contract',
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        let url;
+        try { url = new URL(req.url || '/', 'http://127.0.0.1'); }
+        catch { return next(); }
+        const requested = url.searchParams.get('mao_rev');
+        if (!requested || !/\.(?:js|mjs|css)$/i.test(url.pathname)) return next();
+        let release = '';
+        try {
+          release = JSON.parse(fs.readFileSync(resolve(__dirname, 'dist/pwa-release.json'), 'utf8')).release || '';
+        } catch {}
+        if (!release) return next();
+        if (requested !== release) {
+          res.statusCode = 409;
+          res.setHeader('Cache-Control', 'no-store');
+          res.end();
+          return;
+        }
+        res.setHeader('X-Mao-Release', release);
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        next();
+      });
+    }
+  };
+}
+
 // Compute a relative path prefix from any HTML file back to the repo root.
 function pathFromRoot(filename) {
   // Vite may pass either native or slash-normalized absolute paths.
@@ -42,7 +75,7 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 
 export default defineConfig({
   base: './',
-  plugins: [{
+  plugins: [previewReleaseContract(), {
     name: 'phone-api-monitor-shell',
     transformIndexHtml: {
       order: 'head',
