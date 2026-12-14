@@ -61,6 +61,12 @@ const h04 = await inPage('04', root => {
 check('04 主动联系开关回填真实角色配置（ROLE_A=true）', h04.contact === 'true' && h04.contactState.includes('ON'), JSON.stringify(h04));
 check('04 推送未授权时显示 OFF（通知权限真实态）', h04.push === 'false' && h04.pushState.includes('OFF'), JSON.stringify({ push: h04.push, state: h04.pushState }));
 
+// 新增一个「从未单独设置」的角色，用于验证全局开关只作为默认值
+await p.evaluate(() => {
+  const list = JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+  if (!list.some(role => role.id === 'ROLE_C')) list.push({ id: 'ROLE_C', name: 'Nova' });
+  localStorage.setItem('ai_custom_characters', JSON.stringify(list));
+});
 await inPage('04', root => {
   const contact = root.getElementById('contactSwitch');
   if (contact) contact.click();
@@ -70,8 +76,11 @@ await inPage('04', root => {
 await p.waitForTimeout(700);
 const contactA = await store('chat_proactive_contact_ROLE_A');
 const contactB = await store('chat_proactive_contact_ROLE_B');
+const contactC = await store('chat_proactive_contact_ROLE_C');
 const saveState = await inPage('04', root => root.getElementById('toast').textContent);
-check('04 关闭主动联系真实写入全部角色键', contactA === 'false' && contactB === 'false', JSON.stringify({ contactA, contactB, saveState }));
+check('04 全局关闭不覆盖角色已设的独立偏好（A=true / B=false 保持）',
+  contactA === 'true' && contactB === 'false', JSON.stringify({ contactA, contactB, saveState }));
+check('04 全局关闭只作为未设置角色的默认值（C=false）', contactC === 'false', JSON.stringify({ contactC }));
 
 // 推送：无权限点击后必须回退为 OFF 并提示，不得假成功
 await inPage('04', root => {

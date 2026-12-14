@@ -4334,7 +4334,7 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   if(group)folders.forEach(f=>{var hasLive=Array.from(f.body.children).some(c=>c.style.display!=='none');if(!hasLive)f.d.style.display='none';});
   /* R21 群设置语境文案（原件 02 通知：置顶聊天 / 消息提示音）——仅群聊视图，不影响单聊 */
   if(group){
-    var notifyFolder=folders[1];
+    var notifyFolder=folders[1]&&folders[1].d;
     var pinTitle=notifyFolder&&notifyFolder.querySelector('.action-row[data-archive-index="01"] .action-title');
     if(pinTitle&&pinTitle.textContent.trim()==='置顶对话')pinTitle.textContent='置顶聊天';
     var soundTitle=notifyFolder&&notifyFolder.querySelector('.action-row[data-archive-index="03"] .action-title');

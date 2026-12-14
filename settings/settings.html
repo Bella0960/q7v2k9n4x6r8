@@ -518,6 +518,7 @@ function toast(){return undefined;}
 </script>
 <script src="../shared/js/wallpaper-store.js"></script>
 <script src="../shared/js/phone/mcp-client.js?v=20261124restore1"></script>
+<script src="../shared/js/cloud-push-client.js"></script>
 <script src="js/backup-modules.js"></script>
 <script src="js/backup.js"></script>
 <script src="js/v9-real-bridge.js"></script>
@@ -607,20 +608,21 @@ function toast(){return undefined;}
     // R3 继承：配置刷新恢复——通过触发签收页自身控件，复用其内部逻辑（不改视觉 DOM）。
     try { restoreSaved(root, key); } catch (e) {}
     try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.bind(key, root); } catch (e) {}
-    // 外观页：保存时把签收页设置同步到项目真实业务键（maomao_theme / font_size_global），
-    // 让聊天等应用真正消费到；签收页自身对象键保留作变更记录。
+    // 外观页：保存时把签收页设置同步到项目真实业务键。
+    // 注意：maomao_theme 真实取值是 classic / liquid-glass（native-feel.js 消费），
+    // 浅色/深色在本项目没有实现，禁止把 light/dark 写进该键破坏用户已选主题。
     if (key === '05') {
       try {
         const saveBtn = root.getElementById('saveSettings');
         if (saveBtn) saveBtn.addEventListener('click', () => {
           try {
             const st = JSON.parse(localStorage.getItem('appearance_settings') || 'null');
-            if (!st) return;
-            if (st.theme) {
-              const dark = st.theme === 'dark' || (st.theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-              localStorage.setItem('maomao_theme', dark ? 'dark' : 'light');
+            if (!st || !st.fontSize) return;
+            const size = String(st.fontSize);
+            localStorage.setItem('font_size_global', size);
+            if (localStorage.getItem('font_size_global') !== size) {
+              console.warn('[V9] font_size_global write not verified');
             }
-            if (st.fontSize) localStorage.setItem('font_size_global', String(st.fontSize));
           } catch (e) {}
         });
       } catch (e) {}

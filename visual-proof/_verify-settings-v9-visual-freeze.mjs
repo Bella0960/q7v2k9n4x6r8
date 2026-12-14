@@ -25,8 +25,16 @@ for (let i = 0; i < a.length; i++) {
 }
 check('13 页 CSS / DOM / 签收脚本逐字节未改', diffs.length === 0, diffs.join(',') || 'identical');
 
-const added = now.split('\n').filter(line => !head.includes(line));
-const bridgeLines = added.filter(l => /v9-real-bridge|MAOMAO_V9_BRIDGE|真实业务桥/.test(l));
-check('新增行仅限真实业务桥（视觉零改动）', added.length === bridgeLines.length && added.length > 0, `added=${added.length} bridge=${bridgeLines.length}`);
+// PAGES 之外只允许脚本层改动：新增 <script src> 或纯 JS 行；任何 DOM / CSS 标签变更都算破坏冻结。
+const strip = value => value.split('\n').filter(line => !line.startsWith('  const PAGES = ') && line.trim() !== '');
+const headLines = strip(head), nowLines = strip(now);
+const headSet = new Set(headLines), nowSet = new Set(nowLines);
+const changed = [
+  ...nowLines.filter(line => !headSet.has(line)),
+  ...headLines.filter(line => !nowSet.has(line))
+];
+const nonScript = changed.filter(line => line.includes('<') && !/^<\/?script/i.test(line.trim()));
+check('PAGES 之外仅允许脚本层改动（DOM / CSS 零变更）', nonScript.length === 0,
+  nonScript.length ? String(nonScript[0]).slice(0, 140) : 'script-only diff=' + changed.length);
 
 console.log('RESULT pass=' + pass + ' fail=' + fail);

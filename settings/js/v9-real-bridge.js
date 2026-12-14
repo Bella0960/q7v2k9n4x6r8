@@ -355,6 +355,410 @@
     if (failed) toast(root, 'CALL SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
   }
 
+  /* ---------------- 01 账户安全（真实账号服务：资料 / 设备 / 会话 / 密码 / 退出） ---------------- */
+
+  var ACCOUNT = { me: null, security: null, error: '', loaded: false, deviceIds: {}, sessionIds: {} };
+
+  function apiRequest(path, method, body) {
+    var init = {
+      method: method || 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { accept: 'application/json' }
+    };
+    if (body) {
+      init.headers['content-type'] = 'application/json';
+      init.body = JSON.stringify(body);
+    }
+    return global.fetch(path, init).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (payload) {
+        var okFlag = payload && payload.ok !== false;
+        if (!response.ok || !okFlag) {
+          var error = new Error((payload && payload.error && payload.error.message) || '请求失败，请稍后再试');
+          error.code = (payload && payload.error && payload.error.code) || 'REQUEST_FAILED';
+          error.status = response.status;
+          throw error;
+        }
+        return payload;
+      });
+    });
+  }
+  function formatStamp(value) {
+    var stamp = Number(value);
+    if (!Number.isFinite(stamp) || stamp <= 0) return '时间未知';
+    try {
+      return new Intl.DateTimeFormat('zh-CN', {
+        year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+      }).format(new Date(stamp));
+    } catch (e) {
+      return new Date(stamp).toLocaleString();
+    }
+  }
+  function maskEmail(value) {
+    var text = String(value || '');
+    if (!text) return '';
+    return text.replace(/^(.{1,2}).*(@.*)$/, '$1***$2');
+  }
+  function deviceRow(kind, title, meta, actionLabel) {
+    var doc = documentOf();
+    var wrap = doc.createElement('div');
+    wrap.className = 'device';
+    var copy = doc.createElement('div');
+    copy.className = 'device-copy';
+    var name = doc.createElement('span');
+    name.className = 'device-name';
+    name.textContent = title;
+    var detail = doc.createElement('span');
+    detail.className = 'device-meta';
+    detail.textContent = meta;
+    copy.appendChild(name);
+    copy.appendChild(detail);
+    wrap.appendChild(copy);
+    if (actionLabel) {
+      var button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'revoke';
+      button.dataset.kind = kind;
+      button.textContent = actionLabel;
+      wrap.appendChild(button);
+    } else {
+      var state = doc.createElement('span');
+      state.className = 'device-state';
+      state.textContent = '[ CURRENT ]';
+      wrap.appendChild(state);
+    }
+    return wrap;
+  }
+  function renderAccountDevices(root) {
+    var list = root.getElementById('deviceList');
+    if (!list) return;
+    ACCOUNT.deviceIds = {};
+    ACCOUNT.sessionIds = {};
+    while (list.firstChild) list.removeChild(list.firstChild);
+
+    if (ACCOUNT.error) {
+      // 未登录 / 服务不可达：不得显示任何「在线设备」占位。
+      var blocked = deviceRow('', '设备与会话', 'NO ACCOUNT SESSION · DEVICE DATA UNAVAILABLE', '');
+      blocked.querySelector('.device-state').textContent = '[ NOT LOADED ]';
+      list.appendChild(blocked);
+      return;
+    }
+    if (!ACCOUNT.loaded) {
+      var pending = deviceRow('', '设备与会话', 'WAITING FOR ACCOUNT SERVICE', '');
+      pending.querySelector('.device-state').textContent = '[ LOADING ]';
+      list.appendChild(pending);
+      return;
+    }
+    var security = ACCOUNT.security || {};
+    var devices = (Array.isArray(security.devices) ? security.devices : []).filter(function (device) {
+      return device && device.id && !device.revokedAt;
+    });
+    var sessions = (Array.isArray(security.sessions) ? security.sessions : []).filter(function (session) {
+      return session && session.id && !session.revokedAt;
+    });
+    var currentSession = String(security.currentSessionId || '');
+
+    if (!devices.length) {
+      var none = deviceRow('', '已授权设备', 'NO REGISTERED DEVICE', '');
+      none.querySelector('.device-state').textContent = '[ NONE ]';
+      list.appendChild(none);
+    }
+    devices.slice(0, 3).forEach(function (device) {
+      var id = String(device.id);
+      var label = String(device.label || device.platform || 'MAO 设备');
+      var platform = String(device.platform || 'DEVICE');
+      var meta = platform.toUpperCase() + ' · LAST ACTIVE ' + formatStamp(device.lastSeenAt);
+      ACCOUNT.deviceIds[id] = id;
+      list.appendChild(deviceRow('device', label, meta, '[ REVOKE ]'));
+    });
+    sessions.slice(0, 3).forEach(function (session) {
+      var id = String(session.id);
+      var isCurrent = id === currentSession;
+      var meta = isCurrent ? 'THIS SESSION / ACTIVE NOW' : 'SESSION · STARTED ' + formatStamp(session.createdAt);
+      var row;
+      if (isCurrent) {
+        row = deviceRow('', '当前会话', meta, '');
+      } else {
+        ACCOUNT.sessionIds[id] = id;
+        row = deviceRow('session', '其他登录会话', meta, '[ REVOKE ]');
+        row.classList.add('session-record');
+      }
+      list.appendChild(row);
+    });
+    // 绑定真实 id 到按钮，避免依赖服务端返回顺序。
+    var rows = list.querySelectorAll('.device');
+    var deviceIds = Object.keys(ACCOUNT.deviceIds);
+    var sessionIds = Object.keys(ACCOUNT.sessionIds);
+    var deviceIndex = 0, sessionIndex = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var button = rows[i].querySelector('.revoke');
+      if (!button) continue;
+      if (button.dataset.kind === 'device') button.dataset.accountId = deviceIds[deviceIndex++] || '';
+      else button.dataset.accountId = sessionIds[sessionIndex++] || '';
+    }
+  }
+  function renderAccount(root) {
+    var me = ACCOUNT.me;
+    var identity = root.querySelector('.identity-id');
+    if (me) {
+      var trigger = root.getElementById('nameTrigger');
+      if (trigger && me.username) trigger.textContent = String(me.username);
+      if (identity) identity.textContent = 'MAO ID: ' + String(me.id || '—');
+      var email = root.getElementById('emailValue');
+      if (email) {
+        email.textContent = me.qqEmail
+          ? maskEmail(me.qqEmail) + (me.qqEmailVerified ? ' · 已验证' : ' · 未验证')
+          : '未绑定';
+      }
+      var state = root.querySelector('.profile-state');
+      if (state) state.textContent = '[ VERIFIED ]';
+    } else {
+      if (identity) identity.textContent = 'MAO ID: —';
+      var signedOutEmail = root.getElementById('emailValue');
+      if (signedOutEmail) signedOutEmail.textContent = '未登录';
+      var signedOutState = root.querySelector('.profile-state');
+      if (signedOutState) signedOutState.textContent = ACCOUNT.error === 'SIGNED_OUT' ? '[ SIGNED OUT ]' : '[ UNAVAILABLE ]';
+    }
+    renderAccountDevices(root);
+  }
+  function hydrate01Account(root) {
+    return Promise.all([
+      apiRequest('/api/accounts/me'),
+      apiRequest('/api/accounts/security')
+    ]).then(function (results) {
+      ACCOUNT.me = (results[0] && results[0].account) || null;
+      ACCOUNT.security = results[1] || null;
+      ACCOUNT.loaded = true;
+      ACCOUNT.error = '';
+      renderAccount(root);
+    }).catch(function (error) {
+      ACCOUNT.loaded = true;
+      ACCOUNT.me = null;
+      ACCOUNT.security = null;
+      ACCOUNT.error = error && error.status === 401 ? 'SIGNED_OUT' : 'UNAVAILABLE';
+      renderAccount(root);
+    });
+  }
+  function submitPassword(root, form) {
+    var oldInput = root.getElementById('oldPassword');
+    var newInput = root.getElementById('newPassword');
+    var confirmInput = root.getElementById('confirmPassword');
+    var errorBox = form.querySelector('.form-error');
+    var values = {
+      currentPassword: oldInput ? String(oldInput.value || '') : '',
+      newPassword: newInput ? String(newInput.value || '') : '',
+      confirmPassword: confirmInput ? String(confirmInput.value || '') : ''
+    };
+    function fail(message) { if (errorBox) errorBox.textContent = message; }
+    if (!values.currentPassword) { fail('请输入当前密码。'); return; }
+    if (values.newPassword.length < 8) { fail('新密码至少需要 8 位。'); return; }
+    if (values.newPassword !== values.confirmPassword) { fail('两次输入的新密码不一致。'); return; }
+    if (errorBox) errorBox.textContent = '';
+    apiRequest('/api/accounts/password/change', 'POST', values).then(function (result) {
+      if (oldInput) oldInput.value = '';
+      if (newInput) newInput.value = '';
+      if (confirmInput) confirmInput.value = '';
+      toast(root, result && result.changed ? '密码已更新 · 其他会话已退出' : '密码未修改');
+      return apiRequest('/api/accounts/security').then(function (security) {
+        ACCOUNT.security = security || null;
+        renderAccountDevices(root);
+      });
+    }).catch(function (error) {
+      fail(error && error.status === 401 ? '当前未登录，无法修改密码。' : String((error && error.message) || '密码修改失败。'));
+    });
+  }
+  function revokeAccountEntry(root, button) {
+    var id = String(button.dataset.accountId || '');
+    var kind = button.dataset.kind === 'session' ? 'session' : 'device';
+    if (!id) { toast(root, 'NO TARGET SELECTED'); return; }
+    var path = kind === 'session'
+      ? '/api/accounts/sessions/' + encodeURIComponent(id) + '/revoke'
+      : '/api/accounts/devices/' + encodeURIComponent(id) + '/revoke';
+    apiRequest(path, 'POST', {}).then(function () {
+      toast(root, kind === 'session' ? '会话已撤销' : '设备已撤销');
+      return apiRequest('/api/accounts/security').then(function (security) {
+        ACCOUNT.security = security || null;
+        renderAccountDevices(root);
+      });
+    }).catch(function (error) {
+      toast(root, '撤销失败 · ' + String((error && error.code) || 'REQUEST_FAILED'));
+    });
+  }
+  function logoutAccount(root) {
+    apiRequest('/api/accounts/logout', 'POST', {}).then(function () {
+      toast(root, '已退出登录');
+      global.setTimeout(function () { global.location.replace('/account/index.html'); }, 600);
+    }).catch(function (error) {
+      toast(root, error && error.status === 401 ? '当前未登录' : '退出失败 · ' + String((error && error.code) || 'REQUEST_FAILED'));
+    });
+  }
+
+  /* ---------------- 04 云端真实链路（MaomaoCloud：推送 / 全局自治 / 配对 / 诊断） ---------------- */
+
+  var CLOUD = { status: null, autonomy: null, ready: false };
+
+  function cloudClient() { return global.MaomaoCloud || null; }
+  function applyPushVisual(root, on) {
+    var push = root.getElementById('pushSwitch');
+    if (push) {
+      push.classList.toggle('on', !!on);
+      push.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    var label = root.getElementById('pushState');
+    if (label) label.textContent = on ? 'ON' : 'OFF';
+  }
+  function applyContactVisual(root, on) {
+    var contact = root.getElementById('contactSwitch');
+    if (!contact) return;
+    contact.classList.toggle('on', !!on);
+    contact.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var label = root.getElementById('contactState');
+    if (label) label.textContent = on ? 'ON' : 'OFF';
+  }
+  function hydrate04Cloud(root) {
+    var client = cloudClient();
+    if (!client || typeof client.getStatus !== 'function') return;
+    client.getStatus().then(function (status) {
+      CLOUD.status = status || null;
+      CLOUD.ready = true;
+      var on = status && status.permission === 'granted' && status.currentBrowserMatched === true;
+      applyPushVisual(root, on);
+      var route = root.getElementById('routeState');
+      if (route) {
+        route.textContent = !status || !status.serverReachable
+          ? 'CLOUD UNREACHABLE'
+          : (on ? 'CLOUD LINKED' : 'CLOUD READY / NOT SUBSCRIBED');
+      }
+      var hint = root.getElementById('notifyHint');
+      if (hint && status) {
+        hint.textContent = status.serverReachable
+          ? ('SERVER OK · SUBSCRIPTIONS ' + Number(status.subscriptionCount || 0) + (status.vapidConfigured ? ' · VAPID READY' : ' · VAPID MISSING'))
+          : 'CLOUD API NOT REACHABLE FROM THIS ORIGIN';
+      }
+    }).catch(function () {});
+    if (typeof client.getGlobalAutonomy === 'function') {
+      client.getGlobalAutonomy().then(function (payload) {
+        var enabled = Boolean(payload && payload.enabled === true);
+        CLOUD.autonomy = enabled;
+        applyContactVisual(root, enabled);
+        var own = getJSON('cloud_devices', null);
+        var next = own && typeof own === 'object' ? Object.assign({}, own, { contact: enabled, autonomous: enabled }) : { contact: enabled, autonomous: enabled };
+        setJSON('cloud_devices', next);
+      }).catch(function () {});
+    }
+  }
+  function toggleCloudPush(root) {
+    var client = cloudClient();
+    if (!client || typeof client.enablePush !== 'function') {
+      toast(root, 'CLOUD CLIENT UNAVAILABLE');
+      return;
+    }
+    var currentlyOn = CLOUD.status && CLOUD.status.permission === 'granted' && CLOUD.status.currentBrowserMatched === true;
+    var action = currentlyOn && typeof client.disablePush === 'function'
+      ? client.disablePush()
+      : client.enablePush();
+    Promise.resolve(action).then(function () {
+      return client.getStatus().then(function (status) {
+        CLOUD.status = status || null;
+        var on = status && status.permission === 'granted' && status.currentBrowserMatched === true;
+        applyPushVisual(root, on);
+        toast(root, on ? '云端推送已接通' : '云端推送已关闭');
+      });
+    }).catch(function (error) {
+      applyPushVisual(root, currentlyOn);
+      toast(root, '推送未接通 · ' + String((error && (error.message || error.code)) || 'PERMISSION_OR_NETWORK'));
+    });
+  }
+  function runCloudDiagnostics(root) {
+    var client = cloudClient();
+    var lines = root.querySelectorAll('#diagLines .diag-line span:last-child');
+    var state = root.getElementById('diagState');
+    if (!client || typeof client.getStatus !== 'function') {
+      if (state) state.textContent = 'NO CLIENT';
+      return;
+    }
+    if (state) state.textContent = 'CHECKING';
+    client.getStatus().then(function (status) {
+      CLOUD.status = status || null;
+      var sessionText = status && status.serverReachable ? 'SERVER REACHABLE' : 'SERVER UNREACHABLE';
+      var deviceText = status && status.deviceRegistered ? 'DEVICE REGISTERED' : 'NO DEVICE CREDENTIAL';
+      var pushText = status && status.currentBrowserMatched === true
+        ? 'SUBSCRIBED · ' + Number(status.subscriptionCount || 0)
+        : (status && status.permission === 'granted' ? 'PERMISSION ONLY / NOT MATCHED' : 'NOT SUBSCRIBED');
+      var taskText = 'AUTONOMY ' + (CLOUD.autonomy ? 'ON' : 'OFF');
+      if (lines.length >= 4) {
+        lines[0].textContent = sessionText;
+        lines[1].textContent = deviceText;
+        lines[2].textContent = pushText;
+        lines[3].textContent = taskText;
+      }
+      if (state) state.textContent = status && status.serverReachable ? 'CHECKED' : 'UNREACHABLE';
+      if (typeof client.getAutonomyReadiness === 'function' && status && status.deviceRegistered) {
+        client.getAutonomyReadiness().then(function (payload) {
+          var blockers = payload && Array.isArray(payload.autonomyExecutionBlockers) ? payload.autonomyExecutionBlockers : [];
+          if (lines.length >= 4 && blockers.length) lines[3].textContent = 'AUTONOMY ' + (CLOUD.autonomy ? 'ON' : 'OFF') + ' · ' + blockers.length + ' BLOCKER(S)';
+        }).catch(function () {});
+      }
+    }).catch(function () {
+      if (state) state.textContent = 'FAILED';
+    });
+  }
+  function requestPairingCode(root) {
+    var client = cloudClient();
+    if (!client || typeof client.createDevicePairingToken !== 'function') {
+      toast(root, 'PAIRING UNAVAILABLE · CLOUD CLIENT MISSING');
+      return;
+    }
+    client.createDevicePairingToken().then(function (payload) {
+      var code = String((payload && (payload.code || payload.pairingCode || payload.token)) || '');
+      var expires = Number(payload && (payload.expiresAt || payload.expiresIn));
+      var pretty = code.replace(/(.{4})/g, '$1 ').trim();
+      var boxes = [root.getElementById('pairCode'), root.getElementById('pairCodeSub')];
+      boxes.forEach(function (box) { if (box && pretty) box.textContent = pretty; });
+      var times = [root.getElementById('pairTime'), root.getElementById('pairTimeSub')];
+      var seconds = expires > 100000000000 ? Math.max(0, Math.round((expires - Date.now()) / 1000)) : Math.max(0, Math.round(expires || 300));
+      times.forEach(function (box) {
+        if (box) box.textContent = '[ ' + String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0') + ' ]';
+      });
+      toast(root, code ? '配对码已生成 · 5 分钟内有效' : '配对码生成失败');
+    }).catch(function (error) {
+      toast(root, '配对码未生成 · ' + String((error && (error.code || error.message)) || 'REQUEST_FAILED'));
+    });
+  }
+  function disconnectCloud(root) {
+    var client = cloudClient();
+    if (!client || typeof client.disconnect !== 'function') {
+      toast(root, 'CLOUD CLIENT UNAVAILABLE');
+      return;
+    }
+    client.disconnect().then(function () {
+      CLOUD.status = null;
+      CLOUD.autonomy = null;
+      applyPushVisual(root, false);
+      var route = root.getElementById('routeState');
+      if (route) route.textContent = 'DISCONNECTED';
+      toast(root, '云端连接已断开');
+    }).catch(function () {
+      toast(root, '断开失败 · REQUEST FAILED');
+    });
+  }
+  function sendTestPush(root) {
+    var client = cloudClient();
+    var hint = root.getElementById('notifyHint');
+    if (client && typeof client.sendTestPush === 'function') {
+      client.sendTestPush().then(function (result) {
+        if (hint) hint.textContent = 'TEST PUSH SENT · CHECK DEVICE';
+        toast(root, result && result.sent === false ? '测试推送未送达' : '测试推送已发送');
+      }).catch(function (error) {
+        if (hint) hint.textContent = 'TEST PUSH FAILED';
+        toast(root, '测试推送失败 · ' + String((error && (error.code || error.message)) || 'REQUEST_FAILED'));
+      });
+      return;
+    }
+    if (hint) hint.textContent = 'LOCAL CHECK ONLY · CLOUD CLIENT MISSING';
+    toast(root, '云端客户端不可用 · 未发送');
+  }
+
   /* ---------------- 桥接口 ---------------- */
 
 
@@ -496,22 +900,337 @@
     if (rejected) toast(root, rejected + ' SERVICE(S) REJECTED · HTTPS ENDPOINT REQUIRED');
   }
 
-  /* ---------------- 09 角色独立偏好（角色音效 → sound_char_<roleId>） ---------------- */
+  /* ---------------- 05 外观与显示（字体 / 壁纸 / 桌面图标：接既有真实键） ---------------- */
 
-  function selectedRoleId(root) {
-    var select = root.getElementById('roleSelect');
-    if (select && select.value) return String(select.value);
-    return activeRoleId();
+  var FONT_PRESET_DB = 'maomao-font-presets';
+  var ICON_IMAGE_PREFIX = 'home_icon_img_';
+  var ICON_PRESET_ACTIVE_KEY = 'home_icon_active_preset_v1';
+  // 签收页 12 行只映射桌面真实存在的 app_* 入口；通讯录 / 动态 / 桌面 / 我的 属底部导航，无桌面图标键。
+  var ICON_ROW_MAP = {
+    '聊天': 'app_chat', '日记': 'app_diary', '资料库': 'app_library', '游戏': 'app_games',
+    '音乐': 'app_music', '钱包': 'app_wallet', '世界书': 'app_worldbook', '设置': 'app_settings'
+  };
+  var WALL_SLOTS = { desktop: 'home_custom_wallpaper', chat: 'beauty_chat_bg_global' };
+  var WALL_LABELS = { desktop: '桌面壁纸', chat: '聊天背景' };
+  // 聊天背景真实契约（chat-beauty.js）：beauty_chat_global_v1.vars.chatBg = 'idb-image:<key>'，
+  // 图片本体存 IndexedDB 的 <key>，禁止把 base64 塞进 localStorage。
+  var CHAT_BEAUTY_GLOBAL_KEY = 'beauty_chat_global_v1';
+
+  function setGlobalChatBackground(token) {
+    var cfg = getJSON(CHAT_BEAUTY_GLOBAL_KEY, null);
+    if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = { v: 1, updatedAt: 0, vars: {} };
+    if (!cfg.vars || typeof cfg.vars !== 'object' || Array.isArray(cfg.vars)) cfg.vars = {};
+    if (token) cfg.vars.chatBg = token;
+    else delete cfg.vars.chatBg;
+    cfg.v = 1;
+    cfg.updatedAt = Date.now();
+    return setJSON(CHAT_BEAUTY_GLOBAL_KEY, cfg);
   }
-  function sync09Role(root) {
-    var roleId = selectedRoleId(root);
+
+  function mediaStore() {
+    var store = global.MAOMAOWallpaperStore;
+    return store && typeof store.saveByKey === 'function' && typeof store.getByKey === 'function' ? store : null;
+  }
+  function compressImage(file, maxSide, quality) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('NOT_IMAGE')); return; }
+      var url;
+      try { url = URL.createObjectURL(file); } catch (e) { reject(new Error('READ_FAILED')); return; }
+      var image = new Image();
+      image.onload = function () {
+        try { URL.revokeObjectURL(url); } catch (e) {}
+        try {
+          var width = image.naturalWidth || image.width;
+          var height = image.naturalHeight || image.height;
+          if (!width || !height) throw new Error('INVALID_SIZE');
+          var scale = Math.min(1, maxSide / Math.max(width, height));
+          var canvas = global.document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(width * scale));
+          canvas.height = Math.max(1, Math.round(height * scale));
+          var context = canvas.getContext('2d');
+          if (!context) throw new Error('CANVAS_UNAVAILABLE');
+          context.fillStyle = '#FFFFFF';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          var dataUrl = canvas.toDataURL('image/jpeg', quality);
+          if (String(dataUrl).indexOf('data:image/jpeg') !== 0) throw new Error('ENCODE_FAILED');
+          resolve(dataUrl);
+        } catch (error) { reject(error); }
+      };
+      image.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} reject(new Error('DECODE_FAILED')); };
+      image.src = url;
+    });
+  }
+  function fontDbOpen() {
+    return new Promise(function (resolve, reject) {
+      var request;
+      try { request = global.indexedDB.open(FONT_PRESET_DB, 1); } catch (e) { reject(e); return; }
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (!db.objectStoreNames.contains('presets')) db.createObjectStore('presets', { keyPath: 'id' });
+      };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = function () { reject(request.error || new Error('IDB_OPEN_FAILED')); };
+    });
+  }
+  function fontDbPut(record) {
+    return fontDbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        try {
+          var tx = db.transaction('presets', 'readwrite');
+          tx.objectStore('presets').put(record);
+          tx.oncomplete = function () { try { db.close(); } catch (e) {} resolve(true); };
+          tx.onerror = function () { try { db.close(); } catch (e) {} reject(tx.error || new Error('IDB_WRITE_FAILED')); };
+          tx.onabort = function () { try { db.close(); } catch (e) {} reject(tx.error || new Error('IDB_WRITE_ABORTED')); };
+        } catch (error) { try { db.close(); } catch (e) {} reject(error); }
+      });
+    });
+  }
+  function paintWallSlot(root, slot, dataUrl, savedLabel) {
+    var el = root.querySelector('[data-slot="' + slot + '"]');
+    if (!el) return;
+    var thumb = el.querySelector('.wall-thumb');
+    var name = el.querySelector('.wall-name');
+    var clearBtn = el.querySelector('[data-reset-wall]');
+    if (dataUrl) {
+      if (thumb) { thumb.src = dataUrl; thumb.hidden = false; }
+      if (name) name.textContent = savedLabel || '已保存';
+      if (clearBtn) clearBtn.hidden = false;
+    } else {
+      if (thumb) { thumb.removeAttribute('src'); thumb.hidden = true; }
+      if (name) name.textContent = '尚未上传';
+      if (clearBtn) clearBtn.hidden = true;
+    }
+  }
+  function paintIconRow(root, label, custom) {
+    var row = root.querySelector('[data-icon-item="' + label + '"]');
+    if (!row) return;
+    var state = row.querySelector('small');
+    if (state) state.textContent = custom ? '已自定义' : '当前图标';
+  }
+  function hydrate05(root) {
+    var size = getItem('font_size_global');
+    if (size) {
+      var range = root.getElementById('fontSize');
+      if (range) range.value = String(size);
+      var label = root.getElementById('fontSizeValue');
+      if (label) label.textContent = String(size) + ' PT';
+      var specimen = root.getElementById('specimenFont');
+      if (specimen) specimen.textContent = 'SONGTI · ' + String(size) + ' PT';
+    }
+    var store = mediaStore();
+    if (!store) return;
+    Object.keys(WALL_SLOTS).forEach(function (slot) {
+      store.getByKey(WALL_SLOTS[slot]).then(function (dataUrl) {
+        if (!dataUrl) return;
+        if (slot === 'chat') {
+          // 图片存在但配置未引用 → 聊天端不会生效，不得显示「已保存」。
+          var cfg = getJSON(CHAT_BEAUTY_GLOBAL_KEY, null);
+          var token = cfg && cfg.vars && typeof cfg.vars.chatBg === 'string' ? cfg.vars.chatBg : '';
+          if (token !== 'idb-image:' + WALL_SLOTS.chat) return;
+        }
+        paintWallSlot(root, slot, dataUrl, '已保存');
+      }).catch(function () {});
+    });
+    Object.keys(ICON_ROW_MAP).forEach(function (label) {
+      store.getByKey(ICON_IMAGE_PREFIX + ICON_ROW_MAP[label]).then(function (dataUrl) {
+        if (dataUrl) paintIconRow(root, label, true);
+      }).catch(function () {});
+    });
+  }
+  function saveWallSlot(root, slot, file) {
+    var store = mediaStore();
+    if (!store) { toast(root, 'WALLPAPER NOT SAVED · MEDIA STORE UNAVAILABLE'); return; }
+    var key = WALL_SLOTS[slot];
+    if (!key) { toast(root, 'APP 页面底图暂无既有消费方 · 未保存'); return; }
+    compressImage(file, 1800, 0.84).then(function (dataUrl) {
+      return store.saveByKey(key, dataUrl).then(function () {
+        return store.getByKey(key).then(function (check) {
+          if (!check) throw new Error('VERIFY_FAILED');
+          if (slot === 'chat' && !setGlobalChatBackground('idb-image:' + key)) {
+            throw new Error('CONFIG_WRITE_FAILED');
+          }
+          paintWallSlot(root, slot, dataUrl, '已保存');
+          toast(root, WALL_LABELS[slot] + '已保存');
+        });
+      });
+    }).catch(function (error) {
+      toast(root, '壁纸保存失败 · ' + String((error && error.message) || 'UNKNOWN'));
+    });
+  }
+  function clearWallSlot(root, slot) {
+    var store = mediaStore();
+    var key = WALL_SLOTS[slot];
+    if (!store || !key) { toast(root, 'APP 页面底图暂无既有消费方'); return; }
+    store.removeByKey(key).then(function () {
+      return store.getByKey(key);
+    }).then(function (check) {
+      if (check) { toast(root, '壁纸清除失败'); return; }
+      if (slot === 'chat') setGlobalChatBackground('');
+      paintWallSlot(root, slot, '', '');
+      toast(root, WALL_LABELS[slot] + '已清除');
+    }).catch(function () { toast(root, '壁纸清除失败 · MEDIA STORE ERROR'); });
+  }
+  function saveIconFile(root, label, file) {
+    var appId = ICON_ROW_MAP[label];
+    var store = mediaStore();
+    if (!appId) { toast(root, '该入口无桌面图标键 · 未替换'); return; }
+    if (!store) { toast(root, 'ICON NOT SAVED · MEDIA STORE UNAVAILABLE'); return; }
+    compressImage(file, 256, 0.82).then(function (dataUrl) {
+      return store.saveByKey(ICON_IMAGE_PREFIX + appId, dataUrl).then(function () {
+        removeItem(ICON_PRESET_ACTIVE_KEY);
+        paintIconRow(root, label, true);
+        toast(root, '「' + label + '」桌面图标已替换');
+      });
+    }).catch(function (error) {
+      toast(root, '图标保存失败 · ' + String((error && error.message) || 'UNKNOWN'));
+    });
+  }
+  function saveCustomFont(root, file) {
+    if (!file) return;
+    var name = String(file.name || '');
+    if (!/\.(ttf|otf|woff2?)$/i.test(name)) { toast(root, 'UNSUPPORTED FONT · TTF / OTF / WOFF ONLY'); return; }
+    if (file.size > 30 * 1024 * 1024) { toast(root, 'FONT TOO LARGE · MAX 30 MB'); return; }
+    var format = /\.ttf$/i.test(name) ? 'truetype' : /\.otf$/i.test(name) ? 'opentype' : (/\.woff2$/i.test(name) ? 'woff2' : 'woff');
+    var id = 'font_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    var record = {
+      id: id, name: name.replace(/\.[^.]+$/, ''), type: 'file',
+      format: format, createdAt: Date.now(), blob: file, fileName: name
+    };
+    fontDbPut(record).then(function () {
+      if (!setItem('active_font_preset_id', id)) {
+        toast(root, 'FONT NOT APPLIED · STORAGE UNAVAILABLE');
+        return;
+      }
+      removeItem('custom_font_url');
+      toast(root, '自定义字体已启用 · ' + record.name);
+    }).catch(function () {
+      toast(root, 'FONT SAVE FAILED · INDEXEDDB UNAVAILABLE');
+    });
+  }
+
+  /* ---------------- 09 角色独立偏好（真实角色列表 + 角色键回填/保存） ---------------- */
+
+  function documentOf() { return global.document; }
+  function isSwitchOn(el) {
+    if (!el) return false;
+    return el.getAttribute('aria-pressed') === 'true' || el.classList.contains('on');
+  }
+  function setSwitchState(el, on) {
+    if (!el) return;
+    if (el.classList.contains('state-control')) {
+      el.textContent = on ? '[ ON ]' : '[ OFF ]';
+    } else {
+      el.classList.toggle('on', !!on);
+      var wrap = el.parentElement;
+      var label = wrap ? wrap.querySelector('.switch-state') : null;
+      if (label) label.textContent = on ? 'ON' : 'OFF';
+    }
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  function roleLabel(role) {
+    return String(role && (role.name || role.nickname || role.title) || role && role.id || '').trim();
+  }
+  function fillRoleSelect(root) {
+    var select = root.getElementById('roleSelect');
+    if (!select) return [];
+    var roles = rolesOf();
+    var previous = String(select.value || '');
+    while (select.firstChild) select.removeChild(select.firstChild);
+    roles.forEach(function (role) {
+      var option = documentOf().createElement('option');
+      option.value = String(role.id);
+      option.textContent = roleLabel(role) || String(role.id);
+      select.appendChild(option);
+    });
+    if (!roles.length) {
+      var empty = documentOf().createElement('option');
+      empty.value = '';
+      empty.textContent = '暂无角色';
+      empty.disabled = true;
+      select.appendChild(empty);
+      select.value = '';
+      return [];
+    }
+    var keep = '';
+    for (var i = 0; i < roles.length; i++) {
+      if (String(roles[i].id) === previous) { keep = previous; break; }
+    }
+    if (!keep) keep = activeRoleId();
+    var exists = false;
+    for (var j = 0; j < roles.length; j++) { if (String(roles[j].id) === keep) { exists = true; break; } }
+    select.value = exists ? keep : String(roles[0].id);
+    return roles;
+  }
+  function hydrateRolePanel(root) {
+    var select = root.getElementById('roleSelect');
+    if (!select) return;
+    var roleId = String(select.value || '');
     if (!roleId) return;
-    var pick = root.getElementById('roleSound');
-    var value = pick ? String(pick.value || pick.textContent || '').trim() : '';
-    if (!value) return;
-    var key = /^(default|none|ding|dong|bubble|pop|whoosh|ring|tri)$/.test(value) ? value : '';
-    if (!key) return;
-    if (!setItem('sound_char_' + roleId, key)) toast(root, 'ROLE SOUND NOT APPLIED · STORAGE UNAVAILABLE');
+    var contactKey = 'chat_proactive_contact_' + roleId;
+    var contact = root.querySelector('[data-role-own="contact"]');
+    setSwitchState(contact, getItem(contactKey) === 'true');
+
+    var soundKey = getItem('sound_char_' + roleId);
+    var hasSound = soundKey != null && soundKey !== 'default';
+    setSwitchState(root.querySelector('[data-role-inherit="sound"]'), !hasSound);
+    var soundBox = root.getElementById('roleSoundOverride');
+    if (soundBox) soundBox.hidden = !hasSound;
+    var receive = root.getElementById('roleReceiveSound');
+    if (receive && hasSound) {
+      for (var i = 0; i < receive.options.length; i++) {
+        if (receive.options[i].value === soundKey) { receive.value = soundKey; break; }
+      }
+    }
+
+    // 语言 / 震动 / 长按：项目无角色级存储键，必须保持「继承」真实状态，不保留上一次会话的预览残留。
+    ['language', 'haptics', 'longpress'].forEach(function (name) {
+      setSwitchState(root.querySelector('[data-role-inherit="' + name + '"]'), true);
+      var box = root.getElementById('role' + name.charAt(0).toUpperCase() + name.slice(1) + 'Override');
+      if (box) box.hidden = true;
+    });
+    setSwitchState(root.querySelector('[data-role-own="tts"]'), false);
+    var voiceId = root.getElementById('roleVoiceId');
+    if (voiceId) voiceId.value = '';
+  }
+  function saveRolePanel(root) {
+    var select = root.getElementById('roleSelect');
+    var roleId = select ? String(select.value || '') : '';
+    if (!roleId) { toast(root, 'NO CHARACTER SELECTED'); return; }
+    var failed = [];
+    var contactKey = 'chat_proactive_contact_' + roleId;
+    var contact = root.querySelector('[data-role-own="contact"]');
+    var contactOn = isSwitchOn(contact);
+    if (!setItem(contactKey, contactOn ? 'true' : 'false')) failed.push('contact');
+
+    var soundKey = 'sound_char_' + roleId;
+    if (isSwitchOn(root.querySelector('[data-role-inherit="sound"]'))) {
+      removeItem(soundKey);
+    } else {
+      var receive = root.getElementById('roleReceiveSound');
+      var value = receive ? String(receive.value || '') : '';
+      if (!/^(none|ding|dong|bubble|pop|whoosh|ring|tri)$/.test(value)) value = 'bubble';
+      if (!setItem(soundKey, value)) failed.push('sound');
+    }
+
+    var unsupported = ['language', 'haptics', 'longpress'].filter(function (name) {
+      var button = root.querySelector('[data-role-inherit="' + name + '"]');
+      return button && !isSwitchOn(button);
+    });
+
+    if (failed.length) { toast(root, '角色偏好未完全保存 · STORAGE UNAVAILABLE'); return; }
+    if (unsupported.length) { toast(root, '角色偏好已保存 · ' + unsupported.join(' / ') + ' 覆盖无存储契约'); return; }
+    toast(root, '角色偏好已保存 · ' + roleLabel({ name: (select.options[select.selectedIndex] || {}).textContent }));
+
+    var client = cloudClient();
+    if (client && typeof client.setCharacterAutonomy === 'function' && typeof client.getStatus === 'function') {
+      try {
+        client.getStatus().then(function (status) {
+          if (!status || !status.deviceRegistered) return;
+          return client.setCharacterAutonomy(roleId, contactOn);
+        }).catch(function () {});
+      } catch (e) {}
+    }
   }
 
   var SYNC = {
@@ -527,16 +1246,19 @@
     try {
       if (key === '04') hydrate04();
       else if (key === '08') hydrate08();
-      else if (key === '09') hydrate09();
+      else if (key === '09') { hydrate09(); }
       else if (key === '10') hydrate10();
     } catch (e) {}
   }
   function after(key, root) {
     // 脚本执行后：直接回填控件（03/01/02 的签收页不读自身键）。
     try {
-      if (key === '01') hydrate01(root);
+      if (key === '01') { hydrate01(root); hydrate01Account(root); }
       else if (key === '02') hydrate02(root);
       else if (key === '03') hydrate03(root);
+      else if (key === '05') hydrate05(root);
+      else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }
+      else if (key === '04') hydrate04Cloud(root);
     } catch (e) {}
   }
   function bind(key, root) {
@@ -569,16 +1291,125 @@
           saveAvatar01(root, file);
         }, false);
       }
+      // 真实密码修改：接管签收页的预览分支。
+      root.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!form || form.id !== 'passwordForm') return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        submitPassword(root, form);
+      }, true);
+      // 退出登录：签收页第二次点击才进入真实退出。
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var logout = target.closest('#logoutButton');
+        if (!logout) return;
+        var main = logout.querySelector('.logout-main');
+        if (!main || main.textContent.trim() !== 'CONFIRM LOG OUT') return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        logoutAccount(root);
+      }, true);
+      // 设备 / 会话撤销：真实接口。列表由真实数据重建，按钮不再依赖签收页的预览处理器，
+      // 因此确认态（二次点击）也由桥统一接管，避免「新按钮点了没反应」。
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var button = target.closest('#deviceList .revoke');
+        if (!button) return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        if (button.dataset.confirm !== 'yes') {
+          button.dataset.confirm = 'yes';
+          button.textContent = '[ CONFIRM ]';
+          clearTimeout(button._v9ConfirmTimer);
+          button._v9ConfirmTimer = setTimeout(function () {
+            button.dataset.confirm = '';
+            button.textContent = '[ REVOKE ]';
+          }, 3000);
+          return;
+        }
+        button.dataset.confirm = '';
+        revokeAccountEntry(root, button);
+      }, true);
       return;
     }
     if (key === '04') {
       // 通知权限必须在用户手势内请求（异步 setTimeout 会失去手势上下文）。
       root.addEventListener('click', function (event) { requestNotifyOnClick(root, event); }, false);
+      // 云端真实链路：捕获阶段接管，先挡掉签收页的本地假计时器/假配对码/假诊断，
+      // 再走 MaomaoCloud 真实接口；只有真实结果才允许落屏。
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var action = null;
+        if (target.closest('#pushSwitch')) action = 'push';
+        else if (target.closest('#testNotify')) action = 'test';
+        else if (target.closest('#generateCode') || target.closest('#generateCodeSub')) action = 'pair';
+        else if (target.closest('#runDiagnostics')) action = 'diag';
+        if (!action) return;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        if (action === 'push') toggleCloudPush(root);
+        else if (action === 'test') sendTestPush(root);
+        else if (action === 'pair') requestPairingCode(root);
+        else runCloudDiagnostics(root);
+      }, true);
+      // 断开确认：签收页负责关闭确认层，桥在冒泡后执行真实断开。
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        if (target.closest('#confirmNext')) disconnectCloud(root);
+      }, false);
+    }
+    if (key === '05') {
+      var selectedIcon = '';
+      root.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var iconRow = target.closest('[data-icon-item]');
+        if (iconRow) { selectedIcon = String(iconRow.dataset.iconItem || ''); return; }
+        var clearWall = target.closest('[data-reset-wall]');
+        if (clearWall) { clearWallSlot(root, String(clearWall.dataset.resetWall || '')); }
+      }, true);
+      var iconInput = root.getElementById('iconItemFile');
+      if (iconInput) {
+        iconInput.addEventListener('change', function (event) {
+          var file = event.target && event.target.files && event.target.files[0];
+          if (iconInput) iconInput.value = '';
+          if (!file || !selectedIcon) return;
+          saveIconFile(root, selectedIcon, file);
+        }, false);
+      }
+      var fontInput = root.getElementById('fontFile');
+      if (fontInput) {
+        fontInput.addEventListener('change', function (event) {
+          var file = event.target && event.target.files && event.target.files[0];
+          if (!file) return;
+          saveCustomFont(root, file);
+        }, false);
+      }
+      root.querySelectorAll('.wall-slot input[type=file]').forEach(function (input) {
+        input.addEventListener('change', function (event) {
+          var file = event.target && event.target.files && event.target.files[0];
+          var slot = input.closest('.wall-slot');
+          if (!file || !slot) return;
+          saveWallSlot(root, String(slot.dataset.slot || ''), file);
+        }, false);
+      });
+      return;
+    }
+    if (key === '09') {
+      var roleSelect = root.getElementById('roleSelect');
+      if (roleSelect) roleSelect.addEventListener('change', function () { hydrateRolePanel(root); }, false);
+      var saveRole = root.querySelector('[data-save="role"]');
+      if (saveRole) saveRole.addEventListener('click', function () { saveRolePanel(root); }, false);
     }
     var handler = SYNC[key];
     if (!handler) return;
     // 签收页自身已写自身键；冒泡后同步到应用真实键（幂等，仅在页面状态变化时触发）。
-    function flush() { setTimeout(function () { try { handler(root); if (key === '09') sync09Role(root); } catch (e) {} }, 0); }
+    function flush() { setTimeout(function () { try { handler(root); } catch (e) {} }, 0); }
     root.addEventListener('click', flush, false);
     root.addEventListener('change', flush, false);
   }
@@ -594,7 +1425,9 @@
         tts: ttsConfig(),
         experience: getJSON(EXP_KEY, null),
         call: getJSON('call_settings', null),
-        profile: readProfile()
+        profile: readProfile(),
+        account: { loaded: ACCOUNT.loaded, error: ACCOUNT.error, username: ACCOUNT.me ? ACCOUNT.me.username : '', devices: ACCOUNT.deviceIds, sessions: ACCOUNT.sessionIds },
+        cloud: { ready: CLOUD.ready, autonomy: CLOUD.autonomy, status: CLOUD.status }
       };
     }
   };
