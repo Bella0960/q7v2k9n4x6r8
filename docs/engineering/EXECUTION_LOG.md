@@ -4,6 +4,17 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-14 · 第十阶段 · 全应用性能与整机体验
+
+- 工作树 `D:\MAOMAO\worktrees\mao-build-16`，分支 `integration/mao-inc16-w1`，第九阶段基线 `330c1eb66c993789474cf0f64e8f2a0c5ed35fb7`；本阶段代码提交 `b58965413150472588eea3b20f4820e1d4981e7d`。未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/`。
+- 49 张原图（外卖 21、商城 18、游戏立绘 10）转 WebP：70.34MB → 1.68MB（−97.6%）；原图完整备份在 `D:\MAOMAO\cache\stage10-image-originals`，含 SHA256 manifest。正式构建 96.85MB → 27.91MB（−71.2%）。
+- 首页液态玻璃脚本按主题条件加载：默认 classic 不再下载 413KB 脚本；传输 207KB→79KB，JS 176KB→48KB，classic 截图逐像素 0 差异；存储 liquid-glass 和运行时切换均实测加载 32 个图标。
+- 聊天 `fitInputHeight()` 空输入不强制布局；600 条历史虚拟列表仅挂载约 13 行；滚动 1× 60fps、4× 约 44fps、无 >50ms 长帧；`perf/gate.mjs` 12/12 PASS。
+- 论坛 `.post` 启用 `content-visibility:auto`；落雪实测可见 153 次 clear/s、隐藏 0、恢复 61 次/s，仅 1 个 canvas，无重复实例。
+- 106 个构建 HTML 冒烟 0 异常，DCL 中位数 130ms、p95 243ms、最大 385ms；23 个一级入口 ×5 次深测，四视口 92 样本 0 横向溢出。
+- PWA release `f3fdb380fc846d6386dde3a0`：124 缓存条目 / 2.60MB，错误 `mao_rev` 409、正确资源 200、旧缓存自动清理、账户页离线 200；私有应用页离线 503 为既有账户门禁边界。构建 106 HTML 的 release meta / mao_rev 均一致，APP_SHELL 184 条无缺失。
+- Android 真机 NOT VERIFIED（无 `adb`、未连接设备）；设置页图片生成契约仍有 1 个既有测试失败（`settings/settings.html` 无 `api-image-model`，本轮未改该文件）。综合 94/100，未以模拟视口或测试数量凑过 95 门槛。详见 `STAGE10-APP-PERFORMANCE.md`。
+
 ## 2026-12-07 · DELIVERY-037 / #640 第49道定向返修
 
 - 总控 #10 comment 7463907830；固定 QA run 47693864443 在第49道全量 Node 回归失败（旧群聊入口测试、主题工作台旧音乐/个人资料预览契约）。锁定父提交 d09e04ab54d71908b56e229e97c0699be69fbbb4。
