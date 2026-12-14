@@ -4,11 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>聊天 · 小手机</title>
-<script src="../../shared/js/font-loader.js?v=20261022v1"></script>
+<script src="../../shared/js/appearance-runtime.js"></script>
+    <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/moments-cover-store.js?v=20261124v1"></script>
 <script src="../../shared/js/chat-beauty.js?v=20261124qa158"></script>
-<link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
+<link rel="stylesheet" href="../../shared/css/color-mode.css">
+    <link rel="stylesheet" href="../../shared/css/r91-chat-ui.css?v=20261206delivery037" data-r91-chat-ui-css="1">
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/chat-message-policy.js?v=20261029v5"></script>
 <script src="../../shared/js/phone/storage/media-repository.js?v=20261121theme2"></script>
@@ -802,9 +804,7 @@
   .r91-v11-home .r91-chat-row { position:relative !important; width:100% !important; overflow:hidden !important; }
   .r91-v11-home .r91-chat-row>.chat-slim-card { position:relative !important; z-index:2 !important; background:#f7f7f7 !important; }
   .r91-v11-home .r91-chat-row:not(.revealed):not(.r91-dragging) .r91-chat-actions { visibility:hidden !important; }
-  @media (prefers-color-scheme:dark) {
-    .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card { background:#181818 !important; }
-  }
+  @media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card{ background:#181818 !important; }}html[data-mao-color-mode="dark"] .r91-v11-home .phone-mockup .r91-chat-row>.chat-slim-card{ background:#181818 !important; }
   /* Old dock visuals are frozen; only the Archive V19 header is active. */
 </style>
 <style>
@@ -846,7 +846,7 @@ body.r91-v11-home .r21-desktop-divider{height:35px;display:flex;justify-content:
 body.r91-v11-home .r21-desktop-return{font:9px 'Courier New',monospace;letter-spacing:1px;color:#999;min-height:35px;padding:0;border:0;background:none;white-space:nowrap}
 body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:430px){body.r91-v11-home .phone-mockup>.main-stage{padding-inline:20px!important}}
-@media(prefers-color-scheme:dark){body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}body.r91-v11-home #chatListContainer .chat-last-msg{color:#aaa!important}}
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}html[data-mao-color-mode="system"] body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}html[data-mao-color-mode="system"] body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}html[data-mao-color-mode="system"] body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}html[data-mao-color-mode="system"] body.r91-v11-home #chatListContainer .chat-last-msg{color:#aaa!important}}html[data-mao-color-mode="dark"] body.r91-v11-home .phone-mockup,body.r91-v11-home .phone-mockup>.main-stage,body.r91-v11-home #chatListContainer .chat-slim-card:not(.group-invitation-card):before{background:#181818!important}html[data-mao-color-mode="dark"] body.r91-v11-home #chatListContainer .chat-name{color:#ddd!important}html[data-mao-color-mode="dark"] body.r91-v11-home #chatListContainer .chat-slim-card{border-color:#393939!important}html[data-mao-color-mode="dark"] body.r91-v11-home #chatListContainer.archive-conversation-list{border-color:#444}html[data-mao-color-mode="dark"] body.r91-v11-home #chatListContainer .chat-last-msg{color:#aaa!important}
 </style>
 </head>
 <body class="chat-light-list r91-v11-home">

@@ -1793,15 +1793,11 @@ html[data-shell="1"] .date-toast{
 @media (max-height:600px){
   html[data-shell="1"] .writing-pop{max-height:calc(var(--sys-shell-vh,100vh) - 40px)!important}
 }
-@media (prefers-color-scheme:dark){
-  html[data-shell="1"] .masthead.scene-header{background:rgba(24,24,24,.88)!important}
-  html[data-shell="1"] .composer.scene-composer{background:rgba(24,24,24,.95)!important}
-  html[data-shell="1"] .reply-suggestions{background:rgba(24,24,24,.96)!important}
-  html[data-shell="1"] .writing-backdrop{background:rgba(24,24,24,.72)!important}
-  html[data-shell="1"] .scene-bg{
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-shell="1"] .masthead.scene-header{background:rgba(24,24,24,.88)!important}html[data-mao-color-mode="system"][data-shell="1"] .composer.scene-composer{background:rgba(24,24,24,.95)!important}html[data-mao-color-mode="system"][data-shell="1"] .reply-suggestions{background:rgba(24,24,24,.96)!important}html[data-mao-color-mode="system"][data-shell="1"] .writing-backdrop{background:rgba(24,24,24,.72)!important}html[data-mao-color-mode="system"][data-shell="1"] .scene-bg{
+    background:radial-gradient(120% 72% at 50% 0%,rgba(32,32,32,.90),rgba(26,26,26,.92) 46%,rgba(20,20,20,.95) 100%);
+  }}html[data-mao-color-mode="dark"][data-shell="1"] .masthead.scene-header{background:rgba(24,24,24,.88)!important}html[data-mao-color-mode="dark"][data-shell="1"] .composer.scene-composer{background:rgba(24,24,24,.95)!important}html[data-mao-color-mode="dark"][data-shell="1"] .reply-suggestions{background:rgba(24,24,24,.96)!important}html[data-mao-color-mode="dark"][data-shell="1"] .writing-backdrop{background:rgba(24,24,24,.72)!important}html[data-mao-color-mode="dark"][data-shell="1"] .scene-bg{
     background:radial-gradient(120% 72% at 50% 0%,rgba(32,32,32,.90),rgba(26,26,26,.92) 46%,rgba(20,20,20,.95) 100%);
   }
-}
 .v5-scene{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--line:#EAEAEA;--accent:#886060;--serif:"Songti SC","STSong",Georgia,serif;--mono:"Courier New",monospace}
 .v5-scene .scene-bg{filter:grayscale(100%) contrast(1.08);opacity:.10}
 .v5-scene .scene-header{display:flex;justify-content:space-between;padding:calc(20px + env(safe-area-inset-top,0px)) 25px 15px;z-index:60;gap:8px}

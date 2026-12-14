@@ -112,13 +112,15 @@ html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .d
   stroke: #202027 !important;
   color: #202027 !important;
 }
-@media (prefers-color-scheme: dark) {
-  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg {
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
+  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+    stroke: rgba(255,255,255,.96) !important;
+    color: rgba(255,255,255,.96) !important;
+  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
+  html[data-theme="liquid-glass"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
   }
-}
 html[data-theme="liquid-glass"] body.maomao-home .app-card:active .app-icon,
 html[data-theme="liquid-glass"] body.maomao-home .dock-item:active .app-icon {
   transform: scale(.955);
@@ -559,18 +561,23 @@ html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance=
   background: linear-gradient(145deg,#424249,#151519) !important;
   border-color: rgba(255,255,255,.56) !important;
 }
-@media (prefers-color-scheme: dark) {
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon {
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon,
+  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon{
     background: linear-gradient(145deg,#424249,#151519) !important;
     border-color: rgba(255,255,255,.56) !important;
-  }
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
-  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg {
+  }html[data-mao-color-mode="system"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
+  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
+    stroke: rgba(255,255,255,.96) !important;
+    color: rgba(255,255,255,.96) !important;
+  }}html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon,
+  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon{
+    background: linear-gradient(145deg,#424249,#151519) !important;
+    border-color: rgba(255,255,255,.56) !important;
+  }html[data-mao-color-mode="dark"][data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .desktop-grid .app-icon svg,
+  html[data-theme="liquid-glass"][data-icon-style="default"][data-icon-appearance="auto"] body.maomao-home .dock-bar .app-icon svg{
     stroke: rgba(255,255,255,.96) !important;
     color: rgba(255,255,255,.96) !important;
   }
-}
 
 
 /* iOS-like Home Screen long-press action menu. It remains directly tappable above the wallpaper. */

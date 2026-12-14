@@ -300,6 +300,10 @@
     if (haptics === '0' || haptics === '1') own.haptics = haptics === '1';
     var tts = ttsConfig();
     if (typeof tts.enabled === 'boolean') own.tts = tts.enabled;
+    var longPress = getItem('chat_longpress_mode');
+    if (longPress) own.longPress = longPress;
+    var stream = getItem('chat_stream_enabled');
+    if (stream === '0' || stream === '1') own.stream = stream === '1';
     setJSON(EXP_KEY, own);
   }
   function sync09(root) {
@@ -318,6 +322,12 @@
     if (typeof state.tts === 'boolean') {
       var cfg = Object.assign({}, ttsConfig(), { enabled: state.tts });
       if (!setJSON('minimax_tts_config', cfg)) failures.push('tts');
+    }
+    if (typeof state.longPress === 'string' && /^(menu|translate|copy|quote)$/.test(state.longPress)) {
+      if (!setItem('chat_longpress_mode', state.longPress)) failures.push('longpress');
+    }
+    if (typeof state.stream === 'boolean') {
+      if (!setItem('chat_stream_enabled', state.stream ? '1' : '0')) failures.push('stream');
     }
     if (failures.length) toast(root, 'SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
   }
@@ -910,8 +920,8 @@
     '聊天': 'app_chat', '日记': 'app_diary', '资料库': 'app_library', '游戏': 'app_games',
     '音乐': 'app_music', '钱包': 'app_wallet', '世界书': 'app_worldbook', '设置': 'app_settings'
   };
-  var WALL_SLOTS = { desktop: 'home_custom_wallpaper', chat: 'beauty_chat_bg_global' };
-  var WALL_LABELS = { desktop: '桌面壁纸', chat: '聊天背景' };
+  var WALL_SLOTS = { desktop: 'home_custom_wallpaper', chat: 'beauty_chat_bg_global', app: 'app_page_wallpaper' };
+  var WALL_LABELS = { desktop: '桌面壁纸', chat: '聊天背景', app: 'APP 页面底图' };
   // 聊天背景真实契约（chat-beauty.js）：beauty_chat_global_v1.vars.chatBg = 'idb-image:<key>'，
   // 图片本体存 IndexedDB 的 <key>，禁止把 base64 塞进 localStorage。
   var CHAT_BEAUTY_GLOBAL_KEY = 'beauty_chat_global_v1';
@@ -1008,8 +1018,66 @@
     var state = row.querySelector('small');
     if (state) state.textContent = custom ? '已自定义' : '当前图标';
   }
+  var COLOR_MODES = ['light', 'dark', 'system'];
+  var CN_FONTS = ['songti', 'heiti', 'system'];
+  var LATIN_FONTS = ['mono', 'serif', 'sans'];
+  function paintFontChoices(root) {
+    var family = getItem('custom_font_family');
+    var latin = getItem('custom_font_latin');
+    var choices = root.querySelectorAll('[data-font]');
+    for (var i = 0; i < choices.length; i++) {
+      var value = String(choices[i].dataset.font || '');
+      var isTarget = (CN_FONTS.indexOf(value) >= 0 && value === family) ||
+                     (LATIN_FONTS.indexOf(value) >= 0 && value === latin);
+      choices[i].classList.toggle('selected', isTarget);
+      var state = choices[i].querySelector('span');
+      if (state) state.textContent = isTarget ? 'SELECTED' : 'SELECT';
+    }
+  }
+  function paintFontWeight(root) {
+    var weight = getItem('custom_font_weight');
+    if (!weight || !/^(300|400|500|600)$/.test(weight)) return;
+    var range = root.getElementById('fontWeight');
+    if (range) range.value = weight;
+    var label = root.getElementById('fontWeightLabel');
+    if (label) label.textContent = weight;
+    var value = root.getElementById('fontWeightValue');
+    if (value) value.textContent = weight === '300' ? 'LIGHT' : weight === '400' ? 'REGULAR' : 'MEDIUM';
+    var preview = root.getElementById('fontPreviewCn');
+    if (preview) preview.style.fontWeight = weight;
+  }
+  function paintDesktop(root) {
+    var opacity = getItem('home_desktop_opacity');
+    if (opacity && /^\d+$/.test(opacity)) {
+      var range = root.getElementById('opacityRange');
+      if (range) range.value = String(opacity);
+      var label = root.getElementById('opacityValue');
+      if (label) label.textContent = opacity + '%';
+    }
+    var density = getItem('home_icon_density');
+    if (density === 'compact' || density === 'balanced' || density === 'spacious') {
+      var buttons = root.querySelectorAll('[data-density]');
+      for (var i = 0; i < buttons.length; i++) {
+        buttons[i].classList.toggle('selected', buttons[i].dataset.density === density);
+      }
+      var value = root.getElementById('densityValue');
+      if (value) value.textContent = density === 'compact' ? '紧凑' : density === 'spacious' ? '宽松' : '标准';
+    }
+  }
   function hydrate05(root) {
+    // 颜色模式真实键回填：restoreSaved 依据 appearance_settings 点亮主题选项
+    // 真实键优先回填到页面自身状态（restoreSaved 依据它点亮控件）
+    var mode = getItem('maomao_color_mode');
     var size = getItem('font_size_global');
+    if (COLOR_MODES.indexOf(mode) >= 0 || size) {
+      var stored = getJSON('appearance_settings', null);
+      if (stored && typeof stored === 'object') {
+        var dirty = false;
+        if (COLOR_MODES.indexOf(mode) >= 0 && stored.theme !== mode) { stored.theme = mode; dirty = true; }
+        if (size && stored.fontSize !== String(size)) { stored.fontSize = String(size); dirty = true; }
+        if (dirty) setJSON('appearance_settings', stored);
+      }
+    }
     if (size) {
       var range = root.getElementById('fontSize');
       if (range) range.value = String(size);
@@ -1018,6 +1086,9 @@
       var specimen = root.getElementById('specimenFont');
       if (specimen) specimen.textContent = 'SONGTI · ' + String(size) + ' PT';
     }
+    paintFontChoices(root);
+    paintFontWeight(root);
+    paintDesktop(root);
     var store = mediaStore();
     if (!store) return;
     Object.keys(WALL_SLOTS).forEach(function (slot) {
@@ -1162,69 +1233,125 @@
     select.value = exists ? keep : String(roles[0].id);
     return roles;
   }
+  function setSegmented(group, value) {
+    if (!group) return;
+    var buttons = group.querySelectorAll('button[data-value]');
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].classList.toggle('active', !!value && buttons[i].dataset.value === value);
+    }
+  }
+  function activeSegment(root, name) {
+    var group = root.querySelector('[data-role-segment="' + name + '"]');
+    if (!group) return '';
+    var active = group.querySelector('button.active[data-value]');
+    return active ? String(active.dataset.value) : '';
+  }
+  function pickOption(select, value) {
+    if (!select || !value) return false;
+    for (var i = 0; i < select.options.length; i++) {
+      if (select.options[i].value === value) { select.value = value; return true; }
+    }
+    return false;
+  }
   function hydrateRolePanel(root) {
     var select = root.getElementById('roleSelect');
     if (!select) return;
     var roleId = String(select.value || '');
     if (!roleId) return;
-    var contactKey = 'chat_proactive_contact_' + roleId;
-    var contact = root.querySelector('[data-role-own="contact"]');
-    setSwitchState(contact, getItem(contactKey) === 'true');
+
+    setSwitchState(root.querySelector('[data-role-own="contact"]'), getItem('chat_proactive_contact_' + roleId) === 'true');
 
     var soundKey = getItem('sound_char_' + roleId);
     var hasSound = soundKey != null && soundKey !== 'default';
     setSwitchState(root.querySelector('[data-role-inherit="sound"]'), !hasSound);
     var soundBox = root.getElementById('roleSoundOverride');
     if (soundBox) soundBox.hidden = !hasSound;
-    var receive = root.getElementById('roleReceiveSound');
-    if (receive && hasSound) {
-      for (var i = 0; i < receive.options.length; i++) {
-        if (receive.options[i].value === soundKey) { receive.value = soundKey; break; }
-      }
-    }
+    if (hasSound) pickOption(root.getElementById('roleReceiveSound'), soundKey);
 
-    // 语言 / 震动 / 长按：项目无角色级存储键，必须保持「继承」真实状态，不保留上一次会话的预览残留。
-    ['language', 'haptics', 'longpress'].forEach(function (name) {
-      setSwitchState(root.querySelector('[data-role-inherit="' + name + '"]'), true);
-      var box = root.getElementById('role' + name.charAt(0).toUpperCase() + name.slice(1) + 'Override');
-      if (box) box.hidden = true;
-    });
-    setSwitchState(root.querySelector('[data-role-own="tts"]'), false);
+    // 语言：chat_reply_language_<id>（zh 也是显式覆盖，不等于继承）
+    var language = getItem('chat_reply_language_' + roleId);
+    var hasLanguage = language != null && /^(zh|en|ja|ko)$/.test(language);
+    setSwitchState(root.querySelector('[data-role-inherit="language"]'), !hasLanguage);
+    var languageBox = root.getElementById('roleLanguageOverride');
+    if (languageBox) languageBox.hidden = !hasLanguage;
+    setSegmented(root.querySelector('[data-role-segment="language"]'), hasLanguage ? language : '');
+
+    // 震动：chat_haptics_<id>
+    var haptics = getItem('chat_haptics_' + roleId);
+    var hasHaptics = haptics === '0' || haptics === '1';
+    setSwitchState(root.querySelector('[data-role-inherit="haptics"]'), !hasHaptics);
+    var hapticsBox = root.getElementById('roleHapticsOverride');
+    if (hapticsBox) hapticsBox.hidden = !hasHaptics;
+    setSwitchState(root.querySelector('[data-role-own="haptics"]'), hasHaptics ? haptics === '1' : true);
+
+    // 长按：chat_longpress_<id>
+    var longpress = getItem('chat_longpress_' + roleId);
+    var hasLongpress = longpress != null && /^(menu|translate|copy|quote)$/.test(longpress);
+    setSwitchState(root.querySelector('[data-role-inherit="longpress"]'), !hasLongpress);
+    var longpressBox = root.getElementById('roleLongpressOverride');
+    if (longpressBox) longpressBox.hidden = !hasLongpress;
+    setSegmented(root.querySelector('[data-role-segment="longpress"]'), hasLongpress ? longpress : '');
+
+    // 语音：chat_tts_<id> 显式值优先，未设置时展示全局 TTS 真实状态（继承语义）
+    var roleTts = getItem('chat_tts_' + roleId);
+    var ttsOn = roleTts === '0' || roleTts === '1' ? roleTts === '1' : ttsConfig().enabled === true;
+    setSwitchState(root.querySelector('[data-role-own="tts"]'), ttsOn);
     var voiceId = root.getElementById('roleVoiceId');
-    if (voiceId) voiceId.value = '';
+    if (voiceId) voiceId.value = getItem('chat_voice_id_' + roleId) || '';
   }
   function saveRolePanel(root) {
     var select = root.getElementById('roleSelect');
     var roleId = select ? String(select.value || '') : '';
     if (!roleId) { toast(root, 'NO CHARACTER SELECTED'); return; }
     var failed = [];
-    var contactKey = 'chat_proactive_contact_' + roleId;
-    var contact = root.querySelector('[data-role-own="contact"]');
-    var contactOn = isSwitchOn(contact);
-    if (!setItem(contactKey, contactOn ? 'true' : 'false')) failed.push('contact');
 
-    var soundKey = 'sound_char_' + roleId;
-    if (isSwitchOn(root.querySelector('[data-role-inherit="sound"]'))) {
-      removeItem(soundKey);
-    } else {
-      var receive = root.getElementById('roleReceiveSound');
-      var value = receive ? String(receive.value || '') : '';
-      if (!/^(none|ding|dong|bubble|pop|whoosh|ring|tri)$/.test(value)) value = 'bubble';
-      if (!setItem(soundKey, value)) failed.push('sound');
+    if (!setItem('chat_proactive_contact_' + roleId, isSwitchOn(root.querySelector('[data-role-own="contact"]')) ? 'true' : 'false')) {
+      failed.push('contact');
     }
 
-    var unsupported = ['language', 'haptics', 'longpress'].filter(function (name) {
-      var button = root.querySelector('[data-role-inherit="' + name + '"]');
-      return button && !isSwitchOn(button);
-    });
+    if (isSwitchOn(root.querySelector('[data-role-inherit="sound"]'))) {
+      removeItem('sound_char_' + roleId);
+    } else {
+      var receive = root.getElementById('roleReceiveSound');
+      var sound = receive ? String(receive.value || '') : '';
+      if (!/^(none|ding|dong|bubble|pop|whoosh|ring|tri)$/.test(sound)) sound = 'bubble';
+      if (!setItem('sound_char_' + roleId, sound)) failed.push('sound');
+    }
+
+    var language = activeSegment(root, 'language');
+    if (isSwitchOn(root.querySelector('[data-role-inherit="language"]')) || !language) {
+      removeItem('chat_reply_language_' + roleId);
+    } else if (!setItem('chat_reply_language_' + roleId, language)) failed.push('language');
+
+    if (isSwitchOn(root.querySelector('[data-role-inherit="haptics"]'))) {
+      removeItem('chat_haptics_' + roleId);
+    } else {
+      var hapticsOn = isSwitchOn(root.querySelector('[data-role-own="haptics"]'));
+      if (!setItem('chat_haptics_' + roleId, hapticsOn ? '1' : '0')) failed.push('haptics');
+    }
+
+    var longpress = activeSegment(root, 'longpress');
+    if (isSwitchOn(root.querySelector('[data-role-inherit="longpress"]')) || !longpress) {
+      removeItem('chat_longpress_' + roleId);
+    } else if (!setItem('chat_longpress_' + roleId, longpress)) failed.push('longpress');
+
+    var ttsOn = isSwitchOn(root.querySelector('[data-role-own="tts"]'));
+    if (!setItem('chat_tts_' + roleId, ttsOn ? '1' : '0')) failed.push('tts');
+    var voiceInput = root.getElementById('roleVoiceId');
+    var voiceId = voiceInput ? String(voiceInput.value || '').trim() : '';
+    if (voiceId) {
+      if (!setItem('chat_voice_id_' + roleId, voiceId)) failed.push('voice');
+    } else {
+      removeItem('chat_voice_id_' + roleId);
+    }
 
     if (failed.length) { toast(root, '角色偏好未完全保存 · STORAGE UNAVAILABLE'); return; }
-    if (unsupported.length) { toast(root, '角色偏好已保存 · ' + unsupported.join(' / ') + ' 覆盖无存储契约'); return; }
-    toast(root, '角色偏好已保存 · ' + roleLabel({ name: (select.options[select.selectedIndex] || {}).textContent }));
+    toast(root, '角色偏好已保存 · ' + String(((select.options[select.selectedIndex] || {}).textContent) || roleId));
 
     var client = cloudClient();
     if (client && typeof client.setCharacterAutonomy === 'function' && typeof client.getStatus === 'function') {
       try {
+        var contactOn = isSwitchOn(root.querySelector('[data-role-own="contact"]'));
         client.getStatus().then(function (status) {
           if (!status || !status.deviceRegistered) return;
           return client.setCharacterAutonomy(roleId, contactOn);
@@ -1364,6 +1491,56 @@
       }, false);
     }
     if (key === '05') {
+      // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
+      var fontsSave = root.querySelector('#fontsPage [data-save-close]');
+      if (fontsSave) fontsSave.addEventListener('click', function () {
+        var selected = root.querySelectorAll('#fontsPage [data-font].selected');
+        var cn = '', latin = '';
+        for (var i = 0; i < selected.length; i++) {
+          var value = String(selected[i].dataset.font || '');
+          if (CN_FONTS.indexOf(value) >= 0) cn = value;
+          else if (LATIN_FONTS.indexOf(value) >= 0) latin = value;
+        }
+        if (cn) setItem('custom_font_family', cn); else removeItem('custom_font_family');
+        if (latin) setItem('custom_font_latin', latin); else removeItem('custom_font_latin');
+        var weight = root.getElementById('fontWeight');
+        if (weight && /^(300|400|500|600)$/.test(String(weight.value))) {
+          setItem('custom_font_weight', String(weight.value));
+        } else {
+          removeItem('custom_font_weight');
+        }
+        toast(root, '字体预设已保存 · 换页后全局生效');
+      });
+      // 桌面布局保存：透明度 + 图标密度
+      var desktopSave = root.querySelector('#desktopPage [data-save-close]');
+      if (desktopSave) desktopSave.addEventListener('click', function () {
+        var opacity = root.getElementById('opacityRange');
+        if (opacity && /^\d+$/.test(String(opacity.value))) {
+          setItem('home_desktop_opacity', String(opacity.value));
+        } else {
+          removeItem('home_desktop_opacity');
+        }
+        var density = root.querySelector('#desktopPage [data-density].selected');
+        if (density && density.dataset.density) {
+          setItem('home_icon_density', String(density.dataset.density));
+        } else {
+          removeItem('home_icon_density');
+        }
+        toast(root, '桌面布局已保存 · 返回桌面即可生效');
+      });
+      // 主题保存：颜色模式独立键，绝不写 maomao_theme（主题模式 classic / liquid-glass）
+      root.addEventListener('click', function () {
+        setTimeout(function () {
+          try {
+            var stored = getJSON('appearance_settings', null);
+            var theme = stored && typeof stored === 'object' ? String(stored.theme || '') : '';
+            if (COLOR_MODES.indexOf(theme) < 0) return;
+            if (!setItem('maomao_color_mode', theme)) {
+              toast(root, '颜色模式未保存 · STORAGE UNAVAILABLE');
+            }
+          } catch (e) {}
+        }, 0);
+      }, false);
       var selectedIcon = '';
       root.addEventListener('click', function (event) {
         var target = event.target;

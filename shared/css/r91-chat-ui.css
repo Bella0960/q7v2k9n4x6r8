@@ -199,21 +199,25 @@ body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-
 .r91-v11-profile .profile-cover.r91-empty-cover .cover-placeholder,
 .r91-v11-profile .profile-cover.r91-empty-cover::after { display:none; }
 
-@media (prefers-color-scheme:dark) {
-  body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish) {
+@media(prefers-color-scheme:dark){body[data-mao-color-mode="system"]:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
     --r91-surface:#171717;
     --r91-ink:#f4f4f4;
     --r91-muted:#b3b3b3;
     --r91-line:#363636;
     --r91-tile:#292929;
-  }
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header) {
+  }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header){
     background:var(--r91-surface);
     color:var(--r91-ink);
-  }
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1) { color:var(--r91-ink); }
-  .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time) { color:var(--r91-muted); }
-}
+  }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1){ color:var(--r91-ink); }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time){ color:var(--r91-muted); }}body[data-mao-color-mode="dark"]:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
+    --r91-surface:#171717;
+    --r91-ink:#f4f4f4;
+    --r91-muted:#b3b3b3;
+    --r91-line:#363636;
+    --r91-tile:#292929;
+  }html[data-mao-color-mode="dark"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header){
+    background:var(--r91-surface);
+    color:var(--r91-ink);
+  }html[data-mao-color-mode="dark"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1){ color:var(--r91-ink); }html[data-mao-color-mode="dark"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time){ color:var(--r91-muted); }
 
 .r91-v11-home .r91-home-share img:not([hidden]) {
   display:block;
@@ -232,19 +236,23 @@ body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-
 .r91-v11-publish .nav-bar { border-bottom:1px solid var(--r91-line); }
 .r91-v11-publish .text-area { font:inherit; line-height:1.65; }
 .r91-v11-publish .setting-row { min-height:49px; }
-@media (prefers-color-scheme:dark) {
-  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-header,.input-dock) {
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-header,.input-dock){
     background:var(--r91-surface) !important;
     color:var(--r91-ink);
-  }
-  .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-user-name,.real-input,.chat-mode-trigger,.voice-input-btn) {
+  }html[data-mao-color-mode="system"] .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-user-name,.real-input,.chat-mode-trigger,.voice-input-btn){
     color:var(--r91-ink) !important;
-  }
-  .r91-v11-detail #plusPanelSheet .plus-item .plus-icon-circle {
+  }html[data-mao-color-mode="system"] .r91-v11-detail #plusPanelSheet .plus-item .plus-icon-circle{
+    background:var(--r91-tile) !important;
+    color:var(--r91-ink) !important;
+  }}html[data-mao-color-mode="dark"] .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-header,.input-dock){
+    background:var(--r91-surface) !important;
+    color:var(--r91-ink);
+  }html[data-mao-color-mode="dark"] .r91-v11-detail .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-user-name,.real-input,.chat-mode-trigger,.voice-input-btn){
+    color:var(--r91-ink) !important;
+  }html[data-mao-color-mode="dark"] .r91-v11-detail #plusPanelSheet .plus-item .plus-icon-circle{
     background:var(--r91-tile) !important;
     color:var(--r91-ink) !important;
   }
-}
 
 .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .wechat-home-header,
 .r91-v11-home .phone-mockup[data-chat-theme-preset="wechat"] .chat-theme-header { display:none !important; }
@@ -299,33 +307,45 @@ body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v
   border-top:1px solid var(--r91-line) !important;
   bottom:env(safe-area-inset-bottom) !important;
 }
-@media (prefers-color-scheme:dark) {
-  body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab {
+@media(prefers-color-scheme:dark){body[data-mao-color-mode="system"]:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab{
+    color:var(--r91-muted) !important;
+  }}body[data-mao-color-mode="dark"]:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-group,.r91-v11-publish) .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab{
     color:var(--r91-muted) !important;
   }
-}
 
-@media (prefers-color-scheme:dark) {
-  .r91-v11-settings :is(.phone-mockup,.cs-stage,.cs-topbar,.settings-card),
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] .r91-v11-settings :is(.phone-mockup,.cs-stage,.cs-topbar,.settings-card),
   .r91-v11-group :is(.phone,.content,.top,.group-settings-dialog,.setting),
   .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav,.contact-stage,.contact-item,.search-box,.quick-entry),
   .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.space-stage,.moments-main-panel,.moment-card),
   .r91-v11-profile :is(.phone-mockup,.profile-content,.menu-card,.menu-row),
-  .r91-v11-publish :is(.phone-mockup,.nav-bar,.main-scroll,.setting-row,.text-area) {
+  .r91-v11-publish :is(.phone-mockup,.nav-bar,.main-scroll,.setting-row,.text-area){
     background-color:var(--r91-surface);
     color:var(--r91-ink);
     border-color:var(--r91-line);
-  }
-  .r91-v11-settings :is(.cs-title,.cs-meta,.setting-title,.item-title),
+  }html[data-mao-color-mode="system"] .r91-v11-settings :is(.cs-title,.cs-meta,.setting-title,.item-title),
   .r91-v11-group :is(.group-home-name,.setting-title),
   .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav-title,.contact-name),
   .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.post-name,.post-text),
   .r91-v11-profile :is(.profile-name,.menu-text),
-  .r91-v11-publish :is(.setting-label,.nav-btn:not(.publish)) {
+  .r91-v11-publish :is(.setting-label,.nav-btn:not(.publish)){
     color:var(--r91-ink);
-  }
-  .r91-v11-group .group-home-tools svg { color:var(--r91-ink); }
-}
+  }html[data-mao-color-mode="system"] .r91-v11-group .group-home-tools svg{ color:var(--r91-ink); }}html[data-mao-color-mode="dark"] .r91-v11-settings :is(.phone-mockup,.cs-stage,.cs-topbar,.settings-card),
+  .r91-v11-group :is(.phone,.content,.top,.group-settings-dialog,.setting),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav,.contact-stage,.contact-item,.search-box,.quick-entry),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.space-stage,.moments-main-panel,.moment-card),
+  .r91-v11-profile :is(.phone-mockup,.profile-content,.menu-card,.menu-row),
+  .r91-v11-publish :is(.phone-mockup,.nav-bar,.main-scroll,.setting-row,.text-area){
+    background-color:var(--r91-surface);
+    color:var(--r91-ink);
+    border-color:var(--r91-line);
+  }html[data-mao-color-mode="dark"] .r91-v11-settings :is(.cs-title,.cs-meta,.setting-title,.item-title),
+  .r91-v11-group :is(.group-home-name,.setting-title),
+  .r91-v11-contacts .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.top-nav-title,.contact-name),
+  .r91-v11-moments .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.post-name,.post-text),
+  .r91-v11-profile :is(.profile-name,.menu-text),
+  .r91-v11-publish :is(.setting-label,.nav-btn:not(.publish)){
+    color:var(--r91-ink);
+  }html[data-mao-color-mode="dark"] .r91-v11-group .group-home-tools svg{ color:var(--r91-ink); }
 
 /* Keep the existing optional return-to-desktop gesture target below, not on
    top of, the four chat navigation buttons. Only V11 mobile dock pages. */
@@ -376,49 +396,41 @@ body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v
 
 /* DELIVERY-037: align the actual dark-mode foreground and its own surface.
    Keep saved message bubbles, wallpapers, WeChat and iMessage settings intact. */
-@media (prefers-color-scheme:dark) {
-  body.chat-light-list.r91-v11-home .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]):not([data-chat-list-theme]) {
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.chat-light-list.r91-v11-home .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]):not([data-chat-list-theme]){
     background-color:var(--r91-surface) !important;
-  }
-  body.chat-light-list.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav {
+  }html[data-mao-color-mode="system"] body.chat-light-list.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav{
     background:var(--r91-surface) !important;
     border-top-color:var(--r91-line) !important;
-  }
-  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab.active { color:var(--r91-ink) !important; }
-  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.r91-conversation-heading) { color:var(--r91-ink) !important; }
-  body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time,.empty-tip) { color:var(--r91-muted) !important; }
-
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) {
+  }html[data-mao-color-mode="system"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab.active{ color:var(--r91-ink) !important; }html[data-mao-color-mode="system"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.r91-conversation-heading){ color:var(--r91-ink) !important; }html[data-mao-color-mode="system"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time,.empty-tip){ color:var(--r91-muted) !important; }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]){
     background-color:var(--r91-surface) !important;
-  }
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header {
+  }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header{
     background:var(--r91-surface) !important;
     color:var(--r91-ink) !important;
-  }
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header :is(.nav-circle-btn,#btn-more-menu,#cloudRoleInbox,.chat-user-name) {
+  }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header :is(.nav-circle-btn,#btn-more-menu,#cloudRoleInbox,.chat-user-name){
     color:var(--r91-ink) !important;
-  }
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header .nav-circle-btn svg[stroke] { stroke:currentColor; }
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form.input-dock {
+  }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header .nav-circle-btn svg[stroke]{ stroke:currentColor; }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form.input-dock{
     background:var(--r91-tile) !important;
     color:var(--r91-ink) !important;
-  }
-  body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form :is(.real-input,.voice-input-btn,.send-icon-btn,.plus-action-btn) {
+  }html[data-mao-color-mode="system"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form :is(.real-input,.voice-input-btn,.send-icon-btn,.plus-action-btn){
     color:var(--r91-ink) !important;
-  }
-
-  body.r91-v11-group { background:var(--r91-surface); color:var(--r91-ink); color-scheme:dark; }
-  body.r91-v11-group .group-home :is(button,.group-home-name) { color:var(--r91-ink); }
-  body.r91-v11-group .group-home :is(.group-home-count,.group-home-expand-label,.group-home-member > span:last-child,.group-home-add-caption,.group-home-row small,.group-settings-status) { color:var(--r91-muted); }
-  body.r91-v11-group .group-home-cover { background-color:var(--r91-tile); }
-  body.r91-v11-group .group-home-avatar { background-color:var(--r91-tile); color:var(--r91-ink); }
-  body.r91-v11-group .group-home-add-icon { border-color:var(--r91-muted); color:var(--r91-muted); }
-  body.r91-v11-group .group-home-row { background:var(--r91-surface); border-color:var(--r91-line); }
-  body.r91-v11-group .group-home-track { background:#454545; border-color:#777; }
-  body.r91-v11-group [aria-checked=true] .group-home-track { background:#b3b3b3; border-color:#b3b3b3; }
-  body.r91-v11-group [aria-checked=true] .group-home-track::after { background:#171717; border-color:#171717; }
-  body.r91-v11-group .group-settings-dialog :is(button,input,textarea) { background:var(--r91-tile); color:var(--r91-ink); border-color:var(--r91-line); }
-}
+  }html[data-mao-color-mode="system"] body.r91-v11-group{ background:var(--r91-surface); color:var(--r91-ink); color-scheme:dark; }html[data-mao-color-mode="system"] body.r91-v11-group .group-home :is(button,.group-home-name){ color:var(--r91-ink); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home :is(.group-home-count,.group-home-expand-label,.group-home-member > span:last-child,.group-home-add-caption,.group-home-row small,.group-settings-status){ color:var(--r91-muted); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home-cover{ background-color:var(--r91-tile); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home-avatar{ background-color:var(--r91-tile); color:var(--r91-ink); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home-add-icon{ border-color:var(--r91-muted); color:var(--r91-muted); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home-row{ background:var(--r91-surface); border-color:var(--r91-line); }html[data-mao-color-mode="system"] body.r91-v11-group .group-home-track{ background:#454545; border-color:#777; }html[data-mao-color-mode="system"] body.r91-v11-group [aria-checked=true] .group-home-track{ background:#b3b3b3; border-color:#b3b3b3; }html[data-mao-color-mode="system"] body.r91-v11-group [aria-checked=true] .group-home-track::after{ background:#171717; border-color:#171717; }html[data-mao-color-mode="system"] body.r91-v11-group .group-settings-dialog :is(button,input,textarea){ background:var(--r91-tile); color:var(--r91-ink); border-color:var(--r91-line); }}html[data-mao-color-mode="dark"] body.chat-light-list.r91-v11-home .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]):not([data-chat-list-theme]){
+    background-color:var(--r91-surface) !important;
+  }html[data-mao-color-mode="dark"] body.chat-light-list.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav{
+    background:var(--r91-surface) !important;
+    border-top-color:var(--r91-line) !important;
+  }html[data-mao-color-mode="dark"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) .floating-nav .nav-tab.active{ color:var(--r91-ink) !important; }html[data-mao-color-mode="dark"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.r91-conversation-heading){ color:var(--r91-ink) !important; }html[data-mao-color-mode="dark"] body.r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time,.empty-tip){ color:var(--r91-muted) !important; }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]){
+    background-color:var(--r91-surface) !important;
+  }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) > .chat-header{
+    background:var(--r91-surface) !important;
+    color:var(--r91-ink) !important;
+  }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header :is(.nav-circle-btn,#btn-more-menu,#cloudRoleInbox,.chat-user-name){
+    color:var(--r91-ink) !important;
+  }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header .nav-circle-btn svg[stroke]{ stroke:currentColor; }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form.input-dock{
+    background:var(--r91-tile) !important;
+    color:var(--r91-ink) !important;
+  }html[data-mao-color-mode="dark"] body.chat-light-detail.r91-v11-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form :is(.real-input,.voice-input-btn,.send-icon-btn,.plus-action-btn){
+    color:var(--r91-ink) !important;
+  }html[data-mao-color-mode="dark"] body.r91-v11-group{ background:var(--r91-surface); color:var(--r91-ink); color-scheme:dark; }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home :is(button,.group-home-name){ color:var(--r91-ink); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home :is(.group-home-count,.group-home-expand-label,.group-home-member > span:last-child,.group-home-add-caption,.group-home-row small,.group-settings-status){ color:var(--r91-muted); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home-cover{ background-color:var(--r91-tile); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home-avatar{ background-color:var(--r91-tile); color:var(--r91-ink); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home-add-icon{ border-color:var(--r91-muted); color:var(--r91-muted); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home-row{ background:var(--r91-surface); border-color:var(--r91-line); }html[data-mao-color-mode="dark"] body.r91-v11-group .group-home-track{ background:#454545; border-color:#777; }html[data-mao-color-mode="dark"] body.r91-v11-group [aria-checked=true] .group-home-track{ background:#b3b3b3; border-color:#b3b3b3; }html[data-mao-color-mode="dark"] body.r91-v11-group [aria-checked=true] .group-home-track::after{ background:#171717; border-color:#171717; }html[data-mao-color-mode="dark"] body.r91-v11-group .group-settings-dialog :is(button,input,textarea){ background:var(--r91-tile); color:var(--r91-ink); border-color:var(--r91-line); }
 
 /* Archive V19 root pages: original 178px two-column text swipe archive.
  * The existing transactional actions and message read pointers remain in r91-chat-ui.js. */
@@ -432,7 +444,7 @@ body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe.reveale
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .archive-pinned{font:8px 'Courier New',monospace;color:#886060;margin-left:5px}
 body.archive-v19-root :is(.chat-avatar,.contact-avatar,.moment-avatar,#coverAvatar,#profileAvatar)>svg{visibility:hidden}
 body.archive-v19-root .archive-v19-rootnav{flex-shrink:0}
-@media(prefers-color-scheme:dark){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}}
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}html[data-mao-color-mode="system"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}}html[data-mao-color-mode="dark"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}html[data-mao-color-mode="dark"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}
 @media(prefers-reduced-motion:reduce){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{transition:none!important}}
 
 /* V19 portrait fallback: an unillustrated solid gray field, never an icon or a letter. */
@@ -444,4 +456,4 @@ body .archive-gray-avatar::before,body .archive-gray-avatar::after{content:none!
 body .archive-gray-group-tile{display:block;min-width:0;min-height:0;width:100%;height:100%;background:#dedede!important;border:0;box-shadow:none}
 body .group-avatar:not(.group-avatar-custom) .archive-gray-group-tile{width:auto;height:auto;flex:1 1 0;aspect-ratio:1}
 body .archive-gray-avatar>svg,body .archive-gray-avatar>img{display:none!important}
-@media(prefers-color-scheme:dark){body :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar),body .archive-gray-group-tile{background:#444!important}}
+@media(prefers-color-scheme:dark){body[data-mao-color-mode="system"] :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar),body .archive-gray-group-tile{background:#444!important}}body[data-mao-color-mode="dark"] :is(.archive-gray-avatar,.archive-v19-portraits-active .msg-avatar.archive-gray-avatar),body .archive-gray-group-tile{background:#444!important}

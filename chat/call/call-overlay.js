@@ -100,6 +100,28 @@
     });
   }
 
+  // call_default_type：未显式指定类型的通话入口（AI 来电接听等）按用户默认类型执行。
+  function defaultCallType() {
+    try { return localStorage.getItem('call_default_type') === 'video' ? 'video' : 'voice'; }
+    catch (error) { return 'voice'; }
+  }
+  // call_ringtone：来电铃声开关（签收默认开启）。用 SoundSystem 既有 'call' 音，不新增音频文件。
+  var inviteRingTimer = null;
+  function startInviteRing() {
+    try {
+      if (localStorage.getItem('call_ringtone') === 'false') return;
+    } catch (error) { /* 读取失败按默认开启处理 */ }
+    if (typeof global.SoundSystem === 'undefined' || typeof global.SoundSystem.play !== 'function') return;
+    stopInviteRing();
+    try { global.SoundSystem.play('call'); } catch (error) {}
+    inviteRingTimer = setInterval(function () {
+      try { global.SoundSystem.play('call'); } catch (error) {}
+    }, 2600);
+  }
+  function stopInviteRing() {
+    if (inviteRingTimer !== null) { clearInterval(inviteRingTimer); inviteRingTimer = null; }
+  }
+
   function start(mode, character) {
     var isGroupCall = mode === 'group' || mode === 'group-video';
     var type = mode === 'video' || mode === 'group-video' ? 'video' : 'voice';
@@ -675,6 +697,7 @@
   function invite(character) {
     if (!character || !character.id || activeSession) return false;
     var roleId = String(character.id);
+    var inviteType = defaultCallType();
     if (activeInvitation) {
       if (activeInvitation.roleId === roleId) return true;
       activeInvitation.close();
@@ -684,12 +707,13 @@
     panel.className = 'maomao-call-invite' + (host === document.body ? ' is-fixed' : '');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
-    panel.setAttribute('aria-label', '语音来电');
+    panel.setAttribute('aria-label', inviteType === 'video' ? '视频来电' : '语音来电');
+    startInviteRing();
     panel.innerHTML = [
       '<div class="maomao-call-invite-card">',
         '<div class="maomao-call-invite-avatar" data-invite-avatar></div>',
         '<strong class="maomao-call-invite-name" data-invite-name></strong>',
-        '<p class="maomao-call-invite-caption">邀请你语音通话</p>',
+        '<p class="maomao-call-invite-caption">' + (inviteType === 'video' ? '邀请你视频通话' : '邀请你语音通话') + '</p>',
         '<div class="maomao-call-invite-actions">',
           '<button type="button" data-invite-action="decline">拒绝</button>',
           '<button type="button" data-invite-action="accept">接听</button>',
@@ -703,7 +727,8 @@
       if (event.key === 'Escape') dismiss();
     }
     function dismiss() {
-      panel.remove();
+      stopInviteRing();
+        panel.remove();
       document.removeEventListener('keydown', onKeydown);
       if (activeInvitation && activeInvitation.element === panel) activeInvitation = null;
     }
@@ -712,7 +737,7 @@
       if (!button || !panel.contains(button)) return;
       var action = button.getAttribute('data-invite-action');
       dismiss();
-      if (action === 'accept' && !start('voice', character)) {
+      if (action === 'accept' && !start(inviteType, character)) {
         if (typeof global.showToast === 'function') global.showToast('语音通话暂不可用');
       }
     });

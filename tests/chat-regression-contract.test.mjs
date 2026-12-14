@@ -2438,7 +2438,9 @@ test('chat detail classic inline scripts parse before chat handlers are attached
 
 test('chat detail: generated cards and manual stickers render only after history persistence succeeds', () => {
   assert.match(detail, /function insertIncomingCallCard\(historyList\)[\s\S]*?if \(!await appendChatSafely\(\[cardMsg\]\)\)[\s\S]*?return false[\s\S]*?return true/);
-  assert.match(detail, /if \(await insertIncomingCallCard\(historyList\)\) maybeAutoIncomingCall\(\)/);
+  // V9 R4：来电卡持久化成功才允许来电；call_ai_initiate 为总开关，call_dnd 仅静默弹层。
+  assert.match(detail, /callAiInitiate = localStorage\.getItem\('call_ai_initiate'\) === 'true'/);
+  assert.match(detail, /if \(await insertIncomingCallCard\(historyList\)\) \{\s*if \(!callDnd\) maybeAutoIncomingCall\(\);\s*\}/);
   assert.match(detail, /function insertVImageCards\(historyList, descs\)[\s\S]*?if \(!await appendChatSafely\(cards\)\)[\s\S]*?historyList\.length = previousLength[\s\S]*?return false/);
   assert.match(detail, /function insertPayCards\(historyList, items\)[\s\S]*?if \(!await saveMessagesAtomically\(historyList\)\)[\s\S]*?previousTransferStates\.forEach/);
   assert.match(detail, /if \(!await appendChatSafely\(\[msg\]\)\)[\s\S]*?表情没有保存到聊天记录[\s\S]*?return false[\s\S]*?sendMsg\(/);

@@ -23,9 +23,24 @@
         return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
     }
 
+    // 角色级作用域：由聊天页注入「当前角色是否允许震动」的解析器，
+    // 让角色独立偏好真正覆盖全局默认（undefined / 非函数 = 只看全局键）。
+    var scopeResolver = null;
+
     function isEnabled() {
+        if (typeof scopeResolver === 'function') {
+            try {
+                var scoped = scopeResolver();
+                if (typeof scoped === 'boolean') return scoped;
+            } catch (err) { /* 解析失败回退全局键，不因角色配置损坏而静音 */ }
+        }
         try { return root.localStorage.getItem(STORAGE_KEY) !== '0'; }
         catch (err) { return true; }
+    }
+
+    function setScopeResolver(resolver) {
+        scopeResolver = typeof resolver === 'function' ? resolver : null;
+        return true;
     }
 
     function setEnabled(value) {
@@ -73,6 +88,7 @@
         supported: supported,
         isEnabled: isEnabled,
         setEnabled: setEnabled,
+        setScopeResolver: setScopeResolver,
         register: register,
         trigger: trigger
     });

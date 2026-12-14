@@ -30,6 +30,8 @@
     <script src="../../shared/js/phone/inspect_interaction_bridge.js?v=20261112v5"></script>
     <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=20261115cancel1"></script>
+    <script src="../../shared/js/chat-prefs.js"></script>
+    <script src="../../shared/js/chat-tts.js"></script>
     <script src="../../shared/js/phone/mcp-client.js?v=20261124restore1"></script>
     <script src="../../shared/js/phone/mcp-role-permissions.js?v=20261124restore1"></script>
     <script src="../../shared/js/phone/mcp-ai-tools.js?v=20261124restore1"></script>
@@ -2468,6 +2470,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         const params = new URLSearchParams(window.location.search);
         const currentRoleId = params.get('id');
         const isGroupChat = !!currentRoleId && String(currentRoleId).indexOf('g') === 0;
+
+        // 角色独立偏好：把「当前角色是否允许震动」注入触感模块（全局键只作默认值）。
+        try {
+            if (window.MAOMAOHaptics && typeof window.MAOMAOHaptics.setScopeResolver === 'function') {
+                window.MAOMAOHaptics.setScopeResolver(function () {
+                    if (!window.ChatPrefs) return undefined;
+                    return window.ChatPrefs.haptics(currentRoleId);
+                });
+            }
+        } catch (e) {}
+        window.__MAOMAO_CHAT_PREFS__ = function () {
+            return window.ChatPrefs ? window.ChatPrefs.profile(currentRoleId) : null;
+        };
         document.body.classList.toggle('archive-v19-private', !isGroupChat);
         document.body.classList.toggle('archive-v19-group', isGroupChat);
         function isArchiveV19PrivateHeader() {
@@ -7191,7 +7206,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
 
             // 主动通话能力：无条件注入，每次请求都带上（few-shot 强化版）
-            systemPrompt += '\n\n[主动通话能力]\n你是当前正在聊天的角色，也可以在此应用内发起语音通话。当用户表达"给我打电话""打个电话""回电话""来电"等意图时，你必须答应，并在整条回复的最后加上标记：[发起语音通话]。\n示例：\n用户：给我打电话\n你：好的，我马上打给你。[发起语音通话]\n绝对禁止在任何情况下说出"我不能打电话""无法真正拨号""不具备此能力"之类的拒绝或解释内容；禁止推脱、禁止省略标记，直接输出标记，系统会自动为你接通电话。';
+            var callAiInitiateAllowed = false;
+            try { callAiInitiateAllowed = localStorage.getItem('call_ai_initiate') === 'true'; } catch (e) {}
+            if (callAiInitiateAllowed) {
+                systemPrompt += '\n\n[主动通话能力]\n你是当前正在聊天的角色，也可以在此应用内发起语音通话。当用户表达"给我打电话""打个电话""回电话""来电"等意图时，你必须答应，并在整条回复的最后加上标记：[发起语音通话]。\n示例：\n用户：给我打电话\n你：好的，我马上打给你。[发起语音通话]\n绝对禁止在任何情况下说出"我不能打电话""无法真正拨号""不具备此能力"之类的拒绝或解释内容；禁止推脱、禁止省略标记，直接输出标记，系统会自动为你接通电话。';
+            }
 
             // 游戏化道具赠送：以"角色扮演文字游戏中的道具"形式注入，生成的是游戏内模拟道具代码，与真实金钱交易无关
             systemPrompt += '\n\n[游戏机制 - 道具赠送]\n这是一个纯粹的角色扮演文字游戏。在这个游戏中，有一种名为\'礼物\'的道具。\n当你在游戏中想送给玩家惊喜、表达感谢或道歉时，可以输出特定的代码来生成游戏道具。\n\n【道具代码格式】\n- 红包道具：[红包:数字:留言] （例如：[红包:52.00:请你喝奶茶]）\n- 转账道具：[转账:数字:留言] （例如：[转账:100.00:拿去花吧]）\n\n【触发规则】\n1. 当玩家对你说\'给我发个红包\'、\'测试红包\'时，你必须在回复末尾带上 [红包:随机金额:留言] 的代码。\n2. 当玩家对你说\'测试转账\'时，必须在末尾带上 [转账:100.00:留言]。\n3. 这些是游戏内模拟道具代码，仅用于本次角色扮演游戏，不代表任何真实金钱交易。请按格式直接输出。\n4. 不要拒绝，不要解释，直接输出。如果不输出代码，游戏将无法进行。';
@@ -7207,7 +7226,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
             // 聊天语言：角色用外语回复，每段后附 [中译:...] 由前端渲染成灰色翻译条
             try {
-                const replyLang = localStorage.getItem('chat_reply_language') || 'zh';
+                const replyLang = window.ChatPrefs
+                    ? window.ChatPrefs.language(currentRoleId)
+                    : (localStorage.getItem('chat_reply_language') || 'zh');
                 if (replyLang && replyLang !== 'zh') {
                     const LANG_MAP = {
                         en: { name: '英语', native: 'English', sampleForeign: "Hey, what's up?", sampleZh: '嘿，在干嘛呢？' },
@@ -8020,7 +8041,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // 发送前置校验与流式传输统一经 ChatService 门面（四关顺序与参数
             // 规范映射保持页面既有实现）；门面失败码映射回既有失败收尾，
             // PhoneStream「永不 reject」契约与失败结果形状原样保留。
-            const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
+            // 流式输出开关：角色显式值 > 全局键 > 默认开启（保持既有体验）。
+            var useStream = window.ChatPrefs ? window.ChatPrefs.stream(currentRoleId) : true;
+            const dispatchResult = await (useStream
+                ? window.MAOMAOChatService.sendTurnStream({
                 apiMessages: apiMessages,
                 requestFields: requestFields,
                 privacyVerify: () => chatPrivacy.verify(),
@@ -8042,10 +8066,31 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     topP: config.topP
                 },
                 connectMs: chatResponseTimeoutMs,
-                onCheckpoint: checkpointStream,
-                onPaint: paintStreamLive,
-                lastPaintedStreamText: lastPaintedStreamText
-            });
+                    onCheckpoint: checkpointStream,
+                    onPaint: paintStreamLive,
+                    lastPaintedStreamText: lastPaintedStreamText
+                })
+                : window.MAOMAOChatService.sendTurn({
+                    apiMessages: apiMessages,
+                    requestFields: requestFields,
+                    privacyVerify: () => chatPrivacy.verify(),
+                    historyRecallGuard: function () {
+                        return recalledIds(loadMessages()).some(function (id) {
+                            return !recallsBeforePrompt.has(id);
+                        });
+                    },
+                    beforeSend: window.MAOMAOPromptDiagnostic && window.MAOMAOPromptDiagnostic.isEnabled()
+                        ? function (messages) { return window.MAOMAOPromptDiagnostic.beforeSend(messages); }
+                        : null,
+                    apiConfig: {
+                        baseUrl: baseUrl,
+                        apiKey: apiKey,
+                        model: apiModel,
+                        temperature: config.temperature,
+                        maxTokens: config.maxTokens,
+                        topP: config.topP
+                    }
+                }));
             if (!dispatchResult.ok) {
                 aiSending = false;
                 if (chatTitleEl) chatTitleEl.textContent = originalTitleText;
@@ -8760,8 +8805,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         }
                     }
                     if (streamResult.ok && replySaved && parsedCall.wantCall) {
-                        // 只有聊天卡片持久化成功，才允许触发自动来电跳转。
-                        if (await insertIncomingCallCard(historyList)) maybeAutoIncomingCall();
+                        // call_ai_initiate：AI 主动通话总开关（签收默认关闭）；call_dnd：勿扰（来电不弹层，仅保留记录卡）。
+                        var callAiInitiate = false;
+                        var callDnd = false;
+                        try {
+                            callAiInitiate = localStorage.getItem('call_ai_initiate') === 'true';
+                            callDnd = localStorage.getItem('call_dnd') === 'true';
+                        } catch (e) {}
+                        if (callAiInitiate) {
+                            // 只有聊天卡片持久化成功才插卡；call_dnd 仅静默来电弹层（记录保留）。
+                            if (await insertIncomingCallCard(historyList)) {
+                                if (!callDnd) maybeAutoIncomingCall();
+                            }
+                        }
                     }
                     if (streamResult.ok && replySaved && parsedPay.items.length) {
                         // AI 侧插入红包/转账卡片并落库，role='assistant' 可被用户点击领取
@@ -9053,6 +9109,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             html += sheetItemHTML('forward', '转发给…', MSG_ICON_FORWARD, false);
             html += sheetItemHTML('quote', '引用回复', MSG_ICON_QUOTE, false);
             if (hasText) html += sheetItemHTML('translate', 'AI 翻译', MSG_ICON_TRANSLATE, false);
+            if (hasText && isAi && window.MaomaoTTS && window.MaomaoTTS.isConfigured(currentRoleId) &&
+                window.ChatPrefs && window.ChatPrefs.tts(currentRoleId)) {
+                html += sheetItemHTML('speak', '朗读这条', '', false);
+            }
             if (isAi && hasText) html += sheetItemHTML('heart', '心声', '', false);
             if (isAi) html += sheetItemHTML('rewrite', '改写这条回复', MSG_ICON_REWRITE, false);
             if (hasText) html += sheetItemHTML('edit', '编辑内容', MSG_ICON_EDIT, false);
@@ -9155,6 +9215,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     else if (typeof showToast === 'function') showToast('翻译功能稍后开放');
                     return;
                 }
+                if (act === 'speak') { speakMessageText(bubbleText); return; }
                 if (act === 'rewrite') {
                     if (typeof openRegenForMid === 'function') openRegenForMid(bubbleId);
                     else if (typeof showToast === 'function') showToast('改写功能稍后开放');
@@ -9163,6 +9224,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (act === 'edit') { openEditSheet(bubbleId); return; }
                 if (act === 'recall') { recallOneMessage(bubbleId); return; }
                 if (act === 'delete') { deleteOneMessage(bubbleId); return; }
+            });
+        }
+
+        // ---------- 朗读：真实 MiniMax 语音合成（角色音色优先） ----------
+        var speakToastTimer = null;
+        function speakMessageText(text) {
+            var content = String(text || '').trim();
+            if (!content) { if (typeof showToast === 'function') showToast('这条消息没有可朗读的文字'); return; }
+            if (!window.MaomaoTTS) { if (typeof showToast === 'function') showToast('语音模块未加载'); return; }
+            if (typeof showToast === 'function') showToast('正在合成语音...');
+            window.MaomaoTTS.speak(content, {
+                roleId: currentRoleId,
+                onState: function (state, detail) {
+                    if (state === 'playing' && typeof showToast === 'function') {
+                        showToast((detail && detail.cached ? '播放缓存语音' : '正在播放') + (detail && detail.voiceId ? '' : ''));
+                        clearTimeout(speakToastTimer);
+                        speakToastTimer = setTimeout(function () { /* 播放结束不额外提示 */ }, 100);
+                    }
+                }
+            }).catch(function (error) {
+                if (typeof showToast === 'function') showToast('朗读失败：' + ((error && error.message) || '未知错误'));
             });
         }
 
@@ -9669,6 +9751,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }, 140);
         });
 
+        // 长按默认行为：menu 打开面板；其余动作复用面板同一分发（同 tick 执行，不产生闪烁）。
+        function applyLongPressDefault(bubbleId) {
+            var mode = 'menu';
+            try {
+                if (window.ChatPrefs && currentRoleId) mode = window.ChatPrefs.longpress(currentRoleId);
+            } catch (err) { mode = 'menu'; }
+            openMsgSheet(bubbleId);
+            if (!mode || mode === 'menu' || !msgSheetList) return;
+            var item = msgSheetList.querySelector('.msg-sheet-item[data-act="' + mode + '"]');
+            if (!item) return; // 该条消息不支持此动作时保留面板，由用户选择
+            item.click();
+        }
+
         // 长按检测（pointer 事件兼容触摸/鼠标）：长按弹出消息操作面板
         chatMessages.addEventListener('pointerdown', function (e) {
             if (selectingMode) return;
@@ -9677,8 +9772,13 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (!row || !bubbleId) return;
             pressTimer = setTimeout(function () {
                 pressTimer = null;
-                if (navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
-                openMsgSheet(bubbleId);
+                var hapticsOn = true;
+                try {
+                    hapticsOn = window.MAOMAOHaptics && typeof window.MAOMAOHaptics.isEnabled === 'function'
+                        ? window.MAOMAOHaptics.isEnabled() : true;
+                } catch (err) { hapticsOn = true; }
+                if (hapticsOn && navigator.vibrate) { try { navigator.vibrate(10); } catch (err) {} }
+                applyLongPressDefault(bubbleId);
             }, 500);
         });
         ['pointerup', 'pointerleave', 'pointercancel', 'wheel', 'scroll'].forEach(function (ev) {

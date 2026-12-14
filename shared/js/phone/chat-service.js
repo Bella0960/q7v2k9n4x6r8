@@ -128,4 +128,77 @@
       } };
     }
   };
+
+  /* 非流式单轮发送（同一四关校验；供「流式输出=关闭」时使用）。
+   * 返回形状与 sendTurnStream 完全一致，页面收尾逻辑无需分支感知。 */
+  NS.sendTurn = async function (opts) {
+    opts = opts || {};
+    var phoneContext = global.PhoneContext;
+    if (!phoneContext || typeof phoneContext.checkFinalMessages !== 'function') {
+      return { ok: false, code: 'PAYLOAD_GATE_UNAVAILABLE' };
+    }
+    var messages = opts.apiMessages;
+    if (!Array.isArray(messages)) return { ok: false, code: 'FINAL_PAYLOAD_BUDGET' };
+    var requestFields = opts.requestFields;
+
+    try {
+      if (!phoneContext.checkFinalMessages(messages, requestFields).ok) {
+        return { ok: false, code: 'FINAL_PAYLOAD_BUDGET' };
+      }
+      var inspected = JSON.stringify(messages);
+      if (typeof opts.beforeSend === 'function') await opts.beforeSend(messages);
+      if (JSON.stringify(messages) !== inspected ||
+          !phoneContext.checkFinalMessages(messages, requestFields).ok) {
+        return { ok: false, code: 'PAYLOAD_CHANGED' };
+      }
+      if (typeof opts.privacyVerify === 'function') opts.privacyVerify();
+      if (typeof opts.historyRecallGuard === 'function' && opts.historyRecallGuard()) {
+        return { ok: false, code: 'HISTORY_RECALLED' };
+      }
+    } catch (error) {
+      return { ok: false, code: 'PRE_DISPATCH_DENIED',
+        detail: String(error && error.message || error) };
+    }
+
+    var config = opts.apiConfig || {};
+    var baseUrl = String(config.baseUrl || '');
+    if (!baseUrl) return { ok: false, code: 'STREAM_UNAVAILABLE' };
+    var url = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
+    var body = {
+      model: config.model,
+      messages: messages,
+      temperature: config.temperature != null ? config.temperature : 0.7,
+      stream: false
+    };
+    if (Number(config.maxTokens) > 0) body.max_tokens = Math.floor(Number(config.maxTokens));
+    if (Number(config.topP) > 0 && Number(config.topP) < 1) body.top_p = Number(config.topP);
+
+    try {
+      var response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + String(config.apiKey || '') },
+        body: JSON.stringify(body),
+        signal: typeof opts.signal === 'object' && opts.signal ? opts.signal : undefined
+      });
+      if (!response.ok) {
+        var detail = '';
+        try { detail = String(await response.text() || '').slice(0, 200); } catch (textError) {}
+        return { ok: true, streamResult: { ok: false, fullText: '', error: { kind: 'http', status: response.status, detail: detail } } };
+      }
+      var data = await response.json();
+      var choice = data && data.choices && data.choices[0];
+      var content = choice && choice.message ? choice.message.content : '';
+      var fullText = typeof content === 'string' ? content
+        : (Array.isArray(content) ? content.map(function (part) {
+            return typeof (part && part.text) === 'string' ? part.text : '';
+          }).join('') : '');
+      return { ok: true, streamResult: { ok: true, fullText: fullText, error: null } };
+    } catch (error) {
+      return { ok: true, streamResult: {
+        ok: false,
+        fullText: '',
+        error: { kind: 'network', detail: String(error && error.message || error) }
+      } };
+    }
+  };
 })(window);

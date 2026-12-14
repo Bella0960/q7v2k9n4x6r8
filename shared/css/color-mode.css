@@ -1,0 +1,82 @@
+/* MAOMAO 颜色模式 / 外观运行时样式层
+ *
+ * 管理界面配色（浅色 / 深色 / 跟随系统），与主题模式（classic / liquid-glass，maomao_theme）相互独立：
+ *   - 主题模式决定质感（液态玻璃 / 经典）
+ *   - 颜色模式决定明暗（本文件）
+ * 键：
+ *   maomao_color_mode       light | dark | system（缺省 = system，保持既有行为）
+ *   home_icon_density       compact | balanced | spacious
+ *   home_desktop_opacity    '20'..'100'（桌面脚本写入 --icon-bg 时混合）
+ *   custom_font_family      songti | heiti | system（中文字体家族预设）
+ *   custom_font_latin       mono | serif | sans（英文数字字体预设）
+ *   custom_font_weight      '300'..'600'
+ *   app_page_wallpaper      APP 页面底图（IndexedDB，appearance-runtime 读取）
+ */
+
+/* ---------- 颜色模式基础 ---------- */
+:root[data-mao-color-mode="dark"] { color-scheme: dark; }
+:root[data-mao-color-mode="light"] { color-scheme: light; }
+:root[data-mao-color-mode="system"] { color-scheme: light dark; }
+
+/* ---------- APP 页面底图（前景文字、输入框与控件保持原样） ---------- */
+:root[data-mao-app-bg="1"] body {
+  background-image: var(--mao-app-bg-img, none) !important;
+  background-size: cover !important;
+  background-position: center !important;
+  background-attachment: fixed !important;
+  background-repeat: no-repeat !important;
+}
+
+/* ---------- 桌面图标密度 ---------- */
+:root[data-mao-icon-density="compact"] .app-grid { gap: 10px 8px !important; }
+:root[data-mao-icon-density="spacious"] .app-grid { gap: 18px 14px !important; }
+
+/* ---------- 字体家族 / 字重（自定义字体文件优先：active_font_preset_id 存在时运行时不再注入家族） ---------- */
+:root[data-mao-font-family] body,
+:root[data-mao-font-family] h1, :root[data-mao-font-family] h2, :root[data-mao-font-family] h3,
+:root[data-mao-font-family] h4, :root[data-mao-font-family] h5, :root[data-mao-font-family] h6,
+:root[data-mao-font-family] p,
+:root[data-mao-font-family] span:not([class*="icon"]):not([class*="Icon"]),
+:root[data-mao-font-family] a, :root[data-mao-font-family] button, :root[data-mao-font-family] input,
+:root[data-mao-font-family] textarea, :root[data-mao-font-family] select, :root[data-mao-font-family] label,
+:root[data-mao-font-family] small, :root[data-mao-font-family] strong, :root[data-mao-font-family] b,
+:root[data-mao-font-family] em, :root[data-mao-font-family] li, :root[data-mao-font-family] td,
+:root[data-mao-font-family] th {
+  font-family: var(--mao-font-stack, inherit) !important;
+}
+:root[data-mao-font-weight="300"] body { font-weight: 300 !important; }
+:root[data-mao-font-weight="400"] body { font-weight: 400 !important; }
+:root[data-mao-font-weight="500"] body { font-weight: 500 !important; }
+:root[data-mao-font-weight="600"] body { font-weight: 600 !important; }
+
+/* ---------- 桌面深色层（index.html 桌面结构；其他页面按各自既有深色样式生效） ---------- */
+:root[data-mao-color-mode="dark"] body.maomao-home,
+:root[data-mao-color-mode="dark"] body.maomao-home .phone {
+  background-color: #0F1113 !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .status-bar,
+:root[data-mao-color-mode="dark"] body.maomao-home .status-icons,
+:root[data-mao-color-mode="dark"] body.maomao-home .status-bar .time,
+:root[data-mao-color-mode="dark"] body.maomao-home .widget-motto {
+  color: #B8BCC2 !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .app-icon {
+  background: var(--icon-bg, rgba(30, 33, 36, 0.92)) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .app-icon svg {
+  stroke: #E6E9EC !important;
+  color: #E6E9EC !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .app-name {
+  color: #A9AEB5 !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .dock-bar {
+  background: rgba(26, 29, 32, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.5) !important;
+}
+:root[data-mao-color-mode="dark"] body.maomao-home .dock-bar .app-name {
+  color: #A9AEB5 !important;
+}

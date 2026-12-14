@@ -133,11 +133,12 @@ async function openTab(page, index, title) {
     const host = document.querySelector('.v9-shadow-host[data-v9-page="05"]');
     return host.shadowRoot.getElementById('toast').textContent;
   });
-  const appKey = await page.evaluate(async () => {
+  // 第四阶段：appearance-runtime 让 APP 底图有了真实消费方（app_page_wallpaper），应真实保存
+  const appStored = await page.evaluate(async () => {
     const value = await window.MAOMAOWallpaperStore.getByKey('app_page_wallpaper');
-    return !value;
+    return typeof value === 'string' && value.indexOf('data:image/jpeg') === 0;
   });
-  check('05 APP 页面底图如实登记无消费方（不伪造保存）', appKey && /无既有消费方/.test(appToast), appToast);
+  check('05 APP 页面底图写入 app_page_wallpaper（appearance-runtime 消费）', appStored, appToast);
 
   const chatConfig = await page.evaluate(() => {
     const cfg = JSON.parse(localStorage.getItem('beauty_chat_global_v1') || 'null');
