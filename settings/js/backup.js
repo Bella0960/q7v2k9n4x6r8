@@ -2081,4 +2081,15 @@
         });
         secretBox.addEventListener('click', function (e) { e.stopPropagation(); });
     }
+
+    // V9 独立设置页集成：暴露正式备份/恢复引擎供新版「数据与备份」控件直接复用。
+    // 纯加法，不改变本页原有绑定与行为。
+    window.MAOMAOBackupEngine = {
+        exportAll: function () { return doExport(''); },
+        exportScope: function (scope) { return doExport(scope); },
+        importFile: function (file, scope) { return handleImportFile(file, scope); },
+        validate: function (obj) { return validateBackup(obj); },
+        snapshot: snapshot,
+        restore: restore
+    };
 })();

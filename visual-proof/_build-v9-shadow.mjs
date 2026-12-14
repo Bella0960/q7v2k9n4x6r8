@@ -40,7 +40,7 @@ const pages = manifest.map(meta => {
     'sticker_libraries_v19_preview': 'sticker_libraries',
     'call_settings_v19_preview': 'call_settings',
     'regex-filter-v19-preview': 'regex_rules',
-    'companion-protocol-v19-local-preview': 'companion_protocol',
+    'companion-protocol-v19-local-preview': 'chat_rp_protocol_',
     'external-tools-v19-v2-preview-services': 'external_tools_services',
     'chat-experience-v19-v2-preview': 'chat_experience_settings',
     'v19-voice-page-preview': 'voice_settings',
@@ -58,8 +58,7 @@ const pages = manifest.map(meta => {
   let body = bodyM ? bodyM[1] : '';
   let scripts = [...body.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x => x[1]);
   // R3 继承：配置刷新恢复。签收页样机只写不读，这里在 IIFE 内注入读取真实键的恢复钩子（不改视觉 DOM）。
-  if (meta.key === '05') {
-    scripts = scripts.map(code => {
+  if (meta.key === '05') {    scripts = scripts.map(code => {
       const restoreHook = `
   /* V9 真实业务：刷新后从 appearance_settings 恢复 */
   try { const saved=JSON.parse(localStorage.getItem('appearance_settings')||'null');
@@ -72,6 +71,82 @@ const pages = manifest.map(meta => {
   } catch(e) {}
 `;
       return code.replace(/\}\)\(\);\s*$/, restoreHook + '\n})();');
+    });
+  }
+  // 11 贴纸管理：大图走现有媒体存储（MAOMAOWallpaperStore → IndexedDB），localStorage 仅存引用，
+  // 解决大图片撑爆 localStorage 配额的风险；视觉与交互不变。
+  if (meta.key === '11') {
+    scripts = scripts.map(code => {
+      let c = code;
+      // 1) 保存时剥离大 dataUrl 到 IndexedDB
+      c = c.replace(
+        "  const saveLibraries = (items) => {\n    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); return true; }\n    catch (_) { toast('预览存储空间不足'); return false; }\n  };",
+        `  const saveLibraries = (items) => {
+    try {
+      var _store = window.MAOMAOWallpaperStore;
+      if (_store && typeof _store.saveByKey === 'function') {
+        (items || []).forEach(function (lib) {
+          if (!lib || !Array.isArray(lib.stickers)) return;
+          lib.stickers.forEach(function (st) {
+            if (st && typeof st.img === 'string' && st.img.indexOf('data:image/') === 0 && st.img.length > 60000) {
+              var mediaKey = 'sticker_media_' + st.id;
+              try { _store.saveByKey(mediaKey, st.img).catch(function () {}); st.mediaKey = mediaKey; st.img = ''; } catch (e) {}
+            }
+          });
+        });
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); return true;
+    }
+    catch (_) { toast('预览存储空间不足'); return false; }
+  };
+  // 媒体存储回读：把 IndexedDB 中的大图补回 img 元素（不改变布局）
+  const hydrateMedia = (imgEl, sticker) => {
+    if (!imgEl || !sticker) return;
+    var _store = window.MAOMAOWallpaperStore;
+    if (sticker.mediaKey && _store && typeof _store.getByKey === 'function') {
+      _store.getByKey(sticker.mediaKey).then(function (url) { if (url) imgEl.src = url; }).catch(function () {});
+    }
+  };`
+      );
+      // 2) 渲染处补图（封面 + 列表缩略图）
+      // makeCover 原条件只认 sticker.img；媒体化后 img 已剥离到 IndexedDB，需同时认 mediaKey
+      c = c.replace(
+        "if (sticker && sticker.img) {",
+        "if (sticker && (sticker.img || sticker.mediaKey)) {"
+      );
+      c = c.replace(
+        "const img = document.createElement('img'); img.src = sticker.img; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer';",
+        "const img = document.createElement('img'); if (sticker.img) img.src = sticker.img; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; hydrateMedia(img, sticker);"
+      );
+      c = c.replace(
+        "const img = document.createElement('img'); img.src = sticker.img; img.alt = sticker.desc || '贴纸'; img.loading='lazy'; img.referrerPolicy='no-referrer';",
+        "const img = document.createElement('img'); if (sticker.img) img.src = sticker.img; img.alt = sticker.desc || '贴纸'; img.loading='lazy'; img.referrerPolicy='no-referrer'; hydrateMedia(img, sticker);"
+      );
+      return c;
+    });
+  }
+  // 12 数据与备份：新版已有控件（EXPORT / SELECT FILE / EXPORT-SELECTED / RESTORE-SELECTED）
+  // 直接接正式备份恢复引擎 window.MAOMAOBackupEngine（backup.js schema2），不回退旧版设置界面。
+  if (meta.key === '12') {
+    scripts = scripts.map(code => {
+      const wire = `
+  /* V9 真实业务：接正式备份/恢复引擎（复用 settings/js/backup.js，不显示旧版界面） */
+  try {
+    const eng = window.MAOMAOBackupEngine;
+    if (eng && typeof eng.exportAll === 'function') {
+      const stop = (handler) => (e) => { e.stopImmediatePropagation(); e.preventDefault(); handler(e); };
+      const ex = document.getElementById('exportFullBtn');
+      if (ex) ex.addEventListener('click', stop(() => { eng.exportAll(); }), true);
+      const exm = document.getElementById('exportModuleBtn');
+      if (exm) exm.addEventListener('click', stop(() => { eng.exportScope(typeof selected!=='undefined' ? selected : ''); }), true);
+      const ff = document.getElementById('fullFile');
+      if (ff) ff.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value=''; if (f) eng.importFile(f); }, true);
+      const mf = document.getElementById('moduleFile');
+      if (mf) mf.addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value=''; if (f) eng.importFile(f, typeof selected!=='undefined' ? selected : ''); }, true);
+    }
+  } catch(e) {}
+`;
+      return code.replace(/\}\)\(\);\s*$/, wire + '\n})();');
     });
   }
   body = body.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '').trim();
@@ -126,8 +201,7 @@ const mounter = `
     '03': 'voice_settings',
     '04': 'cloud_devices'
   };
-  function restoreSaved(root, key) {
-    const storeKey = RESTORE_MAP[key]; if (!storeKey) return;
+  function restoreSaved(root, key) {    const storeKey = RESTORE_MAP[key]; if (!storeKey) return;
     const raw = localStorage.getItem(storeKey); if (!raw) return;
     const data = JSON.parse(raw); if (!data || typeof data !== 'object' && !Array.isArray(data)) return;
     // 外观：主题/字号/开关——点击签收页自身控件触发其内部 apply 逻辑
@@ -163,6 +237,24 @@ const mounter = `
     });
     // R3 继承：配置刷新恢复——通过触发签收页自身控件，复用其内部逻辑（不改视觉 DOM）。
     try { restoreSaved(root, key); } catch (e) {}
+    // 外观页：保存时把签收页设置同步到项目真实业务键（maomao_theme / font_size_global），
+    // 让聊天等应用真正消费到；签收页自身对象键保留作变更记录。
+    if (key === '05') {
+      try {
+        const saveBtn = root.getElementById('saveSettings');
+        if (saveBtn) saveBtn.addEventListener('click', () => {
+          try {
+            const st = JSON.parse(localStorage.getItem('appearance_settings') || 'null');
+            if (!st) return;
+            if (st.theme) {
+              const dark = st.theme === 'dark' || (st.theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+              localStorage.setItem('maomao_theme', dark ? 'dark' : 'light');
+            }
+            if (st.fontSize) localStorage.setItem('font_size_global', String(st.fontSize));
+          } catch (e) {}
+        });
+      } catch (e) {}
+    }
     mounted.set(key, root);
   }
   const orig = window.setActive;
@@ -176,6 +268,8 @@ const mounter = `
 </script>
 `;
 const bodyEnd = shell.lastIndexOf('</body>');
-shell = shell.slice(0, bodyEnd) + mounter + shell.slice(bodyEnd);
+// 正式备份/恢复引擎：backup-modules.js 必须先于 backup.js（项目契约）
+const engineScripts = '<script src="../shared/js/wallpaper-store.js"><\/script>\n<script src="js/backup-modules.js"><\/script>\n<script src="js/backup.js"><\/script>\n';
+shell = shell.slice(0, bodyEnd) + engineScripts + mounter + shell.slice(bodyEnd);
 writeFileSync('settings/settings.html', shell);
 console.log('built shadow version bytes=' + shell.length);
