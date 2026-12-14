@@ -133,7 +133,9 @@ test('diary real mobile browser: separate user comments from role-authored diari
     assert.match(personCall.system,/自己的备忘录/);
     await page.evaluate(()=>window.finishPersonWrite('整理乐谱'));
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem('maomao_diary_entries_v1')).some(e=>e.author==='roleB'&&e.noteType==='备忘'&&e.content==='整理乐谱'));
-    await page.locator('.entry-card').filter({hasText:'整理乐谱'}).waitFor();
+    // V19 V4 视觉（签收原件）：home 为今日页 + 时间碎片（entry-card 仅用于 calendar/favorites 视图），
+    // 备忘写入后作为最新碎片出现在 home 的 fragments 区，data-open-entry 打开阅读器。
+    await page.locator('#fragments .fragment').filter({hasText:'整理乐谱'}).waitFor();
     assert.equal(await page.evaluate(()=>PhoneStorage.getCurrentContactId()),'roleA');
     const memo=(await records()).find(e=>e.author==='roleB'&&e.noteType==='备忘');
     await page.locator('[data-open-entry="'+memo.id+'"]').click();
