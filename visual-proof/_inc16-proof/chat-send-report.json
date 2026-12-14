@@ -1,0 +1,25 @@
+{
+  "checkedAt": "2026-12-14T09:25:14.503Z",
+  "structure": {
+    "editableTag": "TEXTAREA",
+    "editableId": "chat-input",
+    "sendText": "",
+    "bubbleCount": 4
+  },
+  "text": "第五阶段核验消息 11095",
+  "sentVia": "button",
+  "sent": true,
+  "afterSend": {
+    "bubbles": 6,
+    "storageKeys": [
+      "chat_mode_default",
+      "chat_lastread_default",
+      "beauty_chat_migrated_v1",
+      "chat_history_default"
+    ],
+    "indexedDb": true
+  },
+  "persisted": true,
+  "pageErrors": [],
+  "verdict": "PASS"
+}

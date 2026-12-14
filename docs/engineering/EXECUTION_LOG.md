@@ -1149,3 +1149,67 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 备份媒体闭环：`MAOMAOBackupEngine.exportAll()` 快照含 `indexedDB['maomao-media-store'].wallpapers`（贴纸媒体 key），清空 IDB 后 `importFile` 恢复图片；分类备份（如 settings scope）不含媒体属既定 scope 语义。
 - 核验：`_verify-settings-v9-stage2.mjs` 11/11（04 主动联系全角色落库、推送不假开启、08 MCP 真实读写与拒绝非法地址、MCP 页读取）；`_verify-sticker-backup-media.mjs` 7/7（目录含 mediaKey、IDB 回填、可发送、导出含媒体、清空后恢复）；聊天回归 147/149（2 项既有失败非本轮）。
 - 未完成并登记：05 外观（字体/图标/壁纸/密度签收页为预览，真实能力在 font-settings/壁纸存储，尚未接）；09 流式/长按/角色独立偏好（页面脚本未实现角色列表，缺消费方）；旧失效测试适配 V9（nav13 断言 shell 标题、api-settings-editorial 针对旧 #api 表单）待下一轮按 shadow 层改写；`sw.js` 升 v320 登记 mcp 客户端与桥。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 设置 V9 第三阶段（补录，施工方 WorkBuddy）
+
+> 补记说明：本节由豆包接管后依据提交 `15d72c199`（11 文件 +1974/−149）与 `visual-proof/设置V9-第三阶段回执.md` 补录，未重跑该阶段测试；下列结果为施工方当轮证据。
+
+- 01 外观：桌面壁纸 `home_custom_wallpaper`、聊天背景 `beauty_chat_global_v1.vars.chatBg`、桌面图标 `home_icon_img_<appId>`、字体预设 `maomao-font-presets` + `active_font_preset_id`、字号 `font_size_global` 接既有真实消费方，并在 index / chat-detail 实测呈现。修正颜色模式不再写 `maomao_theme`（真实取值仅 classic / liquid-glass）。
+- 02 对话体验：角色列表由 `ai_custom_characters` 回填；`chat_proactive_contact_<id>`、`sound_char_<id>` 回填保存；全局只作未设置角色的默认值，切换角色互不串用。
+- 03 账户安全：接 `/api/accounts/me`、`/security`、`password/change`、会话与设备撤销、`logout`；未登录不伪造设备在线；邮箱改绑缺后端已登记。
+- 04 云端：接推送 / 测试推送 / 全局与角色自治 / 配对码 / 诊断 / 断开；通知权限不等于推送成功；配对失败不显示假码。
+- 05 伴侣协议、正则、通话背景、TTS schema、AI 配置均验证到真实消费者。
+- 06 旧测试适配 V9（`api-settings-editorial-browser`、`_verify-nav13`），查清 147/149 中 2 项失败根因并保留业务断言。
+- 当轮证据：stage3 57/57、stage2 12/12、visual-freeze 3/3、nav13 16/16、integration 27/27、consumers 7/7、tts-schema 2/2、consumer-contract 3/3、chat contract 299/299、settings node 47/47、三视口浏览器通过、`npm run build` exit 0。
+- 未验证：真机 Android / Windows、真实账号后端链路（缺凭据）。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 设置 V9 第四阶段（补录，施工方 WorkBuddy）
+
+> 补记说明：依据提交 `e87e95b3d`（29 文件）与 `visual-proof/设置V9-第四阶段回执.md` 补录；结果为施工方当轮证据。
+
+- 01 外观：新增 `shared/css/color-mode.css` + `shared/js/appearance-runtime.js`，`maomao_color_mode`（light / dark / system，缺省 system）；`scripts/transform-color-mode.mjs` 把 13 个文件 27 个 `prefers-color-scheme:dark` 块改写为「system 门控 + dark 属性复制」双版本；字体家族 / 字重、APP 底图、桌面透明度 / 图标密度统一由此消费；颜色模式不写 `maomao_theme`。
+- 02 对话体验：新增 `shared/js/chat-prefs.js`，优先级「角色显式值 > 全局值 > 内置默认」，覆盖语言 / 震动 / 长按 / 流式 / 语音五项，角色键删除即回落全局。
+- 03 语音与通话：新增 `shared/js/chat-tts.js`（t2a_v2、角色音色优先、无凭据不显示假入口）；补齐 `call_ai_initiate` / `call_dnd` / `call_ringtone` / `call_default_type` 四个真实消费者。
+- 04 后端缺口初核（只核查未改生产）：邮箱改绑、上下文授权粒度、可联系时段三项登记。其中「可联系时段」初稿判断为需给 `user_autonomy` 加列，第五阶段复核后纠正为已有 `character_schedules` 表与接口。
+- 05 设计缺口登记：字体颜色控件、状态栏「安全区」语义，交 GPT 与所有者裁定，未施工。
+- 当轮证据：stage4 26/26、chat-prefs consumer contract 2/2、chat contract 299/299、stage3 57/57、stage2 12/12、nav13 16/16、visual-freeze 3/3、integration 27/27、consumers 7/7、tts-schema 2/2、整机冒烟 10/10、`npm run build` exit 0。
+- 登记未完成：无深色样式的工具页在深色下仍为浅色（第五阶段补）；字体颜色 / 状态栏语义待裁定；三项后端待批准；真机与真实凭据未验。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 第五阶段（豆包接管，本地施工，未 push / 未部署）
+
+接管前提：WorkBuddy 已停止写入（项目内最后写入 16:54:52，核验时起 14 分钟无新写；WorkBuddy 进程 8 秒 CPU 增量 0.42s 判空转）。基线 `e87e95b3d`，本轮提交 `e62a0fb26`。
+
+**01 成果保护**
+- `chat/chat/chat-settings.html` 的「既有一行修改」已溯源：不是未提交改动，而是 `e87e95b3d` 内 1 增 1 删的深色门控改写（`html[data-mao-color-mode="system"]` + `dark` 双版本）；另一处一行修复在 `15d72c199`（`notifyFolder` 判空）。当前文件包含两者，`git status` 干净属正常状态。
+- C 盘 `mao-at-923` 只登记未动：detached @`923dbe8fe`，工作区干净，HEAD 已被 `arch/domain-boundaries-20261212`（本地与 origin）包含，无独有提交。
+- 主项目咖啡馆四项未提交成果完好；未清理任何未跟踪文件与临时资产。
+
+**02 深色模式（工具页）**
+- 新增 `shared/css/settings-tools-dark.css`（216 行）；9 个工具页接入 `color-mode.css` + 新深色层 + `appearance-runtime.js`：sound-settings、font-settings、minimax-tts、mcp-connections、image-generation、icon-settings、appearance、backup-center、cloud-push。
+- `appearance-runtime.js`：WATCHED 增加 `settings_dark_mode`；新增 `resolveDarkClass` / `applyLegacyDarkClass`，把旧设置页 `html.dark` 体系并入统一颜色模式；`system` 跟随 OS 用单个 matchMedia 监听；head 内同步打属性防闪。
+- `backup-center` / `cloud-push` 的深色开关改为写 `maomao_color_mode`，旧键继续写以兼容。
+- 只换颜色：全部规则挂在 `html.dark` 下，浅色零变化（9 页 body 色逐页比对原值）；未改签收页 CSS / DOM / 布局 / 字体。
+- 证据：`_verify-settings-tools-dark.mjs` 9 页 × light / dark / system（OS 深色与浅色）/ 刷新保持 / 跨页实时同步 全部通过，`verdict=PASS`；截图与报告见 `visual-proof/_dark-proof/`。
+- 未覆盖：`settings/settings.html`（V9 13 屏签收页，0 处颜色模式门控）、`chat/chat/chat-detail.html`（5 处系统媒体查询、0 处手动档）、`worldbook/memory/memory.html`、`diary` / `date` / `encounter` 等无深色设计页面 —— 缺明确深色设计，登记交裁定，未擅自换色。
+
+**03 后端三项（只读核对，未改生产）**
+- 详见 `docs/engineering/BACKEND-GAPS-STAGE5.md`。要点：角色可联系时段已完整接通（`character_schedules` 表 + `GET/PUT /api/characters/{id}/schedule` + 前后端共用 `character-schedule-policy.js`），不需要新增；邮箱改绑只有 `store.updateMaoAccountEmail()` 且无任何调用点，需新增 2 条路由与验证流程；`/api/autonomy/context-sharing` 前端在调用但后端 404，需新增总开关接口；粒度细分需先定隐私口径。
+- 未修改 `worker/` 任何文件。
+
+**04 整机定向核验**
+- `_verify-inc16-smoke.mjs`：9 条路由（桌面、V9 设置、聊天列表、聊天详情、赴约、邂逅、日记、记忆、外观）零 pageerror、零资源失败、主容器齐全；设置往返返回 `settings.html` 成功；深色下 4 页复验；外观持久化「字重 500」刷新后保持。
+- `_verify-inc16-chat-send.mjs`：聊天详情输入并发送 → 气泡 4→6、写入 `chat_history_default`、刷新后消息仍在，`verdict=PASS`。
+- 发现并登记：本地预览下 Service Worker 版本守护会 fail-closed 返回 409（`sw.js:460`），属既有 PWA 保护机制；核验时屏蔽 SW 才能看到真实 DOM。真机首次安装预热缓存后不应出现，需真机确认。
+
+**05 性能保护**
+- `_verify-inc16-perf.mjs`：9 个工具页 `setInterval=0`、`matchMedia` 监听各 1 个、localStorage 读取 24–106 次；桌面页与「屏蔽运行时」基线对比，运行时只新增 1 个监听、未引入任何 interval。
+- 构建：清空 `dist` 后重建，`release=fe71cb5b05f24bb18921fccf`、`git=e62a0fb`、624 文件；顺带清掉上一代遗留的 23 个 `font-loader.mao-*.js` 变体。
+
+**06 剩余阻断**
+- 字体颜色控件、状态栏「安全区」语义、群记忆新版设计、小说工坊四页原件：继续等待 GPT 与所有者裁定。
+- V9 设置主页、聊天详情、记忆空间等页面的深色设计缺失：待裁定。
+- 三项后端：待批准（本轮未改生产）。
+- 真机（Android / Windows PWA）、真实账号与云端凭据链路：缺环境，NOT VERIFIED。
+- C 盘 `mao-at-923` 与两个被占用的空目录（`Desktop\mao`、`WorkBuddy\...\mao-arch`）：只登记，未删。
+
+本地预览：`cd D:/MAOMAO/worktrees/mao-build-16 && npx vite --host 127.0.0.1 --port 5173` → `http://127.0.0.1:5173/settings/settings.html`

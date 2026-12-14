@@ -1,0 +1,176 @@
+{
+  "base": "http://127.0.0.1:4178",
+  "checkedAt": "2026-12-14T09:24:35.861Z",
+  "pages": [
+    {
+      "name": "home",
+      "mode": "system",
+      "title": "MAo",
+      "surface": true,
+      "dark": false,
+      "modeAttr": "system",
+      "textLen": 161,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "settings-v9",
+      "mode": null,
+      "title": "System Terminal",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 4605,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "chat-list",
+      "mode": "system",
+      "title": "聊天 · 小手机",
+      "surface": true,
+      "dark": false,
+      "modeAttr": "system",
+      "textLen": 110,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": [
+        "404 /api/accounts/me",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "name": "chat-detail",
+      "mode": null,
+      "title": "聊天详情",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 83,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "date",
+      "mode": null,
+      "title": "线下模式 · 沉浸式剧情",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 126,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "encounter",
+      "mode": null,
+      "title": "邂逅 · 人物卡",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 151,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "diary",
+      "mode": null,
+      "title": "日记 · 小手机",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 147,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "memory",
+      "mode": null,
+      "title": "Memory Interactive — Archive Cold Minimal",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 65,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "theme-appearance",
+      "mode": "system",
+      "title": "Appearance · 外观",
+      "surface": true,
+      "dark": false,
+      "modeAttr": "system",
+      "textLen": 345,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "home",
+      "mode": "dark",
+      "title": "MAo",
+      "surface": true,
+      "dark": true,
+      "modeAttr": "dark",
+      "textLen": 161,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "settings-v9",
+      "mode": null,
+      "title": "System Terminal",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 4605,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "chat-detail",
+      "mode": null,
+      "title": "聊天详情",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 83,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    {
+      "name": "memory",
+      "mode": null,
+      "title": "Memory Interactive — Archive Cold Minimal",
+      "surface": true,
+      "dark": false,
+      "modeAttr": null,
+      "textLen": 65,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "failedRequests": []
+    }
+  ],
+  "roundTrip": {
+    "href": "settings.html",
+    "navigated": true
+  },
+  "persistence": {
+    "first": "500",
+    "second": "500",
+    "ok": true
+  },
+  "hardFail": [],
+  "verdict": "PASS"
+}

@@ -1,0 +1,140 @@
+{
+  "checkedAt": "2026-12-14T09:27:07.368Z",
+  "rows": [
+    {
+      "file": "settings/appearance.html",
+      "group": "tool",
+      "get": 44,
+      "set": 1,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 220,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/sound-settings.html",
+      "group": "tool",
+      "get": 30,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 119,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/font-settings.html",
+      "group": "tool",
+      "get": 41,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 102,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/minimax-tts.html",
+      "group": "tool",
+      "get": 29,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 125,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/mcp-connections.html",
+      "group": "tool",
+      "get": 24,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 86,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/image-generation.html",
+      "group": "tool",
+      "get": 34,
+      "set": 1,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 103,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/icon-settings.html",
+      "group": "tool",
+      "get": 106,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 406,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/backup-center.html",
+      "group": "tool",
+      "get": 56,
+      "set": 2,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 463,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "settings/cloud-push.html",
+      "group": "tool",
+      "get": 43,
+      "set": 0,
+      "mm": 1,
+      "interval": 0,
+      "timeout": 1,
+      "nodes": 200,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "index.html",
+      "group": "home",
+      "get": 148,
+      "set": 5,
+      "mm": 7,
+      "interval": 6,
+      "timeout": 4,
+      "nodes": 626,
+      "runtime": true,
+      "dark": false
+    },
+    {
+      "file": "index.html(blocked runtime)",
+      "group": "home-baseline",
+      "get": 118,
+      "set": 2,
+      "mm": 6,
+      "interval": 6,
+      "timeout": 4,
+      "nodes": 626,
+      "runtime": false,
+      "dark": false
+    }
+  ],
+  "matchMediaDiffOnHome": 1,
+  "fail": [],
+  "verdict": "PASS"
+}
