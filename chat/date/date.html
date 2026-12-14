@@ -4298,7 +4298,7 @@ html[data-shell="1"] .date-toast{
     var head = document.querySelector('.v5-scene .scene-header'); if (head) head.style.gap = S.infoGap + 'px';
   }
   function change(k, v) { S[k] = v; save(); applyScene(); }
-  [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) b.onclick = function () { change(p[1], !S[p[1]]); }; });
+  [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) b.onclick = function () { change(p[1], !S[p[1]]); if (p[1] === 'snow' && window.__dateSnow) window.__dateSnow.reload(); }; });
   ['placeEn', 'placeZh', 'weatherEn', 'weatherZh'].forEach(function (id) { var el = $(id); if (el) el.onchange = function () { change(id, el.value.trim() || D[id]); }; });
   document.querySelectorAll('.v5-scene [data-field]').forEach(function (el) { el.oninput = function () { change(el.dataset.field, el.type === 'range' ? +el.value : el.value); }; });
   document.querySelectorAll('.v5-scene [data-read]').forEach(function (el) {
@@ -4360,6 +4360,73 @@ html[data-shell="1"] .date-toast{
   if (scrim) scrim.onclick = function () { setDrawer(false); };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && opened) setDrawer(false); });
   applyScene(); renderAll();
+})();
+</script>
+
+<script>
+/* ===== V19-V5 动态落雪引擎（签收原件 1:1 搬运，settings.snow 驱动） ===== */
+(function () {
+  var page = document.querySelector('.page.sys-root');
+  var storyEl = document.getElementById('story');
+  var storyComposer = document.getElementById('dateForm');
+  if (!page || !storyEl) return;
+  function loadS() { try { return Object.assign({ snow: true }, JSON.parse(localStorage.getItem('date_v5_scene_opts') || '{}')); } catch (e) { return { snow: true }; } }
+  var S = loadS();
+  window.__dateV5ReloadS = function () { S = loadS(); };
+  var opened = function () { return page.classList.contains('drawer-open'); };
+  const canvas=document.getElementById('snowCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');
+const MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000;
+let width=0,height=0,flakes=[],piles=[],rects=[],rectMap=new Map(),mouse=null,raf=0,rectRaf=0;
+let lastDraw=0,nextDraw=0,lastMeasure=0,dirty=true,phoneRect=null,frameInterval=1000/30,slowFrames=0,fastFrames=0,spawnCarry=0;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+function snowActive(){return !!ctx&&S.snow&&!document.hidden&&!motion.matches&&!page.classList.contains('drawer-open')&&true&&width>0&&height>0}
+function measure(){
+  rectRaf=0;if(!snowActive())return;dirty=false;lastMeasure=performance.now();
+  const p=page.getBoundingClientRect(),viewport=p,composer=({top:1e5,bottom:1e5,left:0,right:0});phoneRect=p;
+  const loY=Math.max(p.top,viewport.top),hiY=Math.min(p.bottom,viewport.bottom,composer.top);
+  const items=storyEl.children;let lo=0,hi=items.length;rects=[];rectMap.clear();
+  // Story blocks are vertically ordered, non-overlapping flex children.
+  while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid].getBoundingClientRect().top<loY)lo=mid+1;else hi=mid}
+  for(let i=lo;i<items.length&&rects.length<MAX_RECTS-1;i++){
+    const el=items[i],r=el.getBoundingClientRect();if(r.top>hiY)break;if(!el.classList.contains('text-block'))continue;
+    const record={el,top:r.top-p.top,left:Math.max(0,r.left-p.left),right:Math.min(width,r.right-p.left)};rects.push(record);rectMap.set(el,record);
+  }
+  if(composer.top>=p.top&&composer.top<=p.bottom){const r={el:({getBoundingClientRect:function(){return{top:1e5,bottom:1e5,left:0,right:0}}}),top:composer.top-p.top,left:0,right:width};rects.push(r);rectMap.set(r.el,r)}
+}
+function scheduleRects(){dirty=true;if(snowActive()&&!rectRaf&&performance.now()-lastMeasure>=32)rectRaf=requestAnimationFrame(measure)}
+function resize(){const w=page.clientWidth,h=page.clientHeight;if(w!==width||h!==height){width=canvas.width=w;height=canvas.height=h;flakes=[];piles=[];phoneRect=null;}scheduleRects();syncSnow()}
+function snowFrame(now){
+  raf=0;if(!snowActive())return;
+  if(now+1<nextDraw){raf=requestAnimationFrame(snowFrame);return}
+  const started=performance.now(),elapsed=lastDraw?now-lastDraw:1000/30,dt=Math.min(50,elapsed)/ (1000/60);lastDraw=now;nextDraw=now+frameInterval;
+  if(dirty&&now-lastMeasure>=32){if(rectRaf)cancelAnimationFrame(rectRaf);measure()}
+  ctx.clearRect(0,0,width,height);ctx.fillStyle='#fff';
+  spawnCarry=Math.min(3,spawnCarry+dt);while(spawnCarry>=1&&flakes.length<MAX_FLAKES){spawnCarry--;flakes.push({x:Math.random()*width,y:-10,z:Math.random()*.8+.2,s:Math.random()*.8+.5,r:Math.random()*1.5+.8,o:Math.random()*.6+.4,phase:Math.random()*6.28})}
+  function near(x,y){if(!mouse)return false;const dx=x-mouse.x,dy=y-mouse.y;return dx*dx+dy*dy<2500}
+  function draw(x,y,r,o,pile){ctx.globalAlpha=o;ctx.beginPath();ctx.arc(x,y,r,pile?Math.PI:0,Math.PI*2);ctx.fill()}
+  let kept=0;for(let i=0;i<piles.length;i++){const p=piles[i],r=rectMap.get(p.el);if(!r||now-p.born>PILE_LIFE)continue;const x=r.left+p.dx,y=r.top-2;if(x>r.right||near(x,y))continue;draw(x,y,p.r,p.o*Math.min(1,(PILE_LIFE-(now-p.born))/5000),true);piles[kept++]=p}piles.length=kept;
+  for(let i=flakes.length-1;i>=0;i--){const f=flakes[i],old=f.y;f.y+=f.s*f.z*dt;f.x+=Math.sin(now*.0012+f.phase)*f.z*dt;let hit=null;
+    for(const r of rects){if(r.top>f.y)break;if(old<r.top&&f.x>r.left&&f.x<r.right){hit=r;break}}
+    if(hit&&piles.length<MAX_PILES)piles.push({el:hit.el,dx:f.x-hit.left,r:f.r*f.z*1.2,o:f.o*f.z,born:now});
+    if(hit||f.y>height||near(f.x,f.y)){flakes[i]=flakes[flakes.length-1];flakes.pop()}else draw(f.x,f.y,f.r*f.z,f.o*f.z,false)
+  }
+  ctx.globalAlpha=1;
+  // Reduce rendering rate under sustained load; keep physical motion time-based.
+  const cost=performance.now()-started;if(cost>9||elapsed>65){slowFrames++;fastFrames=0}else{fastFrames++;slowFrames=Math.max(0,slowFrames-1)}
+  if(slowFrames>=4){frameInterval=50;slowFrames=0}else if(fastFrames>=90){frameInterval=1000/30;fastFrames=0}
+  raf=requestAnimationFrame(snowFrame)
+}
+function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRaf)cancelAnimationFrame(rectRaf);raf=rectRaf=0;lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;if(ctx)ctx.clearRect(0,0,width,height);if(!S.snow){flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0}}else if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame)}}
+  window.addEventListener('resize', function () { S = loadS(); resize(); });
+  document.addEventListener('visibilitychange', function () { S = loadS(); scheduleRects(); syncSnow(); });
+  window.addEventListener('pageshow', function () { S = loadS(); resize(); });
+  // 抽屉开合联动（V5 原件行为：抽屉打开时落雪暂停）
+  new MutationObserver(function () { S = loadS(); scheduleRects(); syncSnow(); }).observe(page, { attributes: true, attributeFilter: ['class'] });
+  // 免打扰/其他页面改动设置时同步
+  window.addEventListener('storage', function (e) { if (!e || !e.key || e.key === 'date_v5_scene_opts') { S = loadS(); scheduleRects(); syncSnow(); } });
+  window.addEventListener('pageshow', function () { S = loadS(); syncSnow(); });
+  resize();
+  window.__dateSnow = { syncSnow: syncSnow, reload: function () { S = loadS(); syncSnow(); scheduleRects(); } };
 })();
 </script>
 </body>
