@@ -959,6 +959,8 @@ Release：2c7c93289e44b90e52020c06
 - `dist/sw.js` 的 `CACHE_NAME` 为 `phone-app-pwa-v320-2c7c93289e44b90e52020c06`，`BUILD_RELEASE` 为 `2c7c...`。
 - `dist/assets` 没有 `manifest-*.json`；Manifest 只有根目录 `dist/manifest.json` 一份。
 
+> 说明：13.2–13.8 是 2026-12-15 凌晨设备离线时的记录。设备随后上线，安装、回归、离线与性能已重新执行；**最终结果、评分和签收结论以 13.9 为准**。旧记录保留用于说明当时的阻断，不再代表当前状态。
+
 ### 13.2 手机在线检查（FAIL / NOT VERIFIED）
 
 在本机两个 Windows 环境和 Linux 云主机分别检查：
@@ -1102,3 +1104,125 @@ Invoke-WebRequest https://play.google.com/ -> HTTP 200
 - 设备在线后按第 13.5 节逐项执行，每项单独记录 PASS / FAIL / NOT VERIFIED，不使用历史截图或旧 WebAPK 替代。
 
 本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/`，未修改 V19 原件、其他聊天页面视觉或生产图标资源。
+
+### 13.9 2026-12-15 真机最终验收回写（权威结论）
+
+本节覆盖 13.2–13.8 的设备离线状态，是当前最终口径。
+
+#### 13.9.1 版本与现场基线
+
+| 项目 | 实际值 |
+| --- | --- |
+| 本轮开工 HEAD | `92f9d2c1584397028ea812b3744deb0de8292fbf` |
+| 当前 HEAD（仅文档提交） | `3e8b5e9de1d671170abf5ca697e00de02aa1fecf` |
+| 源码/测试提交 | `008c2c70359bf7fe9d0922483adc614d4131026a` |
+| 性能代码提交 | `b58965413150472588eea3b20f4820e1d4981e7d` |
+| 运行时 Release | `2c7c93289e44b90e52020c06` |
+| 正式构建 | 486 文件 / 29,286,674 字节 |
+| SW 缓存 | `phone-app-pwa-v320-2c7c93289e44b90e52020c06` |
+| Manifest | `start_url:"./index.html"`、`scope:"./"`、`display:"standalone"` |
+| 192 图标 | 2,632 字节，SHA256 `EB5D3BE5...D515F7` |
+| 512 图标 | 26,750 字节，SHA256 `16995A47...389F8A55` |
+
+本轮没有修改代码、V19 视觉、Manifest、图标设计或 `worker/`；只更新验收文档和证据。
+
+#### 13.9.2 Android 设备与安装
+
+| 项目 | 实际值 |
+| --- | --- |
+| 序列号 | `10AEC32L6Z001DS` |
+| 型号 | vivo V2417A / product PD2417 |
+| Android | 15 / API 35，安全补丁 2025-12-01 |
+| Chrome | 157.0.8103.14，versionCode 810301404 |
+| 物理屏幕 | 1260×2800，density 560，Override density 490 |
+| CSS 视口 | Chrome 标签页 411×818；WebAPK standalone 411×874，DPR 3.0625 |
+| ADB | `adb devices -l` 状态 `device`；未出现 offline / unauthorized / 空列表 |
+
+设备上原有 4 个 WebAPK 全部保留，没有卸载、清数据或重置手机：
+
+```text
+org.chromium.webapk.ad5e4e51aa6ea5027_v2
+org.chromium.webapk.abd7ea9484732dda6_v2   （旧 127.0.0.1:8000 测试壳）
+org.chromium.webapk.ae2a4d5b9929fd870_v2
+org.chromium.webapk.ad6bf587a559e9cda_v2
+```
+
+安装过程与结果：
+
+- 4180 由 `vite preview` 提供，带 `?mao_rev=2c7c...` 的 CSS/JS 返回 409；改用 `scripts/preview-contract.mjs --root dist --port 4181`，注入 `X-Mao-Release` 后页面完整加载。
+- `127.0.0.1:4181` 会被旧 WebAPK `abd7...` 拦截，改为 `http://localhost:4181/`，与旧壳的 `127.0.0.1` 是不同 origin。
+- 首次安装通知 `正在安装“MAo”…` 在 60 秒后被取消，没有生成新包；手机直连 `webapk.googleapis.com:443` 100% 丢包。使用 PC 代理 `127.0.0.1:7890` + `adb reverse tcp:7890` + 手机 `http_proxy` 后，WebAPK minting 成功。
+- 新包：`org.chromium.webapk.a942652a2e14e84f4_v2`，`firstInstallTime=2026-12-15 05:19:32`，installer `com.android.chrome`，versionCode 1 / versionName 1，minSdk 24 / targetSdk 33。
+- 主 Activity：`org.chromium.webapk.shell_apk.h2o.H2OOpaqueMainActivity`；备用 `H2OMainActivity`。
+- 桌面长按右侧无 Chrome 角标的 `MAo`，出现“咖啡馆经营 / 游戏大厅 / 日记 / 网站设置”深链接，确认它是新 WebAPK，而不是旧快捷方式。
+- 冷启动 `am start -W`：`LaunchState: COLD`，`TotalTime: 204ms`，`WaitTime: 210ms`。
+- CDP standalone 证据：`href=http://localhost:4181/index.html`、`title=MAo`、`standalone:true`、`displayMode:["standalone"]`、`inner 411×874`、`hasChromeToolbar:false`、`release=2c7c...`。
+
+**环境限制必须登记：**这次是 `http://localhost:4181` 的本地契约安装，依赖 USB `adb reverse`、4181 预览进程和临时代理；不是公网 HTTPS 正式安装。公网部署未获授权，未执行；正式 HTTPS 安装仍为 **NOT VERIFIED**。本次安装证明了 WebAPK minting、真实包安装和 standalone 链路可行，但不能替代公网发布验收。
+
+#### 13.9.3 整机回归结果
+
+| 项目 | 结果 | 证据 |
+| --- | --- | --- |
+| 01 首页首屏、桌面组件、滚动、触摸、页面切换、返回桌面 | PASS | `bodyClass=maomao-home`；3 页横向分页；左滑/右滑 `scrollLeft` 0→411→822→0；桌面组件存在；返回桌面正常 |
+| 02 聊天列表 | PASS | 测试单聊“性能测试”、群聊“Stage10 群聊测试”均可见并进入 |
+| 600 条历史 | PASS | `chat_history_android-stage10-perf` 原始 600 条，首条 `perf-mid-0`，末条 `perf-mid-599` |
+| 连续滚动 | PASS | 真实 ADB 滑动到中部 `scrollTop≈37710`、顶部 `0`、底部 `scrollTop≈113837`；虚拟列表只渲染 8–10 行 |
+| 输入与 SEND | PASS | 单聊 602→604；新增 user 消息和 `system_error`；输入清空，SEND 回到 disabled |
+| 单聊 / 群聊 | PASS | 单聊 SEND 602→604；群聊 SEND 1→3；群聊 `bodyClass=archive-v19-group` |
+| GEN 接线 | PASS | `#chat-gen-btn` 点击后 `__genCalls=1`，参数 `{contextOnly:true,manualContinue:true}` |
+| GEN 真实生成 | **NOT VERIFIED** | 测试账户没有 API Key，历史不增加，返回 `请先到【设置页 → API 设置】配置 API Key`；没有用 mock 冒充 |
+| 刷新恢复 | PASS | 聊天页 reload 后 604 条，虚拟行 596–603，输入栏仍在，SW 控制中 |
+| 页面返回恢复 | PASS | BACK 回列表，再进详情 604 条、rows=8、composer 存在 |
+| V19 输入栏 | PASS | `[ + ] Write something… [ GEN \| SEND ]`；`#voice-input-btn` 仍 `display:none`、0×0；无星星/地球/麦克风可见 |
+| 03 外卖图片 | PASS | 6/6 加载，`naturalWidth=256`，0 failed |
+| 03 商城图片 | PASS | 22/22 加载，0 failed，首屏 7 张可见 |
+| 03 图片失败处理 | **FAIL** | 阻断 `assets/shop/*` 后 22 张中 21 张失败；`<img>` 显示浏览器破图图标，没有 `onerror` 隐藏或占位图；父容器底色 `rgb(244,244,246)` |
+| 03 连续切换后的资源释放 | **FAIL / 需关注** | 三轮 `shop→takeout→home`：JS 堆 1,246,632→3,151,260；Documents 2→40；Listeners 121→602；Nodes 1,214→5,472。未证明是 bfcache 保留还是监听器/iframe 堆积，不能记 PASS |
+| 04 落雪显示 | PASS | WebAPK 聊天页 canvas 1 个，`display:block`，非透明采样 306–838 |
+| 04 落雪设置关闭 | PASS | 设置页 `[ OFF ]`，`stored=off`；聊天页 canvas `display:none` |
+| 04 落雪重新开启 | PASS | 设置页 `[ ON ]`，`stored=on`；聊天页恢复 `display:block`，alpha 102–335 |
+| 04 页面退出 | PASS | 回首页后 canvasCount=0；重新进入聊天 canvasCount=1，无重复 canvas |
+| 04 后台切换 / 返回恢复 | PASS | HOME 后 `hidden:true`、`display:none`、alpha 0；返回后 `hidden:false`、`display:block`、alpha 365，canvasCount 仍为 1 |
+| 05 SW 注册 | PASS | controller `http://localhost:4181/sw.js`，active `activated`，scope `http://localhost:4181/` |
+| 05 当前 Release 缓存 | PASS | 只有 `phone-app-pwa-v320-2c7c93289e44b90e52020c06`；account/index.html、account/bootstrap.html 为 200 basic |
+| 05 离线公共账户页 | PASS | 停 4181 后 `account/index.html`：`responseStatus=200`，标题 `MAO · 私人空间` |
+| 05 离线私有页门禁 | PASS | 停 4181 后 `index.html`：`responseStatus=503`，标题 `暂时无法连接`，正文“登录状态尚未确认，没有退出账号” |
+| 05 网络恢复重连 | PASS | 4181 重启后点“重新连接”，`responseStatus=200`、`bodyClass=maomao-home`、release 2c7c |
+| 06 首屏加载 | PASS | 暖启动：TTFB 26.1ms、DCL 90.8ms、load 93.3ms、FCP 120ms、longtask 0；冷启动 Activity 204ms |
+| 06 页面连续切换 | PASS | shop 65.2/51.9ms，takeout 64.0/54.9ms，home 85.0/104.1ms（两轮）；FCP 92–160ms |
+| 06 长列表滚动 | PASS | 502 帧，平均 16.66ms，最大 33.2ms，0 个 >50ms；第二轮 1,159 帧，平均 16.74ms，最大 41.5ms，0 个 >50ms |
+| 06 聊天输入响应 | PASS | input 派发 1.9ms；两帧内 SEND 可用 23.1ms |
+| 06 图片加载 | PASS | 商城 18 个图片资源（22 张 img）全部 loaded，缓存命中 18；外卖 6/6；资源平均 33.6ms / 23.2ms |
+| 06 内存增长 / 监听器释放 | **FAIL / 需关注** | 见 03 资源释放；性能时序本身通过，但资源释放不通过 |
+
+说明：`performance.memory.usedJSHeapSize` 在该 WebView 恒为 10,000,000，未作为证据；上表内存数据来自 CDP `Runtime.getHeapUsage` + `HeapProfiler.collectGarbage`。离线测试通过停止 4181 预览进程制造真实请求失败（localhost 由 `adb reverse` 提供，飞行模式不会切断 reverse），SW 在真机内走真实离线分支，不是 Node 模拟。
+
+#### 13.9.4 图标与启动画面
+
+- 192 图标：2,632 字节，192×192，底部 8 行 alpha 全 255；`icon-192-actual.png` 显示正常，**PASS**。
+- 512 图标：26,750 字节，512×512，可解码；`y=504–507` alpha 0，`y=508–511` alpha 255 黑色；`icon-512-actual.png` 在浅色背景上可见底部白线，**FAIL**。
+- 512 底部放大对照：`icon-512-bottom-compare.png`、`icon-512-bottom-zoom.png`；候选修复 `mao-bunny-512-gapfill-preview.png` 只把 `y=504–507` 填黑，未应用到正式资源。
+- Android 桌面：第 8 页左侧 `content-desc="MAo快捷方式"`（带 Chrome 角标，bounds `[748,893][979,1131]`）；右侧 `content-desc="MAo"`（无角标，bounds `[982,893][1213,1131]`）。长按右侧出现新 WebAPK 深链接，确认右侧是新安装应用。桌面图标显示正常，未见 512 透明缝；**PASS**。
+- 启动画面：`android-webapk-splash-250ms.png` 显示灰底白色兔子大图标，没有底部白线或黑边；**PASS**。
+- 与原始设计对照：192/512 都是同一黑白兔子；192 边缘完整，512 的底部修复残留是单独瑕疵。未获所有者批准，未重新设计图标。
+
+#### 13.9.5 最终评分与签收结论
+
+| 项目 | 得分 | 说明 |
+| --- | --- | --- |
+| 任务 A：V19 输入栏 | 45/45 | 结构、视觉、SEND、单聊/群聊、刷新、返回恢复；GEN 真实生成单独列 NOT VERIFIED |
+| Manifest / 构建身份 | 20/20 | 单一 Manifest、192/512 请求 200、Release 身份一致、SW 缓存一致 |
+| 图标视觉 | 5/10 | 192 正常；512 底部 4px 透明缝形成可见白线 |
+| Android 安装与整机回归 | 23/25 | 安装/standalone 8/8；聊天 8/8；图片 2/3；落雪 2/2；PWA 2/2；性能 1/2（时序通过，资源释放失败） |
+| 合计 | **93/100** | 低于 95 分门槛 |
+
+**最终状态：NOT PASSED。**不能签收的原因不是“没装成功”，而是以下硬门槛仍未清零：
+
+1. 512 图标底部透明缝在实际 512 渲染中可见白线，图标视觉未通过；候选修复未获批准，正式资源未改。
+2. 商城图片加载失败时仍显示浏览器破图图标，没有占位或隐藏处理。
+3. 三轮页面切换后 JS 堆、Documents、Listeners 持续增长，资源释放未证明。
+4. GEN 真实生成因测试账户没有 API Key 未验证，只验证了按钮接线。
+5. 本次是 localhost 契约安装，公网 HTTPS 正式安装未验证；临时代理和 4181 预览是环境依赖。
+
+达到 95 分并签收所需的最小条件：所有者批准 512 图标 4px 填黑并重建 Release；修复图片失败占位；定位并修复或证明监听器/iframe 增长为可接受缓存；提供可用 API Key 完成 GEN 真实生成；在公网 HTTPS 环境重做一次全新安装与 standalone 验收。上述任何一项未完成，都不能把 NOT VERIFIED 写成 PASS。

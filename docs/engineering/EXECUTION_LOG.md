@@ -4,6 +4,21 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-15 · 第十阶段 Android 真机安装与最终验收
+
+- 设备上线：vivo V2417A / 序列号 `10AEC32L6Z001DS` / Android 15 / API 35 / Chrome 157.0.8103.14；`adb devices -l` 为 `device`。未卸载 4 个既有 WebAPK，未清理用户数据，未重置手机。
+- 4180 的 `vite preview` 不注入 `X-Mao-Release`，带 `mao_rev=2c7c...` 的 CSS/JS 返回 409；改用 `scripts/preview-contract.mjs --root dist --port 4181`，页面完整加载。`127.0.0.1:4181` 会被旧 127.0.0.1 WebAPK 壳拦截，改用 `http://localhost:4181/`。
+- 首次安装通知 60 秒超时，无新包；手机直连 `webapk.googleapis.com:443` 超时。通过 PC 代理 `127.0.0.1:7890` + `adb reverse tcp:7890` + 手机 `http_proxy` 后 minting 成功。
+- 新 WebAPK：`org.chromium.webapk.a942652a2e14e84f4_v2`，`firstInstallTime=2026-12-15 05:19:32`，installer `com.android.chrome`，versionCode 1；主 Activity `H2OOpaqueMainActivity`。桌面长按右侧无角标 `MAo` 出现“咖啡馆经营/游戏大厅/日记/网站设置”深链接，确认是新包。
+- standalone 证据：`title=MAo`、`standalone:true`、`displayMode:["standalone"]`、`inner 411×874`、无 Chrome 工具栏、`release=2c7c93289e44b90e52020c06`。冷启动 `am start -W`：COLD / TotalTime 204ms。
+- 聊天：600 条原始历史，真实 ADB 单聊 SEND 602→604，群聊 1→3；刷新 604；返回再进 604；V19 `[ + ] Write something… [ GEN | SEND ]` 保持，`#voice-input-btn` 仍 `display:none`。GEN 按钮接线 `__genCalls=1`，但测试账户无 API Key，真实生成 NOT VERIFIED。
+- 图片：外卖 6/6、商城 22/22 正常；阻断 `assets/shop/*` 后 21/22 失败并显示浏览器破图图标，图片失败处理 FAIL。三轮 `shop→takeout→home` 后 JS 堆 1,246,632→3,151,260、Documents 2→40、Listeners 121→602，资源释放 FAIL / 需关注。
+- 落雪：开/关/重开/退出/后台/恢复全部真机通过；后台 `display:none`、alpha 0，返回 `display:block`、alpha 365，始终只有 1 个 canvas。
+- PWA 离线：SW active/activated、controller 正常、缓存仅 `phone-app-pwa-v320-2c7c...`；停 4181 后公共账户页 `200`、私有页 `503`；重启后点“重新连接”恢复 `200`、`maomao-home`、release 2c7c。
+- 性能：冷启动 204ms；首页 DCL 90.8ms / load 93.3ms / FCP 120ms / longtask 0；页面切换 51.9–104.1ms；600+ 条滚动 502 帧平均 16.66ms、0 个 >50ms；输入到 SEND 可用 23.1ms；商城/外卖图片全部加载。
+- 图标：192 PASS；512 底部 `y=504–507` alpha 0、`y=508–511` 黑色，实际 512 渲染有可见白线，FAIL；桌面图标和启动画面正常，未见该白线。候选修复未应用，未重新设计。
+- 结论：Android 主链路已从“未连接”推进到“真实安装 + standalone + 回归”，但 512 图标、图片失败占位、内存/监听器增长、GEN 真实生成、公网 HTTPS 安装仍未清零；综合 **93/100，NOT PASSED**，不满足 95 分签收线。未 push、未 merge、未 deploy、未触发远端 QA、未改 `worker/`。
+
 ## 2026-12-14 · 第十阶段最终补验
 
 - Android 真机已接入：vivo V2417A / Android 15 / API 35 / Chrome 157.0.8103.14，`adb devices -l` 显示 `10AEC32L6Z001DS device`。在 `127.0.0.1:4180` 契约预览实测：首页 30 卡、DCL 187ms；600 条聊天 DCL 120–192ms、实际挂载 6–9 行；10 次触摸滚动 931 帧 / 61.1fps / p95 16.7ms / 0 个 >50ms；输入 115 字无溢出；外卖 6/6、商城 22/22 张 WebP 全部加载；落雪开/关/恢复/退出均正常；公共账户离线 200、私有聊天离线 503；回首页 GC 后 heap 9.86MB→7.93MB。PWA 实际安装仍失败：Chrome 显示“无法安装此应用”，仅提供快捷方式，`webapk.googleapis.com:443` 超时；既有 8000 端口 WebAPK 壳加载当前 `f3fd`，standalone true，冷启动 Activity 195ms / 导航 457ms，热启动 100ms。严格按“实际安装”硬门槛仍为 **FAIL / NOT PASSED**。
