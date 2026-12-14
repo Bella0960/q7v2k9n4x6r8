@@ -137,3 +137,41 @@
 | 上下文粒度细分 | 完全不存在 | 只列字段与前置依赖 | **是（且需先定隐私口径）** |
 
 以上三项后端改动**均未执行**。等总控确认后再实施，实施时会单独开分支、单独真机验证，不与本轮设置页改动混在一起。
+---
+
+## 第六阶段更新（2026-12-14，豆包接管）
+
+**1. 角色可联系时段：已从"登记"改为"V9 已接入"**
+
+- 签收子页「角色聊天偏好」原本只有「允许角色主动联系」一个开关，没有作息编辑。
+- 桥接层 `settings/js/v9-real-bridge.js` 在子页正文尾部注入默认收起的「可联系时段」折叠块，
+  复用 `MaomaoCloud.getCharacterSchedule / setCharacterSchedule`（即
+  `GET/PUT /api/characters/{id}/schedule`），不改签收原件、不改主视觉。
+- 角色来源改为真实 `ai_custom_characters`（签收子页的角色下拉是静态示例，不能用于真实保存）。
+- 真实浏览器验收（`visual-proof/_verify-v9-role-schedule.mjs`）：
+  r1 按 GET 回填时区/允许/休息；切 r2 不残留 r1 值；跨午夜 22:00→06:00 提交结构正确；
+  非法时间与缺必填均在前端拦截且零 PUT。`verdict=PASS`。
+- 纯策略回归（`tests/character-schedule-policy.test.mjs` 7/7）覆盖时区换算、跨午夜、状态优先级、
+  关闭语义、全局关压制角色开关、服务端按 `(user_id, character_id)` 隔离。
+- 仍未验证：真实云端凭据下的实际主动联系投递（NOT VERIFIED，本地无授权网络环境）。
+
+**2. 邮箱改绑：权限与默认拒绝补齐（仍是待批准方案）**
+
+- 前置权限：`Authorization` 会话有效 + `mao_accounts.status='active'` + 当前密码复核；
+  任一不满足直接 `401/403`，不做"先发码再校验"。
+- 默认拒绝：新邮箱在写入前先查 `idx_mao_verified_qq_email` 占用；占用返回 `409 EMAIL_IN_USE`，不静默覆盖。
+- 数据隔离：挑战记录按 `account_id` 作用域，消费时校验 `purpose='rebind'` 与 `consumed_at IS NULL`，
+  一个验证码只能兑付一次；改绑成功写 `mao_account_audit`，并可选吊销其他会话。
+- 失败语义与幂等保持第五阶段所列，不新增静默成功路径。
+
+**3. 上下文共享：无授权即关闭（仍是待批准方案）**
+
+- `GET /api/autonomy/context-sharing` 在能力未上线或记录不存在时返回 `enabled:false`，
+  前端不得把"接口 404"显示成已开启；当前 V9「上下文授权」子页也保留"未接入真实 API"的提示。
+- `PUT` 只接受布尔 `enabled`，缺省 `granularity_json='{}'`，不预置任何来源授权。
+- 粒度细分必须在客户端做真实裁剪后才能上线，不能只改开关文案。
+
+**4. 结论**
+
+三项中只有「角色可联系时段」在本轮落地（前端接入 + 双端契约），邮箱改绑与上下文共享仍为方案态，
+未修改 `worker/` 任何生产代码。

@@ -277,7 +277,9 @@ test('T4: stamp-pwa-release.mjs appends mao_rev to all APP_SHELL JS/CSS entries'
 
     const swAfter = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
     assert.ok(swAfter.includes("BUILD_RELEASE = '" + release + "'"));
-    assert.ok(swAfter.includes("CACHE_NAME = 'phone-app-pwa-v317-" + release + "'"));
+    // Cache schema may advance (v317 → v320 …); the contract is that the
+    // generation name carries a vN prefix AND the deterministic release suffix.
+    assert.match(swAfter, new RegExp("CACHE_NAME = 'phone-app-pwa-v\\d+-" + release + "'"));
 
     // All APP_SHELL entries that end with .js/.css/.mjs should carry mao_rev
     const shellMatch = swAfter.match(/const APP_SHELL = \[([\s\S]*?)\];/);

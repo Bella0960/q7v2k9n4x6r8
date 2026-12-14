@@ -1,0 +1,205 @@
+{
+  "generatedAt": "2026-12-14T09:36:47.068Z",
+  "build": {
+    "release": "cad9d57bc7a64902cd13ce19",
+    "git": "731e1d84b1ba9811cee25f6e552b6488b355c6ac",
+    "gitShort": "731e1d8",
+    "built": "2026-12-14T09:31:51.333Z",
+    "schema": 1
+  },
+  "phases": {
+    "p0_wrong_preview": {
+      "note": "服务器不回 x-mao-release，等价 vite preview / 任意静态服务器",
+      "swReady": {
+        "active": true,
+        "scope": "http://127.0.0.1:49947/"
+      },
+      "controllerBeforeReload": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:49947/sw.js"
+      },
+      "controllerAfterReload": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:49947/sw.js"
+      },
+      "f409AfterFirstLoad": [],
+      "f409CountAfterFirstLoad": 0,
+      "f409AfterReload": [
+        {
+          "url": "/shared/js/font-loader.mao-cad9d57bc7a64902cd13ce19.js?v=20261022v1&mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/js/appearance-runtime.js?mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/js/wallpaper-store.js?v=20261026v2&mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/js/haptics.js?mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/assets/index-Bzqn5Q5G.css?mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/js/native-feel.js?v=20261118statusbar1&mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/assets/color-mode-BqGUqed9.css?mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/css/phone-api-monitor.css?mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/desktop/js/script.js?v=20261203-r88&mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        },
+        {
+          "url": "/shared/js/dock-control.js?v=20261023v1&mao_rev=cad9d57bc7a64902cd13ce19",
+          "sw": true
+        }
+      ],
+      "f409CountAfterReload": 15
+    },
+    "p1_p3_production": {
+      "afterInstall": {
+        "f409": [],
+        "f409Count": 0,
+        "ready": {
+          "active": true,
+          "scope": "http://127.0.0.1:58893/"
+        },
+        "ctrl1": {
+          "controlled": true,
+          "scriptURL": "http://127.0.0.1:58893/sw.js"
+        },
+        "caches1": [
+          "phone-app-pwa-v320-cad9d57bc7a64902cd13ce19"
+        ]
+      },
+      "nav": [
+        {
+          "route": "settings/settings.html",
+          "status": 200,
+          "f409New": 0,
+          "textLen": 4605
+        },
+        {
+          "route": "chat/chat/chat-detail.html",
+          "status": 200,
+          "f409New": 0,
+          "textLen": 83
+        },
+        {
+          "route": "worldbook/memory/memory.html",
+          "status": 200,
+          "f409New": 0,
+          "textLen": 65
+        },
+        {
+          "route": "settings/appearance.html",
+          "status": 200,
+          "f409New": 0,
+          "textLen": 345
+        }
+      ],
+      "refreshes": [
+        {
+          "round": 1,
+          "f409New": 0,
+          "ctrl": {
+            "controlled": true,
+            "scriptURL": "http://127.0.0.1:58893/sw.js"
+          }
+        },
+        {
+          "round": 2,
+          "f409New": 0,
+          "ctrl": {
+            "controlled": true,
+            "scriptURL": "http://127.0.0.1:58893/sw.js"
+          }
+        },
+        {
+          "round": 3,
+          "f409New": 0,
+          "ctrl": {
+            "controlled": true,
+            "scriptURL": "http://127.0.0.1:58893/sw.js"
+          }
+        }
+      ],
+      "ctrlEnd": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:58893/sw.js"
+      },
+      "cachesEnd": [
+        "phone-app-pwa-v320-cad9d57bc7a64902cd13ce19"
+      ],
+      "f409Total": [],
+      "f409Count": 0,
+      "pageErrors": [],
+      "failedRequests": []
+    },
+    "p4_offline": {
+      "warm": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:58893/sw.js"
+      },
+      "accountWarmTextLen": 161,
+      "homeStatus": 503,
+      "homeText": "连接暂时中断\n\n登录状态尚未确认，没有退出账号。请恢复网络后重新打开当前页面。\n\n重新连接",
+      "loginStatus": 200,
+      "loginTextLen": 134,
+      "ctrlOffline": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:58893/sw.js"
+      },
+      "f409": [],
+      "pageErrors": []
+    },
+    "p5_upgrade": {
+      "prevRelease": "a1b2c3d4e5f60718293a4b5c",
+      "nowRelease": "cad9d57bc7a64902cd13ce19",
+      "readyPrev": {
+        "active": true,
+        "scope": "http://127.0.0.1:61333/"
+      },
+      "ctrlPrev": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:61333/sw.js"
+      },
+      "cachesPrev": [
+        "phone-app-pwa-v320-a1b2c3d4e5f60718293a4b5c"
+      ],
+      "update": {
+        "ok": true,
+        "before": "http://127.0.0.1:61333/sw.js"
+      },
+      "ctrlAfter": {
+        "controlled": true,
+        "scriptURL": "http://127.0.0.1:61333/sw.js"
+      },
+      "cachesAfter": [
+        "phone-app-pwa-v320-cad9d57bc7a64902cd13ce19"
+      ],
+      "textLen": 161,
+      "f409": [],
+      "f409Count": 0,
+      "pageErrors": []
+    }
+  },
+  "verdict": "PASS",
+  "hardFail": [],
+  "designNotes": [
+    "离线时私有首页返回 503 是既有 fail-closed 契约（未确认登录态不展示数据），登录页 offline fallback 正常。",
+    "409 只在服务端不回 x-mao-release 时出现（SW 主动 fail-closed），生产 Worker 契约下为 0。"
+  ]
+}

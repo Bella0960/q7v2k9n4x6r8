@@ -1,0 +1,63 @@
+{
+  "base": "http://127.0.0.1:5197",
+  "steps": {
+    "injected": {
+      "blockExists": true,
+      "roleCount": 2,
+      "roles": [
+        "r1",
+        "r2"
+      ]
+    },
+    "r1": {
+      "state": "已保存的作息",
+      "tz": "Asia/Shanghai",
+      "activeStart": "09:00",
+      "activeEnd": "22:00",
+      "asleepStart": "23:00",
+      "asleepEnd": "07:00"
+    },
+    "r2": {
+      "state": "尚未保存 · 该角色不会进入云端调度",
+      "activeStart": "",
+      "activeEnd": ""
+    },
+    "put": [
+      {
+        "id": "r2",
+        "body": {
+          "timeZone": "Asia/Shanghai",
+          "schedule": {
+            "active": [
+              {
+                "start": "22:00",
+                "end": "06:00"
+              }
+            ],
+            "busy": [],
+            "asleep": [],
+            "away": false
+          }
+        }
+      }
+    ],
+    "invalidTime": {
+      "state": "时间必须为 HH:MM",
+      "newPut": 0
+    },
+    "missingActive": {
+      "state": "允许开始/结束为必填",
+      "newPut": 0
+    },
+    "gets": [
+      {
+        "id": "r1"
+      },
+      {
+        "id": "r2"
+      }
+    ]
+  },
+  "verdict": "PASS",
+  "fail": []
+}

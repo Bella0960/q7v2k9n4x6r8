@@ -1360,6 +1360,155 @@
     }
   }
 
+  /* ---------------- 09 角色可联系时段（V9 子页真实接入） ----------------
+   * 签收子页只签收了「允许角色主动联系」一个开关，没有作息编辑控件。
+   * 这里在子页正文尾部注入一个默认收起的折叠块，复用 MaomaoCloud 的
+   * GET/PUT /api/characters/{id}/schedule；不改签收原件、不改主视觉。
+   */
+  var RS_UI = 'roleScheduleBlock';
+  var RS_STYLE_ID = 'roleScheduleStyle';
+  function rsTime(value) {
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || '').trim());
+  }
+  function rsSetState(root, text) {
+    var el = document.getElementById('rsState');
+    if (el) el.textContent = String(text || '');
+  }
+  function rsFillRoleSelect(root) {
+    var sel = document.getElementById('rsRole');
+    if (!sel) return;
+    var list = rolesOf();
+    var keep = sel.value || activeRoleId();
+    sel.textContent = '';
+    list.forEach(function (role) {
+      var opt = document.createElement('option');
+      opt.value = String(role.id);
+      opt.textContent = String(role.name || role.id);
+      sel.appendChild(opt);
+    });
+    if (keep) sel.value = keep;
+  }
+  function rsReadWindow(root, a, b) {
+    var start = String((document.getElementById(a) || {}).value || '').trim();
+    var end = String((document.getElementById(b) || {}).value || '').trim();
+    if (!start && !end) return [];
+    if (!rsTime(start) || !rsTime(end)) throw new Error('时间必须为 HH:MM');
+    return [{ start: start, end: end }];
+  }
+  function rsLoad(root) {
+    var client = cloudClient();
+    var sel = document.getElementById('rsRole');
+    var roleId = sel ? String(sel.value || '') : '';
+    if (!client || typeof client.getCharacterSchedule !== 'function') { rsSetState(root, '云端客户端不可用'); return; }
+    if (!roleId) { rsSetState(root, '没有可用的角色'); return; }
+    rsSetState(root, '读取中…');
+    Promise.resolve(client.getCharacterSchedule(roleId)).then(function (res) {
+      var data = res || {};
+      var tz = document.getElementById('rsTimeZone');
+      if (tz) tz.value = String(data.timeZone || 'Asia/Shanghai');
+      var schedule = data.schedule || {};
+      var active = Array.isArray(schedule.active) && schedule.active[0] ? schedule.active[0] : {};
+      var busy = Array.isArray(schedule.busy) && schedule.busy[0] ? schedule.busy[0] : {};
+      var asleep = Array.isArray(schedule.asleep) && schedule.asleep[0] ? schedule.asleep[0] : {};
+      function put(id, value) { var el = document.getElementById(id); if (el) el.value = value || ''; }
+      put('rsActiveStart', active.start); put('rsActiveEnd', active.end);
+      put('rsBusyStart', busy.start); put('rsBusyEnd', busy.end);
+      put('rsAsleepStart', asleep.start); put('rsAsleepEnd', asleep.end);
+      var away = document.getElementById('rsAway');
+      if (away) away.checked = !!schedule.away;
+      rsSetState(root, data.configured ? '已保存的作息' : '尚未保存 · 该角色不会进入云端调度');
+    }).catch(function (e) {
+      rsSetState(root, '读取失败：' + String((e && e.message) || e || '未知错误'));
+    });
+  }
+  function rsSave(root) {
+    var client = cloudClient();
+    var sel = document.getElementById('rsRole');
+    var roleId = sel ? String(sel.value || '') : '';
+    if (!client || typeof client.setCharacterSchedule !== 'function') { rsSetState(root, '云端客户端不可用'); return; }
+    if (!roleId) { rsSetState(root, '请选择角色'); return; }
+    var tz = String((document.getElementById('rsTimeZone') || {}).value || '').trim();
+    if (!tz) { rsSetState(root, '请填写 IANA 时区'); return; }
+    var schedule;
+    try {
+      schedule = {
+        active: rsReadWindow(root, 'rsActiveStart', 'rsActiveEnd'),
+        busy: rsReadWindow(root, 'rsBusyStart', 'rsBusyEnd'),
+        asleep: rsReadWindow(root, 'rsAsleepStart', 'rsAsleepEnd'),
+        away: !!(document.getElementById('rsAway') || {}).checked
+      };
+      if (!schedule.active.length) throw new Error('允许开始/结束为必填');
+    } catch (e) { rsSetState(root, String(e.message || e)); return; }
+    var btn = document.getElementById('rsSave');
+    if (btn) btn.disabled = true;
+    rsSetState(root, '保存中…');
+    Promise.resolve(client.setCharacterSchedule(roleId, tz, schedule)).then(function () {
+      rsSetState(root, '已保存到云端 · 需同时开启该角色的主动联系授权');
+      toast(root, '可联系时段已保存');
+    }).catch(function (e) {
+      rsSetState(root, '保存失败：' + String((e && e.message) || e || '未知错误'));
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+  function rsBuild(root, sub) {
+    if (!document.getElementById(RS_STYLE_ID)) {
+      var style = document.createElement('style');
+      style.id = RS_STYLE_ID;
+      style.textContent =
+        '#roleScheduleBlock{margin-top:20px;border-top:1px solid var(--line,rgba(0,0,0,.12));padding-top:14px}' +
+        '#roleScheduleBlock>summary{list-style:none;cursor:pointer;font:10px var(--mono,"Courier New",monospace);letter-spacing:1.4px;color:var(--muted,#888);padding:4px 0}' +
+        '#roleScheduleBlock>summary::-webkit-details-marker{display:none}' +
+        '#roleScheduleBlock .rs-note{font:11px var(--serif,serif);line-height:1.7;color:var(--muted,#888);margin:10px 0 0}' +
+        '#roleScheduleBlock .rs-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin-top:12px}' +
+        '#roleScheduleBlock label{display:flex;flex-direction:column;gap:5px;min-width:0}' +
+        '#roleScheduleBlock label>span{font:9px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#888)}' +
+        '#roleScheduleBlock input[type=text],#roleScheduleBlock select{width:100%;min-height:34px;border:1px solid var(--line,rgba(0,0,0,.14));background:transparent;border-radius:8px;padding:0 10px;font:13px var(--serif,serif);color:var(--ink,#111)}' +
+        '#roleScheduleBlock .rs-check{flex-direction:row;align-items:center;gap:8px;margin-top:12px}' +
+        '#roleScheduleBlock .rs-check input{width:14px;height:14px}' +
+        '#roleScheduleBlock .rs-actions{display:flex;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}' +
+        '#roleScheduleBlock .rs-save{font:10px var(--mono,"Courier New",monospace);letter-spacing:1.2px;color:var(--accent,var(--wine,#886060));min-height:32px}' +
+        '#roleScheduleBlock .rs-state{font:9px var(--mono,"Courier New",monospace);letter-spacing:.5px;color:var(--muted,#888);line-height:1.5}';
+      sub.appendChild(style);
+    }
+    var wrap = document.createElement('details');
+    wrap.id = RS_UI;
+    wrap.innerHTML =
+      '<summary>可联系时段 · CONTACT WINDOW</summary>' +
+      '<div class="rs-grid">' +
+      '<label><span>角色</span><select id="rsRole"></select></label>' +
+      '<label><span>时区（IANA）</span><input id="rsTimeZone" type="text" placeholder="Asia/Shanghai" autocomplete="off" spellcheck="false"></label>' +
+      '<label><span>允许开始</span><input id="rsActiveStart" type="text" inputmode="numeric" placeholder="08:00" autocomplete="off"></label>' +
+      '<label><span>允许结束</span><input id="rsActiveEnd" type="text" inputmode="numeric" placeholder="23:00" autocomplete="off"></label>' +
+      '<label><span>忙碌开始（可选）</span><input id="rsBusyStart" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off"></label>' +
+      '<label><span>忙碌结束（可选）</span><input id="rsBusyEnd" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off"></label>' +
+      '<label><span>休息开始（可选）</span><input id="rsAsleepStart" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off"></label>' +
+      '<label><span>休息结束（可选）</span><input id="rsAsleepEnd" type="text" inputmode="numeric" placeholder="HH:MM" autocomplete="off"></label>' +
+      '</div>' +
+      '<label class="rs-check"><input id="rsAway" type="checkbox"><span>当前设为外出</span></label>' +
+      '<div class="rs-actions"><button id="rsSave" class="rs-save" type="button">保存到云端</button><span id="rsState" class="rs-state"></span></div>' +
+      '<p class="rs-note">允许时段为必填；忙碌与休息可留空。跨午夜可写 22:00 → 06:00。未保存有效作息的角色不会进入云端调度。</p>';
+    var body = sub.querySelector('.subpage-body') || sub;
+    body.appendChild(wrap);
+  }
+  function ensureRoleSchedule(root) {
+    if (!root || typeof document.getElementById !== 'function') return;
+    var sub = document.getElementById('sub-role-chat-preferences');
+    if (!sub) return;
+    if (!sub.querySelector('#' + RS_UI)) rsBuild(root, sub);
+    rsFillRoleSelect(root);
+    if (sub.dataset.maoRsBound === '1') return;
+    sub.dataset.maoRsBound = '1';
+    var sel = document.getElementById('rsRole');
+    if (sel) sel.addEventListener('change', function () { rsLoad(root); }, false);
+    var btn = document.getElementById('rsSave');
+    if (btn) btn.addEventListener('click', function (event) { event.preventDefault(); rsSave(root); }, false);
+    try {
+      var obs = new MutationObserver(function () {
+        if (sub.classList.contains('active')) rsLoad(root);
+      });
+      obs.observe(sub, { attributes: true, attributeFilter: ['class'] });
+    } catch (e) {}
+  }
+
   var SYNC = {
     '03': sync03,
     '04': sync04,
@@ -1583,6 +1732,8 @@
       var saveRole = root.querySelector('[data-save="role"]');
       if (saveRole) saveRole.addEventListener('click', function () { saveRolePanel(root); }, false);
     }
+    // 角色可联系时段：签收子页缺控件，桥在子页内注入并接真实 GET/PUT。幂等，13 屏都尝试。
+    ensureRoleSchedule(root);
     var handler = SYNC[key];
     if (!handler) return;
     // 签收页自身已写自身键；冒泡后同步到应用真实键（幂等，仅在页面状态变化时触发）。

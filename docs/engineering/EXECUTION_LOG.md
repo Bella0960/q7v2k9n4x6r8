@@ -1213,3 +1213,42 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - C 盘 `mao-at-923` 与两个被占用的空目录（`Desktop\mao`、`WorkBuddy\...\mao-arch`）：只登记，未删。
 
 本地预览：`cd D:/MAOMAO/worktrees/mao-build-16 && npx vite --host 127.0.0.1 --port 5173` → `http://127.0.0.1:5173/settings/settings.html`
+### 2026-12-14 · integration/mao-inc16-w1 · 第六阶段（PWA 版本边界查清 / 角色作息接入）
+
+**01 PWA 409 根因（已完成，按生产契约验收）**
+- 触发条件：`sw.js:440-470` 对带 `?mao_rev=` 的 JS/CSS 要求服务端回 `x-mao-release` 且等于请求值，缺失或不一致时由 SW 返回 409（fail-closed）。
+- 生产契约：`worker.js:65-86 serveVersionedAsset()` 读取 `ASSETS` 的 `/pwa-release.json` 判定部署 release 并注入 `x-mao-release`；`vite preview` 与普通静态服务器不发该头，所以 SW 接管后刷新会 409。
+- 相位证据：无头服务器首屏 0 个 409（SW 尚未接管），SW `claim` 后刷新一次 15 个 409，全部 `fromServiceWorker=true`，URL 均为 stamped 资源（`/shared/js/appearance-runtime.js?mao_rev=…` 等）。不是产品缺陷，也不是构建身份错误。
+- 正确本地预览方式：静态服务器必须复刻 Worker 契约（`/pwa-release.json` + stamped 资源回 `x-mao-release` + HTML `no-cache`）。本轮用 `visual-proof/_verify-pwa-runtime.mjs` 内置的同契约服务器完成验收。
+
+**02 正式构建与真实浏览器验收（PASS）**
+- 构建：HEAD `731e1d84b`，清空 dist 重建，`release=cad9d57bc7a64902cd13ce19`，`git=731e1d84b1ba9811cee25f6e552b6488b355c6ac`，628 文件。
+- 干净安装：新 profile 首访 → SW `active` 且页面受控，release 缓存 `phone-app-pwa-v320-cad9d57b…` 建立，409=0。
+- 跨页：settings / chat-detail / memory / appearance 全部 200，409=0。
+- 刷新：连续 3 轮 409=0，页面始终受控。
+- 离线：登录页预热后离线 200（offline fallback 正常）；私有首页 503「登录状态尚未确认」属既有 fail-closed 契约，不展示未确认登录态的数据。
+- 旧版本升级：派生同构旧 release（`a1b2c3d4e5f60718293a4b5c`）装 SW → 切当前 release → `registration.update()` → 新 SW 接管，旧缓存清理后仅保留 `phone-app-pwa-v320-cad9d57b…`，409=0。
+- 节点级：`tests/pwa-cross-version-upgrade.test.mjs` 17/17。T4 的 CACHE_NAME 断言由硬编码 `v317` 改为 `phone-app-pwa-v\d+-<release>` 正则，语义未减。
+
+**03 角色可联系时段（V9 真实接入）**
+- 签收子页原本只有「允许角色主动联系」开关，无作息控件；桥接 `settings/js/v9-real-bridge.js` 注入默认收起的折叠块，接 `MaomaoCloud.getCharacterSchedule/setCharacterSchedule`，角色取真实 `ai_custom_characters`（签收下拉是静态示例）。
+- 浏览器验收 PASS：r1 回填 `Asia/Shanghai`、09:00–22:00、休息 23:00–07:00；切 r2 不残留；跨午夜 22:00→06:00 提交 `{active:[…],busy:[],asleep:[],away:false}`；非法 `25:00` 与缺必填均零 PUT。
+- 纯策略 7/7：时区换算、跨午夜、状态优先级、关闭语义、全局关压制角色开关、store 按 `(user_id, character_id)` 隔离。
+- 未验证：真实云端凭据下的主动联系投递（NOT VERIFIED）。
+
+**04 后端两项（仍为方案态，未改 worker）**
+- `docs/engineering/BACKEND-GAPS-STAGE5.md` 追加第六阶段：邮箱改绑的权限前置、默认拒绝与验证码单次兑付；上下文共享缺省 `enabled:false`，粒度未实现不得预置授权。
+
+**05 性能**
+- 正式构建 preview 复测：9 个工具页 `interval=0`、`mm=1`，桌面 `matchMediaDiffOnHome=1`，verdict PASS。
+- 说明：dev server 下每页存在 1 个 `setInterval`，来自 Vite HMR 客户端；性能计数以 production build 为准。
+
+**06 视觉与边界**
+- V19 聊天、V9 设置主视觉、V5 记忆空间未改；作息折叠块默认收起，复用子页既有排版变量。
+- 落雪动效已有 `prefers-reduced-motion` 守卫（全局 animation 时长 .01ms），未新增动画。
+
+**07 剩余阻断**
+- 字体颜色、状态栏安全区、群记忆新版、小说工坊：等待裁定。
+- 邮箱改绑、上下文共享：等待批准。
+- 真机 Android / Windows、真实账号与云端凭据：NOT VERIFIED。
+- 本地预览必须用契约服务器；`vite preview` 会 409（已查明，不是缺陷）。
