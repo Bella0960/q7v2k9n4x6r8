@@ -44,6 +44,12 @@
         if (!s) return null;
         try { return JSON.parse(s); } catch (e) { return null; }
     }
+    // Master gate from settings 04. Missing key keeps legacy per-role behavior;
+    // an explicit false pauses every role, including roles with their own true.
+    function proactiveGlobalEnabled() {
+        var devices = safeJsonParse(safeGet('cloud_devices'));
+        return !devices || devices.contact !== false;
+    }
     function safeImgSrc(u) {
         var s = String(u == null ? '' : u).trim().replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
         if (!s) return '';
@@ -553,6 +559,7 @@
     }
 
     function chooseProactiveCandidate(now) {
+        if (!proactiveGlobalEnabled()) return null;
         var globalAttemptAt = Number(safeGet('chat_proactive_global_attempt_at')) || 0;
         if (globalAttemptAt && now - globalAttemptAt >= 0 &&
             now - globalAttemptAt < PROACTIVE_GLOBAL_COOLDOWN_MS) return null;
@@ -637,6 +644,7 @@
 
     async function checkProactiveContacts() {
         if (!automaticStorageReady()) return;
+        if (!proactiveGlobalEnabled()) return;
         if (proactiveRequestPending || followUpRequestPending || document.visibilityState === 'hidden' || currentDetailRoleId()) return;
         var now = Date.now();
         var lockAt = Number(safeGet(PROACTIVE_LOCK_KEY)) || 0;
@@ -1115,6 +1123,7 @@
     var bootTs = Date.now();
 
     /* ---------- 启动 ---------- */
+    ChatNotifier.proactiveGlobalEnabled = proactiveGlobalEnabled;
     ChatNotifier.start = function () {
         // 聊天详情页不轮询未读角标/主动联系，但仍运行追问调度，
         // 新追问通过自定义事件回到当前聊天界面。

@@ -287,6 +287,19 @@
   /* ---------------- 09 对话体验（语言 / 音效 / 记忆条数 / 振动 / 语音总开关） ---------------- */
 
   var EXP_KEY = 'chat_experience_settings';
+  // active API profile is the canonical place for the global memory count;
+  // api_settings is only the chat-side mirror and can be overwritten by 02.
+  function apiProfileState() {
+    var list = getJSON('api_profiles_v1', null);
+    if (!Array.isArray(list) || !list.length) return null;
+    var active = getItem('api_active_profile') || '';
+    var index = -1;
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i] && list[i].id) === String(active)) { index = i; break; }
+    }
+    if (index === -1) index = 0;
+    return { list: list, index: index, profile: list[index] || null };
+  }
   function hydrate09() {
     var own = getJSON(EXP_KEY, null);
     if (!own || typeof own !== 'object' || Array.isArray(own)) own = {};
@@ -294,8 +307,13 @@
     if (language) own.language = language;
     var sounds = getJSON('sound_settings', null);
     if (sounds && typeof sounds === 'object') own.sounds = Object.assign({}, own.sounds || {}, sounds);
-    var api = getJSON('api_settings', null);
-    if (api && api.memoryCount != null) own.memory = num(api.memoryCount, own.memory);
+    var profile = apiProfileState();
+    if (profile && profile.profile && profile.profile.memoryCount != null) {
+      own.memory = num(profile.profile.memoryCount, own.memory);
+    } else {
+      var api = getJSON('api_settings', null);
+      if (api && api.memoryCount != null) own.memory = num(api.memoryCount, own.memory);
+    }
     var haptics = getItem('maomao_haptics_enabled_v1');
     if (haptics === '0' || haptics === '1') own.haptics = haptics === '1';
     var tts = ttsConfig();
@@ -313,9 +331,18 @@
     if (typeof state.language === 'string' && !setItem('chat_reply_language', state.language)) failures.push('language');
     if (state.sounds && typeof state.sounds === 'object' && !setJSON('sound_settings', state.sounds)) failures.push('sounds');
     if (state.memory != null) {
+      var memory = num(state.memory, 20);
       var api = getJSON('api_settings', null);
       if (api && typeof api === 'object') {
-        if (!setJSON('api_settings', Object.assign({}, api, { memoryCount: num(state.memory, 20) }))) failures.push('memory');
+        if (!setJSON('api_settings', Object.assign({}, api, { memoryCount: memory }))) failures.push('memory');
+      }
+      // Persist into the active profile as well, otherwise settings 02 can
+      // rewrite the mirror from a stale profile and silently undo this value.
+      var profile = apiProfileState();
+      if (profile && profile.profile) {
+        var rows = profile.list.slice();
+        rows[profile.index] = Object.assign({}, profile.profile, { memoryCount: memory });
+        if (!setJSON('api_profiles_v1', rows)) failures.push('memory-profile');
       }
     }
     if (typeof state.haptics === 'boolean' && !setItem('maomao_haptics_enabled_v1', state.haptics ? '1' : '0')) failures.push('haptics');
@@ -796,8 +823,10 @@
     var own = getJSON('cloud_devices', null);
     var next = own && typeof own === 'object' ? Object.assign({}, own) : {};
     next.push = notificationGranted();
-    var roleId = activeRoleId();
-    if (roleId) next.contact = getItem('chat_proactive_contact_' + roleId) === 'true';
+    // Global contact is a master switch, not a mirror of whichever role is
+    // active. Legacy installs have no global key; keep the master open and let
+    // each role's own switch decide, matching chat-notifier's fallback.
+    if (typeof next.contact !== 'boolean') next.contact = true;
     setJSON('cloud_devices', next);
   }
   function sync04(root) {
@@ -826,6 +855,36 @@
       toast(root, 'SYSTEM NOTIFICATION PERMISSION REQUIRED');
     }
     if (failed) toast(root, 'CONTACT SETTINGS NOT APPLIED · STORAGE UNAVAILABLE');
+  }
+  function syncGlobalAutonomy(root) {
+    var own = getJSON('cloud_devices', null);
+    if (!own || typeof own.contact !== 'boolean') return;
+    var client = cloudClient();
+    if (!client || typeof client.setGlobalAutonomy !== 'function' || typeof client.getStatus !== 'function') return;
+    client.getStatus().then(function (status) {
+      if (!status || !status.deviceRegistered) return;
+      if (CLOUD.autonomy === own.contact) return;
+      return client.setGlobalAutonomy(own.contact).then(function (payload) {
+        var enabled = payload && typeof payload.enabled === 'boolean' ? payload.enabled : own.contact;
+        CLOUD.autonomy = enabled;
+        var next = Object.assign({}, getJSON('cloud_devices', null) || {}, { contact: enabled, autonomous: enabled });
+        setJSON('cloud_devices', next);
+        applyContactVisual(root, enabled);
+      });
+    }).catch(function () {
+      toast(root, 'GLOBAL AUTONOMY NOT UPDATED');
+    });
+  }
+  function bind04(root) {
+    ['saveSettings', 'savePermissions'].forEach(function (id) {
+      var button = root.getElementById(id);
+      if (!button || button.dataset.maoAutonomyBound === '1') return;
+      button.dataset.maoAutonomyBound = '1';
+      button.addEventListener('click', function () {
+        // The signed page persists cloud_devices in its own click handler.
+        setTimeout(function () { syncGlobalAutonomy(root); }, 0);
+      }, false);
+    });
   }
   function requestNotifyOnClick(root, event) {
     var target = event.target;
@@ -861,46 +920,94 @@
         return typeof result === 'string' ? result : '';
       }
     } catch (e) { return ''; }
-    if (value.slice(0, 8).toLowerCase() !== 'https://') return '';
-    return /\s/.test(value) ? '' : value;
+    // Same allow-list as MaoMcpClient before the client script is loaded:
+    // HTTPS everywhere, HTTP only for loopback development endpoints.
+    try {
+      var parsed = new URL(value);
+      if (parsed.username || parsed.password || parsed.hash) return '';
+      var host = String(parsed.hostname || '').toLowerCase();
+      var localHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+      if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && localHost)) return '';
+      return value;
+    } catch (e) { return ''; }
   }
-  function mcpRows() {
-    var rows = getJSON('maomao_mcp_connections_v1', null);
-    if (!Array.isArray(rows)) return [];
-    return rows.filter(function (row) { return row && typeof row.url === 'string'; });
+  function mcpRealRows() {
+    var raw = getJSON('maomao_mcp_connections_v1', null);
+    if (raw === null) return { present: false, invalid: false, rows: [] };
+    if (!Array.isArray(raw)) return { present: true, invalid: true, rows: [] };
+    return {
+      present: true,
+      invalid: false,
+      rows: raw.filter(function (row) {
+        return row && typeof row.url === 'string' && row.url &&
+          typeof row.id === 'string' && /^mcp_[a-z0-9_-]{1,80}$/i.test(row.id);
+      })
+    };
   }
   function hydrate08() {
-    var rows = mcpRows();
-    if (!rows.length) return;
+    var store = mcpRealRows();
+    if (store.invalid) return;
     var own = getJSON('external_tools_services', null);
     var list = Array.isArray(own) ? own.slice() : [];
-    var byUrl = {};
-    list.forEach(function (item) { if (item && item.url) byUrl[String(item.url)] = item; });
-    rows.forEach(function (row) {
-      if (byUrl[row.url]) return;
-      list.push({
-        id: 'svc_' + String(row.id || mcpId(row.url)).replace(/^mcp_/, ''),
-        name: String(row.name || 'MCP SERVICE'),
-        url: row.url,
-        auth: 'none',
-        authLabel: '由 MCP 服务端校验'
+    if (store.present) {
+      var byUrl = {};
+      store.rows.forEach(function (row) { byUrl[String(row.url)] = row; });
+      // Drop rows that were previously mirrored from the real store but have
+      // since been deleted there. Keep only unsynced rows explicitly pending.
+      list = list.filter(function (item) {
+        return item && item.url && (byUrl[String(item.url)] || item.pending === true);
       });
-    });
+      store.rows.forEach(function (row) {
+        var existing = null;
+        for (var i = 0; i < list.length; i++) {
+          if (String(list[i].url) === String(row.url)) { existing = list[i]; break; }
+        }
+        if (existing) {
+          existing.id = row.id;
+          existing.name = String(row.name || existing.name || 'MCP SERVICE');
+          existing.updatedAt = row.updatedAt;
+          existing.pending = false;
+          return;
+        }
+        list.push({
+          id: row.id,
+          name: String(row.name || 'MCP SERVICE'),
+          url: row.url,
+          auth: 'none',
+          authLabel: '由 MCP 服务端校验',
+          updatedAt: row.updatedAt,
+          pending: false
+        });
+      });
+    }
     setJSON('external_tools_services', list);
   }
   function sync08(root) {
+    var store = mcpRealRows();
+    if (store.invalid) {
+      toast(root, 'MCP SERVICES NOT SAVED · EXISTING STORE UNREADABLE');
+      return;
+    }
     var own = getJSON('external_tools_services', null);
     if (!Array.isArray(own)) return;
-    var next = [], rejected = 0;
+    var existingByUrl = {};
+    store.rows.forEach(function (row) { existingByUrl[String(row.url)] = row; });
+    var next = [], seen = {}, rejected = 0;
     own.forEach(function (item) {
       if (!item || typeof item.url !== 'string') return;
       var url = validMcpUrl(item.url);
       if (!url) { rejected += 1; return; }
+      if (seen[url]) return;
+      seen[url] = true;
+      var previous = existingByUrl[url];
+      var name = String(item.name || 'MCP SERVICE').slice(0, 60) || 'MCP SERVICE';
       next.push({
-        id: mcpId(url),
-        name: String(item.name || 'MCP SERVICE').slice(0, 60) || 'MCP SERVICE',
+        id: previous ? previous.id : mcpId(url),
+        name: name,
         url: url,
-        updatedAt: Date.now()
+        // Keep the original timestamp when the row is unchanged; otherwise
+        // every click on the page would rewrite the whole connection store.
+        updatedAt: previous && previous.name === name ? previous.updatedAt : Date.now()
       });
     });
     if (!setJSON('maomao_mcp_connections_v1', next)) {
@@ -908,6 +1015,75 @@
       return;
     }
     if (rejected) toast(root, rejected + ' SERVICE(S) REJECTED · HTTPS ENDPOINT REQUIRED');
+  }
+  var mcpClientPromise = null;
+  function ensureMcpClient() {
+    if (global.MaoMcpClient) return Promise.resolve(global.MaoMcpClient);
+    if (mcpClientPromise) return mcpClientPromise;
+    mcpClientPromise = new Promise(function (resolve, reject) {
+      try {
+        var script = document.createElement('script');
+        script.src = new URL('../shared/js/phone/mcp-client.js', document.baseURI).href;
+        script.onload = function () {
+          if (global.MaoMcpClient) resolve(global.MaoMcpClient);
+          else reject(new Error('MCP client unavailable'));
+        };
+        script.onerror = function () { reject(new Error('MCP client unavailable')); };
+        document.head.appendChild(script);
+      } catch (e) { reject(e); }
+    });
+    return mcpClientPromise;
+  }
+  function probe08(rowEl, url) {
+    var status = rowEl.querySelector('.row-status');
+    if (!status) return;
+    status.textContent = '连接中…';
+    status.setAttribute('data-state', 'checking');
+    status.removeAttribute('title');
+    ensureMcpClient().then(function (Client) {
+      var client = Client.createClient({ url: url });
+      return client.initialize().then(function () {
+        return client.listTools();
+      }).then(function (tools) {
+        status.textContent = '已连接 · ' + tools.length + ' 工具';
+        status.setAttribute('data-state', 'ok');
+        try { client.disconnect(); } catch (e) {}
+      }).catch(function (error) {
+        status.textContent = '连接失败';
+        status.setAttribute('data-state', 'error');
+        status.title = String(error && error.message || '').slice(0, 160);
+        try { client.disconnect(); } catch (e) {}
+      });
+    }).catch(function () {
+      status.textContent = '客户端不可用';
+      status.setAttribute('data-state', 'error');
+    });
+  }
+  function bind08(root) {
+    var list = root.getElementById('serviceList');
+    if (!list) return;
+    list.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      var head = target.closest('.service-main');
+      if (!head) return;
+      var row = head.closest('.service-row');
+      if (!row || !row.classList.contains('open')) return;
+      var id = String(row.getAttribute('data-id') || '');
+      var own = getJSON('external_tools_services', null);
+      if (!Array.isArray(own)) return;
+      var item = null;
+      for (var i = 0; i < own.length; i++) {
+        if (String(own[i] && own[i].id) === id) { item = own[i]; break; }
+      }
+      if (!item || !item.url) return;
+      var status = row.querySelector('.row-status');
+      if (item.auth && item.auth !== 'none') {
+        if (status) status.textContent = '需在连接管理页授权';
+        return;
+      }
+      probe08(row, String(item.url));
+    }, false);
   }
 
   /* ---------------- 05 外观与显示（字体 / 壁纸 / 桌面图标：接既有真实键） ---------------- */
@@ -1360,6 +1536,154 @@
     }
   }
 
+  /* ---------------- 09 角色聊天偏好子页（document 层三个签收开关） ----------------
+   * 签收样机里的「继承全局聊天语言 / 继承全局音效 / 允许角色主动联系」
+   * 原先没有任何事件与真实键。这里补齐角色选择、回填、保存；
+   * 语义与 ChatPrefs 一致：角色键缺失 = 继承全局，显式值不被全局覆盖。
+   */
+  var ROLE_CHAT_SUB = 'sub-role-chat-preferences';
+  var SOUND_KEYS = /^(none|ding|dong|bubble|pop|whoosh|ring|tri)$/;
+  function roleChatSub() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return null;
+    return document.getElementById(ROLE_CHAT_SUB);
+  }
+  function roleChatSelect() {
+    var sub = roleChatSub();
+    return sub ? sub.querySelector('select.sub-select') : null;
+  }
+  function roleChatPills() {
+    var sub = roleChatSub();
+    if (!sub) return [];
+    return Array.prototype.slice.call(sub.querySelectorAll('.sub-toggle .toggle-pill'));
+  }
+  function setPillState(button, on) {
+    if (!button) return;
+    button.classList.toggle('on', !!on);
+    button.setAttribute('aria-pressed', String(!!on));
+  }
+  function fillRoleChatSelect() {
+    var select = roleChatSelect();
+    if (!select) return [];
+    var roles = rolesOf();
+    var signature = roles.map(function (role) { return String(role.id); }).join('|');
+    if (select.dataset.maoRoles !== signature) {
+      while (select.firstChild) select.removeChild(select.firstChild);
+      if (!roles.length) {
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = '暂无可选角色';
+        select.appendChild(empty);
+      } else {
+        roles.forEach(function (role) {
+          var option = document.createElement('option');
+          option.value = String(role.id);
+          option.textContent = roleLabel(role) || String(role.id);
+          select.appendChild(option);
+        });
+      }
+      select.dataset.maoRoles = signature;
+    }
+    if (!select.value && roles.length) select.value = String(roles[0].id);
+    return roles;
+  }
+  function hydrateRoleChatPrefs() {
+    var select = roleChatSelect();
+    var pills = roleChatPills();
+    if (!select || pills.length < 3) return;
+    var roleId = String(select.value || '');
+    if (!roleId) return;
+    var language = getItem('chat_reply_language_' + roleId);
+    var sound = getItem('sound_char_' + roleId);
+    var contact = getItem('chat_proactive_contact_' + roleId);
+    setPillState(pills[0], !(language && /^(zh|en|ja|ko)$/.test(language)));
+    setPillState(pills[1], !(sound != null && sound !== 'default' && SOUND_KEYS.test(sound)));
+    setPillState(pills[2], contact === 'true');
+  }
+  function roleChatToast(message) {
+    try {
+      if (typeof global.toast === 'function') { global.toast(message); return; }
+    } catch (e) {}
+    if (typeof toast === 'function' && rootForToast) toast(rootForToast, message);
+  }
+  var rootForToast = null;
+  function saveRoleChatPrefs() {
+    var select = roleChatSelect();
+    var pills = roleChatPills();
+    if (!select || pills.length < 3) return;
+    var roleId = String(select.value || '');
+    if (!roleId) { roleChatToast('请选择角色'); return; }
+    var failed = [];
+
+    if (pills[0].classList.contains('on')) {
+      removeItem('chat_reply_language_' + roleId);
+    } else {
+      var language = getItem('chat_reply_language');
+      if (!/^(zh|en|ja|ko)$/.test(language || '')) language = 'zh';
+      if (!setItem('chat_reply_language_' + roleId, language)) failed.push('language');
+    }
+
+    if (pills[1].classList.contains('on')) {
+      removeItem('sound_char_' + roleId);
+    } else {
+      var sounds = getJSON('sound_settings', null);
+      var receive = sounds && SOUND_KEYS.test(String(sounds.receive || '')) ? sounds.receive : 'bubble';
+      if (!setItem('sound_char_' + roleId, receive)) failed.push('sound');
+    }
+
+    var contactOn = pills[2].classList.contains('on');
+    if (!setItem('chat_proactive_contact_' + roleId, contactOn ? 'true' : 'false')) failed.push('contact');
+
+    if (failed.length) { roleChatToast('角色聊天偏好未完全保存'); return; }
+    roleChatToast('角色聊天偏好已保存');
+
+    var client = cloudClient();
+    if (contactOn && client && typeof client.setCharacterAutonomy === 'function' && typeof client.getStatus === 'function') {
+      try {
+        client.getStatus().then(function (status) {
+          if (!status || !status.deviceRegistered) return;
+          return client.setCharacterAutonomy(roleId, true);
+        }).catch(function () {});
+      } catch (e) {}
+    }
+  }
+  function ensureRoleChatPrefs(root) {
+    rootForToast = root || rootForToast;
+    var sub = roleChatSub();
+    if (!sub) return;
+    fillRoleChatSelect();
+    var pills = roleChatPills();
+    pills.forEach(function (button, index) {
+      if (!button.dataset.maoPill) button.dataset.maoPill = String(index);
+    });
+    if (sub.dataset.maoRoleChatBound !== '1') {
+      sub.dataset.maoRoleChatBound = '1';
+      var select = roleChatSelect();
+      if (select) select.addEventListener('change', hydrateRoleChatPrefs, false);
+      pills.forEach(function (button) {
+        button.addEventListener('click', function (event) {
+          event.preventDefault();
+          button.classList.toggle('on');
+          button.setAttribute('aria-pressed', String(button.classList.contains('on')));
+        }, false);
+      });
+      // Capture the signed save button before its own preview toast handler.
+      sub.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest || !target.closest('#roleChatSave')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        saveRoleChatPrefs();
+      }, true);
+      try {
+        var observer = new MutationObserver(function () {
+          if (sub.classList.contains('active')) hydrateRoleChatPrefs();
+        });
+        observer.observe(sub, { attributes: true, attributeFilter: ['class'] });
+      } catch (e) {}
+    }
+    if (sub.classList.contains('active')) hydrateRoleChatPrefs();
+  }
+
   /* ---------------- 09 角色可联系时段（V9 子页真实接入） ----------------
    * 签收子页只签收了「允许角色主动联系」一个开关，没有作息编辑控件。
    * 这里在子页正文尾部注入一个默认收起的折叠块，复用 MaomaoCloud 的
@@ -1538,6 +1862,9 @@
     } catch (e) {}
   }
   function bind(key, root) {
+    if (key === '08') {
+      bind08(root);
+    }
     if (key === '02') {
       // 捕获阶段接管：签收页的 PING 是本地假计时器，保存只弹预览提示；改为真实接口。
       root.addEventListener('click', function (event) {
@@ -1638,6 +1965,7 @@
         if (!target || !target.closest) return;
         if (target.closest('#confirmNext')) disconnectCloud(root);
       }, false);
+      bind04(root);
     }
     if (key === '05') {
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
@@ -1731,9 +2059,20 @@
       if (roleSelect) roleSelect.addEventListener('change', function () { hydrateRolePanel(root); }, false);
       var saveRole = root.querySelector('[data-save="role"]');
       if (saveRole) saveRole.addEventListener('click', function () { saveRolePanel(root); }, false);
+      // The signed memory slider persists its own state on pointer/key events
+      // without emitting click/change, so the generic sync never saw it.
+      var memoryTrack = root.getElementById('memoryTrack');
+      if (memoryTrack) {
+        ['pointerup', 'keydown', 'keyup', 'blur'].forEach(function (type) {
+          memoryTrack.addEventListener(type, function () {
+            setTimeout(function () { sync09(root); }, 0);
+          }, false);
+        });
+      }
     }
     // 角色可联系时段：签收子页缺控件，桥在子页内注入并接真实 GET/PUT。幂等，13 屏都尝试。
     ensureRoleSchedule(root);
+    ensureRoleChatPrefs(root);
     var handler = SYNC[key];
     if (!handler) return;
     // 签收页自身已写自身键；冒泡后同步到应用真实键（幂等，仅在页面状态变化时触发）。

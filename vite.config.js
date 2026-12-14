@@ -23,7 +23,7 @@ function pathFromRoot(filename) {
 const htmlFiles = {};
 // 'output' 是本地预览产物目录（完整构建副本）：它的 html 不是页面入口，
       // 不排除会把预览副本的整棵页面树当成 MPA 入口重新打进 dist。
-      const excludedHtmlDirs = new Set(['node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output']);
+      const excludedHtmlDirs = new Set(['node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output', 'visual-proof', 'perf', 'docs', 'previews']);
 // Production Worker source and build scripts are never browser pages or assets.
 const privateRuntimeDirs = new Set(['worker', 'scripts']);
 (function collectHtml(dir, prefix) {
@@ -71,7 +71,7 @@ export default defineConfig({
       // files into dist at the same paths so they work after Worker deployment.
       // 'output' 是本地预览产物目录（完整构建副本）；它不能被打进 dist，
       // 否则每次构建都会把上一份预览递归复制进产物，并污染部署体积。
-      const excludedDirs = new Set(['.git', '.github', 'node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output']);
+      const excludedDirs = new Set(['.git', '.github', 'node_modules', 'dist', '.wrangler', 'tests', 'test-results', 'output', 'visual-proof', 'perf', 'docs', 'previews']);
       const excludedFiles = new Set([
         '.gitignore', 'CLAUDE.md', 'README.md', 'package.json',
         'package-lock.json', 'bun.lock', 'vite.config.js',
