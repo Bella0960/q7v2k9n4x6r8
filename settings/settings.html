@@ -519,6 +519,7 @@ function toast(){return undefined;}
 <script src="../shared/js/wallpaper-store.js"></script>
 <script src="js/backup-modules.js"></script>
 <script src="js/backup.js"></script>
+<script src="js/v9-real-bridge.js"></script>
 
 <script>
 /* V9 R3 原生单 DOM 挂载器（Shadow DOM 隔离 / 无 iframe / 按需挂载） */
@@ -595,11 +596,16 @@ function toast(){return undefined;}
     // 修复 applyThemePreview 等 document.body.classList.toggle 在 shadow root 上抛错。
     const bodyEl = wrap.firstElementChild || wrap;
     const proxy = makeProxy(root, bodyEl);
+    // 真实业务桥（脚本前）：把应用真实键并入签收页自身键，供其 readState 读取。
+    try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.prepare(key, root); } catch (e) {}
     (p.scripts || []).forEach(code => {
       try { new Function('document', 'window', code)(proxy, window); } catch (e) { console.error('V9 page ' + key + ' script error:', e); }
     });
+    // 真实业务桥（脚本后）：回填控件；随后绑定保存监听。
+    try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.after(key, root); } catch (e) {}
     // R3 继承：配置刷新恢复——通过触发签收页自身控件，复用其内部逻辑（不改视觉 DOM）。
     try { restoreSaved(root, key); } catch (e) {}
+    try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.bind(key, root); } catch (e) {}
     // 外观页：保存时把签收页设置同步到项目真实业务键（maomao_theme / font_size_global），
     // 让聊天等应用真正消费到；签收页自身对象键保留作变更记录。
     if (key === '05') {

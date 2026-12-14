@@ -1128,3 +1128,13 @@ owner 裁定：保留全部有效成果、不追分；原稿地点翻译、情�
 - 入口定位：聊天设置入口属当前角色，`?roleId=` 优先、缺参时从 referrer 的同一工作流 `roleId` 定位；桌面入口沿用记忆空间上次查看角色；BACK 均回来源页。实测 `chat-settings?roleId=TEST_SEM_B` 进入显示 B 并正确返回，桌面进入与返回正确。
 - 核验：新增 `_verify-memory-v5-original-semantics.mjs` 11/11（地点翻译色值、酒红高亮与 `inkSpread`、WARM/QUIET 主题色与斜体、刷新恢复、记忆字段零变化、加密态打字解密、分类入口落库、入口定位与返回路径）；`_verify-memory-v5-fn.mjs` 17/17、视觉 7/7、账号隔离 7/7、整理链路 4/4、契约测试 64/64，零 JS 错误。
 - 待接线维持：群记忆新版设计（由 GPT 补齐，施工方不自制）、地点字段数据源、重要性分级、归档隐藏/清空/每日心情卡片、母版 800px 正文上限。未验证：真实 API Key 网络调用、dist 浏览器截图、真机。
+
+### 2026-12-14 · integration/mao-inc16-w1 · 设置 V9 R3 全功能集成（13 分类真实业务接入）
+
+owner 派工：设置 13 分类逐页接真实业务，90 分只是体验门槛，视觉绝对冻结，缺服务单独登记。基线 `f1477ab77`，未 push。
+
+- 新增 `settings/js/v9-real-bridge.js`（唯一新增业务文件）：`prepare` 在签收页脚本前把真实键并入其自身键；`after` 回填控件；`bind` 在签收页保存后同步真实键。构建器仅在 mounter 增加 3 个调用点，`settings.html` 相对 HEAD 仅 +6 行；13 页 CSS/DOM/签收脚本 SHA-256 逐字节相同（visual-freeze 3/3）。
+- 已接通：02 AI 与连接（`api_settings` + 激活方案 `api_profiles_v1`，`[ PING ]` 由本地假计时器改为真实 `GET /models`，保存失败回滚）、03 语音合成（`minimax_tts_config`，含凭据）、09 对话体验（语言 `chat_reply_language`、音效 `sound_settings`、记忆条数 `api_settings.memoryCount`、振动 `maomao_haptics_enabled_v1`、语音总开关）、10 通话设置（`call_default_type/video_bg/ringtone/dnd/ai_initiate`，与 call-settings.html 同契约）、01 账户（头像/名称→`myProfile`）。05/06/07/11/12 沿用已验接线。
+- 阻断登记（不虚报）：云端设备（`cloud_devices` 无消费方，设备注册/撤销/推送需云端服务与凭据，`mao.cloud.device` 为设备身份不可写）、外部工具（`external_tools_services` 无消费方，页面已标注"不代表已连接"）、账户邮箱/密码/设备会话/退出（需账号后端）、09 流式/振动强度与触发点/长按与长操作（无既有消费方）。
+- 核验：`_verify-settings-v9-integration.mjs` 27/27（回填/保存/失败保护/刷新恢复/13 诊断真实）；`_verify-settings-v9-consumers.mjs` 7/7（chat-detail、call-settings、minimax-tts、index 实际读取设置值）；`_verify-settings-v9-visual-freeze.mjs` 3/3；零 JS 错误；`sw.js` 升 v319 并登记新脚本；`npm run build` 成功。
+- 既有失败：`_verify-nav13.mjs` 2/16 为过期脚本（断言 shell 层标题，V9 挂载后标题在 shadow），回退 settings.html 复跑同样 2/16，非本轮引入。
