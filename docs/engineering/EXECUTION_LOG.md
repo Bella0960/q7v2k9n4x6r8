@@ -1359,4 +1359,5 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - `adb devices -l` 为空，vivo V2417A 未连接；当前 Release 的全新安装、standalone、冷启动/热启动、SW 缓存、后台恢复、离线门禁全部 NOT VERIFIED，未用旧 WebAPK/快捷方式冒充。
 - 回归：`test:pwa:release` 12/12、`r91-chat-ui-contract` 30/30、`chat-continue-button` 6/6、`chat-regression-contract` 139/139、`chat-reply-bubbles-browser` 41/41、`forum-media + image-generation` 18/18、`perf:gate` 12/12、postbuild 3/3。
 - 评分 75/100（A 45/45、Manifest 30/30、Android 0/25），低于 95 门槛；最终状态 NOT PASSED。
+- 补验收尾再次监测 `adb devices -l` 60 秒仍为空；`adb mdns services` 无服务；`Get-NetNeighbor` 仅网关；第二个 Windows 环境与 Linux 云主机均无 ADB/USB 设备；已向所有者发出连接确认请求，等待 120 秒无响应。设备不在线仍是唯一阻断，未伪造安装。
 - 未 push/merge/deploy/QA；未改 worker；未改 V19 原件或其他聊天页面；其他窗口 untracked 成果未触碰。

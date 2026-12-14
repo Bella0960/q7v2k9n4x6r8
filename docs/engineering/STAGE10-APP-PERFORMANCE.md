@@ -872,6 +872,8 @@ List of devices attached
 
 设备未连接。上一轮已授权的 vivo V2417A（序列号 `10AEC32L6Z001DS`、Android 15/API 35、Chrome 157.0.8103.14）只是历史记录，不能作为本轮在线证据。
 
+补验收尾时又做了一次在线确认：持续监测 `adb devices -l` 60 秒仍为空；`adb mdns services` 未发现无线调试服务；`Get-NetNeighbor` 仅看到网关 `192.168.133.110`，没有手机邻居；切换到第二个 Windows 环境和 Linux 云主机复查，同样没有 ADB 设备或 USB 直通设备。已向所有者发出“请连接 vivo 手机并允许 USB 调试”的确认请求，等待 120 秒无响应。设备不在线属于本轮唯一阻断，继续登记 NOT VERIFIED，不伪造安装、不伪造截图、不使用旧 WebAPK 壳。
+
 因此以下全部 **NOT VERIFIED**，没有写成 PASS：
 
 - 当前 Release `2c7c...` 的 Android 全新 PWA 安装；
