@@ -459,8 +459,14 @@ self.addEventListener('fetch', event => {
         const cachedRelease = hit && hit.headers.get('x-mao-release');
         if (cacheableStaticAsset(hit, req) && cachedRelease === requestedRelease) return { response: hit };
       }
-      const response = await fetch(req, { cache: 'no-store' }).catch(() =>
-        new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}));
+      let response;
+      try {
+        response = await fetch(req, { cache: 'no-store' });
+      } catch (_) {
+        // No server response exists to validate. Keep network failure distinct
+        // from an actual release-boundary violation; do not serve other bytes.
+        return { response: new Response('', {status: 503, headers: {'Cache-Control':'no-store'}}) };
+      }
       const servedRelease = response.headers.get('x-mao-release');
       // Server must declare its release. Missing header on a stamped URL is
       // treated as a version boundary breach — return 409 fail-closed.
