@@ -80,7 +80,7 @@
       "purpose": "any"
     },
     {
-      "src": "./assets/mao-cat-512.png",
+      "src": "./assets/mao-cat-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

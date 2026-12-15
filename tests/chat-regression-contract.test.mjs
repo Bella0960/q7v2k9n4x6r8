@@ -2165,8 +2165,9 @@ test('MAo uses the cat as its installed app icon and exposes the three default a
   assert.equal(manifest.name, 'MAo');
   assert.equal(manifest.short_name, 'MAo');
   assert.ok(manifest.icons.every(icon => !icon.src.includes('mao-bunny')), 'official manifest icons must not reference the retired bunny');
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-192.png' && icon.sizes === '192x192'));
-  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-512.png' && icon.purpose === 'maskable'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-192.png' && icon.sizes === '192x192' && icon.purpose === 'any'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-512.png' && icon.sizes === '512x512' && icon.purpose === 'any'));
+  assert.ok(manifest.icons.some(icon => icon.src === './assets/mao-cat-maskable-512.png' && icon.sizes === '512x512' && icon.purpose === 'maskable'));
 
   assert.ok(homePage.includes('<title>MAo</title>'));
   assert.match(homePage, /name="apple-mobile-web-app-title" content="MAo"/);
@@ -2184,6 +2185,7 @@ test('MAo uses the cat as its installed app icon and exposes the three default a
   assert.match(profileEditor,/isRetiredBuiltinAvatar\(avatarUrl\)/);
   assert.ok(serviceWorker.includes('./assets/mao-cat-192.png'));
   assert.ok(serviceWorker.includes('./assets/mao-cat-512.png'));
+  assert.ok(serviceWorker.includes('./assets/mao-cat-maskable-512.png'));
   assert.ok(!serviceWorker.includes('./assets/mao-bunny-192.png'));
   assert.ok(!serviceWorker.includes('./assets/mao-bunny-512.png'));
 });

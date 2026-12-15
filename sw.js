@@ -216,6 +216,7 @@ const APP_SHELL = [
   './assets/icon-512.png',
   './assets/mao-cat-192.png',
   './assets/mao-cat-512.png',
+  './assets/mao-cat-maskable-512.png',
   './assets/avatar-bunny.svg',
   './assets/avatar-cat.svg',
   './assets/avatar-cat-dark.svg'
