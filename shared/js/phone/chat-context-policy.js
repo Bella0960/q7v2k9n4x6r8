@@ -345,6 +345,11 @@
     if (!isFinite(maxChars) || maxChars < 1) maxChars = 8000;
     var selected = [];
     var seen = Object.create(null);
+    // In the complete-required path, refuse before building a huge joined prompt.
+    // This uses the existing request character ceiling, not an invented token limit.
+    var requireAll = options.completeEntries === true && options.requireAll === true;
+    var requiredChars = 0;
+    function tooLarge() { var error = new Error('worldbook-too-long'); error.code = 'worldbook-too-long'; throw error; }
 
     books.forEach(function (book, bookIndex) {
       if (!book || typeof book !== 'object' || book.enabled === false) return;
@@ -395,9 +400,21 @@
 
         var position = entry.position === 'front' ? 'front' : (entry.position === 'back' ? 'back' : 'middle');
         var entryName = String(entry.name || entry.title || ('条目 ' + (entryIndex + 1))).trim();
-        var block = '【' + bookTitle + ' · ' + entryName + '】\n' + content;
+        var heading = '【' + bookTitle + ' · ' + entryName + '】\n';
+        // A single required entry larger than the entire budget cannot fit.
+        // Count code points without allocating Array.from(content).
+        var cost = 0;
+        if (requireAll) {
+          for (var ch of heading) { if (++cost > maxChars) tooLarge(); }
+          for (var ch of content) { if (++cost > maxChars) tooLarge(); }
+        }
+        var block = heading + content;
         var dedupeKey = '::' + block;
         if (seen[dedupeKey]) return;
+        if (requireAll) {
+          requiredChars += cost + (selected.length ? 2 : 0);
+          if (requiredChars > maxChars || selected.length >= maxEntries) tooLarge();
+        }
         seen[dedupeKey] = true;
         selected.push({
           positionRank: position === 'front' ? 0 : (position === 'middle' ? 1 : 2),
@@ -413,6 +430,7 @@
         a.bookIndex - b.bookIndex ||
         a.entryIndex - b.entryIndex;
     });
+    if (requireAll) return selected.map(function (entry) { return entry.text; }).join('\n\n');
     if (options.completeEntries) {
       var entriesWithinBudget = [];
       var remainingChars = maxChars;
