@@ -35,6 +35,12 @@
         if (post.deleted || post.deletedAt || post.revoked || post.revokedAt ||
             post.retracted || post.retractedAt || post.active === false ||
             (post.accountId != null && post.accountId !== options.accountId)) return false;
+        if (post.audienceVersion != null) {
+            var policy = root.RolePublicTimeline;
+            return !!(policy && typeof policy.canRead === 'function' && policy.canRead(post, {
+                viewerIds: [id], accountId: options.accountId
+            }));
+        }
         if (post.visibility === 'public') return true;
         if (post.visibility !== 'friends') return false;
         var author = String(post.authorId == null ? '' : post.authorId);
