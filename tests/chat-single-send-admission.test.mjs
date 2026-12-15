@@ -15,8 +15,8 @@ const retry = source.slice(
 
 function setup(isGroupChat, sendMsgTurn) {
     const toasts = [];
-    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
+    const sandbox = { window: {}, document:{hidden:false}, currentRoleId:'g', latestGroupTurnAnchor:()=> 'last', isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
+    runInNewContext('let aiSending = false, singleChatSendPending = false, groupSendPending = false, groupAutoFollowupToken = 0, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
 }
 
@@ -49,10 +49,22 @@ test('single chat releases its admission lock when preparation rejects', async (
     assert.equal(await send({ fail: false }), 'sent');
 });
 
-test('group follow-ups keep the existing send path', async () => {
-    let send;
-    ({ send } = setup(true, async opts => (
-        opts.groupFollowup ? 'follow-up sent' : send({ groupFollowup: true })
-    )));
-    assert.equal(await send({}), 'follow-up sent');
+test('group admission rejects concurrent preparation, then permits the next valid queued turn', async () => {
+    let finish;
+    const turns=[];
+    const {send}=setup(true, opts=>{
+        turns.push(opts);
+        return new Promise(resolve=>{finish=resolve;});
+    });
+    const first=send({text:'first'});
+    await send({manualContinue:true});
+    await send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
+    assert.equal(turns.length,1);
+    finish('sent'); await first;
+    const next=send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
+    finish('follow-up sent');
+    assert.equal(await next,'follow-up sent');
+    assert.equal(turns.length,2);
+    await send({groupFollowup:true,groupFollowupToken:99,groupFollowupAnchor:'last'});
+    assert.equal(turns.length,2);
 });
