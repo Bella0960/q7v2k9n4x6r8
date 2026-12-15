@@ -3536,7 +3536,10 @@ html[data-shell="1"] .date-toast{
             return !rejected;
         }
         // Keep the original on disk until a complete replacement passes validation.
-        var promptHistory = rewriting ? history.slice(0, rewriteIndex) : loadHistory();
+        var promptHistory = (rewriting ? history.slice(0, rewriteIndex) : loadHistory()).filter(function(message){
+            return message && !(typeof message === 'object' && ('sourceMomentId' in message || 'sourceMomentIds' in message ||
+                'sourceMomentAccountId' in message || message.source === 'moments'));
+        });
         const currentRole = readRoles().find(function(item) {
             return item && String(item.id) === String(roleId);
         }) || null;
