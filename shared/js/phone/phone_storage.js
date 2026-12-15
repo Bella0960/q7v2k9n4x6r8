@@ -1055,6 +1055,111 @@
         R.getCharacters = function ()    { return _arrayGet('ai_custom_characters'); };
         R.saveCharacters = function (l)  { return _arraySave('ai_custom_characters', l); };
 
+        /* Contact categories are not chat groups. Keep one account-scoped
+         * authority for both the address book editor and Moments publication. */
+        var CONTACT_GROUPS_KEY = 'phone_contact_groups_v1';
+        function contactGroupScope() {
+            var scope = global.__MAO_ACCOUNT_SCOPE__;
+            var account = global.document?.querySelector?.('meta[name="mao-account-id"]')?.content;
+            return scope?.ready === true && typeof account === 'string' && account &&
+                scope.accountId === account ? scope : null;
+        }
+        function contactGroupDenied() { return failResult(ERR.VALIDATION_FAILED,'Contact group account is not ready',false); }
+        function validContactGroupName(name) { return typeof name === 'string' && name === name.trim() && !!name && name.length <= 80; }
+        function validContactGroupId(id) { return typeof id === 'string' && !!id.trim(); }
+        function validContactGroupIds(ids) {
+            return Array.isArray(ids) && ids.every(validContactGroupId) && new Set(ids).size === ids.length;
+        }
+        function validContactGroupState(state) {
+            return state && state.version === 1 && Number.isSafeInteger(state.revision) && state.revision >= 0 &&
+                Array.isArray(state.groups) && state.groups.every(function(group){
+                    return group && validContactGroupId(group.id) && validContactGroupName(group.name) && validContactGroupIds(group.roleIds);
+                }) && new Set(state.groups.map(function(g){return g.id;})).size === state.groups.length &&
+                new Set(state.groups.map(function(g){return g.name.normalize('NFKC').toLowerCase();})).size === state.groups.length;
+        }
+        R.getContactGroups = function () {
+            if (!contactGroupScope()) return contactGroupDenied();
+            var result = R.rawGet(CONTACT_GROUPS_KEY,'object');
+            if (!result.ok) return result.error.code === ERR.NOT_FOUND
+                ? okResult({version:1,revision:0,groups:[]},{found:false}) : result;
+            if (!validContactGroupState(result.value)) return failResult(ERR.CORRUPT_DATA,'Invalid contact group record',false);
+            return result;
+        };
+        function contactRoleIds() {
+            var roles = R.getCharacters();
+            if (!roles.ok) return roles.error.code === ERR.NOT_FOUND ? okResult([]) : roles;
+            var counts = new Map();
+            roles.value.forEach(function(role){
+                if (!role || role.id == null || !validContactGroupId(String(role.id))) return;
+                var id = String(role.id); counts.set(id,(counts.get(id)||0)+1);
+            });
+            return okResult(Array.from(counts.keys()).filter(function(id){return counts.get(id)===1;}));
+        }
+        // Resolve the selected revision at publication, never use group labels
+        // as IDs or a deleted group as an empty exclusion list.
+        R.resolveContactGroups = function (selectedIds, expectedRevision) {
+            if (!validContactGroupIds(selectedIds)) return failResult(ERR.VALIDATION_FAILED,'Invalid contact group selection',false);
+            if (!selectedIds.length) return okResult([]);
+            var current = R.getContactGroups();
+            if (!current.ok) return current;
+            if (current.value.revision !== expectedRevision) return failResult(ERR.CONFLICT,'Contact groups changed',true);
+            var groups = new Map(current.value.groups.map(function(group){return [group.id,group];}));
+            if (!selectedIds.every(function(id){return groups.has(id);})) return failResult(ERR.NOT_FOUND,'Contact group no longer exists',false);
+            var roles = contactRoleIds();
+            if (!roles.ok) return roles;
+            var existing = new Set(roles.value), selected = new Set();
+            selectedIds.forEach(function(id){groups.get(id).roleIds.forEach(function(roleId){if(existing.has(roleId))selected.add(roleId);});});
+            return okResult(Array.from(selected),{revision:current.value.revision});
+        };
+        R.mutateContactGroups = async function (operation, expectedRevision) {
+            var scope = contactGroupScope();
+            if (!scope) return contactGroupDenied();
+            function perform() {
+                if (contactGroupScope() !== scope) return contactGroupDenied();
+                var current = R.getContactGroups();
+                if (!current.ok) return current;
+                var state = current.value;
+                if (state.revision !== expectedRevision) return failResult(ERR.CONFLICT,'Contact groups changed',true);
+                if (!operation || typeof operation !== 'object' || !['create','rename','remove','setMembers'].includes(operation.action))
+                    return failResult(ERR.VALIDATION_FAILED,'Invalid contact group operation',false);
+                var group = state.groups.find(function(g){return g.id===operation.id;});
+                var name = typeof operation.name === 'string' ? operation.name.trim() : '';
+                if (operation.action === 'create' || operation.action === 'rename') {
+                    if (!validContactGroupName(name) || state.groups.some(function(g){
+                        return (operation.action === 'create' || g !== group) && g.name.normalize('NFKC').toLowerCase() === name.normalize('NFKC').toLowerCase();
+                    })) return failResult(ERR.VALIDATION_FAILED,'Invalid or duplicate group name',false);
+                }
+                if (operation.action === 'create') {
+                    var id = 'cg_' + (global.crypto?.randomUUID?.() || Date.now().toString(36)+'_'+Math.random().toString(36).slice(2));
+                    if (state.groups.some(function(g){return g.id===id;})) return failResult(ERR.CONFLICT,'Contact group ID collision',true);
+                    group={id:id,name:name,roleIds:[]};state.groups.push(group);
+                } else if (!group) return failResult(ERR.NOT_FOUND,'Contact group no longer exists',false);
+                else if (operation.action === 'rename') group.name=name;
+                else if (operation.action === 'remove') state.groups=state.groups.filter(function(g){return g!==group;});
+                else if (operation.action === 'setMembers') {
+                    if (!validContactGroupIds(operation.roleIds)) return failResult(ERR.VALIDATION_FAILED,'Invalid contact group members',false);
+                    var roles=contactRoleIds();if(!roles.ok)return roles;
+                    var existing=new Set(roles.value);
+                    if(!operation.roleIds.every(function(id){return existing.has(id);}))return failResult(ERR.VALIDATION_FAILED,'Contact group member is not current',false);
+                    group.roleIds=operation.roleIds.slice();
+                }
+                state.revision++;
+                if (!validContactGroupState(state) || contactGroupScope() !== scope) return contactGroupDenied();
+                var saved=R.rawSet(CONTACT_GROUPS_KEY,state);
+                if (!saved.ok) return saved;
+                var confirmed=R.getContactGroups();
+                if (!confirmed.ok || JSON.stringify(confirmed.value)!==JSON.stringify(state)) return failResult(ERR.CONFLICT,'Contact group write could not be verified',true);
+                return okResult(confirmed.value,{groupId:group.id});
+            }
+            // Serialize read-modify-write across tabs where the browser provides Web Locks.
+            var locks=global.navigator?.locks;
+            if (locks && typeof locks.request==='function') {
+                try { return await locks.request('maomao-contact-groups:'+scope.accountId,perform); }
+                catch (_) { return failResult(ERR.DB_UNAVAILABLE,'Contact group lock failed',true); }
+            }
+            return perform();
+        };
+
         R.getGroups = function ()        { return _arrayGet('phone_groups'); };
         R.saveGroups = function (l)      { return _arraySave('phone_groups', l); };
 
