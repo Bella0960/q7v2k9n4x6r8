@@ -134,3 +134,15 @@ test('active Moments comment paths recheck visibility before prompt, dispatch an
   assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, saved\)/);
   assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, list\)/);
 });
+
+
+test('Moments reads complete role identity, tone and legacy fields without same-name fallback', () => {
+ const persona='完整人设\n'+'设定'.repeat(2500),tone='语气'.repeat(400);
+ const result=action.getRoleProfile([{id:'A',name:'同名',persona:'other'},{id:'B',name:'同名',persona,tone}],'B');
+ assert.equal(result.persona,persona);assert.equal(result.tone,tone);
+ assert.equal(action.getRoleProfile([{id:'A',name:'x'},{id:'A',name:'y'}],'A'),null);
+ assert.equal(action.getRoleProfile([{id:'A',name:'A',prompt:'旧人设',speechStyle:'旧语气'}],'A').tone,'旧语气');
+ const page=fs.readFileSync(new URL('../chat/moments/moments.html',import.meta.url),'utf8');
+ assert.doesNotMatch(page,/role\.persona \|\| role\.prompt \|\| ''\)\.slice\(0, 4000\)/);
+ assert.match(page,/canPublish: profileStillCurrent/);
+});
