@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const html=readFileSync(new URL('../forum/forum.html',import.meta.url),'utf8');
-const start=html.indexOf('function forumRoleId('),end=html.indexOf('function forumFallbackPost(',start);
+const start=html.indexOf('function forumRoleId('),end=html.indexOf('function buildGeneratedRolePost(',start);
 assert.ok(start>=0&&end>start);
 const {forumRoleId,forumRoleBio}=runInNewContext(html.slice(start,end)+'\n({forumRoleId,forumRoleBio});');
 test('forum reads complete canonical persona and tone without flattening or using stale descriptions',()=>{
@@ -20,5 +20,5 @@ test('forum requires a stable author id and checks current profile before dispat
  assert.equal(forumRoleId({id:'A',name:'同名'}),'A');
  assert.match(html,/requested\.every\(profileStillCurrent\)/);
  assert.match(html,/!request\|\|!profileStillCurrent\(request\)/);
- assert.match(html,/PhoneAPI\.validateMessages\(messages\)\.ok/);
+ assert.match(html,/PhoneAPI\.validateMessages\(\[\{role:'system',content:systemPrompt\},\{role:'user',content:prompt\}\]\)\.ok/);
 });
