@@ -322,7 +322,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         var currentPerm = 'public';
         var mentionsList = [];
         var audienceSelection = []; // independent of @ notification choices
-        var selectedContactGroups = [], contactGroupRevision = null;
+        var selectedContactGroups = [], contactGroupRevision = null, contactGroupReviewRequired = false;
 
         /* ========== 工具函数 ========== */
         function escapeHtml(str) {
@@ -482,8 +482,8 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 if (groups?.ok) {
                     // No automatic re-selection after an external edit to the group list.
                     if (selectedContactGroups.length && contactGroupRevision !== groups.value.revision) {
-                        selectedContactGroups = []; contactGroupRevision = null;
-                        showToast('通讯录分组已变化，请重新选择');
+                        selectedContactGroups = []; contactGroupRevision = null; contactGroupReviewRequired = true;
+                        showToast('通讯录分组已变化，请重新选择分组或切换可见范围');
                         updateAudienceValue();
                     }
                     body.innerHTML += groups.value.groups.map(function(group) {
@@ -510,7 +510,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var label = PERM_OPTIONS.find(function (o) { return o.key === currentPerm; });
             var value = label ? label.label : '公开';
             if (currentPerm === 'custom' || currentPerm === 'except') {
-                value += '（' + audienceSelection.length + ' 人' + (selectedContactGroups.length ? ' / ' + selectedContactGroups.length + ' 组' : '') + '）';
+                value += contactGroupReviewRequired ? '（分组需重选）' : '（' + audienceSelection.length + ' 人' + (selectedContactGroups.length ? ' / ' + selectedContactGroups.length + ' 组' : '') + '）';
             }
             document.getElementById('permValue').textContent = value;
         }
@@ -528,7 +528,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 var current = _storage?.result?.getContactGroups?.();
                 if (!current?.ok) { showToast('通讯录分组无法读取'); return; }
                 if (selectedContactGroups.length && current.value.revision !== contactGroupRevision) {
-                    selectedContactGroups=[];contactGroupRevision=null;updateAudienceValue();openPermSheet();
+                    selectedContactGroups=[];contactGroupRevision=null;contactGroupReviewRequired=true;updateAudienceValue();openPermSheet();
                     showToast('通讯录分组已变化，请重新选择');return;
                 }
                 var groupId=groupOption.getAttribute('data-contact-group-id');
@@ -536,6 +536,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 var groupIndex=selectedContactGroups.indexOf(groupId);
                 if(groupIndex===-1)selectedContactGroups.push(groupId);else selectedContactGroups.splice(groupIndex,1);
                 contactGroupRevision=selectedContactGroups.length?current.value.revision:null;
+                contactGroupReviewRequired=false;
                 updateAudienceValue();openPermSheet();return;
             }
             var audience = e.target.closest('[data-audience-id]');
@@ -550,7 +551,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var item = e.target.closest('.option-item');
             if (!item) return;
             var next = item.getAttribute('data-perm');
-            if (currentPerm !== next) { audienceSelection = []; selectedContactGroups=[];contactGroupRevision=null; }
+            if (currentPerm !== next) { audienceSelection = []; selectedContactGroups=[];contactGroupRevision=null;contactGroupReviewRequired=false; }
             currentPerm = next;
             updateAudienceValue();
             if (currentPerm === 'custom' || currentPerm === 'except') openPermSheet();
@@ -633,6 +634,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var action = window.MomentsChatAction;
             if (!action || typeof action.buildAudience !== 'function') { showToast('可见权限模块未加载，未发布'); return; }
             var roles = getCharacterList();
+            if (contactGroupReviewRequired) { showToast('请重新选择分组或切换可见范围后发布'); return; }
             var audienceIds = audienceSelection.slice();
             if (selectedContactGroups.length) {
                 var resolved = _storage?.result?.resolveContactGroups?.(selectedContactGroups,contactGroupRevision);
