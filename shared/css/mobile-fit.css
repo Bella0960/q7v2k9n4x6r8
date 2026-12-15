@@ -1,10 +1,10 @@
 /* ============================================================
  * mobile-fit.css —— 真机浏览器全屏适配
- * 在手机（窄屏 + 触摸设备）上打开时：
+ * 在窄屏或主要输入为触控的设备上打开时：
  *   去掉模拟器外壳（圆角/边框/阴影），内容 100% 全屏铺满
- *   高度链统一 100vh，不依赖 dvh（PWA 无地址栏，dvh 无效）
+ *   高度链使用 100dvh，旧引擎回退 100vh
  *   safe-area 由 iOS 系统自行处理，不堆 env() 全局注入
- * 电脑 / 平板预览不受影响，仍显示手机模拟器外壳。
+ * 宽屏鼠标预览保留手机外壳；触摸平板和横屏手机沿用既有全屏规则。
  * ============================================================ */
 
 /* ============================================================
@@ -33,7 +33,7 @@
   display: none !important;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 480px), (hover: none) and (pointer: coarse) {
 
   /* 画布底色保持白色；各页面业务配色由自身 body 决定 */
   html { background: #FFFFFF !important; }
@@ -286,7 +286,7 @@
 
 /* Match the desktop icon+label row budget on real touch viewports. The old
    68px rule is a compatibility fallback, not permission to shrink icons. */
-@media (max-width: 768px) {
+@media (max-width: 768px), (hover: none) and (pointer: coarse) {
   body.maomao-home .desktop-grid {
     grid-auto-rows: var(--desktop-icon-row, 68px) !important;
   }
