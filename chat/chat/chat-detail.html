@@ -6474,9 +6474,23 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     ? window.MAOMAOChatRoleContext.resolveRole(currentCharacter.id, currentCharacter, getRoleById)
                     : (getRoleById(currentCharacter.id) || currentCharacter))
                 : currentCharacter;
-            // Keep owner-visible history unchanged. Do not reuse social-derived
-            // transcripts as ordinary unscoped history, voice examples or recall.
-            modelHistoryList = modelHistoryList.filter(function(message){return !hasRevocableMomentSource(message);});
+            // Preserve authorized continuity without exposing scoped history to
+            // a group containing even one unauthorized viewer. Owner-visible history
+            // is never edited by this prompt projection.
+            const historyViewers = isGroupChat && Array.isArray(currentGroup?.members)
+                ? currentGroup.members.map(member => member?.id == null ? '' : String(member.id)) : undefined;
+            const historyAccess = window.PhoneContext?.prepareMemoryRecall?.(
+                roleForTurn.id, modelHistoryList, isGroupChat ? (historyViewers || []) : undefined);
+            const historyGuard = historyAccess || {sourceIds:[],verify:function(){}};
+            modelHistoryList = historyAccess ? historyAccess.records : modelHistoryList.filter(function(message){return !hasRevocableMomentSource(message);});
+            function verifyHistoryAudience() {
+                if (isGroupChat && historyGuard.sourceIds.length) {
+                    const live = loadGroupById(currentRoleId);
+                    const viewers = Array.isArray(live?.members) ? live.members.map(member=>member?.id == null ? '' : String(member.id)) : [];
+                    if (JSON.stringify(viewers) !== JSON.stringify(historyViewers)) throw new Error('MOMENT_HISTORY_AUDIENCE_CHANGED');
+                }
+                historyGuard.verify();
+            }
             // 历史错误身份仅从新邂逅普通角色的 AI 输入里剔除，不改一条历史消息。
             let roleModelHistory = !isGroupChat && window.MAOMAOChatRoleContext &&
                 typeof window.MAOMAOChatRoleContext.getModelHistory === 'function'
@@ -7881,7 +7895,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 return !streamRejected;
             }
-            const turnMomentSources = (chatPrivacy.momentSources || []).concat(recallGuard.sourceIds || []);
+            const turnMomentSources = (chatPrivacy.momentSources || []).concat(recallGuard.sourceIds || [], historyGuard.sourceIds || []);
             const turnMomentTraceable = turnMomentSources.every(id => typeof id === 'string' && id.trim());
             const turnMomentProvenance = turnMomentSources.length ? {
                 sourceMomentIds:turnMomentTraceable ? Array.from(new Set(turnMomentSources)).sort() : [],
@@ -8049,7 +8063,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
                 apiMessages: apiMessages,
                 requestFields: requestFields,
-                privacyVerify: () => { chatPrivacy.verify(); recallGuard.verify(); },
+                privacyVerify: () => { chatPrivacy.verify(); recallGuard.verify(); verifyHistoryAudience(); },
                 historyRecallGuard: function () {
                     return recalledIds(loadMessages()).some(function (id) {
                         return !recallsBeforePrompt.has(id);
@@ -8111,6 +8125,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // Do not persist a result generated against a withdrawn audience.
             try {
                 recallGuard.verify();
+                verifyHistoryAudience();
                 if (chatPrivacy.momentSources?.length) chatPrivacy.verify();
             } catch (_) { streamRejected = true; }
             if (groupDenied || !streamAuthorized()) {
