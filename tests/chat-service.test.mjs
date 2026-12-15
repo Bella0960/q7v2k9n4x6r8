@@ -194,3 +194,16 @@ test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不
   assert.equal(list[0].sendFailed, undefined);
   assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
 });
+
+
+test('group request opt-out suppresses explicit and implicit capacity fallbacks, single chat unchanged', async () => {
+  const { NS, streamCalls } = load({ streamImpl: () => ({ ok: false, error: { kind: 'capacity' } }) });
+  const apiConfig = { model: 'gemini-3-flash', fallbackModels: ['backup'] };
+  await NS.sendTurnStream(BASE_OPTS({ apiConfig, disableFallback: true }));
+  await NS.sendTurnStream(BASE_OPTS({ apiConfig: { model: 'gemini-3-flash' }, disableFallback: true }));
+  await NS.sendTurnStream(BASE_OPTS({ apiConfig }));
+  assert.equal(streamCalls.length, 3);
+  assert.equal(JSON.stringify(streamCalls[0].fallbackModels), '[]');
+  assert.equal(JSON.stringify(streamCalls[1].fallbackModels), '[]');
+  assert.equal(JSON.stringify(streamCalls[2].fallbackModels), '["backup"]');
+});
