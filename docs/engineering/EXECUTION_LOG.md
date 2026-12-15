@@ -1427,3 +1427,29 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 626 构建复跑 `test:pwa:release` 12/12、`test:r91:chat-ui` 30/30，均 PASS。
 - 按同一 100 分表重算 95/100（A 45、Manifest 20、图标 5、Android 25），但 512 正式资源 FAIL、GEN 与公网 HTTPS NOT VERIFIED，最终仍为 **NOT PASSED**，不能签收。
 - 未 push/merge/deploy/QA；未改 worker；未重做聊天或已签收应用；其他窗口 `visual-proof/` 未清理。
+
+### 2026-12-15 · 猫咪正式图标纠正（512 兔子候选不批准）
+
+**01 来源与资源**
+- 所有者确认 `抱星而眠的猫咪图标.png` 是第六款「星眠小猫」，不接受兔子候选作为正式图标；未重新生图、未改猫/星星/月牙、未覆盖原件。
+- 原件：1,360,301 字节，1254×1254，`Format24bppRgb`，SHA256 `605CB9804B2BB2C7F636591EAA69B058DAFB7FE6939AFAB141A670CD676E8FD0`。
+- 新增 `assets/mao-cat-192.png`（29,223 字节，SHA256 `32C4C190...78088E`）和 `assets/mao-cat-512.png`（229,627 字节，SHA256 `D877AD9B...92B3D`）；均无 alpha，透明像素 0，底边 alpha 255。
+
+**02 引用与构建**
+- `index.html` favicon/Apple Touch、`manifest.json` 主图标与四个 shortcut、`sw.js` 预缓存/通知 icon 全部改为猫咪；通知 badge 保留 `icon-192.png`。
+- `tests/chat-regression-contract.test.mjs` 增加猫咪断言、禁止 Manifest/SW 再引用兔子；兔子候选只留历史证据，不进入正式 Release。
+- 提交 `3cb930f25bcaaebe14582535edab1d9dd744e1f5`；重建 Release `17137e60dd4bbaefcf96c7e7`，490 文件 / 29,591,345 字节；`build-receipt.git=3cb930f25...`。
+
+**03 验证**
+- `node --test tests/chat-regression-contract.test.mjs` 139/139 PASS；`npm run test:pwa:release` 12/12 PASS；`npm run test:r91:chat-ui` 30/30 PASS。
+- 4180 桌面：11 styles、`maomao-home`、猫咪 192/512 均 200 `image/png`、浏览器解码 192×192/512×512、0 console error、0 page error；Manifest 主图标 3 个 + shortcut 4 个全部 cat，`mao-bunny` 引用 0。
+- 视觉：`.build-tmp/cat-icon-visual-proof.png`；22% 圆角/圆形遮罩/浅底/深底/底部 64px 均无白线；透明像素审计 `.build-tmp/cat-icon-visual-audit.json`。
+
+**04 Android 实际显示**
+- 现有 WebAPK 已通过 SW 加载 Release 17137：11 styles、`maomao-home`、聊天 12 行、`[ + ]`/输入框/GEN/SEND 可见；重装同一 base APK 后站点数据仍在（23 个 localStorage key、101,486 字符；聊天历史 96,695 字符）。
+- 但已安装 APK 的 `maskable_app_icon_xxxhdpi.png` 仍是兔子；`chrome://webapks` 更新停在 `Scheduled`，logcat 报 `WebAPK is not a single APK`；`splits=[base]` 未变。桌面截图仍是兔子，启动画面仍用兔子壳。
+- 未执行卸载后重装/新的 WebAPK 安装；按“全新 WebAPK 安装仍 NOT VERIFIED”，Android 桌面/启动画面猫咪 FAIL，不能写成 PASS。
+
+**05 评分**
+- 同一 100 分表：A 45/45、Manifest/构建 20/20、图标视觉 5/10、Android 25/25，合计 **95/100**；硬门槛 Android 猫咪 FAIL、GEN NOT VERIFIED、公网 HTTPS/全新 minting NOT VERIFIED，最终 **NOT PASSED**。
+- 未 push/merge/deploy/QA；未改 worker；未覆盖原件；未把兔子候选作为正式图标；其他窗口 `visual-proof/` 未清理。

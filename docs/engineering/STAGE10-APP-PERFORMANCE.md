@@ -8,7 +8,7 @@
 - 施工日期：2026-12-14
 - 本轮未 push、未 merge、未 deploy、未触发远端 QA、未修改 `worker/` 生产代码。
 
-> **当前口径（2026-12-15 定向修复后）：** 代码/构建 HEAD `6568c3cfa27f3d75009a05d80c36422e247a1129`，当前 Release `626375649f18bc94e9b8d630`，当前评分 **95/100**，最终状态 **NOT PASSED**。原因是 512 图标正式资源仍 FAIL、GEN 真实生成 NOT VERIFIED、公网 HTTPS/626 全新 minting NOT VERIFIED。**第 14 节是权威结论；01–13 节是历史阶段记录，不再代表当前 Release。**
+> **当前口径（2026-12-15 猫咪图标纠正后）：** 代码 HEAD `3cb930f25bcaaebe14582535edab1d9dd744e1f5`，当前 Release `17137e60dd4bbaefcf96c7e7`，当前评分 **95/100**，最终状态 **NOT PASSED**。正式 192/512、Manifest、HTML、SW 已全部改为猫咪；但 Android 已安装 WebAPK 壳仍显示兔子，桌面/启动画面猫咪 FAIL；GEN 真实生成与公网 HTTPS/全新 WebAPK minting 仍 NOT VERIFIED。**第 15 节与 `STAGE10-CAT-ICON-CORRECTION.md` 是猫咪纠正后的权威结论；第 14 节仍是 626 口径的历史记录。**
 
 ## 01 结论
 
@@ -1501,3 +1501,56 @@ Android WebAPK 626 阻断商城图片后 21/21 隐藏、0 破图；恢复后 21/
 | 512 图标 | `.build-tmp/icon-alpha-check.json`、`.build-tmp/icon-512-actual-626.png`、`.build-tmp/icon-512-candidate-actual-626.png`、`.build-tmp/icon-512-visual-compare.png`、`.build-tmp/mao-bunny-512-gapfill-full-preview.png` |
 
 **边界：** 未 push、未 merge、未 deploy、未触发远端 QA；未修改 `worker/`；未重做聊天、V19 布局或已签收应用；未清理其他窗口的 `visual-proof/` untracked 文件。
+
+## 15 猫咪正式图标纠正（2026-12-15，覆盖 14.3 的图标结论）
+
+所有者明确：512 兔子候选不批准作为正式图标；正式图标必须使用 12 月 5 日确定的「抱星而眠的猫咪」原件。详细报告见 `docs/engineering/STAGE10-CAT-ICON-CORRECTION.md`。
+
+### 15.1 版本与资源
+
+| 项目 | 实际值 |
+| --- | --- |
+| 代码 HEAD | `3cb930f25bcaaebe14582535edab1d9dd744e1f5` |
+| 最终 Release | `17137e60dd4bbaefcf96c7e7` |
+| 构建 | 490 文件 / 29,591,345 字节 |
+| `build-receipt.json` git | `3cb930f25bcaaebe14582535edab1d9dd744e1f5` |
+| 猫咪原件 | `C:\Users\32770\Downloads\抱星而眠的猫咪图标.png`，1,360,301 字节，1254×1254，SHA256 `605CB9804B2BB2C7F636591EAA69B058DAFB7FE6939AFAB141A670CD676E8FD0` |
+| 正式 192 | `assets/mao-cat-192.png`，29,223 字节，SHA256 `32C4C190D268C892A5457CA320CE096740E3ADFF942A4A1A1748ED74AF78088E` |
+| 正式 512 | `assets/mao-cat-512.png`，229,627 字节，SHA256 `D877AD9BD230BD9ED12B125C2371D3515F1FF91CF895C9487534B6F1E3292B3D` |
+| 透明像素 | 192/512 均为 0；底边 alpha 255，底部灰色为原图阴影，不是白线 |
+
+### 15.2 引用与验证
+
+- `manifest.json`：主图标 192 cat any、512 cat any、512 cat maskable；四个快捷方式全部 cat 192；`mao-bunny` 引用 0。
+- `index.html`：favicon 与 Apple Touch Icon 均为猫咪；构建后为 `mao-cat-192-DuJsx_cq.png`。
+- `sw.js`：预缓存 cat 192/512；通知 icon cat 192；badge 保留 `icon-192.png`；兔子不再被预缓存或引用。
+- 测试：`chat-regression-contract.test.mjs` 139/139 PASS；`test:pwa:release` 12/12 PASS；`test:r91:chat-ui` 30/30 PASS；`sw.js` 语法与 Manifest JSON 解析 PASS。
+- 桌面 4180：11 styles、`maomao-home`、猫咪 192/512 均 200 `image/png`、浏览器解码 192×192 / 512×512、0 console error、0 page error。
+- 视觉：`.build-tmp/cat-icon-visual-proof.png`；22% 圆角、圆形遮罩、浅底/深底、底部 64px 放大均无白线；透明像素审计 `.build-tmp/cat-icon-visual-audit.json`。
+- 只改必要图标资源与引用，未改 `worker.js`、未删除 `mao_rev`、未关闭 SW 版本保护。
+
+### 15.3 Android 实际显示：仍为兔子，FAIL
+
+现有 WebAPK `org.chromium.webapk.a942652a2e14e84f4_v2` 已通过 SW 加载猫咪 Release `17137e60...`：11 styles、`maomao-home`、聊天 12 行、`#plus-action-btn`、`#chat-input`、`#chat-gen-btn`、`SEND` 可见，语音/旧发送隐藏；重装同一 base APK 后站点数据仍在（23 个 localStorage key、101,486 字符；聊天历史 96,695 字符）。
+
+但已安装 APK 内 `maskable_app_icon_xxxhdpi.png` 仍是兔子；`chrome://webapks` 的更新停在 `Scheduled`，logcat 出现 `WebApkValidator: WebApk validation failure - WebAPK is not a single APK`。`splits=[base]` 未改变；`adb install -r` 同一 base APK 只更新包时间，没有替换图标。
+
+**Android 桌面截图仍显示兔子；启动画面仍使用兔子壳。** 要让桌面/启动画面变成猫咪，必须卸载或用新的 WebAPK 安装覆盖当前壳；按本轮“全新 WebAPK 安装仍保留 NOT VERIFIED”的要求，没有执行卸载/重装。证据：`.build-tmp/android-home-after-reinstall-small.jpg`、`.build-tmp/webapk-a942-unzip/res/mipmap-nodpi-v4/maskable_app_icon_xxxhdpi.png`。
+
+### 15.4 重新评分与签收
+
+| 项目 | 得分 | 依据 |
+| --- | ---: | --- |
+| 任务 A：V19 输入栏 | 45/45 | 17137 上 `[ + ]`、输入框、GEN、SEND 可见；语音/旧发送隐藏；聊天历史与 12 行虚拟列表正常 |
+| Manifest / 构建身份 | 20/20 | 17137、490 文件；Manifest/HTML/SW/build receipt 一致；猫咪图标 200 |
+| 图标视觉 | 5/10 | 192/512 资源、遮罩、无白线 PASS；Android 桌面/启动画面仍为兔子，实际交付不合格 |
+| Android 安装与整机回归 | 25/25 | 现有 WebAPK 已加载 17137；standalone、V19、聊天数据、门禁通过；未做全新 minting |
+| **合计** | **95/100** | 达到数字门槛，但硬门槛未清零 |
+
+**最终状态：NOT PASSED。** 未清零项：
+
+1. **Android 桌面/启动画面猫咪：FAIL。** 实际仍显示兔子；替换已安装壳属于全新 WebAPK 安装，当前未获授权，保持 NOT VERIFIED。
+2. **GEN 真实生成：NOT VERIFIED。** 没有合法 API Key；未用 Mock。
+3. **公网 HTTPS / 全新 WebAPK minting：NOT VERIFIED。** 未部署、未另建测试站、未覆盖 QA、未修改生产 Worker。
+
+本轮可以确认的是：正式图标资源、Manifest、HTML、SW 和桌面视觉已经从兔子纠正为猫咪；不能确认的是 Android 已安装壳的桌面/启动画面已经换成猫咪。没有把资源通过写成真机通过。
