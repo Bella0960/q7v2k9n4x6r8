@@ -30,12 +30,13 @@
         return bytes;
     }
 
-    function validateMessages(messages, requestFields) {
+    function validateMessageSnapshot(messages, requestFields, serializedSnapshot) {
         var text = 0;
         var imageBytes = 0;
         function count(value) {
             if (typeof value !== 'string') return false;
-            text += Array.from(value).length;
+            // Count Unicode code points without allocating a character array.
+            for (var ch of value) text++;
             return true;
         }
         if (!Array.isArray(messages) || !messages.length) return {ok:false,code:'INVALID_MESSAGES'};
@@ -51,11 +52,16 @@
                 else count(url);
             }
         }
-        var bytes = byteLength(JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages));
+        // Reuse the exact outbound JSON, including any image data.
+        var bytes = byteLength(serializedSnapshot === undefined
+            ? JSON.stringify(requestFields ? {...requestFields, messages:messages} : messages)
+            : serializedSnapshot);
         return {ok:text <= 24000 && imageBytes <= 4 * 1024 * 1024 && bytes <= 5 * 1024 * 1024,
             code:'FINAL_PAYLOAD_BUDGET', text:text, imageBytes:imageBytes, bytes:bytes};
     }
 
+    // Public callers cannot supply a precomputed string to bypass the byte gate.
+    function validateMessages(messages, requestFields) { return validateMessageSnapshot(messages, requestFields); }
     NS.validateMessages = validateMessages;
 
     // Central dispatch guard shared by every model outlet (PhoneAPI + PhoneStream).
@@ -105,7 +111,7 @@
         }
         var serialized = JSON.stringify(body);
         var snapshot = JSON.parse(serialized);
-        var result = validateMessages(snapshot.messages, snapshot);
+        var result = validateMessageSnapshot(snapshot.messages, snapshot, serialized);
         if (!result.ok) throw new Error(result.code);
         return serialized;
     };
