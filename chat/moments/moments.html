@@ -1159,8 +1159,36 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             return null;
         }
 
+        function getAuthorizedMomentForComment(postId, roleId, accountId, currentList) {
+            var scope = window.__MAO_ACCOUNT_SCOPE__;
+            if (scope?.accountId !== accountId || (scope && scope.ready !== true)) return null;
+            var action = window.MomentsChatAction;
+            if (!action || typeof action.canRoleComment !== 'function' || !_storage) return null;
+            try {
+                var list = currentList || _storage.getMoments();
+                if (!Array.isArray(list)) return null;
+                var matches = list.filter(function (item) {
+                    return item && item.id != null && String(item.id) === String(postId);
+                });
+                if (matches.length !== 1) return null;
+                return action.canRoleComment(matches[0], roleId, {
+                    roles: getCharacterList(), ownerId: getMyInfo().id, accountId: accountId
+                }) ? matches[0] : null;
+            } catch (_) { return null; }
+        }
+
+        function verifyMomentCommentDispatch(post, roleId, accountId) {
+            var latest = getAuthorizedMomentForComment(post.id, roleId, accountId);
+            if (!latest || String(latest.content || '') !== String(post.content || '')) {
+                throw new Error('动态可见权限或内容已变化');
+            }
+        }
+
         function requestMomentRoleComment(post, role, userComment) {
-            if (!post || !role || !role.id) return;
+            if (!post || !role || role.id == null) return;
+            var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+            post = getAuthorizedMomentForComment(post.id, role.id, requestAccount);
+            if (!post) return;
             var config = getApiConfig();
             var apiKey = String(config.apiKey || '').trim();
             if (!apiKey) return;
@@ -1193,8 +1221,8 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 newline + '只输出评论正文，20 至 60 字，不要加引号或解释。';
 
             var startedAt = Date.now();
-            var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
             window.PhoneAPI.complete({
+                verifyDispatch: function () { verifyMomentCommentDispatch(post, role.id, requestAccount); },
                 apiConfig: config,
                 system: systemPrompt,
                 user: userPrompt,
@@ -1207,8 +1235,8 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 reply = reply.slice(0, 160);
 
                 var saved = loadMoments();
-                var target = findPost(saved, post.id);
-                if (!target) return;
+                var target = getAuthorizedMomentForComment(post.id, role.id, requestAccount, saved);
+                if (!target || String(target.content || '') !== String(post.content || '')) return;
                 if (!Array.isArray(target.commentList)) target.commentList = [];
                 if (!Array.isArray(target.comments)) target.comments = [];
                 var replyTime = Date.now();
@@ -1364,8 +1392,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             if (!apiKey) { showToast('未配置 API Key，@好友无法自动回复'); return; }
 
             var model = (config.model || 'gpt-3.5-turbo').trim();
-            var content = post.content || '[图片动态]';
-            var mentionIds = post.mentions || [];
+            var mentionIds = Array.isArray(post.mentions) ? post.mentions : [];
 
             // 对每个被 @ 的角色分别发起 AI 回复
             mentionIds.forEach(function (cid) {
@@ -1374,6 +1401,10 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                     if (String(characters[i].id) === String(cid)) { role = characters[i]; break; }
                 }
                 if (!role) return;
+                var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+                var authorized = getAuthorizedMomentForComment(post.id, role.id, requestAccount);
+                if (!authorized || !Array.isArray(authorized.mentions) || !authorized.mentions.some(function (id) { return String(id) === String(role.id); })) return;
+                var content = authorized.content || '[图片动态]';
 
                 var persona = (role.persona || role.prompt || '一个善解人意的AI角色').trim();
                 var tone = (role.tone || '').trim();
@@ -1385,8 +1416,8 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                     '只输出评论正文本身，不要加引号或解释。';
 
                 var start = Date.now();
-                var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
                 window.PhoneAPI.complete({
+                    verifyDispatch: function () { verifyMomentCommentDispatch(authorized, role.id, requestAccount); },
                     apiConfig: config,
                     system: systemPrompt,
                     user: userPrompt,
@@ -1400,11 +1431,9 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
 
                     // 把 AI 角色评论加到这条动态下
                     var list = loadMoments();
-                    var target = null;
-                    for (var j = 0; j < list.length; j++) {
-                        if (String(list[j].id) === String(post.id)) { target = list[j]; break; }
-                    }
-                    if (!target) return;
+                    var target = getAuthorizedMomentForComment(post.id, role.id, requestAccount, list);
+                    if (!target || String(target.content || '') !== String(authorized.content || '') ||
+                        !Array.isArray(target.mentions) || !target.mentions.some(function (id) { return String(id) === String(role.id); })) return;
                     if (!Array.isArray(target.commentList)) target.commentList = [];
                     if (!Array.isArray(target.comments)) target.comments = [];
                     var commentEntry = {
