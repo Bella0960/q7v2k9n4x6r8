@@ -73,6 +73,39 @@
     return false;
   }
 
+  // null = ordinary memory, [] = malformed/untraceable source (deny).
+  function memorySourceIds(record) {
+    if (!record || typeof record !== 'object') return null;
+    var tagged = Object.prototype.hasOwnProperty.call(record,'sourceMomentIds') ||
+      Object.prototype.hasOwnProperty.call(record,'sourceMomentId') ||
+      Object.prototype.hasOwnProperty.call(record,'sourceMomentAccountId') || record.source === 'moments';
+    if (!tagged) return null;
+    var ids = [];
+    if (Object.prototype.hasOwnProperty.call(record,'sourceMomentIds')) {
+      if (!Array.isArray(record.sourceMomentIds) || !record.sourceMomentIds.length) return [];
+      ids = record.sourceMomentIds.slice();
+    }
+    if (Object.prototype.hasOwnProperty.call(record,'sourceMomentId')) ids.push(record.sourceMomentId);
+    if (!ids.length || ids.some(function(id) {
+      return !((typeof id === 'string' && id.trim()) || (typeof id === 'number' && Number.isFinite(id)));
+    })) return [];
+    return Array.from(new Set(ids.map(String))).sort();
+  }
+
+  function canRecallMemory(record, moments, options) {
+    var ids = memorySourceIds(record);
+    if (ids === null) return true;
+    options = options || {};
+    if (!ids.length || !Array.isArray(moments) || typeof options.accountId !== 'string' ||
+        !options.accountId.trim() || (record.sourceMomentAccountId != null && record.sourceMomentAccountId !== options.accountId) ||
+        !Array.isArray(options.viewerIds) || !options.viewerIds.length ||
+        !options.viewerIds.every(function(id){return typeof id === 'string' && id.trim();})) return false;
+    return ids.every(function(id) {
+      var matches = moments.filter(function(post){return post && post.id != null && String(post.id) === id;});
+      return matches.length === 1 && canRead(matches[0], options);
+    });
+  }
+
   function collectRolePublicMoments(roleId, moments, options) {
     options = options && typeof options === 'object' ? options : {};
     var id = String(roleId == null ? '' : roleId).trim();
@@ -104,7 +137,8 @@
         text: content,
         time: time,
         ageLabel: describeAge(time, now),
-        _index: index
+        _index: index,
+        _sourceId: post.id == null || !String(post.id).trim() ? null : String(post.id)
       });
     });
 
@@ -112,6 +146,7 @@
       return b.time - a.time || b._index - a._index;
     });
     return entries.slice(0, maxEntries).map(function (entry) {
+      if (typeof options.onSource === 'function') options.onSource(entry._sourceId);
       return {
         roleId: entry.roleId,
         text: entry.text,
@@ -163,6 +198,8 @@
     ].join('\n');
   }
 
+  NS.memorySourceIds = memorySourceIds;
+  NS.canRecallMemory = canRecallMemory;
   NS.collectRolePublicMoments = collectRolePublicMoments;
   NS.buildRolePrompt = buildRolePrompt;
   NS.buildGroupPrompt = buildGroupPrompt;
