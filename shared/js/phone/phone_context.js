@@ -24,18 +24,24 @@
     // Required sections are never truncated. Optional context gets the remaining
     // space after the task, schema, and identity have been accounted for.
     NS.budgetPrompt = function (required, optional, reservedCharacters) {
-        var fixed = Array.from(required);
+        function count(value) {
+            if (typeof value !== 'string') return Array.from(value).length;
+            var total = 0;
+            for (var ch of value) total++;
+            return total;
+        }
+        var fixed = count(required);
         var limit = PROMPT_LIMIT - (reservedCharacters || 0);
-        if (fixed.length > limit) {
+        if (fixed > limit) {
             return {ok: false, code: 'REQUIRED_PROMPT_TOO_LONG'};
         }
-        var available = limit - fixed.length;
-        var parts = Array.isArray(optional) ? optional : Array.from(optional || '');
+        var available = limit - fixed;
+        var parts = Array.isArray(optional) || typeof optional === 'string' ? optional : Array.from(optional || '');
         var kept = 0;
         var skipped = 0;
         var output = [];
         for (var part of parts) {
-            var cost = Array.from(part).length;
+            var cost = count(part);
             if (kept + cost > available) {
                 skipped += cost;
                 continue;
@@ -44,7 +50,7 @@
             kept += cost;
         }
         return {ok: true, text: output.join('') + required,
-            budget: {limit: PROMPT_LIMIT, required: fixed.length, optional: kept, truncated: skipped}};
+            budget: {limit: PROMPT_LIMIT, required: fixed, optional: kept, truncated: skipped}};
     };
 
     function currentAccount() {
