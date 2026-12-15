@@ -322,6 +322,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         var currentPerm = 'public';
         var mentionsList = [];
         var audienceSelection = []; // independent of @ notification choices
+        var selectedContactGroups = [], contactGroupRevision = null;
 
         /* ========== 工具函数 ========== */
         function escapeHtml(str) {
@@ -477,6 +478,21 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 '</div>';
             }).join('');
             if (currentPerm === 'custom' || currentPerm === 'except') {
+                var groups = _storage?.result?.getContactGroups?.();
+                if (groups?.ok) {
+                    // No automatic re-selection after an external edit to the group list.
+                    if (selectedContactGroups.length && contactGroupRevision !== groups.value.revision) {
+                        selectedContactGroups = []; contactGroupRevision = null;
+                        showToast('通讯录分组已变化，请重新选择');
+                        updateAudienceValue();
+                    }
+                    body.innerHTML += groups.value.groups.map(function(group) {
+                        var active = selectedContactGroups.includes(group.id) ? ' active' : '';
+                        return '<div class="mention-option'+active+'" data-contact-group-id="'+escapeHtml(group.id)+'">' +
+                            '<span class="mention-name">[ 分组 ] '+escapeHtml(group.name)+'</span>' +
+                            '<svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>';
+                    }).join('');
+                }
                 var roles = getCharacterList();
                 body.innerHTML += roles.filter(function (c) { return c && c.id != null && String(c.id).trim(); })
                     .map(function (c) {
@@ -493,7 +509,9 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         function updateAudienceValue() {
             var label = PERM_OPTIONS.find(function (o) { return o.key === currentPerm; });
             var value = label ? label.label : '公开';
-            if (currentPerm === 'custom' || currentPerm === 'except') value += '（' + audienceSelection.length + '）';
+            if (currentPerm === 'custom' || currentPerm === 'except') {
+                value += '（' + audienceSelection.length + ' 人' + (selectedContactGroups.length ? ' / ' + selectedContactGroups.length + ' 组' : '') + '）';
+            }
             document.getElementById('permValue').textContent = value;
         }
         function closePermSheet() {
@@ -505,6 +523,21 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         document.getElementById('permClose').addEventListener('click', closePermSheet);
         permBackdrop.addEventListener('click', closePermSheet);
         document.getElementById('permBody').addEventListener('click', function (e) {
+            var groupOption = e.target.closest('[data-contact-group-id]');
+            if (groupOption) {
+                var current = _storage?.result?.getContactGroups?.();
+                if (!current?.ok) { showToast('通讯录分组无法读取'); return; }
+                if (selectedContactGroups.length && current.value.revision !== contactGroupRevision) {
+                    selectedContactGroups=[];contactGroupRevision=null;updateAudienceValue();openPermSheet();
+                    showToast('通讯录分组已变化，请重新选择');return;
+                }
+                var groupId=groupOption.getAttribute('data-contact-group-id');
+                if(!current.value.groups.some(function(group){return group.id===groupId;}))return;
+                var groupIndex=selectedContactGroups.indexOf(groupId);
+                if(groupIndex===-1)selectedContactGroups.push(groupId);else selectedContactGroups.splice(groupIndex,1);
+                contactGroupRevision=selectedContactGroups.length?current.value.revision:null;
+                updateAudienceValue();openPermSheet();return;
+            }
             var audience = e.target.closest('[data-audience-id]');
             if (audience) {
                 var id = audience.getAttribute('data-audience-id');
@@ -517,7 +550,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var item = e.target.closest('.option-item');
             if (!item) return;
             var next = item.getAttribute('data-perm');
-            if (currentPerm !== next) audienceSelection = [];
+            if (currentPerm !== next) { audienceSelection = []; selectedContactGroups=[];contactGroupRevision=null; }
             currentPerm = next;
             updateAudienceValue();
             if (currentPerm === 'custom' || currentPerm === 'except') openPermSheet();
@@ -600,7 +633,13 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var action = window.MomentsChatAction;
             if (!action || typeof action.buildAudience !== 'function') { showToast('可见权限模块未加载，未发布'); return; }
             var roles = getCharacterList();
-            var audience = action.buildAudience(currentPerm, audienceSelection, roles);
+            var audienceIds = audienceSelection.slice();
+            if (selectedContactGroups.length) {
+                var resolved = _storage?.result?.resolveContactGroups?.(selectedContactGroups,contactGroupRevision);
+                if (!resolved?.ok) { showToast('通讯录分组已变化或无法读取，请重新选择'); return; }
+                audienceIds = Array.from(new Set(audienceIds.concat(resolved.value)));
+            }
+            var audience = action.buildAudience(currentPerm, audienceIds, roles);
             if (!audience) { showToast('请选择有效的可见范围'); return; }
             var scope = window.__MAO_ACCOUNT_SCOPE__;
             try { window.PhoneAPI?.assertDispatchAllowed?.(); } catch (_) { showToast('账号状态已变化，未发布'); return; }
@@ -625,6 +664,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 visibleTo: audience.visibleTo,
                 audienceVersion: audience.audienceVersion,
                 audienceMode: audience.audienceMode,
+                audienceGroupIds: selectedContactGroups.slice(), // display only; visibleTo is the authority
                 mentions: mentionsList.slice()
             };
             if (scope?.accountId) post.accountId = scope.accountId;
