@@ -1453,3 +1453,31 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 **05 评分**
 - 同一 100 分表：A 45/45、Manifest/构建 20/20、图标视觉 5/10、Android 25/25，合计 **95/100**；硬门槛 Android 猫咪 FAIL、GEN NOT VERIFIED、公网 HTTPS/全新 minting NOT VERIFIED，最终 **NOT PASSED**。
 - 未 push/merge/deploy/QA；未改 worker；未覆盖原件；未把兔子候选作为正式图标；其他窗口 `visual-proof/` 未清理。
+### 2026-12-15 · 平板接管与性能稳定性专项（第十阶段后）
+
+**01 范围与基线**
+- 从 `c0c16fc10` 文档提交切出 `candidate/tablet-stage10-20261215`；只做平板适配、预览契约、性能/功能复核，不新增功能、不改 V19、不改图标/Manifest/Worker。
+- 最终代码提交 `21f6a6f11`，Release `db3e40b6b8b9fa91f0191f8d`；未 push/merge/deploy/覆盖 QA。
+
+**02 409 复核**
+- 生产 409 语义仍由 `sw.js` 的 `x-mao-release` 版本边界产生；`vite.config.js` 的 `previewReleaseContract()` 对正确版本注入头，错误版本 409。
+- 新发现本地 `tests/helpers/pwa-built-server.mjs` 未返回 CORS，Vite 的 `crossorigin` CSS 被浏览器丢弃（CSSOM 为空），平板样式看似“不生效”。仅在该测试服务器为 JS/CSS 增加 `Access-Control-Allow-Origin: *`，未改生产 Worker/SW。
+- 最终聊天页 15 个带 `mao_rev` 资源全部 200，无 409；错误版本 CSS/JS 均 409；MIME 正确。
+
+**03 平板适配**
+- `shared/css/mobile-fit.css` 增加 600–1024px 触摸平板规则；`wallet/shop.html` 增加 `shop-page`；`settings/settings.html`、`worldbook/memory/memory.html`、`forum/forum-editorial.html` 因不加载共享 CSS，分别加同条件内联规则。
+- 9 路由 × 600/768/834/1024 = 36 项：HTTP 200、0 横向溢出、0 pageerror；手机 375/390/430 无回归；600 全宽，768/834/1024 内容列 760。
+- 真实平板：两个 Windows 环境 ADB 均为空、无 mDNS、无 PnP，全部真机项 BLOCKED，不用 Chromium 模拟冒充。
+
+**04 性能与 PWA**
+- 五轮 9 页切换后 Heap 1,031,828→1,152,508 平台化，Documents 35、Nodes 680、Listeners 58 稳定；未确认无界泄漏。
+- `test:pwa:release` 12/12；预取每批 4、预算 6000ms、缓存过滤代码核对通过。
+- 私有页离线导航返回 503「连接暂时中断」，是 `sw.js` 身份门禁 fail-closed；恢复联网 reload 回首页 PASS；未为通过测试关闭保护。离线启动登记 FAIL。
+
+**05 功能与阻断**
+- `test:worldbook:contracts` 80/80、`test:group:governance` 103/103、`chat-regression-contract` 139/139、`storage/diagnostic/forum` 44/44、`test:r91:chat-ui` 30/30。
+- 世界书浏览器 6 项中 5 项通过，`pwa-shell-upgrade.r40` 硬编码旧 v317 缓存；朋友圈浏览器测试仍卡在设置预览导出下载，测试夹具与当前设置页不一致，均登记 NOT VERIFIED。
+- GEN、公网 HTTPS、全新 WebAPK、平板真机仍 BLOCKED/NOT VERIFIED；工程完成度 87/100，最终 NOT PASSED。
+
+**06 产物**
+- 报告 `docs/engineering/STAGE10-TABLET-STAGE10B.md`；证据 `.build-tmp/tablet-audit/`、`.build-tmp/tablet-interaction/`、`.build-tmp/memory-cycles/`、`.build-tmp/perf-snapshot/`。
