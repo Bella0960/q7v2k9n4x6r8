@@ -120,7 +120,7 @@ function diagnostic(hostname='preview.mao520.com') {
   vm.runInNewContext(diagSrc,{window:win,Promise,Date});
   return {win,body,title,logs,nodes,api:win.MAOMAOPromptDiagnostic};
 }
-test('QA five-tap opt-in displays exact full payload on device before fetch, copy works',async()=>{
+test('QA five-tap opt-in defaults to metadata, reveals exact payload only on explicit action',async()=>{
   const f=diagnostic(),notice=[];
   f.api.bindTitle(f.title,text=>notice.push(text));
   assert.equal(f.api.isEnabled(),false);
@@ -133,20 +133,20 @@ test('QA five-tap opt-in displays exact full payload on device before fetch, cop
   const result=f.api.beforeSend(msgs).then(()=>{finished=true});
   await Promise.resolve();
   assert.equal(finished,false,'network must wait for user to close preview');
-  assert.equal(f.logs.length,2);
-  assert.equal(f.logs[0][1],msgs[0].content);
-  assert.ok(f.logs[1][1].includes('用户私人聊天文字'));
+  assert.equal(f.logs.length,0);
+  assert.equal(f.body.find('TEXTAREA').length,0);
+  const buttons=f.body.find('BUTTON');
+  assert.deepEqual(buttons.map(b=>b.textContent),['查看完整原文','取消发送','关闭并继续发送']);
+  buttons[0].click();
   const areas=f.body.find('TEXTAREA');
   assert.equal(areas.length,2);
   assert.equal(areas[0].value,msgs[0].content);
   assert.deepEqual(JSON.parse(areas[1].value),msgs);
-  const buttons=f.body.find('BUTTON');
-  assert.deepEqual(buttons.map(b=>b.textContent),['复制完整诊断','关闭并继续发送']);
-  buttons[0].click(); await Promise.resolve();
-  assert.ok(f.nodes[0].includes(msgs[0].content));
-  assert.ok(f.nodes[0].includes('用户私人聊天文字'));
-  buttons[1].click(); await result;
+  assert.equal(f.logs.length,0);
+  assert.equal(f.nodes.length,0);
+  buttons[2].click(); await result;
   assert.equal(finished,true);assert.equal(f.body.children.length,0);
+  assert.ok(areas.every(area=>area.value===''),'private text cleared on close');
   for(let i=0;i<5;i++)f.title.click();
   assert.equal(f.api.isEnabled(),false);
 });
@@ -159,4 +159,28 @@ test('private prompt diagnostic remains disabled on production origin',async()=>
   assert.equal(f.api.isEnabled(),false);
   assert.equal(f.logs.length,0);
   assert.equal(f.body.children.length,0);
+});
+
+test('cancel rejects beforeSend and clears displayed private data',async()=>{
+  const f=diagnostic();
+  f.api.bindTitle(f.title,()=>{});
+  for(let i=0;i<5;i++)f.title.click();
+  const promise=f.api.beforeSend([{role:'system',content:'private marker'}]);
+  const buttons=f.body.find('BUTTON');
+  buttons[0].click();
+  const areas=f.body.find('TEXTAREA');
+  buttons[1].click();
+  await assert.rejects(promise,/取消发送/);
+  assert.equal(f.body.children.length,0);
+  assert.ok(areas.every(area=>area.value===''));
+  assert.equal(f.logs.length,0);
+});
+test('metadata counts text code points and image parts without returning content',()=>{
+  const f=diagnostic();
+  const stats=f.api.summarize([{role:'system',content:'甲😀'},
+    {role:'user',content:[{type:'text',text:'秘密'},{type:'image_url',image_url:{url:'private-image'}}]}]);
+  assert.equal(stats.systemChars,2);
+  assert.equal(stats.userChars,2);
+  assert.equal(stats.images,1);
+  assert.doesNotMatch(JSON.stringify(stats),/秘密|private-image/);
 });
