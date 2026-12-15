@@ -1195,8 +1195,10 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
 
             var baseUrl = String(config.baseUrl || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
             var model = String(config.model || 'gpt-3.5-turbo').trim();
-            var persona = String(role.persona || role.prompt || role.description || '一个有自己性格和表达方式的人').trim();
-            var tone = String(role.tone || '').trim();
+            var profile = window.MomentsChatAction.getRoleProfile(getCharacterList(), role.id);
+            if (!profile) return;
+            var persona = profile.persona;
+            var tone = profile.tone;
             var postText = String(post.content || (post.image ? '[用户发布了一张图片]' : '[图片动态]')).slice(0, 800);
             var userText = userComment
                 ? String(userComment.text || (userComment.image ? '[用户评论了一张图片]' : '[用户发来评论]')).slice(0, 400)
@@ -1305,18 +1307,29 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             var selectedId = selected ? String(selected.value || '') : '';
             var action = window.MomentsChatAction;
             if (!action || !window.PhoneAPI) { showToast('发布模块暂不可用'); return; }
-            var role = action.resolveRole(getCharacterList(), selectedId);
-            if (!role) { showToast('请先选择要发动态的角色'); return; }
+            var role = action.getRoleProfile(getCharacterList(), selectedId);
+            if (!role) { showToast('请先选择有效的发帖角色'); return; }
             var config = getApiConfig();
             if (!String(config.apiKey || '').trim()) { showToast('请先到设置页配置 API Key'); return; }
 
             var systemPrompt = '你是虚构角色' + (role.name || '角色') +
-                '。人设：' + String(role.persona || role.prompt || '').slice(0, 4000) +
-                '。语气：' + String(role.tone || '').slice(0, 500) +
+                '。人设：' + role.persona +
+                '。语气：' + role.tone +
                 '。结合自己的生活设定写一条自然的朋友圈，避免重复已有动态。不得复制私聊、真实个人资料、联系方式、地址、密钥；不得代表其他角色或用户发帖。只输出 [朋友圈动态:正文]，正文不超过120字。';
             if (window.RolePublicTimeline && typeof window.RolePublicTimeline.buildRolePrompt === 'function') {
                 var timeline = window.RolePublicTimeline.buildRolePrompt(selectedId, loadMoments(), { maxEntries: 3 });
                 if (timeline) systemPrompt += '\n\n' + timeline;
+            }
+            var scope = window.__MAO_ACCOUNT_SCOPE__, accountId = scope?.accountId;
+            function profileStillCurrent() {
+                if (window.__MAO_ACCOUNT_SCOPE__ !== scope || (scope && (!scope.ready || scope.accountId !== accountId))) return false;
+                var fresh = action.getRoleProfile(getCharacterList(), selectedId);
+                return !!fresh && fresh.name === role.name && fresh.persona === role.persona && fresh.tone === role.tone;
+            }
+            var userPrompt = '以你自己的身份发布此刻的日常动态。';
+            if (typeof window.PhoneAPI.validateMessages !== 'function' ||
+                !window.PhoneAPI.validateMessages([{role:'system',content:systemPrompt},{role:'user',content:userPrompt}]).ok) {
+                showToast('完整角色资料超出请求预算，本次未发布'); return;
             }
             var requestId = (window.crypto && typeof window.crypto.randomUUID === 'function')
                 ? window.crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).slice(2);
@@ -1325,7 +1338,9 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             Promise.resolve().then(function () {
                 return window.PhoneAPI.complete({
                     system: systemPrompt,
-                    user: '以你自己的身份发布此刻的日常动态。',
+                    user: userPrompt,
+                    apiConfig: config,
+                    verifyDispatch: function () { if (!profileStillCurrent()) throw new Error('角色资料或账号已变化'); },
                     timeoutMs: 30000
                 });
             }).then(async function (result) {
@@ -1333,7 +1348,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 if (!content) throw new Error('模型没有返回可发布正文');
                 var post = await action.publishLocked({
                     roleId: selectedId, requestId: requestId, content: content,
-                    source: 'menu', storage: localStorage, getCharacters: getCharacterList
+                    source: 'menu', storage: localStorage, getCharacters: getCharacterList, canPublish: profileStillCurrent
                 });
                 renderMoments();
                 showToast((post.author || 'TA') + ' 发布了新动态');
@@ -1406,8 +1421,10 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 if (!authorized || !Array.isArray(authorized.mentions) || !authorized.mentions.some(function (id) { return String(id) === String(role.id); })) return;
                 var content = authorized.content || '[图片动态]';
 
-                var persona = (role.persona || role.prompt || '一个善解人意的AI角色').trim();
-                var tone = (role.tone || '').trim();
+                var profile = window.MomentsChatAction.getRoleProfile(getCharacterList(), role.id);
+                if (!profile) return;
+                var persona = profile.persona;
+                var tone = profile.tone;
                 var systemPrompt = '你是' + (role.name || '一个角色') + '。角色设定：' + persona +
                     (tone ? '。说话语气：' + tone : '') +
                     '。现在有人在社交空间动态里 @ 了你，你需要以第一人称在那条动态下面评论回复。';
