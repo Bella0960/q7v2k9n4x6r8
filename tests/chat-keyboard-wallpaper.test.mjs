@@ -60,3 +60,11 @@ test('viewport override and stable iMessage layer are active only under the keyb
   assert.match(html,/\.phone-mockup\[data-mao-keyboard="open"\]\s*\{[\s\S]*?height: var\(--mao-keyboard-height\)/);
   assert.match(html,/\[data-mao-keyboard="open"\]\[data-chat-theme-preset="imessage"\]::before\s*\{[\s\S]*?height: var\(--mao-wallpaper-rest-height\)/);
 });
+
+test('incremental keyboard animation does not ratchet the resting height downward',()=>{
+  const f=fixture();f.focus();
+  for(let h=780;h>=460;h-=20)f.resize(h);
+  assert.equal(f.attrs.get('data-mao-keyboard'),'open');
+  assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
+  assert.equal(f.css.get('--mao-keyboard-height'),'460px');
+});
