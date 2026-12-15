@@ -351,9 +351,12 @@ test('range and validator requests for static assets bypass the shell cache', ()
   assert.equal(harness.putCalls.length, 0);
 });
 
-test('partial and no-store public assets are returned without a shared cache write', async () => {
+test('partial, private, no-store and Vary:* assets are returned without a shared cache write', async () => {
   for (const response of [
     new Response('private', { headers: { 'content-type': 'image/png', 'cache-control': 'no-store' } }),
+    new Response('qualified private', { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=60, private="X-Account"' } }),
+    new Response('mixed private', { headers: { 'content-type': 'image/png', 'cache-control': 'PRIVATE = "Set-Cookie", max-age=60' } }),
+    new Response('unmatchable', { headers: { 'content-type': 'image/png', 'vary': 'Accept, *' } }),
     new Response('partial', { status: 206, headers: { 'content-type': 'image/png' } })
   ]) {
     const harness = createHarness({ fetchImpl: () => Promise.resolve(response) });
@@ -362,4 +365,14 @@ test('partial and no-store public assets are returned without a shared cache wri
     await Promise.all(event.lifecycle);
     assert.equal(harness.putCalls.length, 0);
   }
+});
+
+
+test('qualified private public-route HTML is never written into the shared shell cache', async () => {
+  const response = new Response('private html', { headers:{'content-type':'text/html','cache-control':'private="X-Account"'} });
+  const harness = createHarness({fetchImpl:()=>Promise.resolve(response)});
+  const event = harness.dispatchNavigation();
+  assert.equal(await event.responsePromise,response);
+  await Promise.all(event.lifecycle);
+  assert.equal(harness.putCalls.length,0);
 });
