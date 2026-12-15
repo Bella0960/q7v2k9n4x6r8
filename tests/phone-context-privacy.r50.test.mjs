@@ -187,8 +187,10 @@ test('dynamic audiences require explicit visibility and every group viewer, and 
   assert.equal(collect({visibility: 'friends'}, {...options, isFriend: undefined}).length, 0);
   friends = false;
   assert.equal(collect({visibility: 'friends'}).length, 0);
-  assert.equal(collect({visibility: 'custom', visibleTo: ['b']}).length, 1);
-  assert.equal(collect({visibility: 'custom', visibleTo: ['b']}, {...options, viewerIds: ['b', 'c']}).length, 0);
+  assert.equal(collect({visibility: 'custom', visibleTo: ['b']}).length, 0, 'legacy @-derived audience is ambiguous');
+  assert.equal(collect({visibility: 'custom', audienceVersion:1, visibleTo: ['b']}).length, 1);
+  assert.equal(collect({visibility: 'custom', audienceVersion:1, visibleTo: ['b']}, {...options, viewerIds: ['b', 'c']}).length, 0);
+  assert.equal(collect({visibility: 'friends', audienceVersion:1, visibleTo: ['b'], revokedIds:['b']}).length, 0);
   for (const extra of [{}, {visibility: 'private'}, {visibility: 'public', revoked: true},
     {visibility: 'public', deletedAt: Date.now()}, {visibility: 'public', authorId: 'b'},
     {visibility: 'public', accountId: 'account-b'}, {visibility: 'custom', visibleTo: 'b'}]) {
