@@ -7,8 +7,11 @@ const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
 function cacheablePublicResponse(response) {
   return !!(response && response.ok && response.status !== 206 && !response.redirected &&
-    !/(?:^|[,\s])(?:no-store|private)(?:[,\s]|$)/i.test(
-      String(response.headers && response.headers.get('cache-control') || '')));
+    // A qualified private="field" directive is still unsuitable for the
+    // shared shell cache. Vary:* cannot be written to CacheStorage at all.
+    !/(?:^|[,\s])(?:no-store|private)(?:[=,\s]|$)/i.test(
+      String(response.headers && response.headers.get('cache-control') || '')) &&
+    !String(response.headers && response.headers.get('vary') || '').split(',').some(value => value.trim() === '*'));
 }
 // Navigation HTML must not cache a JSON/API/error payload with a 200 status.
 // Keep static image, script and style caching on its existing independent path.
