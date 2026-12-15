@@ -27,3 +27,13 @@ test('deleted, duplicate, missing and cross-account sources cannot authorize rec
  assert.equal(t.canRecallMemory({...m,sourceMomentAccountId:'other'},f.posts(),opts),false);
  assert.equal(t.canRecallMemory({sourceMomentIds:[]},f.posts(),opts),false);
 });
+
+
+test('group timeline tracks only sources visible to all members',()=>{
+ const f=fixture(),t=f.w.RolePublicTimeline,ids=[];
+ const post={...f.posts()[0],authorId:'A',visibleTo:['A','B']};
+ const opts={accountId:'acct',onSource:id=>ids.push(id)};
+ assert.ok(t.buildGroupPrompt([{id:'A'},{id:'B'}],[post],opts));
+ assert.deepEqual(ids,['p']);ids.length=0;
+ assert.equal(t.buildGroupPrompt([{id:'A'},{id:'B'},{id:'C'}],[post],opts),'');assert.equal(ids.length,0);
+});
