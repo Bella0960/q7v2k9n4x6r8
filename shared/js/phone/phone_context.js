@@ -20,15 +20,24 @@
     var NS = global.PhoneContext = {};
 
     var PROMPT_LIMIT = 24000;
+    // 16k is the legacy direct-context target, not permission to cut identity.
+    var DIRECT_CONTEXT_TARGET = 16000;
+    function countCodePoints(value) {
+        var total = 0;
+        for (var character of value) total++;
+        return total;
+    }
+    function requiredTooLong() {
+        var error = new Error('REQUIRED_PROMPT_TOO_LONG');
+        error.code = 'REQUIRED_PROMPT_TOO_LONG';
+        return error;
+    }
 
     // Required sections are never truncated. Optional context gets the remaining
     // space after the task, schema, and identity have been accounted for.
     NS.budgetPrompt = function (required, optional, reservedCharacters) {
         function count(value) {
-            if (typeof value !== 'string') return Array.from(value).length;
-            var total = 0;
-            for (var ch of value) total++;
-            return total;
+            return typeof value === 'string' ? countCodePoints(value) : Array.from(value).length;
         }
         var fixed = count(required);
         var limit = PROMPT_LIMIT - (reservedCharacters || 0);
@@ -113,7 +122,11 @@
         }
         // Keep the system contract and entire most recent turn. Only discard
         // prefixes ending immediately before the next complete user turn.
-        var latest = messages.findLastIndex(function (message) { return message.role === 'user'; });
+        // Avoid requiring Array.prototype.findLastIndex on older WebKit builds.
+        var latest = -1;
+        for (var tail = messages.length - 1; tail >= 0; tail--) {
+            if (messages[tail].role === 'user') { latest = tail; break; }
+        }
         for (var index = 2; index <= latest; index++) {
             if (messages[index - 1].role === 'system') break;
             if (messages[index].role !== 'user') continue;
@@ -298,10 +311,15 @@
     function findCharacter(contactId) {
         if (!Storage) return null;
         var chars = Storage.getCharacters();
+        if (!Array.isArray(chars) || contactId == null || !String(contactId).trim()) return null;
+        var role = null;
         for (var i = 0; i < chars.length; i++) {
-            if (String(chars[i].id) === String(contactId)) return chars[i];
+            var candidate = chars[i];
+            if (!candidate || candidate.id == null || String(candidate.id) !== String(contactId)) continue;
+            if (role) return null; // ambiguous saved identity; never pick the first duplicate
+            role = candidate;
         }
-        return null;
+        return role;
     }
 
     /* ========== 时间格式化 ========== */
@@ -513,10 +531,15 @@
         if (role.gender) persona.push('性别：' + role.gender);
         if (role.persona) persona.push('人设：' + role.persona);
         if (role.prompt)  persona.push('系统提示：' + role.prompt);
-        if (role.tone)    persona.push('语气风格：' + role.tone);
+        var roleSpeechStyle = [role.tone, role.speechStyle, role.speech].find(function (value) {
+            return typeof value === 'string' && value.trim();
+        });
+        if (roleSpeechStyle) persona.push('语气风格：' + roleSpeechStyle.trim());
         var identitySection = section('角色人设', persona.join('\n'));
-        var roleSpeechStyle = String(role.tone || role.speechStyle || role.speech || '').trim();
-        if (roleSpeechStyle) parts.push(section('说话与表达习惯', roleSpeechStyle));
+        var identityLength = countCodePoints(identitySection);
+        // Do not read optional sources or send a partial identity when the required
+        // section alone cannot fit the existing final text gate.
+        if (identityLength > PROMPT_LIMIT) throw requiredTooLong();
 
         // 2. 每个主角色独立的人物关系网络与个人生活线
         var relationshipText = buildRelationshipNetworkText(role);
@@ -578,11 +601,11 @@
         // The generic context builder must not read their stores by default.
         parts.push(section('当前设备时间', nowLabel()));
         if (splitForBudget === true) return {identity: identitySection, optional: parts, source: JSON.stringify([role, wbs, memories, history])};
-        var identityCharacters = Array.from(identitySection);
-        if (identityCharacters.length >= 16000) return identityCharacters.slice(0, 16000).join('');
-        var remaining = 16000 - identityCharacters.length;
+        // The final transport still checks the complete request (task/user/schema).
+        // Above the direct-context target, preserve full identity and omit optional context.
+        var remaining = Math.max(0, DIRECT_CONTEXT_TARGET - identityLength);
         return identitySection + parts.filter(function (part) {
-            var cost = Array.from(part).length;
+            var cost = countCodePoints(part);
             if (cost > remaining) return false;
             remaining -= cost;
             return true;
