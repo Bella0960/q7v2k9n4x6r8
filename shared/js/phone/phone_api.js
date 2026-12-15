@@ -379,7 +379,6 @@
 
         var timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 90000;
         var controller = new AbortController();
-        var timer = setTimeout(function () { controller.abort(); }, timeoutMs);
         var body = {
             model: model,
             prompt: prompt,
@@ -390,7 +389,6 @@
 
         var serialized = JSON.stringify(body);
         if (Array.from(prompt).length > 24000 || byteLength(serialized) > 128 * 1024) {
-            clearTimeout(timer);
             return Promise.reject(new Error('IMAGE_REQUEST_BUDGET'));
         }
 
@@ -409,11 +407,47 @@
         }
 
         var verifyScope = NS.captureRequestScope();
-        try { verifyScope(); } catch (error) { clearTimeout(timer); return Promise.reject(error); }
+        try { verifyScope(); } catch (error) { return Promise.reject(error); }
         var observe = observeRequest(endpointUrl.href, [{ content: body.prompt }]);
         var httpStatus;
         var usage;
-        return fetch(endpointUrl.href, {
+        var cancelledByPage = false;
+        var rejectAbort;
+        var abortPromise = new Promise(function (_, reject) { rejectAbort = reject; });
+        abortPromise.catch(function () {});
+        function cancellationError() {
+            var error = new Error(cancelledByPage ? '图片生成请求已取消' : '图片生成请求超时（' + timeoutMs + 'ms）');
+            error.name = 'AbortError';
+            return error;
+        }
+        function abortRequest(fromPage) {
+            if (controller.signal.aborted) return;
+            cancelledByPage = fromPage;
+            rejectAbort(cancellationError());
+            controller.abort();
+        }
+        function onPageHide() { abortRequest(true); }
+        function ensureActive() {
+            verifyScope();
+            if (controller.signal.aborted) throw cancellationError();
+        }
+        function bounded(promise) { return Promise.race([promise, abortPromise]); }
+        function fetchBounded(url, options) {
+            var pending = Promise.resolve().then(function () {
+                ensureActive();
+                return fetch(url, options);
+            });
+            pending.then(function (late) {
+                if (controller.signal.aborted && late?.body && typeof late.body.cancel === 'function') {
+                    try { Promise.resolve(late.body.cancel()).catch(function () {}); } catch (_) {}
+                }
+            }, function () {});
+            return bounded(pending);
+        }
+        var canListenPage = typeof global.addEventListener === 'function' && typeof global.removeEventListener === 'function';
+        if (canListenPage) global.addEventListener('pagehide', onPageHide, { once: true });
+        var timer = setTimeout(function () { abortRequest(false); }, timeoutMs);
+        return fetchBounded(endpointUrl.href, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -422,15 +456,16 @@
             signal: controller.signal,
             body: serialized
         }).then(function (response) {
+            ensureActive();
             if (!response.ok) {
                 httpStatus = response.status;
-                return response.text().then(function (txt) {
+                return bounded(response.text()).then(function (txt) {
                     throw new Error('图片生成接口 HTTP ' + response.status + ' ' + txt.slice(0, 220));
                 });
             }
-            return response.json();
+            return bounded(response.json());
         }).then(function (payload) {
-            verifyScope();
+            ensureActive();
             usage = payload?.usage;
             var item = payload && Array.isArray(payload.data) ? payload.data[0] : null;
             if (!item) throw new Error('图片生成服务没有返回图片');
@@ -439,13 +474,15 @@
             }
             if (item.url) {
                 // 图片 URL 通常为临时地址。立即下载为 Blob，随后交给 MediaRepository 持久化。
-                return fetch(String(item.url), { method: 'GET', signal: controller.signal }).then(function (imageResponse) {
+                return fetchBounded(String(item.url), { method: 'GET', signal: controller.signal }).then(function (imageResponse) {
+                    ensureActive();
                     if (!imageResponse.ok) {
                         httpStatus = imageResponse.status;
                         throw new Error('生成图片下载失败（HTTP ' + imageResponse.status + '）');
                     }
-                    return imageResponse.blob();
+                    return bounded(imageResponse.blob());
                 }).then(function (blob) {
+                    ensureActive();
                     var type = blob && blob.type ? blob.type.toLowerCase() : '';
                     if (type && type.indexOf('image/') !== 0) {
                         throw new Error('图片生成服务返回的链接不是图片文件');
@@ -461,22 +498,23 @@
             }
             throw new Error('图片生成服务返回格式不受支持（需要 data[0].b64_json 或 data[0].url）');
         }).then(function (blob) {
-            verifyScope();
+            ensureActive();
             if (!blob || !blob.size || String(blob.type || '').toLowerCase().indexOf('image/') !== 0) {
                 throw new Error('图片生成服务返回了无效图片文件');
             }
-            clearTimeout(timer);
             log('success', model, start);
             observe?.('', null, usage);
             return { blob: blob, mimeType: blob.type, model: model };
         }).catch(function (error) {
-            clearTimeout(timer);
             verifyScope();
-            observe?.('', httpStatus ? { kind: 'http', status: httpStatus }
+            if (controller.signal.aborted) error = cancellationError();
+            observe?.('', cancelledByPage ? { kind: 'cancelled' } : controller.signal.aborted ? { kind: 'abort' } : httpStatus ? { kind: 'http', status: httpStatus }
                 : { kind: error?.name === 'AbortError' ? 'abort' : 'network' });
-            if (error && error.name === 'AbortError') error = new Error('图片生成请求超时（' + timeoutMs + 'ms）');
             log('error', model, start, error && error.message ? error.message : String(error));
             throw error;
+        }).finally(function () {
+            clearTimeout(timer);
+            if (canListenPage) global.removeEventListener('pagehide', onPageHide);
         });
     };
 
