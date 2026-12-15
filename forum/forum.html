@@ -50,6 +50,12 @@ button:disabled{opacity:.45;cursor:default}
 .profile-head{padding:26px 0 24px;border-bottom:1px solid #ddd}.profile-title{font:44px/.98 var(--serif);letter-spacing:-.07em;margin:15px 0}.profile-copy{font-size:11px;color:#777;line-height:1.9;max-width:290px}.profile-stats{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0 24px;border-top:1px solid #e5e5e5;border-bottom:1px solid #e5e5e5;padding:13px 0}.profile-stat+.profile-stat{border-left:1px solid #e5e5e5;padding-left:14px}.profile-stat strong{display:block;font:25px var(--serif);font-weight:400}.profile-stat span{font-size:8px;color:#999;display:block;margin-top:4px}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}@keyframes sheetUp{from{transform:translateY(18px);opacity:.7}to{transform:translateY(0);opacity:1}}
 @media(min-width:600px){.forum-app{height:min(920px,100dvh);min-height:620px}.overlay{align-items:center}.sheet{border-radius:22px;max-height:min(760px,90dvh);margin:12px}}
+/* Retain the editorial layout, but remove the fixed phone column on touch
+   tablets and allow short landscape viewports to scroll within the feed. */
+@media (max-width:480px), (hover:none) and (pointer:coarse) {
+  .forum-app { width:100%; height:100vh; height:100dvh; min-height:0; box-shadow:none; }
+  .scroll-area { min-height:0; }
+}
 @media(max-width:359px){.scroll-area{padding-left:18px;padding-right:18px}.masthead h1{font-size:49px}.feature-heading{font-size:22px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 /* 下拉刷新（参考文件没有，保留手机模拟器原有功能） */
