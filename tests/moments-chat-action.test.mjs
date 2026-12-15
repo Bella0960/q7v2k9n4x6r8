@@ -146,3 +146,24 @@ test('Moments reads complete role identity, tone and legacy fields without same-
  assert.doesNotMatch(page,/role\.persona \|\| role\.prompt \|\| ''\)\.slice\(0, 4000\)/);
  assert.match(page,/canPublish: profileStillCurrent/);
 });
+
+
+test('independent audience snapshots permit only selected roles and never widen for later contacts',()=>{
+ const roles=[{id:'A'},{id:'B'}],options={roles,ownerId:'me',accountId:'acct'};
+ const custom={authorId:'me',...action.buildAudience('custom',['B'],roles),mentions:['A']};
+ assert.equal(action.canRoleComment(custom,'A',options),false);
+ assert.equal(action.canRoleComment(custom,'B',options),true);
+ const except={authorId:'me',...action.buildAudience('except',['A'],roles)};
+ assert.equal(action.canRoleComment(except,'B',options),true);
+ assert.equal(action.canRoleComment(except,'C',{...options,roles:[...roles,{id:'C'}]}),false);
+ assert.equal(action.canRoleComment({...except,revokedIds:['B']},'B',options),false);
+ const friends={authorId:'me',...action.buildAudience('friends',[],roles)};
+ assert.equal(action.canRoleComment(friends,'C',{...options,roles:[...roles,{id:'C'}]}),false);
+ assert.equal(action.canRoleComment({authorId:'me',...action.buildAudience('private',[],roles)},'A',options),false);
+ assert.equal(action.canRoleComment({authorId:'me',...action.buildAudience('custom',[],roles)},'A',options),false);
+ const page=fs.readFileSync(new URL('../forum/post-create.html',import.meta.url),'utf8');
+ assert.doesNotMatch(page,/visibleTo = mentionsList/);
+ assert.match(page,/buildAudience\(currentPerm, audienceSelection, roles\)/);
+ assert.match(page,/if \(!allowedMentions\)/);
+ assert.doesNotMatch(page,/function triggerMentionsReply\(/);
+});
