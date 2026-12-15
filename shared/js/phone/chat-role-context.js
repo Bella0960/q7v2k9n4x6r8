@@ -363,12 +363,14 @@
     }, 0));
     try {
       var worldbook = policy.buildWorldbookInjectionText(chosen, {
-        completeEntries:true, currentText:String(options.currentText || ''),
+        completeEntries:true, requireAll:true, currentText:String(options.currentText || ''),
         recentMessages:Array.isArray(options.recentMessages) ? options.recentMessages.slice(-8) : [],
-        maxEntries:maxEntries, maxChars:1000000
+        // The outbound request gate already allows at most 24,000 text code points.
+        // A larger mandatory worldbook cannot fit even before persona/protocol/history.
+        maxEntries:maxEntries, maxChars:24000
       });
       return {ok:true,worldbook:worldbook,activeBookCount:chosen.length};
-    } catch (_) { return {ok:false,code:'worldbook-activation'}; }
+    } catch (error) { return {ok:false,code:error && error.code === 'worldbook-too-long' ? 'worldbook-too-long' : 'worldbook-activation'}; }
   }
 
   // All independent chat routes (including the two offline modes) use the same
