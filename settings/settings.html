@@ -153,6 +153,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @keyframes integrationPageIn{from{opacity:.72;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.screen..anim>.integration-frame{animation:none}}
 </style>
+<style>
+@media (min-width:600px) and (max-width:1024px) and (any-pointer:coarse){
+  body{background:#fff!important}
+  .phone{width:100%!important;max-width:760px!important;height:100dvh!important;max-height:none!important}
+}
+</style>
 </head>
 <body>
 <div class="phone" id="phone">

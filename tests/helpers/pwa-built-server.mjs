@@ -27,6 +27,10 @@ export async function startPwaBuiltServer({root='dist',port=0}={}) {
     fs.readFile(file,(error,bytes)=>{
       if(error){res.writeHead(error.code==='ENOENT'?404:500,{'Cache-Control':'no-store'}).end();return;}
       const headers={'Content-Type':types[ext]||'application/octet-stream','Cache-Control':'no-store'};
+      // Vite emits crossorigin on stylesheet/module tags. A local preview must
+      // answer the same-origin CORS check or the browser drops the whole sheet
+      // from CSSOM even though the bytes are delivered.
+      if (/\.(?:js|mjs|css)$/.test(ext)) headers['Access-Control-Allow-Origin']='*';
       if(requested===release && /\.(?:js|mjs|css)$/.test(ext)) {
         headers['X-Mao-Release']=release;headers['Cache-Control']='public,max-age=31536000,immutable';
       }else if(pathname==='/account/index.html'||pathname==='/account/bootstrap.html'){

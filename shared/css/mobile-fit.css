@@ -304,3 +304,128 @@
     grid-auto-rows: var(--desktop-track-row, var(--desktop-icon-row, 68px)) !important;
   }
 }
+
+/* ============================================================
+ * Tablet fit (touch tablets, 600–1024 CSS px)
+ *
+ * The phone layout above intentionally keeps a 390/430px handset
+ * frame. On a real tablet that produces a narrow phone floating on
+ * a gray desktop, which is not a usable full-screen app. This block
+ * removes only the simulator chrome and gives each page a centered
+ * reading column; the <=480px phone layout and the desktop shell are
+ * untouched.
+ * ============================================================ */
+@media (min-width: 600px) and (max-width: 1024px) and (any-pointer: coarse) {
+  html {
+    background: #ffffff !important;
+  }
+
+  /* Remove the handset frame without changing any page's internal order. */
+  .simulator-stage {
+    display: flex !important;
+    width: 100vw !important;
+    min-height: 100dvh !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    place-items: stretch !important;
+    background: #ffffff !important;
+  }
+
+  .phone,
+  .phone-mockup,
+  .app-frame {
+    width: min(100vw, 760px) !important;
+    max-width: 760px !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    margin-inline: auto !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  body:not(.shop-page) {
+    background: #ffffff !important;
+  }
+
+  .phone-screen {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .stage-caption,
+  .phone-camera,
+  .notch {
+    display: none !important;
+  }
+
+  /* Home: keep the four-column desktop model, but give the content a
+     tablet reading width and slightly larger icon targets. */
+  body.maomao-home {
+    background: #ffffff !important;
+    --desktop-icon-edge: 64px;
+    --desktop-dock-edge: 56px;
+    --desktop-icon-row: 84px;
+  }
+  body.maomao-home .pages-container {
+    width: 100% !important;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+  }
+  body.maomao-home .home-page {
+    flex: 0 0 100% !important;
+    width: 100% !important;
+    max-width: 760px !important;
+    margin-inline: auto !important;
+  }
+  body.maomao-home .dock-wrapper {
+    width: 100% !important;
+    max-width: 760px !important;
+    margin-inline: auto !important;
+  }
+
+  /* Chat: full-height canvas, readable conversation column. The V19
+     composer and message structure are not changed, only the page shell
+     and its content column are constrained on tablet. */
+  body.chat-light-detail .chat-stage {
+    width: min(100%, 760px) !important;
+    margin-inline: auto !important;
+  }
+  body.chat-light-list .main-stage {
+    width: min(100%, 760px) !important;
+    margin-inline: auto !important;
+  }
+
+  /* Settings / memory use a direct .phone shell; the generic shell rule
+     above keeps it at the tablet reading width and removes the outer frame. */
+  body:has(.phone) {
+    background: #ffffff !important;
+  }
+
+  /* Forum editorial page. */
+  .forum-app {
+    width: min(100%, 760px) !important;
+    max-width: 760px !important;
+    height: 100dvh !important;
+    margin-inline: auto !important;
+    box-shadow: none !important;
+  }
+  body:has(.forum-app) {
+    background: #ffffff !important;
+  }
+
+  /* Shop is a body-level page and has no .phone wrapper. */
+  body.shop-page {
+    width: 100% !important;
+    max-width: 760px !important;
+    margin-inline: auto !important;
+  }
+  html:has(.shop-page) {
+    background: #f7f7f9 !important;
+  }
+}
