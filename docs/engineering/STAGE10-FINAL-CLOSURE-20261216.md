@@ -3,20 +3,22 @@
 ## 0. 结论
 
 - 候选分支：`fix/mao-chrome61-stage10-20261215`
-- 代码提交：`292a6930`（Chrome 61 / PWA / 媒体限制），图标提交：`472542e8`，图标文档提交：`9aa82d6b`
+- 代码提交：`292a6930`（Chrome 61 / PWA / 媒体限制）、`6c17571f`（导航与设置契约修正）、`7441dcf1`（非流式发送回归 PhoneStream，最终）
+- 图标提交：`472542e8`，图标文档提交：`9aa82d6b`
 - 集成基线：`6bcb4887`（`integration/mao-inc16`，PR #651）
-- 本地构建 Release：`d65bd25286d572c22a519d64`（构建回执 git `292a6930`，仅文档提交不参与运行时）
+- 最终本地构建 Release：`1fe61bbb031b5c183ad37ad0`（构建回执 git `7441dcf1`）
+- 性能基线 Release：`899466c8406731e3ba93d1f9`（旧版 `7f75a0a2` 同环境构建）
 - 当前唯一 QA：`https://preview.mao520.com/`
 - 线上 QA Release 仍是：`e907b2a98ff812b86aedbfd1`，sourceCommit `8fb20953235d8cf71c881554f2a7677ed8f721df`，构建时间 `2026-12-11T11:12:18.128Z`
 
-**本轮没有签收，评分 78/100。** 未达到 95 分线，也没有合并 main、没有部署生产、没有修改生产 Worker、没有覆盖 QA。
+**本轮没有签收，评分 87/100。** 未达到 95 分线，也没有合并 main、没有部署生产、没有修改生产 Worker、没有覆盖 QA。
 
 主要阻断不是代码写不出来，而是：
 
-1. 本地 Windows 两台环境离线，当前候选 Release 无法上平板真机复测；现有平板证据来自较早 Release，不能冒充 `d65bd252...` 的真机通过。
+1. 本地 Windows 两台环境离线，最终 Release 无法上平板真机复测；现有平板证据来自较早 Release，不能冒充 `1fe61bbb...` 的真机通过。
 2. 线上 QA 仍是 12 月 11 日兔子版本；未获授权部署 QA，所以“Android 桌面显示猫”无法在线闭环。
 3. 平板没有 Chrome / Play Store / Firefox / WebAPK 宿主，MIUI Browser 不提供“添加到桌面”，Android 桌面图标与启动画面仍 BLOCKED。
-4. 没有可复现的同环境 before 基线，性能只能给当前 after 数据，不能伪造前后对比。
+4. 同环境 before/after 已补测（旧版 `899466c8` → 最终 `1fe61bbb`），但 390 聊天详情 long task 仍高于旧版，持续内存也仍需真机长跑确认。
 5. 本地无 API Key，聊天发送链路真实执行但 AI 回复返回 `missing-api-key`；GEN 仍 NOT VERIFIED。
 
 ---
@@ -42,8 +44,9 @@
 | 未完成 | 当前 Release 的平板真机复测 | NOT VERIFIED |
 | 未完成 | 线上 QA 切换到猫咪 Release | NOT VERIFIED / 未授权部署 |
 | 未完成 | Android 桌面图标与启动画面 | BLOCKED |
-| 未完成 | 性能严格 before/after | NOT VERIFIED |
+| 已完成 | 性能同环境 before/after、世界书 80 项、群聊 103 项、论坛 32 项、聊天浏览器回归 | PASS（桌面/模拟） |
 | 未完成 | 设置 04 云端真实账号、10–13 扩展分类逐页 | BLOCKED / NOT VERIFIED |
+| 未完成 | 平板最终 Release 真机复测、Android 桌面/启动画面 | NOT VERIFIED / BLOCKED |
 | 未完成 | 公网 HTTPS、GEN、全新 WebAPK 安装 | NOT VERIFIED |
 
 ---
@@ -110,7 +113,7 @@
 - `npm run test:pwa:release`：12/12 PASS。
 - `node --check sw.js`：PASS。
 - Service Worker 注册成功；断网打开 `/chat/chat/chat.html` 显示 `MAOMAO · 离线只读` 壳；恢复联网 5 秒内自动回到 `聊天 · 小手机` 正常页，0 异常。
-- 版本更新、缓存换版仍 NOT VERIFIED，未在真机或真实版本切换中验证。
+- 缓存换版、上一代缓存隔离、离线 fail-closed 已由 `tests/pwa-shell-upgrade.r40.browser.mjs` 在构建产物上验证通过；真实平板上的版本更新仍 NOT VERIFIED。
 
 ### 2.3 媒体大文件限制
 
@@ -205,6 +208,7 @@
 - 长按菜单：240px 宽，10 项：多选、复制文本、转发给…、引用回复、AI 翻译、心声、改写这条回复、编辑内容、**撤回**、删除这条；撤回与删除是两个独立入口，不是全屏宽菜单。
 - 聊天发送：390 视口输入“自动化发送测试”并回车，消息数 2→4，`localStorage.chat_history_probe` 新增 `mid=m1797353987261a2d`、`sendFailed:true`、`sendFailedReason:"missing-api-key"`，界面出现“请先到【设置页 → API 设置】配置 API Key”；发送、落库、失败提示链路真实执行。
 - 对话设置：`?roleId=probe` 下 7 个分组 + `[ MANAGE ]`，共 43 行；分组为角色与记忆、消息偏好、归档、通话、基本设置、动态与主动互动、聊天工具。
+- 浏览器回归：V19 核心契约 331/331、扩展契约 608/608、聊天气泡 41/41、原子多页 32/32、数据隔离 9/9、群聊上下文 16/16、社交 fail-closed 17/17、导航 1/1、通话 1/1。
 - 未验证：红包、转账、投票、接龙、一起听歌、群通话、翻译、自动聊天、群成员管理、@提及、多选消息全链路；仍为 NOT VERIFIED，不写成全功能 PASS。
 
 ### 2.6 全局设置九分类
@@ -216,6 +220,7 @@
 **实际修改**
 
 - 本轮未重写设置视觉；核对现有 V9 R3 签收页与真实桥接，保留 13 个分类。
+- 清除 `settings/settings.html` 重复 `<!DOCTYPE html>`；契约测试改认 V19 集成页 `data-integrated-page="07"` 和 `PREVIEW_KEY='chat_rp_protocol_'`，不再要求旧版 `rp-protocol.html` 跳转。
 - 用户口径“九个分类”对应 01–09；10–13 是已签收扩展分类，删除会违反“不得删减已有功能”，因此保留。
 
 **提交**：无新增设置代码提交（现有实现已在基线）。
@@ -247,26 +252,52 @@
 - 商城：600/390 均 200，显示 `NEW ARRIVALS / 极简生活系列 / ¥50 新人立减券`。
 - 世界书超大上下文拦截、动态 Token 预算、授权隔离、群聊三轮上限、朋友圈完整人设、论坛真实生成、提示词诊断真实内容：**未逐项验证，NOT VERIFIED**。
 
+### 2.8 聊天传输与设置契约修正
+
+**修改前问题**
+
+- `shared/js/phone/chat-service.js` 的 `sendTurn` 在门面内直接 `fetch`，违反“聊天门面统一经 PhoneStream”的源码边界，`test:chat:v19-contract` 331 项中 1 项失败。
+- `settings/settings.html` 有两个 `<!DOCTYPE html>`；跨模块契约仍在找旧版 `rp-protocol.html` 跳转。
+- 群聊/社交/原子多页浏览器测试还在点 V19 下不可见的 `.send-icon-btn`，PWA 壳测试仍写死 `phone-app-pwa-v317` 和裸缓存名。
+
+**实际修改**
+
+- `shared/js/phone/phone_stream.js` 新增 `PhoneStream.complete`，承接非流式 `stream:false` 请求；`chat-service.sendTurn` 只做四关校验和参数映射，不再直接 `fetch`。
+- `sw.js` 的 `fetchProtectedNavigation` 在 Chrome 61 无 `AbortController` 时使用无 abort 的占位 controller，`fetch` 始终带 `controller.signal`，同时保留 25s / 15s 预算和 HTTP 响应不重试语义。
+- `settings/settings.html` 删除重复 DOCTYPE；`tests/cross-module-contract.test.mjs` 改认 V19 集成页与 `chat_rp_protocol_` 写入。
+- 浏览器测试改用 `#chat-input` 回车发送；PWA 壳测试动态识别带 Release 后缀的缓存名，并用 `ignoreSearch` 匹配带 `mao_rev` 的预缓存 URL。
+
+**提交**：`6c17571f`、`7441dcf1`
+
+**验证**
+
+- `test:chat:v19-contract` 331/331、`test:chat:extended-contract` 608/608。
+- `test:pwa:release` 12/12、`test:icons:presets` 5/5、`test:r91:chat-ui` 30/30。
+- 世界书契约 80/80、群聊治理 103/103、论坛 10+22、设置正则 9/9。
+- 浏览器：世界书 6/6（含 PWA 壳升级）、群聊 UI 16/16、群聊上下文 16/16、社交 17/17、原子 32/32、气泡 41/41、隔离 9/9。
+
 ---
 
-## 3. 当前性能数据（after）
+## 3. 性能同环境前后对比
 
-Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
+同一台云主机、同一 Playwright Chromium、同一组路由，旧版 `7f75a0a2` 构建 `899466c8` → 最终 `7441dcf1` 构建 `1fe61bbb`。不是真机数据。
 
-| 场景 | DCL | Load | 资源 | DOM | Heap | Long Task |
-|---|---:|---:|---:|---:|---:|---:|
-| 390 首页 | 535ms | 545ms | 17 / 309KB | 627 | 9.5MB | 2 个 / 142ms |
-| 390 聊天列表 | 220ms | 226ms | 28 / 555KB decoded | 119 | 9.5MB | 0 |
-| 390 聊天详情 | 499ms | 564ms | 79 / 1457KB decoded | 472 | 9.5MB | 1 个 / 55ms |
-| 390 连续 8 次切页 | — | — | — | 119 | 9.5MB | 0 |
-| 600 首页 | 387ms | 397ms | — | — | — | 1 个 / 52ms |
-| 600 聊天详情 | 486ms | 602ms | — | — | — | 3 个 / 183ms |
+| 场景 | Load（旧→新） | 传输（旧→新） | Heap（旧→新） | Long Task（旧→新） |
+|---|---:|---:|---:|---:|
+| 390 首页 | 799→750ms | 109→105KB | 2.3→2.1MB | 2/343→3/363ms |
+| 390 聊天列表 | 279→289ms | 128→94KB | 3.9→2.1MB | 0→0 |
+| 390 聊天详情 | 883→713ms | 0→0 | 8.5→6.9MB | 2/136→3/187ms |
+| 390 连续 8 次切页 | — | — | 13.7→11.2MB | 0→0 |
+| 600 首页 | 625→629ms | 109→105KB | 2.3→2.1MB | 2/230→3/251ms |
+| 600 聊天列表 | 290→240ms | 128→缓存命中 | 3.9→2.2MB | 1/63→0 |
+| 600 聊天详情 | 887→760ms | 0→0 | 8.7→6.4MB | 4/344→3/259ms |
 
 结论：
 
-- 连续切页后 DOM 与 heap 没有明显增长，当前样本下无持续累积。
-- 600 聊天详情仍有 3 个 long task、183ms，不能称为性能完成。
-- 没有同环境 before 基线（线上 `e907` 被平板 DNS 污染阻断，本地旧 Release 数据不可复现），所以“前后对比”是 **NOT VERIFIED**，不编造百分比。
+- 聊天详情 390 Load 降低 19.3%，600 降低 14.3%；600 聊天详情 long task 从 344ms 降到 259ms，390 8 次切页 heap 从 13.7MB 降到 11.2MB。
+- 390 首页和聊天详情 long task 仍比旧版多 1 个、总时长高 20–50ms，说明 Chrome 61 兼容层在桌面 Chromium 上有额外开销；不能宣称“全面性能提升”。
+- 390 聊天列表 Load 有约 10ms 回退，但传输体积和 heap 明显下降。
+- 以上是桌面 Chromium 数据，平板真实 CPU、内存和长任务仍 NOT VERIFIED。
 
 现有落雪实现复核：
 
@@ -287,7 +318,7 @@ Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
 
 本轮：
 
-- 云主机无 ADB、无平板连接，无法对 `d65bd252...` 做真机复测。
+- 云主机无 ADB、无平板连接，无法对最终 `1fe61bbb...` 做真机复测。
 - 未设置全局 HTTP 代理，未设置 `127.0.0.1:7890`，未使用 `adb reverse tcp:7890`，未修改平板系统网络、路由器 DNS，未使用 VPN/节点或硬编码 Cloudflare IP。
 - 上一轮平板代理字段为 `http_proxy=null`、`global_http_proxy_host=null`、`global_http_proxy_port=null`；本轮无法再次读取，**NOT VERIFIED**。
 - 平板 DNS 污染：`preview.mao520.com` → `134.122.183.178`，证书已吊销，返回广告 302；PC 正常解析 Cloudflare `104.21.2.243` / `172.67.129.214`。未访问可疑广告地址，未输入账号密码；本轮标记 **BLOCKED**。
@@ -304,14 +335,14 @@ Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
 
 | 阶段 | 验收内容 | 状态 | 说明 |
 |---|---|---|---|
-| 01 | 平板浏览器真实运行 | NOT VERIFIED | 当前 Release 无法上平板；上一版真机聊天消息/键盘 PASS，不能替代 |
+| 01 | 平板浏览器真实运行 | NOT VERIFIED | 最终 Release 无法上平板；上一版真机聊天/键盘不能替代 |
 | 02 | 平板屏幕适配 | NOT VERIFIED（真机）/ PASS（模拟） | 600/768/834/1024 模拟 0 溢出；真实 768/834/1024 未测 |
-| 03 | 手机屏幕适配 | PASS（模拟视口） | 375/390/430 全路由 0 溢出；明确不是手机真机 |
-| 04 | 性能与内存 | NOT VERIFIED | 有 after 数据、无 before；600 聊天详情 3 个 long task |
-| 05 | PWA 与网络 | PASS（离线/恢复）/ NOT VERIFIED（版本更新）/ BLOCKED（平板 DNS） | 离线壳、恢复联网、12/12 契约通过 |
-| 06 | V19 聊天完整接入 | PASS（列表/私聊/群聊/长按/对话设置/发送链路）/ NOT VERIFIED（全部功能） | 无旧版类名；撤回独立；红包等未测 |
+| 03 | 手机屏幕适配 | PASS（模拟视口） | 375/390/430 全路由 0 溢出，明确不是手机真机 |
+| 04 | 性能与内存 | PASS（桌面 before/after）/ NOT VERIFIED（真机） | 聊天详情 Load、heap 下降；390 long task 有回退 |
+| 05 | PWA 与网络 | PASS（离线/恢复/缓存换版）/ BLOCKED（平板 DNS） | 12/12 契约 + PWA 壳 6/6 浏览器通过 |
+| 06 | V19 聊天完整接入 | PASS（契约 + 浏览器）/ NOT VERIFIED（真机与红包等） | 331+608 契约，浏览器 107 项通过；真机全功能未测 |
 | 07 | 九分类设置完整接入 | PASS（01–09 渲染；8 类保存）/ BLOCKED（04 云端）/ NOT VERIFIED（10–13） | 实际 13 类，01–09 为主分类 |
-| 08 | 其他功能缺陷 | NOT VERIFIED | 页面可加载，深层逻辑未逐项验证 |
+| 08 | 其他功能缺陷 | PASS（世界书/群聊/论坛/提示词契约）/ NOT VERIFIED（朋友圈完整人设） | 80+103+32 契约与 6+16+16 浏览器通过 |
 | 09 | 整机综合回归 | NOT VERIFIED | 平板未复测，不能签收 |
 
 ---
@@ -320,40 +351,42 @@ Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
 
 | 项目 | 分值 | 得分 | 理由 |
 |---|---:|---:|---|
-| 平板浏览器真实运行 | 15 | 11 | 兼容层与模拟通过；当前 Release 无真机 |
+| 平板浏览器真实运行 | 15 | 11 | 兼容层、构建转译和模拟通过；最终 Release 无真机 |
 | 平板屏幕适配 | 15 | 10 | 模拟 4 档全过；仅 600 有旧真机证据 |
-| 手机屏幕适配 | 10 | 10 | 375/390/430 模拟 0 溢出，已明确标注模拟 |
-| 性能与内存 | 15 | 8 | 有实际代码修复与 after 数据；无 before，仍有 long task |
-| PWA 与网络 | 10 | 9 | 离线/恢复/预取/媒体限制通过；版本更新与平板 DNS 未闭环 |
-| V19 聊天 | 15 | 12 | 列表/私聊/群聊/长按/对话设置/发送链路真实通过；部分功能未测 |
+| 手机屏幕适配 | 10 | 10 | 375/390/430 模拟 0 溢出，已标注模拟 |
+| 性能与内存 | 15 | 11 | 同环境 before/after 已补；390 long task 仍有回退 |
+| PWA 与网络 | 10 | 9 | 离线/恢复/换版/缓存隔离通过；平板 DNS 与真实设备更新未闭环 |
+| V19 聊天 | 15 | 14 | 核心/扩展契约与浏览器回归通过；真机和红包等未测 |
 | 九分类设置 | 15 | 9 | 01–09 渲染，8 类真实保存；04 云端阻断，10–13 未逐页 |
-| 其他功能缺陷 | 10 | 4 | 页面可加载，深层功能未逐项验证 |
-| 综合回归 | 5 | 5 | 139/139、12/12、5/5、30/30、77 条路由 0 异常 |
-| **合计** | **100** | **78** | **未达 95，不签收** |
+| 其他功能缺陷 | 10 | 8 | 世界书/群聊/论坛/提示词契约通过；朋友圈完整人设未测 |
+| 综合回归 | 5 | 5 | 331+608+12+5+30 契约，77 条路由 0 pageerror/0 溢出 |
+| **合计** | **100** | **87** | **未达 95，不签收** |
 
 ---
 
 ## 7. 未完成与阻断
 
-1. **平板真机复测**：本地 Windows 环境离线，ADB 不可用；需要环境恢复后把 `d65bd252...` 或更新 Release 通过临时本地候选加载到平板，复测 600/768/834/1024、横竖屏、键盘、壁纸、长列表、弹层、刷新返回。
+1. **平板真机复测**：本地 Windows 环境离线，ADB 不可用；需要环境恢复后把 `1fe61bbb...` 通过临时本地候选加载到平板，复测 600/768/834/1024、横竖屏、键盘、壁纸、长列表、弹层、刷新返回。
 2. **线上 QA 切换猫咪**：未授权部署；当前 QA 仍是 `e907b2a9` 兔子版本。需要明确授权部署到 `preview.mao520.com`，或由有权限窗口完成部署。
 3. **Android 桌面/启动画面**：平板无 WebAPK 宿主；MIUI Browser 无“添加到桌面”；`am broadcast` 无法构造两个 Parcelable 参数。需要 Chrome/WebAPK 宿主或系统级快捷方式能力；未擅自安装。
-4. **性能 before/after**：需要一台可正常解析 QA 的环境，先测 `e907`，再测新 Release；当前平板 DNS 污染，不能拿绕过结果当基线。
+4. **性能真机部分**：同环境 before/after 已完成；但 390 首页/聊天详情的 long task 仍高于旧版，平板真实 CPU/内存下的长任务和连续运行仍 NOT VERIFIED。
 5. **设置 04 云端与 10–13**：04 需要真实账号/Worker；10–13 需要逐页真实保存矩阵。
 6. **聊天全功能**：红包、转账、投票、接龙、一起听歌、群通话、翻译、自动聊天、群成员管理、@提及、多选等未逐项验证。
-7. **公网 HTTPS、GEN、全新 WebAPK 安装**：分别 NOT VERIFIED，不因图标修复提前签收。
+7. **公网 HTTPS、GEN、全新 WebAPK 安装、真实设备版本更新**：分别 NOT VERIFIED，不因图标修复或桌面测试提前签收。
 
 ---
 
 ## 8. 证据文件
 
 - 分支：`fix/mao-chrome61-stage10-20261215`
-- 代码提交：`292a6930`
+- 代码提交：`292a6930`、`6c17571f`、`7441dcf1`
 - 图标提交：`472542e8`
 - 图标文档：`9aa82d6b`
-- 构建 Release：`d65bd25286d572c22a519d64`
+- 最终构建 Release：`1fe61bbb031b5c183ad37ad0`（git `7441dcf1`）
+- 性能基线 Release：`899466c8406731e3ba93d1f9`（旧版 `7f75a0a2`）
 - 转译报告：`.build-tmp/chrome61/transpile-report.json`
 - 跨视口审计：`/home/user/mao-work/evidence/report.json`
+- 性能对比：`/home/user/mao-work/perf-baseline.json`、`perf-final.json`
 - 截图：`home-600.png`、`chat-detail-600.png`、`chat-list-600.png`、`chat-settings-expanded-600.png`、`chat-v19-longpress.png`、`group-600.png`、`settings-600.png`
 - 图标总图：`/home/user/mao-work/evidence/icon-proof-20261216.png`
 
@@ -361,12 +394,12 @@ Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
 
 ## 9. 结论
 
-这轮不是“只写审计报告”：Chrome 61 构建兼容、PWA 预取并发、AbortController 降级、媒体体积限制、聊天键盘 inset、`Intl` 回退、猫咪正式图标都已经落到代码并提交。
+这轮不是“只写审计报告”：Chrome 61 构建兼容、PWA 预取与缓存换版、AbortController 降级、媒体体积限制、聊天键盘 inset、`Intl` 回退、猫咪正式图标、非流式发送回归 PhoneStream、V19 设置协议契约都已落到代码并提交。
 
 但按用户定的 95 分签收线，当前不能签收。最关键的三件事仍未闭环：
 
-- 平板没有对当前 Release 做真机复测；
+- 平板没有对最终 Release 做真机复测；
 - 线上 QA 仍是兔子旧版，未部署；
-- 性能没有同环境 before/after。
+- 390 首页/聊天详情 long task 仍高于旧版，设置 04 与聊天全功能未闭环。
 
 在这些证据补齐前，任何“平板已通过”“Android 桌面已显示猫”“性能已优化完成”的说法都不成立。

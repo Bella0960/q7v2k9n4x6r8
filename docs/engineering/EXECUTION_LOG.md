@@ -1525,3 +1525,12 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 图标：正式 192/512/maskable 均为猫，源码与 `dist` 无 `mao-bunny` 引用；线上 QA 仍为 `e907b2a9` / `8fb20953` / 2026-12-11 兔子版本，原因是未部署，不是源码未改。Android 桌面/启动画面仍 BLOCKED；公网 HTTPS、GEN、全新 WebAPK 均 NOT VERIFIED。
 - 当前 Release 未能上平板真机（本地 Windows 环境离线）；768/834/1024 与 375/390/430 均为 Playwright 模拟，不能冒充真机。平板 DNS 污染仍 BLOCKED，未设置代理/VPN/硬编码 IP。
 - 报告 `docs/engineering/STAGE10-FINAL-CLOSURE-20261216.md`；评分 78/100，低于 95，最终 NOT PASSED。未合并 main、未部署生产、未修改 Worker、未覆盖 QA。
+
+### 2026-12-16 · 最终候选补充修复与同环境性能基线
+
+- 追加 `6c17571f`：`sw.js` 在 Chrome 61 无 `AbortController` 时仍保留 `controller.signal` 形式并降级为无 abort 占位；清除 `settings/settings.html` 重复 DOCTYPE；跨模块契约改认 V19 集成页 `data-integrated-page="07"` 与 `PREVIEW_KEY='chat_rp_protocol_'`。
+- 追加 `7441dcf1`：`PhoneStream.complete` 承接非流式 `stream:false` 请求，`chat-service.sendTurn` 不再直接 `fetch`，恢复“聊天门面统一经 PhoneStream”的源码边界；浏览器契约改用 `#chat-input` 回车发送，PWA 壳测试动态识别带 Release 后缀的缓存名并 `ignoreSearch` 匹配。
+- 最终 Release `1fe61bbb031b5c183ad37ad0`，构建回执 git `7441dcf1ac59d7d5359833f939ecd6ebc2655658`。
+- 同环境性能基线 Release `899466c8406731e3ba93d1f9`（旧版 `7f75a0a2`）。最终：390 聊天详情 Load 883→713ms、heap 8.5→6.9MB；600 聊天详情 Load 887→760ms、heap 8.7→6.4MB、long task 344→259ms；390 八次切页 heap 13.7→11.2MB。390 首页/聊天详情 long task 仍比旧版多 1 个、总时长高 20–50ms，未宣称全面性能提升。
+- 最终回归：V19 核心 331/331、扩展 608/608、PWA 12/12、图标 5/5、聊天 UI 30/30；世界书契约 80/80、群聊治理 103/103、论坛 10+22、设置正则 9/9；浏览器世界书 6/6、群聊 UI 16/16、群聊上下文 16/16、社交 17/17、原子 32/32、气泡 41/41、隔离 9/9、导航 1/1、通话 1/1；77 条跨视口路由 200/0 溢出/0 pageerror。
+- 报告更新为 87/100，仍低于 95，最终 NOT PASSED。未合并 main、未部署生产、未修改 Worker、未覆盖 QA；平板最终 Release 真机复测、Android 桌面/启动画面、设置 04、聊天全功能仍 NOT VERIFIED / BLOCKED。
