@@ -26,7 +26,11 @@ test('account change, pagehide and opt-out invalidate queued events',()=>{
  w.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:'B'};
  assert.equal(d.readTrace().length,0);c({stage:'attempt-terminal'});assert.equal(d.readTrace().length,0);
  const b=d.beginTrace('completion');b({stage:'request-terminal'});w.pagehide();
- b({stage:'request-terminal'});assert.equal(d.readTrace().length,0);disable();assert.equal(d.beginTrace('stream'),null);
+ b({stage:'request-terminal'});assert.equal(d.readTrace().length,0);
+ const current=d.beginTrace('stream');current({stage:'attempt-terminal'});
+ w.__MAO_ACCOUNT_SCOPE__.accountId='C';
+ assert.equal(d.readTrace().length,0);current({stage:'attempt-terminal'});assert.equal(d.readTrace().length,0);
+ disable();assert.equal(d.beginTrace('stream'),null);
 });
 test('both actual transports attach diagnostic metrics without asking for extra requests',()=>{
  assert.match(src('phone_stream.js'),/\(monitor \|\| captureUsage\) && json\.usage/);
