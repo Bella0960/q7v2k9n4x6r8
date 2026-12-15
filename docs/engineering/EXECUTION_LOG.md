@@ -1512,3 +1512,16 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 测试：`chat-regression-contract` 139/139、`test:pwa:release` 12/12、`test:icons:presets` 5/5；所有正式图标 HTTP 200、`image/png`；浏览器像素差 192=1.408、512=0.479、maskable=0.478，确认来自猫咪原件。
 - 平板真机：MI PAD 4 / Android 8.1 / MIUI Browser 10.4.8；临时 `adb reverse tcp:4183` 加载 `28c8aa5f...`，真机截图显示 192/512/maskable 猫咪，地址栏 favicon 也是猫。MIUI Browser 无“添加到桌面”，桌面“添加工具”无网页快捷方式，平板无 Chrome/Play Store/WebAPK；Android 桌面猫咪和启动画面仍 BLOCKED，未用模拟冒充。
 - 证据：`.build-tmp/icon-rebuild/visual-proof-v2.png`、`audit-v2.json`、`tablet-icon-proof.png`、`tablet-icon-proof-lower.png`、`tablet-tabbar-crop.png`；报告 `docs/engineering/STAGE10-CAT-ICON-CORRECTION.md`。图标专项 9/10，整体 NOT PASSED；临时 4183 端口转发与本地服务已清理。
+
+### 2026-12-16 · 云端收尾施工与最终闭环核查
+
+- 总控 #10 最新评论仍为 `2026-12-15T10:38:51Z` / `7732003837`；集成基线 `integration/mao-inc16` = `6bcb4887`，候选分支已包含该基线。
+- 云端分支 `fix/mao-chrome61-stage10-20261215` 从图标分支 `9aa82d6b` 继续，代码提交 `292a6930`：新增 `shared/js/compat/chrome61-compat.js`（ES5 兼容层）、`scripts/transpile-chrome61.mjs`（构建后转译），改 `vite.config.js`、`scripts/stamp-pwa-release.mjs`、`chat/chat/chat-detail.html`、`shared/js/phone/phone_api_monitor.js`、`shared/js/phone/storage/media-repository.js`、`sw.js`、`tests/pwa-navigation-cache.test.mjs`。
+- Chrome 61 转译统计：`jsFiles=300`、`jsChanged=292`、`inlineScripts=130`、`inlineStyles=176`、`cssFiles=85`、`cssChanged=63`、`cssSelectorsExpanded=1283`、`cssDvhFallbacks=218`、`cssValueLowered=348`；仅 `games/games.html#inline-style-88` 解析跳过。此前 `$&` 替换 bug 已改函数替换，`dist` 全量扫描无 NUL。
+- PWA：安装阶段 `resources` 预取改为每批最多 4 个；`AbortController` 缺失时 `boundedReleasePrefetch` / `fetchProtectedNavigation` 降级不 abort，保留 6s/25s 预算；`signal &&` 保护。媒体 `putBlob` 增加 8MB 图片 / 20MB 音频上限，写库前拒绝，不删除已有资源。
+- 本地构建 Release `25433e529b68e7b1d5794281`。测试：`chat-regression-contract` 139/139、`test:pwa:release` 12/12、`test:icons:presets` 5/5、`test:r91:chat-ui` 30/30；77 条跨视口路由全部 200、横向溢出 0、JS `pageerror` 0。
+- V19 聊天实测：列表 `archive-v19-root`；私聊 `archive-v19-private` 显示消息；群聊 `archive-v19-group` 显示两名成员消息；长按菜单 240px、10 项，撤回与删除独立；对话设置 7 分组 + MANAGE、43 行；发送消息真实落库，AI 回复因本地无 API Key 返回 `missing-api-key`，未伪造回复。
+- 设置 01–09 逐页渲染；01/02/03/05/06/07/08/09 真实保存键已实测，04 云端需真实账号为 BLOCKED，10–13 未逐页保存。实际为 13 分类，01–09 对应所有者口径九分类，保留 10–13 以免删减已签收功能。
+- 图标：正式 192/512/maskable 均为猫，源码与 `dist` 无 `mao-bunny` 引用；线上 QA 仍为 `e907b2a9` / `8fb20953` / 2026-12-11 兔子版本，原因是未部署，不是源码未改。Android 桌面/启动画面仍 BLOCKED；公网 HTTPS、GEN、全新 WebAPK 均 NOT VERIFIED。
+- 当前 Release 未能上平板真机（本地 Windows 环境离线）；768/834/1024 与 375/390/430 均为 Playwright 模拟，不能冒充真机。平板 DNS 污染仍 BLOCKED，未设置代理/VPN/硬编码 IP。
+- 报告 `docs/engineering/STAGE10-FINAL-CLOSURE-20261216.md`；评分 78/100，低于 95，最终 NOT PASSED。未合并 main、未部署生产、未修改 Worker、未覆盖 QA。
