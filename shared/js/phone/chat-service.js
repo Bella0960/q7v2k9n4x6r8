@@ -91,9 +91,12 @@
       return { ok: false, code: 'STREAM_UNAVAILABLE' };
     }
     var config = opts.apiConfig || {};
-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
-      ? config.fallbackModels
-      : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
+    // Group batches count attempted requests, not only successfully saved replies.
+    // The explicit opt-out must override both configured and implicit fallbacks.
+    var fallback = opts.disableFallback === true ? [] :
+      (Array.isArray(config.fallbackModels) && config.fallbackModels.length
+        ? config.fallbackModels
+        : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []));
     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;
     try {
       var result = await stream.chat({
