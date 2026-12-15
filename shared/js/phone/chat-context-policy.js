@@ -345,6 +345,15 @@
     if (!isFinite(maxChars) || maxChars < 1) maxChars = 8000;
     var selected = [];
     var seen = Object.create(null);
+    // Chat treats every activated entry as required. Fail before accumulating an
+    // oversized prompt; never silently skip or cut a required entry.
+    var requireAll = options.completeEntries && options.rejectOverflow === true;
+    var selectedChars = 0;
+    function overflow() {
+      var error = new Error('Activated worldbook exceeds the request character ceiling');
+      error.code = 'WORLDBOOK_BUDGET_EXCEEDED';
+      throw error;
+    }
 
     books.forEach(function (book, bookIndex) {
       if (!book || typeof book !== 'object' || book.enabled === false) return;
@@ -398,6 +407,13 @@
         var block = '【' + bookTitle + ' · ' + entryName + '】\n' + content;
         var dedupeKey = '::' + block;
         if (seen[dedupeKey]) return;
+        if (requireAll) {
+          if (selected.length >= maxEntries) overflow();
+          var room = maxChars - selectedChars - (selected.length ? 2 : 0);
+          // Count only until the bound is reached, without a full Array.from copy.
+          for (var character of block) { if (--room < 0) overflow(); }
+          selectedChars = maxChars - room;
+        }
         seen[dedupeKey] = true;
         selected.push({
           positionRank: position === 'front' ? 0 : (position === 'middle' ? 1 : 2),
@@ -414,6 +430,7 @@
         a.entryIndex - b.entryIndex;
     });
     if (options.completeEntries) {
+      if (requireAll) return selected.map(function (entry) { return entry.text; }).join('\n\n');
       var entriesWithinBudget = [];
       var remainingChars = maxChars;
       for (var entry of selected) {
