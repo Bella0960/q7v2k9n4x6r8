@@ -26,8 +26,8 @@
             try { global.sessionStorage.setItem(KEY, next ? '1' : '0'); }
             catch (e) { if (typeof notify === 'function') notify('诊断开关不可用'); return; }
             if (typeof notify === 'function')
-                notify(next ? 'Prompt 全文诊断已开启：下一次发送前显示本机请求' :
-                    'Prompt 全文诊断已关闭');
+                notify(next ? 'Prompt 诊断已开启：下一次发送前显示请求统计' :
+                    'Prompt 诊断已关闭');
         });
     }
     function makeButton(doc, label, click) {
@@ -38,36 +38,74 @@
         button.addEventListener('click', click);
         return button;
     }
-    // Blocking preview occurs AFTER final source validation and BEFORE fetch.
-    // Never include API Key or headers; this is the exact messages array only.
+    // Metadata only. Do not stringify, duplicate or log private text.
+    function summarize(messages) {
+        var stats = { messages: 0, systemChars: 0, userChars: 0, assistantChars: 0,
+            otherChars: 0, images: 0 };
+        function count(text) {
+            var n = 0;
+            if (typeof text === 'string') for (var ch of text) n++;
+            return n;
+        }
+        (Array.isArray(messages) ? messages : []).forEach(function (message) {
+            if (!message || typeof message !== 'object') return;
+            stats.messages++;
+            var key = message.role === 'system' ? 'systemChars' :
+                message.role === 'user' ? 'userChars' :
+                message.role === 'assistant' ? 'assistantChars' : 'otherChars';
+            if (typeof message.content === 'string') stats[key] += count(message.content);
+            else if (Array.isArray(message.content)) message.content.forEach(function (part) {
+                if (part?.type === 'text') stats[key] += count(part.text);
+                else if (part?.type === 'image_url') stats.images++;
+            });
+        });
+        return stats;
+    }
+    // Preview the validated payload before fetch. Viewing the private contents
+    // requires a separate explicit action. Cancel/pagehide rejects the existing
+    // beforeSend gate, so a closed diagnostic cannot accidentally send.
     function beforeSend(messages) {
         if (!isEnabled()) return Promise.resolve();
         var original = Array.isArray(messages) ? messages : [];
-        var sys = original[0] && original[0].role === 'system'
-            ? String(original[0].content || '') : '';
-        var full = JSON.stringify(original, null, 2);
-        // Explicitly requested opt-in console output; not shared CI/server logging.
-        global.console.log('[MAOMAO QA prompt diagnostic] systemPrompt FULL:', sys);
-        global.console.log('[MAOMAO QA prompt diagnostic] apiMessages FULL:', full);
-        return new Promise(function (resolve) {
-            var overlay;
+        return new Promise(function (resolve, reject) {
+            var overlay, card, areas = [], settled = false, viewButton;
+            function settle(send) {
+                if (settled) return;
+                settled = true;
+                if (typeof global.removeEventListener === 'function')
+                    global.removeEventListener('pagehide', cancel);
+                areas.forEach(function (area) { area.value = ''; });
+                areas = [];
+                original = null;
+                if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                overlay = card = null;
+                if (send) resolve();
+                else reject(new Error('用户取消发送前诊断'));
+            }
+            function cancel() { settle(false); }
             try {
                 var doc = global.document;
                 overlay = doc.createElement('div');
                 overlay.setAttribute('data-maomao-qa-prompt-preview', '1');
                 overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483600;background:rgba(0,0,0,.60);padding:12px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;';
-                var card = doc.createElement('section');
+                card = doc.createElement('section');
                 card.setAttribute('role', 'dialog');
                 card.setAttribute('aria-modal', 'true');
-                card.setAttribute('aria-label', '发送前 Prompt 全文诊断');
+                card.setAttribute('aria-label', '发送前 Prompt 诊断');
                 card.style.cssText = 'background:#fff;color:#111;border-radius:16px;padding:16px;box-sizing:border-box;width:100%;max-width:680px;max-height:95vh;overflow:auto;display:flex;flex-direction:column;gap:10px;font:13px/1.5 sans-serif;';
                 var heading = doc.createElement('strong');
-                heading.textContent = '本机发送前诊断 · 完整原文';
-                var notice = doc.createElement('p');
-                notice.textContent = '仅在当前 QA 页面显示；包含你的人设、世界书和聊天正文，请勿转发给他人。关闭窗口后才会发送本轮请求。';
-                notice.style.cssText = 'margin:0;color:#777;font-size:12px;';
+                heading.textContent = '本机发送前诊断';
                 card.appendChild(heading);
+                var stats = summarize(original);
+                var notice = doc.createElement('p');
+                notice.textContent = '消息 ' + stats.messages + ' 条；系统 ' + stats.systemChars +
+                    ' 字符；用户 ' + stats.userChars + ' 字符；角色 ' + stats.assistantChars +
+                    ' 字符；其他 ' + stats.otherChars + ' 字符；图片 ' + stats.images +
+                    ' 张。字符统计不是 Token 用量。原文仅在明确查看时生成，不写日志。';
+                notice.style.cssText = 'margin:0;color:#777;font-size:12px;';
                 card.appendChild(notice);
+                var privateSection = doc.createElement('div');
+                card.appendChild(privateSection);
                 function addText(label, value, height) {
                     var title = doc.createElement('strong');
                     title.textContent = label;
@@ -77,46 +115,46 @@
                     box.value = value;
                     box.style.cssText = 'box-sizing:border-box;width:100%;height:' + height +
                         ';min-height:110px;resize:vertical;border:1px solid #E4E4E7;border-radius:8px;background:#F7F7F9;padding:10px;font:11px/1.5 monospace;color:#111;white-space:pre;overflow:auto;';
-                    card.appendChild(title);
-                    card.appendChild(box);
-                    return box;
+                    privateSection.appendChild(title);
+                    privateSection.appendChild(box);
+                    areas.push(box);
                 }
-                addText('systemPrompt（完整）', sys, '22vh');
-                var messagesBox = addText('apiMessages（最终请求全文）', full, '36vh');
                 var footer = doc.createElement('div');
                 footer.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;';
-                var copy = makeButton(doc, '复制完整诊断', function () {
-                    var text = 'systemPrompt:\n' + sys + '\n\napiMessages:\n' + full;
-                    if (global.navigator && global.navigator.clipboard &&
-                        typeof global.navigator.clipboard.writeText === 'function') {
-                        global.navigator.clipboard.writeText(text).then(function () {
-                            copy.textContent = '已复制到剪贴板';
-                        }).catch(function () {
-                            messagesBox.focus(); messagesBox.select(); copy.textContent = '请长按文本复制';
-                        });
-                    } else {
-                        messagesBox.focus(); messagesBox.select(); copy.textContent = '请长按文本复制';
+                viewButton = makeButton(doc, '查看完整原文', function () {
+                    if (settled || areas.length || !original) return;
+                    // The explicitly requested exact messages array, never headers or credentials.
+                    try {
+                        var sys = original[0] && original[0].role === 'system'
+                            ? String(original[0].content || '') : '';
+                        addText('systemPrompt（完整）', sys, '22vh');
+                        addText('apiMessages（最终请求全文）', JSON.stringify(original, null, 2), '36vh');
+                        viewButton.disabled = true;
+                    } catch (_) {
+                        areas.forEach(function (area) { area.value = ''; });
+                        viewButton.textContent = '原文查看失败';
                     }
                 });
-                var finish = makeButton(doc, '关闭并继续发送', function () {
-                    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-                    resolve();
-                });
+                var stop = makeButton(doc, '取消发送', cancel);
+                var finish = makeButton(doc, '关闭并继续发送', function () { settle(true); });
                 finish.style.background = '#111';
                 finish.style.color = '#fff';
-                footer.appendChild(copy);
+                footer.appendChild(viewButton);
+                footer.appendChild(stop);
                 footer.appendChild(finish);
                 card.appendChild(footer);
                 overlay.appendChild(card);
                 doc.body.appendChild(overlay);
+                if (typeof global.addEventListener === 'function')
+                    global.addEventListener('pagehide', cancel);
                 finish.focus();
             } catch (e) {
-                if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-                resolve(); // Diagnostic failure must not mutate the real request.
+                // Never permit a failed diagnostic to leave a pending or unintended request.
+                cancel();
             }
         });
     }
     global.MAOMAOPromptDiagnostic = Object.freeze({
-        isEnabled: isEnabled, bindTitle: bindTitle, beforeSend: beforeSend
+        isEnabled: isEnabled, bindTitle: bindTitle, beforeSend: beforeSend, summarize: summarize
     });
 })(window);
