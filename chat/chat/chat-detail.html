@@ -12396,9 +12396,10 @@ body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;heigh
             return;
         }
         if (open) clear();
-        // Only a resting viewport may replace the reference geometry.
-        // Browser chrome and orientation changes outside editing remain native.
-        if (!focused || Math.abs(drop) < 35) rest = {
+        // Freeze the reference while focused: keyboard animation can arrive
+        // as several small resize events. Rebasing on those hides the total drop.
+        // Outside editing, native browser chrome changes remain unmodified.
+        if (!focused || drop < 0) rest = {
             width:w,height:h,shellHeight:shell.getBoundingClientRect().height
         };
     }
