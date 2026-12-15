@@ -381,16 +381,17 @@ async function fetchProtectedNavigation(req) {
     if (req.signal && req.signal.aborted) throw lastError || new Error('Navigation cancelled');
     // Chrome 61 does not expose AbortController. Keep the retry and privacy
     // behavior, but omit the abort signal so navigation still works.
-    const controller = typeof AbortController === 'function' ? new AbortController() : null;
-    const abort = () => { if (controller) controller.abort(); };
-    if (controller && req.signal) req.signal.addEventListener('abort', abort, { once: true });
-    if (controller && req.signal && req.signal.aborted) controller.abort();
+    const hasAbort = typeof AbortController === 'function';
+    const controller = hasAbort ? new AbortController() : { signal: undefined, abort: function () {} };
+    const abort = () => { if (hasAbort) controller.abort(); };
+    if (hasAbort && req.signal) req.signal.addEventListener('abort', abort, { once: true });
+    if (hasAbort && req.signal && req.signal.aborted) controller.abort();
     // Do not mistake a slow but valid mobile navigation for a broken connection.
     // Give the initial request a generous deadline; the one transport retry
     // has its own shorter budget. HTTP responses, including 401/503, never retry.
-    const timeout = controller ? setTimeout(abort, attempt === 0 ? 25000 : 15000) : 0;
+    const timeout = hasAbort ? setTimeout(abort, attempt === 0 ? 25000 : 15000) : 0;
     try {
-      return await fetch(req, controller ? { cache: 'no-store', signal: controller.signal } : { cache: 'no-store' });
+      return await fetch(req, { cache: 'no-store', signal: controller.signal });
     } catch (error) {
       lastError = error;
     } finally {
