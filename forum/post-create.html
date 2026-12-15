@@ -619,14 +619,24 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 mentions: mentionsList.slice()
             };
 
-            // 存
-            var list = _storage ? _storage.getMoments() : (function(){ try { return JSON.parse(localStorage.getItem('moments') || '[]'); } catch (e) { return []; } })();
-            list.unshift(post);
+            // Preserve corrupt/unavailable storage; never report a write success
+            // until the exact new record and audience have been read back.
             try {
-                if (_storage) { _storage.saveMoments(list); }
-                else { localStorage.setItem('moments', JSON.stringify(list)); }
+                if (!_storage?.result?.getMoments || !_storage.result.saveMoments)
+                    throw new Error('MOMENTS_STORAGE_UNAVAILABLE');
+                var existing = _storage.result.getMoments();
+                if (!existing.ok && existing.error?.code !== 'NOT_FOUND')
+                    throw new Error('MOMENTS_STORAGE_UNAVAILABLE');
+                var list = existing.ok ? existing.value.slice() : [];
+                list.unshift(post);
+                var saved = _storage.result.saveMoments(list);
+                if (!saved.ok) throw new Error('MOMENTS_WRITE_FAILED');
+                var confirmed = _storage.result.getMoments();
+                if (!confirmed.ok || !confirmed.value.some(function (item) {
+                    return item && item.id === post.id && JSON.stringify(item) === JSON.stringify(post);
+                })) throw new Error('MOMENTS_WRITE_UNCONFIRMED');
             } catch (err) {
-                alert('存储空间不足，请压缩图片');
+                showToast('动态保存未确认，请检查存储后重试');
                 return;
             }
 
