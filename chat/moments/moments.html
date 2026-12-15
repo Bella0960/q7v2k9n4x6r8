@@ -1310,22 +1310,46 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             var config = getApiConfig();
             if (!String(config.apiKey || '').trim()) { showToast('请先到设置页配置 API Key'); return; }
 
+            var persona = String(role.persona || role.prompt || '').trim();
+            var tone = String(role.tone || role.speechStyle || role.speech || '').trim();
+            var scope = window.__MAO_ACCOUNT_SCOPE__, accountId = scope?.accountId;
+            function canPublishCurrentRole() {
+                if (window.__MAO_ACCOUNT_SCOPE__ !== scope ||
+                    (scope && (scope.ready !== true || scope.accountId !== accountId))) return false;
+                if (String(selected.value || '') !== selectedId) return false;
+                var matches = getCharacterList().filter(function (item) {
+                    return item && item.id != null && String(item.id) === selectedId;
+                });
+                if (matches.length !== 1) return false;
+                var fresh = matches[0];
+                return String(fresh.name || '') === String(role.name || '') &&
+                    String(fresh.persona || fresh.prompt || '').trim() === persona &&
+                    String(fresh.tone || fresh.speechStyle || fresh.speech || '').trim() === tone;
+            }
+            if (!canPublishCurrentRole()) { showToast('角色资料已变化，请重新选择'); return; }
             var systemPrompt = '你是虚构角色' + (role.name || '角色') +
-                '。人设：' + String(role.persona || role.prompt || '').slice(0, 4000) +
-                '。语气：' + String(role.tone || '').slice(0, 500) +
+                '。人设：' + persona +
+                '。语气：' + tone +
                 '。结合自己的生活设定写一条自然的朋友圈，避免重复已有动态。不得复制私聊、真实个人资料、联系方式、地址、密钥；不得代表其他角色或用户发帖。只输出 [朋友圈动态:正文]，正文不超过120字。';
             if (window.RolePublicTimeline && typeof window.RolePublicTimeline.buildRolePrompt === 'function') {
                 var timeline = window.RolePublicTimeline.buildRolePrompt(selectedId, loadMoments(), { maxEntries: 3 });
                 if (timeline) systemPrompt += '\n\n' + timeline;
             }
+            var taskText = '以你自己的身份发布此刻的日常动态。';
+            var budget = window.PhoneAPI.validateMessages?.([
+                { role: 'system', content: systemPrompt }, { role: 'user', content: taskText }
+            ]);
+            if (!budget?.ok) { showToast('角色资料超出当前请求预算，未发送；人设保持完整'); return; }
             var requestId = (window.crypto && typeof window.crypto.randomUUID === 'function')
                 ? window.crypto.randomUUID() : Date.now() + '_' + Math.random().toString(36).slice(2);
             aiBtn.disabled = true;
             showToast((role.name || 'TA') + ' 正在构思…');
             Promise.resolve().then(function () {
                 return window.PhoneAPI.complete({
+                    apiConfig: config,
                     system: systemPrompt,
-                    user: '以你自己的身份发布此刻的日常动态。',
+                    user: taskText,
+                    verifyDispatch: function () { if (!canPublishCurrentRole()) throw new Error('发布角色已变化'); },
                     timeoutMs: 30000
                 });
             }).then(async function (result) {
@@ -1333,7 +1357,8 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 if (!content) throw new Error('模型没有返回可发布正文');
                 var post = await action.publishLocked({
                     roleId: selectedId, requestId: requestId, content: content,
-                    source: 'menu', storage: localStorage, getCharacters: getCharacterList
+                    source: 'menu', storage: localStorage, getCharacters: getCharacterList,
+                    canPublish: canPublishCurrentRole
                 });
                 renderMoments();
                 showToast((post.author || 'TA') + ' 发布了新动态');
