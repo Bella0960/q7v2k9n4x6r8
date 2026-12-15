@@ -5,7 +5,7 @@
 - 候选分支：`fix/mao-chrome61-stage10-20261215`
 - 代码提交：`292a6930`（Chrome 61 / PWA / 媒体限制），图标提交：`472542e8`，图标文档提交：`9aa82d6b`
 - 集成基线：`6bcb4887`（`integration/mao-inc16`，PR #651）
-- 本地构建 Release：`25433e529b68e7b1d5794281`
+- 本地构建 Release：`d65bd25286d572c22a519d64`（构建回执 git `292a6930`，仅文档提交不参与运行时）
 - 当前唯一 QA：`https://preview.mao520.com/`
 - 线上 QA Release 仍是：`e907b2a98ff812b86aedbfd1`，sourceCommit `8fb20953235d8cf71c881554f2a7677ed8f721df`，构建时间 `2026-12-11T11:12:18.128Z`
 
@@ -13,7 +13,7 @@
 
 主要阻断不是代码写不出来，而是：
 
-1. 本地 Windows 两台环境离线，当前候选 Release 无法上平板真机复测；现有平板证据来自较早 Release，不能冒充 `25433e...` 的真机通过。
+1. 本地 Windows 两台环境离线，当前候选 Release 无法上平板真机复测；现有平板证据来自较早 Release，不能冒充 `d65bd252...` 的真机通过。
 2. 线上 QA 仍是 12 月 11 日兔子版本；未获授权部署 QA，所以“Android 桌面显示猫”无法在线闭环。
 3. 平板没有 Chrome / Play Store / Firefox / WebAPK 宿主，MIUI Browser 不提供“添加到桌面”，Android 桌面图标与启动画面仍 BLOCKED。
 4. 没有可复现的同环境 before 基线，性能只能给当前 after 数据，不能伪造前后对比。
@@ -251,7 +251,7 @@
 
 ## 3. 当前性能数据（after）
 
-Release `25433e529b68e7b1d5794281`，Playwright Chromium，非真机：
+Release `d65bd25286d572c22a519d64`，Playwright Chromium，非真机：
 
 | 场景 | DCL | Load | 资源 | DOM | Heap | Long Task |
 |---|---:|---:|---:|---:|---:|---:|
@@ -287,7 +287,7 @@ Release `25433e529b68e7b1d5794281`，Playwright Chromium，非真机：
 
 本轮：
 
-- 云主机无 ADB、无平板连接，无法对 `25433e...` 做真机复测。
+- 云主机无 ADB、无平板连接，无法对 `d65bd252...` 做真机复测。
 - 未设置全局 HTTP 代理，未设置 `127.0.0.1:7890`，未使用 `adb reverse tcp:7890`，未修改平板系统网络、路由器 DNS，未使用 VPN/节点或硬编码 Cloudflare IP。
 - 上一轮平板代理字段为 `http_proxy=null`、`global_http_proxy_host=null`、`global_http_proxy_port=null`；本轮无法再次读取，**NOT VERIFIED**。
 - 平板 DNS 污染：`preview.mao520.com` → `134.122.183.178`，证书已吊销，返回广告 302；PC 正常解析 Cloudflare `104.21.2.243` / `172.67.129.214`。未访问可疑广告地址，未输入账号密码；本轮标记 **BLOCKED**。
@@ -335,7 +335,7 @@ Release `25433e529b68e7b1d5794281`，Playwright Chromium，非真机：
 
 ## 7. 未完成与阻断
 
-1. **平板真机复测**：本地 Windows 环境离线，ADB 不可用；需要环境恢复后把 `25433e...` 或更新 Release 通过临时本地候选加载到平板，复测 600/768/834/1024、横竖屏、键盘、壁纸、长列表、弹层、刷新返回。
+1. **平板真机复测**：本地 Windows 环境离线，ADB 不可用；需要环境恢复后把 `d65bd252...` 或更新 Release 通过临时本地候选加载到平板，复测 600/768/834/1024、横竖屏、键盘、壁纸、长列表、弹层、刷新返回。
 2. **线上 QA 切换猫咪**：未授权部署；当前 QA 仍是 `e907b2a9` 兔子版本。需要明确授权部署到 `preview.mao520.com`，或由有权限窗口完成部署。
 3. **Android 桌面/启动画面**：平板无 WebAPK 宿主；MIUI Browser 无“添加到桌面”；`am broadcast` 无法构造两个 Parcelable 参数。需要 Chrome/WebAPK 宿主或系统级快捷方式能力；未擅自安装。
 4. **性能 before/after**：需要一台可正常解析 QA 的环境，先测 `e907`，再测新 Release；当前平板 DNS 污染，不能拿绕过结果当基线。
@@ -351,7 +351,7 @@ Release `25433e529b68e7b1d5794281`，Playwright Chromium，非真机：
 - 代码提交：`292a6930`
 - 图标提交：`472542e8`
 - 图标文档：`9aa82d6b`
-- 构建 Release：`25433e529b68e7b1d5794281`
+- 构建 Release：`d65bd25286d572c22a519d64`
 - 转译报告：`.build-tmp/chrome61/transpile-report.json`
 - 跨视口审计：`/home/user/mao-work/evidence/report.json`
 - 截图：`home-600.png`、`chat-detail-600.png`、`chat-list-600.png`、`chat-settings-expanded-600.png`、`chat-v19-longpress.png`、`group-600.png`、`settings-600.png`
