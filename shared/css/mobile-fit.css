@@ -334,6 +334,21 @@
 
   .phone,
   .phone-mockup,
+  .app-frame,
+  .forum-app,
+  body.maomao-home .home-page,
+  body.maomao-home .dock-wrapper,
+  body.chat-light-detail .chat-stage,
+  body.chat-light-list .main-stage,
+  body.shop-page {
+    /* Chrome 61 does not implement margin-inline; keep the physical
+       fallback so the tablet column is centered on old WebViews too. */
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+
+  .phone,
+  .phone-mockup,
   .app-frame {
     width: min(100vw, 760px) !important;
     max-width: 760px !important;
