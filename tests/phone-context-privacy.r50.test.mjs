@@ -76,16 +76,26 @@ test('speaker binding failures cannot reuse a stale dossier mount', () => {
   assert.deepEqual(Array.from(select(books, [], role), book => book.id), ['own']);
 });
 
-test('shared context never defaults to global lore and bounds Unicode context', () => {
+test('shared context never defaults to global lore or silently truncates required Unicode identity', () => {
   const {window} = fixture({
     getWorldbooks: () => [{id: 'g', scope: 'global', content: 'UNMOUNTED_GLOBAL'}],
     getChatHistory: () => [{text: 'VISIBLE_CHAT'}]
   });
   assert.doesNotMatch(window.PhoneContext.buildPhoneRoleContext('a', 'cafe'), /UNMOUNTED_GLOBAL/);
-  const large = fixture({getCharacters: () => [{id: 'a', persona: '😀'.repeat(20000)}]});
-  const context = large.window.PhoneContext.buildPhoneRoleContext('a', 'cafe');
-  assert.equal(Array.from(context).length, 16000);
+  const persona = '😀'.repeat(20000) + '末尾身份标记';
+  const large = fixture({getCharacters: () => [{id: 'a', persona, speechStyle:'旧版语气'}]});
+  const context = large.window.PhoneContext.buildPhoneRoleContext('a', 'letters');
+  assert.ok(context.includes(persona));
+  assert.match(context, /语气风格：旧版语气/);
+  assert.doesNotMatch(context, /VISIBLE_CHAT/);
   assert.equal(context.isWellFormed(), true);
+  const huge = fixture({getCharacters: () => [{id: 'a', persona:'😀'.repeat(24001)}],
+    getChatHistory: () => { assert.fail('oversized required identity must stop before optional source reads'); }});
+  for (const split of [false, true]) assert.throws(
+    () => huge.window.PhoneContext.buildPhoneRoleContext('a','letters',split),
+    error => error.code === 'REQUIRED_PROMPT_TOO_LONG');
+  const duplicate = fixture({getCharacters: () => [{id:'a',persona:'one'},{id:'a',persona:'two'}]});
+  assert.throws(() => duplicate.window.PhoneContext.buildPhoneRoleContext('a','letters'), /未找到角色/);
 });
 
 test('live binding bridge and resolver use the same persisted mounts', () => {
@@ -272,4 +282,18 @@ test('friend audience accepts a scoped grant and rejects revoked, changed and mi
   grant = {...grant, accountId: 'account-a', revoked: true};
   assert.equal(audience.isFriend('a', 'b'), false);
   assert.equal(window.PhoneContext.prepareFriendAudience().isFriend('a', 'b'), false);
+});
+
+
+test('chat history budget works without findLastIndex and keeps the whole recent user turn', () => {
+  const {window} = fixture();
+  window.PhoneAPI.validateMessages = messages => ({
+    ok: messages.length <= 3, code:'FINAL_PAYLOAD_BUDGET'
+  });
+  const messages = [{role:'system',content:'identity'}, {role:'user',content:'old'},
+    {role:'assistant',content:'old reply'}, {role:'user',content:'new'}, {role:'assistant',content:'new reply'}];
+  messages.findLastIndex = undefined;
+  const result = window.PhoneContext.fitChatMessages(messages, {}, []);
+  assert.equal(result.ok,true);
+  assert.deepEqual(messages.map(m=>m.content),['identity','new','new reply']);
 });
