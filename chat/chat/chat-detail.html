@@ -1555,13 +1555,17 @@
             padding: 3px 10px;
             letter-spacing: .2px;
         }
-        @media (max-width: 600px) {
+        /* Touch tablets and landscape phones use the same full-screen shell.
+           Wide mouse/keyboard desktop previews retain the original phone frame. */
+        @media (max-width: 600px), (hover: none) and (pointer: coarse) {
             body {
+                min-height: 100vh;
                 min-height: 100dvh;
                 background: #F7F7F8;
             }
             .phone-mockup {
                 width: 100vw;
+                height: 100vh;
                 height: 100dvh;
                 min-height: 0;
                 max-height: none;
