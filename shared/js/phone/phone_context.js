@@ -481,13 +481,13 @@
              Object.prototype.hasOwnProperty.call(memory,'sourceMomentId') ||
              Object.prototype.hasOwnProperty.call(memory,'sourceMomentAccountId') || memory.source === 'moments'));
     }
+    NS.hasMomentSource = hasMomentSource;
     // An app or chat may keep the raw records for editing/export, but a model
     // receives a fresh, permission-checked selection. No storage mutation.
     NS.prepareMemoryRecall = function (roleId, list) {
         list = Array.isArray(list) ? list : [];
         roleId = String(roleId);
         var tagged = list.filter(hasMomentSource);
-        var ordinary = list.filter(function(memory){return !hasMomentSource(memory);});
         if (!tagged.length) return {records:list,sourceIds:[],verify:function(){}};
         var account = currentAccount(), timeline = global.RolePublicTimeline;
         function allowed() {
@@ -570,7 +570,7 @@
             throw new Error('角色聊天记录无法读取');
         }
         var history = (historyRead ? historyRead.value : Storage.getChatHistory(contactId)) || [];
-        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message); });
+        history = history.filter(function (message) { return message && !isPrivateGroupRecord(message) && !hasMomentSource(message); });
 
         // 世界书和聊天使用同一份经过隐私过滤的会话快照。
         {
