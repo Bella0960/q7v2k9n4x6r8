@@ -5631,7 +5631,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 .replace(/\s+$/, '');
             return { text: cleaned, memories: memories };
         }
-        function saveUserMemories(memories) {
+        function saveUserMemories(memories, momentProvenance) {
             if (!memories || !memories.length) return;
             const roleMemoryId = String(aliasRoleId || currentRoleId || '');
             if (window.MemoryRecall && roleMemoryId) {
@@ -5642,7 +5642,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         category: 'detail',
                         importance: 3,
                         status: 'confirmed',
-                        source: 'ai-marker'
+                        source: 'ai-marker',
+                        ...(momentProvenance || {})
                     });
                     if (res && res.ok) okCount++;
                     else failCount++;
@@ -5652,6 +5653,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 return;
             }
+            // The legacy cache cannot safely persist revocable source metadata.
+            if (momentProvenance) return;
             // Fallback for an older browser build: keep the memory role-scoped.
             try {
                 const list = JSON.parse(localStorage.getItem('user_memory') || '[]');
@@ -5849,14 +5852,20 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         }
         // 构造注入文本；加载记录与权重算法仍留在页面。纯文案规则走共享策略，加载失败则回退旧逻辑。
-        function buildWeightedMemoryText(roleId, fallbackText) {
+        function buildWeightedMemoryText(roleId, fallbackText, recallGuard) {
             var recalledTimes = new Set();
             var result = _storage?.result?.getChatHistory(roleId);
             if (result?.ok) result.value.forEach(function (message) {
                 if (message && message.type === 'recalled') recalledTimes.add(Number(message.time));
             });
-            const mems = loadWeightMemories(roleId).filter(function (memory) {
+            const records = loadWeightMemories(roleId).filter(function (memory) {
                 return memory && (memory.sourceMessageTime == null || !recalledTimes.has(Number(memory.sourceMessageTime)));
+            });
+            const access = window.PhoneContext?.prepareMemoryRecall?.(roleId, records);
+            if (recallGuard && access) Object.assign(recallGuard, access);
+            const mems = access ? access.records : records.filter(function(memory){
+                return memory.sourceMomentIds == null && memory.sourceMomentId == null &&
+                    memory.sourceMomentAccountId == null && memory.source !== 'moments';
             });
             if (window.ChatContextPolicy && typeof window.ChatContextPolicy.buildWeightedMemoryInjectionText === 'function') {
                 return window.ChatContextPolicy.buildWeightedMemoryInjectionText(mems, fallbackText, memoryWeight);
@@ -6861,11 +6870,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // Group memories have a separate verified public allowlist below.
             // Never inject raw chat_memories_<groupId> or a legacy group.memory blob
             // through the unrestricted single-character memory path.
+            const recallGuard = {sourceIds:[],verify:function(){}};
             const roleMemory = isGroupChat
                 ? '本群仅通过经过公开范围过滤的共同记忆接口读取历史。'
                 : capText(buildWeightedMemoryText(
                     typeof aliasRoleId !== 'undefined' ? aliasRoleId : roleId,
-                    (roleForTurn.memory || '').trim()
+                    (roleForTurn.memory || '').trim(), recallGuard
                 ) || '暂无记忆', CTX_CAP.memory);
 
             // 实时状态（记忆空间子系统：当前心情 + 今日事件）
@@ -8023,7 +8033,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
                 apiMessages: apiMessages,
                 requestFields: requestFields,
-                privacyVerify: () => chatPrivacy.verify(),
+                privacyVerify: () => { chatPrivacy.verify(); recallGuard.verify(); },
                 historyRecallGuard: function () {
                     return recalledIds(loadMessages()).some(function (id) {
                         return !recallsBeforePrompt.has(id);
@@ -8081,6 +8091,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 groupDenied = !liveGroup || streamRejected;
                 if (!groupDenied) currentGroup = liveGroup;
             }
+            // Recheck revocable source grants once after the network request.
+            // Do not persist a result generated against a withdrawn audience.
+            try {
+                recallGuard.verify();
+                if (chatPrivacy.momentSources?.length) chatPrivacy.verify();
+            } catch (_) { streamRejected = true; }
             if (groupDenied || !streamAuthorized()) {
                 discardRejectedCheckpoint();
                 inflightSnapshot = null;
@@ -8475,8 +8491,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         var replySaved = await saveMessagesAtomically(historyList);
                         // No secondary state change from a failed/partial/unpersisted turn.
                         if (replySaved && streamResult.ok) {
-                            if (parsedMem.memories.length && !isGroupChat)
-                                saveUserMemories(parsedMem.memories);
+                            if (parsedMem.memories.length && !isGroupChat) {
+                                // All direct social/previous scoped-memory sources are
+                                // carried conservatively: a marker cannot identify which
+                                // of the injected facts the model actually used.
+                                const sourceIds = (chatPrivacy.momentSources || []).concat(recallGuard.sourceIds || []);
+                                const traceable = sourceIds.every(id => typeof id === 'string' && id.trim());
+                                if (traceable && (!sourceIds.length || chatPrivacy.accountId)) {
+                                    saveUserMemories(parsedMem.memories, sourceIds.length ? {
+                                        sourceMomentIds:Array.from(new Set(sourceIds)).sort(),
+                                        sourceMomentAccountId:chatPrivacy.accountId
+                                    } : null);
+                                }
+                            }
                             if (parsedRoleFamilyCard.changes.length)
                                 roleFamilyCardChanged = applyRoleFamilyCardChanges(parsedRoleFamilyCard.changes);
                         }
