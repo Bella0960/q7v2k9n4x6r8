@@ -484,23 +484,26 @@
     NS.hasMomentSource = hasMomentSource;
     // An app or chat may keep the raw records for editing/export, but a model
     // receives a fresh, permission-checked selection. No storage mutation.
-    NS.prepareMemoryRecall = function (roleId, list) {
+    NS.prepareMemoryRecall = function (roleId, list, viewerIds) {
         list = Array.isArray(list) ? list : [];
         roleId = String(roleId);
+        var viewers = viewerIds === undefined ? [roleId] : (Array.isArray(viewerIds) ? viewerIds.slice() : []);
         var tagged = list.filter(hasMomentSource);
         if (!tagged.length) return {records:list,sourceIds:[],verify:function(){}};
         var account = currentAccount(), timeline = global.RolePublicTimeline;
         function allowed() {
             if (!account || currentAccount() !== account || !timeline?.canRecallMemory) return [];
             var roles = Storage.result?.getCharacters?.();
-            if (!roles?.ok || !Array.isArray(roles.value) ||
-                roles.value.filter(function(r){return r && String(r.id) === roleId;}).length !== 1) return [];
+            if (!roles?.ok || !Array.isArray(roles.value) || !viewers.length ||
+                new Set(viewers).size !== viewers.length || !viewers.every(function(id){
+                    return typeof id === 'string' && id.trim() && roles.value.filter(function(r){return r && String(r.id) === id;}).length === 1;
+                })) return [];
             var posts = Storage.result?.getMoments?.();
             if (!posts?.ok || !Array.isArray(posts.value)) return [];
             var authority = global.RoleFriendshipAuthority;
             var friends = NS.prepareFriendAudience(authority?.read?.bind(authority));
             return tagged.filter(function(memory) {
-                return timeline.canRecallMemory(memory, posts.value, {accountId:account,viewerIds:[roleId],isFriend:friends.isFriend});
+                return timeline.canRecallMemory(memory, posts.value, {accountId:account,viewerIds:viewers,isFriend:friends.isFriend});
             });
         }
         var accepted;
