@@ -163,7 +163,8 @@ test('independent audience snapshots permit only selected roles and never widen 
  assert.equal(action.canRoleComment({authorId:'me',...action.buildAudience('custom',[],roles)},'A',options),false);
  const page=fs.readFileSync(new URL('../forum/post-create.html',import.meta.url),'utf8');
  assert.doesNotMatch(page,/visibleTo = mentionsList/);
- assert.match(page,/buildAudience\(currentPerm, audienceSelection, roles\)/);
+ assert.match(page,/buildAudience\(currentPerm, audienceIds, roles\)/);
+ assert.match(page,/audienceIds = Array\.from\(new Set\(audienceIds\.concat\(resolved\.value\)\)\)/);
  assert.match(page,/if \(!allowedMentions\)/);
  assert.doesNotMatch(page,/function triggerMentionsReply\(/);
 });
