@@ -238,12 +238,16 @@ async function sectionA(browser, baseUrl, report, expectedPrecacheUrls, protecte
       { waitUntil: 'domcontentloaded', timeout: 10000 });
     const body = await page.evaluate(() => ({
       text: document.body.textContent || '',
-      hasChat: !!document.querySelector('#chatListContainer')
+      hasChat: !!document.querySelector('#chatListContainer'),
+      hasReadOnlyShell: !!document.querySelector('[data-mao-offline-shell="read-only"]')
     }));
-    offlineOk = response?.status() === 503 && !body.hasChat &&
+    offlineOk = response?.status() === 503 && !body.hasChat && body.hasReadOnlyShell &&
+      response?.headers()['x-mao-offline-shell'] === 'read-only' &&
       body.text.includes('连接暂时中断') &&
       page.url() === baseUrl + '/chat/chat/chat.html';
-    offlineDetail = { status: response?.status(), hasChat: body.hasChat, url: page.url() };
+    offlineDetail = { status: response?.status(), hasChat: body.hasChat,
+      hasReadOnlyShell: body.hasReadOnlyShell,
+      shellHeader: response?.headers()['x-mao-offline-shell'], url: page.url() };
   } catch (error) {
     offlineDetail = { error: String(error).slice(0, 120) };
   }

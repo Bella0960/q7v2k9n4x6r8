@@ -557,20 +557,37 @@ self.addEventListener('fetch', event => {
         // Always reach the Worker account guard; never reuse a previous 302.
         return await fetchProtectedNavigation(req);
       } catch {
-        // No private HTML may be read from CacheStorage. Equally, do not inject
-        // public sign-in HTML into a private route just because fetch failed.
+        // No private HTML may be read from CacheStorage. The approved offline
+        // shell is deliberately generic and read-only: it never reads chat,
+        // account or media data, and it never impersonates a cached app page.
         return new Response(
           '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
           '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">' +
-          '<title>暂时无法连接</title><body style="margin:0;padding:12vh 8vw;background:#fafafa;color:#333;' +
-          'font:15px/1.8 -apple-system,BlinkMacSystemFont,sans-serif">' +
-          '<h1 style="font-size:19px;font-weight:500">连接暂时中断</h1>' +
-          '<p>登录状态尚未确认，没有退出账号。请恢复网络后重新打开当前页面。</p>' +
-          '<button onclick="location.reload()" style="padding:9px 20px;border:1px solid #bbb;' +
-          'border-radius:9px;background:#fff;color:#333">重新连接</button>' +
+          '<meta name="mao-offline-shell" content="read-only">' +
+          '<title>MAOMAO · 离线只读</title><style>' +
+          '*{box-sizing:border-box}html{height:100%}html,body{margin:0;min-height:100%;background:#fff;color:#111}' +
+          'body{display:flex;align-items:center;justify-content:center;padding:32px;' +
+          'font:14px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
+          '.shell{width:min(100%,420px)}' +
+          '.eyebrow{font:10px/1.4 "Courier New",monospace;letter-spacing:2px;color:#888}' +
+          'h1{font:400 28px/1.3 Georgia,"Songti SC","SimSun",serif;margin:22px 0 12px}' +
+          'p{margin:0 0 10px;color:#555}.note{color:#888;font-size:12px}' +
+          'button{margin-top:22px;padding:10px 18px;border:1px solid #111;background:#111;color:#fff;' +
+          'font:12px/1 "Courier New",monospace;letter-spacing:1px}' +
+          '.meta{margin-top:28px;padding-top:14px;border-top:1px solid #eee;' +
+          'font:9px/1.4 "Courier New",monospace;letter-spacing:1.5px;color:#aaa}' +
+          '</style></head><body><main class="shell" data-mao-offline-shell="read-only">' +
+          '<div class="eyebrow">MAOMAO / OFFLINE</div>' +
+          '<h1>连接暂时中断</h1>' +
+          '<p>当前处于离线只读模式。为避免账号状态被旧缓存绕过，这个页面不会读取聊天、账号或媒体数据。</p>' +
+          '<p class="note">网络恢复后会自动重试；也可以手动重新连接。</p>' +
+          '<button onclick="location.reload()">重新连接</button>' +
+          '<div class="meta">READ ONLY / NO PRIVATE DATA DISPLAYED</div></main>' +
           '<script>window.addEventListener("online",function(){location.reload()},{once:true})</script></body></html>',
           { status: 503, headers: { 'Content-Type': 'text/html; charset=UTF-8',
-            'Cache-Control': 'no-store', 'Retry-After': '5' } }
+            'Cache-Control': 'no-store', 'Retry-After': '5',
+            'X-Mao-Offline-Shell': 'read-only',
+            'X-Mao-Offline-Mode': 'no-private-data' } }
         );
       }
     })());

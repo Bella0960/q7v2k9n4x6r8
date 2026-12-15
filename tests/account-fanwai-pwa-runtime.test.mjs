@@ -91,7 +91,11 @@ test('offline protected navigation stays on a no-store 503, never substitutes ca
   const result = await event.result;
   assert.equal(result.status, 503);
   assert.equal(result.headers.get('cache-control'), 'no-store');
-  assert.match(await result.text(), /连接暂时中断/);
+  assert.equal(result.headers.get('x-mao-offline-shell'), 'read-only');
+  assert.equal(result.headers.get('x-mao-offline-mode'), 'no-private-data');
+  const body = await result.text();
+  assert.match(body, /连接暂时中断/);
+  assert.match(body, /READ ONLY/);
   assert.equal(app.cacheLookups, 0, 'a private route must not even read public login cache');
   assert.equal(app.fetched.length, 2, 'one bounded retry after a transport failure');
 });
