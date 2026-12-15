@@ -42,6 +42,20 @@
         // For role-authored friends-only posts no role-to-role friendship is inferred.
         return !!author && (author === 'me' || author === String(options.ownerId || 'me') || author === id);
     }
+    // Use canonical saved role fields; never substitute another role's dossier.
+    function getRoleProfile(roles, roleId) {
+        var id = roleId == null ? '' : String(roleId);
+        if (!id || !Array.isArray(roles)) return null;
+        var matches = roles.filter(function (role) { return role && role.id != null && String(role.id) === id; });
+        if (matches.length !== 1) return null;
+        var role = matches[0];
+        var first = function (values) {
+            var value = values.find(function (v) { return typeof v === 'string' && v.trim(); });
+            return value ? value.trim() : '';
+        };
+        return { id:id, name:String(role.name || '角色'), persona:first([role.persona, role.prompt, role.description]),
+            tone:first([role.tone, role.speechStyle, role.speech]) };
+    }
     function postPrompt() {
         return '【朋友圈发布动作】只判断本轮最新用户消息。只有用户确实要求当前虚构角色以自己的身份现在发朋友圈时，输出且只输出一条 [朋友圈动态:动态正文]。可以按用户明确提出的主题结合角色生活设定写自然正文，最多120字。不能发布用户本人或其他角色的内容，不要复制私聊原文、现实个人信息、地址、联系方式、密钥或其他动作标记。如果用户是在询问、讨论、转述、否定发布或并未明确授权当前角色发帖，输出且只输出 [不发布朋友圈:自然聊天回复]。绝不要在真正写入之前声称发布成功。';
     }
@@ -130,5 +144,5 @@
         }
         return text;
     }
-    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, canRoleComment: canRoleComment, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
+    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, canRoleComment: canRoleComment, getRoleProfile: getRoleProfile, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
 })(typeof window !== 'undefined' ? window : globalThis);
