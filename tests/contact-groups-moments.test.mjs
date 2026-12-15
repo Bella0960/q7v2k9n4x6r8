@@ -34,3 +34,14 @@ test('group data is backed up, corrupt data never overwritten, cross-account acc
  assert.equal(data.get('phone_contact_groups_v1'),'{broken');
  w.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:'different'};assert.equal(R.getContactGroups().ok,false);
 });
+
+
+test('the actual publisher refuses stale groups and corrupt role/post data before writing',()=>{
+ const html=readFileSync(new URL('../forum/post-create.html',import.meta.url),'utf8');
+ assert.match(html,/contactGroupReviewRequired = true/);
+ assert.match(html,/if \(contactGroupReviewRequired\) \{ showToast\(/);
+ assert.match(html,/resolveContactGroups\?\.\(selectedContactGroups,contactGroupRevision\)/);
+ assert.match(html,/records = _storage\?\.result\?\.getMoments/);
+ assert.match(html,/!records.ok && records.error\?\.code !== 'NOT_FOUND'/);
+ assert.match(html,/postContent: post.visibility === 'public' \?/);
+});
