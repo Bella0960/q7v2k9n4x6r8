@@ -8,6 +8,10 @@
         if (!text || text.length > 240 ||
             /不要|别发|不许|不用|不能发|不想|怎么|如何|为什么|有没有|能不能不|取消|教程|什么是|如果|假如|是否发过|发过|发了吗|了吗|了没|没有发|发不发|不发|别再|他说|她说|引用|转述|翻译/.test(text)) return false;
         if (/^[「『“"'《]/.test(text)) return false;
+        // The owner uses this short imperative to request a Moments post.
+        // Explicit forum requests remain a different domain.
+        if (!/论坛|社区|贴吧|替我|帮我|我(?:想|要|准备|打算|刚|已经)发/.test(text) &&
+            /^(?:请(?:你)?|麻烦你|你)(?:现在|先|再|赶紧|去|自己)*发(?:个|一条|一篇|一个)帖子(?:吧|好吗|可以吗|给我看看)?[。！!？?]?$/.test(text)) return true;
         return /(?:发|发表|发布|更新|晒|分享|写).{0,35}(?:朋友圈|动态)|(?:朋友圈|动态).{0,35}(?:发|发表|发布|更新|晒|分享|写)/.test(text) &&
             /^(?:你|请|麻烦|帮|可以|能不能|能|现在|今天|那|要不|快|给|再|就|也|先|主动|自动|去|自己|赶紧|想|让|发|更新|晒|分享|写|朋友圈|动态|把)/.test(text) &&
             !/发朋友圈不太好|我(?:想|要|准备|打算|刚|已经)发|替我发|帮我发我自己的|别人的朋友圈/.test(text);
@@ -17,6 +21,26 @@
         return Array.isArray(roles) && roles.find(function (item) {
             return item && item.id != null && String(item.id) === String(id);
         }) || null;
+    }
+    // Interim fail-closed gate for comment generation. Old custom visibility
+    // was populated from @mentions; that is NOT reliable audience authorization.
+    // Do not rewrite saved posts or infer access from names or mention IDs.
+    function canRoleComment(post, roleId, options) {
+        options = options || {};
+        if (!post || typeof post !== 'object' || roleId == null || !String(roleId)) return false;
+        var id = String(roleId);
+        if (!Array.isArray(options.roles) || options.roles.filter(function (r) {
+            return r && r.id != null && String(r.id) === id;
+        }).length !== 1) return false;
+        if (post.deleted || post.deletedAt || post.revoked || post.revokedAt ||
+            post.retracted || post.retractedAt || post.active === false ||
+            (post.accountId != null && post.accountId !== options.accountId)) return false;
+        if (post.visibility === 'public') return true;
+        if (post.visibility !== 'friends') return false;
+        var author = String(post.authorId == null ? '' : post.authorId);
+        // The current user's saved contacts can see the user's friends-only post.
+        // For role-authored friends-only posts no role-to-role friendship is inferred.
+        return !!author && (author === 'me' || author === String(options.ownerId || 'me') || author === id);
     }
     function postPrompt() {
         return '【朋友圈发布动作】只判断本轮最新用户消息。只有用户确实要求当前虚构角色以自己的身份现在发朋友圈时，输出且只输出一条 [朋友圈动态:动态正文]。可以按用户明确提出的主题结合角色生活设定写自然正文，最多120字。不能发布用户本人或其他角色的内容，不要复制私聊原文、现实个人信息、地址、联系方式、密钥或其他动作标记。如果用户是在询问、讨论、转述、否定发布或并未明确授权当前角色发帖，输出且只输出 [不发布朋友圈:自然聊天回复]。绝不要在真正写入之前声称发布成功。';
@@ -106,5 +130,5 @@
         }
         return text;
     }
-    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
+    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, canRoleComment: canRoleComment, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
 })(typeof window !== 'undefined' ? window : globalThis);
