@@ -8,6 +8,7 @@
     <script src="../shared/js/native-feel.js"></script>
     <script src="../shared/js/phone/phone_storage.js"></script>
     <script src="../shared/js/phone/phone_api.js?v=r55"></script>
+    <script src="../shared/js/phone/moments-chat-action.js"></script>
     <style>
         :root{
             color-scheme:light;
@@ -320,6 +321,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         var pendingImages = [];     // 图片 dataURL 数组（最多 9 张）
         var currentPerm = 'public';
         var mentionsList = [];
+        var audienceSelection = []; // independent of @ notification choices
 
         /* ========== 工具函数 ========== */
         function escapeHtml(str) {
@@ -458,7 +460,8 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             { key: 'public',   label: '公开' },
             { key: 'friends',  label: '好友可见' },
             { key: 'private',  label: '仅自己可见' },
-            { key: 'custom',   label: '选部分好友可见' }
+            { key: 'custom',   label: '选部分好友可见' },
+            { key: 'except',   label: '不给谁看' }
         ];
 
         var permSheet = document.getElementById('permSheet');
@@ -473,8 +476,25 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                     '<svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>' +
                 '</div>';
             }).join('');
+            if (currentPerm === 'custom' || currentPerm === 'except') {
+                var roles = getCharacterList();
+                body.innerHTML += roles.filter(function (c) { return c && c.id != null && String(c.id).trim(); })
+                    .map(function (c) {
+                        var id = String(c.id);
+                        var active = audienceSelection.includes(id) ? ' active' : '';
+                        return '<div class="mention-option' + active + '" data-audience-id="' + escapeHtml(id) + '">' +
+                            '<span class="mention-name">' + escapeHtml(c.name || '角色') + '</span>' +
+                            '<svg class="check-icon" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></div>';
+                    }).join('');
+            }
             permBackdrop.classList.add('show');
             permSheet.classList.add('show');
+        }
+        function updateAudienceValue() {
+            var label = PERM_OPTIONS.find(function (o) { return o.key === currentPerm; });
+            var value = label ? label.label : '公开';
+            if (currentPerm === 'custom' || currentPerm === 'except') value += '（' + audienceSelection.length + '）';
+            document.getElementById('permValue').textContent = value;
         }
         function closePermSheet() {
             permBackdrop.classList.remove('show');
@@ -485,12 +505,23 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
         document.getElementById('permClose').addEventListener('click', closePermSheet);
         permBackdrop.addEventListener('click', closePermSheet);
         document.getElementById('permBody').addEventListener('click', function (e) {
+            var audience = e.target.closest('[data-audience-id]');
+            if (audience) {
+                var id = audience.getAttribute('data-audience-id');
+                var index = audienceSelection.indexOf(id);
+                if (index === -1) audienceSelection.push(id); else audienceSelection.splice(index, 1);
+                updateAudienceValue();
+                openPermSheet();
+                return;
+            }
             var item = e.target.closest('.option-item');
             if (!item) return;
-            currentPerm = item.getAttribute('data-perm');
-            var label = PERM_OPTIONS.find(function (o) { return o.key === currentPerm; });
-            document.getElementById('permValue').textContent = label ? label.label : '公开';
-            closePermSheet();
+            var next = item.getAttribute('data-perm');
+            if (currentPerm !== next) audienceSelection = [];
+            currentPerm = next;
+            updateAudienceValue();
+            if (currentPerm === 'custom' || currentPerm === 'except') openPermSheet();
+            else closePermSheet();
         });
 
         /* ========== @好友 sheet ========== */
@@ -566,6 +597,17 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
 
             var me = getMyInfo();
             var myId = me.id;
+            var action = window.MomentsChatAction;
+            if (!action || typeof action.buildAudience !== 'function') { showToast('可见权限模块未加载，未发布'); return; }
+            var roles = getCharacterList();
+            var audience = action.buildAudience(currentPerm, audienceSelection, roles);
+            if (!audience) { showToast('请选择有效的可见范围'); return; }
+            var scope = window.__MAO_ACCOUNT_SCOPE__;
+            try { window.PhoneAPI?.assertDispatchAllowed?.(); } catch (_) { showToast('账号状态已变化，未发布'); return; }
+            var allowedMentions = mentionsList.every(function (id) {
+                return action.canRoleComment(Object.assign({authorId:myId}, audience), id, {roles:roles, ownerId:myId, accountId:scope?.accountId});
+            });
+            if (!allowedMentions) { showToast('提醒对象不在可见范围内，请调整后发布'); return; }
             var post = {
                 id: 'm_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
                 authorId: myId,
@@ -579,20 +621,27 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 liked: false,
                 comments: 0,
                 commentList: [],
-                visibility: currentPerm,
-                visibleTo: [],
+                visibility: audience.visibility,
+                visibleTo: audience.visibleTo,
+                audienceVersion: audience.audienceVersion,
+                audienceMode: audience.audienceMode,
                 mentions: mentionsList.slice()
             };
-            if (currentPerm === 'custom') {
-                post.visibleTo = mentionsList.slice(); // 选部分好友时 visibleTo 同 mentions
-            }
+            if (scope?.accountId) post.accountId = scope.accountId;
 
             // 存
             var list = _storage ? _storage.getMoments() : (function(){ try { return JSON.parse(localStorage.getItem('moments') || '[]'); } catch (e) { return []; } })();
             list.unshift(post);
             try {
-                if (_storage) { _storage.saveMoments(list); }
+                if (_storage?.result?.saveMoments) {
+                    if (!_storage.result.saveMoments(list).ok) throw new Error('动态保存失败');
+                } else if (_storage) { _storage.saveMoments(list); }
                 else { localStorage.setItem('moments', JSON.stringify(list)); }
+                var confirmed = _storage ? _storage.getMoments() : JSON.parse(localStorage.getItem('moments') || '[]');
+                if (!confirmed.some(function (item) {
+                    return item && item.id === post.id && item.visibility === post.visibility &&
+                        item.audienceVersion === 1 && JSON.stringify(item.visibleTo) === JSON.stringify(post.visibleTo);
+                })) throw new Error('可见权限保存校验失败');
             } catch (err) {
                 alert('存储空间不足，请压缩图片');
                 return;
@@ -617,85 +666,7 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             }, 250);
         });
 
-        /* ========== @好友触发 AI 回复 ========== */
-        function triggerMentionsReply(post) {
-            var characters = getCharacterList();
-            if (!characters.length) return;
-            var config = getApiConfig();
-            var apiKey = (config.apiKey || '').trim();
-            if (!apiKey) return;
-
-            var model = (config.model || 'gpt-3.5-turbo').trim();
-            var content = post.content || '[图片动态]';
-
-            post.mentions.forEach(function (cid) {
-                var role = null;
-                for (var i = 0; i < characters.length; i++) {
-                    if (String(characters[i].id) === String(cid)) { role = characters[i]; break; }
-                }
-                if (!role) return;
-
-                var persona = (role.persona || role.prompt || '一个善解人意的AI角色').trim();
-                var tone = (role.tone || '').trim();
-                var systemPrompt = '你是' + (role.name || '一个角色') + '。角色设定：' + persona +
-                    (tone ? '。说话语气：' + tone : '') +
-                    '。现在有人在社交空间动态里 @ 了你，你需要以第一人称在那条动态下面评论回复。';
-                var userPrompt = '动态内容：' + content +
-                    '\n请写一条你对这条动态的评论回复，口语化、自然真实，20~50 字。' +
-                    '只输出评论正文本身，不要加引号或解释。';
-
-                var start = Date.now();
-                var requestAccount = window.__MAO_ACCOUNT_SCOPE__?.accountId;
-                window.PhoneAPI.complete({
-                    apiConfig: config,
-                    system: systemPrompt,
-                    user: userPrompt,
-                    timeoutMs: 15000,
-                    onDiagnostic: function () {}
-                }).then(function (text) {
-                    if (window.__MAO_ACCOUNT_SCOPE__?.accountId !== requestAccount) return;
-                    text = String(text || '').replace(/^["""]+|["""]+$/g, '').replace(/^评论[:：]\s*/, '').trim();
-                    if (!text) throw new Error('返回为空');
-                    if (text.length > 120) text = text.slice(0, 120);
-
-                    var list = _storage ? _storage.getMoments() : (function(){ try { return JSON.parse(localStorage.getItem('moments') || '[]'); } catch (e) { return []; } })();
-                    var target = null;
-                    for (var j = 0; j < list.length; j++) {
-                        if (String(list[j].id) === String(post.id)) { target = list[j]; break; }
-                    }
-                    if (!target) return;
-                    if (!Array.isArray(target.commentList)) target.commentList = [];
-                    if (!Array.isArray(target.comments)) target.comments = [];
-                    var entry = {
-                        name: role.name || '匿名',
-                        author: role.name || '匿名',
-                        avatar: role.avatar || '',
-                        text: text,
-                        time: Date.now(),
-                        timestamp: Date.now(),
-                        byAI: true
-                    };
-                    target.commentList.push(entry);
-                    target.comments.push(entry);
-                    try { if (_storage) { _storage.saveMoments(list); } else { localStorage.setItem('moments', JSON.stringify(list)); } } catch (e) {}
-
-                    pushNotification({
-                        type: 'mention_reply',
-                        actorId: String(role.id || ''),
-                        actorName: role.name || 'AI角色',
-                        actorAvatar: role.avatar || '',
-                        postId: post.id,
-                        postContent: content,
-                        text: '回复了你的动态：' + text.slice(0, 40),
-                        time: Date.now()
-                    });
-
-                    logApiCall(model, 'success', start);
-                }).catch(function (err) {
-                    logApiCall(model, 'error', start, (err && err.message) ? err.message : '');
-                });
-            });
-        }
+        // 发布后的 @ 回复统一由朋友圈页面执行；不在编辑页重复发起请求。
 
         /* ========== 初始化 ========== */
         renderGrid();
