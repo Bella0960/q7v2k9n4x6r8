@@ -12,7 +12,11 @@ function loadApi(config, fetchImpl) {
     getApiConfig: () => config,
     pushApiLog: (entry) => logs.push(entry)
   };
-  const window = { PhoneStorage: storage, atob, URL, Blob };
+  const listeners = new Map();
+  const window = { PhoneStorage: storage, atob, URL, Blob,
+    addEventListener: (name, fn) => listeners.set(name, fn),
+    removeEventListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name); }
+  };
   runInNewContext(source, {
     window,
     fetch: fetchImpl,
@@ -28,7 +32,7 @@ function loadApi(config, fetchImpl) {
     console,
     atob
   });
-  return { api: window.PhoneAPI, logs };
+  return { api: window.PhoneAPI, logs, listeners, pagehide: () => listeners.get('pagehide')?.() };
 }
 
 function jsonResponse(payload, status = 200) {
@@ -117,4 +121,43 @@ test('image generation reports provider HTTP errors and records them in API logs
   await assert.rejects(api.generateImage({ prompt: 'A quiet garden' }), /HTTP 404/);
   assert.equal(logs.at(-1).status, 'error');
   assert.match(logs.at(-1).errorMsg, /HTTP 404/);
+});
+
+test('image generation deadline includes a non-cooperating POST, JSON body and CDN download', async () => {
+  const config = { apiKey: 'test-key', imageModel: 'test-image' };
+  const pending = () => new Promise(() => {});
+  for (const stage of ['post', 'json', 'cdn', 'blob']) {
+    const signals = [];
+    const { api, listeners, logs } = loadApi(config, async (url, options) => {
+      signals.push(options.signal);
+      if (stage === 'post') return pending();
+      if (stage === 'json') return { ok: true, json: pending };
+      if (url.endsWith('/images/generations')) return jsonResponse({ data: [{ url: 'https://cdn.example/image.png' }] });
+      return stage === 'cdn' ? pending() : { ok: true, blob: pending };
+    });
+    await assert.rejects(api.generateImage({ prompt: 'reading desk', timeoutMs: 20 }), /图片生成请求超时/);
+    assert.equal(signals.length, stage === 'post' || stage === 'json' ? 1 : 2);
+    assert.ok(signals.every(signal => signal.aborted));
+    assert.equal(listeners.size, 0);
+    assert.equal(logs.at(-1).status, 'error');
+  }
+});
+
+test('pagehide cancels a pending image request and disposes a late response without downloading', async () => {
+  let resolveResponse, started, cancelled = 0, requests = 0;
+  const ready = new Promise(resolve => { started = resolve; });
+  const { api, pagehide, listeners } = loadApi({ apiKey: 'test-key', imageModel: 'test-image' }, () => {
+    requests++;
+    return new Promise(resolve => { resolveResponse = resolve; started(); });
+  });
+  const request = api.generateImage({ prompt: 'reading desk', timeoutMs: 1000 });
+  const rejected = assert.rejects(request, error => error.name === 'AbortError' && /已取消/.test(error.message));
+  await ready;
+  pagehide();
+  await rejected;
+  assert.equal(listeners.size, 0);
+  resolveResponse({ ...jsonResponse({ data: [{ url: 'https://cdn.example/image.png' }] }), body: { cancel() { cancelled++; } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cancelled, 1);
+  assert.equal(requests, 1);
 });
