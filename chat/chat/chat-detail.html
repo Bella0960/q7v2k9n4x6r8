@@ -5990,6 +5990,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         let singleChatSendPending = false;
         let lastGroupUserSend = { text: '', time: 0 };
         let groupAutoFollowupToken = 0;
+        let groupSendPending = null;
+        // Do not resume queued automatic turns after backgrounding or BFCache restore.
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) groupAutoFollowupToken += 1;
+        });
+        window.addEventListener('pagehide', function () { groupAutoFollowupToken += 1; });
 
         function acceptGroupUserMessage(candidateText) {
             if (!isGroupChat) return true;
@@ -6084,7 +6090,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         // 3. 核心真实 AI 聊天发送逻辑 (含历史记录、人设构造与 15 秒超时控制)
         async function sendMsg(opts) {
-            if (isGroupChat) return sendMsgTurn(opts);
+            if (isGroupChat) {
+                if (groupSendPending || aiSending) {
+                    if (!(opts && (opts.groupFollowup || opts.manualContinue)) && typeof showToast === 'function')
+                        showToast('TA 正在回复中，稍等一下');
+                    return;
+                }
+                const admission = {};
+                groupSendPending = admission;
+                // A newly admitted user operation supersedes any queued continuation.
+                if (!(opts && opts.groupFollowup)) groupAutoFollowupToken += 1;
+                try {
+                    return await sendMsgTurn(opts, admission);
+                } finally {
+                    // A completed parent may have yielded its lock during the delay.
+                    // Never clear the lock of a newer operation.
+                    if (groupSendPending === admission) {
+                        groupSendPending = null;
+                        aiSending = false;
+                    }
+                }
+            }
             if (singleChatSendPending) {
                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
                 return;
@@ -6101,7 +6127,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         }
 
-        async function sendMsgTurn(opts) {
+        async function sendMsgTurn(opts, groupAdmission) {
             if (_storage?.result?.getChatHistory) {
                 const id = String(currentCharacter.id);
                 const ready = await ensureChatHistoryReady();
@@ -8875,6 +8901,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             if (canContinueGroupTalk) {
                 var followupToken = ++groupAutoFollowupToken;
                 var followupDelay = getGroupReplyDelayMs();
+                // This turn is committed and unlocked. Let a real user action
+                // interrupt the waiting period, while protecting the next preflight.
+                if (groupSendPending === groupAdmission) groupSendPending = null;
                 await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
                 // A new user message during the pause takes priority and cancels this queued turn.
                 if (followupToken !== groupAutoFollowupToken || document.hidden) return;
@@ -10970,7 +10999,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const settings = getGroupSettings();
                 const rounds = Number(settings.autoTalkRounds);
                 if (!settings.autoTalkEnabled || !rounds || getAvailableGroupMembers().length < 2) return;
-                if (aiSending) {
+                if (aiSending || groupSendPending) {
                     showToast('等当前回复结束后，再发起新的群互动');
                     return;
                 }
