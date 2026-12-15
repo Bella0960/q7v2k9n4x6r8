@@ -134,3 +134,16 @@ test('active Moments comment paths recheck visibility before prompt, dispatch an
   assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, saved\)/);
   assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, list\)/);
 });
+
+test('menu post reads full persona and tone, verifies identity at dispatch and commit', () => {
+  const page=fs.readFileSync(new URL('../chat/moments/moments.html',import.meta.url),'utf8');
+  const start=page.indexOf("if (aiBtn) aiBtn.addEventListener('click'");
+  const end=page.indexOf('图片压缩（评论/封面/头像共用）',start);
+  const code=page.slice(start,end);
+  assert.doesNotMatch(code,/\.slice\(0,\s*(4000|500)\)/);
+  assert.match(code,/role\.persona \|\| role\.prompt/);
+  assert.match(code,/role\.tone \|\| role\.speechStyle \|\| role\.speech/);
+  assert.match(code,/verifyDispatch: function \(\) \{ if \(!canPublishCurrentRole\(\)\)/);
+  assert.match(code,/canPublish: canPublishCurrentRole/);
+  assert.match(code,/validateMessages/);
+});
