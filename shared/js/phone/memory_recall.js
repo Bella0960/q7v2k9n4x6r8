@@ -94,7 +94,23 @@
     if (!roleId || !content) return { ok: false, reason: 'empty' };
     content = content.slice(0, 600);
     var key = normalize(content), list = getMemories(roleId).filter(Boolean), now = Date.now();
-    var existing = list.find(function (item) { return normalize(item && (item.content || item.text || '')) === key; });
+    // Do not deduplicate a source-scoped memory into an unrestricted one.
+    function provenance(record) {
+      var tagged = Object.prototype.hasOwnProperty.call(record,'sourceMomentId') ||
+        Object.prototype.hasOwnProperty.call(record,'sourceMomentIds') ||
+        Object.prototype.hasOwnProperty.call(record,'sourceMomentAccountId') || record.source === 'moments';
+      if (!tagged) return '';
+      var ids = Array.isArray(record.sourceMomentIds) ? record.sourceMomentIds.slice() : [];
+      if (record.sourceMomentId != null) ids.push(record.sourceMomentId);
+      if (!ids.length || ids.some(function(id){return typeof id !== 'string' || !id.trim();}) ||
+          typeof record.sourceMomentAccountId !== 'string' || !record.sourceMomentAccountId.trim()) return null;
+      return JSON.stringify([record.sourceMomentAccountId, Array.from(new Set(ids)).sort()]);
+    }
+    var sourceKey = provenance(input);
+    if (sourceKey === null) return {ok:false,reason:'invalid-moment-source'};
+    var existing = list.find(function (item) {
+      return normalize(item && (item.content || item.text || '')) === key && provenance(item) === sourceKey;
+    });
     if (existing) {
       existing.reinforcementCount = Math.max(1, Number(existing.reinforcementCount) || 1) + 1;
       existing.lastReinforcedAt = now; existing.updatedAt = now;
@@ -118,6 +134,11 @@
     ['sourceMessageTime','sourceMessageIndex','sourceStartIndex','sourceEndIndex'].forEach(function (key) {
       if (input[key] != null) memory[key] = input[key];
     });
+    if (sourceKey) {
+      var origin = JSON.parse(sourceKey);
+      memory.sourceMomentAccountId = origin[0];
+      memory.sourceMomentIds = origin[1];
+    }
     list.push(memory);
     if (list.length > 300) {
       var pinned = list.filter(function (item) { return item.status === 'fixed'; });
@@ -231,7 +252,8 @@
       var content = String(it.content).trim().slice(0,240);
       var key = content.toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g,'');
       var duplicate = existing.find(function(m) {
-        return key && String(m && m.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g,'') === key;
+        // Unscoped summaries must not reinforce a revocable social-derived record.
+        return key && m && m.sourceMomentIds == null && m.sourceMomentId == null && m.sourceMomentAccountId == null && m.source !== 'moments' && String(m.content || '').toLowerCase().replace(/[^\u3400-\u9fffA-Za-z0-9]/g,'') === key;
       });
       var importance = Math.max(1,Math.min(5,parseInt(it.importance,10)||3));
       if (duplicate) {
