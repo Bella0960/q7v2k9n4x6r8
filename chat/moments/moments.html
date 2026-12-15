@@ -848,7 +848,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 if (v === 'public') return true;
                 if (v === 'friends') return true; // 简化：目前所有 AI 角色都是朋友
                 if (v === 'private') return false; // 别人的仅自己动态不显示
-                if (v === 'custom') {
+                if (v === 'custom' || v === 'except') {
                     var visibleTo = m.visibleTo || [];
                     return visibleTo.indexOf(me.id) !== -1 || visibleTo.indexOf('me') !== -1;
                 }
@@ -898,7 +898,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 ) : '';
                 // 可见权限 & @好友 标记（小字提示）
                 var metaBadges = '';
-                var permLabel = { public: '公开', friends: '好友可见', private: '仅自己', custom: '部分可见' }[m.visibility || 'public'];
+                var permLabel = { public: '公开', friends: '好友可见', private: '仅自己', custom: '部分可见', except: '不给谁看' }[m.visibility || 'public'];
                 if (permLabel && permLabel !== '公开') {
                     metaBadges += '<span style="font-size:0.594rem;color:#999;margin-top:2px;">🔒 ' + permLabel + '</span>';
                 }
