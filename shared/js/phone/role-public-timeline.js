@@ -46,16 +46,51 @@
     return Math.max(1, Math.floor(elapsed / (24 * 60 * 60 * 1000))) + '天前';
   }
 
+  // Versioned audience snapshot for new user posts. No existing post is migrated.
+  // All restricted modes freeze allowed role IDs, including "friends" and "except".
+  function createAudienceSnapshot(mode, selectedIds, roles) {
+    if (!['public','friends','private','custom','except'].includes(mode) ||
+        !Array.isArray(roles) || !Array.isArray(selectedIds)) return null;
+    var ids = roles.map(function (role) {
+      return role && role.id != null ? String(role.id) : '';
+    });
+    if (ids.some(function (id) { return !id.trim(); }) || new Set(ids).size !== ids.length) return null;
+    var selected = selectedIds.map(String);
+    if (selected.some(function (id) { return !ids.includes(id); })) return null;
+    var allow = mode === 'friends' ? ids :
+        mode === 'custom' ? ids.filter(function (id) { return selected.includes(id); }) :
+        mode === 'except' ? ids.filter(function (id) { return !selected.includes(id); }) : [];
+    return { audienceVersion: 1, visibility: mode, visibleTo: allow };
+  }
+
   function canRead(post, options) {
+    options = options || {};
+    if (!post || typeof post !== 'object') return false;
     if (post.deleted || post.revoked || post.deletedAt || post.revokedAt ||
         post.retracted || post.retractedAt || post.active === false) return false;
     if (post.accountId != null && post.accountId !== options.accountId) return false;
+    if (post.audienceVersion != null) {
+      if (post.audienceVersion !== 1 || !['public','friends','private','custom','except'].includes(post.visibility)) return false;
+      if (post.visibility === 'private') return false;
+      var audience = options.viewerIds;
+      if (!Array.isArray(audience) || !audience.length ||
+          !audience.every(function (id) { return typeof id === 'string' && !!id.trim(); })) return false;
+      var revoked = post.revokedIds == null ? [] : post.revokedIds;
+      if (!Array.isArray(revoked) || !revoked.every(function (id) { return typeof id === 'string' && !!id.trim(); }) ||
+          audience.some(function (id) { return revoked.includes(id); })) return false;
+      if (post.visibility === 'public') return true;
+      return Array.isArray(post.visibleTo) && post.visibleTo.every(function (id) {
+        return typeof id === 'string' && !!id.trim();
+      }) && audience.every(function (id) { return post.visibleTo.includes(id); });
+    }
     if (post.visibility === 'public') return true;
     if (typeof options.accountId !== 'string' || !options.accountId.trim()) return false;
     var viewers = options.viewerIds;
     if (!Array.isArray(viewers) || !viewers.length ||
         !viewers.every(function (id) { return typeof id === 'string' && id.length > 0; })) return false;
     if (post.visibility === 'custom') {
+      // Legacy user publication copied mentions into visibleTo; do not trust it.
+      if (Object.prototype.hasOwnProperty.call(post, 'mentions')) return false;
       return Array.isArray(post.visibleTo) && post.visibleTo.every(function (id) {
         return typeof id === 'string' && id.length > 0;
       }) && viewers.every(function (id) { return post.visibleTo.includes(id); });
@@ -158,6 +193,8 @@
     ].join('\n');
   }
 
+  NS.createAudienceSnapshot = createAudienceSnapshot;
+  NS.canRead = canRead;
   NS.collectRolePublicMoments = collectRolePublicMoments;
   NS.buildRolePrompt = buildRolePrompt;
   NS.buildGroupPrompt = buildGroupPrompt;
