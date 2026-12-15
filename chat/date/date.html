@@ -3460,7 +3460,9 @@ html[data-shell="1"] .date-toast{
         try {
             var mems = _storage ? _storage.getMemories(roleId) : [];
             var usable = (Array.isArray(mems) ? mems : []).filter(function (m) {
-                return m && m.content && (m.status === 'fixed' || !m.status || m.status === 'confirmed');
+                return m && m.content && m.sourceMomentId == null && m.sourceMomentIds == null &&
+                    m.sourceMomentAccountId == null && m.source !== 'moments' &&
+                    (m.status === 'fixed' || !m.status || m.status === 'confirmed');
             });
             usable.sort(function (a, b) { return (Number(b.importance) || 3) - (Number(a.importance) || 3); });
             usable.slice(0, 12).forEach(function (m) { memLines.push('· ' + m.content); });
