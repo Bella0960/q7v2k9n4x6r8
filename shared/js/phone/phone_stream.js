@@ -63,8 +63,8 @@
                     stage: stage, requestId: requestId, attemptId: attemptId,
                     kind: error?.kind || 'success', status: error?.status, reason: error?.reason
                 });
-                if (trace) trace({stage:stage,kind:error?.kind || 'success',status:error?.status,...metadata});
             } catch { /* Diagnostics cannot change the request outcome. */ }
+            try { if (trace) trace({stage:stage,kind:error?.kind || 'success',status:error?.status,...metadata}); } catch (_) {}
         }
         var result = await runChat(opts, function (options) {
             if (!active()) return { ok: false, fullText: '', error: denied };
