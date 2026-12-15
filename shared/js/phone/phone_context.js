@@ -22,9 +22,11 @@
     var PROMPT_LIMIT = 24000;
     // 16k is the legacy direct-context target, not permission to cut identity.
     var DIRECT_CONTEXT_TARGET = 16000;
-    function countCodePoints(value) {
+    function countCodePoints(value, limit) {
         var total = 0;
-        for (var character of value) total++;
+        for (var character of value) {
+            if (++total > limit) return total;
+        }
         return total;
     }
     function requiredTooLong() {
@@ -392,11 +394,21 @@
                 }
                 var position = entry.position === 'front' ? 0 : (entry.position === 'back' ? 2 : 1);
                 var name = String(entry.name || entry.title || ('条目 ' + (entryIndex + 1))).trim();
-                var text = '【' + title + ' · ' + name + '】\n' + body;
+                var heading = '【' + title + ' · ' + name + '】\n';
+                // Optional entries that cannot fit even on an empty budget can
+                // never be selected. Refuse them before duplicating the full text.
+                // UTF-16 length is a safe early bound; actual cost uses code points.
+                if (body.length > maxChars * 2 || heading.length > maxChars * 2) return;
+                var headingCost = countCodePoints(heading, maxChars);
+                if (headingCost > maxChars) return;
+                var bodyCost = countCodePoints(body, maxChars - headingCost);
+                var entryCost = headingCost + bodyCost;
+                if (entryCost > maxChars) return;
+                var text = heading + body;
                 var key = '::' + text;
                 if (seen[key]) return;
                 seen[key] = true;
-                selected.push({ position: position, bookIndex: bookIndex, entryIndex: entryIndex, text: text });
+                selected.push({ position: position, bookIndex: bookIndex, entryIndex: entryIndex, text: text, cost: entryCost });
             });
         });
 
@@ -407,7 +419,7 @@
         var used = 0;
         for (var item of selected) {
             if (output.length >= maxEntries) break;
-            var cost = Array.from(item.text).length + (output.length ? 2 : 0);
+            var cost = item.cost + (output.length ? 2 : 0);
             if (used + cost > maxChars) continue;
             output.push(item.text);
             used += cost;
