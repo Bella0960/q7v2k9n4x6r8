@@ -142,9 +142,14 @@
         var apiKey = (config.apiKey || '').trim();
         var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
         var attemptId;
+        var trace = null;
+        try { trace = global.MAOMAOPromptDiagnostic?.beginTrace?.('completion'); } catch (_) {}
+        var clock = function () { return global.performance?.now?.() ?? Date.now(); };
+        var traceStart = trace ? clock() : 0;
         function reportTerminal(kind, status) {
             reportDiagnostic(opts, { stage: 'request-terminal', requestId: requestId,
                 attemptId: attemptId, kind: kind, status: status });
+            try { trace?.({stage:'request-terminal',kind:kind,status:status,model:model,elapsedMs:clock()-traceStart,usage:usage,attempt:attemptId ? 1 : 0}); } catch (_) {}
         }
         if (!apiKey) {
             reportTerminal('config');
