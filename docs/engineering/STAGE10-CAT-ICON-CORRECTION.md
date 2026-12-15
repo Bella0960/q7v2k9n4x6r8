@@ -1,100 +1,102 @@
-# 第十阶段 · 猫咪正式图标纠正与 Android 显示复核
+# 第十阶段 · 猫咪正式图标纠正（2026-12-15 最终候选）
 
-- 日期：2026-12-15
 - 工作树：`D:\MAOMAO\worktrees\mao-build-16`
-- 分支：`integration/mao-inc16-w1`
-- 代码提交：`3cb930f25bcaaebe14582535edab1d9dd744e1f5`
-- 最终 Release：`17137e60dd4bbaefcf96c7e7`
-- 构建：490 文件 / 29,591,345 字节
-- 结论：**图标资源与站点引用 PASS；Android 桌面/启动画面实际图标仍为兔子，FAIL；本阶段最终状态仍 NOT PASSED。**
+- 分支：`fix/mao-cat-official-icons-20261215`
+- 代码提交：`472542e8c29a549dc289f833da23c8c7b5c56cb0`
+- 构建回执 git：`472542e8c29a549dc289f833da23c8c7b5c56cb0`
+- 候选 Release：`28c8aa5f689facf5b0405efd`
+- 构建时间：`2026-12-15T15:44:20.664Z`
+- 图标专项结论：**192 / 512 / maskable 资源、Manifest、HTML、SW 与浏览器渲染 PASS；Android 桌面快捷方式和启动画面 BLOCKED；线上 QA 仍是旧兔子 Release，未部署。整体不签收。**
 
-## 01 决策与来源
+## 01 来源与核查
 
-所有者明确：`抱星而眠的猫咪图标.png` 是 12 月 5 日确定的第六款「星眠小猫」，不是兔子；不批准继续修补 `mao-bunny-512.png`，也不允许把兔子候选作为正式图标。本轮以猫咪原件为唯一视觉来源，没有重新生图，没有改猫、星星或月牙。
-
-原件核查：
+所有者确认：`C:\Users\32770\Downloads\抱星而眠的猫咪图标.png` 是 12 月 5 日确定的第六款「星眠小猫」，不是兔子。本轮没有重新生图、没有改猫咪造型、没有另选概念板，也没有覆盖原件。
 
 | 项目 | 实际值 |
 | --- | --- |
-| 路径 | `C:\Users\32770\Downloads\抱星而眠的猫咪图标.png` |
-| 字节 | 1,360,301 |
+| 原件路径 | `C:\Users\32770\Downloads\抱星而眠的猫咪图标.png` |
 | 尺寸 | 1254×1254 |
+| 字节 | 1,360,301 |
 | 像素格式 | `Format24bppRgb`，不透明 PNG |
 | SHA256 | `605CB9804B2BB2C7F636591EAA69B058DAFB7FE6939AFAB141A670CD676E8FD0` |
 | 画面 | 白猫抱粉色星星，右上月牙与小星，白色圆角应用底 |
 
-工作区历史中没有保存过这个猫咪应用图标；原 `assets/mao-bunny-192.png` / `mao-bunny-512.png` 是兔子，`assets/icon-192.png` / `icon-512.png` 是黑底聊天气泡。旧 Release 之所以引用兔子，是因为 `manifest.json`、`index.html`、`sw.js` 都硬编码了 `mao-bunny`；Manifest 的四个快捷方式还引用旧的 `icon-192.png`。
+当前仓库的 `assets/mao-cat-192.png`、`assets/mao-cat-512.png` 曾经是猫咪，来源提交为 `3cb930f25bcaaebe14582535edab1d9dd744e1f5`；但旧做法直接把 1254 原图整体缩小，圆角卡片在画面中只占约 81%，四周白边大，512 的视觉重心偏小，所有者仍未批准。
+
+线上 QA 仍引用兔子，真实原因不是本地源码：
+
+- `https://preview.mao520.com/manifest.json` 当前主图标仍是 `./assets/mao-bunny-192.png`、`./assets/mao-bunny-512.png`，maskable 也是 `./assets/mao-bunny-512.png`；四个 shortcut 仍指向 `./assets/icon-192.png`。
+- `https://preview.mao520.com/qa-build-receipt.json` 返回 `{"sourceCommit":"8fb20953235d8cf71c881554f2a7677ed8f721df"}`。
+- 线上 `index.html` 的 `mao-build-release` 为 `e907b2a98ff812b86aedbfd1`，git 为 `8fb20953235d8cf71c881554f2a7677ed8f721df`，构建时间 `2026-12-11T11:12:18.128Z`。
+
+也就是说，线上 QA 还是 12 月 11 日的旧版本，本地 `28c8aa5f...` 没有部署到 QA；因此浏览器/桌面看到的仍是旧 Release 的兔子。本轮遵守“不擅自部署、不覆盖 QA”，没有改动线上环境。
 
 ## 02 正式资源
 
-使用确定性的高质量缩放，没有调用生图、没有重绘、没有裁切猫咪/星星/月牙，也没有覆盖原件。
+以猫咪原件为唯一视觉来源，使用确定性高质量缩放；没有生图、没有重绘、没有裁切猫咪/星星/月牙。
 
-| 资源 | 尺寸 | 字节 | SHA256 |
-| --- | --- | ---: | --- |
-| `assets/mao-cat-192.png` | 192×192 | 29,223 | `32C4C190D268C892A5457CA320CE096740E3ADFF942A4A1A1748ED74AF78088E` |
-| `assets/mao-cat-512.png` | 512×512 | 229,627 | `D877AD9BD230BD9ED12B125C2371D3515F1FF91CF895C9487534B6F1E3292B3D` |
+| 资源 | 裁切 | 尺寸 | 字节 | SHA256 |
+| --- | --- | --- | ---: | --- |
+| `assets/mao-cat-192.png` | 1120×1120，起点 `(67,95)` | 192×192 | 33,411 | `7A7978A677C78185C1B626328B39F41BBAC331C9AD3D6679BD7207469557A6ED` |
+| `assets/mao-cat-512.png` | 1120×1120，起点 `(67,95)` | 512×512 | 250,100 | `4D477A650E7C0066121BE4BA4FB10D99103974D5638781C2A7B8FBACEB535B70` |
+| `assets/mao-cat-maskable-512.png` | 1057×1057，起点 `(99,127)` | 512×512 | 260,078 | `580D686EC0DF2F1824F996EC167E87D8A35C0F2717A4EF676D76569259276F92` |
 
-两者均为 24bpp、无 alpha 通道。浏览器解码抽样：
-
-- 192：透明像素 0；底边 alpha 255，RGB 以 237/238 灰为主。
-- 512：透明像素 0；底边 alpha 255，RGB 以 237/238 灰为主。
-
-底边是原图的灰色阴影，不是透明白线。512 底部 64px 在浅色和深色背景下的放大对照见 `.build-tmp/cat-icon-bottom-64.png`，没有白线。
+三份资源均为 `Format24bppRgb`，alpha 255–255，透明像素 0。普通 512 底边像素以 237/238 灰为主，不是白色，也不是透明白线；底部 64px 在深/浅背景下均没有白线。maskable 版本四周留约 1.8% 白边，供 Android 遮罩裁切，猫、星星、月牙均在安全区内。
 
 ## 03 引用修改
 
-只改必要图标资源和引用，没有改其他页面、业务功能或 Worker 生产代码。
+本轮只改必要图标资源和引用，没有改其他页面、业务功能或生产 Worker。
 
-- `index.html`：`rel="icon"` 与 `apple-touch-icon` 改为 `%BASE_URL%assets/mao-cat-192.png`；构建后为 `./assets/mao-cat-192-DuJsx_cq.png`。
-- `manifest.json`：主图标为 192 any、512 any、512 maskable，全部指向猫咪；四个 shortcut 的 `icons` 全部指向 `./assets/mao-cat-192.png`。
-- `sw.js`：预缓存加入 `mao-cat-192.png`、`mao-cat-512.png`，移除 `mao-bunny-192/512`；两条通知的 `icon` 改为猫咪 192，`badge` 保留 `icon-192.png`（黑底聊天气泡作为单色 badge）。
-- `tests/chat-regression-contract.test.mjs`：测试名和断言改为猫咪；Manifest 不得再引用 `mao-bunny`；SW 必须包含猫咪 192/512，且不得再包含兔子 192/512。
-- 未修改 `worker.js`，未删除 `mao_rev`，未关闭 SW 版本保护。
+- `manifest.json`
+  - 192 any → `./assets/mao-cat-192.png`
+  - 512 any → `./assets/mao-cat-512.png`
+  - 512 maskable → `./assets/mao-cat-maskable-512.png`
+  - 四个 shortcut 的 icon → `./assets/mao-cat-192.png`
+- `index.html`：`rel="icon"` 与 `apple-touch-icon` 仍引用 192 猫咪；构建后为 `./assets/mao-cat-192-CFkDFhru.png`，该文件与 `mao-cat-192.png` 的 SHA256 完全一致。
+- `sw.js`：预缓存加入 `./assets/mao-cat-maskable-512.png`，保留 `mao-cat-192.png`、`mao-cat-512.png`。
+- `tests/chat-regression-contract.test.mjs`：断言 192 any、512 any、512 maskable 分别指向三个猫咪文件；SW 必须包含 maskable；Manifest/HTML/SW 不得引用 `mao-bunny`。
+- 未修改 `worker.js`，未关闭 SW 版本保护，未删除用户数据。
 
 ## 04 构建与站点验证
 
-最终构建在猫咪资源提交 `3cb930f25...` 之后重新执行，`build-receipt.json` 的 git 为 `3cb930f25...`；`dist/pwa-release.json` 为：
+最终构建在提交 `472542e8c...` 之后执行，`dist/build-receipt.json` 为：
 
 ```json
-{"release":"17137e60dd4bbaefcf96c7e7","schema":1}
+{"release":"28c8aa5f689facf5b0405efd","git":"472542e8c29a549dc289f833da23c8c7b5c56cb0","gitShort":"472542e","built":"2026-12-15T15:44:20.664Z","schema":1}
 ```
 
 | 检查 | 结果 |
 | --- | --- |
-| Release | `17137e60dd4bbaefcf96c7e7` |
-| 构建文件 | 490 文件 / 29,591,345 字节 |
+| Release | `28c8aa5f689facf5b0405efd` |
+| 构建回执 git | `472542e8c29a549dc289f833da23c8c7b5c56cb0` |
 | `dist/manifest.json` 主图标 | 192 cat any、512 cat any、512 cat maskable |
 | Manifest 快捷方式 | 4 个全部 cat 192 |
 | Manifest `mao-bunny` 引用 | 0 |
-| `dist/index.html` favicon / Apple Touch | 猫咪 192 |
-| `dist/sw.js` 预缓存 | cat 192、cat 512 |
-| `dist/sw.js` 通知 icon | cat 192；badge 为 icon-192 |
-| `dist` 文本引用 `mao-bunny` | 0（旧兔子文件仍在 `dist/assets`，但没有任何引用） |
+| `dist/index.html` favicon / Apple Touch | 192 猫咪，hash 与正式 192 一致 |
+| `dist/sw.js` 预缓存 | cat 192、cat 512、cat maskable |
+| `dist/sw.js` / `index.html` / Manifest 的 `mao-bunny` 文本引用 | 0 |
+| 所有正式图标 HTTP | 200，`image/png` |
+| 正式图标实际尺寸 | 192×192 / 512×512 / 512×512 |
 
-桌面 Chromium 实测 `http://127.0.0.1:4180/index.html`：
+浏览器像素对照（把正式资源与原件对应裁切区缩放到同尺寸后逐像素比较）：
 
-- `release=17137e60...`、`bodyClass=maomao-home`、11 个 stylesheet。
-- `link[rel=icon]` 与 `apple-touch-icon` 均解析为构建后的猫咪 192。
-- Manifest 请求 200，`application/json; charset=utf-8`。
-- 猫咪 192/512 请求均 200、`image/png`；浏览器解码 192×192 / 512×512。
-- 0 console error、0 page error。
-- 证据：`.build-tmp/cat-icon-desktop-check.json`、`.build-tmp/cat-icon-desktop-4180.png`。
+- 192：平均绝对差 `1.408`，最大 `34`。
+- 512：平均绝对差 `0.479`，最大 `35`。
+- maskable 512：平均绝对差 `0.478`，最大 `35`。
 
-## 05 视觉对照
+差异来自浏览器与编码器的缩放采样，不是另一张图；可以确认三份正式资源都来自猫咪原件，而不是兔子。
 
-`.build-tmp/cat-icon-visual-proof.png` 同时展示：
+`dist` 采用 `emptyOutDir: false` 的追加式输出，目录内仍保留旧哈希文件和未引用的旧兔子文件；正式 Manifest/HTML/SW 引用为 0 个兔子。这是构建目录清理策略的历史问题，本轮没有为了图标去改动 `vite.config.js` 或删除其他窗口的产物。
 
-1. 原始猫咪 1254×1254；
-2. 正式 192 实际显示；
-3. 正式 512 实际显示；
-4. 22% 圆角遮罩浅底；
-5. 圆形遮罩深底；
-6. 512 深色背景；
-7. 512 底部 64px 深/浅底放大。
+## 05 视觉证据
 
-结论：猫咪、星星、月牙均在安全区内；没有白边、没有透明缝；22% 圆角遮罩和圆形遮罩都没有切掉主体。透明像素与底边像素的机器检查见 `.build-tmp/cat-icon-visual-audit.json`。
+- `.build-tmp/icon-rebuild/visual-proof-v2.png`：原件、192、512、22% 圆角遮罩、maskable 圆形遮罩、深色背景、底部 64px 对照。
+- `.build-tmp/icon-rebuild/audit-v2.json`：尺寸、alpha、透明像素、四角、底边像素和像素差。
+- `.build-tmp/icon-rebuild/tablet-icon-proof.png`：平板真实浏览器显示 192、512。
+- `.build-tmp/icon-rebuild/tablet-icon-proof-lower.png`：平板真实浏览器显示 maskable 圆形遮罩和深色背景。
+- `.build-tmp/icon-rebuild/tablet-tabbar-crop.png`：平板地址栏 favicon 放大，显示猫咪。
 
-单独文件：`.build-tmp/cat-icon-mask22.png`、`.build-tmp/cat-icon-mask-circle.png`、`.build-tmp/cat-icon-bottom-64.png`。
+结论：192/512 是猫咪；猫、星星、月牙完整；圆角遮罩和圆形遮罩没有切掉主体；没有透明边缘；底部没有白线。
 
 ## 06 测试与回归
 
@@ -102,69 +104,52 @@
 | --- | --- |
 | `node --test tests/chat-regression-contract.test.mjs` | 139/139 PASS |
 | `npm run test:pwa:release` | 12/12 PASS |
-| `npm run test:r91:chat-ui` | 30/30 PASS |
+| `npm run test:icons:presets` | 5/5 PASS |
 | `node --check sw.js` | PASS |
 | Manifest JSON 解析 | PASS |
+| 正式图标 HTTP 200 / MIME `image/png` | PASS |
 
-最终 Release 的 4180 正常 CSS/JS 仍为 200，错误版本仍为 409；没有因为图标修改回退 409 修复。
+## 07 平板真实设备
 
-## 07 Android 实际显示
+设备与浏览器：
 
-设备与包：
+- Xiaomi MI PAD 4（`clover`），Android 8.1.0 / SDK 27，序列号 `4c68e8d`。
+- 物理 1200×1920，density 320，DPR 2，原生 CSS 视口 600×960。
+- `com.android.browser` 10.4.8，页面内核 Chrome 61.0.3163.128。
+- 无 Chrome、无 Play Store、无 Firefox、无 MAOMAO WebAPK 包。
 
-- 序列号 `10AEC32L6Z001DS`，vivo V2417A / Android 15 / API 35。
-- WebAPK `org.chromium.webapk.a942652a2e14e84f4_v2`，origin `http://localhost:4181/`。
-- 已安装包的 `maskable_app_icon_xxxhdpi.png` 仍是兔子；这是启动器实际图标和启动画面的来源。
-- 猫 Release `17137e60...` 已通过现有 WebAPK 的 SW 更新加载：11 styles、`maomao-home`、缓存 `phone-app-pwa-v320-17137e60dd4bbaefcf96c7e7`；聊天页 12 行 `.msg-row`、`#plus-action-btn`、`#chat-input`、`#chat-gen-btn`、`SEND` 可见，`#voice-input-btn` 与旧 `.send-icon-btn` 隐藏。
-- 重装同一 base APK 后，站点数据仍在：23 个 localStorage key、101,486 字符；`chat_history_android-stage10-perf` 96,695 字符；聊天页 12 行；V19 输入栏仍存在。
-- 证据：`.build-tmp/android-cat-v19-check.mjs`、`.build-tmp/android-cat-v19-check.json`（如已生成）、`.build-tmp/android-after-reinstall-home.png`、`.build-tmp/android-chat-...`。
+本轮用临时 `adb reverse tcp:4183 tcp:4183` 让平板访问本地候选；该端口只用于静态预览，不是 HTTP 代理，测试后已清理。平板真实浏览器成功加载 `28c8aa5f...`，地址栏 favicon 为猫咪，图标核对页显示 192/512/maskable 均为猫咪。
 
-**但 Android 桌面和启动画面仍是兔子，不是猫咪。** 当前桌面图标截图为 `.build-tmp/android-home-after-reinstall-small.jpg` 与 `.build-tmp/android-home-icons-after-reinstall.png`。
+**Android 桌面图标：BLOCKED，未通过。** MIUI Browser 菜单没有“添加到桌面”，桌面长按“添加工具”只有快捷开关，没有网页快捷方式；MIUI 桌面虽然注册了 `com.android.launcher.action.INSTALL_SHORTCUT`，但 `am broadcast` 无法从 shell 安全构造 `Intent.EXTRA_SHORTCUT_INTENT` / `EXTRA_SHORTCUT_ICON` 这两个 Parcelable 参数。没有为了取证擅自安装第三方浏览器、WebAPK 壳或辅助 APK。
 
-阻断原因：
+**启动画面：BLOCKED。** 平板没有 Chrome/Play Store，MIUI Browser 不是 WebAPK 宿主，无法在本机完成全新 WebAPK 安装和启动画面取证。不能把浏览器里的图标核对页冒充 Android 启动画面。
 
-1. 已安装 WebAPK 的 APK 内 `maskable_app_icon_xxxhdpi.png` 是兔子；仅换 Manifest/网站图标不会改写已安装 APK 的启动器资源。
-2. `chrome://webapks` 的 MAo「Update MAo」状态停在 `Scheduled`；logcat 出现 `cr_WebApkValidator: WebApk validation failure - WebAPK is not a single APK`。
-3. 包状态仍为 `splits=[base]`；用 `adb install -r` 重装同一 base APK 只更新了包时间，未改变图标和拆分状态，站点数据未丢。
-4. 要让桌面/启动画面变成猫咪，必须卸载后用新的 WebAPK 安装覆盖当前壳，或让 Chrome 完成可写壳的 WebAPK 更新。本轮只做了同版本 base APK 的 `adb install -r` 诊断性重装，没有执行卸载后重装/新的 WebAPK 安装；按本轮“全新 WebAPK 安装仍保留 NOT VERIFIED”的要求，不能把这一步写成已完成。因此 **Android 桌面猫咪 FAIL，启动画面猫咪 FAIL**，不能把资源通过写成真机通过。
+**线上 QA：NOT VERIFIED / 未部署。** 线上仍是 `e907b2...` 的兔子 Manifest；所有者明确禁止擅自部署、合并或覆盖 QA，本轮没有部署。
 
-证据：`.build-tmp/chrome-webapks.png`、`.build-tmp/chrome-webapks-after-update.png`、`.build-tmp/webapk-a942-base.apk`、`.build-tmp/webapk-a942-unzip/res/mipmap-nodpi-v4/maskable_app_icon_xxxhdpi.png`。
+## 08 状态与评分
 
-## 08 评分与状态
+| 项目 | 状态 | 依据 |
+| --- | --- | --- |
+| 192 图标是猫咪 | PASS | 资源、像素差、浏览器和平板实机显示 |
+| 512 图标是猫咪 | PASS | 资源、像素差、浏览器和平板实机显示 |
+| maskable 512 | PASS | 独立全幅资源、圆形遮罩实机显示 |
+| Manifest 正式引用 | PASS | 192/512/maskable/4 shortcuts 全部猫，兔子引用 0 |
+| HTML favicon / Apple Touch | PASS | 构建后 hash 与正式 192 一致 |
+| SW 预缓存 | PASS | 192/512/maskable 全部包含 |
+| 浏览器遮挡/圆角 | PASS | 视觉证据和真机截图 |
+| Android 桌面显示猫咪 | BLOCKED | 平板无 WebAPK 宿主，MIUI 浏览器无桌面快捷方式入口 |
+| 启动画面猫咪 | BLOCKED | 无 Chrome/Play Store，无法全新 WebAPK 安装 |
+| 线上 Release 切换 | NOT VERIFIED | 未获部署授权，线上仍是旧兔子 Release |
 
-按同一 100 分表，用本轮新证据重算：
+图标专项内部评分：**9/10**。扣分项只有 Android 桌面/启动画面未取证；不能因为资源通过就写成整机通过。
 
-| 项目 | 得分 | 依据 |
-| --- | ---: | --- |
-| 任务 A：V19 输入栏 | 45/45 | 17137 上 `[ + ]`、输入框、GEN、SEND 可见；语音/旧发送隐藏；聊天历史与 12 行虚拟列表正常 |
-| Manifest / 构建身份 | 20/20 | 17137、490 文件、29,591,345 字节；Manifest/HTML/SW/build receipt 一致；图标 200 |
-| 图标视觉 | 5/10 | 192/512 猫咪资源、遮罩、无白线均 PASS；但 Android 桌面与启动画面仍为兔子，实际交付不合格 |
-| Android 安装与整机回归 | 25/25 | 现有 WebAPK 已加载 17137；standalone、V19、聊天数据、回归门禁通过；未做全新 minting |
-| **合计** | **95/100** | 达到数字门槛，但硬门槛未清零 |
+**整体状态：NOT PASSED。** 图标候选已经完整提交到独立分支 `fix/mao-cat-official-icons-20261215`，但没有部署、没有合并、没有覆盖 QA；Android 桌面猫咪和启动画面仍未真实闭环。
 
-**最终状态：NOT PASSED。**
+## 09 边界
 
-未清零的硬门槛：
-
-1. **Android 桌面/启动画面猫咪：FAIL。** 实际桌面仍显示兔子；要修复必须替换已安装 WebAPK 壳，属于全新 WebAPK 安装，本轮按要求保留 NOT VERIFIED。
-2. **GEN 真实生成：NOT VERIFIED。** 测试账户没有合法 API Key；没有用 Mock。
-3. **公网 HTTPS / 全新 WebAPK minting：NOT VERIFIED。** 未部署、未另建测试站、未覆盖 QA、未修改生产 Worker。
-
-本轮已经把“正式图标资源”从兔子纠正为猫咪，并完成 Manifest、HTML、SW、测试和桌面视觉证据；但没有把 Android 已安装壳的兔子图标替换成猫咪，也没有取得猫咪启动画面。不能签收为完成。
-
-## 09 需要所有者决定
-
-如果要完成 Android 桌面/启动画面的猫咪验证，需要在以下两种方式中选一种：
-
-1. 允许在本地测试 WebAPK 上执行一次**保留站点数据的卸载/重装**（同一 `http://localhost:4181/`，不清理 Chrome 站点数据），重装后重新验证桌面图标、启动画面、22% 圆角/圆形遮罩、standalone 和聊天数据。
-2. 等待公网 HTTPS 部署授权后，在正式 HTTPS 域做全新 WebAPK 安装和猫咪图标验收。
-
-在未获得上述授权前，Android 桌面猫咪保持 FAIL，不能写成 PASS。
-
-## 10 边界
-
-- 未 push、未 merge、未 deploy、未触发远端 QA。
-- 未修改 `worker/` 生产代码。
-- 未覆盖猫咪原件。
-- 未把兔子候选作为正式图标。
-- 未清理其他窗口的 `visual-proof/` untracked 文件。
+- 未合并 `main`，未部署生产，未修改生产 Worker，未覆盖 QA。
+- 未覆盖猫咪原件，未继续修补兔子，未把兔子作为正式图标。
+- 未重新生图，未改猫咪造型，未另选概念板。
+- 未删除用户图片、聊天记录、账号数据、字体或媒体。
+- 未清理其他窗口的 `visual-proof/` 未跟踪文件。
+- 临时 4183 端口转发和本地预览服务在测试后清理。

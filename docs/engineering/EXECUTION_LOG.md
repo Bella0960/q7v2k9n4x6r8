@@ -1501,3 +1501,14 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 网络：`http_proxy`/`global_http_proxy_host`/`port` 均为 null，无 VPN，未设置 7890；临时 `adb reverse tcp:4181` 与 `adb forward tcp:9333` 已清理。平板 DNS `45.14.70.55` 将 QA 解析到 `134.122.183.178`，证书已吊销并 302 到广告域名；用 `--resolve 104.21.2.243` 返回正常 `/account/index.html`，确认是 DNS 污染而非 QA 服务器问题。
 - 只读离线壳、PWA 预取/缓存过滤仍通过桌面浏览器测试；平板无 Chrome/WebAPK 宿主，standalone、桌面猫咪、启动画面均 BLOCKED。Manifest/favicon/Apple Touch 均为 `mao-cat`，未重新生图、未改猫咪、未覆盖原件。
 - 报告 `docs/engineering/STAGE10-TABLET-STAGE10B.md` 已更新为真机复核版；评分 89/100，低于 95，最终 NOT PASSED；未 push/merge/deploy，未改 Worker/V19/用户数据。
+
+### 2026-12-15 · 猫咪正式图标纠正（512 审批未过后返工）
+
+- 所有者明确 512 审批不通过；本轮只处理正式图标，未重新生图、未改猫咪、未继续修兔子。原件 `C:\Users\32770\Downloads\抱星而眠的猫咪图标.png`，1254×1254，1,360,301 字节，SHA256 `605CB980...8FD0`。
+- 线上 QA 仍引用兔子的原因已定位：`preview.mao520.com` 当前 `manifest.json` 主图标为 `mao-bunny-192/512`，`qa-build-receipt.json` 的 sourceCommit 是 `8fb209532...`，`index.html` release 是 `e907b2a98...`，构建时间 `2026-12-11T11:12:18.128Z`；线上仍是 12 月 11 日旧版本，不是本地猫咪源码。
+- 以原件重新裁切：普通 192/512 取 1120×1120、起点 `(67,95)`；maskable 512 取 1057×1057、起点 `(99,127)`；全部 24bpp、alpha 255、透明像素 0。正式 SHA：192 `7A7978A6...A6ED`、512 `4D477A65...5B70`、maskable `580D686E...6F92`。
+- 修改 `manifest.json`（maskable 改指 `./assets/mao-cat-maskable-512.png`）、`sw.js`（预缓存加 maskable）、`tests/chat-regression-contract.test.mjs`（断言三档猫咪和 SW maskable）；`index.html` favicon/Apple Touch 构建后 hash 与正式 192 一致。兔子正式引用为 0。
+- 候选分支 `fix/mao-cat-official-icons-20261215`，代码提交 `472542e8c29a549dc289f833da23c8c7b5c56cb0`；Release `28c8aa5f689facf5b0405efd`，构建回执 git `472542e8c...`。已 push 候选分支，未创建 PR、未合并、未部署。
+- 测试：`chat-regression-contract` 139/139、`test:pwa:release` 12/12、`test:icons:presets` 5/5；所有正式图标 HTTP 200、`image/png`；浏览器像素差 192=1.408、512=0.479、maskable=0.478，确认来自猫咪原件。
+- 平板真机：MI PAD 4 / Android 8.1 / MIUI Browser 10.4.8；临时 `adb reverse tcp:4183` 加载 `28c8aa5f...`，真机截图显示 192/512/maskable 猫咪，地址栏 favicon 也是猫。MIUI Browser 无“添加到桌面”，桌面“添加工具”无网页快捷方式，平板无 Chrome/Play Store/WebAPK；Android 桌面猫咪和启动画面仍 BLOCKED，未用模拟冒充。
+- 证据：`.build-tmp/icon-rebuild/visual-proof-v2.png`、`audit-v2.json`、`tablet-icon-proof.png`、`tablet-icon-proof-lower.png`、`tablet-tabbar-crop.png`；报告 `docs/engineering/STAGE10-CAT-ICON-CORRECTION.md`。图标专项 9/10，整体 NOT PASSED；临时 4183 端口转发与本地服务已清理。
