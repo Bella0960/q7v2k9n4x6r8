@@ -1519,8 +1519,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     try {
       context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
       if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
-    } catch (_) {
-      toast('角色资料暂不可用，未发送请求');
+    } catch (error) {
+      toast(error && error.code === 'REQUIRED_PROMPT_TOO_LONG'
+        ? '完整角色人设超出请求容量，未发送'
+        : '角色资料暂不可用，未发送请求');
       return;
     }
     button.disabled=true;button.textContent='正在等一封回信…';
@@ -1579,8 +1581,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     try {
       context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
       if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
-    } catch (_) {
-      toast('角色资料暂不可用，未发送请求');
+    } catch (error) {
+      toast(error && error.code === 'REQUIRED_PROMPT_TOO_LONG'
+        ? '完整角色人设超出请求容量，未发送'
+        : '角色资料暂不可用，未发送请求');
       return;
     }
     button.disabled=true;button.textContent='等一封来信…';
