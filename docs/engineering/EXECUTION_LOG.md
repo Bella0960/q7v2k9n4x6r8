@@ -1481,3 +1481,11 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 
 **06 产物**
 - 报告 `docs/engineering/STAGE10-TABLET-STAGE10B.md`；证据 `.build-tmp/tablet-audit/`、`.build-tmp/tablet-interaction/`、`.build-tmp/memory-cycles/`、`.build-tmp/perf-snapshot/`。
+### 2026-12-15 · 只读离线壳与平板 ADB 复核
+
+- 所有者确认“只读离线壳”方案；只改 `sw.js` 断网兜底分支：受保护页面仍先走 Worker 身份门禁，网络失败返回通用只读壳，不回放私有 HTML，不读取聊天/账号/媒体/CacheStorage 私有响应。
+- 壳保留 503 与 `no-store`，增加 `X-Mao-Offline-Shell: read-only`、`X-Mao-Offline-Mode: no-private-data`；390×844 与 768×1024 截图均无横向溢出。
+- `test:pwa:release` 12/12、`test:pwa:navigation` 46/46、`p0-02-page-load-perf.browser.mjs` 全 PASS；恢复联网后原聊天页 200。
+- 代码提交 `ad3409745313dcc285a809d2b4302435c23cc801`，Release `b05b85aa34f6906d2185d8b7`；未 push/merge/deploy。
+- 平板已被 Windows 识别为 `MI PAD 4`（Xiaomi，USB `VID_2717&PID_FF40\4C68E8D`，BusReported `SDA660-QRD _SN:B7BAD290`，Class=WPD），但只有 MTP，`adb devices -l` 仍为空，USB 调试未开启或未授权；真机项继续 BLOCKED。
+- 评分按上轮 87 为基线，只读壳从 FAIL 到 PASS 加 4，当前 91/100；真实平板仍 0/10，最终 NOT PASSED。
