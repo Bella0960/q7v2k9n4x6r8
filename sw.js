@@ -303,33 +303,42 @@ self.addEventListener('install', event => {
         });
         return;
       }
-      // Vite 在构建时生成全部 HTML 页面清单，避免手机端只缓存少数入口。
-      let pageEntries = [];
-      try {
-        const response = await fetch('./pwa-pages.json', { cache: 'no-store' });
-        if (response.ok) {
-          const entries = await response.json();
-          if (Array.isArray(entries)) {
-            pageEntries = entries.filter(entry => typeof entry === 'string' && entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
+      // Apply the same bounded lifetime and response admission to the
+      // unstamped/static-hosting installation path.
+      await boundedReleasePrefetch(async signal => {
+        let pageEntries = [];
+        try {
+          const response = await fetch('./pwa-pages.json', { cache: 'no-store', signal });
+          if (response.ok && !signal.aborted) {
+            const entries = await response.json();
+            if (Array.isArray(entries)) {
+              pageEntries = entries.filter(entry => typeof entry === 'string' &&
+                entry.endsWith('.html') && !requiresOnlineAuthPage(entry));
+            }
           }
+        } catch (_) { /* Optional manifest may be unavailable. */ }
+        const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry))
+          .filter(url => url === './account/index.html' || url === './account/bootstrap.html' ||
+            (url !== './' && url !== '/' && !/\.html(?:\?|$)/i.test(url)));
+        for (let i = 0; i < resources.length && !signal.aborted; i += 4) {
+          await Promise.all(resources.slice(i, i + 4).map(async url => {
+            try {
+              if (signal.aborted) return;
+              const request = new Request(new URL(url, self.registration.scope), {cache:'no-store', signal});
+              const parsed = new URL(request.url);
+              if (parsed.origin !== self.location.origin || /\/(?:api|admin)(?:\/|$)/.test(parsed.pathname)) return;
+              const response = await fetch(request);
+              if (signal.aborted) return;
+              const type = String(response.headers && response.headers.get('content-type') || '');
+              const manifest = parsed.pathname === new URL('manifest.json', self.registration.scope).pathname;
+              const allowed = /\.html$/i.test(parsed.pathname) ? cacheablePublicNavigationHtml(response) :
+                manifest ? cacheablePublicResponse(response) && /^application\/(?:manifest\+json|json)(?:;|\s|$)/i.test(type) :
+                cacheableStaticAsset(response, request);
+              if (allowed) await cache.put(request, response);
+            } catch (_) { /* Optional resource must not block the install. */ }
+          }));
         }
-      } catch (error) {
-        // 清单不可用时仍继续安装已有核心资源，不阻塞整个 PWA。
-      }
-
-      // Only public sign-in/first-time setup HTML may be cached.
-      // Private app documents must always pass the Worker identity gate.
-      const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry))
-        .filter(url => url === './account/index.html' || url === './account/bootstrap.html' ||
-          (url !== './' && url !== '/' && !/\.html(?:\?|$)/i.test(url)));
-      await Promise.all(resources.map(function (url) {
-        if (url === './account/index.html' || url === './account/bootstrap.html') {
-          return fetch(url, { cache: 'no-store' }).then(function (response) {
-            return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
-          }).catch(function () { return undefined; });
-        }
-        return cache.add(url).catch(function () { return undefined; });
-      }));
+      });
     }).catch(() => undefined).then(() => self.skipWaiting())
   );
 });
@@ -628,9 +637,10 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       caches.open(CACHE_NAME).then(function (cache) {
         var currentLoaderUrl = new URL('shared/js/font-loader.js', self.registration.scope).href;
-        return cache.match(currentLoaderUrl).then(function (cached) {
-          return cached || fetch(req);
-        });
+        return cache.match(currentLoaderUrl);
+      }).catch(() => null).then(function (cached) {
+        // Older caches may contain invalid or private responses.
+        return cacheableStaticAsset(cached, req) ? cached : fetch(req, { cache: 'no-store' });
       })
     );
     return;
