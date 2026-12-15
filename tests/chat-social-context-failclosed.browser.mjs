@@ -130,7 +130,7 @@ async function runScenario(browser, name, { abortModule, abortAssembler, corrupt
   }
 
   await page.fill('#chat-input', '今天画了什么呀？');
-  await page.click('.send-icon-btn');
+  await page.press('#chat-input', 'Enter');
 
   // 等待发送链路到达委托点并稳定（成功出请求或失败闭口出 toast）。
   await page.waitForTimeout(6000);

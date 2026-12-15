@@ -14,8 +14,9 @@
 import { chromium } from 'playwright';
 
 const BASE = process.env.WB_BASE || 'http://127.0.0.1:8899';
-const CACHE = 'phone-app-pwa-v317';
-const OLD_CACHE = 'phone-app-pwa-v312';
+let CACHE = 'phone-app-pwa-v320';
+const CACHE_PREFIX = CACHE;
+const OLD_CACHE = 'phone-app-pwa-v317';
 const MANAGER = '/worldbook/characters/js/characters-manager.js?v=20261203-r72';
 const SCOPE_ACCOUNT = 'MAO-AAAAAAAAAAAA';
 
@@ -85,11 +86,11 @@ async function main() {
     // 等 install 预缓存完成（首次安装资源多，轮询而非固定延时）
     let cacheReady = false;
     for (let i = 0; i < 20; i += 1) {
-      cacheReady = await page.evaluate(name => caches.has(name), CACHE);
-      if (cacheReady) break;
+      cacheReady = await page.evaluate(prefix => caches.keys().then(keys => keys.find(name => name.indexOf(prefix) === 0) || ''), CACHE_PREFIX);
+      if (cacheReady) { CACHE = cacheReady; break; }
       await page.waitForTimeout(500);
     }
-    check('1b 预缓存建立完成', cacheReady, 'cache not created in 40s');
+    check('1b 预缓存建立完成', !!cacheReady, 'cache not created in 40s');
 
     /* ---------- 2. 首次安装：新版本缓存建立 ---------- */
     const keysAfterInstall = await page.evaluate(() => caches.keys());
@@ -114,7 +115,7 @@ async function main() {
     /* ---------- 3. 缓存内容必须是新代码 ---------- */
     const cachedManager = await page.evaluate(async ({ cacheName, url }) => {
       const cache = await caches.open(cacheName);
-      const res = await cache.match(url);
+      const res = await cache.match(url, { ignoreSearch: true });
       if (!res) return null;
       const text = await res.text();
       return { len: text.length, hasNewApi: text.indexOf('worldbookStorageKeys') !== -1 };

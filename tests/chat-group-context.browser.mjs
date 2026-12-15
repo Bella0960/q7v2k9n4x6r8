@@ -125,7 +125,7 @@ async function runScenario(browser, name, { mention, abortAssembler }) {
 
   if (mention) {
     await page.fill('#chat-input', mention);
-    await page.click('.send-icon-btn');
+    await page.press('#chat-input', 'Enter');
     await page.waitForTimeout(7000);
   }
 

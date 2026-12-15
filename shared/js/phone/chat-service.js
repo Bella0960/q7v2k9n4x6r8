@@ -160,44 +160,26 @@
         detail: String(error && error.message || error) };
     }
 
+    var stream = global.PhoneStream;
+    if (!stream || typeof stream.complete !== 'function') {
+      return { ok: false, code: 'STREAM_UNAVAILABLE' };
+    }
     var config = opts.apiConfig || {};
-    var baseUrl = String(config.baseUrl || '');
-    if (!baseUrl) return { ok: false, code: 'STREAM_UNAVAILABLE' };
-    var url = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
-    var body = {
-      model: config.model,
-      messages: messages,
-      temperature: config.temperature != null ? config.temperature : 0.7,
-      stream: false
-    };
-    if (Number(config.maxTokens) > 0) body.max_tokens = Math.floor(Number(config.maxTokens));
-    if (Number(config.topP) > 0 && Number(config.topP) < 1) body.top_p = Number(config.topP);
-
     try {
-      var response = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + String(config.apiKey || '') },
-        body: JSON.stringify(body),
-        signal: typeof opts.signal === 'object' && opts.signal ? opts.signal : undefined
+      var result = await stream.complete({
+        apiConfig: config,
+        messages: messages,
+        signal: opts.signal
       });
-      if (!response.ok) {
-        var detail = '';
-        try { detail = String(await response.text() || '').slice(0, 200); } catch (textError) {}
-        return { ok: true, streamResult: { ok: false, fullText: '', error: { kind: 'http', status: response.status, detail: detail } } };
+      if (!result || typeof result !== 'object') {
+        return { ok: false, code: 'STREAM_INVALID_RESULT' };
       }
-      var data = await response.json();
-      var choice = data && data.choices && data.choices[0];
-      var content = choice && choice.message ? choice.message.content : '';
-      var fullText = typeof content === 'string' ? content
-        : (Array.isArray(content) ? content.map(function (part) {
-            return typeof (part && part.text) === 'string' ? part.text : '';
-          }).join('') : '');
-      return { ok: true, streamResult: { ok: true, fullText: fullText, error: null } };
-    } catch (error) {
+      return { ok: true, streamResult: result };
+    } catch (completeError) {
       return { ok: true, streamResult: {
         ok: false,
         fullText: '',
-        error: { kind: 'network', detail: String(error && error.message || error) }
+        error: { kind: 'network', detail: String(completeError && completeError.message || completeError) }
       } };
     }
   };

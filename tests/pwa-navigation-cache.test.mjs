@@ -66,7 +66,7 @@ test('build lists every HTML route while the shared PWA cache keeps only public 
 test('private mobile navigations always revalidate the account with Worker; only sign-in has offline fallback', () => {
   assert.match(serviceWorker, /req\.mode === 'navigate' && !isPublicAccountPage/);
   assert.match(serviceWorker, /return await fetchProtectedNavigation\(req\)/);
-  assert.match(serviceWorker, /return await fetch\(req, controller \? \{ cache: 'no-store', signal: controller\.signal \} : \{ cache: 'no-store' \}\)/);
+  assert.match(serviceWorker, /return await fetch\(req, \{ cache: 'no-store', signal: controller\.signal \}\)/);
   assert.match(serviceWorker, /if \(req\.mode === 'navigate' && isPublicAccountPage\)/);
   assert.match(serviceWorker, /var cached = await caches\.open\(CACHE_NAME\)/);
   assert.match(serviceWorker, /return cache\.match\(req\)/);

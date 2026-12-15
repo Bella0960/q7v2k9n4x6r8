@@ -483,4 +483,53 @@
             });
         });
     }
+    /**
+     * PhoneStream.complete(opts) → Promise<result>
+     *
+     * 非流式单轮补全（OpenAI 兼容 POST /chat/completions，stream:false）。
+     * 与 NS.chat 使用同一套配置字段；永不 reject，失败以 result.error 返回。
+     */
+    NS.complete = async function (opts) {
+        opts = opts || {};
+        var config = opts.apiConfig || opts;
+        var baseUrl = String(config.baseUrl || '');
+        if (!baseUrl) return { ok: false, fullText: '', error: { kind: 'config', detail: '缺少 API 地址' } };
+        var url = /\/chat\/completions$/i.test(baseUrl) ? baseUrl : baseUrl + '/chat/completions';
+        var messages = Array.isArray(opts.messages) ? opts.messages : [];
+        var body = {
+            model: config.model,
+            messages: messages,
+            temperature: config.temperature != null ? config.temperature : 0.7,
+            stream: false
+        };
+        if (Number(config.maxTokens) > 0) body.max_tokens = Math.floor(Number(config.maxTokens));
+        if (Number(config.topP) > 0 && Number(config.topP) < 1) body.top_p = Number(config.topP);
+        try {
+            var response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + String(config.apiKey || '') },
+                body: JSON.stringify(body),
+                signal: opts.signal
+            });
+            if (!response.ok) {
+                var detail = '';
+                try { detail = String(await response.text() || '').slice(0, 200); } catch (textError) {}
+                return { ok: false, fullText: '', error: { kind: 'http', status: response.status, detail: detail } };
+            }
+            var data = await response.json();
+            var choice = data && data.choices && data.choices[0];
+            var content = choice && choice.message ? choice.message.content : '';
+            var fullText = typeof content === 'string' ? content
+                : (Array.isArray(content) ? content.map(function (part) {
+                    return typeof (part && part.text) === 'string' ? part.text : '';
+                }).join('') : '');
+            return { ok: true, fullText: fullText, error: null };
+        } catch (error) {
+            return { ok: false, fullText: '', error: {
+                kind: error && error.name === 'AbortError' ? 'abort' : 'network',
+                detail: String(error && error.message || error)
+            } };
+        }
+    };
+
 })(window);

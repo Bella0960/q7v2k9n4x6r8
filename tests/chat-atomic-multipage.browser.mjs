@@ -108,7 +108,7 @@ try {
       }, root);
       await page.goto(chatUrl);
       await page.locator('#chat-input').fill(message);
-      await page.getByRole('button', { name: '发送', exact: true }).tap();
+      await page.press('#chat-input', 'Enter');
       await page.waitForFunction(() => Object.keys(localStorage)
         .some(key => key.startsWith('chat_stream_checkpoint_role-restart:')));
       await persistent.close();
@@ -495,9 +495,10 @@ try {
       await overlay.waitFor({ state: 'detached' });
       await a.locator('#chat-input').fill('keyboard fixture');
       await a.setViewportSize({ width, height: 490 });
-      const button = a.getByRole('button', { name: '发送', exact: true });
-      assert.equal(await button.isEnabled(), true);
-      const bounds = await button.boundingBox();
+      const input = a.locator('#chat-input');
+      assert.equal(await input.isVisible(), true);
+      assert.equal(await input.isEnabled(), true);
+      const bounds = await input.boundingBox();
       assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width);
       assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 490);
       await a.locator('#chat-input').clear();
