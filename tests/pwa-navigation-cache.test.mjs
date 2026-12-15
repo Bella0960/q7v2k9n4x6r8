@@ -48,7 +48,7 @@ test('every desktop app shortcut is emitted as a real HTML page in the productio
 test('build lists every HTML route while the shared PWA cache keeps only public account HTML', () => {
   assert.match(serviceWorker, /fetch\('\.\/pwa-pages\.json'/);
   const start = serviceWorker.indexOf('const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)))');
-  const end = serviceWorker.indexOf('await Promise.all(resources.map', start);
+  const end = serviceWorker.indexOf('for (let i = 0; i < resources.length', start);
   assert.ok(start >= 0 && end > start, 'service worker must define the app-shell resource allowlist');
   const resourceBlock = serviceWorker.slice(start, end);
   const filterMatch = resourceBlock.match(/\.filter\(url => ([\s\S]*?)\);/);
@@ -60,7 +60,8 @@ test('build lists every HTML route while the shared PWA cache keeps only public 
   assert.equal(isCacheable('./chat/chat/chat.html'), false);
   assert.equal(isCacheable('./chat/chat/chat-detail.html'), false);
   assert.equal(isCacheable('./shared/js/phone/chat-message-policy.js'), true);
-  assert.match(serviceWorker, /cache\.add\(url\)/);
+  assert.match(serviceWorker, /cacheableStaticAsset\(response, request\)/);
+  assert.doesNotMatch(serviceWorker, /cache\.add\(url\)/);
 });
 
 test('private mobile navigations always revalidate the account with Worker; only sign-in has offline fallback', () => {
