@@ -6138,6 +6138,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const isManualContinue = !!(opts && opts.manualContinue);
             const isGroupFollowup = sendState.isGroupFollowup || (isManualContinue && isGroupChat);
             const groupAutoDepth = sendState.groupAutoDepth;
+            // Initial reply is depth 0; only depths 1 and 2 may follow it.
+            if (isGroupChat && isGroupFollowup && (groupAutoDepth > 2 ||
+                (groupAutoDepth > 0 && document.hidden))) return;
             // 未发送的输入草稿不属于继续聊天的上下文，也绝不当作用户消息。
             const text = isManualContinue ? '' : sendState.text;
             // A role in an active NO-PRIVATE game cannot receive regular 1:1
@@ -7761,9 +7764,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
             // Mirror PhoneStream's serialized request fields, including the
             // longest selectable model so capacity fallback has the same bound.
-            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
+            const budgetModels = [String(apiModel), ...(isGroupChat ? [] : (Array.isArray(config.fallbackModels) && config.fallbackModels.length
                 ? config.fallbackModels.filter(model => typeof model === 'string')
-                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
+                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : [])))];
             const encoder = new TextEncoder();
             const requestFields = {
                 model: budgetModels.reduce((longest, model) =>
@@ -8041,6 +8044,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     maxTokens: config.maxTokens,
                     topP: config.topP
                 },
+                disableFallback: isGroupChat,
                 connectMs: chatResponseTimeoutMs,
                 onCheckpoint: checkpointStream,
                 onPaint: paintStreamLive,
@@ -8851,12 +8855,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     ''
                 )
                 : [];
-            // Explicit @mentions are hard turns: every available named member gets a turn,
-            // even when ordinary autonomous group chatter is switched off.
-            const maxAutoRounds = Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length);
+            // @mentions can change speaker priority, never expand the two follow-ups.
+            // Including the initial reply (depth 0), one batch has at most three turns.
+            const maxAutoRounds = Math.min(2, Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length));
             const hasTwoAvailableMembers = isGroupChat && getAvailableGroupMembers().length > 1;
             const canContinueGroupTalk = !!(
-                isGroupChat && currentGroup &&
+                isGroupChat && currentGroup && !document.hidden &&
                 (autoSettings.autoTalkEnabled || pendingMentionIds.length > 0) &&
                 maxAutoRounds > groupAutoDepth &&
                 (hasTwoAvailableMembers || pendingMentionIds.length > 0) &&
@@ -8873,7 +8877,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 var followupDelay = getGroupReplyDelayMs();
                 await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
                 // A new user message during the pause takes priority and cancels this queued turn.
-                if (followupToken !== groupAutoFollowupToken) return;
+                if (followupToken !== groupAutoFollowupToken || document.hidden) return;
                 await sendMsg({
                     contextOnly: true,
                     silent: true,
@@ -10974,7 +10978,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 var activityToken = ++groupAutoFollowupToken;
                 var activityDelay = getGroupReplyDelayMs();
                 setTimeout(function () {
-                    if (activityToken !== groupAutoFollowupToken) return;
+                    if (activityToken !== groupAutoFollowupToken || document.hidden) return;
                     sendMsg({ contextOnly: true, silent: true, groupFollowup: true, groupAutoDepth: 1 });
                 }, activityDelay);
             }
