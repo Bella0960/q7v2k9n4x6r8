@@ -5852,6 +5852,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
         }
         // 构造注入文本；加载记录与权重算法仍留在页面。纯文案规则走共享策略，加载失败则回退旧逻辑。
+        function hasRevocableMomentSource(record) {
+            return !!(record && typeof record === 'object' &&
+                ('sourceMomentId' in record || 'sourceMomentIds' in record ||
+                 'sourceMomentAccountId' in record || record.source === 'moments'));
+        }
         function buildWeightedMemoryText(roleId, fallbackText, recallGuard) {
             var recalledTimes = new Set();
             var result = _storage?.result?.getChatHistory(roleId);
@@ -5861,11 +5866,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             const records = loadWeightMemories(roleId).filter(function (memory) {
                 return memory && (memory.sourceMessageTime == null || !recalledTimes.has(Number(memory.sourceMessageTime)));
             });
-            const access = window.PhoneContext?.prepareMemoryRecall?.(roleId, records);
+            // Only the explicitly scoped single-chat path may admit revocable memories.
+            const access = recallGuard ? window.PhoneContext?.prepareMemoryRecall?.(roleId, records) : null;
             if (recallGuard && access) Object.assign(recallGuard, access);
             const mems = access ? access.records : records.filter(function(memory){
-                return memory.sourceMomentIds == null && memory.sourceMomentId == null &&
-                    memory.sourceMomentAccountId == null && memory.source !== 'moments';
+                return !hasRevocableMomentSource(memory);
             });
             if (window.ChatContextPolicy && typeof window.ChatContextPolicy.buildWeightedMemoryInjectionText === 'function') {
                 return window.ChatContextPolicy.buildWeightedMemoryInjectionText(mems, fallbackText, memoryWeight);
@@ -6469,6 +6474,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     ? window.MAOMAOChatRoleContext.resolveRole(currentCharacter.id, currentCharacter, getRoleById)
                     : (getRoleById(currentCharacter.id) || currentCharacter))
                 : currentCharacter;
+            // Keep owner-visible history unchanged. Do not reuse social-derived
+            // transcripts as ordinary unscoped history, voice examples or recall.
+            modelHistoryList = modelHistoryList.filter(function(message){return !hasRevocableMomentSource(message);});
             // 历史错误身份仅从新邂逅普通角色的 AI 输入里剔除，不改一条历史消息。
             let roleModelHistory = !isGroupChat && window.MAOMAOChatRoleContext &&
                 typeof window.MAOMAOChatRoleContext.getModelHistory === 'function'
@@ -7873,7 +7881,15 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 }
                 return !streamRejected;
             }
-            streamCheckpoint = isRegen || isGroupChat || momentsAction ? null : {
+            const turnMomentSources = (chatPrivacy.momentSources || []).concat(recallGuard.sourceIds || []);
+            const turnMomentTraceable = turnMomentSources.every(id => typeof id === 'string' && id.trim());
+            const turnMomentProvenance = turnMomentSources.length ? {
+                sourceMomentIds:turnMomentTraceable ? Array.from(new Set(turnMomentSources)).sort() : [],
+                sourceMomentAccountId:chatPrivacy.accountId
+            } : null;
+            // The legacy interrupted-stream recovery format cannot safely keep
+            // social provenance. Do not create an unscoped recoverable checkpoint.
+            streamCheckpoint = isRegen || isGroupChat || momentsAction || turnMomentProvenance ? null : {
                 mid: checkpointId, time: Date.now(), authorized: streamAuthorized,
                 anchor: historyList.length ? historyList[historyList.length - 1] : null,
                 key: 'chat_stream_checkpoint_' + encodeURIComponent(String(currentCharacter.id)) + ':' + checkpointId
@@ -8465,10 +8481,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                         groupReplyVisible = !!fullText || aiStickerMessages.length > 0 || aiRoleGalleryMessages.length > 0;
                         replyMessages.forEach(function (message) {
                             if (streamCheckpoint) message.turnId = streamCheckpoint.mid;
+                            if (turnMomentProvenance) Object.assign(message, turnMomentProvenance);
                             historyList.push(message);
                         });
-                        aiStickerMessages.forEach(function (stickerMessage) { historyList.push(stickerMessage); });
-                        aiRoleGalleryMessages.forEach(function (galleryMessage) { historyList.push(galleryMessage); });
+                        aiStickerMessages.forEach(function (stickerMessage) { if (turnMomentProvenance) Object.assign(stickerMessage, turnMomentProvenance); historyList.push(stickerMessage); });
+                        aiRoleGalleryMessages.forEach(function (galleryMessage) { if (turnMomentProvenance) Object.assign(galleryMessage, turnMomentProvenance); historyList.push(galleryMessage); });
                         window.__groupPrivateCardPending = false;
                         if (streamResult.ok)
                             transferDecisionSnapshots = applyTransferDecisionMarkers(historyList, parsedTransferDecision.amounts);
@@ -8495,13 +8512,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                                 // All direct social/previous scoped-memory sources are
                                 // carried conservatively: a marker cannot identify which
                                 // of the injected facts the model actually used.
-                                const sourceIds = (chatPrivacy.momentSources || []).concat(recallGuard.sourceIds || []);
-                                const traceable = sourceIds.every(id => typeof id === 'string' && id.trim());
-                                if (traceable && (!sourceIds.length || chatPrivacy.accountId)) {
-                                    saveUserMemories(parsedMem.memories, sourceIds.length ? {
-                                        sourceMomentIds:Array.from(new Set(sourceIds)).sort(),
-                                        sourceMomentAccountId:chatPrivacy.accountId
-                                    } : null);
+                                if (turnMomentTraceable && (!turnMomentProvenance || chatPrivacy.accountId)) {
+                                    saveUserMemories(parsedMem.memories, turnMomentProvenance);
                                 }
                             }
                             if (parsedRoleFamilyCard.changes.length)
@@ -11598,7 +11610,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
       var endIndex = startIndex, transcriptLines = [], transcriptChars = 0;
       while (endIndex < hardEnd) {
         var m = history[endIndex], line = '';
-        if ((!visible || visible.has(endIndex)) && m && !m.isError && m.role !== 'system_error') {
+        if ((!visible || visible.has(endIndex)) && m && !m.isError && m.role !== 'system_error' &&
+            !('sourceMomentId' in m || 'sourceMomentIds' in m || 'sourceMomentAccountId' in m || m.source === 'moments')) {
           var who = (m.role === 'sent' || m.role === 'user') ? '用户' : '角色';
           var content = String(m.text || m.content || m.desc || '').trim();
           if (content) line = who + '：' + content;
