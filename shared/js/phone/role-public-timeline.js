@@ -50,16 +50,21 @@
     if (post.deleted || post.revoked || post.deletedAt || post.revokedAt ||
         post.retracted || post.retractedAt || post.active === false) return false;
     if (post.accountId != null && post.accountId !== options.accountId) return false;
+    if (post.revokedIds != null && (!Array.isArray(post.revokedIds) ||
+        !Array.isArray(options.viewerIds) || options.viewerIds.some(function (id) { return post.revokedIds.map(String).includes(String(id)); }))) return false;
     if (post.visibility === 'public') return true;
     if (typeof options.accountId !== 'string' || !options.accountId.trim()) return false;
     var viewers = options.viewerIds;
     if (!Array.isArray(viewers) || !viewers.length ||
         !viewers.every(function (id) { return typeof id === 'string' && id.length > 0; })) return false;
-    if (post.visibility === 'custom') {
-      return Array.isArray(post.visibleTo) && post.visibleTo.every(function (id) {
-        return typeof id === 'string' && id.length > 0;
-      }) && viewers.every(function (id) { return post.visibleTo.includes(id); });
+    if (post.audienceVersion != null) {
+      return post.audienceVersion === 1 && ['custom','friends'].includes(post.visibility) &&
+        Array.isArray(post.visibleTo) && post.visibleTo.every(function (id) {
+          return typeof id === 'string' && id.length > 0;
+        }) && viewers.every(function (id) { return post.visibleTo.includes(id); });
     }
+    // Legacy custom posts are ambiguous: old publisher copied @mentions into visibleTo.
+    if (post.visibility === 'custom') return false;
     if (post.visibility === 'friends' && typeof options.isFriend === 'function') {
       return viewers.every(function (id) {
         try { return options.isFriend(post.authorId, id) === true; } catch (_) { return false; }
