@@ -48,7 +48,7 @@ test('every desktop app shortcut is emitted as a real HTML page in the productio
 test('build lists every HTML route while the shared PWA cache keeps only public account HTML', () => {
   assert.match(serviceWorker, /fetch\('\.\/pwa-pages\.json'/);
   const start = serviceWorker.indexOf('const resources = Array.from(new Set(APP_SHELL.concat(pageEntries)))');
-  const end = serviceWorker.indexOf('await Promise.all(resources.map', start);
+  const end = serviceWorker.indexOf('for (let i = 0; i < resources.length; i += 4)', start);
   assert.ok(start >= 0 && end > start, 'service worker must define the app-shell resource allowlist');
   const resourceBlock = serviceWorker.slice(start, end);
   const filterMatch = resourceBlock.match(/\.filter\(url => ([\s\S]*?)\);/);
@@ -66,7 +66,7 @@ test('build lists every HTML route while the shared PWA cache keeps only public 
 test('private mobile navigations always revalidate the account with Worker; only sign-in has offline fallback', () => {
   assert.match(serviceWorker, /req\.mode === 'navigate' && !isPublicAccountPage/);
   assert.match(serviceWorker, /return await fetchProtectedNavigation\(req\)/);
-  assert.match(serviceWorker, /return await fetch\(req, \{ cache: 'no-store', signal: controller.signal \}\)/);
+  assert.match(serviceWorker, /return await fetch\(req, controller \? \{ cache: 'no-store', signal: controller\.signal \} : \{ cache: 'no-store' \}\)/);
   assert.match(serviceWorker, /if \(req\.mode === 'navigate' && isPublicAccountPage\)/);
   assert.match(serviceWorker, /var cached = await caches\.open\(CACHE_NAME\)/);
   assert.match(serviceWorker, /return cache\.match\(req\)/);

@@ -245,18 +245,22 @@ function requiresOnlineAuthPage(entry) {
 // A stalled connection can otherwise leave navigator.serviceWorker.ready
 // pending indefinitely, including after a mobile network change.
 async function boundedReleasePrefetch(task, budgetMs = 6000) {
-  const controller = new AbortController();
+  // Chrome 61 has no AbortController. The prefetch budget still applies, but
+  // without an abort signal an in-flight request is simply allowed to finish
+  // instead of turning a missing API into a failed Worker install.
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const signal = controller ? controller.signal : undefined;
   let timer;
   try {
     await Promise.race([
-      Promise.resolve().then(() => task(controller.signal)).catch(() => undefined),
+      Promise.resolve().then(() => task(signal)).catch(() => undefined),
       new Promise(resolve => {
-        timer = setTimeout(() => { controller.abort(); resolve(); }, budgetMs);
+        timer = setTimeout(() => { if (controller) controller.abort(); resolve(); }, budgetMs);
       })
     ]);
   } finally {
     clearTimeout(timer);
-    controller.abort();
+    if (controller) controller.abort();
   }
 }
 
@@ -281,13 +285,14 @@ self.addEventListener('install', event => {
             './account/index.html',
             './account/bootstrap.html'
           ])];
-          for (let i=0; i<core.length && !signal.aborted; i+=4) {
+          for (let i=0; i<core.length && !(signal && signal.aborted); i+=4) {
             await Promise.all(core.slice(i,i+4).map(async url => {
               try {
-                if (signal.aborted || requiresOnlineAuthPage(url)) return;
-                const request = new Request(new URL(url, self.registration.scope), {cache:'no-store',signal});
+                if ((signal && signal.aborted) || requiresOnlineAuthPage(url)) return;
+                const request = new Request(new URL(url, self.registration.scope),
+                  signal ? {cache:'no-store',signal} : {cache:'no-store'});
                 const response = await fetch(request);
-                if (signal.aborted) return;
+                if (signal && signal.aborted) return;
                 const served = response.headers.get('x-mao-release');
                 // Server-declared release mismatch is hard fail — do not cache.
                 if (served && served !== BUILD_RELEASE) return;
@@ -324,14 +329,19 @@ self.addEventListener('install', event => {
       const resources = Array.from(new Set(APP_SHELL.concat(pageEntries))).filter(entry => !requiresOnlineAuthPage(entry))
         .filter(url => url === './account/index.html' || url === './account/bootstrap.html' ||
           (url !== './' && url !== '/' && !/\.html(?:\?|$)/i.test(url)));
-      await Promise.all(resources.map(function (url) {
-        if (url === './account/index.html' || url === './account/bootstrap.html') {
-          return fetch(url, { cache: 'no-store' }).then(function (response) {
-            return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
-          }).catch(function () { return undefined; });
-        }
-        return cache.add(url).catch(function () { return undefined; });
-      }));
+      // Installation prefetch is bounded to four concurrent requests. The
+      // previous unbounded Promise.all could saturate a weak mobile link and
+      // delay every other request during a release switch.
+      for (let i = 0; i < resources.length; i += 4) {
+        await Promise.all(resources.slice(i, i + 4).map(function (url) {
+          if (url === './account/index.html' || url === './account/bootstrap.html') {
+            return fetch(url, { cache: 'no-store' }).then(function (response) {
+              return cacheablePublicResponse(response) ? cache.put(url, response) : undefined;
+            }).catch(function () { return undefined; });
+          }
+          return cache.add(url).catch(function () { return undefined; });
+        }));
+      }
     }).catch(() => undefined).then(() => self.skipWaiting())
   );
 });
@@ -369,21 +379,23 @@ async function fetchProtectedNavigation(req) {
   let lastError;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (req.signal && req.signal.aborted) throw lastError || new Error('Navigation cancelled');
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (req.signal) req.signal.addEventListener('abort', abort, { once: true });
-    if (req.signal && req.signal.aborted) controller.abort();
+    // Chrome 61 does not expose AbortController. Keep the retry and privacy
+    // behavior, but omit the abort signal so navigation still works.
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const abort = () => { if (controller) controller.abort(); };
+    if (controller && req.signal) req.signal.addEventListener('abort', abort, { once: true });
+    if (controller && req.signal && req.signal.aborted) controller.abort();
     // Do not mistake a slow but valid mobile navigation for a broken connection.
     // Give the initial request a generous deadline; the one transport retry
     // has its own shorter budget. HTTP responses, including 401/503, never retry.
-    const timeout = setTimeout(abort, attempt === 0 ? 25000 : 15000);
+    const timeout = controller ? setTimeout(abort, attempt === 0 ? 25000 : 15000) : 0;
     try {
-      return await fetch(req, { cache: 'no-store', signal: controller.signal });
+      return await fetch(req, controller ? { cache: 'no-store', signal: controller.signal } : { cache: 'no-store' });
     } catch (error) {
       lastError = error;
     } finally {
-      clearTimeout(timeout);
-      if (req.signal) req.signal.removeEventListener('abort', abort);
+      if (timeout) clearTimeout(timeout);
+      if (controller && req.signal) req.signal.removeEventListener('abort', abort);
     }
     if (attempt === 0 && !(req.signal && req.signal.aborted)) {
       await new Promise(resolve => setTimeout(resolve, 300));

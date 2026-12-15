@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
+import { transpileChrome61 } from './scripts/transpile-chrome61.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
@@ -76,6 +77,20 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [previewReleaseContract(), {
+    name: 'mao-chrome61-compat',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'head-prepend',
+      handler(html, ctx) {
+        const rel = pathFromRoot(ctx.filename);
+        return [{
+          tag: 'script',
+          injectTo: 'head-prepend',
+          attrs: { src: rel + 'shared/js/compat/chrome61-compat.js' }
+        }];
+      }
+    }
+  }, {
     name: 'phone-api-monitor-shell',
     transformIndexHtml: {
       order: 'head',
@@ -198,7 +213,8 @@ export default defineConfig({
         source: JSON.stringify(pageList)
       });
     },
-    closeBundle() {
+    async closeBundle() {
+      await transpileChrome61(resolve(__dirname, 'dist'));
       stampPwaRelease(resolve(__dirname, 'dist'));
     }
   }],
@@ -212,6 +228,7 @@ export default defineConfig({
     port: 3000
   },
   build: {
+    target: 'chrome61',
     emptyOutDir: false,
     rollupOptions: {
       input: htmlFiles

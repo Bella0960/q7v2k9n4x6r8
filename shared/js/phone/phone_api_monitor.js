@@ -125,7 +125,13 @@
         const status = panel.querySelector('[role="status"]');
         const copy = panel.querySelector('[data-action="copy"]');
         const clear = panel.querySelector('[data-action="clear"]');
-        const time = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        const time = (typeof Intl !== 'undefined' && Intl.DateTimeFormat)
+            ? new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+            : { format: function (ms) {
+                var d = new Date(ms);
+                var p = function (n) { return (n < 10 ? '0' : '') + n; };
+                return p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+            } };
         const format = entry => '[' + time.format(entry.time) + '] ' + entry.code + ' - ' + entry.url;
         const entries = data => data.logs.filter(entry => entry && Number.isFinite(entry.time) &&
             Math.abs(entry.time) <= 8640000000000000 && typeof entry.code === 'string' && typeof entry.url === 'string');

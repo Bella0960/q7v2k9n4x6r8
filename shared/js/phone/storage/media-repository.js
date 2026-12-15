@@ -109,6 +109,11 @@
 
     var HASH_BYTES = 20;
     var ASSET_ID_PREFIX = 'as_';
+    // Reject unreasonable uploads before hashing / writing. Existing assets are
+    // never deleted; this only stops a new oversized blob from entering the
+    // local media store. Audio is allowed a larger budget than images.
+    var MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+    var MAX_AUDIO_BYTES = 20 * 1024 * 1024;
     // 32 字符 base32-url，大写字母 A-Z + 数字 2-7
     var ASSET_ID_REGEX = /^as_[A-Z2-7]{32}$/;
 
@@ -255,11 +260,18 @@
         }
 
         return _coerceToBlob(input, opts.mimeType).then(function (blob) {
+            var mimeType = opts.mimeType || blob.type || 'application/octet-stream';
+            var type = opts.type || _inferType(mimeType);
+            var maxBytes = type === 'image' ? MAX_IMAGE_BYTES : (type === 'audio' ? MAX_AUDIO_BYTES : 0);
+            if (maxBytes && blob.size > maxBytes) {
+                return { ok: false,
+                    error: { code: _ERR.VALIDATION_FAILED,
+                        message: 'file is too large: ' + blob.size + ' bytes, maximum ' + maxBytes + ' bytes for ' + type,
+                        retryable: false } };
+            }
             return _hashBlob(blob).then(function (hash) {
                 var assetId = _assetIdFromHash(hash);
                 var size = blob.size;
-                var mimeType = opts.mimeType || blob.type || 'application/octet-stream';
-                var type = opts.type || _inferType(mimeType);
 
                 return _openDB().then(function (db) {
                     return new Promise(function (resolve) {

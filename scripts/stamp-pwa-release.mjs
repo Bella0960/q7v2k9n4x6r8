@@ -19,7 +19,7 @@ export function stampPwaRelease(outputDir) {
   files.sort((a,b) => rel(a).localeCompare(rel(b), 'en'));
   const swPath = path.join(outputDir, 'sw.js');
   const sw = fs.readFileSync(swPath, 'utf8');
-  if (!sw.includes("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';")) {
+  if (!/const BUILD_RELEASE = ['"]__MAOMAO_BUILD_RELEASE__['"];/.test(sw)) {
     throw new Error('PWA release stamp requires a fresh build');
   }
   const hash = createHash('sha256');
@@ -99,21 +99,21 @@ export function stampPwaRelease(outputDir) {
     // Match each single-quoted entry inside APP_SHELL; keep surrounding quotes
     // outside the capture group so the replacement string preserves them.
     const stampedShell = shellMatch[1].replace(
-      /'([^'\n]+)'/g,
-      (match, bare) => {
+      /(['"])([^'"\n]+)\1/g,
+      (match, quote, bare) => {
         const parts = bare.match(/^([^?#]+)(\?[^#]*)?(#.*)?$/);
         if (!parts || !/\.(?:js|mjs|css)$/i.test(parts[1])) return match;
         if (parts[2] && /(?:^|&)mao_rev=/.test(parts[2])) return match; // already stamped
         const stamped = parts[1] + (parts[2] ? parts[2] + '&' : '?') + 'mao_rev=' + release + (parts[3] || '');
-        return "'" + stamped + "'";
+        return quote + stamped + quote;
       }
     );
     stampedSw = stampedSw.replace(shellMatch[0], 'const APP_SHELL = [' + stampedShell + '];');
   }
   fs.writeFileSync(swPath, stampedSw
-    .replace('const BUILD_CORE_ASSETS = [];','const BUILD_CORE_ASSETS = '+JSON.stringify([...coreAssets].sort())+';')
-    .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+release+"';")
-    .replace(/const CACHE_NAME = '(phone-app-pwa-v\d+)';/,"const CACHE_NAME = '$1-"+release+"';"));
+    .replace(/const BUILD_CORE_ASSETS = \[\];/, 'const BUILD_CORE_ASSETS = '+JSON.stringify([...coreAssets].sort())+';')
+    .replace(/const BUILD_RELEASE = ['"]__MAOMAO_BUILD_RELEASE__['"];/, "const BUILD_RELEASE = '"+release+"';" )
+    .replace(/const CACHE_NAME = ['"](phone-app-pwa-v\d+)['"];/, "const CACHE_NAME = '$1-"+release+"';"));
   fs.writeFileSync(path.join(outputDir,'pwa-release.json'),JSON.stringify({release, schema:1}));
   const receipt = { release, git: gitSha, gitShort, built: buildTimestamp, schema:1 };
   fs.writeFileSync(path.join(outputDir,'build-receipt.json'), JSON.stringify(receipt, null, 2));
