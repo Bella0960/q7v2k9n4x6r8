@@ -107,3 +107,30 @@ test('Moments completion times out while reading a stalled response and does not
   await assert.rejects(window.PhoneAPI.complete({ user: '生成一条动态', timeoutMs: 20 }), /请求超时/);
   assert.equal(calls, 1);
 });
+
+
+test('short explicit Moments request works without turning forum or negation into publication', () => {
+  for (const value of ['你去发个帖子','请你发一条帖子吧','你再发一个帖子']) assert.equal(action.requestsPost(value),true,value);
+  for (const value of ['不要发个帖子','你去论坛发个帖子','你帮我发个帖子','他说你去发个帖子','怎么发个帖子']) assert.equal(action.requestsPost(value),false,value);
+});
+test('comment admission is fail-closed for private and ambiguous legacy audiences', () => {
+  const options={roles:[{id:'A'},{id:'B'}],ownerId:'me',accountId:'acct'};
+  for (const visibility of ['private','custom',undefined,'unknown']) {
+    assert.equal(action.canRoleComment({authorId:'me',visibility,mentions:['A'],visibleTo:['A']},'A',options),false);
+  }
+  assert.equal(action.canRoleComment({authorId:'me',visibility:'public'},'B',options),true);
+  assert.equal(action.canRoleComment({authorId:'me',visibility:'friends'},'B',options),true);
+  assert.equal(action.canRoleComment({authorId:'A',visibility:'friends'},'B',options),false);
+  assert.equal(action.canRoleComment({authorId:'A',visibility:'friends'},'A',options),true);
+  assert.equal(action.canRoleComment({visibility:'public',accountId:'another'},'A',options),false);
+  assert.equal(action.canRoleComment({visibility:'public',deleted:true},'A',options),false);
+  assert.equal(action.canRoleComment({visibility:'public'},'missing',options),false);
+});
+test('active Moments comment paths recheck visibility before prompt, dispatch and storage', () => {
+  const page=fs.readFileSync(new URL('../chat/moments/moments.html',import.meta.url),'utf8');
+  assert.match(page,/post = getAuthorizedMomentForComment\(post.id, role.id, requestAccount\);\s*if \(!post\) return;/);
+  assert.match(page,/verifyDispatch: function \(\) \{ verifyMomentCommentDispatch\(post, role.id, requestAccount\);/);
+  assert.match(page,/verifyDispatch: function \(\) \{ verifyMomentCommentDispatch\(authorized, role.id, requestAccount\);/);
+  assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, saved\)/);
+  assert.match(page,/var target = getAuthorizedMomentForComment\(post.id, role.id, requestAccount, list\)/);
+});
