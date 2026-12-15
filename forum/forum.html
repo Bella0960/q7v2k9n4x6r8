@@ -678,11 +678,17 @@ function forumRoleList(){
   return Array.isArray(roles)?roles.filter(r=>r&&r.name).slice(0,12):[];
 }
 function forumRoleId(role){
-  return String(role&&role.id!==undefined&&role.id!==null?role.id:(role&&role.name||''));
+  return role&&role.id!==undefined&&role.id!==null&&String(role.id).trim()?String(role.id):'';
 }
 function forumRoleBio(role){
-  return [role.description,role.bio,role.personality,role.character,role.speechStyle,role.prompt,role.systemPrompt]
-    .filter(Boolean).join('\n').replace(/\s+/g,' ').trim().slice(0,1800);
+  if(!role)return '';
+  // Preserve the canonical saved persona, tone and line breaks. The request gate owns limits.
+  const first=values=>values.find(value=>typeof value==='string'&&value.trim())?.trim()||'';
+  const persona=first([role.persona,role.prompt])||
+    [role.description,role.bio,role.personality,role.character,role.systemPrompt]
+      .filter(value=>typeof value==='string'&&value.trim()).map(value=>value.trim()).join('\n');
+  const tone=first([role.tone,role.speechStyle,role.speech]);
+  return [persona,tone?'【表达语气】\n'+tone:''].filter(Boolean).join('\n\n');
 }
 function forumFallbackPost(role,index){
   const id=forumRoleId(role),theme=getForumTheme(),topics=theme.roleTopics.length?theme.roleTopics:['日常交流'];
@@ -706,7 +712,7 @@ function ensureRolePosts(){
   const pending=[];
   roles.forEach(function(role,index){
     const roleId=forumRoleId(role);
-    if(!roleId)return;
+    if(!roleId||roles.filter(item=>forumRoleId(item)===roleId).length!==1)return;
     const postId='role_'+activeTheme.id+'_'+roleId;
     // Old "role_<id>" entries remain available in their original theme; never rewrite their story or comments.
     let post=posts.find(p=>String(p.id)===postId)||
@@ -717,7 +723,8 @@ function ensureRolePosts(){
       changed=true;
     }
     if(post.generatedBy!=='ai'){
-      pending.push({roleId:roleId,postId:String(post.id),name:String(role.name),persona:forumRoleBio(role)});
+      const persona=forumRoleBio(role);
+      if(persona)pending.push({roleId:roleId,postId:String(post.id),name:String(role.name),persona:persona});
     }
   });
   if(changed)save();
@@ -775,24 +782,41 @@ function generateRolePosts(targets){
   const cfg=window.PhoneStorage&&PhoneStorage.getApiConfig?PhoneStorage.getApiConfig():{};
   if(!cfg||!String(cfg.apiKey||'').trim()||!window.PhoneAPI||typeof PhoneAPI.completeJSON!=='function')return;
   const requested=targets.slice(0,12),theme=getForumTheme(),allowedTopics=theme.roleTopics.length?theme.roleTopics:['日常交流'];
-  const systemPrompt='你正在扮演一组独立的虚构角色，为他们各自的社区账号写一条帖子。必须符合角色人设，也必须自然融入当前论坛主题「'+theme.name+'」。论坛世界书：'+(theme.world||'按当前主题自然交流')+'。不同角色不能写成同一种声音，不要写泛泛的生活感悟。只返回 JSON，不要 Markdown。';
+  const systemPrompt='你正在扮演一组独立的虚构角色，为他们各自的社区账号写一条帖子。必须符合角色人设，也必须自然融入当前论坛主题「'+theme.name+'」。论坛世界书：'+(theme.world||'按当前主题自然交流')+'。不同角色不能写成同一种声音，不要写泛泛的生活感悟。严格保持各自已保存的身份、职业、经历和语气，不得擅自补写未知身份属性或公开私人资料。只返回 JSON，不要 Markdown。';
   const userPrompt='请分别为以下角色写一条符合论坛主题的帖子。角色资料：'+JSON.stringify(requested)+
     '\n话题必须从以下列表中选择：'+JSON.stringify(allowedTopics)+
     '\n返回结构：{"posts":[{"roleId":"必须原样对应角色 ID","title":"标题","body":"正文","topic":"必须使用上面列表中的一个话题","imagePrompt":"与正文场景一致的无文字图片描述，不适合配图时留空"}]}'+
     '\n每条标题 4-22 个汉字，正文 35-120 个汉字。内容像真实论坛用户发帖，有具体事件、观察或问题；遵循角色人设和论坛世界书。不要编造现实人物未经证实的负面事实。imagePrompt 应为 20-100 字的具体画面描述，适合生成一张无文字、无水印、1:1 的生活摄影或氛围插画；不要出现现实可识别人物、受版权保护角色或品牌标识；确实没有合适画面时填写空字符串。';
-  PhoneAPI.completeJSON({system:systemPrompt,user:userPrompt,temperature:0.88,timeoutMs:26000}).then(function(result){
+  const messages=[{role:'system',content:systemPrompt},{role:'user',content:userPrompt}];
+  if(typeof PhoneAPI.validateMessages!=='function'||!PhoneAPI.validateMessages(messages).ok){
+    toast('角色资料超出当前请求预算，本次未生成；人设保持完整');return;
+  }
+  const scope=window.__MAO_ACCOUNT_SCOPE__,accountId=scope?.accountId;
+  const profileStillCurrent=request=>{
+    const matches=forumRoleList().filter(role=>forumRoleId(role)===request.roleId);
+    return matches.length===1&&String(matches[0].name)===request.name&&forumRoleBio(matches[0])===request.persona;
+  };
+  const verifyScope=()=>{
+    if(window.__MAO_ACCOUNT_SCOPE__!==scope||(scope&&(!scope.ready||scope.accountId!==accountId))||getForumTheme().id!==theme.id)
+      throw new Error('论坛生成上下文已变化');
+  };
+  PhoneAPI.completeJSON({system:systemPrompt,user:userPrompt,temperature:0.88,timeoutMs:26000,verifyDispatch:function(){verifyScope();if(!requested.every(profileStillCurrent))throw new Error('角色资料已变化');}}).then(function(result){
+    verifyScope();
     if(!result||!result.ok||!result.data||!Array.isArray(result.data.posts))return;
     let changed=false;
+    const acceptedRoles=new Set();
     result.data.posts.forEach(function(item){
       if(!item)return;
       const roleId=String(item.roleId==null?'':item.roleId);
-      if(!requested.some(r=>r.roleId===roleId))return;
+      if(acceptedRoles.has(roleId))return;
       const request=requested.find(r=>r.roleId===roleId);
-      const post=request&&posts.find(p=>String(p.id)===request.postId&&p.themeId===theme.id);
+      if(!request||!profileStillCurrent(request))return;
+      const post=posts.find(p=>String(p.id)===request.postId&&p.themeId===theme.id&&String(p.roleId)===roleId);
       if(!post)return;
       const title=String(item.title||'').trim().slice(0,80);
       const body=String(item.body||'').trim().slice(0,400);
       if(!title&&!body)return;
+      acceptedRoles.add(roleId);
       post.title=title||'今天的一点记录';
       post.body=body||'把今天想到的事情留在这里。';
       post.topic=allowedTopics.includes(item.topic)?item.topic:allowedTopics[0];
