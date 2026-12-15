@@ -184,6 +184,7 @@
         now: options.now,
         maxAgeMs: options.maxAgeMs,
         maxEntries: 1,
+        onSource: options.onSource,
         maxChars: options.maxChars || 100
       });
       if (!entries.length) return;
