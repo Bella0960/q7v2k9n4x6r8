@@ -37,3 +37,16 @@ test('group timeline tracks only sources visible to all members',()=>{
  assert.deepEqual(ids,['p']);ids.length=0;
  assert.equal(t.buildGroupPrompt([{id:'A'},{id:'B'},{id:'C'}],[post],opts),'');assert.equal(ids.length,0);
 });
+
+
+test('multi-viewer recall requires each actual current role, not just the speaker',()=>{
+ const f=fixture();const original=f.w.PhoneStorage.result.getCharacters;
+ f.w.PhoneStorage.result.getCharacters=()=>({ok:true,value:[{id:'A'},{id:'B'}]});
+ const m={sourceMomentId:'p',content:'scoped'};
+ assert.equal(f.w.PhoneContext.prepareMemoryRecall('A',[m],['A','B']).records.length,0);
+ f.setPosts([{...f.posts()[0],visibleTo:['A','B']}]);
+ const guard=f.w.PhoneContext.prepareMemoryRecall('A',[m],['A','B']);
+ assert.equal(guard.records.length,1);
+ f.w.PhoneStorage.result.getCharacters=original;
+ assert.throws(()=>guard.verify(),/MOMENT_MEMORY_AUDIENCE_CHANGED/);
+});
