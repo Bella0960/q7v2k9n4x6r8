@@ -15,11 +15,11 @@
     }
     // Bounded in-memory metadata. The identity object is a session token,
     // not a saved account identifier. Old in-flight requests cannot repopulate it.
-    var recent = [], traceScope, traceEpoch = 0;
-    function clearTrace() { recent = []; traceEpoch++; traceScope = global.__MAO_ACCOUNT_SCOPE__; }
+    var recent = [], traceScope, traceAccountId, traceEpoch = 0;
+    function clearTrace() { recent = []; traceEpoch++; traceScope = global.__MAO_ACCOUNT_SCOPE__; traceAccountId = traceScope?.accountId; }
     function syncTrace() {
         var scope = global.__MAO_ACCOUNT_SCOPE__;
-        if (scope !== traceScope) clearTrace();
+        if (scope !== traceScope || scope?.accountId !== traceAccountId) clearTrace();
         if (!isEnabled() || (scope && scope.ready !== true)) { clearTrace(); return false; }
         return true;
     }
