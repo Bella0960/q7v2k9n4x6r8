@@ -20,7 +20,9 @@ test('initial plus follow-ups never exceed three even with an arbitrarily long m
 });
 test('the real dispatch and queued callbacks guard excessive depth and hidden pages', () => {
   assert.match(html, /isGroupChat && isGroupFollowup && \(groupAutoDepth > 2/);
-  assert.match(html, /followupToken !== groupAutoFollowupToken \|\| document\.hidden/);
-  assert.match(html, /activityToken !== groupAutoFollowupToken \|\| document\.hidden/);
+  assert.match(html, /token !== groupAutoFollowupToken \|\| document\.hidden/);
+  assert.match(html, /queueGroupTurn\(groupAutoDepth \+ 1,/);
+  assert.match(html, /queueGroupTurn\(0, false,/);
+  assert.match(html, /groupDispatchEpoch === groupAutoFollowupToken/);
   assert.match(html, /disableFallback: isGroupChat/);
 });
