@@ -633,7 +633,10 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             var myId = me.id;
             var action = window.MomentsChatAction;
             if (!action || typeof action.buildAudience !== 'function') { showToast('可见权限模块未加载，未发布'); return; }
-            var roles = getCharacterList();
+            var roleRead = _storage?.result?.getCharacters?.();
+            if (!roleRead || (!roleRead.ok && roleRead.error?.code !== 'NOT_FOUND')) { showToast('通讯录无法安全读取，本次未发布'); return; }
+            var roles = roleRead.ok ? roleRead.value : [];
+            if (!Array.isArray(roles)) { showToast('通讯录格式异常，本次未发布'); return; }
             if (contactGroupReviewRequired) { showToast('请重新选择分组或切换可见范围后发布'); return; }
             var audienceIds = audienceSelection.slice();
             if (selectedContactGroups.length) {
@@ -672,15 +675,17 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
             if (scope?.accountId) post.accountId = scope.accountId;
 
             // 存
-            var list = _storage ? _storage.getMoments() : (function(){ try { return JSON.parse(localStorage.getItem('moments') || '[]'); } catch (e) { return []; } })();
+            var records = _storage?.result?.getMoments?.();
+            if (!records || (!records.ok && records.error?.code !== 'NOT_FOUND')) {
+                showToast('动态记录无法安全读取，原记录未被覆盖'); return;
+            }
+            var list = records.ok ? records.value : [];
+            if (!Array.isArray(list)) { showToast('动态记录格式异常，未发布'); return; }
             list.unshift(post);
             try {
-                if (_storage?.result?.saveMoments) {
-                    if (!_storage.result.saveMoments(list).ok) throw new Error('动态保存失败');
-                } else if (_storage) { _storage.saveMoments(list); }
-                else { localStorage.setItem('moments', JSON.stringify(list)); }
-                var confirmed = _storage ? _storage.getMoments() : JSON.parse(localStorage.getItem('moments') || '[]');
-                if (!confirmed.some(function (item) {
+                if (!_storage.result.saveMoments(list).ok) throw new Error('动态保存失败');
+                var confirmed = _storage.result.getMoments();
+                if (!confirmed.ok || !Array.isArray(confirmed.value) || !confirmed.value.some(function (item) {
                     return item && item.id === post.id && item.visibility === post.visibility &&
                         item.audienceVersion === 1 && JSON.stringify(item.visibleTo) === JSON.stringify(post.visibleTo);
                 })) throw new Error('可见权限保存校验失败');
@@ -696,7 +701,8 @@ body.r91-v11-publish .check-icon{stroke:var(--archive-compose-ink)}
                 actorName: me.name || '我',
                 actorAvatar: me.avatar || '',
                 postId: post.id,
-                postContent: text || '[图片动态]',
+                // Notifications are not an alternate audience/content channel.
+                postContent: post.visibility === 'public' ? (text || '[图片动态]') : '',
                 text: '发布了一条新动态',
                 time: Date.now()
             });
