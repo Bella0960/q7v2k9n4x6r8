@@ -39,12 +39,13 @@ test('same emitted bytes yield the same release; changed code yields a new relea
 import vm from 'node:vm';
 const current='c'.repeat(24), old='d'.repeat(24);
 const origin='https://app.invalid';
-function swHarness() {
+function swHarness({networkFailure=false, cacheMiss=false, servedRelease=current}={}) {
   const calls={matches:[],writes:[],fetches:[],deleted:[]};
   const handlers={};
   const cache={
     async match(req) {
       calls.matches.push(req.url);
+      if(cacheMiss)return undefined;
       return new Response('const correct=true;', {headers:{'content-type':'text/javascript','x-mao-release':current}});
     },
     async put(req){calls.writes.push(req.url);}
@@ -62,7 +63,10 @@ function swHarness() {
   const fetch=async(req,options)=>{
     calls.fetches.push({url:req.url,cache:options?.cache});
     if(new URL(req.url).pathname==='/pwa-release.json')return Response.json({release:current});
-    return new Response('const wrong=true;', {headers:{'content-type':'text/javascript','x-mao-release':current}});
+    if(networkFailure)throw new TypeError('network unavailable');
+    const headers={'content-type':'text/javascript'};
+    if(servedRelease)headers['x-mao-release']=servedRelease;
+    return new Response('const wrong=true;', {headers});
   };
   const source=fs.readFileSync('sw.js','utf8')
     .replace("const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';","const BUILD_RELEASE = '"+current+"';")
@@ -91,6 +95,23 @@ test('a stale executable request never receives current bytes under its old vers
   const manifest=await h.request('/pwa-release.json');
   assert.equal((await manifest.json()).release,current);
   assert.equal(h.calls.fetches[1].cache,'no-store');
+});
+test('stamped network failures remain 503 without relaxing the online release boundary',async()=>{
+  for(const release of [current,old]){
+    const h=swHarness({networkFailure:true,cacheMiss:true});
+    const response=await h.request('/shared/app.js?mao_rev='+release);
+    assert.equal(response.status,503);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.equal(await response.text(),'');
+    assert.equal(h.calls.fetches.length,1);
+    assert.deepEqual(h.calls.writes,[]);
+  }
+  const missing=swHarness({cacheMiss:true,servedRelease:null});
+  assert.equal((await missing.request('/shared/app.js?mao_rev='+current)).status,409);
+  assert.deepEqual(missing.calls.writes,[]);
+  const matching=swHarness({cacheMiss:true});
+  assert.equal((await matching.request('/shared/app.js?mao_rev='+current)).status,200);
+  assert.equal(matching.calls.writes.length,1);
 });
 test('activation removes only obsolete app-shell generations, never media or scoped account caches',async()=>{
   const h=swHarness();
