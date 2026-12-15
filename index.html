@@ -2684,6 +2684,62 @@
       // pfAvatar is handled by the shared persistent [data-upload] binding below.
     })();
 
+    // Shared widget decoder: avoid full-resolution Base64 intermediates where supported.
+    function prepareHomeWidgetImage(file, maxEdge, mime, quality, whiteBackground) {
+      return new Promise(function(resolve, reject) {
+        var image = new Image(), canvas = null, reader = null, objectUrl = null, settled = false;
+        function finish(error, value) {
+          if (settled) return;
+          settled = true;
+          image.onload = null; image.onerror = null;
+          if (reader) { reader.onload = null; reader.onerror = null; reader.onabort = null; }
+          if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; }
+          try { image.removeAttribute('src'); } catch (_) {}
+          if (objectUrl !== null) {
+            try { window.URL.revokeObjectURL(objectUrl); } catch (_) {}
+            objectUrl = null;
+          }
+          if (error) reject(error); else resolve(value);
+        }
+        image.onerror = function() { finish(new Error('无法识别这张图片')); };
+        image.onload = function() {
+          try {
+            var iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+            if (!iw || !ih) throw new Error('图片尺寸无效');
+            var scale = Math.min(1, maxEdge / Math.max(iw, ih));
+            var w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
+            canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('图片压缩画布不可用');
+            if (whiteBackground) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h); }
+            ctx.drawImage(image, 0, 0, w, h);
+            var output = canvas.toDataURL(mime, quality);
+            if (mime === 'image/webp' && !/^data:image\//i.test(output)) output = canvas.toDataURL('image/jpeg', quality);
+            if (!/^data:image\//i.test(output)) throw new Error('图片压缩失败');
+            finish(null, output);
+          } catch (error) { finish(error); }
+        };
+        if (window.URL && typeof window.URL.createObjectURL === 'function' &&
+            typeof window.URL.revokeObjectURL === 'function') {
+          try { objectUrl = window.URL.createObjectURL(file); } catch (_) {}
+        }
+        if (objectUrl !== null) {
+          try { image.src = objectUrl; } catch (error) { finish(error); }
+          return;
+        }
+        try {
+          reader = new FileReader();
+          reader.onerror = function() { finish(reader.error || new Error('图片读取失败')); };
+          reader.onabort = function() { finish(new Error('图片读取已取消')); };
+          reader.onload = function() {
+            try { image.src = reader.result; } catch (error) { finish(error); }
+          };
+          reader.readAsDataURL(file);
+        } catch (error) { finish(error); }
+      });
+    }
+
     // ===== 通用可编辑组件：所有文字/图片元素点击即可编辑 =====
     (function () {
       // 所有带 data-editable 的文字元素，点击进入编辑
@@ -2726,37 +2782,7 @@
         }
 
         function preparePhoto(file) {
-          return new Promise(function(resolve, reject) {
-            var reader = new FileReader();
-            reader.onerror = function() { reject(reader.error || new Error('图片读取失败')); };
-            reader.onload = function() {
-              var image = new Image();
-              image.onerror = function() { reject(new Error('无法识别这张图片')); };
-              image.onload = function() {
-                try {
-                  var maxEdge = 1000;
-                  var scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
-                  var width = Math.max(1, Math.round(image.naturalWidth * scale));
-                  var height = Math.max(1, Math.round(image.naturalHeight * scale));
-                  var canvas = document.createElement('canvas');
-                  canvas.width = width;
-                  canvas.height = height;
-                  var context = canvas.getContext('2d');
-                  if (!context) throw new Error('图片压缩画布不可用');
-                  context.drawImage(image, 0, 0, width, height);
-                  var dataUrl = canvas.toDataURL('image/webp', 0.82);
-                  if (!/^data:image\//i.test(dataUrl)) {
-                    dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-                  }
-                  resolve(dataUrl);
-                } catch (error) {
-                  reject(error);
-                }
-              };
-              image.src = reader.result;
-            };
-            reader.readAsDataURL(file);
-          });
+          return prepareHomeWidgetImage(file, 1000, 'image/webp', 0.82, false);
         }
 
         slots.forEach(function(el) {
@@ -2799,14 +2825,15 @@
             if (!file) return;
             var currentRevision = ++revision;
             preparePhoto(file).then(function(dataUrl) {
+              if (revision !== currentRevision) return null;
               if (imageStore && typeof imageStore.saveByKey === 'function') {
                 return imageStore.saveByKey(storageKey, dataUrl).then(function() { return dataUrl; });
               }
               localStorage.setItem(storageKey, dataUrl);
               return dataUrl;
             }).then(function(dataUrl) {
-              if (revision === currentRevision) applyPhoto(el, dataUrl);
-            }).catch(notifySaveFailure);
+              if (dataUrl && revision === currentRevision) applyPhoto(el, dataUrl);
+            }).catch(function(error) { if (revision === currentRevision) notifySaveFailure(error); });
           });
         });
       })();
@@ -3085,44 +3112,25 @@
           var picked = file.files && file.files[0];
           if (!picked) return;
           var uploadVersion = ++version;
-          var reader = new FileReader();
-          reader.onerror = function() { photoError(reader.error); };
-          reader.onload = function() {
-            var img = new Image();
-            img.onerror = function() { photoError(new Error('Invalid image')); };
-            img.onload = function() {
-              try {
-                var scale = Math.min(1, 600 / Math.max(img.width, img.height));
-                var w = Math.max(1, Math.round(img.width * scale));
-                var h = Math.max(1, Math.round(img.height * scale));
-                var canvas = document.createElement('canvas');
-                canvas.width = w;
-                canvas.height = h;
-                var context = canvas.getContext('2d');
-                if (!context) throw new Error('Image canvas unavailable');
-                context.drawImage(img, 0, 0, w, h);
-                var url = canvas.toDataURL('image/jpeg', 0.8);
-                var saving = photoStore && typeof photoStore.saveByKey === 'function'
-                  ? photoStore.saveByKey(key, url)
-                  : Promise.resolve().then(function() {
-                      var next = Object.assign({}, data);
-                      next[dataKey] = url;
-                      var json = JSON.stringify(next);
-                      localStorage.setItem(KEY, json);
-                      if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
-                      data = next;
-                    });
-                saving.then(function() {
-                  if (version !== uploadVersion) return;
-                  if (photoStore && typeof photoStore.saveByKey === 'function')
-                    compactSocialLegacy(dataKey);
-                  paint(url);
-                }).catch(photoError);
-              } catch (error) { photoError(error); }
-            };
-            img.src = reader.result;
-          };
-          reader.readAsDataURL(picked);
+          prepareHomeWidgetImage(picked, 600, 'image/jpeg', 0.8, false).then(function(url) {
+            if (version !== uploadVersion) return;
+            var saving = photoStore && typeof photoStore.saveByKey === 'function'
+              ? photoStore.saveByKey(key, url)
+              : Promise.resolve().then(function() {
+                  var next = Object.assign({}, data);
+                  next[dataKey] = url;
+                  var json = JSON.stringify(next);
+                  localStorage.setItem(KEY, json);
+                  if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
+                  data = next;
+                });
+            return saving.then(function() {
+              if (version !== uploadVersion) return;
+              if (photoStore && typeof photoStore.saveByKey === 'function')
+                compactSocialLegacy(dataKey);
+              paint(url);
+            });
+          }).catch(function(error) { if (version === uploadVersion) photoError(error); });
         });
       }
       bindPhoto(card.querySelector('.sc-avatar'), 'avatar', '.sc-photo-inner');
@@ -3195,39 +3203,23 @@
         fi.onchange = function () {
           if (!fi.files[0]) return;
           var activeUpload = ++uploadRevision;
-          var reader = new FileReader();
-          reader.onload = function () {
-            var img = new Image();
-            img.onload = function () {
-              var scale = Math.min(1, 900 / Math.max(img.width, img.height));
-              var w = Math.round(img.width * scale);
-              var h = Math.round(img.height * scale);
-              var canvas = document.createElement('canvas');
-              canvas.width = w;
-              canvas.height = h;
-              var ctx = canvas.getContext('2d');
-              ctx.fillStyle = '#FFFFFF';
-              ctx.fillRect(0, 0, w, h);
-              ctx.drawImage(img, 0, 0, w, h);
-              var out = canvas.toDataURL('image/jpeg', 0.7);
-              var saving = imageStore && typeof imageStore.saveByKey === 'function'
-                ? imageStore.saveByKey(imageStoreKey, out)
-                : Promise.resolve().then(function() {
-                    var json = JSON.stringify({ img: out });
-                    localStorage.setItem(KEY, json);
-                    if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
-                    data = { img: out };
-                  });
-              saving.then(function() {
-                if (activeUpload !== uploadRevision) return;
-                if (imageStore && typeof imageStore.saveByKey === 'function')
-                  compactLegacyImage();
-                applyImg(out);
-              }).catch(imageSaveError);
-            };
-            img.src = reader.result;
-          };
-          reader.readAsDataURL(fi.files[0]);
+          prepareHomeWidgetImage(fi.files[0], 900, 'image/jpeg', 0.7, true).then(function(out) {
+            if (activeUpload !== uploadRevision) return;
+            var saving = imageStore && typeof imageStore.saveByKey === 'function'
+              ? imageStore.saveByKey(imageStoreKey, out)
+              : Promise.resolve().then(function() {
+                  var json = JSON.stringify({ img: out });
+                  localStorage.setItem(KEY, json);
+                  if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
+                  data = { img: out };
+                });
+            return saving.then(function() {
+              if (activeUpload !== uploadRevision) return;
+              if (imageStore && typeof imageStore.saveByKey === 'function')
+                compactLegacyImage();
+              applyImg(out);
+            });
+          }).catch(function(error) { if (activeUpload === uploadRevision) imageSaveError(error); });
         };
         fi.click();
       });
