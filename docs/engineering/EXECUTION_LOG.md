@@ -1489,3 +1489,15 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 代码提交 `ad3409745313dcc285a809d2b4302435c23cc801`，Release `b05b85aa34f6906d2185d8b7`；未 push/merge/deploy。
 - 平板已被 Windows 识别为 `MI PAD 4`（Xiaomi，USB `VID_2717&PID_FF40\4C68E8D`，BusReported `SDA660-QRD _SN:B7BAD290`，Class=WPD），但只有 MTP，`adb devices -l` 仍为空，USB 调试未开启或未授权；真机项继续 BLOCKED。
 - 评分按上轮 87 为基线，只读壳从 FAIL 到 PASS 加 4，当前 91/100；真实平板仍 0/10，最终 NOT PASSED。
+
+### 2026-12-15 · 平板真机接入、DNS 污染与 Chrome 61 复核
+
+- 平板 ADB 已接入：`4c68e8d`，Xiaomi MI PAD 4（`clover`），Android 8.1.0 / SDK 27；物理 1200×1920、density 320、DPR 2、原生 CSS 600×960。
+- 浏览器为 `com.android.browser` 10.4.8，页面内核 Chrome 61.0.3163.128；系统 WebView 71.0.3578.99；无 Chrome、无 Play Store、无 Firefox。
+- 真实设备完成 5 组视口 × 9 路由 = 45 项布局审计：45/45 无横向溢出；600 全宽，960 横屏 100/760，768/834/1024 为 4/37/132 + 760 列居中。960/768/834/1024 为真机 CDP 视口，不是电脑模拟；物理旋转未验证。
+- 修复：`639ab116b` 为 `mobile-fit.css` 增加 `100vh` 回退；`7f75a0a2c` 增加 `margin-left/right:auto` 回退，修复 Chrome 61 不识别 `margin-inline` 导致的左贴边。最终 Release `f5a74229f1bde2732b505d3a`，构建回执 git `7f75a0a2c2be2cd0726a668b7c34de4928df4e93`。
+- 平板 Chrome 61 仍产生 235 条页面异常：可选链 `?.`、`phone_api_monitor.js:12` 的可选 catch、`replaceChildren`、`isGroupChat is not defined`；聊天详情只剩外壳和输入栏，功能 FAIL。
+- 软键盘实测：输入框聚焦后 `mInputShown=true`，键盘覆盖输入栏，输入栏不可见；键盘场景 FAIL。
+- 网络：`http_proxy`/`global_http_proxy_host`/`port` 均为 null，无 VPN，未设置 7890；临时 `adb reverse tcp:4181` 与 `adb forward tcp:9333` 已清理。平板 DNS `45.14.70.55` 将 QA 解析到 `134.122.183.178`，证书已吊销并 302 到广告域名；用 `--resolve 104.21.2.243` 返回正常 `/account/index.html`，确认是 DNS 污染而非 QA 服务器问题。
+- 只读离线壳、PWA 预取/缓存过滤仍通过桌面浏览器测试；平板无 Chrome/WebAPK 宿主，standalone、桌面猫咪、启动画面均 BLOCKED。Manifest/favicon/Apple Touch 均为 `mao-cat`，未重新生图、未改猫咪、未覆盖原件。
+- 报告 `docs/engineering/STAGE10-TABLET-STAGE10B.md` 已更新为真机复核版；评分 89/100，低于 95，最终 NOT PASSED；未 push/merge/deploy，未改 Worker/V19/用户数据。
