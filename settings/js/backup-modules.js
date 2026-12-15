@@ -130,7 +130,7 @@
     });
     register({
         id: 'characters', label: '角色、记忆与世界书',
-        keys: ['ai_custom_characters','phone_data_v2'],
+        keys: ['ai_custom_characters','phone_data_v2','phone_contact_groups_v1'],
         prefixes: ['worldbook_', 'world_book_', 'memory_', 'chat_memories_',
           'phone_group_memory_public_events_v1_', 'char_', 'character_',
           'role_', 'phone_character_', 'relationship_', 'ai_character_',
