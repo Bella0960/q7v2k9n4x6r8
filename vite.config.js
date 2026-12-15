@@ -4,6 +4,7 @@ import { resolve } from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { stampPwaRelease } from './scripts/stamp-pwa-release.mjs';
+import { previewReleaseAssets } from './scripts/preview-release-assets.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -42,6 +43,11 @@ const privateRuntimeDirs = new Set(['worker', 'scripts']);
 export default defineConfig({
   base: './',
   plugins: [{
+    name: 'local-preview-release-assets',
+    configurePreviewServer(server) {
+      server.middlewares.use(previewReleaseAssets(resolve(server.config.root, server.config.build.outDir)));
+    }
+  }, {
     name: 'phone-api-monitor-shell',
     transformIndexHtml: {
       order: 'head',
