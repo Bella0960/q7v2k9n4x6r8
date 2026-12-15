@@ -365,10 +365,15 @@
       var worldbook = policy.buildWorldbookInjectionText(chosen, {
         completeEntries:true, currentText:String(options.currentText || ''),
         recentMessages:Array.isArray(options.recentMessages) ? options.recentMessages.slice(-8) : [],
-        maxEntries:maxEntries, maxChars:1000000
+        // PhoneAPI currently enforces a 24,000 Unicode-code-point input ceiling.
+        // The final assembled request still checks all other required sections.
+        maxEntries:maxEntries, maxChars:24000, rejectOverflow:true
       });
       return {ok:true,worldbook:worldbook,activeBookCount:chosen.length};
-    } catch (_) { return {ok:false,code:'worldbook-activation'}; }
+    } catch (error) {
+      return {ok:false,code:error && error.code === 'WORLDBOOK_BUDGET_EXCEEDED'
+        ? 'worldbook-budget' : 'worldbook-activation'};
+    }
   }
 
   // All independent chat routes (including the two offline modes) use the same
