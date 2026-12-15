@@ -252,31 +252,36 @@ test('forum list rejects silently ignored localStorage writes',()=>{
 });
 
 
-test('switching a role between two worlds never rewrites old comments or duplicates its own posts',()=>{
-  const start=home.indexOf('function forumFallbackPost(role,index)');
+test('switching worlds only offers missing roles for real generation; existing comments never change',()=>{
+  const start=home.indexOf('function buildGeneratedRolePost(');
   const end=home.indexOf('\nlet roleImageQueueBusy=',start);
   assert.ok(start>=0&&end>start);
   const role={id:'role-1',name:'虚构角色甲'};
   let active={id:'academy',name:'校园',roleTopics:['社团日常']};
-  let saves=0;
+  let saves=0,pending=[];
   const ctx={posts:[],Date,forumRoleList:()=>[role],forumRoleId:x=>String(x.id),
     forumRoleBio:()=>'人物基础设定',getForumTheme:()=>active,
-    save:()=>{saves++;return true},generateRolePosts:()=>{}};
-  const api=runInNewContext(home.slice(start,end)+'\n({ensureRolePosts,getPosts:()=>posts})',ctx);
+    save:()=>{saves++;return true},generateRolePosts:targets=>{pending=targets;}};
+  const api=runInNewContext(home.slice(start,end)+'\n({ensureRolePosts,buildGeneratedRolePost,getPosts:()=>posts})',ctx);
   api.ensureRolePosts();
-  const campus=api.getPosts()[0];
-  assert.equal(campus.id,'role_academy_role-1');
-  campus.comments.push({text:'校园中的旧评论'});
-  campus.likes=9;
+  assert.equal(api.getPosts().length,0,'no fabricated post before successful generation');
+  assert.equal(pending[0].postId,'role_academy_role-1');
+  const campus=api.buildGeneratedRolePost(pending[0],active,{roleId:'role-1',title:'社团活动',body:'实际生成的正文'},active.roleTopics);
+  assert.ok(campus);
+  campus.comments.push({text:'校园中的旧评论'});campus.likes=9;
+  api.getPosts().push(campus);
   const original=JSON.stringify(campus);
   active={id:'xiuxian',name:'修仙界',roleTopics:['宗门八卦']};
   api.ensureRolePosts();
-  assert.equal(api.getPosts().length,2);
+  assert.equal(pending[0].postId,'role_xiuxian_role-1');
+  assert.equal(api.getPosts().length,1);
   assert.equal(JSON.stringify(campus),original);
-  assert.ok(api.getPosts().some(p=>p.id==='role_xiuxian_role-1'));
-  active={id:'academy',name:'校园',roleTopics:['社团日常']};
+  assert.equal(api.buildGeneratedRolePost(pending[0],active,{roleId:'role-1',post:null},active.roleTopics),null);
+  assert.equal(api.buildGeneratedRolePost(pending[0],active,{roleId:'wrong',title:'a',body:'b'},active.roleTopics),null);
+  const other=api.buildGeneratedRolePost(pending[0],active,{roleId:'role-1',title:'宗门',body:'实际生成的正文'},active.roleTopics);
+  api.getPosts().push(other);
+  pending=[];active={id:'academy',name:'校园',roleTopics:['社团日常']};
   api.ensureRolePosts();
-  assert.equal(api.getPosts().length,2);
-  assert.equal(JSON.stringify(campus),original);
-  assert.equal(saves,2);
+  assert.equal(pending.length,0);assert.equal(api.getPosts().length,2);
+  assert.equal(JSON.stringify(campus),original);assert.equal(saves,0);
 });
