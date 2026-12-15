@@ -324,6 +324,7 @@
   .simulator-stage {
     display: flex !important;
     width: 100vw !important;
+    min-height: 100vh !important;
     min-height: 100dvh !important;
     padding: 0 !important;
     margin: 0 !important;
@@ -336,6 +337,7 @@
   .app-frame {
     width: min(100vw, 760px) !important;
     max-width: 760px !important;
+    height: 100vh !important;
     height: 100dvh !important;
     max-height: none !important;
     margin-inline: auto !important;
@@ -411,6 +413,7 @@
   .forum-app {
     width: min(100%, 760px) !important;
     max-width: 760px !important;
+    height: 100vh !important;
     height: 100dvh !important;
     margin-inline: auto !important;
     box-shadow: none !important;
