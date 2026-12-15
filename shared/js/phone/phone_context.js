@@ -190,15 +190,18 @@
             if (!moments && timelineReaders) posts = timelineReaders.read();
             var rolePrompt = timelineReaders?.role || timeline?.buildRolePrompt;
             var groupPrompt = timelineReaders?.group || timeline?.buildGroupPrompt;
-            var options = {accountId:account, viewerIds:[roleId], now:now, isFriend:friends.isFriend};
+            var momentSources = [];
+            var options = {accountId:account, viewerIds:[roleId], now:now, isFriend:friends.isFriend,
+                onSource:function(id){momentSources.push(id);}};
             var text = timeline ? (group ? groupPrompt(group.members, posts, options)
                 : rolePrompt(roleId, posts, options)) : '';
             return {source:sourceSnapshot(group), permission:permission, members:group ? group.members.map(function (member) { return String(member.id); }) : [],
+                momentSources:momentSources,
                 text:text + (wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '')};
         }
         var now = Date.now();
         var initial = snapshot();
-        return {text:initial.text, verify:function () {
+        return {text:initial.text, momentSources:initial.momentSources.slice(), accountId:account, verify:function () {
             friends.verify();
             if (JSON.stringify(snapshot()) !== JSON.stringify(initial)) throw new Error('CHAT_PERMISSION_CHANGED');
         },
@@ -472,6 +475,47 @@
             record.type === 'group_private' || record.type === 'group_game_private');
     }
 
+    function hasMomentSource(memory) {
+        return !!(memory && typeof memory === 'object' &&
+            (Object.prototype.hasOwnProperty.call(memory,'sourceMomentIds') ||
+             Object.prototype.hasOwnProperty.call(memory,'sourceMomentId') ||
+             Object.prototype.hasOwnProperty.call(memory,'sourceMomentAccountId') || memory.source === 'moments'));
+    }
+    // An app or chat may keep the raw records for editing/export, but a model
+    // receives a fresh, permission-checked selection. No storage mutation.
+    NS.prepareMemoryRecall = function (roleId, list) {
+        list = Array.isArray(list) ? list : [];
+        roleId = String(roleId);
+        var tagged = list.filter(hasMomentSource);
+        var ordinary = list.filter(function(memory){return !hasMomentSource(memory);});
+        if (!tagged.length) return {records:list,sourceIds:[],verify:function(){}};
+        var account = currentAccount(), timeline = global.RolePublicTimeline;
+        function allowed() {
+            if (!account || currentAccount() !== account || !timeline?.canRecallMemory) return [];
+            var roles = Storage.result?.getCharacters?.();
+            if (!roles?.ok || !Array.isArray(roles.value) ||
+                roles.value.filter(function(r){return r && String(r.id) === roleId;}).length !== 1) return [];
+            var posts = Storage.result?.getMoments?.();
+            if (!posts?.ok || !Array.isArray(posts.value)) return [];
+            var authority = global.RoleFriendshipAuthority;
+            var friends = NS.prepareFriendAudience(authority?.read?.bind(authority));
+            return tagged.filter(function(memory) {
+                return timeline.canRecallMemory(memory, posts.value, {accountId:account,viewerIds:[roleId],isFriend:friends.isFriend});
+            });
+        }
+        var accepted;
+        try { accepted = allowed(); } catch (_) { accepted = []; }
+        var keep = new Set(accepted), sources = [];
+        accepted.forEach(function(memory){sources.push(...timeline.memorySourceIds(memory));});
+        return {records:list.filter(function(memory){return !hasMomentSource(memory) || keep.has(memory);}),
+            sourceIds:Array.from(new Set(sources)).sort(),
+            verify:function(){
+                if (!accepted.length) return;
+                var current = new Set(allowed());
+                if (!accepted.every(function(memory){return current.has(memory);})) throw new Error('MOMENT_MEMORY_AUDIENCE_CHANGED');
+            }};
+    };
+
     function readRoleMemories(contactId) {
         var result = Storage.result?.rawGet?.('chat_memories_' + contactId, 'array');
         if (!result || result.error?.code === 'NOT_FOUND') {
@@ -483,8 +527,10 @@
         var memories = result ? result.value : Storage.getMemories(contactId);
         var roleScoped = result?.ok && (result.meta?.source === 'chat_memories_' + contactId ||
             result.meta?.source === 'phone_data_v2');
+        // Generic cross-app prompts cannot reuse social-derived memory without
+        // explicit scene authorization. Preserve records in storage for the owner.
         return (Array.isArray(memories) ? memories : []).filter(function (memory) {
-            if (!memory || isPrivateGroupRecord(memory)) return false;
+            if (!memory || isPrivateGroupRecord(memory) || hasMomentSource(memory)) return false;
             var owner = memory.sourceRoleId;
             return owner != null ? String(owner) === String(contactId) : roleScoped;
         });
