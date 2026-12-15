@@ -25,6 +25,24 @@
     // Interim fail-closed gate for comment generation. Old custom visibility
     // was populated from @mentions; that is NOT reliable audience authorization.
     // Do not rewrite saved posts or infer access from names or mention IDs.
+    // Publication-time snapshot: new contacts do not gain old restricted posts.
+    function buildAudience(mode, selectedIds, roles) {
+        var ids = Array.isArray(roles) ? roles.filter(function (r) {
+            return r && r.id != null && String(r.id).trim();
+        }).map(function (r) { return String(r.id); }) : [];
+        var counts = new Map();
+        ids.forEach(function (id) { counts.set(id, (counts.get(id) || 0) + 1); });
+        ids = ids.filter(function (id) { return counts.get(id) === 1; });
+        var selected = Array.isArray(selectedIds) ? new Set(selectedIds.map(String)) : new Set();
+        if (mode === 'public' || mode === 'private') return { visibility:mode, visibleTo:[], audienceVersion:1, audienceMode:mode };
+        if (mode === 'friends') return { visibility:'friends', visibleTo:ids, audienceVersion:1, audienceMode:mode };
+        if (mode === 'custom' || mode === 'except') return {
+            visibility:'custom', visibleTo:ids.filter(function (id) {
+                return mode === 'custom' ? selected.has(id) : !selected.has(id);
+            }), audienceVersion:1, audienceMode:mode
+        };
+        return null;
+    }
     function canRoleComment(post, roleId, options) {
         options = options || {};
         if (!post || typeof post !== 'object' || roleId == null || !String(roleId)) return false;
@@ -35,7 +53,14 @@
         if (post.deleted || post.deletedAt || post.revoked || post.revokedAt ||
             post.retracted || post.retractedAt || post.active === false ||
             (post.accountId != null && post.accountId !== options.accountId)) return false;
+        if (post.revokedIds != null && (!Array.isArray(post.revokedIds) || post.revokedIds.map(String).includes(id))) return false;
         if (post.visibility === 'public') return true;
+        if (post.visibility === 'private') return false;
+        if (post.audienceVersion != null) {
+            if (post.audienceVersion !== 1 || !['custom','friends'].includes(post.visibility) ||
+                !Array.isArray(post.visibleTo) || !post.visibleTo.every(function (v) { return typeof v === 'string' && v.length > 0; })) return false;
+            return post.visibleTo.includes(id);
+        }
         if (post.visibility !== 'friends') return false;
         var author = String(post.authorId == null ? '' : post.authorId);
         // The current user's saved contacts can see the user's friends-only post.
@@ -144,5 +169,5 @@
         }
         return text;
     }
-    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, canRoleComment: canRoleComment, getRoleProfile: getRoleProfile, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
+    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, canRoleComment: canRoleComment, buildAudience: buildAudience, getRoleProfile: getRoleProfile, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
 })(typeof window !== 'undefined' ? window : globalThis);
