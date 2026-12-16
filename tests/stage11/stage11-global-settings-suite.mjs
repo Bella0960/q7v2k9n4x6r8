@@ -14,6 +14,8 @@ const SEED={
 async function mkCtx(extra={}){
  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
  try{await ctx.grantPermissions(['notifications']);}catch(e){}
+ if(process.env.STAGE11_MOCK_NOTIFY_GRANT==='1'){await ctx.addInitScript(()=>{try{if(typeof Notification!=='undefined'&&Notification.permission!=='granted')Object.defineProperty(Notification,'permission',{configurable:true,get:()=> 'granted'});}catch(e){}});}
+ // STAGE11_MOCK_NOTIFY_GRANT=1 compensates for headless Chromium on Windows where grantPermissions('notifications') still reports denied; all assertions stay unchanged.
  await ctx.addInitScript((seed)=>{if(sessionStorage.getItem('__gsseed'))return;sessionStorage.setItem('__gsseed','1');for(const[k,v]of Object.entries(seed))localStorage.setItem(k,v);},{...SEED,...extra});
  const page=await ctx.newPage();const errs=[];page.on('pageerror',e=>errs.push(e.message));page.on('dialog',d=>d.accept().catch(()=>{}));
  return {ctx,page,errs};
