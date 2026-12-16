@@ -1569,3 +1569,12 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - `chat/chat/chat-detail.html`：修复模拟语音切换时上一条 `.voice-wave[data-playing]` 与 `i.on` 声波状态未复位、定时器句柄被覆盖的问题；自然播完和 `pagehide` 均清理当前动画状态。语音仍为既有“时长选择 + 文本模拟”方案，未接入真实录音。
 - 新增 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4；Windows 联动回归 `chat-history-atomic`、`chat-selection-delete-atomic`、`storage-quota-reliability`、`chat-phone-storage-primary-guard` 与壁纸测试合计 99/99；`r91-chat-ui-contract` 30/30。
 - 本批仅为 Node 级回归，未进行 Android 真机、MI PAD 4、软键盘、PWA 安装、弱网或真实 AI/云服务验收；这些项目继续 NOT VERIFIED/BLOCKED。未合并、未部署、未删除真实用户壁纸或聊天数据。
+
+### 2026-12-16 · Stage 12 手机设置几何审计与存储/备份链路复核
+
+- 新增 `tests/stage12/stage12-settings-audit.mjs`，按 `320×568、360×800、375×812、390×844、414×896、430×932` 六档视口逐页打开全局设置 01–13，记录 shadow host、滚动容器、`document.scrollWidth`、越界元素、页面异常和截图。
+- 首轮 78 个页面均无文档级横向溢出；脚本报出的设置 09 元素经定位为横向容器中未激活的 `.subpage`（整体位于视口右侧），设置 03/04 的 2px 装饰节点只有不足 2px 可见交集，均非真实横向溢出。审计脚本随后改为只统计与可视区有实质交集的越界元素；320/390 复跑 26/26 无横向溢出。完整截图与 JSON 保存在本机 `D:\MAOMAO\cache\stage12-settings-audit-v1\`，脚本修正后的 smoke 证据在 `stage12-settings-audit-v2-smoke\`。
+- 320×568 桌面探针：`.pages-container` 高 476px，首页滚动内容 `scrollHeight=543/clientHeight=460`，分页点位于 466–472px，Dock 位于 476–542px；未发现横向溢出或 Dock 覆盖 Dock 自身，但矮屏首屏需纵向滚动才能看全第三/四行。该尺寸不在负责人最新手机宽度主清单且涉及已签收桌面密度，本批未贸然改视觉母版，列为矮屏候选问题，待真机/所有者视觉确认。
+- 沿用 4188 端口 Stage 11 `dist` 静态服务执行设置回归；本批未修改设置运行时代码或 CSS。`STAGE11_MOCK_NOTIFY_GRANT=1` 下 `stage11-global-settings-suite.mjs` 57/57 通过（首次未设置通知授权模拟时 04 推送开关按浏览器权限拒绝，属测试前置条件，不是产品回归）。
+- 存储与备份补充 Node 回归：`backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75；`theme-store-expansion`、`media-backup` 与 Stage12 壁纸墓碑测试合计 20/20。既有测试覆盖账号 scope、跨账号切换、备份模块边界、媒体 Blob、空数组不覆盖、恢复失败回滚和壁纸迁移；未发现需要在本批扩大重写的新缺口。
+- 上述仍为桌面 Chromium/Node 与静态构建证据，不代表 Android 真机、MI PAD 4、软键盘、PWA、弱网、真实 AI/云账号或音视频通过。
