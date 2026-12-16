@@ -909,6 +909,185 @@
       };
     }
 
+    function installDirectoryBridges() {
+      if (!runtime || typeof runtime.listContacts !== 'function') return;
+
+      function escapeHtml(value) {
+        return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
+        });
+      }
+
+      function safeImage(value) {
+        value = String(value || '');
+        return /^(https?:\/\/|data:image\/|blob:)/i.test(value) ? value : '';
+      }
+
+      function initialLetter(name) {
+        var first = String(name || '').trim().charAt(0).toUpperCase();
+        return /^[A-Z]$/.test(first) ? first : '#';
+      }
+
+      function avatarMarkup(person, extraClass) {
+        var image = safeImage(person.avatar);
+        return '<span class="photo sheet-photo ' + (extraClass || '') + '" data-v21-avatar="' +
+          escapeHtml(image) + '" data-v21-fallback="' + escapeHtml(String(person.name || '?').slice(0, 1)) +
+          '" aria-hidden="true"></span>';
+      }
+
+      function contactRow(person, index) {
+        var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
+        var handle = person.handle ? escapeHtml(person.handle) : typeLabel;
+        return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
+          escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
+          '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
+          '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
+          avatarMarkup(person) + '</span>' +
+          '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
+          '<span class="mono muted">' + handle + ' · ' + typeLabel + '</span></span>' +
+          '<span class="mono muted fold-glyph">+</span></button>' +
+          '<div class="drawer"><div><div class="contact-actions">' +
+          '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
+          '<button type="button" data-v21-action="profile">[ 查看资料 ]</button>' +
+          '</div></div></div></div>';
+      }
+
+      function renderContacts() {
+        var root = document.querySelector('#p-contacts .contacts');
+        if (!root) return;
+        var data = runtime.listContacts();
+        var directory = root.querySelector('.contact-directory');
+        root.querySelectorAll(':scope > .letter,:scope > .contact').forEach(function (node) { node.remove(); });
+
+        var people = data.roles.concat(data.groups);
+        if (!people.length) {
+          root.insertAdjacentHTML('beforeend', '<p class="list-empty">暂无角色或群聊。可先在角色档案中创建。</p>');
+          return;
+        }
+
+        var groups = new Map();
+        people.forEach(function (person) {
+          var letter = initialLetter(person.name);
+          if (!groups.has(letter)) groups.set(letter, []);
+          groups.get(letter).push(person);
+        });
+
+        var html = '';
+        Array.from(groups.keys()).sort(function (a, b) {
+          if (a === '#') return 1;
+          if (b === '#') return -1;
+          return a < b ? -1 : 1;
+        }).forEach(function (letter) {
+          html += '<div class="letter">' + escapeHtml(letter) + '</div>';
+          groups.get(letter).forEach(function (person, index) {
+            html += contactRow(person, index);
+          });
+        });
+        root.insertAdjacentHTML('beforeend', html);
+
+        root.querySelectorAll('[data-v21-avatar]').forEach(function (node) {
+          var image = node.getAttribute('data-v21-avatar');
+          if (image) node.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+        });
+        if (typeof window.syncDrawer === 'function') {
+          root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
+        }
+      }
+
+      function syncMe() {
+        var profile = runtime.listContacts().profile;
+        var page = document.getElementById('p-me');
+        if (!page) return;
+        var name = page.querySelector('.me-portrait .name');
+        var handle = page.querySelector('.me-portrait .mono');
+        var bio = page.querySelector('.me-portrait .bio');
+        var avatar = page.querySelector('.me-portrait .sheet-photo');
+        if (name) name.textContent = profile.name || '我';
+        if (handle) handle.textContent = profile.raw.wechatId || profile.raw.account || profile.raw.wechat_id || '@MAO';
+        if (bio) {
+          var signature = profile.raw.sign || profile.raw.signature || profile.raw.signatureText || '';
+          bio.textContent = signature || '尚未设置个性签名。';
+        }
+        if (avatar) {
+          var image = safeImage(profile.raw.avatar || profile.raw.avatarUrl || profile.raw.portrait);
+          if (image) avatar.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+        }
+        var stats = page.querySelectorAll('.me-stats .stat strong');
+        if (stats[0]) stats[0].textContent = String(runtime.listContacts().roles.length).padStart(2, '0');
+        if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
+      }
+
+      window.v21OpenConversation = function (id, type, name) {
+        if (!id || !name) return;
+        runtime.open({ id: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
+        if (typeof window.openChat === 'function') window.openChat(String(name));
+        runtime.refresh();
+        try {
+          var query = new URLSearchParams({ chat: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
+          window.history.replaceState(null, '', 'r21.html?' + query.toString());
+        } catch (_) {}
+      };
+
+      function showProfile(person) {
+        if (!person) return;
+        var signature = person.signature || '暂无签名或角色说明。';
+        if (typeof window.showOverlay !== 'function') return;
+        window.showOverlay(
+          '<div class="sysheader"><span>PROFILE</span><span>' + (person.type === 'group' ? 'GROUP' : 'ROLE') + '</span></div>' +
+          '<div class="profile-sheet"><span class="photo sheet-photo" data-v21-overlay-avatar></span>' +
+          '<div><div class="serif" style="font-size:24px;letter-spacing:2px;margin-bottom:8px">' + escapeHtml(person.name) + '</div>' +
+          '<span class="mono muted">' + escapeHtml(person.handle || '') + '</span></div></div>' +
+          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0;margin-bottom:25px">' +
+          escapeHtml(signature) + '</p>' +
+          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
+          '<button class="primary" data-v21-profile-chat>[ SEND ]</button></div>'
+        );
+        var avatarNode = document.querySelector('#overlay [data-v21-overlay-avatar]');
+        var image = safeImage(person.avatar);
+        if (avatarNode && image) avatarNode.style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+        var send = document.querySelector('#overlay [data-v21-profile-chat]');
+        if (send) {
+          send.addEventListener('click', function () {
+            if (typeof window.closeOverlay === 'function') window.closeOverlay();
+            window.v21OpenConversation(person.id, person.type, person.name);
+          });
+        }
+      }
+
+      document.addEventListener('click', function (event) {
+        var actionButton = event.target.closest && event.target.closest('[data-v21-action]');
+        if (!actionButton) return;
+        var row = actionButton.closest('[data-v21-contact]');
+        if (!row) return;
+        var person = {
+          id: row.dataset.v21Contact,
+          type: row.dataset.v21Type,
+          name: row.dataset.v21Name
+        };
+        var data = runtime.listContacts();
+        var full = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(person.id); }) || person;
+        if (actionButton.dataset.v21Action === 'chat') {
+          window.v21OpenConversation(full.id, full.type, full.name);
+        } else if (actionButton.dataset.v21Action === 'profile') {
+          showProfile(full);
+        }
+      });
+
+      var originalRouteForDirectory = window.renderRoute;
+      if (typeof originalRouteForDirectory === 'function') {
+        window.renderRoute = function (page) {
+          var result = originalRouteForDirectory.apply(this, arguments);
+          if (page === 'contacts') window.setTimeout(renderContacts, 0);
+          if (page === 'me') window.setTimeout(syncMe, 0);
+          return result;
+        };
+      }
+      window.__MAO_V21_SYNC_DIRECTORY__ = renderContacts;
+      window.__MAO_V21_SYNC_ME__ = syncMe;
+    }
+
+    installDirectoryBridges();
+
     if (chatId && chatName) {
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });

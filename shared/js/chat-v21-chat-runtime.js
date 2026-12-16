@@ -291,6 +291,37 @@
     });
   };
 
+  NS.listContacts = function () {
+    return {
+      profile: profile(),
+      roles: characters().map(function (item) {
+        return {
+          id: String(item.id),
+          type: 'role',
+          name: String(item.name || item.nickname || item.title || item.id),
+          handle: String(item.wechatId || item.account || item.characterId || ''),
+          avatar: String(item.avatar || item.avatarUrl || item.portrait || ''),
+          signature: String(item.signature || item.sign || item.description || item.persona || '')
+        };
+      }),
+      groups: groups().map(function (item) {
+        return {
+          id: String(item.id),
+          type: 'group',
+          name: String(item.groupName || item.name || item.title || item.id),
+          handle: String(item.groupNumber || item.wechatId || ''),
+          avatar: String(item.avatar || item.cover || ''),
+          signature: String(item.notice || item.description || '')
+        };
+      })
+    };
+  };
+
+  NS.listMoments = function () {
+    var list = readJSON('moments', []);
+    return Array.isArray(list) ? list : [];
+  };
+
   NS.listFavorites = function () {
     var targets = [];
     characters().forEach(function (item) {
