@@ -594,7 +594,7 @@ function toast(){return undefined;}
     if (!host || host.shadowRoot) return;
     const root = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
-    style.textContent = ':host{display:block;position:absolute;inset:0;overflow:hidden} :host(.hide){display:none}' + p.css;
+    style.textContent = ':host{display:block;position:absolute;top:0;right:0;bottom:0;left:0;inset:0;overflow:hidden} :host(.hide){display:none}' + p.css;
     root.append(style);
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;
