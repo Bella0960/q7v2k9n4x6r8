@@ -1590,3 +1590,11 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
 - 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
 - 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
+
+## 2026-12-16 STAGE13-SETTINGS-09 · 对话体验二级页
+
+#654 59f3dc17f778d651917ef0d9939301c1276d6892 独立分支 codex/mao-stage13-settings-subpages-20261216，总控 Bella0960/web-runtime-lab#10。前两批 #655、#656 最新远端工作流分别 4/4、6/6 成功。
+
+- 修复前 Chromium 合成触控 360px 下，连续打开音效、震动、长按，后两页 x=-25、y=-22/-31。滚动宿主的 transform 把固定子页带离视口。settings/settings.html 仅调整 09 外壳的定位和动画承载层，子页打开时让出 INDEX 的点击范围，返回时恢复。
+- 自审一检查定位、滚动和返回层级，visual-proof/_verify-settings-v9-visual-freeze.mjs 对指定基线确认 13 个 PAGES 的 CSS、DOM、脚本逐字节一致。外壳 CSS 和 JS 有变动。自审二 npm run build 后 CHROMIUM_PATH=/usr/bin/chromium node visual-proof/_verify-settings-09-subpages.mjs 在 360/375/390/393/412/430 下三个子页对齐、正文宽度、BACK 返回及最终 INDEX 通过。node tests/chat-regression-contract.test.mjs 139/139。
+- 未真机验收，未部署。无数据格式修改，回退对应增量即可。后续核对真实键盘与设置横竖屏切换。
