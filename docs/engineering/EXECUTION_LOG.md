@@ -1553,3 +1553,10 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 性能 smoke（390，3 次中位数）：首页 ready 231ms/load 236ms/1 次 78ms 长任务/Heap 1.32MB；列表 128/148ms/0 长任务；详情 333/366ms/1 次 87ms/Heap 2.75MB；120 条详情 340/361ms/1 次 87ms/3.01MB；8 次切页 DOM 636/138/551/174 稳定，强制 GC 后 Heap 1.22–2.44MB 稳定；旧 v1 报告历史性能数据保留。真机性能 NOT VERIFIED。
 - 旧二级页缺签收原件（my-moments/edit-profile/shake/real-friends/npc-friends/files/mask、wallet/music 旧壳）仍可从新版入口到达且被既有测试锁定，BLOCKED 待所有者裁定；未猜稿、未删除、未放宽断言。
 - 报告 `docs/engineering/STAGE11-MOBILE-CANDIDATE-REPORT-20261216.md`，交接 `docs/engineering/STAGE11-HANDOFF-20261216.md`，证据 `docs/engineering/stage11-mobile-evidence/`（含 `Stage11-mobile-evidence-20261216.zip`）。自评 90/100，低于 95 未签收；未合并 main、未部署 QA/生产、未改 Worker、未改已签收视觉母版/用户数据结构。
+
+### 2026-12-16 · Stage 11 移动分支远程保存与交接（PR #653）
+
+- Windows 本地因 `Recv failure: Connection was reset` 无法直接 push，已通过 `FileBatchUpload` 把测试/文档/证据压缩包传至云主机 `vm`，在 `/home/user/mao-work/stage11-mobile-remote` 还原并按相同内容提交推送：`c8645c4`（测试补充，tree `4996d1ab9e1ad575a0fb10e17884cf52ee2c422e` 与本地 `acd3fbe93` 一致）、`12ee127`（报告/交接/证据/日志，tree `aa2f70c201a68c4b40fbffa8cfa607acd5c64518` 与本地 `cb71c4181` 一致）。
+- 新建移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）；旧 v1 Draft PR #652 保持不动。
+- GitHub 远端分支 `fix/mao-stage11-mobile-20261216` 已包含源码修复、`tests/stage11/` 测试、报告、交接、原件 SHA-256 记录、测试输出与完整证据 zip；不含 API Key、密码、真实聊天记录或隐私。
+- 本提交仅补充 PR #653 与远程 HEAD 记录（文档同步提交），不改变任何产品代码、测试断言或已签收视觉母版。候选自评仍为 90/100，未达 95，未签收；真机缺口与缺原件旧二级页仍按报告标 NOT VERIFIED / BLOCKED。

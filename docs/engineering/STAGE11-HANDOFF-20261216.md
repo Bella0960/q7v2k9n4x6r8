@@ -9,11 +9,12 @@
 - 分支：`fix/mao-stage11-mobile-20261216`
 - 基线：`fix/mao-chrome61-stage10-20261215` / `dfc1ad171df4c3cfa1a3924bda643c046ec7432f`
 - 运行时代码基线：`7441dcf1ac59d7d5359833f939ecd6ebc2655658`
-- 本交接文档提交前的代码/测试 HEAD：`16953ce14`（完整 SHA 用 `git rev-parse HEAD`；文档提交后分支 HEAD 会前进一个 docs commit）
-- 工作区状态：代码与测试已提交，无未提交产品源码修改；可在提交后运行 `git status -sb` 确认 `## fix/mao-stage11-mobile-20261216...origin/fix/mao-stage11-mobile-20261216` 无改动
+- 当前远端 HEAD（2026-12-16 完成远程保存）：`12ee127d2e2b85d540e529359963bdfa10071e71`（`docs` 提交），其父为 `c8645c4`（`test` 提交）；内容等价于 Windows 本地 `cb71c4181` / `acd3fbe93`（两对提交 tree 哈希完全一致：`aa2f70c201a68c4b40fbffa8cfa607acd5c64518` / `4996d1ab9e1ad575a0fb10e17884cf52ee2c422e`）
+- 工作区状态：代码、测试与文档已全部提交，无未提交的产品源码修改；Windows 因 GitHub 连接被重置无法 fetch，本地分支暂时显示 ahead 2，但 tree 内容与远端完全一致；恢复网络后执行 `git fetch origin fix/mao-stage11-mobile-20261216 && git reset --soft origin/fix/mao-stage11-mobile-20261216` 即可对齐提交指针（保留工作区）
 - 旧 v1 候选：`fix/mao-stage11-20261216` HEAD `68efb6c89f92fc2ae87b4af3e172d17dd54149eb`，Draft PR #652（勿合并，勿覆盖）；本移动分支从该提交切出，已包含 v1 提交
-- 本地未提交/未推送：本轮无；原本地 `05a973683` 已由云端重建提交 `91512489dea4f719daec6ef2e835489a96207866` 推送并同步（内容相同，仅测试文件末尾换行差异）
-- 最终测试构建 Release：`40981455999b54be4f3125a4`（源码至 `9151248`；`16953ce` 仅测试）
+- 本移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）
+- 本地未提交/未推送：无产品源码未提交；本地两个提交已等 tree 同步为远端 `c8645c4` / `12ee127` 并推送
+- 最终测试构建 Release：`40981455999b54be4f3125a4`（源码至 `9151248`；`16953ce`、`c8645c4`、`12ee127` 仅测试/文档/证据）
 - 证据目录：`docs/engineering/stage11-mobile-evidence/`（测试 `.out`/`.json`、关键截图 `screenshots/`、完整 zip `Stage11-mobile-evidence-20261216.zip`、测试服务器 `serve-dist.mjs`）
 - 报告：`docs/engineering/STAGE11-MOBILE-CANDIDATE-REPORT-20261216.md`；旧 v1 报告保留于 `docs/engineering/STAGE11-CANDIDATE-REPORT-20261216.md`
 
@@ -87,10 +88,12 @@ node tests\stage11\stage11-perf-smoke.mjs
   - `0ff1a32545d09b5b60f3fcf9735a959625e1b1a1` 手机浅色/日记/设置外壳/赴约样式修复
   - `4b9f94e05136a6df8fed136347e15efcbd2d693f` Chrome61/MIUI CSS 构建期与运行时回退 + settings host 定位
   - `91512489dea4f719daec6ef2e835489a96207866` V19 加号面板旧内核遮罩回退 + CSS 单测
-  - `16953ce14` 可移植 Stage 11 浏览器回归套件 + 六尺寸审计 + 性能 smoke + 通知权限测试环境支持
-  - 文档提交：本报告、交接、证据包、EXECUTION_LOG（`git log -1 --oneline` 查看）
-- 旧 PR #652 仍为旧 v1 分支，不合并；本分支的 Draft PR 通过 GitHub 分支页/`gh pr list --head fix/mao-stage11-mobile-20261216` 查找。
+  - `16953ce14` 可移植 Stage 11 浏览器回归套件（8 个 suite）
+  - `c8645c4` 六尺寸手机审计 `stage11-mobile-audit.mjs`、性能 smoke `stage11-perf-smoke.mjs`、全局设置通知权限测试环境支持（与 Windows `acd3fbe93` tree 一致）
+  - `12ee127` 候选报告、交接文档、执行日志、`docs/engineering/stage11-mobile-evidence/` 证据与截图 zip（与 Windows `cb71c4181` tree 一致）
+- 旧 PR #652 仍为旧 v1 分支，不合并；本移动分支 Draft PR 为 https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`）。
 - 远程保存范围：源码修改、分支提交、`tests/stage11/` 测试文件、`.out`/`.json` 测试结果、66+36 张完整截图与关键截图 zip、原件哈希记录、报告与交接文档；未上传凭据/真实聊天记录/隐私。
+- Windows 本地因网络 `Connection was reset` 无法直接 push；已通过 `FileBatchUpload` 投递压缩包到云主机 `vm`，在 `/home/user/mao-work/stage11-mobile-remote` 还原、按相同内容提交并推送。恢复网络后 Windows 本地执行 `git fetch` 对齐即可。
 
 ## 5. 原件清单、SHA-256 与缺件
 

@@ -6,7 +6,9 @@
 Stage 10 基线：`fix/mao-chrome61-stage10-20261215` / `dfc1ad171df4c3cfa1a3924bda643c046ec7432f`  
 运行时代码基线：`7441dcf1ac59d7d5359833f939ecd6ebc2655658`  
 旧 v1 候选分支：`fix/mao-stage11-20261216` / `68efb6c89f92fc2ae87b4af3e172d17dd54149eb`（Draft PR #652）  
-最终构建 Release：`40981455999b54be4f3125a4`（源码包含至 `91512489dea4f719daec6ef2e835489a96207866`；后续 `16953ce` 仅测试文件）  
+本移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）  
+远端 HEAD：`12ee127d2e2b85d540e529359963bdfa10071e71`（内容等价于 Windows 本地 `cb71c4181`；文档同步提交后指针再前进一次）  
+最终构建 Release：`40981455999b54be4f3125a4`（源码包含至 `91512489dea4f719daec6ef2e835489a96207866`；后续 `16953ce`、`c8645c4`、`12ee127` 仅测试/文档/证据文件）  
 证据目录：`docs/engineering/stage11-mobile-evidence/`（含完整截图压缩包 `Stage11-mobile-evidence-20261216.zip`）
 
 ## 1. 结论与评分
@@ -26,10 +28,11 @@ Stage 10 基线：`fix/mao-chrome61-stage10-20261215` / `dfc1ad171df4c3cfa1a3924
 | `0ff1a32545d09b5b60f3fcf9735a959625e1b1a1`（已推送） | 手机浅色可读性、日记 V19 V4 底栏碰撞、设置 V9 外壳滚动/头部避让、赴约重复样式加载 | `chat/chat/chat.html`、`chat/chat/chat-settings.html`、`chat/contacts/contacts.html`、`chat/moments/moments.html`、`profile/profile.html`、`chat/chat/group-play.html`、`diary/diary.html`、`chat/date/date.html`、`settings/js/v9-real-bridge.js`（9 文件，+24/−8） |
 | `4b9f94e05136a6df8fed136347e15efcbd2d693f`（已推送） | Chrome 61/MIUI Browser CSS 构建期 + 运行时回退（`inset`、`gap`、`env()`、inline style、设置内嵌 PAGES CSS）；设置 shadow host 绝对定位锚修复 | `scripts/transpile-chrome61.mjs`、`settings/settings.html`、`shared/js/compat/chrome61-compat.js`（3 文件，+393/−28） |
 | `91512489dea4f719daec6ef2e835489a96207866`（已推送） | 旧内核缺 `backdrop-filter` 时加 `html.mao-no-backdrop`；V19 加号面板遮罩回退 `rgba(248,248,246,.98)`；新增单测 | `chat/chat/chat-detail.html`、`shared/js/compat/chrome61-compat.js`、`tests/chrome61-css-compat.test.mjs`（3 文件，+64） |
-| `16953ce14`（已推送） | 将 Stage 11 浏览器回归套件移植为仓库内可移植测试；加六尺寸手机审计和性能 smoke；补充 Windows 无头通知权限测试环境变量 | `tests/stage11/` 10 个文件 |
-| 文档提交（本报告） | 报告、交接文档、证据、`EXECUTION_LOG.md` 追加 | `docs/engineering/STAGE11-MOBILE-CANDIDATE-REPORT-20261216.md`、`docs/engineering/STAGE11-HANDOFF-20261216.md`、`docs/engineering/stage11-mobile-evidence/`、`docs/engineering/EXECUTION_LOG.md` |
+| `16953ce14`（已推送） | 将 Stage 11 浏览器回归套件移植为仓库内可移植测试 | `tests/stage11/` 8 个 suite |
+| `c8645c4`（已推送，与本地 `acd3fbe93` tree 一致） | 新增六尺寸手机审计 `stage11-mobile-audit.mjs`、性能 smoke `stage11-perf-smoke.mjs`；全局设置套件支持 Windows 无头通知权限测试环境变量 | `tests/stage11/stage11-mobile-audit.mjs`、`tests/stage11/stage11-perf-smoke.mjs`、`tests/stage11/stage11-global-settings-suite.mjs` |
+| `12ee127`（已推送，与本地 `cb71c4181` tree 一致） | 报告、交接文档、证据、`EXECUTION_LOG.md` 追加；文档同步提交补 PR #653 远程保存记录 | `docs/engineering/STAGE11-MOBILE-CANDIDATE-REPORT-20261216.md`、`docs/engineering/STAGE11-HANDOFF-20261216.md`、`docs/engineering/stage11-mobile-evidence/`、`docs/engineering/EXECUTION_LOG.md` |
 
-说明：最初本地提交 `05a973683d0e0c1cb32ca383707fcad2e1e38d3b` 因 Windows GitHub 连接失败未推送；随后在云主机从远端分支按相同内容重建为 `9151248` 并推送（与本地提交仅测试文件末尾换行差异，tree 对比确认），Windows 分支已同步到远端提交，历史提交仍保留在本地 reflog。
+说明：最初本地提交 `05a973683d0e0c1cb32ca383707fcad2e1e38d3b` 因 Windows GitHub 连接失败未推送；随后在云主机从远端分支按相同内容重建为 `9151248` 并推送（与本地提交仅测试文件末尾换行差异，tree 对比确认）。本轮本地 `acd3fbe93`、`cb71c4181` 同样因 Windows `Connection was reset` 无法 push，已通过交接压缩包在云主机重建为 `c8645c4`、`12ee127` 并推送，tree 哈希分别完全一致；Windows 本地 Git 历史仍保留原提交。
 
 ## 3. 缺陷修复前后说明
 
