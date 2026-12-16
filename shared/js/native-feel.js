@@ -155,21 +155,32 @@
        动画结束(animationend)立即摘掉类，避免 transform 长期挂在 html 上
        影响 fixed 定位与毛玻璃；reduced-motion 下动画被禁用、无 animationend，
        由 600ms 超时兜底摘除。 */
+    var activeEnterCleanup = null;
     function playEnter(mode) {
+        if (activeEnterCleanup) activeEnterCleanup();
         var de = document.documentElement;
         var enterCls = 'nf-enter-' + mode;
-        de.classList.add('nf-enter', enterCls);
         var done = false;
+        var timer = null;
         function cleanup() {
             if (done) return;
             done = true;
+            de.removeEventListener('animationend', onAnimationEnd);
+            if (timer !== null) clearTimeout(timer);
             de.classList.remove('nf-enter', enterCls);
+            if (activeEnterCleanup === cleanup) activeEnterCleanup = null;
         }
-        de.addEventListener('animationend', function (e) {
+        function onAnimationEnd(e) {
             if (e.target === de) cleanup();   /* 子元素动画冒泡不算 */
-        });
-        setTimeout(cleanup, 600);
+        }
+        activeEnterCleanup = cleanup;
+        de.classList.add('nf-enter', enterCls);
+        de.addEventListener('animationend', onAnimationEnd);
+        timer = setTimeout(cleanup, 600);
     }
+    window.addEventListener('pagehide', function () {
+        if (activeEnterCleanup) activeEnterCleanup();
+    });
 
     showPage();
 

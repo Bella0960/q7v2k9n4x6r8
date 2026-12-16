@@ -56,7 +56,17 @@
     area.dataset.archiveSnowMounted='true';doc.body.appendChild(canvas);
     const motion=root.matchMedia('(prefers-reduced-motion: reduce)');
     let w=0,h=0,frame=0,last=0,time=0,rectTime=0,rects=[],flakes=[],piles=[],mouse={x:null,y:null,px:null,py:null,radius:50};
-    let dpr=0,hostRect=null;
+    let dpr=0,hostRect=null,rectMap=new Map();
+    let suspended=false,lastPreferenceCheck=-Infinity,preferenceKey='',preferenceOn=true;
+    // Local storage is synchronous. Sample on the existing geometry cadence,
+    // not every animation frame; explicit lifecycle/storage events force a read.
+    function preference(t,force){
+      const k=currentKey(role);
+      if(force||k!==preferenceKey||t-lastPreferenceCheck>=100){
+        preferenceKey=k;lastPreferenceCheck=t;preferenceOn=read(root.localStorage,k);
+      }
+      return preferenceOn;
+    }
     // Keep the same collision candidates, but measure only the ones near the screen.
     let targetsDirty=true,targets=new Set(),nearby=new Set();
     const intersection=typeof root.IntersectionObserver==='function' && typeof root.MutationObserver==='function'
@@ -82,7 +92,7 @@
       for(const el of nextTargets)if(!targets.has(el))intersection.observe(el);
       targets=nextTargets;
     }
-    function allowed(){return !doc.hidden&&!motion.matches&&enabled(role)&&(!opts.active||opts.active())&&area.isConnected;}
+    function allowed(t,force){return !suspended&&!doc.hidden&&!motion.matches&&area.isConnected&&(!opts.active||opts.active())&&preference(t,force);}
     function resize(){
       const a=area.getBoundingClientRect();
       const left=Math.max(0,a.left),top=Math.max(0,a.top),right=Math.min(root.innerWidth,a.right),bottom=Math.min(root.innerHeight,a.bottom);
@@ -94,7 +104,7 @@
       if(nw!==w||nh!==h||ratio!==dpr){w=nw;h=nh;dpr=ratio;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
     }
     function collect(){
-      resize();if(!hostRect||!w||!h){rects=[];return;}
+      resize();if(!hostRect||!w||!h){rects=[];rectMap.clear();return;}
       if(intersection)refreshTargets();
       const visibleTargets=intersection ? [...nearby].sort((a,b)=>
         (a.compareDocumentPosition(b)&root.Node.DOCUMENT_POSITION_FOLLOWING)?-1:1)
@@ -103,6 +113,7 @@
         const r=el.getBoundingClientRect();
         return {el,top:r.top-hostRect.top,left:Math.max(0,r.left-hostRect.left),right:Math.min(w,r.right-hostRect.left),visible:r.width>0&&r.height>0&&r.top>=hostRect.top&&r.top<=hostRect.bottom&&r.right>hostRect.left&&r.left<hostRect.right};
       }).filter(r=>r.visible&&r.right>r.left);
+      rectMap.clear();for(const rect of rects)rectMap.set(rect.el,rect);
     }
     function near(x,y){
       if(mouse.x===null||mouse.y===null)return false;
@@ -119,15 +130,14 @@
       ctx.beginPath();ctx.arc(x,y,r,pile?Math.PI:0,2*Math.PI);ctx.fill();
     }
     function animate(t){
-      frame=0;if(!allowed()){stop();return;}
+      frame=0;if(!allowed(t,false)){stop();return;}
       if(!rectTime||t-rectTime>=100){collect();rectTime=t;}
       if(!w||!h){frame=root.requestAnimationFrame(animate);return;}
       const dt=last?Math.min((t-last)/16.67,2):1;last=t;time+=dt;
       ctx.clearRect(0,0,w,h);
       if(flakes.length<120)flakes.push(spawn());
-      const map=new Map(rects.map(r=>[r.el,r]));
       for(let i=piles.length-1;i>=0;i--){
-        const p=piles[i],r=map.get(p.el);
+        const p=piles[i],r=rectMap.get(p.el);
         if(!p.el.isConnected){piles.splice(i,1);continue;}
         if(!r)continue;
         const x=Math.min(r.right,r.left+p.dx),y=r.top-2-p.layer;
@@ -159,11 +169,13 @@
         intersection.disconnect();intersection.takeRecords();mutations.disconnect();
         targets.clear();nearby.clear();targetsDirty=true;
       }
-      flakes=[];piles=[];rects=[];mouse={x:null,y:null,px:null,py:null,radius:50};
-      ctx.clearRect(0,0,w,h);canvas.style.display='none';
+      flakes=[];piles=[];rects=[];rectMap.clear();mouse={x:null,y:null,px:null,py:null,radius:50};
+      // Drop the backing bitmap while inactive; resize recreates it on resume.
+      canvas.width=0;canvas.height=0;w=0;h=0;dpr=0;hostRect=null;
+      canvas.style.display='none';
     }
     function sync(){
-      if(!allowed()){stop();return;}
+      if(!allowed(root.performance?.now?.()??Date.now(),true)){stop();return;}
       canvas.style.display='block';
       if(!frame){
         if(mutations)mutations.observe(area,{subtree:true,childList:true,attributes:true,attributeFilter:['class']});
@@ -173,8 +185,7 @@
     function sweep(e){
       if(!frame||!hostRect)return;
       mouse.px=mouse.x;mouse.py=mouse.y;mouse.x=e.clientX-hostRect.left;mouse.y=e.clientY-hostRect.top;
-      const map=new Map(rects.map(r=>[r.el,r]));
-      piles=piles.filter(p=>{const r=map.get(p.el);return !r||!near(Math.min(r.right,r.left+p.dx),r.top-2-p.layer);});
+      piles=piles.filter(p=>{const r=rectMap.get(p.el);return !r||!near(Math.min(r.right,r.left+p.dx),r.top-2-p.layer);});
       flakes=flakes.filter(f=>!near(f.x,f.y));
     }
     for(const type of ['pointerdown','pointermove'])area.addEventListener(type,sweep,{passive:true});
@@ -182,8 +193,8 @@
     area.addEventListener('scroll',()=>{rectTime=0;},{passive:true});
     root.addEventListener('resize',()=>{rectTime=0;sync();});
     root.addEventListener('storage',e=>{if(!e.key||e.key.includes('archive_v19_text_snow:'))sync();});
-    root.addEventListener('pagehide',stop);
-    root.addEventListener('pageshow',sync);
+    root.addEventListener('pagehide',()=>{suspended=true;stop();});
+    root.addEventListener('pageshow',()=>{suspended=false;sync();});
     doc.addEventListener('visibilitychange',sync);
     if(motion.addEventListener)motion.addEventListener('change',sync);
     else if(motion.addListener)motion.addListener(sync);
