@@ -305,6 +305,26 @@
       if (typeof window.renderDrawer === 'function') window.renderDrawer();
     }
 
+    var initialSignature = profile.sign || profile.signature || profile.signatureText || '';
+    if (initialSignature) {
+      localStorage.setItem('v19.r31.signature', String(initialSignature).slice(0, 8));
+      if (typeof window.drawSignature === 'function') window.drawSignature();
+    }
+    var originalSaveSignature = window.saveSignature;
+    if (typeof originalSaveSignature === 'function') {
+      window.saveSignature = function () {
+        var result = originalSaveSignature.apply(this, arguments);
+        try {
+          var next = localStorage.getItem('v19.r31.signature') || '';
+          var current = readJSON('myProfile', {});
+          current.sign = next;
+          current.signature = next;
+          writeJSON('myProfile', current);
+        } catch (_) {}
+        return result;
+      };
+    }
+
     var originalGo = window.go;
     window.go = function (page) {
       if (page && page !== 'home') {
@@ -371,6 +391,7 @@
     var chatId = window.__MAO_V21_CHAT_ID__;
     var chatName = window.__MAO_V21_CHAT_NAME__;
     var chatType = window.__MAO_V21_CHAT_TYPE__;
+    var runtime = window.MaoV21Chat;
 
     var originalGo = window.go;
     window.go = function (page, root) {
@@ -382,20 +403,79 @@
       return originalGo.call(this, page, root);
     };
 
-    window.sendMsg = function (event) {
+    function quoteSnapshot() {
+      try {
+        var draft = document.getElementById('quoteDraft');
+        if (!draft || draft.hidden) return null;
+        var clone = draft.cloneNode(true);
+        clone.querySelectorAll('button').forEach(function (button) { button.remove(); });
+        var text = clone.textContent.replace(/\s+/g, ' ').trim();
+        return text ? { text: text } : null;
+      } catch (_) { return null; }
+    }
+
+    function reportChatError(code) {
+      var messages = {
+        MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
+        CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
+        GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
+        NO_AVAILABLE_GROUP_SPEAKER: '当前没有可发言的群成员，请检查群成员或禁言设置。',
+        MISSING_ROLE_CONTEXT: '角色人设、世界书或全局协议未完整读取，已停止本轮请求。',
+        WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
+        CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
+        EMPTY_REPLY: '模型没有返回有效文本，本轮回复未写入。',
+        HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
+      };
+      gapOverlay('CHAT SERVICE', messages[code] || ('聊天服务暂时不可用：' + code));
+    }
+
+    window.sendMsg = async function (event) {
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
-      gapOverlay('SEND BRIDGE PENDING', 'R21 输入区视觉已接入，但正式发送 / AI 生成接口尚未桥接到这版 DOM。');
+      var input = document.getElementById('messageInput');
+      var text = input ? input.value.trim() : '';
+      if (!text) return;
+      if (!runtime || typeof runtime.sendText !== 'function') {
+        reportChatError('RUNTIME_UNAVAILABLE');
+        return;
+      }
+      if (runtime.isBusy()) {
+        if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
+        return;
+      }
+
+      var quote = quoteSnapshot();
+      var result = await runtime.sendText(text, { quote: quote });
+      if (!result || result.ok === false) {
+        reportChatError(result && result.code || 'SEND_FAILED');
+        return;
+      }
+      if (input) {
+        input.value = '';
+        input.style.height = 'auto';
+      }
+      if (quote && typeof window.clearChatQuote === 'function') window.clearChatQuote();
+      if (result.code === 'MISSING_API_KEY') reportChatError('MISSING_API_KEY');
     };
-    window.v19GenerateReply = function () {
-      gapOverlay('GEN BRIDGE PENDING', '自动生成入口已保留；真实角色生成接口尚未接入 R21 消息流。');
+
+    window.v19GenerateReply = async function () {
+      if (!runtime || typeof runtime.generate !== 'function') {
+        reportChatError('RUNTIME_UNAVAILABLE');
+        return;
+      }
+      if (runtime.isBusy()) return;
+      var result = await runtime.generate();
+      if (!result || result.ok === false) reportChatError(result && result.code || 'GENERATION_FAILED');
     };
+
     window.sendMoney = function () {
       gapOverlay('PAYMENT BRIDGE PENDING', '红包 / 转账视觉组件已保留，当前不写入任何交易或消息数据。');
     };
 
     if (chatId && chatName) {
       window.setTimeout(function () {
+        if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });
         if (typeof window.openChat === 'function') window.openChat(chatName);
+        if (runtime) runtime.refresh();
       }, 0);
     } else {
       var page = params.get('page');

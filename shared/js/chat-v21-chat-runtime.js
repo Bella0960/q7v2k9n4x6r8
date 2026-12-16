@@ -1,0 +1,490 @@
+/*
+ * MAOMAO Chat V21 business bridge — core conversation runtime.
+ * Visual pages own DOM; this module only connects existing storage, context,
+ * history atomic writer and chat transport. It never renders a legacy page.
+ */
+(function (global) {
+  'use strict';
+
+  var NS = global.MaoV21Chat = { version: 1 };
+  var current = null;
+  var busy = false;
+  var streamTimer = 0;
+  var streamText = '';
+
+  function readJSON(key, fallback) {
+    try {
+      var raw = global.localStorage.getItem(key);
+      if (raw == null || raw === '') return fallback;
+      return JSON.parse(raw);
+    } catch (_) { return fallback; }
+  }
+
+  function writeJSON(key, value) {
+    global.localStorage.setItem(key, JSON.stringify(value));
+  }
+
+  function uid(prefix) {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      return prefix + global.crypto.randomUUID();
+    }
+    return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+  }
+
+  function toast(message) {
+    try {
+      if (typeof global.toast === 'function') global.toast(String(message || ''));
+    } catch (_) {}
+  }
+
+  function profile() {
+    var p = readJSON('myProfile', {});
+    return {
+      name: String(p.nickname || p.name || p.wechatId || '我').trim() || '我',
+      raw: p
+    };
+  }
+
+  function characters() {
+    var list = readJSON('ai_custom_characters', []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function groups() {
+    var list = readJSON('phone_groups', []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function findCharacter(id) {
+    id = String(id == null ? '' : id);
+    return characters().find(function (item) {
+      return item && String(item.id) === id;
+    }) || null;
+  }
+
+  function findGroup(id) {
+    id = String(id == null ? '' : id);
+    return groups().find(function (item) {
+      return item && String(item.id) === id;
+    }) || null;
+  }
+
+  NS.open = function (selection) {
+    if (!selection || !selection.id) return null;
+    var type = selection.type === 'group' ? 'group' : 'role';
+    var entity = type === 'group' ? findGroup(selection.id) : findCharacter(selection.id);
+    var name = String(selection.name || (entity && (entity.name || entity.groupName || entity.title)) || '聊天');
+    current = {
+      id: String(selection.id),
+      type: type,
+      name: name,
+      entity: entity,
+      openedAt: Date.now()
+    };
+    return current;
+  };
+
+  NS.current = function () { return current; };
+
+  function historyKey(id) { return 'chat_history_' + String(id); }
+
+  function loadRaw(id) {
+    var list = readJSON(historyKey(id), []);
+    return Array.isArray(list) ? list.filter(function (m) { return m && typeof m === 'object'; }) : [];
+  }
+
+  function appendMessages(id, messages) {
+    if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.appendManyIf === 'function') {
+      return global.ChatHistoryAtomic.appendManyIf(id, messages, null, []).then(function (result) {
+        if (!result || result.ok === false) {
+          var code = result && result.error && result.error.code || 'HISTORY_WRITE_FAILED';
+          throw new Error(code);
+        }
+        return loadRaw(id);
+      });
+    }
+    var list = loadRaw(id);
+    messages.forEach(function (message) {
+      if (!message.mid) message.mid = uid('mid_');
+      list.push(message);
+    });
+    writeJSON(historyKey(id), list);
+    return Promise.resolve(list);
+  }
+
+  function messagePlainText(message) {
+    if (!message || typeof message !== 'object') return '';
+    var direct = message.text != null ? message.text : (message.content != null ? message.content : message.message);
+    if (typeof direct === 'string' && direct.trim()) return direct;
+    if (Array.isArray(direct)) {
+      return direct.map(function (part) {
+        if (typeof part === 'string') return part;
+        if (part && typeof part.text === 'string') return part.text;
+        if (part && typeof part.content === 'string') return part.content;
+        return '';
+      }).filter(Boolean).join('\n');
+    }
+    var map = {
+      image: '[图片]', voice: '[语音]', sticker: '[表情]', packet: '[红包]',
+      transfer: '[转账]', file: '[文件]', location: '[位置]', call: '[通话]',
+      momentShare: '[朋友圈分享]', card: '[名片]', todo: '[待办]', poll: '[投票]',
+      chain: '[接龙]', gameResult: '[游戏结果]'
+    };
+    return map[message.type] || '';
+  }
+
+  function toViewMessage(message, fallbackName) {
+    if (!message || typeof message !== 'object') return null;
+    if (message.type === 'date') return { type: 'date', text: message.text || '' };
+    if (message.type === 'system' || message.type === 'sys') {
+      return { type: 'sys', text: message.text || '' };
+    }
+    var mine = message.role === 'user' || message.from === 'me';
+    var view = {
+      mid: message.mid,
+      from: mine ? 'me' : 'them',
+      name: mine ? profile().name : String(message.name || message.authorName || fallbackName || ''),
+      text: messagePlainText(message),
+      time: message.time || Date.now()
+    };
+    if (message.quote && message.quote.text) {
+      view.quote = { text: String(message.quote.text).slice(0, 120) };
+    }
+    if (message.type === 'voice') {
+      view.type = 'voice';
+      view.duration = message.duration || message.text || 0;
+      view.transcript = message.transcript || '';
+    }
+    if (message.type === 'sticker') {
+      view.type = 'sticker';
+      view.photo = message.photo || message.image || '';
+    }
+    if (message.type === 'image') {
+      view.type = 'image';
+      view.photo = message.image || message.photo || message.url || '';
+      if (!view.photo) view.text = message.text || '[图片]';
+    }
+    if ((message.type === 'packet' || message.type === 'transfer') && (message.amount != null)) {
+      view.type = message.type;
+      view.amount = message.amount;
+      view.opened = !!message.opened;
+      view.packetStatus = message.packetStatus;
+    }
+    return view;
+  }
+
+  function renderViews(rawList, streaming) {
+    if (!current) return;
+    var state = global.__MAO_V21_R21_STATE__;
+    if (!state) return;
+    var views = rawList.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
+    if (streaming) {
+      views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text });
+    }
+    state.messages[current.name] = views;
+    if (state.page === 'chat' && typeof global.renderChat === 'function') {
+      global.renderChat();
+      if (typeof global.scrollChat === 'function') global.scrollChat();
+    }
+  }
+
+  NS.refresh = function () {
+    if (!current) return;
+    renderViews(loadRaw(current.id));
+  };
+
+  function memoryText(roleId) {
+    try {
+      var result = global.MemoryRecall && global.MemoryRecall.getMemoriesResult
+        ? global.MemoryRecall.getMemoriesResult(roleId)
+        : { ok: true, value: readJSON('chat_memories_' + roleId, []) };
+      var list = result && result.ok ? result.value : [];
+      if (!Array.isArray(list) || !list.length) return '';
+      var score = global.MemoryRecall && global.MemoryRecall.memoryValue;
+      return list.slice()
+        .sort(function (a, b) {
+          var sa = typeof score === 'function' ? score(a) : Number(a.importance || 3);
+          var sb = typeof score === 'function' ? score(b) : Number(b.importance || 3);
+          return sb - sa;
+        })
+        .slice(0, 12)
+        .map(function (item) { return '- ' + String(item.content || item.text || '').trim(); })
+        .filter(function (line) { return line.length > 3; })
+        .join('\n');
+    } catch (_) { return ''; }
+  }
+
+  function selectGroupSpeaker(group, text, history) {
+    if (!group || !Array.isArray(group.members)) return null;
+    var members = group.members.filter(function (member) {
+      if (!member || member.id == null) return false;
+      var id = String(member.id);
+      if (id === 'user' || id === 'me' || member.isUser === true || member.type === 'user') return false;
+      if (member.muted === true || member.isMuted === true) {
+        if (!member.mutedUntil || Number(member.mutedUntil) <= Date.now()) return true;
+        return false;
+      }
+      return true;
+    });
+    if (!members.length) return null;
+    var previous = null;
+    for (var i = history.length - 1; i >= 0; i -= 1) {
+      var m = history[i];
+      if (m && (m.role === 'assistant' || m.role === 'received') && (m.memberId || m.name)) {
+        previous = m.memberId || m.name;
+        break;
+      }
+    }
+    if (global.GroupChatPolicy && typeof global.GroupChatPolicy.selectSpeaker === 'function') {
+      var selected = global.GroupChatPolicy.selectSpeaker({
+        availableMembers: members,
+        members: group.members,
+        text: text || '',
+        previousSpeakerId: previous,
+        isFollowup: false,
+        allowFallback: true
+      });
+      if (selected && selected.member) return selected.member;
+    }
+    return members[0];
+  }
+
+  function buildSystemPrompt(speaker, options) {
+    options = options || {};
+    var user = profile();
+    var envelope = null;
+    if (global.MAOMAOChatRoleContext && typeof global.MAOMAOChatRoleContext.buildSavedSourceEnvelope === 'function') {
+      envelope = global.MAOMAOChatRoleContext.buildSavedSourceEnvelope({
+        role: speaker,
+        group: options.group || undefined,
+        conversationId: current.id,
+        currentText: options.text || '',
+        recentMessages: options.recent || [],
+        userName: user.name
+      });
+    }
+    if (!envelope || envelope.ok === false) {
+      var code = envelope && envelope.code || 'ROLE_CONTEXT_UNAVAILABLE';
+      throw new Error(code);
+    }
+
+    var sections = [envelope.expandedProtocol];
+    var identityGuide = global.MAOMAOChatRoleContext.buildIdentityAnswerGuidance;
+    if (typeof identityGuide === 'function') sections.push(identityGuide(speaker));
+
+    var memories = memoryText(speaker.id);
+    if (memories) sections.push('[长期记忆]\n' + memories);
+
+    if (current.type === 'group' && options.group) {
+      var groupName = options.group.name || options.group.groupName || current.name;
+      sections.push(
+        '[当前群聊]\n群名：' + groupName + '\n' +
+        '你本轮只代表群成员「' + (speaker.name || speaker.nickname || '成员') + '」发言，' +
+        '不能代替用户或其他成员说话。群内其他成员的发言使用【群成员 名称】标记。'
+      );
+    }
+    sections.push('[输出要求]\n直接输出角色消息正文；不要输出模型解释、接口状态或系统说明。');
+    return {
+      system: sections.filter(Boolean).join('\n\n'),
+      envelope: envelope,
+      memories: memories
+    };
+  }
+
+  function buildApiMessages(rawHistory, systemPrompt, speaker) {
+    var messages = [{ role: 'system', content: systemPrompt }];
+    rawHistory.slice(-40).forEach(function (m) {
+      var text = messagePlainText(m);
+      if (!text) return;
+      if (m.type === 'date' || m.type === 'system') return;
+      if (m.role === 'user') {
+        var quote = m.quote && m.quote.text ? '（引用：' + m.quote.text + '）\n' : '';
+        messages.push({ role: 'user', content: quote + text });
+      } else {
+        var name = m.name || m.authorName || (speaker && speaker.name) || current.name;
+        var content = current.type === 'group' ? '【群成员 ' + name + '】\n' + text : text;
+        messages.push({ role: 'assistant', content: content });
+      }
+    });
+    var last = messages[messages.length - 1];
+    if (last && last.role === 'assistant') messages.push({ role: 'user', content: '(继续)' });
+    return messages;
+  }
+
+  function aiConfig() {
+    var config = readJSON('api_settings', {});
+    return {
+      apiKey: String(config.apiKey || '').trim(),
+      baseUrl: String(config.baseUrl || 'https://api.openai.com/v1').trim(),
+      model: String(config.model || 'gpt-4o-mini').trim(),
+      temperature: config.temperature != null ? config.temperature : 0.7,
+      maxTokens: config.maxTokens,
+      topP: config.topP,
+      fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels : []
+    };
+  }
+
+  function requestFields(model, config) {
+    var fields = { model: model, temperature: config.temperature, stream: true };
+    if (Number(config.maxTokens) > 0) fields.max_tokens = Math.floor(Number(config.maxTokens));
+    if (Number(config.topP) > 0 && Number(config.topP) < 1) fields.top_p = Number(config.topP);
+    return fields;
+  }
+
+  function paint(text, speakerName) {
+    streamText = String(text || '');
+    if (streamTimer) return;
+    streamTimer = global.setTimeout(function () {
+      streamTimer = 0;
+      if (!current) return;
+      var raw = loadRaw(current.id);
+      renderViews(raw, { text: streamText, name: speakerName });
+    }, 60);
+  }
+
+  function clearPaint() {
+    if (streamTimer) {
+      global.clearTimeout(streamTimer);
+      streamTimer = 0;
+    }
+    streamText = '';
+    NS.refresh();
+  }
+
+  async function runGeneration(options) {
+    if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
+    if (busy) throw new Error('CHAT_BUSY');
+    busy = true;
+    try {
+      var history = loadRaw(current.id);
+      var group = null;
+      var speaker = null;
+      var speakerName = current.name;
+
+      if (current.type === 'group') {
+        group = current.entity || findGroup(current.id);
+        var member = selectGroupSpeaker(group, options.text || '', history);
+        if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
+        speaker = findCharacter(member.id) || member;
+        speakerName = speaker.name || speaker.nickname || member.name || '群成员';
+      } else {
+        speaker = current.entity || findCharacter(current.id);
+        if (!speaker) throw new Error('CHARACTER_NOT_FOUND');
+        speakerName = speaker.name || current.name;
+      }
+
+      var context = buildSystemPrompt(speaker, {
+        text: options.text || '',
+        recent: history.slice(-20),
+        group: group
+      });
+      var apiMessages = buildApiMessages(history, context.system, speaker);
+      var config = aiConfig();
+      if (!config.apiKey) throw new Error('MISSING_API_KEY');
+
+      var fields = requestFields(config.model, config);
+      if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
+        var fit = global.PhoneContext.fitChatMessages(apiMessages, fields, [context.memories].filter(Boolean));
+        if (!fit || fit.ok === false) throw new Error((fit && fit.code) || 'CONTEXT_BUDGET');
+      }
+
+      var result = await global.MAOMAOChatService.sendTurnStream({
+        apiMessages: apiMessages,
+        requestFields: fields,
+        apiConfig: config,
+        connectMs: 60000,
+        onPaint: function (text) { paint(text, speakerName); }
+      });
+      if (!result || result.ok === false) {
+        throw new Error(result && result.code || 'CHAT_SERVICE_DENIED');
+      }
+      var streamResult = result.streamResult || {};
+      var fullText = String(streamResult.fullText || streamText || '').trim();
+      if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
+        fullText = global.AIResponseParser.chatText(fullText).trim();
+      }
+      if (!streamResult.ok || !fullText) {
+        throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
+      }
+
+      var reply = {
+        mid: uid('mid_'),
+        role: 'assistant',
+        type: 'text',
+        text: fullText,
+        time: Date.now()
+      };
+      if (current.type === 'group') {
+        reply.name = speakerName;
+        reply.memberId = String(speaker.id);
+      }
+      await appendMessages(current.id, [reply]);
+      clearPaint();
+      return reply;
+    } finally {
+      busy = false;
+      if (streamTimer) {
+        global.clearTimeout(streamTimer);
+        streamTimer = 0;
+      }
+      streamText = '';
+    }
+  }
+
+  NS.sendText = async function (text, options) {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    text = String(text || '').trim();
+    if (!text || busy) return { ok: false, code: busy ? 'BUSY' : 'EMPTY' };
+
+    var quote = options && options.quote ? options.quote : null;
+    var userMessage = {
+      mid: uid('mid_'),
+      role: 'user',
+      type: 'text',
+      text: text,
+      time: Date.now()
+    };
+    if (quote && quote.mid) {
+      userMessage.quote = {
+        mid: quote.mid,
+        text: quote.text,
+        fromRole: quote.fromRole,
+        authorName: quote.authorName
+      };
+    }
+
+    try {
+      await appendMessages(current.id, [userMessage]);
+      NS.refresh();
+    } catch (error) {
+      return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
+    }
+
+    if (!aiConfig().apiKey) {
+      toast('尚未配置 API Key，消息已保存');
+      return { ok: true, persisted: true, reply: null, code: 'MISSING_API_KEY' };
+    }
+
+    try {
+      var reply = await runGeneration({ text: text });
+      return { ok: true, persisted: true, reply: reply };
+    } catch (error) {
+      NS.refresh();
+      return { ok: false, persisted: true, code: error.message || 'GENERATION_FAILED' };
+    }
+  };
+
+  NS.generate = async function () {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    try {
+      var reply = await runGeneration({ text: '' });
+      return { ok: true, reply: reply };
+    } catch (error) {
+      NS.refresh();
+      return { ok: false, code: error.message || 'GENERATION_FAILED' };
+    }
+  };
+
+  NS.isBusy = function () { return busy; };
+})(window);
