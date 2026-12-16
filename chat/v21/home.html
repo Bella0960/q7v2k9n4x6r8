@@ -822,6 +822,9 @@ syncLyricEffect();
 .r34-restore button{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:34px;font:12px var(--serif);letter-spacing:.7px;color:#777}.r34-restore button span:last-child{font:10px var(--mono)}
 @media(max-width:350px){.memo-head{gap:4px}.memo-count{font-size:7px;letter-spacing:0}.memo-add{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.drawer-open .sig-word span{animation:none}.memo-row .memo-circle,.memo-row .memo-circle::after,.memo-ink{transition:none!important}}
+/* R35: align the name/time row with the portrait photo center; avatar size and position stay untouched. */
+#p-home .conversation{align-items:flex-start}
+#p-home .conversation .data{padding-top:17.5px}
 </style>
 <script id="r34-script">
 const hiddenKey='v19.r34.drawer.hidden';let hiddenModules=new Set();try{const a=JSON.parse(localStorage.getItem(hiddenKey)||'[]');if(Array.isArray(a))hiddenModules=new Set(a.filter(k=>modules.some(m=>m.dataset.module===k)))}catch(e){}
