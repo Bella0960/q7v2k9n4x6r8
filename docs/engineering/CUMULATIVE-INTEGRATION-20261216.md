@@ -125,7 +125,8 @@ npm run build
 | PWA 导航、SW 生命周期、发布戳、账号资源门禁 | 33 |
 | 朋友圈/论坛/共享上下文/受众/记忆 | 87 |
 | 转场与落雪资源生命周期 | 7 |
-| **合计** | **505** |
+| 语音气泡、网络截止、壁纸去重等补充回归 | 30 |
+| **合计** | **535** |
 
 另有构建后检查 3 项通过。以上均为 Node、静态、存储模拟或策略契约测试，不能替代 Android 真机、MI PAD 4、弱网、真实云端账号或真实模型 API 验收。
 
@@ -135,7 +136,9 @@ npm run build
 - `tests/stage13/chat-ime.browser.mjs`：360/375/390/393/412/430 单聊与群聊 IME 组合态、keyCode 229、SEND/GEN、刷新后仅发送一次通过。
 - `visual-proof/_verify-settings-09-subpages.mjs`：360/375/390/393/412/430 下声音、触感、长按三个设置子页的几何边界、横向溢出和返回通过。
 
-上述三个脚本在最终 HEAD `0a4058cd` 的最新 `dist` 上已复跑通过：抽屉 7 个宽度、IME 单聊/群聊探测与刷新一次性发送、设置 09 三个子页在 6 个宽度下共 18 组几何检查均为 exit 0。
+上述三个脚本在最终运行代码提交 `0a4058cd` 的最新 `dist` 上已复跑通过：抽屉 7 个宽度、IME 单聊/群聊探测与刷新一次性发送、设置 09 三个子页在 6 个宽度下共 18 组几何检查均为 exit 0。
+
+另用移动模拟视口对最终 `dist` 做了 6 宽度 × 12 个主要页面的横向溢出巡检，共 72 组全部通过（320/360/375/390/414/430；桌面入口、聊天列表、单聊、通讯录、朋友圈、设置、论坛、赴约、日记、相遇、记忆、小说）。原始结果：`docs/engineering/stage13-cumulative-width-audit-20261216.json`。该巡检只覆盖首屏文档横向溢出，不等于全部弹层、长列表、键盘和真机手势验收。
 
 这些是桌面 Chromium 移动模拟，不是 Android 真机结果。
 
@@ -159,7 +162,7 @@ Ownership scan incomplete; do not treat this branch as conflict-free.
 Cannot compare with origin/main
 ```
 
-已确认 `origin/main` 为 `d6e8ce64acbfb6e61150e2f1cbf64f52d135e3cd`，而 `git merge-base origin/main HEAD` 无输出：当前远端 main 与累计基线没有共同祖先。禁止为消除该错误合并无关 main、强推或覆盖历史。Draft PR 的 base 应由所有者/Codex 明确选择为 #654 对应集成分支，或先处理 main 历史断层。
+已确认 `origin/main` 为 `d6e8ce64acbfb6e61150e2f1cbf64f52d135e3cd`，而 `git merge-base origin/main HEAD` 无输出。后续 `git rev-parse --is-shallow-repository` 返回 `true`，因此当前更可能是浅克隆历史不足，而不是已证实的无关历史；尝试 `git fetch --deepen` 时 GitHub 连接被重置/超时，尚未补全。禁止为消除该错误合并无关 main、强推或覆盖历史。网络恢复后应先加深历史再重跑 `npm run eng:conflicts`；若补全后仍无 merge-base，再由所有者/Codex 裁定 main 历史断层和 Draft PR base。
 
 ### 6.2 未完成的浏览器/真机验收
 
