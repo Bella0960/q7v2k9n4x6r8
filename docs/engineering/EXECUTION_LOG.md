@@ -1597,3 +1597,7 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 
 - chat/chat/chat-detail.html 仅在输入法组合期或键码 229 时让键盘处理事件。原先两种确认事件均被阻止，触发 sendMsg。自审一核对表单、Shift+Enter、SEND、GEN 及既有发送锁，无视觉或存储改动。自审二以 npm run build 产物运行 CHROMIUM_PATH=/usr/bin/chromium node tests/stage13/chat-ime.browser.mjs，六档模拟宽度 × 单聊群聊均通过，使用替身记录按钮调用，另用真实本地发送链路确认刷新后只显示一条消息。
 - Node 直接运行 tests 下 chat-regression-contract、chat-primary-send-lock、chat-single-send-admission、r91-chat-ui-contract 的 .test.mjs 均通过。记忆 V5 群视图仍需 memory-legacy.html，见 visual-proof/记忆V5-接入回执.md，不清除此入口。Windows 签收包、真机输入法、键盘遮挡、真实服务未验。后续继续核验其余业务入口。无迁移，回退本提交即可。
+
+CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）。三项浏览器套件仍点隐藏的 send-icon-btn。改验可见 SEND 提交与 [GEN|SEND] 文案，仍检查旧主题、重复按钮及群邀请。迟到响应按拦截请求后再失效账号、随后释放响应的顺序验证，同时检查 assistant/received 和原用户消息。#656 工作树系统 Chromium 运行 tests/chat-account-switch.browser.mjs 14/14、tests/group-chat-invite-e2e.test.mjs 3/3、tests/wechat-theme-browser.mjs 15 个页面宽度组合通过。均为合成数据，#655 独立结果以 CI 为准。
+
+#656 同步 tutorial/tutorial.js 输入法与 SEND 说明，tests/tutorial-page-contract.test.mjs 19/19。离线 dist 合成业务回归（visual-proof 脚本仅替换本地浏览器路径和资源读取）memory-v5-fn 17/17、date-v5 7/7、diary-v4 8/8、settings-v9-integration 27/27。390px 2000 条合成长聊天首中尾渲染 12–17 行，未测真机耗时。
