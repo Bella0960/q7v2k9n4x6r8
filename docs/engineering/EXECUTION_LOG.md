@@ -1578,3 +1578,9 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 沿用 4188 端口 Stage 11 `dist` 静态服务执行设置回归；本批未修改设置运行时代码或 CSS。`STAGE11_MOCK_NOTIFY_GRANT=1` 下 `stage11-global-settings-suite.mjs` 57/57 通过（首次未设置通知授权模拟时 04 推送开关按浏览器权限拒绝，属测试前置条件，不是产品回归）。
 - 存储与备份补充 Node 回归：`backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75；`theme-store-expansion`、`media-backup` 与 Stage12 壁纸墓碑测试合计 20/20。既有测试覆盖账号 scope、跨账号切换、备份模块边界、媒体 Blob、空数组不覆盖、恢复失败回滚和壁纸迁移；未发现需要在本批扩大重写的新缺口。
 - 上述仍为桌面 Chromium/Node 与静态构建证据，不代表 Android 真机、MI PAD 4、软键盘、PWA、弱网、真实 AI/云账号或音视频通过。
+
+### 2026-12-16 · MI PAD 4 连接复核与软键盘疑点
+
+- ADB 实测设备仍在线：`4c68e8d device product:clover model:MI_PAD_4`；`adb reverse tcp:4188 tcp:4188` 仍存在，设备浏览器停留在 `http://127.0.0.1:4188/chat/chat/chat-detail.html?id=stage11Role`。
+- 真机截图 `stage12-device-evidence/mi-pad4/`：点击输入框后软键盘弹出，截图中输入条视觉位置异常/贴近键盘上沿，不能作为键盘适配通过证据。通过 MIUI WebView CDP 读取时存在多个历史聊天标签，当前截图标签与首个可调试 target 的视口/坐标未能稳定对应；CDP 读到的 target 为 600×552、`#chat-input` 位于 491–530px，但不能据此排除当前可见标签的键盘遮挡。
+- 本批未在未重新构建、未清理重复标签、未完成单标签复现前盲改键盘 CSS。该问题登记为 Stage12 下一轮最高优先级真机复验项；证据仅证明“旧 Stage11 `dist` 在 MI PAD 4 软键盘场景存在待复核疑点”，不证明 Stage12 存储/语音补丁已在真机生效。
