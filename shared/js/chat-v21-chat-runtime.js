@@ -155,7 +155,12 @@
       time: message.time || Date.now()
     };
     if (message.quote && message.quote.text) {
-      view.quote = { text: String(message.quote.text).slice(0, 120) };
+      view.quote = {
+        mid: message.quote.mid || null,
+        text: String(message.quote.text).slice(0, 120),
+        authorName: message.quote.authorName || message.quote.name || '',
+        fromRole: message.quote.fromRole || ''
+      };
     }
     if (message.type === 'voice') {
       view.type = 'voice';
@@ -165,6 +170,24 @@
     if (message.type === 'sticker') {
       view.type = 'sticker';
       view.photo = message.photo || message.image || '';
+    }
+    if (message.type === 'location') {
+      view.type = 'location';
+      view.text = message.text || message.address || '[位置]';
+      view.address = message.address || '';
+      view.location = message.location || (message.lat != null ? { lat: message.lat, lng: message.lng } : null);
+    }
+    if (message.type === 'card') {
+      view.type = 'card';
+      view.card = message.card || {
+        name: message.name || '',
+        title: message.title || '',
+        text: message.text || ''
+      };
+    }
+    if (message.type === 'file') {
+      view.type = 'file';
+      view.file = message.file || { name: message.text || '[文件]' };
     }
     if (message.type === 'image') {
       view.type = 'image';
@@ -257,6 +280,92 @@
       message.favoritedAt = message.favorite ? Date.now() : null;
       if (!message.favorite) delete message.favoritedAt;
     });
+  };
+
+  NS.saveTranslation = function (mid, translation, language) {
+    return commitMutation(mid, function (message) {
+      message.translation = String(translation || '');
+      message.translationLanguage = String(language || '');
+      message.translationAt = Date.now();
+      message.translationHidden = false;
+    });
+  };
+
+  NS.listFavorites = function () {
+    var targets = [];
+    characters().forEach(function (item) {
+      if (item && item.id != null) {
+        targets.push({ id: String(item.id), type: 'role', name: item.name || item.nickname || String(item.id) });
+      }
+    });
+    groups().forEach(function (item) {
+      if (item && item.id != null) {
+        targets.push({ id: String(item.id), type: 'group', name: item.groupName || item.name || item.title || String(item.id) });
+      }
+    });
+
+    var records = [];
+    var seenConversation = Object.create(null);
+    targets.forEach(function (target) {
+      if (seenConversation[target.id]) return;
+      seenConversation[target.id] = true;
+      loadRaw(target.id).forEach(function (message) {
+        if (!message || message.favorite !== true || message.hiddenInV21 === true || message.type === 'recalled') return;
+        records.push({
+          contactId: target.id,
+          contactName: target.name,
+          conversationType: target.type,
+          message: message,
+          favoritedAt: Number(message.favoritedAt || message.time || 0)
+        });
+      });
+    });
+    return records.sort(function (a, b) { return b.favoritedAt - a.favoritedAt; });
+  };
+
+  NS.translateText = async function (text, targetLanguage) {
+    text = String(text || '').trim();
+    if (!text) return { ok: false, code: 'EMPTY_TEXT' };
+    var config = aiConfig();
+    if (!config.apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    if (!global.MAOMAOChatService || typeof global.MAOMAOChatService.sendTurn !== 'function') {
+      return { ok: false, code: 'CHAT_SERVICE_UNAVAILABLE' };
+    }
+
+    var names = {
+      ZH: '简体中文', EN: 'English', JA: '日本語', KO: '한국어',
+      FR: 'français', ES: 'español', DE: 'Deutsch'
+    };
+    var language = names[targetLanguage] || '简体中文';
+    var system = '[任务]\n你是翻译引擎，只做翻译，不解释、不回答原文。\n' +
+      '目标语言：' + language + '。\n' +
+      '保留人名、地名、数字、URL、消息标记和换行；只输出译文。';
+    var result = await global.MAOMAOChatService.sendTurnStream({
+      apiMessages: [
+        { role: 'system', content: system },
+        { role: 'user', content: text }
+      ],
+      requestFields: {
+        model: config.model,
+        temperature: 0.1,
+        max_tokens: Math.max(800, Number(config.maxTokens) || 1200),
+        top_p: 1,
+        stream: true
+      },
+      apiConfig: config,
+      connectMs: 15000
+    });
+    var streamResult = result && result.streamResult;
+    var translated = streamResult && String(streamResult.fullText || '').trim();
+    if (!result || result.ok === false || !streamResult || streamResult.ok === false || !translated) {
+      return {
+        ok: false,
+        code: (result && result.code) ||
+          (streamResult && streamResult.error && streamResult.error.kind) ||
+          'TRANSLATION_FAILED'
+      };
+    }
+    return { ok: true, text: translated };
   };
 
   function memoryText(roleId) {
@@ -558,6 +667,36 @@
     } catch (error) {
       NS.refresh();
       return { ok: false, persisted: true, code: error.message || 'GENERATION_FAILED' };
+    }
+  };
+
+  NS.appendOutgoing = async function (partial) {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    partial = partial && typeof partial === 'object' ? partial : {};
+    var allowedFields = [
+      'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
+      'amount', 'packetStatus', 'card', 'title', 'address', 'lat', 'lng', 'name',
+      'memberId', 'quote', 'stickerId', 'voiceDuration'
+    ];
+    var message = {
+      mid: uid('mid_'),
+      role: 'user',
+      from: 'me',
+      type: 'text',
+      time: Date.now()
+    };
+    allowedFields.forEach(function (field) {
+      if (partial[field] !== undefined) message[field] = partial[field];
+    });
+    if (!message.text && message.type === 'voice') {
+      message.text = String(message.duration || message.voiceDuration || 0) + ' SEC';
+    }
+    try {
+      await appendMessages(current.id, [message]);
+      NS.refresh();
+      return { ok: true, message: message };
+    } catch (error) {
+      return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
   };
 

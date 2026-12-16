@@ -547,9 +547,9 @@ Object.assign(labelTranslations,{'IMAGE ARCHIVE':'影像档案','EDIT RECORD':'�
 function updateDiaryWordCount(input){const el=$('#wordCount'),n=input.value.trim().length,wasZh=el.classList.contains('translated');el.textContent='[ '+n+' CHARACTERS ]';enableLabelTranslations();if(wasZh){const r=v15LabelState.get(el);if(r)setLabelLanguage(el,r.zh,true)}}
 // V16: all changes are confined to existing chat entry points; no new page.
 function chatQuoteText(m){return m.type==='image'?'[ 图片 ]':m.type==='file'?'[ 文件 ] '+m.file.name:m.type==='sticker'?'[ 表情包 ]':m.type==='packet'?'[ 红包 ]':m.type==='transfer'?'[ 转账 ]':m.type==='voice'?'[ 语音 ] '+(m.transcript||m.text||''):(m.text||'[ 消息 ]')}
-function setChatQuote(m){chatQuotes[state.contact]={text:chatQuoteText(m)};renderQuoteDraft();$('#messageInput').focus()}
+function setChatQuote(m){chatQuotes[state.contact]={mid:m.mid||null,text:chatQuoteText(m),authorName:m.name||'',fromRole:m.from||''};renderQuoteDraft();$('#messageInput').focus()}
 function clearChatQuote(){delete chatQuotes[state.contact];renderQuoteDraft()}
-function renderQuoteDraft(){const el=$('#quoteDraft'),q=chatQuotes[state.contact];if(!el)return;el.hidden=!q;el.innerHTML=q?`<span>${esc(q.text)}</span><button type="button" onclick="clearChatQuote()">[ 取消 ]</button>`:''}
+function renderQuoteDraft(){const el=$('#quoteDraft'),q=chatQuotes[state.contact];if(!el)return;el.hidden=!q;el.innerHTML=q?`<span data-quote-mid="${esc(q.mid||'')}" data-quote-author="${esc(q.authorName||'')}" data-quote-role="${esc(q.fromRole||'')}">${esc(q.text)}</span><button type="button" onclick="clearChatQuote()">[ 取消 ]</button>`:''}
 function appendChatMessage(m,contact=state.contact){const q=chatQuotes[contact];(state.messages[contact]??=[]).push({from:'me',...m,...(q?{quote:{...q}}:{})});delete chatQuotes[contact];if(state.contact===contact&&state.page==='chat'){renderChat();scrollChat()}}
 function pickChatPhoto(camera=false){const contact=state.contact,f=$('#filePicker');f.value='';if(camera)f.setAttribute('capture','environment');else f.removeAttribute('capture');f.onchange=()=>{const file=f.files[0];f.removeAttribute('capture');if(file&&file.type.startsWith('image/'))appendChatMessage({type:'image',photo:URL.createObjectURL(file)},contact)};f.click()}
 function chatFileMenu(){showOverlay(`<div class="sysheader"><span>FILE ARCHIVE</span><span>SELECT</span></div>${row('01','发送本地文件','[ OPEN ]',"pickChatFile()")}${row('02','新建文档','[ CREATE ]',"createChatFile()")}${closeBtn}`)}
@@ -590,6 +590,7 @@ enableLabelTranslations();
 // Mao. V19 supplementary design / batch 01–06. Local prototype only.
 (()=>{
 const favoriteRecords=[],roleStickers=Object.create(null);
+window.__MAO_V21_FAVORITE_RECORDS__=favoriteRecords;
 window.r12FavoriteIndex=m=>favoriteRecords.findIndex(r=>r.contact===state.contact&&r.original===m);
 window.r12Unfavorite=m=>{const i=r12FavoriteIndex(m);if(i>=0){favoriteRecords.splice(i,1);drawFavorites();return true}return false};
 const roleSet=()=>roleStickers[state.contact]??=new Set();
@@ -621,8 +622,9 @@ window.b1StickerDetail=i=>showOverlay(head('STICKER','ARCHIVE')+`<img class="b1-
 const originalMessageMenu=messageMenu;window.messageMenu=function(i){originalMessageMenu(i);const m=state.messages[state.contact]?.[i];if(m?.type==='sticker'&&m.photo){const b=document.createElement('button');b.className='add-option';b.innerHTML='角色表情收藏<span class="mono idx">12</span>';b.onclick=()=>{let n=chatStickerLibrary.indexOf(m.photo);if(n<0)n=chatStickerLibrary.push(m.photo)-1;roleSet().add(n);closeOverlay();toast('已存入角色表情档案')};$('#r12Menu').append(b)}};
 const originalMessageAction=messageAction;
 window.messageAction=function(i,a){if(a===8){const m=state.messages[state.contact]?.[i];if(!m)return;const prior=favoriteRecords.find(r=>r.contact===state.contact&&r.original===m);if(!prior)favoriteRecords.unshift({contact:state.contact,original:m,message:structuredClone(m)});closeOverlay();toast(prior?'已在收藏档案':'已存入收藏档案');return}return originalMessageAction(i,a)};
-const favPad=$('#p-favorites .pad');const favOriginal=favPad.innerHTML;
-function drawFavorites(){favPad.innerHTML=`<div class="section-label"><span>MESSAGE ARCHIVE</span><span>${String(favoriteRecords.length).padStart(2,'0')}</span></div>${favoriteRecords.length?favoriteRecords.map((r,i)=>row(String(i+1).padStart(2,'0'),esc(chatQuoteText(r.message)),esc(r.contact),`b1FavoriteDetail(${i})`)).join(''):'<p class="list-empty">暂无收藏消息。</p>'}`+favOriginal;}
+let favOriginal=$('#p-favorites .pad') ? $('#p-favorites .pad').innerHTML : '';
+function drawFavorites(){const favPad=$('#p-favorites .pad');if(!favPad)return;if(!favOriginal)favOriginal=favPad.innerHTML;favPad.innerHTML=`<div class="section-label"><span>MESSAGE ARCHIVE</span><span>${String(favoriteRecords.length).padStart(2,'0')}</span></div>${favoriteRecords.length?favoriteRecords.map((r,i)=>row(String(i+1).padStart(2,'0'),esc(chatQuoteText(r.message)),esc(r.contact),`b1FavoriteDetail(${i})`)).join(''):'<p class="list-empty">暂无收藏消息。</p>'}`+favOriginal;}
+window.__MAO_V21_DRAW_FAVORITES__=drawFavorites;
 window.b1FavoriteDetail=i=>{const r=favoriteRecords[i];if(!r)return;showOverlay(head('MESSAGE ARCHIVE',esc(r.contact))+`<p class="b1-excerpt">${esc(chatQuoteText(r.message))}</p>`+(r.message.type==='sticker'?`<img class="b1-sticker-preview" src="${esc(r.message.photo)}" alt="收藏表情">`:'')+row('01','移出收藏','[ REMOVE ]',`b1RemoveFavorite(${i})`)+closeBtn)};
 window.b1RemoveFavorite=i=>confirmAction('移出这条收藏？','原消息仍会保留。',()=>{favoriteRecords.splice(i,1);drawFavorites()});
 const originalRoute=renderRoute;window.renderRoute=function(id){originalRoute(id);if(id==='favorites')drawFavorites()};drawFavorites();

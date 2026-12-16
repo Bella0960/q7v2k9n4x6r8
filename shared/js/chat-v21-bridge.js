@@ -635,8 +635,15 @@
         if (!draft || draft.hidden) return null;
         var clone = draft.cloneNode(true);
         clone.querySelectorAll('button').forEach(function (button) { button.remove(); });
+        var textNode = clone.querySelector('[data-quote-mid]');
         var text = clone.textContent.replace(/\s+/g, ' ').trim();
-        return text ? { text: text } : null;
+        if (!text) return null;
+        return {
+          mid: textNode ? textNode.getAttribute('data-quote-mid') || null : null,
+          authorName: textNode ? textNode.getAttribute('data-quote-author') || '' : '',
+          fromRole: textNode ? textNode.getAttribute('data-quote-role') || '' : '',
+          text: text
+        };
       } catch (_) { return null; }
     }
 
@@ -743,7 +750,9 @@
         try {
           favored = typeof window.r12FavoriteIndex === 'function' && window.r12FavoriteIndex(message) >= 0;
         } catch (_) {}
-        runtime.setFavorite(message.mid, favored);
+        Promise.resolve(runtime.setFavorite(message.mid, favored)).then(function () {
+          return syncFavorites();
+        }).catch(function () {});
       }
       return returned;
     };
@@ -791,11 +800,123 @@
       });
     };
 
+    var favoriteRecords = window.__MAO_V21_FAVORITE_RECORDS__;
+
+    async function syncFavorites() {
+      if (!runtime || typeof runtime.listFavorites !== 'function' || !Array.isArray(favoriteRecords)) return;
+      try {
+        var records = await runtime.listFavorites();
+        favoriteRecords.splice(0, favoriteRecords.length);
+        records.forEach(function (record) {
+          favoriteRecords.push({
+            contactId: record.contactId,
+            contact: record.contactName,
+            conversationType: record.conversationType,
+            message: record.message,
+            original: record.message
+          });
+        });
+        var state = window.__MAO_V21_R21_STATE__;
+        var drawFavorites = window.__MAO_V21_DRAW_FAVORITES__ || window.drawFavorites;
+        if (state && state.page === 'favorites' && typeof drawFavorites === 'function') {
+          drawFavorites();
+        }
+      } catch (_) {}
+    }
+
+    if (typeof window.renderRoute === 'function') {
+      var originalRenderRoute = window.renderRoute;
+      window.renderRoute = function (page) {
+        var result = originalRenderRoute.apply(this, arguments);
+        if (page === 'favorites') syncFavorites();
+        return result;
+      };
+    }
+
+    if (typeof window.b1RemoveFavorite === 'function') {
+      window.b1RemoveFavorite = function (index) {
+        var record = favoriteRecords && favoriteRecords[index];
+        if (!record || !record.message || !record.message.mid || !runtime) return;
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction('移出这条收藏？', '原消息仍会保留。', async function () {
+          var result = await runtime.setFavorite(record.message.mid, false);
+          if (!result || result.ok === false) {
+            reportChatError(result && result.code || 'FAVORITE_UPDATE_FAILED');
+            return;
+          }
+          await syncFavorites();
+        });
+      };
+    }
+
+    if (typeof window.r12FavoriteIndex === 'function') {
+      var originalFavoriteIndex = window.r12FavoriteIndex;
+      window.r12FavoriteIndex = function (message) {
+        if (message && message.mid != null && Array.isArray(favoriteRecords)) {
+          var byMid = favoriteRecords.findIndex(function (record) {
+            var stored = record.message || record.original;
+            return stored && String(stored.mid) === String(message.mid);
+          });
+          if (byMid >= 0) return byMid;
+        }
+        return originalFavoriteIndex.apply(this, arguments);
+      };
+    }
+
+    if (window.V19TranslationBridge && typeof runtime.translateText === 'function') {
+      window.V19TranslationBridge.setAdapter(async function (request) {
+        var result = await runtime.translateText(request.text, request.targetLanguage);
+        if (!result || result.ok === false) {
+          throw new Error(result && result.code || 'TRANSLATION_FAILED');
+        }
+        return result.text;
+      });
+    }
+
+    if (typeof window.b1Translate === 'function') {
+      var originalTranslate = window.b1Translate;
+      window.b1Translate = async function (index) {
+        var result = await originalTranslate.apply(this, arguments);
+        var message = activeViewMessage(index);
+        if (message && message.mid && message.translation && runtime.saveTranslation) {
+          await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
+        }
+        return result;
+      };
+    }
+
+    var persistableOutgoingTypes = new Set(['voice', 'location', 'card', 'sticker']);
+    if (typeof window.appendChatMessage === 'function') {
+      var originalAppendChatMessage = window.appendChatMessage;
+      window.appendChatMessage = function (message, contact) {
+        var quote = quoteSnapshot();
+        var result = originalAppendChatMessage.apply(this, arguments);
+        try {
+          var state = window.__MAO_V21_R21_STATE__;
+          var sameConversation = !contact || !state || contact === state.contact;
+          if (!runtime || !message || !sameConversation || !persistableOutgoingTypes.has(message.type)) {
+            return result;
+          }
+          // 本地 blob 表情/文件尚未接入持久媒体库，不能写成刷新后失效的正式消息。
+          if (message.type === 'sticker' && /^blob:/i.test(String(message.photo || ''))) return result;
+          var payload = Object.assign({}, message);
+          if (!payload.quote && quote) payload.quote = quote;
+          runtime.appendOutgoing(payload).then(function (saved) {
+            if (!saved || saved.ok === false) reportChatError(saved && saved.code || 'MESSAGE_SAVE_FAILED');
+          });
+        } catch (_) {}
+        return result;
+      };
+    }
+
     if (chatId && chatName) {
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });
         if (typeof window.openChat === 'function') window.openChat(chatName);
-        if (runtime) runtime.refresh();
+        if (runtime) {
+          runtime.refresh();
+          syncFavorites();
+        }
       }, 0);
     } else {
       var page = params.get('page');
