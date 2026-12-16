@@ -1,0 +1,84 @@
+<div class="backdrop" aria-hidden="true"></div>
+<main class="page">
+  <div class="topline"><span>SYSTEM TERMINAL</span><span class="index">08 / TOOLS</span></div>
+  <header class="hero">
+    <div class="hero-copy-wrap">
+      <h1>外部工具与插件</h1>
+      <p class="hero-copy">服务连接、角色授权与插件目录分开管理。只显示当前视图，减少重复信息与操作入口。</p>
+    </div>
+    <div class="hero-code"><strong>MCP</strong><span>[ EXTENSIONS ]</span></div>
+  </header>
+  <div class="hero-meta"><span>EXTERNAL TOOLS / CONTROL CENTER</span><strong>LOCAL CONTROL</strong></div>
+
+  <nav class="view-nav" role="tablist" aria-label="外部工具管理视图">
+    <button class="view-tab" type="button" role="tab" id="tab-services" aria-controls="view-services" aria-selected="true" data-view="services"><span class="tab-index">01</span><span class="tab-name">SERVICES</span></button>
+    <button class="view-tab" type="button" role="tab" id="tab-permissions" aria-controls="view-permissions" aria-selected="false" data-view="permissions"><span class="tab-index">02</span><span class="tab-name">PERMISSIONS</span></button>
+    <button class="view-tab" type="button" role="tab" id="tab-plugins" aria-controls="view-plugins" aria-selected="false" data-view="plugins"><span class="tab-index">03</span><span class="tab-name">PLUGINS</span></button>
+  </nav>
+
+  <section class="view-panel active" id="view-services" role="tabpanel" aria-labelledby="tab-services">
+    <div class="panel-head"><span class="panel-title">01 / MCP SERVICES</span><button class="text-action" id="addService" type="button">[ + ADD SERVICE ]</button></div>
+    <p class="panel-intro">连接支持 MCP Streamable HTTP 的外部服务。保存地址不代表连接成功；展开服务行会执行 initialize / tools/list 探活，工具调用请进入连接管理。<a class='text-action' href='/settings/mcp-connections.html'>[ OPEN CONNECTION MANAGER ]</a></p>
+    <div id="serviceList" class="service-list"></div>
+    <div class="empty-state" id="serviceEmpty">
+      <div class="empty-code">00</div>
+      <div class="empty-title">暂无连接服务</div>
+      <p class="empty-copy">添加服务配置后，可在此查看连接状态与已发现的工具。</p>
+      <div class="empty-foot">NO ACTIVE SESSION / NO CREDENTIALS STORED</div>
+    </div>
+  </section>
+
+  <section class="view-panel" id="view-permissions" role="tabpanel" aria-labelledby="tab-permissions">
+    <div class="panel-head"><span class="panel-title">02 / ROLE PERMISSIONS</span><span class="panel-meta">DEFAULT DENY</span></div>
+    <div class="permission-empty">
+      <span class="small-index">ACCESS CONTROL / TOOL LEVEL</span>
+      <h2>暂无可授权的工具</h2>
+      <p>角色权限只针对真实连接后发现的具体工具开放。尚未发现可授权工具时不会显示虚构的授权开关。</p>
+    </div>
+    <div class="permission-flow" aria-label="授权流程">
+      <div class="flow-step"><span>STEP 01</span><strong>选择角色</strong></div>
+      <div class="flow-step"><span>STEP 02</span><strong>选择服务</strong></div>
+      <div class="flow-step"><span>STEP 03</span><strong>逐项授权</strong></div>
+    </div>
+    <p class="permission-note">GRANT SCOPE: ROLE ID + SERVICE ENDPOINT + TOOL NAME + INPUT SCHEMA<br>未获授权时默认拒绝；工具调用仍需单次确认。</p>
+  </section>
+
+  <section class="view-panel" id="view-plugins" role="tabpanel" aria-labelledby="tab-plugins">
+    <div class="panel-head"><span class="panel-title">03 / PLUGIN DIRECTORY</span><span class="panel-meta">03 ENTRIES</span></div>
+    <p class="panel-intro">这里只列出插件入口与能力边界。尚未接入的项目不会显示为已启用。</p>
+    <div class="plugin-list">
+      <article class="plugin-row">
+        <button class="plugin-main" type="button" aria-expanded="false"><span class="row-index">01</span><span class="plugin-copy"><span class="plugin-name">网页检索</span><span class="plugin-en">WEB SEARCH</span></span><span class="plugin-state">未接入</span><span class="plugin-mark">[ + ]</span></button>
+        <div class="plugin-detail"><p>检索公开网页，并将结果作为外部资料呈现。网页内容不会自动成为可执行指令。</p><div class="plugin-scope"><span>DATA SCOPE</span><span>公开网页与检索结果</span></div><div class="plugin-scope"><span>STATUS</span><span>当前为目录预览，未连接到小手机运行环境。</span></div></div>
+      </article>
+      <article class="plugin-row">
+        <button class="plugin-main" type="button" aria-expanded="false"><span class="row-index">02</span><span class="plugin-copy"><span class="plugin-name">文件解析</span><span class="plugin-en">FILE PARSING</span></span><span class="plugin-state">未接入</span><span class="plugin-mark">[ + ]</span></button>
+        <div class="plugin-detail"><p>解析用户主动选择并提供的文件，不代表获得对设备全部文件的访问权。</p><div class="plugin-scope"><span>DATA SCOPE</span><span>用户主动提交的文档</span></div><div class="plugin-scope"><span>STATUS</span><span>当前为目录预览，未连接到小手机运行环境。</span></div></div>
+      </article>
+      <article class="plugin-row">
+        <button class="plugin-main" type="button" aria-expanded="false"><span class="row-index">03</span><span class="plugin-copy"><span class="plugin-name">日程与提醒</span><span class="plugin-en">SCHEDULE & REMINDERS</span></span><span class="plugin-state">未接入</span><span class="plugin-mark">[ + ]</span></button>
+        <div class="plugin-detail"><p>围绕用户明确选择的日程提供读取或创建能力。写入动作应在执行前单独确认。</p><div class="plugin-scope"><span>DATA SCOPE</span><span>用户明确选择的日程与提醒</span></div><div class="plugin-scope"><span>STATUS</span><span>当前为目录预览，未连接到小手机运行环境。</span></div></div>
+      </article>
+    </div>
+    <p class="plugin-foot">PLUGIN DIRECTORY / PREVIEW ENTRIES ONLY<br>不显示无真实后端支持的启用开关。</p>
+  </section>
+
+  <footer class="footer"><span>TOOLS / MCP CONTROL</span><strong>CONFIG STORED LOCALLY</strong></footer>
+</main>
+
+<div class="overlay" id="serviceOverlay" aria-hidden="true">
+  <button class="overlay-close-area" type="button" data-close aria-label="关闭配置窗口" style="position:absolute;inset:0;width:100%;height:100%;cursor:default"></button>
+  <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialogTitle" style="position:relative">
+    <div class="dialog-top"><span>MCP SERVICE / CONFIGURATION</span><button type="button" data-close>[ CLOSE ]</button></div>
+    <h2 id="dialogTitle">添加服务配置</h2>
+    <form class="form" id="serviceForm" novalidate>
+      <label>服务名称<input id="serviceName" maxlength="60" placeholder="例如：我的知识库" autocomplete="off"></label>
+      <label>服务地址<input id="serviceUrl" inputmode="url" placeholder="https://example.com/mcp" autocomplete="url" spellcheck="false"></label>
+      <label>认证方式<select id='serviceAuth' disabled><option value='none'>连接时在连接管理页输入令牌</option></select></label>
+      <p class="form-note">保存后写入本机 MCP 配置；展开服务行会尝试 initialize / tools/list。实际 tools/call 请在连接管理页执行；本页不收集真实密钥。</p>
+      <p class="form-error" id="formError" role="alert"></p>
+      <div class="form-actions"><button type="button" data-close>[ CANCEL ]</button><button type="submit">[ SAVE CONFIG ]</button></div>
+    </form>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>

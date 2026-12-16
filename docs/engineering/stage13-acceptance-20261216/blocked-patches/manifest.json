@@ -1,0 +1,213 @@
+{
+  "generatedAt": "2026-12-16T10:18:15.232Z",
+  "groups": [
+    {
+      "id": "01-keyboard-wallpaper",
+      "tip": "c3efb7f39dc88841ad93f557f93ab8a8a0599dda",
+      "commits": [
+        {
+          "sha": "35066379fd1eba605cbfe5f29ea3dcc4386c3f00",
+          "subject": "fix(chat): keep shell wallpaper geometry stable while software keyboard is visible",
+          "stat": "35066379f fix(chat): keep shell wallpaper geometry stable while software keyboard is visible\n chat/chat/chat-detail.html | 143 +++++++++++++++++++++++++++++++++++++++++++++\n 1 file changed, 143 insertions(+)\n"
+        },
+        {
+          "sha": "bee6e9a6aeb056a340cb899a1e62b73f810fa0a1",
+          "subject": "fix(chat): freeze resting viewport during incremental keyboard animation",
+          "stat": "bee6e9a6a fix(chat): freeze resting viewport during incremental keyboard animation\n chat/chat/chat-detail.html | 7 ++++---\n 1 file changed, 4 insertions(+), 3 deletions(-)\n"
+        },
+        {
+          "sha": "c3efb7f39dc88841ad93f557f93ab8a8a0599dda",
+          "subject": "fix(chat): freeze resting viewport during incremental keyboard animation",
+          "stat": "c3efb7f39 fix(chat): freeze resting viewport during incremental keyboard animation\n tests/chat-keyboard-wallpaper.test.mjs | 8 ++++++++\n 1 file changed, 8 insertions(+)\n"
+        }
+      ],
+      "title": "键盘弹出时视口/壁纸几何与输入条遮挡",
+      "missing": "MI PAD 4 真机在最新累计构建上仍复现软键盘弹出后输入条不可见/被裁剪；旧补丁只覆盖当时视口与壁纸实现，不能直接替代当前聊天布局和 #655-#657 修复。",
+      "base": "6bcb48874743a92e657dfe4902d0b6e2941d66e1",
+      "dir": "D:/MAOMAO/worktrees/mao-cumulative-20261216/docs/engineering/stage13-acceptance-20261216/blocked-patches/01-keyboard-wallpaper",
+      "changedFiles": [
+        "M\tchat/chat/chat-detail.html",
+        "M\tshared/js/phone/chat-service.js",
+        "A\ttests/chat-keyboard-wallpaper.test.mjs",
+        "M\ttests/chat-service.test.mjs",
+        "M\ttests/chat-single-send-admission.test.mjs",
+        "A\ttests/chat-touch-viewport.test.mjs",
+        "A\ttests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "testFiles": [
+        "tests/chat-keyboard-wallpaper.test.mjs",
+        "tests/chat-service.test.mjs",
+        "tests/chat-single-send-admission.test.mjs",
+        "tests/chat-touch-viewport.test.mjs",
+        "tests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "patchBytes": 33231
+    },
+    {
+      "id": "02-desktop-image-resources",
+      "tip": "4e97867c76e4e8abd693ef9e9e373cb4f0919cb4",
+      "commits": [
+        {
+          "sha": "cf83a3de533440180731513a6078bc8132b7fbd9",
+          "subject": "perf(media): reuse desktop image decoding and release temporary buffers",
+          "stat": "cf83a3de5 perf(media): reuse desktop image decoding and release temporary buffers\n index.html | 200 +++++++++++++++++++++++++++++--------------------------------\n 1 file changed, 96 insertions(+), 104 deletions(-)\n"
+        },
+        {
+          "sha": "d41573e1184c84892777519839af31f83b90cf3e",
+          "subject": "perf(media): reuse desktop image decoding and release temporary buffers",
+          "stat": "d41573e11 perf(media): reuse desktop image decoding and release temporary buffers\n shared/js/wallpaper-store.js | 20 ++++++++++++++------\n 1 file changed, 14 insertions(+), 6 deletions(-)\n"
+        },
+        {
+          "sha": "4e97867c76e4e8abd693ef9e9e373cb4f0919cb4",
+          "subject": "test(media): resource lifecycle, legacy fallback and preserved compression quality",
+          "stat": "4e97867c7 test(media): resource lifecycle, legacy fallback and preserved compression quality\n tests/desktop-image-resource-lifecycle.test.mjs | 66 +++++++++++++++++++++++++\n 1 file changed, 66 insertions(+)\n"
+        }
+      ],
+      "title": "桌面图片解码、Bitmap/对象 URL 释放与降级",
+      "missing": "需要与当前壁纸墓碑、存储降频、bitmap 释放和 Stage12 壁纸修复逐文件合并；直接摘取可能回退已有数据保护或压缩质量逻辑。",
+      "base": "6bcb48874743a92e657dfe4902d0b6e2941d66e1",
+      "dir": "D:/MAOMAO/worktrees/mao-cumulative-20261216/docs/engineering/stage13-acceptance-20261216/blocked-patches/02-desktop-image-resources",
+      "changedFiles": [
+        "M\tindex.html",
+        "M\tshared/js/wallpaper-store.js",
+        "A\ttests/desktop-image-resource-lifecycle.test.mjs"
+      ],
+      "testFiles": [
+        "tests/desktop-image-resource-lifecycle.test.mjs"
+      ],
+      "patchBytes": 18293
+    },
+    {
+      "id": "03-group-admission-queue",
+      "tip": "7848c70bedea40704d8f7d4d48cc226406fad627",
+      "commits": [
+        {
+          "sha": "ca30fc3c156d9d916dc933f530f168dd954eda41",
+          "subject": "fix(group): guard asynchronous admission and invalidate queued follow-ups",
+          "stat": "ca30fc3c1 fix(group): guard asynchronous admission and invalidate queued follow-ups\n tests/chat-single-send-admission.test.mjs | 28 ++++++++++++++++++++--------\n 1 file changed, 20 insertions(+), 8 deletions(-)\n"
+        },
+        {
+          "sha": "48b899c792901b7881fd62361cd122252dc33840",
+          "subject": "fix(group): guard asynchronous admission and invalidate queued follow-ups",
+          "stat": "48b899c79 fix(group): guard asynchronous admission and invalidate queued follow-ups\n chat/chat/chat-detail.html | 100 ++++++++++++++++++++++++++++++++++-----------\n 1 file changed, 77 insertions(+), 23 deletions(-)\n"
+        },
+        {
+          "sha": "73c29df03ddfbad4e0aaef6a126dc71feebab508",
+          "subject": "fix(group): cap automatic conversation and suppress capacity amplification",
+          "stat": "73c29df03 fix(group): cap automatic conversation and suppress capacity amplification\n tests/chat-service.test.mjs | 13 +++++++++++++\n 1 file changed, 13 insertions(+)\n"
+        },
+        {
+          "sha": "04d67bd987c743291a362ab88740c868e33bb9f0",
+          "subject": "fix(group): cap automatic conversation and suppress capacity amplification",
+          "stat": "04d67bd98 fix(group): cap automatic conversation and suppress capacity amplification\n shared/js/phone/chat-service.js | 9 ++++++---\n 1 file changed, 6 insertions(+), 3 deletions(-)\n"
+        },
+        {
+          "sha": "7848c70bedea40704d8f7d4d48cc226406fad627",
+          "subject": "test(group): preserve hard cap with tokenized delayed follow-up",
+          "stat": "7848c70be test(group): preserve hard cap with tokenized delayed follow-up\n tests/group-auto-round-hard-cap.test.mjs | 6 ++++--\n 1 file changed, 4 insertions(+), 2 deletions(-)\n"
+        }
+      ],
+      "title": "群聊异步准入、迟到响应与排队 token 失效",
+      "missing": "当前分支已有发送锁、单聊准入、群发言者隔离和迟到响应测试；旧补丁的队列/token 方案需按当前调度器重新适配，不能整分支覆盖。",
+      "base": "6bcb48874743a92e657dfe4902d0b6e2941d66e1",
+      "dir": "D:/MAOMAO/worktrees/mao-cumulative-20261216/docs/engineering/stage13-acceptance-20261216/blocked-patches/03-group-admission-queue",
+      "changedFiles": [
+        "M\tchat/chat/chat-detail.html",
+        "M\tshared/js/phone/chat-service.js",
+        "M\ttests/chat-service.test.mjs",
+        "M\ttests/chat-single-send-admission.test.mjs",
+        "A\ttests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "testFiles": [
+        "tests/chat-service.test.mjs",
+        "tests/chat-single-send-admission.test.mjs",
+        "tests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "patchBytes": 18911
+    },
+    {
+      "id": "04-group-round-cap",
+      "tip": "8046b064990b8147163630068ac285cc9f43b164",
+      "commits": [
+        {
+          "sha": "c11e1b23e81e9b52882f475d555635e019907317",
+          "subject": "fix(group): cap automatic conversation and suppress capacity amplification",
+          "stat": "c11e1b23e fix(group): cap automatic conversation and suppress capacity amplification\n chat/chat/chat-detail.html | 20 ++++++++++++--------\n 1 file changed, 12 insertions(+), 8 deletions(-)\n"
+        },
+        {
+          "sha": "cf7ac98fa9e6512d7fcbe2bf156e1ed5d71f393f",
+          "subject": "fix(group): guard asynchronous admission and supersede queued turns",
+          "stat": "cf7ac98fa fix(group): guard asynchronous admission and supersede queued turns\n chat/chat/chat-detail.html | 35 ++++++++++++++++++++++++++++++++---\n 1 file changed, 32 insertions(+), 3 deletions(-)\n"
+        },
+        {
+          "sha": "8046b064990b8147163630068ac285cc9f43b164",
+          "subject": "fix(group): guard asynchronous admission and supersede queued turns",
+          "stat": "8046b0649 fix(group): guard asynchronous admission and supersede queued turns\n tests/chat-single-send-admission.test.mjs | 31 +++++++++++++++++++++++--------\n 1 file changed, 23 insertions(+), 8 deletions(-)\n"
+        }
+      ],
+      "title": "群自动续聊轮次硬上限与容量放大",
+      "missing": "需要对齐当前手动继续、群发言者策略和自动续聊入口；旧硬上限测试需迁移到当前模块与断言。",
+      "base": "6bcb48874743a92e657dfe4902d0b6e2941d66e1",
+      "dir": "D:/MAOMAO/worktrees/mao-cumulative-20261216/docs/engineering/stage13-acceptance-20261216/blocked-patches/04-group-round-cap",
+      "changedFiles": [
+        "M\tchat/chat/chat-detail.html",
+        "M\tshared/js/phone/chat-service.js",
+        "M\ttests/chat-service.test.mjs",
+        "M\ttests/chat-single-send-admission.test.mjs",
+        "A\ttests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "testFiles": [
+        "tests/chat-service.test.mjs",
+        "tests/chat-single-send-admission.test.mjs",
+        "tests/group-auto-round-hard-cap.test.mjs"
+      ],
+      "patchBytes": 15475
+    },
+    {
+      "id": "05-request-metrics-monitor",
+      "tip": "3081d03a0004b4cbd4ecba6b27b87ca7b81cea40",
+      "commits": [
+        {
+          "sha": "a49925a297605966ffed9a016ad56d70a4208e90",
+          "subject": "fix(diagnostics): record bounded session-scoped transport metrics without payloads",
+          "stat": "a49925a29 fix(diagnostics): record bounded session-scoped transport metrics without payloads\n shared/js/phone/phone_api.js | 5 +++++\n 1 file changed, 5 insertions(+)\n"
+        },
+        {
+          "sha": "9aa3350742fcbaca8ac0ef2b65b421eb8c389bed",
+          "subject": "fix(diagnostics): record bounded session-scoped transport metrics without payloads",
+          "stat": "9aa335074 fix(diagnostics): record bounded session-scoped transport metrics without payloads\n shared/js/phone/phone_stream.js | 25 ++++++++++++++++++-------\n 1 file changed, 18 insertions(+), 7 deletions(-)\n"
+        },
+        {
+          "sha": "17504ba909f74a74ba8ada11b39788d67b862b81",
+          "subject": "fix(diagnostics): record bounded session-scoped transport metrics without payloads",
+          "stat": "17504ba90 fix(diagnostics): record bounded session-scoped transport metrics without payloads\n shared/js/phone/prompt-diagnostic.js | 74 +++++++++++++++++++++++++++++++++++-\n 1 file changed, 72 insertions(+), 2 deletions(-)\n"
+        },
+        {
+          "sha": "3081d03a0004b4cbd4ecba6b27b87ca7b81cea40",
+          "subject": "fix(diagnostics): invalidate in-place account changes and isolate callbacks",
+          "stat": "3081d03a0 fix(diagnostics): invalidate in-place account changes and isolate callbacks\n tests/request-diagnostic-metrics.test.mjs | 6 +++++-\n 1 file changed, 5 insertions(+), 1 deletion(-)\n"
+        }
+      ],
+      "title": "请求指标、账号切换失效与 API monitor 差异",
+      "missing": "mao-build-16 仍有未提交 phone_api_monitor/Chrome61/PWA 相关修改；移植前必须先逐文件裁定本地改动，不能覆盖未提交工作。",
+      "base": "6bcb48874743a92e657dfe4902d0b6e2941d66e1",
+      "dir": "D:/MAOMAO/worktrees/mao-cumulative-20261216/docs/engineering/stage13-acceptance-20261216/blocked-patches/05-request-metrics-monitor",
+      "changedFiles": [
+        "M\tshared/js/phone/phone_api.js",
+        "M\tshared/js/phone/phone_stream.js",
+        "M\tshared/js/phone/prompt-diagnostic.js",
+        "M\ttests/chat-prompt-payload-diagnostic.test.mjs",
+        "A\ttests/request-diagnostic-metrics.test.mjs"
+      ],
+      "testFiles": [
+        "tests/chat-prompt-payload-diagnostic.test.mjs",
+        "tests/request-diagnostic-metrics.test.mjs"
+      ],
+      "patchBytes": 26973,
+      "build16Uncommitted": {
+        "status": "M shared/js/phone/phone_api_monitor.js",
+        "patchBytes": 1530
+      }
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+<div class="page" id="page">
+  <header class="topbar">
+    <button class="nav-action" id="backBtn" type="button" data-i18n="[ BACK ]|[ 返回 ]">[ BACK ]</button>
+    <div class="nav-title" id="navTitle" role="button" tabindex="0" data-i18n="DATA|[ 数据与备份 ]"><strong>数据与备份</strong><small>DATA / ARCHIVE</small></div>
+    <button class="nav-action right" id="guideBtn" type="button" data-i18n="[ GUIDE ]|[ 说明 ]">[ GUIDE ]</button>
+  </header>
+
+  <main class="main" id="main">
+    <div class="micro-row">
+      <span data-i18n="PERSONAL ARCHIVE / LOCAL|[ 个人档案 / 本机 ]">PERSONAL ARCHIVE / LOCAL</span>
+      <span data-i18n="SCHEMA 02 / JSON|[ 版本 02 / JSON ]">SCHEMA 02 / JSON</span>
+    </div>
+
+    <section class="hero" aria-label="数据与备份概览">
+      <div class="hero-meta"><span>ARCHIVE INDEX / 12</span><span>LOCAL DATA CONTROL</span></div>
+      <div class="hero-main">
+        <div class="hero-copy">
+          <h1>重要的内容，<br>留一份副本。</h1>
+          <p>整理本机资料，也为下一次恢复预留余地。</p>
+        </div>
+        <svg class="archive-glyph" viewBox="0 0 128 128" role="img" aria-label="档案索引示意">
+          <circle class="orbit" cx="64" cy="64" r="55"/><circle class="dash" cx="64" cy="64" r="47"/>
+          <circle class="orbit" cx="64" cy="64" r="34"/>
+          <path class="paperline" d="M48 43h32v42H48zM54 51h20M54 58h20M54 65h13M54 74h20"/>
+          <path class="paperline" d="M43 49l-5 5v37h29M85 48l5 5v38H63"/>
+          <circle class="accent" cx="64" cy="9" r="2.2"/><circle class="accent" cx="112" cy="64" r="1.8"/>
+          <text x="64" y="105" text-anchor="middle">LOCAL</text><text class="core" x="64" y="117" text-anchor="middle">02 / ARCHIVE</text>
+        </svg>
+      </div>
+      <div class="hero-foot">
+        <div><span>LOCAL STORAGE</span><strong>INCLUDED</strong></div>
+        <div><span>INDEXED DB</span><strong>REGISTERED</strong></div>
+        <div><span>SERVER ACCOUNT</span><strong>SEPARATE</strong></div>
+      </div>
+    </section>
+
+    <div class="section-head"><h2>全量备份</h2><span data-i18n="01 / FULL ARCHIVE|[ 01 / 完整档案 ]">01 / FULL ARCHIVE</span></div>
+    <section class="entry-list" aria-label="全量备份与恢复">
+      <div class="entry">
+        <span class="entry-no">01</span>
+        <div class="entry-info"><span class="entry-title">导出全量数据</span><span class="entry-code" data-i18n="EXPORT / LOCAL STORAGE + IDB|[ 导出 / 本机存储与数据库 ]">EXPORT / LOCAL STORAGE + IDB</span><span class="entry-desc">将已登记的本机数据打包为 JSON 文件。</span></div>
+        <button class="entry-action" id="exportFullBtn" type="button">[ EXPORT ]</button>
+      </div>
+      <div class="entry">
+        <span class="entry-no">02</span>
+        <div class="entry-info"><span class="entry-title">导入备份文件</span><span class="entry-code" data-i18n="RESTORE / SCHEMA 01—02|[ 恢复 / 版本 01—02 ]">RESTORE / SCHEMA 01—02</span><span class="entry-desc">先检查文件，再进入正式恢复流程。</span></div>
+        <button class="entry-action" id="importFullBtn" type="button">[ SELECT FILE ]</button>
+      </div>
+    </section>
+    <input type="file" id="fullFile" accept=".json,application/json" hidden>
+    <div class="spec-line"><span>API KEYS / <strong>EXCLUDED BY DEFAULT</strong></span><span>LOGIN TOKENS / NEVER EXPORTED</span></div>
+    <p class="module-note">全量包包含已登记的 localStorage 与 IndexedDB 数据。导入前会建立并校验本机恢复点；若 localStorage 写入失败，可回滚到导入前状态。</p>
+    <p class="module-note">注意：全量备份目前不包含本地音乐音频 Blob 本体；媒体读取失败或内容超限会标记为不完整，不完整备份会被阻止恢复。</p>
+
+    <div class="section-head"><h2>分类档案</h2><span data-i18n="02 / MODULE ARCHIVE|[ 02 / 模块档案 ]">02 / MODULE ARCHIVE</span></div>
+    <section class="entry-list" aria-label="分类备份">
+      <div class="module-current">
+        <div class="module-current-main"><span class="module-current-name" id="selectedModuleName">聊天与会话</span><span class="module-current-code" id="selectedModuleCode">CHATS / MODULE 01 OF 16</span></div>
+        <button class="module-change" id="chooseModuleBtn" type="button">[ CHANGE ]</button>
+      </div>
+      <div class="module-actions">
+        <button class="module-action" id="exportModuleBtn" type="button"><span>[ EXPORT SELECTED ]</span><span>01</span></button>
+        <button class="module-action" id="importModuleBtn" type="button"><span>[ RESTORE SELECTED ]</span><span>02</span></button>
+      </div>
+      <input type="file" id="moduleFile" accept=".json,application/json" hidden>
+      <p class="module-note">分类恢复只处理所选模块，不清空其他模块。共享图片与字体按记录合并；同名记录可能更新，恢复前建议先保存全量备份。</p>
+    </section>
+
+    <div class="section-head"><h2>恢复保护</h2><span data-i18n="03 / RECOVERY POINT|[ 03 / 本机恢复点 ]">03 / RECOVERY POINT</span></div>
+    <section class="entry-list" aria-label="恢复保护流程">
+      <div class="recovery-rail">
+        <div class="recovery-step"><b>01 / SNAPSHOT</b><strong>建立快照</strong><small>BEFORE IMPORT</small></div>
+        <div class="recovery-step"><b>02 / VERIFY</b><strong>读回校验</strong><small>KEY BY KEY</small></div>
+        <div class="recovery-step"><b>03 / ROLLBACK</b><strong>失败回滚</strong><small>LOCAL STORAGE</small></div>
+      </div>
+      <p class="module-note">本机恢复点单独保存在 IndexedDB，仅保护 localStorage 快照；它不是云端备份，也不代表所有媒体库都能回滚。</p>
+    </section>
+
+    <section class="security-note">
+      <div class="security-head"><h3>账号与云端资料</h3><span>SERVER / SEPARATE</span></div>
+      <p><strong>服务器永久 ID、密码校验资料、云端会话、邀请码与敏感账号历史</strong>不会通过浏览器 JSON 备份。云端账号的可恢复备份尚需独立实现与验收；本机导出成功不代表云端账号已经备份。</p>
+      <p>API 配置默认不随备份导出。导入未携带 API 密钥的备份时，系统会尽量保留当前设备已有的 API 配置；登录凭据始终以当前设备会话为准。</p>
+    </section>
+
+    <footer class="footer"><span data-i18n="DATA ARCHIVE / LOCAL ONLY|[ 数据档案 / 仅限本机 ]">DATA ARCHIVE / LOCAL ONLY</span><span data-i18n="PREVIEW ISOLATED|[ 预览数据隔离 ]">PREVIEW ISOLATED</span></footer>
+  </main>
+
+  <!-- 模块选择：中央透明光幕，无白色面板 -->
+  <div class="overlay" id="moduleOverlay" aria-hidden="true">
+    <section class="float-panel" role="dialog" aria-modal="true" aria-labelledby="moduleDialogTitle">
+      <div class="panel-kicker">MODULE INDEX / 16</div>
+      <h3 id="moduleDialogTitle">选择分类档案</h3>
+      <p class="panel-copy">只选择本次需要导出或恢复的资料范围。</p>
+      <div class="module-list" id="moduleList"></div>
+      <div class="panel-foot"><span>LOCAL MODULES</span><button type="button" data-close="moduleOverlay">[ CLOSE ]</button></div>
+    </section>
+  </div>
+
+  <!-- 文件检查结果：只解析元信息，不在独立样机执行恢复 -->
+  <div class="overlay" id="fileOverlay" aria-hidden="true">
+    <section class="float-panel" role="dialog" aria-modal="true" aria-labelledby="fileDialogTitle">
+      <div class="panel-kicker" id="fileKicker">ARCHIVE / INSPECTION</div>
+      <h3 id="fileDialogTitle">备份文件检查</h3>
+      <p class="panel-copy" id="fileIntro">文件结构已读取。以下为备份元信息。</p>
+      <div class="file-summary" id="fileSummary"></div>
+      <p class="file-warning" id="fileWarning"></p>
+      <div class="panel-actions"><button type="button" data-close="fileOverlay">[ CLOSE ]</button><button type="button" class="primary" id="fileDoneBtn">[ UNDERSTOOD ]</button></div>
+    </section>
+  </div>
+
+  <!-- 导出说明 -->
+  <div class="overlay" id="exportOverlay" aria-hidden="true">
+    <section class="float-panel" role="dialog" aria-modal="true" aria-labelledby="exportDialogTitle">
+      <div class="panel-kicker">EXPORT / ORIGINAL ENGINE</div>
+      <h3 id="exportDialogTitle">本机档案导出</h3>
+      <p class="panel-copy">正式项目由原有 schema 2 备份引擎读取真实 localStorage 与已登记 IndexedDB，并生成 JSON 文件。</p>
+      <div class="file-summary">
+        <div><small>FORMAT</small><strong>JSON / SCHEMA 02</strong></div>
+        <div><small>DATA SCOPE</small><strong>LOCAL ONLY</strong></div>
+        <div><small>API CREDENTIALS</small><strong>EXCLUDED</strong></div>
+        <div><small>LOGIN TOKENS</small><strong>NEVER EXPORTED</strong></div>
+      </div>
+      <p class="file-warning">当前是独立视觉样机，没有连接正式项目存储，因此不会生成伪造的可恢复备份。</p>
+      <div class="panel-actions"><button type="button" data-close="exportOverlay">[ CLOSE ]</button><button type="button" class="primary" data-close="exportOverlay">[ UNDERSTOOD ]</button></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</div>

@@ -144,6 +144,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 
 
 /* INTEGRATION V9 — additive layer only. Original screens remain in the DOM as hidden legacy sources. */
+/* Keep fixed 09 panels anchored to the deck slot, outside its scrolling host. */
+.screen[data-integrated-page="09"]{transform:translateZ(0);overflow:hidden}
+.screen[data-integrated-page="09"]>.v9-shadow-host{transform:none;animation:none}
+.screen.anim[data-integrated-page="09"]{animation:contentIn .65s cubic-bezier(.2,.7,.3,1) both}
 #launchpad .lp-foot{display:none!important}
 .screen.{padding:0!important;overflow:hidden!important;}
 .screen.>.screen-inner{display:none!important;}
@@ -631,6 +635,19 @@ function toast(){return undefined;}
           } catch (e) {}
         });
       } catch (e) {}
+    }
+    if (key === '09') {
+      // The signed full-screen subpage owns BACK. Restore INDEX on close or deck navigation.
+      const screen = host.closest('[data-integrated-page]');
+      const index = document.getElementById('backBtn');
+      const syncBack = () => {
+        index.style.visibility = !screen.inert && root.querySelector('.subpage.active') ? 'hidden' : '';
+      };
+      const observer = new MutationObserver(syncBack);
+      root.querySelectorAll('.subpage').forEach(panel =>
+        observer.observe(panel, { attributes: true, attributeFilter: ['class'] }));
+      observer.observe(screen, { attributes: true, attributeFilter: ['inert'] });
+      syncBack();
     }
     mounted.set(key, root);
   }

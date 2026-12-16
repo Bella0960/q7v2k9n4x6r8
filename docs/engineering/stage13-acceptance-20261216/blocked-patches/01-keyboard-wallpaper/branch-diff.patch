@@ -1,0 +1,587 @@
+diff --git a/chat/chat/chat-detail.html b/chat/chat/chat-detail.html
+index 2f88d554dd74e671eb1e90551fcc812ebddb1bf2..d0b5c08b0b25e1ec22ad5fe91dae45e68a756dd2 100644
+--- a/chat/chat/chat-detail.html
++++ b/chat/chat/chat-detail.html
+@@ -1555,13 +1555,17 @@
+             padding: 3px 10px;
+             letter-spacing: .2px;
+         }
+-        @media (max-width: 600px) {
++        /* Touch tablets and landscape phones use the same full-screen shell.
++           Wide mouse/keyboard desktop previews retain the original phone frame. */
++        @media (max-width: 600px), (hover: none) and (pointer: coarse) {
+             body {
++                min-height: 100vh;
+                 min-height: 100dvh;
+                 background: #F7F7F8;
+             }
+             .phone-mockup {
+                 width: 100vw;
++                height: 100vh;
+                 height: 100dvh;
+                 min-height: 0;
+                 max-height: none;
+@@ -3844,7 +3848,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+         // exit must leave the user's retry affordance intact.
+         var _retryInFlight = false;
+         window.retryFailedMessage = function (mid, time) {
+-            if (aiSending || _retryInFlight || singleChatSendPending) {
++            if (aiSending || _retryInFlight || singleChatSendPending || groupSendPending) {
+                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                 return;
+             }
+@@ -5988,8 +5992,37 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+         // R3 防重入锁：AI 回复期间（含流式）忽略重复发送，防止并发请求交错写坏聊天记录
+         let aiSending = false;
+         let singleChatSendPending = false;
++        let groupSendPending = false;
+         let lastGroupUserSend = { text: '', time: 0 };
+         let groupAutoFollowupToken = 0;
++        document.addEventListener('visibilitychange', function () {
++            if (document.hidden) groupAutoFollowupToken++;
++        });
++        window.addEventListener('pagehide', function () { groupAutoFollowupToken++; });
++
++        function latestGroupTurnAnchor() {
++            const history = loadMessages();
++            const last = Array.isArray(history) && history[history.length - 1];
++            return last && last.mid != null ? String(last.mid) : '';
++        }
++
++        function queueGroupTurn(depth, manualContinue, delay) {
++            const anchor = latestGroupTurnAnchor();
++            if (!anchor || document.hidden) return;
++            const token = ++groupAutoFollowupToken;
++            const scope = window.__MAO_ACCOUNT_SCOPE__;
++            setTimeout(function () {
++                if (token !== groupAutoFollowupToken || document.hidden ||
++                    window.__MAO_ACCOUNT_SCOPE__ !== scope || latestGroupTurnAnchor() !== anchor) return;
++                Promise.resolve(sendMsg({
++                    contextOnly:true, silent:true, groupFollowup:true,
++                    groupAutoDepth:depth, manualContinue:manualContinue,
++                    groupFollowupToken:token, groupFollowupAnchor:anchor
++                })).catch(function () {
++                    // A failed automatic attempt is terminal; never retry here.
++                });
++            }, delay);
++        }
+ 
+         function acceptGroupUserMessage(candidateText) {
+             if (!isGroupChat) return true;
+@@ -6084,7 +6117,45 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+         // 3. 核心真实 AI 聊天发送逻辑 (含历史记录、人设构造与 15 秒超时控制)
+         async function sendMsg(opts) {
+-            if (isGroupChat) return sendMsgTurn(opts);
++            if (isGroupChat) {
++                const queued = !!(opts && opts.groupFollowup);
++                const scope = window.__MAO_ACCOUNT_SCOPE__;
++                const stillQueued = function () {
++                    return !queued || (opts.groupFollowupToken === groupAutoFollowupToken &&
++                        !document.hidden && !!opts.groupFollowupAnchor &&
++                        latestGroupTurnAnchor() === opts.groupFollowupAnchor);
++                };
++                if (!stillQueued()) return;
++                if (groupSendPending || aiSending) {
++                    if (!queued && typeof showToast === 'function') showToast('群成员正在回复中，稍等一下');
++                    return;
++                }
++                // Admission precedes the first asynchronous storage/preflight read.
++                groupSendPending = true;
++                if (opts?.manualContinue && !queued) groupAutoFollowupToken++;
++                try {
++                    const run = function () {
++                        if (window.__MAO_ACCOUNT_SCOPE__ !== scope || !stillQueued()) return;
++                        return sendMsgTurn(opts);
++                    };
++                    const locks = window.navigator?.locks;
++                    if (locks && typeof locks.request === 'function') {
++                        const lockName = 'maomao-group-send-v1:' + JSON.stringify([scope?.accountId || '', currentRoleId]);
++                        return await locks.request(lockName, {ifAvailable:true}, function (lock) {
++                            if (!lock) {
++                                if (!queued && typeof showToast === 'function') showToast('此群聊正在另一页面回复');
++                                return;
++                            }
++                            return run();
++                        });
++                    }
++                    return await run();
++                } finally {
++                    aiSending = false;
++                    groupSendPending = false;
++                    inflightSnapshot = null;
++                }
++            }
+             if (singleChatSendPending) {
+                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                 return;
+@@ -6138,6 +6209,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             const isManualContinue = !!(opts && opts.manualContinue);
+             const isGroupFollowup = sendState.isGroupFollowup || (isManualContinue && isGroupChat);
+             const groupAutoDepth = sendState.groupAutoDepth;
++            // Initial reply is depth 0; only depths 1 and 2 may follow it.
++            if (isGroupChat && isGroupFollowup && (groupAutoDepth > 2 ||
++                (groupAutoDepth > 0 && document.hidden))) return;
+             // 未发送的输入草稿不属于继续聊天的上下文，也绝不当作用户消息。
+             const text = isManualContinue ? '' : sendState.text;
+             // A role in an active NO-PRIVATE game cannot receive regular 1:1
+@@ -7761,9 +7835,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+             // Mirror PhoneStream's serialized request fields, including the
+             // longest selectable model so capacity fallback has the same bound.
+-            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
++            const budgetModels = [String(apiModel), ...(isGroupChat ? [] : (Array.isArray(config.fallbackModels) && config.fallbackModels.length
+                 ? config.fallbackModels.filter(model => typeof model === 'string')
+-                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
++                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : [])))];
+             const encoder = new TextEncoder();
+             const requestFields = {
+                 model: budgetModels.reduce((longest, model) =>
+@@ -8020,6 +8094,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             // 发送前置校验与流式传输统一经 ChatService 门面（四关顺序与参数
+             // 规范映射保持页面既有实现）；门面失败码映射回既有失败收尾，
+             // PhoneStream「永不 reject」契约与失败结果形状原样保留。
++            const groupDispatchEpoch = groupAutoFollowupToken;
+             const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
+                 apiMessages: apiMessages,
+                 requestFields: requestFields,
+@@ -8041,6 +8116,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     maxTokens: config.maxTokens,
+                     topP: config.topP
+                 },
++                disableFallback: isGroupChat,
+                 connectMs: chatResponseTimeoutMs,
+                 onCheckpoint: checkpointStream,
+                 onPaint: paintStreamLive,
+@@ -8851,12 +8927,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     ''
+                 )
+                 : [];
+-            // Explicit @mentions are hard turns: every available named member gets a turn,
+-            // even when ordinary autonomous group chatter is switched off.
+-            const maxAutoRounds = Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length);
++            // @mentions can change speaker priority, never expand the two follow-ups.
++            // Including the initial reply (depth 0), one batch has at most three turns.
++            const maxAutoRounds = Math.min(2, Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length));
+             const hasTwoAvailableMembers = isGroupChat && getAvailableGroupMembers().length > 1;
+             const canContinueGroupTalk = !!(
+-                isGroupChat && currentGroup &&
++                isGroupChat && currentGroup && !document.hidden && groupDispatchEpoch === groupAutoFollowupToken &&
+                 (autoSettings.autoTalkEnabled || pendingMentionIds.length > 0) &&
+                 maxAutoRounds > groupAutoDepth &&
+                 (hasTwoAvailableMembers || pendingMentionIds.length > 0) &&
+@@ -8869,18 +8945,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             );
+             window.__groupAutoStopRequested = false;
+             if (canContinueGroupTalk) {
+-                var followupToken = ++groupAutoFollowupToken;
+-                var followupDelay = getGroupReplyDelayMs();
+-                await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
+-                // A new user message during the pause takes priority and cancels this queued turn.
+-                if (followupToken !== groupAutoFollowupToken) return;
+-                await sendMsg({
+-                    contextOnly: true,
+-                    silent: true,
+-                    groupFollowup: true,
+-                    groupAutoDepth: groupAutoDepth + 1,
+-                    manualContinue: isManualContinue
+-                });
++                // Release this turn's admission before the next delayed attempt.
++                // A new user action replaces the queued token, never stacks it.
++                queueGroupTurn(groupAutoDepth + 1, isManualContinue, getGroupReplyDelayMs());
+             }
+         }
+ 
+@@ -10966,21 +11033,16 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                 const settings = getGroupSettings();
+                 const rounds = Number(settings.autoTalkRounds);
+                 if (!settings.autoTalkEnabled || !rounds || getAvailableGroupMembers().length < 2) return;
+-                if (aiSending) {
++                if (aiSending || groupSendPending) {
+                     showToast('等当前回复结束后，再发起新的群互动');
+                     return;
+                 }
+                 // 刚创建的投票/接龙也能触发成员响应；延迟模拟成员看到消息后再接话。
+-                var activityToken = ++groupAutoFollowupToken;
+-                var activityDelay = getGroupReplyDelayMs();
+-                setTimeout(function () {
+-                    if (activityToken !== groupAutoFollowupToken) return;
+-                    sendMsg({ contextOnly: true, silent: true, groupFollowup: true, groupAutoDepth: 1 });
+-                }, activityDelay);
++                queueGroupTurn(0, false, getGroupReplyDelayMs());
+             }
+             function openComposer(mode, targetMid) {
+                 if (!composerOverlay || !composerForm) { showToast('互动面板暂时无法打开'); return; }
+-                if (aiSending) { showToast('等当前角色回复结束后再发起互动'); return; }
++                if (aiSending || groupSendPending) { showToast('等当前角色回复结束后再发起互动'); return; }
+                 composerMode = mode;
+                 composerTargetMid = targetMid || '';
+                 composerForm.reset();
+@@ -12229,5 +12291,149 @@ body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;heigh
+ @media(prefers-color-scheme:dark){body.archive-v19-portraits-active .msg-avatar{border-color:#555!important}}
+ </style>
+ <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#chat-messages',text:'.msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media),.msg-translation'});</script>
++<style id="mao-chat-keyboard-viewport">
++/* Only active while the composer has triggered a reduced visual viewport.
++   Keep the existing wallpaper's full resting geometry behind the clipped shell. */
++.phone-mockup[data-mao-keyboard="open"] {
++    position: fixed !important;
++    top: var(--mao-keyboard-top, 0px) !important;
++    left: var(--mao-keyboard-left, 0px) !important;
++    height: var(--mao-keyboard-height) !important;
++    min-height: 0 !important;
++    max-height: none !important;
++    margin: 0 !important;
++    overflow: hidden !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-chat-theme-preset="imessage"]::before {
++    bottom: auto !important;
++    height: var(--mao-wallpaper-rest-height) !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper] {
++    isolation: isolate;
++    background-image: none !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper]::before {
++    content: "";
++    position: absolute;
++    top: 0;
++    left: 0;
++    right: 0;
++    height: var(--mao-wallpaper-rest-height);
++    z-index: -1;
++    pointer-events: none;
++    background-image: var(--mao-keyboard-shell-image);
++    background-size: var(--mao-keyboard-shell-size, cover);
++    background-position: var(--mao-keyboard-shell-position, center);
++    background-repeat: var(--mao-keyboard-shell-repeat, no-repeat);
++}
++</style>
++<script id="mao-chat-keyboard-controller">
++(function () {
++    var shell = document.querySelector('.phone-mockup');
++    var input = document.getElementById('chat-input');
++    var viewport = window.visualViewport;
++    if (!shell || !input || !viewport || !window.matchMedia) return;
++    if (shell.dataset.maoKeyboardBound) return;
++    shell.dataset.maoKeyboardBound = '1';
++    var touch = window.matchMedia('(max-width: 600px), (hover: none) and (pointer: coarse)');
++    var rest = null, open = false, frame = 0, suspended = false;
++    var props = ['--mao-keyboard-top','--mao-keyboard-left','--mao-keyboard-height',
++        '--mao-wallpaper-rest-height','--mao-keyboard-shell-image','--mao-keyboard-shell-size',
++        '--mao-keyboard-shell-position','--mao-keyboard-shell-repeat'];
++    function px(n) { return Math.max(0, Math.round(n)) + 'px'; }
++    function releaseWallpaper() {
++        shell.removeAttribute('data-mao-keyboard-shell-wallpaper');
++        props.slice(4).forEach(function (key) { shell.style.removeProperty(key); });
++    }
++    function captureWallpaper() {
++        releaseWallpaper();
++        if (shell.getAttribute('data-chat-theme-preset') === 'imessage') return;
++        var style = window.getComputedStyle(shell);
++        // Do not overwrite the original inline style or change the chosen image.
++        // The temporary layer is only needed when the shell itself paints an image.
++        if (style.backgroundImage && style.backgroundImage !== 'none') {
++            shell.style.setProperty('--mao-keyboard-shell-image', style.backgroundImage);
++            shell.style.setProperty('--mao-keyboard-shell-size', style.backgroundSize || 'cover');
++            shell.style.setProperty('--mao-keyboard-shell-position', style.backgroundPosition || 'center');
++            shell.style.setProperty('--mao-keyboard-shell-repeat', style.backgroundRepeat || 'no-repeat');
++            shell.setAttribute('data-mao-keyboard-shell-wallpaper', '');
++        }
++    }
++    function clear() {
++        open = false;
++        shell.removeAttribute('data-mao-keyboard');
++        releaseWallpaper();
++        props.slice(0,4).forEach(function (key) { shell.style.removeProperty(key); });
++    }
++    function update() {
++        frame = 0;
++        if (suspended) return;
++        var h = viewport.height, w = viewport.width;
++        if (!touch.matches || !Number.isFinite(h) || h <= 0 || !Number.isFinite(w) || w <= 0 ||
++            Math.abs((viewport.scale || 1)-1) > .02) { clear(); rest = null; return; }
++        var focused = document.activeElement === input;
++        if (rest && Math.abs(rest.width-w) > 3) {
++            // Rotation/split-view invalidates the old wallpaper geometry. Never
++            // stretch a portrait snapshot across the new width.
++            clear(); rest = null;
++        }
++        if (!rest) {
++            if (!focused) rest = {width:w,height:h,shellHeight:shell.getBoundingClientRect().height};
++            return;
++        }
++        var drop = rest.height-h;
++        var threshold = Math.max(100, rest.height*.15);
++        if ((focused && drop >= threshold) || (open && drop >= 35)) {
++            if (!open) {
++                captureWallpaper();
++                shell.style.setProperty('--mao-wallpaper-rest-height',px(rest.shellHeight));
++                shell.setAttribute('data-mao-keyboard','open');
++                open = true;
++            }
++            shell.style.setProperty('--mao-keyboard-height',px(h));
++            shell.style.setProperty('--mao-keyboard-top',px(viewport.offsetTop || 0));
++            shell.style.setProperty('--mao-keyboard-left',px(viewport.offsetLeft || 0));
++            return;
++        }
++        if (open) clear();
++        // Freeze the reference while focused: keyboard animation can arrive
++        // as several small resize events. Rebasing on those hides the total drop.
++        // Outside editing, native browser chrome changes remain unmodified.
++        if (!focused || drop < 0) rest = {
++            width:w,height:h,shellHeight:shell.getBoundingClientRect().height
++        };
++    }
++    function schedule() {
++        if (!suspended && !frame) frame = window.requestAnimationFrame(update);
++    }
++    function refreshWallpaper() { if (open) captureWallpaper(); schedule(); }
++    function attach() {
++        viewport.addEventListener('resize',schedule);
++        viewport.addEventListener('scroll',schedule);
++        window.addEventListener('resize',schedule);
++        window.addEventListener('maomao:chat-theme-change',refreshWallpaper);
++        document.addEventListener('focusin',schedule);
++        document.addEventListener('focusout',schedule);
++    }
++    function detach() {
++        viewport.removeEventListener('resize',schedule);
++        viewport.removeEventListener('scroll',schedule);
++        window.removeEventListener('resize',schedule);
++        window.removeEventListener('maomao:chat-theme-change',refreshWallpaper);
++        document.removeEventListener('focusin',schedule);
++        document.removeEventListener('focusout',schedule);
++    }
++    window.addEventListener('pagehide',function () {
++        suspended = true; detach();
++        if (frame) window.cancelAnimationFrame(frame);
++        frame = 0; clear(); rest = null;
++    });
++    window.addEventListener('pageshow',function () {
++        if (suspended) { suspended = false; attach(); }
++        schedule();
++    });
++    attach(); update();
++})();
++</script>
+ </body></html>
+ 
+diff --git a/shared/js/phone/chat-service.js b/shared/js/phone/chat-service.js
+index 14f2e3d1cc104aecf5afbfcce0fe3f64118f80cd..40d97e359b85c426542b0bc9d1fe7e1d6899ac19 100644
+--- a/shared/js/phone/chat-service.js
++++ b/shared/js/phone/chat-service.js
+@@ -91,9 +91,12 @@
+       return { ok: false, code: 'STREAM_UNAVAILABLE' };
+     }
+     var config = opts.apiConfig || {};
+-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
+-      ? config.fallbackModels
+-      : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
++    // Group batches count attempted requests, not only successfully saved replies.
++    // The explicit opt-out must override both configured and implicit fallbacks.
++    var fallback = opts.disableFallback === true ? [] :
++      (Array.isArray(config.fallbackModels) && config.fallbackModels.length
++        ? config.fallbackModels
++        : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []));
+     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;
+     try {
+       var result = await stream.chat({
+diff --git a/tests/chat-keyboard-wallpaper.test.mjs b/tests/chat-keyboard-wallpaper.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..56d3426bd2dd1abe6dba840e84637d851f68cc0a
+--- /dev/null
++++ b/tests/chat-keyboard-wallpaper.test.mjs
+@@ -0,0 +1,70 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import {runInNewContext} from 'node:vm';
++const html=readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
++const source=html.match(/<script id="mao-chat-keyboard-controller">([\s\S]*?)<\/script>/)[1];
++function fixture(preset='default',matches=true){
++  function events(target={}){
++    const map=new Map();
++    target.addEventListener=(k,f)=>{if(!map.has(k))map.set(k,new Set());map.get(k).add(f)};
++    target.removeEventListener=(k,f)=>map.get(k)?.delete(f);
++    target.fire=k=>[...(map.get(k)||[])].forEach(f=>f());
++    target.count=k=>map.get(k)?.size||0;
++    return target;
++  }
++  const attrs=new Map([['data-chat-theme-preset',preset]]),css=new Map();
++  const shell={dataset:{},style:{setProperty:(k,v)=>css.set(k,v),removeProperty:k=>css.delete(k)},
++    getAttribute:k=>attrs.get(k)||null,setAttribute:(k,v)=>attrs.set(k,v),removeAttribute:k=>attrs.delete(k),
++    getBoundingClientRect:()=>({height:800})};
++  const input={},viewport=events({width:390,height:800,scale:1,offsetTop:0,offsetLeft:0});
++  const document=events({activeElement:null,querySelector:()=>shell,getElementById:()=>input});
++  const frames=new Map();let serial=0;
++  const window=events({visualViewport:viewport,matchMedia:()=>({matches}),
++    getComputedStyle:()=>({backgroundImage:'url("fixture.png")',backgroundSize:'cover',backgroundPosition:'center',backgroundRepeat:'no-repeat'}),
++    requestAnimationFrame:f=>{frames.set(++serial,f);return serial},cancelAnimationFrame:id=>frames.delete(id)});
++  runInNewContext(source,{window,document});
++  function step(){const queue=[...frames.values()];frames.clear();queue.forEach(f=>f());}
++  function resize(height){viewport.height=height;viewport.fire('resize');step();}
++  function focus(){document.activeElement=input;document.fire('focusin');step();}
++  return {attrs,css,window,document,viewport,frames,step,resize,focus};
++}
++test('keyboard shrinks composer viewport but keeps resting wallpaper height until fully closed',()=>{
++  const f=fixture();f.focus();f.viewport.offsetTop=25;f.resize(480);
++  assert.equal(f.attrs.get('data-mao-keyboard'),'open');
++  assert.equal(f.css.get('--mao-keyboard-height'),'480px');
++  assert.equal(f.css.get('--mao-keyboard-top'),'25px');
++  assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
++  assert.equal(f.css.get('--mao-keyboard-shell-image'),'url("fixture.png")');
++  f.resize(440);assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
++  f.document.activeElement=null;f.document.fire('focusout');f.step();assert.equal(f.attrs.get('data-mao-keyboard'),'open');
++  f.resize(800);assert.equal(f.attrs.has('data-mao-keyboard'),false);assert.equal(f.css.size,0);
++});
++test('iMessage reuses its existing wallpaper layer; ordinary chrome/zoom/wide desktop do not trigger',()=>{
++  const f=fixture('imessage');f.focus();f.resize(740);assert.equal(f.attrs.has('data-mao-keyboard'),false);
++  f.resize(420);assert.equal(f.attrs.get('data-mao-keyboard'),'open');
++  assert.equal(f.attrs.has('data-mao-keyboard-shell-wallpaper'),false);
++  f.viewport.scale=1.5;f.viewport.fire('resize');f.step();assert.equal(f.attrs.has('data-mao-keyboard'),false);
++  const d=fixture('default',false);d.focus();d.resize(400);assert.equal(d.css.size,0);
++});
++test('rotation invalidates stale reference and pagehide/pageshow do not duplicate viewport listeners',()=>{
++  const f=fixture();f.focus();f.resize(430);f.viewport.width=800;f.resize(380);
++  assert.equal(f.css.size,0);
++  f.window.fire('pagehide');assert.equal(f.viewport.count('resize'),0);
++  f.viewport.fire('resize');assert.equal(f.frames.size,0);
++  f.document.activeElement=null;f.viewport.height=600;f.window.fire('pageshow');f.step();
++  f.window.fire('pageshow');f.step();assert.equal(f.viewport.count('resize'),1);
++  f.focus();f.resize(320);assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
++});
++test('viewport override and stable iMessage layer are active only under the keyboard marker',()=>{
++  assert.match(html,/\.phone-mockup\[data-mao-keyboard="open"\]\s*\{[\s\S]*?height: var\(--mao-keyboard-height\)/);
++  assert.match(html,/\[data-mao-keyboard="open"\]\[data-chat-theme-preset="imessage"\]::before\s*\{[\s\S]*?height: var\(--mao-wallpaper-rest-height\)/);
++});
++
++test('incremental keyboard animation does not ratchet the resting height downward',()=>{
++  const f=fixture();f.focus();
++  for(let h=780;h>=460;h-=20)f.resize(h);
++  assert.equal(f.attrs.get('data-mao-keyboard'),'open');
++  assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
++  assert.equal(f.css.get('--mao-keyboard-height'),'460px');
++});
+diff --git a/tests/chat-service.test.mjs b/tests/chat-service.test.mjs
+index d1dda394a82e49aa1777470cbc72212309e1bdf9..ff9d13935308baa659262cf6638d59f13d4d35c7 100644
+--- a/tests/chat-service.test.mjs
++++ b/tests/chat-service.test.mjs
+@@ -194,3 +194,16 @@ test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不
+   assert.equal(list[0].sendFailed, undefined);
+   assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
+ });
++
++
++test('group request opt-out suppresses explicit and implicit capacity fallbacks, single chat unchanged', async () => {
++  const { NS, streamCalls } = load({ streamImpl: () => ({ ok: false, error: { kind: 'capacity' } }) });
++  const apiConfig = { model: 'gemini-3-flash', fallbackModels: ['backup'] };
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig: { model: 'gemini-3-flash' }, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig }));
++  assert.equal(streamCalls.length, 3);
++  assert.equal(JSON.stringify(streamCalls[0].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[1].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[2].fallbackModels), '["backup"]');
++});
+diff --git a/tests/chat-single-send-admission.test.mjs b/tests/chat-single-send-admission.test.mjs
+index 5113b8b3853c1915b49473b9c1d92684ddacd534..ba6a4d0f55f4f6752ba1023e7711f756eac4272d 100644
+--- a/tests/chat-single-send-admission.test.mjs
++++ b/tests/chat-single-send-admission.test.mjs
+@@ -15,8 +15,8 @@ const retry = source.slice(
+ 
+ function setup(isGroupChat, sendMsgTurn) {
+     const toasts = [];
+-    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
+-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
++    const sandbox = { window: {}, document:{hidden:false}, currentRoleId:'g', latestGroupTurnAnchor:()=> 'last', isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
++    runInNewContext('let aiSending = false, singleChatSendPending = false, groupSendPending = false, groupAutoFollowupToken = 0, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
+     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
+ }
+ 
+@@ -49,10 +49,22 @@ test('single chat releases its admission lock when preparation rejects', async (
+     assert.equal(await send({ fail: false }), 'sent');
+ });
+ 
+-test('group follow-ups keep the existing send path', async () => {
+-    let send;
+-    ({ send } = setup(true, async opts => (
+-        opts.groupFollowup ? 'follow-up sent' : send({ groupFollowup: true })
+-    )));
+-    assert.equal(await send({}), 'follow-up sent');
++test('group admission rejects concurrent preparation, then permits the next valid queued turn', async () => {
++    let finish;
++    const turns=[];
++    const {send}=setup(true, opts=>{
++        turns.push(opts);
++        return new Promise(resolve=>{finish=resolve;});
++    });
++    const first=send({text:'first'});
++    await send({manualContinue:true});
++    await send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
++    assert.equal(turns.length,1);
++    finish('sent'); await first;
++    const next=send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
++    finish('follow-up sent');
++    assert.equal(await next,'follow-up sent');
++    assert.equal(turns.length,2);
++    await send({groupFollowup:true,groupFollowupToken:99,groupFollowupAnchor:'last'});
++    assert.equal(turns.length,2);
+ });
+diff --git a/tests/chat-touch-viewport.test.mjs b/tests/chat-touch-viewport.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe65029e97d2cb451ccc18c41a2348478ca34cbc
+--- /dev/null
++++ b/tests/chat-touch-viewport.test.mjs
+@@ -0,0 +1,16 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++const html=readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
++test('chat retains desktop phone frame and applies the existing mobile shell to primary touch devices',()=>{
++ assert.match(html,/width:\s*min\(390px, calc\(100vw - 24px\)\)/);
++ const start=html.indexOf('@media (max-width: 600px), (hover: none) and (pointer: coarse)');
++ assert.ok(start>=0);
++ const block=html.slice(start,html.indexOf('/* ===== iOS-inspired',start));
++ assert.match(block,/height:\s*100vh;\s*height:\s*100dvh;/);
++ assert.match(block,/width:\s*100vw;/);
++ assert.match(block,/border-radius:\s*0;/);
++ assert.match(block,/box-shadow:\s*none;/);
++ assert.match(block,/\.phone-mockup > \.status-bar \{ display: none !important; \}/);
++ assert.match(block,/env\(safe-area-inset-top, 0px\)/);
++});
+\ No newline at end of file
+diff --git a/tests/group-auto-round-hard-cap.test.mjs b/tests/group-auto-round-hard-cap.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b7e940b62a8ae6f4bade40f26cc7c3d6be67d09
+--- /dev/null
++++ b/tests/group-auto-round-hard-cap.test.mjs
+@@ -0,0 +1,28 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { runInNewContext } from 'node:vm';
++const html = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
++const expression = html.match(/const maxAutoRounds = ([^;]+);/);
++assert.ok(expression, 'actual follow-up expression exists');
++test('initial plus follow-ups never exceed three even with an arbitrarily long mention queue', () => {
++  for (const configuredAutoRounds of [0, 1, 2]) {
++    for (const mentions of [0, 1, 3, 100]) {
++      let groupAutoDepth = 0;
++      while (groupAutoDepth < 10) {
++        const max = runInNewContext(expression[1], { configuredAutoRounds, groupAutoDepth, pendingMentionIds: Array(mentions) });
++        if (max <= groupAutoDepth) break;
++        groupAutoDepth++;
++      }
++      assert.ok(groupAutoDepth <= 2);
++    }
++  }
++});
++test('the real dispatch and queued callbacks guard excessive depth and hidden pages', () => {
++  assert.match(html, /isGroupChat && isGroupFollowup && \(groupAutoDepth > 2/);
++  assert.match(html, /token !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /queueGroupTurn\(groupAutoDepth \+ 1,/);
++  assert.match(html, /queueGroupTurn\(0, false,/);
++  assert.match(html, /groupDispatchEpoch === groupAutoFollowupToken/);
++  assert.match(html, /disableFallback: isGroupChat/);
++});

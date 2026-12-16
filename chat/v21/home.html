@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F7F7F7">
+<title>V19 R34 — Chat Home / Drawer / Full Lyric</title>
+<script src="../../shared/js/chat-v21-chat-runtime.js"></script>
+<script src="../../shared/js/chat-v21-bridge.js"></script>
+<style>
+:root{--paper:#f7f7f7;--ink:#111;--body:#333;--muted:#999;--faint:#b5b5b5;--line:#eaeaea;--rule:#d0d0d0;--accent:#886060;--serif:"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;--mono:"Courier New",monospace;--sans:"Helvetica Neue","PingFang SC","Hiragino Sans GB",sans-serif;--ease:cubic-bezier(.34,1.56,.64,1);--route-ease:cubic-bezier(.25,.8,.25,1)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#e0e0e0;font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{display:flex;justify-content:center}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;text-align:inherit}
+button:focus-visible{outline:none;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#999}
+input:focus,textarea:focus,input:focus-visible,textarea:focus-visible{outline:none;box-shadow:none}
+input:not([type=checkbox]):not([type=file]):focus,textarea:focus{border-bottom-color:#333}
+button:active{color:var(--accent)}
+input,textarea{border:0;background:transparent;outline:none;min-width:0}
+input::placeholder,textarea::placeholder{color:#b7b7b7}
+textarea{resize:none}
+a{color:inherit}
+.phone{position:relative;width:100%;max-width:430px;height:100dvh;background:var(--paper);overflow:hidden;box-shadow:0 18px 55px #00000012}
+.drawer,.drawer-mask,.lyric-sheet{user-select:none;-webkit-user-select:none}
+.drawer input,.drawer textarea{user-select:text;-webkit-user-select:text}
+.page{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(15px);transition:opacity .35s var(--route-ease),transform .35s var(--route-ease);z-index:0}
+.page.active{visibility:visible;opacity:1;pointer-events:auto;transform:translateX(0);z-index:2}
+.page.route-reset{transition:none}
+.scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.scroll::-webkit-scrollbar{display:none}
+.pad{padding:20px 25px 44px}
+.mono{font-family:var(--mono);font-size:9px;letter-spacing:1.3px}
+.muted{color:var(--muted)}
+.faint{color:var(--faint)}
+.accent{color:var(--accent)}
+.serif{font-family:var(--serif)}
+.photo{background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08)}
+.snow{background-image:var(--snow)}
+.forest{background-image:var(--forest)}
+.ridge{background-image:var(--ridge)}
+.rootnav{padding:calc(16px + env(safe-area-inset-top)) 25px 0;display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:53px;flex-shrink:0}
+.tabs,.rootactions{display:flex;align-items:center;gap:14px}
+.tabs button,.rootactions button{font:10px var(--mono);letter-spacing:1px;color:#999;position:relative;min-height:35px;white-space:nowrap}
+.tabs button.active{color:#111;font-weight:bold}
+.tabs button.active:after{content:"";position:absolute;bottom:1px;left:50%;width:3px;height:3px;border-radius:50%;background:#111}
+.rootactions{gap:12px}
+.rootactions button{color:#333;text-decoration:underline;text-decoration-color:#ccc;text-underline-offset:4px}
+.rootnav .backmark{font-size:13px;letter-spacing:0}
+.homebanner{height:140px;border-radius:2px;position:relative;margin:14px 0 35px;display:block;width:100%;overflow:hidden}
+.homebanner .photo{position:absolute;inset:0;transition:filter .4s var(--route-ease),transform .35s var(--route-ease)}
+.homebanner:active .photo{filter:grayscale(.3);transform:scale(.98)}
+.homebanner .caption{position:absolute;inset:0;padding:14px;display:flex;flex-direction:column;justify-content:space-between;color:white;text-shadow:0 1px 4px #0007}
+.caption .mono{display:flex;justify-content:space-between;font-size:8px}
+.caption .serif{font-size:13px;letter-spacing:2px}
+.conversation-list{margin-left:19px;border-left:1px solid #e0e0e0;padding-left:15px}
+.conversation{display:flex;align-items:center;width:100%;min-height:81px;gap:15px;border-bottom:1px dashed #eaeaea;position:relative;padding:12px 0;transition:padding .2s}
+.conversation:before{content:"+";position:absolute;left:-20px;top:calc(50% - 7px);font:12px var(--mono);color:#bfbfbf;background:var(--paper)}
+.conversation:active{padding-left:4px}
+.conversation .data{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.conversation .data>span:first-child{display:flex;align-items:baseline;min-width:0}
+.conversation .name{font:16px var(--serif);letter-spacing:1px;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation .time{font:9px var(--mono);color:#aaa;margin-left:8px;flex:0 0 auto}
+.conversation .swipe-badge{flex:0 0 auto}
+.conversation .preview{font:13px var(--serif);color:#777;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.6;letter-spacing:.5px}
+.conversation .portrait{width:38px;flex-shrink:0}
+.portrait .mono{font-size:7px;color:#aaa;text-align:right;display:block;margin-bottom:3px}
+.portrait .photo{width:38px;height:44px;box-shadow:0 2px 8px #0001}
+.portrait .underline{height:1px;background:#d0d0d0;margin-top:4px}
+.unread .name:after{content:"";display:inline-block;width:4px;height:4px;background:var(--accent);border-radius:50%;vertical-align:middle;margin-left:6px}
+.sub{display:block;font:10px/1.8 var(--mono);color:#aaa;letter-spacing:.6px;margin-top:6px}
+.overlay{position:absolute;inset:0;z-index:50;background:rgba(247,247,247,.75);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);opacity:0;visibility:hidden;pointer-events:none;display:flex;justify-content:center;align-items:flex-start;padding:calc(105px + env(safe-area-inset-top)) 0 24px;transition:opacity .35s var(--route-ease),visibility .35s;overflow:auto}
+.overlay.active{opacity:1;visibility:visible;pointer-events:auto}
+.overlay-content{width:85%;max-width:350px;transform:translateY(-20px);transition:transform .4s var(--ease);padding-bottom:25px}
+.overlay.active .overlay-content{transform:none}
+.overlay .close{display:block;margin:32px auto 0;font:10px var(--mono);letter-spacing:2px;color:#888;min-height:38px}
+.overlay .sysheader{display:flex;justify-content:space-between;font:8px var(--mono);letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
+.overlay input,.overlay textarea{width:100%;font:14px/1.8 var(--serif);padding:10px 0;border-bottom:1px solid #aaa;letter-spacing:1px}
+.overlay .actions{display:flex;justify-content:space-between;gap:15px;margin-top:30px}
+.overlay .actions button{font:10px var(--mono);letter-spacing:1px;min-height:38px;color:#555}
+.overlay .actions .primary{color:#111;font-weight:bold}
+.add-option{width:100%;display:flex;align-items:baseline;gap:12px;padding:18px 0;margin:6px 0;font:14px var(--serif);letter-spacing:1.5px}
+.add-option .mono{font-size:8px;color:#999}
+.add-option .idx{margin-left:auto}
+.add-option:active{transform:translateX(4px)}
+.toast{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);z-index:100;background:#f7f7f7ed;border:1px dashed #bbb;padding:9px 16px;font:10px var(--mono);letter-spacing:1px;white-space:nowrap;animation:appear .3s;pointer-events:none}
+.search-result{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:15px 0;border-bottom:1px dashed #eaeaea;font:14px var(--serif);letter-spacing:1px}
+.search-result>span:first-child{min-width:0;overflow-wrap:anywhere;text-align:left}
+.search-result span:last-child{font:8px var(--mono);color:#999;white-space:nowrap}
+.list-empty{font:13px var(--serif);color:#888;line-height:2;padding:20px 0}
+@keyframes appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+@keyframes float{to{transform:translateY(-8px)}}
+@keyframes breathe{to{transform:scale(1.03)}}
+@keyframes pulse{50%{transform:scale(.97)}}
+@media(max-width:360px){
+.rootnav{padding-inline:18px}
+.tabs{gap:9px}
+.rootactions{gap:8px}
+.tabs button,.rootactions button{font-size:9px}
+.pad{padding-inline:20px}
+}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+.phone{box-shadow:none}
+.rootnav{gap:8px}
+.tabs,.rootactions{gap:12px}
+.tabs button,.rootactions button{font-size:9px;letter-spacing:1px}
+.tabs button.active:after{transform:translateX(-50%)}
+#p-home .homebanner{margin-top:14px;margin-bottom:35px;border-radius:0}
+#p-home .conversation{min-height:76px;padding:12px 0}
+#p-home .conversation .name{font:15px var(--serif);letter-spacing:1.5px}
+#p-home .conversation .preview{font:12px/1.8 var(--serif);letter-spacing:1px}
+#p-home .conversation .time{font-size:8px;letter-spacing:.7px}
+#p-home .portrait{width:34px}
+#p-home .portrait .photo{width:34px;height:34px;box-shadow:none}
+#overlay:has(.quiet-search),#overlay:has(.add-option){background:rgba(247,247,247,.75)}
+#overlay .quiet-search{text-align:center;letter-spacing:1.5px}
+#overlay .add-option{font-family:var(--serif);letter-spacing:1.5px}
+#overlay .add-option:active{transform:translateX(4px)}
+.translated{font-family:var(--serif);letter-spacing:1.5px}
+.translate-label{cursor:pointer;touch-action:manipulation}
+.translate-label:active{color:var(--accent)}
+@media(max-width:360px){
+.rootnav{padding-inline:20px}
+.tabs,.rootactions{gap:8px}
+.tabs button,.rootactions button{letter-spacing:.5px}
+}
+input:not([type=checkbox]):not([type=file]),textarea{border-top:0;border-left:0;border-right:0;border-radius:0;box-shadow:none;outline:none;-webkit-appearance:none;appearance:none}
+input:not([type=checkbox]):not([type=file]):focus-visible,textarea:focus-visible{outline:none;box-shadow:none}
+.translate-label:focus-visible{outline:none;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#999}
+.rootnav .tabs{gap:clamp(6px,2vw,9px);min-width:0}
+.rootnav .tabs button,.rootnav .rootactions button{letter-spacing:.25px}
+@media(max-width:350px){
+.rootnav{padding-inline:15px;gap:6px}
+.rootnav .tabs,.rootnav .rootactions{gap:5px}
+.rootnav .tabs button,.rootnav .rootactions button{font-size:8px;letter-spacing:0}
+}
+@media(max-width:430px){
+html,body{width:100%;max-width:100%;overflow-x:hidden;background:var(--paper)}
+.phone{width:100%;max-width:none}
+}
+.portrait .photo{border:0;box-shadow:none}
+.homebanner .caption .serif{color:#fff}
+.translate-label,.translated{transition:all .3s var(--route-ease)}
+button{transition:color .25s var(--route-ease)}
+@media(prefers-reduced-motion:reduce){
+html body .phone *,html body .phone *::before,html body .phone *::after{animation:none;transition:none;scroll-behavior:auto}
+}
+#p-home .archive-swipe{position:relative;border-bottom:1px dashed var(--line)}
+#p-home .archive-swipe::before{content:"+";position:absolute;left:-20px;top:calc(50% - 7px);font:12px var(--mono);color:#bfbfbf;background:var(--paper)}
+#p-home .swipe-clip{position:relative;overflow:hidden}
+#p-home .archive-swipe .conversation{position:relative;z-index:2;background:var(--paper);border-bottom:0;touch-action:pan-y;transition:transform .3s var(--route-ease);}
+#p-home .archive-swipe .conversation::before{content:none}
+#p-home .archive-swipe .conversation:active{padding-left:0}
+#p-home .archive-swipe.swiped .conversation{transform:translateX(-178px)}
+#p-home .swipe-actions{position:absolute;inset:0 0 0 auto;width:178px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;gap:0;z-index:1}
+#p-home .swipe-actions button{font:9px var(--mono);color:var(--muted);letter-spacing:.3px;min-height:30px;text-align:center;white-space:nowrap}
+#p-home .swipe-actions button:last-child{color:var(--ink)}
+#p-home .swipe-badge{font:8px var(--mono);color:var(--accent);margin-left:5px}
+@keyframes archiveTyping{50%{opacity:.2}}
+@media(prefers-reduced-motion:reduce){
+#p-home .archive-swipe .conversation{transition:none}
+}
+.rootnav{background:transparent;border-bottom:0}
+#p-home .conversation .time.translate-label,#p-home .conversation .portrait .mono.translate-label{display:inline-block}
+@keyframes archiveTranslationIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+:root{--archive-nav-inset:25px;--archive-nav-label:9px;--archive-nav-letter:1px;--archive-nav-height:32px}
+@media(max-width:340px){
+:root{--archive-nav-inset:18px}
+}
+#p-home .homebanner{margin-bottom:0}
+#p-home .r21-desktop-divider{height:35px;display:flex;justify-content:flex-end;align-items:center;position:sticky;top:0;z-index:6;background:var(--paper)}
+#p-home .r21-desktop-return{font:9px var(--mono);letter-spacing:1px;color:var(--muted);min-height:35px;padding:0;border:0;background:none;white-space:nowrap}
+#p-home .r21-desktop-return:focus-visible{outline:none;text-decoration:underline;text-underline-offset:3px}
+.unread .name:after{content:none;display:none}
+.conversation.unread .preview{color:var(--ink);font-weight:500}
+#overlayContent button:disabled{opacity:.35;cursor:default}
+#overlayContent input:focus,#overlayContent textarea:focus,#overlayContent select:focus{outline:none!important;box-shadow:none!important;border-bottom-color:#333!important}
+#overlayContent select{width:100%;font:14px/1.8 var(--serif);color:var(--ink);background:transparent;border:0;border-bottom:1px solid var(--rule);border-radius:0;outline:none;box-shadow:none;padding:8px 0}
+#overlayContent select:focus{border-bottom-color:#333;outline:none;box-shadow:none}
+
+#phone :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),textarea,select):focus{outline:none!important;box-shadow:none!important;border-bottom-color:#333!important}
+#phone :is(input[type=checkbox],input[type=radio],input[type=range]){accent-color:#777}
+#phone :is(input[type=checkbox],input[type=radio],input[type=range]):focus-visible{outline:1px solid #999;outline-offset:2px;box-shadow:none}
+#phone .toast{max-width:calc(100% - 50px);width:max-content;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.7}
+#overlay .sysheader{gap:12px;min-width:0}
+#overlay .sysheader>*{min-width:0;overflow-wrap:anywhere}
+
+
+@keyframes r7Snow{0%{transform:translate(0,-4px);opacity:0}10%{opacity:.65}90%{opacity:.65}100%{transform:translate(var(--drift),var(--r7-fall,800px));opacity:0}}
+
+
+
+
+@keyframes r13SlideDown{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes r13Blink{50%{opacity:.35}}
+
+
+
+/* ============ R27 · 档案抽屉 ============ */
+.drawer{position:absolute;top:0;bottom:0;left:0;width:min(300px,80%);z-index:60;display:flex;flex-direction:column;background:rgba(247,247,247,.84);backdrop-filter:blur(26px) saturate(1.05);-webkit-backdrop-filter:blur(26px) saturate(1.05);border-right:1px solid var(--line);transform:translateX(-101%);transition:transform .42s var(--route-ease);will-change:transform}
+.phone.drawer-open .drawer{transform:translateX(0)}
+.drawer-mask{position:absolute;inset:0;z-index:55;background:rgba(247,247,247,.30);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s var(--route-ease),visibility .35s}
+.phone.drawer-open .drawer-mask{opacity:1;visibility:visible;pointer-events:auto}
+.drawer-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:calc(22px + env(safe-area-inset-top)) 20px 34px}
+/* R33: observe gestures on the home page itself; never overlay its controls. */
+.drawer-edge{display:none}
+#p-home,#p-home .scroll{touch-action:pan-y}
+
+.drawer-id-wrap{position:relative;z-index:2}
+.drawer-id{display:flex;align-items:center;gap:13px;width:100%;padding:6px 0 16px;text-align:left;border-bottom:1px dashed var(--line);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.drawer-id:active{transform:translateX(2px)}
+.drawer-avatar{width:44px;height:44px;flex-shrink:0;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid #ededed;transition:opacity .22s}
+.d-name{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.d-name .serif{font-size:16px;letter-spacing:1.6px;color:var(--ink);display:block;transition:opacity .22s}
+.d-name .mono{font-size:8px;color:#aaa;letter-spacing:.9px;display:block;transition:opacity .22s}
+.account-pop{position:absolute;top:calc(100% + 2px);left:0;width:172px;z-index:72;padding:4px 0;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-7px) scale(.96);transform-origin:top left;transition:opacity .22s var(--route-ease),transform .28s var(--ease),visibility .22s}
+.account-pop.open{opacity:1;visibility:visible;pointer-events:auto;transform:none}
+.ap-item{display:flex;align-items:center;gap:10px;width:100%;padding:8px 2px;text-align:left;background:transparent}
+.ap-item:active .ap-name{color:var(--accent)}
+.ap-av{width:30px;height:30px;flex-shrink:0;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid rgba(255,255,255,.8)}
+.ap-info{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ap-name{font:12px var(--serif);letter-spacing:1.4px;color:#333;display:block;white-space:nowrap;text-shadow:0 1px 6px rgba(247,247,247,.95),0 0 2px rgba(247,247,247,.9)}
+.ap-handle{font:7px var(--mono);color:#666;letter-spacing:.6px;display:block;white-space:nowrap;text-shadow:0 1px 6px rgba(247,247,247,.95),0 0 2px rgba(247,247,247,.9)}
+.drawer-wall{position:relative;display:block;width:100%;height:96px;margin:12px 0 4px;padding:4px;background:#fff;border:1px solid #ededed;overflow:hidden}
+.dw-photo{position:absolute;inset:4px;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);transition:filter .3s var(--route-ease)}
+.dw-label{position:absolute;left:10px;bottom:9px;z-index:2;font:8px var(--mono);letter-spacing:1px;color:#fff;text-shadow:0 1px 4px #0008}
+.drawer-wall:active .dw-photo{filter:grayscale(.35) contrast(1.08)}
+.drawer-music{padding-top:14px}
+.track-row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 0 11px;text-align:left}
+.track-row .t-name{flex:1;min-width:0;font:14px var(--serif);letter-spacing:1.6px;color:#333;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-row .t-time{font:8px var(--mono);color:#aaa;letter-spacing:.8px;white-space:nowrap}
+.track-row .t-play{font:9px var(--mono);letter-spacing:.6px;color:#333;white-space:nowrap}
+.track-row:active .t-name{color:var(--accent)}
+.track-line{height:1px;background:#e6e6e6;position:relative}
+.track-line i{position:absolute;left:0;top:0;height:1px;background:var(--accent);width:0;transition:width .15s linear}
+.track-sub{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:10px}
+.t-sub{font:8px var(--mono);letter-spacing:.4px;color:#777;min-height:28px;white-space:nowrap}
+.t-sub:active{color:var(--accent)}
+.drawer-quick{padding-top:14px}
+.q-row{width:100%;display:flex;align-items:baseline;gap:10px;padding:15px 0;border-bottom:1px dashed var(--line);font:14px var(--serif);letter-spacing:1.5px;color:#333;text-align:left}
+.q-row .mono{font-size:8px;color:#b5b5b5;letter-spacing:1px}
+.q-row .idx{margin-left:auto}
+.q-row:active{transform:translateX(3px)}
+.drawer-moments{padding-top:20px}
+.dm-head{display:flex;justify-content:space-between;font:8px var(--mono);letter-spacing:1.3px;color:#c0c0c0;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.moment-card{display:block;width:100%;padding:13px 0;border-bottom:1px dashed var(--line);text-align:left}
+.moment-card:active .m-text{color:var(--accent)}
+.m-head{display:flex;align-items:center;gap:10px}
+.m-av{width:26px;height:26px;flex-shrink:0;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid #ededed}
+.m-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
+.m-meta .serif{font-size:12px;letter-spacing:1.4px;color:#333;display:block}
+.m-meta .mono{font-size:7px;color:#aaa;letter-spacing:.7px;display:block}
+.m-text{display:block;font:12px/1.8 var(--serif);letter-spacing:1px;color:#333;margin-top:9px}
+.m-photo{display:block;width:100%;height:110px;margin-top:10px;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid #ededed}
+#p-home .scroll{padding-bottom:160px}
+.lyric-float{position:absolute;left:0;right:0;bottom:calc(62px + env(safe-area-inset-bottom));height:190px;z-index:6;pointer-events:none;overflow:hidden;-webkit-mask-image:linear-gradient(to top,rgba(0,0,0,0),#000 20%,#000 62%,rgba(0,0,0,0));mask-image:linear-gradient(to top,rgba(0,0,0,0),#000 20%,#000 62%,rgba(0,0,0,0))}
+.lyric-rise{position:absolute;left:0;right:0;bottom:0;padding:0 25px;text-align:center;font:15px/1.7 var(--serif);letter-spacing:2px;color:var(--accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;animation:lyricRise 6.4s cubic-bezier(.22,.61,.36,1) forwards;will-change:transform,opacity,filter}
+@keyframes lyricRise{0%{transform:translate3d(0,8px,0) scale(.97);opacity:0;filter:blur(1.5px)}14%{opacity:.9;filter:blur(0)}55%{opacity:.55}100%{transform:translate3d(var(--dx,0px),-150px,0) scale(1.03);opacity:0;filter:blur(3px)}}
+.music-bar{position:absolute;left:0;right:0;bottom:0;z-index:7;display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%;padding:18px 25px calc(16px + env(safe-area-inset-bottom));text-align:left;background:linear-gradient(to top,rgba(247,247,247,.98) 62%,rgba(247,247,247,0))}
+.mb-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;width:100%}
+.mb-name{font:12.5px var(--serif);letter-spacing:1.5px;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb-time{font:8px var(--mono);letter-spacing:.6px;color:#b5b5b5;white-space:nowrap}
+.mb-line{display:block;width:100%;height:1px;background:#e4e4e4;position:relative}
+.mb-line i{position:absolute;left:0;top:0;height:1px;background:var(--accent);width:0;transition:width .15s linear}
+.music-bar:active .mb-name{color:var(--accent)}
+.lyric-sheet{position:absolute;inset:0;z-index:70;background:var(--paper);display:flex;flex-direction:column;transform:translateY(100%);transition:transform .55s cubic-bezier(.25,.8,.25,1);will-change:transform;pointer-events:none}
+.phone.lyric-open .lyric-sheet{transform:translateY(0);pointer-events:auto}
+.ls-head{display:flex;align-items:center;gap:12px;padding:calc(20px + env(safe-area-inset-top)) 25px 14px;border-bottom:1px dashed var(--line);flex-shrink:0}
+.ls-title{font:14px var(--serif);letter-spacing:2px;color:#333;white-space:nowrap}
+.ls-track{font:8px var(--mono);letter-spacing:1px;color:#aaa;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ls-close{margin-left:auto;font:10px var(--mono);letter-spacing:.8px;color:#888;min-height:34px;white-space:nowrap}
+.lyric-viewport{flex:1;min-height:0;position:relative;overflow:hidden}
+.lyric-list{position:absolute;inset:0}
+.lyric-line{position:absolute;left:0;right:0;top:50%;margin-top:-12px;text-align:center;font:16px/1.8 var(--serif);letter-spacing:2px;color:#c8c8c8;transition:transform .72s cubic-bezier(.25,.8,.25,1),opacity .72s cubic-bezier(.25,.8,.25,1),color .45s var(--route-ease);will-change:transform,opacity;padding:0 25px}
+.lyric-line.on{color:var(--accent)}
+.ls-foot{flex-shrink:0;padding:14px 25px calc(20px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.ls-controls{display:flex;justify-content:center;align-items:center;gap:22px}
+.ls-btn{font:10px var(--mono);letter-spacing:.6px;color:#666;min-height:36px;white-space:nowrap}
+.ls-btn.primary{color:#111;font-weight:bold}
+.ls-progress{height:1px;background:#e4e4e4;position:relative;margin:11px 0 10px}
+.ls-progress i{position:absolute;left:0;top:0;height:1px;background:var(--accent);width:0;transition:width .15s linear}
+.ls-meta{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ls-meta>span{font:8px var(--mono);letter-spacing:.7px;color:#aaa;white-space:nowrap}
+.ls-float{font:9px var(--mono);letter-spacing:.5px;color:#888;min-height:30px;white-space:nowrap}
+.ls-float:active{color:var(--accent)}
+.cover-grid{display:flex;gap:10px;margin:6px 0 14px}
+.cover-opt{width:76px;height:100px;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid #e6e6e6;opacity:.72;transition:opacity .22s}
+.cover-opt.on{opacity:1;outline:1px solid var(--accent);outline-offset:3px}
+.cover-file{display:inline-block;font:9px var(--mono);letter-spacing:1px;color:#888;min-height:34px;line-height:34px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#ccc}
+.cover-file input{display:none}
+.ep-avatars{display:flex;gap:12px;margin:12px 0 24px}
+.ep-av{width:42px;height:42px;background-color:#dedede;background-size:cover;background-position:center;filter:grayscale(1) contrast(1.08);border:1px solid #e6e6e6;opacity:.55;transition:opacity .25s}
+.ep-av.on{opacity:1;outline:1px solid var(--accent);outline-offset:3px}
+
+</style>
+<style id="r31-style">
+/* R31 / Quiet archive drawer */
+.drawer-id{padding-right:86px;min-height:66px}
+.drawer-signature{position:absolute;right:0;top:8px;width:82px;min-height:42px;text-align:right;display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:6px;overflow:hidden}
+.sig-word{display:flex;justify-content:flex-end;gap:3px;font:12px var(--serif);letter-spacing:1px;color:#686060;white-space:nowrap}
+.sig-word span{display:inline-block}
+.drawer-open .sig-word span{animation:r31Ripple 3.8s ease-in-out infinite;animation-delay:calc(var(--sig-i)*.18s)}
+.sig-caption{font:7px var(--mono);letter-spacing:1px;color:#aaa}
+@keyframes r31Ripple{0%,100%{transform:translateY(0);opacity:.78}32%{transform:translateY(-2px);opacity:1}60%{transform:translateY(1px);opacity:.56}}
+.drawer-music{padding-top:16px;padding-bottom:7px}
+.drawer-music .track-row{padding:5px 0 12px}
+.drawer-music .t-time{color:#a5a5a5}
+.drawer-quick{padding-top:15px}
+.quick-fold summary,.memo-head{display:flex;align-items:baseline;gap:10px;min-height:36px;list-style:none;border-bottom:1px dashed var(--line);padding:9px 0 10px}
+.quick-fold summary{cursor:pointer}
+.quick-fold summary::-webkit-details-marker{display:none}
+.section-title{font:13px var(--serif);letter-spacing:1.4px;color:#444;white-space:nowrap}
+.section-en{font:8px var(--mono);letter-spacing:.8px;color:#999;white-space:nowrap}
+.fold-symbol,.memo-add{margin-left:auto;font:10px var(--mono);color:#777;letter-spacing:.3px;white-space:nowrap}
+.fold-symbol::after{content:'[ + ]'}
+.quick-fold[open] .fold-symbol::after{content:'[ − ]'}
+.quick-content{padding:2px 0 0 10px}
+.quick-content .q-row{font-size:12px;padding:11px 0;gap:7px}
+.quick-content .q-row .mono{font-size:7px;letter-spacing:.3px}
+.drawer-memo{padding-top:15px}
+.memo-head{border-bottom:1px solid var(--line)}
+.memo-row{display:flex;align-items:flex-start;gap:0;min-height:38px;width:100%;padding:9px 0;border-bottom:1px dashed var(--line);text-align:left}
+.memo-circle{width:10px;height:10px;margin-top:6px;border-radius:50%;border:1px solid #999;flex-shrink:0;position:relative}
+.memo-text{font:12px/1.8 var(--serif);letter-spacing:.7px;color:#555;position:relative;padding-left:10px;overflow-wrap:anywhere}
+.memo-row.done .memo-circle{background:#777;border-color:#777}
+.memo-row.done .memo-text{color:#999;text-decoration:line-through;text-decoration-color:#aaa}
+.memo-row.done .memo-circle::after{content:'';position:absolute;left:4px;top:3.5px;width:15px;height:1px;background:#aaa}
+#memoForm{display:flex;align-items:baseline;gap:8px;padding-top:8px}
+#memoForm[hidden]{display:none}
+#memoInput{flex:1;min-width:0;border-bottom:1px solid #ccc;padding:7px 0;font:12px var(--serif)}
+#memoForm button{font:8px var(--mono);color:#777;white-space:nowrap;min-height:32px}
+.drawer-moments{padding-top:23px}
+@media(max-width:350px){.drawer-signature{width:68px}.drawer-id{padding-right:72px}.section-en{font-size:7px;letter-spacing:.2px}}
+@media(prefers-reduced-motion:reduce){.drawer-open .sig-word span{animation:none}}
+</style>
+<style id="r28-visual-patch">
+/* 01 / Align the archive spine with the left edge of the cover.
+   Keep the text and portrait columns at their R27 positions. */
+#p-home .conversation-list {
+  margin-left: 0;
+  padding-left: 34px;
+  border-left: 1px solid #e0e0e0;
+}
+#p-home .archive-swipe::before {
+  left: -34.5px;
+  top: 50%;
+  width: 10px;
+  text-align: center;
+  line-height: 14px;
+  transform: translate(-50%, -50%);
+}
+
+/* 02 / Only the account popover: translucent paper, no frame. */
+#accountPop {
+  left: -8px;
+  width: 188px;
+  padding: 5px 8px;
+  background: rgba(247,247,247,.76);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+#accountPop .ap-name, #accountPop .ap-handle { text-shadow: none; }
+
+/* 03 / Keep the original floating lyrics and music bar.
+   Move the lyric origin 16px lower; let letters dissolve into fine dust. */
+#lyricFloat { bottom: calc(46px + env(safe-area-inset-bottom)); }
+#lyricFloat .lyric-rise {
+  overflow: visible;
+  opacity: 0;
+  filter: none;
+  animation: r28LyricDrift 6.4s cubic-bezier(.22,.61,.36,1) forwards;
+  will-change: transform, opacity;
+}
+#lyricFloat .r28-lyric-text {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: ellipsis;
+}
+#lyricFloat .r28-lyric-glyph {
+  display: inline-block;
+  white-space: pre;
+  animation: r28GlyphDust var(--r28-dissolve,1.4s) linear var(--r28-delay,3.7s) forwards;
+}
+#lyricFloat .r28-lyric-dust {
+  position: absolute;
+  left: 0;
+  top: -66px;
+  width: 100%;
+  height: 100px;
+  pointer-events: none;
+}
+@keyframes r28LyricDrift {
+  0% { transform: translate3d(0,8px,0); opacity: .90; }
+  14% { opacity: .86; }
+  42% { opacity: .74; }
+  58% { opacity: .56; }
+  78% { opacity: .31; }
+  100% { transform: translate3d(var(--dx,0px),-150px,0); opacity: 0; }
+}
+@keyframes r28GlyphDust {
+  0% { opacity: 1; transform: translate(0,0); }
+  32% { opacity: .92; transform: translate(calc(var(--r28-x) * .18),calc(var(--r30-y) * .22)) rotate(calc(var(--r30-r) * .25)); }
+  68% { opacity: .48; }
+  100% { opacity: 0; transform: translate(var(--r28-x),var(--r30-y)) rotate(var(--r30-r)) scale(.89); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #lyricFloat .lyric-rise { animation: none; opacity: .55; transform: translateY(-24px); }
+  #lyricFloat .r28-lyric-glyph { animation: none; }
+  #lyricFloat .r28-lyric-dust { display: none; }
+}
+</style>
+</head>
+<body>
+<main class="phone" id="phone" style="--snow:url('../chat/assets/r21-snow.jpg');--forest:url('../chat/assets/r21-forest.jpg');--ridge:url('../chat/assets/r21-ridge.jpg')">
+<div id="pages"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-scroll">
+    <div class="drawer-id-wrap">
+      <button class="drawer-id" id="drawerIdBtn"><span class="drawer-avatar" id="drawerAvatar"></span><span class="d-name"><span class="serif" id="drawerName">Una</span><span class="mono" id="drawerHandle">@una_04</span></span></button>
+      <button class="drawer-signature" type="button" onclick="editSignature()" aria-label="编辑个性签名"><span class="sig-word" id="signatureWord">落雪</span><span class="sig-caption">SIGNATURE</span></button>
+      <div class="account-pop" id="accountPop" role="menu" aria-label="切换账号"></div>
+    </div>
+    <div class="r34-wall-module"><button class="drawer-wall" onclick="openCoverPicker()" aria-label="更换首页背景"><span class="dw-photo" id="drawerWallPhoto"></span><span class="dw-label">首页背景 / 点击更换</span></button></div>
+    <div class="drawer-music">
+      <button class="track-row" onclick="openLyricSheet()" aria-label="打开歌词与播放控制"><span class="t-name" id="drawerTrackName">雪の降る夜</span><span class="t-time" id="drawerTrackTime">01:24</span></button>
+      <div class="track-line"><i id="drawerTrackBar"></i></div>
+
+    </div>
+    <div class="drawer-quick">
+      <details class="quick-fold"><summary><span class="section-title">快捷功能</span><span class="section-en">QUICK ACCESS</span><span class="fold-symbol" aria-hidden="true"></span></summary><div class="quick-content">
+      <button class="q-row" onclick="newGroup()"><span>创建群聊</span><span class="mono">NEW GROUP</span><span class="mono idx">01</span></button>
+      <button class="q-row" onclick="scanQR()"><span>扫一扫</span><span class="mono">SCAN QR</span><span class="mono idx">02</span></button>
+      <button class="q-row" onclick="addFriend()"><span>添加好友</span><span class="mono">ADD FRIEND</span><span class="mono idx">03</span></button>
+      </div></details>
+    </div>
+    <section class="drawer-memo"><div class="memo-head"><span class="section-title">备忘</span><span class="section-en">MEMO / TODAY</span><span id="memoCount" class="memo-count" aria-live="polite">00 / 02</span><button class="memo-add" type="button" onclick="toggleMemoInput()" aria-label="添加备忘">[ + ]</button></div><div id="memoList"></div><details class="memo-archive" id="memoArchive" open hidden><summary><span>已完成</span><span class="mono" id="memoArchiveCount"></span><span class="fold-symbol" aria-hidden="true"></span></summary><div id="memoArchivedList"></div></details><form id="memoForm" hidden><input id="memoInput" maxlength="80" placeholder="记下今天的事…" aria-label="备忘内容"><button type="submit">[ ADD ]</button></form></section>
+    <div class="drawer-moments"><div class="dm-head"><span>LATEST MOMENT</span><span>00</span></div></div>
+  </div>
+</aside>
+<div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
+<div class="drawer-edge" id="drawerEdge" aria-hidden="true"></div>
+<div class="lyric-sheet" id="lyricSheet" aria-hidden="true">
+  <div class="ls-head"><span class="ls-title">歌词</span><span class="ls-track" id="lsTrackName">雪の降る夜</span><button class="ls-close" onclick="closeLyricSheet()">[ 关闭歌词 ]</button></div>
+  <div class="lyric-viewport"><div class="lyric-list" id="lyricList"></div></div>
+  <div class="ls-foot"><div class="ls-controls"><button class="ls-btn" onclick="prevTrack()">[ 上一首 ]</button><button class="ls-btn primary" id="lsPlay" onclick="toggleMusic()">[ 暂停 ]</button><button class="ls-btn" onclick="nextTrack()">[ 下一首 ]</button></div><div class="ls-progress"><i id="lsBar"></i></div><div class="ls-meta"><span id="lsTime">00:00 / 01:24</span><button class="ls-float" id="lsFloatBtn" onclick="toggleLyricFloat()">[ 首页上飘：开 ]</button></div><div class="ls-effect"><span>消散效果 <small>DISSOLVE</small></span><div role="group" aria-label="首页悬浮歌词消散效果"><button type="button" data-effect="dust" onclick="setLyricEffect('dust')">风沙</button><button type="button" data-effect="fade" onclick="setLyricEffect('fade')">渐隐</button></div></div></div>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-label="档案操作"><div class="overlay-content" id="overlayContent"></div></div>
+</main>
+<script>
+// Home-only extraction from V19-R21(2).html. Other app routes are not included.
+const state={page:'home',contact:'Aki',cover:'snow',messages:{},avatar:'una',name:'Una',handle:'@una_04',track:0,playing:true,progress:0,elapsed:0,lyricOn:true,lyricEffect:"dust"};
+window.__MAO_V21_STATE__=state;
+try{const v=localStorage.getItem("v19.lyric.effect");if(v==="fade"||v==="dust")state.lyricEffect=v}catch(e){}
+const conversationFlags=window.__MAO_V21_FLAGS__||{},r10Drafts=new Map(),chatQuotes={};
+function go(page){if(page==='home'){closeOverlay();renderHome();return;}toast('独立首页样机 · '+page+' 未接入');}
+function openChat(name){closeOverlay();toast('独立首页样机 · '+name);}
+function newGroup(){closeOverlay();toast('独立首页样机 · 新建群聊');}
+function cancelNotice(){closeOverlay();}
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)], esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const photos=['snow','forest','ridge'], members=[['Aki','@aki_04','OWNER','aki'],['Amber','@amber_01','ADMIN','amber'],['Una','@una_04','YOU','una'],['Rin','@rin_02','MEMBER','rin'],['Kai','@kai_05','MEMBER','amber'],['Mio','@mio_03','MEMBER','rin'],['Sora','@sora_06','MEMBER','aki'],['Yuki','@yuki_07','MEMBER','una'],['Nao','@nao_08','MEMBER','aki'],['Hana','@hana_09','MEMBER','rin'],['Ren','@ren_10','MEMBER','amber']];
+const rootnav=(active,action='')=>`<header class="rootnav"><div class="tabs"><button class="${active==='home'?'active':''}" onclick="go('home',true)">CHATS</button><button class="${active==='contacts'?'active':''}" onclick="go('contacts',true)">CONTACTS</button><button class="${active==='moments'?'active':''}" onclick="go('moments',true)">MOMENTS</button><button class="${active==='me'?'active':''}" onclick="go('me',true)">ME</button></div><div class="rootactions">${action||'<button onclick="searchOverlay()">[ SEARCH ]</button><button onclick="addOverlay()">[ ADD ]</button>'}</div></header>`;
+const photoCss=value=>{const v=String(value||'').trim();if(!v)return 'none';if(/^url\(/i.test(v)||/^var\(--/i.test(v))return v;if(photos.includes(v))return `var(--${v})`;if(/^(data:image\/|https?:\/\/|blob:|\/|\.\.?\/)/i.test(v))return `url('${v.replace(/'/g,"\\'")}')`;return 'none'};const avatarCss=photoCss;
+function pic(name,cls='photo'){const bg=photoCss(name);return `<div class="${cls}"${bg==='none'?'':` style="background-image:${bg}"`}></div>`}
+function create(id,html){let p=document.createElement('section');p.id='p-'+id;p.className='page';p.inert=true;p.setAttribute('aria-hidden','true');p.innerHTML=html;$('#pages').append(p);return p}
+function activatePage(p){p.inert=false;p.setAttribute('aria-hidden','false');p.classList.add('active')}
+function toast(text){$('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.textContent=text;$('#phone').append(el);setTimeout(()=>el.remove(),1800)}
+let overlayFocusTimer=0;function showOverlay(html,focus=false){clearTimeout(overlayFocusTimer);closeDrawer();const overlay=$('#overlay');$('#overlayContent').innerHTML=html;overlay.classList.toggle('is-confirm',!!$('#confirmAction'));overlay.classList.toggle('chat-mode-sheet',!!$('#chatModeSheet'));overlay.classList.add('active');if(focus)overlayFocusTimer=setTimeout(()=>{if(overlay.classList.contains('active'))$('#overlayContent input')?.focus({preventScroll:true})},300)}function closeOverlay(){clearTimeout(overlayFocusTimer);$('#overlay').classList.remove('active');if($('#overlay').contains(document.activeElement))document.activeElement.blur()}
+$('#overlay').addEventListener('click',e=>{if(e.target===$('#overlay')){if($('#noticeTitle')&&$('#noticeBody'))cancelNotice();else closeOverlay()}});const closeBtn='<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+function confirmAction(title,desc,fn){showOverlay(`<div class="sysheader"><span>CONFIRM</span><span>ARCHIVE</span></div><p class="serif" style="font-size:14px;line-height:1.9">${esc(title)}</p><p class="sub">${esc(desc)}</p><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" id="confirmAction">[ 确认 ]</button></div>`);$('#confirmAction').onclick=()=>{closeOverlay();fn()}}
+function renderHome(){const list=window.__MAO_V21_CONVERSATIONS__||[];for(const name of Object.keys(state.messages)){const m=members.find(x=>x[0]===name&&x[2]!=='YOU');if(m&&!list.some(a=>(a[5]||a[0])===name))list.push([name,'ARCHIVE','暂无消息',m[3],false,name])}$('#conversationList').innerHTML=list.map((a,i)=>({a,i})).filter(({a})=>!conversationFlags[a[5]||a[0]]?.deleted).sort((x,y)=>Number(!!conversationFlags[y.a[5]||y.a[0]]?.pinned)-Number(!!conversationFlags[x.a[5]||x.a[0]]?.pinned)).map(({a,i})=>`<div class="archive-swipe" data-conversation="${esc(a[5]||a[0])}"><div class="swipe-clip"><button class="conversation ${(conversationFlags[a[5]||a[0]]?.unread??a[4])?'unread':''}" onclick="if(!this.closest('.archive-swipe').classList.contains('swiped'))openChat('${a[5]||a[0]}');else closeSwipeRows()"><span class="data"><span><span class="name">${a[0]}</span>${conversationFlags[a[5]||a[0]]?.pinned?'<span class="swipe-badge">[ PINNED ]</span>':''}<span class="time">/ ${a[1]}</span></span><span class="preview">${state.messages[a[0]]?esc(state.messages[a[0]].length?chatQuoteText(state.messages[a[0]].at(-1)):'暂无消息'):a[2]}</span></span><span class="portrait"><span class="mono">ID:0${i+1}</span>${pic(a[3])}<span class="underline" style="display:block"></span></span></button><div class="swipe-actions" inert>${swipeActions(a[0],a[4])}</div></div></div>`).join('');bindSwipeRows()}
+create('home',rootnav('home')+`<div class="scroll pad" style="padding-top:6px"><button class="homebanner" onclick="changeHomeCover()"><span class="photo snow" id="homeCover"></span><span class="caption"><span class="mono"><span>TOKYO / 35.68°N</span><span>2026.12</span></span><span class="serif">“ 降り積もる、静寂 ”</span></span></button><div class="r21-desktop-divider"><button type="button" class="r21-desktop-return" aria-label="返回桌面" onclick="if(window.dispatchEvent(new CustomEvent('mao:return-to-desktop',{cancelable:true})))toast('独立样机 · 桌面接口待接入')">[ RETURN TO DESKTOP ]</button></div><div id="conversationList" class="conversation-list"></div></div>`+`<div class="lyric-float" id="lyricFloat"></div><button class="music-bar" id="musicBar" onclick="toggleMusic()" aria-label="播放或暂停"><span class="mb-top"><span class="mb-name" id="mbName">雪の降る夜</span><span class="mb-time" id="mbTime">00:00 / 01:24</span></span><span class="mb-line"><i id="mbBar"></i></span></button>`);
+function changeHomeCover(){const idx=photos.indexOf(state.cover);state.cover=photos[(idx+1+photos.length)%photos.length];applyHomeCover();const c=coverOptions.find(x=>x.key===state.cover);toast('背景 · '+(c?c.name:state.cover))}
+function applyHomeCover(){const hc=$('#homeCover');if(hc){hc.className='photo';hc.style.backgroundImage=coverImageValue(state.cover)}const dw=$('#drawerWallPhoto');if(dw)dw.style.backgroundImage=coverImageValue(state.cover)}
+function coverImageValue(k){return (String(k).startsWith('data:')||String(k).startsWith('http'))?`url("${k}")`:`var(--${k})`}
+function setCover(k){state.cover=k;applyHomeCover()}
+function openCoverPicker(){const opts=coverOptions.map(c=>`<button class="cover-opt ${state.cover===c.key?'on':''}" data-k="${c.key}" style="background-image:var(--${c.key})" aria-label="${c.name}"></button>`).join('');showOverlay(`<div class="sysheader"><span>BACKGROUND</span><span>SELECT 01–03</span></div><div class="cover-grid">${opts}</div><label class="cover-file">[ 选择本地图片 ]<input type="file" id="coverFile" accept="image/*"></label>${closeBtn}`);$$('#overlayContent .cover-opt').forEach(b=>b.onclick=()=>{setCover(b.dataset.k);closeOverlay();toast('背景已更换')});const file=$('#coverFile');if(file)file.onchange=()=>{const f=file.files&&file.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{setCover(r.result);closeOverlay();toast('背景已更换')};r.readAsDataURL(f)}}
+function searchOverlay(){showOverlay(`<div class="sysheader"><span>SEARCH</span><span>ARCHIVE INDEX</span></div><input id="overlaySearch" class="quiet-search" placeholder="输入搜索关键词…" oninput="updateOverlaySearch(this.value)"><div id="overlayResults" style="margin-top:20px"></div>${closeBtn}`,true)}
+function updateOverlaySearch(q){$('#overlayResults').innerHTML=q.trim()?searchMatches(q).map(x=>`<button class="search-result" onclick="${x.action}"><span>${esc(x.title)}</span><span>${x.type}</span></button>`).join('')||'<p class="list-empty">没有匹配的档案。</p>':''}
+function searchMatches(q){return [{title:'Aki',type:'CONTACT',action:"openChat('Aki')"},{title:'Amber',type:'CONTACT',action:"openChat('Amber')"},{title:'静寂观测站',type:'GROUP',action:"openChat('静寂观测站')"},{title:'关于本周静寂观测的通知',type:'NOTICE',action:"go('notices')"},{title:'静寂视觉参考包.zip',type:'FILE',action:"go('files')"}].filter(x=>x.title.toLowerCase().includes(q.toLowerCase()))}
+function addOverlay(){showOverlay(`<div class="sysheader"><span>ACTION</span><span>SELECT 01–03</span></div><button class="add-option" onclick="go('addContact')">新建联系人 <span class="mono">NEW CONTACT</span><span class="mono idx">01</span></button><button class="add-option" onclick="newGroup()">发起群聊 <span class="mono">NEW GROUP</span><span class="mono idx">02</span></button><button class="add-option" onclick="scanQR()">扫一扫 <span class="mono">SCAN QR</span><span class="mono idx">03</span></button>${closeBtn}`)}
+function swipeActions(name,unread){const f=conversationFlags[name]||{};return [[0,f.pinned?'UNPIN':'PIN'],[2,(f.unread??unread)?'READ':'UNREAD'],[3,'DELETE']].map(([i,label])=>`<button onclick="swipeAction(this,${i})">[ ${label} ]</button>`).join('')}
+function closeSwipeRows(except=null){$$('#conversationList .archive-swipe').forEach(w=>{if(w===except)return;w.classList.remove('swiped');w.querySelector('.swipe-actions').inert=true})}
+function bindSwipeRows(){
+  $$('#conversationList .archive-swipe').forEach(w=>{
+    const b=w.querySelector('.conversation'), actions=w.querySelector('.swipe-actions');
+    let x=0,y=0,start=0,offset=0,active=false,drag=false,suppress=false;
+    const width=()=>Math.min(190,Math.floor(b.clientWidth*.76));
+    b.addEventListener('pointerdown',e=>{if(e.button!==0||phone.classList.contains('drawer-open'))return;x=e.clientX;y=e.clientY;start=w.classList.contains('swiped')?-width():0;offset=start;active=true;drag=false;suppress=false});
+    b.addEventListener('pointermove',e=>{if(!active)return;const dx=e.clientX-x,dy=e.clientY-y;if(!drag&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){active=false;return}if(!drag&&Math.abs(dx)>9&&Math.abs(dx)>Math.abs(dy)*1.2){if(dx>0&&(phone.classList.contains('drawer-open')||edgeSwipe?.id===e.pointerId)){active=false;suppress=true;return}if(dx>0&&start===0){active=false;suppress=true;return}drag=true;closeSwipeRows(w);b.setPointerCapture(e.pointerId);b.style.transition='none'}if(drag){offset=Math.max(-width(),Math.min(0,start+dx));w.style.setProperty('--swipe-width',width()+'px');b.style.transform=`translateX(${offset}px)`}});
+    function finish(e,cancel=false){if(!active)return;active=false;if(!drag)return;suppress=true;const open=cancel?start<0:offset<-Math.min(60,width()*.36);b.style.transition='';b.style.transform='';w.classList.toggle('swiped',open);actions.inert=!open;if(b.hasPointerCapture(e.pointerId))b.releasePointerCapture(e.pointerId)}
+    b.addEventListener('pointerup',e=>finish(e));b.addEventListener('pointercancel',e=>finish(e,true));b.addEventListener('click',e=>{if(suppress){e.stopImmediatePropagation();e.preventDefault();suppress=false}},true);
+  });
+}
+function swipeAction(b,i){const w=b.closest('.archive-swipe'),name=w.dataset.conversation,f=conversationFlags[name]??={};if(i===3)return confirmAction('删除此模拟会话？','仅影响当前样机。',()=>{f.deleted=true;state.messages[name]=[];r10Drafts.delete(name);delete chatQuotes[name];if(state.contact===name&&$('#messageInput'))$('#messageInput').value='';renderHome()});if(i===0)f.pinned=!f.pinned;if(i===1)f.muted=!f.muted;if(i===2)f.unread=!(f.unread??w.querySelector('.conversation').classList.contains('unread'));renderHome()}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.archive-swipe'))closeSwipeRows()});
+function chatQuoteText(m){return m.type==='image'?'[ 图片 ]':m.type==='file'?'[ 文件 ] '+m.file.name:m.type==='sticker'?'[ 表情包 ]':m.type==='packet'?'[ 红包 ]':m.type==='transfer'?'[ 转账 ]':m.type==='voice'?'[ 语音 ] '+(m.transcript||m.text||''):(m.text||'[ 消息 ]')}
+const oldHome=renderHome;
+renderHome=function(){oldHome();$$('#conversationList .conversation').forEach(b=>{const u=b.classList.contains('unread');b.setAttribute('aria-label',b.querySelector('.name').textContent+(u?'，未读消息':'，已读'));if(conversationFlags[b.closest('.archive-swipe').dataset.conversation]?.unread===true)b.querySelector('.time').textContent='/ UNREAD'});};
+const phone=$('#phone');
+const accounts=[{key:'una',name:'Una',handle:'@una_04',avatar:'una'},{key:'aki',name:'Aki',handle:'@aki_04',avatar:'aki'},{key:'amber',name:'Amber',handle:'@amber_01',avatar:'amber'}];
+const avatarOptions=[{key:'una',name:'UNA'},{key:'aki',name:'AKI'},{key:'amber',name:'AMBER'},{key:'rin',name:'RIN'}];
+const coverOptions=[{key:'snow',name:'雪景'},{key:'forest',name:'森林'},{key:'ridge',name:'山脊'}];
+const tracks=[{name:'雪の降る夜',showTime:'01:24',dur:12.6,lrc:['雪落在没有名字的街','路灯把影子拉得很长','我数着呼吸等天亮']},{name:'SAPPORO COFFEE',showTime:'02:07',dur:12.6,lrc:['窗边第二张桌子','咖啡凉了第三次','你还没来']},{name:'静寂观测',showTime:'03:12',dur:12.6,lrc:['凌晨四点的信号','穿过三百公里的雪','抵达你']}];
+let musicTimer=null,lastSpawned=-1;
+function parseTime(str){const [m,s]=String(str).split(':').map(Number);return (m||0)*60+(s||0)}
+function fmtTime(sec){sec=Math.max(0,Math.floor(sec||0));return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')}
+function openDrawer(){closeSwipeRows();closeOverlay();closeAccountPopover();phone.classList.add('drawer-open');$('#drawer').setAttribute('aria-hidden','false');renderDrawer();renderMusic()}
+function closeDrawer(){if(phone.classList.contains('drawer-editing'))finishDrawerEdit();closeAccountPopover();phone.classList.remove('drawer-open');$('#drawer').setAttribute('aria-hidden','true')}
+function renderDrawer(){const av=$('#drawerAvatar');if(av)av.style.backgroundImage=avatarCss(state.avatar);const nm=$('#drawerName');if(nm)nm.textContent=state.name;const hd=$('#drawerHandle');if(hd)hd.textContent=state.handle;const dw=$('#drawerWallPhoto');if(dw)dw.style.backgroundImage=coverImageValue(state.cover);const t=tracks[state.track];const tn=$('#drawerTrackName');if(tn)tn.textContent=t.name;const tt=$('#drawerTrackTime');if(tt)tt.textContent=t.showTime;const tp=$('#drawerTrackPlay');if(tp)tp.textContent=state.playing?'[ 暂停 ]':'[ 播放 ]';const tb=$('#drawerTrackBar');if(tb)tb.style.width=state.progress+'%'}
+function renderAccountPopover(){const pop=$('#accountPop');if(!pop)return false;const others=accounts.filter(a=>a.handle!==state.handle);if(!others.length){toast('暂无其他账号');return false}pop.innerHTML=others.map(a=>`<button class="ap-item" type="button" data-key="${a.key}" onclick="switchAccountFade('${a.key}')"><span class="ap-av"${avatarCss(a.avatar)==='none'?'':` style="background-image:${avatarCss(a.avatar)}"`}></span><span class="ap-info"><span class="ap-name">${esc(a.name)}</span><span class="ap-handle">${esc(a.handle)}</span></span></button>`).join('');return true}
+function openAccountPopover(){if(!renderAccountPopover())return;$('#accountPop')?.classList.add('open')}
+function closeAccountPopover(){$('#accountPop')?.classList.remove('open')}
+function switchAccountFade(key){const a=accounts.find(x=>x.key===key);if(!a)return;closeAccountPopover();const els=[$('#drawerAvatar'),$('#drawerName'),$('#drawerHandle')];els.forEach(e=>{if(e)e.style.opacity='0'});setTimeout(()=>{state.name=a.name;state.handle=a.handle;state.avatar=a.avatar;renderDrawer();els.forEach(e=>{if(e)e.style.opacity='1'});toast('已切换 · '+state.name)},200)}
+document.addEventListener('pointerdown',e=>{const pop=$('#accountPop');if(!pop||!pop.classList.contains('open'))return;if(e.target.closest('#accountPop')||e.target.closest('#drawerIdBtn'))return;closeAccountPopover()});
+const idBtn=$('#drawerIdBtn');let pressTimer=null,longPressed=false,pressX=0,pressY=0;
+idBtn.addEventListener('pointerdown',e=>{longPressed=false;pressX=e.clientX;pressY=e.clientY;clearTimeout(pressTimer);pressTimer=setTimeout(()=>{longPressed=true;openAccountPopover()},460)});
+idBtn.addEventListener('pointermove',e=>{if(Math.abs(e.clientX-pressX)>8||Math.abs(e.clientY-pressY)>8)clearTimeout(pressTimer)});
+const cancelPress=()=>clearTimeout(pressTimer);idBtn.addEventListener('pointerup',cancelPress);idBtn.addEventListener('pointerleave',cancelPress);idBtn.addEventListener('pointercancel',cancelPress);idBtn.addEventListener('contextmenu',e=>e.preventDefault());idBtn.addEventListener('click',e=>{if(longPressed){e.preventDefault();e.stopPropagation();longPressed=false;return}closeAccountPopover();openEditProfile()});
+function openEditProfile(){closeAccountPopover();const avs=avatarOptions.map(a=>`<button class="ep-av ${state.avatar===a.key?'on':''}" data-k="${a.key}" aria-label="${a.name}"></button>`).join('');showOverlay(`<div class="sysheader"><span>EDIT PROFILE</span><span>${esc(state.handle)}</span></div><div class="ep-avatars">${avs}</div><input id="epName" value="${esc(state.name)}" placeholder="昵称" maxlength="16"><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" onclick="saveProfile()">[ 保存 ]</button></div>`);$$('#overlayContent .ep-av').forEach(b=>b.onclick=()=>{state.avatar=b.dataset.k;$$('#overlayContent .ep-av').forEach(x=>x.classList.toggle('on',x===b));renderDrawer()})}
+function saveProfile(){const v=$('#epName')?.value.trim();if(v)state.name=v;renderDrawer();closeOverlay();toast('资料已更新')}
+function scanQR(){closeOverlay();toast('独立首页样机 · 扫一扫')}
+function addFriend(){closeOverlay();toast('独立首页样机 · 添加好友')}
+function spawnLyric(text){const layer=$('#lyricFloat');if(!layer||!state.lyricOn)return;const el=document.createElement('div');el.className='lyric-rise';el.textContent=text;el.style.setProperty('--dx',(Math.random()*16-8).toFixed(1)+'px');layer.append(el);el.addEventListener('animationend',()=>el.remove());while(layer.children.length>3)layer.firstElementChild.remove()}
+function currentLineIdx(){const t=tracks[state.track];return Math.min(t.lrc.length-1,Math.floor(state.elapsed/(t.dur/t.lrc.length)))}
+function spawnCurrentLyric(){if(!state.lyricOn)return;const t=tracks[state.track];const i=currentLineIdx();lastSpawned=i;spawnLyric(t.lrc[i])}
+function toggleMusic(){state.playing=!state.playing;if(state.playing){if(!musicTimer)musicTimer=setInterval(tickMusic,100);if(state.lyricOn){lastSpawned=-1;spawnCurrentLyric()}}else{clearInterval(musicTimer);musicTimer=null}renderMusic();renderDrawer();renderLyricSheet()}
+function tickMusic(){state.elapsed+=0.1;const t=tracks[state.track];if(state.elapsed>=t.dur){state.elapsed=0;state.track=(state.track+1)%tracks.length;lastSpawned=-1;if(state.lyricOn)spawnCurrentLyric()}const nt=tracks[state.track];state.progress=state.elapsed/nt.dur*100;if(state.lyricOn&&state.playing){const i=currentLineIdx();if(i!==lastSpawned){lastSpawned=i;spawnLyric(nt.lrc[i])}}renderMusic();if(phone.classList.contains('drawer-open'))renderDrawer();if(phone.classList.contains('lyric-open'))renderLyricSheet()}
+function toggleLyricFloat(){state.lyricOn=!state.lyricOn;if(!state.lyricOn){const l=$('#lyricFloat');if(l)l.innerHTML='';lastSpawned=-1}else if(state.playing){lastSpawned=-1;spawnCurrentLyric()}renderMusic();renderDrawer();renderLyricSheet()}
+function nextTrack(){state.track=(state.track+1)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
+function prevTrack(){state.track=(state.track-1+tracks.length)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
+function renderMusic(){const t=tracks[state.track];const total=parseTime(t.showTime);const cur=Math.min(total,Math.floor(state.elapsed/t.dur*total));const n=$('#mbName');if(n)n.textContent=t.name;const tm=$('#mbTime');if(tm)tm.textContent=fmtTime(cur)+' / '+fmtTime(total);const b=$('#mbBar');if(b)b.style.width=state.progress+'%'}
+function openLyricSheet(){closeAccountPopover();renderLyricSheet();phone.classList.add('lyric-open');$('#lyricSheet')?.setAttribute('aria-hidden','false')}
+function closeLyricSheet(){phone.classList.remove('lyric-open');$('#lyricSheet')?.setAttribute('aria-hidden','true')}
+function renderLyricSheet(){const t=tracks[state.track];const total=parseTime(t.showTime);const cur=Math.min(total,Math.floor(state.elapsed/t.dur*total));const tn=$('#lsTrackName');if(tn)tn.textContent=t.name;const lp=$('#lsPlay');if(lp)lp.textContent=state.playing?'[ 暂停 ]':'[ 播放 ]';const lb=$('#lsBar');if(lb)lb.style.width=state.progress+'%';const lt=$('#lsTime');if(lt)lt.textContent=fmtTime(cur)+' / '+fmtTime(total);const lf=$('#lsFloatBtn');if(lf)lf.textContent=state.lyricOn?'[ 首页上飘：开 ]':'[ 首页上飘：关 ]';const list=$('#lyricList');if(!list)return;if(list.dataset.track!==String(state.track)||list.children.length!==t.lrc.length){list.dataset.track=String(state.track);list.innerHTML=t.lrc.map((l,i)=>`<div class="lyric-line" data-i="${i}">${esc(l)}</div>`).join('')}const idx=currentLineIdx();[...list.children].forEach((el,i)=>{const diff=i-idx;const abs=Math.abs(diff);const y=diff*66;const op=abs===0?1:abs===1?.60:abs===2?.26:abs===3?.08:0;el.style.transform=`translateY(${y}px) scale(${abs===0?1:Math.max(.88,1-abs*.035)})`;el.style.opacity=op;el.dataset.distance=String(Math.min(abs,4));el.classList.toggle('on',diff===0)})}
+/* R33 — directional arbitration, with coordinates relative to the phone. */
+let edgeSwipe=null, suppressDrawerClickUntil=0;
+const edge=$('#drawerEdge');
+function drawerStartWidth(){return Math.min(112,Math.max(80,Math.round(phone.clientWidth*.26)))}
+function drawerCanStart(e){
+  if(phone.classList.contains('drawer-open')||phone.classList.contains('lyric-open')||$('#overlay').classList.contains('active'))return false;
+  if(!e.target.closest('#p-home')||e.target.closest('input,textarea,select,[contenteditable],.swipe-actions'))return false;
+  const localX=e.clientX-phone.getBoundingClientRect().left;
+  return localX>=0&&localX<=drawerStartWidth();
+}
+phone.addEventListener('pointerdown',e=>{
+  edgeSwipe=null;suppressDrawerClickUntil=0;
+  if(!e.isPrimary||e.button!==0||!drawerCanStart(e))return;
+  edgeSwipe={x:e.clientX,y:e.clientY,id:e.pointerId};
+},true);
+window.addEventListener('pointermove',e=>{
+  const g=edgeSwipe;if(!g||g.id!==e.pointerId)return;
+  const dx=e.clientX-g.x,dy=Math.abs(e.clientY-g.y);
+  if(dx<-10||(dy>12&&dy>Math.abs(dx))){edgeSwipe=null;return}
+  if(dx>=26&&dx>dy*1.2){
+    edgeSwipe=null;suppressDrawerClickUntil=performance.now()+350;
+    openDrawer();
+  }
+},true);
+function resetDrawerPointer(e){if(edgeSwipe?.id===e.pointerId)edgeSwipe=null}
+window.addEventListener('pointerup',resetDrawerPointer,true);
+window.addEventListener('pointercancel',resetDrawerPointer,true);
+window.addEventListener('blur',()=>{edgeSwipe=null});
+phone.addEventListener('click',e=>{
+  if(performance.now()<suppressDrawerClickUntil){e.preventDefault();e.stopImmediatePropagation();suppressDrawerClickUntil=0}
+},true);
+let drawerSwipe=null;$('#drawer').addEventListener('touchstart',e=>{if(phone.classList.contains('drawer-editing')||e.touches.length!==1)return;const t=e.touches[0];drawerSwipe={x:t.clientX,y:t.clientY}},{passive:true});$('#drawer').addEventListener('touchmove',e=>{if(!drawerSwipe||phone.classList.contains('drawer-editing'))return;const t=e.touches[0];const dx=t.clientX-drawerSwipe.x;const dy=Math.abs(t.clientY-drawerSwipe.y);if(dx<-10&&Math.abs(dx)>dy&&e.cancelable)e.preventDefault();if(dx<-45&&Math.abs(dx)>dy){closeDrawer();drawerSwipe=null}},{passive:false});window.addEventListener('touchend',()=>{drawerSwipe=null});window.addEventListener('touchcancel',()=>{drawerSwipe=null});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeOverlay();closeSwipeRows();closeAccountPopover();closeLyricSheet();closeDrawer()}});
+renderHome();renderDrawer();renderMusic();renderLyricSheet();applyHomeCover();activatePage($('#p-home'));
+musicTimer=setInterval(tickMusic,100);setTimeout(()=>{if(state.lyricOn)spawnCurrentLyric()},350);
+
+
+</script>
+<!-- R28 / local visual changes only. -->
+
+<script id="r28-lyric-patch">
+/* Replaces only R27's spawnLyric renderer. No audio, account or drawer logic changed. */
+spawnLyric = function(text) {
+  const layer = $('#lyricFloat');
+  if (!layer || !state.lyricOn || document.hidden) return;
+  if(state.lyricEffect==='fade'){
+    const el=document.createElement('div');el.className='lyric-rise r32-fade';el.textContent=text;el.setAttribute('aria-hidden','true');
+    layer.append(el);while(layer.children.length>3)layer.firstElementChild.remove();
+    el.addEventListener('animationend',()=>el.remove(),{once:true});setTimeout(()=>el.remove(),6500);return;
+  }
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const el = document.createElement('div');
+  el.className = 'lyric-rise';
+  el.setAttribute('aria-hidden', 'true');
+  el.style.setProperty('--dx', (Math.random()*16-8).toFixed(1)+'px');
+  const line = document.createElement('span');
+  line.className = 'r28-lyric-text';
+  const chars = Array.from(String(text));
+  const glyphs = chars.map((ch, i) => {
+    const g = document.createElement('span');
+    g.className = 'r28-lyric-glyph';
+    g.textContent = ch;
+    const delay = 2.65 + Math.random() * 1.18;
+    const gx=(i-(chars.length-1)/2)*5.2+(Math.random()-.5)*28;
+    const gy=(i%3===1?12+Math.random()*13:-12-Math.random()*32);
+    g.style.setProperty('--r28-delay', delay+'s');
+    g.style.setProperty('--r28-dissolve', (1.15+Math.random()*.35)+'s');
+    g.style.setProperty('--r28-x', gx+'px');
+    g.style.setProperty('--r30-y', gy+'px');
+    g.style.setProperty('--r30-r', ((Math.random()-.5)*25)+'deg');
+    line.append(g);
+    return {g, delay, gx, gy};
+  });
+  el.append(line);
+  layer.append(el);
+  while (layer.children.length > 3) layer.firstElementChild.remove();
+  let timer = 0, raf = 0, end = 0;
+  function dispose() { clearTimeout(timer); clearTimeout(end); cancelAnimationFrame(raf); el.remove(); }
+  el.addEventListener('animationend', e => { if(e.target===el) dispose(); });
+  end = setTimeout(dispose, 6500);
+  if (reduced) return;
+  const canvas = document.createElement('canvas');
+  canvas.className = 'r28-lyric-dust';
+  el.append(canvas);
+  const w = Math.round(el.clientWidth), h = 100;
+  if (!w) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = Math.round(w*dpr); canvas.height = Math.round(h*dpr);
+  const ctx = canvas.getContext('2d');
+  const stamp = document.createElement('canvas');
+  stamp.width = w; stamp.height = h;
+  const sample = stamp.getContext('2d', {willReadFrequently:true});
+  if (!ctx || !sample) return;
+  ctx.scale(dpr,dpr);
+  const cs = getComputedStyle(el);
+  const font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  sample.font = font;
+  sample.textAlign = 'left'; sample.textBaseline = 'middle';
+  sample.fillStyle = '#000';
+  const origin = el.getBoundingClientRect();
+  const segments = glyphs.map(({g,delay,gx,gy}) => {
+    const r = g.getBoundingClientRect();
+    const x = r.left - origin.left;
+    sample.fillText(g.textContent, x, 66 + (r.top-origin.top) + r.height/2);
+    return {left:x,right:x+r.width,delay,gx,gy};
+  });
+  const pixels = sample.getImageData(0,0,w,h).data;
+  const candidates = [];
+  for(let y=60; y<96; y+=2) for(let x=0; x<w; x+=2) {
+    if(pixels[(y*w+x)*4+3]<70) continue;
+    const g = segments.find(s=>x>=s.left && x<s.right);
+    if(g) candidates.push({x,y,delay:g.delay,gx:g.gx,gy:g.gy});
+  }
+  // Sample a bounded number of actual glyph pixels, not random background glitter.
+  for(let i=candidates.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[candidates[i],candidates[j]]=[candidates[j],candidates[i]];}
+  const particles = candidates.slice(0,144).map(p=>({ ...p,
+    birth:p.delay+.1+Math.random()*.6,life:.8+Math.random()*.65,
+    vx:p.gx*.9+(Math.random()-.5)*32,vy:p.gy*.6-8-Math.random()*26,
+    size:.35+Math.random()*.65,phase:Math.random()*Math.PI*2
+  }));
+  const start = performance.now();
+  function paint(now) {
+    if(!el.isConnected || document.hidden || !state.lyricOn) return;
+    const t = (now-start)/1000;
+    ctx.clearRect(0,0,w,h);
+    for(const p of particles) {
+      const age=t-p.birth;
+      if(age<0 || age>=p.life) continue;
+      const f=age/p.life;
+      ctx.globalAlpha=(1-f)*Math.min(1,age/.12)*.72;
+      ctx.fillStyle=cs.color;
+      ctx.fillRect(p.x+p.vx*age+Math.sin(age*4+p.phase)*2.8,p.y+p.vy*age-4*age*age,p.size,p.size);
+    }
+    ctx.globalAlpha=1;
+    if(t<6.2) raf=requestAnimationFrame(paint);
+  }
+  // Only render during the dissolution phase, not throughout playback.
+  timer=setTimeout(()=>{if(el.isConnected)raf=requestAnimationFrame(paint)},2600);
+};
+</script>
+
+
+<!-- R30 / local motion and drawer arrangement only -->
+<style id="r30-style">
+#p-home .archive-swipe.swiped .conversation{transform:translateX(calc(-1 * var(--swipe-width,178px)))}
+
+#p-home .swipe-actions{width:var(--swipe-width,178px);grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+
+#p-home .swipe-actions button{font-size:clamp(7px,2.1vw,9px);letter-spacing:0;min-height:42px}
+#p-home .conversation.r30-enter .data,#p-home .conversation.r30-enter .portrait{animation:r30RowIn .48s var(--route-ease) both}
+@keyframes r30RowIn{from{opacity:.46;transform:translateY(5px)}to{opacity:1;transform:none}}
+.lyric-viewport{mask-image:linear-gradient(180deg,transparent 0%,#000 19%,#000 81%,transparent 100%)}
+.lyric-line{font-size:16px;color:#777;letter-spacing:2.3px;line-height:1.9}
+.lyric-line.on{color:var(--accent);font-size:18px;letter-spacing:2.6px}
+.lyric-line[data-distance="2"],.lyric-line[data-distance="3"]{color:#aaa}
+.drawer-scroll>.r30-module{position:relative}
+.phone.drawer-open:not(.drawer-editing) .drawer-scroll>.r30-module{animation:r30DrawerIn .45s var(--route-ease) both;animation-delay:var(--r30-order,0ms)}
+@keyframes r30DrawerIn{from{opacity:.1;transform:translateX(-7px)}to{opacity:1;transform:none}}
+.drawer-scroll{position:relative}
+.r30-edit-done{display:none;font:9px var(--mono);letter-spacing:1px;color:#888;min-height:38px;width:100%;text-align:right;padding:4px 0}
+.drawer-editing .r30-edit-done{display:block}
+.drawer-editing .r30-module{touch-action:none;user-select:none;-webkit-user-select:none;outline:1px dashed #c9c9c9;outline-offset:3px;cursor:grab}
+.drawer-editing .r30-module::after{content:"···";position:absolute;top:3px;right:4px;font:11px var(--mono);color:#777;z-index:5;pointer-events:none}
+.drawer-editing .r30-module.r30-dragging{z-index:10;opacity:.90;outline-color:#886060;cursor:grabbing;will-change:transform;background:rgba(247,247,247,.94)}
+.drawer-scroll .r30-edit-space{min-height:44px}
+.drawer-editing .drawer-id-wrap{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.phone.drawer-open .drawer-scroll>.r30-module,#p-home .conversation.r30-enter .data,#p-home .conversation.r30-enter .portrait{animation:none}}
+</style>
+<script id="r30-script">
+// List motion: animate only rows that enter the scroll viewport after having left it.
+const rowObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+  for(const entry of entries){const row=entry.target;if(!entry.isIntersecting){row.dataset.outside='1';continue}if(row.dataset.outside==='1'){row.dataset.outside='0';row.classList.remove('r30-enter');void row.offsetWidth;row.classList.add('r30-enter')}}
+},{root:$('#p-home .scroll'),threshold:.12}):null;
+function observeRows(){if(!rowObserver)return;rowObserver.disconnect();$$('#conversationList .conversation').forEach(row=>rowObserver.observe(row))}
+const priorRenderHome=renderHome;renderHome=function(){priorRenderHome();observeRows()};observeRows();
+
+// Reorder whole drawer modules, leaving the account header (long press switches accounts) fixed.
+const drawerScroll=$('.drawer-scroll');
+const modules=['drawer-wall','drawer-music','drawer-quick','drawer-memo','drawer-moments'].map(key=>{const el=drawerScroll.querySelector(key==='drawer-wall'?'.r34-wall-module':'.'+key);el.classList.add('r30-module');el.dataset.module=key;return el});
+const done=document.createElement('button');done.className='r30-edit-done';done.textContent='[ DONE ]';done.type='button';done.onclick=()=>finishDrawerEdit();drawerScroll.insertBefore(done,modules[0]);
+const editSpace=document.createElement('div');editSpace.className='r30-edit-space';drawerScroll.append(editSpace);
+let gesture=null,holdTimer=0,blockClickUntil=0;
+function orderedModules(){return [...drawerScroll.querySelectorAll(':scope > .r30-module')]}
+function refreshModuleOrder(){orderedModules().forEach((m,i)=>m.style.setProperty('--r30-order',`${55+i*45}ms`))}
+try{const saved=JSON.parse(localStorage.getItem('v19.r30.drawer.order')||'null');if(Array.isArray(saved)&&saved.length>=4&&new Set(saved).size===saved.length&&saved.every(k=>modules.some(m=>m.dataset.module===k)))[...saved,...modules.map(m=>m.dataset.module).filter(k=>!saved.includes(k))].forEach(k=>drawerScroll.insertBefore(modules.find(m=>m.dataset.module===k),editSpace))}catch(e){}
+refreshModuleOrder();
+function beginDrawerEdit(){closeAccountPopover();phone.classList.add('drawer-editing');drawerSwipe=null;refreshModuleOrder()}
+function releaseDrag(){clearTimeout(holdTimer);if(gesture?.drag){gesture.el.style.transform='';gesture.el.classList.remove('r30-dragging');blockClickUntil=performance.now()+400}gesture=null}
+function finishDrawerEdit(){releaseDrag();if(!phone.classList.contains('drawer-editing'))return;phone.classList.remove('drawer-editing');try{localStorage.setItem('v19.r30.drawer.order',JSON.stringify(orderedModules().map(m=>m.dataset.module)))}catch(e){}refreshModuleOrder()}
+function startDrag(g){if(gesture!==g)return;beginDrawerEdit();g.drag=true;g.el.classList.add('r30-dragging');g.grab=g.y-g.el.getBoundingClientRect().top;blockClickUntil=Infinity}
+function startHold(el,x,y){releaseDrag();const g=gesture={el,x,y,drag:false,grab:0};if(phone.classList.contains('drawer-editing'))startDrag(g);else holdTimer=setTimeout(()=>startDrag(g),460)}
+function moveHold(x,y){const g=gesture;if(!g)return false;if(!g.drag){if(Math.hypot(x-g.x,y-g.y)>9)releaseDrag();return false}
+  const el=g.el;el.style.transform='';const rect=el.getBoundingClientRect();const mid=y-g.grab+rect.height/2;const siblings=orderedModules().filter(m=>m!==el&&!m.hidden);const target=siblings.find(m=>mid<m.getBoundingClientRect().top+m.getBoundingClientRect().height/2)||editSpace;
+  if(el.nextElementSibling!==target)drawerScroll.insertBefore(el,target);
+  const box=drawerScroll.getBoundingClientRect();if(y>box.bottom-32)drawerScroll.scrollTop+=12;else if(y<box.top+32)drawerScroll.scrollTop-=12;
+  const top=el.getBoundingClientRect().top;el.style.transform=`translateY(${y-g.grab-top}px)`;return true;
+}
+function moduleAt(target){return target.closest('.r30-module')}
+function moduleHoldTarget(target){if(target.closest('.r34-hide'))return null;if(!phone.classList.contains('drawer-editing')&&target.closest('.memo-row,#memoForm,.memo-add,.memo-archive summary'))return null;return moduleAt(target)}
+drawerScroll.addEventListener('touchstart',e=>{const el=moduleHoldTarget(e.target);if(!el||e.touches.length!==1)return;const t=e.touches[0];startHold(el,t.clientX,t.clientY)},{passive:true});
+drawerScroll.addEventListener('touchmove',e=>{if(!gesture||e.touches.length!==1)return;const t=e.touches[0];if(moveHold(t.clientX,t.clientY)&&e.cancelable)e.preventDefault()},{passive:false});
+window.addEventListener('touchend',releaseDrag);window.addEventListener('touchcancel',releaseDrag);
+drawerScroll.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0)return;const el=moduleHoldTarget(e.target);if(el)startHold(el,e.clientX,e.clientY)});
+window.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&moveHold(e.clientX,e.clientY)&&e.cancelable)e.preventDefault()});
+window.addEventListener('pointerup',e=>{if(e.pointerType==='mouse')releaseDrag()});window.addEventListener('pointercancel',e=>{if(e.pointerType==='mouse')releaseDrag()});
+drawerScroll.addEventListener('contextmenu',e=>{if(moduleAt(e.target))e.preventDefault()});
+drawerScroll.addEventListener('click',e=>{if(!phone.classList.contains('drawer-editing')){if(moduleAt(e.target)&&performance.now()<blockClickUntil){e.preventDefault();e.stopImmediatePropagation()}return}if(e.target===done||e.target.closest('.r34-hide,.r34-restore,.r34-footer'))return;e.preventDefault();e.stopImmediatePropagation();if(!moduleAt(e.target))finishDrawerEdit()},true);
+$('#drawerMask').onclick=()=>{if(phone.classList.contains('drawer-editing'))finishDrawerEdit();else closeDrawer()};
+</script>
+
+<script id="r31-script">
+const memoKey='v19.r31.memo';
+let memoItems=[{text:'整理今天的聊天档案',done:false},{text:'记录一件值得记住的事',done:false}];
+let signature='落雪';
+try{const m=JSON.parse(localStorage.getItem(memoKey)||'null');if(Array.isArray(m)&&m.every(x=>typeof x.text==='string'&&typeof x.done==='boolean'))memoItems=m;signature=localStorage.getItem('v19.r31.signature')||signature}catch(e){}
+window.__MAO_V21_MEMO_ITEMS__=memoItems;
+function drawSignature(){const el=$('#signatureWord');el.replaceChildren(...Array.from(signature).map((c,i)=>{const t=document.createElement('span');t.textContent=c;t.style.setProperty('--sig-i',i);return t}))}
+function editSignature(){showOverlay(`<div class="sysheader"><span>SIGNATURE</span><span>EDIT</span></div><input id="signatureInput" maxlength="8" value="${esc(signature)}" placeholder="个性签名"><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" onclick="saveSignature()">[ 保存 ]</button></div>`,true)}
+function saveSignature(){signature=$('#signatureInput').value.trim()||'落雪';try{localStorage.setItem('v19.r31.signature',signature)}catch(e){}drawSignature();closeOverlay();openDrawer()}
+let memoRenderTimer=0;
+function memoCounts(){const n=memoItems.filter(m=>m.done).length;$('#memoCount').textContent=String(n).padStart(2,'0')+' / '+String(memoItems.length).padStart(2,'0');$('#memoArchiveCount').textContent=String(n).padStart(2,'0');$('#memoArchive').hidden=n===0;}
+function drawMemo(){clearTimeout(memoRenderTimer);const list=$('#memoList'),archive=$('#memoArchivedList');list.replaceChildren();archive.replaceChildren();memoItems.forEach((m,i)=>{
+ const b=document.createElement('button');b.type='button';b.className='memo-row'+(m.done?' done':'');b.setAttribute('aria-pressed',String(m.done));
+ const c=document.createElement('span');c.className='memo-circle';const t=document.createElement('span');t.className='memo-text';const ink=document.createElement('span');ink.className='memo-ink';ink.textContent=m.text;t.append(ink);b.append(c,t);
+ let timer=0,held=false,x=0,y=0;const stop=()=>clearTimeout(timer);
+ t.addEventListener('pointerdown',e=>{if(e.button!==0||phone.classList.contains('drawer-editing'))return;held=false;x=e.clientX;y=e.clientY;stop();timer=setTimeout(()=>{held=true;editMemo(i)},510)});
+ t.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>8)stop()});['pointerup','pointercancel','pointerleave'].forEach(evt=>t.addEventListener(evt,stop));t.addEventListener('contextmenu',e=>e.preventDefault());
+ b.addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();editMemo(i)}});
+ b.onclick=()=>{if(held||phone.classList.contains('drawer-editing')){held=false;return}m.done=!m.done;b.classList.toggle('done',m.done);b.setAttribute('aria-pressed',String(m.done));saveMemo();memoCounts();clearTimeout(memoRenderTimer);memoRenderTimer=setTimeout(drawMemo,680)};
+ (m.done?archive:list).append(b);
+ });memoCounts();}
+function editMemo(i){const item=memoItems[i];if(!item)return;showOverlay(`<div class="sysheader"><span>MEMO</span><span>EDIT / ${String(i+1).padStart(2,'0')}</span></div><input id="memoEditText" maxlength="80" value="${esc(item.text)}" aria-label="编辑备忘"><div class="actions"><button id="memoDelete" class="r34-delete">[ 删除 ]</button><button onclick="closeOverlay();openDrawer()">[ 取消 ]</button><button class="primary" id="memoSave">[ 保存 ]</button></div>`,true);$('#memoSave').onclick=()=>{const v=$('#memoEditText').value.trim();if(!v)return;item.text=v;saveMemo();drawMemo();closeOverlay();openDrawer()};$('#memoDelete').onclick=()=>confirmAction('删除此条备忘？','此操作不会影响其他事项。',()=>{memoItems.splice(i,1);saveMemo();drawMemo();openDrawer()});}
+function saveMemo(){try{localStorage.setItem(memoKey,JSON.stringify(memoItems))}catch(e){}}
+function toggleMemoInput(){const f=$('#memoForm');f.hidden=!f.hidden;if(!f.hidden)$('#memoInput').focus()}
+$('#memoForm').addEventListener('submit',e=>{e.preventDefault();const i=$('#memoInput'),v=i.value.trim();if(!v)return;memoItems.push({text:v,done:false});saveMemo();drawMemo();i.value='';$('#memoForm').hidden=true});
+drawSignature();drawMemo();
+</script>
+<style id="r32-style">
+/* Only the confirmed spine alignment and lyric-mode switch. */
+#p-home .conversation-list{margin-left:0;padding-left:34px;border-left:1px solid #e0e0e0}
+#p-home .archive-swipe::before{left:-34.5px;top:50%;width:10px;text-align:center;line-height:14px;transform:translate(-50%,-50%)}
+#lyricFloat .lyric-rise.r32-fade{animation:r32Fade 6.4s cubic-bezier(.22,.61,.36,1) forwards;filter:none}
+@keyframes r32Fade{0%{opacity:.94;transform:translateY(8px)}18%{opacity:.88}45%{opacity:.68}70%{opacity:.32}100%{opacity:0;transform:translateY(-150px)}}
+.ls-effect{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:9px;margin-top:5px;border-top:1px dashed var(--line);font:11px var(--serif);letter-spacing:1px;color:#777}
+.ls-effect small{font:7px var(--mono);letter-spacing:.7px;color:#aaa;margin-left:5px}
+.ls-effect [role=group]{display:flex;gap:14px;align-items:center}
+.ls-effect button{font:11px var(--serif);letter-spacing:1px;color:#999;min-height:32px}
+.ls-effect button[aria-pressed=true]{color:var(--accent);text-decoration:underline;text-underline-offset:5px;text-decoration-color:#bba7a7}
+@media(prefers-reduced-motion:reduce){#lyricFloat .lyric-rise.r32-fade{animation:none;opacity:.55;transform:translateY(-24px)}}
+</style>
+<script id="r32-script">
+function syncLyricEffect(){document.querySelectorAll('.ls-effect [data-effect]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.effect===state.lyricEffect)))}
+function setLyricEffect(mode){if(mode!=='dust'&&mode!=='fade')return;state.lyricEffect=mode;try{localStorage.setItem('v19.lyric.effect',mode)}catch(e){}syncLyricEffect();const layer=$('#lyricFloat');if(layer)layer.replaceChildren();lastSpawned=-1;if(state.lyricOn&&state.playing)spawnCurrentLyric()}
+syncLyricEffect();
+</script>
+
+<style id="r34-style">
+/* R34 / drawer finishing only; homepage and gestures are untouched. */
+.drawer-open .sig-word span{animation:r34InkWind 5.6s cubic-bezier(.45,0,.45,1) infinite;animation-delay:calc(var(--sig-i)*.26s)}
+@keyframes r34InkWind{0%,100%{transform:translateY(0);opacity:.94}23%{transform:translateY(-1.5px) rotate(-2deg);opacity:1}48%{transform:translateY(.5px) rotate(1deg);opacity:.46}72%{transform:translateY(1px);opacity:.74}}
+.r34-wall-module{margin:12px 0 4px;display:flow-root}
+.r34-wall-module>.drawer-wall{margin:0}
+.memo-head{gap:7px}.memo-count{margin-left:auto;white-space:nowrap;font:8px var(--mono);letter-spacing:.45px;color:#999}.memo-add{margin-left:3px}
+.memo-row .memo-circle{transition:background-color .25s,border-color .25s}
+.memo-row .memo-text{transition:color .35s;text-decoration:none!important;min-width:0}
+.memo-row .memo-circle::after,.memo-row.done .memo-circle::after{content:'';position:absolute;left:4px;top:3.5px;width:15px;height:1px;background:#aaa;transform:scaleX(0);transform-origin:left center;transition:transform .19s ease-out}
+.memo-row.done .memo-circle::after{transform:scaleX(1)}
+.memo-ink{background:linear-gradient(#aaa,#aaa) left 55% / 0% 1px no-repeat;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-size .42s cubic-bezier(.25,.8,.25,1)}
+.memo-row.done .memo-ink{background-size:100% 1px;transition-delay:.14s}
+.memo-archive[hidden],.drawer-scroll>.r30-module[hidden],.r34-restore[hidden]{display:none!important}
+.memo-archive summary{display:flex;align-items:center;gap:8px;min-height:30px;padding:7px 0;list-style:none;cursor:pointer;font:11px var(--serif);letter-spacing:.6px;color:#999}
+.memo-archive summary::-webkit-details-marker{display:none}.memo-archive summary .mono{font-size:8px;letter-spacing:.4px}.memo-archive[open] .fold-symbol::after{content:'[ − ]'}
+.memo-archive .memo-row{opacity:.85}.r34-delete{color:var(--accent)!important}
+.m-photo{position:relative}.r34-photo-date{position:absolute;right:7px;bottom:6px;color:#f7f7f7;font:7px var(--mono);letter-spacing:.7px;text-shadow:0 1px 4px #000a}
+.r34-footer{display:block;width:100%;text-align:right;margin-top:9px;padding:12px 0 0;font:italic 13px var(--serif);letter-spacing:1px;color:#aaa;min-height:34px}
+.r34-hide{display:none;position:absolute;right:1px;top:1px;z-index:12;min-width:36px;min-height:28px;text-align:center;color:#886060;font:10px var(--mono);background:rgba(247,247,247,.92)}
+.drawer-editing .r34-hide{display:block}.drawer-editing .r30-module::after{right:42px}.drawer-editing .r30-module.r30-dragging .r34-hide{pointer-events:none}
+.r34-restore{display:none;padding:11px 0 6px}.drawer-editing .r34-restore:not([hidden]){display:block}
+.r34-restore-title{font:8px var(--mono);letter-spacing:1px;color:#999;padding-bottom:7px;border-bottom:1px dashed var(--line)}
+.r34-restore button{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:34px;font:12px var(--serif);letter-spacing:.7px;color:#777}.r34-restore button span:last-child{font:10px var(--mono)}
+@media(max-width:350px){.memo-head{gap:4px}.memo-count{font-size:7px;letter-spacing:0}.memo-add{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.drawer-open .sig-word span{animation:none}.memo-row .memo-circle,.memo-row .memo-circle::after,.memo-ink{transition:none!important}}
+/* R35: align the name/time row with the portrait photo center; avatar size and position stay untouched. */
+#p-home .conversation{align-items:flex-start}
+#p-home .conversation .data{padding-top:17.5px}
+</style>
+<script id="r34-script">
+const hiddenKey='v19.r34.drawer.hidden';let hiddenModules=new Set();try{const a=JSON.parse(localStorage.getItem(hiddenKey)||'[]');if(Array.isArray(a))hiddenModules=new Set(a.filter(k=>modules.some(m=>m.dataset.module===k)))}catch(e){}
+const moduleLabels={'drawer-wall':'首页背景','drawer-music':'音乐','drawer-quick':'快捷功能','drawer-memo':'备忘','drawer-moments':'朋友圈'};
+const restore=document.createElement('section');restore.className='r34-restore';drawerScroll.insertBefore(restore,editSpace);
+const footer=document.createElement('button');footer.type='button';footer.className='r34-footer';footer.textContent='Mao.';footer.setAttribute('aria-label','Mao. · 管理抽屉组件');footer.title='管理抽屉组件';footer.onclick=()=>{if(phone.classList.contains('drawer-editing'))finishDrawerEdit();else beginDrawerEdit()};drawerScroll.insertBefore(footer,editSpace);
+function refreshHidden(){modules.forEach(m=>{m.hidden=hiddenModules.has(m.dataset.module)});restore.replaceChildren();restore.hidden=hiddenModules.size===0;if(!restore.hidden){const h=document.createElement('div');h.className='r34-restore-title';h.textContent='HIDDEN / RESTORE';restore.append(h);for(const k of hiddenModules){const b=document.createElement('button');b.type='button';const t=document.createElement('span');t.textContent=moduleLabels[k];const plus=document.createElement('span');plus.textContent='[ + ]';b.append(t,plus);b.onclick=()=>{hiddenModules.delete(k);saveHidden()};restore.append(b)}}refreshModuleOrder()}
+function saveHidden(){try{localStorage.setItem(hiddenKey,JSON.stringify([...hiddenModules]))}catch(e){}refreshHidden()}
+modules.forEach(m=>{const b=document.createElement('button');b.type='button';b.className='r34-hide';b.textContent='[ − ]';b.setAttribute('aria-label','隐藏'+moduleLabels[m.dataset.module]);b.onclick=()=>{releaseDrag();hiddenModules.add(m.dataset.module);saveHidden()};m.append(b)});
+// Keep edit controls and signature after every module, even after a drag to the end.
+const moveHoldR33=moveHold;moveHold=function(x,y){const result=moveHoldR33(x,y);if(result){drawerScroll.insertBefore(restore,editSpace);drawerScroll.insertBefore(footer,editSpace)}return result};
+refreshHidden();
+</script>
+
+</body>
+</html>

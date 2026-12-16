@@ -1,0 +1,90 @@
+
+<div class="page" id="page">
+<header class="topbar">
+  <button class="nav-action" id="backBtn" type="button" data-i18n="[ BACK ]|[ 返回 ]">[ BACK ]</button>
+  <div class="nav-title" id="navTitle" role="button" tabindex="0" data-i18n="ADVANCED|[ 高级工具 ]"><strong>高级工具</strong><small>ADVANCED / SYSTEM</small></div>
+  <button class="nav-action right" id="rescanBtn" type="button">[ SCAN ]</button>
+</header>
+<main class="main" id="main">
+  <div class="page-meta"><span data-i18n="SYSTEM TERMINAL / 13|[ 系统终端 / 13 ]">SYSTEM TERMINAL / 13</span><span data-i18n="READ ONLY / LOCAL|[ 只读 / 本机 ]">READ ONLY / LOCAL</span></div>
+
+  <section class="hero" aria-label="系统状态总览">
+    <div class="hero-meta"><span>13 / SYSTEM OVERVIEW</span><span>DIAGNOSTIC INDEX</span></div>
+    <div class="status-stage">
+      <div class="status-kicker">SYSTEM STATUS</div>
+      <div class="status-word" id="summaryStatus">SCANNING</div>
+      <p class="status-message" id="summaryMessage">正在读取当前设备可用的诊断信息。</p>
+      <div class="status-context" id="summaryContext">NETWORK / CHECKING · SECURE CONTEXT / CHECKING</div>
+    </div>
+    <div class="core-metrics" aria-label="关键指标">
+      <div class="core-metric"><span>STORAGE</span><strong id="summaryUsage">—</strong><small id="summaryUsageLabel">ORIGIN USAGE</small></div>
+      <div class="core-metric"><span>DATABASE</span><strong id="summaryDatabase">—</strong><small id="summaryDatabaseSub">REGISTERED DATABASES</small></div>
+      <div class="core-metric"><span>CACHE</span><strong id="summaryCache">—</strong><small id="summaryCacheSub">CACHE STORAGE</small></div>
+    </div>
+    <div class="hero-foot"><span id="scanTime">WAITING FOR SCAN</span><span>NO PRIVATE CONTENT READ</span></div>
+  </section>
+
+  <section aria-label="诊断索引">
+    <div class="section-head"><h2>诊断索引</h2><span>04 / LIVE CHECK</span></div>
+    <div class="diag-list">
+      <details class="diag-item" id="runtimeDisclosure">
+        <summary><span class="diag-no">01</span><span class="diag-name"><strong>运行环境</strong><small>RUNTIME / DEVICE</small></span><span class="diag-status" id="runtimeSummary">WAITING</span><span class="diag-open">[ OPEN ]</span></summary>
+        <div class="diag-content">
+          <div class="runtime-grid" aria-label="运行环境状态">
+            <div class="runtime-item"><div class="runtime-label"><span>NETWORK</span><span>01</span></div><strong class="runtime-value" id="networkValue">检查中</strong><small class="runtime-note" id="networkNote">连接状态</small></div>
+            <div class="runtime-item"><div class="runtime-label"><span>SECURE CONTEXT</span><span>02</span></div><strong class="runtime-value" id="secureValue">检查中</strong><small class="runtime-note" id="secureNote">HTTPS / localhost</small></div>
+            <div class="runtime-item"><div class="runtime-label"><span>PWA MODE</span><span>03</span></div><strong class="runtime-value" id="pwaValue">检查中</strong><small class="runtime-note" id="pwaNote">独立窗口状态</small></div>
+            <div class="runtime-item"><div class="runtime-label"><span>BROWSER</span><span>04</span></div><strong class="runtime-value" id="browserValue">检查中</strong><small class="runtime-note" id="browserNote">运行环境</small></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="diag-item" id="storageDisclosure">
+        <summary><span class="diag-no">02</span><span class="diag-name"><strong>存储诊断</strong><small>STORAGE / INDEXED DB</small></span><span class="diag-status" id="storageSummary">WAITING</span><span class="diag-open">[ OPEN ]</span></summary>
+        <div class="diag-content">
+          <div class="storage-head"><strong id="usageValue">—</strong><span id="quotaValue">正在读取存储估算</span></div>
+          <div class="meter"><div class="meter-fill" id="usageMeter"></div></div>
+          <div class="storage-foot"><span id="usageLabel">ORIGIN USAGE</span><span id="quotaLabel">QUOTA / UNKNOWN</span></div>
+          <div class="metric-list">
+            <div class="metric-row"><div><span class="metric-name">本机键值存储</span><small class="metric-sub">LOCAL STORAGE / APPROX.</small></div><span class="metric-value" id="lsValue">—</span></div>
+            <div class="metric-row"><div><span class="metric-name">存储条目</span><small class="metric-sub">KEY COUNT / NAMES HIDDEN</small></div><span class="metric-value" id="lsCount">—</span></div>
+            <div class="metric-row"><div><span class="metric-name">IndexedDB 数据库</span><small class="metric-sub">EXISTING DATABASES ONLY</small></div><span class="metric-value" id="idbCount">—</span></div>
+            <div class="metric-row"><div><span class="metric-name">最近一次备份</span><small class="metric-sub">BACKUP STATUS</small></div><span class="metric-value" id="backupStatus">未记录</span></div>
+            <div class="metric-row"><div><span class="metric-name">最近迁移状态</span><small class="metric-sub">MIGRATION STATUS</small></div><span class="metric-value" id="migrationStatus">未记录</span></div>
+          </div>
+          <details class="sub-disclosure" id="categoryDisclosure"><summary><span>分类占用估算</span><span>[ OPEN ]</span></summary><div class="category-list" id="categoryList"></div></details>
+          <details class="sub-disclosure" id="idbDisclosure"><summary><span>数据库明细</span><span id="idbDisclosureMark">[ OPEN ]</span></summary><div class="detail-content" id="idbDetails">等待扫描。仅统计已登记且已存在的数据库，不会主动创建新数据库。</div></details>
+        </div>
+      </details>
+
+      <details class="diag-item" id="cacheDisclosure">
+        <summary><span class="diag-no">03</span><span class="diag-name"><strong>离线与缓存</strong><small>OFFLINE / PWA</small></span><span class="diag-status" id="offlineSummary">WAITING</span><span class="diag-open">[ OPEN ]</span></summary>
+        <div class="diag-content">
+          <div class="status-row"><div><strong>Service Worker</strong><small>REGISTRATION / ACTIVE STATE</small></div><em id="swValue">检查中</em></div>
+          <div class="status-row"><div><strong>Cache Storage</strong><small>CACHE NAMES / ENTRY COUNTS</small></div><em id="cacheValue">检查中</em></div>
+          <div class="detail-content" id="cacheDetails">等待扫描。</div>
+        </div>
+      </details>
+
+      <details class="diag-item" id="failureDisclosure">
+        <summary><span class="diag-no">04</span><span class="diag-name"><strong>运行异常</strong><small>SESSION / STORAGE EVENTS</small></span><span class="diag-status" id="eventsSummary">0 EVENTS</span><span class="diag-open">[ OPEN ]</span></summary>
+        <div class="diag-content"><div class="status-row"><div><strong>存储写入异常</strong><small>ONLY EVENTS OBSERVED WHILE THIS PAGE IS OPEN</small></div><em id="failureCount">0 EVENTS</em></div><div class="detail-content" id="failureDetails">当前页面打开后尚未观察到存储失败事件。未观测到不代表历史上没有失败。</div></div>
+      </details>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>工具入口</h2><span>05 / UTILITIES</span></div>
+    <div class="existing-tool"><div><strong>API 调用记录</strong><small>TOOLS / API-LOGS.HTML · 已有独立页面</small></div><button id="apiLogsInfo" type="button">[ VIEW PATH ]</button></div>
+    <div class="report-action"><button id="copyBtn" type="button">[ VIEW DIAGNOSTIC REPORT ]</button></div>
+  </section>
+
+  <p class="note"><strong>安全边界：</strong>本页只读取浏览器支持的环境、存储容量、条目数量和缓存元信息；不读取聊天正文、角色内容、API 密钥或私密媒体。不提供一键清理，也不会注销 Service Worker、删除缓存或修改存档。</p>
+  <p class="note">备份时间与迁移状态目前没有可确认的统一状态字段，因此显示「未记录」，不会用页面打开时间冒充备份时间。IndexedDB 单条记录的精确字节数无法通过标准接口可靠取得，会明确标为不可测。</p>
+  <footer class="footer"><span data-i18n="ADVANCED / READ ONLY|[ 高级工具 / 只读 ]">ADVANCED / READ ONLY</span><span>13 / SYSTEM ARCHIVE</span></footer>
+</main>
+
+<div class="overlay" id="reportOverlay" aria-hidden="true"><section class="float-panel" role="dialog" aria-modal="true" aria-labelledby="reportTitle"><div class="panel-kicker">DIAGNOSTIC / SAFE SUMMARY</div><h3 id="reportTitle">诊断摘要</h3><p class="panel-copy">摘要只包含环境与容量统计，不包含任何存储值或私人内容。</p><pre class="report" id="reportText"></pre><div class="panel-foot"><span>NO PRIVATE PAYLOAD</span><div style="display:flex;gap:18px;align-items:center"><button id="closeReport" type="button">[ CLOSE ]</button><button id="copyReportConfirm" type="button">[ COPY ]</button></div></div></section></div>
+<div class="toast" id="toast" role="status"></div>
+</div>
+

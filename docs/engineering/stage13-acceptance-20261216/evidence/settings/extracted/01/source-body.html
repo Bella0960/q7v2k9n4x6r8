@@ -1,0 +1,144 @@
+
+<div class="atmosphere" aria-hidden="true"><div class="wallpaper-layer"></div></div>
+<main class="page">
+  <div class="topline"><span>SYSTEM TERMINAL</span><span>01 / PROFILE</span></div>
+
+  <header class="hero">
+    <h1>账户安全</h1>
+    <div class="score" aria-label="安全指数 99.8">
+      <span class="score-number">99.8</span>
+      <span class="score-label">[ SAFE ]</span>
+    </div>
+  </header>
+
+  <section class="profile" aria-label="账户身份">
+    <button class="avatar" id="avatarButton" type="button" aria-label="更换头像"></button>
+    <input id="avatarInput" type="file" accept="image/*" hidden>
+    <div class="profile-copy">
+      <button class="name-trigger" id="nameTrigger" type="button" aria-label="修改账户名称">Una.</button>
+      <span class="identity-id">MAO ID: 004-891</span>
+    </div>
+    <span class="profile-state">[ VERIFIED ]</span>
+  </section>
+
+  <section class="section" aria-label="账户资料">
+    <div class="section-head">
+      <span class="section-title">01 / ACCOUNT</span>
+      <span class="section-meta">IDENTITY</span>
+    </div>
+    <button class="row" id="emailRow" type="button">
+      <span class="row-label">邮箱绑定</span>
+      <span class="row-value" id="emailValue">una***@mail.com</span>
+    </button>
+    <button class="row" id="passwordRow" type="button">
+      <span class="row-label">修改密码</span>
+      <span class="row-value">[ RESET ]</span>
+    </button>
+  </section>
+
+  <section class="section" aria-label="设备与会话">
+    <div class="section-head">
+      <span class="section-title">02 / ACCESS RECORDS</span>
+      <span class="section-meta">DEVICES + SESSIONS</span>
+    </div>
+    <div class="devices" id="deviceList">
+      <div class="device current">
+        <div class="device-copy">
+          <span class="device-name">当前设备</span>
+          <span class="device-meta">DEVICE 01 · THIS DEVICE / SESSION ACTIVE NOW</span>
+        </div>
+        <span class="device-state">[ CURRENT ]</span>
+      </div>
+      <div class="device">
+        <div class="device-copy">
+          <span class="device-name">其他登录设备</span>
+          <span class="device-meta">DEVICE 02 · LAST ACTIVE / PREVIEW</span>
+        </div>
+        <button class="revoke" type="button">[ REVOKE ]</button>
+      </div>
+      <div class="device session-record" id="otherSession">
+        <div class="device-copy">
+          <span class="device-name">其他登录会话</span>
+          <span class="device-meta">SESSION 02 · LAST ACTIVE / PREVIEW</span>
+        </div>
+        <button class="revoke" type="button" data-kind="session">[ REVOKE ]</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="page-end">
+  <section class="archive-tail" aria-label="档案收尾">
+    <div class="archive-code">
+      <span>ACCOUNT ARCHIVE / 01</span>
+      <span>PRIVATE ACCESS</span>
+    </div>
+    <div class="archive-line">
+      <span>IDENTITY</span><i></i><span>SECURITY</span><i></i><span>SESSION</span>
+    </div>
+  </section>
+
+  <section class="logout-area" aria-label="退出账号">
+    <div class="logout-head">
+      <span>04 / RESTRICTED</span>
+      <span>DANGER ZONE</span>
+    </div>
+    <button class="logout-row" id="logoutButton" type="button">
+      <span class="logout-main">LOG OUT ARCHIVE</span>
+      <span class="logout-cn">退出账号</span>
+      <span class="logout-action" id="logoutAction">[ LOG OUT ]</span>
+    </button>
+  </section>
+  </div>
+</main>
+
+<div class="glass" id="glass" role="dialog" aria-modal="true" aria-hidden="true">
+  <button class="glass-backdrop" id="glassBackdrop" type="button" aria-label="关闭编辑"></button>
+  <div class="glass-panel">
+    <div class="glass-head">
+      <span id="glassKicker">ACCOUNT / IDENTITY</span>
+      <button id="glassClose" type="button">[ CLOSE ]</button>
+    </div>
+    <h2 class="glass-title" id="glassTitle">账户名称</h2>
+
+    <form class="form" id="nameForm" hidden>
+      <label for="nameInput">账户名称</label>
+      <input class="field" id="nameInput" maxlength="24" autocomplete="off" required>
+      <p class="form-error" role="alert"></p>
+      <div class="form-actions">
+        <button type="button" data-cancel>[ CANCEL ]</button>
+        <button type="submit">[ SAVE ]</button>
+      </div>
+    </form>
+
+    <form class="form" id="emailForm" hidden novalidate>
+      <label for="emailInput">绑定邮箱</label>
+      <input class="field" id="emailInput" type="email" maxlength="254" autocomplete="email" placeholder="name@example.com">
+      <p class="form-note">独立页面预览：不会发送验证码，也不会修改真实账户绑定。</p>
+      <p class="form-error" role="alert"></p>
+      <div class="form-actions">
+        <button type="button" data-cancel>[ CANCEL ]</button>
+        <button type="submit">[ SAVE ]</button>
+      </div>
+    </form>
+
+    <form class="form" id="passwordForm" hidden novalidate>
+      <label for="oldPassword">当前密码</label>
+      <input class="field" id="oldPassword" type="password" autocomplete="current-password" placeholder="输入当前密码">
+      <label for="newPassword">新密码</label>
+      <input class="field" id="newPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="至少 8 位">
+      <label for="confirmPassword">再次输入</label>
+      <input class="field" id="confirmPassword" type="password" minlength="8" maxlength="128" autocomplete="new-password" placeholder="确认新密码">
+      <p class="form-note">独立页面预览：不会修改真实账户密码。</p>
+      <p class="form-error" role="alert"></p>
+      <div class="form-actions">
+        <button type="button" data-cancel>[ CANCEL ]</button>
+        <button type="submit">[ UPDATE ]</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+
+<!-- Existing Wallpaper Manager hook: set --app-wallpaper when a user uploads an APP wallpaper. No bundled image is included. -->

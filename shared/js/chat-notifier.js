@@ -335,7 +335,7 @@
         popupEl.addEventListener('click', function () {
             var id = encodeURIComponent(contact.id);
             dismissPopup();
-            window.location.href = appBase + '/chat/chat/chat-detail.html?id=' + id;
+            window.location.href = appBase + '/chat/v21/r21.html?id=' + id;
         });
 
         host.appendChild(popupEl);

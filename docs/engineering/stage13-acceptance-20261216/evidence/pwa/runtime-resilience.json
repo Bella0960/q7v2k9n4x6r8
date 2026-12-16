@@ -1,0 +1,231 @@
+{
+  "startedAt": "2026-12-16T10:08:11.691Z",
+  "origin": "http://127.0.0.1:4398",
+  "release": "10eb8c53c67ca5b3d8c0d819",
+  "version": {
+    "release": "10eb8c53c67ca5b3d8c0d819",
+    "swBuildRelease": true,
+    "swCacheName": true,
+    "files": [
+      {
+        "file": "index.html",
+        "meta": true,
+        "stamped": true
+      },
+      {
+        "file": "settings/settings.html",
+        "meta": true,
+        "stamped": true
+      },
+      {
+        "file": "chat/chat/chat.html",
+        "meta": true,
+        "stamped": true
+      },
+      {
+        "file": "chat/chat/chat-detail.html",
+        "meta": true,
+        "stamped": true
+      }
+    ]
+  },
+  "weakNetwork": {
+    "profile": "latency300ms_down1.6Mbps_up0.8Mbps",
+    "navigations": [
+      {
+        "path": "/index.html",
+        "status": 200,
+        "durationMs": 134
+      },
+      {
+        "path": "/settings/settings.html",
+        "status": 200,
+        "durationMs": 262
+      },
+      {
+        "path": "/chat/chat/chat.html",
+        "status": 200,
+        "durationMs": 87
+      }
+    ]
+  },
+  "continuous": {
+    "durationMs": 43366,
+    "cycles": 3,
+    "dwellMs": 30000,
+    "visits": [
+      {
+        "cycle": 1,
+        "path": "/index.html",
+        "status": 200,
+        "durationMs": 722,
+        "error": null
+      },
+      {
+        "cycle": 1,
+        "path": "/chat/chat/chat.html",
+        "status": 200,
+        "durationMs": 702,
+        "error": null
+      },
+      {
+        "cycle": 1,
+        "path": "/chat/chat/chat-detail.html?id=probe",
+        "status": 200,
+        "durationMs": 904,
+        "error": null
+      },
+      {
+        "cycle": 1,
+        "path": "/settings/settings.html",
+        "status": 200,
+        "durationMs": 727,
+        "error": null
+      },
+      {
+        "cycle": 1,
+        "path": "/forum/forum.html",
+        "status": 200,
+        "durationMs": 822,
+        "error": null
+      },
+      {
+        "cycle": 1,
+        "path": "/diary/diary.html",
+        "status": 200,
+        "durationMs": 745,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/index.html",
+        "status": 200,
+        "durationMs": 726,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/chat/chat/chat.html",
+        "status": 200,
+        "durationMs": 711,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/chat/chat/chat-detail.html?id=probe",
+        "status": 200,
+        "durationMs": 772,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/settings/settings.html",
+        "status": 200,
+        "durationMs": 713,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/forum/forum.html",
+        "status": 200,
+        "durationMs": 695,
+        "error": null
+      },
+      {
+        "cycle": 2,
+        "path": "/diary/diary.html",
+        "status": 200,
+        "durationMs": 700,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/index.html",
+        "status": 200,
+        "durationMs": 727,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/chat/chat/chat.html",
+        "status": 200,
+        "durationMs": 718,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/chat/chat/chat-detail.html?id=probe",
+        "status": 200,
+        "durationMs": 775,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/settings/settings.html",
+        "status": 200,
+        "durationMs": 717,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/forum/forum.html",
+        "status": 200,
+        "durationMs": 716,
+        "error": null
+      },
+      {
+        "cycle": 3,
+        "path": "/diary/diary.html",
+        "status": 200,
+        "durationMs": 700,
+        "error": null
+      }
+    ],
+    "swState": {
+      "controller": "http://127.0.0.1:4398/sw.js",
+      "active": "http://127.0.0.1:4398/sw.js",
+      "state": "activated",
+      "cacheNames": [
+        "phone-app-pwa-v320-10eb8c53c67ca5b3d8c0d819"
+      ]
+    },
+    "pageErrors": [],
+    "failedRequests": [
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      },
+      {
+        "url": "http://127.0.0.1:4398/api/accounts/me",
+        "failure": "net::ERR_ABORTED"
+      }
+    ],
+    "badResponses": []
+  },
+  "note": "本地静态资源弱网限速与短周期连续导航；不代表真实移动运营商、AI 流式接口或云端账号弱网。",
+  "finishedAt": "2026-12-16T10:08:56.814Z"
+}

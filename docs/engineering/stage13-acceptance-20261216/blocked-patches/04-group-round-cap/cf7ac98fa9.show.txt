@@ -1,0 +1,3 @@
+cf7ac98fa fix(group): guard asynchronous admission and supersede queued turns
+ chat/chat/chat-detail.html | 35 ++++++++++++++++++++++++++++++++---
+ 1 file changed, 32 insertions(+), 3 deletions(-)

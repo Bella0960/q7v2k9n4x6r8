@@ -1,0 +1,361 @@
+diff --git a/index.html b/index.html
+index 59bb9b2361ecd6453d21de132cc1a7f6f3e2ff41..8841b0c86a4c53f22156ac558ba907fb2826682b 100644
+--- a/index.html
++++ b/index.html
+@@ -2684,6 +2684,62 @@
+       // pfAvatar is handled by the shared persistent [data-upload] binding below.
+     })();
+ 
++    // Shared widget decoder: avoid full-resolution Base64 intermediates where supported.
++    function prepareHomeWidgetImage(file, maxEdge, mime, quality, whiteBackground) {
++      return new Promise(function(resolve, reject) {
++        var image = new Image(), canvas = null, reader = null, objectUrl = null, settled = false;
++        function finish(error, value) {
++          if (settled) return;
++          settled = true;
++          image.onload = null; image.onerror = null;
++          if (reader) { reader.onload = null; reader.onerror = null; reader.onabort = null; }
++          if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; }
++          try { image.removeAttribute('src'); } catch (_) {}
++          if (objectUrl !== null) {
++            try { window.URL.revokeObjectURL(objectUrl); } catch (_) {}
++            objectUrl = null;
++          }
++          if (error) reject(error); else resolve(value);
++        }
++        image.onerror = function() { finish(new Error('无法识别这张图片')); };
++        image.onload = function() {
++          try {
++            var iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
++            if (!iw || !ih) throw new Error('图片尺寸无效');
++            var scale = Math.min(1, maxEdge / Math.max(iw, ih));
++            var w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
++            canvas = document.createElement('canvas');
++            canvas.width = w; canvas.height = h;
++            var ctx = canvas.getContext('2d');
++            if (!ctx) throw new Error('图片压缩画布不可用');
++            if (whiteBackground) { ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, w, h); }
++            ctx.drawImage(image, 0, 0, w, h);
++            var output = canvas.toDataURL(mime, quality);
++            if (mime === 'image/webp' && !/^data:image\//i.test(output)) output = canvas.toDataURL('image/jpeg', quality);
++            if (!/^data:image\//i.test(output)) throw new Error('图片压缩失败');
++            finish(null, output);
++          } catch (error) { finish(error); }
++        };
++        if (window.URL && typeof window.URL.createObjectURL === 'function' &&
++            typeof window.URL.revokeObjectURL === 'function') {
++          try { objectUrl = window.URL.createObjectURL(file); } catch (_) {}
++        }
++        if (objectUrl !== null) {
++          try { image.src = objectUrl; } catch (error) { finish(error); }
++          return;
++        }
++        try {
++          reader = new FileReader();
++          reader.onerror = function() { finish(reader.error || new Error('图片读取失败')); };
++          reader.onabort = function() { finish(new Error('图片读取已取消')); };
++          reader.onload = function() {
++            try { image.src = reader.result; } catch (error) { finish(error); }
++          };
++          reader.readAsDataURL(file);
++        } catch (error) { finish(error); }
++      });
++    }
++
+     // ===== 通用可编辑组件：所有文字/图片元素点击即可编辑 =====
+     (function () {
+       // 所有带 data-editable 的文字元素，点击进入编辑
+@@ -2726,37 +2782,7 @@
+         }
+ 
+         function preparePhoto(file) {
+-          return new Promise(function(resolve, reject) {
+-            var reader = new FileReader();
+-            reader.onerror = function() { reject(reader.error || new Error('图片读取失败')); };
+-            reader.onload = function() {
+-              var image = new Image();
+-              image.onerror = function() { reject(new Error('无法识别这张图片')); };
+-              image.onload = function() {
+-                try {
+-                  var maxEdge = 1000;
+-                  var scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+-                  var width = Math.max(1, Math.round(image.naturalWidth * scale));
+-                  var height = Math.max(1, Math.round(image.naturalHeight * scale));
+-                  var canvas = document.createElement('canvas');
+-                  canvas.width = width;
+-                  canvas.height = height;
+-                  var context = canvas.getContext('2d');
+-                  if (!context) throw new Error('图片压缩画布不可用');
+-                  context.drawImage(image, 0, 0, width, height);
+-                  var dataUrl = canvas.toDataURL('image/webp', 0.82);
+-                  if (!/^data:image\//i.test(dataUrl)) {
+-                    dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+-                  }
+-                  resolve(dataUrl);
+-                } catch (error) {
+-                  reject(error);
+-                }
+-              };
+-              image.src = reader.result;
+-            };
+-            reader.readAsDataURL(file);
+-          });
++          return prepareHomeWidgetImage(file, 1000, 'image/webp', 0.82, false);
+         }
+ 
+         slots.forEach(function(el) {
+@@ -2799,14 +2825,15 @@
+             if (!file) return;
+             var currentRevision = ++revision;
+             preparePhoto(file).then(function(dataUrl) {
++              if (revision !== currentRevision) return null;
+               if (imageStore && typeof imageStore.saveByKey === 'function') {
+                 return imageStore.saveByKey(storageKey, dataUrl).then(function() { return dataUrl; });
+               }
+               localStorage.setItem(storageKey, dataUrl);
+               return dataUrl;
+             }).then(function(dataUrl) {
+-              if (revision === currentRevision) applyPhoto(el, dataUrl);
+-            }).catch(notifySaveFailure);
++              if (dataUrl && revision === currentRevision) applyPhoto(el, dataUrl);
++            }).catch(function(error) { if (revision === currentRevision) notifySaveFailure(error); });
+           });
+         });
+       })();
+@@ -3085,44 +3112,25 @@
+           var picked = file.files && file.files[0];
+           if (!picked) return;
+           var uploadVersion = ++version;
+-          var reader = new FileReader();
+-          reader.onerror = function() { photoError(reader.error); };
+-          reader.onload = function() {
+-            var img = new Image();
+-            img.onerror = function() { photoError(new Error('Invalid image')); };
+-            img.onload = function() {
+-              try {
+-                var scale = Math.min(1, 600 / Math.max(img.width, img.height));
+-                var w = Math.max(1, Math.round(img.width * scale));
+-                var h = Math.max(1, Math.round(img.height * scale));
+-                var canvas = document.createElement('canvas');
+-                canvas.width = w;
+-                canvas.height = h;
+-                var context = canvas.getContext('2d');
+-                if (!context) throw new Error('Image canvas unavailable');
+-                context.drawImage(img, 0, 0, w, h);
+-                var url = canvas.toDataURL('image/jpeg', 0.8);
+-                var saving = photoStore && typeof photoStore.saveByKey === 'function'
+-                  ? photoStore.saveByKey(key, url)
+-                  : Promise.resolve().then(function() {
+-                      var next = Object.assign({}, data);
+-                      next[dataKey] = url;
+-                      var json = JSON.stringify(next);
+-                      localStorage.setItem(KEY, json);
+-                      if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
+-                      data = next;
+-                    });
+-                saving.then(function() {
+-                  if (version !== uploadVersion) return;
+-                  if (photoStore && typeof photoStore.saveByKey === 'function')
+-                    compactSocialLegacy(dataKey);
+-                  paint(url);
+-                }).catch(photoError);
+-              } catch (error) { photoError(error); }
+-            };
+-            img.src = reader.result;
+-          };
+-          reader.readAsDataURL(picked);
++          prepareHomeWidgetImage(picked, 600, 'image/jpeg', 0.8, false).then(function(url) {
++            if (version !== uploadVersion) return;
++            var saving = photoStore && typeof photoStore.saveByKey === 'function'
++              ? photoStore.saveByKey(key, url)
++              : Promise.resolve().then(function() {
++                  var next = Object.assign({}, data);
++                  next[dataKey] = url;
++                  var json = JSON.stringify(next);
++                  localStorage.setItem(KEY, json);
++                  if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
++                  data = next;
++                });
++            return saving.then(function() {
++              if (version !== uploadVersion) return;
++              if (photoStore && typeof photoStore.saveByKey === 'function')
++                compactSocialLegacy(dataKey);
++              paint(url);
++            });
++          }).catch(function(error) { if (version === uploadVersion) photoError(error); });
+         });
+       }
+       bindPhoto(card.querySelector('.sc-avatar'), 'avatar', '.sc-photo-inner');
+@@ -3195,39 +3203,23 @@
+         fi.onchange = function () {
+           if (!fi.files[0]) return;
+           var activeUpload = ++uploadRevision;
+-          var reader = new FileReader();
+-          reader.onload = function () {
+-            var img = new Image();
+-            img.onload = function () {
+-              var scale = Math.min(1, 900 / Math.max(img.width, img.height));
+-              var w = Math.round(img.width * scale);
+-              var h = Math.round(img.height * scale);
+-              var canvas = document.createElement('canvas');
+-              canvas.width = w;
+-              canvas.height = h;
+-              var ctx = canvas.getContext('2d');
+-              ctx.fillStyle = '#FFFFFF';
+-              ctx.fillRect(0, 0, w, h);
+-              ctx.drawImage(img, 0, 0, w, h);
+-              var out = canvas.toDataURL('image/jpeg', 0.7);
+-              var saving = imageStore && typeof imageStore.saveByKey === 'function'
+-                ? imageStore.saveByKey(imageStoreKey, out)
+-                : Promise.resolve().then(function() {
+-                    var json = JSON.stringify({ img: out });
+-                    localStorage.setItem(KEY, json);
+-                    if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
+-                    data = { img: out };
+-                  });
+-              saving.then(function() {
+-                if (activeUpload !== uploadRevision) return;
+-                if (imageStore && typeof imageStore.saveByKey === 'function')
+-                  compactLegacyImage();
+-                applyImg(out);
+-              }).catch(imageSaveError);
+-            };
+-            img.src = reader.result;
+-          };
+-          reader.readAsDataURL(fi.files[0]);
++          prepareHomeWidgetImage(fi.files[0], 900, 'image/jpeg', 0.7, true).then(function(out) {
++            if (activeUpload !== uploadRevision) return;
++            var saving = imageStore && typeof imageStore.saveByKey === 'function'
++              ? imageStore.saveByKey(imageStoreKey, out)
++              : Promise.resolve().then(function() {
++                  var json = JSON.stringify({ img: out });
++                  localStorage.setItem(KEY, json);
++                  if (localStorage.getItem(KEY) !== json) throw new Error('Unverified image save');
++                  data = { img: out };
++                });
++            return saving.then(function() {
++              if (activeUpload !== uploadRevision) return;
++              if (imageStore && typeof imageStore.saveByKey === 'function')
++                compactLegacyImage();
++              applyImg(out);
++            });
++          }).catch(function(error) { if (activeUpload === uploadRevision) imageSaveError(error); });
+         };
+         fi.click();
+       });
+diff --git a/shared/js/wallpaper-store.js b/shared/js/wallpaper-store.js
+index 0a995becf4c3283561dbb74a49f7f9b6449290f6..fe3b50971d19a2fead29578c80be3601d852e45f 100644
+--- a/shared/js/wallpaper-store.js
++++ b/shared/js/wallpaper-store.js
+@@ -156,11 +156,19 @@
+   function detectTone(source) {
+     if (typeof source !== 'string' || !source) return Promise.resolve('light');
+     return new Promise(function (resolve) {
+-      var img = new Image();
++      var img = new Image(), canvas = null, settled = false;
++      function finish(tone) {
++        if (settled) return;
++        settled = true;
++        img.onload = null; img.onerror = null;
++        if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; }
++        try { img.removeAttribute('src'); } catch (_) {}
++        resolve(tone);
++      }
+       img.onload = function () {
+         try {
+           var size = 32;
+-          var canvas = document.createElement('canvas');
++          canvas = document.createElement('canvas');
+           canvas.width = size;
+           canvas.height = size;
+           var ctx = canvas.getContext('2d', { willReadFrequently: true });
+@@ -176,13 +184,13 @@
+                      0.0722 * srgbToLinear(pixels[i + 2]);
+             count++;
+           }
+-          resolve(count && total / count > 0.179 ? 'light' : 'dark');
++          finish(count && total / count > 0.179 ? 'light' : 'dark');
+         } catch (error) {
+-          resolve('light');
++          finish('light');
+         }
+       };
+-      img.onerror = function () { resolve('light'); };
+-      img.src = source;
++      img.onerror = function () { finish('light'); };
++      try { img.src = source; } catch (_) { finish('light'); }
+     });
+   }
+ 
+diff --git a/tests/desktop-image-resource-lifecycle.test.mjs b/tests/desktop-image-resource-lifecycle.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..73f68cc6a26753c134e67511b6ddfa1ce28d09d1
+--- /dev/null
++++ b/tests/desktop-image-resource-lifecycle.test.mjs
+@@ -0,0 +1,66 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import {readFileSync} from 'node:fs';
++import {runInNewContext} from 'node:vm';
++const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
++const storage=readFileSync(new URL('../shared/js/wallpaper-store.js',import.meta.url),'utf8');
++const source=html.slice(html.indexOf('    function prepareHomeWidgetImage('),html.indexOf('    // ===== 通用可编辑组件'));
++function fixture({useObjectURL=true,failCanvas=false,failDecode=false,white=false}={}){
++  const counts={created:0,revoked:0,read:0,cleared:0,draws:[],formats:[],fills:0};
++  const canvases=[];
++  class Image{
++    constructor(){this.naturalWidth=4000;this.naturalHeight=3000}
++    set src(value){if(failDecode)this.onerror();else this.onload();}
++    removeAttribute(){counts.cleared++;}
++  }
++  class FileReader{
++    readAsDataURL(){counts.read++;this.result='data:image/png;base64,AA';this.onload();}
++  }
++  const window={URL:useObjectURL?{createObjectURL(){counts.created++;return 'blob:fixture'},revokeObjectURL(){counts.revoked++}}:{}};
++  const document={createElement(){
++    const canvas={width:0,height:0,getContext(){return failCanvas?null:{
++      fillRect(){counts.fills++},drawImage(_img,_x,_y,w,h){counts.draws.push([w,h])},
++      getImageData(){return {data:white?[255,255,255,255]:[0,0,0,255]}}
++    }},toDataURL(type,q){counts.formats.push([type,q]);return 'data:'+type+';base64,AA'}};
++    canvases.push(canvas);return canvas;
++  }};
++  const ctx={window,document,Image,FileReader};
++  const prepare=runInNewContext('(function(){'+source+'\nreturn prepareHomeWidgetImage;})()',ctx);
++  runInNewContext(storage,ctx);
++  return {prepare,counts,canvases,window};
++}
++test('object URL avoids original Base64 allocation and releases bitmap after compression',async()=>{
++  const f=fixture();const result=await f.prepare({},1000,'image/webp',.82,false);
++  assert.equal(result,'data:image/webp;base64,AA');
++  assert.equal(f.counts.created,1);assert.equal(f.counts.revoked,1);assert.equal(f.counts.read,0);
++  assert.equal(JSON.stringify(f.counts.draws),JSON.stringify([[1000,750]]));
++  assert.equal(f.canvases[0].width,0);assert.equal(f.canvases[0].height,0);
++  assert.equal(f.counts.cleared,1);
++});
++test('older browser fallback and JPEG white background preserve existing widget quality',async()=>{
++  const f=fixture({useObjectURL:false});await f.prepare({},900,'image/jpeg',.7,true);
++  assert.equal(f.counts.read,1);assert.equal(f.counts.fills,1);
++  assert.equal(JSON.stringify(f.counts.formats),JSON.stringify([['image/jpeg',.7]]));
++  assert.equal(f.canvases[0].width,0);
++});
++test('decode and canvas failures release resources and reject',async()=>{
++  for(const flags of [{failDecode:true},{failCanvas:true}]){
++    const f=fixture(flags);await assert.rejects(f.prepare({},600,'image/jpeg',.8,false));
++    assert.equal(f.counts.created,1);assert.equal(f.counts.revoked,1);assert.equal(f.counts.cleared,1);
++    for(const canvas of f.canvases)assert.equal(canvas.width,0);
++  }
++});
++test('wallpaper contrast retains dark/light results and clears temporary image and canvas',async()=>{
++  for(const white of [false,true]){
++    const f=fixture({white});assert.equal(await f.window.MAOMAOContrast.detect('data:image/png;base64,AA'),white?'light':'dark');
++    assert.equal(f.canvases[0].width,0);assert.equal(f.counts.cleared,1);
++  }
++});
++test('all three desktop upload paths preserve compression parameters and reject stale decode before write',()=>{
++  assert.match(html,/prepareHomeWidgetImage\(file, 1000, 'image\/webp', 0\.82, false\)/);
++  assert.match(html,/prepareHomeWidgetImage\(picked, 600, 'image\/jpeg', 0\.8, false\)/);
++  assert.match(html,/prepareHomeWidgetImage\(fi\.files\[0\], 900, 'image\/jpeg', 0\.7, true\)/);
++  assert.match(html,/if \(revision !== currentRevision\) return null;/);
++  assert.match(html,/if \(version !== uploadVersion\) return;/);
++  assert.match(html,/if \(activeUpload !== uploadRevision\) return;/);
++});

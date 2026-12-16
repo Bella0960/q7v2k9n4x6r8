@@ -1,0 +1,58 @@
+{
+  "startedAt": "2026-12-16T10:49:38.222Z",
+  "pages": [
+    {
+      "page": "chat-home",
+      "ok": true
+    },
+    {
+      "page": "contacts",
+      "ok": true
+    },
+    {
+      "page": "moments",
+      "ok": true
+    },
+    {
+      "page": "profile",
+      "ok": true
+    }
+  ],
+  "drawer": {
+    "edgeDragOpen": true,
+    "name": "Mao",
+    "sign": "安静地继续",
+    "memo": "核对 R34 抽屉",
+    "archived": "已完成事项",
+    "music": "Snow Night",
+    "moment": "今天的雪下得很安静，路上一个人也没有。",
+    "quickRows": 3,
+    "maskClose": true
+  },
+  "swipe": {
+    "revealed": true,
+    "actions": [
+      "pin",
+      "unread",
+      "delete"
+    ],
+    "labels": [
+      "[ PIN ]",
+      "[ UNREAD ]",
+      "[ DELETE ]"
+    ],
+    "hasMute": false,
+    "pinStorage": "true",
+    "firstIdAfterPin": "r34-aki"
+  },
+  "keyboard": {
+    "controllerBound": true,
+    "metaViewport": "width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content",
+    "inputFocused": true,
+    "inputInViewport": true,
+    "genVisible": true,
+    "sendVisible": true
+  },
+  "errors": [],
+  "ok": true
+}

@@ -199,7 +199,7 @@ body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-
 .r91-v11-profile .profile-cover.r91-empty-cover .cover-placeholder,
 .r91-v11-profile .profile-cover.r91-empty-cover::after { display:none; }
 
-@media(prefers-color-scheme:dark){body[data-mao-color-mode="system"]:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
     --r91-surface:#171717;
     --r91-ink:#f4f4f4;
     --r91-muted:#b3b3b3;
@@ -208,7 +208,7 @@ body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-
   }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.main-stage,.chat-theme-header){
     background:var(--r91-surface);
     color:var(--r91-ink);
-  }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1){ color:var(--r91-ink); }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time){ color:var(--r91-muted); }}body[data-mao-color-mode="dark"]:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
+  }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-name,.chat-theme-header h1){ color:var(--r91-ink); }html[data-mao-color-mode="system"] .r91-v11-home .phone-mockup:not([data-chat-theme-preset="wechat"]) :is(.chat-last-msg,.chat-time){ color:var(--r91-muted); }}html[data-mao-color-mode="dark"] body:is(.r91-v11-home,.r91-v11-detail,.r91-v11-settings,.r91-v11-group,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v11-publish){
     --r91-surface:#171717;
     --r91-ink:#f4f4f4;
     --r91-muted:#b3b3b3;
@@ -434,17 +434,26 @@ body:is(.r91-v11-home,.r91-v11-contacts,.r91-v11-moments,.r91-v11-profile,.r91-v
 
 /* Archive V19 root pages: original 178px two-column text swipe archive.
  * The existing transactional actions and message read pointers remain in r91-chat-ui.js. */
-body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe{--r91-actions-width:178px;position:relative;overflow:hidden;border:0!important;border-radius:0!important;isolation:isolate}
-body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions{position:absolute;inset:0 0 0 auto;width:178px;display:grid;grid-template-columns:1fr 1fr;align-content:center;gap:4px 3px;padding:0;border:0;background:transparent;box-shadow:none;z-index:1}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe{--r91-actions-width:178px;position:relative;overflow:visible;border:0!important;border-radius:0!important;isolation:isolate}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions{position:absolute;inset:0 0 0 auto;width:178px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-content:center;gap:0;padding:0;border:0;background:transparent;box-shadow:none;z-index:1}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button{font:9px 'Courier New',monospace!important;letter-spacing:.3px;min-height:30px;height:auto!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#999!important;text-align:center;white-space:nowrap;box-shadow:none}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#333!important}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#f7f7f7!important;z-index:2;position:relative;transition:transform .3s cubic-bezier(.25,.8,.25,1)}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe.r91-dragging>.chat-slim-card{transition:none}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe.revealed>.chat-slim-card{transform:translateX(-178px)}
 body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .archive-pinned{font:8px 'Courier New',monospace;color:#886060;margin-left:5px}
+/* R34 final spine: 34px index gutter, with the plus mark centered on the hairline. */
+body.archive-v19-root.r91-v11-home #chatListContainer.archive-conversation-list{margin-left:0!important;padding-left:34px!important}
+body.archive-v19-root.r91-v11-home #chatListContainer .chat-slim-card::before{display:none!important}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe::before{content:'+';position:absolute;left:-34.5px;top:50%;z-index:3;width:10px;text-align:center;line-height:14px;transform:translate(-50%,-50%);font:12px 'Courier New',monospace;color:#bfbfbf;background:var(--r91-surface,#f7f7f7);pointer-events:none}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-list-portrait{width:38px;flex:0 0 38px;gap:0}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-list-portrait .archive-id{display:block;margin-bottom:3px;font-size:7px;line-height:1.2}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-list-portrait .chat-avatar{width:38px!important;height:44px!important;min-width:38px!important;border-radius:2px!important;box-shadow:0 2px 8px rgba(0,0,0,.08)!important}
+body.archive-v19-root.r91-v11-home #chatListContainer .archive-list-portrait .archive-underline{margin-top:4px}
 body.archive-v19-root :is(.chat-avatar,.contact-avatar,.moment-avatar,#coverAvatar,#profileAvatar)>svg{visibility:hidden}
 body.archive-v19-root .archive-v19-rootnav{flex-shrink:0}
 @media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}html[data-mao-color-mode="system"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}}html[data-mao-color-mode="dark"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{background:#181818!important}html[data-mao-color-mode="dark"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe .r91-chat-actions button:last-child{color:#ddd!important}
+html[data-mao-color-mode="dark"] body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe::before{background:#181818;color:#777}
 @media(prefers-reduced-motion:reduce){body.archive-v19-root.r91-v11-home #chatListContainer .archive-v19-swipe>.chat-slim-card{transition:none!important}}
 
 /* V19 portrait fallback: an unillustrated solid gray field, never an icon or a letter. */

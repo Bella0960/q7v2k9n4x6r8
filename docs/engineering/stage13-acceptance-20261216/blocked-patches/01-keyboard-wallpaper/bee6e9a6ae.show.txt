@@ -1,0 +1,3 @@
+bee6e9a6a fix(chat): freeze resting viewport during incremental keyboard animation
+ chat/chat/chat-detail.html | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)

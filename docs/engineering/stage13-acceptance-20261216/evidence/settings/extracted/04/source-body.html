@@ -1,0 +1,114 @@
+
+<div class="backdrop" aria-hidden="true"></div><div class="snow" id="snow" aria-hidden="true"></div>
+<main class="shell" id="mainPage">
+  <div class="top"><span>PERSONAL SYSTEM / SETTINGS</span><span>04 — CLOUD</span></div>
+  <header class="hero"><h1>云端与设备</h1><div class="hero-code"><strong>LINK</strong><span>[ DEVICE NETWORK ]</span></div></header>
+  <div class="hairline"></div>
+
+  <section class="network" aria-label="设备网络路径">
+    <div class="network-head"><span>NETWORK ROUTE / 04</span><span id="routeState">LOCAL PREVIEW</span></div>
+    <div class="route">
+      <div class="route-node"><i class="route-mark"></i><span class="route-name">LOCAL</span><span class="route-state">THIS DEVICE</span></div>
+      <div class="route-node"><i class="route-mark"></i><span class="route-name">CLOUD</span><span class="route-state">NOT LINKED</span></div>
+      <div class="route-node"><i class="route-mark"></i><span class="route-name">PAIRED</span><span class="route-state">NOT VERIFIED</span></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">01 / PUSH DELIVERY</span><span class="section-meta">LOCK SCREEN / BACKGROUND</span></div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">云端推送</span><div class="switch-wrap"><span class="switch-state" id="pushState">OFF</span><button class="switch" id="pushSwitch" type="button" aria-label="云端推送" aria-pressed="false"></button></div></div>
+      <span class="row-note">SERVICE / BROWSER PERMISSION / DEVICE DELIVERY</span>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">本机通知自检</span><button class="row-action" id="testNotify">[ TEST ]</button></div>
+      <span class="row-note" id="notifyHint">LOCAL CHECK / NO REAL PUSH SENT</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">02 / CONTACT CONTROL</span><span class="section-meta">CHARACTER AUTONOMY</span></div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">角色主动联系</span><div class="switch-wrap"><span class="switch-state" id="contactState">OFF</span><button class="switch" id="contactSwitch" type="button" aria-label="角色主动联系" aria-pressed="false"></button></div></div>
+      <span class="row-note">PAUSE OR RESUME PROACTIVE CONTACT</span>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">可联系时段</span><button class="row-action" id="hoursToggle" aria-expanded="false">[ SET HOURS ]</button></div>
+      <div class="inline-detail" id="hoursDetail">
+        <div class="time-grid"><div class="time-field"><label for="activeStart">START / 开始</label><input id="activeStart" type="time" value="08:00"></div><div class="time-field"><label for="activeEnd">END / 结束</label><input id="activeEnd" type="time" value="23:00"></div></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">上下文授权</span><button class="row-action" id="openPermissions">[ MANAGE ]</button></div>
+      <span class="row-note">PERSONA / WORLDBOOK / CHAT HISTORY / MEMORY</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">03 / PAIRED DEVICES</span><span class="section-meta">DEVICE ARCHIVE</span></div>
+    <div class="device-route">
+      <div class="device-entry current"><div class="device-main"><div class="device-name">当前设备</div><div class="device-meta">THIS BROWSER / PREVIEW ONLY</div></div><span class="device-status">[ CURRENT ]</span></div>
+      <div class="device-entry"><div class="device-main"><div class="device-name">其他已授权设备</div><div class="device-meta">DEVICE LIST / LOAD AFTER AUTH</div></div><button class="row-action" id="openDevices">[ MANAGE ]</button></div>
+    </div>
+    <div class="device-actions"><span>NEW DEVICE / ONE-TIME CODE</span><button id="generateCode">[ GENERATE CODE ]</button></div>
+    <div class="pair-box" id="pairBox"><span class="pair-code" id="pairCode">---- ----</span><span class="pair-time" id="pairTime">[ 05:00 ]</span></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">04 / SYNC DIAGNOSTICS</span><span class="section-meta" id="diagState">NOT CHECKED</span></div>
+    <div class="diag-summary"><strong>云端链路诊断</strong><button class="row-action" id="runDiagnostics">[ RUN CHECK ]</button></div>
+    <div class="diag-lines" id="diagLines">
+      <div class="diag-line"><span>身份会话</span><span>WAITING FOR AUTH</span></div>
+      <div class="diag-line"><span>设备授权</span><span>WAITING FOR AUTH</span></div>
+      <div class="diag-line"><span>推送投递</span><span>NOT TESTED</span></div>
+      <div class="diag-line"><span>云端任务</span><span>NOT READ</span></div>
+    </div>
+  </section>
+
+  <section class="advanced">
+    <button class="advanced-toggle" id="advancedToggle" aria-expanded="false"><span>ADVANCED / CONNECTION</span><span id="advancedLabel">[ OPEN ]</span></button>
+    <div class="advanced-body" id="advancedBody"><div class="row"><div class="row-head"><span class="row-name">断开云端连接</span><button class="disconnect" id="disconnectCloud">[ DISCONNECT ]</button></div><span class="row-note">AFFECTS CLOUD SESSION AND DEVICE AUTHORIZATION</span></div></div>
+  </section>
+
+  <footer class="bottom">
+    <div class="save-row"><span>CLOUD / DEVICE SETTINGS</span><button id="saveSettings">[ SAVE SETTINGS ]</button></div>
+    <div class="footcode"><span>DEVICE NETWORK / 04</span><span>ARCHIVE EDITION</span></div>
+    <div class="lace-detail" aria-hidden="true">
+      <svg viewBox="0 0 42 16" width="42" height="16" focusable="false">
+        <path d="M3 2 L19 14 M3 14 L19 2 M23 2 L39 14 M23 14 L39 2" fill="none" stroke="rgba(136,96,96,.34)" stroke-width=".75" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </footer>
+</main>
+
+<section class="subpage" id="permissionsPage" aria-hidden="true">
+  <div class="subtop"><span>04 / ACCESS CONTROL</span><button data-close-sub>[ CLOSE ]</button></div>
+  <header class="subhero"><h2>上下文授权</h2><span>[ PERMISSION SCOPE ]</span></header>
+  <p class="subnote">授权按来源、角色和会话区分。关闭的项目不会自动扩大读取范围。</p>
+  <div class="permission-list">
+    <div class="permission-item"><div><strong>角色人设</strong><small>PERSONA PROFILE</small></div><div class="switch-wrap"><span class="switch-state">ON</span><button class="switch on permission-switch" type="button" aria-pressed="true"></button></div></div>
+    <div class="permission-item"><div><strong>已挂载世界书</strong><small>MOUNTED WORLDBOOK</small></div><div class="switch-wrap"><span class="switch-state">ON</span><button class="switch on permission-switch" type="button" aria-pressed="true"></button></div></div>
+    <div class="permission-item"><div><strong>当前会话历史</strong><small>CURRENT CHAT HISTORY</small></div><div class="switch-wrap"><span class="switch-state">ON</span><button class="switch on permission-switch" type="button" aria-pressed="true"></button></div></div>
+    <div class="permission-item"><div><strong>长期记忆</strong><small>LONG-TERM MEMORY</small></div><div class="switch-wrap"><span class="switch-state">OFF</span><button class="switch permission-switch" type="button" aria-pressed="false"></button></div></div>
+    <div class="permission-item"><div><strong>跨角色资料</strong><small>CROSS-CHARACTER DATA</small></div><div class="switch-wrap"><span class="switch-state">OFF</span><button class="switch permission-switch" type="button" aria-pressed="false"></button></div></div>
+  </div>
+  <div class="sub-save"><span>ACCESS SCOPE / PREVIEW ONLY</span><button id="savePermissions">[ SAVE ]</button></div>
+</section>
+
+<section class="subpage" id="devicesPage" aria-hidden="true">
+  <div class="subtop"><span>04 / DEVICE ARCHIVE</span><button data-close-sub>[ CLOSE ]</button></div>
+  <header class="subhero"><h2>设备管理</h2><span>[ PAIRED NODES ]</span></header>
+  <p class="subnote">当前为独立预览。真实设备列表需要账号授权后由服务端读取，这里不会伪造在线设备。</p>
+  <div class="permission-list">
+    <div class="permission-item"><div><strong>当前浏览器</strong><small>THIS PREVIEW / CURRENT NODE</small></div><span class="device-status">[ CURRENT ]</span></div>
+    <div class="permission-item"><div><strong>其他已授权设备</strong><small>WAITING FOR ACCOUNT AUTH</small></div><span class="device-status" style="color:#A3AFB2">[ NOT LOADED ]</span></div>
+  </div>
+  <div class="section" style="margin-top:28px"><div class="section-head"><span class="section-title">PAIR A NEW DEVICE</span><span class="section-meta">ONE-TIME CODE</span></div><div class="device-actions"><span>EXPIRES IN 05 MINUTES</span><button id="generateCodeSub">[ GENERATE CODE ]</button></div><div class="pair-box" id="pairBoxSub"><span class="pair-code" id="pairCodeSub">---- ----</span><span class="pair-time" id="pairTimeSub">[ 05:00 ]</span></div></div>
+  <div class="sub-save"><span>DEVICE ARCHIVE / PREVIEW ONLY</span><button id="refreshDevices">[ REFRESH ]</button></div>
+</section>
+
+<div class="confirm-overlay" id="confirmOverlay" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="confirm-sheet"><div class="confirm-kicker" id="confirmKicker">CONFIRMATION / 01</div><h2 class="confirm-title" id="confirmTitle">确认断开云端连接？</h2><p class="confirm-copy" id="confirmCopy">此预览不会对真实账号、设备或云端会话执行操作。</p><div class="confirm-actions"><button id="confirmCancel">[ CANCEL ]</button><button class="danger" id="confirmNext">[ CONTINUE ]</button></div></div>
+</div>
+<div class="toast" id="toast"></div>
+

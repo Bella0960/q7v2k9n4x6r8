@@ -1,0 +1,3 @@
+c3efb7f39 fix(chat): freeze resting viewport during incremental keyboard animation
+ tests/chat-keyboard-wallpaper.test.mjs | 8 ++++++++
+ 1 file changed, 8 insertions(+)

@@ -1,0 +1,3 @@
+48b899c79 fix(group): guard asynchronous admission and invalidate queued follow-ups
+ chat/chat/chat-detail.html | 100 ++++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 77 insertions(+), 23 deletions(-)

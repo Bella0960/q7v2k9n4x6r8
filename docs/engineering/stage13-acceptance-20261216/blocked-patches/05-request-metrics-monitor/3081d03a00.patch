@@ -1,0 +1,30 @@
+From 3081d03a0004b4cbd4ecba6b27b87ca7b81cea40 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 16:13:33 +0800
+Subject: [PATCH] fix(diagnostics): invalidate in-place account changes and
+ isolate callbacks
+
+---
+ tests/request-diagnostic-metrics.test.mjs | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/tests/request-diagnostic-metrics.test.mjs b/tests/request-diagnostic-metrics.test.mjs
+index 5feb116ea..26cdb0456 100644
+--- a/tests/request-diagnostic-metrics.test.mjs
++++ b/tests/request-diagnostic-metrics.test.mjs
+@@ -26,7 +26,11 @@ test('account change, pagehide and opt-out invalidate queued events',()=>{
+  w.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:'B'};
+  assert.equal(d.readTrace().length,0);c({stage:'attempt-terminal'});assert.equal(d.readTrace().length,0);
+  const b=d.beginTrace('completion');b({stage:'request-terminal'});w.pagehide();
+- b({stage:'request-terminal'});assert.equal(d.readTrace().length,0);disable();assert.equal(d.beginTrace('stream'),null);
++ b({stage:'request-terminal'});assert.equal(d.readTrace().length,0);
++ const current=d.beginTrace('stream');current({stage:'attempt-terminal'});
++ w.__MAO_ACCOUNT_SCOPE__.accountId='C';
++ assert.equal(d.readTrace().length,0);current({stage:'attempt-terminal'});assert.equal(d.readTrace().length,0);
++ disable();assert.equal(d.beginTrace('stream'),null);
+ });
+ test('both actual transports attach diagnostic metrics without asking for extra requests',()=>{
+  assert.match(src('phone_stream.js'),/\(monitor \|\| captureUsage\) && json\.usage/);
+-- 
+2.56.0.windows.2
+

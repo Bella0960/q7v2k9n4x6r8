@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v320';
+const CACHE_NAME = 'phone-app-pwa-v321';
 const BUILD_RELEASE = '__MAOMAO_BUILD_RELEASE__';
 const BUILD_CORE_ASSETS = [];
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
@@ -65,11 +65,12 @@ const APP_SHELL = [
   './tutorial/tutorial.js?v=20261213-inc16',
   './beauty/beauty.html',
   './theme-store/theme-store.html',
-  './chat/chat/chat.html',
-  './chat/contacts/contacts.html',
+  './chat/v21/home.html',
+  './chat/v21/r21.html',
+  './shared/js/chat-v21-chat-runtime.js',
+  './shared/js/chat-v21-bridge.js',
   './chat/contacts/npc-friends.html',
   './shared/js/phone/npc-social.js?v=20261108i',
-  './chat/moments/moments.html',
   './chat/footprint/footprint.html',
   './wallet/takeout.html',
   './wallet/js/wallet-ledger.js?v=20261212ledger1',
@@ -116,7 +117,6 @@ const APP_SHELL = [
   './diary/diary.html',
   './chat/date/date.html',
   './chat/date/journey.html',
-  './chat/chat/chat-detail.html',
   './chat/chat/chat-settings.html',
   './chat/chat/avatar-manager.html',
   './chat/chat/avatar-manager.js?v=20261117v1',

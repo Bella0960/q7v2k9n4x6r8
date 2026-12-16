@@ -1,0 +1,7 @@
+M	chat/chat/chat-detail.html
+M	shared/js/phone/chat-service.js
+A	tests/chat-keyboard-wallpaper.test.mjs
+M	tests/chat-service.test.mjs
+M	tests/chat-single-send-admission.test.mjs
+A	tests/chat-touch-viewport.test.mjs
+A	tests/group-auto-round-hard-cap.test.mjs

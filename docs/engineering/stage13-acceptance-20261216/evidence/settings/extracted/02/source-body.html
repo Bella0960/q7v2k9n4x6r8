@@ -1,0 +1,67 @@
+
+<div class="rail" aria-hidden="true"></div>
+<main class="page">
+  <div class="micro-head"><span>02 / SYSTEM TERMINAL</span><span>AI ENDPOINT</span></div>
+  <header class="hero">
+    <h1>AI 与连接</h1>
+    <button class="provider-trigger" id="providerTrigger" aria-haspopup="dialog" aria-controls="holo" aria-expanded="false">
+      <span class="provider-name" id="providerName">OPENAI</span><span class="provider-switch">[ SWITCH ]</span>
+    </button>
+  </header>
+  <div class="profile-line"><span>ACTIVE PROFILE <strong id="profileNumber">/ 01</strong></span><span id="profileType">MULTI PROVIDER</span></div>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">01 / CONNECTION</span><span class="section-note">ENDPOINT CONFIG</span></div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">服务地址</span><span class="row-meta">BASE URL</span></div>
+      <input class="field" id="baseUrl" value="https://api.openai.com/v1" spellcheck="false" aria-label="服务地址">
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">API 密钥</span><button class="secure-toggle" id="secureToggle" type="button">[ SECURED ]</button></div>
+      <div class="key-line"><span class="key-prefix">sk-proj-</span><input class="key-input" id="apiSecret" type="password" value="xxxx-xxxx-xxxx-xxxx" autocomplete="off" spellcheck="false" aria-label="API 密钥内容"></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">默认模型</span><span class="row-meta">DEFAULT MODEL</span></div>
+      <div class="model-line"><input class="model-input" id="modelName" value="gpt-4.1" spellcheck="false" aria-label="默认模型"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">02 / PARAMETERS</span><span class="section-note">GENERATION CONTROL</span></div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">Temperature</span><span class="row-meta">RANDOMNESS</span></div>
+      <div class="range-row"><div class="range-track" id="temperatureTrack" role="slider" tabindex="0" aria-label="Temperature" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.7"><div class="range-fill" id="temperatureFill"></div><div class="range-thumb" id="temperatureThumb"></div></div><output class="range-value" id="temperatureValue">0.7</output></div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span class="row-name">最大输出</span><span class="row-meta">MAX TOKENS</span></div>
+      <div class="model-line"><span class="row-meta" id="tokenValue" style="max-width:none;text-align:left">4096 TOKENS</span><div class="token-control"><button id="tokenDown" aria-label="减少 Token">−</button><button id="tokenUp" aria-label="增加 Token">＋</button></div></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">03 / DIAGNOSTICS</span><span class="section-note">NETWORK TEST</span></div>
+    <div class="ping-row"><button class="action wine" id="pingButton">[ PING ]</button><span class="ping-status" id="pingStatus">AWAITING TEST</span></div>
+  </section>
+
+  <div class="save-line"><span>LOCAL PREVIEW / NO LIVE API REQUEST</span><button id="saveConfig">[ SAVE CONFIG ]</button></div>
+  <p class="footer-note">KEYS AND PARAMETERS ARE DEMO VALUES. PING IS A VISUAL SIMULATION.</p>
+<div class="bottom-art" aria-hidden="true" style="height:42px;margin-top:27px;opacity:.85;pointer-events:none">
+  <svg viewBox="0 0 376 42" preserveAspectRatio="none" style="display:block;width:100%;height:100%;overflow:visible">
+    <defs><linearGradient id="apiMistLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F7F7F7"/><stop offset=".24" stop-color="#D8D8D8"/><stop offset=".76" stop-color="#D8D8D8"/><stop offset="1" stop-color="#F7F7F7"/></linearGradient></defs>
+    <path d="M0 26 C50 26 72 10 122 14 S194 34 245 24 S326 7 376 15" fill="none" stroke="url(#apiMistLine)" stroke-width="1"/>
+    <path d="M0 32 C58 32 82 21 126 22 S197 38 250 30 S329 17 376 23" fill="none" stroke="#E7E7E7" stroke-width=".7" opacity=".7"/>
+    <circle cx="286" cy="18" r="1.7" fill="#886060" opacity=".5"/>
+  </svg>
+</div>
+</main>
+
+<div class="holo" id="holo" role="dialog" aria-modal="true" aria-label="选择 API 服务商" aria-hidden="true">
+  <span class="holo-kicker">SELECT PROVIDER / API PROFILE</span>
+  <div class="holo-list">
+    <button class="holo-option active" data-provider="openai"><strong>OPENAI</strong><small>PROFILE 01 / GENERAL</small></button>
+    <button class="holo-option" data-provider="anthropic"><strong>ANTHROPIC</strong><small>PROFILE 02 / CLAUDE</small></button>
+  </div>
+  <button class="holo-close" id="holoClose">[ CLOSE ]</button>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+

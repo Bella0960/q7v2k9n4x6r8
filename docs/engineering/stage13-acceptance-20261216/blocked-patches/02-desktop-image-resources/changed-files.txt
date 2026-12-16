@@ -1,0 +1,3 @@
+M	index.html
+M	shared/js/wallpaper-store.js
+A	tests/desktop-image-resource-lifecycle.test.mjs

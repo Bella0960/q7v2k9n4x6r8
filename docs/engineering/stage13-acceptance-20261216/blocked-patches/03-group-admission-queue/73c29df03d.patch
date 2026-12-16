@@ -1,0 +1,34 @@
+From 73c29df03ddfbad4e0aaef6a126dc71feebab508 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 15:48:18 +0800
+Subject: [PATCH] fix(group): cap automatic conversation and suppress capacity
+ amplification
+
+---
+ tests/chat-service.test.mjs | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/tests/chat-service.test.mjs b/tests/chat-service.test.mjs
+index d1dda394a..ff9d13935 100644
+--- a/tests/chat-service.test.mjs
++++ b/tests/chat-service.test.mjs
+@@ -194,3 +194,16 @@ test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不
+   assert.equal(list[0].sendFailed, undefined);
+   assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
+ });
++
++
++test('group request opt-out suppresses explicit and implicit capacity fallbacks, single chat unchanged', async () => {
++  const { NS, streamCalls } = load({ streamImpl: () => ({ ok: false, error: { kind: 'capacity' } }) });
++  const apiConfig = { model: 'gemini-3-flash', fallbackModels: ['backup'] };
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig: { model: 'gemini-3-flash' }, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig }));
++  assert.equal(streamCalls.length, 3);
++  assert.equal(JSON.stringify(streamCalls[0].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[1].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[2].fallbackModels), '["backup"]');
++});
+-- 
+2.56.0.windows.2
+

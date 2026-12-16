@@ -1590,3 +1590,57 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
 - 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
 - 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
+
+## 2026-12-16 STAGE13-DRAWER-01 · Codex 单线接管
+
+基线 #654 59f3dc17f778d651917ef0d9939301c1276d6892，独立分支 codex/mao-stage12-routing-20261216。总控 Bella0960/web-runtime-lab#10。只读 QA 回执 8fb20953235d8cf71c881554f2a7677ed8f721df。未接触 Windows 工作树。核对远端日间候选，抽屉运行文件与基线一致。
+
+- shared/js/r91-chat-ui.js 修复 360px 右拖 30px 误入详情，短左拖尾随点击关闭抽屉。置顶、未读、群及单聊免打扰和隐藏列表读回后才提示成功。多键写失败仅尽力回退本次修改，跨标签不保证原子性。按本次列表装饰缓存群资料和隐藏集合。未改视觉、路由、消息、键名、权限或历史。
+- 自审一核对卡片点击、通知免打扰、群资料、已读指针和原有 R91 合同。自审二用 npm run build 产物及 CHROMIUM_PATH=/usr/bin/chromium node tests/stage13/chat-drawer.browser.mjs，360/375/390/393/412/430/1024 桌面 Chromium 模拟通过，含四按钮命中、置顶刷新、四种写失败、群免打扰恢复和点击进入详情。无外网请求。Node 单独运行 tests 下 r91-chat-ui-contract、account-storage-isolation、chat-data-isolation、chrome61-css-compat、pwa-navigation-cache、pwa-release-stamp、chat-retry-transaction、chat-single-send-admission、chat-primary-send-lock、group-persona-memory-audit、memory-domain-boundary、memory-result-contract 的 .test.mjs，均通过。
+- 回退本任务提交即可，无迁移。待核 V19-R21.html 和设置、赴约、日记、小说工坊、记忆空间签收原件（云端未找到 Windows APPROVED 包）。下一步核实 SEND、跨页面路由和业务实测。无 ADB/USB，键盘、真机、PWA 安装升级、真实服务未验，未部署，未签收。
+
+CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）。三项浏览器套件仍点隐藏的 send-icon-btn。改验可见 SEND 提交与 [GEN|SEND] 文案，仍检查旧主题、重复按钮及群邀请。迟到响应按拦截请求后再失效账号、随后释放响应的顺序验证，同时检查 assistant/received 和原用户消息。#656 工作树系统 Chromium 运行 tests/chat-account-switch.browser.mjs 14/14、tests/group-chat-invite-e2e.test.mjs 3/3、tests/wechat-theme-browser.mjs 15 个页面宽度组合通过。均为合成数据，#655 独立结果以 CI 为准。
+
+二次 CI 复审（#655/#656 同一修补，仅取一次）。Chat Foundation 报首页系统深色活动标签对比度 1.16。appearance-runtime 将模式设在 html，shared/css/r91-chat-ui.css 两处配色变量却要求 body 存在该属性。调整到 html 读取，shared/js/nav.js 活动标签及操作文字使用现有 html.dark。未改色值和排版。实测前景 #eee、背景 #171717。tests/r91-v11-product.browser.mjs 原日夜四宽度流程与新增系统/手动模式相反时对比度检查通过，维持 4.5 门槛。通讯录、动态、个人页本次未读到颜色模式属性，仍需核实其产品接入。小说工坊作者资料拒写恢复、刷新回归通过。仍未真机验收。
+
+## 2026-12-16 STAGE13-IME-01 · 单聊及群聊候选词确认
+
+独立分支 codex/mao-stage13-ime-20261216 从 #654 59f3dc17f778d651917ef0d9939301c1276d6892 建立，与 #655 仅本日志追加处重叠，集成须保留两条。总控 Bella0960/web-runtime-lab#10。#655 已远存 b5d656c29040ef8b1629cd65cc5cd5a533e4a0b0。
+
+- chat/chat/chat-detail.html 仅在输入法组合期或键码 229 时让键盘处理事件。原先两种确认事件均被阻止，触发 sendMsg。自审一核对表单、Shift+Enter、SEND、GEN 及既有发送锁，无视觉或存储改动。自审二以 npm run build 产物运行 CHROMIUM_PATH=/usr/bin/chromium node tests/stage13/chat-ime.browser.mjs，六档模拟宽度 × 单聊群聊均通过，使用替身记录按钮调用，另用真实本地发送链路确认刷新后只显示一条消息。
+- Node 直接运行 tests 下 chat-regression-contract、chat-primary-send-lock、chat-single-send-admission、r91-chat-ui-contract 的 .test.mjs 均通过。记忆 V5 群视图仍需 memory-legacy.html，见 visual-proof/记忆V5-接入回执.md，不清除此入口。Windows 签收包、真机输入法、键盘遮挡、真实服务未验。后续继续核验其余业务入口。无迁移，回退本提交即可。
+
+CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）。三项浏览器套件仍点隐藏的 send-icon-btn。改验可见 SEND 提交与 [GEN|SEND] 文案，仍检查旧主题、重复按钮及群邀请。迟到响应按拦截请求后再失效账号、随后释放响应的顺序验证，同时检查 assistant/received 和原用户消息。#656 工作树系统 Chromium 运行 tests/chat-account-switch.browser.mjs 14/14、tests/group-chat-invite-e2e.test.mjs 3/3、tests/wechat-theme-browser.mjs 15 个页面宽度组合通过。均为合成数据，#655 独立结果以 CI 为准。
+
+#656 同步 tutorial/tutorial.js 输入法与 SEND 说明，tests/tutorial-page-contract.test.mjs 19/19。离线 dist 合成业务回归（visual-proof 脚本仅替换本地浏览器路径和资源读取）memory-v5-fn 17/17、date-v5 7/7、diary-v4 8/8、settings-v9-integration 27/27。390px 2000 条合成长聊天首中尾渲染 12–17 行，未测真机耗时。
+
+二次 CI 复审（#655/#656 同一修补，仅取一次）。Chat Foundation 报首页系统深色活动标签对比度 1.16。appearance-runtime 将模式设在 html，shared/css/r91-chat-ui.css 两处配色变量却要求 body 存在该属性。调整到 html 读取，shared/js/nav.js 活动标签及操作文字使用现有 html.dark。未改色值和排版。实测前景 #eee、背景 #171717。tests/r91-v11-product.browser.mjs 原日夜四宽度流程与新增系统/手动模式相反时对比度检查通过，维持 4.5 门槛。通讯录、动态、个人页本次未读到颜色模式属性，仍需核实其产品接入。小说工坊作者资料拒写恢复、刷新回归通过。仍未真机验收。
+
+## 2026-12-16 STAGE13-SETTINGS-09 · 对话体验二级页
+
+#654 59f3dc17f778d651917ef0d9939301c1276d6892 独立分支 codex/mao-stage13-settings-subpages-20261216，总控 Bella0960/web-runtime-lab#10。前两批 #655、#656 最新远端工作流分别 4/4、6/6 成功。
+
+- 修复前 Chromium 合成触控 360px 下，连续打开音效、震动、长按，后两页 x=-25、y=-22/-31。滚动宿主的 transform 把固定子页带离视口。settings/settings.html 仅调整 09 外壳的定位和动画承载层，子页打开时让出 INDEX 的点击范围，返回时恢复。
+- 自审一检查定位、滚动和返回层级，visual-proof/_verify-settings-v9-visual-freeze.mjs 对指定基线确认 13 个 PAGES 的 CSS、DOM、脚本逐字节一致。外壳 CSS 和 JS 有变动。自审二 npm run build 后 CHROMIUM_PATH=/usr/bin/chromium node visual-proof/_verify-settings-09-subpages.mjs 在 360/375/390/393/412/430 下三个子页对齐、正文宽度、BACK 返回及最终 INDEX 通过。node tests/chat-regression-contract.test.mjs 139/139。
+- 未真机验收，未部署。无数据格式修改，回退对应增量即可。后续核对真实键盘与设置横竖屏切换。
+
+## 2026-12-16 R34 首页六尺寸适配与真实数据接线
+
+- 基线分支 `integration/mao-cumulative-20261216`，基线 HEAD `0248928a0405e4eab7840ffda7f95bb9ee659035`（默认灰头像修复完整保留）；阶段提交 `3222b8a64951494bceabfb93f62817f6c370507f`，已推送 `origin/integration/mao-cumulative-20261216`，远端 SHA 已核对一致。未建 PR、未合并 main、未部署 QA/生产、未修改 Worker。
+- 修改文件（12）：`chat/v21/home.html`、`chat/v21/r21.html`、`shared/js/chat-v21-bridge.js`、`shared/js/chat-notifier.js`、`shared/js/nav.js`、`sw.js`、`chat/chat/chat.html`、`chat/chat/chat-detail.html`、`chat/contacts/contacts.html`、`chat/moments/moments.html`、`chat/moments/my-moments.html`、`profile/profile.html`。
+- R34 首页适配：`.conversation .name` 增加 min-width:0 / ellipsis，时间与 PIN 标记禁止收缩；`@media(max-width:430px)` 取消 430px 以外灰底和手机壳留白，`html,body/.phone` 全宽使用 `--paper`；抽屉/遮罩/歌词层增加 `user-select:none`（输入框可选中），避免长按或拖拽出现蓝色文字选中。未重做整页，未改变头像尺寸、间距及已签收布局。
+- R34 数据接线：搜索改为 `MaoV21Chat.search()` 的真实联系人、群聊和聊天记录结果，点击通过 `openChat()` 进入正确 R21 会话，空结果显示明确空态；抽屉昵称保存写回 `myProfile` 且不覆盖 data/http/blob 自定义头像；内置 `snow/forest/ridge` 与自定义封面持久写 `chat_list_cover_v1`；抽屉最新朋友圈卡片读取 `PhoneStorage.getMoments()` / `moments`，无数据时显示可点击空态；搜索及抽屉状态刷新后恢复。
+- 素材与入口隔离：`home.html`、`r21.html` 的远程 Unsplash 背景替换为本地已授权素材 `chat/assets/r21-snow.jpg`、`r21-forest.jpg`、`r21-ridge.jpg`；旧 `chat/chat/chat.html`、`chat-detail.html`、`chat/contacts/contacts.html`、`chat/moments/moments.html`、`chat/moments/my-moments.html`、`profile/profile.html` 在文档头重定向到对应 v21 入口并保留 query/hash；`nav.js`、`chat-notifier.js` 改到 v21；`sw.js` 应用外壳改列 v21 资源并将 `CACHE_NAME` 升至 `phone-app-pwa-v321`，不删除用户数据。
+- 验证：`npm run build` 通过（含 postbuild 3/3）；`verify-r34-round.cjs` 23/23 通过（`ok:true`，`pageErrors=[]`、`consoleErrors=[]`），覆盖长名截断、真实朋友圈卡片、本地背景、昵称与自定义头像保存刷新、封面刷新恢复、真实联系人/消息搜索进入会话、空结果退出及旧入口重定向；`audit-r34-mobile.cjs` 在 360/375/390/393/412/430px 六档全部 `ok:true`，无横向溢出、页面全宽、最后一条会话不被音乐条遮挡、搜索浮层居中偏差 0、抽屉正常打开/在屏内/关闭，页面与 console error 均为 0；截图位于 `D:\MAOMAO\cache\integration-20261216\r34-mobile-audit\after-final\`，最终构建日志 `build-r34-after5.log`。`tests/character-pwa-cache-consistency.test.mjs` 2/2 通过。以上为桌面 Chromium 模拟，不等于真机验收。
+- 桌面 Chromium 390×844 性能/内存采样（`audit-r34-perf.cjs`，32 条会话，首页→开关抽屉→搜索→进入 R21→返回，重复 5 轮后强制 GC）：首页可交互约 294ms；JS Heap 1.69MB→1.77MB（+0.08MB），DOM 节点 1178→1177（-1），事件监听器 396→395（-1），Documents 保持 1；`pageErrors`、`consoleErrors`、`networkErrors` 均为 0，`ok:true`；结果见 `D:\MAOMAO\cache\integration-20261216\r34-perf\result.json`。真机性能与内存仍未验收。
+- 局域网测试准备：`serve-r34-delivery.cjs` 改为可配置 `HOST`，默认监听 `0.0.0.0:4410` 并已重启；当前 WLAN IP `192.168.0.103`，电脑本机访问 `http://192.168.0.103:4410/chat/v21/home.html` 返回 HTTP 200。Windows WLAN 网络类别为 `Public`，当前无启用的 4410 入站防火墙规则；尝试创建仅限 `LocalSubnet` 的入站规则被系统拒绝（拒绝访问），因此手机同网实际打开仍 **NOT VERIFIED**，未将服务暴露到公网。需管理员权限添加限定本地子网的 4410 入站规则（或将当前可信网络切换为 Private 后放行）再进行手机访问与缓存核验。
+- 尚未完成 / NOT VERIFIED：Android 手机及 MI PAD 4 真机尺寸、键盘遮挡、横竖屏、安全区、触摸手势及真机内存/监听器增长实测；PWA 真机缓存切换；转发、多选批量、失败重试、红包/转账正式交易链路、媒体持久化、完整单聊/群聊设置与群治理、添加朋友/好友申请、角色资料完整编辑及独立应用双向同步仍为既有缺口。本轮未重复开发既有聊天引擎。
+
+## 2026-12-16 R34 头像与名称垂直对齐修复 + MI PAD 真机访问 + QA 候选材料
+
+- 基线 `54c3cd23467750ca24d13b990ea25166b62787f8`；本轮代码提交 `e8212c04728aa291b4289836eaca413c25320cc6`（已推送，远端 SHA 核对一致）。仅修改 `chat/v21/home.html`（+3 行），未改任何业务脚本、数据结构、账号隔离或用户数据。
+- 修复前审计：六档视口首行 `nameCenter=271.2`、`avatarCenter=289.0`，中心差 17.8px；名称行位于头像照片上方偏左，未与头像照片中心对齐。修复后：`#p-home .conversation` 顶部对齐、`.data` 顶部内边距 17.5px；六档视口首行 `nameCenter=avatarCenter=288.0`（`alignDelta=0`），头像尺寸 34px 与位置不变，行高 76px→92.1px，页面宽度等于视口、`scrollWidth==innerWidth`、最后一条会话不被音乐条遮挡、`pageErrors=0`、`consoleErrors=0`。审计脚本与结果在 `D:\MAOMAO\cache\integration-20261216` 与 `docs/engineering/r34-qa-candidate-20261216/align-audit-result.json`；该验证在桌面 Chromium 执行，不是真机验收。
+- 构建：`npm run build` 通过（含 postbuild 3/3），构建回执输出候选 SHA `e8212c04728aa291b4289836eaca413c25320cc6`。
+- MI PAD 4 真机访问：ADB 设备 `4c68e8d`（`MI_PAD_4` / `clover`）在线，既有 `adb reverse tcp:4410 tcp:4410`；解锁后在设备浏览器打开 `http://127.0.0.1:4410/chat/v21/home.html`，截图确认 R34 页面实际渲染（无白屏/崩溃），因真机浏览器为全新数据环境，对话列表为空，未向真机写入合成聊天数据。该截图对应修复前 `54c3cd23`；PC 客户端随后离线，修复后真机复测 **NOT VERIFIED**。真机直接访问局域网 IP 仍被 Windows 防火墙阻断（WLAN 为 Public，`New-NetFirewallRule` 返回拒绝访问）；未修改系统代理、网络类别或防火墙，未暴露公网。
+- QA 候选材料：新增 `docs/engineering/r34-qa-candidate-20261216/README.md`、`qa-release-request.json`（`operation:release`、`candidate:e8212c04...`、`confirmation:qa-only`，仅准备未提交）与 `align-audit-result.json`。`preview.mao520.com` 未提交请求、未部署；仅在负责人明确授权后由固定 QA 入口执行 QA-only，不部署生产、不修改 Worker、不合并 main。
+- 注意：Windows 本地工作区此前停留在 `54c3cd23`（干净），该新增提交在云主机工作树基于同一远端分支提交并推送；Windows 恢复在线后需先 `git pull --ff-only` 同步到最新远端 HEAD，再刷新 4410 体验构建。未完成/未验证项：Android 手机真机 6 尺寸、修复后 MI PAD 4 真机复测、键盘/横竖屏/安全区、PWA 真机缓存及既有业务缺口，均不得计为 PASS。

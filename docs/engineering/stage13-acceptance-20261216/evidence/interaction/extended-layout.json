@@ -1,0 +1,268 @@
+{
+  "generatedAt": "2026-12-16T10:12:03.972Z",
+  "widths": [
+    320,
+    390,
+    430
+  ],
+  "chatList": [
+    {
+      "width": 320,
+      "horizontalOverflow": 0,
+      "rowCount": 120,
+      "visibleRows": 9,
+      "before": {
+        "scrollTop": 0,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "after": {
+        "scrollTop": 9136,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "reachedBottom": true
+    },
+    {
+      "width": 390,
+      "horizontalOverflow": 0,
+      "rowCount": 120,
+      "visibleRows": 9,
+      "before": {
+        "scrollTop": 0,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "after": {
+        "scrollTop": 9136,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "reachedBottom": true
+    },
+    {
+      "width": 430,
+      "horizontalOverflow": 0,
+      "rowCount": 120,
+      "visibleRows": 9,
+      "before": {
+        "scrollTop": 0,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "after": {
+        "scrollTop": 9136,
+        "scrollHeight": 9927,
+        "clientHeight": 791
+      },
+      "reachedBottom": true
+    }
+  ],
+  "composer": [
+    {
+      "width": 320,
+      "focused": true,
+      "left": 73,
+      "right": 191.453125,
+      "top": 766.296875,
+      "bottom": 805.6875,
+      "inViewport": true,
+      "horizontalOverflow": 0
+    },
+    {
+      "width": 390,
+      "focused": true,
+      "left": 73,
+      "right": 261.453125,
+      "top": 712.296875,
+      "bottom": 751.6875,
+      "inViewport": true,
+      "horizontalOverflow": 0
+    },
+    {
+      "width": 430,
+      "focused": true,
+      "left": 73,
+      "right": 301.453125,
+      "top": 770.296875,
+      "bottom": 809.6875,
+      "inViewport": true,
+      "horizontalOverflow": 0
+    }
+  ],
+  "overlays": [
+    {
+      "width": 320,
+      "overlay": {
+        "x": 0,
+        "y": 0,
+        "width": 320,
+        "height": 844
+      },
+      "sheet": {
+        "x": 24,
+        "y": 197.5,
+        "width": 272,
+        "height": 449
+      },
+      "withinViewport": true,
+      "centerHitInsideSheet": true,
+      "horizontalOverflow": 0
+    },
+    {
+      "width": 390,
+      "overlay": {
+        "x": 0,
+        "y": 0,
+        "width": 390,
+        "height": 844
+      },
+      "sheet": {
+        "x": 35,
+        "y": 197.5,
+        "width": 320,
+        "height": 449
+      },
+      "withinViewport": true,
+      "centerHitInsideSheet": true,
+      "horizontalOverflow": 0
+    },
+    {
+      "width": 430,
+      "overlay": {
+        "x": 0,
+        "y": 0,
+        "width": 430,
+        "height": 844
+      },
+      "sheet": {
+        "x": 55,
+        "y": 197.5,
+        "width": 320,
+        "height": 449
+      },
+      "withinViewport": true,
+      "centerHitInsideSheet": true,
+      "horizontalOverflow": 0
+    }
+  ],
+  "settingsPages": [
+    {
+      "key": "01",
+      "ok": true,
+      "attached": true,
+      "width": 338,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 338
+    },
+    {
+      "key": "02",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 1078.8125,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "03",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 988.6875,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "04",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 1174.25,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "05",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 1434.328125,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "06",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 1074.34375,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "07",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 872.9375,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "08",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "09",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 1095.84375,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "10",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "11",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "12",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    },
+    {
+      "key": "13",
+      "ok": true,
+      "attached": true,
+      "width": 390,
+      "height": 844,
+      "horizontalOverflow": 0,
+      "hostWidth": 390
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+diff --git a/chat/chat/chat-detail.html b/chat/chat/chat-detail.html
+index 2f88d554dd74e671eb1e90551fcc812ebddb1bf2..a44d7f9f0b58dbba4117a50e54b4aff3460f2e5e 100644
+--- a/chat/chat/chat-detail.html
++++ b/chat/chat/chat-detail.html
+@@ -5990,6 +5990,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+         let singleChatSendPending = false;
+         let lastGroupUserSend = { text: '', time: 0 };
+         let groupAutoFollowupToken = 0;
++        let groupSendPending = null;
++        // Do not resume queued automatic turns after backgrounding or BFCache restore.
++        document.addEventListener('visibilitychange', function () {
++            if (document.hidden) groupAutoFollowupToken += 1;
++        });
++        window.addEventListener('pagehide', function () { groupAutoFollowupToken += 1; });
+ 
+         function acceptGroupUserMessage(candidateText) {
+             if (!isGroupChat) return true;
+@@ -6084,7 +6090,27 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+         // 3. 核心真实 AI 聊天发送逻辑 (含历史记录、人设构造与 15 秒超时控制)
+         async function sendMsg(opts) {
+-            if (isGroupChat) return sendMsgTurn(opts);
++            if (isGroupChat) {
++                if (groupSendPending || aiSending) {
++                    if (!(opts && (opts.groupFollowup || opts.manualContinue)) && typeof showToast === 'function')
++                        showToast('TA 正在回复中，稍等一下');
++                    return;
++                }
++                const admission = {};
++                groupSendPending = admission;
++                // A newly admitted user operation supersedes any queued continuation.
++                if (!(opts && opts.groupFollowup)) groupAutoFollowupToken += 1;
++                try {
++                    return await sendMsgTurn(opts, admission);
++                } finally {
++                    // A completed parent may have yielded its lock during the delay.
++                    // Never clear the lock of a newer operation.
++                    if (groupSendPending === admission) {
++                        groupSendPending = null;
++                        aiSending = false;
++                    }
++                }
++            }
+             if (singleChatSendPending) {
+                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                 return;
+@@ -6101,7 +6127,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             }
+         }
+ 
+-        async function sendMsgTurn(opts) {
++        async function sendMsgTurn(opts, groupAdmission) {
+             if (_storage?.result?.getChatHistory) {
+                 const id = String(currentCharacter.id);
+                 const ready = await ensureChatHistoryReady();
+@@ -6138,6 +6164,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             const isManualContinue = !!(opts && opts.manualContinue);
+             const isGroupFollowup = sendState.isGroupFollowup || (isManualContinue && isGroupChat);
+             const groupAutoDepth = sendState.groupAutoDepth;
++            // Initial reply is depth 0; only depths 1 and 2 may follow it.
++            if (isGroupChat && isGroupFollowup && (groupAutoDepth > 2 ||
++                (groupAutoDepth > 0 && document.hidden))) return;
+             // 未发送的输入草稿不属于继续聊天的上下文，也绝不当作用户消息。
+             const text = isManualContinue ? '' : sendState.text;
+             // A role in an active NO-PRIVATE game cannot receive regular 1:1
+@@ -7761,9 +7790,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+             // Mirror PhoneStream's serialized request fields, including the
+             // longest selectable model so capacity fallback has the same bound.
+-            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
++            const budgetModels = [String(apiModel), ...(isGroupChat ? [] : (Array.isArray(config.fallbackModels) && config.fallbackModels.length
+                 ? config.fallbackModels.filter(model => typeof model === 'string')
+-                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
++                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : [])))];
+             const encoder = new TextEncoder();
+             const requestFields = {
+                 model: budgetModels.reduce((longest, model) =>
+@@ -8041,6 +8070,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     maxTokens: config.maxTokens,
+                     topP: config.topP
+                 },
++                disableFallback: isGroupChat,
+                 connectMs: chatResponseTimeoutMs,
+                 onCheckpoint: checkpointStream,
+                 onPaint: paintStreamLive,
+@@ -8851,12 +8881,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     ''
+                 )
+                 : [];
+-            // Explicit @mentions are hard turns: every available named member gets a turn,
+-            // even when ordinary autonomous group chatter is switched off.
+-            const maxAutoRounds = Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length);
++            // @mentions can change speaker priority, never expand the two follow-ups.
++            // Including the initial reply (depth 0), one batch has at most three turns.
++            const maxAutoRounds = Math.min(2, Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length));
+             const hasTwoAvailableMembers = isGroupChat && getAvailableGroupMembers().length > 1;
+             const canContinueGroupTalk = !!(
+-                isGroupChat && currentGroup &&
++                isGroupChat && currentGroup && !document.hidden &&
+                 (autoSettings.autoTalkEnabled || pendingMentionIds.length > 0) &&
+                 maxAutoRounds > groupAutoDepth &&
+                 (hasTwoAvailableMembers || pendingMentionIds.length > 0) &&
+@@ -8871,9 +8901,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             if (canContinueGroupTalk) {
+                 var followupToken = ++groupAutoFollowupToken;
+                 var followupDelay = getGroupReplyDelayMs();
++                // This turn is committed and unlocked. Let a real user action
++                // interrupt the waiting period, while protecting the next preflight.
++                if (groupSendPending === groupAdmission) groupSendPending = null;
+                 await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
+                 // A new user message during the pause takes priority and cancels this queued turn.
+-                if (followupToken !== groupAutoFollowupToken) return;
++                if (followupToken !== groupAutoFollowupToken || document.hidden) return;
+                 await sendMsg({
+                     contextOnly: true,
+                     silent: true,
+@@ -10966,7 +10999,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                 const settings = getGroupSettings();
+                 const rounds = Number(settings.autoTalkRounds);
+                 if (!settings.autoTalkEnabled || !rounds || getAvailableGroupMembers().length < 2) return;
+-                if (aiSending) {
++                if (aiSending || groupSendPending) {
+                     showToast('等当前回复结束后，再发起新的群互动');
+                     return;
+                 }
+@@ -10974,7 +11007,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                 var activityToken = ++groupAutoFollowupToken;
+                 var activityDelay = getGroupReplyDelayMs();
+                 setTimeout(function () {
+-                    if (activityToken !== groupAutoFollowupToken) return;
++                    if (activityToken !== groupAutoFollowupToken || document.hidden) return;
+                     sendMsg({ contextOnly: true, silent: true, groupFollowup: true, groupAutoDepth: 1 });
+                 }, activityDelay);
+             }
+diff --git a/shared/js/phone/chat-service.js b/shared/js/phone/chat-service.js
+index 14f2e3d1cc104aecf5afbfcce0fe3f64118f80cd..40d97e359b85c426542b0bc9d1fe7e1d6899ac19 100644
+--- a/shared/js/phone/chat-service.js
++++ b/shared/js/phone/chat-service.js
+@@ -91,9 +91,12 @@
+       return { ok: false, code: 'STREAM_UNAVAILABLE' };
+     }
+     var config = opts.apiConfig || {};
+-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
+-      ? config.fallbackModels
+-      : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
++    // Group batches count attempted requests, not only successfully saved replies.
++    // The explicit opt-out must override both configured and implicit fallbacks.
++    var fallback = opts.disableFallback === true ? [] :
++      (Array.isArray(config.fallbackModels) && config.fallbackModels.length
++        ? config.fallbackModels
++        : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []));
+     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;
+     try {
+       var result = await stream.chat({
+diff --git a/tests/chat-service.test.mjs b/tests/chat-service.test.mjs
+index d1dda394a82e49aa1777470cbc72212309e1bdf9..ff9d13935308baa659262cf6638d59f13d4d35c7 100644
+--- a/tests/chat-service.test.mjs
++++ b/tests/chat-service.test.mjs
+@@ -194,3 +194,16 @@ test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不
+   assert.equal(list[0].sendFailed, undefined);
+   assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
+ });
++
++
++test('group request opt-out suppresses explicit and implicit capacity fallbacks, single chat unchanged', async () => {
++  const { NS, streamCalls } = load({ streamImpl: () => ({ ok: false, error: { kind: 'capacity' } }) });
++  const apiConfig = { model: 'gemini-3-flash', fallbackModels: ['backup'] };
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig: { model: 'gemini-3-flash' }, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig }));
++  assert.equal(streamCalls.length, 3);
++  assert.equal(JSON.stringify(streamCalls[0].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[1].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[2].fallbackModels), '["backup"]');
++});
+diff --git a/tests/chat-single-send-admission.test.mjs b/tests/chat-single-send-admission.test.mjs
+index 5113b8b3853c1915b49473b9c1d92684ddacd534..560451bf8bf6eb654e462151865976d407590c9e 100644
+--- a/tests/chat-single-send-admission.test.mjs
++++ b/tests/chat-single-send-admission.test.mjs
+@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
+ const source = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
+ const admission = source.slice(
+     source.indexOf('        async function sendMsg(opts) {'),
+-    source.indexOf('        async function sendMsgTurn(opts) {')
++    source.indexOf('        async function sendMsgTurn(opts, groupAdmission) {')
+ );
+ const retry = source.slice(
+     source.indexOf('        var _retryInFlight'),
+@@ -16,7 +16,7 @@ const retry = source.slice(
+ function setup(isGroupChat, sendMsgTurn) {
+     const toasts = [];
+     const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
+-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
++    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false, groupSendPending = null, groupAutoFollowupToken = 0;\n' + admission + retry, sandbox);
+     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
+ }
+ 
+@@ -49,10 +49,25 @@ test('single chat releases its admission lock when preparation rejects', async (
+     assert.equal(await send({ fail: false }), 'sent');
+ });
+ 
+-test('group follow-ups keep the existing send path', async () => {
+-    let send;
+-    ({ send } = setup(true, async opts => (
+-        opts.groupFollowup ? 'follow-up sent' : send({ groupFollowup: true })
+-    )));
+-    assert.equal(await send({}), 'follow-up sent');
++test('group preparation blocks competing sends, releases the lock on completion and failure', async () => {
++    let finish;
++    const turns=[];
++    const {send}=setup(true,opts=>{
++        turns.push(opts);
++        if(opts.fail)throw new Error('failed preflight');
++        return new Promise(resolve=>{finish=resolve});
++    });
++    const first=send({text:'first'});
++    await send({manualContinue:true});
++    await send({groupFollowup:true,groupAutoDepth:1});
++    assert.equal(turns.length,1);
++    finish();await first;
++    await assert.rejects(send({fail:true}),/failed preflight/);
++    const second=send({manualContinue:true});finish();await second;
++    assert.equal(turns.length,3);
++});
++test('group follow-up waiting period releases only its own admission and checks epoch',()=>{
++    assert.match(source,/if \(groupSendPending === groupAdmission\) groupSendPending = null;\s*await new Promise/);
++    assert.match(source,/if \(followupToken !== groupAutoFollowupToken \|\| document\.hidden\) return/);
++    assert.match(source,/if \(!\(opts && opts.groupFollowup\)\) groupAutoFollowupToken \+= 1/);
+ });
+diff --git a/tests/group-auto-round-hard-cap.test.mjs b/tests/group-auto-round-hard-cap.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..08edf392c1db3ab6d44c1320d89bac5e707796e6
+--- /dev/null
++++ b/tests/group-auto-round-hard-cap.test.mjs
+@@ -0,0 +1,26 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { runInNewContext } from 'node:vm';
++const html = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
++const expression = html.match(/const maxAutoRounds = ([^;]+);/);
++assert.ok(expression, 'actual follow-up expression exists');
++test('initial plus follow-ups never exceed three even with an arbitrarily long mention queue', () => {
++  for (const configuredAutoRounds of [0, 1, 2]) {
++    for (const mentions of [0, 1, 3, 100]) {
++      let groupAutoDepth = 0;
++      while (groupAutoDepth < 10) {
++        const max = runInNewContext(expression[1], { configuredAutoRounds, groupAutoDepth, pendingMentionIds: Array(mentions) });
++        if (max <= groupAutoDepth) break;
++        groupAutoDepth++;
++      }
++      assert.ok(groupAutoDepth <= 2);
++    }
++  }
++});
++test('the real dispatch and queued callbacks guard excessive depth and hidden pages', () => {
++  assert.match(html, /isGroupChat && isGroupFollowup && \(groupAutoDepth > 2/);
++  assert.match(html, /followupToken !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /activityToken !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /disableFallback: isGroupChat/);
++});

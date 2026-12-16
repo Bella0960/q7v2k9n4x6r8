@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "errors": [],
+  "checks": {
+    "signatureOverlay": {
+      "saved": "新签名",
+      "rendered": "新签名"
+    },
+    "memoLongPressEdit": {
+      "title": "长按后保存",
+      "visible": true
+    },
+    "moduleEdit": {
+      "editing": true,
+      "hiddenKey": "drawer-wall",
+      "stored": [
+        "drawer-wall"
+      ]
+    },
+    "moduleRestore": {
+      "hidden": [],
+      "restoreHidden": true
+    },
+    "musicCommand": "toggle",
+    "spine": {
+      "paddingLeft": "34px",
+      "marginLeft": "0px",
+      "plusLeft": "-34.5px",
+      "plusContent": "\"+\""
+    }
+  }
+}

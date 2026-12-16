@@ -1,0 +1,319 @@
+diff --git a/chat/chat/chat-detail.html b/chat/chat/chat-detail.html
+index 2f88d554dd74e671eb1e90551fcc812ebddb1bf2..9f85f87e1a7dd6579fe9126830f69a7724f7dea1 100644
+--- a/chat/chat/chat-detail.html
++++ b/chat/chat/chat-detail.html
+@@ -3844,7 +3844,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+         // exit must leave the user's retry affordance intact.
+         var _retryInFlight = false;
+         window.retryFailedMessage = function (mid, time) {
+-            if (aiSending || _retryInFlight || singleChatSendPending) {
++            if (aiSending || _retryInFlight || singleChatSendPending || groupSendPending) {
+                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                 return;
+             }
+@@ -5988,8 +5988,37 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+         // R3 防重入锁：AI 回复期间（含流式）忽略重复发送，防止并发请求交错写坏聊天记录
+         let aiSending = false;
+         let singleChatSendPending = false;
++        let groupSendPending = false;
+         let lastGroupUserSend = { text: '', time: 0 };
+         let groupAutoFollowupToken = 0;
++        document.addEventListener('visibilitychange', function () {
++            if (document.hidden) groupAutoFollowupToken++;
++        });
++        window.addEventListener('pagehide', function () { groupAutoFollowupToken++; });
++
++        function latestGroupTurnAnchor() {
++            const history = loadMessages();
++            const last = Array.isArray(history) && history[history.length - 1];
++            return last && last.mid != null ? String(last.mid) : '';
++        }
++
++        function queueGroupTurn(depth, manualContinue, delay) {
++            const anchor = latestGroupTurnAnchor();
++            if (!anchor || document.hidden) return;
++            const token = ++groupAutoFollowupToken;
++            const scope = window.__MAO_ACCOUNT_SCOPE__;
++            setTimeout(function () {
++                if (token !== groupAutoFollowupToken || document.hidden ||
++                    window.__MAO_ACCOUNT_SCOPE__ !== scope || latestGroupTurnAnchor() !== anchor) return;
++                Promise.resolve(sendMsg({
++                    contextOnly:true, silent:true, groupFollowup:true,
++                    groupAutoDepth:depth, manualContinue:manualContinue,
++                    groupFollowupToken:token, groupFollowupAnchor:anchor
++                })).catch(function () {
++                    // A failed automatic attempt is terminal; never retry here.
++                });
++            }, delay);
++        }
+ 
+         function acceptGroupUserMessage(candidateText) {
+             if (!isGroupChat) return true;
+@@ -6084,7 +6113,45 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+         // 3. 核心真实 AI 聊天发送逻辑 (含历史记录、人设构造与 15 秒超时控制)
+         async function sendMsg(opts) {
+-            if (isGroupChat) return sendMsgTurn(opts);
++            if (isGroupChat) {
++                const queued = !!(opts && opts.groupFollowup);
++                const scope = window.__MAO_ACCOUNT_SCOPE__;
++                const stillQueued = function () {
++                    return !queued || (opts.groupFollowupToken === groupAutoFollowupToken &&
++                        !document.hidden && !!opts.groupFollowupAnchor &&
++                        latestGroupTurnAnchor() === opts.groupFollowupAnchor);
++                };
++                if (!stillQueued()) return;
++                if (groupSendPending || aiSending) {
++                    if (!queued && typeof showToast === 'function') showToast('群成员正在回复中，稍等一下');
++                    return;
++                }
++                // Admission precedes the first asynchronous storage/preflight read.
++                groupSendPending = true;
++                if (opts?.manualContinue && !queued) groupAutoFollowupToken++;
++                try {
++                    const run = function () {
++                        if (window.__MAO_ACCOUNT_SCOPE__ !== scope || !stillQueued()) return;
++                        return sendMsgTurn(opts);
++                    };
++                    const locks = window.navigator?.locks;
++                    if (locks && typeof locks.request === 'function') {
++                        const lockName = 'maomao-group-send-v1:' + JSON.stringify([scope?.accountId || '', currentRoleId]);
++                        return await locks.request(lockName, {ifAvailable:true}, function (lock) {
++                            if (!lock) {
++                                if (!queued && typeof showToast === 'function') showToast('此群聊正在另一页面回复');
++                                return;
++                            }
++                            return run();
++                        });
++                    }
++                    return await run();
++                } finally {
++                    aiSending = false;
++                    groupSendPending = false;
++                    inflightSnapshot = null;
++                }
++            }
+             if (singleChatSendPending) {
+                 if (typeof showToast === 'function') showToast('TA 正在回复中，稍等一下');
+                 return;
+@@ -6138,6 +6205,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             const isManualContinue = !!(opts && opts.manualContinue);
+             const isGroupFollowup = sendState.isGroupFollowup || (isManualContinue && isGroupChat);
+             const groupAutoDepth = sendState.groupAutoDepth;
++            // Initial reply is depth 0; only depths 1 and 2 may follow it.
++            if (isGroupChat && isGroupFollowup && (groupAutoDepth > 2 ||
++                (groupAutoDepth > 0 && document.hidden))) return;
+             // 未发送的输入草稿不属于继续聊天的上下文，也绝不当作用户消息。
+             const text = isManualContinue ? '' : sendState.text;
+             // A role in an active NO-PRIVATE game cannot receive regular 1:1
+@@ -7761,9 +7831,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+ 
+             // Mirror PhoneStream's serialized request fields, including the
+             // longest selectable model so capacity fallback has the same bound.
+-            const budgetModels = [String(apiModel), ...(Array.isArray(config.fallbackModels)
++            const budgetModels = [String(apiModel), ...(isGroupChat ? [] : (Array.isArray(config.fallbackModels) && config.fallbackModels.length
+                 ? config.fallbackModels.filter(model => typeof model === 'string')
+-                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []))];
++                : (apiModel === 'gemini-3-flash' ? ['gemini-2.5-flash'] : [])))];
+             const encoder = new TextEncoder();
+             const requestFields = {
+                 model: budgetModels.reduce((longest, model) =>
+@@ -8020,6 +8090,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             // 发送前置校验与流式传输统一经 ChatService 门面（四关顺序与参数
+             // 规范映射保持页面既有实现）；门面失败码映射回既有失败收尾，
+             // PhoneStream「永不 reject」契约与失败结果形状原样保留。
++            const groupDispatchEpoch = groupAutoFollowupToken;
+             const dispatchResult = await window.MAOMAOChatService.sendTurnStream({
+                 apiMessages: apiMessages,
+                 requestFields: requestFields,
+@@ -8041,6 +8112,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     maxTokens: config.maxTokens,
+                     topP: config.topP
+                 },
++                disableFallback: isGroupChat,
+                 connectMs: chatResponseTimeoutMs,
+                 onCheckpoint: checkpointStream,
+                 onPaint: paintStreamLive,
+@@ -8851,12 +8923,12 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                     ''
+                 )
+                 : [];
+-            // Explicit @mentions are hard turns: every available named member gets a turn,
+-            // even when ordinary autonomous group chatter is switched off.
+-            const maxAutoRounds = Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length);
++            // @mentions can change speaker priority, never expand the two follow-ups.
++            // Including the initial reply (depth 0), one batch has at most three turns.
++            const maxAutoRounds = Math.min(2, Math.max(configuredAutoRounds, groupAutoDepth + pendingMentionIds.length));
+             const hasTwoAvailableMembers = isGroupChat && getAvailableGroupMembers().length > 1;
+             const canContinueGroupTalk = !!(
+-                isGroupChat && currentGroup &&
++                isGroupChat && currentGroup && !document.hidden && groupDispatchEpoch === groupAutoFollowupToken &&
+                 (autoSettings.autoTalkEnabled || pendingMentionIds.length > 0) &&
+                 maxAutoRounds > groupAutoDepth &&
+                 (hasTwoAvailableMembers || pendingMentionIds.length > 0) &&
+@@ -8869,18 +8941,9 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+             );
+             window.__groupAutoStopRequested = false;
+             if (canContinueGroupTalk) {
+-                var followupToken = ++groupAutoFollowupToken;
+-                var followupDelay = getGroupReplyDelayMs();
+-                await new Promise(function (resolve) { setTimeout(resolve, followupDelay); });
+-                // A new user message during the pause takes priority and cancels this queued turn.
+-                if (followupToken !== groupAutoFollowupToken) return;
+-                await sendMsg({
+-                    contextOnly: true,
+-                    silent: true,
+-                    groupFollowup: true,
+-                    groupAutoDepth: groupAutoDepth + 1,
+-                    manualContinue: isManualContinue
+-                });
++                // Release this turn's admission before the next delayed attempt.
++                // A new user action replaces the queued token, never stacks it.
++                queueGroupTurn(groupAutoDepth + 1, isManualContinue, getGroupReplyDelayMs());
+             }
+         }
+ 
+@@ -10966,21 +11029,16 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
+                 const settings = getGroupSettings();
+                 const rounds = Number(settings.autoTalkRounds);
+                 if (!settings.autoTalkEnabled || !rounds || getAvailableGroupMembers().length < 2) return;
+-                if (aiSending) {
++                if (aiSending || groupSendPending) {
+                     showToast('等当前回复结束后，再发起新的群互动');
+                     return;
+                 }
+                 // 刚创建的投票/接龙也能触发成员响应；延迟模拟成员看到消息后再接话。
+-                var activityToken = ++groupAutoFollowupToken;
+-                var activityDelay = getGroupReplyDelayMs();
+-                setTimeout(function () {
+-                    if (activityToken !== groupAutoFollowupToken) return;
+-                    sendMsg({ contextOnly: true, silent: true, groupFollowup: true, groupAutoDepth: 1 });
+-                }, activityDelay);
++                queueGroupTurn(0, false, getGroupReplyDelayMs());
+             }
+             function openComposer(mode, targetMid) {
+                 if (!composerOverlay || !composerForm) { showToast('互动面板暂时无法打开'); return; }
+-                if (aiSending) { showToast('等当前角色回复结束后再发起互动'); return; }
++                if (aiSending || groupSendPending) { showToast('等当前角色回复结束后再发起互动'); return; }
+                 composerMode = mode;
+                 composerTargetMid = targetMid || '';
+                 composerForm.reset();
+diff --git a/shared/js/phone/chat-service.js b/shared/js/phone/chat-service.js
+index 14f2e3d1cc104aecf5afbfcce0fe3f64118f80cd..40d97e359b85c426542b0bc9d1fe7e1d6899ac19 100644
+--- a/shared/js/phone/chat-service.js
++++ b/shared/js/phone/chat-service.js
+@@ -91,9 +91,12 @@
+       return { ok: false, code: 'STREAM_UNAVAILABLE' };
+     }
+     var config = opts.apiConfig || {};
+-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
+-      ? config.fallbackModels
+-      : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
++    // Group batches count attempted requests, not only successfully saved replies.
++    // The explicit opt-out must override both configured and implicit fallbacks.
++    var fallback = opts.disableFallback === true ? [] :
++      (Array.isArray(config.fallbackModels) && config.fallbackModels.length
++        ? config.fallbackModels
++        : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []));
+     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;
+     try {
+       var result = await stream.chat({
+diff --git a/tests/chat-service.test.mjs b/tests/chat-service.test.mjs
+index d1dda394a82e49aa1777470cbc72212309e1bdf9..ff9d13935308baa659262cf6638d59f13d4d35c7 100644
+--- a/tests/chat-service.test.mjs
++++ b/tests/chat-service.test.mjs
+@@ -194,3 +194,16 @@ test('markSendFailure：定位失败 / 越界 / 无 persist 函数 → false 不
+   assert.equal(list[0].sendFailed, undefined);
+   assert.equal(await NS.markSendFailure({ list: 'not-array', locate: () => 0, persist: () => true }), false);
+ });
++
++
++test('group request opt-out suppresses explicit and implicit capacity fallbacks, single chat unchanged', async () => {
++  const { NS, streamCalls } = load({ streamImpl: () => ({ ok: false, error: { kind: 'capacity' } }) });
++  const apiConfig = { model: 'gemini-3-flash', fallbackModels: ['backup'] };
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig: { model: 'gemini-3-flash' }, disableFallback: true }));
++  await NS.sendTurnStream(BASE_OPTS({ apiConfig }));
++  assert.equal(streamCalls.length, 3);
++  assert.equal(JSON.stringify(streamCalls[0].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[1].fallbackModels), '[]');
++  assert.equal(JSON.stringify(streamCalls[2].fallbackModels), '["backup"]');
++});
+diff --git a/tests/chat-single-send-admission.test.mjs b/tests/chat-single-send-admission.test.mjs
+index 5113b8b3853c1915b49473b9c1d92684ddacd534..ba6a4d0f55f4f6752ba1023e7711f756eac4272d 100644
+--- a/tests/chat-single-send-admission.test.mjs
++++ b/tests/chat-single-send-admission.test.mjs
+@@ -15,8 +15,8 @@ const retry = source.slice(
+ 
+ function setup(isGroupChat, sendMsgTurn) {
+     const toasts = [];
+-    const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
+-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
++    const sandbox = { window: {}, document:{hidden:false}, currentRoleId:'g', latestGroupTurnAnchor:()=> 'last', isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
++    runInNewContext('let aiSending = false, singleChatSendPending = false, groupSendPending = false, groupAutoFollowupToken = 0, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
+     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
+ }
+ 
+@@ -49,10 +49,22 @@ test('single chat releases its admission lock when preparation rejects', async (
+     assert.equal(await send({ fail: false }), 'sent');
+ });
+ 
+-test('group follow-ups keep the existing send path', async () => {
+-    let send;
+-    ({ send } = setup(true, async opts => (
+-        opts.groupFollowup ? 'follow-up sent' : send({ groupFollowup: true })
+-    )));
+-    assert.equal(await send({}), 'follow-up sent');
++test('group admission rejects concurrent preparation, then permits the next valid queued turn', async () => {
++    let finish;
++    const turns=[];
++    const {send}=setup(true, opts=>{
++        turns.push(opts);
++        return new Promise(resolve=>{finish=resolve;});
++    });
++    const first=send({text:'first'});
++    await send({manualContinue:true});
++    await send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
++    assert.equal(turns.length,1);
++    finish('sent'); await first;
++    const next=send({groupFollowup:true,groupFollowupToken:0,groupFollowupAnchor:'last'});
++    finish('follow-up sent');
++    assert.equal(await next,'follow-up sent');
++    assert.equal(turns.length,2);
++    await send({groupFollowup:true,groupFollowupToken:99,groupFollowupAnchor:'last'});
++    assert.equal(turns.length,2);
+ });
+diff --git a/tests/group-auto-round-hard-cap.test.mjs b/tests/group-auto-round-hard-cap.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b7e940b62a8ae6f4bade40f26cc7c3d6be67d09
+--- /dev/null
++++ b/tests/group-auto-round-hard-cap.test.mjs
+@@ -0,0 +1,28 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { readFileSync } from 'node:fs';
++import { runInNewContext } from 'node:vm';
++const html = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
++const expression = html.match(/const maxAutoRounds = ([^;]+);/);
++assert.ok(expression, 'actual follow-up expression exists');
++test('initial plus follow-ups never exceed three even with an arbitrarily long mention queue', () => {
++  for (const configuredAutoRounds of [0, 1, 2]) {
++    for (const mentions of [0, 1, 3, 100]) {
++      let groupAutoDepth = 0;
++      while (groupAutoDepth < 10) {
++        const max = runInNewContext(expression[1], { configuredAutoRounds, groupAutoDepth, pendingMentionIds: Array(mentions) });
++        if (max <= groupAutoDepth) break;
++        groupAutoDepth++;
++      }
++      assert.ok(groupAutoDepth <= 2);
++    }
++  }
++});
++test('the real dispatch and queued callbacks guard excessive depth and hidden pages', () => {
++  assert.match(html, /isGroupChat && isGroupFollowup && \(groupAutoDepth > 2/);
++  assert.match(html, /token !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /queueGroupTurn\(groupAutoDepth \+ 1,/);
++  assert.match(html, /queueGroupTurn\(0, false,/);
++  assert.match(html, /groupDispatchEpoch === groupAutoFollowupToken/);
++  assert.match(html, /disableFallback: isGroupChat/);
++});

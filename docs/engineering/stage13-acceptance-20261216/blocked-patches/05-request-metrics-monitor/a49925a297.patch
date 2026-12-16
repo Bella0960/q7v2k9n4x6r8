@@ -1,0 +1,32 @@
+From a49925a297605966ffed9a016ad56d70a4208e90 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 16:13:04 +0800
+Subject: [PATCH] fix(diagnostics): record bounded session-scoped transport
+ metrics without payloads
+
+---
+ shared/js/phone/phone_api.js | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/shared/js/phone/phone_api.js b/shared/js/phone/phone_api.js
+index 4404be018..2fbf0f806 100644
+--- a/shared/js/phone/phone_api.js
++++ b/shared/js/phone/phone_api.js
+@@ -142,9 +142,14 @@
+         var apiKey = (config.apiKey || '').trim();
+         var requestId = global.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+         var attemptId;
++        var trace = null;
++        try { trace = global.MAOMAOPromptDiagnostic?.beginTrace?.('completion'); } catch (_) {}
++        var clock = function () { return global.performance?.now?.() ?? Date.now(); };
++        var traceStart = trace ? clock() : 0;
+         function reportTerminal(kind, status) {
+             reportDiagnostic(opts, { stage: 'request-terminal', requestId: requestId,
+                 attemptId: attemptId, kind: kind, status: status });
++            try { trace?.({stage:'request-terminal',kind:kind,status:status,model:model,elapsedMs:clock()-traceStart,usage:usage,attempt:attemptId ? 1 : 0}); } catch (_) {}
+         }
+         if (!apiKey) {
+             reportTerminal('config');
+-- 
+2.56.0.windows.2
+

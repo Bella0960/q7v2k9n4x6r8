@@ -1,0 +1,57 @@
+From d41573e1184c84892777519839af31f83b90cf3e Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:13:54 +0800
+Subject: [PATCH] perf(media): reuse desktop image decoding and release
+ temporary buffers
+
+---
+ shared/js/wallpaper-store.js | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)
+
+diff --git a/shared/js/wallpaper-store.js b/shared/js/wallpaper-store.js
+index 0a995becf..fe3b50971 100644
+--- a/shared/js/wallpaper-store.js
++++ b/shared/js/wallpaper-store.js
+@@ -156,11 +156,19 @@
+   function detectTone(source) {
+     if (typeof source !== 'string' || !source) return Promise.resolve('light');
+     return new Promise(function (resolve) {
+-      var img = new Image();
++      var img = new Image(), canvas = null, settled = false;
++      function finish(tone) {
++        if (settled) return;
++        settled = true;
++        img.onload = null; img.onerror = null;
++        if (canvas) { canvas.width = 0; canvas.height = 0; canvas = null; }
++        try { img.removeAttribute('src'); } catch (_) {}
++        resolve(tone);
++      }
+       img.onload = function () {
+         try {
+           var size = 32;
+-          var canvas = document.createElement('canvas');
++          canvas = document.createElement('canvas');
+           canvas.width = size;
+           canvas.height = size;
+           var ctx = canvas.getContext('2d', { willReadFrequently: true });
+@@ -176,13 +184,13 @@
+                      0.0722 * srgbToLinear(pixels[i + 2]);
+             count++;
+           }
+-          resolve(count && total / count > 0.179 ? 'light' : 'dark');
++          finish(count && total / count > 0.179 ? 'light' : 'dark');
+         } catch (error) {
+-          resolve('light');
++          finish('light');
+         }
+       };
+-      img.onerror = function () { resolve('light'); };
+-      img.src = source;
++      img.onerror = function () { finish('light'); };
++      try { img.src = source; } catch (_) { finish('light'); }
+     });
+   }
+ 
+-- 
+2.56.0.windows.2
+

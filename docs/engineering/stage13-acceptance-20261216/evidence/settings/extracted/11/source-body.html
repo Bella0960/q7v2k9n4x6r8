@@ -1,0 +1,65 @@
+
+<div class="page" id="page">
+  <header class="topbar">
+    <button class="nav-action" id="backBtn" type="button" data-i18n="BACK|返回">[ BACK ]</button>
+    <div class="nav-title"><strong id="navTitle">贴纸管理</strong><small id="navSub" data-i18n="STICKERS|[ 贴纸管理 ]">STICKERS</small></div>
+    <button class="nav-action right" id="addBtn" type="button" aria-label="添加">[ + ]</button>
+  </header>
+  <main class="main" id="main" aria-live="polite"></main>
+
+  <!-- 新建贴纸集 -->
+  <section class="overlay" id="createOverlay" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="createTitle">
+      <div class="dialog-head"><h2 class="dialog-title" id="createTitle">新建贴纸集</h2><span class="dialog-index" data-i18n="01 / CREATE|[ 01 / 新建 ]">01 / CREATE</span></div>
+      <p class="dialog-copy">为一组贴纸留一个名字。</p>
+      <div class="field"><label for="libName" data-i18n="COLLECTION NAME|[ 贴纸集名称 ]">COLLECTION NAME</label><input id="libName" maxlength="20" placeholder="例如：日常片段" autocomplete="off"></div>
+      <div class="dialog-actions"><button type="button" data-close="createOverlay" data-i18n="CANCEL|取消">[ CANCEL ]</button><button type="button" class="primary" id="createSave" data-i18n="CREATE|创建">[ CREATE ]</button></div>
+    </div>
+  </section>
+
+  <!-- 添加方式 -->
+  <section class="overlay" id="methodOverlay" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="methodTitle">
+      <div class="dialog-head"><h2 class="dialog-title" id="methodTitle">添加贴纸</h2><span class="dialog-index" data-i18n="02 / ADD|[ 02 / 添加 ]">02 / ADD</span></div>
+      <div class="choice-list">
+        <button class="choice" type="button" id="chooseLocal"><span><strong>从相册选择</strong><small data-i18n="LOCAL FILES · MULTI-SELECT|[ 相册文件 · 多选 ]">LOCAL FILES · MULTI-SELECT</small></span><span class="mark">[ + ]</span></button>
+        <button class="choice" type="button" id="chooseUrl"><span><strong>粘贴图片 URL</strong><small data-i18n="REMOTE IMAGE · URL|[ 网络图片 · 地址 ]">REMOTE IMAGE · URL</small></span><span class="mark">[ + ]</span></button>
+      </div>
+      <div class="dialog-actions"><button type="button" data-close="methodOverlay" data-i18n="CLOSE|关闭">[ CLOSE ]</button></div>
+    </div>
+  </section>
+
+  <!-- URL 导入 -->
+  <section class="overlay" id="urlOverlay" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="urlTitle">
+      <div class="dialog-head"><h2 class="dialog-title" id="urlTitle">URL 导入</h2><span class="dialog-index" data-i18n="03 / REMOTE|[ 03 / 网络导入 ]">03 / REMOTE</span></div>
+      <div class="field"><label for="urlInput" data-i18n="IMAGE URL|[ 图片地址 ]">IMAGE URL</label><input id="urlInput" type="url" inputmode="url" placeholder="https://..." autocomplete="url"></div>
+      <div class="preview-wrap"><img id="urlPreview" alt="贴纸预览" hidden><span class="preview-status" id="urlStatus">粘贴图片地址后预览</span></div>
+      <div class="field"><label for="urlDesc" data-i18n="DESCRIPTION|[ 描述词 ]">DESCRIPTION</label><input id="urlDesc" maxlength="50" placeholder="为这张贴纸写一句描述" autocomplete="off"></div>
+      <div class="dialog-actions"><button type="button" data-close="urlOverlay" data-i18n="CANCEL|取消">[ CANCEL ]</button><button type="button" class="primary" id="urlImport" data-i18n="IMPORT|导入">[ IMPORT ]</button></div>
+    </div>
+  </section>
+
+  <!-- 本地批量导入逐张描述 -->
+  <section class="overlay" id="batchOverlay" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="batchTitle">
+      <div class="dialog-head"><h2 class="dialog-title" id="batchTitle">批量导入</h2><span class="batch-counter" id="batchCounter">01 / 01</span></div>
+      <div class="preview-wrap"><img id="batchPreview" alt="待导入贴纸"></div>
+      <div class="field"><label for="batchDesc" data-i18n="DESCRIPTION|[ 描述词 ]">DESCRIPTION</label><input id="batchDesc" maxlength="50" placeholder="为这张贴纸写一句描述" autocomplete="off"></div>
+      <div class="dialog-actions"><button type="button" id="batchCancel" data-i18n="CANCEL|取消">[ CANCEL ]</button><button type="button" class="primary" id="batchNext">[ NEXT ]</button></div>
+    </div>
+  </section>
+
+  <!-- 删除确认 -->
+  <section class="overlay" id="confirmOverlay" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+      <div class="dialog-head"><h2 class="dialog-title" id="confirmTitle">确认删除</h2><span class="dialog-index" data-i18n="CONFIRM|[ 确认 ]">CONFIRM</span></div>
+      <p class="dialog-copy" id="confirmCopy">删除后无法恢复。</p>
+      <div class="dialog-actions"><button type="button" data-close="confirmOverlay" data-i18n="KEEP|保留">[ KEEP ]</button><button type="button" class="primary" id="confirmDelete" data-i18n="DELETE|删除">[ DELETE ]</button></div>
+    </div>
+  </section>
+
+  <input type="file" id="fileInput" accept="image/*" multiple hidden>
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
