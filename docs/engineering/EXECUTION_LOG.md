@@ -1560,3 +1560,12 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 新建移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）；旧 v1 Draft PR #652 保持不动。
 - GitHub 远端分支 `fix/mao-stage11-mobile-20261216` 已包含源码修复、`tests/stage11/` 测试、报告、交接、原件 SHA-256 记录、测试输出与完整证据 zip；不含 API Key、密码、真实聊天记录或隐私。
 - 本提交仅补充 PR #653 与远程 HEAD 记录（文档同步提交），不改变任何产品代码、测试断言或已签收视觉母版。候选自评仍为 90/100，未达 95，未签收；真机缺口与缺原件旧二级页仍按报告标 NOT VERIFIED / BLOCKED。
+
+### 2026-12-16 · Stage 12 存储删除复活与语音播放状态局部修复
+
+- 独立施工分支 `fix/mao-stage12-device-stability-20261216`；云端从负责人指定基线 `fab513dd0ecbc1688b26ed32033b4158857e7925` 创建，Windows 工作树从产品 tree 等价的本地 Stage 11 文档提交 `cb71c4181c400cd9d40a19b82a8c76faf734f89d` 接入，未覆盖 PR #653。
+- `shared/js/wallpaper-store.js`：增加按壁纸 key 的删除代次、当前会话删除屏障和持久删除墓碑；IDB 删除成功或浏览器无 IDB 主存储时才清理旧 localStorage，删除事务失败不写墓碑、不谎报成功；迟到的 legacy→IDB 迁移若遭遇删除会回清新写入副本；用户重新保存壁纸后清除墓碑。补充 IDB `versionchange` 主动释放连接和 blocked 错误码。
+- `shared/js/phone/phone_storage.js`：仅补强 memory-summary 专用 IDB 连接的 `versionchange` 释放与 close 异常保护；既有聊天/记忆并发、损坏数据、配额、账号 scope 和写后校验逻辑已由现有测试覆盖，未重复造存储系统。
+- `chat/chat/chat-detail.html`：修复模拟语音切换时上一条 `.voice-wave[data-playing]` 与 `i.on` 声波状态未复位、定时器句柄被覆盖的问题；自然播完和 `pagehide` 均清理当前动画状态。语音仍为既有“时长选择 + 文本模拟”方案，未接入真实录音。
+- 新增 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4；Windows 联动回归 `chat-history-atomic`、`chat-selection-delete-atomic`、`storage-quota-reliability`、`chat-phone-storage-primary-guard` 与壁纸测试合计 99/99；`r91-chat-ui-contract` 30/30。
+- 本批仅为 Node 级回归，未进行 Android 真机、MI PAD 4、软键盘、PWA 安装、弱网或真实 AI/云服务验收；这些项目继续 NOT VERIFIED/BLOCKED。未合并、未部署、未删除真实用户壁纸或聊天数据。

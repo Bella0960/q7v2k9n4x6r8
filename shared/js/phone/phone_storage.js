@@ -361,6 +361,7 @@
                 open.onerror = open.onblocked = function () { done(false); };
                 open.onsuccess = function () {
                     var db = open.result;
+                    db.onversionchange = function () { try { db.close(); } catch (_) {} };
                     try {
                         if (stopped) return;
                         var tx = db.transaction('guard', 'readwrite');
@@ -370,7 +371,7 @@
                             try { done(operation()); } catch (_) { done(false); }
                         };
                     } catch (_) { done(false); }
-                    finally { db.close(); }
+                    finally { try { db.close(); } catch (_) {} }
                 };
             });
         }
