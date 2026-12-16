@@ -422,7 +422,12 @@
     var relevance = calculateTopicRelevance(member, options.text, context);
     var talkativeness = clamp(member.talkativeness, 0, 1, 0.5);
     var cooldown = getRecentSpeakingPenalty(member.id, options.recentSpeakerIds);
-    var score = intimacy * 0.4 + relevance * 0.25 + talkativeness * 20 + (15 - cooldown);
+    // Newly created groups start with intimacy 0 and untagged members, so a
+    // default member (talkativeness .5, threshold 55) falls below its reply
+    // threshold and autonomous chat can never start even when the user enables
+    // it. The flat +20 group affinity makes default members eligible once; it
+    // never overrides the cooldown or an explicit higher reply threshold.
+    var score = intimacy * 0.4 + relevance * 0.25 + talkativeness * 20 + (15 - cooldown) + 20;
     var threshold;
     if (member.replyThreshold != null && member.replyThreshold !== '') {
       threshold = clamp(member.replyThreshold, 30, 85, 55);

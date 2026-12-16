@@ -2261,6 +2261,12 @@
       });
       if ([].some.call(select.options, function(item) { return item.value === previous; }))
         select.value = previous;
+      try {
+        var launchParams = new URLSearchParams(location.search);
+        var launchRoleId = launchParams.get('from') === 'chat' ? launchParams.get('roleId') : '';
+        if (launchRoleId && [].some.call(select.options, function(item) { return item.value === String(launchRoleId); }))
+          select.value = String(launchRoleId);
+      } catch (error) {}
     } catch (err) { toast('角色列表读取失败，未创建任何邀请'); }
   }
   function inviteMusicRole() {
@@ -2286,6 +2292,11 @@
         throw new Error('邀请记录写入后校验失败');
       window.dispatchEvent(new CustomEvent('maomao:music:invite-created', { detail: record }));
       closeImportSheet();
+      var launchParams = new URLSearchParams(location.search);
+      if (launchParams.get('from') === 'chat' && launchParams.get('roleId') === selectedRoleId) {
+        location.href = '../chat/chat/chat-detail.html?id=' + encodeURIComponent(selectedRoleId) + '&musicInvite=' + encodeURIComponent(record.id);
+        return;
+      }
       toast('邀请已记录在本机；尚未送达角色，不能算共听成功');
     } catch (err) { toast('邀请未保存：' + err.message); }
   }
