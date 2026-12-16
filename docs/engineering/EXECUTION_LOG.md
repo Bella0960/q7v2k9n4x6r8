@@ -1635,3 +1635,12 @@ CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）
 - 桌面 Chromium 390×844 性能/内存采样（`audit-r34-perf.cjs`，32 条会话，首页→开关抽屉→搜索→进入 R21→返回，重复 5 轮后强制 GC）：首页可交互约 294ms；JS Heap 1.69MB→1.77MB（+0.08MB），DOM 节点 1178→1177（-1），事件监听器 396→395（-1），Documents 保持 1；`pageErrors`、`consoleErrors`、`networkErrors` 均为 0，`ok:true`；结果见 `D:\MAOMAO\cache\integration-20261216\r34-perf\result.json`。真机性能与内存仍未验收。
 - 局域网测试准备：`serve-r34-delivery.cjs` 改为可配置 `HOST`，默认监听 `0.0.0.0:4410` 并已重启；当前 WLAN IP `192.168.0.103`，电脑本机访问 `http://192.168.0.103:4410/chat/v21/home.html` 返回 HTTP 200。Windows WLAN 网络类别为 `Public`，当前无启用的 4410 入站防火墙规则；尝试创建仅限 `LocalSubnet` 的入站规则被系统拒绝（拒绝访问），因此手机同网实际打开仍 **NOT VERIFIED**，未将服务暴露到公网。需管理员权限添加限定本地子网的 4410 入站规则（或将当前可信网络切换为 Private 后放行）再进行手机访问与缓存核验。
 - 尚未完成 / NOT VERIFIED：Android 手机及 MI PAD 4 真机尺寸、键盘遮挡、横竖屏、安全区、触摸手势及真机内存/监听器增长实测；PWA 真机缓存切换；转发、多选批量、失败重试、红包/转账正式交易链路、媒体持久化、完整单聊/群聊设置与群治理、添加朋友/好友申请、角色资料完整编辑及独立应用双向同步仍为既有缺口。本轮未重复开发既有聊天引擎。
+
+## 2026-12-16 R34 头像与名称垂直对齐修复 + MI PAD 真机访问 + QA 候选材料
+
+- 基线 `54c3cd23467750ca24d13b990ea25166b62787f8`；本轮代码提交 `e8212c04728aa291b4289836eaca413c25320cc6`（已推送，远端 SHA 核对一致）。仅修改 `chat/v21/home.html`（+3 行），未改任何业务脚本、数据结构、账号隔离或用户数据。
+- 修复前审计：六档视口首行 `nameCenter=271.2`、`avatarCenter=289.0`，中心差 17.8px；名称行位于头像照片上方偏左，未与头像照片中心对齐。修复后：`#p-home .conversation` 顶部对齐、`.data` 顶部内边距 17.5px；六档视口首行 `nameCenter=avatarCenter=288.0`（`alignDelta=0`），头像尺寸 34px 与位置不变，行高 76px→92.1px，页面宽度等于视口、`scrollWidth==innerWidth`、最后一条会话不被音乐条遮挡、`pageErrors=0`、`consoleErrors=0`。审计脚本与结果在 `D:\MAOMAO\cache\integration-20261216` 与 `docs/engineering/r34-qa-candidate-20261216/align-audit-result.json`；该验证在桌面 Chromium 执行，不是真机验收。
+- 构建：`npm run build` 通过（含 postbuild 3/3），构建回执输出候选 SHA `e8212c04728aa291b4289836eaca413c25320cc6`。
+- MI PAD 4 真机访问：ADB 设备 `4c68e8d`（`MI_PAD_4` / `clover`）在线，既有 `adb reverse tcp:4410 tcp:4410`；解锁后在设备浏览器打开 `http://127.0.0.1:4410/chat/v21/home.html`，截图确认 R34 页面实际渲染（无白屏/崩溃），因真机浏览器为全新数据环境，对话列表为空，未向真机写入合成聊天数据。该截图对应修复前 `54c3cd23`；PC 客户端随后离线，修复后真机复测 **NOT VERIFIED**。真机直接访问局域网 IP 仍被 Windows 防火墙阻断（WLAN 为 Public，`New-NetFirewallRule` 返回拒绝访问）；未修改系统代理、网络类别或防火墙，未暴露公网。
+- QA 候选材料：新增 `docs/engineering/r34-qa-candidate-20261216/README.md`、`qa-release-request.json`（`operation:release`、`candidate:e8212c04...`、`confirmation:qa-only`，仅准备未提交）与 `align-audit-result.json`。`preview.mao520.com` 未提交请求、未部署；仅在负责人明确授权后由固定 QA 入口执行 QA-only，不部署生产、不修改 Worker、不合并 main。
+- 注意：Windows 本地工作区此前停留在 `54c3cd23`（干净），该新增提交在云主机工作树基于同一远端分支提交并推送；Windows 恢复在线后需先 `git pull --ff-only` 同步到最新远端 HEAD，再刷新 4410 体验构建。未完成/未验证项：Android 手机真机 6 尺寸、修复后 MI PAD 4 真机复测、键盘/横竖屏/安全区、PWA 真机缓存及既有业务缺口，均不得计为 PASS。

@@ -1,0 +1,461 @@
+{
+  "generatedAt": "2026-12-16T13:38:22.843Z",
+  "viewports": {
+    "360x800": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 55,
+        "right": 340,
+        "width": 285,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 55,
+        "right": 84.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 306,
+        "right": 340,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 92.4,
+        "right": 130.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 55,
+        "right": 291,
+        "width": 236,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 55,
+        "right": 291,
+        "width": 236,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 800,
+        "left": 0,
+        "right": 360,
+        "width": 360,
+        "height": 800,
+        "center": 400
+      },
+      "docScrollWidth": 360,
+      "innerWidth": 360,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 639.9,
+        "musicBarTop": 738,
+        "clear": true
+      },
+      "errors": []
+    },
+    "375x812": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 60,
+        "right": 350,
+        "width": 290,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 60,
+        "right": 89.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 316,
+        "right": 350,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 97.4,
+        "right": 135.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 301,
+        "width": 241,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 301,
+        "width": 241,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 812,
+        "left": 0,
+        "right": 375,
+        "width": 375,
+        "height": 812,
+        "center": 406
+      },
+      "docScrollWidth": 375,
+      "innerWidth": 375,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 651.9,
+        "musicBarTop": 750,
+        "clear": true
+      },
+      "errors": []
+    },
+    "390x844": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 60,
+        "right": 365,
+        "width": 305,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 60,
+        "right": 89.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 331,
+        "right": 365,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 97.4,
+        "right": 135.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 316,
+        "width": 256,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 316,
+        "width": 256,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 844,
+        "left": 0,
+        "right": 390,
+        "width": 390,
+        "height": 844,
+        "center": 422
+      },
+      "docScrollWidth": 390,
+      "innerWidth": 390,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 683.9,
+        "musicBarTop": 782,
+        "clear": true
+      },
+      "errors": []
+    },
+    "393x852": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 60,
+        "right": 368,
+        "width": 308,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 60,
+        "right": 89.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 334,
+        "right": 368,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 97.4,
+        "right": 135.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 319,
+        "width": 259,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 319,
+        "width": 259,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 852,
+        "left": 0,
+        "right": 393,
+        "width": 393,
+        "height": 852,
+        "center": 426
+      },
+      "docScrollWidth": 393,
+      "innerWidth": 393,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 691.9,
+        "musicBarTop": 790,
+        "clear": true
+      },
+      "errors": []
+    },
+    "412x915": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 60,
+        "right": 387,
+        "width": 327,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 60,
+        "right": 89.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 353,
+        "right": 387,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 97.4,
+        "right": 135.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 338,
+        "width": 278,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 338,
+        "width": 278,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 915,
+        "left": 0,
+        "right": 412,
+        "width": 412,
+        "height": 915,
+        "center": 457.5
+      },
+      "docScrollWidth": 412,
+      "innerWidth": 412,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 754.9,
+        "musicBarTop": 853,
+        "clear": true
+      },
+      "errors": []
+    },
+    "430x932": {
+      "ok": true,
+      "row": {
+        "top": 248,
+        "bottom": 340.1,
+        "left": 60,
+        "right": 405,
+        "width": 345,
+        "height": 92.1,
+        "center": 294
+      },
+      "name": {
+        "top": 277.5,
+        "bottom": 298.5,
+        "left": 60,
+        "right": 89.4,
+        "width": 29.4,
+        "height": 21,
+        "center": 288
+      },
+      "avatar": {
+        "top": 271,
+        "bottom": 305,
+        "left": 371,
+        "right": 405,
+        "width": 34,
+        "height": 34,
+        "center": 288
+      },
+      "time": {
+        "top": 287.5,
+        "bottom": 296.5,
+        "left": 97.4,
+        "right": 135.9,
+        "width": 38.5,
+        "height": 9,
+        "center": 292
+      },
+      "preview": {
+        "top": 306.5,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 356,
+        "width": 296,
+        "height": 21.6,
+        "center": 317.3
+      },
+      "data": {
+        "top": 260,
+        "bottom": 328.1,
+        "left": 60,
+        "right": 356,
+        "width": 296,
+        "height": 68.1,
+        "center": 294
+      },
+      "phone": {
+        "top": 0,
+        "bottom": 932,
+        "left": 0,
+        "right": 430,
+        "width": 430,
+        "height": 932,
+        "center": 466
+      },
+      "docScrollWidth": 430,
+      "innerWidth": 430,
+      "over": [],
+      "alignDelta": 0,
+      "bottom": {
+        "lastRowBottom": 771.9,
+        "musicBarTop": 870,
+        "clear": true
+      },
+      "errors": []
+    }
+  }
+}
