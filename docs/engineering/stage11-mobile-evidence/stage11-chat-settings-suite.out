@@ -1,0 +1,29 @@
+PASS 聊天设置 7 大分组与索引齐全
+PASS 聊天设置 7 个主动互动开关点击写入存储并更新选中
+PASS 主动联系最短间隔 48 小时保存
+PASS 角色别名保存写库
+PASS 上下文条数 50 条保存
+PASS 世界书挂载保存同时同步角色档案
+PASS 回复气泡模式选择 single 保存
+PASS 时间感知虚拟时间保存
+PASS 消息音效选择保存并更新副标题
+PASS 表情包库挂载选择和保存
+PASS 刷新后 7 个开关与界面状态保持一致
+PASS 刷新后间隔/挂载/条数/时间/音效/贴纸/别名/气泡全部恢复
+PASS 导出聊天记录生成 TXT 且包含消息内容
+PASS 拉黑开关写入 chat_blocked_ids
+PASS 刷新后拉黑状态显示为解除拉黑
+PASS 解除拉黑从列表移除
+PASS r1 设置不污染 r2（r2 条数与选中状态独立）
+PASS 聊天设置全程无 pageerror
+PASS 通话设置入口跳转 call-settings
+PASS 角色头像库入口携当前角色跳转
+PASS 查找聊天记录入口携当前角色跳转
+PASS 清空聊天记录与记忆确认后真实清空
+PASS 群聊设置群备注保存
+PASS 群聊设置群公告保存
+PASS 群消息免打扰开关保存
+PASS 刷新后群聊设置免打扰保持 ON
+PASS 群聊设置无 pageerror
+
+SUMMARY total=27 pass=27 fail=0

@@ -1,0 +1,796 @@
+TAP version 13
+# Subtest: ChatBeauty：角色背景只写入自己的作用域，不泄漏给其他角色
+ok 1 - ChatBeauty：角色背景只写入自己的作用域，不泄漏给其他角色
+  ---
+  duration_ms: 5.7712
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：无角色配置时全局 IndexedDB 背景对两个角色都生效
+ok 2 - ChatBeauty：无角色配置时全局 IndexedDB 背景对两个角色都生效
+  ---
+  duration_ms: 83.628
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：角色背景覆盖全局，其他角色仍显示全局（不串图）
+ok 3 - ChatBeauty：角色背景覆盖全局，其他角色仍显示全局（不串图）
+  ---
+  duration_ms: 77.7414
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：reset 角色后恢复继承全局设置且不删除全局资产
+ok 4 - ChatBeauty：reset 角色后恢复继承全局设置且不删除全局资产
+  ---
+  duration_ms: 30.9846
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：save(chatBg:null) 清除角色覆盖并恢复全局
+ok 5 - ChatBeauty：save(chatBg:null) 清除角色覆盖并恢复全局
+  ---
+  duration_ms: 30.8631
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：旧 chat_bg_<roleId> 仍按角色回落，不串到其他角色
+ok 6 - ChatBeauty：旧 chat_bg_<roleId> 仍按角色回落，不串到其他角色
+  ---
+  duration_ms: 78.0686
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：保存或重置一个角色不影响其他角色与全局配置
+ok 7 - ChatBeauty：保存或重置一个角色不影响其他角色与全局配置
+  ---
+  duration_ms: 2.6462
+  type: 'test'
+  ...
+# Subtest: 封面：聊天列表封面只从 myProfile.cover 迁移一次
+ok 8 - 封面：聊天列表封面只从 myProfile.cover 迁移一次
+  ---
+  duration_ms: 2.5073
+  type: 'test'
+  ...
+# Subtest: 封面：显式保存聊天列表封面后，myProfile.cover 编辑不能替换它
+ok 9 - 封面：显式保存聊天列表封面后，myProfile.cover 编辑不能替换它
+  ---
+  duration_ms: 2.9125
+  type: 'test'
+  ...
+# Subtest: 封面：清空聊天列表封面后不会被 myProfile.cover 再次迁移覆盖
+ok 10 - 封面：清空聊天列表封面后不会被 myProfile.cover 再次迁移覆盖
+  ---
+  duration_ms: 2.8031
+  type: 'test'
+  ...
+# Subtest: 封面：聊天列表封面与我的主页封面互不覆盖
+ok 11 - 封面：聊天列表封面与我的主页封面互不覆盖
+  ---
+  duration_ms: 4.9833
+  type: 'test'
+  ...
+# Subtest: 封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover
+ok 12 - 封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover
+  ---
+  duration_ms: 1.7063
+  type: 'test'
+  ...
+# Subtest: 封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套
+ok 13 - 封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套
+  ---
+  duration_ms: 2.6503
+  type: 'test'
+  ...
+# Subtest: 名片：卡片快照只写入当前会话历史，不在其他会话出现
+ok 14 - 名片：卡片快照只写入当前会话历史，不在其他会话出现
+  ---
+  duration_ms: 7.5843
+  type: 'test'
+  ...
+# Subtest: 名片：刷新后仍只从所属会话读回，不与其他角色共享存储槽
+ok 15 - 名片：刷新后仍只从所属会话读回，不与其他角色共享存储槽
+  ---
+  duration_ms: 4.9003
+  type: 'test'
+  ...
+# Subtest: 名片：页面打开后角色 ID 变化不能将名片写入另一会话
+ok 16 - 名片：页面打开后角色 ID 变化不能将名片写入另一会话
+  ---
+  duration_ms: 3.0211
+  type: 'test'
+  ...
+# Subtest: 赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功
+ok 17 - 赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功
+  ---
+  duration_ms: 2.944
+  type: 'test'
+  ...
+# Subtest: 赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚
+ok 18 - 赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚
+  ---
+  duration_ms: 2.1685
+  type: 'test'
+  ...
+# Subtest: 赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败
+ok 19 - 赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败
+  ---
+  duration_ms: 5.8153
+  type: 'test'
+  ...
+# Subtest: 赴约历史：其他标签页修改历史时回滚本次写入
+ok 20 - 赴约历史：其他标签页修改历史时回滚本次写入
+  ---
+  duration_ms: 2.2303
+  type: 'test'
+  ...
+# Subtest: 赴约历史：成功写入后必须完整读回同一数组才返回成功
+ok 21 - 赴约历史：成功写入后必须完整读回同一数组才返回成功
+  ---
+  duration_ms: 4.8264
+  type: 'test'
+  ...
+# Subtest: 赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚
+ok 22 - 赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚
+  ---
+  duration_ms: 2.0977
+  type: 'test'
+  ...
+# Subtest: 论坛分享：PhoneStorage 保存失败时不显示分享成功
+ok 23 - 论坛分享：PhoneStorage 保存失败时不显示分享成功
+  ---
+  duration_ms: 2.5863
+  type: 'test'
+  ...
+# Subtest: 论坛分享：保存并读回目标角色消息后才显示成功
+ok 24 - 论坛分享：保存并读回目标角色消息后才显示成功
+  ---
+  duration_ms: 2.1836
+  type: 'test'
+  ...
+# Subtest: 群通话：保存并读回通话卡片后才视为聊天记录已保存
+ok 25 - 群通话：保存并读回通话卡片后才视为聊天记录已保存
+  ---
+  duration_ms: 4.0525
+  type: 'test'
+  ...
+# Subtest: 群通话：重复点击挂断只产生一张通话卡片
+ok 26 - 群通话：重复点击挂断只产生一张通话卡片
+  ---
+  duration_ms: 4.0039
+  type: 'test'
+  ...
+# Subtest: 群通话：PhoneStorage 写入失败时明确提示，不把失败当成功
+ok 27 - 群通话：PhoneStorage 写入失败时明确提示，不把失败当成功
+  ---
+  duration_ms: 3.214
+  type: 'test'
+  ...
+# Subtest: 情侣绑定：邀请消息持久化结果与资料保存提示保持区分
+ok 28 - 情侣绑定：邀请消息持久化结果与资料保存提示保持区分
+  ---
+  duration_ms: 0.494
+  type: 'test'
+  ...
+# Subtest: 钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话
+ok 29 - 钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话
+  ---
+  duration_ms: 3.7646
+  type: 'test'
+  ...
+# Subtest: 钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功
+ok 30 - 钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功
+  ---
+  duration_ms: 3.262
+  type: 'test'
+  ...
+# Subtest: 亲属卡通知：失败状态不会被普通卡片成功提示覆盖
+ok 31 - 亲属卡通知：失败状态不会被普通卡片成功提示覆盖
+  ---
+  duration_ms: 2.1776
+  type: 'test'
+  ...
+# Subtest: 商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态
+ok 32 - 商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态
+  ---
+  duration_ms: 0.6223
+  type: 'test'
+  ...
+# Subtest: 赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试
+ok 33 - 赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试
+  ---
+  duration_ms: 4.582
+  type: 'test'
+  ...
+# Subtest: 赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
+ok 34 - 赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
+  ---
+  duration_ms: 2.3285
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人列表保存并读回成功后才创建欢迎消息
+ok 35 - 摇一摇：联系人列表保存并读回成功后才创建欢迎消息
+  ---
+  duration_ms: 2.9926
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人列表写入失败时不继续生成聊天记录
+ok 36 - 摇一摇：联系人列表写入失败时不继续生成聊天记录
+  ---
+  duration_ms: 2.1519
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人已保存但欢迎消息失败时分别返回状态
+ok 37 - 摇一摇：联系人已保存但欢迎消息失败时分别返回状态
+  ---
+  duration_ms: 1.9527
+  type: 'test'
+  ...
+# Subtest: Chrome61 CSS transpile adds inset, env(), gap and flex-gap fallbacks without removing modern declarations
+ok 38 - Chrome61 CSS transpile adds inset, env(), gap and flex-gap fallbacks without removing modern declarations
+  ---
+  duration_ms: 245.2533
+  type: 'test'
+  ...
+# Subtest: every real HTML page with .status-bar loads the existing shared controller
+ok 39 - every real HTML page with .status-bar loads the existing shared controller
+  ---
+  duration_ms: 206.4596
+  type: 'test'
+  ...
+# Subtest: signed-off new-UI pages and desktop shell keep no fake status bar (owner directive 2026-12-14)
+ok 40 - signed-off new-UI pages and desktop shell keep no fake status bar (owner directive 2026-12-14)
+  ---
+  duration_ms: 11.0743
+  type: 'test'
+  ...
+# Subtest: explicitly marked native custom system bars reuse the same controller
+ok 41 - explicitly marked native custom system bars reuse the same controller
+  ---
+  duration_ms: 212.7236
+  type: 'test'
+  ...
+# Subtest: hidden preference applies immediately and covers dynamically added bars through CSS
+ok 42 - hidden preference applies immediately and covers dynamically added bars through CSS
+  ---
+  duration_ms: 2.3332
+  type: 'test'
+  ...
+# Subtest: settings apply and storage/pageshow events restore original page display without overwriting it
+ok 43 - settings apply and storage/pageshow events restore original page display without overwriting it
+  ---
+  duration_ms: 1.7518
+  type: 'test'
+  ...
+# Subtest: visible interactive Home Indicator stays accessible across top bar updates
+ok 44 - visible interactive Home Indicator stays accessible across top bar updates
+  ---
+  duration_ms: 2.3549
+  type: 'test'
+  ...
+# Subtest: top status bar updates never erase independent Home Indicator inline display
+ok 45 - top status bar updates never erase independent Home Indicator inline display
+  ---
+  duration_ms: 2.3709
+  type: 'test'
+  ...
+# Subtest: first visit defaults to a visible status bar if setting is absent
+ok 46 - first visit defaults to a visible status bar if setting is absent
+  ---
+  duration_ms: 2.0189
+  type: 'test'
+  ...
+# Subtest: settings status bar toggle rejects quota errors and silent writes without lying about persistence
+ok 47 - settings status bar toggle rejects quota errors and silent writes without lying about persistence
+  ---
+  duration_ms: 6.2233
+  type: 'test'
+  ...
+# Subtest: settings status bar toggle persists successful changes and follows cross-tab/restore events
+ok 48 - settings status bar toggle persists successful changes and follows cross-tab/restore events
+  ---
+  duration_ms: 3.7259
+  type: 'test'
+  ...
+# Subtest: status bar source changes trigger the existing CI checks
+ok 49 - status bar source changes trigger the existing CI checks
+  ---
+  duration_ms: 1.8492
+  type: 'test'
+  ...
+# Subtest: appearance Home Indicator setting notifies its existing controller only after a confirmed save
+ok 50 - appearance Home Indicator setting notifies its existing controller only after a confirmed save
+  ---
+  duration_ms: 4.3905
+  type: 'test'
+  ...
+# Subtest: appearance Home Indicator setting restores toggle on quota error or silently dropped write
+ok 51 - appearance Home Indicator setting restores toggle on quota error or silently dropped write
+  ---
+  duration_ms: 3.9725
+  type: 'test'
+  ...
+# Subtest: appearance Home Indicator switch updates on cross-tab storage and page restore
+ok 52 - appearance Home Indicator switch updates on cross-tab storage and page restore
+  ---
+  duration_ms: 2.2964
+  type: 'test'
+  ...
+# Subtest: Android PWA system bar color sampler observes status bar hidden state
+ok 53 - Android PWA system bar color sampler observes status bar hidden state
+  ---
+  duration_ms: 3.6007
+  type: 'test'
+  ...
+# Subtest: Android PWA theme color follows global visibility across hide/show/hide
+ok 54 - Android PWA theme color follows global visibility across hide/show/hide
+  ---
+  duration_ms: 5.3112
+  type: 'test'
+  ...
+# Subtest: Android PWA color observer attaches after body is created
+ok 55 - Android PWA color observer attaches after body is created
+  ---
+  duration_ms: 3.2945
+  type: 'test'
+  ...
+# Subtest: dream travel contains no simulated phone time bar or timer
+ok 56 - dream travel contains no simulated phone time bar or timer
+  ---
+  duration_ms: 1.979
+  type: 'test'
+  ...
+# Subtest: group chat has one categorized page; preserves all original editable controls
+ok 57 - group chat has one categorized page; preserves all original editable controls
+  ---
+  duration_ms: 7.0742
+  type: 'test'
+  ...
+# Subtest: memory groups integrate into the memory-space group view and share MemoryRecall
+ok 58 - memory groups integrate into the memory-space group view and share MemoryRecall
+  ---
+  duration_ms: 6.1243
+  type: 'test'
+  ...
+# Subtest: group memory IDs isolate from individual characters and other groups
+ok 59 - group memory IDs isolate from individual characters and other groups
+  ---
+  duration_ms: 5.771
+  type: 'test'
+  ...
+# Subtest: PWA includes both group modules and opens genuine existing group/memory pages
+ok 60 - PWA includes both group modules and opens genuine existing group/memory pages
+  ---
+  duration_ms: 3.8515
+  type: 'test'
+  ...
+# Subtest: public group history recall excludes role-only and private messages, preserving ordinary single-chat recall
+ok 61 - public group history recall excludes role-only and private messages, preserving ordinary single-chat recall
+  ---
+  duration_ms: 13.8041
+  type: 'test'
+  ...
+# Subtest: preview/capture never copies real covers, avatars, chat history or backgrounds
+ok 62 - preview/capture never copies real covers, avatars, chat history or backgrounds
+  ---
+  duration_ms: 10.77
+  type: 'test'
+  ...
+# Subtest: wallpapers persist only through existing indexed storage, metadata holds references
+ok 63 - wallpapers persist only through existing indexed storage, metadata holds references
+  ---
+  duration_ms: 4.4399
+  type: 'test'
+  ...
+# Subtest: selected bubble application leaves archived page theme, layout, backgrounds, and role B untouched
+ok 64 - selected bubble application leaves archived page theme, layout, backgrounds, and role B untouched
+  ---
+  duration_ms: 7.8114
+  type: 'test'
+  ...
+# Subtest: failed apply restores exact sparse role configuration and prior theme
+ok 65 - failed apply restores exact sparse role configuration and prior theme
+  ---
+  duration_ms: 4.7553
+  type: 'test'
+  ...
+# Subtest: metadata storage failure is surfaced without success or overwriting old collection
+ok 66 - metadata storage failure is surfaced without success or overwriting old collection
+  ---
+  duration_ms: 3.0591
+  type: 'test'
+  ...
+# Subtest: upload failure preserves existing creations and active wallpaper
+ok 67 - upload failure preserves existing creations and active wallpaper
+  ---
+  duration_ms: 2.9979
+  type: 'test'
+  ...
+# Subtest: rename and delete never change active appearance; favorites survive reload
+ok 68 - rename and delete never change active appearance; favorites survive reload
+  ---
+  duration_ms: 3.3952
+  type: 'test'
+  ...
+# Subtest: corrupt collection and invalid scope are rejected without destructive replacement
+ok 69 - corrupt collection and invalid scope are rejected without destructive replacement
+  ---
+  duration_ms: 3.3471
+  type: 'test'
+  ...
+# Subtest: Archive V19 storefront keeps PWA assets and archives retired page themes
+ok 70 - Archive V19 storefront keeps PWA assets and archives retired page themes
+  ---
+  duration_ms: 8.5621
+  type: 'test'
+  ...
+# Subtest: outfit editing can narrow scope or explicitly recapture without duplicating or applying it
+ok 71 - outfit editing can narrow scope or explicitly recapture without duplicating or applying it
+  ---
+  duration_ms: 4.4029
+  type: 'test'
+  ...
+# Subtest: icon scope stores only a named preset reference and applies it without changing themes
+ok 72 - icon scope stores only a named preset reference and applies it without changing themes
+  ---
+  duration_ms: 6.6803
+  type: 'test'
+  ...
+# Subtest: unsaved custom icons cannot be misrepresented as an empty saved icon scope
+ok 73 - unsaved custom icons cannot be misrepresented as an empty saved icon scope
+  ---
+  duration_ms: 4.5737
+  type: 'test'
+  ...
+# Subtest: partial icon write failure restores every original icon byte and active preset marker
+ok 74 - partial icon write failure restores every original icon byte and active preset marker
+  ---
+  duration_ms: 8.683
+  type: 'test'
+  ...
+# Subtest: missing icon preset images are preflighted before editing any current icon
+ok 75 - missing icon preset images are preflighted before editing any current icon
+  ---
+  duration_ms: 4.3471
+  type: 'test'
+  ...
+# Subtest: OUTFIT-003: cross-role bubble retarget writes only the chosen target, original role and record stay intact
+ok 76 - OUTFIT-003: cross-role bubble retarget writes only the chosen target, original role and record stay intact
+  ---
+  duration_ms: 6.2753
+  type: 'test'
+  ...
+# Subtest: OUTFIT-003: invalid target and corrupt outfit fail read-only preflight with zero writes
+ok 77 - OUTFIT-003: invalid target and corrupt outfit fail read-only preflight with zero writes
+  ---
+  duration_ms: 8.3053
+  type: 'test'
+  ...
+# Subtest: OUTFIT-003: missing wallpaper fails preflight before theme/bubble write and rolls back
+ok 78 - OUTFIT-003: missing wallpaper fails preflight before theme/bubble write and rolls back
+  ---
+  duration_ms: 5.2262
+  type: 'test'
+  ...
+# Subtest: OUTFIT-003: failed retarget rolls the target role back to its original sparse override
+ok 79 - OUTFIT-003: failed retarget rolls the target role back to its original sparse override
+  ---
+  duration_ms: 7.3936
+  type: 'test'
+  ...
+# Subtest: Archive V19 storefront renders one active page theme and no retired list-theme card
+ok 80 - Archive V19 storefront renders one active page theme and no retired list-theme card
+  ---
+  duration_ms: 12.5345
+  type: 'test'
+  ...
+# Subtest: retired page themes stay archived while role bubbles, list and wallpaper preferences remain isolated
+ok 81 - retired page themes stay archived while role bubbles, list and wallpaper preferences remain isolated
+  ---
+  duration_ms: 3.3336
+  type: 'test'
+  ...
+# Subtest: storefront rejects retired page themes and reports failed V19 ownership persistence
+ok 82 - storefront rejects retired page themes and reports failed V19 ownership persistence
+  ---
+  duration_ms: 7.4141
+  type: 'test'
+  ...
+# Subtest: modal focus survives theme apply and favorite re-render without trapping the shop
+ok 83 - modal focus survives theme apply and favorite re-render without trapping the shop
+  ---
+  duration_ms: 6.9186
+  type: 'test'
+  ...
+# Subtest: legacy owned-theme corruption is not replaced and silent storage failure is rejected
+ok 84 - legacy owned-theme corruption is not replaced and silent storage failure is rejected
+  ---
+  duration_ms: 4.4493
+  type: 'test'
+  ...
+# Subtest: independent Messages list-theme entry avoids off-screen legacy gallery rendering
+ok 85 - independent Messages list-theme entry avoids off-screen legacy gallery rendering
+  ---
+  duration_ms: 5.3603
+  type: 'test'
+  ...
+# Subtest: Archive V19 suppresses all retired page themes and Editorial overlay without erasing saved preference
+ok 86 - Archive V19 suppresses all retired page themes and Editorial overlay without erasing saved preference
+  ---
+  duration_ms: 5.9811
+  type: 'test'
+  ...
+# Subtest: Archive V19 page bridge fixes all chat-related routes to the approved layout
+ok 87 - Archive V19 page bridge fixes all chat-related routes to the approved layout
+  ---
+  duration_ms: 3.3151
+  type: 'test'
+  ...
+# Subtest: shared WeChat visual rules require active WeChat shell, not a global CSS override
+ok 88 - shared WeChat visual rules require active WeChat shell, not a global CSS override
+  ---
+  duration_ms: 8.029
+  type: 'test'
+  ...
+# Subtest: Archive V19 page bridge owns theme cleanup; retired list adapter stays unloaded and my-moments remains covered
+ok 89 - Archive V19 page bridge owns theme cleanup; retired list adapter stays unloaded and my-moments remains covered
+  ---
+  duration_ms: 34.0903
+  type: 'test'
+  ...
+# Subtest: legacy WeChat, Silver and atmosphere styles remain archived and unloaded from V19 pages
+ok 90 - legacy WeChat, Silver and atmosphere styles remain archived and unloaded from V19 pages
+  ---
+  duration_ms: 14.5593
+  type: 'test'
+  ...
+# Subtest: NPC request entry uses existing Contacts layout and routes to original page
+ok 91 - NPC request entry uses existing Contacts layout and routes to original page
+  ---
+  duration_ms: 1.9224
+  type: 'test'
+  ...
+# Subtest: opt-in NPC AI runs only on foreground chat or Contacts
+ok 92 - opt-in NPC AI runs only on foreground chat or Contacts
+  ---
+  duration_ms: 0.6688
+  type: 'test'
+  ...
+# Subtest: existing authenticated MAO Worker scopes NPC HTML and local data per account
+ok 93 - existing authenticated MAO Worker scopes NPC HTML and local data per account
+  ---
+  duration_ms: 0.5343
+  type: 'test'
+  ...
+# Subtest: PWA includes NPC assets and preserves secured account navigation
+ok 94 - PWA includes NPC assets and preserves secured account navigation
+  ---
+  duration_ms: 0.6809
+  type: 'test'
+  ...
+# Subtest: QA PhoneAPI truthfully advertises abort support required by NPC discovery
+ok 95 - QA PhoneAPI truthfully advertises abort support required by NPC discovery
+  ---
+  duration_ms: 0.7701
+  type: 'test'
+  ...
+# Subtest: R91 runtime parses and loads through the existing chat beauty layer
+ok 96 - R91 runtime parses and loads through the existing chat beauty layer
+  ---
+  duration_ms: 9.0782
+  type: 'test'
+  ...
+# Subtest: chat camera actions stay functional and use the approved Mao Soft icons
+ok 97 - chat camera actions stay functional and use the approved Mao Soft icons
+  ---
+  duration_ms: 9.2616
+  type: 'test'
+  ...
+# Subtest: empty covers are clear grey upload targets and uploaded photos are never blurred
+ok 98 - empty covers are clear grey upload targets and uploaded photos are never blurred
+  ---
+  duration_ms: 7.6273
+  type: 'test'
+  ...
+# Subtest: chat-list swipe actions use pale red for delete and never delete chat history
+ok 99 - chat-list swipe actions use pale red for delete and never delete chat history
+  ---
+  duration_ms: 3.2203
+  type: 'test'
+  ...
+# Subtest: unread and mute actions use existing read pointers and suppress muted popups
+ok 100 - unread and mute actions use existing read pointers and suppress muted popups
+  ---
+  duration_ms: 2.58
+  type: 'test'
+  ...
+# Subtest: contacts removes the redundant tagline without adding a second group system
+ok 101 - contacts removes the redundant tagline without adding a second group system
+  ---
+  duration_ms: 1.2793
+  type: 'test'
+  ...
+# Subtest: Moments strips only preview/test seed records and preserves real posts
+ok 102 - Moments strips only preview/test seed records and preserves real posts
+  ---
+  duration_ms: 1.5743
+  type: 'test'
+  ...
+# Subtest: V19 defaults are solid gray and preserve actual avatar images
+ok 103 - V19 defaults are solid gray and preserve actual avatar images
+  ---
+  duration_ms: 5.8523
+  type: 'test'
+  ...
+# Subtest: desktop postcard and polaroid photos reset to grey once and remain user-uploadable
+ok 104 - desktop postcard and polaroid photos reset to grey once and remain user-uploadable
+  ---
+  duration_ms: 4.4291
+  type: 'test'
+  ...
+# Subtest: slow tab navigation never hides the whole document
+ok 105 - slow tab navigation never hides the whole document
+  ---
+  duration_ms: 3.5194
+  type: 'test'
+  ...
+# Subtest: PWA cache generation advances for the new chat UI assets
+ok 106 - PWA cache generation advances for the new chat UI assets
+  ---
+  duration_ms: 1.2982
+  type: 'test'
+  ...
+# Subtest: R91 enhancement is explicitly limited to existing product routes, not theme editors
+ok 107 - R91 enhancement is explicitly limited to existing product routes, not theme editors
+  ---
+  duration_ms: 5.5729
+  type: 'test'
+  ...
+# Subtest: Archive V19 private header is scoped and reuses the real chat mode and diagnostic paths
+ok 108 - Archive V19 private header is scoped and reuses the real chat mode and diagnostic paths
+  ---
+  duration_ms: 6.9668
+  type: 'test'
+  ...
+# Subtest: Archive V19 stream and composer preserve the real message and action controls
+ok 109 - Archive V19 stream and composer preserve the real message and action controls
+  ---
+  duration_ms: 9.5776
+  type: 'test'
+  ...
+# Subtest: Archive V19 retains exact header and mode vocabulary and real state
+ok 110 - Archive V19 retains exact header and mode vocabulary and real state
+  ---
+  duration_ms: 6.9496
+  type: 'test'
+  ...
+# Subtest: Archive V19 matrix preserves original ordered English labels, translation and live action delegation
+ok 111 - Archive V19 matrix preserves original ordered English labels, translation and live action delegation
+  ---
+  duration_ms: 6.7199
+  type: 'test'
+  ...
+# Subtest: Archive V19 portraits preserve independent account and conversation preferences
+ok 112 - Archive V19 portraits preserve independent account and conversation preferences
+  ---
+  duration_ms: 8.1416
+  type: 'test'
+  ...
+# Subtest: Archive V19 snow preference uses one scoped switch across online and offline pages
+ok 113 - Archive V19 snow preference uses one scoped switch across online and offline pages
+  ---
+  duration_ms: 17.3353
+  type: 'test'
+  ...
+# Subtest: Archive V19 chat roots use only the top text navigation and preserve live routes and notifier
+ok 114 - Archive V19 chat roots use only the top text navigation and preserve live routes and notifier
+  ---
+  duration_ms: 3.2407
+  type: 'test'
+  ...
+# Subtest: Archive V19 root bodies replace the old cards rather than adding a second home layout
+ok 115 - Archive V19 root bodies replace the old cards rather than adding a second home layout
+  ---
+  duration_ms: 6.1809
+  type: 'test'
+  ...
+# Subtest: Archive V19 home swipe uses existing storage actions and original text order
+ok 116 - Archive V19 home swipe uses existing storage actions and original text order
+  ---
+  duration_ms: 2.5114
+  type: 'test'
+  ...
+# Subtest: edit profile exposes one plain gray preset and preserves upload flow
+ok 117 - edit profile exposes one plain gray preset and preserves upload flow
+  ---
+  duration_ms: 1.2671
+  type: 'test'
+  ...
+# Subtest: Archive V19 settings use numbered original directory and real controls, not replacement business logic
+ok 118 - Archive V19 settings use numbered original directory and real controls, not replacement business logic
+  ---
+  duration_ms: 8.2151
+  type: 'test'
+  ...
+# Subtest: Archive V19 group settings keep actual group governance and replace old visible settings structure
+ok 119 - Archive V19 group settings keep actual group governance and replace old visible settings structure
+  ---
+  duration_ms: 3.9893
+  type: 'test'
+  ...
+# Subtest: Archive V19 group stream shares original private styling without enabling private modes or bypassing group tools
+ok 120 - Archive V19 group stream shares original private styling without enabling private modes or bypassing group tools
+  ---
+  duration_ms: 6.428
+  type: 'test'
+  ...
+# Subtest: Archive V19 main chat surfaces no longer load retired visual controllers
+ok 121 - Archive V19 main chat surfaces no longer load retired visual controllers
+  ---
+  duration_ms: 8.5195
+  type: 'test'
+  ...
+# Subtest: Archive V19 favorites retains real app destinations and has a plain gray portrait fallback
+ok 122 - Archive V19 favorites retains real app destinations and has a plain gray portrait fallback
+  ---
+  duration_ms: 1.3355
+  type: 'test'
+  ...
+# Subtest: Archive V19 CAMERA uses the existing privacy-gated image picker and does not alter PHOTO
+ok 123 - Archive V19 CAMERA uses the existing privacy-gated image picker and does not alter PHOTO
+  ---
+  duration_ms: 6.22
+  type: 'test'
+  ...
+# Subtest: Archive V19 FILE stores real local documents and protects history and media references
+ok 124 - Archive V19 FILE stores real local documents and protects history and media references
+  ---
+  duration_ms: 7.4356
+  type: 'test'
+  ...
+# Subtest: Archive V19 independent search scripts parse and highlight literal text safely
+ok 125 - Archive V19 independent search scripts parse and highlight literal text safely
+  ---
+  duration_ms: 1.7892
+  type: 'test'
+  ...
+# Subtest: storefront keeps a four-tab top level; only Archive V19 remains an active chat page theme
+ok 126 - storefront keeps a four-tab top level; only Archive V19 remains an active chat page theme
+  ---
+  duration_ms: 2.5423
+  type: 'test'
+  ...
+# Subtest: the featured preview names all five actual supported surfaces and is explicitly sample content
+ok 127 - the featured preview names all five actual supported surfaces and is explicitly sample content
+  ---
+  duration_ms: 5.1296
+  type: 'test'
+  ...
+# Subtest: wallpapers use existing IndexedDB-backed desktop wallpaper store, never any chat/image cover key
+ok 128 - wallpapers use existing IndexedDB-backed desktop wallpaper store, never any chat/image cover key
+  ---
+  duration_ms: 6.7938
+  type: 'test'
+  ...
+# Subtest: widgets use real ds_layout_v14 as read-only status and navigate to the native manager
+ok 129 - widgets use real ds_layout_v14 as read-only status and navigate to the native manager
+  ---
+  duration_ms: 2.3029
+  type: 'test'
+  ...
+# Subtest: store navigation only exposes verified native destinations
+ok 130 - store navigation only exposes verified native destinations
+  ---
+  duration_ms: 1.9291
+  type: 'test'
+  ...
+# Subtest: store HTML loads actual runtime assets and only adjusts the atmosphere feature presentation
+ok 131 - store HTML loads actual runtime assets and only adjusts the atmosphere feature presentation
+  ---
+  duration_ms: 0.5324
+  type: 'test'
+  ...
+1..131
+# tests 131
+# suites 0
+# pass 131
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1006.3188

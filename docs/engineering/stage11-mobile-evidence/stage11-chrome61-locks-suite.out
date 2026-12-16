@@ -1,0 +1,10 @@
+PASS Chrome61 无原生 Web Locks 时加载兼容锁管理器
+PASS 兼容锁跨页面互斥：已占用时 ifAvailable 返回 busy
+PASS 兼容锁释放后可被其他页面获取
+PASS Chrome61 环境下 V19 消息发送与回复落库
+PASS Chrome61 环境下红包扣款与卡片落库
+PASS Chrome61 兼容模式无 pageerror
+PASS 现代浏览器缺失 Web Locks 时不伪装兼容（保持 fail-closed）
+PASS 现代 Chrome 保留原生 Web Locks
+
+SUMMARY total=8 pass=8 fail=0

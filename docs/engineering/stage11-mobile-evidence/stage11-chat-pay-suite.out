@@ -1,0 +1,14 @@
+PASS V19 红包入口在加号矩阵可见可用
+PASS 红包抽屉打开
+PASS 红包创建用户消息卡片并落库
+PASS 红包扣减钱包余额 12.50
+PASS 红包交易写入账本记录
+PASS 红包后 AI 回应通过真实调用链落库
+PASS V19 转账入口在 MORE 矩阵可见可用
+PASS 转账抽屉打开并切换标题
+PASS 转账创建用户消息卡片并落库
+PASS 转账扣减钱包余额 20.00
+PASS 余额不足拒绝交易且不新增消息或扣款
+PASS 红包/转账无 pageerror
+
+SUMMARY total=12 pass=12 fail=0
