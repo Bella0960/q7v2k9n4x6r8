@@ -20,7 +20,10 @@
   - `94d86d25f414b1b96e79026ff0c550a91f6418cf`：壁纸删除复活、IDB 连接释放、语音状态修复和测试
   - `65d8c92dd3676bd1b3f33df2a9ec57e4e0e6e688`：设置几何审计脚本与执行日志
   - `673cceee751ea731a8f15a442f04682e62ee46c9`：审计证据、测试输出和执行日志
-- 云端此前推送提交：`f980072e866e602ac2ac72b789173bfc21610328`。它与 Windows 第一提交的父提交/日志同步方式不同，产品代码补丁一致；最新两个 Windows 提交尚需同步并做 tree 校验。
+- 云端推送提交：
+  - `f980072e866e602ac2ac72b789173bfc21610328`：基于精确基线 `fab513d` 的第一批产品修复。
+  - `818123da...`、`fd972766...`、`f4c5cb5ea316ec837bde3b6f4711021ad32425dc`：同步设置审计、证据、报告和交接。
+- 云端 `f4c5cb5e` 已复跑壁纸 4/4 与备份/账号/聊天隔离 75/75；`f980072e..f4c5cb5e` 未再改变 `shared/` 或 `chat/` 产品运行时代码。Windows 与云端提交 SHA 因父历史/日志同步方式不同而不同，最终接手以云端 tree 和本报告为准；仍建议下一轮在 Windows 用 `git diff` 对一次工作树。
 
 ## 实际修复
 
@@ -109,9 +112,16 @@ ADB 实测在线：`4c68e8d product:clover model:MI_PAD_4`，`adb reverse tcp:41
 
 ## 下一轮最高优先级
 
-1. 同步并校验 Windows 三个新提交到云端 Stage12 分支，创建 Draft PR。
+1. 云端分支与证据已推送，Draft PR 和总控回执以 GitHub 实际创建结果为准；若 PR 表单未由所有者提交，下一轮先用 `gh pr list --head fix/mao-stage12-device-stability-20261216` 检查，避免重复创建。
 2. `npm run build`，重启/使用新构建静态服务，完成资源版本和基础浏览器回归。
 3. 单标签复验 MI PAD 4 软键盘；若确认 `#chat-form` 未跟随 `visualViewport`，优先复用现有键盘/viewport 适配模块做最小修复。
 4. 用真机或 Android 手机视口补齐设置二级页、聊天抽屉、中置浮层、赴约/日记/记忆/小说工坊。
 5. 对照 `V19-R21.html` 与各签收原件做视觉接管核对；缺原件只登记，不猜稿。
 6. 完成后再更新分数和总控 #10 回执；不得把当前 Node/桌面模拟结果表述为真机签收。
+
+## 远程保存状态
+
+- 远端分支：`origin/fix/mao-stage12-device-stability-20261216`
+- 最终报告提交后的 HEAD 以 `git rev-parse HEAD` 和 GitHub 分支页面为准；本文件随最后一次文档提交更新。
+- 证据已进入 `docs/engineering/stage12-device-evidence/`，包含六宽度首屏截图、设置 smoke 截图、测试输出和 MI PAD 4 键盘疑点截图。
+- 本阶段没有真实 Android 手机验收、PWA 安装/升级、弱网恢复或真实 AI/云服务通过结果；这些项目必须保持 NOT VERIFIED/BLOCKED，不能为了达到 95 分改标通过。

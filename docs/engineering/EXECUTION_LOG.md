@@ -1584,3 +1584,9 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - ADB 实测设备仍在线：`4c68e8d device product:clover model:MI_PAD_4`；`adb reverse tcp:4188 tcp:4188` 仍存在，设备浏览器停留在 `http://127.0.0.1:4188/chat/chat/chat-detail.html?id=stage11Role`。
 - 真机截图 `stage12-device-evidence/mi-pad4/`：点击输入框后软键盘弹出，截图中输入条视觉位置异常/贴近键盘上沿，不能作为键盘适配通过证据。通过 MIUI WebView CDP 读取时存在多个历史聊天标签，当前截图标签与首个可调试 target 的视口/坐标未能稳定对应；CDP 读到的 target 为 600×552、`#chat-input` 位于 491–530px，但不能据此排除当前可见标签的键盘遮挡。
 - 本批未在未重新构建、未清理重复标签、未完成单标签复现前盲改键盘 CSS。该问题登记为 Stage12 下一轮最高优先级真机复验项；证据仅证明“旧 Stage11 `dist` 在 MI PAD 4 软键盘场景存在待复核疑点”，不证明 Stage12 存储/语音补丁已在真机生效。
+
+### 2026-12-16 · Stage 12 云端同步与远程交接闭环
+
+- Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
+- 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
+- 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
