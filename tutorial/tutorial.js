@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-16',
+      pr: 656,
+      taskId: 'STAGE13-IME-01',
+      guideIds: ['chat-history-recovery'],
+      title: '输入法选词与发送',
+      status: 'qa-pending',
+      highlights: ['输入法选词时，回车确认候选词。确认内容后点 SEND 发送。']
+    },
+    {
       date: '2026-12-13',
       pr: 651,
       taskId: 'MAO-INC16',
@@ -361,6 +370,7 @@
       summary: '单聊回复中途离开页面后，重新打开原会话可恢复已记录的可见片段。恢复不会再次发起模型请求。',
       location: '桌面 → 聊天 → 打开原会话。',
       steps: [
+        '单聊和群聊中，用输入法回车选词后，点 SEND 发送文字。GEN 只生成回复，会保留尚未发送的草稿。',
         '如果看到「保存状态无法确认」，先刷新并检查最后一条记录。确认记录不存在后再重试，避免重复发图或发消息。',
         '如果切换页面时单聊回复尚未结束，返回原会话查看已经恢复的文字。再次刷新时同一片段只会保留一次。',
         '其他窗口修改记录时，旧窗口的编辑可能会被取消。刷新后找到原消息再编辑。'
