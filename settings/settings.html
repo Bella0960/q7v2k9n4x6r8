@@ -153,11 +153,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 @media(prefers-reduced-motion:reduce){.screen..anim>.integration-frame{animation:none}}
 </style>
 <style>
-@media (min-width:600px) and (max-width:1024px) and (any-pointer:coarse){
+@media (min-width:600px) and (max-width:1024px), (min-width:1025px) and (max-width:1366px) and (pointer: coarse){
   body{background:#fff!important}
-  .phone{width:100%!important;max-width:760px!important;height:100dvh!important;max-height:none!important}
+  .phone{width:100vw!important;max-width:none!important;height:100dvh!important;max-height:none!important}
 }
 </style>
+<link rel="stylesheet" href="../shared/css/mobile-fit.css?v=20261216stage11"/>
 </head>
 <body>
 <div class="phone" id="phone">
