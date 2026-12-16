@@ -1017,6 +1017,155 @@
         if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
       }
 
+      function momentDate(value) {
+        var date = new Date(Number(value) || Date.now());
+        var month = String(date.getMonth() + 1).padStart(2, '0');
+        var day = String(date.getDate()).padStart(2, '0');
+        return month + '.' + day;
+      }
+
+      function momentComments(post) {
+        var source = Array.isArray(post.commentList) ? post.commentList :
+          (Array.isArray(post.comments) ? post.comments : []);
+        return source.map(function (comment) {
+          if (typeof comment === 'string') {
+            var split = comment.indexOf(':');
+            return split > 0 ? { name: comment.slice(0, split), text: comment.slice(split + 1).trim(), own: false } :
+              { name: '', text: comment, own: false };
+          }
+          return {
+            name: comment.authorName || comment.name || '',
+            text: comment.content || comment.text || '',
+            image: comment.image || '',
+            own: comment.authorId === 'me' || comment.own === true
+          };
+        }).filter(function (comment) { return comment.text || comment.image; });
+      }
+
+      function mapMoment(post) {
+        var contacts = runtime.listContacts();
+        var role = contacts.roles.find(function (item) { return String(item.id) === String(post.authorId); });
+        var name = post.author || post.authorName || (role && role.name) || '动态';
+        return {
+          formalId: String(post.id || ''),
+          name: name,
+          avatar: safeImage(post.avatar || (role && role.avatar) || ''),
+          date: post.date || momentDate(post.time || post.createdAt),
+          text: post.content || post.text || '',
+          sub: post.sub || post.subtitle || '',
+          images: Array.isArray(post.images) && post.images.length ? post.images :
+            (post.image ? [post.image] : []),
+          comments: momentComments(post),
+          liked: post.liked === true,
+          likeCount: Number(post.likes || post.likeCount || 0),
+          own: post.authorId === 'me' || post.mine === true || post.own === true || post.byAI === false,
+          open: false
+        };
+      }
+
+      function syncMoments() {
+        var state = window.__MAO_V21_R21_STATE__;
+        if (!state || !Array.isArray(state.posts)) return;
+        var posts = runtime.listMoments()
+          .filter(function (post) { return post && post.deletedInV21 !== true; })
+          .map(mapMoment);
+        state.posts.splice(0, state.posts.length);
+        posts.forEach(function (post) { state.posts.push(post); });
+      }
+
+      function paintMomentAvatars() {
+        var state = window.__MAO_V21_R21_STATE__;
+        if (!state) return;
+        document.querySelectorAll('#postList .timeline-item').forEach(function (node, index) {
+          var post = state.posts[index];
+          var avatar = post && safeImage(post.avatar);
+          var avatarNode = node.querySelector('.author .photo');
+          if (avatar && avatarNode) avatarNode.style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
+          (post && post.images || []).forEach(function (image, imageIndex) {
+            var url = safeImage(image);
+            var imageNode = node.querySelectorAll('.paperpic .photo')[imageIndex];
+            if (url && imageNode) imageNode.style.backgroundImage = 'url("' + url.replace(/"/g, '\\"') + '")';
+          });
+        });
+      }
+
+      document.addEventListener('click', function (event) {
+        var button = event.target.closest && event.target.closest('#postList .momentbar button');
+        if (!button || !/赞|LIKE/i.test(button.textContent || '')) return;
+        var stateAtClick = window.__MAO_V21_R21_STATE__;
+        var itemAtClick = button.closest('.timeline-item');
+        var listAtClick = document.querySelector('#postList');
+        var indexAtClick = stateAtClick && itemAtClick && listAtClick ?
+          Array.from(listAtClick.children).indexOf(itemAtClick) : -1;
+        var postAtClick = indexAtClick >= 0 ? stateAtClick.posts[indexAtClick] : null;
+        if (!postAtClick || !postAtClick.formalId) return;
+        var momentId = postAtClick.formalId;
+        var nextLiked = postAtClick.liked !== true;
+        runtime.setMomentLike(momentId, nextLiked);
+      }, true);
+
+      var pendingMomentDeleteId = '';
+      if (typeof window.deletePost === 'function') {
+        var originalDeletePost = window.deletePost;
+        window.deletePost = function (index) {
+          var state = window.__MAO_V21_R21_STATE__;
+          var post = state && state.posts ? state.posts[index] : null;
+          pendingMomentDeleteId = post && post.formalId ? String(post.formalId) : '';
+          return originalDeletePost.apply(this, arguments);
+        };
+      }
+
+      if (typeof window.confirmAction === 'function') {
+        var originalMomentConfirm = window.confirmAction;
+        window.confirmAction = function (title, description, action) {
+          if (pendingMomentDeleteId && /删除这条动态/.test(String(title || ''))) {
+            var momentId = pendingMomentDeleteId;
+            pendingMomentDeleteId = '';
+            var wrappedAction = function () {
+              runtime.hideMoment(momentId);
+              if (typeof action === 'function') return action.apply(this, arguments);
+            };
+            return originalMomentConfirm.call(this, title, description, wrappedAction);
+          }
+          pendingMomentDeleteId = '';
+          return originalMomentConfirm.apply(this, arguments);
+        };
+      }
+
+      if (typeof window.addComment === 'function') {
+        var originalAddComment = window.addComment;
+        window.addComment = function (event, index) {
+          var state = window.__MAO_V21_R21_STATE__;
+          var before = state && state.posts[index] && Array.isArray(state.posts[index].comments) ?
+            state.posts[index].comments.length : 0;
+          var result = originalAddComment.apply(this, arguments);
+          var post = state && state.posts[index];
+          if (post && post.formalId && Array.isArray(post.comments) && post.comments.length > before) {
+            var comment = post.comments[post.comments.length - 1];
+            runtime.addMomentComment(post.formalId, {
+              text: typeof comment === 'string' ? comment : comment.text || ''
+            });
+          }
+          return result;
+        };
+      }
+
+      window.__MAO_V21_PERSIST_MOMENT__ = function (post) {
+        if (!post || post.formalId) return post && post.formalId;
+        var saved = runtime.createMoment({
+          text: post.text,
+          sub: post.sub,
+          images: post.images
+        });
+        if (saved.ok) {
+          post.formalId = saved.post.id;
+          post.date = momentDate(saved.post.time);
+        }
+        return saved.ok ? saved.post.id : '';
+      };
+
+      window.__MAO_V21_SYNC_MOMENTS__ = syncMoments;
+
       window.v21OpenConversation = function (id, type, name) {
         if (!id || !name) return;
         runtime.open({ id: String(id), name: String(name), type: type === 'group' ? 'group' : 'role' });
@@ -1076,9 +1225,11 @@
       var originalRouteForDirectory = window.renderRoute;
       if (typeof originalRouteForDirectory === 'function') {
         window.renderRoute = function (page) {
+          if (page === 'moments') syncMoments();
           var result = originalRouteForDirectory.apply(this, arguments);
           if (page === 'contacts') window.setTimeout(renderContacts, 0);
           if (page === 'me') window.setTimeout(syncMe, 0);
+          if (page === 'moments') window.setTimeout(paintMomentAvatars, 0);
           return result;
         };
       }

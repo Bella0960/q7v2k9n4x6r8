@@ -322,6 +322,83 @@
     return Array.isArray(list) ? list : [];
   };
 
+  function writeMoments(list) {
+    writeJSON('moments', Array.isArray(list) ? list : []);
+  }
+
+  NS.setMomentLike = function (id, liked) {
+    var list = NS.listMoments();
+    var post = list.find(function (item) { return item && String(item.id) === String(id); });
+    if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
+    var nextLiked = liked !== false;
+    var currentLikes = Number(post.likes || post.likeCount || 0);
+    if (post.liked === true && !nextLiked) currentLikes = Math.max(0, currentLikes - 1);
+    if (post.liked !== true && nextLiked) currentLikes += 1;
+    post.liked = nextLiked;
+    post.likes = currentLikes;
+    post.likedAt = nextLiked ? Date.now() : null;
+    writeMoments(list);
+    return { ok: true, post: post };
+  };
+
+  NS.hideMoment = function (id) {
+    var list = NS.listMoments();
+    var post = list.find(function (item) { return item && String(item.id) === String(id); });
+    if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
+    post.deletedInV21 = true;
+    post.deletedInV21At = Date.now();
+    writeMoments(list);
+    return { ok: true };
+  };
+
+  NS.addMomentComment = function (id, comment) {
+    var list = NS.listMoments();
+    var post = list.find(function (item) { return item && String(item.id) === String(id); });
+    if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
+    var text = String(comment && (comment.text || comment.content) || '').trim();
+    if (!text) return { ok: false, code: 'EMPTY_COMMENT' };
+    if (!Array.isArray(post.commentList)) post.commentList = [];
+    var record = {
+      id: 'comment_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
+      authorId: 'me',
+      authorName: profile().name,
+      content: text,
+      time: Date.now()
+    };
+    post.commentList.push(record);
+    post.comments = post.commentList.length;
+    writeMoments(list);
+    return { ok: true, comment: record };
+  };
+
+  NS.createMoment = function (input) {
+    input = input || {};
+    var text = String(input.text || '').trim();
+    var images = Array.isArray(input.images) ? input.images.filter(Boolean) : [];
+    if (!text && !images.length) return { ok: false, code: 'EMPTY_MOMENT' };
+    var list = NS.listMoments();
+    var now = Date.now();
+    var post = {
+      id: 'moment_me_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      authorId: 'me',
+      author: profile().name,
+      avatar: profile().raw.avatar || profile().raw.avatarUrl || '',
+      content: text,
+      sub: String(input.sub || ''),
+      images: images,
+      image: images[0] || '',
+      time: now,
+      likes: 0,
+      liked: false,
+      comments: 0,
+      commentList: [],
+      byAI: false,
+      visibility: input.visibility || 'public'
+    };
+    writeMoments([post].concat(list));
+    return { ok: true, post: post };
+  };
+
   NS.listFavorites = function () {
     var targets = [];
     characters().forEach(function (item) {
