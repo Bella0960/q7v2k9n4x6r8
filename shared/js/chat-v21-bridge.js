@@ -471,6 +471,100 @@
       gapOverlay('PAYMENT BRIDGE PENDING', '红包 / 转账视觉组件已保留，当前不写入任何交易或消息数据。');
     };
 
+    function activeViewMessage(index) {
+      var state = window.__MAO_V21_R21_STATE__;
+      var list = state && state.messages && state.messages[state.contact];
+      return Array.isArray(list) ? list[index] : null;
+    }
+
+    var originalSaveMessage = window.saveMessage;
+    window.saveMessage = async function (index) {
+      var message = activeViewMessage(index);
+      var input = document.getElementById('editMessage');
+      var value = input ? input.value : '';
+      if (!message || !message.mid || !runtime) {
+        if (typeof originalSaveMessage === 'function') return originalSaveMessage(index);
+        return;
+      }
+      var result = await runtime.editMessage(message.mid, value);
+      if (!result || result.ok === false) {
+        reportChatError(result && result.code || 'MESSAGE_EDIT_FAILED');
+        return;
+      }
+      if (typeof window.closeOverlay === 'function') window.closeOverlay();
+      runtime.refresh();
+    };
+
+    var originalMessageAction = window.messageAction;
+    window.messageAction = function (index, action) {
+      var message = activeViewMessage(index);
+      if (action === 3 && message && message.mid && runtime) {
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction('从当前列表隐藏这条消息？', '原始聊天记录仍会保留，不会物理删除。', async function () {
+          var result = await runtime.hideMessage(message.mid);
+          if (!result || result.ok === false) {
+            reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
+            return;
+          }
+          if (typeof window.closeOverlay === 'function') window.closeOverlay();
+          runtime.refresh();
+        });
+        return;
+      }
+      var returned = originalMessageAction.apply(this, arguments);
+      if (action === 8 && message && message.mid && runtime) {
+        var favored = false;
+        try {
+          favored = typeof window.r12FavoriteIndex === 'function' && window.r12FavoriteIndex(message) >= 0;
+        } catch (_) {}
+        runtime.setFavorite(message.mid, favored);
+      }
+      return returned;
+    };
+
+    var originalExtraMessageAction = window.extraMessageAction;
+    window.extraMessageAction = function (index, action) {
+      var message = activeViewMessage(index);
+      if (action === 6 && message && message.mid && runtime) {
+        if (typeof window.closeOverlay === 'function') window.closeOverlay();
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction('撤回这条消息？', '撤回状态会写入正式聊天记录。', async function () {
+          var result = await runtime.recallMessage(message.mid);
+          if (!result || result.ok === false) {
+            reportChatError(result && result.code || 'MESSAGE_RECALL_FAILED');
+            return;
+          }
+          runtime.refresh();
+        });
+        return;
+      }
+      return originalExtraMessageAction.apply(this, arguments);
+    };
+
+    var originalDeleteSelected = window.deleteSelected;
+    window.deleteSelected = function () {
+      if (!runtime) {
+        return originalDeleteSelected && originalDeleteSelected.apply(this, arguments);
+      }
+      var indices = Array.prototype.slice.call(
+        document.querySelectorAll('#chatStream [data-archive-message][data-selected="true"]')
+      ).map(function (node) { return Number(node.dataset.archiveMessage); });
+      var mids = indices.map(activeViewMessage).filter(Boolean).map(function (m) { return m.mid; });
+      if (!mids.length) return;
+      if (typeof window.confirmAction !== 'function') return;
+      window.confirmAction('隐藏所选消息？', '原始聊天记录仍会保留，不会批量物理删除。', async function () {
+        for (var i = 0; i < mids.length; i += 1) {
+          var result = await runtime.hideMessage(mids[i]);
+          if (!result || result.ok === false) {
+            reportChatError(result && result.code || 'MESSAGE_HIDE_FAILED');
+            break;
+          }
+        }
+        if (typeof window.clearSelection === 'function') window.clearSelection(false);
+        runtime.refresh();
+      });
+    };
+
     if (chatId && chatName) {
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });

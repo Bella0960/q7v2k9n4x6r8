@@ -114,6 +114,7 @@
 
   function messagePlainText(message) {
     if (!message || typeof message !== 'object') return '';
+    if (message.hiddenInV21 === true || message.type === 'recalled') return '';
     var direct = message.text != null ? message.text : (message.content != null ? message.content : message.message);
     if (typeof direct === 'string' && direct.trim()) return direct;
     if (Array.isArray(direct)) {
@@ -134,7 +135,13 @@
   }
 
   function toViewMessage(message, fallbackName) {
-    if (!message || typeof message !== 'object') return null;
+    if (!message || typeof message !== 'object' || message.hiddenInV21 === true) return null;
+    if (message.type === 'recalled') {
+      return {
+        type: 'sys',
+        text: message.role === 'user' ? '你撤回了一条消息' : (message.name || fallbackName || '对方') + ' 撤回了一条消息'
+      };
+    }
     if (message.type === 'date') return { type: 'date', text: message.text || '' };
     if (message.type === 'system' || message.type === 'sys') {
       return { type: 'sys', text: message.text || '' };
@@ -191,6 +198,65 @@
   NS.refresh = function () {
     if (!current) return;
     renderViews(loadRaw(current.id));
+  };
+
+  async function commitMutation(mid, mutator) {
+    if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
+    if (!global.ChatHistoryAtomic || typeof global.ChatHistoryAtomic.replaceIfUnchanged !== 'function') {
+      return { ok: false, code: 'ATOMIC_HISTORY_UNAVAILABLE' };
+    }
+    var expected = loadRaw(current.id);
+    var index = expected.findIndex(function (message) {
+      return message && String(message.mid) === String(mid);
+    });
+    if (index < 0) return { ok: false, code: 'MESSAGE_NOT_FOUND' };
+    var next = JSON.parse(JSON.stringify(expected));
+    var changed = mutator(next[index], index, next);
+    if (changed === false) return { ok: false, code: 'MUTATION_REJECTED' };
+    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(current.id, expected, next);
+    if (!saved || saved.ok === false) {
+      return { ok: false, code: saved && saved.error && saved.error.code || 'HISTORY_REPLACE_FAILED' };
+    }
+    NS.refresh();
+    return { ok: true };
+  }
+
+  NS.editMessage = function (mid, text) {
+    text = String(text || '').trim();
+    if (!text) return Promise.resolve({ ok: false, code: 'EMPTY_TEXT' });
+    return commitMutation(mid, function (message) {
+      message.text = text;
+      message.editedAt = Date.now();
+      delete message.translation;
+      delete message.sampleTranslation;
+      delete message.translationHidden;
+    });
+  };
+
+  NS.recallMessage = function (mid) {
+    return commitMutation(mid, function (message) {
+      if (message.role !== 'user' && message.from !== 'me') return false;
+      message.type = 'recalled';
+      message.text = '';
+      message.content = '';
+      message.recalledAt = Date.now();
+    });
+  };
+
+  // V21 删除只在新视图隐藏，不物理删除用户历史；旧记录仍保留在正式存储中。
+  NS.hideMessage = function (mid) {
+    return commitMutation(mid, function (message) {
+      message.hiddenInV21 = true;
+      message.hiddenInV21At = Date.now();
+    });
+  };
+
+  NS.setFavorite = function (mid, favorite) {
+    return commitMutation(mid, function (message) {
+      message.favorite = favorite !== false;
+      message.favoritedAt = message.favorite ? Date.now() : null;
+      if (!message.favorite) delete message.favoritedAt;
+    });
   };
 
   function memoryText(roleId) {
@@ -294,6 +360,7 @@
   function buildApiMessages(rawHistory, systemPrompt, speaker) {
     var messages = [{ role: 'system', content: systemPrompt }];
     rawHistory.slice(-40).forEach(function (m) {
+      if (!m || m.hiddenInV21 === true || m.type === 'recalled') return;
       var text = messagePlainText(m);
       if (!text) return;
       if (m.type === 'date' || m.type === 'system') return;
@@ -320,6 +387,7 @@
       temperature: config.temperature != null ? config.temperature : 0.7,
       maxTokens: config.maxTokens,
       topP: config.topP,
+      replyBubbleMode: config.replyBubbleMode || config.bubbleMode || 'auto',
       fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels : []
     };
   }
@@ -407,20 +475,39 @@
         throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
       }
 
-      var reply = {
-        mid: uid('mid_'),
-        role: 'assistant',
-        type: 'text',
-        text: fullText,
-        time: Date.now()
+      var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
+      var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      var replyMeta = {
+        naturalSplit: true,
+        time: Date.now(),
+        turnId: turnId
       };
       if (current.type === 'group') {
-        reply.name = speakerName;
-        reply.memberId = String(speaker.id);
+        replyMeta.name = speakerName;
+        replyMeta.memberId = String(speaker.id);
       }
-      await appendMessages(current.id, [reply]);
+      var replies;
+      if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
+        replies = global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta);
+      } else {
+        replies = [{
+          mid: uid('mid_'),
+          turnId: turnId,
+          bubbleIndex: 0,
+          bubbleCount: 1,
+          role: 'assistant',
+          type: 'text',
+          text: fullText,
+          time: replyMeta.time
+        }];
+        if (current.type === 'group') {
+          replies[0].name = speakerName;
+          replies[0].memberId = String(speaker.id);
+        }
+      }
+      await appendMessages(current.id, replies);
       clearPaint();
-      return reply;
+      return replies[replies.length - 1];
     } finally {
       busy = false;
       if (streamTimer) {
