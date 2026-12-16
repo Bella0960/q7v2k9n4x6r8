@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: 删除成功后，迟到或恢复的旧 localStorage 壁纸不会重新迁移
+ok 1 - 删除成功后，迟到或恢复的旧 localStorage 壁纸不会重新迁移
+  ---
+  duration_ms: 10.9354
+  type: 'test'
+  ...
+# Subtest: 删除后用户保存新壁纸会清除墓碑并恢复正常读取
+ok 2 - 删除后用户保存新壁纸会清除墓碑并恢复正常读取
+  ---
+  duration_ms: 2.0323
+  type: 'test'
+  ...
+# Subtest: 浏览器没有 IndexedDB 时，删除仍会清除 localStorage 主数据
+ok 3 - 浏览器没有 IndexedDB 时，删除仍会清除 localStorage 主数据
+  ---
+  duration_ms: 2.4938
+  type: 'test'
+  ...
+# Subtest: IndexedDB 删除事务失败时不写持久删除墓碑，也不谎报成功
+ok 4 - IndexedDB 删除事务失败时不写持久删除墓碑，也不谎报成功
+  ---
+  duration_ms: 2.5442
+  type: 'test'
+  ...
+# Subtest: storefront keeps a four-tab top level; only Archive V19 remains an active chat page theme
+ok 5 - storefront keeps a four-tab top level; only Archive V19 remains an active chat page theme
+  ---
+  duration_ms: 2.145
+  type: 'test'
+  ...
+# Subtest: the featured preview names all five actual supported surfaces and is explicitly sample content
+ok 6 - the featured preview names all five actual supported surfaces and is explicitly sample content
+  ---
+  duration_ms: 2.5831
+  type: 'test'
+  ...
+# Subtest: wallpapers use existing IndexedDB-backed desktop wallpaper store, never any chat/image cover key
+ok 7 - wallpapers use existing IndexedDB-backed desktop wallpaper store, never any chat/image cover key
+  ---
+  duration_ms: 2.8517
+  type: 'test'
+  ...
+# Subtest: widgets use real ds_layout_v14 as read-only status and navigate to the native manager
+ok 8 - widgets use real ds_layout_v14 as read-only status and navigate to the native manager
+  ---
+  duration_ms: 1.5699
+  type: 'test'
+  ...
+# Subtest: store navigation only exposes verified native destinations
+ok 9 - store navigation only exposes verified native destinations
+  ---
+  duration_ms: 1.4778
+  type: 'test'
+  ...
+# Subtest: store HTML loads actual runtime assets and only adjusts the atmosphere feature presentation
+ok 10 - store HTML loads actual runtime assets and only adjusts the atmosphere feature presentation
+  ---
+  duration_ms: 0.4623
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 303.8197

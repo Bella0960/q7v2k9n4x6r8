@@ -9737,9 +9737,19 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // voicePlayTimer 提到外层：重渲染会把气泡整批换掉，定时器若无人接管，
         // 会继续持有已脱离文档的节点跑到结束（约 1.7s）。重渲染时统一掐断。
         var voicePlayTimer = null;
+        var activeVoiceWave = null;
+        function resetVoiceWave(wave) {
+            if (!wave) return;
+            wave.dataset.playing = '0';
+            var bars = wave.querySelectorAll('i.on');
+            for (var i = 0; i < bars.length; i++) bars[i].classList.remove('on');
+        }
         function stopVoicePlay() {
             if (voicePlayTimer) { clearInterval(voicePlayTimer); voicePlayTimer = null; }
+            resetVoiceWave(activeVoiceWave);
+            activeVoiceWave = null;
         }
+        window.addEventListener('pagehide', stopVoicePlay, { once: true });
         chatMessages.addEventListener('click', function (e) {
             var vbubble = e.target.closest('.msg-bubble');
             if (!vbubble || !vbubble.classList.contains('bubble-voice')) return;
@@ -9753,19 +9763,23 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             }
             var wave = vbubble.querySelector('.voice-wave');
             if (!wave || wave.dataset.playing === '1') return;
+            // 切换到另一条语音前，先复位上一条的声波和定时器，避免多条同时显示播放态。
+            if (activeVoiceWave && activeVoiceWave !== wave) resetVoiceWave(activeVoiceWave);
+            if (voicePlayTimer) { clearInterval(voicePlayTimer); voicePlayTimer = null; }
+            activeVoiceWave = wave;
             wave.dataset.playing = '1';
             try { if (typeof SoundSystem !== 'undefined' && SoundSystem.playKey) SoundSystem.playKey('voice'); } catch (err) {}
             var vbars = wave.querySelectorAll('i');
             var vi = 0;
-            stopVoicePlay();
             voicePlayTimer = setInterval(function () {
-                if (vi > 0) vbars[vi - 1].classList.remove('on');
+                if (vi > 0 && vbars[vi - 1]) vbars[vi - 1].classList.remove('on');
                 if (vi >= vbars.length) {
-                    stopVoicePlay();
-                    wave.dataset.playing = '0';
+                    if (voicePlayTimer) { clearInterval(voicePlayTimer); voicePlayTimer = null; }
+                    resetVoiceWave(wave);
+                    if (activeVoiceWave === wave) activeVoiceWave = null;
                     return;
                 }
-                vbars[vi].classList.add('on');
+                if (vbars[vi]) vbars[vi].classList.add('on');
                 vi++;
             }, 140);
         });

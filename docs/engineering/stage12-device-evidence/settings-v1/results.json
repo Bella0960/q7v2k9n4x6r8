@@ -1,0 +1,3206 @@
+[
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 20,
+        "t": 84,
+        "w": 280,
+        "h": 691,
+        "b": 775
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 280,
+      "scroller": {
+        "cls": "page",
+        "l": 20,
+        "t": 84,
+        "w": 280,
+        "h": 691,
+        "b": 775,
+        "sw": 280,
+        "cw": 280
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 1070,
+        "b": 1070,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 968,
+        "b": 968,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "I",
+          "id": "",
+          "cls": "",
+          "l": -3,
+          "r": -1,
+          "w": 2,
+          "text": ""
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 1171,
+        "b": 1171,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 1441,
+        "b": 1441,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 1066,
+        "b": 1066,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 892,
+        "b": 892,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 832,
+        "b": 832,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 656,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 1080,
+        "b": 1080,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 336,
+          "r": 656,
+          "w": 320,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 336,
+          "r": 656,
+          "w": 320,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 361,
+          "r": 415,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 415,
+          "r": 577,
+          "w": 162,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 577,
+          "r": 631,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 336,
+          "r": 656,
+          "w": 320,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 358,
+          "r": 634,
+          "w": 276,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 358,
+          "r": 634,
+          "w": 276,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 358,
+          "r": 634,
+          "w": 276,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 358,
+          "r": 426,
+          "w": 68,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 432,
+          "r": 583,
+          "w": 151,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 589,
+          "r": 634,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 320,
+    "height": 568,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568
+      },
+      "docSW": 320,
+      "bodySW": 320,
+      "hostSW": 320,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 320,
+        "h": 568,
+        "b": 568,
+        "sw": 320,
+        "cw": 320
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 26,
+        "t": 84,
+        "w": 308,
+        "h": 800,
+        "b": 884
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 308,
+      "scroller": {
+        "cls": "page",
+        "l": 26,
+        "t": 84,
+        "w": 308,
+        "h": 800,
+        "b": 884,
+        "sw": 308,
+        "cw": 308
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 1058,
+        "b": 1058,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 968,
+        "b": 968,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 1171,
+        "b": 1171,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 1427,
+        "b": 1427,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 1066,
+        "b": 1066,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 863,
+        "b": 863,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 738,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 1080,
+        "b": 1080,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 378,
+          "r": 738,
+          "w": 360,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 378,
+          "r": 738,
+          "w": 360,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 403,
+          "r": 457,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 457,
+          "r": 659,
+          "w": 202,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 659,
+          "r": 713,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 378,
+          "r": 738,
+          "w": 360,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 400,
+          "r": 716,
+          "w": 316,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 400,
+          "r": 716,
+          "w": 316,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 400,
+          "r": 716,
+          "w": 316,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 400,
+          "r": 468,
+          "w": 68,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 474,
+          "r": 665,
+          "w": 191,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 671,
+          "r": 716,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 360,
+    "height": 800,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800
+      },
+      "docSW": 360,
+      "bodySW": 360,
+      "hostSW": 360,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 360,
+        "h": 800,
+        "b": 800,
+        "sw": 360,
+        "cw": 360
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 26,
+        "t": 84,
+        "w": 323,
+        "h": 812,
+        "b": 896
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 323,
+      "scroller": {
+        "cls": "page",
+        "l": 26,
+        "t": 84,
+        "w": 323,
+        "h": 812,
+        "b": 896,
+        "sw": 323,
+        "cw": 323
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 1078,
+        "b": 1078,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 989,
+        "b": 989,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 1174,
+        "b": 1174,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "I",
+          "id": "",
+          "cls": "",
+          "l": -14,
+          "r": -12,
+          "w": 2,
+          "text": ""
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 1434,
+        "b": 1434,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 1074,
+        "b": 1074,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 886,
+        "b": 886,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 769,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 1096,
+        "b": 1096,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 394,
+          "r": 769,
+          "w": 375,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 394,
+          "r": 769,
+          "w": 375,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 419,
+          "r": 473,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 473,
+          "r": 690,
+          "w": 217,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 690,
+          "r": 744,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 394,
+          "r": 769,
+          "w": 375,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 420,
+          "r": 743,
+          "w": 323,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 420,
+          "r": 743,
+          "w": 323,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 420,
+          "r": 743,
+          "w": 323,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 420,
+          "r": 510,
+          "w": 90,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 518,
+          "r": 690,
+          "w": 172,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 698,
+          "r": 743,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 375,
+    "height": 812,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812
+      },
+      "docSW": 375,
+      "bodySW": 375,
+      "hostSW": 375,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 375,
+        "h": 812,
+        "b": 812,
+        "sw": 375,
+        "cw": 375
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 26,
+        "t": 84,
+        "w": 338,
+        "h": 844,
+        "b": 928
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 338,
+      "scroller": {
+        "cls": "page",
+        "l": 26,
+        "t": 84,
+        "w": 338,
+        "h": 844,
+        "b": 928,
+        "sw": 338,
+        "cw": 338
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 1079,
+        "b": 1079,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 989,
+        "b": 989,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 1174,
+        "b": 1174,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 1434,
+        "b": 1434,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 1074,
+        "b": 1074,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 873,
+        "b": 873,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 800,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 1096,
+        "b": 1096,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 410,
+          "r": 800,
+          "w": 390,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 410,
+          "r": 800,
+          "w": 390,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 435,
+          "r": 489,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 489,
+          "r": 721,
+          "w": 232,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 721,
+          "r": 775,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 410,
+          "r": 800,
+          "w": 390,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 436,
+          "r": 774,
+          "w": 338,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 436,
+          "r": 774,
+          "w": 338,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 436,
+          "r": 774,
+          "w": 338,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 436,
+          "r": 526,
+          "w": 90,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 534,
+          "r": 721,
+          "w": 187,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 729,
+          "r": 774,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 390,
+    "height": 844,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844
+      },
+      "docSW": 390,
+      "bodySW": 390,
+      "hostSW": 390,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 390,
+        "h": 844,
+        "b": 844,
+        "sw": 390,
+        "cw": 390
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 26,
+        "t": 84,
+        "w": 362,
+        "h": 896,
+        "b": 980
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 362,
+      "scroller": {
+        "cls": "page",
+        "l": 26,
+        "t": 84,
+        "w": 362,
+        "h": 896,
+        "b": 980,
+        "sw": 362,
+        "cw": 362
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 1081,
+        "b": 1081,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 989,
+        "b": 989,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 1174,
+        "b": 1174,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 1434,
+        "b": 1434,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 1056,
+        "b": 1056,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 849,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 1096,
+        "b": 1096,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 435,
+          "r": 849,
+          "w": 414,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 435,
+          "r": 849,
+          "w": 414,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 460,
+          "r": 514,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 514,
+          "r": 770,
+          "w": 256,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 770,
+          "r": 824,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 435,
+          "r": 849,
+          "w": 414,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 461,
+          "r": 823,
+          "w": 362,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 461,
+          "r": 823,
+          "w": 362,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 461,
+          "r": 823,
+          "w": 362,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 461,
+          "r": 551,
+          "w": 90,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 559,
+          "r": 770,
+          "w": 211,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 778,
+          "r": 823,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 414,
+    "height": 896,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896
+      },
+      "docSW": 414,
+      "bodySW": 414,
+      "hostSW": 414,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 414,
+        "h": 896,
+        "b": 896,
+        "sw": 414,
+        "cw": 414
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 1,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 1,
+      "found": true,
+      "host": {
+        "l": 26,
+        "t": 84,
+        "w": 378,
+        "h": 932,
+        "b": 1016
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 378,
+      "scroller": {
+        "cls": "page",
+        "l": 26,
+        "t": 84,
+        "w": 378,
+        "h": 932,
+        "b": 1016,
+        "sw": 378,
+        "cw": 378
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 2,
+    "errors": [],
+    "audit": {
+      "idx": 2,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 1082,
+        "b": 1082,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 3,
+    "errors": [],
+    "audit": {
+      "idx": 3,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 989,
+        "b": 989,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 4,
+    "errors": [
+      "console:Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ],
+    "audit": {
+      "idx": 4,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 1174,
+        "b": 1174,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "I",
+          "id": "",
+          "cls": "",
+          "l": -2,
+          "r": 0,
+          "w": 2,
+          "text": ""
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 5,
+    "errors": [],
+    "audit": {
+      "idx": 5,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "shell",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 1434,
+        "b": 1434,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 6,
+    "errors": [],
+    "audit": {
+      "idx": 6,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 1056,
+        "b": 1056,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 7,
+    "errors": [],
+    "audit": {
+      "idx": 7,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 8,
+    "errors": [],
+    "audit": {
+      "idx": 8,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 9,
+    "errors": [],
+    "audit": {
+      "idx": 9,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 882,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 1096,
+        "b": 1096,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": [
+        {
+          "tag": "SECTION",
+          "id": "soundPage",
+          "cls": "subpage",
+          "l": 452,
+          "r": 882,
+          "w": 430,
+          "text": "[ BACK ]消息音效[ SAVE ] 按消息事件分别选择音效。每次只展开一项，试听不会改变其"
+        },
+        {
+          "tag": "HEADER",
+          "id": "",
+          "cls": "subpage-head",
+          "l": 452,
+          "r": 882,
+          "w": 430,
+          "text": "[ BACK ]消息音效[ SAVE ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "",
+          "l": 477,
+          "r": 531,
+          "w": 54,
+          "text": "[ BACK ]"
+        },
+        {
+          "tag": "H2",
+          "id": "",
+          "cls": "",
+          "l": 531,
+          "r": 803,
+          "w": 272,
+          "text": "消息音效"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sub-save",
+          "l": 803,
+          "r": 857,
+          "w": 54,
+          "text": "[ SAVE ]"
+        },
+        {
+          "tag": "MAIN",
+          "id": "",
+          "cls": "subpage-body",
+          "l": 452,
+          "r": 882,
+          "w": 430,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。 01 / RECEIVE收"
+        },
+        {
+          "tag": "P",
+          "id": "",
+          "cls": "sub-intro",
+          "l": 478,
+          "r": 856,
+          "w": 378,
+          "text": "按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。"
+        },
+        {
+          "tag": "DIV",
+          "id": "",
+          "cls": "sound-fold",
+          "l": 478,
+          "r": 856,
+          "w": 378,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "BUTTON",
+          "id": "",
+          "cls": "sound-fold-head",
+          "l": 478,
+          "r": 856,
+          "w": 378,
+          "text": "01 / RECEIVE收消息气泡 [ + ]"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-index",
+          "l": 478,
+          "r": 568,
+          "w": 90,
+          "text": "01 / RECEIVE"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-name",
+          "l": 576,
+          "r": 803,
+          "w": 227,
+          "text": "收消息"
+        },
+        {
+          "tag": "SPAN",
+          "id": "",
+          "cls": "sound-current",
+          "l": 811,
+          "r": 856,
+          "w": 45,
+          "text": "气泡 [ + ]"
+        }
+      ]
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 10,
+    "errors": [],
+    "audit": {
+      "idx": 10,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 11,
+    "errors": [],
+    "audit": {
+      "idx": 11,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 12,
+    "errors": [],
+    "audit": {
+      "idx": 12,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  },
+  {
+    "width": 430,
+    "height": 932,
+    "idx": 13,
+    "errors": [],
+    "audit": {
+      "idx": 13,
+      "found": true,
+      "host": {
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932
+      },
+      "docSW": 430,
+      "bodySW": 430,
+      "hostSW": 430,
+      "scroller": {
+        "cls": "page",
+        "l": 0,
+        "t": 0,
+        "w": 430,
+        "h": 932,
+        "b": 932,
+        "sw": 430,
+        "cw": 430
+      },
+      "horizontalOffenders": []
+    },
+    "url": "http://127.0.0.1:4188/settings/settings.html"
+  }
+]

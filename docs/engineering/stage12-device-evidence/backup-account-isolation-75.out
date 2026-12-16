@@ -1,0 +1,460 @@
+TAP version 13
+# Subtest: 普通 MAO 账号的 localStorage 与 sessionStorage 只读写自己的命名空间
+ok 1 - 普通 MAO 账号的 localStorage 与 sessionStorage 只读写自己的命名空间
+  ---
+  duration_ms: 33.5536
+  type: 'test'
+  ...
+# Subtest: 页面同源 API 请求会自动绑定注入的 MAO 永久 ID
+ok 2 - 页面同源 API 请求会自动绑定注入的 MAO 永久 ID
+  ---
+  duration_ms: 7.8518
+  type: 'test'
+  ...
+# Subtest: 旧页面使用 XMLHttpRequest 请求同源 API 时也会绑定页面 MAO ID
+ok 3 - 旧页面使用 XMLHttpRequest 请求同源 API 时也会绑定页面 MAO ID
+  ---
+  duration_ms: 1.8188
+  type: 'test'
+  ...
+# Subtest: 同一设备在其他标签页切换 MAO 账号后，旧账号页面必须退出
+ok 4 - 同一设备在其他标签页切换 MAO 账号后，旧账号页面必须退出
+  ---
+  duration_ms: 3.1367
+  type: 'test'
+  ...
+# Subtest: 账号会话仍属于当前 MAO ID 和角色时，页面不应误退出
+ok 5 - 账号会话仍属于当前 MAO ID 和角色时，页面不应误退出
+  ---
+  duration_ms: 6.1135
+  type: 'test'
+  ...
+# Subtest: QA session probe failure must not redirect a verified account page
+ok 6 - QA session probe failure must not redirect a verified account page
+  ---
+  duration_ms: 42.8416
+  type: 'test'
+  ...
+# Subtest: confirmed session expiry, disabled account and identity switch still redirect
+ok 7 - confirmed session expiry, disabled account and identity switch still redirect
+  ---
+  duration_ms: 31.2306
+  type: 'test'
+  ...
+# Subtest: 409 with unrelated error code must not log out or clear a scoped account
+ok 8 - 409 with unrelated error code must not log out or clear a scoped account
+  ---
+  duration_ms: 4.7769
+  type: 'test'
+  ...
+# Subtest: late 409 from older heartbeat cannot undo a newer verified session
+ok 9 - late 409 from older heartbeat cannot undo a newer verified session
+  ---
+  duration_ms: 25.9593
+  type: 'test'
+  ...
+# Subtest: latest 409 redirects an old account tab even when an earlier check was valid
+ok 10 - latest 409 redirects an old account tab even when an earlier check was valid
+  ---
+  duration_ms: 5.5023
+  type: 'test'
+  ...
+# Subtest: 不同 MAO 永久 ID 的 localStorage、IndexedDB 与 CacheStorage 相互隔离
+ok 11 - 不同 MAO 永久 ID 的 localStorage、IndexedDB 与 CacheStorage 相互隔离
+  ---
+  duration_ms: 5.6384
+  type: 'test'
+  ...
+# Subtest: 唯一超级管理员继续使用创作者现有本地数据，不迁移或清空旧数据
+ok 12 - 唯一超级管理员继续使用创作者现有本地数据，不迁移或清空旧数据
+  ---
+  duration_ms: 1.6222
+  type: 'test'
+  ...
+# Subtest: 无法安装账号存储命名空间时阻止继续加载页面
+ok 13 - 无法安装账号存储命名空间时阻止继续加载页面
+  ---
+  duration_ms: 2.0528
+  type: 'test'
+  ...
+# Subtest: private HTML requires an active account and loads its isolated storage before app scripts
+ok 14 - private HTML requires an active account and loads its isolated storage before app scripts
+  ---
+  duration_ms: 16.4462
+  type: 'test'
+  ...
+# Subtest: localStorage 的键枚举只返回当前账号键，跨账号 storage 事件不会泄漏 payload
+ok 15 - localStorage 的键枚举只返回当前账号键，跨账号 storage 事件不会泄漏 payload
+  ---
+  duration_ms: 4.0784
+  type: 'test'
+  ...
+# Subtest: settings preserve the existing full backup UI and load modular registry first
+ok 16 - settings preserve the existing full backup UI and load modular registry first
+  ---
+  duration_ms: 1.5666
+  type: 'test'
+  ...
+# Subtest: each built-in category owns keys and IndexedDB while cloud identity remains outside browser backup
+ok 17 - each built-in category owns keys and IndexedDB while cloud identity remains outside browser backup
+  ---
+  duration_ms: 6.4418
+  type: 'test'
+  ...
+# Subtest: future feature installs only a registry entry, no edits to the whole-backup engine
+ok 18 - future feature installs only a registry entry, no edits to the whole-backup engine
+  ---
+  duration_ms: 5.6714
+  type: 'test'
+  ...
+# Subtest: scope backup validates payload boundaries and rejects injected credentials
+ok 19 - scope backup validates payload boundaries and rejects injected credentials
+  ---
+  duration_ms: 2.2105
+  type: 'test'
+  ...
+# Subtest: scoped restore cannot delete another module or the active login
+ok 20 - scoped restore cannot delete another module or the active login
+  ---
+  duration_ms: 2.1865
+  type: 'test'
+  ...
+# Subtest: downloadable snapshots exclude secret tokens by default and even when API credentials option is enabled
+ok 21 - downloadable snapshots exclude secret tokens by default and even when API credentials option is enabled
+  ---
+  duration_ms: 1.9251
+  type: 'test'
+  ...
+# Subtest: DATA-003: both full and music-scoped backups include audio bytes with safe limits
+ok 22 - DATA-003: both full and music-scoped backups include audio bytes with safe limits
+  ---
+  duration_ms: 1.865
+  type: 'test'
+  ...
+# Subtest: new modules include forum, moments, café, games and unclassified local keys
+ok 23 - new modules include forum, moments, café, games and unclassified local keys
+  ---
+  duration_ms: 1.9323
+  type: 'test'
+  ...
+# Subtest: scoped IndexedDB restore merges without deleting other media, while full restore retains old clear behavior
+ok 24 - scoped IndexedDB restore merges without deleting other media, while full restore retains old clear behavior
+  ---
+  duration_ms: 19.0212
+  type: 'test'
+  ...
+# Subtest: real forum, chat and theme storage keys round-trip separately without wiping unrelated modules
+ok 25 - real forum, chat and theme storage keys round-trip separately without wiping unrelated modules
+  ---
+  duration_ms: 2.9152
+  type: 'test'
+  ...
+# Subtest: atmosphere tone is owned by themes and old backups that omit it keep the local value
+ok 26 - atmosphere tone is owned by themes and old backups that omit it keep the local value
+  ---
+  duration_ms: 2.4585
+  type: 'test'
+  ...
+# Subtest: legacy tone restoration failure cannot report success and can roll back from the recovery snapshot
+ok 27 - legacy tone restoration failure cannot report success and can roll back from the recovery snapshot
+  ---
+  duration_ms: 4.0253
+  type: 'test'
+  ...
+# Subtest: scoped explicit tone restores and unrelated module restore leaves tone untouched
+ok 28 - scoped explicit tone restores and unrelated module restore leaves tone untouched
+  ---
+  duration_ms: 1.8319
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：角色背景只写入自己的作用域，不泄漏给其他角色
+ok 29 - ChatBeauty：角色背景只写入自己的作用域，不泄漏给其他角色
+  ---
+  duration_ms: 5.3634
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：无角色配置时全局 IndexedDB 背景对两个角色都生效
+ok 30 - ChatBeauty：无角色配置时全局 IndexedDB 背景对两个角色都生效
+  ---
+  duration_ms: 75.8092
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：角色背景覆盖全局，其他角色仍显示全局（不串图）
+ok 31 - ChatBeauty：角色背景覆盖全局，其他角色仍显示全局（不串图）
+  ---
+  duration_ms: 77.5579
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：reset 角色后恢复继承全局设置且不删除全局资产
+ok 32 - ChatBeauty：reset 角色后恢复继承全局设置且不删除全局资产
+  ---
+  duration_ms: 46.2938
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：save(chatBg:null) 清除角色覆盖并恢复全局
+ok 33 - ChatBeauty：save(chatBg:null) 清除角色覆盖并恢复全局
+  ---
+  duration_ms: 30.6483
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：旧 chat_bg_<roleId> 仍按角色回落，不串到其他角色
+ok 34 - ChatBeauty：旧 chat_bg_<roleId> 仍按角色回落，不串到其他角色
+  ---
+  duration_ms: 79.2185
+  type: 'test'
+  ...
+# Subtest: ChatBeauty：保存或重置一个角色不影响其他角色与全局配置
+ok 35 - ChatBeauty：保存或重置一个角色不影响其他角色与全局配置
+  ---
+  duration_ms: 2.6949
+  type: 'test'
+  ...
+# Subtest: 封面：聊天列表封面只从 myProfile.cover 迁移一次
+ok 36 - 封面：聊天列表封面只从 myProfile.cover 迁移一次
+  ---
+  duration_ms: 2.1709
+  type: 'test'
+  ...
+# Subtest: 封面：显式保存聊天列表封面后，myProfile.cover 编辑不能替换它
+ok 37 - 封面：显式保存聊天列表封面后，myProfile.cover 编辑不能替换它
+  ---
+  duration_ms: 1.7042
+  type: 'test'
+  ...
+# Subtest: 封面：清空聊天列表封面后不会被 myProfile.cover 再次迁移覆盖
+ok 38 - 封面：清空聊天列表封面后不会被 myProfile.cover 再次迁移覆盖
+  ---
+  duration_ms: 1.7732
+  type: 'test'
+  ...
+# Subtest: 封面：聊天列表封面与我的主页封面互不覆盖
+ok 39 - 封面：聊天列表封面与我的主页封面互不覆盖
+  ---
+  duration_ms: 2.5664
+  type: 'test'
+  ...
+# Subtest: 封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover
+ok 40 - 封面：我的主页封面清空后保持为空，不回落到共享 myProfile.cover
+  ---
+  duration_ms: 1.3085
+  type: 'test'
+  ...
+# Subtest: 封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套
+ok 41 - 封面：两套独立封面都存在时，编辑 myProfile.cover 不改变任何一套
+  ---
+  duration_ms: 2.7119
+  type: 'test'
+  ...
+# Subtest: 名片：卡片快照只写入当前会话历史，不在其他会话出现
+ok 42 - 名片：卡片快照只写入当前会话历史，不在其他会话出现
+  ---
+  duration_ms: 5.6536
+  type: 'test'
+  ...
+# Subtest: 名片：刷新后仍只从所属会话读回，不与其他角色共享存储槽
+ok 43 - 名片：刷新后仍只从所属会话读回，不与其他角色共享存储槽
+  ---
+  duration_ms: 3.3564
+  type: 'test'
+  ...
+# Subtest: 名片：页面打开后角色 ID 变化不能将名片写入另一会话
+ok 44 - 名片：页面打开后角色 ID 变化不能将名片写入另一会话
+  ---
+  duration_ms: 2.0306
+  type: 'test'
+  ...
+# Subtest: 赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功
+ok 45 - 赴约历史：PhoneStorage 写入失败时回滚本次变更并提示，不冒充成功
+  ---
+  duration_ms: 2.0111
+  type: 'test'
+  ...
+# Subtest: 赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚
+ok 46 - 赴约历史：写入返回成功但读回内容不一致时仍判失败并回滚
+  ---
+  duration_ms: 2.2654
+  type: 'test'
+  ...
+# Subtest: 赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败
+ok 47 - 赴约历史：读回数组长度相同但本次变更内容被改写时仍判失败
+  ---
+  duration_ms: 5.8745
+  type: 'test'
+  ...
+# Subtest: 赴约历史：其他标签页修改历史时回滚本次写入
+ok 48 - 赴约历史：其他标签页修改历史时回滚本次写入
+  ---
+  duration_ms: 1.9871
+  type: 'test'
+  ...
+# Subtest: 赴约历史：成功写入后必须完整读回同一数组才返回成功
+ok 49 - 赴约历史：成功写入后必须完整读回同一数组才返回成功
+  ---
+  duration_ms: 3.055
+  type: 'test'
+  ...
+# Subtest: 赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚
+ok 50 - 赴约历史：没有 PhoneStorage 时 localStorage 写入异常也会回滚
+  ---
+  duration_ms: 1.2567
+  type: 'test'
+  ...
+# Subtest: 论坛分享：PhoneStorage 保存失败时不显示分享成功
+ok 51 - 论坛分享：PhoneStorage 保存失败时不显示分享成功
+  ---
+  duration_ms: 2.2431
+  type: 'test'
+  ...
+# Subtest: 论坛分享：保存并读回目标角色消息后才显示成功
+ok 52 - 论坛分享：保存并读回目标角色消息后才显示成功
+  ---
+  duration_ms: 1.5704
+  type: 'test'
+  ...
+# Subtest: 群通话：保存并读回通话卡片后才视为聊天记录已保存
+ok 53 - 群通话：保存并读回通话卡片后才视为聊天记录已保存
+  ---
+  duration_ms: 3.8292
+  type: 'test'
+  ...
+# Subtest: 群通话：重复点击挂断只产生一张通话卡片
+ok 54 - 群通话：重复点击挂断只产生一张通话卡片
+  ---
+  duration_ms: 2.8058
+  type: 'test'
+  ...
+# Subtest: 群通话：PhoneStorage 写入失败时明确提示，不把失败当成功
+ok 55 - 群通话：PhoneStorage 写入失败时明确提示，不把失败当成功
+  ---
+  duration_ms: 3.0762
+  type: 'test'
+  ...
+# Subtest: 情侣绑定：邀请消息持久化结果与资料保存提示保持区分
+ok 56 - 情侣绑定：邀请消息持久化结果与资料保存提示保持区分
+  ---
+  duration_ms: 0.3628
+  type: 'test'
+  ...
+# Subtest: 钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话
+ok 57 - 钱包消息：商店与外卖写入器只追加到指定角色，不串写其他会话
+  ---
+  duration_ms: 4.2519
+  type: 'test'
+  ...
+# Subtest: 钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功
+ok 58 - 钱包消息：写入失败或读回缺失时返回失败，不把通知当成成功
+  ---
+  duration_ms: 2.8581
+  type: 'test'
+  ...
+# Subtest: 亲属卡通知：失败状态不会被普通卡片成功提示覆盖
+ok 59 - 亲属卡通知：失败状态不会被普通卡片成功提示覆盖
+  ---
+  duration_ms: 1.4993
+  type: 'test'
+  ...
+# Subtest: 商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态
+ok 60 - 商店和外卖：交易成功但聊天通知失败时显示合并后的明确状态
+  ---
+  duration_ms: 0.4747
+  type: 'test'
+  ...
+# Subtest: 赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试
+ok 61 - 赴约行程：阶段消息写入失败时不标记已发送，并在下一帧重试
+  ---
+  duration_ms: 3.2033
+  type: 'test'
+  ...
+# Subtest: 赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
+ok 62 - 赴约行程：历史中已存在相同 journeyId/stage 时不重复插入
+  ---
+  duration_ms: 1.6419
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人列表保存并读回成功后才创建欢迎消息
+ok 63 - 摇一摇：联系人列表保存并读回成功后才创建欢迎消息
+  ---
+  duration_ms: 2.0721
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人列表写入失败时不继续生成聊天记录
+ok 64 - 摇一摇：联系人列表写入失败时不继续生成聊天记录
+  ---
+  duration_ms: 1.4623
+  type: 'test'
+  ...
+# Subtest: 摇一摇：联系人已保存但欢迎消息失败时分别返回状态
+ok 65 - 摇一摇：联系人已保存但欢迎消息失败时分别返回状态
+  ---
+  duration_ms: 2.6518
+  type: 'test'
+  ...
+# Subtest: 01 blobToBase64 + restoreStore 保持 MIME 类型
+ok 66 - 01 blobToBase64 + restoreStore 保持 MIME 类型
+  ---
+  duration_ms: 4.6069
+  type: 'test'
+  ...
+# Subtest: 02 clearOnRestore=true 时空 store 执行 clear()
+ok 67 - 02 clearOnRestore=true 时空 store 执行 clear()
+  ---
+  duration_ms: 2.6177
+  type: 'test'
+  ...
+# Subtest: 03 clearOnRestore=false 时空数组直接跳过，不清除原有数据
+ok 68 - 03 clearOnRestore=false 时空数组直接跳过，不清除原有数据
+  ---
+  duration_ms: 1.8533
+  type: 'test'
+  ...
+# Subtest: 04 base64 解码失败整条跳过，不破坏其他记录
+ok 69 - 04 base64 解码失败整条跳过，不破坏其他记录
+  ---
+  duration_ms: 2.7285
+  type: 'test'
+  ...
+# Subtest: 05 无 __blobMime_ 伴生字段时 fallback 到 value.format
+ok 70 - 05 无 __blobMime_ 伴生字段时 fallback 到 value.format
+  ---
+  duration_ms: 1.5963
+  type: 'test'
+  ...
+# Subtest: 06 dumpDatabase：blobs 超限 → 整库 atomicExportFailed
+ok 71 - 06 dumpDatabase：blobs 超限 → 整库 atomicExportFailed
+  ---
+  duration_ms: 26.5201
+  type: 'test'
+  ...
+# Subtest: 07 dump→restore 完整往返：字节级一致 + refs 完整关系保持
+ok 72 - 07 dump→restore 完整往返：字节级一致 + refs 完整关系保持
+  ---
+  duration_ms: 6.4032
+  type: 'test'
+  ...
+# Subtest: 08 restoreDatabase clearOnRestore：空 store 仍 clear，不残留旧数据
+ok 73 - 08 restoreDatabase clearOnRestore：空 store 仍 clear，不残留旧数据
+  ---
+  duration_ms: 3.934
+  type: 'test'
+  ...
+# Subtest: 09 dumpDatabase：store 总 Blob 超限 → 多条被跳过 → atomicExportFailed
+ok 74 - 09 dumpDatabase：store 总 Blob 超限 → 多条被跳过 → atomicExportFailed
+  ---
+  duration_ms: 167.4695
+  type: 'test'
+  ...
+# Subtest: 10 生产 doExport：localStorage 有数据 + atomicExportFailed 的 DB 被排除
+ok 75 - 10 生产 doExport：localStorage 有数据 + atomicExportFailed 的 DB 被排除
+  ---
+  duration_ms: 34.9242
+  type: 'test'
+  ...
+1..75
+# tests 75
+# suites 0
+# pass 75
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 762.1671

@@ -1560,3 +1560,33 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 新建移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）；旧 v1 Draft PR #652 保持不动。
 - GitHub 远端分支 `fix/mao-stage11-mobile-20261216` 已包含源码修复、`tests/stage11/` 测试、报告、交接、原件 SHA-256 记录、测试输出与完整证据 zip；不含 API Key、密码、真实聊天记录或隐私。
 - 本提交仅补充 PR #653 与远程 HEAD 记录（文档同步提交），不改变任何产品代码、测试断言或已签收视觉母版。候选自评仍为 90/100，未达 95，未签收；真机缺口与缺原件旧二级页仍按报告标 NOT VERIFIED / BLOCKED。
+
+### 2026-12-16 · Stage 12 存储删除复活与语音播放状态局部修复
+
+- 独立施工分支 `fix/mao-stage12-device-stability-20261216`；云端从负责人指定基线 `fab513dd0ecbc1688b26ed32033b4158857e7925` 创建，Windows 工作树从产品 tree 等价的本地 Stage 11 文档提交 `cb71c4181c400cd9d40a19b82a8c76faf734f89d` 接入，未覆盖 PR #653。
+- `shared/js/wallpaper-store.js`：增加按壁纸 key 的删除代次、当前会话删除屏障和持久删除墓碑；IDB 删除成功或浏览器无 IDB 主存储时才清理旧 localStorage，删除事务失败不写墓碑、不谎报成功；迟到的 legacy→IDB 迁移若遭遇删除会回清新写入副本；用户重新保存壁纸后清除墓碑。补充 IDB `versionchange` 主动释放连接和 blocked 错误码。
+- `shared/js/phone/phone_storage.js`：仅补强 memory-summary 专用 IDB 连接的 `versionchange` 释放与 close 异常保护；既有聊天/记忆并发、损坏数据、配额、账号 scope 和写后校验逻辑已由现有测试覆盖，未重复造存储系统。
+- `chat/chat/chat-detail.html`：修复模拟语音切换时上一条 `.voice-wave[data-playing]` 与 `i.on` 声波状态未复位、定时器句柄被覆盖的问题；自然播完和 `pagehide` 均清理当前动画状态。语音仍为既有“时长选择 + 文本模拟”方案，未接入真实录音。
+- 新增 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4；Windows 联动回归 `chat-history-atomic`、`chat-selection-delete-atomic`、`storage-quota-reliability`、`chat-phone-storage-primary-guard` 与壁纸测试合计 99/99；`r91-chat-ui-contract` 30/30。
+- 本批仅为 Node 级回归，未进行 Android 真机、MI PAD 4、软键盘、PWA 安装、弱网或真实 AI/云服务验收；这些项目继续 NOT VERIFIED/BLOCKED。未合并、未部署、未删除真实用户壁纸或聊天数据。
+
+### 2026-12-16 · Stage 12 手机设置几何审计与存储/备份链路复核
+
+- 新增 `tests/stage12/stage12-settings-audit.mjs`，按 `320×568、360×800、375×812、390×844、414×896、430×932` 六档视口逐页打开全局设置 01–13，记录 shadow host、滚动容器、`document.scrollWidth`、越界元素、页面异常和截图。
+- 首轮 78 个页面均无文档级横向溢出；脚本报出的设置 09 元素经定位为横向容器中未激活的 `.subpage`（整体位于视口右侧），设置 03/04 的 2px 装饰节点只有不足 2px 可见交集，均非真实横向溢出。审计脚本随后改为只统计与可视区有实质交集的越界元素；320/390 复跑 26/26 无横向溢出。完整截图与 JSON 保存在本机 `D:\MAOMAO\cache\stage12-settings-audit-v1\`，脚本修正后的 smoke 证据在 `stage12-settings-audit-v2-smoke\`。
+- 320×568 桌面探针：`.pages-container` 高 476px，首页滚动内容 `scrollHeight=543/clientHeight=460`，分页点位于 466–472px，Dock 位于 476–542px；未发现横向溢出或 Dock 覆盖 Dock 自身，但矮屏首屏需纵向滚动才能看全第三/四行。该尺寸不在负责人最新手机宽度主清单且涉及已签收桌面密度，本批未贸然改视觉母版，列为矮屏候选问题，待真机/所有者视觉确认。
+- 沿用 4188 端口 Stage 11 `dist` 静态服务执行设置回归；本批未修改设置运行时代码或 CSS。`STAGE11_MOCK_NOTIFY_GRANT=1` 下 `stage11-global-settings-suite.mjs` 57/57 通过（首次未设置通知授权模拟时 04 推送开关按浏览器权限拒绝，属测试前置条件，不是产品回归）。
+- 存储与备份补充 Node 回归：`backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75；`theme-store-expansion`、`media-backup` 与 Stage12 壁纸墓碑测试合计 20/20。既有测试覆盖账号 scope、跨账号切换、备份模块边界、媒体 Blob、空数组不覆盖、恢复失败回滚和壁纸迁移；未发现需要在本批扩大重写的新缺口。
+- 上述仍为桌面 Chromium/Node 与静态构建证据，不代表 Android 真机、MI PAD 4、软键盘、PWA、弱网、真实 AI/云账号或音视频通过。
+
+### 2026-12-16 · MI PAD 4 连接复核与软键盘疑点
+
+- ADB 实测设备仍在线：`4c68e8d device product:clover model:MI_PAD_4`；`adb reverse tcp:4188 tcp:4188` 仍存在，设备浏览器停留在 `http://127.0.0.1:4188/chat/chat/chat-detail.html?id=stage11Role`。
+- 真机截图 `stage12-device-evidence/mi-pad4/`：点击输入框后软键盘弹出，截图中输入条视觉位置异常/贴近键盘上沿，不能作为键盘适配通过证据。通过 MIUI WebView CDP 读取时存在多个历史聊天标签，当前截图标签与首个可调试 target 的视口/坐标未能稳定对应；CDP 读到的 target 为 600×552、`#chat-input` 位于 491–530px，但不能据此排除当前可见标签的键盘遮挡。
+- 本批未在未重新构建、未清理重复标签、未完成单标签复现前盲改键盘 CSS。该问题登记为 Stage12 下一轮最高优先级真机复验项；证据仅证明“旧 Stage11 `dist` 在 MI PAD 4 软键盘场景存在待复核疑点”，不证明 Stage12 存储/语音补丁已在真机生效。
+
+### 2026-12-16 · Stage 12 云端同步与远程交接闭环
+
+- Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
+- 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
+- 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
