@@ -9861,6 +9861,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 
         if (chatInput) {
             chatInput.addEventListener('keydown', function(e) {
+                // IME candidate confirmation belongs to the keyboard, including legacy WebViews.
+                if (e.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     sendMsg();

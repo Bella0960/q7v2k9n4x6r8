@@ -1590,3 +1590,10 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
 - 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
 - 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
+
+## 2026-12-16 STAGE13-IME-01 · 单聊及群聊候选词确认
+
+独立分支 codex/mao-stage13-ime-20261216 从 #654 59f3dc17f778d651917ef0d9939301c1276d6892 建立，与 #655 仅本日志追加处重叠，集成须保留两条。总控 Bella0960/web-runtime-lab#10。#655 已远存 b5d656c29040ef8b1629cd65cc5cd5a533e4a0b0。
+
+- chat/chat/chat-detail.html 仅在输入法组合期或键码 229 时让键盘处理事件。原先两种确认事件均被阻止，触发 sendMsg。自审一核对表单、Shift+Enter、SEND、GEN 及既有发送锁，无视觉或存储改动。自审二以 npm run build 产物运行 CHROMIUM_PATH=/usr/bin/chromium node tests/stage13/chat-ime.browser.mjs，六档模拟宽度 × 单聊群聊均通过，使用替身记录按钮调用，另用真实本地发送链路确认刷新后只显示一条消息。
+- Node 直接运行 tests 下 chat-regression-contract、chat-primary-send-lock、chat-single-send-admission、r91-chat-ui-contract 的 .test.mjs 均通过。记忆 V5 群视图仍需 memory-legacy.html，见 visual-proof/记忆V5-接入回执.md，不清除此入口。Windows 签收包、真机输入法、键盘遮挡、真实服务未验。后续继续核验其余业务入口。无迁移，回退本提交即可。
