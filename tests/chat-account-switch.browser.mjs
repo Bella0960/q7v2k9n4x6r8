@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-async function openPage(browser, accountKey, seeds) {
+async function openPage(browser, accountKey, seeds, responseGate) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   const completions = [];
@@ -92,12 +92,9 @@ async function openPage(browser, accountKey, seeds) {
   await page.route('**/*', async route => {
     const url = route.request().url();
     if (/\/chat\/completions/.test(url)) {
-      const postData = route.request().postData() || '';
       completions.push({ body: route.request().postDataJSON() });
-      // apiKey 带 DELAY 标记的请求：服务端延迟响应，模拟流中切换账号后到达的迟到响应。
-      if (postData.includes('sk-probe-DELAY')) {
-        await new Promise(r => setTimeout(r, 3000));
-      }
+      // Hold the response until the account scope changes, independent of credential transport.
+      if (responseGate) await responseGate;
       return route.fulfill({
         status: 200, contentType: 'text/event-stream',
         body: 'data: {"choices":[{"delta":{"content":"（探针回复）知道啦。"}}]}\n\n' +
@@ -127,7 +124,7 @@ async function openPage(browser, accountKey, seeds) {
 
 async function send(page) {
   await page.fill('#chat-input', '你好呀');
-  await page.click('.send-icon-btn');
+  await page.click('#chat-form .send-pair-send[type="submit"]');
   await page.waitForTimeout(7000);
 }
 
@@ -184,20 +181,26 @@ async function main() {
     await b.ctx.close();
 
     // S3 流中切换账号：延迟响应 + 作用域失效 → 迟到回复不得落盘
-    const lateSeeds = seedFor('A');
-    lateSeeds.api_settings = JSON.stringify({ apiKey: 'sk-probe-DELAY', baseUrl: 'https://probe.invalid/v1', model: 'probe-model' });
-    const late = await openPage(browser, 'A', lateSeeds);
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    const late = await openPage(browser, 'A', seedFor('A'), gate);
     await late.page.fill('#chat-input', '你好呀');
-    await late.page.click('.send-icon-btn');
-    // 请求已发出；等待其进入流式等待期后使作用域失效。
-    await late.page.waitForTimeout(1500);
-    await late.page.evaluate(() => {
-      window.__MAO_ACCOUNT_SCOPE__ = { ready: false, accountId: 'MAO-AAAAAAAAAAAA', role: 'super_admin' };
-    });
+    const request = late.page.waitForRequest('**/chat/completions*', {timeout:15000});
+    try {
+      await late.page.click('#chat-form .send-pair-send[type="submit"]');
+      await request;
+      await late.page.evaluate(() => {
+        window.__MAO_ACCOUNT_SCOPE__ = { ready: false, accountId: 'MAO-AAAAAAAAAAAA', role: 'super_admin' };
+      });
+    } finally {
+      release();
+    }
     await late.page.waitForTimeout(8000);
     const historyLate = await readHistory(late.page, 'role_a');
-    const lateCommitted = Array.isArray(historyLate) && historyLate.some(m => m &&
-      m.role === 'received' && String(m.text || '').includes('不应落盘'));
+    assert.equal(late.completions.length, 1);
+    assert.ok(Array.isArray(historyLate) && historyLate.some(m => m?.role === 'user' && m.text === '你好呀'));
+    const lateCommitted = historyLate.some(m => m &&
+      (m.role === 'assistant' || m.role === 'received') && /探针回复|不应落盘/.test(String(m.text || '')));
     check('S3: 作用域失效后迟到回复不得落盘', !lateCommitted,
       JSON.stringify((historyLate || []).map(m => m && [m.role, String(m.text || '').slice(0, 12)]).slice(0, 5)));
     await late.ctx.close();

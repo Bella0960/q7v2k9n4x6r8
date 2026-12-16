@@ -163,15 +163,19 @@ try {
         assert.ok(metrics.bodyWidth <= width + 1, label + ' body overflow: ' + JSON.stringify(metrics));
 
         if (label === 'chat detail') {
-          const native = page.locator('.send-icon-btn');
+          const native = page.locator('#chat-form .send-pair-send[type="submit"]');
           await native.waitFor({ state: 'visible', timeout: 10000 });
           assert.equal(await page.locator('#myFloatSend').count(), 0, 'retired floating send button must not return');
           const send = await native.evaluate(el => ({
             background: getComputedStyle(el).backgroundColor,
-            label: getComputedStyle(el, '::after').content
+            label: el.textContent.trim()
           }));
           assert.equal(send.background, 'rgba(0, 0, 0, 0)', 'V19 send control stays transparent');
-          assert.equal(send.label, '"[ SEND ]"', 'V19 retains the approved text label');
+          assert.equal(send.label, 'SEND');
+          const pair = page.locator('#chat-form .send-pair');
+          assert.equal((await pair.innerText()).replace(/\s/g, ''), '[GEN|SEND]');
+          assert.ok(await pair.locator('#chat-gen-btn[type="button"]').isVisible());
+          assert.equal(await page.locator('#chat-form .send-icon-btn:visible').count(), 0);
         }
 
         for (const oldTheme of ['imessage', 'silver-butterfly', 'atmosphere', 'wechat']) {

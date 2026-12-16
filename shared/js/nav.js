@@ -102,7 +102,8 @@
           .archive-v19-add-option:disabled{opacity:.4}.archive-v19-add-close{display:block;margin:32px auto 0;min-height:38px;background:transparent;border:0;color:#888;font:10px 'Courier New',monospace;letter-spacing:2px}
           @media(max-width:430px){body.archive-v19-root .phone-mockup>.archive-v19-rootnav{padding-inline:20px;gap:8px}.archive-v19-rootnav .archive-tabs{gap:clamp(6px,2vw,9px)}.archive-v19-rootnav .archive-actions{gap:8px}.archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{letter-spacing:.25px}}
           @media(max-width:350px){body.archive-v19-root .phone-mockup>.archive-v19-rootnav{padding-inline:15px;gap:6px}.archive-v19-rootnav .archive-tabs,.archive-v19-rootnav .archive-actions{gap:5px}.archive-v19-rootnav .archive-tab,.archive-v19-rootnav .archive-action{font-size:8px;letter-spacing:0}}
-          @media(prefers-color-scheme:dark){.archive-v19-rootnav .archive-tab[aria-current="page"],.archive-v19-rootnav .archive-action{color:#eee}.archive-v19-add{background:rgba(24,24,24,.7)}.archive-v19-add-content{color:#eee}}
+          html.dark .archive-v19-rootnav .archive-tab[aria-current="page"],html.dark .archive-v19-rootnav .archive-action{color:#eee}
+          @media(prefers-color-scheme:dark){.archive-v19-add{background:rgba(24,24,24,.7)}.archive-v19-add-content{color:#eee}}
         `;
         document.head.appendChild(archiveStyle);
         var nav=document.createElement('header');nav.className='archive-v19-rootnav';nav.setAttribute('aria-label','聊天档案导航');
