@@ -3000,5 +3000,26 @@
   if (window.location.hash === '#favorites') showFav();
 </script>
 <script src="../shared/js/home-indicator.js?v=20261023v1"></script>
+<script>
+(function () {
+  function runCommand(command) {
+    if (!command || !command.action) return;
+    try {
+      if (command.action === 'toggle' && typeof window.togglePlay === 'function') window.togglePlay();
+      if (command.action === 'prev' && typeof window.prevTrack === 'function') window.prevTrack();
+      if (command.action === 'next' && typeof window.nextTrack === 'function') window.nextTrack();
+    } catch (_) {}
+  }
+  window.addEventListener('storage', function (event) {
+    if (event.key !== 'music_remote_command_v1' || !event.newValue) return;
+    try { runCommand(JSON.parse(event.newValue)); } catch (_) {}
+  });
+  if ('BroadcastChannel' in window) {
+    try {
+      new BroadcastChannel('maomao-music-control').addEventListener('message', runCommand);
+    } catch (_) {}
+  }
+})();
+</script>
 </body>
 </html>
