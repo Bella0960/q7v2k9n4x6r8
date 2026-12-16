@@ -1,0 +1,34 @@
+/* Generated from V19-R34-chat-home.html. Do not edit by hand. */
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-scroll">
+    <div class="drawer-id-wrap">
+      <button class="drawer-id" id="drawerIdBtn"><span class="drawer-avatar" id="drawerAvatar"></span><span class="d-name"><span class="serif" id="drawerName">Una</span><span class="mono" id="drawerHandle">@una_04</span></span></button>
+      <button class="drawer-signature" type="button" onclick="editSignature()" aria-label="编辑个性签名"><span class="sig-word" id="signatureWord">落雪</span><span class="sig-caption">SIGNATURE</span></button>
+      <div class="account-pop" id="accountPop" role="menu" aria-label="切换账号"></div>
+    </div>
+    <div class="r34-wall-module"><button class="drawer-wall" onclick="openCoverPicker()" aria-label="更换首页背景"><span class="dw-photo" id="drawerWallPhoto"></span><span class="dw-label">首页背景 / 点击更换</span></button></div>
+    <div class="drawer-music">
+      <button class="track-row" onclick="openLyricSheet()" aria-label="打开歌词与播放控制"><span class="t-name" id="drawerTrackName">雪の降る夜</span><span class="t-time" id="drawerTrackTime">01:24</span></button>
+      <div class="track-line"><i id="drawerTrackBar"></i></div>
+
+    </div>
+    <div class="drawer-quick">
+      <details class="quick-fold"><summary><span class="section-title">快捷功能</span><span class="section-en">QUICK ACCESS</span><span class="fold-symbol" aria-hidden="true"></span></summary><div class="quick-content">
+      <button class="q-row" onclick="newGroup()"><span>创建群聊</span><span class="mono">NEW GROUP</span><span class="mono idx">01</span></button>
+      <button class="q-row" onclick="scanQR()"><span>扫一扫</span><span class="mono">SCAN QR</span><span class="mono idx">02</span></button>
+      <button class="q-row" onclick="addFriend()"><span>添加好友</span><span class="mono">ADD FRIEND</span><span class="mono idx">03</span></button>
+      </div></details>
+    </div>
+    <section class="drawer-memo"><div class="memo-head"><span class="section-title">备忘</span><span class="section-en">MEMO / TODAY</span><span id="memoCount" class="memo-count" aria-live="polite">00 / 02</span><button class="memo-add" type="button" onclick="toggleMemoInput()" aria-label="添加备忘">[ + ]</button></div><div id="memoList"></div><details class="memo-archive" id="memoArchive" open hidden><summary><span>已完成</span><span class="mono" id="memoArchiveCount"></span><span class="fold-symbol" aria-hidden="true"></span></summary><div id="memoArchivedList"></div></details><form id="memoForm" hidden><input id="memoInput" maxlength="80" placeholder="记下今天的事…" aria-label="备忘内容"><button type="submit">[ ADD ]</button></form></section>
+    <div class="drawer-moments"><div class="dm-head"><span>LATEST MOMENT</span><span>01</span></div>
+      <button class="moment-card" onclick="toast('Aki 的朋友圈')"><span class="m-head"><span class="m-av" style="background-image:var(--aki)"></span><span class="m-meta"><span class="serif">Aki</span><span class="mono">2 小时前 / WITH PHOTO</span></span></span><span class="m-text">今天的雪下得很安静，路上一个人也没有。</span><span class="m-photo" style="background-image:var(--snow)"><span class="r34-photo-date">DEC.15 / 2026</span></span></button>
+    </div>
+  </div>
+</aside>
+<div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
+<div class="drawer-edge" id="drawerEdge" aria-hidden="true"></div>
+<div class="lyric-sheet" id="lyricSheet" aria-hidden="true">
+  <div class="ls-head"><span class="ls-title">歌词</span><span class="ls-track" id="lsTrackName">雪の降る夜</span><button class="ls-close" onclick="closeLyricSheet()">[ 关闭歌词 ]</button></div>
+  <div class="lyric-viewport"><div class="lyric-list" id="lyricList"></div></div>
+  <div class="ls-foot"><div class="ls-controls"><button class="ls-btn" onclick="prevTrack()">[ 上一首 ]</button><button class="ls-btn primary" id="lsPlay" onclick="toggleMusic()">[ 暂停 ]</button><button class="ls-btn" onclick="nextTrack()">[ 下一首 ]</button></div><div class="ls-progress"><i id="lsBar"></i></div><div class="ls-meta"><span id="lsTime">00:00 / 01:24</span><button class="ls-float" id="lsFloatBtn" onclick="toggleLyricFloat()">[ 首页上飘：开 ]</button></div><div class="ls-effect"><span>消散效果 <small>DISSOLVE</small></span><div role="group" aria-label="首页悬浮歌词消散效果"><button type="button" data-effect="dust" onclick="setLyricEffect('dust')">风沙</button><button type="button" data-effect="fade" onclick="setLyricEffect('fade')">渐隐</button></div></div></div>
+</div>

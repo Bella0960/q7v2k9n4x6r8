@@ -353,10 +353,12 @@
         if (restoredId === String(id)) row.classList.add('revealed');
         var actions = document.createElement('div');
         actions.className = 'r91-chat-actions';
+        var archiveSwipe = document.body.classList.contains('archive-v19-root');
         actions.innerHTML =
           actionButton('pin', pinnedRole ? '取消置顶' : '置顶', '<path d="M8 4h8l-1 6 3 3v2H6v-2l3-3-1-6Z"/><path d="M12 15v6"/>') +
           actionButton('unread', unreadRole ? '取消未读' : '未读', '<path d="M4 5h16v12H7l-3 3V5Z"/><path d="M8 9h8M8 13h5"/>') +
-          actionButton('mute', (mutedRole) ? '取消免打扰' : '免打扰', '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="m9 21 6 0"/>') +
+          // R34 定稿会话侧滑仅保留 PIN / READ / DELETE。免打扰仍可在设置中管理。
+          (archiveSwipe ? '' : actionButton('mute', (mutedRole) ? '取消免打扰' : '免打扰', '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="m9 21 6 0"/>')) +
           actionButton('delete', '删除', '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>');
         var parent = card.parentNode;
         parent.insertBefore(row, card);
@@ -364,7 +366,7 @@
         row.appendChild(card);
         if(document.body.classList.contains('archive-v19-root')){
           row.classList.add('archive-v19-swipe');
-          var ordered=['pin','mute','unread','delete'];
+          var ordered=['pin','unread','delete'];
           ordered.forEach(function(kind){var control=actions.querySelector('[data-r91-action="'+kind+'"]');if(control)actions.appendChild(control);});
           var unreadControl=actions.querySelector('[data-r91-action="unread"]');
           if(unreadControl&&card.querySelector('.group-unread-dot,.r91-unread-badge'))unreadControl.textContent='[ READ ]';

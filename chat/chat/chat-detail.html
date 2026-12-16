@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh" class="trae-edit-mode-dragging"><head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <title>聊天详情</title>
     <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
     <script src="../../shared/js/native-feel.js"></script>
@@ -12465,5 +12465,83 @@ body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;heigh
 })();
 </script>
 <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#chat-messages',text:'.msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media),.msg-translation'});</script>
+<style id="mao-chat-keyboard-viewport">
+.phone-mockup[data-mao-keyboard="open"]{position:fixed!important;top:var(--mao-keyboard-top,0px)!important;left:var(--mao-keyboard-left,0px)!important;height:var(--mao-keyboard-height)!important;min-height:0!important;max-height:none!important;margin:0!important;overflow:hidden!important}
+.phone-mockup[data-mao-keyboard="open"][data-chat-theme-preset="imessage"]::before{bottom:auto!important;height:var(--mao-wallpaper-rest-height)!important}
+.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper]{isolation:isolate;background-image:none!important}
+.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper]::before{content:"";position:absolute;top:0;left:0;right:0;height:var(--mao-wallpaper-rest-height);z-index:-1;pointer-events:none;background-image:var(--mao-keyboard-shell-image);background-size:var(--mao-keyboard-shell-size,cover);background-position:var(--mao-keyboard-shell-position,center);background-repeat:var(--mao-keyboard-shell-repeat,no-repeat)}
+</style>
+<script id="mao-chat-keyboard-controller">
+(function(){
+  var shell=document.querySelector('.phone-mockup');
+  var input=document.getElementById('chat-input');
+  var viewport=window.visualViewport;
+  if(!shell||!input||!viewport||!window.matchMedia||shell.dataset.maoKeyboardBound)return;
+  shell.dataset.maoKeyboardBound='1';
+  var touch=window.matchMedia('(max-width: 960px), (hover: none) and (pointer: coarse)');
+  var rest=null,open=false,frame=0;
+  var props=['--mao-keyboard-top','--mao-keyboard-left','--mao-keyboard-height','--mao-wallpaper-rest-height','--mao-keyboard-shell-image','--mao-keyboard-shell-size','--mao-keyboard-shell-position','--mao-keyboard-shell-repeat'];
+  function px(n){return Math.max(0,Math.round(n))+'px'}
+  function releaseWallpaper(){
+    shell.removeAttribute('data-mao-keyboard-shell-wallpaper');
+    props.slice(4).forEach(function(key){shell.style.removeProperty(key)});
+  }
+  function captureWallpaper(){
+    releaseWallpaper();
+    if(shell.getAttribute('data-chat-theme-preset')==='imessage')return;
+    var style=window.getComputedStyle(shell);
+    if(style.backgroundImage&&style.backgroundImage!=='none'){
+      shell.style.setProperty('--mao-keyboard-shell-image',style.backgroundImage);
+      shell.style.setProperty('--mao-keyboard-shell-size',style.backgroundSize||'cover');
+      shell.style.setProperty('--mao-keyboard-shell-position',style.backgroundPosition||'center');
+      shell.style.setProperty('--mao-keyboard-shell-repeat',style.backgroundRepeat||'no-repeat');
+      shell.setAttribute('data-mao-keyboard-shell-wallpaper','');
+    }
+  }
+  function clear(){
+    open=false;
+    shell.removeAttribute('data-mao-keyboard');
+    releaseWallpaper();
+    props.slice(0,4).forEach(function(key){shell.style.removeProperty(key)});
+  }
+  function update(){
+    frame=0;
+    var h=viewport.height,w=viewport.width;
+    if(!touch.matches||!Number.isFinite(h)||h<=0||!Number.isFinite(w)||w<=0||Math.abs((viewport.scale||1)-1)>.02){clear();rest=null;return}
+    var focused=document.activeElement===input;
+    if(rest&&Math.abs(rest.width-w)>3){clear();rest=null}
+    if(!rest){
+      if(!focused)rest={width:w,height:h,shellHeight:shell.getBoundingClientRect().height};
+      return;
+    }
+    var drop=rest.height-h;
+    var threshold=Math.max(100,rest.height*.15);
+    if((focused&&drop>=threshold)||(open&&drop>=35)){
+      if(!open){
+        captureWallpaper();
+        shell.style.setProperty('--mao-wallpaper-rest-height',px(rest.shellHeight));
+        shell.setAttribute('data-mao-keyboard','open');
+        open=true;
+      }
+      shell.style.setProperty('--mao-keyboard-height',px(h));
+      shell.style.setProperty('--mao-keyboard-top',px(viewport.offsetTop||0));
+      shell.style.setProperty('--mao-keyboard-left',px(viewport.offsetLeft||0));
+      var dock=document.getElementById('chat-form');
+      if(dock&&dock.scrollIntoView)window.requestAnimationFrame(function(){dock.scrollIntoView({block:'end',inline:'nearest'})});
+      return;
+    }
+    if(open)clear();
+    if(!focused||drop<0)rest={width:w,height:h,shellHeight:shell.getBoundingClientRect().height};
+  }
+  function schedule(){if(!frame)frame=window.requestAnimationFrame(update)}
+  viewport.addEventListener('resize',schedule);
+  viewport.addEventListener('scroll',schedule);
+  window.addEventListener('resize',schedule);
+  document.addEventListener('focusin',schedule);
+  document.addEventListener('focusout',function(){window.setTimeout(schedule,80)});
+  window.addEventListener('pagehide',clear);
+  update();
+})();
+</script>
 </body></html>
 

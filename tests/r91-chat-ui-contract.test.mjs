@@ -408,10 +408,11 @@ test('Archive V19 root bodies replace the old cards rather than adding a second 
   assert.match(profile,/saveMyProfile\(profile\)/);
   assert.match(profile,/id="menuWallet"/);
 });
-test('Archive V19 home swipe uses existing storage actions and original text order', () => {
+test('Archive V19 home swipe uses the R34 three-action order and existing storage actions', () => {
   const js=read('shared/js/r91-chat-ui.js');
   const css=read('shared/css/r91-chat-ui.css');
-  assert.match(js,/var ordered=\['pin','mute','unread','delete'\]/);
+  assert.match(js,/var ordered=\['pin','unread','delete'\]/);
+  assert.match(js,/archiveSwipe \? '' : actionButton\('mute'/);
   assert.match(js,/pin:label==='取消置顶'\?'UNPIN':'PIN'/);
   assert.match(js,/mute:label==='取消免打扰'\?'UNMUTE':'MUTE'/);
   assert.match(js,/unread:label==='取消未读'\?'READ':'UNREAD'/);
@@ -421,7 +422,7 @@ test('Archive V19 home swipe uses existing storage actions and original text ord
   assert.match(js,/addHiddenRoleId\(id\)/);
   assert.match(js,/聊天记录和原始数据会保留/);
   assert.match(css,/archive-v19-swipe\{--r91-actions-width:178px/);
-  assert.match(css,/grid-template-columns:1fr 1fr/);
+  assert.match(css,/grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(css,/translateX\(-178px\)/);
 });
 
