@@ -1,0 +1,112 @@
+
+<div class="atmosphere" aria-hidden="true"></div>
+<main class="page">
+  <div class="topline"><span>SYSTEM TERMINAL</span><span>09 / CHAT</span></div>
+  <header class="hero"><h1>对话体验</h1><div class="score"><span class="score-number">CHAT</span><span class="score-label">[ BEHAVIOR ]</span></div></header>
+  <p class="intro">语言、响应与消息反馈。常用设置直接切换，细节配置收在各自的入口内。</p>
+
+  <section class="section" aria-label="语言">
+    <div class="section-head"><span class="section-title">01 / LANGUAGE</span><span class="section-meta">CHAT PREFERENCE</span></div>
+    <button class="row" id="languageRow" type="button"><span class="row-header"><span class="row-label">聊天语言</span><span class="value-control" id="languageValue">[ 中文 ]</span></span><span class="row-en">CHAT LANGUAGE / TRANSLATION PREFERENCE</span></button>
+  </section>
+
+  <section class="section" aria-label="响应">
+    <div class="section-head"><span class="section-title">02 / RESPONSE</span><span class="section-meta">OUTPUT CONTROL</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">流式输出</span><button class="state-control" id="streamState" type="button" aria-pressed="true">[ ON ]</button></div><span class="row-en">STREAMING RESPONSE</span></div>
+    <div class="range-row"><div class="range-head"><span class="range-label">上下文记忆轮数</span><span class="range-value" id="memoryLabel">20 TURNS</span></div><div class="range-wrap"><div class="range-track" id="memoryTrack" role="slider" tabindex="0" aria-label="上下文记忆轮数" aria-valuemin="5" aria-valuemax="80" aria-valuenow="20"><div class="range-fill" id="memoryFill"></div><div class="range-thumb" id="memoryThumb"></div></div><span class="range-number" id="memoryNumber">20</span></div><div class="range-foot"><span>05 TURNS</span><span>80 TURNS</span></div><span class="row-en">HISTORY WINDOW / NOT LONG-TERM MEMORY</span></div>
+  </section>
+
+  <section class="section" aria-label="反馈">
+    <div class="section-head"><span class="section-title">03 / FEEDBACK</span><span class="section-meta">MESSAGE & TOUCH</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">消息音效</span><span class="row-actions"><button class="value-control" id="soundSummary" type="button">[ CONFIG ]</button><button class="fold-control" type="button" data-open-sub="soundPage" aria-label="打开消息音效设置">[ + ]</button></span></div><span class="row-en">MESSAGE SOUND / EVENT PRESETS</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">当前对话 MiniMax 语音</span><button class="state-control" id="ttsState" type="button" aria-pressed="false">[ OFF ]</button></div><span class="row-en">CHARACTER VOICE ID / TTS ENGINE</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">震动反馈</span><span class="row-actions"><button class="state-control" id="hapticState" type="button" aria-pressed="true">[ ON ]</button><button class="fold-control" type="button" data-open-sub="hapticPage" aria-label="展开震动反馈设置">[ + ]</button></span></div><span class="row-en">HAPTIC FEEDBACK / TOUCH RESPONSE</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">长按气泡行为</span><span class="row-actions"><button class="value-control" id="longPressSummary" type="button">[ 操作菜单 ]</button><button class="fold-control" type="button" data-open-sub="longPressPage" aria-label="展开长按气泡设置">[ + ]</button></span></div><span class="row-en">MESSAGE ACTIONS / LONG-PRESS DEFAULT</span></div>
+    <div class="row"><div class="row-header"><span class="row-label">角色独立聊天偏好</span><span class="row-actions"><button class="value-control" type="button" data-open-sub="rolePage">[ MANAGE ]</button><button class="fold-control" type="button" data-open-sub="rolePage" aria-label="管理角色独立偏好">[ + ]</button></span></div><span class="row-en">PER-CHARACTER OVERRIDES</span></div>
+  </section>
+
+  <div class="save-line"><span>CHAT / LOCAL PREVIEW ONLY</span><button id="saveAll">[ SAVE PREFERENCES ]</button></div>
+</main>
+
+<!-- Central language modal: same interaction language as the approved account-name / QQ edit layer. -->
+<div class="glass" id="languageGlass" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="languageTitle">
+  <button class="glass-backdrop" type="button" data-close-glass aria-label="关闭语言选择"></button>
+  <section class="glass-panel">
+    <div class="glass-head"><span>CHAT LANGUAGE / 04 OPTIONS</span><button type="button" data-close-glass>[ CLOSE ]</button></div>
+    <h2 class="glass-title" id="languageTitle">聊天语言</h2>
+    <p class="glass-copy">选择角色默认回复语言。非中文回复保留中文翻译。</p>
+    <div class="language-options" id="languageOptions"></div>
+  </section>
+</div>
+
+<!-- Secondary pages follow the existing V8 right-to-left detail-page pattern. -->
+<section class="subpage" id="soundPage" aria-label="消息音效" inert>
+  <header class="subpage-head"><button type="button" data-back>[ BACK ]</button><h2>消息音效</h2><button class="sub-save" type="button" data-save="sound">[ SAVE ]</button></header>
+  <main class="subpage-body">
+    <p class="sub-intro">按消息事件分别选择音效。每次只展开一项，试听不会改变其他事件的设置。</p>
+    <div id="soundFolds">
+      <div class="sound-fold" data-event="receive"><button class="sound-fold-head" type="button" aria-expanded="false"><span class="sound-index">01 / RECEIVE</span><span class="sound-name">收消息</span><span class="sound-current">气泡 [ + ]</span></button><div class="sound-options" hidden></div></div>
+      <div class="sound-fold" data-event="send"><button class="sound-fold-head" type="button" aria-expanded="false"><span class="sound-index">02 / SEND</span><span class="sound-name">发消息</span><span class="sound-current">叮 [ + ]</span></button><div class="sound-options" hidden></div></div>
+      <div class="sound-fold" data-event="push"><button class="sound-fold-head" type="button" aria-expanded="false"><span class="sound-index">03 / PUSH</span><span class="sound-name">推送通知</span><span class="sound-current">咚 [ + ]</span></button><div class="sound-options" hidden></div></div>
+      <div class="sound-fold" data-event="voice"><button class="sound-fold-head" type="button" aria-expanded="false"><span class="sound-index">04 / VOICE</span><span class="sound-name">语音消息</span><span class="sound-current">咻 [ + ]</span></button><div class="sound-options" hidden></div></div>
+      <div class="sound-fold" data-event="call"><button class="sound-fold-head" type="button" aria-expanded="false"><span class="sound-index">05 / CALL</span><span class="sound-name">来电铃声</span><span class="sound-current">铃 [ + ]</span></button><div class="sound-options" hidden></div></div>
+    </div>
+    <p class="sub-hint" style="margin-top:18px">试听需要用户主动点击，不会自动播放。</p>
+  </main>
+</section>
+
+<section class="subpage" id="hapticPage" aria-label="震动反馈" inert>
+  <header class="subpage-head"><button type="button" data-back>[ BACK ]</button><h2>震动反馈</h2><button class="sub-save" type="button" data-save="haptic">[ SAVE ]</button></header>
+  <main class="subpage-body">
+    <div class="sub-kicker">01 / HAPTIC FEEDBACK</div>
+    <div class="state-row"><span>启用触觉反馈</span><button class="state-control" id="hapticEnabled" type="button" aria-pressed="true">[ ON ]</button></div>
+    <button class="fold-head" type="button" data-fold-target="hapticIntensity"><span class="fold-label">02 / INTENSITY</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="hapticIntensity" hidden><div class="segmented" id="hapticStrength"><button class="active" data-value="light">轻</button><button data-value="standard">标准</button><button data-value="strong">强</button></div></div>
+    <button class="fold-head" type="button" data-fold-target="hapticTriggers"><span class="fold-label">03 / TRIGGERS</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="hapticTriggers" hidden>
+      <div class="state-row"><span>按钮点击</span><button class="state-control" data-haptic-trigger="buttons" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>消息发送</span><button class="state-control" data-haptic-trigger="send" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>长按操作</span><button class="state-control" data-haptic-trigger="longpress" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>菜单展开</span><button class="state-control" data-haptic-trigger="menu" type="button" aria-pressed="true">[ ON ]</button></div>
+    </div>
+    <div class="sub-actions"><button type="button" id="hapticTest">[ TEST FEEDBACK ]</button><span class="sub-meta" id="hapticSupport">DEVICE SUPPORT CHECK</span></div>
+  </main>
+</section>
+
+<section class="subpage" id="longPressPage" aria-label="长按气泡行为" inert>
+  <header class="subpage-head"><button type="button" data-back>[ BACK ]</button><h2>长按气泡行为</h2><button class="sub-save" type="button" data-save="longpress">[ SAVE ]</button></header>
+  <main class="subpage-body">
+    <div class="sub-kicker">01 / DEFAULT ACTION</div>
+    <div class="segmented" id="longPressMode"><button class="active" data-value="menu">操作菜单</button><button data-value="translate">AI 翻译</button><button data-value="copy">复制文本</button><button data-value="quote">引用回复</button></div>
+    <button class="fold-head" type="button" data-fold-target="longPressActions"><span class="fold-label">02 / AVAILABLE ACTIONS</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="longPressActions" hidden>
+      <div class="state-row"><span>引用回复</span><button class="state-control" data-long-action="quote" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>复制文本</span><button class="state-control" data-long-action="copy" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>AI 翻译</span><button class="state-control" data-long-action="translate" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>转发消息</span><button class="state-control" data-long-action="forward" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>改写消息</span><button class="state-control" data-long-action="rewrite" type="button" aria-pressed="true">[ ON ]</button></div>
+      <div class="state-row"><span>删除消息</span><button class="state-control" data-long-action="delete" type="button" aria-pressed="true">[ ON ]</button></div>
+    </div>
+  </main>
+</section>
+
+<section class="subpage" id="rolePage" aria-label="角色独立聊天偏好" inert>
+  <header class="subpage-head"><button type="button" data-back>[ BACK ]</button><h2>角色聊天偏好</h2><button class="sub-save" type="button" data-save="role">[ SAVE ]</button></header>
+  <main class="subpage-body">
+    <div class="sub-kicker">01 / CHARACTER</div>
+    <select class="sub-select" id="roleSelect"><option value="preview-role">预览角色 A（样机示例）</option></select>
+    <button class="fold-head" type="button" data-fold-target="roleLanguage"><span class="fold-label">02 / LANGUAGE</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="roleLanguage" hidden><div class="state-row"><span>继承全局聊天语言</span><button class="state-control" data-role-inherit="language" type="button" aria-pressed="true">[ ON ]</button></div><div id="roleLanguageOverride" hidden><div class="sub-row"><span class="sub-name">角色语言</span><div class="segmented" data-role-segment="language"><button class="active" data-value="zh">中文</button><button data-value="en">English</button><button data-value="ja">日本語</button><button data-value="ko">한국어</button></div></div></div></div>
+    <button class="fold-head" type="button" data-fold-target="roleSound"><span class="fold-label">03 / SOUND</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="roleSound" hidden><div class="state-row"><span>继承全局音效</span><button class="state-control" data-role-inherit="sound" type="button" aria-pressed="true">[ ON ]</button></div><div id="roleSoundOverride" hidden><div class="sub-row"><span class="sub-name">收消息音效</span><select class="sub-select" id="roleReceiveSound"><option value="bubble">气泡</option><option value="ding">叮</option><option value="dong">咚</option><option value="pop">啵</option><option value="none">静音</option></select></div><div class="sub-row"><span class="sub-name">发消息音效</span><select class="sub-select" id="roleSendSound"><option value="ding">叮</option><option value="bubble">气泡</option><option value="dong">咚</option><option value="pop">啵</option><option value="none">静音</option></select></div></div></div>
+    <button class="fold-head" type="button" data-fold-target="roleFeedback"><span class="fold-label">04 / FEEDBACK</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="roleFeedback" hidden><div class="state-row"><span>继承全局震动反馈</span><button class="state-control" data-role-inherit="haptics" type="button" aria-pressed="true">[ ON ]</button></div><div id="roleHapticsOverride" hidden><div class="state-row"><span>此角色启用震动反馈</span><button class="state-control" data-role-own="haptics" type="button" aria-pressed="true">[ ON ]</button></div></div><div class="state-row"><span>继承全局长按行为</span><button class="state-control" data-role-inherit="longpress" type="button" aria-pressed="true">[ ON ]</button></div><div id="roleLongpressOverride" hidden><div class="segmented" data-role-segment="longpress"><button class="active" data-value="menu">操作菜单</button><button data-value="translate">AI 翻译</button><button data-value="copy">复制文本</button><button data-value="quote">引用回复</button></div></div></div>
+    <button class="fold-head" type="button" data-fold-target="roleVoice"><span class="fold-label">05 / VOICE</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="roleVoice" hidden><div class="state-row"><span>启用角色 MiniMax 语音</span><button class="state-control" data-role-own="tts" type="button" aria-pressed="false">[ OFF ]</button></div><div class="sub-row"><label class="sub-name" for="roleVoiceId">Voice ID</label><input class="sub-input" id="roleVoiceId" placeholder="角色专属 voice ID"></div></div>
+    <button class="fold-head" type="button" data-fold-target="roleContact"><span class="fold-label">06 / CONTACT</span><span class="fold-mark">[ + ]</span></button>
+    <div class="fold-body" id="roleContact" hidden><div class="state-row"><span>允许角色主动联系</span><button class="state-control" data-role-own="contact" type="button" aria-pressed="false">[ OFF ]</button></div></div>
+  </main>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+

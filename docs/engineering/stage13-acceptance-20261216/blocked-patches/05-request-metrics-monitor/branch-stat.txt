@@ -1,0 +1,6 @@
+ shared/js/phone/phone_api.js                  |   5 +
+ shared/js/phone/phone_stream.js               |  25 +++-
+ shared/js/phone/prompt-diagnostic.js          | 190 ++++++++++++++++++++------
+ tests/chat-prompt-payload-diagnostic.test.mjs |  44 ++++--
+ tests/request-diagnostic-metrics.test.mjs     |  39 ++++++
+ 5 files changed, 245 insertions(+), 58 deletions(-)

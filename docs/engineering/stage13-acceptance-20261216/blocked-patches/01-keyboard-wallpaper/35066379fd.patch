@@ -1,0 +1,166 @@
+From 35066379fd1eba605cbfe5f29ea3dcc4386c3f00 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:10:49 +0800
+Subject: [PATCH] fix(chat): keep shell wallpaper geometry stable while
+ software keyboard is visible
+
+---
+ chat/chat/chat-detail.html | 143 +++++++++++++++++++++++++++++++++++++
+ 1 file changed, 143 insertions(+)
+
+diff --git a/chat/chat/chat-detail.html b/chat/chat/chat-detail.html
+index 2b942758c..eb5cc4cae 100644
+--- a/chat/chat/chat-detail.html
++++ b/chat/chat/chat-detail.html
+@@ -12291,5 +12291,148 @@ body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;heigh
+ @media(prefers-color-scheme:dark){body.archive-v19-portraits-active .msg-avatar{border-color:#555!important}}
+ </style>
+ <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#chat-messages',text:'.msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media),.msg-translation'});</script>
++<style id="mao-chat-keyboard-viewport">
++/* Only active while the composer has triggered a reduced visual viewport.
++   Keep the existing wallpaper's full resting geometry behind the clipped shell. */
++.phone-mockup[data-mao-keyboard="open"] {
++    position: fixed !important;
++    top: var(--mao-keyboard-top, 0px) !important;
++    left: var(--mao-keyboard-left, 0px) !important;
++    height: var(--mao-keyboard-height) !important;
++    min-height: 0 !important;
++    max-height: none !important;
++    margin: 0 !important;
++    overflow: hidden !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-chat-theme-preset="imessage"]::before {
++    bottom: auto !important;
++    height: var(--mao-wallpaper-rest-height) !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper] {
++    isolation: isolate;
++    background-image: none !important;
++}
++.phone-mockup[data-mao-keyboard="open"][data-mao-keyboard-shell-wallpaper]::before {
++    content: "";
++    position: absolute;
++    top: 0;
++    left: 0;
++    right: 0;
++    height: var(--mao-wallpaper-rest-height);
++    z-index: -1;
++    pointer-events: none;
++    background-image: var(--mao-keyboard-shell-image);
++    background-size: var(--mao-keyboard-shell-size, cover);
++    background-position: var(--mao-keyboard-shell-position, center);
++    background-repeat: var(--mao-keyboard-shell-repeat, no-repeat);
++}
++</style>
++<script id="mao-chat-keyboard-controller">
++(function () {
++    var shell = document.querySelector('.phone-mockup');
++    var input = document.getElementById('chat-input');
++    var viewport = window.visualViewport;
++    if (!shell || !input || !viewport || !window.matchMedia) return;
++    if (shell.dataset.maoKeyboardBound) return;
++    shell.dataset.maoKeyboardBound = '1';
++    var touch = window.matchMedia('(max-width: 600px), (hover: none) and (pointer: coarse)');
++    var rest = null, open = false, frame = 0, suspended = false;
++    var props = ['--mao-keyboard-top','--mao-keyboard-left','--mao-keyboard-height',
++        '--mao-wallpaper-rest-height','--mao-keyboard-shell-image','--mao-keyboard-shell-size',
++        '--mao-keyboard-shell-position','--mao-keyboard-shell-repeat'];
++    function px(n) { return Math.max(0, Math.round(n)) + 'px'; }
++    function releaseWallpaper() {
++        shell.removeAttribute('data-mao-keyboard-shell-wallpaper');
++        props.slice(4).forEach(function (key) { shell.style.removeProperty(key); });
++    }
++    function captureWallpaper() {
++        releaseWallpaper();
++        if (shell.getAttribute('data-chat-theme-preset') === 'imessage') return;
++        var style = window.getComputedStyle(shell);
++        // Do not overwrite the original inline style or change the chosen image.
++        // The temporary layer is only needed when the shell itself paints an image.
++        if (style.backgroundImage && style.backgroundImage !== 'none') {
++            shell.style.setProperty('--mao-keyboard-shell-image', style.backgroundImage);
++            shell.style.setProperty('--mao-keyboard-shell-size', style.backgroundSize || 'cover');
++            shell.style.setProperty('--mao-keyboard-shell-position', style.backgroundPosition || 'center');
++            shell.style.setProperty('--mao-keyboard-shell-repeat', style.backgroundRepeat || 'no-repeat');
++            shell.setAttribute('data-mao-keyboard-shell-wallpaper', '');
++        }
++    }
++    function clear() {
++        open = false;
++        shell.removeAttribute('data-mao-keyboard');
++        releaseWallpaper();
++        props.slice(0,4).forEach(function (key) { shell.style.removeProperty(key); });
++    }
++    function update() {
++        frame = 0;
++        if (suspended) return;
++        var h = viewport.height, w = viewport.width;
++        if (!touch.matches || !Number.isFinite(h) || h <= 0 || !Number.isFinite(w) || w <= 0 ||
++            Math.abs((viewport.scale || 1)-1) > .02) { clear(); rest = null; return; }
++        var focused = document.activeElement === input;
++        if (rest && Math.abs(rest.width-w) > 3) {
++            // Rotation/split-view invalidates the old wallpaper geometry. Never
++            // stretch a portrait snapshot across the new width.
++            clear(); rest = null;
++        }
++        if (!rest) {
++            if (!focused) rest = {width:w,height:h,shellHeight:shell.getBoundingClientRect().height};
++            return;
++        }
++        var drop = rest.height-h;
++        var threshold = Math.max(100, rest.height*.15);
++        if ((focused && drop >= threshold) || (open && drop >= 35)) {
++            if (!open) {
++                captureWallpaper();
++                shell.style.setProperty('--mao-wallpaper-rest-height',px(rest.shellHeight));
++                shell.setAttribute('data-mao-keyboard','open');
++                open = true;
++            }
++            shell.style.setProperty('--mao-keyboard-height',px(h));
++            shell.style.setProperty('--mao-keyboard-top',px(viewport.offsetTop || 0));
++            shell.style.setProperty('--mao-keyboard-left',px(viewport.offsetLeft || 0));
++            return;
++        }
++        if (open) clear();
++        // Only a resting viewport may replace the reference geometry.
++        // Browser chrome and orientation changes outside editing remain native.
++        if (!focused || Math.abs(drop) < 35) rest = {
++            width:w,height:h,shellHeight:shell.getBoundingClientRect().height
++        };
++    }
++    function schedule() {
++        if (!suspended && !frame) frame = window.requestAnimationFrame(update);
++    }
++    function refreshWallpaper() { if (open) captureWallpaper(); schedule(); }
++    function attach() {
++        viewport.addEventListener('resize',schedule);
++        viewport.addEventListener('scroll',schedule);
++        window.addEventListener('resize',schedule);
++        window.addEventListener('maomao:chat-theme-change',refreshWallpaper);
++        document.addEventListener('focusin',schedule);
++        document.addEventListener('focusout',schedule);
++    }
++    function detach() {
++        viewport.removeEventListener('resize',schedule);
++        viewport.removeEventListener('scroll',schedule);
++        window.removeEventListener('resize',schedule);
++        window.removeEventListener('maomao:chat-theme-change',refreshWallpaper);
++        document.removeEventListener('focusin',schedule);
++        document.removeEventListener('focusout',schedule);
++    }
++    window.addEventListener('pagehide',function () {
++        suspended = true; detach();
++        if (frame) window.cancelAnimationFrame(frame);
++        frame = 0; clear(); rest = null;
++    });
++    window.addEventListener('pageshow',function () {
++        if (suspended) { suspended = false; attach(); }
++        schedule();
++    });
++    attach(); update();
++})();
++</script>
+ </body></html>
+ 
+-- 
+2.56.0.windows.2
+

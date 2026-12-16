@@ -1,0 +1,33 @@
+From 04d67bd987c743291a362ab88740c868e33bb9f0 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 15:48:16 +0800
+Subject: [PATCH] fix(group): cap automatic conversation and suppress capacity
+ amplification
+
+---
+ shared/js/phone/chat-service.js | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/shared/js/phone/chat-service.js b/shared/js/phone/chat-service.js
+index 14f2e3d1c..40d97e359 100644
+--- a/shared/js/phone/chat-service.js
++++ b/shared/js/phone/chat-service.js
+@@ -91,9 +91,12 @@
+       return { ok: false, code: 'STREAM_UNAVAILABLE' };
+     }
+     var config = opts.apiConfig || {};
+-    var fallback = Array.isArray(config.fallbackModels) && config.fallbackModels.length
+-      ? config.fallbackModels
+-      : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []);
++    // Group batches count attempted requests, not only successfully saved replies.
++    // The explicit opt-out must override both configured and implicit fallbacks.
++    var fallback = opts.disableFallback === true ? [] :
++      (Array.isArray(config.fallbackModels) && config.fallbackModels.length
++        ? config.fallbackModels
++        : (config.model === 'gemini-3-flash' ? ['gemini-2.5-flash'] : []));
+     var connectMs = Number(opts.connectMs) > 0 ? Number(opts.connectMs) : DEFAULT_TIMEOUT_MS;
+     try {
+       var result = await stream.chat({
+-- 
+2.56.0.windows.2
+

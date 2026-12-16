@@ -1,0 +1,139 @@
+From 17504ba909f74a74ba8ada11b39788d67b862b81 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 16:13:00 +0800
+Subject: [PATCH] fix(diagnostics): record bounded session-scoped transport
+ metrics without payloads
+
+---
+ shared/js/phone/prompt-diagnostic.js | 74 +++++++++++++++++++++++++++-
+ 1 file changed, 72 insertions(+), 2 deletions(-)
+
+diff --git a/shared/js/phone/prompt-diagnostic.js b/shared/js/phone/prompt-diagnostic.js
+index 8e1f340e0..ecb16200d 100644
+--- a/shared/js/phone/prompt-diagnostic.js
++++ b/shared/js/phone/prompt-diagnostic.js
+@@ -13,6 +13,57 @@
+         try { return !!(qaOnly() && global.sessionStorage.getItem(KEY) === '1'); }
+         catch (e) { return false; }
+     }
++    // Bounded in-memory metadata. The identity object is a session token,
++    // not a saved account identifier. Old in-flight requests cannot repopulate it.
++    var recent = [], traceScope, traceEpoch = 0;
++    function clearTrace() { recent = []; traceEpoch++; traceScope = global.__MAO_ACCOUNT_SCOPE__; }
++    function syncTrace() {
++        var scope = global.__MAO_ACCOUNT_SCOPE__;
++        if (scope !== traceScope) clearTrace();
++        if (!isEnabled() || (scope && scope.ready !== true)) { clearTrace(); return false; }
++        return true;
++    }
++    function safeNumber(value) {
++        return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
++    }
++    function safeUsage(value) {
++        if (!value || typeof value !== 'object') return null;
++        var result = {};
++        for (var key of ['prompt_tokens','completion_tokens','total_tokens']) {
++            var n = safeNumber(value[key]);
++            if (n !== null) result[key] = n;
++        }
++        return Object.keys(result).length ? result : null;
++    }
++    function beginTrace(kind) {
++        if (!syncTrace()) return null;
++        var epoch = traceEpoch, scope = traceScope, accountId = scope?.accountId;
++        var events = 0;
++        return function (event) {
++            if (!syncTrace() || epoch !== traceEpoch || scope !== traceScope ||
++                scope?.accountId !== accountId || !event || events >= 8) return;
++            if (!['attempt-terminal','request-terminal'].includes(event.stage)) return;
++            events++;
++            var status = safeNumber(event.status);
++            var elapsed = typeof event.elapsedMs === 'number' && Number.isFinite(event.elapsedMs)
++                ? Math.max(0, Math.round(event.elapsedMs)) : null;
++            var model = typeof event.model === 'string' && /^[A-Za-z0-9_.:/-]{1,128}$/.test(event.model) &&
++                !/https?:|sk-/i.test(event.model) ? event.model : null;
++            recent.push({
++                transport:kind === 'stream' ? 'stream' : 'completion', stage:event.stage,
++                model:model, elapsedMs:elapsed, status:status,
++                outcome:['success','http','network','abort','cancelled','config','stream','capacity'].includes(event.kind) ? event.kind : 'unknown',
++                usage:safeUsage(event.usage),
++                attempt:safeNumber(event.attempt)
++            });
++            if (recent.length > 12) recent.shift();
++        };
++    }
++    function readTrace() {
++        if (!syncTrace()) return [];
++        return recent.map(function (row) { return {...row,usage:row.usage ? {...row.usage} : null}; });
++    }
++    if (typeof global.addEventListener === 'function') global.addEventListener('pagehide', clearTrace);
+     function bindTitle(title, notify) {
+         if (!qaOnly() || !title || typeof title.addEventListener !== 'function') return;
+         var clicks = [];
+@@ -25,6 +76,7 @@
+             var next = !isEnabled();
+             try { global.sessionStorage.setItem(KEY, next ? '1' : '0'); }
+             catch (e) { if (typeof notify === 'function') notify('诊断开关不可用'); return; }
++            if (!next) clearTrace();
+             if (typeof notify === 'function')
+                 notify(next ? 'Prompt 诊断已开启：下一次发送前显示请求统计' :
+                     'Prompt 诊断已关闭');
+@@ -67,6 +119,11 @@
+     function beforeSend(messages) {
+         if (!isEnabled()) return Promise.resolve();
+         var original = Array.isArray(messages) ? messages : [];
++        var scope = global.__MAO_ACCOUNT_SCOPE__, accountId = scope?.accountId;
++        function validScope() {
++            return isEnabled() && global.__MAO_ACCOUNT_SCOPE__ === scope &&
++                (!scope || (scope.ready === true && scope.accountId === accountId));
++        }
+         return new Promise(function (resolve, reject) {
+             var overlay, card, areas = [], settled = false, viewButton;
+             function settle(send) {
+@@ -104,6 +161,18 @@
+                     ' 张。字符统计不是 Token 用量。原文仅在明确查看时生成，不写日志。';
+                 notice.style.cssText = 'margin:0;color:#777;font-size:12px;';
+                 card.appendChild(notice);
++                var previous = readTrace().filter(function (row) { return row.stage === 'attempt-terminal' || row.transport === 'completion'; }).slice(-3);
++                if (previous.length) {
++                    var metrics = doc.createElement('p');
++                    metrics.style.cssText = 'margin:0;color:#777;font-size:12px;white-space:pre-line;';
++                    metrics.textContent = '近期请求（实际返回用量）\n' + previous.map(function (row) {
++                        return (row.model || '模型未记录') + ' · ' + (row.elapsedMs === null ? '耗时未知' : row.elapsedMs + 'ms') +
++                            ' · ' + row.outcome + ' · ' + (row.usage ?
++                                '输入 ' + (row.usage.prompt_tokens ?? '未知') + ' / 输出 ' + (row.usage.completion_tokens ?? '未知') + ' Token' :
++                                '服务商未返回 Token 用量');
++                    }).join('\n');
++                    card.appendChild(metrics);
++                }
+                 var privateSection = doc.createElement('div');
+                 card.appendChild(privateSection);
+                 function addText(label, value, height) {
+@@ -122,6 +191,7 @@
+                 var footer = doc.createElement('div');
+                 footer.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;';
+                 viewButton = makeButton(doc, '查看完整原文', function () {
++                    if (!validScope()) { cancel(); return; }
+                     if (settled || areas.length || !original) return;
+                     // The explicitly requested exact messages array, never headers or credentials.
+                     try {
+@@ -136,7 +206,7 @@
+                     }
+                 });
+                 var stop = makeButton(doc, '取消发送', cancel);
+-                var finish = makeButton(doc, '关闭并继续发送', function () { settle(true); });
++                var finish = makeButton(doc, '关闭并继续发送', function () { settle(validScope()); });
+                 finish.style.background = '#111';
+                 finish.style.color = '#fff';
+                 footer.appendChild(viewButton);
+@@ -155,6 +225,6 @@
+         });
+     }
+     global.MAOMAOPromptDiagnostic = Object.freeze({
+-        isEnabled: isEnabled, bindTitle: bindTitle, beforeSend: beforeSend, summarize: summarize
++        isEnabled: isEnabled, bindTitle: bindTitle, beforeSend: beforeSend, summarize: summarize, beginTrace:beginTrace, readTrace:readTrace
+     });
+ })(window);
+-- 
+2.56.0.windows.2
+

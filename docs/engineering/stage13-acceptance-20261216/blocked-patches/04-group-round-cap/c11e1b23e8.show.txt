@@ -1,0 +1,3 @@
+c11e1b23e fix(group): cap automatic conversation and suppress capacity amplification
+ chat/chat/chat-detail.html | 20 ++++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)

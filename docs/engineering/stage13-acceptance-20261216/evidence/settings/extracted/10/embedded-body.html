@@ -1,0 +1,150 @@
+<div class="page" id="page">
+  <header class="topbar">
+    <button class="nav-action" id="backBtn" type="button" data-i18n="[ BACK ]|[ 返回 ]">[ BACK ]</button>
+    <div class="nav-title" id="navTitle" role="button" tabindex="0" data-i18n="CALL|[ 通话 ]"><strong>通话</strong><small>CALL / SETTINGS</small></div>
+    <button class="nav-action right" id="resetBtn" type="button" data-i18n="[ RESET ]|[ 重置 ]">[ RESET ]</button>
+  </header>
+
+  <main class="main" id="main">
+    <div class="micro-row">
+      <span data-i18n="CONNECTION PREFERENCES|[ 通话偏好 ]">CONNECTION PREFERENCES</span>
+      <span data-i18n="05 PARAMETERS / LOCAL|[ 05 项设置 / 本地 ]">05 PARAMETERS / LOCAL</span>
+    </div>
+
+    <section class="hero" aria-label="通话设置概览">
+      <div class="hero-main">
+        <div class="hero-copy">
+          <h1>让通话，<br>保持从容。</h1>
+          <p>在需要回应的时刻，保留一点边界。让连接有自己的节奏。</p>
+        </div>
+        <svg class="orbit" viewBox="0 0 146 146" role="img" aria-label="通话连接示意">
+          <circle class="orbit-static" cx="73" cy="73" r="61"/>
+          <circle class="orbit-static" cx="73" cy="73" r="48"/>
+          <circle class="orbit-inner" cx="73" cy="73" r="32"/>
+          <circle class="orbit-dash" cx="73" cy="73" r="55"/>
+          <path class="orbit-static" d="M73 12V28M73 118V134M12 73H28M118 73H134"/>
+          <circle class="orbit-point" cx="73" cy="12" r="2.2"/>
+          <circle class="orbit-soft" cx="116" cy="98" r="2"/>
+          <circle class="orbit-soft" cx="30" cy="45" r="1.6"/>
+          <text x="73" y="68" text-anchor="middle">CALL</text>
+          <text class="orbit-core" x="73" y="82" text-anchor="middle">LINK</text>
+          <text x="73" y="101" text-anchor="middle">01 — 05</text>
+        </svg>
+      </div>
+      <div class="hero-foot">
+        <span data-i18n="VOICE · VIDEO · PRESENCE|[ 语音 · 视频 · 在线状态 ]">VOICE · VIDEO · PRESENCE</span>
+        <span data-i18n="PREFERENCE PROFILE / 01|[ 偏好配置 / 01 ]">PREFERENCE PROFILE / 01</span>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>连接偏好</h2>
+      <span data-i18n="01 / CONNECTION|[ 01 / 连接 ]">01 / CONNECTION</span>
+    </div>
+    <section class="setting-list" aria-label="连接偏好">
+      <div class="setting-row">
+        <span class="row-no">01</span>
+        <div class="row-info">
+          <span class="row-title">默认通话方式</span>
+          <span class="row-code" data-i18n="DEFAULT CHANNEL|[ 默认通道 ]">DEFAULT CHANNEL</span>
+          <span class="row-desc">发起通话时优先使用的类型</span>
+        </div>
+        <div class="mode-choice" role="group" aria-label="默认通话方式">
+          <button type="button" data-type="voice" class="active" aria-pressed="true">语音</button>
+          <button type="button" data-type="video" aria-pressed="false">视频</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <span class="row-no">02</span>
+        <div class="row-info">
+          <span class="row-title">视频默认背景</span>
+          <span class="row-code" data-i18n="VIDEO ENVIRONMENT|[ 视频环境 ]">VIDEO ENVIRONMENT</span>
+          <span class="row-desc" id="videoBgDesc">以浅灰作为初始背景</span>
+        </div>
+        <div class="row-action">
+          <button class="value-action" id="videoBgBtn" type="button">[ 浅灰 ]</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>来电与提醒</h2>
+      <span data-i18n="02 / INTERRUPTION|[ 02 / 提醒 ]">02 / INTERRUPTION</span>
+    </div>
+    <section class="setting-list" aria-label="来电与提醒">
+      <div class="setting-row">
+        <span class="row-no">03</span>
+        <div class="row-info">
+          <span class="row-title">来电铃声</span>
+          <span class="row-code" data-i18n="INCOMING RING|[ 来电铃声 ]">INCOMING RING</span>
+          <span class="row-desc">收到通话邀请时播放提示音</span>
+        </div>
+        <div class="row-action"><button class="state-button" type="button" data-toggle="call_ringtone" aria-label="切换来电铃声">[ ON ]</button></div>
+      </div>
+      <div class="setting-row">
+        <span class="row-no">04</span>
+        <div class="row-info">
+          <span class="row-title">免打扰</span>
+          <span class="row-code" data-i18n="DO NOT DISTURB|[ 免打扰 ]">DO NOT DISTURB</span>
+          <span class="row-desc">开启后不播放来电铃声与提醒</span>
+        </div>
+        <div class="row-action"><button class="state-button off" type="button" data-toggle="call_dnd" aria-label="切换免打扰">[ OFF ]</button></div>
+      </div>
+    </section>
+
+    <div class="section-head">
+      <h2>AI 互动</h2>
+      <span data-i18n="03 / INITIATIVE|[ 03 / 主动联系 ]">03 / INITIATIVE</span>
+    </div>
+    <section class="setting-list" aria-label="AI 互动">
+      <div class="setting-row">
+        <span class="row-no">05</span>
+        <div class="row-info">
+          <span class="row-title">允许 AI 主动发起通话</span>
+          <span class="row-code" data-i18n="CHARACTER INITIATED CALL|[ 角色主动来电 ]">CHARACTER INITIATED CALL</span>
+          <span class="row-desc">允许角色在互动中主动发起来电</span>
+        </div>
+        <div class="row-action"><button class="state-button off" type="button" data-toggle="call_ai_initiate" aria-label="切换 AI 主动通话">[ OFF ]</button></div>
+      </div>
+    </section>
+
+    <p class="note"><strong>设置说明</strong>：视频背景会沿用当前选择；其余选项保留原项目的设置键与默认值。本页为独立预览，不会改写正式项目数据。</p>
+    <footer class="footer">
+      <span data-i18n="CALL CONTROL / LOCAL CONFIG|[ 通话控制 / 本地配置 ]">CALL CONTROL / LOCAL CONFIG</span>
+      <span data-i18n="PREVIEW ISOLATED|[ 预览数据隔离 ]">PREVIEW ISOLATED</span>
+    </footer>
+  </main>
+
+  <div class="overlay" id="videoOverlay" aria-hidden="true">
+    <section class="ambient-dialog" role="dialog" aria-modal="true" aria-labelledby="videoDialogTitle">
+      <header class="ambient-head">
+        <div class="ambient-kicker" data-i18n="VIDEO ENVIRONMENT / 02|[ 视频环境 / 02 ]">VIDEO ENVIRONMENT / 02</div>
+        <h3 id="videoDialogTitle">画面氛围</h3>
+        <p>为视频通话选择一种安静的背景状态。</p>
+      </header>
+      <div class="ambient-options" id="videoOptions">
+        <button class="ambient-option" type="button" data-bg="plain" aria-pressed="false">
+          <span class="ambient-no">01</span><span class="ambient-preview plain"></span><strong>浅灰</strong><small>PLAIN</small><span class="mark"></span>
+        </button>
+        <button class="ambient-option" type="button" data-bg="gradient" aria-pressed="false">
+          <span class="ambient-no">02</span><span class="ambient-preview gradient"></span><strong>柔和渐变</strong><small>GRADIENT</small><span class="mark"></span>
+        </button>
+        <button class="ambient-option" type="button" data-bg="blur" aria-pressed="false">
+          <span class="ambient-no">03</span><span class="ambient-preview blur"></span><strong>虚化氛围</strong><small>AMBIENT BLUR</small><span class="mark"></span>
+        </button>
+      </div>
+      <div class="ambient-foot"><span data-i18n="TAP TO SELECT|[ 轻触选择 ]">TAP TO SELECT</span><button type="button" data-close="videoOverlay">[ CLOSE ]</button></div>
+    </section>
+  </div>
+
+  <div class="overlay" id="resetOverlay" aria-hidden="true">
+    <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="resetDialogTitle">
+      <div class="dialog-kicker" data-i18n="RESTORE DEFAULT / CONFIRM|[ 恢复默认 / 确认 ]">RESTORE DEFAULT / CONFIRM</div>
+      <h3 id="resetDialogTitle">恢复通话设置？</h3>
+      <p class="dialog-copy">五项设置将恢复为初始状态。此操作只影响当前独立样机。</p>
+      <div class="dialog-actions"><button type="button" data-close="resetOverlay">[ CANCEL ]</button><button type="button" class="confirm" id="confirmReset">[ RESTORE ]</button></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</div>

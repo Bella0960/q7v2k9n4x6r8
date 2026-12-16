@@ -1,0 +1,4 @@
+ index.html                                      | 200 ++++++++++++------------
+ shared/js/wallpaper-store.js                    |  20 ++-
+ tests/desktop-image-resource-lifecycle.test.mjs |  66 ++++++++
+ 3 files changed, 176 insertions(+), 110 deletions(-)

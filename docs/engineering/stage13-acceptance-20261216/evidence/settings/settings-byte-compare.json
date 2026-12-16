@@ -1,0 +1,1052 @@
+{
+  "generatedAt": "2026-12-16T10:19:48.973Z",
+  "settingsPath": "D:/MAOMAO/worktrees/mao-cumulative-20261216/settings/settings.html",
+  "sourceDir": "D:/MAOMAO/handoff/settings-r3-incoming/extracted/pages",
+  "pageCount": 13,
+  "result": [
+    {
+      "key": "01",
+      "file": "01-account-security-v19-cold-mist-v1(1).html",
+      "embedded": {
+        "body": 5722,
+        "css": 10007,
+        "scripts": [
+          5822
+        ],
+        "bodySha": "ef6cbf3677d5f01c0d8285104787f108dc7886038d85ab6640c15b6f1f70bfb2",
+        "cssSha": "ad29e499b6a4acee21cffd84b82119d3f9ecbfc7c9d8365d94beb1c30a15e0fd",
+        "scriptSha": [
+          "72a84e5c5be6cfe5bbb411ff408b19ce955ed94021281bcea7083e235c892df0"
+        ]
+      },
+      "source": {
+        "bodyRaw": 11563,
+        "bodyNoScripts": 5724,
+        "css": 10004,
+        "scripts": [
+          5822
+        ],
+        "bodySha": "f6c6b812b71ce00d6ec8fbee35afce61420e9883268550ddba12e9277b2ee7d8",
+        "cssSha": "65144af9fe80732d55ba1d2bc2f86525ca768ddc4cbd370e62f95af75726b0e6",
+        "scriptSha": [
+          "72a84e5c5be6cfe5bbb411ff408b19ce955ed94021281bcea7083e235c892df0"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": true
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 304,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:#F4F6F7;color:var(--ink);scrollbar-width:none}:host{font-family:var",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:#F4F6F7;color:var(--ink);scrollbar-width:none}:host{font-family:var("
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"atmosphere\" aria-hidden=\"true\"><div class=\"wallpaper-layer\"></div></div>\n<main class=\"p",
+          "actual": "<div class=\"atmosphere\" aria-hidden=\"true\"><div class=\"wallpaper-layer\"></div></div>\n<main class=\"pa"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;\n  --ink:#111;\n  --body:#333;\n  --muted:#999;\n  --faint:#BDBDBD;\n  --line:",
+          "actual": " :host {\n  --paper:#F7F7F7;\n  --ink:#111;\n  --body:#333;\n  --muted:#999;\n  --faint:#BDBDBD;\n  --line"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:#88",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:#88"
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "02",
+      "file": "02-02-ai-connections-preview.html",
+      "embedded": {
+        "body": 4824,
+        "css": 8110,
+        "scripts": [
+          4251
+        ],
+        "bodySha": "9b2ad53fc4a4f110d8fc3cd34815d90667e62d8cc8d1e4fefe86428634e07993",
+        "cssSha": "5b84a44ed7c725cf8487a6ada33663100a49e26c584d6e2ceb24361c2f8f0ff2",
+        "scriptSha": [
+          "80172f1ec47efc921228fd4deaf76b6ffd9bc5d3dae297799ddb79bba05de853"
+        ]
+      },
+      "source": {
+        "bodyRaw": 9095,
+        "bodyNoScripts": 4827,
+        "css": 8107,
+        "scripts": [
+          4251
+        ],
+        "bodySha": "7a4c99f4624ff756dd9acd2dcc04f99d3e98a45346747120f6155ab6975eda23",
+        "cssSha": "60274fd57fd549655a537175c1486137fbd57c460e709fb638e79f3cbcf524ab",
+        "scriptSha": [
+          "80172f1ec47efc921228fd4deaf76b6ffd9bc5d3dae297799ddb79bba05de853"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": true
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 301,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"rail\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"micro-head\"><span>02 ",
+          "actual": "<div class=\"rail\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"micro-head\"><span>02 /"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#888;--faint:#A0A0A0;--line:#EAEAEA;--wine:#88",
+          "actual": " :host {--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#888;--faint:#A0A0A0;--line:#EAEAEA;--wine:#8"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#888;--faint:#A0A0A0;--line:#EAEAEA;--wine:#8860",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#888;--faint:#A0A0A0;--line:#EAEAEA;--wine:#8860"
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "03",
+      "file": "03-voice-synthesis-v19-cold-mist-v3.html",
+      "embedded": {
+        "body": 5706,
+        "css": 15057,
+        "scripts": [
+          4717
+        ],
+        "bodySha": "0eba3774fc1d24ea95e13c4f7e1065e9c32d45ab938285bd6938a40121464b76",
+        "cssSha": "211e273d8880ed20f0817d8b7be745ef196056b9a6e3cf06f1dc493bfa84f719",
+        "scriptSha": [
+          "a7dd92fd81ad9c2a3b1eb7780bb848af7d5d2f0a199b7c1ffbb6ea84c349b915"
+        ]
+      },
+      "source": {
+        "bodyRaw": 10451,
+        "bodyNoScripts": 5709,
+        "css": 15053,
+        "scripts": [
+          4725
+        ],
+        "bodySha": "d1aa72ec98d5b42942ea7c66d7e4bae964b9cd8dea6521fb3fe13a1f1f073c67",
+        "cssSha": "56254e61275914c613f587e69898448af51c2caa2d96a0bdfd04c8d7a770abf4",
+        "scriptSha": [
+          "3440a1afb1142aeebb5771fd8471c4d510aae892dcd4fc41acf5bd39cc00b4a2"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 323,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:#EEF2F4;color:var(--ink);scrollbar-width:none}:host{font-family:var",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:#EEF2F4;color:var(--ink);scrollbar-width:none}:host{font-family:var("
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div><div class=\"snow\" id=\"snow\" aria-hidden=\"true\"></div",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div><div class=\"snow\" id=\"snow\" aria-hidden=\"true\"></div>"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F5F7F8;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,1",
+          "actual": " :host {--paper:#F5F7F8;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F5F7F8;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,151",
+          "actual": ":host{--paper:#F5F7F8;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,151"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 4222,
+              "expected": "nfigured:state.credentialsSaved};try{localStorage.setItem('v19-voice-page-preview',JSON.stringify(safe));toast('页面设置预览已保存（不保存 API Key）')}catch{toast('当前浏览器不允许本地",
+              "actual": "nfigured:state.credentialsSaved};try{localStorage.setItem('voice_settings',JSON.stringify(safe));toast('页面设置预览已保存（不保存 API Key）')}catch{toast('当前浏览器不允许本地保存')}});"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "04",
+      "file": "04-cloud-devices-v19-cold-mist-v2(1).html",
+      "embedded": {
+        "body": 9465,
+        "css": 12848,
+        "scripts": [
+          6231
+        ],
+        "bodySha": "8c2a8a0eb42941743c3adc5cb98264cc1a0f84663561630b63a329c1b79d4c17",
+        "cssSha": "0f49b88db8146708237f40c60b2d975052e8ffd1d112fa484e938f8d57b47161",
+        "scriptSha": [
+          "ee5e52cceb1cd27c1a1c9dff93e59f44b207ca68eca081f2000972ee9436fdd1"
+        ]
+      },
+      "source": {
+        "bodyRaw": 15738,
+        "bodyNoScripts": 9468,
+        "css": 12844,
+        "scripts": [
+          6253
+        ],
+        "bodySha": "c78aa0d0c7f2ca773622908577563d47ae4365be3d1ff95badb89dd25f8e131b",
+        "cssSha": "c0466e47065dab49f3ae0113e43f1b7b68b9f0af66e06a5376d6f92baec502ca",
+        "scriptSha": [
+          "38a72611308f2224eb5fb3929dde19c8b3238d0c7b38b65eea8ce76ca483661d"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 323,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:#F3F6F7;color:var(--ink);scrollbar-width:none}:host{font-family:var",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:#F3F6F7;color:var(--ink);scrollbar-width:none}:host{font-family:var("
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div><div class=\"snow\" id=\"snow\" aria-hidden=\"true\"></div",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div><div class=\"snow\" id=\"snow\" aria-hidden=\"true\"></div>"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F7F7F7;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,1",
+          "actual": " :host {--paper:#F7F7F7;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,151",
+          "actual": ":host{--paper:#F7F7F7;--ink:#171B1D;--body:#424B4E;--muted:#929DA0;--pale:#B8C2C5;--line:rgba(133,151"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 5351,
+              "expected": "lue,permissions:currentPermissions()};localStorage.setItem('v19-cloud-device-preview',JSON.stringify(data))}\n$('savePermissions').addEventListener('click',()=>{",
+              "actual": "lue,permissions:currentPermissions()};localStorage.setItem('cloud_devices',JSON.stringify(data))}\n$('savePermissions').addEventListener('click',()=>{try{persist"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "05",
+      "file": "05-appearance-display-v19-cold-mist-v4-icon-only.html",
+      "embedded": {
+        "body": 17275,
+        "css": 25352,
+        "scripts": [
+          6820
+        ],
+        "bodySha": "9ebddee15923c8cb7febd2cdb46fe714c7071ef0b6be3557de7a14c131e0283d",
+        "cssSha": "202bca0a53b667bebc68ee68b2e824bffb020b58890ec800e82703fc57686b89",
+        "scriptSha": [
+          "4dd4a9d08d0856393438783e55f41c613d6e6b900b7efa5819411890ed5fa492"
+        ]
+      },
+      "source": {
+        "bodyRaw": 24118,
+        "bodyNoScripts": 17278,
+        "css": 25638,
+        "scripts": [
+          6823
+        ],
+        "bodySha": "56f9e166bde91c2eaaef549cadfcd61e90bf2eea12283830ff52c9d956ce65e2",
+        "cssSha": "de1e8ebf9dcd3447ed3f23dd107e9aefa991ac5cd19bb2be70f90fbd0f986038",
+        "scriptSha": [
+          "ce1296aacd868edef664f30fd7a95987e0ae3d6c43abc0a76fc2e91510c024e8"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 419,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"shell\" id=\"mainPage\">\n  <div class=\"to",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"shell\" id=\"mainPage\">\n  <div class=\"top"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--",
+          "actual": " :host {--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;-"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--ru",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--ru"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 6387,
+              "expected": "mTheme.get(),motion:motion.get()};try{localStorage.setItem('v19-appearance-preview',JSON.stringify(data));toast('外观设置已保存到当前浏览器预览')}catch{toast('当前浏览器不允许本地保存')}}",
+              "actual": "mTheme.get(),motion:motion.get()};try{localStorage.setItem('appearance_settings',JSON.stringify(data));toast('外观设置已保存到当前浏览器预览')}catch{toast('当前浏览器不允许本地保存')}});\n"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "06",
+      "file": "06-regex-filter-v19-cold-mist-v2-spacing.html",
+      "embedded": {
+        "body": 7424,
+        "css": 9765,
+        "scripts": [
+          10067
+        ],
+        "bodySha": "93d85e0fd4964f3ff98f4d828563842196cda52e5ec74f99dad09c226a12f38f",
+        "cssSha": "80b54dec623c4d0b5f3045faf0fab021b02f94b223a373b957daf4618119e1e8",
+        "scriptSha": [
+          "55f3dbfa9a9ed00040b786b4ce279091b67aab8650d62388724e0b343a32bbd1"
+        ]
+      },
+      "source": {
+        "bodyRaw": 17525,
+        "bodyNoScripts": 7428,
+        "css": 9762,
+        "scripts": [
+          10080
+        ],
+        "bodySha": "c320b5e9239b3f019403a8eceb148f703dbb2743beb06005a5c9baf1e9f58404",
+        "cssSha": "f567e3587cead8a4d3088a70151d5f772826b8088986966fa85745e07606ac3f",
+        "scriptSha": [
+          "37aa95bdf52d1bc231742f7e748b5a289bca811c545352917a5c22f783443d93"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 420,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SY",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SYS"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;\n  --ink:#111111;\n  --body:#333333;\n  --muted:#999999;\n  --pale:#C0C0C0;\n ",
+          "actual": " :host {\n  --paper:#F7F7F7;\n  --ink:#111111;\n  --body:#333333;\n  --muted:#999999;\n  --pale:#C0C0C0;\n"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--ru",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--ru"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 41,
+              "expected": "\n'use strict';\nconst PREVIEW_KEY = 'regex-filter-v19-preview';\nconst DEFAULT_RULES = [\n  {id:'r_builtin_codeblock',name:'代码块提取',pattern:'^```",
+              "actual": "\n'use strict';\nconst PREVIEW_KEY = 'regex_rules';\nconst DEFAULT_RULES = [\n  {id:'r_builtin_codeblock',name:'代码块提取',pattern:'^```(?:json)?\\\\s*"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "07",
+      "file": "07-companion-protocol-v19-cold-mist-v1(1).html",
+      "embedded": {
+        "body": 4395,
+        "css": 7954,
+        "scripts": [
+          3877
+        ],
+        "bodySha": "907bfd042daf235ea6ec30d5810666f674c785481238400a2c7411e54685bbe4",
+        "cssSha": "71a22559c54884fca2d58859d76a81a48d434f42db51bf9d04642d347f75225b",
+        "scriptSha": [
+          "ffafc1dcaaacfc5a7e3e3cebb47e398349e5f9e464bcfef1b27072aec684483a"
+        ]
+      },
+      "source": {
+        "bodyRaw": 8311,
+        "bodyNoScripts": 4398,
+        "css": 7951,
+        "scripts": [
+          3896
+        ],
+        "bodySha": "12bd1e60157d8edd258281b6e0148dc1e41dd3941908d07fa11aebe413c43949",
+        "cssSha": "b5b98afa0e7ca866c6d265e3d60f5b405e0242e167aece725da7a499d1923f5f",
+        "scriptSha": [
+          "908f0e503475718dccc2cc72e86628469a313c0b328033a4fb26be99a70e1cba"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 404,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SY",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SYS"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;\n  --pale:#C0C0C0;--line:#EAE",
+          "actual": " :host {\n  --paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;\n  --pale:#C0C0C0;--line:#EA"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--wi",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111111;--body:#333333;--muted:#999999;--pale:#C0C0C0;--line:#EAEAEA;--wi"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 35,
+              "expected": "\n'use strict';\nconst PREVIEW_KEY='companion-protocol-v19-local-preview';\nconst DEFAULT_PROTOCOL='你需要遵守用户明确设定的互动规则。\\n保持角色设定、长期记忆与世界书的边界，",
+              "actual": "\n'use strict';\nconst PREVIEW_KEY='chat_rp_protocol_';\nconst DEFAULT_PROTOCOL='你需要遵守用户明确设定的互动规则。\\n保持角色设定、长期记忆与世界书的边界，不擅自覆盖角色资料。\\n优先保持对话自"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "08",
+      "file": "08-external-tools-plugins-v19-cold-mist-v2-structure.html",
+      "embedded": {
+        "body": 6667,
+        "css": 10751,
+        "scripts": [
+          4552
+        ],
+        "bodySha": "dd3eacc9e8feb9f8d1bc8c446dd6d8f26ac7548c8bc5fcb9a5fc94eeb07abfbc",
+        "cssSha": "b6358afd66e2f180f5b34e0633faec06797d38096ca5869eac0428392be5df47",
+        "scriptSha": [
+          "c192bd304398fa1bb512d8f9f33d3b09f3926c3c90c847deb2ab09c04d18aea7"
+        ]
+      },
+      "source": {
+        "bodyRaw": 11149,
+        "bodyNoScripts": 6565,
+        "css": 10748,
+        "scripts": [
+          4567
+        ],
+        "bodySha": "0a6023e1fe6f5b1b6d58c76d50f7a08048a6e95a6de87c7b997936fa6dea34b2",
+        "cssSha": "3959b3641aa95e08974c11dbd4a9d786b691eebafbac338c3350708d152550fd",
+        "scriptSha": [
+          "ea77bf72f2772359bd9e66ca05921663269a08724a80123000f375a8c8142cf5"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": false,
+        "css": false
+      },
+      "normalized": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 409,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SY",
+          "actual": "<div class=\"backdrop\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>SYS"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;--ink:#111;--body:#383838;--muted:#969696;--pale:#C4C4C4;\n  --line:rgba(14",
+          "actual": " :host {\n  --paper:#F7F7F7;--ink:#111;--body:#383838;--muted:#969696;--pale:#C4C4C4;\n  --line:rgba(1"
+        },
+        "compactBody": {
+          "index": 439,
+          "expected": "-meta\"><span>EXTERNALTOOLS/CONTROLCENTER</span><strong>LOCALPREVIEW</strong></div><navclass=\"view-nav\"role=\"tablist\"aria-label=\"外部工具管理视图\"><buttonclass=\"view-tab",
+          "actual": "-meta\"><span>EXTERNALTOOLS/CONTROLCENTER</span><strong>LOCALCONTROL</strong></div><navclass=\"view-nav\"role=\"tablist\"aria-label=\"外部工具管理视图\"><buttonclass=\"view-tab"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#383838;--muted:#969696;--pale:#C4C4C4;--line:rgba(143,160,16",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#383838;--muted:#969696;--pale:#C4C4C4;--line:rgba(143,160,16"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 34,
+              "expected": "\n'use strict';\nconst KEY='external-tools-v19-v2-preview-services';\nconst $=id=>document.getElementById(id);\nlet services=readServices(",
+              "actual": "\n'use strict';\nconst KEY='external_tools_services';\nconst $=id=>document.getElementById(id);\nlet services=readServices(),editingId=nul"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false,
+      "bodyReplacement": {
+        "prefix": 439,
+        "suffix": 269,
+        "expected": "PREVIEW</strong></div><navclass=\"view-nav\"role=\"tablist\"aria-label=\"外部工具管理视图\"><buttonclass=\"view-tab\"type=\"button\"role=\"tab\"id=\"tab-services\"aria-controls=\"view-services\"aria-selected=\"true\"data-view=\"services\"><spanclass=\"tab-index\">01</span><spanclass=\"tab-name\">SERVICES</span></button><buttonclas",
+        "actual": "CONTROL</strong></div><navclass=\"view-nav\"role=\"tablist\"aria-label=\"外部工具管理视图\"><buttonclass=\"view-tab\"type=\"button\"role=\"tab\"id=\"tab-services\"aria-controls=\"view-services\"aria-selected=\"true\"data-view=\"services\"><spanclass=\"tab-index\">01</span><spanclass=\"tab-name\">SERVICES</span></button><buttonclas"
+      }
+    },
+    {
+      "key": "09",
+      "file": "09-chat-experience-v19-cold-mist-v2(3).html",
+      "embedded": {
+        "body": 14532,
+        "css": 12057,
+        "scripts": [
+          15117
+        ],
+        "bodySha": "814bc5a16a0f5bea2a36385fa74055e5b6b855570b288e1977367fc149060d62",
+        "cssSha": "d3b806993fb44792e981eadb5b1fa6e9c1d7ce020e417347e298a60b1a7f576c",
+        "scriptSha": [
+          "55f3f8fd706fce9245e6b7d916004548731fcdb7bb5a78de6183053872a1b3c8"
+        ]
+      },
+      "source": {
+        "bodyRaw": 29675,
+        "bodyNoScripts": 14535,
+        "css": 12054,
+        "scripts": [
+          15123
+        ],
+        "bodySha": "7819edc05a340b0a8e013f4d669ef3d84947f597b01be4e1230b7d18c2cc7a9f",
+        "cssSha": "a9d6cd2e8ffe490ea7253fa7ccf268ef5735c9859ede78e33b4da8a638185a23",
+        "scriptSha": [
+          "02f5c96e4b9685dbfe4bb722903c9070e861850598fea7191eb113de68bfe409"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 303,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-famil",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{min-height:100%;background:var(--paper);color:var(--ink);scrollbar-width:none}:host{font-family"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"atmosphere\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>",
+          "actual": "<div class=\"atmosphere\" aria-hidden=\"true\"></div>\n<main class=\"page\">\n  <div class=\"topline\"><span>S"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:#",
+          "actual": " :host {--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:#88",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#EAEAEA;--accent:#88"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 71,
+              "expected": "t';\nconst $=id=>document.getElementById(id);\nconst KEY='chat-experience-v19-v2-preview';\nconst LANGS=[['zh','中文','简体中文'],['en','English','英语回复，下方保留中文翻译'],['ja',",
+              "actual": "t';\nconst $=id=>document.getElementById(id);\nconst KEY='chat_experience_settings';\nconst LANGS=[['zh','中文','简体中文'],['en','English','英语回复，下方保留中文翻译'],['ja','日本語',"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "10",
+      "file": "10-call-settings-v19-cold-mist-v1.html",
+      "embedded": {
+        "body": 7555,
+        "css": 12130,
+        "scripts": [
+          4897
+        ],
+        "bodySha": "11c39aa14188e7bd65fffdd92478f5f7ddf06d30200e8872e5ae00d9020dbbd4",
+        "cssSha": "127ab3b2e6d5cbdf794879726fce00db476507a673e76f8f518df42aee96ed91",
+        "scriptSha": [
+          "e1d30834c0672a165cfb50ad2efe37165ad9231307f5ef264e0d82fcf58b26bc"
+        ]
+      },
+      "source": {
+        "bodyRaw": 12484,
+        "bodyNoScripts": 7558,
+        "css": 12127,
+        "scripts": [
+          4909
+        ],
+        "bodySha": "ce862dd546887d5e908264f1b0beab984164a9d900384bf1c2e98a14caf30da6",
+        "cssSha": "ce7cf2dc8109bd3941fe871a3425e482936e43727f747e6453dd6ed6b2e04a56",
+        "scriptSha": [
+          "9c0e52d1b47fe8bc9f302411869d80492e5560768c4e9aaada076f7c56f96eaa"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 296,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif)",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif);"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" ",
+          "actual": "<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" t"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;\n  --line:#EAEAEA;--wi",
+          "actual": " :host {\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;\n  --line:#EAEAEA;--w"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--wine:#8860",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--wine:#8860"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 60,
+              "expected": "\n(() => {\n  'use strict';\n  const STORAGE_KEY='call_settings_v19_preview';\n  const DEFAULTS={call_default_type:'voice',call_video_bg:'plain',call_ringtone:true,",
+              "actual": "\n(() => {\n  'use strict';\n  const STORAGE_KEY='call_settings';\n  const DEFAULTS={call_default_type:'voice',call_video_bg:'plain',call_ringtone:true,call_dnd:fal"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "11",
+      "file": "11-sticker-manager-v19-cold-mist-v1.html",
+      "embedded": {
+        "body": 4923,
+        "css": 8718,
+        "scripts": [
+          17177
+        ],
+        "bodySha": "534eb9c663461db8a1c669805f7b5003d4b86cf4f8c4eb3c6f486c1330f5ccaa",
+        "cssSha": "49b7e39633ff8d4818a5c64fb2cab9843dafe5a5057d34a1ab59c1aafe4fe25f",
+        "scriptSha": [
+          "7504e41aa67d6c6a9aab755841b6f281c98da203c9352f71981d362c60c4fe98"
+        ]
+      },
+      "source": {
+        "bodyRaw": 21021,
+        "bodyNoScripts": 4926,
+        "css": 8715,
+        "scripts": [
+          16078
+        ],
+        "bodySha": "3703db901ef1017e2530184874239eb3e1762b731f3bf144b1eaf01121f7e382",
+        "cssSha": "faccafcc1af99e5b381fafea0d87ce74e57909fa2c6dfe1653a217caf4ee0011",
+        "scriptSha": [
+          "10b7cdabf0e23c750fac5822bbb20a0533ac8b5974d695fb87cdd8400e7ae6d3"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 296,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif)",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif);"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" ",
+          "actual": "<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" t"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;\n  --line:#EAEAEA;--wi",
+          "actual": " :host {\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;\n  --line:#EAEAEA;--w"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--wine:#8860",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--wine:#8860"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 109,
+              "expected": " sticker_libraries。\n  const STORAGE_KEY = 'sticker_libraries_v19_preview';\n  const $ = (id) => document.getElementById(id);\n  let currentLibId = null;\n  let bat",
+              "actual": " sticker_libraries。\n  const STORAGE_KEY = 'sticker_libraries';\n  const $ = (id) => document.getElementById(id);\n  let currentLibId = null;\n  let batchQueue = []"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "12",
+      "file": "12-data-backup-v19-cold-mist-v1.html",
+      "embedded": {
+        "body": 7953,
+        "css": 12200,
+        "scripts": [
+          8640
+        ],
+        "bodySha": "4d82208077974c493ce1c51a753b6e4c4f8a02ce8236ca466d1dfebc5677058e",
+        "cssSha": "ee09525811c67d93ea36fc8557be98f722582e75bb4fad85af9cc43a62b3f504",
+        "scriptSha": [
+          "46b940e94a18b9aa06d04b0a726c9a2e209ac81fbcbcdf5584d1622b2d5bc47f"
+        ]
+      },
+      "source": {
+        "bodyRaw": 15513,
+        "bodyNoScripts": 7956,
+        "css": 12197,
+        "scripts": [
+          7540
+        ],
+        "bodySha": "c85390d2e42d465e89d5fbe057538b47eb414f37f6f6a889906764ffbe3f8213",
+        "cssSha": "01640f0b515599513c1b5dfda42c2106964a273b2e8607867151c5faa4078188",
+        "scriptSha": [
+          "0786645292b42a931cc606c67044a24dcdee81724c7c8442af54ffa35aadee02"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": false
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": false
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 296,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif)",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif);"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" ",
+          "actual": "<div class=\"page\" id=\"page\">\n  <header class=\"topbar\">\n    <button class=\"nav-action\" id=\"backBtn\" t"
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;\n  --line:#E9E9E9;--wi",
+          "actual": " :host {\n  --paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;\n  --line:#E9E9E9;--w"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#8860",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#8860"
+        },
+        "scripts": {
+          "sourceCount": 1,
+          "embeddedCount": 1,
+          "perScript": [
+            {
+              "index": 7534,
+              "expected": "{...x})),selected:()=>selected,validateArchive,open,close};\n})();\n",
+              "actual": "{...x})),selected:()=>selected,validateArchive,open,close};\n\n  /* V9 真实业务：接正式备份/恢复引擎（复用 settings/js/backup.js，不显示旧版界面） */\n  try {\n    const eng = window.MAOMAOB"
+            }
+          ]
+        }
+      },
+      "hostScopedCss": false
+    },
+    {
+      "key": "13",
+      "file": "13-advanced-tools-v19-cold-mist-v2-overview.html",
+      "embedded": {
+        "body": 8215,
+        "css": 13486,
+        "scripts": [
+          18889
+        ],
+        "bodySha": "cc62b797b814d79f806bdd38de2894ed2379a62b3745de96d58ac8c18d4546a2",
+        "cssSha": "b308507a3c289304c2890ebffb08687835b3585d573ce43a836e9af0c2e1b2b2",
+        "scriptSha": [
+          "0eec82f3d2737edf4bac340c0ef28f408f7a799cb3606f4bd7fa140c67de43b8"
+        ]
+      },
+      "source": {
+        "bodyRaw": 27124,
+        "bodyNoScripts": 8218,
+        "css": 13482,
+        "scripts": [
+          18889
+        ],
+        "bodySha": "af8f841707b484d5ba9301586f38de6f96c1ebbffc8f05e3f01a50623113560d",
+        "cssSha": "ed6629ce6ba7f525ced08c2c32a3511d5ef7290dc1d3bfbb4065aafeded1fe27",
+        "scriptSha": [
+          "0eec82f3d2737edf4bac340c0ef28f408f7a799cb3606f4bd7fa140c67de43b8"
+        ]
+      },
+      "exact": {
+        "body": false,
+        "css": false,
+        "scripts": true
+      },
+      "trimmed": {
+        "body": true,
+        "css": false
+      },
+      "normalized": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "compact": {
+        "body": true,
+        "css": false,
+        "scripts": true
+      },
+      "diffs": {
+        "hostScopedCss": {
+          "index": 295,
+          "expected": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,:host{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif)",
+          "actual": "in:0;padding:0;-webkit-tap-highlight-color:transparent}html,body{width:100%;height:100%;background:var(--paper);color:var(--ink)}:host{font-family:var(--serif);"
+        },
+        "body": {
+          "index": 0,
+          "expected": "\n<div class=\"page\" id=\"page\">\n<header class=\"topbar\">\n  <button class=\"nav-action\" id=\"backBtn\" type",
+          "actual": "<div class=\"page\" id=\"page\">\n<header class=\"topbar\">\n  <button class=\"nav-action\" id=\"backBtn\" type="
+        },
+        "css": {
+          "index": 0,
+          "expected": "\n:root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#88",
+          "actual": " :host {--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#8"
+        },
+        "compactCss": {
+          "index": 1,
+          "expected": ":root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#8860",
+          "actual": ":host{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#BDBDBD;--line:#E9E9E9;--wine:#8860"
+        }
+      },
+      "hostScopedCss": false
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+From 7848c70bedea40704d8f7d4d48cc226406fad627 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 16:07:34 +0800
+Subject: [PATCH] test(group): preserve hard cap with tokenized delayed
+ follow-up
+
+---
+ tests/group-auto-round-hard-cap.test.mjs | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/tests/group-auto-round-hard-cap.test.mjs b/tests/group-auto-round-hard-cap.test.mjs
+index 08edf392c..2b7e940b6 100644
+--- a/tests/group-auto-round-hard-cap.test.mjs
++++ b/tests/group-auto-round-hard-cap.test.mjs
+@@ -20,7 +20,9 @@ test('initial plus follow-ups never exceed three even with an arbitrarily long m
+ });
+ test('the real dispatch and queued callbacks guard excessive depth and hidden pages', () => {
+   assert.match(html, /isGroupChat && isGroupFollowup && \(groupAutoDepth > 2/);
+-  assert.match(html, /followupToken !== groupAutoFollowupToken \|\| document\.hidden/);
+-  assert.match(html, /activityToken !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /token !== groupAutoFollowupToken \|\| document\.hidden/);
++  assert.match(html, /queueGroupTurn\(groupAutoDepth \+ 1,/);
++  assert.match(html, /queueGroupTurn\(0, false,/);
++  assert.match(html, /groupDispatchEpoch === groupAutoFollowupToken/);
+   assert.match(html, /disableFallback: isGroupChat/);
+ });
+-- 
+2.56.0.windows.2
+

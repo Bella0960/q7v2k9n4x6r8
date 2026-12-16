@@ -1,0 +1,17 @@
+{
+  "serial": "4c68e8d",
+  "model": "MI PAD 4",
+  "android": "8.1.0",
+  "sdk": "27",
+  "browser": "versionName=10.4.8",
+  "size": "Physical size: 1200x1920",
+  "density": "Physical density: 320",
+  "accelerometer_rotation": "0",
+  "user_rotation": "0",
+  "release": "10eb8c53c67ca5b3d8c0d819",
+  "port": 4397,
+  "portraitKeyboard": "FAIL: mInputShown=true; composer not visible above IME",
+  "landscapeKeyboard": "FAIL/RISK: mInputShown=true; composer controls not visible, only clipped input area",
+  "proxyChanged": false,
+  "dailyPhoneTouched": false
+}

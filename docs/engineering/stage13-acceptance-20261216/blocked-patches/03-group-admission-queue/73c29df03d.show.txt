@@ -1,0 +1,3 @@
+73c29df03 fix(group): cap automatic conversation and suppress capacity amplification
+ tests/chat-service.test.mjs | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)

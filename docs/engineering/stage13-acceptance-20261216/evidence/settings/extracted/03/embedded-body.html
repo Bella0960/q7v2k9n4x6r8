@@ -1,0 +1,55 @@
+<div class="backdrop" aria-hidden="true"></div><div class="snow" id="snow" aria-hidden="true"></div>
+<main class="shell" id="main">
+  <div class="top"><span>PERSONAL SYSTEM / SETTINGS</span><span>03 — TTS</span></div>
+  <header class="hero"><h1>语音合成</h1><div class="hero-code"><strong>VOICE</strong><span>ENGINE / 03</span></div></header>
+  <div class="hairline"></div>
+  <section class="sound-field" aria-label="语音引擎状态示意"><div class="sound-core"><div class="sound-mark" id="soundMark" aria-hidden="true"><i style="--h:4px"></i><i style="--h:9px"></i><i style="--h:15px"></i><i style="--h:23px"></i><i style="--h:13px"></i><i style="--h:29px"></i><i style="--h:19px"></i><i style="--h:37px"></i><i style="--h:25px"></i><i style="--h:43px"></i><i style="--h:17px"></i><i style="--h:31px"></i><i style="--h:21px"></i><i style="--h:35px"></i><i style="--h:14px"></i><i style="--h:8px"></i><i style="--h:4px"></i></div><div class="sound-state" id="engineState"><b>●</b> SERVICE NOT CONFIGURED</div></div></section>
+  <div class="engine-row"><div class="engine-name"><strong>MiniMax</strong><span>TEXT TO SPEECH</span></div><div class="power"><span id="powerText">DISABLED</span><button id="powerToggle" type="button" aria-label="启用语音合成" aria-pressed="false"></button></div></div>
+
+  <section class="flow" aria-label="语音合成设置流程">
+    <div class="flow-step current" id="stepService">
+      <div class="step-head"><div class="step-label"><span class="step-no">01</span><span class="step-title">接入语音服务</span></div><span class="step-status" id="serviceStatus">WAITING</span></div>
+      <div class="step-body"><button class="step-action" id="openService" type="button"><span class="action-main" id="serviceActionText">先填写 API Key 与 Group ID</span><span class="action-code">[ CONFIGURE ]</span></button></div>
+    </div>
+    <div class="flow-step" id="stepModel">
+      <div class="step-head"><div class="step-label"><span class="step-no">02</span><span class="step-title">选择语音模型</span></div><span class="step-status ready" id="modelStatus">SPEECH-01</span></div>
+      <div class="step-body"><div class="model-picks" id="modelPicks">
+        <button class="model-pick selected" data-model="speech-01" type="button"><span class="model-index">MODEL / 01</span><strong>speech-01</strong><small>性价比优先</small></button>
+        <button class="model-pick" data-model="speech-02" type="button"><span class="model-index">MODEL / 02</span><strong>speech-02</strong><small>多语种 / 拟真</small></button>
+      </div></div>
+    </div>
+    <div class="flow-step" id="stepBinding">
+      <div class="step-head"><div class="step-label"><span class="step-no">03</span><span class="step-title">分配角色音色</span></div><span class="step-status" id="bindingStatus">NOT SET</span></div>
+      <div class="step-body"><div class="binding-summary"><span id="bindingSummary">尚未添加角色音色</span><button id="openBindings" type="button">[ MANAGE ]</button></div></div>
+    </div>
+  </section>
+
+  <section class="preview">
+    <div class="preview-head"><strong>试听</strong><span>LOCAL PREVIEW / DEMO ONLY</span></div>
+    <textarea class="preview-input" id="previewText" rows="1" placeholder="输入一小段文字，体验试听入口……"></textarea>
+    <div class="preview-foot"><small>当前样机不向 MiniMax 发送请求</small><button class="preview-btn" id="previewButton" type="button">[ PLAY PREVIEW ]</button></div>
+  </section>
+  <div class="bottom"><div class="save-row"><span>VOICE ENGINE / LOCAL PREVIEW</span><button id="saveAll" type="button">[ SAVE SETTINGS ]</button></div><div class="footcode"><span>VOICE SYSTEM / 03</span><span>ARCHIVE EDITION</span></div></div>
+</main>
+
+<section class="subpage" id="servicePage" aria-hidden="true">
+  <div class="subtop"><button type="button" data-back="servicePage">[ BACK ]</button><span>VOICE SERVICE / 03.1</span></div>
+  <header class="subhero"><h2>接入语音服务</h2><span>MINIMAX API</span></header>
+  <p class="subnote">先选择服务区域，再填写对应账户的凭据。API Key 与 Group ID 来自 MiniMax 控制台。</p>
+  <div class="kicker">01 / SERVICE REGION</div>
+  <div class="regions" id="regions"><button class="region active" type="button" data-region="cn"><strong>MAINLAND / CN</strong><small>官方大陆版</small></button><button class="region" type="button" data-region="global"><strong>GLOBAL</strong><small>国际版</small></button></div>
+  <div class="credential"><label for="apiKey">API Key</label><div class="credential-line"><input id="apiKey" type="password" placeholder="粘贴你的 API Key" autocomplete="off" spellcheck="false"><button id="revealKey" type="button">[ SHOW ]</button></div></div>
+  <div class="credential"><label for="groupId">Group ID</label><div class="credential-line"><input id="groupId" type="text" placeholder="输入账户对应的 Group ID" autocomplete="off" spellcheck="false"></div></div>
+  <div class="subsave"><span>CREDENTIALS / PRIVATE</span><button id="saveService" type="button">[ SAVE SERVICE ]</button></div>
+</section>
+
+<section class="subpage" id="bindingsPage" aria-hidden="true">
+  <div class="subtop"><button type="button" data-back="bindingsPage">[ BACK ]</button><span>VOICE PROFILE / 03.2</span></div>
+  <header class="subhero"><h2>分配角色音色</h2><span>VOICE ID</span></header>
+  <p class="subnote">把你已经选好的 Voice ID 填到对应角色名下。每个角色可以单独绑定；这里不创建或修改音色。</p>
+  <div class="bindings-list" id="bindingsList">
+    <div class="bind-item"><div class="bind-item-head"><strong>当前角色</strong><span>VOICE ID / CURRENT</span></div><input type="text" data-role="current" placeholder="输入该角色的 Voice ID" autocomplete="off"></div>
+  </div>
+  <div class="bind-actions"><button id="addCharacter" type="button">[ + ADD CHARACTER ]</button><button id="saveBindings" type="button">[ SAVE BINDINGS ]</button></div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>

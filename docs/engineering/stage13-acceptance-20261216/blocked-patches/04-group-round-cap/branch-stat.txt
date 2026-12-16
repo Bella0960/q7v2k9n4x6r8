@@ -1,0 +1,6 @@
+ chat/chat/chat-detail.html                | 55 ++++++++++++++++++++++++-------
+ shared/js/phone/chat-service.js           |  9 +++--
+ tests/chat-service.test.mjs               | 13 ++++++++
+ tests/chat-single-send-admission.test.mjs | 31 ++++++++++++-----
+ tests/group-auto-round-hard-cap.test.mjs  | 26 +++++++++++++++
+ 5 files changed, 112 insertions(+), 22 deletions(-)

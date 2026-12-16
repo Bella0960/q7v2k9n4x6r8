@@ -1,0 +1,31 @@
+From bee6e9a6aeb056a340cb899a1e62b73f810fa0a1 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:11:07 +0800
+Subject: [PATCH] fix(chat): freeze resting viewport during incremental
+ keyboard animation
+
+---
+ chat/chat/chat-detail.html | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/chat/chat/chat-detail.html b/chat/chat/chat-detail.html
+index eb5cc4cae..d0b5c08b0 100644
+--- a/chat/chat/chat-detail.html
++++ b/chat/chat/chat-detail.html
+@@ -12396,9 +12396,10 @@ body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;heigh
+             return;
+         }
+         if (open) clear();
+-        // Only a resting viewport may replace the reference geometry.
+-        // Browser chrome and orientation changes outside editing remain native.
+-        if (!focused || Math.abs(drop) < 35) rest = {
++        // Freeze the reference while focused: keyboard animation can arrive
++        // as several small resize events. Rebasing on those hides the total drop.
++        // Outside editing, native browser chrome changes remain unmodified.
++        if (!focused || drop < 0) rest = {
+             width:w,height:h,shellHeight:shell.getBoundingClientRect().height
+         };
+     }
+-- 
+2.56.0.windows.2
+

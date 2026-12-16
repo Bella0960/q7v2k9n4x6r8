@@ -1,0 +1,29 @@
+From c3efb7f39dc88841ad93f557f93ab8a8a0599dda Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:11:10 +0800
+Subject: [PATCH] fix(chat): freeze resting viewport during incremental
+ keyboard animation
+
+---
+ tests/chat-keyboard-wallpaper.test.mjs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/tests/chat-keyboard-wallpaper.test.mjs b/tests/chat-keyboard-wallpaper.test.mjs
+index 6d493c30a..56d3426bd 100644
+--- a/tests/chat-keyboard-wallpaper.test.mjs
++++ b/tests/chat-keyboard-wallpaper.test.mjs
+@@ -60,3 +60,11 @@ test('viewport override and stable iMessage layer are active only under the keyb
+   assert.match(html,/\.phone-mockup\[data-mao-keyboard="open"\]\s*\{[\s\S]*?height: var\(--mao-keyboard-height\)/);
+   assert.match(html,/\[data-mao-keyboard="open"\]\[data-chat-theme-preset="imessage"\]::before\s*\{[\s\S]*?height: var\(--mao-wallpaper-rest-height\)/);
+ });
++
++test('incremental keyboard animation does not ratchet the resting height downward',()=>{
++  const f=fixture();f.focus();
++  for(let h=780;h>=460;h-=20)f.resize(h);
++  assert.equal(f.attrs.get('data-mao-keyboard'),'open');
++  assert.equal(f.css.get('--mao-wallpaper-rest-height'),'800px');
++  assert.equal(f.css.get('--mao-keyboard-height'),'460px');
++});
+-- 
+2.56.0.windows.2
+

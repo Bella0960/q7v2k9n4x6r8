@@ -1,0 +1,3 @@
+d41573e11 perf(media): reuse desktop image decoding and release temporary buffers
+ shared/js/wallpaper-store.js | 20 ++++++++++++++------
+ 1 file changed, 14 insertions(+), 6 deletions(-)

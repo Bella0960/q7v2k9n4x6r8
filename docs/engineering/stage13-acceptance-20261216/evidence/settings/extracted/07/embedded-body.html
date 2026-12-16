@@ -1,0 +1,71 @@
+<div class="backdrop" aria-hidden="true"></div>
+<main class="page">
+  <div class="topline"><span>SYSTEM TERMINAL</span><span class="index">07 / PROTOCOL</span></div>
+
+  <header class="hero">
+    <div>
+      <h1>伴侣协议</h1>
+      <p class="hero-copy">一份全局规则，统一管理互动约定。单聊与群聊共用；角色人设、长期记忆与世界书仍按各自资料读取。</p>
+    </div>
+    <div class="hero-code"><strong>RP</strong><span>[ GLOBAL ]</span></div>
+  </header>
+  <div class="hero-meta"><span>GLOBAL COMPANION / SHARED RULES</span><strong id="saveState">LOCAL PREVIEW</strong></div>
+
+  <section class="section" aria-label="协议文本">
+    <div class="section-head">
+      <span class="section-title">01 / PROTOCOL TEXT</span>
+      <button class="section-action" id="restoreButton" type="button">[ RESTORE DEFAULT ]</button>
+    </div>
+    <div class="editor-meta"><span>EDIT GLOBAL INSTRUCTIONS</span><span id="charCount">00 CHARACTERS</span></div>
+    <textarea class="protocol-input" id="protocolText" spellcheck="false" aria-label="全局协议文本">你需要遵守用户明确设定的互动规则。
+保持角色设定、长期记忆与世界书的边界，不擅自覆盖角色资料。
+优先保持对话自然、连贯，不重复解释已知信息。
+当上下文不足时，明确区分已知事实与推断。</textarea>
+    <div class="editor-foot"><span>GLOBAL / SINGLE CHAT + GROUP CHAT</span><span id="editState">SAVED COPY</span></div>
+  </section>
+
+  <section class="section variable-section" aria-label="可用变量">
+    <div class="section-head"><span class="section-title">02 / AVAILABLE VARIABLES</span><span class="section-meta">INSERT AT CURSOR</span></div>
+    <div class="variable-list">
+      <button class="variable-chip" type="button" data-token="{{user}}"><span class="token">{{user}}</span><small>用户</small></button>
+      <button class="variable-chip" type="button" data-token="{{char}}"><span class="token">{{char}}</span><small>角色</small></button>
+      <button class="variable-chip" type="button" data-token="{{persona}}"><span class="token">{{persona}}</span><small>人设</small></button>
+      <button class="variable-chip" type="button" data-token="{{memory}}"><span class="token">{{memory}}</span><small>记忆</small></button>
+      <button class="variable-chip" type="button" data-token="{{time}}"><span class="token">{{time}}</span><small>时间</small></button>
+      <button class="variable-chip" type="button" data-token="{{worldbook}}"><span class="token">{{worldbook}}</span><small>世界书</small></button>
+    </div>
+    <p class="variable-hint">SELECT A VARIABLE TO INSERT / RESOLVED WHEN PROMPT IS BUILT</p>
+  </section>
+
+  <section class="section preview-section" aria-label="最终提示词预览">
+    <div class="section-head"><span class="section-title">03 / FINAL PROMPT</span><span class="section-meta">VARIABLE RESOLUTION</span></div>
+    <div class="preview-line">
+      <p class="preview-copy">预览变量替换后的协议内容，不会修改正式聊天数据。</p>
+      <button class="preview-button" id="previewButton" type="button">[ PREVIEW ]</button>
+    </div>
+  </section>
+
+  <div class="save-row"><span>PROTOCOL / LOCAL PREVIEW</span><button id="saveButton" type="button">[ SAVE PROTOCOL ]</button></div>
+</main>
+
+<div class="glass" id="previewOverlay" aria-hidden="true">
+  <button class="glass-backdrop" type="button" data-close-preview aria-label="关闭预览"></button>
+  <section class="glass-panel" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="glass-head"><span>GLOBAL PROTOCOL / PREVIEW</span><button type="button" data-close-preview>[ CLOSE ]</button></div>
+    <h2 class="glass-title" id="previewTitle">最终协议效果</h2>
+    <pre class="prompt-output" id="previewOutput"></pre>
+    <div class="glass-actions"><button type="button" data-close-preview>[ CLOSE ]</button><button type="button" id="saveFromPreview">[ SAVE PROTOCOL ]</button></div>
+  </section>
+</div>
+
+<div class="glass" id="restoreOverlay" aria-hidden="true">
+  <button class="glass-backdrop" type="button" data-close-restore aria-label="取消恢复"></button>
+  <section class="glass-panel" role="dialog" aria-modal="true" aria-labelledby="restoreTitle">
+    <div class="glass-head"><span>PROTOCOL / RESET</span><button type="button" data-close-restore>[ CLOSE ]</button></div>
+    <h2 class="glass-title" id="restoreTitle">恢复默认协议？</h2>
+    <p class="preview-copy" style="margin-bottom:20px">当前编辑内容将被默认示例替换。确认前不会更改。</p>
+    <div class="glass-actions"><button type="button" data-close-restore>[ CANCEL ]</button><button type="button" id="confirmRestore">[ RESTORE ]</button></div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>

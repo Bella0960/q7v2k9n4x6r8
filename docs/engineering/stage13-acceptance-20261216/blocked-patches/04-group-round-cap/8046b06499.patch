@@ -1,0 +1,67 @@
+From 8046b064990b8147163630068ac285cc9f43b164 Mon Sep 17 00:00:00 2001
+From: Bella0960 <280787454+Bella0960@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 16:04:31 +0800
+Subject: [PATCH] fix(group): guard asynchronous admission and supersede queued
+ turns
+
+---
+ tests/chat-single-send-admission.test.mjs | 31 +++++++++++++++++------
+ 1 file changed, 23 insertions(+), 8 deletions(-)
+
+diff --git a/tests/chat-single-send-admission.test.mjs b/tests/chat-single-send-admission.test.mjs
+index 5113b8b38..560451bf8 100644
+--- a/tests/chat-single-send-admission.test.mjs
++++ b/tests/chat-single-send-admission.test.mjs
+@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
+ const source = readFileSync(new URL('../chat/chat/chat-detail.html', import.meta.url), 'utf8');
+ const admission = source.slice(
+     source.indexOf('        async function sendMsg(opts) {'),
+-    source.indexOf('        async function sendMsgTurn(opts) {')
++    source.indexOf('        async function sendMsgTurn(opts, groupAdmission) {')
+ );
+ const retry = source.slice(
+     source.indexOf('        var _retryInFlight'),
+@@ -16,7 +16,7 @@ const retry = source.slice(
+ function setup(isGroupChat, sendMsgTurn) {
+     const toasts = [];
+     const sandbox = { window: {}, isGroupChat, sendMsgTurn, showToast: message => toasts.push(message), setSingleChatTyping: () => {} };
+-    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false;\n' + admission + retry, sandbox);
++    runInNewContext('let aiSending = false, singleChatSendPending = false, inflightSnapshot = null, singleChatPartialSaved = false, groupSendPending = null, groupAutoFollowupToken = 0;\n' + admission + retry, sandbox);
+     return { send: sandbox.sendMsg, retry: sandbox.window.retryFailedMessage, toasts };
+ }
+ 
+@@ -49,10 +49,25 @@ test('single chat releases its admission lock when preparation rejects', async (
+     assert.equal(await send({ fail: false }), 'sent');
+ });
+ 
+-test('group follow-ups keep the existing send path', async () => {
+-    let send;
+-    ({ send } = setup(true, async opts => (
+-        opts.groupFollowup ? 'follow-up sent' : send({ groupFollowup: true })
+-    )));
+-    assert.equal(await send({}), 'follow-up sent');
++test('group preparation blocks competing sends, releases the lock on completion and failure', async () => {
++    let finish;
++    const turns=[];
++    const {send}=setup(true,opts=>{
++        turns.push(opts);
++        if(opts.fail)throw new Error('failed preflight');
++        return new Promise(resolve=>{finish=resolve});
++    });
++    const first=send({text:'first'});
++    await send({manualContinue:true});
++    await send({groupFollowup:true,groupAutoDepth:1});
++    assert.equal(turns.length,1);
++    finish();await first;
++    await assert.rejects(send({fail:true}),/failed preflight/);
++    const second=send({manualContinue:true});finish();await second;
++    assert.equal(turns.length,3);
++});
++test('group follow-up waiting period releases only its own admission and checks epoch',()=>{
++    assert.match(source,/if \(groupSendPending === groupAdmission\) groupSendPending = null;\s*await new Promise/);
++    assert.match(source,/if \(followupToken !== groupAutoFollowupToken \|\| document\.hidden\) return/);
++    assert.match(source,/if \(!\(opts && opts.groupFollowup\)\) groupAutoFollowupToken \+= 1/);
+ });
+-- 
+2.56.0.windows.2
+

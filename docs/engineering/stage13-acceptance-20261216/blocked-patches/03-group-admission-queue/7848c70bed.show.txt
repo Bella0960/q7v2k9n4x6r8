@@ -1,0 +1,3 @@
+7848c70be test(group): preserve hard cap with tokenized delayed follow-up
+ tests/group-auto-round-hard-cap.test.mjs | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)

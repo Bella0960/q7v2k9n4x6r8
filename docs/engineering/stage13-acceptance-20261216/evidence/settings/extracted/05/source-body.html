@@ -1,0 +1,175 @@
+
+<div class="backdrop" aria-hidden="true"></div>
+<main class="shell" id="mainPage">
+  <div class="top"><span class="index-no">05</span><span>PERSONAL SYSTEM / SETTINGS</span></div>
+  <header class="hero"><h1>外观与显示</h1><div class="hero-code"><strong>FORM</strong><span>[ VISUAL FIELD ]</span></div></header>
+  <div class="hairline"></div>
+
+  <section class="specimen" aria-label="外观预览，清冷留白与折面几何标识">
+    <div class="specimen-head"><span>VISUAL SPECIMEN / 05</span><b id="specimenMode">LIGHT / ACTIVE</b></div>
+    <div class="specimen-stage">
+      <div class="specimen-copy"><div class="specimen-glyph" id="specimenGlyph">Aa</div><div class="specimen-cn">清冷 · 留白</div><div class="specimen-caption">A QUIET VISUAL LANGUAGE</div></div>
+      <svg class="specimen-mark" viewBox="0 0 144 116" aria-hidden="true" focusable="false">
+        <g stroke-linejoin="round" stroke-width="0.8">
+          <path d="M34 27 L46 25 L46 91 L34 93 Z" fill="#FFFFFF" stroke="#DCE3E5"/>
+          <path d="M52 18 L64 16 L64 101 L52 103 Z" fill="#EEF2F3" stroke="#D7E0E2"/>
+          <path d="M70 9 L82 9 L82 108 L70 108 Z" fill="#C9D2D5" stroke="#BBC5C8"/>
+          <path d="M88 18 L100 16 L100 101 L88 103 Z" fill="#89979B" stroke="#7D8B8F"/>
+          <path d="M106 30 L118 28 L118 90 L106 92 Z" fill="#3B464A" stroke="#354044"/>
+        </g>
+      </svg>
+    </div>
+    <div class="specimen-foot"><span id="specimenScope">GLOBAL / CURRENT PREVIEW</span><strong id="specimenFont">SONGTI · 15 PT</strong></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">01 / THEME</span><span class="section-meta">LIGHT · DARK · SYSTEM</span></div>
+    <div class="theme-options" id="themeOptions">
+      <button class="theme-option selected" data-theme="light" type="button"><i class="theme-chip" style="--chip:#F9FBFB;--chip-line:#B9C5C8"></i><strong>浅色</strong><small>LIGHT / 01</small></button>
+      <button class="theme-option" data-theme="dark" type="button"><i class="theme-chip" style="--chip:#303A3E;--chip-line:#A8B5B8"></i><strong>深色</strong><small>DARK / 02</small></button>
+      <button class="theme-option" data-theme="system" type="button"><i class="theme-chip" style="--chip:linear-gradient(90deg,#F9FBFB 50%,#303A3E 50%);--chip-line:#9AA8AC"></i><strong>跟随系统</strong><small>SYSTEM / 03</small></button>
+    </div>
+    <div class="row"><div class="row-head"><span class="row-name">主题作用范围</span><button class="row-action" data-open="scopePage">[ CONFIGURE ]</button></div><span class="row-note">全局界面、聊天页面与桌面主题分别管理。</span></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">02 / WALLPAPER & ICONS</span><span class="section-meta">IMAGE ARCHIVE</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">壁纸管理</span><button class="row-action" data-open="wallpaperPage">[ MANAGE ]</button></div><span class="row-note">在原有管理中统一添加桌面、聊天与 APP 页面底图；图片由你自行上传。</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">图标管理</span><button class="row-action" data-open="iconsPage">[ MANAGE ]</button></div><span class="row-note">桌面图标与页面内部图标分开管理，预览后再替换。</span></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">03 / TYPOGRAPHY</span><span class="section-meta">TYPE STUDY</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">字体管理</span><button class="row-action" data-open="fontsPage">[ OPEN ]</button></div><span class="row-note">中文、英文字体，字重与自定义字体文件。</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">字体大小</span><span class="row-action" id="fontSizeValue">15 PT</span></div><div class="range-area"><input id="fontSize" type="range" min="12" max="24" value="15" step="1" aria-label="字体大小"><span class="range-value">12 — 24</span></div><span class="row-note">调整基础字号，不替换已选字体。</span></div>
+  </section>
+
+  <section class="section">
+    <div class="section-head"><span class="section-title">04 / DISPLAY</span><span class="section-meta">SYSTEM VIEW</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">深色模式跟随系统</span><div class="switch-wrap"><span class="switch-state" id="systemThemeState">ON</span><button class="switch on" id="systemThemeSwitch" type="button" aria-label="深色模式跟随系统" aria-pressed="true"></button></div></div><span class="row-note">跟随设备系统浅色或深色外观；也可手动选择主题。</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">原生状态栏适配</span><button class="row-action" data-open="statusPage">[ CONFIGURE ]</button></div><span class="row-note">只管理真实系统状态栏与内容安全区，不绘制假状态栏。</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">界面动效</span><div class="switch-wrap"><span class="switch-state" id="motionState">FULL</span><button class="switch on" id="motionSwitch" type="button" aria-label="界面动效" aria-pressed="true"></button></div></div><span class="row-note">控制页面过渡、弹性反馈与微动效；可减少动态效果。</span></div>
+    <div class="row"><div class="row-head"><span class="row-name">桌面布局与透明度</span><button class="row-action" data-open="desktopPage">[ CONFIGURE ]</button></div><span class="row-note">图标排列、组件布局、透明度与显示密度；调整后可预览。</span></div>
+  </section>
+
+  <footer class="bottom"><div class="save-row"><span>DISPLAY SYSTEM / LOCAL PREVIEW</span><button id="saveSettings" type="button">[ SAVE SETTINGS ]</button></div><div class="footcode"><span>APPEARANCE / 05</span><span>ARCHIVE EDITION</span></div></footer>
+</main>
+
+<section class="subpage" id="scopePage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>THEME SCOPE / 05.1</span></div>
+  <header class="subhero"><h2>主题作用范围</h2><span>[ THEME ROUTING ]</span></header>
+  <p class="subnote">全局、聊天与桌面主题分别预览和应用。调整某一范围时，不覆盖其他范围已有的自定义设置。</p>
+  <div class="subsection"><div class="subsection-head"><span>01 / GLOBAL INTERFACE</span><span>APP WIDE</span></div><div class="display-choice"><div><strong>全局界面</strong><small>设置首页、设置页与通用页面</small></div><span class="switch-wrap"><span class="switch-state">ON</span><button class="switch on scope-switch" aria-pressed="true" type="button"></button></span></div></div>
+  <div class="subsection"><div class="subsection-head"><span>02 / CHAT INTERFACE</span><span>MESSAGING</span></div><div class="display-choice"><div><strong>聊天页面</strong><small>聊天列表、单聊与群聊界面</small></div><span class="switch-wrap"><span class="switch-state">ON</span><button class="switch on scope-switch" aria-pressed="true" type="button"></button></span></div></div>
+  <div class="subsection"><div class="subsection-head"><span>03 / DESKTOP</span><span>HOME SCREEN</span></div><div class="display-choice"><div><strong>桌面</strong><small>桌面背景、图标与组件</small></div><span class="switch-wrap"><span class="switch-state">ON</span><button class="switch on scope-switch" aria-pressed="true" type="button"></button></span></div></div>
+  <div class="subsection"><div class="subsection-head"><span>04 / THEME PRESETS</span><span>PREVIEW BEFORE APPLY</span></div><div class="preset-line"><div><strong>现有主题预设</strong><small>保留已保存的全局、聊天与桌面自定义主题</small></div><button id="previewPreset">[ PREVIEW ]</button></div></div>
+  <div class="subsave"><span>THEME SCOPE / PREVIEW ONLY</span><button data-save-close>[ SAVE ]</button></div>
+</section>
+
+<section class="subpage" id="wallpaperPage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>WALLPAPER ARCHIVE / 05.2</span></div>
+  <header class="subhero"><h2>壁纸管理</h2><span>[ IMAGE ARCHIVE ]</span></header>
+  <p class="subnote">沿用现有壁纸管理。桌面、聊天与 APP 页面底图放在同一处；不预置图片，不自动添加滤镜。</p>
+  <div class="subsection">
+    <div class="subsection-head"><span>01 / DESKTOP</span><span>桌面壁纸</span></div>
+    <div class="wall-slot" data-slot="desktop">
+      <div class="wall-slot-info"><strong>桌面壁纸</strong><span class="wall-name">尚未上传</span></div>
+      <div class="wall-slot-tools"><img class="wall-thumb" alt="桌面壁纸缩略预览" hidden><button class="upload-plus" data-upload="desktop" type="button" aria-label="上传桌面壁纸">+</button><button class="wall-clear" data-reset-wall="desktop" type="button" hidden>[ CLEAR ]</button><input class="hidden-file" type="file" accept="image/*"></div>
+    </div>
+  </div>
+  <div class="subsection">
+    <div class="subsection-head"><span>02 / CHAT</span><span>聊天背景</span></div>
+    <div class="wall-slot" data-slot="chat">
+      <div class="wall-slot-info"><strong>聊天背景</strong><span class="wall-name">尚未上传</span></div>
+      <div class="wall-slot-tools"><img class="wall-thumb" alt="聊天背景缩略预览" hidden><button class="upload-plus" data-upload="chat" type="button" aria-label="上传聊天背景">+</button><button class="wall-clear" data-reset-wall="chat" type="button" hidden>[ CLEAR ]</button><input class="hidden-file" type="file" accept="image/*"></div>
+    </div>
+  </div>
+  <div class="subsection">
+    <div class="subsection-head"><span>03 / APP PAGE BACKGROUND</span><span>APP 页面底图</span></div>
+    <div class="wall-slot" data-slot="app">
+      <div class="wall-slot-info"><strong>APP 页面底图</strong><span class="wall-name">尚未上传</span></div>
+      <div class="wall-slot-tools"><img class="wall-thumb" alt="APP 页面底图缩略预览" hidden><button class="upload-plus" data-upload="app" type="button" aria-label="上传 APP 页面底图">+</button><button class="wall-clear" data-reset-wall="app" type="button" hidden>[ CLEAR ]</button><input class="hidden-file" type="file" accept="image/*"></div>
+    </div>
+    <p class="row-note" style="margin-top:8px">只作为页面内容下层底图；前景文字、输入框与控件保持原样。</p>
+  </div>
+  <div class="subsave"><span>USER UPLOADS / LOCAL PREVIEW</span><button data-save-close>[ SAVE PREVIEW ]</button></div>
+</section>
+
+<section class="subpage" id="iconsPage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>ICON ARCHIVE / 05.3</span></div>
+  <header class="subhero"><h2>图标管理</h2><span>[ EXISTING ICONS ]</span></header>
+  <p class="subnote">管理现有桌面入口，不重新生成图标。逐项查看与替换；未选择替换前，当前图标保持不变。</p>
+  <div class="icon-inventory-head"><div><strong>33</strong><span>现有桌面入口</span></div><small>沿用当前桌面清单</small></div>
+  <div class="subsection">
+    <div class="subsection-head"><span>01 / DESKTOP ENTRIES</span><span>现有入口</span></div>
+    <div class="icon-list" id="desktopIconList">
+      <button class="icon-row" data-icon-item="聊天"><span class="icon-index">01</span><strong>聊天</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="通讯录"><span class="icon-index">02</span><strong>通讯录</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="动态"><span class="icon-index">03</span><strong>动态</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="日记"><span class="icon-index">04</span><strong>日记</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="资料库"><span class="icon-index">05</span><strong>资料库</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="游戏"><span class="icon-index">06</span><strong>游戏</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="音乐"><span class="icon-index">07</span><strong>音乐</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="钱包"><span class="icon-index">08</span><strong>钱包</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="世界书"><span class="icon-index">09</span><strong>世界书</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="桌面"><span class="icon-index">10</span><strong>桌面</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="我的"><span class="icon-index">11</span><strong>我的</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+      <button class="icon-row" data-icon-item="设置"><span class="icon-index">12</span><strong>设置</strong><small>当前图标</small><em>[ REPLACE ]</em></button>
+    </div>
+    <p class="row-note" style="margin-top:10px">这里先展示已确认的核心入口；其余现有入口在正式接入时从桌面配置读取，不虚构、不新增。</p>
+  </div>
+  <div class="subsection">
+    <div class="subsection-head"><span>02 / IN-APP ICON GROUPS</span><span>页面内部图标</span></div>
+    <div class="icon-row static"><span class="icon-index">A</span><strong>聊天与群聊</strong><small>保留现有线性图标</small><em>VIEW</em></div>
+    <div class="icon-row static"><span class="icon-index">B</span><strong>动态与个人页面</strong><small>保留现有线性图标</small><em>VIEW</em></div>
+    <div class="icon-row static"><span class="icon-index">C</span><strong>系统与工具</strong><small>保留现有线性图标</small><em>VIEW</em></div>
+  </div>
+  <div class="icon-import"><span>导入新的图标素材</span><button id="iconImportButton" type="button" aria-label="导入图标素材">+</button><input class="hidden-file" id="iconItemFile" type="file" accept="image/*,.zip"></div>
+  <div class="subsave"><span>ICON INVENTORY / NO AUTO REPLACEMENT</span><button data-save-close>[ SAVE PREVIEW ]</button></div>
+</section>
+
+<section class="subpage" id="fontsPage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>TYPE ARCHIVE / 05.4</span></div>
+  <header class="subhero"><h2>字体管理</h2><span>[ TYPOGRAPHY ]</span></header>
+  <p class="subnote">这里仅预览字体样式。页面默认字体保持 V19 原有设置；选择与上传都不会直接改动其他页面。</p>
+  <div class="font-specimen"><div class="sample-large" id="fontPreviewLarge">Aa</div><div class="sample-cn" id="fontPreviewCn">清冷 · 留白 · 安静</div><div class="sample-en" id="fontPreviewEn">A QUIET VISUAL LANGUAGE / 05</div></div>
+  <div class="subsection"><div class="subsection-head"><span>01 / CHINESE TYPE</span><span>中文字体</span></div>
+    <button class="font-choice selected" data-font="songti"><strong>宋体 / Songti</strong><span>SELECTED</span></button>
+    <button class="font-choice" data-font="heiti"><strong>黑体 / Heiti</strong><span>SELECT</span></button>
+    <button class="font-choice" data-font="system"><strong>系统默认 / System</strong><span>SELECT</span></button>
+  </div>
+  <div class="subsection"><div class="subsection-head"><span>02 / ENGLISH TYPE</span><span>英文与数字</span></div>
+    <button class="font-choice selected" data-font="mono"><strong>等宽 / Courier New</strong><span>SELECTED</span></button>
+    <button class="font-choice" data-font="serif"><strong>衬线 / Georgia</strong><span>SELECT</span></button>
+    <button class="font-choice" data-font="sans"><strong>无衬线 / Sans Serif</strong><span>SELECT</span></button>
+  </div>
+  <div class="subsection"><div class="subsection-head"><span>03 / WEIGHT & CUSTOM</span><span>字重与文件</span></div>
+    <div class="font-choice"><strong>字体字重</strong><span id="fontWeightValue">LIGHT</span></div>
+    <div class="range-area"><input id="fontWeight" type="range" min="300" max="600" step="100" value="300" aria-label="字体字重"><span class="range-value" id="fontWeightLabel">300</span></div>
+    <div class="icon-actions"><span id="fontFileName" class="font-upload-label">尚未上传</span><button id="fontUploadButton">[ UPLOAD FONT ]</button></div><input class="hidden-file" id="fontFile" type="file" accept=".ttf,.otf,.woff,.woff2,font/*">
+  </div>
+  <div class="subsave"><span>TYPE SETTINGS / PREVIEW ONLY</span><button data-save-close>[ SAVE PREVIEW ]</button></div>
+</section>
+
+<section class="subpage" id="statusPage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>STATUS BAR / 05.5</span></div>
+  <header class="subhero"><h2>原生状态栏适配</h2><span>[ NATIVE DISPLAY ]</span></header>
+  <p class="subnote">只适配真实设备状态栏与页面安全区。不会绘制假状态栏，也不会在页面顶部模拟系统时间或信号图标。</p>
+  <div class="display-choice"><div><strong>自动适配安全区</strong><small>SAFE AREA / TOP & BOTTOM</small></div><span class="switch-wrap"><span class="switch-state">ON</span><button class="switch on" aria-pressed="true" type="button"></button></span></div>
+  <div class="subsave"><span>STATUS BAR / PREVIEW ONLY</span><button data-save-close>[ SAVE ]</button></div>
+</section>
+
+<section class="subpage" id="desktopPage" aria-hidden="true">
+  <div class="subtop"><button data-close>[ BACK ]</button><span>DESKTOP VIEW / 05.6</span></div>
+  <header class="subhero"><h2>桌面布局与透明度</h2><span>[ HOME SCREEN ]</span></header>
+  <p class="subnote">直接调整现有桌面，不绘制占位图标，不重排当前入口。布局改动只影响桌面显示。</p>
+  <div class="display-choice"><div><strong>当前桌面排列</strong><small>保留已有图标顺序与位置</small></div><span class="row-action">[ KEEP CURRENT ]</span></div>
+  <div class="subsection"><div class="subsection-head"><span>01 / TRANSPARENCY</span><span id="opacityValue">78%</span></div><div class="range-area"><input id="opacityRange" type="range" min="20" max="100" value="78" aria-label="桌面透明度"><span class="range-value">20 — 100</span></div></div>
+  <div class="subsection"><div class="subsection-head"><span>02 / ICON SPACING</span><span id="densityValue">标准</span></div>
+    <div class="text-options" id="densityOptions"><button data-density="compact" type="button">紧凑</button><button class="selected" data-density="balanced" type="button">标准</button><button data-density="spacious" type="button">宽松</button></div>
+  </div>
+  <div class="subsave"><span>DESKTOP LAYOUT / PREVIEW ONLY</span><button data-save-close>[ SAVE PREVIEW ]</button></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+

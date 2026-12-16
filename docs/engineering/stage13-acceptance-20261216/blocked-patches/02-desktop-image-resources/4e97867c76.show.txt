@@ -1,0 +1,3 @@
+4e97867c7 test(media): resource lifecycle, legacy fallback and preserved compression quality
+ tests/desktop-image-resource-lifecycle.test.mjs | 66 +++++++++++++++++++++++++
+ 1 file changed, 66 insertions(+)
