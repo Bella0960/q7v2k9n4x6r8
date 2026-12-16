@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F7F7F7">
 <title>V19 R34 — Chat Home / Drawer / Full Lyric</title>
+<script src="../../shared/js/chat-v21-chat-runtime.js"></script>
 <script src="../../shared/js/chat-v21-bridge.js"></script>
 <style>
 :root{--paper:#f7f7f7;--ink:#111;--body:#333;--muted:#999;--faint:#b5b5b5;--line:#eaeaea;--rule:#d0d0d0;--accent:#886060;--serif:"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;--mono:"Courier New",monospace;--sans:"Helvetica Neue","PingFang SC","Hiragino Sans GB",sans-serif;--ease:cubic-bezier(.34,1.56,.64,1);--route-ease:cubic-bezier(.25,.8,.25,1)}
@@ -22,6 +23,8 @@ input::placeholder,textarea::placeholder{color:#b7b7b7}
 textarea{resize:none}
 a{color:inherit}
 .phone{position:relative;width:100%;max-width:430px;height:100dvh;background:var(--paper);overflow:hidden;box-shadow:0 18px 55px #00000012}
+.drawer,.drawer-mask,.lyric-sheet{user-select:none;-webkit-user-select:none}
+.drawer input,.drawer textarea{user-select:text;-webkit-user-select:text}
 .page{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(15px);transition:opacity .35s var(--route-ease),transform .35s var(--route-ease);z-index:0}
 .page.active{visibility:visible;opacity:1;pointer-events:auto;transform:translateX(0);z-index:2}
 .page.route-reset{transition:none}
@@ -56,8 +59,10 @@ a{color:inherit}
 .conversation:before{content:"+";position:absolute;left:-20px;top:calc(50% - 7px);font:12px var(--mono);color:#bfbfbf;background:var(--paper)}
 .conversation:active{padding-left:4px}
 .conversation .data{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
-.conversation .name{font:16px var(--serif);letter-spacing:1px}
-.conversation .time{font:9px var(--mono);color:#aaa;margin-left:8px}
+.conversation .data>span:first-child{display:flex;align-items:baseline;min-width:0}
+.conversation .name{font:16px var(--serif);letter-spacing:1px;min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conversation .time{font:9px var(--mono);color:#aaa;margin-left:8px;flex:0 0 auto}
+.conversation .swipe-badge{flex:0 0 auto}
 .conversation .preview{font:13px var(--serif);color:#777;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;line-height:1.6;letter-spacing:.5px}
 .conversation .portrait{width:38px;flex-shrink:0}
 .portrait .mono{font-size:7px;color:#aaa;text-align:right;display:block;margin-bottom:3px}
@@ -81,6 +86,7 @@ a{color:inherit}
 .add-option:active{transform:translateX(4px)}
 .toast{position:absolute;bottom:100px;left:50%;transform:translateX(-50%);z-index:100;background:#f7f7f7ed;border:1px dashed #bbb;padding:9px 16px;font:10px var(--mono);letter-spacing:1px;white-space:nowrap;animation:appear .3s;pointer-events:none}
 .search-result{width:100%;display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:15px 0;border-bottom:1px dashed #eaeaea;font:14px var(--serif);letter-spacing:1px}
+.search-result>span:first-child{min-width:0;overflow-wrap:anywhere;text-align:left}
 .search-result span:last-child{font:8px var(--mono);color:#999;white-space:nowrap}
 .list-empty{font:13px var(--serif);color:#888;line-height:2;padding:20px 0}
 @keyframes appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
@@ -129,6 +135,10 @@ input:not([type=checkbox]):not([type=file]):focus-visible,textarea:focus-visible
 .rootnav{padding-inline:15px;gap:6px}
 .rootnav .tabs,.rootnav .rootactions{gap:5px}
 .rootnav .tabs button,.rootnav .rootactions button{font-size:8px;letter-spacing:0}
+}
+@media(max-width:430px){
+html,body{width:100%;max-width:100%;overflow-x:hidden;background:var(--paper)}
+.phone{width:100%;max-width:none}
 }
 .portrait .photo{border:0;box-shadow:none}
 .homebanner .caption .serif{color:#fff}
@@ -408,7 +418,7 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 </style>
 </head>
 <body>
-<main class="phone" id="phone" style="--snow:url('https://images.unsplash.com/photo-1478719059408-592965723cbc?q=80&w=800&auto=format&fit=crop');--forest:url('https://images.unsplash.com/photo-1483664852095-d6cc6870702d?q=80&w=800&auto=format&fit=crop');--ridge:url('https://images.unsplash.com/photo-1517299321609-52687d1bc55a?q=80&w=800&auto=format&fit=crop')">
+<main class="phone" id="phone" style="--snow:url('../chat/assets/r21-snow.jpg');--forest:url('../chat/assets/r21-forest.jpg');--ridge:url('../chat/assets/r21-ridge.jpg')">
 <div id="pages"></div>
 <aside class="drawer" id="drawer" aria-hidden="true">
   <div class="drawer-scroll">
@@ -431,9 +441,7 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
       </div></details>
     </div>
     <section class="drawer-memo"><div class="memo-head"><span class="section-title">备忘</span><span class="section-en">MEMO / TODAY</span><span id="memoCount" class="memo-count" aria-live="polite">00 / 02</span><button class="memo-add" type="button" onclick="toggleMemoInput()" aria-label="添加备忘">[ + ]</button></div><div id="memoList"></div><details class="memo-archive" id="memoArchive" open hidden><summary><span>已完成</span><span class="mono" id="memoArchiveCount"></span><span class="fold-symbol" aria-hidden="true"></span></summary><div id="memoArchivedList"></div></details><form id="memoForm" hidden><input id="memoInput" maxlength="80" placeholder="记下今天的事…" aria-label="备忘内容"><button type="submit">[ ADD ]</button></form></section>
-    <div class="drawer-moments"><div class="dm-head"><span>LATEST MOMENT</span><span>01</span></div>
-      <button class="moment-card" onclick="toast('Aki 的朋友圈')"><span class="m-head"><span class="m-av"></span><span class="m-meta"><span class="serif">Aki</span><span class="mono">2 小时前 / WITH PHOTO</span></span></span><span class="m-text">今天的雪下得很安静，路上一个人也没有。</span><span class="m-photo" style="background-image:var(--snow)"><span class="r34-photo-date">DEC.15 / 2026</span></span></button>
-    </div>
+    <div class="drawer-moments"><div class="dm-head"><span>LATEST MOMENT</span><span>00</span></div></div>
   </div>
 </aside>
 <div class="drawer-mask" id="drawerMask" onclick="closeDrawer()"></div>
@@ -477,7 +485,7 @@ function openCoverPicker(){const opts=coverOptions.map(c=>`<button class="cover-
 function searchOverlay(){showOverlay(`<div class="sysheader"><span>SEARCH</span><span>ARCHIVE INDEX</span></div><input id="overlaySearch" class="quiet-search" placeholder="输入搜索关键词…" oninput="updateOverlaySearch(this.value)"><div id="overlayResults" style="margin-top:20px"></div>${closeBtn}`,true)}
 function updateOverlaySearch(q){$('#overlayResults').innerHTML=q.trim()?searchMatches(q).map(x=>`<button class="search-result" onclick="${x.action}"><span>${esc(x.title)}</span><span>${x.type}</span></button>`).join('')||'<p class="list-empty">没有匹配的档案。</p>':''}
 function searchMatches(q){return [{title:'Aki',type:'CONTACT',action:"openChat('Aki')"},{title:'Amber',type:'CONTACT',action:"openChat('Amber')"},{title:'静寂观测站',type:'GROUP',action:"openChat('静寂观测站')"},{title:'关于本周静寂观测的通知',type:'NOTICE',action:"go('notices')"},{title:'静寂视觉参考包.zip',type:'FILE',action:"go('files')"}].filter(x=>x.title.toLowerCase().includes(q.toLowerCase()))}
-function addOverlay(){showOverlay(`<div class="sysheader"><span>ACTION</span><span>SELECT 01–03</span></div><button class="add-option" onclick="go('addContact')">新建联系人 <span class="mono">NEW CONTACT</span><span class="mono idx">01</span></button><button class="add-option" onclick="newGroup()">发起群聊 <span class="mono">NEW GROUP</span><span class="mono idx">02</span></button><button class="add-option" onclick="showOverlay('<p class=serif>扫一扫 · 样机入口</p><p class=sub>正式版接入原有扫码功能。</p>'+closeBtn)">扫一扫 <span class="mono">SCAN QR</span><span class="mono idx">03</span></button>${closeBtn}`)}
+function addOverlay(){showOverlay(`<div class="sysheader"><span>ACTION</span><span>SELECT 01–03</span></div><button class="add-option" onclick="go('addContact')">新建联系人 <span class="mono">NEW CONTACT</span><span class="mono idx">01</span></button><button class="add-option" onclick="newGroup()">发起群聊 <span class="mono">NEW GROUP</span><span class="mono idx">02</span></button><button class="add-option" onclick="scanQR()">扫一扫 <span class="mono">SCAN QR</span><span class="mono idx">03</span></button>${closeBtn}`)}
 function swipeActions(name,unread){const f=conversationFlags[name]||{};return [[0,f.pinned?'UNPIN':'PIN'],[2,(f.unread??unread)?'READ':'UNREAD'],[3,'DELETE']].map(([i,label])=>`<button onclick="swipeAction(this,${i})">[ ${label} ]</button>`).join('')}
 function closeSwipeRows(except=null){$$('#conversationList .archive-swipe').forEach(w=>{if(w===except)return;w.classList.remove('swiped');w.querySelector('.swipe-actions').inert=true})}
 function bindSwipeRows(){

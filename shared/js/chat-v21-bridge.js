@@ -179,10 +179,31 @@
   window.__MAO_V21_AVATARS__ = conversationData.avatars;
 
   if (isR21) {
-    var chatId = params.get('chat') || '';
+    var chatId = params.get('chat') || params.get('id') || '';
+    var chatName = params.get('name') || '';
+    var chatType = params.get('type') || '';
+    if (chatId && !chatName) {
+      var roleList = readJSON('ai_custom_characters', []);
+      var matchedRole = Array.isArray(roleList) ? roleList.find(function (item) {
+        return item && String(item.id) === String(chatId);
+      }) : null;
+      if (matchedRole) {
+        chatName = String(matchedRole.name || matchedRole.nickname || matchedRole.title || chatId);
+        chatType = 'role';
+      } else {
+        var groupList = readJSON('phone_groups', []);
+        var matchedGroup = Array.isArray(groupList) ? groupList.find(function (item) {
+          return item && String(item.id) === String(chatId);
+        }) : null;
+        if (matchedGroup) {
+          chatName = String(matchedGroup.groupName || matchedGroup.name || matchedGroup.title || chatId);
+          chatType = 'group';
+        }
+      }
+    }
     window.__MAO_V21_CHAT_ID__ = chatId;
-    window.__MAO_V21_CHAT_NAME__ = params.get('name') || '';
-    window.__MAO_V21_CHAT_TYPE__ = params.get('type') || 'role';
+    window.__MAO_V21_CHAT_NAME__ = chatName;
+    window.__MAO_V21_CHAT_TYPE__ = chatType || 'role';
     window.__MAO_V21_INITIAL_MESSAGES__ = chatId ? historyForR21(chatId) : [];
     if (!chatId && !params.get('page') && !params.get('action')) {
       location.replace('home.html');
@@ -420,19 +441,34 @@
       if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
     }
 
+    function persistCover(cover) {
+      if (typeof cover !== 'string' || !cover) return;
+      if (!/^data:image\//i.test(cover) && !/^(snow|forest|ridge)$/.test(cover)) return;
+      try {
+        localStorage.setItem('chat_list_cover_v1', cover);
+        localStorage.setItem('chat_list_cover_migrated_v1', '1');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'chat_list_cover_v1' }));
+      } catch (_) {}
+    }
+
     var originalSetCover = window.setCover;
-    if (typeof originalSetCover !== 'function') return;
-    window.setCover = function (cover) {
-      var result = originalSetCover.apply(this, arguments);
-      if (typeof cover === 'string' && /^data:image\//i.test(cover)) {
-        try {
-          localStorage.setItem('chat_list_cover_v1', cover);
-          localStorage.setItem('chat_list_cover_migrated_v1', '1');
-          window.dispatchEvent(new StorageEvent('storage', { key: 'chat_list_cover_v1' }));
-        } catch (_) {}
-      }
-      return result;
-    };
+    if (typeof originalSetCover === 'function') {
+      window.setCover = function (cover) {
+        var result = originalSetCover.apply(this, arguments);
+        persistCover(cover);
+        return result;
+      };
+    }
+
+    var originalChangeHomeCover = window.changeHomeCover;
+    if (typeof originalChangeHomeCover === 'function') {
+      window.changeHomeCover = function () {
+        var result = originalChangeHomeCover.apply(this, arguments);
+        var current = window.__MAO_V21_STATE__;
+        if (current) persistCover(current.cover);
+        return result;
+      };
+    }
   }
 
   function installR34MemoSync() {
@@ -512,9 +548,75 @@
 
   seedR34MemoStorage();
 
+  function installR34MomentSync() {
+    var MOMENTS_KEY = 'moments';
+    function imageValue(value) {
+      var raw = typeof value === 'string' ? value.trim() : '';
+      if (!raw) return '';
+      if (/^(data:image\/|blob:|https?:\/\/|\.\.?\/|\/)/i.test(raw)) return raw;
+      return '';
+    }
+    function authorName(item) {
+      if (item.authorName || item.userName || item.name) return item.authorName || item.userName || item.name;
+      if (item.isMe || item.authorId === 'me') return myProfile().nickname || '我';
+      var roles = readJSON('ai_custom_characters', []);
+      var id = String(item.authorId || item.roleId || item.characterId || '');
+      var role = Array.isArray(roles) && roles.find(function (item) { return item && String(item.id) === id; });
+      return role ? (role.name || role.nickname || '朋友圈') : '朋友圈';
+    }
+    function renderMomentCard() {
+      var box = document.querySelector('.drawer-moments');
+      if (!box) return;
+      var list = [];
+      if (window.PhoneStorage && typeof window.PhoneStorage.getMoments === 'function') {
+        var stored = window.PhoneStorage.getMoments();
+        list = Array.isArray(stored) ? stored : (stored && Array.isArray(stored.data) ? stored.data : []);
+      } else {
+        list = readJSON(MOMENTS_KEY, []);
+      }
+      list = (Array.isArray(list) ? list : []).filter(function (item) {
+        return item && (item.content || item.imageData || item.image || (Array.isArray(item.images) && item.images.length));
+      });
+      var count = box.querySelector('.dm-head span:last-child');
+      if (count) count.textContent = String(Math.min(list.length, 99)).padStart(2, '0');
+      box.querySelectorAll('.moment-card,.list-empty').forEach(function (node) { node.remove(); });
+      if (!list.length) {
+        var empty = document.createElement('button');
+        empty.type = 'button';
+        empty.className = 'list-empty';
+        empty.style.width = '100%';
+        empty.style.textAlign = 'left';
+        empty.textContent = '暂无朋友圈，点击进入朋友圈。';
+        empty.addEventListener('click', function () { location.href = 'r21.html?page=moments'; });
+        box.appendChild(empty);
+        return;
+      }
+      var item = list[0];
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'moment-card';
+      var image = imageValue(item.imageData || item.image || (Array.isArray(item.images) ? item.images[0] : ''));
+      card.innerHTML = '<span class="m-head"><span class="m-av"></span><span class="m-meta"><span class="serif"></span>' +
+        '<span class="mono">LATEST MOMENT</span></span></span><span class="m-text"></span>' +
+        (image ? '<span class="m-photo"><span class="r34-photo-date">MOMENT</span></span>' : '');
+      card.querySelector('.serif').textContent = authorName(item);
+      card.querySelector('.m-text').textContent = String(item.content || '');
+      var avatar = imageValue(item.avatar || item.authorAvatar || '');
+      if (avatar) card.querySelector('.m-av').style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
+      if (image) card.querySelector('.m-photo').style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
+      card.addEventListener('click', function () { location.href = 'r21.html?page=moments'; });
+      box.appendChild(card);
+    }
+    renderMomentCard();
+    window.addEventListener('storage', function (event) {
+      if (event.key === MOMENTS_KEY) renderMomentCard();
+    });
+  }
+
   function installR34() {
     installAvatarBridge();
     if (typeof window.renderHome === 'function') window.renderHome();
+    installR34MomentSync();
     installR34MemoSync();
     installR34MusicCommands();
     installR34CoverSync();
@@ -526,7 +628,9 @@
       if (profile.wechatId || profile.account) {
         state.handle = '@' + String(profile.wechatId || profile.account).replace(/^@/, '');
       }
-      if (profile.avatar) state.avatar = profile.avatar;
+      if (profile.avatar || profile.avatarUrl || profile.portrait) {
+        state.avatar = profile.avatar || profile.avatarUrl || profile.portrait;
+      }
       if (profile.cover) state.cover = profile.cover;
       if (typeof window.renderDrawer === 'function') window.renderDrawer();
       if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
@@ -554,11 +658,28 @@
 
     var originalGo = window.go;
     window.go = function (page) {
+      if (page === 'addContact') {
+        location.href = 'r21.html?page=contacts';
+        return;
+      }
       if (page && page !== 'home') {
         location.href = 'r21.html?page=' + encodeURIComponent(page);
         return;
       }
       return originalGo.apply(this, arguments);
+    };
+
+    window.addFriend = function () {
+      closeOverlay();
+      location.href = 'r21.html?page=contacts';
+    };
+    window.newGroup = function () {
+      closeOverlay();
+      if (typeof window.toast === 'function') window.toast('群聊创建待接入正式群管理。');
+    };
+    window.scanQR = function () {
+      closeOverlay();
+      if (typeof window.toast === 'function') window.toast('扫一扫暂未接入新版。');
     };
 
     window.openChat = function (id) {
@@ -610,6 +731,78 @@
       }
       if (typeof window.renderHome === 'function') window.renderHome();
     };
+
+    function r34Escape(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char];
+      });
+    }
+
+    var runtime = window.MaoV21Chat;
+    window.updateOverlaySearch = function (query) {
+      var box = document.getElementById('overlayResults');
+      if (!box) return;
+      var q = String(query || '').trim();
+      if (!q) { box.innerHTML = ''; return; }
+      if (!runtime || typeof runtime.search !== 'function') {
+        box.innerHTML = '<p class="list-empty">搜索服务暂不可用。</p>';
+        return;
+      }
+      var result;
+      try { result = runtime.search(q); } catch (_) { result = { contacts: [], messages: [] }; }
+      var html = '';
+      (result.contacts || []).forEach(function (person) {
+        var kind = person.type === 'group' ? 'GROUP' : 'CONTACT';
+        html += '<button class="search-result" type="button" data-v21-r34-search-id="' + r34Escape(person.id) +
+          '" data-v21-r34-search-name="' + r34Escape(person.name) + '" data-v21-r34-search-type="' + r34Escape(person.type) + '">' +
+          '<span>' + r34Escape(person.name) + '</span><span>' + kind + '</span></button>';
+      });
+      (result.messages || []).forEach(function (message) {
+        html += '<button class="search-result" type="button" data-v21-r34-search-id="' + r34Escape(message.id) +
+          '" data-v21-r34-search-name="' + r34Escape(message.conversationName) + '" data-v21-r34-search-type="' + r34Escape(message.conversationType) + '">' +
+          '<span>[MESSAGE] ' + r34Escape(message.conversationName) + ' · ' + r34Escape(message.text) +
+          '</span><span>[ CHAT ]</span></button>';
+      });
+      if (!html) html = '<p class="list-empty">没有匹配的角色、群聊或聊天记录。</p>';
+      box.innerHTML = html;
+    };
+
+    var overlayNode = document.getElementById('overlay');
+    if (overlayNode) {
+      overlayNode.addEventListener('click', function (event) {
+        var button = event.target.closest && event.target.closest('[data-v21-r34-search-id]');
+        if (!button) return;
+        if (typeof window.closeOverlay === 'function') window.closeOverlay();
+        window.openChat(button.dataset.v21R34SearchId);
+      });
+    }
+
+    var originalSaveProfile = window.saveProfile;
+    if (typeof originalSaveProfile === 'function') {
+      window.saveProfile = function () {
+        var state = window.__MAO_V21_STATE__;
+        var input = document.getElementById('epName');
+        var nextName = input ? String(input.value || '').trim().slice(0, 16) : '';
+        var result = originalSaveProfile.apply(this, arguments);
+        try {
+          var current = readJSON('myProfile', {});
+          if (!current || typeof current !== 'object') current = {};
+          if (nextName) {
+            current.nickname = nextName;
+            current.name = nextName;
+          }
+          if (state && state.avatar && /^(data:image\/|https?:\/\/|blob:)/i.test(String(state.avatar))) {
+            current.avatar = state.avatar;
+          }
+          writeJSON('myProfile', current);
+          if (state && current.avatar && !/^(data:image\/|https?:\/\/|blob:)/i.test(String(state.avatar || ''))) {
+            state.avatar = current.avatar;
+            if (typeof window.renderDrawer === 'function') window.renderDrawer();
+          }
+        } catch (_) {}
+        return result;
+      };
+    }
   }
 
   function installR21() {
