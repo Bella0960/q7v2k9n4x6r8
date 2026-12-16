@@ -20,6 +20,15 @@
   // A QA-pending entry documents the guide update without claiming phone acceptance.
   var GUIDE_UPDATES = [
     {
+      date: '2026-12-16',
+      pr: 657,
+      taskId: 'STAGE13-SETTINGS-09',
+      guideIds: ['chat-settings'],
+      title: '返回对话体验设置',
+      status: 'qa-pending',
+      highlights: ['从消息音效、震动反馈或长按气泡子页点 BACK 回到对话体验，再点 INDEX 回到设置目录。']
+    },
+    {
       date: '2026-12-13',
       pr: 651,
       taskId: 'MAO-INC16',
@@ -269,6 +278,7 @@
         '先从桌面打开「聊天」，再点开一位角色的聊天详情。',
         '点聊天顶部右侧 [ MENU ]，页面应跳转到「对话设置」。',
         '展开对应的折叠目录，即可找到回复气泡模式、主动联系、自然追问、记忆条数、消息音效、表情包挂载等项目。',
+        '调整全局偏好时，从桌面打开「设置」里的「09 对话体验」。在消息音效、震动反馈或长按气泡子页点 BACK 返回，再点 INDEX 回到设置目录。',
         '注意：已增加直接跳转兜底，并把对话设置页加入 PWA 缓存；此前的手机打不开反馈仍需在安装版和普通浏览器分别实测，暂不宣称已修复。'
       ],
       test: '连续打开两个不同角色的对话设置，确认页面能进入，且各角色设置不会串到另一个角色。',
