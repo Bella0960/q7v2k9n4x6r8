@@ -2028,7 +2028,23 @@
       else if (key === '04') hydrate04Cloud(root);
     } catch (e) {}
   }
+  function ensureShellHeaderClearance(key, root) {
+    if (!root || root.querySelector('style[data-mao-shell-clearance]')) return;
+    var css = ':host{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch}';
+    if (key >= '02' && key <= '09') {
+      css += '.micro-head,.top,.topline{margin-top:54px}';
+    }
+    if (key === '10' || key === '12' || key === '13') {
+      css += '#backBtn[data-mao-real-back="1"]{visibility:hidden!important;pointer-events:none!important}';
+    }
+    if (!css) return;
+    var st = document.createElement('style');
+    st.setAttribute('data-mao-shell-clearance', '1');
+    st.textContent = css;
+    root.appendChild(st);
+  }
   function bind(key, root) {
+    ensureShellHeaderClearance(key, root);
     if (key === '08') {
       bind08(root);
     }
@@ -2245,6 +2261,38 @@
         });
       }
     }
+    // Stage 11: signed subpages 10/12/13 were standalone previews. Their
+    // header BACK buttons either called history.back() (leaving Settings
+    // entirely) or only showed a toast, so they never returned to the
+    // launchpad. Route them to the real System Terminal index action.
+    if (key === '10' || key === '12' || key === '13') {
+      var pageBack = root.getElementById('backBtn');
+      if (pageBack && pageBack.dataset.maoRealBack !== '1') {
+        pageBack.dataset.maoRealBack = '1';
+        pageBack.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (typeof global.backToIndex === 'function') {
+            global.backToIndex();
+          } else if (global.history && typeof global.history.back === 'function') {
+            global.history.back();
+          }
+        }, true);
+      }
+    }
+    if (key === '13') {
+      // Signed page only showed a toast telling the user the path exists.
+      // Open the actual API log viewer that is already shipped in tools/.
+      var logInfo = root.getElementById('apiLogsInfo');
+      if (logInfo && logInfo.dataset.maoRealLogs !== '1') {
+        logInfo.dataset.maoRealLogs = '1';
+        logInfo.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          global.location.href = new URL('../tools/api-logs.html', global.location.href).href;
+        }, true);
+      }
+    }
     // 角色可联系时段：签收子页缺控件，桥在子页内注入并接真实 GET/PUT。幂等，13 屏都尝试。
     ensureRoleSchedule(root);
     ensureRoleChatPrefs(root);
@@ -2255,6 +2303,7 @@
     function flush() { setTimeout(function () { try { handler(root); } catch (e) {} }, 0); }
     root.addEventListener('click', flush, false);
     root.addEventListener('change', flush, false);
+    root.addEventListener('submit', flush, false);
   }
 
   function inspectSafeConfig(value) {

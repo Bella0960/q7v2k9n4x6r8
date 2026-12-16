@@ -1,0 +1,240 @@
+{
+  "build": "2026-12-16T06:33:14.682Z",
+  "base": "http://127.0.0.1:4188",
+  "results": [
+    {
+      "label": "390-home",
+      "route": "/index.html",
+      "samples": [
+        {
+          "lt": [
+            78
+          ],
+          "dom": 636,
+          "ready": 237,
+          "load": 242,
+          "heapMB": 1.33,
+          "wall": 1857
+        },
+        {
+          "lt": [],
+          "dom": 636,
+          "ready": 200,
+          "load": 205,
+          "heapMB": 1.32,
+          "wall": 1820
+        },
+        {
+          "lt": [
+            100
+          ],
+          "dom": 636,
+          "ready": 231,
+          "load": 236,
+          "heapMB": 1.32,
+          "wall": 1856
+        }
+      ],
+      "median": {
+        "ready": 231,
+        "load": 236,
+        "ltCount": 1,
+        "ltTotal": 78,
+        "heapMB": 1.32,
+        "dom": 636
+      }
+    },
+    {
+      "label": "390-chat-list",
+      "route": "/chat/chat/chat.html",
+      "samples": [
+        {
+          "lt": [],
+          "dom": 138,
+          "ready": 134,
+          "load": 149,
+          "heapMB": 1.97,
+          "wall": 1755
+        },
+        {
+          "lt": [],
+          "dom": 138,
+          "ready": 128,
+          "load": 146,
+          "heapMB": 1.97,
+          "wall": 1753
+        },
+        {
+          "lt": [],
+          "dom": 138,
+          "ready": 127,
+          "load": 148,
+          "heapMB": 1.97,
+          "wall": 1744
+        }
+      ],
+      "median": {
+        "ready": 128,
+        "load": 148,
+        "ltCount": 0,
+        "ltTotal": 0,
+        "heapMB": 1.97,
+        "dom": 138
+      }
+    },
+    {
+      "label": "390-chat-detail",
+      "route": "/chat/chat/chat-detail.html?id=r1",
+      "samples": [
+        {
+          "lt": [
+            91
+          ],
+          "dom": 551,
+          "ready": 358,
+          "load": 384,
+          "heapMB": 2.51,
+          "wall": 1973
+        },
+        {
+          "lt": [
+            82
+          ],
+          "dom": 551,
+          "ready": 333,
+          "load": 366,
+          "heapMB": 2.75,
+          "wall": 1955
+        },
+        {
+          "lt": [
+            87
+          ],
+          "dom": 551,
+          "ready": 327,
+          "load": 357,
+          "heapMB": 3.41,
+          "wall": 1940
+        }
+      ],
+      "median": {
+        "ready": 333,
+        "load": 366,
+        "ltCount": 1,
+        "ltTotal": 87,
+        "heapMB": 2.75,
+        "dom": 551
+      }
+    },
+    {
+      "label": "390-chat-detail-120",
+      "route": "/chat/chat/chat-detail.html?id=r1",
+      "samples": [
+        {
+          "lt": [
+            87
+          ],
+          "dom": 951,
+          "ready": 340,
+          "load": 361,
+          "heapMB": 3.06,
+          "wall": 1964
+        },
+        {
+          "lt": [
+            80
+          ],
+          "dom": 951,
+          "ready": 309,
+          "load": 343,
+          "heapMB": 3.01,
+          "wall": 1926
+        },
+        {
+          "lt": [
+            89
+          ],
+          "dom": 951,
+          "ready": 373,
+          "load": 415,
+          "heapMB": 2.95,
+          "wall": 1987
+        }
+      ],
+      "median": {
+        "ready": 340,
+        "load": 361,
+        "ltCount": 1,
+        "ltTotal": 87,
+        "heapMB": 3.01,
+        "dom": 951
+      }
+    },
+    {
+      "label": "nav8",
+      "samples": [
+        {
+          "cycle": 1,
+          "route": "/index.html",
+          "dom": 636,
+          "heapMB": 2.01
+        },
+        {
+          "cycle": 2,
+          "route": "/chat/chat/chat.html",
+          "dom": 138,
+          "heapMB": 2.67
+        },
+        {
+          "cycle": 3,
+          "route": "/chat/chat/chat-detail.html?id=r1",
+          "dom": 551,
+          "heapMB": 5.03
+        },
+        {
+          "cycle": 4,
+          "route": "/profile/profile.html",
+          "dom": 174,
+          "heapMB": 5.94
+        },
+        {
+          "cycle": 5,
+          "route": "/index.html",
+          "dom": 636,
+          "heapMB": 6.89
+        },
+        {
+          "cycle": 6,
+          "route": "/chat/chat/chat.html",
+          "dom": 137,
+          "heapMB": 7.72
+        },
+        {
+          "cycle": 7,
+          "route": "/chat/chat/chat-detail.html?id=r1",
+          "dom": 551,
+          "heapMB": 8.27
+        },
+        {
+          "cycle": 8,
+          "route": "/profile/profile.html",
+          "dom": 174,
+          "heapMB": 9.08
+        }
+      ]
+    },
+    {
+      "label": "listeners",
+      "before": {
+        "win": null,
+        "doc": null,
+        "dom": 551
+      },
+      "after": {
+        "win": null,
+        "doc": null,
+        "dom": 551
+      }
+    }
+  ]
+}

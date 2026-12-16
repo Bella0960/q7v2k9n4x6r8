@@ -1,0 +1,6 @@
+390-home {"ready":231,"load":236,"ltCount":1,"ltTotal":78,"heapMB":1.32,"dom":636}
+390-chat-list {"ready":128,"load":148,"ltCount":0,"ltTotal":0,"heapMB":1.97,"dom":138}
+390-chat-detail {"ready":333,"load":366,"ltCount":1,"ltTotal":87,"heapMB":2.75,"dom":551}
+390-chat-detail-120 {"ready":340,"load":361,"ltCount":1,"ltTotal":87,"heapMB":3.01,"dom":951}
+nav8 [{"cycle":1,"route":"/index.html","dom":636,"heapMB":2.01},{"cycle":2,"route":"/chat/chat/chat.html","dom":138,"heapMB":2.67},{"cycle":3,"route":"/chat/chat/chat-detail.html?id=r1","dom":551,"heapMB":5.03},{"cycle":4,"route":"/profile/profile.html","dom":174,"heapMB":5.94},{"cycle":5,"route":"/index.html","dom":636,"heapMB":6.89},{"cycle":6,"route":"/chat/chat/chat.html","dom":137,"heapMB":7.72},{"cycle":7,"route":"/chat/chat/chat-detail.html?id=r1","dom":551,"heapMB":8.27},{"cycle":8,"route":"/profile/profile.html","dom":174,"heapMB":9.08}]
+listeners {"before":{"win":null,"doc":null,"dom":551},"after":{"win":null,"doc":null,"dom":551}}

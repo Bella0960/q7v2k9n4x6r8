@@ -1,0 +1,27 @@
+PASS V19 SEND 按钮可见且输入后可用
+PASS 发送失败保留用户消息且标记 sendFailed
+PASS 失败气泡显示重试入口
+PASS 点击失败气泡重试成功且用户消息不重复
+PASS 发送请求携带角色人设与世界书内容
+PASS Enter 键发送并收到回复
+PASS 基础发送无 pageerror
+PASS 长按菜单包含翻译/改写/引用/转发
+PASS AI 翻译写回消息记录并显示译文
+PASS 翻译请求为非流式
+PASS 刷新后译文仍从记录恢复
+PASS 引用回复显示引用条
+PASS 引用发送将 quote 元数据落库
+PASS 转发面板列出其他会话
+PASS 转发写入目标角色历史并带 forwarded 标记
+PASS 改写按钮打开改写面板
+PASS AI 改写真实请求并替换目标回复
+PASS 改写请求包含用户改写方向
+PASS 翻译/引用/转发/改写无 pageerror
+PASS 撤回保留原记录并标记 recalled
+PASS 撤回后页面显示撤回提示
+PASS 删除移除目标消息且不影响其他记录
+PASS 多选进入选中模式并显示已选数量
+PASS 多选批量删除落库并退出多选
+PASS 撤回/删除/多选无 pageerror
+
+SUMMARY total=25 pass=25 fail=0

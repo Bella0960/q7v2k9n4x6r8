@@ -1,0 +1,59 @@
+PASS 全局设置入口 01–13 共 13 项全部可见
+PASS 01 账户名称过短显示错误且不保存
+PASS 01 账户名称保存到 myProfile
+PASS 01 重新打开账户安全读取新名称
+PASS 01 头像上传压缩写入 myProfile.avatar
+PASS 01 账户安全无 pageerror
+PASS 02 必填为空保存被拒并提示
+PASS 02 AI 配置真实写 api_settings
+PASS 02 重新打开回填 AI 配置
+PASS 02 AI 设置无 pageerror
+PASS 03 未配置语音凭据先引导服务配置页
+PASS 03 语音总开关与模型保存到 minimax_tts_config
+PASS 03 重新打开恢复语音开启状态和模型
+PASS 03 语音设置无 pageerror
+PASS 04 云端推送/联系人/时段保存到 cloud_devices
+PASS 04 重新打开恢复授权时段与联系人开关
+PASS 04 无云端账号诊断不伪造成功提示
+PASS 04 云端设备无 pageerror
+PASS 05 字号调整并保存 appearance_settings
+PASS 05 重新打开回填字号
+PASS 05 壁纸管理子页可打开
+PASS 05 外观设置无 pageerror
+PASS 06 新增正则规则并保存到 regex_rules
+PASS 06 重新打开读取新增规则
+PASS 06 规则测试按钮给出处理结果
+PASS 06 正则过滤无 pageerror
+PASS 07 协议文本保存到真实协议键 chat_rp_protocol_
+PASS 07 重新打开读取保存的协议文本
+PASS 07 协议预览替换变量
+PASS 07 伴侣协议无 pageerror
+PASS 08 无效服务地址显示表单错误
+PASS 08 外部服务配置保存并提示仅本机预览
+PASS 08 重新打开读取已保存服务
+PASS 08 表单隐式提交触发真实 MCP 存储同步
+PASS 08 重新打开保留键盘提交的服务
+PASS 08 外部工具无 pageerror
+PASS 09 流式回复开关切换并写入 chat_stream_enabled / chat_experience_settings
+PASS 09 重新打开恢复开关显示状态
+PASS 09 聊天语言选择弹层可打开
+PASS 09 对话体验无 pageerror
+PASS 10 默认视频通话与免打扰写入 call_settings
+PASS 10 重新打开恢复视频与免打扰 ON
+PASS 10 重置恢复默认通话设置并写库
+PASS 10 返回按钮回到全局设置分类首页
+PASS 10 通话设置无 pageerror
+PASS 11 新建贴纸集写入 sticker_libraries
+PASS 11 重新打开读取贴纸集
+PASS 11 贴纸管理无 pageerror
+PASS 12 全量备份下载合法 JSON 且包含真实数据
+PASS 12 全量备份导入恢复被修改的数据
+PASS 12 分类档案导出带 scope 且只含对应模块
+PASS 12 返回按钮回到全局设置分类首页
+PASS 12 数据备份无 pageerror
+PASS 13 诊断重扫并生成诊断报告
+PASS 13 API 日志入口跳转真实日志页
+PASS 13 返回按钮回到全局设置分类首页
+PASS 13 高级工具无 pageerror
+
+SUMMARY total=57 pass=57 fail=0

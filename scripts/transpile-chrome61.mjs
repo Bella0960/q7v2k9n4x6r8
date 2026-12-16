@@ -110,8 +110,198 @@ function fallbackValue(value) {
 }
 
 function addFallback(decl, prop, value) {
-  if (!value || value === decl.value) return;
+  if (!value) return;
+  if (prop === decl.prop && value === decl.value) return;
+  const prev = decl.prev();
+  if (prev && prev.type === 'decl' && prev.prop === prop && prev.value === value) return;
   decl.cloneBefore({ prop, value });
+}
+
+function splitSpaceTokens(value) {
+  const out = [];
+  let current = '';
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i];
+    if (quote) {
+      current += ch;
+      if (ch === quote && value[i - 1] !== '\\') quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; current += ch; continue; }
+    if (ch === '(' || ch === '[') depth += 1;
+    if (ch === ')' || ch === ']') depth -= 1;
+    if (/\s/.test(ch) && depth === 0) {
+      if (current) { out.push(current); current = ''; }
+      continue;
+    }
+    current += ch;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+function insetLonghands(value) {
+  const parts = splitSpaceTokens(String(value || '').trim());
+  if (!parts.length || parts.length > 4) return null;
+  const top = parts[0];
+  const right = parts.length === 1 ? parts[0] : parts[1];
+  const bottom = parts.length <= 2 ? parts[0] : parts[2];
+  const left = parts.length === 1 ? parts[0] : parts.length === 2 ? parts[1] : parts.length === 3 ? parts[1] : parts[3];
+  return { top, right, bottom, left };
+}
+
+function gapPair(value) {
+  const parts = splitSpaceTokens(String(value || '').trim());
+  if (!parts.length || parts.length > 2) return null;
+  return { row: parts[0], column: parts[1] || parts[0] };
+}
+
+function applyDeclFallbacks(decl, stats) {
+  if (!decl.value) return;
+  if (/\benv\s*\(/i.test(decl.value)) {
+    const envFallback = decl.value.replace(/\benv\s*\(\s*[a-z0-9-]+\s*(?:,\s*([^()]*))?\)/gi, (whole, fallback) => {
+      const replacement = fallback == null ? '' : String(fallback).trim();
+      return replacement || '0px';
+    });
+    if (envFallback !== decl.value) {
+      const loweredEnv = /\b(?:min|max|clamp)\(/.test(envFallback) ? fallbackValue(envFallback) : envFallback;
+      addFallback(decl, decl.prop, loweredEnv);
+      stats.cssEnvFallbacks += 1;
+    }
+  }
+  if (/(-?\d*\.?\d+)(?:dvh|svh|lvh)\b/.test(decl.value)) {
+    addFallback(decl, decl.prop, decl.value.replace(/(-?\d*\.?\d+)(?:dvh|svh|lvh)\b/g, '$1vh'));
+    stats.cssDvhFallbacks += 1;
+  }
+  if (/\b(?:min|max|clamp)\(/.test(decl.value)) {
+    const fallback = fallbackValue(decl.value);
+    if (fallback !== decl.value) {
+      addFallback(decl, decl.prop, fallback);
+      const prop = decl.prop.toLowerCase();
+      if (prop === 'width' || prop === 'height') {
+        const args = splitTopLevel(decl.value.slice(decl.value.indexOf('(') + 1, decl.value.lastIndexOf(')')));
+        const second = args[1];
+        if (second && /^(?:\d|\.)/.test(second)) {
+          const maxProp = prop === 'width' ? 'max-width' : 'max-height';
+          if (!decl.parent.nodes.some(node => node.type === 'decl' && node.prop === maxProp)) {
+            decl.cloneBefore({ prop: maxProp, value: second });
+          }
+        }
+      }
+      stats.cssValueLowered += 1;
+    }
+  }
+  const prop = decl.prop.toLowerCase();
+  if (prop === 'inset') {
+    const sides = insetLonghands(decl.value);
+    if (sides) {
+      addFallback(decl, 'top', sides.top);
+      addFallback(decl, 'right', sides.right);
+      addFallback(decl, 'bottom', sides.bottom);
+      addFallback(decl, 'left', sides.left);
+      stats.cssInsetFallbacks += 1;
+    }
+  }
+  if (prop === 'gap') {
+    addFallback(decl, 'grid-gap', decl.value);
+    stats.cssGapFallbacks += 1;
+  } else if (prop === 'row-gap') {
+    addFallback(decl, 'grid-row-gap', decl.value);
+    stats.cssGapFallbacks += 1;
+  } else if (prop === 'column-gap') {
+    addFallback(decl, 'grid-column-gap', decl.value);
+    stats.cssGapFallbacks += 1;
+  }
+}
+
+function addFlexGapFallbacks(root, stats) {
+  const candidates = [];
+  root.walkRules(rule => {
+    if (!rule.selector || rule.selector.includes('::')) return;
+    const direct = (rule.nodes || []).filter(node => node.type === 'decl');
+    if (!direct.length) return;
+    const declOf = prop => {
+      const found = direct.filter(d => d.prop.toLowerCase() === prop);
+      return found.length ? found[found.length - 1].value : '';
+    };
+    if (!/^(?:inline-)?flex$/i.test(String(declOf('display')).trim())) return;
+    const direction = String(declOf('flex-direction') || '').trim();
+    const flow = String(declOf('flex-flow') || '').trim();
+    let rowGap = '';
+    let columnGap = '';
+    direct.forEach(decl => {
+      const prop = decl.prop.toLowerCase();
+      if (prop === 'gap') {
+        const pair = gapPair(decl.value);
+        if (pair) { rowGap = pair.row; columnGap = pair.column; }
+      } else if (prop === 'row-gap') {
+        rowGap = decl.value.trim();
+      } else if (prop === 'column-gap') {
+        columnGap = decl.value.trim();
+      }
+    });
+    const vertical = /^column/i.test(direction) || /\bcolumn\b/i.test(flow);
+    const margin = vertical ? (rowGap || columnGap) : (columnGap || rowGap);
+    if (!margin || /^(?:0|0px|normal)$/i.test(margin)) return;
+    const selectors = splitTopLevel(rule.selector).map(item => item.trim()).filter(Boolean);
+    if (!selectors.length) return;
+    candidates.push({ rule, selectors, vertical, margin });
+  });
+  candidates.forEach(item => {
+    const childRule = postcss.rule({
+      selector: item.selectors.map(selector => selector + ' > * + *').join(', ')
+    });
+    childRule.append(postcss.decl({ prop: item.vertical ? 'margin-top' : 'margin-left', value: item.margin }));
+    const atRule = postcss.atRule({ name: 'supports', params: 'not (gap: 1px)' });
+    atRule.append(childRule);
+    item.rule.parent.insertAfter(item.rule, atRule);
+    stats.cssFlexGapFallbacks += 1;
+  });
+}
+
+function transformInlineStyle(value, stats, label = '') {
+  if (!/(?:^|;)\s*(?:inset|gap|row-gap|column-gap)\s*:/i.test(String(value || ''))) return value;
+  try {
+    const root = postcss.parse('a{' + value + '}');
+    root.walkDecls(decl => applyDeclFallbacks(decl, stats));
+    const rule = root.first;
+    return (rule ? rule.nodes : []).map(node => node.toString()).join(';');
+  } catch (error) {
+    stats.cssParseSkipped.push({ file: label, message: String(error.message || error) });
+    return value;
+  }
+}
+
+function transformEmbeddedPages(html, stats, label) {
+  const marker = 'const PAGES = ';
+  const start = html.indexOf(marker);
+  if (start < 0) return html;
+  const end = html.indexOf('const byKey', start);
+  if (end < 0) return html;
+  const between = html.slice(start + marker.length, end);
+  const expr = between.replace(/;\s*$/, '').trim();
+  let pages;
+  try {
+    // settings.html stores PAGES as a JS object literal (single-quoted strings, \x escapes).
+    // It is repository-owned data, so evaluating the literal is the most faithful parser.
+    pages = new Function('return (' + expr + ');')();
+  } catch (error) {
+    stats.cssParseSkipped.push({ file: label, message: 'embedded PAGES literal: ' + String(error.message || error) });
+    return html;
+  }
+  if (!Array.isArray(pages)) return html;
+  let touched = 0;
+  pages.forEach(page => {
+    if (page && typeof page.css === 'string' && page.css) {
+      const next = transformCss(page.css, stats, label + '#v9-pages-' + (page.key || touched));
+      if (next !== page.css) { page.css = next; touched += 1; }
+    }
+  });
+  if (!touched) return html;
+  const serialized = JSON.stringify(pages).replace(/</g, '\\u003c');
+  return html.slice(0, start) + marker + serialized + ';\n  ' + html.slice(end).replace(/^\s+/, '');
 }
 
 function transformCss(code, stats, label = '') {
@@ -130,31 +320,8 @@ function transformCss(code, stats, label = '') {
       stats.cssSelectorsExpanded += 1;
     }
   });
-  root.walkDecls(decl => {
-    if (!decl.value) return;
-    if (/(-?\d*\.?\d+)(?:dvh|svh|lvh)\b/.test(decl.value)) {
-      addFallback(decl, decl.prop, decl.value.replace(/(-?\d*\.?\d+)(?:dvh|svh|lvh)\b/g, '$1vh'));
-      stats.cssDvhFallbacks += 1;
-    }
-    if (/\b(?:min|max|clamp)\(/.test(decl.value)) {
-      const fallback = fallbackValue(decl.value);
-      if (fallback !== decl.value) {
-        addFallback(decl, decl.prop, fallback);
-        const prop = decl.prop.toLowerCase();
-        if (prop === 'width' || prop === 'height') {
-          const args = splitTopLevel(decl.value.slice(decl.value.indexOf('(') + 1, decl.value.lastIndexOf(')')));
-          const second = args[1];
-          if (second && /^(?:\d|\.)/.test(second)) {
-            const maxProp = prop === 'width' ? 'max-width' : 'max-height';
-            if (!decl.parent.nodes.some(node => node.type === 'decl' && node.prop === maxProp)) {
-              decl.cloneBefore({ prop: maxProp, value: second });
-            }
-          }
-        }
-        stats.cssValueLowered += 1;
-      }
-    }
-  });
+  root.walkDecls(decl => applyDeclFallbacks(decl, stats));
+  addFlexGapFallbacks(root, stats);
   return root.toString();
 }
 
@@ -195,6 +362,11 @@ export async function transpileChrome61(outputDir) {
     cssSelectorsExpanded: 0,
     cssDvhFallbacks: 0,
     cssValueLowered: 0,
+    cssInsetFallbacks: 0,
+    cssGapFallbacks: 0,
+    cssFlexGapFallbacks: 0,
+    cssEnvFallbacks: 0,
+    cssInlineStyles: 0,
     cssParseSkipped: []
   };
   const files = walk(outputDir);
@@ -221,11 +393,31 @@ export async function transpileChrome61(outputDir) {
     let html = fs.readFileSync(file, 'utf8');
     let changed = false;
 
+    if (html.includes('const PAGES = ')) {
+      const nextPages = transformEmbeddedPages(html, stats, relative + '#embedded-pages');
+      if (nextPages !== html) { html = nextPages; changed = true; }
+    }
+
+    html = html.split(/(<script\b[\s\S]*?<\/script\s*>)/gi).map(part => {
+      if (/^<script\b/i.test(part)) return part;
+      return part.replace(/(\bstyle\s*=\s*)(["'])([\s\S]*?)\2/gi, (whole, prefix, quote, value) => {
+        const next = transformInlineStyle(value, stats, relative + '#inline-style-attr');
+        if (next === value) return whole;
+        stats.cssInlineStyles += 1;
+        changed = true;
+        return prefix + quote + next + quote;
+      });
+    }).join('');
+
     html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style\s*>)/gi, (whole, open, css, close) => {
       const next = transformCss(css, stats, relative + '#inline-style-' + stats.inlineStyles);
       stats.inlineStyles += 1;
       if (next !== css) changed = true;
-      return open + next + close;
+      const markedOpen = /data-mao-css-compat/i.test(open)
+        ? open
+        : open.replace(/^<style\b/i, '<style data-mao-css-compat="1"');
+      if (markedOpen !== open) changed = true;
+      return markedOpen + next + close;
     });
 
     const scriptPattern = /(<script\b([^>]*)>)([\s\S]*?)(<\/script\s*>)/gi;

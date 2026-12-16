@@ -1,0 +1,7312 @@
+[
+  {
+    "name": "360x800 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 6,
+        "r": 360,
+        "b": 698,
+        "w": 360,
+        "h": 692
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 14,
+        "t": 8,
+        "r": 346,
+        "b": 536.5,
+        "w": 332,
+        "h": 528.5
+      },
+      "cols": 4
+    }
+  },
+  {
+    "name": "360x800 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "360x800 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 708,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "360x800 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 747
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "360x800 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 360,
+        "b": 726,
+        "w": 360,
+        "h": 655
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 726,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 74
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "360x800 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 975,
+        "ch": 800,
+        "top": 120
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "360x800 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 711
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 747
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 332,
+        "b": 766,
+        "w": 304,
+        "h": 595
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "360x800 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 360,
+        "b": 754,
+        "w": 360,
+        "h": 694
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "360x800 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 360,
+      "bw": 360,
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360
+    }
+  },
+  {
+    "name": "360x800 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 360,
+        "b": 720,
+        "w": 360,
+        "h": 628
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 360,
+        "b": 720,
+        "w": 360,
+        "h": 628
+      }
+    }
+  },
+  {
+    "name": "360x800 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 0,
+        "t": 0,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 800
+      },
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 737,
+        "r": 360,
+        "b": 800,
+        "w": 360,
+        "h": 63
+      },
+      "input": {
+        "l": 20,
+        "t": 749.6,
+        "r": 224,
+        "b": 790,
+        "w": 204,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "360x800 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "360x800 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "360x800 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "360x800 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 27,
+      "r": 333,
+      "t": 175.5,
+      "b": 624.5,
+      "w": 306,
+      "h": 449,
+      "vw": 360,
+      "vh": 800
+    }
+  },
+  {
+    "name": "360x800 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "375x812 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 6,
+        "r": 375,
+        "b": 710,
+        "w": 375,
+        "h": 704
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 14,
+        "t": 8,
+        "r": 361,
+        "b": 554.5,
+        "w": 347,
+        "h": 546.5
+      },
+      "cols": 4
+    }
+  },
+  {
+    "name": "375x812 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "375x812 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 720,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "375x812 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 759
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "375x812 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 375,
+        "b": 738,
+        "w": 375,
+        "h": 667
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 738,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 74
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "375x812 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 975,
+        "ch": 812,
+        "top": 120
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "375x812 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 723
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 759
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 347,
+        "b": 778,
+        "w": 319,
+        "h": 607
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "375x812 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 375,
+        "b": 766,
+        "w": 375,
+        "h": 706
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "375x812 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 375,
+      "bw": 375,
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375
+    }
+  },
+  {
+    "name": "375x812 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 375,
+        "b": 732,
+        "w": 375,
+        "h": 640
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 375,
+        "b": 732,
+        "w": 375,
+        "h": 640
+      }
+    }
+  },
+  {
+    "name": "375x812 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 0,
+        "t": 0,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 812
+      },
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 749,
+        "r": 375,
+        "b": 812,
+        "w": 375,
+        "h": 63
+      },
+      "input": {
+        "l": 20,
+        "t": 761.6,
+        "r": 239,
+        "b": 802,
+        "w": 219,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "375x812 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "375x812 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "375x812 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "375x812 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 28.125,
+      "r": 346.875,
+      "t": 181.5,
+      "b": 630.5,
+      "w": 318.75,
+      "h": 449,
+      "vw": 375,
+      "vh": 812
+    }
+  },
+  {
+    "name": "375x812 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "390x844 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 6,
+        "r": 390,
+        "b": 742,
+        "w": 390,
+        "h": 736
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 14,
+        "t": 8,
+        "r": 376,
+        "b": 577,
+        "w": 362,
+        "h": 569
+      },
+      "cols": 4
+    }
+  },
+  {
+    "name": "390x844 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "390x844 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 752,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "390x844 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 791
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "390x844 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 390,
+        "b": 770,
+        "w": 390,
+        "h": 699
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 770,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 74
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "390x844 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 844,
+        "top": 117
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "390x844 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 755
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 791
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 362,
+        "b": 810,
+        "w": 334,
+        "h": 639
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "390x844 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 390,
+        "b": 798,
+        "w": 390,
+        "h": 738
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "390x844 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 390,
+      "bw": 390,
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390
+    }
+  },
+  {
+    "name": "390x844 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 390,
+        "b": 764,
+        "w": 390,
+        "h": 672
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 390,
+        "b": 764,
+        "w": 390,
+        "h": 672
+      }
+    }
+  },
+  {
+    "name": "390x844 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 0,
+        "t": 0,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 844
+      },
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 781,
+        "r": 390,
+        "b": 844,
+        "w": 390,
+        "h": 63
+      },
+      "input": {
+        "l": 20,
+        "t": 793.6,
+        "r": 254,
+        "b": 834,
+        "w": 234,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "390x844 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "390x844 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "390x844 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "390x844 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 35,
+      "r": 355,
+      "t": 197.5,
+      "b": 646.5,
+      "w": 320,
+      "h": 449,
+      "vw": 390,
+      "vh": 844
+    }
+  },
+  {
+    "name": "390x844 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "430x932 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 6,
+        "r": 430,
+        "b": 830,
+        "w": 430,
+        "h": 824
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 14,
+        "t": 8,
+        "r": 416,
+        "b": 637,
+        "w": 402,
+        "h": 629
+      },
+      "cols": 4
+    }
+  },
+  {
+    "name": "430x932 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "430x932 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 840,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "430x932 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 879
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "430x932 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 430,
+        "b": 858,
+        "w": 430,
+        "h": 787
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 858,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 74
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "430x932 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 932,
+        "top": 29
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "430x932 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 843
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 879
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 402,
+        "b": 898,
+        "w": 374,
+        "h": 727
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "430x932 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 430,
+        "b": 886,
+        "w": 430,
+        "h": 826
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "430x932 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 430,
+      "bw": 430,
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430
+    }
+  },
+  {
+    "name": "430x932 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 430,
+        "b": 852,
+        "w": 430,
+        "h": 760
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 92,
+        "r": 430,
+        "b": 852,
+        "w": 430,
+        "h": 760
+      }
+    }
+  },
+  {
+    "name": "430x932 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 0,
+        "t": 0,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 932
+      },
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 869,
+        "r": 430,
+        "b": 932,
+        "w": 430,
+        "h": 63
+      },
+      "input": {
+        "l": 20,
+        "t": 881.6,
+        "r": 294,
+        "b": 922,
+        "w": 274,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "430x932 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "430x932 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "430x932 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "430x932 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 55,
+      "r": 375,
+      "t": 241.5,
+      "b": 690.5,
+      "w": 320,
+      "h": 449,
+      "vw": 430,
+      "vh": 932
+    }
+  },
+  {
+    "name": "430x932 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "600x960 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 10,
+        "r": 600,
+        "b": 854,
+        "w": 600,
+        "h": 844
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 14,
+        "r": 584,
+        "b": 334,
+        "w": 568,
+        "h": 320
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "600x960 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "600x960 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 868,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "600x960 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 907
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "600x960 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 600,
+        "b": 886,
+        "w": 600,
+        "h": 815
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 886,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 74
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "600x960 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 960,
+        "top": 1
+      },
+      "fits": true,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "600x960 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 871
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 907
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 572,
+        "b": 926,
+        "w": 544,
+        "h": 755
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "600x960 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 600,
+        "b": 914,
+        "w": 600,
+        "h": 854
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "600x960 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 600,
+      "bw": 600,
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vw": 600
+    }
+  },
+  {
+    "name": "600x960 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 600,
+        "b": 960,
+        "w": 600,
+        "h": 960
+      },
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 599,
+        "b": 880,
+        "w": 598,
+        "h": 788
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 599,
+        "b": 880,
+        "w": 598,
+        "h": 788
+      }
+    }
+  },
+  {
+    "name": "600x960 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 599,
+        "b": 960,
+        "w": 598,
+        "h": 960
+      },
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 897,
+        "r": 599,
+        "b": 960,
+        "w": 598,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 909.6,
+        "r": 463,
+        "b": 950,
+        "w": 442,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "600x960 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "600x960 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "600x960 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "600x960 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 140,
+      "r": 460,
+      "t": 255.5,
+      "b": 704.5,
+      "w": 320,
+      "h": 449,
+      "vw": 600,
+      "vh": 960
+    }
+  },
+  {
+    "name": "600x960 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "960x600 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 36,
+        "r": 960,
+        "b": 494,
+        "w": 960,
+        "h": 458
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 40,
+        "r": 944,
+        "b": 430,
+        "w": 928,
+        "h": 390
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "960x600 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "960x600 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 508,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "960x600 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 547
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "960x600 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 960,
+        "b": 526,
+        "w": 960,
+        "h": 455
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 526,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 74
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "960x600 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 600,
+        "top": 120
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "960x600 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 511
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 547
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 135,
+        "r": 932,
+        "b": 582,
+        "w": 904,
+        "h": 447
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "960x600 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 960,
+        "b": 554,
+        "w": 960,
+        "h": 494
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "960x600 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 960,
+      "bw": 960,
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vw": 960
+    }
+  },
+  {
+    "name": "960x600 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 960,
+        "b": 600,
+        "w": 960,
+        "h": 600
+      },
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 959,
+        "b": 520,
+        "w": 958,
+        "h": 428
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 959,
+        "b": 520,
+        "w": 958,
+        "h": 428
+      }
+    }
+  },
+  {
+    "name": "960x600 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 959,
+        "b": 600,
+        "w": 958,
+        "h": 600
+      },
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 537,
+        "r": 959,
+        "b": 600,
+        "w": 958,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 549.6,
+        "r": 823,
+        "b": 590,
+        "w": 802,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "960x600 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "960x600 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "960x600 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "960x600 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 320,
+      "r": 640,
+      "t": 75.5,
+      "b": 524.5,
+      "w": 320,
+      "h": 449,
+      "vw": 960,
+      "vh": 600
+    }
+  },
+  {
+    "name": "960x600 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "768x1024 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 10,
+        "r": 768,
+        "b": 918,
+        "w": 768,
+        "h": 908
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 14,
+        "r": 752,
+        "b": 404,
+        "w": 736,
+        "h": 390
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "768x1024 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "768x1024 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 932,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "768x1024 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 971
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 768,
+        "b": 950,
+        "w": 768,
+        "h": 879
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 950,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 74
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "768x1024 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 1024,
+        "ch": 1024,
+        "top": 0
+      },
+      "fits": true,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "768x1024 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 935
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 971
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 740,
+        "b": 990,
+        "w": 712,
+        "h": 819
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "768x1024 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 768,
+        "b": 978,
+        "w": 768,
+        "h": 918
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "768x1024 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 768,
+      "bw": 768,
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vw": 768
+    }
+  },
+  {
+    "name": "768x1024 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 768,
+        "b": 1024,
+        "w": 768,
+        "h": 1024
+      },
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 767,
+        "b": 944,
+        "w": 766,
+        "h": 852
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 767,
+        "b": 944,
+        "w": 766,
+        "h": 852
+      }
+    }
+  },
+  {
+    "name": "768x1024 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 767,
+        "b": 1024,
+        "w": 766,
+        "h": 1024
+      },
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 961,
+        "r": 767,
+        "b": 1024,
+        "w": 766,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 973.6,
+        "r": 631,
+        "b": 1014,
+        "w": 610,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "768x1024 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "768x1024 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "768x1024 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "768x1024 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 224,
+      "r": 544,
+      "t": 287.5,
+      "b": 736.5,
+      "w": 320,
+      "h": 449,
+      "vw": 768,
+      "vh": 1024
+    }
+  },
+  {
+    "name": "768x1024 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "1024x768 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 36,
+        "r": 1024,
+        "b": 662,
+        "w": 1024,
+        "h": 626
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 40,
+        "r": 1008,
+        "b": 430,
+        "w": 992,
+        "h": 390
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "1024x768 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "1024x768 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 676,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "1024x768 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 715
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 1024,
+        "b": 694,
+        "w": 1024,
+        "h": 623
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 694,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 74
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1024x768 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 768,
+        "top": 120
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "1024x768 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 679
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 715
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 996,
+        "b": 734,
+        "w": 968,
+        "h": 563
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1024x768 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 1024,
+        "b": 722,
+        "w": 1024,
+        "h": 662
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1024x768 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1024,
+      "bw": 1024,
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vw": 1024
+    }
+  },
+  {
+    "name": "1024x768 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1024,
+        "b": 768,
+        "w": 1024,
+        "h": 768
+      },
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 1023,
+        "b": 688,
+        "w": 1022,
+        "h": 596
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 1023,
+        "b": 688,
+        "w": 1022,
+        "h": 596
+      }
+    }
+  },
+  {
+    "name": "1024x768 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 1023,
+        "b": 768,
+        "w": 1022,
+        "h": 768
+      },
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 705,
+        "r": 1023,
+        "b": 768,
+        "w": 1022,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 717.6,
+        "r": 887,
+        "b": 758,
+        "w": 866,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "1024x768 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "1024x768 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "1024x768 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "1024x768 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 352,
+      "r": 672,
+      "t": 159.5,
+      "b": 608.5,
+      "w": 320,
+      "h": 449,
+      "vw": 1024,
+      "vh": 768
+    }
+  },
+  {
+    "name": "1024x768 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "834x1112 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 10,
+        "r": 834,
+        "b": 1006,
+        "w": 834,
+        "h": 996
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 14,
+        "r": 818,
+        "b": 404,
+        "w": 802,
+        "h": 390
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "834x1112 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "834x1112 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 1020,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "834x1112 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1059
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 834,
+        "b": 1038,
+        "w": 834,
+        "h": 967
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 1038,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 74
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "834x1112 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 1112,
+        "ch": 1112,
+        "top": 0
+      },
+      "fits": true,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "834x1112 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1023
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1059
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 806,
+        "b": 1078,
+        "w": 778,
+        "h": 907
+      },
+      "canScroll": false
+    }
+  },
+  {
+    "name": "834x1112 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 834,
+        "b": 1066,
+        "w": 834,
+        "h": 1006
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "834x1112 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 834,
+      "bw": 834,
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vw": 834
+    }
+  },
+  {
+    "name": "834x1112 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 834,
+        "b": 1112,
+        "w": 834,
+        "h": 1112
+      },
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 833,
+        "b": 1032,
+        "w": 832,
+        "h": 940
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 833,
+        "b": 1032,
+        "w": 832,
+        "h": 940
+      }
+    }
+  },
+  {
+    "name": "834x1112 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 833,
+        "b": 1112,
+        "w": 832,
+        "h": 1112
+      },
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 1049,
+        "r": 833,
+        "b": 1112,
+        "w": 832,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 1061.6,
+        "r": 697,
+        "b": 1102,
+        "w": 676,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "834x1112 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "834x1112 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "834x1112 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "834x1112 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 257,
+      "r": 577,
+      "t": 331.5,
+      "b": 780.5,
+      "w": 320,
+      "h": 449,
+      "vw": 834,
+      "vh": 1112
+    }
+  },
+  {
+    "name": "834x1112 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  },
+  {
+    "name": "1112x834 home 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 home 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 home 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 home 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 home 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 10,
+        "r": 1112,
+        "b": 728,
+        "w": 1112,
+        "h": 718
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 home 首页默认网格在屏幕内且非手机窄壳",
+    "ok": true,
+    "detail": {
+      "grid": {
+        "l": 16,
+        "t": 14,
+        "r": 1096,
+        "b": 404,
+        "w": 1080,
+        "h": 390
+      },
+      "cols": 8
+    }
+  },
+  {
+    "name": "1112x834 home 首页默认组件无重叠",
+    "ok": true,
+    "detail": {
+      "count": 3,
+      "overlap": null
+    }
+  },
+  {
+    "name": "1112x834 home 底部快捷栏在视口内且按钮对齐",
+    "ok": true,
+    "detail": {
+      "dock": {
+        "l": 0,
+        "t": 742,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 92
+      },
+      "items": 2
+    }
+  },
+  {
+    "name": "1112x834 chat-list 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 chat-list 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-list 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-list 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-list 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 781
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-list 长列表可正常滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 chat-detail 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 71,
+        "r": 1112,
+        "b": 760,
+        "w": 1112,
+        "h": 689
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 输入区在视口内可用",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 0,
+        "t": 760,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 74
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-detail 消息长列表可滚动",
+    "ok": true,
+    "detail": {
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1112x834 chat-settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 chat-settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 chat-settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 chat-settings 聊天设置目录完整可访问",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "scrollEl": {
+        "id": "",
+        "cls": "cs-stage",
+        "sh": 961,
+        "ch": 834,
+        "top": 120
+      },
+      "fits": false,
+      "foldersVisible": true
+    }
+  },
+  {
+    "name": "1112x834 contacts 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 contacts 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 contacts 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 contacts 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 contacts 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 89,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 745
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 moments 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 moments 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 moments 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 moments 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 moments 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 53,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 781
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 settings 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 settings 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 settings 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 settings 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 settings 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 settings 设置分类列表在视口内且可滚动",
+    "ok": true,
+    "detail": {
+      "list": {
+        "l": 28,
+        "t": 171,
+        "r": 1084,
+        "b": 800,
+        "w": 1056,
+        "h": 629
+      },
+      "canScroll": true
+    }
+  },
+  {
+    "name": "1112x834 diary 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 diary 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 diary 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 diary 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 diary 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 0,
+        "t": 60,
+        "r": 1112,
+        "b": 788,
+        "w": 1112,
+        "h": 728
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 date 页面加载成功",
+    "ok": true,
+    "detail": 200
+  },
+  {
+    "name": "1112x834 date 无横向滚动",
+    "ok": true,
+    "detail": {
+      "sw": 1112,
+      "bw": 1112,
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 date 主壳铺满可用宽度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vw": 1112
+    }
+  },
+  {
+    "name": "1112x834 date 主壳铺满可用高度",
+    "ok": true,
+    "detail": {
+      "shell": {
+        "l": 0,
+        "t": 0,
+        "r": 1112,
+        "b": 834,
+        "w": 1112,
+        "h": 834
+      },
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 date 主内容区全宽",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 1111,
+        "b": 754,
+        "w": 1110,
+        "h": 662
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 date 赴约不是白屏且故事区可见",
+    "ok": true,
+    "detail": {
+      "main": {
+        "l": 1,
+        "t": 92,
+        "r": 1111,
+        "b": 754,
+        "w": 1110,
+        "h": 662
+      }
+    }
+  },
+  {
+    "name": "1112x834 date 赴约落雪画布铺满视口且不变形",
+    "ok": true,
+    "detail": {
+      "canvas": {
+        "l": 1,
+        "t": 0,
+        "r": 1111,
+        "b": 834,
+        "w": 1110,
+        "h": 834
+      },
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 date 赴约输入区在视口内可见",
+    "ok": true,
+    "detail": {
+      "form": {
+        "l": 1,
+        "t": 771,
+        "r": 1111,
+        "b": 834,
+        "w": 1110,
+        "h": 63
+      },
+      "input": {
+        "l": 21,
+        "t": 783.6,
+        "r": 975,
+        "b": 824,
+        "w": 954,
+        "h": 40.4
+      }
+    }
+  },
+  {
+    "name": "1112x834 首页进入聊天列表导航正常",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/chat/chat/chat.html"
+  },
+  {
+    "name": "1112x834 返回首页恢复",
+    "ok": true,
+    "detail": "http://127.0.0.1:4188/index.html"
+  },
+  {
+    "name": "1112x834 首页刷新正常",
+    "ok": true,
+    "detail": null
+  },
+  {
+    "name": "1112x834 聊天下拉弹层居中且不越界",
+    "ok": true,
+    "detail": {
+      "l": 396,
+      "r": 716,
+      "t": 192.5,
+      "b": 641.5,
+      "w": 320,
+      "h": 449,
+      "vw": 1112,
+      "vh": 834
+    }
+  },
+  {
+    "name": "1112x834 全流程无 pageerror",
+    "ok": true,
+    "detail": []
+  }
+]

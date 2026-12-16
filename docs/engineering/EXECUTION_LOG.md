@@ -1534,3 +1534,29 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 同环境性能基线 Release `899466c8406731e3ba93d1f9`（旧版 `7f75a0a2`）。最终：390 聊天详情 Load 883→713ms、heap 8.5→6.9MB；600 聊天详情 Load 887→760ms、heap 8.7→6.4MB、long task 344→259ms；390 八次切页 heap 13.7→11.2MB。390 首页/聊天详情 long task 仍比旧版多 1 个、总时长高 20–50ms，未宣称全面性能提升。
 - 最终回归：V19 核心 331/331、扩展 608/608、PWA 12/12、图标 5/5、聊天 UI 30/30；世界书契约 80/80、群聊治理 103/103、论坛 10+22、设置正则 9/9；浏览器世界书 6/6、群聊 UI 16/16、群聊上下文 16/16、社交 17/17、原子 32/32、气泡 41/41、隔离 9/9、导航 1/1、通话 1/1；77 条跨视口路由 200/0 溢出/0 pageerror。
 - 报告更新为 87/100，仍低于 95，最终 NOT PASSED。未合并 main、未部署生产、未修改 Worker、未覆盖 QA；平板最终 Release 真机复测、Android 桌面/启动画面、设置 04、聊天全功能仍 NOT VERIFIED / BLOCKED。
+
+### 2026-12-16 · Stage 11 整机适配与核心功能补齐（候选，未签收）
+
+- 分支 `fix/mao-stage11-20261216`，基线 `dfc1ad171df4c3cfa1a3924bda643c046ec7432f`，PR https://github.com/Bella0960/q7v2k9n4x6r8/pull/652 （Draft，未合并）。提交：`0faa05a2`（手机/平板适配：`shared/css/mobile-fit.css`、`settings/settings.html`、`diary/diary.html`、`chat/date/date.html`）、`c54727bc`（Chrome 61 兼容锁、群自动接话基线分、一起听歌聊天送达、`tests/stage11-group-auto-followup.test.mjs`）、`7bd2e21a`（群聊 DND 整行点击、全局设置 10/12/13 返回与 13 API 日志跳转、08 `submit` flush）。
+- 最终本地构建 Release `307c98393f9f88b8e1ed0482`。测试：新单测 2/2；Chrome 61 锁 8/8；聊天设置 27/27；私聊 25/25；群聊 32/32；红包转账 12/12；一起听歌 10/10；全局设置 01–13 57/57；全视口 10 组 610/610。
+- 性能同环境对比（基线 `dfc1ad17` 构建 4191 vs 候选 4190）：600 聊天详情 Load 988→875ms、长任务 5 次/372ms→2 次/288ms；600 列表 308→277ms、长任务消除；600 首页 7 次复测 655→645ms；390 首页 644→670ms、长任务 2 次 254→233ms，首屏仍有约 326ms 长任务；390 详情 904→874ms、长任务 3 次/163ms→2 次/203ms；390 连续 8 次切页 DOM 122、Heap 中位数 7.8MB 两边一致；落雪前台 2s 主线程 417ms、切后台 2s 18ms；加号面板开关 20 次 window/document 监听 60/19 不变、DOM 首开后 554 不再增长。未宣称全面性能提升。
+- 真机阻断：Windows 两个环境切换均 `DEVICE_OFFLINE`，MI PAD 4 真机全部 NOT VERIFIED；真实 AI Key、云账号、语音凭据缺失项 NOT VERIFIED / BLOCKED。冲突扫描有 234 个开放 PR 文件重叠提示，仅 advisory。
+- 报告 `docs/engineering/STAGE11-CANDIDATE-REPORT-20261216.md`，自评 89/100，低于 95，候选未签收；未合并 main、未部署 QA/生产、未修改 Worker 或用户数据结构。
+
+### 2026-12-16 · Stage 11 手机优先 / 新版接管 / 旧内核兼容（候选，未签收）
+
+- 新分支 `fix/mao-stage11-mobile-20261216`（从旧 v1 候选 `68efb6c89` 切出；基线仍为 `dfc1ad17`）。提交：`0ff1a3254`（浅色深色选择器泄漏、日记 V19 V4 底栏碰撞、设置 V9 shadow 头部避让/滚动/重复返回、赴约重复 CSS）、`4b9f94e05`（Chrome 61 构建期与运行时 `inset`/`gap`/`env()`/inline/PAGES CSS 回退；设置 shadow host 四边定位）、`9151248`（旧内核 `mao-no-backdrop` 与 V19 加号面板 `.98` 回退 + 单测）、`16953ce`（Stage 11 浏览器回归套件移植为仓库内 `tests/stage11/`、六尺寸手机审计、性能 smoke、Windows 无头通知权限测试环境支持）。本地原提交 `05a973683` 因 Windows GitHub 连接失败，已由云端重建 `9151248` 推送并同步。
+- 构建 Release `40981455999b54be4f3125a4`；Chrome61 转译统计：`jsFiles=320`、`cssFiles=66`、`cssInsetFallbacks=389`、`cssGapFallbacks=3047`、`cssFlexGapFallbacks=2035`、`cssEnvFallbacks=504`、`cssInlineStyles=38`，仅 1 处既有 `games/games.html#inline-style-89` 解析跳过。
+- 手机六尺寸 360/375/390/393/412/430 × 11 页 = 66/66 PASS（66 截图，0 布局问题；静态服务 API 404 已单列）；全视口套件 610/610 PASS。
+- MI PAD 4 真机（Android 8.1 / MIUI Browser 10.4.8 / Chrome 61 内核，600×841 竖屏）旧内核布局已修复：首页网格 8 列间距恢复、设置 launchpad 全宽与设置 02 可滚动到底、联系人/列表/我的/朋友圈 tabs 与留白恢复、日记/记忆/赴约/最终 Release V19 聊天详情截图通过；`pad-chat-detail-plus-fixed.png` 为旧 `.94` 回退真机可读证据，最终 `.98` 真机点击复测未成功，标 NOT VERIFIED。
+- 最终构建浏览器回归：私聊 25/25、群聊 32/32、红包转账 12/12、听歌 10/10、Chrome61 锁 8/8、聊天设置 27/27、全局设置 01–13 57/57（Windows 无头用 `STAGE11_MOCK_NOTIFY_GRANT=1` 模拟已授权，断言不变）、契约 131/131。真实 AI Key/云账号/语音/群音视频等 NOT VERIFIED/BLOCKED。
+- 性能 smoke（390，3 次中位数）：首页 ready 231ms/load 236ms/1 次 78ms 长任务/Heap 1.32MB；列表 128/148ms/0 长任务；详情 333/366ms/1 次 87ms/Heap 2.75MB；120 条详情 340/361ms/1 次 87ms/3.01MB；8 次切页 DOM 636/138/551/174 稳定，强制 GC 后 Heap 1.22–2.44MB 稳定；旧 v1 报告历史性能数据保留。真机性能 NOT VERIFIED。
+- 旧二级页缺签收原件（my-moments/edit-profile/shake/real-friends/npc-friends/files/mask、wallet/music 旧壳）仍可从新版入口到达且被既有测试锁定，BLOCKED 待所有者裁定；未猜稿、未删除、未放宽断言。
+- 报告 `docs/engineering/STAGE11-MOBILE-CANDIDATE-REPORT-20261216.md`，交接 `docs/engineering/STAGE11-HANDOFF-20261216.md`，证据 `docs/engineering/stage11-mobile-evidence/`（含 `Stage11-mobile-evidence-20261216.zip`）。自评 90/100，低于 95 未签收；未合并 main、未部署 QA/生产、未改 Worker、未改已签收视觉母版/用户数据结构。
+
+### 2026-12-16 · Stage 11 移动分支远程保存与交接（PR #653）
+
+- Windows 本地因 `Recv failure: Connection was reset` 无法直接 push，已通过 `FileBatchUpload` 把测试/文档/证据压缩包传至云主机 `vm`，在 `/home/user/mao-work/stage11-mobile-remote` 还原并按相同内容提交推送：`c8645c4`（测试补充，tree `4996d1ab9e1ad575a0fb10e17884cf52ee2c422e` 与本地 `acd3fbe93` 一致）、`12ee127`（报告/交接/证据/日志，tree `aa2f70c201a68c4b40fbffa8cfa607acd5c64518` 与本地 `cb71c4181` 一致）。
+- 新建移动分支 Draft PR：https://github.com/Bella0960/q7v2k9n4x6r8/pull/653 （base `fix/mao-chrome61-stage10-20261215`，未合并、未部署）；旧 v1 Draft PR #652 保持不动。
+- GitHub 远端分支 `fix/mao-stage11-mobile-20261216` 已包含源码修复、`tests/stage11/` 测试、报告、交接、原件 SHA-256 记录、测试输出与完整证据 zip；不含 API Key、密码、真实聊天记录或隐私。
+- 本提交仅补充 PR #653 与远程 HEAD 记录（文档同步提交），不改变任何产品代码、测试断言或已签收视觉母版。候选自评仍为 90/100，未达 95，未签收；真机缺口与缺原件旧二级页仍按报告标 NOT VERIFIED / BLOCKED。

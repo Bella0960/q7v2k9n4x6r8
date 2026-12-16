@@ -1234,7 +1234,7 @@ body.r91-v11-settings :is(.tc-overlay,.sm-overlay){backdrop-filter:blur(15px);-w
 .archive-portrait-setting:disabled{opacity:.5}
 .archive-portrait-setting-panel{padding:0 0 0 12px}
 .archive-portrait-setting-panel[hidden]{display:none!important}
-@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}html[data-mao-color-mode="system"] .archive-settings-portrait,.archive-settings-cover{background:#444}}html[data-mao-color-mode="dark"] body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}html[data-mao-color-mode="dark"] .archive-settings-portrait,.archive-settings-cover{background:#444}
+@media(prefers-color-scheme:dark){html[data-mao-color-mode="system"] body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}html[data-mao-color-mode="system"] .archive-settings-portrait,html[data-mao-color-mode="system"] .archive-settings-cover{background:#444}}html[data-mao-color-mode="dark"] body.r91-v11-settings{--archive-paper:#181818;--archive-ink:#e4e4e4;--archive-muted:#aaa;--archive-rule:#555;--archive-line:#383838}html[data-mao-color-mode="dark"] .archive-settings-portrait,html[data-mao-color-mode="dark"] .archive-settings-cover{background:#444}
 @media(prefers-reduced-motion:reduce){.archive-settings-folder-sign{transition:none}}
 </style>
 <style id="archive-v19-mobile-settings-fit">
@@ -2712,7 +2712,16 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     // V19-R21 群设置：群资料区块参与归档目录归组（归组遍历要求非 display:none）
     // V19-R21 群设置新行：群二维码 / 消息免打扰 / 群玩法入口
     var gpDndToggle = document.getElementById('gpDndToggle');
+    var actionGroupDnd = document.getElementById('actionGroupDnd');
     var GP_DND_KEY = 'chat_group_dnd_' + roleId;
+    if (actionGroupDnd && gpDndToggle) {
+      actionGroupDnd.addEventListener('click', function (e) {
+        // 整行可点：中间落在原生 checkbox 上时交给默认切换，其余区域翻转后统一触发 change 保存
+        if (e.target === gpDndToggle) return;
+        gpDndToggle.checked = !gpDndToggle.checked;
+        gpDndToggle.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    }
     function refreshGroupDnd() {
       var on = false;
       try { on = localStorage.getItem(GP_DND_KEY) === '1'; } catch (e) {}

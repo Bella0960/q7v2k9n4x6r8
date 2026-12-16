@@ -1,0 +1,34 @@
+PASS 群聊 @提及 真实发送并收到成员回复
+PASS @林晚 请求包含林晚人设和其私设世界书
+PASS @林晚 请求不串入陈屿私设
+PASS 群共享世界书进入群聊请求
+PASS 群聊基础发送无 pageerror
+PASS 开启群自主接话后首轮触发自动聊天追加请求
+PASS 自动接话请求带自主接话回合标记
+PASS 自动聊天回复落库且不重复用户消息
+PASS V19 群组工具入口在 MORE 矩阵可用
+PASS 群投票弹窗打开
+PASS 群投票写入历史记录
+PASS 群投票选择后写回 votes
+PASS 结束投票保存 closed 状态
+PASS 群接龙发起并保存首条内容
+PASS 发起人已参与时再次参与被拒绝
+PASS 空首条发起接龙成功
+PASS 参与接龙追加用户条目并落库
+PASS 结束接龙保存 closed 状态
+PASS 群投票/接龙无 pageerror
+PASS 群通话浮层启动并列出成员
+PASS 群通话接通并显示群成员视图
+PASS 结束群通话写入通话记录并返回聊天
+PASS 成员资料分类直达后列出成员
+PASS 修改群昵称保存到 phone_groups
+PASS 刷新后群昵称仍恢复
+PASS 群成员管理视图打开并列出成员
+PASS 管理视图禁言成员保存到 phone_groups
+PASS 禁言后管理视图刷新为解除禁言状态
+PASS 解除禁言保存到 phone_groups
+PASS 设为管理员保存到 phone_groups
+PASS 移出群成员后成员列表更新且聊天记录保留
+PASS 群成员管理无 pageerror
+
+SUMMARY total=32 pass=32 fail=0

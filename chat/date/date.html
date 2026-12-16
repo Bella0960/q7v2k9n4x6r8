@@ -1356,7 +1356,6 @@ body{display:flex;justify-content:center;align-items:stretch;background:#fff;ove
   .page{border-left:1px solid #f0f0f0!important;border-right:1px solid #f0f0f0!important}
 }
 </style>
-<link rel="stylesheet" href="../../shared/css/mobile-fit.css">
 <style id="offline-transparent-profile-background">
 /* The user's uploaded reading background is the canvas for the whole offline scene. */
 body {
@@ -1483,6 +1482,13 @@ html[data-shell="1"] .page{max-width:560px;overflow:hidden}
 }
 .page > *{position:relative;z-index:1}
 .page > .scene-bg{z-index:0}
+/* Stage 11: the snow canvas is a background layer, not a flow child.
+   Without this rule it pushed header/story/composer one full viewport
+   down, leaving the whole offline page blank. */
+html[data-shell="1"] .page > canvas.snow-canvas{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  z-index:1;pointer-events:none;
+}
 
 /* ---- 场景顶栏：文字导航，无箭头 ---- */
 html[data-shell="1"] .masthead.scene-header{
@@ -1870,7 +1876,14 @@ html[data-shell="1"] .date-toast{
 .v5-scene .action-link span {font:9px var(--mono);color:#888}
 .v5-scene .drawer input:focus-visible {outline:none;box-shadow:none}
 .v5-scene .drawer input[type=range]:focus-visible {outline:1px solid #999;outline-offset:2px}
+/* Stage 11: 600–1024 full-bleed tablet layout without changing phone / desktop. */
+@media (min-width:600px) and (max-width:1024px), (min-width:1025px) and (max-width:1366px) and (pointer: coarse){
+  body{justify-content:flex-start!important}
+  .page{width:100vw!important;max-width:none!important}
+  .story{padding-left:clamp(24px, 9vw, 112px)!important;padding-right:clamp(24px, 9vw, 112px)!important}
+}
 </style>
+<link rel="stylesheet" href="../../shared/css/mobile-fit.css?v=20261216stage11"/>
 </head>
 <body>
 <div class="page sys-root v5-scene">
