@@ -32,6 +32,144 @@
 
   if (!root.globalThis) root.globalThis = root;
 
+
+  /*
+   * Android 8.1 / MIUI Browser 10.4.8 reports a Chrome 61 core where Web Locks
+   * (Chrome 69+) does not exist. Chat history, wallet and scheduled jobs fail
+   * closed without navigator.locks, so old Chromium needs a compatible lock
+   * manager instead of silently dropping those features. Only install it on
+   * Chromium 61-68 so modern browsers keep their native, stricter locking.
+   */
+  if (!root.navigator.locks && /Chrome\/(6[1-8])\b/.test(root.navigator.userAgent || '')) {
+    (function (navigatorObject) {
+      var PREFIX = '__mao_legacy_weblock__:';
+      var clientId = 'legacy-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+      var chains = {};
+      var localHeld = {};
+      var TTL = 20000;
+      function clock() { return Date.now(); }
+      function lockKey(name) { return PREFIX + String(name); }
+      function removeStored(name, token) {
+        try {
+          var raw = root.localStorage.getItem(lockKey(name));
+          if (!raw) return;
+          var record = JSON.parse(raw);
+          if (!record || String(record.token) !== String(token)) return;
+          root.localStorage.removeItem(lockKey(name));
+        } catch (e) {}
+      }
+      function readStored(name) {
+        try {
+          var raw = root.localStorage.getItem(lockKey(name));
+          if (!raw) return null;
+          var record = JSON.parse(raw);
+          if (!record || !record.name || !record.token) return null;
+          if (Number(record.expiresAt) > 0 && Number(record.expiresAt) <= clock()) {
+            removeStored(name, record.token);
+            return null;
+          }
+          return record;
+        } catch (e) { return null; }
+      }
+      function busyByOther(name) {
+        if (localHeld[name]) return true;
+        var record = readStored(name);
+        return !!(record && record.clientId !== clientId);
+      }
+      function acquire(name, mode) {
+        if (localHeld[name] || readStored(name)) return null;
+        var token = clientId + '-' + Math.random().toString(36).slice(2);
+        var expiresAt = clock() + TTL;
+        var record = { name: String(name), mode: String(mode || 'exclusive'), token: token, clientId: clientId, expiresAt: expiresAt };
+        try { root.localStorage.setItem(lockKey(name), JSON.stringify(record)); }
+        catch (e) { return null; }
+        var confirmed = readStored(name);
+        if (!confirmed || confirmed.token !== token) return null;
+        localHeld[name] = token;
+        var heartbeat = root.setInterval(function () {
+          if (localHeld[name] !== token) return;
+          var current = readStored(name);
+          if (current && current.token === token) {
+            current.expiresAt = clock() + TTL;
+            try { root.localStorage.setItem(lockKey(name), JSON.stringify(current)); } catch (e) {}
+          }
+        }, 5000);
+        return {
+          lock: { name: String(name), mode: String(mode || 'exclusive'), clientId: clientId },
+          release: function () {
+            if (localHeld[name] !== token) return;
+            root.clearInterval(heartbeat);
+            delete localHeld[name];
+            removeStored(name, token);
+          }
+        };
+      }
+      function runWithLock(name, mode, options, callback) {
+        if (options && options.ifAvailable) {
+          if (busyByOther(name)) return Promise.resolve().then(function () { return callback(null); });
+          var immediate = acquire(name, mode);
+          if (!immediate) return Promise.resolve().then(function () { return callback(null); });
+          var returned;
+          try { returned = callback(immediate.lock); }
+          catch (error) { immediate.release(); return Promise.reject(error); }
+          return Promise.resolve(returned).then(function (value) {
+            immediate.release(); return value;
+          }, function (error) {
+            immediate.release(); throw error;
+          });
+        }
+        var previous = chains[name] || Promise.resolve();
+        var run = previous.catch(function () {}).then(function () {
+          return new Promise(function (resolve, reject) {
+            function attempt() {
+              var entry = acquire(name, mode);
+              if (!entry) { root.setTimeout(attempt, 20); return; }
+              var returned;
+              try { returned = callback(entry.lock); }
+              catch (error) { entry.release(); reject(error); return; }
+              Promise.resolve(returned).then(function (value) {
+                entry.release(); resolve(value);
+              }, function (error) {
+                entry.release(); reject(error);
+              });
+            }
+            attempt();
+          });
+        });
+        var settled = run.then(function () {}, function () {});
+        chains[name] = settled;
+        settled.then(function () { if (chains[name] === settled) delete chains[name]; });
+        return run;
+      }
+      var lockManager = {
+        request: function (name, optionsOrCallback, maybeCallback) {
+          var options = typeof optionsOrCallback === 'function' ? {} : (optionsOrCallback || {});
+          var callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback;
+          if (typeof callback !== 'function') return Promise.reject(new TypeError('A lock callback is required'));
+          return runWithLock(String(name), options.mode || 'exclusive', options, callback);
+        },
+        query: function () {
+          var held = [];
+          try {
+            for (var i = 0; i < root.localStorage.length; i += 1) {
+              var key = root.localStorage.key(i);
+              if (!key || key.indexOf(PREFIX) !== 0) continue;
+              var name = key.slice(PREFIX.length);
+              var record = readStored(name);
+              if (record) held.push({ name: record.name, mode: record.mode || 'exclusive', clientId: record.clientId || '' });
+            }
+          } catch (e) {}
+          return Promise.resolve({ held: held, pending: [] });
+        }
+      };
+      try {
+        Object.defineProperty(navigatorObject, 'locks', { configurable: true, enumerable: true, value: lockManager });
+      } catch (e) {
+        try { navigatorObject.locks = lockManager; } catch (error) {}
+      }
+    })(root.navigator);
+  }
+
   if (!root.queueMicrotask) {
     root.queueMicrotask = function (fn) {
       Promise.resolve().then(fn).catch(function (error) {

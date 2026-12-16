@@ -11925,6 +11925,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         event.preventDefault();
         event.stopImmediatePropagation();
         var target=btn.getAttribute('data-feat')==='live-room'?'../../companion/live.html':'../../music/music.html';
+        if(btn.getAttribute('data-feat')==='music-app'){
+          var chatId=new URLSearchParams(location.search).get('id')||'';
+          if(chatId) target+='?from=chat&roleId='+encodeURIComponent(chatId);
+        }
         location.href=target;
       },true);
     });
@@ -12379,6 +12383,70 @@ body.archive-v19-portraits-active[data-archive-self-portrait="true"] .msg-row.se
 body.archive-v19-portraits-active .msg-avatar img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0!important;mask-image:none;-webkit-mask-image:none}
 @media(prefers-color-scheme:dark){body.archive-v19-portraits-active .msg-avatar{border-color:#555!important}}
 </style>
+<script id="maomao-music-invite-delivery">
+(function(){
+  'use strict';
+  function toast(message){ if(typeof window.showToast==='function') window.showToast(message); }
+  async function waitReady(maxMs){
+    var end=Date.now()+(maxMs||5000);
+    while(Date.now()<end){
+      var scope=window.__MAO_ACCOUNT_SCOPE__;
+      if(scope && scope.ready===true && window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf==='function') return true;
+      if(!scope && window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf==='function') return true;
+      await new Promise(function(r){setTimeout(r,80);});
+    }
+    return !!(window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf==='function');
+  }
+  async function deliver(){
+    var params=new URLSearchParams(location.search);
+    var inviteId=params.get('musicInvite');
+    var roleId=params.get('id');
+    if(!inviteId||!roleId) return;
+    if(!await waitReady(5000)){ toast('一起听歌邀请未能送达：聊天记录暂不可写入'); return; }
+    var invites=[];
+    try{
+      var raw=localStorage.getItem('music_listen_invites_v1');
+      invites=raw?JSON.parse(raw):[];
+      if(!Array.isArray(invites)) throw new Error('邀请记录格式异常');
+    }catch(error){ toast('一起听歌邀请读取失败：'+error.message); return; }
+    var invite=invites.find(function(item){return item&&String(item.id)===String(inviteId)&&String(item.roleId)===String(roleId);});
+    if(!invite){ toast('一起听歌邀请记录不存在'); return; }
+    var msgMid='music_invite_msg_'+String(invite.id);
+    var message={
+      role:'user', type:'music_invite', mid:msgMid,
+      text:'一起听歌 · 《'+String(invite.trackName||'未命名歌曲')+'》'+(invite.artist?' — '+String(invite.artist):''),
+      music:{inviteId:String(invite.id),trackId:String(invite.trackId||''),trackName:String(invite.trackName||''),artist:String(invite.artist||''),status:'pending'},
+      time:Number(invite.createdAt)||Date.now()
+    };
+    var result=null;
+    try{
+      result=await window.ChatHistoryAtomic.appendManyIf(String(roleId),[message],function(history){
+        return Array.isArray(history)&&!history.some(function(item){return item&&String(item.mid||'')===msgMid;});
+      });
+    }catch(error){ result={ok:false,error:{code:'EXCEPTION'}}; }
+    if(!result||!result.ok){ toast('一起听歌邀请未能保存，请重试'); return; }
+    try{
+      var currentRaw=localStorage.getItem('music_listen_invites_v1');
+      var current=currentRaw?JSON.parse(currentRaw):[];
+      if(Array.isArray(current)){
+        current=current.map(function(item){
+          if(!item||String(item.id)!==String(invite.id)) return item;
+          return Object.assign({},item,{status:'delivered',delivered:true,deliveredAt:Date.now(),messageId:msgMid});
+        });
+        var encoded=JSON.stringify(current);
+        localStorage.setItem('music_listen_invites_v1',encoded);
+        if(localStorage.getItem('music_listen_invites_v1')!==encoded) throw new Error('状态校验失败');
+      }
+    }catch(error){ toast('邀请已写入聊天，但本地邀请状态未能更新'); }
+    window.dispatchEvent(new CustomEvent('maomao:followup-message',{detail:{contactId:String(roleId)}}));
+    try{
+      var clean=new URL(location.href);clean.searchParams.delete('musicInvite');history.replaceState(history.state,'',clean.href);
+    }catch(error){}
+    toast('一起听歌邀请已发送到聊天');
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',deliver); else deliver();
+})();
+</script>
 <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#chat-messages',text:'.msg-bubble.r91-text-bubble:not(.bubble-pay):not(.bubble-media),.msg-translation'});</script>
 </body></html>
 

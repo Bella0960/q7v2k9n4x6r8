@@ -1534,3 +1534,11 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - 同环境性能基线 Release `899466c8406731e3ba93d1f9`（旧版 `7f75a0a2`）。最终：390 聊天详情 Load 883→713ms、heap 8.5→6.9MB；600 聊天详情 Load 887→760ms、heap 8.7→6.4MB、long task 344→259ms；390 八次切页 heap 13.7→11.2MB。390 首页/聊天详情 long task 仍比旧版多 1 个、总时长高 20–50ms，未宣称全面性能提升。
 - 最终回归：V19 核心 331/331、扩展 608/608、PWA 12/12、图标 5/5、聊天 UI 30/30；世界书契约 80/80、群聊治理 103/103、论坛 10+22、设置正则 9/9；浏览器世界书 6/6、群聊 UI 16/16、群聊上下文 16/16、社交 17/17、原子 32/32、气泡 41/41、隔离 9/9、导航 1/1、通话 1/1；77 条跨视口路由 200/0 溢出/0 pageerror。
 - 报告更新为 87/100，仍低于 95，最终 NOT PASSED。未合并 main、未部署生产、未修改 Worker、未覆盖 QA；平板最终 Release 真机复测、Android 桌面/启动画面、设置 04、聊天全功能仍 NOT VERIFIED / BLOCKED。
+
+### 2026-12-16 · Stage 11 整机适配与核心功能补齐（候选，未签收）
+
+- 分支 `fix/mao-stage11-20261216`，基线 `dfc1ad171df4c3cfa1a3924bda643c046ec7432f`，PR https://github.com/Bella0960/q7v2k9n4x6r8/pull/652 （Draft，未合并）。提交：`0faa05a2`（手机/平板适配：`shared/css/mobile-fit.css`、`settings/settings.html`、`diary/diary.html`、`chat/date/date.html`）、`c54727bc`（Chrome 61 兼容锁、群自动接话基线分、一起听歌聊天送达、`tests/stage11-group-auto-followup.test.mjs`）、`7bd2e21a`（群聊 DND 整行点击、全局设置 10/12/13 返回与 13 API 日志跳转、08 `submit` flush）。
+- 最终本地构建 Release `307c98393f9f88b8e1ed0482`。测试：新单测 2/2；Chrome 61 锁 8/8；聊天设置 27/27；私聊 25/25；群聊 32/32；红包转账 12/12；一起听歌 10/10；全局设置 01–13 57/57；全视口 10 组 610/610。
+- 性能同环境对比（基线 `dfc1ad17` 构建 4191 vs 候选 4190）：600 聊天详情 Load 988→875ms、长任务 5 次/372ms→2 次/288ms；600 列表 308→277ms、长任务消除；600 首页 7 次复测 655→645ms；390 首页 644→670ms、长任务 2 次 254→233ms，首屏仍有约 326ms 长任务；390 详情 904→874ms、长任务 3 次/163ms→2 次/203ms；390 连续 8 次切页 DOM 122、Heap 中位数 7.8MB 两边一致；落雪前台 2s 主线程 417ms、切后台 2s 18ms；加号面板开关 20 次 window/document 监听 60/19 不变、DOM 首开后 554 不再增长。未宣称全面性能提升。
+- 真机阻断：Windows 两个环境切换均 `DEVICE_OFFLINE`，MI PAD 4 真机全部 NOT VERIFIED；真实 AI Key、云账号、语音凭据缺失项 NOT VERIFIED / BLOCKED。冲突扫描有 234 个开放 PR 文件重叠提示，仅 advisory。
+- 报告 `docs/engineering/STAGE11-CANDIDATE-REPORT-20261216.md`，自评 89/100，低于 95，候选未签收；未合并 main、未部署 QA/生产、未修改 Worker 或用户数据结构。
