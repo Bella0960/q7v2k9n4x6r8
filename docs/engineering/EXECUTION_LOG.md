@@ -1590,3 +1590,11 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 - Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
 - 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
 - 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
+
+## 2026-12-16 STAGE13-DRAWER-01 · Codex 单线接管
+
+基线 #654 59f3dc17f778d651917ef0d9939301c1276d6892，独立分支 codex/mao-stage12-routing-20261216。总控 Bella0960/web-runtime-lab#10。只读 QA 回执 8fb20953235d8cf71c881554f2a7677ed8f721df。未接触 Windows 工作树。核对远端日间候选，抽屉运行文件与基线一致。
+
+- shared/js/r91-chat-ui.js 修复 360px 右拖 30px 误入详情，短左拖尾随点击关闭抽屉。置顶、未读、群及单聊免打扰和隐藏列表读回后才提示成功。多键写失败仅尽力回退本次修改，跨标签不保证原子性。按本次列表装饰缓存群资料和隐藏集合。未改视觉、路由、消息、键名、权限或历史。
+- 自审一核对卡片点击、通知免打扰、群资料、已读指针和原有 R91 合同。自审二用 npm run build 产物及 CHROMIUM_PATH=/usr/bin/chromium node tests/stage13/chat-drawer.browser.mjs，360/375/390/393/412/430/1024 桌面 Chromium 模拟通过，含四按钮命中、置顶刷新、四种写失败、群免打扰恢复和点击进入详情。无外网请求。Node 单独运行 tests 下 r91-chat-ui-contract、account-storage-isolation、chat-data-isolation、chrome61-css-compat、pwa-navigation-cache、pwa-release-stamp、chat-retry-transaction、chat-single-send-admission、chat-primary-send-lock、group-persona-memory-audit、memory-domain-boundary、memory-result-contract 的 .test.mjs，均通过。
+- 回退本任务提交即可，无迁移。待核 V19-R21.html 和设置、赴约、日记、小说工坊、记忆空间签收原件（云端未找到 Windows APPROVED 包）。下一步核实 SEND、跨页面路由和业务实测。无 ADB/USB，键盘、真机、PWA 安装升级、真实服务未验，未部署，未签收。

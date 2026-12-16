@@ -53,8 +53,30 @@
     try { return global.localStorage.getItem(key); } catch (error) { return null; }
   }
 
-  function safeSet(key, value) {
-    try { global.localStorage.setItem(key, String(value)); return true; } catch (error) { return false; }
+  // Read all affected keys before writing. Roll back only our own changes.
+  function saveRowSettings(changes) {
+    var written = [];
+    try {
+      var storage = global.localStorage;
+      var before = changes.map(function (entry) { return storage.getItem(entry[0]); });
+      changes.forEach(function (entry, index) {
+        if (before[index] === entry[1]) return;
+        storage.setItem(entry[0], entry[1]);
+        written.push(index);
+        if (storage.getItem(entry[0]) !== entry[1]) throw new Error('readback');
+      });
+      return true;
+    } catch (error) {
+      written.reverse().forEach(function (index) {
+        try {
+          var entry = changes[index];
+          if (storage.getItem(entry[0]) !== entry[1]) return;
+          if (before[index] === null) storage.removeItem(entry[0]);
+          else storage.setItem(entry[0], before[index]);
+        } catch (rollbackError) { /* The caller reports failure even if recovery fails. */ }
+      });
+      return false;
+    }
   }
 
   function safeJson(key, fallback) {
@@ -236,21 +258,19 @@
     return Array.isArray(values) ? values.map(String) : [];
   }
 
-  function isHiddenGroup(id) {
-    return hiddenGroupIds().indexOf(String(id)) !== -1;
-  }
-
-  function readHiddenRoleIds() {
-    var values = safeJson('hidden_chat_dialog_ids', []);
-    return Array.isArray(values) ? values.map(String) : [];
+  function hideChat(key, id) {
+    try {
+      var raw = global.localStorage.getItem(key);
+      var values = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(values)) return false;
+      if (values.map(String).indexOf(String(id)) !== -1) return true;
+      values.push(String(id));
+      return saveRowSettings([[key, JSON.stringify(values)]]);
+    } catch (error) { return false; }
   }
 
   function addHiddenRoleId(id) {
-    var raw = safeGet('hidden_chat_dialog_ids');
-    if (raw) { try { var parsed = JSON.parse(raw); if (!Array.isArray(parsed)) return false; } catch (error) { return false; } }
-    var values = readHiddenRoleIds();
-    if (values.indexOf(String(id)) === -1) values.push(String(id));
-    try { global.localStorage.setItem('hidden_chat_dialog_ids', JSON.stringify(values)); return true; } catch (error) { return false; }
+    return hideChat('hidden_chat_dialog_ids', id);
   }
 
   function actionButton(action, label, icon) {
@@ -260,13 +280,6 @@
     }
     return '<button type="button"' + (action === 'delete' ? ' class="r91-delete-action"' : '') + ' data-r91-action="' + action + '">' +
       '<svg viewBox="0 0 24 24" aria-hidden="true">' + icon + '</svg><span>' + label + '</span></button>';
-  }
-
-  function groupMuted(id) {
-    var groups = safeJson('phone_groups', []);
-    if (!Array.isArray(groups)) return false;
-    var group = groups.find(function (item) { return item && String(item.id) === String(id); });
-    return !!(group && group.preferences && group.preferences.muted === true);
   }
 
   function initChatListSwipe() {
@@ -312,15 +325,27 @@
 
     function decorate() {
       var restoredId = activeId;
+      var hidden, mutedGroups;
       Array.prototype.forEach.call(container.querySelectorAll('.chat-slim-card'), function (card) {
         if (card.closest('.r91-chat-row')) return;
         var id = card.getAttribute('data-id') || card.getAttribute('data-gid');
         if (!id) return;
         var isGroup = card.classList.contains('chat-group-card') || !!card.getAttribute('data-gid');
-        if (isGroup && isHiddenGroup(id)) {
+        if (isGroup && !hidden) {
+          hidden = new Set(hiddenGroupIds());
+          mutedGroups = new Set();
+          var groups = safeJson('phone_groups', []);
+          if (Array.isArray(groups)) groups.forEach(function (group) {
+            if (group && group.preferences && group.preferences.muted === true) mutedGroups.add(String(group.id));
+          });
+        }
+        if (isGroup && hidden.has(id)) {
           card.remove();
           return;
         }
+        var pinnedRole = safeGet('chat_pin_' + id) === 'true';
+        var unreadRole = safeGet('r91_unread_' + id) === '1';
+        var mutedRole = safeGet('chat_mute_' + id) === 'true' || (isGroup && mutedGroups.has(id));
         var row = document.createElement('div');
         row.className = 'r91-chat-row';
         row.dataset.r91Id = String(id);
@@ -329,9 +354,9 @@
         var actions = document.createElement('div');
         actions.className = 'r91-chat-actions';
         actions.innerHTML =
-          actionButton('pin', safeGet('chat_pin_' + id) === 'true' ? '取消置顶' : '置顶', '<path d="M8 4h8l-1 6 3 3v2H6v-2l3-3-1-6Z"/><path d="M12 15v6"/>') +
-          actionButton('unread', safeGet('r91_unread_' + id) === '1' ? '取消未读' : '未读', '<path d="M4 5h16v12H7l-3 3V5Z"/><path d="M8 9h8M8 13h5"/>') +
-          actionButton('mute', (safeGet('chat_mute_' + id) === 'true' || (isGroup && groupMuted(id))) ? '取消免打扰' : '免打扰', '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="m9 21 6 0"/>') +
+          actionButton('pin', pinnedRole ? '取消置顶' : '置顶', '<path d="M8 4h8l-1 6 3 3v2H6v-2l3-3-1-6Z"/><path d="M12 15v6"/>') +
+          actionButton('unread', unreadRole ? '取消未读' : '未读', '<path d="M4 5h16v12H7l-3 3V5Z"/><path d="M8 9h8M8 13h5"/>') +
+          actionButton('mute', (mutedRole) ? '取消免打扰' : '免打扰', '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="m9 21 6 0"/>') +
           actionButton('delete', '删除', '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 14h10l1-14M9 7V4h6v3"/>');
         var parent = card.parentNode;
         parent.insertBefore(row, card);
@@ -344,10 +369,10 @@
           var unreadControl=actions.querySelector('[data-r91-action="unread"]');
           if(unreadControl&&card.querySelector('.group-unread-dot,.r91-unread-badge'))unreadControl.textContent='[ READ ]';
           var title=card.querySelector('.chat-name');
-          if(title&&safeGet('chat_pin_'+id)==='true'){var pinned=document.createElement('span');pinned.className='archive-pinned';pinned.textContent='[ PINNED ]';title.appendChild(pinned);}
+          if(title&&pinnedRole){var pinned=document.createElement('span');pinned.className='archive-pinned';pinned.textContent='[ PINNED ]';title.appendChild(pinned);}
         }
-        if (safeGet('r91_unread_' + id) === '1') addUnreadBadge(card);
-        if (safeGet('chat_mute_' + id) === 'true' || (isGroup && groupMuted(id))) addMutedBadge(card);
+        if (unreadRole) addUnreadBadge(card);
+        if (mutedRole) addMutedBadge(card);
       });
     }
 
@@ -427,9 +452,9 @@
         return;
       }
       var dx = event.clientX - gesture.x;
-      var completedSwipe = gesture.moved && Math.abs(dx) > 50;
+      // A short horizontal drag also generates a click on desktop and some WebViews.
       row.classList.remove('r91-dragging');
-      if (completedSwipe) {
+      if (gesture.moved) {
         row.dataset.r91JustSwiped = '1';
         suppressClick = { id: gesture.id, until: Date.now() + 400 };
         setTimeout(function () { delete row.dataset.r91JustSwiped; }, 350);
@@ -476,17 +501,17 @@
         if (kind === 'pin') {
           var key = 'chat_pin_' + id;
           var next = safeGet(key) !== 'true';
-          safeSet(key, next ? 'true' : 'false');
+          if (!saveRowSettings([[key, next ? 'true' : 'false']])) { toast('置顶保存失败，请重试'); activeId = id; return; }
           if(document.body.classList.contains('archive-v19-root'))action.textContent=next?'[ UNPIN ]':'[ PIN ]';else action.innerHTML = action.innerHTML.replace(next ? '置顶' : '取消置顶', next ? '取消置顶' : '置顶');
           if (typeof global.renderChatList === 'function') global.renderChatList();
           else if (next) container.insertBefore(row, container.firstElementChild);
           toast(next ? '已置顶' : '已取消置顶');
         } else if (kind === 'unread') {
           var unread = !(safeGet('r91_unread_' + id) === '1' || (document.body.classList.contains('archive-v19-root') && row.querySelector('.group-unread-dot')));
-          safeSet('r91_unread_' + id, unread ? '1' : '0');
           var readPointer = unread ? '0' : String(Date.now());
-          safeSet('chat_lastread_' + id, readPointer);
-          if (type === 'group') safeSet('chat_group_read_' + id, readPointer);
+          var changes = [['r91_unread_' + id, unread ? '1' : '0'], ['chat_lastread_' + id, readPointer]];
+          if (type === 'group') changes.push(['chat_group_read_' + id, readPointer]);
+          if (!saveRowSettings(changes)) { toast('未读状态保存失败，请重试'); activeId = id; return; }
           if (typeof global.renderChatList === 'function') global.renderChatList();
           else if (unread) addUnreadBadge(row.querySelector('.chat-slim-card'));
           else {
@@ -496,7 +521,8 @@
           if(document.body.classList.contains('archive-v19-root'))action.textContent=unread?'[ READ ]':'[ UNREAD ]';else action.innerHTML = action.innerHTML.replace(unread ? '未读' : '取消未读', unread ? '取消未读' : '未读');
           toast(unread ? '已标记未读' : '已取消未读');
         } else if (kind === 'mute') {
-          var muted = !(safeGet('chat_mute_' + id) === 'true' || (type === 'group' && groupMuted(id)));
+          var muted = safeGet('chat_mute_' + id) !== 'true';
+          var muteChanges = [];
           if (type === 'group') {
             var rawGroups = safeGet('phone_groups');
             var groups;
@@ -504,12 +530,16 @@
             if (!Array.isArray(groups)) { toast('群聊资料格式异常，未修改设置'); activeId = id; return; }
             var targetGroup = groups.find(function (group) { return group && String(group.id) === id; });
             if (!targetGroup) { toast('找不到这个群聊，未修改设置'); activeId = id; return; }
-            targetGroup.preferences = targetGroup.preferences && typeof targetGroup.preferences === 'object' ? targetGroup.preferences : {};
+            if (targetGroup.preferences != null && (typeof targetGroup.preferences !== 'object' || Array.isArray(targetGroup.preferences))) {
+              toast('群聊设置格式异常，未修改设置'); activeId = id; return;
+            }
+            targetGroup.preferences = targetGroup.preferences || {};
+            muted = muted && targetGroup.preferences.muted !== true;
             targetGroup.preferences.muted = muted;
-            try { global.localStorage.setItem('phone_groups', JSON.stringify(groups)); }
-            catch (error) { toast('保存失败，未修改免打扰'); activeId = id; return; }
+            muteChanges.push(['phone_groups', JSON.stringify(groups)]);
           }
-          safeSet('chat_mute_' + id, muted ? 'true' : 'false');
+          muteChanges.push(['chat_mute_' + id, muted ? 'true' : 'false']);
+          if (!saveRowSettings(muteChanges)) { toast('免打扰保存失败，请重试'); activeId = id; return; }
           var mutedBadge = row.querySelector('.r91-muted-badge');
           if (muted && !mutedBadge) addMutedBadge(row.querySelector('.chat-slim-card'));
           if (!muted && mutedBadge) mutedBadge.remove();
@@ -520,13 +550,7 @@
           var confirmed = global.confirm('仅从聊天列表移除？聊天记录和原始数据会保留。');
           if (!confirmed) { activeId = id; return; }
           var ok = type === 'group'
-            ? (function () {
-                var rawHidden = safeGet('hidden_chat_group_ids');
-                if (rawHidden) { try { if (!Array.isArray(JSON.parse(rawHidden))) return false; } catch (error) { return false; } }
-                var values = hiddenGroupIds();
-                if (values.indexOf(id) === -1) values.push(id);
-                try { global.localStorage.setItem('hidden_chat_group_ids', JSON.stringify(values)); return true; } catch (error) { return false; }
-              })()
+            ? hideChat('hidden_chat_group_ids', id)
             : addHiddenRoleId(id);
           if (!ok) { toast('暂时无法移除，请检查存储空间'); activeId = id; return; }
           row.remove();
