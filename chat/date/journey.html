@@ -207,7 +207,7 @@ html[data-shell="1"] .live-dot{width:4px;height:4px;background:var(--sys-muted)}
 <body>
 <div class="journey-page sys-root">
   <header class="journey-head">
-    <a id="backChat" class="journey-back scene-nav" href="../chat/chat.html" aria-label="返回线上聊天" title="返回线上">[ BACK ]</a>
+    <a id="backChat" class="journey-back scene-nav" href="../v21/home.html" aria-label="返回线上聊天" title="返回线上">[ BACK ]</a>
     <span class="journey-head-right">SHORT OFFLINE</span>
   </header>
   <main class="journey-main sys-scroll" tabindex="0">
@@ -314,7 +314,7 @@ html[data-shell="1"] .live-dot{width:4px;height:4px;background:var(--sys-muted)}
   var character = findRole(roleId);
   var charName = character && character.name ? String(character.name) : 'TA';
   var backChat = document.getElementById('backChat');
-  if (roleId) backChat.href = '../chat/chat-detail.html?v=20261028modes1&id=' + encodeURIComponent(roleId);
+  if (roleId) backChat.href = '../v21/r21.html?id=' + encodeURIComponent(roleId);
   backChat.addEventListener('click', function(){ try { localStorage.setItem('chat_mode_' + roleId, 'online'); } catch(e) {} });
   var setupView = document.getElementById('setupView');
   var travelView = document.getElementById('travelView');

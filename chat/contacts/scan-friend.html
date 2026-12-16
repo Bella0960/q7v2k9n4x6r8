@@ -193,7 +193,7 @@ $('codeForm').addEventListener('submit', event => {
   event.preventDefault();
   if (!finish($('code').value)) $('code').focus();
 });
-$('back').addEventListener('click', () => { stopCamera(); location.assign('../chat/chat.html'); });
+$('back').addEventListener('click', () => { stopCamera(); location.assign('../v21/home.html'); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopCamera(); });
 window.addEventListener('pagehide', stopCamera);
 </script>
