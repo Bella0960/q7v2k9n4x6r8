@@ -373,6 +373,13 @@
    */
   (function (doc) {
     if (!doc || !doc.documentElement) return;
+    try {
+      var hasBackdrop = !!(root.CSS && root.CSS.supports && (
+        root.CSS.supports('backdrop-filter', 'blur(1px)') ||
+        root.CSS.supports('-webkit-backdrop-filter', 'blur(1px)')
+      ));
+      if (!hasBackdrop) doc.documentElement.classList.add('mao-no-backdrop');
+    } catch (_) {}
     var supportsInset = !!(root.CSS && root.CSS.supports && root.CSS.supports('inset', '0'));
     var supportsGap = !!(root.CSS && root.CSS.supports && root.CSS.supports('gap', '1px'));
     if (supportsInset && supportsGap) return;
