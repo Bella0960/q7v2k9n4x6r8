@@ -93,18 +93,20 @@
 
 ### 5.1 正式本地构建
 
-在累计 HEAD `535b156ec` 执行：
+最终文档提交 `0a4058cd4babe314dfbf23c84322d02709e183be` 后重新执行：
 
 ```text
 npm run build
 ```
 
-结果：成功。Vite `6.4.5`，构建耗时约 5.18s；`postbuild` 3/3 通过。
+结果：成功。Vite `6.4.5`，构建耗时约 4.50s；`postbuild` 3/3 通过。
 
-- 构建回执：`BUILD RECEIPT 535b156ec8af66c670dd004b15873bb9cab1c85f`
-- `dist/pwa-release.json`：`{"release":"33231eb63b13ae3f5c8558e9","schema":1}`
+- 最终构建回执：`BUILD RECEIPT 0a4058cd4babe314dfbf23c84322d02709e183be`
+- 最终 `dist/pwa-release.json`：`{"release":"98ffcf9c66bc65fddc73eb87","schema":1}`
 - 已重新生成 `dist/chat/chat/chat-detail.html`、`dist/settings/settings.html`、`dist/sw.js` 等产物。
+- 资源时间：2026-12-16 17:40:10（本机时间）。
 - 未使用 Stage11/Stage12 旧 `dist` 冒充本轮构建。
+- 资源版本响应头、Chrome 61 实际产物和线上预览响应头仍需启动预览服务/部署隔离 QA 后复验；本轮未部署 QA。
 
 ### 5.2 Node / 契约测试
 
@@ -133,7 +135,18 @@ npm run build
 - `tests/stage13/chat-ime.browser.mjs`：360/375/390/393/412/430 单聊与群聊 IME 组合态、keyCode 229、SEND/GEN、刷新后仅发送一次通过。
 - `visual-proof/_verify-settings-09-subpages.mjs`：360/375/390/393/412/430 下声音、触感、长按三个设置子页的几何边界、横向溢出和返回通过。
 
+上述三个脚本在最终 HEAD `0a4058cd` 的最新 `dist` 上已复跑通过：抽屉 7 个宽度、IME 单聊/群聊探测与刷新一次性发送、设置 09 三个子页在 6 个宽度下共 18 组几何检查均为 exit 0。
+
 这些是桌面 Chromium 移动模拟，不是 Android 真机结果。
+
+### 5.4 设置附加诊断
+
+额外运行设置、云设置、群社交设置、设置头部和 API 编辑相关测试时，20 项通过、1 项失败：
+
+- 失败用例：`tests/qa-cloud-settings-integration.test.mjs` 第 8 行，`QA Settings AI menu links to the original cloud push module`。
+- 直接原因：当前 `settings/settings.html` 不包含 `window.location.href='cloud-push.html'` 和旧文案 `云端推送`；独立 `settings/cloud-push.html`、`shared/js/cloud-push-client.js`、SW push 门禁和后端路由文件仍存在。
+- 基线核对：在本轮集成前的 `59f3dc17` 上，`settings/settings.html` 同样没有 `cloud-push.html` 引用；该失败不是 #655/#656/#657 或转场/落雪提交引入。
+- 处理裁定：补回入口会修改已签收 V19 设置页的信息架构/视觉，本轮不擅自加按钮或改测试断言；登记为 BLOCKED，需所有者/Codex 确认应在“02 AI 连接”还是“04 云设备”中恢复真实云推送入口。
 
 ## 6. 未完成验收与明确阻塞
 
@@ -162,7 +175,37 @@ Cannot compare with origin/main
 
 ### 6.3 视觉冻结
 
-本轮没有生成图片、仿制签收页或重设计界面；但尚未对运行中的累计构建逐页完成签收原件 SHA-256 与视觉比对。已知需要继续核对：
+本轮没有生成图片、仿制签收页或重设计界面；但尚未对运行中的累计构建逐页完成签收原件 SHA-256 与视觉比对。
+
+本轮实际计算的独立签收原件 SHA-256 如下（与交接记录一致）：
+
+- `V19-R21.html`：`8be45233c18aaedc86433c1cad09c619b050268137c9cee10e5e9a694f5609ab`
+- `diary-v19-hidden-functions-v4.html`：`65e9d153afab0e22fc95ba8846cf63561b04715f69306c06a0d6db4d6d0bfe29`
+- `offline-cinematic-v10-sidebar-v5.html`：`382f8f9098ed0d952e65babbfe76b8dc478a6797b78033178981e05ac61a6713`
+- `appearance-display-v19-cold-mist-v4-icon-only.html`：`5a69f816d75ff230b3cb8780ba78ea1859a0554b2e003ca3ddd9762d2324c7ca`
+- `mao-memory-original-plus-v5.html`：`4766f0d9d3465b74197ec034b5efb4a0190e9799b6737a0b874b838c17ecc1e9`
+
+13 个设置源文件位于 `D:\MAOMAO\handoff\settings-r3-incoming\extracted\pages\`，SHA-256 为：
+
+| 文件 | SHA-256 |
+|---|---|
+| `01-account-security-v19-cold-mist-v1(1).html` | `b1710c6d93632e46cb0844e4cbfd427d58dbdca4427850d7ad853efafeeb5dd5` |
+| `02-02-ai-connections-preview.html` | `f5e6175641cd26f58f0957d66ee5c031ffc2581f8e0f7660d502e27c7cd50f23` |
+| `03-voice-synthesis-v19-cold-mist-v3.html` | `98d1a098d10bfb29c84cdd04c689c2d9d04664f428c365ed691b5e2cfc4d7721` |
+| `04-cloud-devices-v19-cold-mist-v2(1).html` | `e7bc80dca20fcd34bd11fbe623c5afc0c2ddca6be38bed2da58c0874778ec7c1` |
+| `05-appearance-display-v19-cold-mist-v4-icon-only.html` | `5a69f816d75ff230b3cb8780ba78ea1859a0554b2e003ca3ddd9762d2324c7ca` |
+| `06-regex-filter-v19-cold-mist-v2-spacing.html` | `2cf1661b600fa0e979b04ef2979d4a9aa34fa1f71cf3baf17600525af8b117f1` |
+| `07-companion-protocol-v19-cold-mist-v1(1).html` | `538ca0d7c9fcca41c4b1efd359a1ce9952f35aa97882b0a245f0392ef4f732c9` |
+| `08-external-tools-plugins-v19-cold-mist-v2-structure.html` | `fe587c77a4eba9a866fadf8aee079c986448c096cc055857375668f740f35a6a` |
+| `09-chat-experience-v19-cold-mist-v2(3).html` | `a47f3c740708b9e9eae9f74fe170eb23d37f6fede0adf9705ca3d85b0ed967f4` |
+| `10-call-settings-v19-cold-mist-v1.html` | `99dd89db70dc36816917a64afec6f7d7b3fba83265688ef200c4741cc5bdbe7f` |
+| `11-sticker-manager-v19-cold-mist-v1.html` | `fe741397fbecf59a5f8f19040dfb10a3a3c0b901fb71a08bb0272a6d4f75e81c` |
+| `12-data-backup-v19-cold-mist-v1.html` | `2acbb1101c73604bdef6ff642f2ce6badd83a5895cdacfd2650f9f7e8e39a2d9` |
+| `13-advanced-tools-v19-cold-mist-v2-overview.html` | `7126f6deaec478296660d194438156d967d866465e4af1db80bd40b0075df660` |
+
+本轮只证明这些独立原件存在且哈希如上；尚未写自动解包脚本证明它们在当前 `settings.html` 内嵌模板中逐字节一致。`settings-v9-consumer-contract` 仅证明 V9 协议等保存字段在角色信封中不被改写，不能替代 13 页视觉模板逐字节校验。该项仍为 NOT VERIFIED。
+
+已知需要继续核对：
 
 - V19 R21 SEND 双区而非旧星星键。
 - 顶部返回与角色名分离。
@@ -196,6 +239,6 @@ Cannot compare with origin/main
 ## 8. 本轮交付边界
 
 - 已推送累计分支：`integration/mao-cumulative-20261216`。
-- Draft PR：创建后补充链接；不合并 main，不部署 QA/生产。
+- Draft PR：[#658](https://github.com/Bella0960/q7v2k9n4x6r8/pull/658)，base 为 `fix/mao-stage12-device-stability-20261216@59f3dc17`；不合并 main，不部署 QA/生产。
 - 未上传 API Key、密码、真实聊天记录或敏感用户数据。
 - 505 项自动化测试和 3 项构建后检查只能证明上述被覆盖的代码契约与桌面模拟路径；未达到 95 分签收所需的真机、全页面、真实服务和视觉冻结证据前，不宣称最终签收。
