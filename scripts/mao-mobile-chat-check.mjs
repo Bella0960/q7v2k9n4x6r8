@@ -29,6 +29,25 @@ try {
   });
   await page.goto(origin + "/chat/chat/chat-detail.html?id=a");
   await page.waitForFunction(() => window.MaoV21Chat?.current()?.id === "a");
+  const keyboard = await page.evaluate(async () => {
+    const viewport = window.visualViewport;
+    const phone = document.querySelector("#phone");
+    Object.defineProperties(viewport, {
+      height: { value: innerHeight - 240, configurable: true },
+      offsetTop: { value: 180, configurable: true },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+    const fit =
+      phone.dataset.v21Keyboard === "open" &&
+      phone.style.getPropertyValue("--v21-vv-offset") === "180px";
+    delete viewport.height;
+    delete viewport.offsetTop;
+    viewport.dispatchEvent(new Event("resize"));
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    return fit && !phone.hasAttribute("data-v21-keyboard");
+  });
+  assert.equal(keyboard, true);
+  console.log("PASS simulated shifted visual viewport and keyboard close");
   const results = await page.evaluate(async () => {
     const input = document.querySelector("#messageInput");
     const api = window.MaoV21Chat;
@@ -97,6 +116,59 @@ try {
   );
   assert.equal(await page.evaluate(() => MaoV21Chat.current().type), "group");
   console.log("PASS avatar return and group settings");
+  await page.goto(origin + "/chat/v21/r21.html?page=moments");
+  await page.waitForFunction(
+    () => window.__MAO_V21_R21_STATE__?.page === "moments",
+  );
+  const moments = await page.evaluate(() => {
+    const old = {
+      id: "old",
+      content: "post",
+      comments: ["A: old"],
+      likeCount: 1,
+      liked: true,
+    };
+    localStorage.moments = JSON.stringify([old]);
+    MaoV21Chat.addMomentComment("old", { text: "new" });
+    MaoV21Chat.setMomentLike("old", false);
+    MaoV21Chat.setMomentLike("old", true);
+    const post = JSON.parse(localStorage.moments)[0];
+    const output = [
+      post.likes,
+      post.comments[0],
+      post.comments[1].content,
+      post.commentList.length,
+    ];
+    go("composeMoment");
+    const input = document.querySelector("#postText");
+    input.value = "draft";
+    visibilityDraft = { mode: 2, groups: [], people: ["A"] };
+    publishMoment();
+    output.push(input.value, JSON.parse(localStorage.moments).length);
+    visibilityDraft = { mode: 1, groups: [], people: [] };
+    publishMoment();
+    output.push(JSON.parse(localStorage.moments)[0].visibility);
+    localStorage.moments = "invalid";
+    go("composeMoment");
+    input.value = "protected";
+    publishMoment();
+    output.push(localStorage.moments, input.value);
+    return output;
+  });
+  assert.deepEqual(moments, [
+    1,
+    "A: old",
+    "new",
+    2,
+    "draft",
+    1,
+    "private",
+    "invalid",
+    "protected",
+  ]);
+  console.log(
+    "PASS legacy comments, likes, visibility and corrupt storage protection",
+  );
 } finally {
   await browser.close();
 }

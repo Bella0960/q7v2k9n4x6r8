@@ -385,11 +385,13 @@
     var post = list.find(function (item) { return item && String(item.id) === String(id); });
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     var nextLiked = liked !== false;
-    var currentLikes = Number(post.likes || post.likeCount || 0);
+    var currentLikes = Number(post.likes != null ? post.likes : post.likeCount || 0);
     if (post.liked === true && !nextLiked) currentLikes = Math.max(0, currentLikes - 1);
     if (post.liked !== true && nextLiked) currentLikes += 1;
     post.liked = nextLiked;
+    if (!Number.isFinite(currentLikes) || Array.isArray(post.likes)) return { ok: false, code: 'INVALID_LIKES' };
     post.likes = currentLikes;
+    if (post.likeCount != null) post.likeCount = currentLikes;
     post.likedAt = nextLiked ? Date.now() : null;
     writeMoments(list);
     return { ok: true, post: post };
@@ -411,7 +413,9 @@
     if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
     var text = String(comment && (comment.text || comment.content) || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_COMMENT' };
-    if (!Array.isArray(post.commentList)) post.commentList = [];
+    if (!Array.isArray(post.commentList)) {
+      post.commentList = Array.isArray(post.comments) ? post.comments.slice() : [];
+    }
     var record = {
       id: 'comment_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
       authorId: 'me',
@@ -420,7 +424,9 @@
       time: Date.now()
     };
     post.commentList.push(record);
-    post.comments = post.commentList.length;
+    if (Array.isArray(post.comments)) post.comments.push(record);
+    else post.comments = post.commentList.length;
+    post.commentsCount = post.commentList.length;
     writeMoments(list);
     return { ok: true, comment: record };
   };
@@ -430,7 +436,10 @@
     var text = String(input.text || '').trim();
     var images = Array.isArray(input.images) ? input.images.filter(Boolean) : [];
     if (!text && !images.length) return { ok: false, code: 'EMPTY_MOMENT' };
-    var list = NS.listMoments();
+    // A failed read must never replace existing moments with a one-item list.
+    var raw = global.localStorage.getItem('moments');
+    var list = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(list)) return { ok: false, code: 'INVALID_MOMENTS' };
     var now = Date.now();
     var post = {
       id: 'moment_me_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
