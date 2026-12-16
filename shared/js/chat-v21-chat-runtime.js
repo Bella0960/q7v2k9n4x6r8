@@ -317,6 +317,13 @@
     };
   };
 
+  NS.updateMyProfile = function (patch) {
+    var current = profile().raw || {};
+    var next = Object.assign({}, current, patch || {});
+    writeJSON('myProfile', next);
+    return { ok: true, profile: next };
+  };
+
   NS.listMoments = function () {
     var list = readJSON('moments', []);
     return Array.isArray(list) ? list : [];

@@ -1017,6 +1017,35 @@
         if (stats[1]) stats[1].textContent = String(runtime.listMoments().length).padStart(2, '0');
       }
 
+      var editingSelfProfile = false;
+      if (typeof window.viewProfile === 'function') {
+        var originalViewProfile = window.viewProfile;
+        window.viewProfile = function (name) {
+          editingSelfProfile = String(name || '') === 'Una';
+          return originalViewProfile.apply(this, arguments);
+        };
+      }
+
+      if (typeof window.saveEditRecord === 'function') {
+        var originalSaveEditRecord = window.saveEditRecord;
+        window.saveEditRecord = function () {
+          var nameInput = document.getElementById('record-name');
+          var bioInput = document.getElementById('record-bio');
+          var nextName = nameInput ? nameInput.value.trim() : '';
+          var nextBio = bioInput ? bioInput.value.trim() : '';
+          if (editingSelfProfile && nextName) {
+            runtime.updateMyProfile({
+              nickname: nextName,
+              name: nextName,
+              sign: nextBio,
+              signature: nextBio,
+              signatureText: nextBio
+            });
+          }
+          return originalSaveEditRecord.apply(this, arguments);
+        };
+      }
+
       function momentDate(value) {
         var date = new Date(Number(value) || Date.now());
         var month = String(date.getMonth() + 1).padStart(2, '0');
