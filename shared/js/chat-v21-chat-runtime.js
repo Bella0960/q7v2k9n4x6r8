@@ -324,6 +324,46 @@
     return { ok: true, profile: next };
   };
 
+  NS.search = function (query, options) {
+    var q = String(query || '').trim().toLowerCase();
+    var limit = Math.max(1, Math.min(100, Number(options && options.limit) || 40));
+    if (!q) return { contacts: [], messages: [] };
+    var directory = NS.listContacts();
+    var contacts = directory.roles.concat(directory.groups).filter(function (person) {
+      return [person.name, person.handle, person.signature].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).slice(0, 12).map(function (person) {
+      return { id: person.id, type: person.type, name: person.name, detail: person.signature || person.handle || '' };
+    });
+
+    var messages = [];
+    directory.roles.concat(directory.groups).forEach(function (conversation) {
+      if (messages.length >= limit) return;
+      loadRaw(conversation.id).forEach(function (message) {
+        if (messages.length >= limit || !message || message.hiddenInV21 === true || message.type === 'recalled') return;
+        var quoteText = message.quote && (message.quote.text || message.quote.authorName) || '';
+        var haystack = [
+          conversation.name, message.name, message.authorName,
+          messagePlainText(message), message.transcript, message.translation,
+          message.address, message.title, quoteText,
+          message.card && (message.card.name + ' ' + message.card.title + ' ' + message.card.text)
+        ].join(' ');
+        if (haystack.toLowerCase().indexOf(q) < 0) return;
+        var text = messagePlainText(message) || message.transcript || message.translation || quoteText;
+        messages.push({
+          id: conversation.id,
+          conversationType: conversation.type,
+          conversationName: conversation.name,
+          mid: message.mid || '',
+          from: message.role === 'user' || message.from === 'me' ? 'me' : (message.name || message.authorName || conversation.name),
+          text: String(text || '').slice(0, 120),
+          time: message.time || 0
+        });
+      });
+    });
+    messages.sort(function (a, b) { return b.time - a.time; });
+    return { contacts: contacts, messages: messages.slice(0, limit) };
+  };
+
   NS.listMoments = function () {
     var list = readJSON('moments', []);
     return Array.isArray(list) ? list : [];

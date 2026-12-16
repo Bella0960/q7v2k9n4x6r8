@@ -1046,6 +1046,62 @@
         };
       }
 
+      function searchTypeLabel(type) {
+        return type === 'group' ? 'GROUP' : (type === 'message' ? 'MESSAGE' : 'FRIEND');
+      }
+
+      function renderFormalSearch() {
+        var input = document.getElementById('searchInput');
+        var list = document.getElementById('searchList');
+        if (!input || !list) return false;
+        var query = input.value.trim();
+        var heading = typeof window.label === 'function' ? window.label('SEARCH RESULTS') :
+          '<div class="section-label"><span>SEARCH RESULTS</span></div>';
+        if (!query) {
+          list.innerHTML = heading + '<p class="list-empty">输入角色、群聊或消息关键词。</p>';
+          return true;
+        }
+        var result = runtime.search(query);
+        var html = heading;
+        result.contacts.forEach(function (person) {
+          html += '<button class="search-result" data-v21-search-chat="1" data-id="' + escapeHtml(person.id) +
+            '" data-type="' + escapeHtml(person.type) + '" data-name="' + escapeHtml(person.name) + '">' +
+            '<span><span class="mono muted">' + searchTypeLabel(person.type) + '</span>　' +
+            escapeHtml(person.name) + (person.detail ? '<span class="sub">' + escapeHtml(person.detail) + '</span>' : '') +
+            '</span><span>[ OPEN ]</span></button>';
+        });
+        result.messages.forEach(function (message) {
+          html += '<button class="search-result" data-v21-search-chat="1" data-id="' + escapeHtml(message.id) +
+            '" data-type="' + escapeHtml(message.conversationType) + '" data-name="' + escapeHtml(message.conversationName) +
+            '" data-mid="' + escapeHtml(message.mid) + '">' +
+            '<span><span class="mono muted">MESSAGE</span>　' + escapeHtml(message.conversationName) +
+            '<span class="sub">' + escapeHtml(message.from + '：' + message.text) + '</span></span><span>[ CHAT ]</span></button>';
+        });
+        if (!result.contacts.length && !result.messages.length) {
+          html += '<p class="list-empty">没有匹配的角色、群聊或消息。</p>';
+        }
+        list.innerHTML = html;
+        return true;
+      }
+
+      if (typeof window.renderSearch === 'function') {
+        var originalRenderSearch = window.renderSearch;
+        window.renderSearch = function () {
+          try {
+            if (renderFormalSearch()) return;
+          } catch (_) {}
+          return originalRenderSearch.apply(this, arguments);
+        };
+      }
+
+      document.addEventListener('click', function (event) {
+        var row = event.target.closest && event.target.closest('[data-v21-search-chat]');
+        if (!row || !document.getElementById('searchList') || !document.getElementById('searchList').contains(row)) return;
+        if (typeof window.v21OpenConversation === 'function') {
+          window.v21OpenConversation(row.dataset.id, row.dataset.type, row.dataset.name);
+        }
+      });
+
       function momentDate(value) {
         var date = new Date(Number(value) || Date.now());
         var month = String(date.getMonth() + 1).padStart(2, '0');
@@ -1255,10 +1311,17 @@
       if (typeof originalRouteForDirectory === 'function') {
         window.renderRoute = function (page) {
           if (page === 'moments') syncMoments();
+          if (page === 'search') {
+            var searchInput = document.getElementById('searchInput');
+            if (searchInput && searchInput.value === '静寂') searchInput.value = '';
+          }
           var result = originalRouteForDirectory.apply(this, arguments);
           if (page === 'contacts') window.setTimeout(renderContacts, 0);
           if (page === 'me') window.setTimeout(syncMe, 0);
           if (page === 'moments') window.setTimeout(paintMomentAvatars, 0);
+          if (page === 'search') window.setTimeout(function () {
+            if (typeof window.renderSearch === 'function') window.renderSearch();
+          }, 0);
           return result;
         };
       }
