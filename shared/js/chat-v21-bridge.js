@@ -514,6 +514,7 @@
 
   function installR34() {
     installAvatarBridge();
+    if (typeof window.renderHome === 'function') window.renderHome();
     installR34MemoSync();
     installR34MusicCommands();
     installR34CoverSync();
