@@ -1615,3 +1615,11 @@ CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）
 #656 同步 tutorial/tutorial.js 输入法与 SEND 说明，tests/tutorial-page-contract.test.mjs 19/19。离线 dist 合成业务回归（visual-proof 脚本仅替换本地浏览器路径和资源读取）memory-v5-fn 17/17、date-v5 7/7、diary-v4 8/8、settings-v9-integration 27/27。390px 2000 条合成长聊天首中尾渲染 12–17 行，未测真机耗时。
 
 二次 CI 复审（#655/#656 同一修补，仅取一次）。Chat Foundation 报首页系统深色活动标签对比度 1.16。appearance-runtime 将模式设在 html，shared/css/r91-chat-ui.css 两处配色变量却要求 body 存在该属性。调整到 html 读取，shared/js/nav.js 活动标签及操作文字使用现有 html.dark。未改色值和排版。实测前景 #eee、背景 #171717。tests/r91-v11-product.browser.mjs 原日夜四宽度流程与新增系统/手动模式相反时对比度检查通过，维持 4.5 门槛。通讯录、动态、个人页本次未读到颜色模式属性，仍需核实其产品接入。小说工坊作者资料拒写恢复、刷新回归通过。仍未真机验收。
+
+## 2026-12-16 STAGE13-SETTINGS-09 · 对话体验二级页
+
+#654 59f3dc17f778d651917ef0d9939301c1276d6892 独立分支 codex/mao-stage13-settings-subpages-20261216，总控 Bella0960/web-runtime-lab#10。前两批 #655、#656 最新远端工作流分别 4/4、6/6 成功。
+
+- 修复前 Chromium 合成触控 360px 下，连续打开音效、震动、长按，后两页 x=-25、y=-22/-31。滚动宿主的 transform 把固定子页带离视口。settings/settings.html 仅调整 09 外壳的定位和动画承载层，子页打开时让出 INDEX 的点击范围，返回时恢复。
+- 自审一检查定位、滚动和返回层级，visual-proof/_verify-settings-v9-visual-freeze.mjs 对指定基线确认 13 个 PAGES 的 CSS、DOM、脚本逐字节一致。外壳 CSS 和 JS 有变动。自审二 npm run build 后 CHROMIUM_PATH=/usr/bin/chromium node visual-proof/_verify-settings-09-subpages.mjs 在 360/375/390/393/412/430 下三个子页对齐、正文宽度、BACK 返回及最终 INDEX 通过。node tests/chat-regression-contract.test.mjs 139/139。
+- 未真机验收，未部署。无数据格式修改，回退对应增量即可。后续核对真实键盘与设置横竖屏切换。
