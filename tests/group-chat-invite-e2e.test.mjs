@@ -72,11 +72,7 @@ async function read(page, key) {
   return page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
 }
 async function sendFromVisibleComposer(page) {
-  // The legacy floating send button only exists for non-default themes.
-  // In the default/iMessage themes the real form's native submit button is used.
-  const floating = page.locator('#myFloatSend');
-  const native = page.locator('#chat-form .send-icon-btn');
-  const button = await floating.isVisible() ? floating : native;
+  const button = page.locator('#chat-form .send-pair-send[type="submit"]');
   await button.waitFor({ state: 'visible', timeout: 10000 });
   await button.click();
 }

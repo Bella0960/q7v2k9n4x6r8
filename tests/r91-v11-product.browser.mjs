@@ -333,3 +333,25 @@ test('archive search follows role history changes and cancels stale result batch
     await browser.close();
   }
 });
+
+test('Archive home navigation respects explicit mode over the device scheme', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    for (const mode of ['light', 'dark']) {
+      const page = await browser.newPage({
+        viewport: { width: 390, height: 844 },
+        colorScheme: mode === 'light' ? 'dark' : 'light'
+      });
+      await page.addInitScript(value => localStorage.setItem('maomao_color_mode', value), mode);
+      await page.goto(origin + '/chat/chat/chat.html');
+      const active = page.locator('.archive-v19-rootnav [aria-current="page"]');
+      await active.waitFor();
+      assert.equal(await page.locator('html').getAttribute('data-mao-color-mode'), mode);
+      await assertReadable(active, mode + ' active tab');
+      await assertReadable(page.locator('.archive-v19-rootnav .archive-action').first(), mode + ' action');
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
