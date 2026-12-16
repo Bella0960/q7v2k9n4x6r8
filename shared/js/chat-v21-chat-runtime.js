@@ -154,6 +154,11 @@
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
+    if (message.translation) {
+      view.translation = message.translation;
+      view.translationLanguage = message.translationLanguage;
+      view.translationHidden = !!message.translationHidden;
+    }
     if (message.quote && message.quote.text) {
       view.quote = {
         mid: message.quote.mid || null,
@@ -251,6 +256,8 @@
       message.text = text;
       message.editedAt = Date.now();
       delete message.translation;
+      delete message.translationLanguage;
+      delete message.translationAt;
       delete message.sampleTranslation;
       delete message.translationHidden;
     });

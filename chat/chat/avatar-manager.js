@@ -26,7 +26,7 @@
   var refreshDirty = false;
   var toastTimer = 0;
 
-  if (roleId) back.href = 'chat-settings.html?roleId=' + encodeURIComponent(roleId);
+  if (roleId) back.href = '../v21/r21.html?page=chatSettings&chat=' + encodeURIComponent(roleId);
 
   function byId(id) { return document.getElementById(id); }
   function readRole() {

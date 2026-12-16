@@ -182,21 +182,21 @@
     var chatId = params.get('chat') || params.get('id') || '';
     var chatName = params.get('name') || '';
     var chatType = params.get('type') || '';
-    if (chatId && !chatName) {
+    if (chatId && (!chatName || !chatType)) {
       var roleList = readJSON('ai_custom_characters', []);
       var matchedRole = Array.isArray(roleList) ? roleList.find(function (item) {
         return item && String(item.id) === String(chatId);
       }) : null;
-      if (matchedRole) {
-        chatName = String(matchedRole.name || matchedRole.nickname || matchedRole.title || chatId);
+      if (matchedRole && chatType !== 'group') {
+        chatName = chatName || String(matchedRole.name || matchedRole.nickname || matchedRole.title || chatId);
         chatType = 'role';
       } else {
         var groupList = readJSON('phone_groups', []);
         var matchedGroup = Array.isArray(groupList) ? groupList.find(function (item) {
           return item && String(item.id) === String(chatId);
         }) : null;
-        if (matchedGroup) {
-          chatName = String(matchedGroup.groupName || matchedGroup.name || matchedGroup.title || chatId);
+        if (matchedGroup && chatType !== 'role') {
+          chatName = chatName || String(matchedGroup.groupName || matchedGroup.name || matchedGroup.title || chatId);
           chatType = 'group';
         }
       }
@@ -239,10 +239,12 @@
     document.head.appendChild(style);
 
     var restoreTimer = 0;
+    var revealTimer = 0;
     function sync() {
       if (!viewport) return;
-      var keyboardHeight = window.innerHeight - viewport.height - viewport.offsetTop;
-      var open = keyboardHeight > 80;
+      var keyboardHeight = window.innerHeight - viewport.height;
+      var open = keyboardHeight > 80 && (!viewport.scale || viewport.scale === 1);
+      window.clearTimeout(revealTimer);
       window.clearTimeout(restoreTimer);
       if (open) {
         phone.setAttribute('data-v21-keyboard', 'open');
@@ -250,7 +252,10 @@
         phone.style.setProperty('--v21-vv-offset', viewport.offsetTop + 'px');
         var active = document.activeElement;
         if (active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) {
-          window.setTimeout(function () {
+          revealTimer = window.setTimeout(function () {
+            if (document.activeElement !== active) return;
+            var rect = active.getBoundingClientRect();
+            if (rect.top >= viewport.offsetTop && rect.bottom <= viewport.offsetTop + viewport.height) return;
             try { active.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (error) {}
           }, 80);
         }
@@ -851,11 +856,13 @@
         WORLD_BOOK_POLICY: '世界书读取策略未就绪，已停止本轮请求。',
         CONTEXT_BUDGET: '上下文超过当前模型预算，请减少挂载内容或历史条数后重试。',
         EMPTY_REPLY: '模型没有返回有效文本，本轮回复未写入。',
+        TRANSLATION_SAVE_FAILED: '译文未能保存，请重试。',
         HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
       };
-      gapOverlay('CHAT SERVICE', messages[code] || ('聊天服务暂时不可用：' + code));
+      gapOverlay('CHAT SERVICE', Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] : '聊天服务暂时不可用，请稍后再试。');
     }
 
+    var sending = false;
     window.sendMsg = async function (event) {
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
       var input = document.getElementById('messageInput');
@@ -865,23 +872,40 @@
         reportChatError('RUNTIME_UNAVAILABLE');
         return;
       }
-      if (runtime.isBusy()) {
+      if (sending || runtime.isBusy()) {
         if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
         return;
       }
 
       var quote = quoteSnapshot();
-      var result = await runtime.sendText(text, { quote: quote });
-      if (!result || result.ok === false) {
-        reportChatError(result && result.code || 'SEND_FAILED');
-        return;
+      var draft = input.value;
+      var changed = false;
+      function markChanged() { changed = true; }
+      sending = true;
+      input.addEventListener('input', markChanged);
+      try {
+        var result = await runtime.sendText(text, { quote: quote });
+        // The user message can be committed even if model generation fails.
+        if (result && result.persisted) {
+          if (!changed && input.value === draft) {
+            input.value = '';
+            input.style.height = 'auto';
+          }
+          var activeQuote = quoteSnapshot();
+          if (quote && activeQuote && quote.mid === activeQuote.mid &&
+              quote.text === activeQuote.text && typeof window.clearChatQuote === 'function') {
+            window.clearChatQuote();
+          }
+        }
+        if (!result || !result.ok || result.code === 'MISSING_API_KEY') {
+          reportChatError(result && result.code || 'SEND_FAILED');
+        }
+      } catch (_) {
+        reportChatError('SEND_FAILED');
+      } finally {
+        input.removeEventListener('input', markChanged);
+        sending = false;
       }
-      if (input) {
-        input.value = '';
-        input.style.height = 'auto';
-      }
-      if (quote && typeof window.clearChatQuote === 'function') window.clearChatQuote();
-      if (result.code === 'MISSING_API_KEY') reportChatError('MISSING_API_KEY');
     };
 
     window.v19GenerateReply = async function () {
@@ -889,7 +913,7 @@
         reportChatError('RUNTIME_UNAVAILABLE');
         return;
       }
-      if (runtime.isBusy()) return;
+      if (sending || runtime.isBusy()) return;
       var result = await runtime.generate();
       if (!result || result.ok === false) reportChatError(result && result.code || 'GENERATION_FAILED');
     };
@@ -1070,10 +1094,21 @@
     if (typeof window.b1Translate === 'function') {
       var originalTranslate = window.b1Translate;
       window.b1Translate = async function (index) {
-        var result = await originalTranslate.apply(this, arguments);
         var message = activeViewMessage(index);
-        if (message && message.mid && message.translation && runtime.saveTranslation) {
-          await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
+        var previous = message && message.translation;
+        var language = message && message.translationLanguage;
+        var hidden = message && message.translationHidden;
+        var result = await originalTranslate.apply(this, arguments);
+        if (message && message === activeViewMessage(index) && message.mid && message.translation &&
+            (message.translation !== previous || message.translationLanguage !== language || (hidden && !message.translationHidden)) &&
+            runtime && runtime.saveTranslation) {
+          try {
+            var saved = await runtime.saveTranslation(message.mid, message.translation, message.translationLanguage);
+            if (!saved || !saved.ok) throw new Error('TRANSLATION_SAVE_FAILED');
+          } catch (_) {
+            runtime.refresh();
+            reportChatError('TRANSLATION_SAVE_FAILED');
+          }
         }
         return result;
       };
@@ -1529,6 +1564,7 @@
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });
         if (typeof window.openChat === 'function') window.openChat(chatName);
+        if (params.get('page') === 'chatSettings') window.go('chatSettings');
         if (runtime) {
           runtime.refresh();
           syncFavorites();
