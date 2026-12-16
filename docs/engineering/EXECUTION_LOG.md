@@ -1589,4 +1589,4 @@ owner 明确唯一总控为 Bella0960/web-runtime-lab#10（此前读取了源码
 
 - Windows 提交 `65d8c92d`、`673cceee`、`b608a619` 已通过 `git format-patch -o` 原始补丁和 zip 桥接同步到云端；云端基于 `fab513d` 的 Stage12 分支提交为 `818123da`、`fd972766`、`f4c5cb5e`，并推送 `origin/fix/mao-stage12-device-stability-20261216`。
 - 云端复跑 `tests/stage12/wallpaper-delete-tombstone.test.mjs` 4/4，以及 `backup-modules`、`media-backup`、`account-storage-isolation`、`chat-data-isolation` 合计 75/75。`f980072e..f4c5cb5e` 仅新增/同步测试、文档和证据，未改变 `shared/`、`chat/` 产品运行时代码。
-- 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。
+- 完整报告 `docs/engineering/STAGE12-DEVICE-STABILITY-REPORT-20261216.md` 与接手说明 `docs/engineering/STAGE12-HANDOFF-20261216.md` 已入库；Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 指向 `fix/mao-stage12-device-stability-20261216`，base 为 `fix/mao-stage11-mobile-20261216`。自评仍为约 91/100，低于 95 签收线。MI PAD 4 键盘、Android 真机手机验收、PWA、弱网、真实 AI/云服务和完整视觉接管继续标记 NOT VERIFIED/BLOCKED。

@@ -127,7 +127,7 @@ $adb='C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 
 ## 5. 下一轮执行顺序
 
-1. **远程闭环**：分支和证据已推送；先检查是否已有 Stage12 Draft PR，没有再创建，base 使用 `fix/mao-stage11-mobile-20261216`。总控 #10 只发布有证据支撑的回执和阻塞清单。
+1. **远程闭环**：分支和证据已推送，Draft PR 为 [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654)（base `fix/mao-stage11-mobile-20261216`）；总控 #10 只发布有证据支撑的回执和阻塞清单。
 2. **新构建验证**：`npm run build`，跑资源版本、PWA 导航、Chrome61 锁和基础浏览器套件。
 3. **MI PAD 4 键盘**：单标签打开新构建，验证竖屏/横屏输入框跟随键盘；优先复用现有 viewport/native-feel/input-dock 适配，不另建系统。
 4. **手机页面补审**：设置二级页、聊天抽屉、长按菜单、语言/世界书中置浮层、赴约、日记、小说工坊、记忆空间和底部安全区。
@@ -144,7 +144,7 @@ $adb='C:\Users\32770\AppData\Local\Android\Sdk\platform-tools\adb.exe'
 - 新版界面与旧入口全量排查未完成。
 - 真实 AI、云备份、推送、语音、群音视频、PWA 安装升级和弱网未完成。
 - Windows 与云端提交 SHA 不同；产品代码差异已通过补丁同步，`f980072e..f4c5cb5e` 无 `shared/`、`chat/` 运行时代码差异，下一轮仍建议在 Windows 做一次 tree 复核。
-- Draft PR 与总控 #10 回执以 GitHub 实际创建/评论结果为准；若交互式 PR 表单未提交，可由已认证 `gh`/GitHub connector 补建，禁止重复覆盖 #653。
+- Draft PR [#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654) 已创建；总控 #10 回执以实际评论结果为准。
 - 最终 Stage12 交接压缩包不是必需交付物；证据目录已直接进入 Git，避免再生成一份可能过期的大压缩包。
 
 ## 7. 授权红线

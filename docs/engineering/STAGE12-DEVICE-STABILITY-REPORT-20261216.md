@@ -124,4 +124,6 @@ ADB 实测在线：`4c68e8d product:clover model:MI_PAD_4`，`adb reverse tcp:41
 - 远端分支：`origin/fix/mao-stage12-device-stability-20261216`
 - 最终报告提交后的 HEAD 以 `git rev-parse HEAD` 和 GitHub 分支页面为准；本文件随最后一次文档提交更新。
 - 证据已进入 `docs/engineering/stage12-device-evidence/`，包含六宽度首屏截图、设置 smoke 截图、测试输出和 MI PAD 4 键盘疑点截图。
-- 本阶段没有真实 Android 手机验收、PWA 安装/升级、弱网恢复或真实 AI/云服务通过结果；这些项目必须保持 NOT VERIFIED/BLOCKED，不能为了达到 95 分改标通过。
+- Draft PR：[#654](https://github.com/Bella0960/q7v2k9n4x6r8/pull/654)，base 为 `fix/mao-stage11-mobile-20261216`。
+- 总控回执：发布到 `Bella0960/web-runtime-lab#10`；若评论失败，以本报告和 PR 描述作为可复制回执。
+- 本阶段没有真实 Android 手机验收、PWA 安装/升级、弱网恢复或真实 AI/云服务通过结果；这些项目保持 NOT VERIFIED/BLOCKED，不能为了达到 95 分改标通过。
