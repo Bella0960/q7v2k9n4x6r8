@@ -1,0 +1,422 @@
+/*
+ * R21/R34 原件直接移植桥接层。
+ * 只负责：真实只读数据装配、路由、会话状态持久化、桌面返回和视口适配。
+ * 不复制/重写原件 CSS 与页面结构；尚未接通的写操作明确提示接口缺口。
+ */
+(function () {
+  'use strict';
+
+  var params = new URLSearchParams(location.search);
+  var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
+  var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
+
+  function readJSON(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (raw == null || raw === '') return fallback;
+      var value = JSON.parse(raw);
+      return value == null ? fallback : value;
+    } catch (error) {
+      return fallback;
+    }
+  }
+
+  function writeJSON(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function text(value) {
+    if (value == null) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    if (Array.isArray(value)) {
+      return value.map(function (part) {
+        if (typeof part === 'string') return part;
+        if (part && typeof part.text === 'string') return part.text;
+        if (part && typeof part.content === 'string') return part.content;
+        return '';
+      }).filter(Boolean).join('');
+    }
+    if (typeof value === 'object') {
+      if (typeof value.text === 'string') return value.text;
+      if (typeof value.content === 'string') return value.content;
+      if (value.content != null) return text(value.content);
+    }
+    return '';
+  }
+
+  function avatarOf(item) {
+    if (!item || typeof item !== 'object') return '';
+    var fields = ['avatar', 'avatarUrl', 'avatar_url', 'portrait', 'cover', 'photo'];
+    for (var i = 0; i < fields.length; i += 1) {
+      var value = item[fields[i]];
+      if (typeof value === 'string' && /^(?:data:image\/|https?:\/\/|\/|\.\/|\.\.\/)/i.test(value)) {
+        return value;
+      }
+    }
+    return '';
+  }
+
+  function timeOf(value) {
+    if (!value) return '';
+    var date;
+    if (typeof value === 'number') {
+      date = new Date(value < 1e12 ? value * 1000 : value);
+    } else {
+      date = new Date(value);
+    }
+    if (Number.isNaN(date.getTime())) return '';
+    var now = new Date();
+    var sameDay = date.toDateString() === now.toDateString();
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    if (sameDay) return pad(date.getHours()) + ':' + pad(date.getMinutes());
+    return (date.getMonth() + 1) + '.' + date.getDate();
+  }
+
+  function lastHistoryMessage(id) {
+    if (!id) return null;
+    var list = readJSON('chat_history_' + id, []);
+    if (!Array.isArray(list)) return null;
+    for (var i = list.length - 1; i >= 0; i -= 1) {
+      var message = list[i];
+      if (!message || message.type === 'date' || message.type === 'system') continue;
+      var content = text(message.content || message.text || message.message);
+      if (content) {
+        return {
+          text: content.replace(/\s+/g, ' ').trim(),
+          time: timeOf(message.timestamp || message.time || message.createdAt || message.date)
+        };
+      }
+    }
+    return null;
+  }
+
+  function historyForR21(id) {
+    var list = readJSON('chat_history_' + id, []);
+    if (!Array.isArray(list)) return [];
+    return list.slice(-200).map(function (message) {
+      if (!message || typeof message !== 'object') return null;
+      if (message.type === 'date') {
+        return { type: 'date', text: text(message.text || message.content) };
+      }
+      if (message.type === 'system' || message.role === 'system') {
+        return { type: 'sys', text: text(message.text || message.content) };
+      }
+      var role = String(message.role || message.sender || message.from || '').toLowerCase();
+      var fromMe = message.from === 'me' || role === 'user' || role === 'me' || message.isSelf === true;
+      var result = {
+        from: fromMe ? 'me' : 'them',
+        text: text(message.content || message.text || message.message)
+      };
+      if (!result.text) result.text = '[ 非文本消息 ]';
+      var time = timeOf(message.timestamp || message.time || message.createdAt || message.date);
+      if (time) result.meta = time;
+      return result;
+    }).filter(Boolean);
+  }
+
+  function hiddenIds(key) {
+    var list = readJSON(key, []);
+    return new Set(Array.isArray(list) ? list.map(String) : []);
+  }
+
+  function buildConversations() {
+    var characters = readJSON('ai_custom_characters', []);
+    var groups = readJSON('phone_groups', []);
+    var hiddenRoles = hiddenIds('hidden_chat_dialog_ids');
+    var hiddenGroups = hiddenIds('hidden_chat_group_ids');
+    var rows = [];
+    var flags = {};
+    var meta = {};
+    var avatars = new Map();
+
+    function add(item, type) {
+      if (!item || item.id == null || !item.name) return;
+      var id = String(item.id);
+      var hidden = type === 'group' ? hiddenGroups.has(id) : hiddenRoles.has(id);
+      if (hidden) return;
+
+      var history = lastHistoryMessage(id);
+      var pinned = localStorage.getItem('chat_pin_' + id) === 'true';
+      var explicitUnread = localStorage.getItem('r91_unread_' + id);
+      var unread = explicitUnread == null ? false : explicitUnread === '1';
+      var avatar = avatarOf(item);
+      var avatarKey = avatar ? 'v21-avatar:' + id : '';
+      if (avatar) avatars.set(avatarKey, avatar);
+
+      flags[id] = { pinned: pinned, unread: unread, deleted: false };
+      meta[id] = { type: type, name: String(item.name), avatar: avatar };
+      rows.push([
+        String(item.name),
+        (history && history.time) || '',
+        (history && history.text) || '暂无消息',
+        avatarKey,
+        unread,
+        id,
+        type
+      ]);
+    }
+
+    (Array.isArray(characters) ? characters : []).forEach(function (item) { add(item, 'role'); });
+    (Array.isArray(groups) ? groups : []).forEach(function (item) { add(item, 'group'); });
+
+    rows.sort(function (a, b) {
+      return Number(!!flags[b[5]].pinned) - Number(!!flags[a[5]].pinned);
+    });
+
+    return { rows: rows, flags: flags, meta: meta, avatars: avatars };
+  }
+
+  var conversationData = isR34 ? buildConversations() : { rows: [], flags: {}, meta: {}, avatars: new Map() };
+  window.__MAO_V21_CONVERSATIONS__ = conversationData.rows;
+  window.__MAO_V21_FLAGS__ = conversationData.flags;
+  window.__MAO_V21_META__ = conversationData.meta;
+  window.__MAO_V21_AVATARS__ = conversationData.avatars;
+
+  if (isR21) {
+    var chatId = params.get('chat') || '';
+    window.__MAO_V21_CHAT_ID__ = chatId;
+    window.__MAO_V21_CHAT_NAME__ = params.get('name') || '';
+    window.__MAO_V21_CHAT_TYPE__ = params.get('type') || 'role';
+    window.__MAO_V21_INITIAL_MESSAGES__ = chatId ? historyForR21(chatId) : [];
+    if (!chatId && !params.get('page') && !params.get('action')) {
+      location.replace('home.html');
+    }
+  }
+
+  function myProfile() {
+    var profile = readJSON('myProfile', {});
+    return profile && typeof profile === 'object' ? profile : {};
+  }
+
+  function installKeyboardAdapter() {
+    var viewport = window.visualViewport;
+    var phone = document.getElementById('phone');
+    if (!phone) return;
+
+    var meta = document.querySelector('meta[name="viewport"]');
+    if (meta && !/interactive-widget=/.test(meta.content)) {
+      meta.setAttribute('content', meta.content + ',interactive-widget=resizes-content');
+    }
+
+    var style = document.createElement('style');
+    style.textContent = [
+      '.phone[data-v21-keyboard="open"]{',
+      'position:fixed!important;left:50%!important;top:var(--v21-vv-offset,0px)!important;',
+      'transform:translateX(-50%)!important;width:100%!important;max-width:430px!important;',
+      'height:var(--v21-vh,100dvh)!important;max-height:none!important;',
+      '}',
+      '.phone[data-v21-keyboard="open"] .scroll,.phone[data-v21-keyboard="open"] .stream{',
+      'padding-bottom:12px!important;',
+      '}'
+    ].join('');
+    document.head.appendChild(style);
+
+    var restoreTimer = 0;
+    function sync() {
+      if (!viewport) return;
+      var keyboardHeight = window.innerHeight - viewport.height - viewport.offsetTop;
+      var open = keyboardHeight > 80;
+      window.clearTimeout(restoreTimer);
+      if (open) {
+        phone.setAttribute('data-v21-keyboard', 'open');
+        phone.style.setProperty('--v21-vh', viewport.height + 'px');
+        phone.style.setProperty('--v21-vv-offset', viewport.offsetTop + 'px');
+        var active = document.activeElement;
+        if (active && /^(INPUT|TEXTAREA)$/.test(active.tagName)) {
+          window.setTimeout(function () {
+            try { active.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (error) {}
+          }, 80);
+        }
+      } else {
+        restoreTimer = window.setTimeout(function () {
+          phone.removeAttribute('data-v21-keyboard');
+          phone.style.removeProperty('--v21-vh');
+          phone.style.removeProperty('--v21-vv-offset');
+        }, 120);
+      }
+    }
+
+    if (viewport) {
+      viewport.addEventListener('resize', sync);
+      viewport.addEventListener('scroll', sync);
+    }
+    window.addEventListener('resize', sync);
+    document.addEventListener('focusin', function () { window.setTimeout(sync, 60); });
+    document.addEventListener('focusout', function () { window.setTimeout(sync, 160); });
+
+    document.addEventListener('keydown', function (event) {
+      if (event.isComposing || event.keyCode === 229) {
+        event.stopPropagation();
+      }
+    }, true);
+  }
+
+  function installDesktopReturn() {
+    window.addEventListener('mao:return-to-desktop', function (event) {
+      event.preventDefault();
+      location.href = '../../index.html';
+    });
+  }
+
+  function gapOverlay(title, message) {
+    if (typeof window.showOverlay !== 'function') {
+      window.alert(title + '\n' + message);
+      return;
+    }
+    window.showOverlay(
+      '<div class="sysheader"><span>' + title + '</span><span>PENDING API</span></div>' +
+      '<p class="serif" style="font-size:14px;line-height:1.9">' + message + '</p>' +
+      '<p class="sub">新版视觉已保留；当前没有用样机数据冒充正式写入。</p>' +
+      '<div class="actions"><button class="primary" onclick="closeOverlay()">[ 知道了 ]</button></div>'
+    );
+  }
+
+  function installAvatarBridge() {
+    var originalPic = window.pic;
+    if (typeof originalPic !== 'function') return;
+    window.pic = function (name, className) {
+      var url = window.__MAO_V21_AVATARS__ && window.__MAO_V21_AVATARS__.get(String(name));
+      if (url) {
+        return '<div class="' + (className || 'photo') + '" style="background-image:url(&quot;' +
+          String(url).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '&quot;)"></div>';
+      }
+      return originalPic.apply(this, arguments);
+    };
+  }
+
+  function installR34() {
+    installAvatarBridge();
+
+    var profile = myProfile();
+    var state = window.__MAO_V21_STATE__;
+    if (state) {
+      if (profile.nickname || profile.name) state.name = profile.nickname || profile.name;
+      if (profile.wechatId || profile.account) {
+        state.handle = '@' + String(profile.wechatId || profile.account).replace(/^@/, '');
+      }
+      if (profile.avatar) state.avatar = profile.avatar;
+      if (profile.cover) state.cover = profile.cover;
+      if (typeof window.renderDrawer === 'function') window.renderDrawer();
+    }
+
+    var originalGo = window.go;
+    window.go = function (page) {
+      if (page && page !== 'home') {
+        location.href = 'r21.html?page=' + encodeURIComponent(page);
+        return;
+      }
+      return originalGo.apply(this, arguments);
+    };
+
+    window.openChat = function (id) {
+      var meta = (window.__MAO_V21_META__ || {})[id] || {};
+      var query = new URLSearchParams({
+        chat: id,
+        name: meta.name || id,
+        type: meta.type || 'role'
+      });
+      location.href = 'r21.html?' + query.toString();
+    };
+
+    window.swipeAction = function (button, actionIndex) {
+      var row = button.closest('.archive-swipe');
+      if (!row) return;
+      var id = row.dataset.conversation;
+      var meta = (window.__MAO_V21_META__ || {})[id] || { type: 'role' };
+      var flags = window.__MAO_V21_FLAGS__ || {};
+      var current = flags[id] || (flags[id] = { pinned: false, unread: false, deleted: false });
+
+      if (actionIndex === 3) {
+        if (typeof window.confirmAction !== 'function') return;
+        window.confirmAction(
+          '删除该会话入口？',
+          '只会从当前列表隐藏，不会删除聊天记录、角色资料或群数据。',
+          function () {
+            var key = meta.type === 'group' ? 'hidden_chat_group_ids' : 'hidden_chat_dialog_ids';
+            var hidden = readJSON(key, []);
+            if (!Array.isArray(hidden)) hidden = [];
+            if (hidden.map(String).indexOf(String(id)) === -1) hidden.push(String(id));
+            writeJSON(key, hidden);
+            current.deleted = true;
+            if (typeof window.renderHome === 'function') window.renderHome();
+          }
+        );
+        return;
+      }
+
+      if (actionIndex === 0) {
+        current.pinned = !current.pinned;
+        localStorage.setItem('chat_pin_' + id, current.pinned ? 'true' : 'false');
+      } else if (actionIndex === 2) {
+        var unread = !(current.unread === true);
+        current.unread = unread;
+        var now = String(Date.now());
+        localStorage.setItem('r91_unread_' + id, unread ? '1' : '0');
+        localStorage.setItem('chat_lastread_' + id, unread ? '0' : now);
+        if (meta.type === 'group') localStorage.setItem('chat_group_read_' + id, unread ? '0' : now);
+      }
+      if (typeof window.renderHome === 'function') window.renderHome();
+    };
+  }
+
+  function installR21() {
+    installAvatarBridge();
+
+    var chatId = window.__MAO_V21_CHAT_ID__;
+    var chatName = window.__MAO_V21_CHAT_NAME__;
+    var chatType = window.__MAO_V21_CHAT_TYPE__;
+
+    var originalGo = window.go;
+    window.go = function (page, root) {
+      if (page === 'home') {
+        location.href = 'home.html';
+        return;
+      }
+      if (page === 'chatSettings' && chatType === 'group') page = 'groupSettings';
+      return originalGo.call(this, page, root);
+    };
+
+    window.sendMsg = function (event) {
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      gapOverlay('SEND BRIDGE PENDING', 'R21 输入区视觉已接入，但正式发送 / AI 生成接口尚未桥接到这版 DOM。');
+    };
+    window.v19GenerateReply = function () {
+      gapOverlay('GEN BRIDGE PENDING', '自动生成入口已保留；真实角色生成接口尚未接入 R21 消息流。');
+    };
+    window.sendMoney = function () {
+      gapOverlay('PAYMENT BRIDGE PENDING', '红包 / 转账视觉组件已保留，当前不写入任何交易或消息数据。');
+    };
+
+    if (chatId && chatName) {
+      window.setTimeout(function () {
+        if (typeof window.openChat === 'function') window.openChat(chatName);
+      }, 0);
+    } else {
+      var page = params.get('page');
+      if (page) {
+        window.setTimeout(function () {
+          if (typeof window.go === 'function') window.go(page, true);
+        }, 0);
+      }
+    }
+  }
+
+  function install() {
+    installKeyboardAdapter();
+    installDesktopReturn();
+    if (isR34) installR34();
+    if (isR21) installR21();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', install);
+  } else {
+    install();
+  }
+})();
