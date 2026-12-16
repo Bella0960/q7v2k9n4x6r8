@@ -2028,7 +2028,23 @@
       else if (key === '04') hydrate04Cloud(root);
     } catch (e) {}
   }
+  function ensureShellHeaderClearance(key, root) {
+    if (!root || root.querySelector('style[data-mao-shell-clearance]')) return;
+    var css = ':host{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch}';
+    if (key >= '02' && key <= '09') {
+      css += '.micro-head,.top,.topline{margin-top:54px}';
+    }
+    if (key === '10' || key === '12' || key === '13') {
+      css += '#backBtn[data-mao-real-back="1"]{visibility:hidden!important;pointer-events:none!important}';
+    }
+    if (!css) return;
+    var st = document.createElement('style');
+    st.setAttribute('data-mao-shell-clearance', '1');
+    st.textContent = css;
+    root.appendChild(st);
+  }
   function bind(key, root) {
+    ensureShellHeaderClearance(key, root);
     if (key === '08') {
       bind08(root);
     }
