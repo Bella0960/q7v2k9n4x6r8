@@ -290,8 +290,233 @@
     };
   }
 
+  var R34_DIARY_KEY = 'maomao_diary_entries_v1';
+  var R34_MEMO_KEY = 'v19.r31.memo';
+  var R34_MEMO_MIGRATION_KEY = 'v19.r31.memo.diaryMigrated';
+
+  function readDiaryEntriesSafe() {
+    try {
+      var raw = localStorage.getItem(R34_DIARY_KEY);
+      if (raw == null || raw === '') return { ok: true, list: [] };
+      var parsed = JSON.parse(raw);
+      return { ok: Array.isArray(parsed), list: Array.isArray(parsed) ? parsed : [] };
+    } catch (error) {
+      return { ok: false, list: [] };
+    }
+  }
+
+  function writeDiaryEntries(list) {
+    localStorage.setItem(R34_DIARY_KEY, JSON.stringify(list));
+    try {
+      window.dispatchEvent(new StorageEvent('storage', { key: R34_DIARY_KEY }));
+    } catch (_) {}
+  }
+
+  function isDiaryMemo(entry) {
+    if (!entry || typeof entry !== 'object') return false;
+    var meta = entry.meta && typeof entry.meta === 'object' ? entry.meta : {};
+    if (meta.chatDrawerDeleted === true) return false;
+    return entry.noteType === '备忘' || meta.noteType === '备忘' || entry.type === '备忘';
+  }
+
+  function diaryMemoToView(entry) {
+    var meta = entry.meta && typeof entry.meta === 'object' ? entry.meta : {};
+    return {
+      id: String(entry.id),
+      text: String(entry.title || entry.body || '未命名备忘'),
+      done: meta.chatDrawerDone === true || entry.chatDrawerDone === true
+    };
+  }
+
+  function r34DateString(date) {
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function createDiaryMemo(text, done) {
+    var now = new Date();
+    var iso = now.toISOString();
+    return {
+      id: 'memo_' + now.getTime() + '_' + Math.random().toString(36).slice(2, 8),
+      date: r34DateString(now),
+      title: String(text).slice(0, 80),
+      body: '',
+      noteType: '备忘',
+      type: '备忘',
+      chatDrawerDone: !!done,
+      meta: { noteType: '备忘', chatDrawerDone: !!done },
+      createdAt: iso,
+      updatedAt: iso
+    };
+  }
+
+  function seedR34MemoStorage() {
+    if (!isR34) return;
+    var diaryState = readDiaryEntriesSafe();
+    var migrated = localStorage.getItem(R34_MEMO_MIGRATION_KEY) === '1';
+    var entries = diaryState.list;
+
+    if (!migrated) {
+      var legacy = readJSON(R34_MEMO_KEY, null);
+      if (Array.isArray(legacy)) {
+        if (!diaryState.ok) return; // 日记数据无法解析时不覆盖原存储，也不迁移。
+        legacy.forEach(function (item) {
+          if (!item || typeof item.text !== 'string') return;
+          entries.push(createDiaryMemo(item.text, item.done === true));
+        });
+        try {
+          writeDiaryEntries(entries);
+        } catch (_) {
+          return;
+        }
+      }
+      try { localStorage.setItem(R34_MEMO_MIGRATION_KEY, '1'); } catch (_) {}
+    }
+
+    if (!diaryState.ok) return;
+    var memos = entries.filter(isDiaryMemo).sort(function (a, b) {
+      return String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || ''));
+    }).slice(0, 30).map(diaryMemoToView);
+    writeJSON(R34_MEMO_KEY, memos);
+  }
+
+  function sendR34MusicCommand(action) {
+    var command = { action: action, at: Date.now(), nonce: Math.random().toString(36).slice(2) };
+    try {
+      localStorage.setItem('music_remote_command_v1', JSON.stringify(command));
+      window.dispatchEvent(new CustomEvent('maomao:music-command', { detail: command }));
+    } catch (_) {}
+    try {
+      if ('BroadcastChannel' in window) {
+        new BroadcastChannel('maomao-music-control').postMessage(command);
+      }
+    } catch (_) {}
+  }
+
+  function installR34MusicCommands() {
+    [
+      ['toggleMusic', 'toggle'],
+      ['nextTrack', 'next'],
+      ['prevTrack', 'prev']
+    ].forEach(function (pair) {
+      var name = pair[0];
+      var action = pair[1];
+      var original = window[name];
+      if (typeof original !== 'function') return;
+      window[name] = function () {
+        var result = original.apply(this, arguments);
+        sendR34MusicCommand(action);
+        return result;
+      };
+    });
+  }
+
+  function installR34CoverSync() {
+    var savedCover = '';
+    try { savedCover = localStorage.getItem('chat_list_cover_v1') || ''; } catch (_) {}
+    if (savedCover) {
+      var state = window.__MAO_V21_STATE__;
+      if (state) state.cover = savedCover;
+      if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
+    }
+
+    var originalSetCover = window.setCover;
+    if (typeof originalSetCover !== 'function') return;
+    window.setCover = function (cover) {
+      var result = originalSetCover.apply(this, arguments);
+      if (typeof cover === 'string' && /^data:image\//i.test(cover)) {
+        try {
+          localStorage.setItem('chat_list_cover_v1', cover);
+          localStorage.setItem('chat_list_cover_migrated_v1', '1');
+          window.dispatchEvent(new StorageEvent('storage', { key: 'chat_list_cover_v1' }));
+        } catch (_) {}
+      }
+      return result;
+    };
+  }
+
+  function installR34MemoSync() {
+    var items = window.__MAO_V21_MEMO_ITEMS__;
+    if (!Array.isArray(items) || typeof window.saveMemo !== 'function') return;
+
+    var knownIds = new Set(items.map(function (item) { return item && item.id; }).filter(Boolean));
+    var originalSaveMemo = window.saveMemo;
+
+    window.saveMemo = function () {
+      var result = originalSaveMemo.apply(this, arguments);
+      var current = window.__MAO_V21_MEMO_ITEMS__;
+      var diaryState = readDiaryEntriesSafe();
+      if (!Array.isArray(current) || !diaryState.ok) return result;
+
+      var entries = diaryState.list;
+      var changed = false;
+      var nowIso = new Date().toISOString();
+
+      current.forEach(function (item) {
+        if (!item || typeof item.text !== 'string') return;
+        if (!item.id) {
+          var created = createDiaryMemo(item.text, item.done === true);
+          item.id = created.id;
+          entries.unshift(created);
+          changed = true;
+          return;
+        }
+
+        var target = entries.find(function (entry) { return entry && String(entry.id) === String(item.id); });
+        if (!target) {
+          var restored = createDiaryMemo(item.text, item.done === true);
+          restored.id = String(item.id);
+          entries.unshift(restored);
+          changed = true;
+          return;
+        }
+
+        var meta = target.meta && typeof target.meta === 'object' ? target.meta : (target.meta = {});
+        var nextText = String(item.text).slice(0, 80);
+        var itemChanged = false;
+        if (target.title !== nextText) {
+          if (!target.body || target.body === target.title) target.body = nextText;
+          target.title = nextText;
+          itemChanged = true;
+        }
+        if (meta.chatDrawerDone !== (item.done === true)) {
+          meta.chatDrawerDone = item.done === true;
+          target.chatDrawerDone = item.done === true;
+          itemChanged = true;
+        }
+        if (itemChanged) {
+          target.updatedAt = nowIso;
+          changed = true;
+        }
+      });
+
+      knownIds.forEach(function (id) {
+        if (current.some(function (item) { return item && String(item.id) === String(id); })) return;
+        var target = entries.find(function (entry) { return entry && String(entry.id) === String(id); });
+        if (!target) return;
+        if (!target.meta || typeof target.meta !== 'object') target.meta = {};
+        target.meta.chatDrawerDeleted = true;
+        target.meta.chatDrawerDeletedAt = nowIso;
+        target.updatedAt = nowIso;
+        changed = true;
+      });
+
+      if (changed) {
+        try { writeDiaryEntries(entries); } catch (_) {}
+      }
+      writeJSON(R34_MEMO_KEY, current);
+      knownIds = new Set(current.map(function (item) { return item && item.id; }).filter(Boolean));
+      return result;
+    };
+  }
+
+  seedR34MemoStorage();
+
   function installR34() {
     installAvatarBridge();
+    installR34MemoSync();
+    installR34MusicCommands();
+    installR34CoverSync();
 
     var profile = myProfile();
     var state = window.__MAO_V21_STATE__;
@@ -303,6 +528,7 @@
       if (profile.avatar) state.avatar = profile.avatar;
       if (profile.cover) state.cover = profile.cover;
       if (typeof window.renderDrawer === 'function') window.renderDrawer();
+      if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
     }
 
     var initialSignature = profile.sign || profile.signature || profile.signatureText || '';

@@ -746,6 +746,7 @@ const memoKey='v19.r31.memo';
 let memoItems=[{text:'整理今天的聊天档案',done:false},{text:'记录一件值得记住的事',done:false}];
 let signature='落雪';
 try{const m=JSON.parse(localStorage.getItem(memoKey)||'null');if(Array.isArray(m)&&m.every(x=>typeof x.text==='string'&&typeof x.done==='boolean'))memoItems=m;signature=localStorage.getItem('v19.r31.signature')||signature}catch(e){}
+window.__MAO_V21_MEMO_ITEMS__=memoItems;
 function drawSignature(){const el=$('#signatureWord');el.replaceChildren(...Array.from(signature).map((c,i)=>{const t=document.createElement('span');t.textContent=c;t.style.setProperty('--sig-i',i);return t}))}
 function editSignature(){showOverlay(`<div class="sysheader"><span>SIGNATURE</span><span>EDIT</span></div><input id="signatureInput" maxlength="8" value="${esc(signature)}" placeholder="个性签名"><div class="actions"><button onclick="closeOverlay()">[ 取消 ]</button><button class="primary" onclick="saveSignature()">[ 保存 ]</button></div>`,true)}
 function saveSignature(){signature=$('#signatureInput').value.trim()||'落雪';try{localStorage.setItem('v19.r31.signature',signature)}catch(e){}drawSignature();closeOverlay();openDrawer()}
