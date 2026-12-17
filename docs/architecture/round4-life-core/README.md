@@ -11,6 +11,7 @@
 - [07 第二批施工报告：日历、备忘录、相册](./07-batch2-life-apps-report.md)
 - [08 第三批施工报告：资产、购物、外卖](./08-batch3-commerce-report.md)
 - [09 第三批收尾：三页业务接入报告](./09-batch3-page-integration-report.md)
+- [10 角色跳转与消费时间线接线](./10-role-links-commerce-timeline-report.md)
 - [自动扫描 JSON](./generated-inventory.json)
 - [自动扫描 Markdown](./generated-inventory.md)
 
@@ -21,5 +22,7 @@
 第三批代码提交：`543baaaf58d549f59343e8872d97113cd8e64345`
 
 第三批收尾代码提交：`bf8a0c0d459a99fc17d4441770eb1ebbb6603750`
+
+角色跳转与消费时间线提交：`beb32aec8dd75b591243404dc7676586d6df50f9`
 
 分支：`codex/inspect-life-core-1218`
