@@ -9,11 +9,14 @@
 - [05 Character Life Core 设计](./05-life-core-design.md)
 - [06 第一批施工报告](./06-batch1-report.md)
 - [07 第二批施工报告：日历、备忘录、相册](./07-batch2-life-apps-report.md)
+- [08 第三批施工报告：资产、购物、外卖](./08-batch3-commerce-report.md)
 - [自动扫描 JSON](./generated-inventory.json)
 - [自动扫描 Markdown](./generated-inventory.md)
 
 第一批代码提交：`25b776c5c9278dfc6050740403cefa4eb627c39e`
 
 第二批代码提交：`a53c98cf2e9824046d0b44dc5a22b88809fe125e`
+
+第三批代码提交：`543baaaf58d549f59343e8872d97113cd8e64345`
 
 分支：`codex/inspect-life-core-1218`
