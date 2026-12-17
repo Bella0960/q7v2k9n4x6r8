@@ -4,6 +4,15 @@
 
 This is the durable checkpoint for owner-assigned, multi-step work. Update it after meaningful milestones and before ending a session.
 
+## 2026-12-17 · R3 设置最终收官（95/100）
+
+- 起点 `48738a8cc1ac128eaf0b281dec232be2f1f07f8a`，本地/远端一致且工作区干净；最终代码提交 `aa381dd61f439b589a449f0018333a1a38390204`（V21 消费）与 `57205c23a46e597704e8f6d3427b861c86f2ef11`（入口统一）均已推送 `origin/codex/mao-settings-r3-1218`。
+- V21 新增 `shared/js/chat-v21-beauty.js`，只覆盖 ChatBeauty 中用户显式保存的字段，复用全局/角色键和现有优先级。R3 UI 保存纯黑/20px/85% 后，V21 双方真实 computed style、刷新恢复、Alpha/Beta 隔离、清空后定稿默认恢复全部通过；未配置时透明背景、0 圆角、14px/1.9、4px 0 和无边框保持不变。
+- 桌面、主题商城、教程、主题侧栏和旧 backup-center 的重复入口统一进入 R3；`r3-sections.js` 新增 page/sub 深链及旧 hash 兼容。角色/群设置、专业 CSS 编辑和旧文件保留，没有删除兼容代码。
+- 最终构建 release `eddf8304db8ec6d1681bc640`，postbuild 3/3；V21、entry-links、wiring、subpages、consumption、feedback、responsive、local-entry 全通过，服务 Node 31/31。固定 4410 预览 pid 25060，三个关键文件与 dist SHA256 一致。
+- 真实 AI/MiniMax/MCP 无凭据或授权未联调；网页通话仍无真实媒体链路；当前无可用 ADB/Android 通道，真实键盘/PWA 安装未验。上述均保留未验证，不用 mock 或模拟接听冒充真实能力。
+- 最终报告 `docs/engineering/R3-FINAL-ACCEPTANCE.md` 评分 **95/100，达到本轮工程签收线**；未合并 main、未改 Worker、未部署生产、未修改主手机网络。
+
 ## 2026-12-15 · 第十阶段 Android 真机安装与最终验收
 
 - 设备上线：vivo V2417A / 序列号 `10AEC32L6Z001DS` / Android 15 / API 35 / Chrome 157.0.8103.14；`adb devices -l` 为 `device`。未卸载 4 个既有 WebAPK，未清理用户数据，未重置手机。

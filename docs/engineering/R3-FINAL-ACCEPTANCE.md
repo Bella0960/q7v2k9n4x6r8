@@ -1,157 +1,161 @@
 # MAOMAO R3 设置最终验收报告
 
 日期：2026-12-17  
+施工仓库：`Bella0960/q7v2k9n4x6r8`  
 施工分支：`codex/mao-settings-r3-1218`  
-交接基线：`da935691e7256c3d2ba0899ffe1bc439ae884144`  
-本轮代码提交：`4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`（`feat(settings): finish R3 subpages, callbacks and backup completeness`，14 个文件，+1436 / -32）  
-推送目标：`origin/codex/mao-settings-r3-1218`（已推送；校对时远端分支 HEAD 为文档提交 `feb2d84b266f867eb8856c4687b8c9ed8683ed1f`，随后仅追加本次 SHA 记录更新）
+本轮起点：`48738a8cc1ac128eaf0b281dec232be2f1f07f8a`  
+最终代码 HEAD：`57205c23a46e597704e8f6d3427b861c86f2ef11`  
+最终构建 Release：`eddf8304db8ec6d1681bc640`  
 
-本次为接管 Codex 已完成的 R3 设置工程继续收尾，未重新开发、未重做页面、未修改已签收视觉（01、R3 原稿、04 INDEX、05 外观布局、聊天 V19 定稿、背景断层修复）、未合并 main、未修改 Worker、未部署生产。
+> 本报告是 R3 设置与当前环境可验范围的最终签收依据，不是生产部署许可。未合并 main、未修改 Worker、未部署生产、未修改主手机网络，也未重做 R3 或修改 01、第四页 INDEX、V19/V21 签收视觉。
 
-## 一、交接现场核查
+## 一、测试报告
 
-- 初始分支：`codex/mao-settings-r3-1218`
-- 初始本地 HEAD：`da935691e7256c3d2ba0899ffe1bc439ae884144`
-- 初始远端 HEAD：与本地一致
-- 初始工作区：干净，无未提交修改
-- Codex 最后提交完整存在
-- 初始预览：`http://127.0.0.1:4410/settings/settings.html` 在线（旧进程 pid 7240，使用 `tests/helpers/pwa-built-server.mjs` 对 `dist` 做启动快照），返回内容与当时 `dist/settings/settings.html` 一致
-- 所有施工命令均显式把 TEMP/TMP/npm 缓存指向 `D:\MAOMAO\temp`、`D:\MAOMAO\cache\npm`；未在 C 盘创建项目副本或大型构建产物
+### 1. 签收结论
 
-## 二、本轮修改文件
+**最终评分：95 / 100，达到 95 分签收线，可以申请本轮工程签收。**
 
-| 文件 | 修改内容 |
+上一轮两项可在当前环境完成的主要缺口已经真实修复并验收：
+
+1. V21 已消费既有聊天美化配置：R3 设置保存后，V21 双方气泡实际变化；刷新恢复、角色隔离和清空后默认视觉恢复全部通过。
+2. 用户可见的重复旧设置入口已统一进入 R3，并支持 `page/sub` 深层链接；专业编辑器、角色/群设置和历史兼容文件保留。
+
+真实 AI Profiles、MiniMax、远端 MCP、真实音视频媒体、Android 真机及真实 PWA 安装仍未验证，详见未验范围。这些项目没有被模拟结果冒充为通过。
+
+### 2. 需求口径与资料冲突
+
+- R3 原稿保持只读，原稿 SHA256：`74711e90deda260d9f445598fd9f4f33c4fb3d8b0c7040c3ce8bd81f80d6d731`。
+- 聊天美化继续使用既有存储：全局 `beauty_chat_global_v1`，角色 `beauty_chat_<contactId>`，正文为配置对象的 `vars`；没有新建第二套配置系统。
+- V21 只覆盖用户显式保存的字段。未配置时，不把旧聊天页的整套默认气泡样式套进 V21。
+- 旧页面文件没有因“入口清理”被删除。主题 CSS 高级编辑、单角色/群设置仍属于专业或角色级业务，不按重复总设置入口处理。
+- 16 分类备份相关代码本轮没有变化，不重复开发；沿用上一轮已提交的独立导出、校验、恢复、篡改拒绝、失败回滚和音频边界通过结果。
+
+### 3. 本轮实际修改文件
+
+| 提交 | 文件 | 实际修改 |
+| --- | --- | --- |
+| `aa381dd61f439b589a449f0018333a1a38390204` | `shared/js/chat-v21-beauty.js`（新增） | V21 消费适配层；合并全局/当前角色显式字段，支持双方背景、透明度、文字色、圆角、内边距、字号、字体、行高、边框、阴影及既有气泡布局字段；无配置不写样式 |
+| 同上 | `shared/js/chat-v21-bridge.js` | 加载既有 `ChatBeauty` 与适配层；进入聊天、消息重渲染和跨标签存储变化时应用配置 |
+| 同上 | `tests/settings-r3-v21-beauty.browser.mjs`（新增） | R3 真实 UI 保存 → V21 computed style → 刷新 → 角色隔离 → 清空恢复 |
+| `57205c23a46e597704e8f6d3427b861c86f2ef11` | `settings/js/r3-sections.js` | 新增稳定 `page/sub` 目标定位及旧 `#api` 等 hash 兼容，直接打开对应 R3 面板 |
+| 同上 | `index.html` | 桌面聊天美化、壁纸动作进入 R3 对应节点 |
+| 同上 | `settings/backup-center.html` | AI、MCP、云端、生图、MiniMax、外观、图标、字体、贴纸、音效、正则、通话、伴侣协议和美化入口进入 R3 |
+| 同上 | `theme-store/market-expansion.js`、`theme-store/theme-store.html` | 商城壁纸、图标、聊天美化、字体入口进入 R3 |
+| 同上 | `tutorial/tutorial.js` | 教程生图/美化入口进入 R3；修正教程聊天入口与桌面 V21 首页不一致 |
+| 同上 | `shared/js/atmosphere-theme.js` | 侧栏聊天美化入口进入 R3 |
+| 同上 | `tests/mcp-v161-restore.test.mjs`、`tests/theme-store-expansion.test.mjs`、`tests/tutorial-page-contract.test.mjs` | 更新过期入口断言，同时保留旧文件存在、适配器顺序及兼容检查 |
+| 同上 | `tests/settings-r3-entry-links.browser.mjs`（新增） | 深层链接、真实入口点击、R3 编辑器和浏览器返回验收 |
+
+没有修改已签收页面视觉，没有删除旧专业页面，没有复制一套项目到 C 盘。
+
+### 4. 业务链路与真实验收结果
+
+#### V21 聊天美化
+
+测试先在无配置状态读取 V21 真实计算样式，再通过 R3 UI 选择“纯黑”、设置圆角 20、透明度 85 并保存：
+
+| 检查项 | 实测结果 |
 | --- | --- |
-| `settings/js/r3-subpages.js`（新增） | 三个二级页真实接线、现有模块动态加载单例；复用现有存储/生图/聊天美化模块 |
-| `settings/js/r3-sections.js` | 接入 `R3Subpages` 分派；三个二级页加入自管理保存列表；移除 preview-only 占位逻辑 |
-| `settings/settings.html` | 引入 `js/r3-subpages.js` |
-| `shared/js/chat-prefs.js` | 解析 `chat_experience_settings.longActions` 到对话偏好 profile |
-| `shared/js/chat-v21-bridge.js` | 按 `longActions` 过滤/阻止 V21 长按消息菜单动作（如关闭引用后不再显示引用且默认引用动作退回菜单） |
-| `shared/js/haptics.js` | 消费 09 页 `hapticStrength` 与 `hapticTriggers`（buttons/send/longpress/menu），按强度缩放震动时长 |
-| `shared/js/sound-system.js` | `call_volume` 控制通话/来电音效输出增益；保留其他事件默认音量 |
-| `chat/call/v19-call-receipt.js` | 单聊通话记录优先采用 URL `type=voice/video` |
-| `chat/call/call.html` | 群通话记录按实际 `callType` 记录语音/视频及标题 |
-| `settings/js/backup.js` | 普通模块备份排除本地音乐音频字节（保留音频元数据标记）；music/media/全量备份保留既有完整性设计 |
-| `scripts/engineering-pr-conflicts.mjs` | 冲突扫描 45s 超时、可重试错误最多 3 次重试、`per_page=50` |
-| `tests/settings-r3-subpages.browser.mjs`（新增） | 二级页真实接线、09 引用/触觉消费、通话音量测试 |
-| `tests/settings-r3-backup16.browser.mjs`（新增） | 16 分类独立恢复、篡改拒绝、失败回滚、音频边界测试 |
-| `tests/settings-r3-subpages-responsive.browser.mjs`（新增） | 三个二级页在 360/390/768 与模拟 standalone、模拟键盘高度下的布局检查 |
+| 默认己方气泡 | 透明背景、0 圆角、14px、行高 26.6px、内边距 4px 0、无边框 |
+| 默认对方气泡 | 透明背景、0 圆角、14px、行高 26.6px、内边距 4px 0、无边框 |
+| 保存后己方 | `rgba(0, 0, 0, 0.85)`、白字、20px 圆角 |
+| 保存后对方 | `rgba(28, 28, 30, 0.85)`、20px 圆角 |
+| 刷新 | 双方气泡计算样式与刷新前一致 |
+| 角色覆盖 | Alpha 使用自身 `#123456 / 100% / 9px`；Beta 继续使用全局配置，不串 Alpha |
+| 清空配置 | 双方计算样式逐项回到首次采集的 V21 基线，无残留自定义内联样式 |
 
-## 三、02—13 每页最终状态
+该验收使用真实 R3 页面控件和真实 V21 DOM，不是只检查 fixture 或存储字符串。
 
-| 页面 | 最终状态 | 已验证内容与边界 |
+#### 设置入口
+
+- `page=09&sub=chat-beauty`、`page=02&sub=role-images`、`page=10&sub=call-audio`、旧 `#api` 均进入正确 R3 页面/面板。
+- 桌面“聊天美化”真实点击进入 R3 聊天美化。
+- 主题商城壁纸入口真实点击进入 R3 壁纸管理；浏览器返回回到商城。
+- 旧备份中心图标入口真实点击进入 R3 图标管理。
+- 字体深层链接可打开 R3 内原有字体编辑器。
+- 旧文件、Service Worker 兼容清单、角色/群设置和专业 CSS 编辑入口未粗暴删除。
+
+#### 02—13 核心回归
+
+- AI Profiles：方案切换、保存、角色深度、聊天读取和请求消费通过；PING 代码使用真实 `/models` 请求并处理无 Key、HTTP 失败、网络失败和 12 秒超时。本轮没有真实 Key，未宣称真实服务成功。
+- MiniMax：配置、音色绑定、试听请求和 503 失败反馈通过本地路由替身验证；真实 MiniMax 账号未授权。
+- MCP：HTTPS/凭据 URL 拒绝、权限、initialize/listTools、会话、参数限制、断开和迟到响应保护回归通过；没有真实远端授权。
+- 外观、正则、伴侣协议：聊天列表深浅模式、字体字号、非法正则安全处理、有效过滤、协议上下文和角色深度实际消费通过。
+- 对话体验：角色级流式覆盖、提示音、震动开关、长按引用及既有 09 页设置消费通过。
+- 通话：来电门控、语音/视频类型、接听、拒接、挂断、记录和音量回归通过；这些是网页模拟流程验收，不是真实双向媒体通话。
+- 贴纸：添加、发送、刷新恢复及媒体引用链路通过。
+- 高级工具：既有 API 日志、摘要和敏感信息边界未受本轮修改影响；没有重复开发 16 分类备份。
+
+### 5. 风险排序与未验范围
+
+| 优先级 | 未验范围 | 当前结论 |
 | --- | --- | --- |
-| 02 AI 与连接 | 已继承并验证本地消费；真实外部请求未联调 | Profiles、配置切换、角色深度、聊天读取、SSE 通过本地契约/浏览器测试；未提供真实 API Key，未对真实服务发请求 |
-| 03 语音合成 | 已继承并验证配置与失败路径；真实 MiniMax 未联调 | MiniMax 配置、音色、试听请求契约通过；模拟服务 unavailable 时正确显示失败；无真实账号授权 |
-| 04 云端与设备 | 已继承；云端联调未完成 | 设备信息、权限、连接状态入口保留；未执行真实云端环境联调 |
-| 05 外观与显示 | 已继承；已签字外观布局未动 | 聊天列表深浅模式、字体、字号消费通过 `consumption` 测试（390×844 Chromium）；原稿外观页面布局未改；其他旧页面消费端仅做静态检查 |
-| 06 正则过滤 | 已专项通过 | 规则保存、非法规则安全处理、聊天结果实际过滤通过 |
-| 07 伴侣协议 | 已专项通过 | 上下文来源、深度、角色和世界书、`chat_rp_protocol_` 消费通过 |
-| 08 外部工具与插件 | 已继承代码；真实远端 MCP 未联调 | MCP 配置、HTTPS 校验、真实 `MaoMcpClient` `initialize/listTools` 路径保留；缺远端授权，未伪造成功 |
-| 09 对话体验 | 已补齐主要消费并验证 | SSE 流式开关、角色级流式覆盖、音效、震动强度/触发、长按模式、`longActions` 引用等动作过滤实际消费；真实硬件震感未验证 |
-| 10 通话设置 | 门控/接听/拒接/挂断/记录已验证；真实媒体与硬件路由未接通 | 来电门控、拒接、接听、挂断、通话记录类型（语音/视频）通过测试；`call_audio_input/output/volume` 仅保存偏好，`call_volume` 已接入来电音效；网页通话仍为模拟，不冒充真实通话，系统硬件路由未接通 |
-| 11 贴纸管理 | 已专项通过 | 添加、退出、保存、删除、发送、刷新恢复均通过 |
-| 12 数据与备份 | 16 分类独立恢复通过 | 16 分类逐一真实 UI 导出/校验/导入/恢复；篡改拒绝、失败回滚、无关键保护、普通备份不含本地音乐音频字节通过；保留原全量/music/media 带音频设计 |
-| 13 高级工具 | 已专项通过 | 扫描、报告、API 日志入口、摘要导出、敏感信息排除通过 |
+| P1 | 真实 AI Profiles / MiniMax / 远端 MCP | 未提供真实凭据或授权；本地请求与异常路径通过，真实服务状态未验证 |
+| P1 | 真实语音/视频媒体与系统硬件音频路由 | 现有网页通话没有 `getUserMedia` / `RTCPeerConnection` 媒体链路；不伪造接通，需媒体后端与设备能力 |
+| P1 | Android 真机、真实软键盘、真实 PWA 安装/离线 | 当前无可用 ADB/Android 设备通道；桌面视口和 standalone 模拟不等同真机 |
+| P2 | 全仓历史测试与开放 PR 内容冲突 | 本轮执行的是 R3 变更定向回归，不宣称全仓所有历史套件或全部开放 PR 已清零 |
 
-## 四、已修复的 Bug
+### 6. 构建、回归与预览
 
-1. 工程冲突扫描 20s 超时：网络慢响应/分页过大导致中断；改为 45s 超时 + 重试 + 50/页。提交后复跑 241.4s 完整结束（退出码 2 为存在 advisory 重叠发现，不再是超时崩溃）。
-2. 三个二级页此前只有预览占位（提示“仅预览，当前没有可用的写入接口”、禁用生图按钮、保存直接关闭）：
-   - 角色生图与图库接入现有存储/生图/媒体模块，真实写入角色字段、当前 Profile 模型端点、图库索引并支持生成与 JSON 导出；
-   - 聊天美化接入 `ChatBeauty` 真实全局配置保存与读回，预设/滑杆/保存生效；
-   - 通话声音接入真实偏好保存，来电音量实际影响音效输出。
-3. 普通模块备份此前会打包本地音乐音频字节：`backupTargets(scope)` 对非 music/media 作用域的 audio store 排除 `blob`，保留元数据，并维持恢复完整性校验拦截；music/media/全量仍按原设计包含音频字节。
-4. 09 页震动强度与触发开关未实际消费：`haptics.js` 读取 `chat_experience_settings`，按 `light/standard/strong` 缩放时长，按 `buttons/send/longpress/menu` 过滤触发。
-5. 09 页 `longActions` 动作开关未实际消费：`chat-prefs.js` 暴露 `longActions`，V21 bridge 过滤 `r12Allowed` 与长按菜单；关闭引用后菜单不再显示引用且引用动作不被允许。
-6. 通话记录类型此前单聊路径只按页面名推断、群聊硬编码 `voice`：现在优先采用 `type=voice/video`，群聊按 `callType` 写入真实类型和标题。
-7. 通话音量设置未接入：`SoundSystem.play('call')` 读取 `call_volume` 并缩放输出，0 为静音。
+- `npm run build` 通过，postbuild 3/3 通过。
+- 构建回执：`git=57205c23a46e597704e8f6d3427b861c86f2ef11`，`release=eddf8304db8ec6d1681bc640`。
+- 核心浏览器套件全部通过：V21 美化、入口统一、R3 wiring、R3 subpages、R3 consumption。
+- 服务回归：MCP/API/MCP 兼容 Node 31/31 通过；R3 feedback 通过，MiniMax 503 正确显示“试听失败”。
+- 适配补测：360×640、390×844、768×1024、模拟 standalone、缩小高度键盘模拟通过；固定 4410 的 320/360/375/393/411/412/430/600/1280/390 视口入口全部通过。
+- 最新固定预览：`http://127.0.0.1:4410/settings/settings.html`，进程 pid 25060。
+- `settings/settings.html`、`settings/js/r3-sections.js`、`shared/js/chat-v21-beauty.js` 的 4410 响应与最新 dist 文件 SHA256 分别一致。
+- 所有施工、测试日志、缓存和构建产物均位于 `D:\MAOMAO`；未改系统 DNS、代理或 Git 全局配置。
 
-## 五、真实业务接线结果
+## 二、详细用例
 
-- **角色生图与图库**：复用 `PhoneStorage`、`PhoneAPI`、`PhoneImageGeneration`、`MediaRepository`、`ImageRepository`。读取真实角色列表；保存外貌/画风到 `ai_custom_characters`；保存模型/端点到 `api_settings` 与当前 active `api_profiles_v1`（写后读校验，失败回滚）；生成调用真实图片生成模块并写入私有/公开图库；图库按角色和隐私过滤，读取真实媒体资产，导出图库索引 JSON。自动化测试使用本地路由 mock 生图响应，验证 IndexedDB 图库记录、隐私标记、导出下载；**真实外部生图服务未验证（无密钥）**。
-- **聊天美化**：复用 `shared/js/chat-beauty.js`，读写 `beauty_chat_global_v1`；`ChatBeauty.resolve()` 回读校验；预设与滑杆修改气泡半径、透明度、颜色。**边界：V21（`chat/v21/r21.html`）当前只读取该配置中的聊天背景，不消费气泡变量；现有 `chat-detail.html` 与 `beauty.html` 链路消费这些变量。未修改 V21 已签收视觉，不宣称 V21 气泡已受其影响。**
-- **通话声音**：保存 `call_audio_input`、`call_audio_output`、`call_volume` 到顶层 localStorage；`call_volume` 已被 `SoundSystem.play('call')` 消费并验证 0/40 缩放。**边界：网页通话为模拟通话，不采集麦克风/摄像头；设备输入/输出仅保存偏好，未接通系统硬件路由，页面提示已如实说明。**
-- **09 对话体验**：SSE 流式、角色级流式覆盖、提示音、震动总开关/强度/触发、长按模式、引用动作开关均有浏览器验证；09 页面提示音设置继续通过 `sound_settings` 被实际消费。真实设备物理震动强度未验证。
-- **10 通话设置**：来电门控、拒接、接听、挂断、语音/视频来电区分、通话记录写入通过现有回归与新增记录测试；真实音视频媒体传输未实现，未把模拟接听冒充真实通话。
+| 用例 | 业务路径 | 结果 | 决定性证据 |
+| --- | --- | --- | --- |
+| TC-V21-001 | 无配置采基线 → R3 UI 修改纯黑/20px/85% → 进入 V21 | PASS | 双方真实 computed style 与预期一致 |
+| TC-V21-002 | 刷新 → Alpha 角色覆盖 → Beta 检查 → 清空配置 | PASS | 刷新恢复、角色隔离、清空后逐项回到基线 |
+| TC-ENTRY-001 | 桌面/商城/旧备份中心点击及 R3 page/sub、hash、返回 | PASS | 正确面板可见，商城浏览器返回成功 |
+| TC-REG-001 | AI、深度、协议、正则、外观、对话、通话、贴纸 | PASS | consumption、feedback、wiring 正式执行通过 |
+| TC-REG-002 | 构建、二级页、响应式、standalone、固定入口 | PASS | 构建回执、测试日志、4410/dist SHA256 一致 |
+| TC-SVC-001 | AI/MiniMax/MCP 本地请求与异常契约 | PASS | 31 项 Node 及 MiniMax 失败反馈；只证明本地契约 |
+| TC-SVC-002 | 真实 AI、MiniMax、远端 MCP | BLOCKED / NOT VERIFIED | 缺真实凭据与远端授权，未伪造请求成功 |
+| TC-MEDIA-001 | 真实双向语音/视频与硬件路由 | BLOCKED / NOT IMPLEMENTED | 当前无真实媒体链路；模拟通话不计入通过 |
+| TC-MOBILE-002 | Android 真机、真实键盘、真实 PWA 安装 | BLOCKED / NOT VERIFIED | 当前无设备通道，桌面模拟未替代真机 |
 
-## 六、16 分类备份恢复结果
+统计只用于对账，不参与凑分：6 项正式通过，3 项因外部前置缺失保持未验证；无被隐藏的失败。
 
-新增 `tests/settings-r3-backup16.browser.mjs`，在真实设置页面通过 `sub-module-backup` UI 逐一导出（捕获真实下载事件并读取文件）→ 校验 JSON → 检查敏感值不出现 → 检查导出仅含本模块所属键 → 修改该模块代表键 → 通过真实导入控件恢复 → 验证代表键恢复且无关 baseline 与本地 secrets 保持不变。结果 **16/16 全部 PASS**：
+## 三、Bug 单
 
-| 分类 | 代表键 | 结果 |
+| Bug | 严重度/优先级 | 根因与修复 | 状态 |
+| --- | --- | --- | --- |
+| BUG-R3-001：V21 只消费聊天背景，不消费气泡配置 | S2 / P0 | V21 缺少 ChatBeauty 消费端；新增显式字段适配层，避免完整默认主题破坏签收视觉 | FIXED / 正式回归通过 |
+| BUG-R3-002：其他应用存在重复旧设置入口 | S3 / P1 | 桌面、商城、教程和旧备份中心链接未统一；改为 R3 page/sub，保留专业页面和兼容逻辑 | FIXED / 正式回归通过 |
+| BUG-R3-003：教程聊天入口与桌面 V21 首页不一致 | S3 / P2 | 教程仍指向旧聊天列表；仅修正教程跳转，不改聊天页面 | FIXED / 教程 19/19 契约通过 |
+
+当前本地验收范围没有未关闭的 S1/S2 Bug。外部服务、真实媒体和真机缺口属于未验证能力，不伪装成已修复 Bug。
+
+## 四、GitHub 推送与准出条件
+
+### 推送结果
+
+- `aa381dd61f439b589a449f0018333a1a38390204`：`fix(settings): consume chat beauty in V21 bubbles`，已推送。
+- `57205c23a46e597704e8f6d3427b861c86f2ef11`：`fix(settings): route legacy entries into R3`，已推送。
+- 推送目标：`origin/codex/mao-settings-r3-1218`。
+- 推送使用单次命令级 GitHub 连接参数；未修改系统 DNS、代理、防火墙或 Git 全局配置。
+- 本文档提交后形成新的文档 HEAD；最终远端 SHA 以本次推送回执为准。
+
+### 评分依据
+
+| 维度 | 得分 | 说明 |
 | --- | --- | --- |
-| chats | `chat_history_b16` | PASS |
-| themes | `beauty_chat_global_v1` | PASS |
-| characters | `worldbook_b16` | PASS |
-| reading | `reading_books_b16` | PASS |
-| diary | `diary_entries_b16` | PASS |
-| wallet | `wallet_balance_b16` | PASS |
-| media | `sticker_libraries_b16` | PASS |
-| forum | `forum_config` | PASS |
-| moments | `moments` | PASS |
-| games | `game_save_b16` | PASS |
-| cafe | `maomao_cafe_state_v1` | PASS |
-| music | `music_recent` | PASS |
-| friends | `friend_list_b16` | PASS |
-| shopping | `cart_items_b16` | PASS |
-| settings | `myProfile` | PASS |
-| other | `_backup_other_marker_` | PASS |
+| 原稿与聊天视觉完整性 | 15 / 15 | 未重做 R3；无配置时 V21 计算样式逐项恢复定稿基线 |
+| 真实本地业务功能 | 18 / 20 | 本地业务链接完整；真实外部服务和真实媒体能力扣 2 分 |
+| 跨页面配置消费 | 15 / 15 | R3 保存、V21 消费、刷新、角色隔离实测通过 |
+| 数据保存与恢复 | 15 / 15 | 既有 16 分类与本轮相关保存恢复证据保留 |
+| 页面入口一致性 | 10 / 10 | 重复入口统一，深链、返回和兼容边界通过 |
+| 手机与 PWA 适配 | 7 / 10 | 桌面/模拟范围通过；真机、真实键盘和真实安装扣 3 分 |
+| 构建与稳定性 | 10 / 10 | 构建及本轮核心定向回归通过，无页面异常 |
+| 数据与授权安全 | 5 / 5 | 隔离测试数据；未动正式数据、生产、Worker 或系统网络 |
+| **总分** | **95 / 100** | **达到签收线** |
 
-附加验证全部 PASS：
-- 篡改备份校验（`__backup.count=999` + 改动 `forum_config`）被拒绝，原 `forum_config` 保持不变；
-- 注入首次写入失败（`Storage.prototype.setItem` 在写 `wallet_balance_b16` 时抛错）触发回滚，恢复到导入前 `{"balance":999}` 且 baseline 不变；
-- 向 IndexedDB `maomao-media-store` v2 `audio` 写入真实音频 blob 与 `music_local_tracks` 后：chats 模块导出不含音频 base64，标记 `audioMetadataOnly=true`、`complete=false`；music 模块导出包含音频 base64（保留原设计）。
+### 准出条件
 
-边界说明：16 分类恢复验证以每类代表 localStorage 键逐一真实 UI 完成；IndexedDB 媒体/音乐相关覆盖由既有 `tests/media-backup.test.mjs`（21/21）与 `tests/backup-modules.test.mjs`（DATA-003）及本次音频边界测试提供，未对 16 个 IndexedDB 库逐库写入样例行。
-
-## 七、构建结果
-
-- `npm run build` 通过；postbuild 测试 3/3 通过。
-- 构建回执：`dist/build-receipt.json` → `git=4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`，`release=fbd34827c5f919c38ead46ac`，`built=2026-12-17T13:20:41.658Z`。
-- 已重启 4410 预览进程（新 pid 19648），`settings/settings.html` 与 `settings/js/r3-subpages.js` 的 HTTP 返回内容与 `dist` 本地文件逐字节 SHA256 一致。
-- `tests/settings-r3-local-entry.browser.mjs` 通过（320/375/360/393/411/412/430/1280/600/390 均 PASS），确认 4410 本地入口正常。
-
-## 八、尺寸与兼容结果
-
-- 既有基线：此前 Codex 阶段 `settings-r3-pages.browser.mjs` 120 组尺寸检查通过（本轮未重复整套 120 组，按交接要求只补新增项）。
-- 本轮新增定向检查 `tests/settings-r3-subpages-responsive.browser.mjs` 全部 PASS：
-  - 360×640、390×844、768×1024 Chromium（isMobile/hasTouch）
-  - 390×844 模拟 PWA standalone（替换 `display-mode` 匹配并设置 `navigator.standalone=true`）
-  - 三个二级页 `sub-role-images`、`sub-chat-beauty`、`sub-call-audio`：文档/面板横向溢出为 0，面板左右边界均在视口内，保存按钮未被裁切，`#phone` transform 为 none，无页面错误；
-  - 视口高度缩至 430 模拟软键盘：面板与返回按钮仍在视口内，无横向溢出，背景没有上移/偏移；
-  - 初次运行测得的 191px 偏移经核实为二级页进场动画未结束时的瞬时值，等待 650ms 动画完成后稳定为 0..360/768 内，未放宽断言掩盖真实溢出。
-- **NOT VERIFIED**：本轮当前主机 ADB 设备列表为空，未完成 Android 真机、真实软键盘、真实 PWA 独立安装/离线缓存与主手机验收；上述均为桌面 Chromium 视口与模拟 standalone 结果，不等同真机验收。
-
-## 九、工程完整性与静态核查
-
-- 冲突扫描修复后提交后复跑：耗时 241.4s，完整输出 JSON，**不再超时**。扫描对象：`Bella0960/q7v2k9n4x6r8`、分支 `codex/mao-settings-r3-1218`、当前 SHA `4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`、对比路径 1343 个、开放 PR 241 个；发现 234 条 advisory 重叠（file-overlap 226、shared-hotspot 8），`contentConflictChecksPerformed=false`（脚本默认只做重叠分析，未开启三方内容冲突检查；退出码 2 为 advisory 发现而非崩溃）。原始输出保留在 `D:\MAOMAO\temp\eng-conflicts-final.log`。
-- 静态引用检查：`settings/settings.html` 共 8 个 `<script src>` 全部存在；`r3-subpages.js` 动态加载的 7 个现有模块（phone_storage、ai-response-parser、phone_api、repository、media-repository、image-generation、chat-beauty）全部存在；`R3Subpages` 定义仅一处，未复制已有业务模块。
-- 旧版设置入口核查：R3 `settings.html` 与 `settings/js/*.js` 内无旧设置页链接残留；主应用其他文件仍存在历史引用（如 `index.html` 的 `settings/appearance.html`、`theme-store` 与 `tutorial` 的 `settings/image-generation.html` / 旧设置页链接等），受已签收视觉冻结与既有测试锁死约束，本轮未擅自替换或删除，如实保留为遗留项。
-- 未发现本轮新增模块的重复实现或失效引用；既有测试 `tests/mcp-v161-restore.test.mjs:8` 仍断言旧 `settings.html` 含水跳 `mcp-connections.html`，属 R3 替换 08 页后的陈旧断言，与本轮改动无关。
-
-## 十、尚未解决的问题及原因
-
-1. **P2 外部服务真实联调（02 AI Profiles / 03 MiniMax TTS / 08 MCP）**：未提供真实 API Key、MiniMax 账号或远端 MCP 地址/授权；仅完成本地契约、页面保存与异常路径验证，未用 mock 冒充真实服务，无法给出真实服务可用性结论。
-2. **P3 真实媒体传输与硬件音频路由**：网页通话架构本身是模拟通话，无真实信令/WebRTC 媒体后端；音频输入/输出只保存偏好，未接通 Android 系统硬件路由。遵守“不把模拟接听冒充真实通话”，未伪造媒体能力。
-3. **P5 真机与真实 PWA 验收**：本轮当前环境无 Android 设备连接（ADB 列表为空），无法完成 Android 真机、真实软键盘弹出、真实 PWA 独立模式安装与离线缓存验收；主手机不得修改代理/反向端口/系统网络，未触碰。
-4. **V21 聊天气泡未消费 ChatBeauty 变量**：聊天美化二级页已写入并校验 `beauty_chat_global_v1`，旧聊天页/美化页会消费，但 V21 目前仅读取其聊天背景；为保护 V21 已签收视觉未擅自改写 V21 气泡样式。
-5. **工程冲突扫描范围**：修复超时并完成重叠扫描，但未执行三方内容冲突检查；241 个开放 PR 的重叠结果仍为 advisory。
-6. **旧版入口清理**：R3 设置页内已无残留，但其他应用页面的历史入口未清理（历史功能与既有测试依赖，需单独立项）。
-
-## 十一、GitHub 提交与推送
-
-- 本轮代码提交：`4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`
-- 本轮文档提交（已推送并核对远端）：`feb2d84b266f867eb8856c4687b8c9ed8683ed1f`
-- 基线提交：`da935691e7256c3d2ba0899ffe1bc439ae884144`
-- 推送分支：`codex/mao-settings-r3-1218`
-- 推送结果：`da935691e..feb2d84b2 codex/mao-settings-r3-1218 -> codex/mao-settings-r3-1218`；`git ls-remote origin refs/heads/codex/mao-settings-r3-1218` 返回 `feb2d84b266f867eb8856c4687b8c9ed8683ed1f`，与本地一致。
-- 说明：随后仅追加本 SHA 记录的元数据提交；最终分支 HEAD 以远端最新提交为准。推送时本机 DNS 返回的 github.com 地址不可达，使用单次命令级 `git -c http.curloptResolve=github.com:443:20.205.243.166` 完成推送，未修改任何系统 DNS、代理、防火墙或 Git 全局配置。
-
-## 十二、最终评分
-
-**93 / 100（未达到 95 签收线，未签收）**
-
-评分依据：
-- 加分：P1 三个预览占位二级页全部接入真实现有模块并可保存/读取/导出；P4 16 分类独立恢复、校验拒绝、回滚与音频边界全部实测通过；P0 冲突扫描超时修复；09 震动/引用/流式/音效消费与 10 通话记录/音量接线补齐；新增定向响应式与 PWA 模拟检查全部通过；18 项本轮新增/回归测试与构建通过；未修改已签收视觉、未合并 main、未部署。
-- 扣分原因（如实）：P2 三项外部服务无真实凭据未联调；P3 真实音视频媒体传输与硬件音频路由未接通；P5 无 Android 真机连接，真机/真实软键盘/真实 PWA 独立模式未验收；V21 聊天气泡尚未消费 ChatBeauty 变量；工程冲突扫描仍为 advisory 重叠且未做内容冲突检查；旧版设置入口在其他页面仍有历史残留。
+**本轮 R3 设置工程可申请签收。** 该结论仅覆盖本报告列明的工程与桌面浏览器证据，不允许据此合并 main 或部署生产。真实外部服务、真实媒体和 Android/PWA 真机仍需在获得凭据、媒体后端和设备后分别补验。
