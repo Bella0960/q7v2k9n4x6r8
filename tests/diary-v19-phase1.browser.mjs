@@ -106,6 +106,9 @@ try {
       }];
       localStorage.setItem('maomao_diary_entries_v1', JSON.stringify(fixture));
     });
+    await page.addInitScript(()=>{
+      if(!localStorage.maomao_diary_entries_v1) localStorage.maomao_diary_entries_v1=JSON.stringify([{id:'day',date:'2026-10-24',content:'观测站'}]);
+    });
     await page.goto(PAGE_URL, { waitUntil: 'networkidle' });
     await page.waitForFunction(() => document.querySelector('script[data-maomao-diary-app]')?.dataset.started === '1', null, { timeout: 10000 });
     await page.waitForSelector('#p-diary.active', { timeout: 10000 });

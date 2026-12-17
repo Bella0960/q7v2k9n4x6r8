@@ -501,3 +501,6 @@ From 124f02819. Keep existing diary keys, preserve foreign records, stop boot re
 
 ## DIARY-MEMORY-P2 - Connect V5 archive and Studio to PhoneStorage and PhoneAPI
 Read chat history, preserve unknown record fields, category and fixed protection, role switching, CRUD, dedup and explicit summary and merge. No new database. node tests/memory-business.browser.mjs passed with isolated browser and intercepted HTTP. node tests/memory-space-v5-phase1.browser.mjs passed 8 sizes, dynamic roles replacing static sample selectors. No external AI or device validation. Revert adapter and markup together.
+
+## DIARY-MEMORY-P2 - Connect searchable V4 guide to Diary and Memory with contextual links
+Add topic registry, current instructions and F1 or long press help. npm run build plus asset isolation 3 passed. node --test tests/phase2-entry-routing.test.mjs tests/tutorial-page-contract.test.mjs 16 passed. node tests/notebook-links.browser.mjs passed both built links after correcting search keyword. Diary V19 and tutorial V4 phase1 browser scripts passed all 8 widths including desktop route and simulated keyboard focus. No Worker changes. Physical keyboard and safe area remain NOT VERIFIED.

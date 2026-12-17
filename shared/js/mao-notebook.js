@@ -57,3 +57,19 @@
   }
   window.MaoNotebook = {account,owns,roles,role,history,scoped,generate,check};
 })();
+
+document.addEventListener('DOMContentLoaded',()=>{
+  const diary=document.querySelector('#p-diary .quote');
+  const entry=diary||document.querySelector('#phoneTheme>.top-nav .nav-title');
+  if(!entry)return;
+  const help=()=>location.assign('../tutorial/tutorial-v19-guide-v4.html?topic='+(diary?'diary':'memory'));
+  entry.title='长按查看使用说明';
+  let timer;
+  const cancel=()=>clearTimeout(timer);
+  entry.addEventListener('pointerdown',e=>{
+    if(e.target===entry && e.isPrimary)timer=setTimeout(help,650);
+  });
+  for(const name of ['pointerup','pointerleave','pointercancel','pointermove'])entry.addEventListener(name,cancel);
+  entry.addEventListener('contextmenu',e=>{if(e.target===entry){e.preventDefault();cancel();help()}});
+  document.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();help()}});
+});
