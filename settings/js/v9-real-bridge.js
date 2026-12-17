@@ -2090,7 +2090,8 @@
     if (key === '01') {
       // Match R3's full-size integration frame and its navigation clearance.
       css += ':host{position:absolute!important;inset:0!important;transform:none!important}' +
-        '.page{padding-top:calc(84px + env(safe-area-inset-top))!important}' +
+        "\n      :host{width:100%;min-width:0;}\n      :host{overflow-x:hidden!important;}\n      ::-webkit-scrollbar{display:none!important}*{scrollbar-width:none!important}\n      .page,.shell{max-width:100%!important;}\n    .page,.shell{padding-top:calc(84px + env(safe-area-inset-top))!important;} .subpage{padding-top:calc(84px + env(safe-area-inset-top))!important;}" +
+        '#avatarButton{background-color:#dedede}' +
         '.identity-id,.device-copy,.row-value{overflow-wrap:anywhere;min-width:0}' +
         '.identity-id{cursor:pointer}.glass-panel{max-height:100%;overflow-y:auto}';
     }
