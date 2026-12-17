@@ -616,8 +616,8 @@
           toast(error&&error.message||'壁纸保存失败，请检查存储空间');action.disabled=false;action.textContent='重新尝试';
         });
       }
-      else if(action.dataset.action==='open-beauty')openPage('../beauty/beauty.html');
-      else if(action.dataset.action==='open-font-settings')openPage('../settings/font-settings.html');
+      else if(action.dataset.action==='open-beauty')openPage('../settings/settings.html?page=09&sub=chat-beauty');
+      else if(action.dataset.action==='open-font-settings')openPage('../settings/settings.html?page=05&sub=font-manager');
       else if(action.dataset.action==='refresh'){refreshAll();}
     });
     document.getElementById('storeContent').addEventListener('change',function(event){

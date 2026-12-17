@@ -429,7 +429,7 @@
         '图片生成需要在「设置 → API 设置」配置可用的图片模型；图片模型与聊天模型分别配置，共用当前 API Key。'
       ],
       test: '选定一个角色生成一张图片，确认图库显示在该角色名下；切换到另一个角色，确认图库内容没有混在一起。',
-      href: '../settings/image-generation.html', action: '打开角色生图'
+      href: '../settings/settings.html?page=02&sub=role-images', action: '打开角色生图'
     },
     {
       id: 'gallery-autosend', category: '图片', title: '角色从自己的图库自主挑图发送',
@@ -511,7 +511,7 @@
         '聊天页面显示异常时，先记录具体页面、主题名称和操作步骤，再反馈问题。'
       ],
       test: '使用已有旧主题记录的测试账号，刷新聊天列表与详情，确认仍显示 V19，原有角色资料与历史聊天不丢失。',
-      href: '../beauty/beauty.html', action: '打开聊天美化'
+      href: '../settings/settings.html?page=09&sub=chat-beauty', action: '打开聊天美化'
     },
     {
       id: 'forum-moments', category: '社交', title: '论坛与聊天时刻',
@@ -630,7 +630,7 @@
         '设为「私密」后，图片保留在图库里，角色不会自动选它发到聊天中。聊天里已经发出的图片可以在原会话中管理。',
       ],
       test:'使用测试图片核对公开与私密筛选。将测试图设为私密后，确认角色不会再自动发送这张图。',
-      href:'../settings/image-generation.html', action:'打开角色图库'
+      href:'../settings/settings.html?page=02&sub=role-images', action:'打开角色图库'
     },
     {
       id:'chat-memory-limit', category:'聊天', title:'对话设置：记忆条数与时间感知',
@@ -670,7 +670,7 @@
     {id:'app-forum',category:'社交',title:'论坛',summary:'浏览帖子、话题和互动内容。',location:'桌面 → 论坛。',steps:['打开论坛首页，先认识顶部话题区和内容列表。','选择一条帖子进入详情，阅读正文和评论。','使用页面可见的发布或互动入口前，先确认当前账号/角色身份。'],test:'打开一条帖子详情再返回列表，确认详情正常显示且没有空白页。',href:'../forum/forum.html',action:'打开论坛'},
     {id:'app-wallet',category:'应用',title:'钱包',summary:'查看 MAOMAO 内的虚拟钱包和应用内模拟交易。',location:'桌面 → 钱包。',steps:['打开钱包，查看当前钱包页面显示的余额和交易信息。','在任何模拟交易前先阅读金额、用途和确认信息。','钱包是应用内模拟数据，不是真实银行账户，不会产生真实付款。'],test:'查看钱包首页及一条交易记录，不进行真实支付或输入银行卡信息。',href:'../wallet/wallet.html',action:'打开钱包'},
     {id:'app-music',category:'应用',title:'音乐',summary:'浏览音乐页面、推荐内容和最近播放。',location:'桌面 → 音乐。',steps:['打开音乐，查看推荐区域和「Recently played」等模块。','从页面可用的音乐条目进入播放或详情。','返回音乐页确认最近播放区域按页面实际数据更新。'],test:'打开音乐页并启动一个可用的示例条目，检查播放控件是否响应。',href:'../music/music.html',action:'打开音乐'},
-    {id:'app-beauty',category:'外观',title:'聊天美化',summary:'单独管理聊天列表和聊天页面外观，不要把外观主题与角色数据设置混在一起。',location:'桌面 → 聊天美化。',steps:['打开「聊天美化」，查看「消息细节美化」和「聊天页面主题」入口。','一次只调整一个区域，预览后再保存。','返回聊天列表与聊天详情分别检查效果。'],test:'更换一项非破坏性的样式设置，确认列表和详情没有出现错位或文字遮挡。',href:'../beauty/beauty.html',action:'打开聊天美化'},
+    {id:'app-beauty',category:'外观',title:'聊天美化',summary:'单独管理聊天列表和聊天页面外观，不要把外观主题与角色数据设置混在一起。',location:'桌面 → 聊天美化。',steps:['打开「聊天美化」，查看「消息细节美化」和「聊天页面主题」入口。','一次只调整一个区域，预览后再保存。','返回聊天列表与聊天详情分别检查效果。'],test:'更换一项非破坏性的样式设置，确认列表和详情没有出现错位或文字遮挡。',href:'../settings/settings.html?page=09&sub=chat-beauty',action:'打开聊天美化'},
     {id:'app-theme-store',category:'外观',title:'主题商城',summary:'挑选并应用聊天列表主题、整套聊天主题、气泡预设和字体方案。',location:'桌面 → 主题商城。',steps:['打开主题商城，查看「聊天列表主题」「整套聊天主题」「聊天气泡预设」「字体方案」。','进入一个分类先预览，再选择需要的方案。','在「我的主题」里查看已保存或已应用的方案。'],test:'只切换一项主题方案，回到聊天列表和聊天详情检查；不满意就恢复原方案。',href:'../theme-store/theme-store.html',action:'打开主题商城'},
     {id:'app-characters',category:'角色',title:'角色库',summary:'创建和管理主角色，进入每个角色独立档案。',location:'桌面 → 角色库。',steps:['打开角色库，查看角色列表。','点开某个角色进入档案；可继续管理头像、基本资料、人设和说话习惯。','使用右上角添加入口创建新主角色，保存后回列表确认。'],test:'打开两位主角色档案，确认头像收藏和生活线数据各自独立。',href:'../worldbook/characters/characters.html',action:'打开角色库'},
     {id:'app-footprint',category:'角色',title:'角色足迹',summary:'按时间查看角色的行程和生活记录。',location:'桌面 → 角色足迹；也可从角色对话设置的 CHAT TOOLS → 足迹进入。',steps:['打开「角色足迹」，查看本周时间线和日期分组。','点开某条足迹记录，阅读当天行程和相关记忆。','切换角色或日期，查看对应记录是否更新。'],test:'打开一条足迹详情再返回时间线，确认页面导航和日期显示正常。',href:'../chat/footprint/footprint.html',action:'打开角色足迹'},
@@ -694,7 +694,7 @@
     {id:'app-travel',category:'应用',title:'触梦旅行',summary:'浏览目的地档案、即将出发和已经抵达的旅程。',location:'桌面 → 触梦旅行。',steps:['打开触梦旅行，查看「旅程档案」首页。','在目的地档案中浏览地点和介绍，再选择想查看的目的地。','在「即将出发」与「已经抵达」区域查看旅程状态。'],test:'打开一个目的地详情再返回，确认卡片和介绍都能显示。',href:'../travel/dream-travel.html',action:'打开触梦旅行'},
     {id:'real-friends',category:'聊天',title:'真人好友与加密会话',summary:'通过好友码申请，双方同意并由管理员批准后可聊天。',location:'真人好友页。',steps:['在真人好友页生成好友码，只交给希望添加的人。','接受对方的好友申请并等待管理员批准。','打开好友的会话发送消息；需要时可移除、拉黑或举报。'],test:'在已开通真人好友的环境中确认好友关系后打开双方会话。',href:'../chat/contacts/real-friends.html',action:'打开真人好友'},
     {id:'app-date',category:'聊天',title:'线下模式',summary:'与选定角色进入线下剧情/赴约流程；它和线上聊天是不同场景。',location:'桌面 → 线下模式。',steps:['打开线下模式，先按页面提示选择一位角色。如果页面提示还没有可以约见的人，点「角色库」创建一位角色。','阅读当前场景内容，再使用页面里的剧情输入区域继续。','退出时使用页面内返回，回到桌面或角色入口。'],test:'只进入一个测试角色的场景并返回，确认角色选择和当前场景没有串号。',href:'../chat/date/date.html',action:'打开线下模式'},
-    {id:'app-chat',category:'聊天',title:'聊天列表与角色会话',summary:'从聊天列表进入角色会话；底部「＋」工具与顶部「⋯」对话设置是两个不同入口。',location:'桌面 Dock → 聊天。',steps:['打开聊天列表，点一位角色进入单聊；群聊则从群聊入口进入。','底部输入栏左侧「＋」打开发送和互动工具菜单。','右上角「⋯」打开当前会话的对话设置。','切换角色时确认顶部名称和头像同步变化，再发送测试消息。','已开通的账号可从单聊「云端消息」填写允许上传的简介、设置时段，再开启角色问候。'],test:'在两个角色之间切换并分别发一条测试消息，确认消息和设置不串角色。',href:'../chat/chat/chat.html',action:'打开聊天'},
+    {id:'app-chat',category:'聊天',title:'聊天列表与角色会话',summary:'从聊天列表进入角色会话；底部「＋」工具与顶部「⋯」对话设置是两个不同入口。',location:'桌面 Dock → 聊天。',steps:['打开聊天列表，点一位角色进入单聊；群聊则从群聊入口进入。','底部输入栏左侧「＋」打开发送和互动工具菜单。','右上角「⋯」打开当前会话的对话设置。','切换角色时确认顶部名称和头像同步变化，再发送测试消息。','已开通的账号可从单聊「云端消息」填写允许上传的简介、设置时段，再开启角色问候。'],test:'在两个角色之间切换并分别发一条测试消息，确认消息和设置不串角色。',href:'../chat/v21/home.html',action:'打开聊天'},
     {id:'app-shop',category:'应用',title:'店铺',summary:'浏览 MAOMAO 应用内商店商品和分类。',location:'桌面 Dock → 店铺。',steps:['打开店铺，查看「热销榜 · TOP 4」和「全部商品」。','选择商品查看名称、价格和详情。','如要模拟购买，先确认余额和订单信息；不要填写真实支付资料。'],test:'查看一个商品详情并返回列表，不进行真实支付。',href:'../wallet/shop.html',action:'打开店铺'}
   ]);
 
@@ -720,7 +720,7 @@
     ['论坛', 'forum/forum.html', '社区帖子与互动'],
     ['钱包', 'wallet/wallet.html', '钱包与虚拟交易'],
     ['音乐', 'music/music.html', '音乐播放器'],
-    ['聊天美化', 'beauty/beauty.html', '聊天界面美化'],
+    ['聊天美化', 'settings/settings.html?page=09&sub=chat-beauty', '聊天界面美化'],
     ['主题工作台', 'theme-studio/theme-studio.html', '手机聊天列表、详情及气泡样式编辑'],
     ['主题商城', 'theme-store/theme-store.html', '主题方案'],
     ['角色库', 'worldbook/characters/characters.html', '角色资料、头像收藏与配对'],
@@ -745,7 +745,7 @@
     ['小说工坊', 'novel/novel.html', '小说创作'],
     ['触梦旅行', 'travel/dream-travel.html', '旅行探索'],
     ['线下模式', 'chat/date/date.html', '线下剧情与赴约'],
-    ['聊天', 'chat/chat/chat.html', '聊天列表与角色会话'],
+    ['聊天', 'chat/v21/home.html', '聊天列表与角色会话'],
     ['店铺', 'wallet/shop.html', '应用内商店']
   ];
 

@@ -105,18 +105,18 @@ test('widgets use real ds_layout_v14 as read-only status and navigate to the nat
  assert.doesNotMatch(extension,/localStorage\.setItem\(|localStorage\.removeItem\(/);
  assert.equal(env.storage.ds_layout_v14,JSON.stringify({v:14,pages:[['clock-lg','photowall']],dock:[],removed:[]}));
 });
-test('store navigation only exposes verified native destinations',()=>{
+test('store navigation exposes verified R3 destinations and retains legacy compatibility files',()=>{
  const e=environment(),api=e.catalog;
  assert.equal(api.route('icons'),true);
- assert.equal(e.location.href,'../settings/icon-settings.html');
+ assert.equal(e.location.href,'../settings/settings.html?page=05&sub=icon-manager');
  assert.equal(api.route('beauty'),true);
- assert.equal(e.location.href,'../beauty/beauty.html');
+ assert.equal(e.location.href,'../settings/settings.html?page=09&sub=chat-beauty');
  assert.equal(api.route('appearance'),true);
- assert.equal(e.location.href,'../settings/appearance.html');
+ assert.equal(e.location.href,'../settings/settings.html?page=05&sub=wallpaper-manager');
  assert.equal(api.route('../../malicious'),false);
- assert.equal(e.location.href,'../settings/appearance.html');
- // Private documents are gated by identity, not pre-cached inline; the SW caches the build-time HTML manifest instead.
- for(const link of ['settings/icon-settings.html','settings/appearance.html','desktop/widgets.html']){
+ assert.equal(e.location.href,'../settings/settings.html?page=05&sub=wallpaper-manager');
+ // Private documents are gated by identity, not pre-cached inline; legacy specialist pages remain available to existing callers.
+ for(const link of ['settings/settings.html','settings/icon-settings.html','settings/appearance.html','beauty/beauty.html','desktop/widgets.html']){
   assert.ok(existsSync(new URL('../'+link,import.meta.url)),link+' exists');
  }
  assert.match(serviceWorker,/pwa-pages\.json/);

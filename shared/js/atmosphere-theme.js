@@ -59,7 +59,7 @@
  // Link to the actual music app rather than pretending the decorative home control plays audio.
  var music=link('音乐 · 前往播放器','music/music.html');music.className+=' at-music-link';music.append(el('small','','MUSIC / OPEN PLAYER'));drawer.append(music);
  toneButton=el('button','at-tone');toneButton.type='button';toneButton.addEventListener('click',toggleTone);drawer.append(toneButton);
- var details=el('details');details.append(el('summary','','更多'));var more=el('div','at-drawer-nav');more.append(link('主题商城','theme-store/theme-store.html'),link('聊天美化','beauty/beauty.html'),link('返回桌面','index.html'));
+ var details=el('details');details.append(el('summary','','更多'));var more=el('div','at-drawer-nav');more.append(link('主题商城','theme-store/theme-store.html'),link('聊天美化','settings/settings.html?page=09&sub=chat-beauty'),link('返回桌面','index.html'));
  var coverButton=el('button','at-tone','更换本页封面');coverButton.type='button';coverButton.addEventListener('click',function(){close(true);document.getElementById('coverInput')?.click();});if(document.getElementById('coverInput'))more.append(coverButton);
  details.append(more);drawer.append(details);feedback=el('div','at-feedback');feedback.setAttribute('role','status');drawer.append(feedback);
  scrim=el('button','at-scrim');scrim.type='button';scrim.tabIndex=-1;scrim.setAttribute('aria-label','关闭侧栏');scrim.addEventListener('click',function(){close(true);});shell.append(scrim,drawer);

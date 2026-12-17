@@ -108,9 +108,9 @@
  function renderWidgets(){return '<div class="market-catalog">'+sectionHeading('桌面小组件','12 款精选入口 · 连接现有桌面挂件管理','01','')+widgetsSection()+'<p class="market-footnote">点击“添加到桌面”会打开现有挂件管理器对应条目，再选择添加。不会绕开桌面布局系统。</p><button type="button" data-action="market-route" data-id="widget-manager" class="market-secondary">打开完整挂件管理</button></div>';}
  function renderWallpapers(){return '<div class="market-catalog">'+sectionHeading('壁纸收藏','原创矢量设计 · 仅更换桌面壁纸，不动聊天、封面、角色','01','')+wallpapersSection()+'<p class="market-footnote">应用后写入项目现有的桌面壁纸存储。上传自己的照片、恢复默认或进一步调整请进入壁纸设置。</p><button type="button" data-action="market-route" data-id="appearance" class="market-secondary">上传照片 / 壁纸设置</button></div>';}
  var routes={
-  'widget-manager':'../desktop/widgets.html','appearance':'../settings/appearance.html',
-  'icons':'../settings/icon-settings.html','beauty':'../beauty/beauty.html',
-  'fonts':'../settings/font-settings.html','desktop':'../index.html',
+  'widget-manager':'../desktop/widgets.html','appearance':'../settings/settings.html?page=05&sub=wallpaper-manager',
+  'icons':'../settings/settings.html?page=05&sub=icon-manager','beauty':'../settings/settings.html?page=09&sub=chat-beauty',
+  'fonts':'../settings/settings.html?page=05&sub=font-manager','desktop':'../index.html',
   'profile':'../profile/profile.html','chat':'../chat/chat/chat.html',
   'studio':'../theme-studio/theme-studio.html'
  };

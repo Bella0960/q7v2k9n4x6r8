@@ -96,7 +96,7 @@ test('every desktop app has a matching guide and quick-open entry, including adm
     .map((match) => ({ path: match[1], id: match[2], name: match[3] }))
     .filter((item) => item.id.startsWith('app_'));
   const appGuideIds = [...guideScript.matchAll(/id:'(app-[^']+)'/g)].map((match) => match[1]);
-  const appEntries = [...guideScript.matchAll(/\['([^']+)',\s*'([^']+\.html)',\s*'[^']+'\]/g)]
+  const appEntries = [...guideScript.matchAll(/\['([^']+)',\s*'([^']+\.html(?:\?[^']+)?)',\s*'[^']+'\]/g)]
     .map((match) => ({ name: match[1], path: match[2] }));
   assert.ok(tiles.some((tile) => tile.id === 'app_admin_center'),
     'desktop admin-center shortcut must exist');
@@ -113,12 +113,12 @@ test('every desktop app has a matching guide and quick-open entry, including adm
   tiles.forEach((tile) => {
     assert.ok(guideScript.includes("href:'../" + tile.path + "'"), 'missing app guide route for ' + tile.name);
     assert.ok(appEntries.some((entry) => entry.path === tile.path), 'missing quick-open entry for ' + tile.name);
-    assert.ok(existsSync(resolve(root, tile.path)), 'missing app page for ' + tile.name + ': ' + tile.path);
+    assert.ok(existsSync(resolve(root, tile.path.split('?')[0])), 'missing app page for ' + tile.name + ': ' + tile.path);
   });
 });
 
 test('all tutorial guide deep links resolve to real HTML pages', () => {
-  const guideRoutes = [...guideScript.matchAll(/href:\s*'\.\.\/([^']+\.html)'/g)].map((match) => match[1]);
+  const guideRoutes = [...guideScript.matchAll(/href:\s*'\.\.\/([^']+\.html(?:\?[^']+)?)'/g)].map((match) => match[1].split('?')[0]);
   assert.ok(guideRoutes.length >= 50, 'expected route links throughout the complete guide catalog');
   [...new Set(guideRoutes)].forEach((path) => {
     assert.ok(existsSync(resolve(root, path)), 'missing tutorial destination: ' + path);

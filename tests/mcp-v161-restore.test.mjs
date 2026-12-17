@@ -4,8 +4,11 @@ import {readFileSync} from 'node:fs';
 const page=readFileSync(new URL('../settings/mcp-connections.html',import.meta.url),'utf8');
 const settings=readFileSync(new URL('../settings/settings.html',import.meta.url),'utf8');
 const chat=readFileSync(new URL('../chat/chat/chat-detail.html',import.meta.url),'utf8');
-test('v161 preserves the settings route and loads the adapter in dependency order without automatic tool dispatch',()=>{
- assert.ok(settings.includes("window.location.href='mcp-connections.html'"));
+const sections=readFileSync(new URL('../settings/js/r3-sections.js',import.meta.url),'utf8');
+test('v161 preserves the legacy adapter while visible settings navigation enters the R3 MCP node',()=>{
+ assert.ok(settings.includes('js/r3-sections.js'));
+ assert.ok(sections.includes("'08':['mcp-add']"));
+ assert.ok(settings.includes('js/r3-subpages.js'));
  const files=['mcp-client.js','mcp-role-permissions.js','mcp-ai-tools.js'];
  const indexes=files.map(f=>chat.indexOf(f));
  assert.ok(indexes[0]>=0&&indexes[0]<indexes[1]&&indexes[1]<indexes[2]);

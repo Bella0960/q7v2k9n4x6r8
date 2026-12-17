@@ -249,4 +249,36 @@
     };
     let attempts=0;select();
   });
+
+  /* Stable destinations for old entry points. Query and hash never carry credentials. */
+  const legacyTargets={
+    '#api':{page:'02'}, '#appearance':{page:'05',sub:'wallpaper-manager'},
+    '#icons':{page:'05',sub:'icon-manager'}, '#fonts':{page:'05',sub:'font-manager'},
+    '#beauty':{page:'09',sub:'chat-beauty'}, '#role-images':{page:'02',sub:'role-images'}
+  };
+  function openDestination(target) {
+    if(!target)return false;
+    const item=document.querySelector('.lp-item[data-idx="'+(Number(target.page)-1)+'"]');
+    if(!item || (target.sub && !(groups[target.page]||[]).includes(target.sub)))return false;
+    item.click();
+    if(!target.sub)return true;
+    let attempts=0;
+    const activate=()=>{
+      if(attempts++>100)return;
+      owner=item;
+      const host=document.querySelector('[data-v9-page="'+target.page+'"]');
+      if(window.R3Subpages?.canHandle(target.sub) || host?.shadowRoot || !editors[target.sub]) open(target.sub);
+      else requestAnimationFrame(activate);
+    };
+    setTimeout(activate,1050);
+    return true;
+  }
+  window.R3Sections={open:openDestination};
+  window.addEventListener('load',()=>{
+    const query=new URLSearchParams(location.search), alias=legacyTargets[location.hash]||{};
+    const sub=query.get('sub')||alias.sub||'';
+    const inferred=Object.keys(groups).find(key=>groups[key].includes(sub));
+    const page=query.get('page')||alias.page||inferred||'';
+    if(/^(0[1-9]|1[0-3])$/.test(page))openDestination({page,sub});
+  },{once:true});
 })();
