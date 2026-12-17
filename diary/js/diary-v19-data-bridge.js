@@ -28,10 +28,6 @@
     }
   }
 
-  function writeJSON(storage, key, value) {
-    storage.setItem(key, JSON.stringify(value));
-  }
-
   function pad2(n) {
     return String(n).padStart(2, '0');
   }
@@ -146,16 +142,7 @@
     var photos = Array.isArray(row.photos) ? row.photos.filter(function (p) {
       return typeof p === 'string' && p.length > 0;
     }).slice(0, MAX_PHOTOS) : [];
-    var commentIds = new Set();
-    var charComments = normalizeComments(row.charComments)
-      .concat(normalizeComments(old.charComments))
-      .filter(function (comment) {
-        var id = String(comment.id || comment.createdAt || '');
-        if (!id || commentIds.has(id)) return false;
-        commentIds.add(id);
-        return true;
-      });
-
+    var charComments = normalizeComments(row.charComments ?? old.charComments);
     var next = Object.assign({}, old, {
       id: row.id,
       date: row.day,
@@ -177,6 +164,10 @@
     // V19 专用展示字段不进入旧正式结构；body 可作为兼容冗余，但旧页面以 title/content 为准。
     next.body = row.body || [title, content].filter(Boolean).join('\n\n');
     next.time = row.time || timeFromValue(nowIso);
+    for (const k of ['author','authorName','charWritten','boundRole','autoRole','peekRole','private','isPrivate','visibility','locked']) {
+      if (Object.hasOwn(row,k)) next[k]=row[k];
+    }
+    next.photoCount = photos.length;
     delete next.photos;
     delete next.photo;
     return { entry: next, photos: photos };
@@ -240,26 +231,6 @@
     return grouped;
   }
 
-  function saveEntryPhotos(entryId, photos) {
-    return photoRequest('readwrite', function (store) {
-      for (var i = 0; i < MAX_PHOTOS; i += 1) {
-        if (photos[i] != null) {
-          store.put({ key: photoKey(entryId, i), data: photos[i], updatedAt: Date.now() });
-        } else {
-          store.delete(photoKey(entryId, i));
-        }
-      }
-    });
-  }
-
-  function deleteEntryPhotos(entryId) {
-    return photoRequest('readwrite', function (store) {
-      for (var i = 0; i < MAX_PHOTOS; i += 1) {
-        store.delete(photoKey(entryId, i));
-      }
-    });
-  }
-
   function embeddedPhotos(entry) {
     if (!isObject(entry)) return [];
     if (Array.isArray(entry.photos)) return entry.photos.filter(function (p) {
@@ -267,17 +238,6 @@
     }).slice(0, MAX_PHOTOS);
     if (typeof entry.photo === 'string' && entry.photo) return [entry.photo];
     return [];
-  }
-
-  function migrateEmbeddedPhotos(entries) {
-    var chain = Promise.resolve();
-    entries.forEach(function (entry) {
-      var photos = embeddedPhotos(entry);
-      if (!photos.length || !entry.id) return;
-      chain = chain.then(function () { return saveEntryPhotos(entry.id, photos); })
-        .catch(function () { /* 保留原字段，等待下次迁移；不阻断文字读取。 */ });
-    });
-    return chain;
   }
 
   function mergeInitialRecords(official, v19) {
@@ -306,120 +266,126 @@
     global.dispatchEvent(new global.CustomEvent('mao:diary-app-started'));
   }
 
-  function installWriteBridge() {
-    var originalSetItem = Storage.prototype.setItem;
-    var syncChain = Promise.resolve();
-
-    Storage.prototype.setItem = function (key, value) {
-      if (this === window.localStorage && key === V19_KEY) {
-        var parsed;
-        try {
-          parsed = JSON.parse(String(value));
-        } catch (_) {
-          return originalSetItem.call(this, key, value);
-        }
-
-        if (Array.isArray(parsed)) {
-          var previousOfficial = readJSON(window.localStorage, OFFICIAL_KEY, []);
-          var oldById = new Map((Array.isArray(previousOfficial) ? previousOfficial : [])
-            .filter(isObject).map(function (e) { return [String(e.id), e]; }));
-          var officialRows = [];
-          var photoJobs = [];
-
-          parsed.forEach(function (row) {
-            var mapped = toOfficialEntry(row, oldById.get(row.id));
-            if (!mapped) return;
-            officialRows.push(mapped.entry);
-            if (mapped.photos.length) {
-              photoJobs.push({ id: mapped.entry.id, photos: mapped.photos });
-            }
-          });
-
-          var officialPayload = JSON.stringify(officialRows);
-          originalSetItem.call(window.localStorage, OFFICIAL_KEY, officialPayload);
-
-          photoJobs.forEach(function (job) {
-            syncChain = syncChain.then(function () {
-              return saveEntryPhotos(job.id, job.photos);
-            }).catch(function (error) {
-              global.dispatchEvent(new global.CustomEvent('mao:diary-photo-save-failed', {
-                detail: { id: job.id, message: String(error && error.message || error) }
-              }));
-            });
-          });
-
-          var nextIds = new Set(officialRows.map(function (entry) { return entry.id; }));
-          oldById.forEach(function (_entry, deletedId) {
-            if (nextIds.has(deletedId)) return;
-            syncChain = syncChain.then(function () {
-              return deleteEntryPhotos(deletedId);
-            }).catch(function () { /* 文字已删除；残留照片不阻断主流程。 */ });
-          });
-
-          // V19 展示键只保留文字和 photoCount，避免照片 dataURL 同时撑大两套 localStorage。
-          var diskV19 = parsed.map(function (row) {
-            if (!validV19Record(row)) return row;
-            var copy = Object.assign({}, row);
-            copy.photoCount = Array.isArray(copy.photos) ? copy.photos.length : copy.photoCount;
-            delete copy.photos;
-            return copy;
-          });
-          return originalSetItem.call(this, key, JSON.stringify(diskV19));
-        }
-      }
-      return originalSetItem.call(this, key, value);
-    };
-
-    return function flush() { return syncChain; };
-  }
-
-  function boot() {
-    var storage = window.localStorage;
-    var officialRaw = readJSON(storage, OFFICIAL_KEY, null);
-    var v19Raw = readJSON(storage, V19_KEY, null);
-    var sourceEntries;
-
-    if (officialRaw == null) {
-      sourceEntries = Array.isArray(v19Raw) ? v19Raw : [];
-    } else {
-      sourceEntries = mergeInitialRecords(officialRaw, v19Raw);
+  let raw, original, visible, busy = false;
+  const scope = global.MaoNotebook;
+  async function boot() {
+    try {
+      raw = localStorage.getItem(OFFICIAL_KEY);
+      original = JSON.parse(raw ?? '[]');
+      if (!Array.isArray(original) || original.some(e => !e || !e.id) ||
+          new Set(original.map(e => String(e.id))).size !== original.length) throw Error();
+      const legacy = !scope.account && raw == null ? readJSON(localStorage,V19_KEY,[]) : [];
+      const entries = mergeInitialRecords(original.filter(scope.owns),legacy);
+      const grouped = groupPhotos(await getAllPhotoRows());
+      visible = entries.map(e => {
+        const photos = grouped[String(e.id)] || embeddedPhotos(e);
+        if (photos.filter(Boolean).length < Number(e.photoCount || 0)) throw Error();
+        return toV19Entry(e,photos);
+      });
+      api.entries = structuredClone(visible);
+      startOriginalApp();
+    } catch {
+      global.toast('日记或照片读取失败，原数据已保留，请检查本机存储后刷新');
     }
-
-    installWriteBridge();
-
-    migrateEmbeddedPhotos(sourceEntries).then(function () {
-      return getAllPhotoRows();
-    }).then(function (photoRows) {
-      var photosById = groupPhotos(photoRows);
-      var hydrated = sourceEntries.map(function (entry) {
-        var embedded = embeddedPhotos(entry);
-        var idPhotos = photosById[String(entry.id)] || [];
-        var photos = [];
-        for (var i = 0; i < MAX_PHOTOS; i += 1) {
-          photos.push(idPhotos[i] || embedded[i] || '');
-        }
-        return toV19Entry(entry, photos.filter(Boolean));
-      }).filter(Boolean);
-
-      writeJSON(storage, V19_KEY, hydrated);
-      if (officialRaw == null || !Array.isArray(officialRaw)) {
-        var official = hydrated.map(function (entry) {
-          return toOfficialEntry(entry, entry);
-        }).filter(Boolean).map(function (x) { return x.entry; });
-        writeJSON(storage, OFFICIAL_KEY, official);
-      }
-      startOriginalApp();
-    }).catch(function () {
-      // IDB 不可用时仍允许文字日记启动；照片错误不能让整个日记白屏。
-      var fallback = sourceEntries.map(function (entry) {
-        return toV19Entry(entry, embeddedPhotos(entry));
-      }).filter(Boolean);
-      writeJSON(storage, V19_KEY, fallback);
-      startOriginalApp();
-    });
   }
 
-  var api = {
+  // One IDB transaction for all changed photos. Publish text only after every
+  // request succeeded. Abort on stale snapshots, quota errors or account changes.
+  async function save(rows) {
+    if (busy) throw Error('正在保存');
+    busy = true;
+    let db;
+    try {
+      scope.check();
+      const snapshot = structuredClone(rows);
+      const before = new Map(visible.map(e => [e.id,e]));
+      const existing = new Map(original.map(e => [String(e.id),e]));
+      const seen = new Set();
+      const changes = [];
+      const next = original.filter(e => !scope.owns(e));
+      for (const row of snapshot) {
+        const old = existing.get(row.id);
+        if (!validV19Record(row) || seen.has(row.id) || (old && !scope.owns(old))) throw Error();
+        seen.add(row.id);
+        const previous = before.get(row.id);
+        if (old && JSON.stringify(previous) === JSON.stringify(row)) { next.push(old); continue; }
+        const mapped = toOfficialEntry(row,old);
+        if (scope.account) mapped.entry.accountId = scope.account;
+        next.push(mapped.entry);
+        if (!old || embeddedPhotos(old).length || JSON.stringify(previous.photos)!==JSON.stringify(row.photos))
+          changes.push([row.id,mapped.photos,!old]);
+      }
+      for (const id of before.keys()) if (!seen.has(id)) changes.push([id,[],false]);
+      const payload = JSON.stringify(next);
+      db = await openPhotoDB();
+      await new Promise((resolve,reject) => {
+        const tx = db.transaction(PHOTO_STORE,'readwrite');
+        const store = tx.objectStore(PHOTO_STORE);
+        let published = false;
+        tx.onabort = () => {
+          try {
+            if (published && localStorage.getItem(OFFICIAL_KEY) === payload) {
+              if (raw == null) localStorage.removeItem(OFFICIAL_KEY);
+              else localStorage.setItem(OFFICIAL_KEY,raw);
+            }
+          } finally { reject(Error('日记保存失败')); }
+        };
+        tx.oncomplete = resolve;
+        for (const [id,photos,fresh] of changes) {
+          for (let i=0;i<MAX_PHOTOS;i++) {
+            const key = photoKey(id,i);
+            if (photos[i]) store[fresh?'add':'put']({key,data:photos[i],updatedAt:Date.now()});
+            else if (!fresh) store.delete(key);
+          }
+        }
+        store.count().onsuccess = () => {
+          try {
+            scope.check();
+            if (localStorage.getItem(OFFICIAL_KEY) !== raw) throw Error();
+            localStorage.setItem(OFFICIAL_KEY,payload);
+            published = true;
+          } catch { tx.abort(); }
+        };
+      });
+      raw = payload;
+      original = next;
+      visible = snapshot;
+    } finally { db?.close(); busy = false; }
+  }
+
+  async function restore(file,rows) {
+    const backup = JSON.parse(await file.text());
+    if (![1,2,undefined].includes(backup.version) || !Array.isArray(backup.entries) ||
+        (backup.app && backup.app !== 'MAOMAO Journal')) throw Error();
+    const ids = new Set(rows.map(e => e.id));
+    const added = [];
+    for (const e of backup.entries) {
+      if (!isObject(e) || !['string','number'].includes(typeof e.id) || !String(e.id).trim() ||
+          (e.accountId != null && !scope.owns(e)) || Object.hasOwn(e,'__proto__')) throw Error();
+      const day = e.day || e.date;
+      if (!/^\d{4}-\d\d-\d\d$/.test(day) || new Date(day).toISOString().slice(0,10)!==day ||
+          typeof (e.body ?? e.content) !== 'string' || (e.photos != null && !Array.isArray(e.photos)) ||
+          (e.charComments != null && (!Array.isArray(e.charComments) ||
+            e.charComments.some(c=>!c || typeof c.text!=='string')))) throw Error();
+      const photos = e.photos?.length ? e.photos : e.photo ? [e.photo] : [];
+      if (photos.length>MAX_PHOTOS || Number(e.photoCount)>photos.length) throw Error();
+      for (const src of photos) {
+        if (typeof src!=='string' || !/^data:image\/(png|webp|jpeg|gif);base64,[a-z0-9+/]+=*$/i.test(src)) throw Error();
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+      }
+      if (ids.has(String(e.id))) continue;
+      ids.add(String(e.id));
+      const entry = toV19Entry({...e,date:day},photos);
+      delete entry.peekRole;
+      delete entry.autoRole;
+      added.push(entry);
+    }
+    return added;
+  }
+
+  var api = { save,restore,
     OFFICIAL_KEY: OFFICIAL_KEY,
     V19_KEY: V19_KEY,
     dateOnly: dateOnly,

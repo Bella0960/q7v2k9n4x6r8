@@ -495,3 +495,6 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 - 仍保存完整文件重叠。已部署 PR 在审计期间更换 head、base 或登记时停止候选交接。新提交、错误或缺失记录仍走三方审计。保留候选组装、恢复证据与发布门禁。
 - 以 QA 基线 `70f89001ebc4f1f523efbb470b054012736a6804` 及 #417、#566 的集成记录核对真实案例。此任务只提交治理工具 PR，未修改聊天 PR 或启动发布。
 - 工程测试 101/101。完整所有权扫描覆盖 182 个开放 PR，记录 56 个同路径重叠和 270 个共享热点。以 #587 的现行 head 做只读三方复算，#417、#566、#578、#582 降级为 advisory-only，#584 在执行日志的真实内容冲突仍阻断候选。
+
+## DIARY-MEMORY-P2 · Wire Diary V19 to scoped roles and transactional photo restore
+From 124f02819. Keep existing diary keys, preserve foreign records, stop boot rewrites. PhoneAPI + mounted ChatContextPolicy, one-shot peek and six-hour writer. node --test tests/diary-v19-data-bridge.test.mjs 4 passed. node tests/diary-v19-phase2-data.browser.mjs passed after correcting UTC expectation to local calendar. node tests/diary-actions.browser.mjs passed with isolated Chromium, stubbed HTTP, quota rollback, export and photo restore. Live credentials and hardware NOT VERIFIED. Revert code for rollback, keep official data.

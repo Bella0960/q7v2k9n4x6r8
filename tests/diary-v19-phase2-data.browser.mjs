@@ -125,7 +125,7 @@ try {
   let official = await readOfficial(page);
   let created = official.find(entry => entry.title === unique);
   assert.ok(created, '新日记必须写入 maomao_diary_entries_v1');
-  assert.equal(created.date, new Date().toISOString().slice(0, 10));
+  assert.equal(created.date, await page.evaluate(()=>new Date().toLocaleDateString('sv-SE')));
   assert.deepEqual(created.tags, []);
   assert.equal(created.photoCount, 1);
   assert.equal('photos' in created, false, '照片 dataURL 不应写进文字存储');
