@@ -29,6 +29,7 @@ window.installDiaryActions = function (ui) {
     const button=get('d-generate');
     if(button) button.disabled=true;
     try {
+      bridge.checkSnapshot();
       const r=scope.role(id);
       const source=JSON.stringify(d);
       if (d && !permitted(d,id)) return toast('此记录未授权');
@@ -36,6 +37,7 @@ window.installDiaryActions = function (ui) {
       const result=await scope.generate(id,d ? '以角色身份为以下文字留言，直接输出简短留言。' :
         '以角色第一人称写一篇'+kind+'。根据近期对话和设定，直接输出正文。',
         String(body || '').slice(0,4500)+'\n'+extra.slice(0,500));
+      bridge.checkSnapshot();
       if (automatic && (current()!==id || localStorage.getItem(autoKey())!=='1')) return;
       if (!automatic && (button!==get('d-generate') || get('d-role').value!==id ||
           !button.closest('.open'))) return;
@@ -61,9 +63,15 @@ window.installDiaryActions = function (ui) {
     } catch { toast('生成未完成，请检查角色、API 配置或网络'); }
     finally { running=false; if(button) button.disabled=false; }
   }
-  const replace=(d,next)=>commit(all().map(x=>x.id===d.id?next:x));
+  function replace(d,next) {
+    if (all().find(x=>x.id===d.id)!==d) {
+      hide();toast('记录已更新，请重新打开');return false;
+    }
+    return commit(all().map(x=>x.id===d.id?next:x));
+  }
   function comments(d,reading,id=d.boundRole||current()) {
-    const list=notes(d,id);
+    if(!scope.roles().some(r=>r.id===id)) id=scope.roles()[0]?.id||'';
+    const list=id?notes(d,id):[];
     show('CHAR / NOTES',picker()+'<label>留言方向<textarea id="d-direction" rows="3"></textarea></label>'+
       '<p class="d-note">'+(reading?'邀请人物阅读备注':'邀请人物留言')+'</p>'+
       list.map((c,i)=>'<p class="d-note">'+E(c.text)+'</p><div class="d-actions"><button id="edit-'+i+
@@ -108,6 +116,7 @@ window.installDiaryActions = function (ui) {
   async function auto() {
     const id=current();
     if (!id || running || localStorage.getItem(autoKey())!=='1' || !scope.roles().some(r=>r.id===id)) return;
+    bridge.checkSnapshot();
     const d=all().find(e=>e.peekRole===id && permitted(e,id) && !notes(e,id).some(c=>c.auto));
     if (d) await generate(id,d,'','',true,false);
     const last=Math.max(Number(localStorage.getItem('char_last_wrote_'+id)),...all()
@@ -119,7 +128,11 @@ window.installDiaryActions = function (ui) {
   function backup() {
     listen('d-export',()=>{
       scope.check();
-      const entries=all().map(e=>({...bridge.toOfficialEntry(e,e).entry,photos:e.photos}));
+      const entries=all().map(e=>{
+        const copy=bridge.toOfficialEntry(e,e).entry;
+        copy.charComments=copy.charComments.filter(c=>c.accountId==null||scope.owns(c));
+        return {...copy,photos:e.photos};
+      });
       const file=new Blob([JSON.stringify({app:'MAOMAO Journal',version:2,entries})],{type:'application/json'});
       const a=document.createElement('a');
       a.href=URL.createObjectURL(file);a.download='maomao-diary-'+today()+'.json';a.click();

@@ -2,7 +2,7 @@
  * Diary V19 第二阶段数据桥。
  *
  * 视觉原稿仍由 diary-v19-hidden-functions-v4.html 自身脚本渲染；本文件只在其启动前
- * 把 V19 样机存储映射回正式键 maomao_diary_entries_v1，并把照片写入既有 IndexedDB。
+ * 从正式键 maomao_diary_entries_v1 读取记录，并把照片写入既有 IndexedDB。
  * 不创建第二套正式日记存储，不改变原稿 DOM/CSS。
  */
 (function (global) {
@@ -90,7 +90,7 @@
   /* 正式记录 -> V19 内存模型。photos 由 IndexedDB 异步补齐。 */
   function toV19Entry(entry, photos) {
     if (!isObject(entry)) return null;
-    var day = dateOnly(entry.date) || dateOnly(entry.createdAt) ||
+    var day = dateOnly(entry.day) || dateOnly(entry.date) || dateOnly(entry.createdAt) ||
       dateOnly(entry.updatedAt) || new Date().toISOString().slice(0, 10);
     var title = typeof entry.title === 'string' ? entry.title : '';
     var content = typeof entry.content === 'string' ? entry.content : '';
@@ -212,8 +212,7 @@
 
   function getAllPhotoRows() {
     return photoRequest('readonly', function (store) { return store.getAll(); })
-      .then(function (rows) { return Array.isArray(rows) ? rows : []; })
-      .catch(function () { return []; });
+      .then(function (rows) { return Array.isArray(rows) ? rows : []; });
   }
 
   function groupPhotos(rows) {
@@ -268,7 +267,12 @@
 
   let raw, original, visible, busy = false;
   const scope = global.MaoNotebook;
+  function checkSnapshot() {
+    scope.check();
+    if (localStorage.getItem(OFFICIAL_KEY)!==raw) throw Error('日记已更新，请刷新');
+  }
   async function boot() {
+    document.getElementById('fragments')?.replaceChildren();
     try {
       raw = localStorage.getItem(OFFICIAL_KEY);
       original = JSON.parse(raw ?? '[]');
@@ -279,12 +283,15 @@
       const grouped = groupPhotos(await getAllPhotoRows());
       visible = entries.map(e => {
         const photos = grouped[String(e.id)] || embeddedPhotos(e);
+        if (photos.length !== photos.filter(Boolean).length) throw Error();
         if (photos.filter(Boolean).length < Number(e.photoCount || 0)) throw Error();
         return toV19Entry(e,photos);
       });
       api.entries = structuredClone(visible);
       startOriginalApp();
     } catch {
+      const app=document.getElementById('p-diary');
+      if(app) app.inert=true;
       global.toast('日记或照片读取失败，原数据已保留，请检查本机存储后刷新');
     }
   }
@@ -362,11 +369,14 @@
     for (const e of backup.entries) {
       if (!isObject(e) || !['string','number'].includes(typeof e.id) || !String(e.id).trim() ||
           (e.accountId != null && !scope.owns(e)) || Object.hasOwn(e,'__proto__')) throw Error();
+      if (['title','body','content','time','remark','mood'].some(k=>e[k]!=null && typeof e[k]!=='string') ||
+          (e.photoCount != null && (!Number.isInteger(e.photoCount) || e.photoCount<0)) ||
+          (e.tags!=null && typeof e.tags!=='string' && !Array.isArray(e.tags))) throw Error();
       const day = e.day || e.date;
       if (!/^\d{4}-\d\d-\d\d$/.test(day) || new Date(day).toISOString().slice(0,10)!==day ||
           typeof (e.body ?? e.content) !== 'string' || (e.photos != null && !Array.isArray(e.photos)) ||
           (e.charComments != null && (!Array.isArray(e.charComments) ||
-            e.charComments.some(c=>!c || typeof c.text!=='string')))) throw Error();
+            e.charComments.some(c=>!c || typeof c.text!=='string' || (c.accountId!=null && !scope.owns(c)))))) throw Error();
       const photos = e.photos?.length ? e.photos : e.photo ? [e.photo] : [];
       if (photos.length>MAX_PHOTOS || Number(e.photoCount)>photos.length) throw Error();
       for (const src of photos) {
@@ -378,6 +388,7 @@
       if (ids.has(String(e.id))) continue;
       ids.add(String(e.id));
       const entry = toV19Entry({...e,date:day},photos);
+      if (!entry.content && !entry.title) entry.content=entry.body;
       delete entry.peekRole;
       delete entry.autoRole;
       added.push(entry);
@@ -385,7 +396,7 @@
     return added;
   }
 
-  var api = { save,restore,
+  var api = { save,restore,checkSnapshot,
     OFFICIAL_KEY: OFFICIAL_KEY,
     V19_KEY: V19_KEY,
     dateOnly: dateOnly,

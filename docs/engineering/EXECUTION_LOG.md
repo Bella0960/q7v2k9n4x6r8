@@ -504,3 +504,6 @@ Read chat history, preserve unknown record fields, category and fixed protection
 
 ## DIARY-MEMORY-P2 - Connect searchable V4 guide to Diary and Memory with contextual links
 Add topic registry, current instructions and F1 or long press help. npm run build plus asset isolation 3 passed. node --test tests/phase2-entry-routing.test.mjs tests/tutorial-page-contract.test.mjs 16 passed. node tests/notebook-links.browser.mjs passed both built links after correcting search keyword. Diary V19 and tutorial V4 phase1 browser scripts passed all 8 widths including desktop route and simulated keyboard focus. No Worker changes. Physical keyboard and safe area remain NOT VERIFIED.
+
+## DIARY-MEMORY-P2 - Reject stale notebook operations and invalid restores
+Guard scope, IDB read and snapshot before sending. node tests/notebook-safety.browser.mjs passed missing key, corrupt image, invalid date, V19 import, foreign import and stale writes. node tests/notebook-interactions.browser.mjs passed manual memo, KEEP, summary threshold, contextual guide. Build passed and diary-actions retested after stale note guard. npm run eng:conflicts timed out, ownership NOT VERIFIED. No live service, Android or PWA signoff. Preserve .build-tmp. Revert patches in reverse order without clearing any storage.

@@ -113,6 +113,9 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     if(busy||r!==role()) return;
     busy=true;
     try {
+      scope.role(r.id);
+      if(JSON.stringify(load(r.id).history)!==JSON.stringify(r.history) ||
+         JSON.stringify(PhoneStorage.getMemories(r.id))!==JSON.stringify(r.original)) throw Error();
       const merge=!!category;
       const input=source.map(x=>x.text.slice(0,900)).join('\n');
       const result=await PhoneAPI.completeJSON({
@@ -132,7 +135,10 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
           status:merge||importance>=4?'confirmed':'pending',origin:merge?'ai-merge':'manual-summary',
           mergedFrom:merge?source.map(x=>r.original[x.index]):undefined};
       });
-      if(merge) r.mem=r.mem.filter(x=>!source.includes(x));
+      if(merge) {
+        if(r.mem.some(x=>!source.includes(x) && x.text===additions[0].text)) throw Error();
+        r.mem=r.mem.filter(x=>!source.includes(x));
+      }
       for(const m of additions) if(!r.mem.some(x=>x.text===m.text)) r.mem.push(m);
       if(!persist()) return say('保存失败，进度未推进');
       if(cursor!=null) {

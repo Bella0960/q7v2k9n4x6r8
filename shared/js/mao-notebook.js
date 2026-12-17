@@ -28,7 +28,7 @@
     return r;
   }
   function scoped(item,id) {
-    return item && (item.accountId == null || owns(item)) &&
+    return item && ((item.accountId == null && item.ownerAccountId == null) || owns(item)) &&
       [item.characterId,item.sourceRoleId,item.roleId].every(v => v == null || String(v) === id);
   }
   function history(id) {
@@ -69,7 +69,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   entry.addEventListener('pointerdown',e=>{
     if(e.target===entry && e.isPrimary)timer=setTimeout(help,650);
   });
-  for(const name of ['pointerup','pointerleave','pointercancel','pointermove'])entry.addEventListener(name,cancel);
+  for(const name of ['pointerup','pointerleave','pointercancel'])entry.addEventListener(name,cancel);
   entry.addEventListener('contextmenu',e=>{if(e.target===entry){e.preventDefault();cancel();help()}});
   document.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();help()}});
 });
