@@ -10,6 +10,17 @@
   var isR21 = /\/chat\/v21\/r21\.html(?:[?#]|$)/.test(location.pathname + location.search);
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
 
+  // Keep the signed document untouched. Load the existing clients alongside this bridge.
+  if (isR21 && document.currentScript) {
+    var base = document.currentScript.src;
+    ['chat-prefs','haptics','sound-system','wallpaper-store'].forEach(function (name) {
+      var script = document.createElement('script');
+      script.src = new URL(name + '.js' + new URL(base).search,base).href;
+      script.async = false;
+      if (name === 'haptics') script.setAttribute('data-maomao-haptics','');
+      document.head.appendChild(script);
+    });
+  }
   function readJSON(key, fallback) {
     try {
       var raw = localStorage.getItem(key);
@@ -832,6 +843,33 @@
       }
     }, { passive: false });
 
+    var backgroundRead = 0;
+    async function applySettingsBackground() {
+      var page = document.getElementById('p-chat');
+      var active = runtime && runtime.current();
+      var revision = ++backgroundRead;
+      if (!page || !active || page.style.backgroundImage) return;
+      try {
+        var own = readJSON('beauty_chat_' + active.id, null);
+        var common = readJSON('beauty_chat_global_v1', null);
+        var image = own?.vars?.chatBg || localStorage.getItem('chat_bg_' + active.id) || common?.vars?.chatBg;
+        if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id) {
+          image = await window.MAOMAOWallpaperStore.getByKey(image.slice(10));
+        }
+        if (revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;
+        if (!/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)) return;
+        page.classList.add('r3-wallpaper-active');
+        page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("'+image+'")';
+      } catch (_) { /* Unavailable media leaves the signed default intact. */ }
+    }
+    function applySettingsClients() {
+      if (window.MAOMAOHaptics && runtime) window.MAOMAOHaptics.setScopeResolver(function () {
+        return runtime.preferences()?.haptics;
+      });
+      applySettingsBackground();
+    }
+    if (document.readyState === 'complete') applySettingsClients();
+    else window.addEventListener('load',applySettingsClients,{once:true});
     var originalStartCall = window.startCall;
     window.startCall = function (kind) {
       var active = runtime && runtime.current();
@@ -983,6 +1021,17 @@
       runtime.refresh();
     };
 
+    var originalMenu = window.messageMenu;
+    window.messageMenu = function (index) {
+      var prefs = runtime && runtime.preferences();
+      var action = ({copy:0,quote:1,translate:10})[prefs && prefs.longpress];
+      var chatState = window.__MAO_V21_R21_STATE__;
+      var msg = chatState?.messages[chatState.contact]?.[index];
+      if (msg && msg.text && Number.isInteger(action) && typeof window.r12Allowed === 'function' && window.r12Allowed(msg,action)) {
+        return window.messageAction(index,action);
+      }
+      return originalMenu.apply(this,arguments);
+    };
     var originalMessageAction = window.messageAction;
     window.messageAction = function (index, action) {
       var message = activeViewMessage(index);
@@ -1083,6 +1132,7 @@
       var originalRenderRoute = window.renderRoute;
       window.renderRoute = function (page) {
         var result = originalRenderRoute.apply(this, arguments);
+        if (page === 'chat') applySettingsBackground();
         if (page === 'favorites') syncFavorites();
         return result;
       };
@@ -1637,6 +1687,7 @@
         if (params.get('page') === 'chatSettings') window.go('chatSettings');
         if (runtime) {
           runtime.refresh();
+          applySettingsBackground();
           syncFavorites();
         }
       }, 0);

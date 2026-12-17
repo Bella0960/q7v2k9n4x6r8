@@ -106,13 +106,14 @@ async function newPage(ctx) {
   page.on('dialog', async d => { try { await d.accept(); } catch {} });
   page.on('pageerror', e => console.log('    [pageerror]', e.message.slice(0, 200)));
   await page.goto(BASE + '/settings/settings.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
+  await page.locator('.lp-item[data-idx="11"]').click();
+  await page.locator('[data-v9-page="12"] #exportFullBtn').waitFor();
   return page;
 }
 
 async function exportBackup(page) {
   const dl = page.waitForEvent('download', { timeout: 20000 });
-  await page.click('#rowExportData', { force: true });
+  await page.locator('[data-v9-page="12"] #exportFullBtn').click();
   const d = await dl;
   return JSON.parse(await readFile(await d.path(), 'utf8'));
 }
@@ -180,17 +181,17 @@ async function readRestoreRoles(page) {
 async function importAndWait(page, obj) {
   let toastText = '';
   page.on('console', () => {});
-  await page.locator('#importFileInput').setInputFiles({
+  await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
     name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(obj), 'utf8')
   });
   try {
     await page.waitForFunction(() => {
-      const t = document.getElementById('toastMsg');
+      const t = document.getElementById('toastBox');
       return t && /导入失败|回滚|恢复未完成/.test(t.textContent || '');
     }, null, { timeout: 12000, polling: 150 });
   } catch {}
   toastText = await page.evaluate(() => {
-    const t = document.getElementById('toastMsg');
+    const t = document.getElementById('toastBox');
     return t ? (t.textContent || '') : '';
   });
   return toastText;

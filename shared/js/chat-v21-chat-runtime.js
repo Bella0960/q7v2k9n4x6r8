@@ -627,6 +627,19 @@
     return members[0];
   }
 
+  NS.preferences = function () {
+    return global.ChatPrefs && global.ChatPrefs.profile(current && current.type === 'role' ? current.id : '');
+  };
+  function feedback(event) {
+    try {
+      if (global.SoundSystem) global.SoundSystem.play(event,current.type === 'role' ? current.id : '');
+    } catch (_) { /* Playback must not invalidate committed messages. */ }
+  }
+  function historyLimit() {
+    var config = readJSON('api_settings', {}) || {};
+    var count = Number(config.memoryCount);
+    return Number.isInteger(count) && count > 0 ? count : 40;
+  }
   function buildSystemPrompt(speaker, options) {
     options = options || {};
     var user = profile();
@@ -647,6 +660,11 @@
     }
 
     var sections = [envelope.expandedProtocol];
+    var prefs = NS.preferences();
+    if (prefs && prefs.sources.language !== 'default') {
+      var language = {zh:'中文',en:'英语',ja:'日语',ko:'韩语'}[prefs.language];
+      if (language) sections.push('[回复语言] 请使用' + language + '回复。');
+    }
     var identityGuide = global.MAOMAOChatRoleContext.buildIdentityAnswerGuidance;
     if (typeof identityGuide === 'function') sections.push(identityGuide(speaker));
 
@@ -671,7 +689,7 @@
 
   function buildApiMessages(rawHistory, systemPrompt, speaker) {
     var messages = [{ role: 'system', content: systemPrompt }];
-    rawHistory.slice(-40).forEach(function (m) {
+    rawHistory.slice(-historyLimit()).forEach(function (m) {
       if (!m || m.hiddenInV21 === true || m.type === 'recalled') return;
       var text = messagePlainText(m);
       if (!text) return;
@@ -705,7 +723,8 @@
   }
 
   function requestFields(model, config) {
-    var fields = { model: model, temperature: config.temperature, stream: true };
+    var prefs = NS.preferences();
+    var fields = { model: model, temperature: config.temperature, stream: !prefs || prefs.stream };
     if (Number(config.maxTokens) > 0) fields.max_tokens = Math.floor(Number(config.maxTokens));
     if (Number(config.topP) > 0 && Number(config.topP) < 1) fields.top_p = Number(config.topP);
     return fields;
@@ -755,7 +774,7 @@
 
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
-        recent: history.slice(-20),
+        recent: history.slice(-Math.min(20,historyLimit())),
         group: group
       });
       var apiMessages = buildApiMessages(history, context.system, speaker);
@@ -768,7 +787,9 @@
         if (!fit || fit.ok === false) throw new Error((fit && fit.code) || 'CONTEXT_BUDGET');
       }
 
-      var result = await global.MAOMAOChatService.sendTurnStream({
+      var service = global.MAOMAOChatService;
+      var send = fields.stream ? service.sendTurnStream : service.sendTurn;
+      var result = await send({
         apiMessages: apiMessages,
         requestFields: fields,
         apiConfig: config,
@@ -818,6 +839,7 @@
         }
       }
       await appendMessages(current.id, replies);
+      feedback('receive');
       clearPaint();
       return replies[replies.length - 1];
     } finally {
@@ -854,6 +876,7 @@
 
     try {
       await appendMessages(current.id, [userMessage]);
+      feedback('send');
       NS.refresh();
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };

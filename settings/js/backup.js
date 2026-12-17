@@ -143,11 +143,12 @@
     function $(id) { return document.getElementById(id); }
 
     function toast(msg) {
-        var t = $('toastMsg');
+        var t = $('toastMsg') || $('toastBox');
         if (!t) { alert(msg); return; }
         t.textContent = msg;
         t.classList.add('show');
-        setTimeout(function () { t.classList.remove('show'); }, 2200);
+        clearTimeout(toast.timer);
+        toast.timer = setTimeout(function () { t.classList.remove('show'); }, 2200);
     }
 
     // 快照：{ key: 原始字符串值 }

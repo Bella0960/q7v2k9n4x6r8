@@ -104,12 +104,85 @@
   }
 
 
-  function hydrate02(root) {
+  // Persist a complete selection, or restore every value already attempted.
+  function writeSelection(entries) {
+    var before = [], store = storage();
+    try {
+      for (var pair of entries) {
+        before.push([pair[0],store.getItem(pair[0])]);
+        if (pair[1] === null) store.removeItem(pair[0]);
+        else store.setItem(pair[0],pair[1]);
+        if (store.getItem(pair[0]) !== pair[1]) throw Error('WRITE_FAILED');
+      }
+      return true;
+    } catch (_) {
+      before.reverse().forEach(function (pair) {
+        try {
+          if (store.getItem(pair[0]) === pair[1]) return;
+          if (pair[1] === null) store.removeItem(pair[0]);
+          else store.setItem(pair[0],pair[1]);
+        } catch (_) {}
+      });
+      return false;
+    }
+  }
+
+  function bindProfiles(root, controls) {
+    var list = root.querySelector('.holo-list'), sample = list.querySelector('.holo-option');
+    var snapshot = getItem('api_profiles_v1');
+    var rows = getJSON('api_profiles_v1', []);
+    if (!Array.isArray(rows) || !rows.length) {
+      // Archived provider defaults are templates. Never persist the sample password.
+      root.querySelectorAll('.holo-option').forEach(function (button) {
+        button.addEventListener('click', function () { root.getElementById('apiSecret').value = ''; });
+      });
+      return;
+    }
+    list.replaceChildren();
+    rows.forEach(function (row,index) {
+      if (!row || row.id == null) return;
+      var button = sample.cloneNode(true);
+      var number = String(index + 1).padStart(2,'0');
+      button.dataset.provider = String(row.id);
+      button.querySelector('strong').textContent = row.name || row.provider || 'PROFILE ' + number;
+      button.querySelector('small').textContent = 'PROFILE ' + number + ' / ' + (row.model || '—');
+      button.classList.toggle('active',String(row.id) === (getItem('api_active_profile') || String(rows[0].id)));
+      if (button.classList.contains('active')) root.getElementById('profileNumber').textContent = '/ ' + number;
+      button.addEventListener('click',function () {
+        if (!profileStillCurrent(root) || snapshot !== getItem('api_profiles_v1')) {
+          toast(root,'方案已更改，请刷新后重试'); return;
+        }
+        if (!writeSelection([['api_settings',JSON.stringify(row)],['api_active_profile',String(row.id)]])) {
+          toast(root,'切换失败，请检查存储'); return;
+        }
+        controls.closeHolo();
+        hydrate02(root,controls);
+        root.getElementById('pingStatus').textContent = 'AWAITING TEST';
+        root.getElementById('pingStatus').className = 'ping-status';
+      });
+      list.appendChild(button);
+    });
+  }
+
+  var endpointControls = new WeakMap();
+  function hydrate02(root, controls) {
+    endpointControls.set(root,controls);
+    bindProfiles(root,controls);
     displayedProfiles.set(root, profileIdentity());
     var mirror = currentApiMirror();
     if (mirror.baseUrl) setInput(root, 'baseUrl', mirror.baseUrl);
-    if (mirror.apiKey) setInput(root, 'apiSecret', mirror.apiKey);
+    root.getElementById('apiSecret').value = mirror.apiKey || '';
     if (mirror.model) setInput(root, 'modelName', mirror.model);
+    if (controls) {
+      controls.setTokens(Number(mirror.maxTokens) || 4096);
+      controls.setTemperature(num(mirror.temperature,0.7));
+      root.getElementById('tokenValue').textContent = (Number(mirror.maxTokens) || 4096) + ' TOKENS';
+      if (mirror.id != null) {
+        root.getElementById('baseUrl').value = mirror.baseUrl || '';
+        root.getElementById('modelName').value = mirror.model || '';
+        root.getElementById('providerName').textContent = mirror.name || mirror.provider || 'PROFILE';
+      }
+    }
     if (mirror.maxTokens) {
       var tokenEl = root.getElementById('tokenValue');
       if (tokenEl) tokenEl.textContent = Math.round(num(mirror.maxTokens, 4096)) + ' TOKENS';
@@ -172,6 +245,7 @@
         return;
       }
     }
+    if (Array.isArray(profiles) && profiles.length) bindProfiles(root,endpointControls.get(root));
     toast(root, 'CONFIG SAVED');
   }
 
@@ -351,6 +425,77 @@
       if (engineState) engineState.innerHTML = '<b>●</b> ' + (cfg.enabled ? 'ENGINE READY' : 'CREDENTIALS READY');
     }
   }
+  function bindVoice(root, controls) {
+    var cfg = ttsConfig(), state = controls.state;
+    state.credentialsSaved = !!(cfg.apiKey && cfg.groupId);
+    state.enabled = cfg.enabled === true;
+    state.model = cfg.model || state.model;
+    state.region = cfg.version || state.region;
+    root.getElementById('powerToggle').setAttribute('aria-pressed',String(state.enabled));
+    root.getElementById('soundMark').classList.toggle('active',state.enabled);
+    var list = root.getElementById('bindingsList'), template = list.querySelector('.bind-item');
+    var roles = rolesOf(), selected = activeRoleId();
+    var inputs = new Map();
+    function add(role) {
+      var id = String(role.id), item = template.cloneNode(true);
+      item.querySelector('strong').textContent = role.name || role.nickname || id;
+      item.querySelector('span').textContent = id === selected ? 'VOICE ID / CURRENT' : 'VOICE ID';
+      var field = item.querySelector('input');
+      field.dataset.role = id;
+      field.value = getItem('chat_voice_id_' + id) || '';
+      field.addEventListener('focus',function () { selected = id; });
+      inputs.set(id,field);
+      list.appendChild(item);
+    }
+    list.replaceChildren();
+    roles.filter(function (r) { return String(r.id) === selected || getItem('chat_voice_id_' + r.id); }).forEach(add);
+    function summary() {
+      var count = Array.from(inputs.values()).filter(function (el) { return el.value.trim(); }).length;
+      root.getElementById('bindingSummary').textContent = count ? '已绑定 ' + count + ' 个角色' : '尚未绑定角色音色';
+      root.getElementById('bindingStatus').textContent = count ? 'BOUND' : 'OPTIONAL';
+    }
+    summary();
+    root.addEventListener('click',function (event) {
+      var btn = event.target.closest('button');
+      if (!btn || !['addCharacter','saveBindings','saveService','saveAll','previewButton'].includes(btn.id)) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if (btn.id === 'addCharacter') {
+        var remaining = roles.filter(function (r) { return !inputs.has(String(r.id)); });
+        if (!remaining.length) return toast(root,roles.length ? '已列出全部角色' : '暂无可绑定角色');
+        remaining.forEach(add);
+        return;
+      }
+      if (btn.id === 'saveBindings') {
+        var ids = rolesOf().map(function (r) { return String(r.id); });
+        var entries = Array.from(inputs,function (pair) { return ['chat_voice_id_' + pair[0],pair[1].value.trim() || null]; });
+        if (!entries.length || Array.from(inputs.keys()).some(function (id) { return !ids.includes(id); }) || !writeSelection(entries)) return toast(root,'角色绑定未保存');
+        summary(); controls.closePage('bindingsPage'); toast(root,'角色音色已保存'); return;
+      }
+      if (btn.id === 'previewButton') {
+        var text = inputValue(root,'previewText').trim();
+        if (!text || !global.MaomaoTTS) return toast(root,text ? '语音服务不可用' : '请输入试听文字');
+        if (!global.MaomaoTTS.isConfigured(selected)) return toast(root,'请先保存服务凭据并开启语音合成');
+        btn.disabled = true;
+        global.MaomaoTTS.speak(text,{roleId:selected}).catch(function () {
+          toast(root,'试听失败，请检查服务配置与网络');
+        }).finally(function () { btn.disabled = false; });
+        return;
+      }
+      if (btn.id === 'saveService' && (!inputValue(root,'apiKey').trim() || !inputValue(root,'groupId').trim())) return toast(root,'请填写 API Key 和 Group ID');
+      if (!sync03(root)) return;
+      state.credentialsSaved = !!(ttsConfig().apiKey && ttsConfig().groupId);
+      if (btn.id === 'saveService') {
+        controls.closePage('servicePage');
+        root.getElementById('serviceStatus').textContent = 'CONFIGURED';
+        root.getElementById('serviceStatus').classList.add('ready');
+      }
+      toast(root,'语音设置已保存');
+    },true);
+    root.getElementById('powerToggle').addEventListener('click',function () {
+      if (state.credentialsSaved) sync03(root);
+    });
+  }
   function sync03(root) {
     var region = 'cn';
     var active = root.querySelector('.region.active');
@@ -367,7 +512,9 @@
     });
     if (apiKey) next.apiKey = apiKey;
     if (groupId) next.groupId = groupId;
-    if (!setJSON('minimax_tts_config', next)) toast(root, 'TTS SETTINGS NOT SAVED · STORAGE UNAVAILABLE');
+    var saved = setJSON('minimax_tts_config',next);
+    if (!saved) toast(root,'TTS SETTINGS NOT SAVED · STORAGE UNAVAILABLE');
+    return saved;
   }
 
   /* ---------------- 09 对话体验（语言 / 音效 / 记忆条数 / 振动 / 语音总开关） ---------------- */
@@ -2018,7 +2165,7 @@
   }
 
   var SYNC = {
-    '03': sync03,
+    // Voice credentials are committed only by the dedicated save actions.
     '04': sync04,
     '08': sync08,
     '09': sync09,
@@ -2065,8 +2212,8 @@
           root.appendChild(demo);
         }
       }
-      else if (key === '02') hydrate02(root);
-      else if (key === '03') hydrate03(root);
+      else if (key === '02') hydrate02(root,switches);
+      else if (key === '03') { hydrate03(root); bindVoice(root,switches); }
       else if (key === '05') hydrate05(root);
       else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }
       else if (key === '04') {
@@ -2087,8 +2234,10 @@
         '.identity-id{cursor:pointer}.glass-panel{max-height:100%;overflow-y:auto}';
     }
     if (key >= '02' && key <= '09') {
-      css += '.micro-head,.top,.topline{margin-top:54px}';
+      css += '.page,.shell,.subpage{padding-top:calc(84px + env(safe-area-inset-top))!important}';
+      if (key === '02') css += '.holo-list{max-height:65dvh;overflow:auto}.holo-option{max-width:100%;overflow-wrap:anywhere}.provider-trigger{min-width:0;overflow-wrap:anywhere}';
     }
+    if (key >= '10' && key <= '13') css += '.topbar{margin-top:58px!important}';
     if (key === '10' || key === '12' || key === '13') {
       css += '#backBtn[data-mao-real-back="1"]{visibility:hidden!important;pointer-events:none!important}';
     }

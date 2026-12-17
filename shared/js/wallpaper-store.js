@@ -326,6 +326,19 @@
     applyTone: applyTone,
     key: WALLPAPER_KEY,
     getByKey: getByKey,
+    // New sticker imports must never fall back to a localStorage image.
+    saveStickerImage: function (key, dataUrl) {
+      if (!/^sticker_media_sticker_[a-z0-9_]+$/i.test(key) || !/^data:image\//i.test(dataUrl)) {
+        return Promise.reject(new Error('Invalid sticker image'));
+      }
+      return writeDB(key,dataUrl).then(function () {
+        return readDB(key);
+      }).then(function (value) {
+        if (value !== dataUrl) throw new Error('Sticker verification failed');
+        clearDeleted(key);
+        return true;
+      });
+    },
     saveByKey: saveByKey,
     removeByKey: removeByKey
   };

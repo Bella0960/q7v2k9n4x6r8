@@ -126,20 +126,21 @@ async function newSettingsPage(ctx, seedIdb) {
   page.on('dialog', async d => { await d.accept(); });
   page.on('pageerror', e => console.log('    [pageerror]', e.message.slice(0, 160)));
   await page.goto(BASE + '/settings/settings.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
+  await page.locator('.lp-item[data-idx="11"]').click();
+  await page.locator('[data-v9-page="12"] #exportFullBtn').waitFor();
   return page;
 }
 
 async function exportBackup(page) {
   const dl = page.waitForEvent('download', { timeout: 20000 });
-  await page.click('#rowExportData', { force: true });
+  await page.locator('[data-v9-page="12"] #exportFullBtn').click();
   const download = await dl;
   const path = await download.path();
   return { filename: download.suggestedFilename(), text: await readFile(path, 'utf8') };
 }
 
 async function importBackup(page, text) {
-  await page.locator('#importFileInput').setInputFiles({
+  await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
     name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(text, 'utf8')
   });
   await page.waitForTimeout(1800);
@@ -303,12 +304,13 @@ async function main() {
         ]));
       });
       await page.reload({ waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => !!document.getElementById('rowExportData'), null, { timeout: 15000, polling: 100 });
+      await page.locator('.lp-item[data-idx="11"]').click();
+  await page.locator('[data-v9-page="12"] #exportFullBtn').waitFor();
 
       // C1/C2：空数据导出仍是合法 schema 2，空 store 计数 0 全部纳入清单
       const emptyDownload = await (async () => {
         const dl = page.waitForEvent('download', { timeout: 20000 });
-        await page.click('#rowExportData', { force: true });
+        await page.locator('[data-v9-page="12"] #exportFullBtn').click();
         return await dl;
       })();
       const emptyText = await readFile(await emptyDownload.path(), 'utf8');
@@ -322,7 +324,7 @@ async function main() {
         c2m);
 
       // C3：备份内容为空（data:{}）→ fail-closed 拒绝，本机数据零破坏
-      await page.locator('#importFileInput').setInputFiles({
+      await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
         name: 'empty.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ __backup: { app: parsed.__backup.app, schema: 2 }, data: {} }), 'utf8')
       });
@@ -340,7 +342,7 @@ async function main() {
         lsC3 !== null && lsC3.indexOf('must survive') !== -1, lsC3);
 
       // C5：无核心数据键的备份 → 「找不到任何本应用核心数据」，零破坏
-      await page.locator('#importFileInput').setInputFiles({
+      await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
         name: 'foreign.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({ __backup: { app: parsed.__backup.app, schema: 2, count: 1 }, data: { unknown_setting: 'x' } }), 'utf8')
       });
@@ -387,10 +389,10 @@ async function main() {
         page.waitForEvent('download').then(async download => ({
           downloaded: JSON.parse(await readFile(await download.path(), 'utf8')).__backup
         })),
-        page.locator('#toastMsg').filter({ hasText: '请重新导出' }).waitFor({ timeout: 10000 })
+        page.locator('#toastBox').filter({ hasText: '请重新导出' }).waitFor({ timeout: 10000 })
           .then(() => ({ stopped: true }))
       ]);
-      await page.click('#rowExportData', { force: true });
+      await page.locator('[data-v9-page="12"] #exportFullBtn').click();
       const result = await outcome;
       check('D 导出期间 ' + change + ' 变化时中止下载', result.stopped === true, result.downloaded && {
         complete: result.downloaded.complete,
@@ -458,10 +460,10 @@ async function main() {
           };
         });
       }, oversized);
-      await page.locator('#importFileInput').setInputFiles({
+      await page.locator('[data-v9-page="12"] #fullFile').setInputFiles({
         name: 'oversize-restore-point.json', mimeType: 'application/json', buffer: Buffer.from(backup.text)
       });
-      const toast = page.locator('#toastMsg').filter({ hasText: '已中止导入' });
+      const toast = page.locator('#toastBox').filter({ hasText: '已中止导入' });
       await toast.waitFor();
       const message = await toast.textContent();
       const unchanged = await page.evaluate(() => new Promise((resolve, reject) => {

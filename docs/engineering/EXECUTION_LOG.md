@@ -1651,3 +1651,14 @@ CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）
 
 仅 127.0.0.1:4410 默认标记演示，点击顶部切换 ?r3=live。其他端口默认正常，回环可显式 ?r3=fixture。原稿脚本仅内存演示，跳过账户读写。真实当前会话使用 lastUsedAt/createdAt。无评分、物理设备与会话映射、换绑接口。无存储变更，回退本补丁并刷新本地服务即可。
 npm run build 通过（3/3）。node tests/settings-r3-source.browser.mjs 10 宽度 × 浏览器及模拟 standalone 通过，随后只调整回环入口选择。node tests/settings-r3-account.browser.mjs 5 组通过（模拟）。node tests/settings-r3-local-entry.browser.mjs 直接访问 4410 无拦截 10 档通过。390 默认与显式演示截图 SHA 相同。证据 D:/MAOMAO/r3-proof-01-1218。4410 live 静态站无 API，4411 本地模拟 401。真实登录、真机键盘和安全区、安装态 PWA、性能 NOT VERIFIED。npm run eng:conflicts 两次超时，未确认无冲突。后续恢复扫描、审查与所有者验收，暂停 02–13，不发 QA。
+
+## SETTINGS-R3-02-13 · F4 · 续接 1302535cdf5c237e0572831c022cf6bf2ed6489d
+
+所有者确认 01 本轮视觉验收，冻结该行为。没有提供满意度或 QA 回执。未合并、未部署。D:/MAOMAO/r3-proof-02-13 保留续接补丁和本机证据。
+- 02 方案选择、参数回填、模型列表接当前接口。03 复用 MiniMax 客户端和按角色音色键。未使用真实密钥。
+- 04 保留云端和通知权限桥。05 修复实际会话的全局壁纸读取。06 增删失败与重试通过。07 复用 chat_rp_protocol_，未改世界书授权。
+- 08 MCP 配置和 HTTPS 校验保留。09 实际路由通过 ChatPrefs 和 ChatService 读取角色语言、流式、历史条数与反馈，不改签收 HTML/CSS。10 透明视频选项保留。
+- 11 本地图片写入 IndexedDB 并回读后保存引用，保留旧图片格式。12 备份反馈使用 toastBox，更新两组失效的旧 DOM 选择器。13 保留扫描和 API 日志入口，运行摘要可导出。
+- 索引长按或 Shift+Enter 打开原稿选择层。20 个外层条目重复功能转到已有编辑器，14 个页内面板逐项开关。角色深度、角色图片、通话音频路由、聊天美化仍仅预览。未新增存储格式，撤回代码后保留原数据与媒体引用。
+- 已有 integration 27、stage2 12、consumers 7、媒体及分类单测 23 通过。npm run build 通过。node tests/settings-r3-pages.browser.mjs 240 项（十档宽度、浏览器及模拟 standalone）。node tests/settings-r3-wiring.browser.mjs 分项通过 sections/02/03/07/chat 与修复后的 11。node tests/settings-r3-rules.browser.mjs 通过。chat-service 与 chat-prefs-consumer-contract 11 项通过。backup-restore-midimport-rollback 15 项，backup-b0406-media-complete 21 项通过。
+- 旧 stage3 曾有两项失败，原未登录断言改为 SIGNED OUT 和 NO ACCOUNT SESSION，实际壁纸由新测试覆盖。旧 stage4 使用退役 chat-input 超时，未宣称全套通过。真机安全区、安装态、外部服务、完整通话及设备权限 NOT VERIFIED。eng:conflicts 超时，复扫后再提 PR。未达到最终签收。

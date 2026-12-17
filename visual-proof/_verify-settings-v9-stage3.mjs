@@ -250,10 +250,10 @@ async function openTab(page, index, title) {
       const inline = node.style.getPropertyValue('--chat-bg-image');
       if (inline) { varOwner = inline.slice(0, 40); break; }
     }
-    const mock = document.querySelector('.phone-mockup');
+    const mock = document.querySelector('#p-chat, .phone-mockup');
     return {
       varOwner,
-      inline: mock ? (mock.style.backgroundImage || '').slice(0, 40) : '',
+      inline: mock ? (mock.style.backgroundImage || '').slice(0, 200) : '',
       shellCount: nodes.length
     };
   });
@@ -394,7 +394,7 @@ async function openTab(page, index, title) {
   check('01 未登录：邮箱显示未登录', signedOut.email === '未登录', signedOut.email);
   check('01 未登录：身份不伪造', /—/.test(signedOut.id), signedOut.id);
   check('01 未登录：设备列表不伪造在线设备',
-    signedOut.devices === 1 && signedOut.deviceName === '设备与会话' && /NOT LOADED/.test(signedOut.deviceState),
+    signedOut.devices === 1 && signedOut.deviceName === '设备与会话' && /SIGNED OUT/.test(signedOut.deviceState) && /NO ACCOUNT SESSION/.test(signedOut.deviceMeta),
     signedOut.deviceName + ' / ' + signedOut.deviceMeta + ' / ' + signedOut.deviceState);
   check('场景3a 零 JS 错误', errors.length === 0, errors.join(' | '));
   await context.close();

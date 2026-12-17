@@ -1,0 +1,218 @@
+// R3 outer archive. The signed screens remain the single editor for shared settings.
+(function () {
+  'use strict';
+  const byId = id => document.getElementById(id);
+  const groups = {
+    '02':['role-depth','api-profiles','model-manager','role-images','api-logs'],
+    '03':['voice-bindings'], '04':['context-permissions'],
+    '05':['wallpaper-manager','icon-manager','font-manager','theme-manager','desktop-display'],
+    '08':['mcp-add'], '09':['role-chat-preferences','sound-settings','chat-beauty'],
+    '10':['call-audio'], '12':['module-backup','backup-security'], '13':['runtime-logs']
+  };
+  const editors = {
+    'voice-bindings':'#openBindings','context-permissions':'#openPermissions',
+    'wallpaper-manager':'[data-open="wallpaperPage"]','icon-manager':'[data-open="iconsPage"]',
+    'font-manager':'[data-open="fontsPage"]','desktop-display':'[data-open="desktopPage"]',
+    'theme-manager':'[data-open="scopePage"]','mcp-add':'#addService',
+    'role-chat-preferences':'[data-open-sub="rolePage"]','sound-settings':'[data-open-sub="soundPage"]'
+  };
+  const chooser = byId('holoOverlay'), list = chooser.querySelector('.holo-list');
+  const example = list.firstElementChild.cloneNode(true);
+  list.style.cssText = 'max-height:70dvh;overflow:auto';
+  let owner, panel;
+  function display(node,visible) {
+    node.inert = !visible;
+    node.classList.toggle('active',visible);
+  }
+  function close() {
+    if (panel) display(panel,false);
+    panel = null;
+    display(chooser,false);
+    if (owner) owner.focus({preventScroll:true});
+  }
+  function intercept(node,fn) {
+    node.onclick = null;
+    node.addEventListener('click',event=>{
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      fn();
+    },true);
+  }
+  intercept(chooser.querySelector('.holo-close'),close);
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && (panel || !chooser.inert)) close();
+  },true);
+  function open(id) {
+    if (editors[id]) {
+      close();
+      owner.click();
+      const host=document.querySelector('[data-v9-page="'+owner.querySelector('.lp-num').textContent.trim()+'"]');
+      const activate=()=>{
+        const button=host.shadowRoot?.querySelector(editors[id]);
+        if (button) button.click();
+        else if (attempts++<100) requestAnimationFrame(activate);
+      };
+      let attempts=0;
+      activate();
+      return;
+    }
+    if (id==='api-logs') { location.href='../tools/api-logs.html'; return; }
+    display(chooser,false);
+    panel=byId('sub-'+id);
+    display(panel,true);
+    panel.querySelector('[data-sub-back]').focus({preventScroll:true});
+    if (id==='api-profiles') profiles();
+    if (id==='model-manager') models();
+    if (id==='runtime-logs') diagnostics();
+  }
+  Object.entries(groups).forEach(([key,ids])=>{
+    const item=document.querySelector('.lp-item[data-idx="'+(Number(key)-1)+'"]');
+    item.title='长按或按 Shift + Enter 查看二级设置';
+    function menu(event) {
+      event.preventDefault();
+      owner=item;
+      list.replaceChildren();
+      for (const id of ids) {
+        const button=example.cloneNode(true);
+        button.removeAttribute('data-api');
+        button.classList.remove('active');
+        button.querySelector('.holo-name').textContent=byId('sub-'+id).querySelector('h2').textContent;
+        button.querySelector('.holo-desc').textContent=id.toUpperCase().replaceAll('-',' ');
+        intercept(button,()=>open(id));
+        list.appendChild(button);
+      }
+      chooser.setAttribute('aria-label',item.querySelector('.lp-name').textContent);
+      display(chooser,true);
+      list.firstElementChild.focus({preventScroll:true});
+    }
+    item.addEventListener('contextmenu',menu);
+    item.addEventListener('keydown',e=>{if(e.shiftKey && e.key==='Enter')menu(e)});
+  });
+  document.querySelectorAll('.subpage[id^="sub-"]').forEach(page=>{
+    intercept(page.querySelector('[data-sub-back]'),close);
+    intercept(page.querySelector('.sub-save'),close);
+  });
+  for (const id of ['role-depth','role-images','call-audio','chat-beauty']) {
+    const page=byId('sub-'+id);
+    page.querySelector('.sub-save').textContent='[ DONE ]';
+    page.querySelector('.sub-intro').prepend('仅预览，当前没有可用的写入接口。');
+    if(id==='role-images') byId('roleImageGenerate').disabled=true;
+  }
+  const registry=window.MAOMAOBackupRegistry, engine=window.MAOMAOBackupEngine;
+  const scope=byId('backupModuleSelect');
+  scope.replaceChildren(...registry.list().map(entry=>new Option(entry.label,entry.id)));
+  intercept(byId('moduleBackupExport'),()=>engine.exportScope(scope.value));
+  byId('moduleRestoreInput').addEventListener('change',e=>{
+    e.stopImmediatePropagation();
+    const file=e.target.files[0];
+    e.target.value='';
+    if (file && registry.get(scope.value)) engine.importFile(file,scope.value);
+  },true);
+  byId('sub-backup-security').querySelector('.sub-intro').append(' 普通备份不含本地音乐音频。');
+  function diagnostics(){
+    const rows=panel.querySelectorAll('.mini-list-item span:last-child');
+    rows[0].textContent=document.readyState.toUpperCase();
+    try { rows[1].textContent=localStorage.length+' ITEMS'; } catch {rows[1].textContent='UNAVAILABLE'}
+    rows[2].textContent='NOT CHECKED';
+  }
+  intercept(byId('runtimeLogExport'),()=>{
+    diagnostics();
+    const blob=new Blob([panel.querySelector('.mini-list').innerText],{type:'text/plain'});
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(blob);link.download='runtime-summary.txt';link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  });
+  const profileList=byId('apiProfileList'), row=profileList.firstElementChild.cloneNode(true);
+  const note=byId('sub-api-profiles').querySelector('.sub-meta');
+  function profiles(){
+    profileList.replaceChildren();
+    try {
+      const rows=JSON.parse(localStorage.getItem('api_profiles_v1')??'[]');
+      const current=localStorage.getItem('api_active_profile') || String(rows[0]?.id);
+      for(const r of rows){
+        const el=row.cloneNode(true);
+        el.querySelector('span').textContent=r.name||r.provider||'PROFILE';
+        const btn=el.querySelector('button');
+        btn.textContent=String(r.id)===current?'[ ACTIVE ]':'[ SWITCH ]';
+        intercept(btn,()=>{
+          close();owner.click();
+          const select=()=>{
+            const host=document.querySelector('[data-v9-page="02"]').shadowRoot;
+            if(!host && attempts++<100)return requestAnimationFrame(select);
+            Array.from(host?.querySelectorAll('.holo-option')||[]).find(b=>b.dataset.provider===String(r.id))?.click();
+          };
+          let attempts=0;select();
+        });
+        profileList.appendChild(el);
+      }
+      note.textContent='凭据仅在 AI 与连接中编辑';
+    } catch {note.textContent='配置不可读，已保留原数据'}
+  }
+  byId('sub-api-profiles').querySelector('.sub-save').textContent='[ DONE ]';
+  intercept(byId('apiProfileAdd'),()=>{
+    const name=byId('apiProfileName').value.trim();
+    if(!name){note.textContent='请填写名称';return}
+    try {
+      const rows=JSON.parse(localStorage.getItem('api_profiles_v1')??'[]');
+      if(!Array.isArray(rows)||rows.some(r=>!r?.id))throw Error();
+      if(!rows.length && localStorage.getItem('api_settings')) {
+        note.textContent='旧版单方案尚未迁移，已保留配置';return;
+      }
+      const provider=byId('apiProfileProvider').value;
+      rows.push({id:crypto.randomUUID(),name,provider,baseUrl:'',apiKey:'',model:'',temperature:0.7,maxTokens:4096});
+      const raw=JSON.stringify(rows);
+      localStorage.setItem('api_profiles_v1',raw);
+      if(localStorage.getItem('api_profiles_v1')!==raw)throw Error();
+      byId('apiProfileName').value='';
+      profiles();
+    } catch {note.textContent='创建失败，请检查配置和本机存储'}
+  });
+  const modelsList=byId('modelList'), sample=modelsList.firstElementChild.cloneNode(true);
+  const status=byId('modelFetchStatus'), field=byId('newModelId');
+  let snapshot;
+  function modelOption(id){
+    const el=sample.cloneNode(true);
+    el.firstElementChild.textContent=id;
+    el.lastElementChild.textContent='[ SELECT ]';
+    el.tabIndex=0;el.setAttribute('role','button');
+    el.onclick=()=>{field.value=id};
+    el.onkeydown=e=>{if(e.key==='Enter')el.click()};
+    modelsList.appendChild(el);
+  }
+  function models(){
+    modelsList.replaceChildren();field.value='';
+    try{
+      snapshot=localStorage.getItem('api_settings');
+      const config=JSON.parse(snapshot);
+      if(config?.model){field.value=config.model;modelOption(config.model)}
+      status.textContent='仅操作当前 AI 方案。图片接口未接入。';
+    }catch{status.textContent='无法读取当前方案'}
+  }
+  byId('sub-model-manager').querySelectorAll('.sub-chip,input:not(#newModelId)').forEach(el=>el.disabled=true);
+  intercept(byId('modelAddBtn'),()=>{if(field.value.trim())modelOption(field.value.trim())});
+  intercept(byId('fetchModelsBtn'),async()=>{
+    try {
+      const raw=snapshot, cfg=JSON.parse(raw);
+      if(!cfg?.apiKey || raw!==localStorage.getItem('api_settings'))throw Error();
+      const url=new URL(cfg.baseUrl.replace(/\/+$/,'')+'/models');
+      if(url.protocol!=='https:' && url.hostname!=='127.0.0.1')throw Error();
+      const res=await fetch(url,{headers:{Authorization:'Bearer '+cfg.apiKey},redirect:'error',signal:AbortSignal.timeout(12000)});
+      if(!res.ok)throw Error();
+      const {data}=await res.json();
+      if(!Array.isArray(data)||snapshot!==raw)throw Error();
+      modelsList.replaceChildren();
+      data.forEach(r=>{if(typeof r?.id==='string')modelOption(r.id)});
+      status.textContent=modelsList.childElementCount+' MODELS';
+    }catch{status.textContent='无法拉取，请检查当前方案与网络'}
+  });
+  intercept(byId('sub-model-manager').querySelector('.sub-save'),()=>{
+    if(!field.value.trim()||snapshot!==localStorage.getItem('api_settings')){status.textContent='请填写模型或刷新方案';return}
+    close();owner.click();
+    const select=()=>{
+      const host=document.querySelector('[data-v9-page="02"]').shadowRoot;
+      if(!host && attempts++<100)return requestAnimationFrame(select);
+      if(host){host.getElementById('modelName').value=field.value.trim();host.getElementById('saveConfig').click()}
+    };
+    let attempts=0;select();
+  });
+})();
