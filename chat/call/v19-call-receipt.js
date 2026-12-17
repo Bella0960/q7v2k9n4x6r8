@@ -4,7 +4,9 @@
   var query = new URLSearchParams(location.search);
   if (query.get('source') !== 'v19' || query.get('group') === '1') return;
   var id = query.get('id');
-  var type = location.pathname.endsWith('/call-ui.html') ? 'voice' : 'video';
+  var requestedType = query.get('type');
+  var type = requestedType === 'voice' || requestedType === 'video' ? requestedType
+    : (location.pathname.endsWith('/call-ui.html') ? 'voice' : 'video');
   var started = null;
   var record = null;
   var saving = false;

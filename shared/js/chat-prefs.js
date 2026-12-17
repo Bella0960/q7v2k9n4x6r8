@@ -30,6 +30,7 @@
   };
   var LANGUAGES = ['zh', 'en', 'ja', 'ko'];
   var LONGPRESS = ['menu', 'translate', 'copy', 'quote'];
+  var LONG_ACTIONS = ['copy', 'quote', 'delete', 'forward', 'rewrite', 'translate'];
 
   function storage() {
     try { return global.localStorage; } catch (e) { return null; }
@@ -102,6 +103,11 @@
     var voiceId = id ? String(get('chat_voice_id_' + id) || '').trim() : '';
     sources.voiceId = voiceId ? 'role' : 'default';
 
+    var exp = getJSON('chat_experience_settings');
+    var expActions = exp && exp.longActions && typeof exp.longActions === 'object' && !Array.isArray(exp.longActions) ? exp.longActions : {};
+    var longActions = {};
+    LONG_ACTIONS.forEach(function (key) { longActions[key] = expActions[key] !== false; });
+
     return {
       roleId: id,
       language: language,
@@ -111,6 +117,7 @@
       tts: tts,
       voiceId: voiceId,
       ttsConfig: cfg,
+      longActions: longActions,
       sources: sources
     };
   }

@@ -96,16 +96,38 @@ function nextLink(header){return String(header||'').match(/<([^>]+)>;\s*rel="nex
 async function getJson(url){
  const headers={accept:'application/vnd.github+json','x-github-api-version':'2022-11-28','user-agent':'maomao-engineering-conflict-audit'};
  const token=process.env.GITHUB_TOKEN||process.env.GH_TOKEN;if(token)headers.authorization='Bearer '+token;
- const r=await fetch(url,{headers,signal:AbortSignal.timeout(20000)});
- if((r.status===403||r.status===429)&&r.headers.get('x-ratelimit-remaining')==='0'){
-  const advice=token?'Wait for the GitHub rate limit to reset.':'Set GH_TOKEN or GITHUB_TOKEN for a full scan.';
-  throw new Error('GitHub API rate limit reached. '+advice);
+ const delays=[700,1400];
+ for(let attempt=0;attempt<=delays.length;attempt++){
+  try{
+   const r=await fetch(url,{headers,signal:AbortSignal.timeout(45000)});
+   if((r.status===403||r.status===429)&&r.headers.get('x-ratelimit-remaining')==='0'){
+    const advice=token?'Wait for the GitHub rate limit to reset.':'Set GH_TOKEN or GITHUB_TOKEN for a full scan.';
+    const limited=new Error('GitHub API rate limit reached. '+advice);
+    limited.noRetry=true;
+    throw limited;
+   }
+   if(!r.ok){
+    if(r.status>=500&&attempt<delays.length){
+     await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
+     continue;
+    }
+    const failed=new Error('GitHub API request failed ('+r.status+')');
+    failed.noRetry=true;
+    throw failed;
+   }
+   return {data:await r.json(),next:nextLink(r.headers.get('link'))};
+  }catch(error){
+   if(error?.noRetry||attempt>=delays.length)throw error;
+   const retryable=error?.name==='TimeoutError'||error?.name==='AbortError'||error instanceof TypeError;
+   if(!retryable)throw error;
+   await new Promise(resolve=>setTimeout(resolve,delays[attempt]));
+  }
  }
- if(!r.ok)throw new Error('GitHub API request failed ('+r.status+')');
- return {data:await r.json(),next:nextLink(r.headers.get('link'))};
 }
 async function openPrs(repo){
- const endpoint=API+'/repos/'+repo+'/pulls?state=open&per_page=100';
+ // Smaller pages keep each API response under the timeout on slow links; the
+ // pagination contract stays the same and existing callers receive one list.
+ const endpoint=API+'/repos/'+repo+'/pulls?state=open&per_page=50';
  const pullRequests=[];
  const seen=new Set();
  let url=endpoint;

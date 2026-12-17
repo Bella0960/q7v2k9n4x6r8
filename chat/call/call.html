@@ -534,8 +534,8 @@
           type:'call',
           time:callTime,
           call:{
-            type:'voice',
-            title:'群语音通话',
+            type:callType,
+            title:callType==='video'?'群视频通话':'群语音通话',
             text:connected?'通话时长 '+durationText:'群通话未接通',
             connected:!!connected,
             duration:connected?seconds:0,

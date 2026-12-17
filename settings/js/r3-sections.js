@@ -57,6 +57,14 @@
       return;
     }
     if (id==='api-logs') { location.href='../tools/api-logs.html'; return; }
+    if (window.R3Subpages && window.R3Subpages.canHandle(id)) {
+      display(chooser,false);
+      panel=byId('sub-'+id);
+      display(panel,true);
+      panel.querySelector('[data-sub-back]').focus({preventScroll:true});
+      window.R3Subpages.open(id,{close});
+      return;
+    }
     display(chooser,false);
     panel=byId('sub-'+id);
     display(panel,true);
@@ -91,14 +99,9 @@
   });
   document.querySelectorAll('.subpage[id^="sub-"]').forEach(page=>{
     intercept(page.querySelector('[data-sub-back]'),close);
-    if(!['sub-role-depth','sub-runtime-logs','sub-module-backup'].includes(page.id)) intercept(page.querySelector('.sub-save'),close);
+    const selfManaged=['sub-role-depth','sub-runtime-logs','sub-module-backup','sub-role-images','sub-chat-beauty','sub-call-audio'];
+    if(!selfManaged.includes(page.id)) intercept(page.querySelector('.sub-save'),close);
   });
-  for (const id of ['role-images','call-audio','chat-beauty']) {
-    const page=byId('sub-'+id);
-    page.querySelector('.sub-save').textContent='[ DONE ]';
-    page.querySelector('.sub-intro').prepend('仅预览，当前没有可用的写入接口。');
-    if(id==='role-images') byId('roleImageGenerate').disabled=true;
-  }
   const depthKey='system-terminal-role-depth-preview';
   const depthPanel=byId('sub-role-depth');
   const depthSave=depthPanel.querySelector('.sub-save');

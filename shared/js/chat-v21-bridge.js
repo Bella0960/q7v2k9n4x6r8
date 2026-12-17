@@ -1063,6 +1063,18 @@
       runtime.refresh();
     };
 
+    var originalAllowed = window.r12Allowed;
+    if (typeof originalAllowed === 'function') {
+      var longActionKeys = {0: 'copy', 1: 'quote', 3: 'delete', 4: 'forward', 5: 'rewrite', 10: 'translate'};
+      window.r12Allowed = function (message, action) {
+        if (!originalAllowed.apply(this, arguments)) return false;
+        var prefs = runtime && runtime.preferences();
+        var limits = prefs && prefs.longActions;
+        var key = longActionKeys[action];
+        return !key || !limits || limits[key] !== false;
+      };
+    }
+
     var originalMenu = window.messageMenu;
     window.messageMenu = function (index) {
       var prefs = runtime && runtime.preferences();

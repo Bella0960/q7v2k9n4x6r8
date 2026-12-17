@@ -87,8 +87,9 @@ var SoundSystem = {
         var g = ctx.createGain();
         o.type = type || 'sine';
         o.frequency.setValueAtTime(freq, t);
+        var outGain = (gain || 0.12) * (this._outputScale == null ? 1 : this._outputScale);
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(gain || 0.12, t + 0.012);
+        g.gain.linearRampToValueAtTime(Math.max(0.0001, outGain), t + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         o.connect(g); g.connect(ctx.destination);
         o.start(t); o.stop(t + dur + 0.02);
@@ -104,24 +105,33 @@ var SoundSystem = {
         o.type = type || 'sine';
         o.frequency.setValueAtTime(from, t);
         o.frequency.exponentialRampToValueAtTime(to, t + dur);
+        var outGain = (gain || 0.1) * (this._outputScale == null ? 1 : this._outputScale);
         g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(gain || 0.1, t + 0.02);
+        g.gain.linearRampToValueAtTime(Math.max(0.0001, outGain), t + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
         o.connect(g); g.connect(ctx.destination);
         o.start(t); o.stop(t + dur + 0.02);
     },
 
-    // 播放某个音效 key
-    playKey: function (key) {
+    // 播放某个音效 key（scale 用于通话音量 0..1）
+    playKey: function (key, scale) {
         if (!key || key === 'none') return;
-        switch (key) {
-            case 'ding':   this.tone(880, 0, 0.18, 'sine', 0.12); break;
-            case 'dong':   this.tone(330, 0, 0.3, 'sine', 0.14); break;
-            case 'bubble': this.tone(620, 0, 0.1, 'sine', 0.1); this.tone(920, 0.09, 0.14, 'sine', 0.1); break;
-            case 'pop':    this.tone(480, 0, 0.09, 'triangle', 0.12); break;
-            case 'whoosh': this.sweep(500, 1400, 0.22, 'sine', 0.08); break;
-            case 'ring':   this.tone(880, 0, 0.16, 'sine', 0.12); this.tone(880, 0.26, 0.16, 'sine', 0.12); break;
-            case 'tri':    this.tone(523, 0, 0.1, 'sine', 0.1); this.tone(659, 0.1, 0.1, 'sine', 0.1); this.tone(784, 0.2, 0.16, 'sine', 0.1); break;
+        var outputScale = scale == null ? 1 : Math.max(0, Math.min(2, Number(scale) || 0));
+        if (outputScale <= 0) return;
+        var previous = this._outputScale;
+        this._outputScale = outputScale;
+        try {
+            switch (key) {
+                case 'ding':   this.tone(880, 0, 0.18, 'sine', 0.12); break;
+                case 'dong':   this.tone(330, 0, 0.3, 'sine', 0.14); break;
+                case 'bubble': this.tone(620, 0, 0.1, 'sine', 0.1); this.tone(920, 0.09, 0.14, 'sine', 0.1); break;
+                case 'pop':    this.tone(480, 0, 0.09, 'triangle', 0.12); break;
+                case 'whoosh': this.sweep(500, 1400, 0.22, 'sine', 0.08); break;
+                case 'ring':   this.tone(880, 0, 0.16, 'sine', 0.12); this.tone(880, 0.26, 0.16, 'sine', 0.12); break;
+                case 'tri':    this.tone(523, 0, 0.1, 'sine', 0.1); this.tone(659, 0.1, 0.1, 'sine', 0.1); this.tone(784, 0.2, 0.16, 'sine', 0.1); break;
+            }
+        } finally {
+            this._outputScale = previous;
         }
     },
 
@@ -138,6 +148,16 @@ var SoundSystem = {
             window.MAOMAOHaptics && window.MAOMAOHaptics.trigger) {
             window.MAOMAOHaptics.trigger(event);
         }
-        this.playKey(key);
+        var scale = 1;
+        if (event === 'call') {
+            try {
+                var rawVolume = localStorage.getItem('call_volume');
+                if (rawVolume != null) {
+                    var volume = Number(rawVolume);
+                    if (isFinite(volume)) scale = Math.max(0, Math.min(100, volume)) / 100;
+                }
+            } catch (e) {}
+        }
+        this.playKey(key, scale);
     }
 };

@@ -174,6 +174,7 @@
         var targets = scope ? registry.databasesFor(scope, IDB_TARGETS)
             : registry.allDatabases(IDB_TARGETS);
         // 全量备份与音乐分类备份均使用 Blob + 大小限制，保证相同恢复语义。
+        // 普通模块备份不打包本地音乐音频文件（保留元数据；恢复前仍按完整性校验拦截）。
         if (scope === 'music' || scope === 'media') {
             targets = targets.map(function(target) {
                 if (target.db !== 'maomao-media-store') return target;
@@ -185,6 +186,16 @@
                             blobMaxBytes: FONT_BLOB_MAX_BYTES,
                             blobStoreMaxBytes: FONT_STORE_MAX_BYTES
                         };
+                    })
+                });
+            });
+        } else if (scope) {
+            targets = targets.map(function(target) {
+                if (target.db !== 'maomao-media-store') return target;
+                return Object.assign({}, target, {
+                    stores: target.stores.map(function(store) {
+                        if (store.store !== 'audio') return store;
+                        return { store: 'audio', keyPath: 'id', excludeFields: ['blob'] };
                     })
                 });
             });
