@@ -14,8 +14,8 @@ assert.equal(p.body,extract('body').replace('<script>'+p.scripts[0]+'</script>',
 const b=await chromium.launch(),server=await startPwaBuiltServer();
 try {
 for(const mode of ['browser','standalone']){
- await Promise.all([360,375,390,393,412,430].map(async width=>{
- const height=({360:740,375:812,390:844,393:852,412:915,430:932})[width];
+ await Promise.all([320,360,375,390,393,411,412,430,600,1280].map(async width=>{
+ const height=({320:640,411:891,600:960,1280:900,360:740,375:812,390:844,393:852,412:915,430:932})[width];
  const page=await b.newPage({viewport:{width,height},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  // Chromium CDP does not emulate display-mode. Exercise standalone JS and CSS branches only.
  if(mode==='standalone')await page.addInitScript(()=>{
@@ -37,12 +37,12 @@ for(const mode of ['browser','standalone']){
    if(!u.pathname.startsWith('/api/'))return r.continue();
    if(!signed)return r.fulfill({status:401,json:{ok:false,error:{message:'LOGIN_REQUIRED'}}});
    const data=u.pathname.endsWith('/me')?{account:{username:'Una.',id:'004-891',qqEmail:'una@example.invalid',qqEmailVerified:true}}:
-     {currentSessionId:'here',devices:[{id:'other',label:'其他登录设备',lastSeenAt:1760000000000}],sessions:[{id:'here',current:true},{id:'old',lastUsedAt:1760000000000},{id:'expired',expired:true}]};
+     {currentSessionId:'here',devices:[{id:'other',label:'其他登录设备',lastSeenAt:1760000000000}],sessions:[{id:'here',current:true,lastUsedAt:1760000000000},{id:'old',lastUsedAt:1760000000000},{id:'expired',expired:true}]};
    return r.fulfill({json:{ok:true,...data}});
  });
  const path=o+'/'+mode+'-'+width;
- async function open(ref){
-   await page.goto(ref?pathToFileURL(process.env.SRC).href:server.origin+'/settings/settings.html',{waitUntil:'domcontentloaded'});
+ async function open(ref, suffix=""){
+   await page.goto(ref?pathToFileURL(process.env.SRC).href:server.origin+'/settings/settings.html'+suffix,{waitUntil:'domcontentloaded'});
    await page.locator('.lp-item[data-idx="0"]').tap();
    await page.waitForTimeout(1400);
    return ref?page.frameLocator('iframe[data-page="01"]'):page.locator('[data-v9-page="01"]');
@@ -61,6 +61,7 @@ for(const mode of ['browser','standalone']){
  assert.ok(await page.evaluate(m=>matchMedia('(display-mode: '+m+')').matches,mode));
  const q=s=>host.locator(s);
  assert.equal(await q('.device.current').count(),1);
+ assert.match(await q('.current .device-meta').textContent(),/LAST ACTIVE .*2025/);
  assert.equal(await q('.revoke').count(),2);
  assert.equal(await q('.session-record .revoke').getAttribute('data-account-id'),'old');
  assert.match(await q('#emailValue').textContent(),/\*\*\*/);
@@ -70,15 +71,11 @@ for(const mode of ['browser','standalone']){
  assert.ok(await q('.page').evaluate(e=>e.scrollWidth<=e.clientWidth));
  await page.screenshot({path:path+'-bound.png'});
  if(master){
-   // Test-only visual substitutions for absent score and literal preview metadata.
-   // Never write these to the store or the application bundle.
-   await q('.page').evaluate((main,source)=>{
-     const original=new DOMParser().parseFromString(source,'text/html');
-     for(const selector of ['.score-number','.score-label','#emailValue','.device-meta']){
-       const values=original.querySelectorAll(selector);
-       main.querySelectorAll(selector).forEach((el,i)=>el.textContent=values[i].textContent);
-     }
-   },h);
+   const calls=[];
+   page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/accounts/')) calls.push(r.url())});
+   await open(false,'?r3=fixture');
+   assert.ok(await host.getByText('测试模式 · 原稿演示').isVisible());
+   assert.deepEqual(calls,[]);
    await page.screenshot({path:path+'-fixture.png'});
    const actual=await read(host);
    fs.writeFileSync(path+'.json',JSON.stringify({master,actual}));

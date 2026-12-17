@@ -1644,3 +1644,10 @@ CI 兼容复审（#655 和 #656 同一测试补丁，集成时仅保留一份）
 - MI PAD 4 真机访问：ADB 设备 `4c68e8d`（`MI_PAD_4` / `clover`）在线，既有 `adb reverse tcp:4410 tcp:4410`；解锁后在设备浏览器打开 `http://127.0.0.1:4410/chat/v21/home.html`，截图确认 R34 页面实际渲染（无白屏/崩溃），因真机浏览器为全新数据环境，对话列表为空，未向真机写入合成聊天数据。该截图对应修复前 `54c3cd23`；PC 客户端随后离线，修复后真机复测 **NOT VERIFIED**。真机直接访问局域网 IP 仍被 Windows 防火墙阻断（WLAN 为 Public，`New-NetFirewallRule` 返回拒绝访问）；未修改系统代理、网络类别或防火墙，未暴露公网。
 - QA 候选材料：新增 `docs/engineering/r34-qa-candidate-20261216/README.md`、`qa-release-request.json`（`operation:release`、`candidate:e8212c04...`、`confirmation:qa-only`，仅准备未提交）与 `align-audit-result.json`。`preview.mao520.com` 未提交请求、未部署；仅在负责人明确授权后由固定 QA 入口执行 QA-only，不部署生产、不修改 Worker、不合并 main。
 - 注意：Windows 本地工作区此前停留在 `54c3cd23`（干净），该新增提交在云主机工作树基于同一远端分支提交并推送；Windows 恢复在线后需先 `git pull --ff-only` 同步到最新远端 HEAD，再刷新 4410 体验构建。未完成/未验证项：Android 手机真机 6 尺寸、修复后 MI PAD 4 真机复测、键盘/横竖屏/安全区、PWA 真机缓存及既有业务缺口，均不得计为 PASS。
+
+## SETTINGS-R3-01 · 2026-12-17 · F4 · 未签收
+
+接续 38afa6d0，原稿 system-terminal-settings-v9-function-repair-r3.html SHA256 74711e90deda260d9f445598fd9f4f33c4fb3d8b0c7040c3ce8bd81f80d6d731。01 的 PAGES 正文、样式、脚本与归档一致。旧测试改 DOM，实际 bridge 会覆盖样例。旧 4410 静态进程保留上次 release 导致脚本 409，重启后 200。每次重建后须刷新此进程并核对脚本响应。
+
+仅 127.0.0.1:4410 默认标记演示，点击顶部切换 ?r3=live。其他端口默认正常，回环可显式 ?r3=fixture。原稿脚本仅内存演示，跳过账户读写。真实当前会话使用 lastUsedAt/createdAt。无评分、物理设备与会话映射、换绑接口。无存储变更，回退本补丁并刷新本地服务即可。
+npm run build 通过（3/3）。node tests/settings-r3-source.browser.mjs 10 宽度 × 浏览器及模拟 standalone 通过，随后只调整回环入口选择。node tests/settings-r3-account.browser.mjs 5 组通过（模拟）。node tests/settings-r3-local-entry.browser.mjs 直接访问 4410 无拦截 10 档通过。390 默认与显式演示截图 SHA 相同。证据 D:/MAOMAO/r3-proof-01-1218。4410 live 静态站无 API，4411 本地模拟 401。真实登录、真机键盘和安全区、安装态 PWA、性能 NOT VERIFIED。npm run eng:conflicts 两次超时，未确认无冲突。后续恢复扫描、审查与所有者验收，暂停 02–13，不发 QA。

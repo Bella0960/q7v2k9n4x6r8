@@ -582,7 +582,7 @@
       return security.currentSessionId ? String(item.id) === String(security.currentSessionId) : item.current === true;
     });
     // The account API identifies this browser session, not a registered device ID.
-    if (current) list.appendChild(templates[0].cloneNode(true));
+    if (current) append('current', '当前设备', 'THIS DEVICE · SESSION / LAST ACTIVE ' + formatStamp(current.lastUsedAt || current.createdAt));
     (Array.isArray(security.devices) ? security.devices : []).forEach(function (item) {
       if (!item || !item.id || item.revokedAt) return;
       append('device', item.label || item.platform || '已授权设备',
@@ -2034,10 +2034,37 @@
       else if (key === '10') hydrate10();
     } catch (e) {}
   }
+  // Only the loopback design review can run the archived, in-memory script alone.
+  var labelStyle = 'position:fixed;top:env(safe-area-inset-top,0px);left:50%;transform:translateX(-50%);font:12px/20px monospace;color:#fff;background:#333;padding:0 6px;text-decoration:none;z-index:9999';
+  function accountPreview(key) {
+    if (key !== '01' || global.location.hostname !== '127.0.0.1') return false;
+    var mode = new URLSearchParams(global.location.search).get('r3');
+    // 4410 is the dedicated offline design review server. Never fall back on API errors.
+    return mode === 'fixture' || (mode === null && global.location.port === '4410');
+  }
   function after(key, root, switches) {
+    if (accountPreview(key)) {
+      var label = document.createElement('a');
+      label.textContent = '测试模式 · 原稿演示';
+      label.href = '?r3=live';
+      label.title = '返回正常入口';
+      label.style.cssText = labelStyle;
+      root.appendChild(label);
+      return;
+    }
     // 脚本执行后：直接回填控件（03/01/02 的签收页不读自身键）。
     try {
-      if (key === '01') { hydrate01(root); hydrate01Account(root); }
+      if (key === '01') {
+        hydrate01(root);
+        hydrate01Account(root);
+        if (global.location.origin === 'http://127.0.0.1:4410') {
+          var demo = document.createElement('a');
+          demo.href = '?r3=fixture';
+          demo.textContent = '查看原稿测试模式';
+          demo.style.cssText = labelStyle;
+          root.appendChild(demo);
+        }
+      }
       else if (key === '02') hydrate02(root);
       else if (key === '03') hydrate03(root);
       else if (key === '05') hydrate05(root);
@@ -2073,6 +2100,7 @@
   }
   function bind(key, root) {
     ensureShellHeaderClearance(key, root);
+    if (accountPreview(key)) return;
     if (key === '08') {
       bind08(root);
     }
