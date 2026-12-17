@@ -42,7 +42,7 @@
     {
       "name": "日记",
       "short_name": "日记",
-      "url": "./diary/diary.html",
+      "url": "./diary/diary-v19-hidden-functions-v4.html",
       "icons": [
         {
           "src": "./assets/icon-192.png",

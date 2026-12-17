@@ -22,7 +22,7 @@ test('tutorial script parses without syntax errors', () => {
 });
 
 test('tutorial is a desktop app and is added without resetting saved layouts', () => {
-  assert.match(home, /data-href="tutorial\/tutorial\.html"/);
+  assert.match(home, /data-href="tutorial\/tutorial-v19-guide-v4\.html"/);
   assert.match(home, /data-drag="app_tutorial"/);
   assert.match(home, /addTutorialShortcutToExistingLayouts/);
   assert.match(home, /currentLayout\.removed \|\| \[\]\)\.indexOf\(id\)/);
@@ -128,10 +128,12 @@ test('tutorial workflow enforces a guide update when user-facing app pages chang
   assert.match(tutorialWorkflow, /tutorial\/tutorial\.js/);
 });
 
-test('PWA app shell caches the full guide bundle and has a matching test command', () => {
-  assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v206'/);
-  assert.ok(serviceWorker.includes("'./tutorial/tutorial.html'"));
-  assert.ok(serviceWorker.includes("'./tutorial/tutorial.js?v=20261111v3'"));
+test('PWA app shell caches the current V4 guide bundle and has a matching test command', () => {
+  assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v207'/);
+  assert.ok(serviceWorker.includes("'./tutorial/tutorial-v19-guide-v4.html'"));
+  assert.ok(serviceWorker.includes("'./tutorial/css/tutorial-v19-maomao-adapt.css'"));
+  assert.ok(serviceWorker.includes("'./tutorial/js/tutorial-v19-maomao-adapt.js'"));
+  assert.ok(!serviceWorker.includes("'./tutorial/tutorial.html'"), 'retired tutorial HTML must not be an explicit app-shell entry');
   assert.equal(packageJson.scripts['test:tutorial'], 'node --test tests/tutorial-page-contract.test.mjs');
 });
 

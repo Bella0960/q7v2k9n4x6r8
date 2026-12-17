@@ -11,6 +11,13 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // that is not part of this app and may reference assets unavailable to this build.
 const htmlFiles = {};
 const excludedHtmlDirs = new Set(['node_modules', 'dist', '.wrangler', 'tests', 'test-results']);
+// Retired user-facing visuals remain in the build for direct compatibility and
+// legacy tests, but are no longer precached as PWA entry points.
+const retiredPrecachePages = new Set([
+  'tutorial/tutorial.html',
+  'diary/diary.html',
+  'worldbook/memory/memory.html'
+]);
 // Production Worker source and build scripts are never browser pages or assets.
 const privateRuntimeDirs = new Set(['worker', 'scripts']);
 (function collectHtml(dir, prefix) {
@@ -83,6 +90,7 @@ export default defineConfig({
       const pageList = Object.keys(htmlFiles)
         // Role-restricted admin HTML must never be precached on ordinary phones.
         .filter(page => !page.startsWith('admin/'))
+        .filter(page => !retiredPrecachePages.has(page + '.html'))
         .map(page => page + '.html')
         .sort();
       this.emitFile({

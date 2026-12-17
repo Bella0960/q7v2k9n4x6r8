@@ -1,13 +1,15 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v206';
+const CACHE_NAME = 'phone-app-pwa-v207';
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
 // v196 release: sweep orphaned role-owned media refs during avatar cleanup.
 const APP_SHELL = [
   './',
   './index.html',
-  './tutorial/tutorial.html',
+  './tutorial/tutorial-v19-guide-v4.html',
+  './tutorial/css/tutorial-v19-maomao-adapt.css',
+  './tutorial/js/tutorial-v19-maomao-adapt.js',
   './forum/forum.html',
   './forum/forum-detail.html',
   './forum/forum-settings.html',
@@ -16,7 +18,6 @@ const APP_SHELL = [
   './inspect-phone/select.html',
   './inspect-phone/phone.html',
   './inspect-phone/inspect-feature.js?v=20261111v1',
-  './tutorial/tutorial.js?v=20261111v3',
   './beauty/beauty.html',
   './theme-store/theme-store.html',
   './chat/chat/chat.html',
@@ -61,7 +62,12 @@ const APP_SHELL = [
   './games/js/interrogation-v20.js?v=20',
   './games/assets/tidal-archive-room-v18.webp',
   './cafe/cafe.html',
-  './diary/diary.html',
+  './diary/diary-v19-hidden-functions-v4.html',
+  './diary/css/diary-v19-maomao-adapt.css?v=phase1-1',
+  './diary/js/diary-v19-maomao-adapt.js?v=phase1-1',
+  './memory-space/memory-original-plus-v5.html',
+  './memory-space/css/memory-space-maomao-adapt.css?v=phase1-1',
+  './memory-space/js/memory-space-maomao-adapt.js?v=phase1-1',
   './chat/date/date.html',
   './chat/date/journey.html',
   './chat/chat/chat-detail.html',
