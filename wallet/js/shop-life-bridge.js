@@ -1,5 +1,6 @@
 import { createLifeApps } from '../../inspect-phone/life/apps/index.js';
 import { WalletAssetGateway } from './life-asset-gateway.js';
+import { createWalletLifeTimeline } from './life-timeline-runtime.js';
 
 (function () {
   'use strict';
@@ -11,8 +12,16 @@ import { WalletAssetGateway } from './life-asset-gateway.js';
   // 角色生活服务从查手机携带 ?id=<roleId> 进入时启用，避免覆盖已签收主流程。
   if (!pageData || !scope.scoped) return;
 
-  const events = { record: async () => null };
-  const apps = createLifeApps({ roleId: scope.roleId || 'me', accountId: null, events }, { storage });
+  let timeline = null;
+  let timelineError = null;
+  try {
+    timeline = createWalletLifeTimeline({ roleId: scope.roleId, storage });
+  } catch (error) {
+    timelineError = error;
+    console.warn('[MaoShopLife] 统一时间线未启用：', error?.message || error);
+  }
+  const events = timeline?.events || { record: async () => null };
+  const apps = createLifeApps({ roleId: scope.roleId, accountId: timeline?.accountId || null, events }, { storage });
   const assets = new WalletAssetGateway({ storage });
   apps.shopping.finance = assets;
 
@@ -323,7 +332,14 @@ import { WalletAssetGateway } from './life-asset-gateway.js';
   window.renderOrders = renderOrders;
   window.openOrderDetail = orderDetail;
 
-  window.MaoShopLife = { ready: false, roleId: scope.roleId, shopping, assets };
+  window.MaoShopLife = {
+    ready: false,
+    roleId: scope.roleId,
+    shopping,
+    assets,
+    timeline,
+    timelineError
+  };
 
   seedProducts().then(() => {
     updateBadge();

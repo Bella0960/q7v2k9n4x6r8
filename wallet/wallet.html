@@ -7,7 +7,8 @@
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js?v=20261118statusbar1"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
-<script src="./js/role-wallet-scope.js?v=20261218life4"></script>
+<script src="./js/role-wallet-scope.js?v=20261218life5"></script>
+<script src="./js/role-link.js?v=20261218life5"></script>
 <script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -704,7 +705,10 @@
 
   // 亲密付入口（原有方向：你给角色代付）
   var cpCard = document.getElementById('cardClosePay');
-  if (cpCard) cpCard.addEventListener('click', function () { location.href = 'close-pay.html'; });
+  if (cpCard) cpCard.addEventListener('click', function () {
+      if (window.MaoRoleLinks) window.MaoRoleLinks.go('close-pay.html');
+      else location.href = 'close-pay.html';
+    });
 
   // 角色赠予的亲属卡 / 亲密付卡包
   var familyCardsEntry = document.getElementById('cardFamilyCards');
@@ -723,7 +727,8 @@
       : '角色送来的亲属卡与亲密付';
   }
   if (familyCardsEntry) familyCardsEntry.addEventListener('click', function () {
-    location.href = 'family-cards.html';
+    if (window.MaoRoleLinks) window.MaoRoleLinks.go('family-cards.html');
+    else location.href = 'family-cards.html';
   });
   window.addEventListener('pageshow', renderFamilyCardSummary);
   renderFamilyCardSummary();

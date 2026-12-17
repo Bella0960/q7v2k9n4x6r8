@@ -1,5 +1,6 @@
 import { createLifeApps } from '../../inspect-phone/life/apps/index.js';
 import { WalletAssetGateway } from './life-asset-gateway.js';
+import { createWalletLifeTimeline } from './life-timeline-runtime.js';
 
 (function () {
   'use strict';
@@ -10,8 +11,16 @@ import { WalletAssetGateway } from './life-asset-gateway.js';
   // 与购物页一致：默认主入口继续使用旧支付链路，角色隔离模式启用 Life 服务。
   if (!pageData || !scope.scoped) return;
 
-  const events = { record: async () => null };
-  const apps = createLifeApps({ roleId: scope.roleId || 'me', accountId: null, events }, { storage });
+  let timeline = null;
+  let timelineError = null;
+  try {
+    timeline = createWalletLifeTimeline({ roleId: scope.roleId, storage });
+  } catch (error) {
+    timelineError = error;
+    console.warn('[MaoTakeoutLife] 统一时间线未启用：', error?.message || error);
+  }
+  const events = timeline?.events || { record: async () => null };
+  const apps = createLifeApps({ roleId: scope.roleId, accountId: timeline?.accountId || null, events }, { storage });
   const assets = new WalletAssetGateway({ storage });
   apps.takeout.finance = assets;
   const takeout = apps.takeout;
@@ -358,7 +367,15 @@ import { WalletAssetGateway } from './life-asset-gateway.js';
   window.openCheckout = checkout;
   window.doPay = pay;
 
-  window.MaoTakeoutLife = { ready: false, roleId: scope.roleId, takeout, assets, openOrders };
+  window.MaoTakeoutLife = {
+    ready: false,
+    roleId: scope.roleId,
+    takeout,
+    assets,
+    timeline,
+    timelineError,
+    openOrders
+  };
 
   seedRestaurants().then(() => {
     ensureOrdersPanel();

@@ -135,6 +135,23 @@ try {
   await shop.click('button:has-text("申请退款")');
   await shop.waitForFunction(() => document.getElementById('orderDetailBody').innerText.includes('已退款'));
   assert.equal(await walletBalance(shop, roleA), 1050);
+  const shopTimeline = await shop.evaluate(() => {
+    const runtime = window.MaoShopLife;
+    return {
+      error: runtime.timelineError?.message || null,
+      events: runtime.timeline.events.list({ sourceApp: 'shopping' }).map(event => ({
+        type: event.type,
+        correlationId: event.correlationId,
+        sourceEventId: event.sourceEventId
+      }))
+    };
+  });
+  assert.equal(shopTimeline.error, null);
+  assert.ok(shopTimeline.events.some(event => event.type === 'shopping.order_paid'));
+  assert.ok(shopTimeline.events.some(event => event.type === 'shopping.order_refunded'));
+  const paidEvent = shopTimeline.events.find(event => event.type === 'shopping.order_paid');
+  const refundEvent = shopTimeline.events.find(event => event.type === 'shopping.order_refunded');
+  assert.equal(paidEvent.correlationId, refundEvent.correlationId);
   await shop.close();
 
   // 3. 外卖：菜品、配送费、支付、配送状态、刷新恢复。
@@ -177,6 +194,22 @@ try {
 
   await takeout.reload({ waitUntil: 'domcontentloaded' });
   await takeout.waitForFunction(() => window.MaoTakeoutLife?.ready === true);
+  const unifiedTimeline = await takeout.evaluate(() => {
+    const runtime = window.MaoTakeoutLife;
+    const events = runtime.timeline.events.list();
+    return {
+      error: runtime.timelineError?.message || null,
+      sources: [...new Set(events.map(event => event.sourceApp))],
+      takeoutTypes: events.filter(event => event.sourceApp === 'takeout').map(event => event.type),
+      roleIds: [...new Set(events.map(event => event.roleId))]
+    };
+  });
+  assert.equal(unifiedTimeline.error, null);
+  assert.ok(unifiedTimeline.sources.includes('shopping'));
+  assert.ok(unifiedTimeline.sources.includes('takeout'));
+  assert.ok(unifiedTimeline.takeoutTypes.filter(type => type === 'takeout.order_paid').length >= 2);
+  assert.ok(unifiedTimeline.takeoutTypes.includes('takeout.delivered'));
+  assert.deepEqual(unifiedTimeline.roleIds, [roleA]);
   await takeout.evaluate(() => window.MaoTakeoutLife.openOrders());
   assert.match(await takeout.locator('#takeoutOrdersList').innerText(), /深夜烧烤摊/);
   await takeout.close();
@@ -246,7 +279,22 @@ try {
   assert.match(await poorShop.locator('#payMethods').innerText(), /余额不足|重试支付/);
   await poorShop.close();
 
-  // 7. 八档视口只做无横向溢出冒烟；功能主流程在 390px 完成。
+  // 7. 钱包内部跳转保留角色 ID：钱包 → 亲属卡 → 购物。
+  const navigation = await context.newPage();
+  await navigation.setViewportSize({ width: 390, height: 844 });
+  navigation.on('pageerror', error => errors.push(`navigation ${roleA}: ${error.message}`));
+  await navigation.goto(`${origin}/wallet/wallet.html?id=${encodeURIComponent(roleA)}`, { waitUntil: 'domcontentloaded' });
+  await navigation.waitForSelector('#cardFamilyCards');
+  await navigation.click('#cardFamilyCards');
+  await navigation.waitForFunction(() => /family-cards\.html/.test(location.pathname) && new URLSearchParams(location.search).get('id'));
+  assert.ok(decodeURIComponent(navigation.url()).includes(roleA));
+  await navigation.click('a.shortcut[href="shop.html"]');
+  await navigation.waitForFunction(() => /shop\.html/.test(location.pathname) && new URLSearchParams(location.search).get('id'));
+  assert.ok(decodeURIComponent(navigation.url()).includes(roleA));
+  await navigation.waitForFunction(() => window.MaoShopLife?.ready === true);
+  await navigation.close();
+
+  // 8. 八档视口只做无横向溢出冒烟；功能主流程在 390px 完成。
   for (const width of [360, 375, 390, 393, 412, 430, 600, 768]) {
     const smoke = await context.newPage();
     await smoke.setViewportSize({ width, height: width >= 600 ? 1024 : 844 });
@@ -261,7 +309,7 @@ try {
   }
 
   assert.deepEqual(errors, [], `浏览器未捕获异常：${errors.join('\n')}`);
-  console.log('WALLET_COMMERCE_LIFE_BROWSER_OK wallet/shop/takeout/pay/refund/refresh/isolation/insufficient/8-width');
+  console.log('WALLET_COMMERCE_LIFE_BROWSER_OK wallet/shop/takeout/pay/refund/refresh/timeline/role-links/isolation/insufficient/8-width');
 } finally {
   if (browser) await browser.close().catch(() => {});
   server.kill('SIGTERM');

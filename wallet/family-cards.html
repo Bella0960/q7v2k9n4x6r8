@@ -10,6 +10,7 @@
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/role-link.js?v=20261218life5"></script>
 <style>
 :root{color-scheme:light;--ink:#111;--muted:#8e8e93;--line:#e5e5ea;--paper:#f7f7f9;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -321,6 +322,7 @@ button,a{font:inherit}
   });
   document.getElementById('backBtn').addEventListener('click', function () {
     if (history.length > 1) history.back();
+    else if (window.MaoRoleLinks) MaoRoleLinks.go('wallet.html');
     else location.href = 'wallet.html';
   });
   document.getElementById('refreshBtn').addEventListener('click', function () {

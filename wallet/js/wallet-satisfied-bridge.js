@@ -320,8 +320,14 @@
   function bindAdvancedLinks() {
     var closePay = document.getElementById('maoClosePay');
     var family = document.getElementById('maoFamilyCards');
-    if (closePay) closePay.addEventListener('click', function () { location.href = 'close-pay.html'; });
-    if (family) family.addEventListener('click', function () { location.href = 'family-cards.html'; });
+    if (closePay) closePay.addEventListener('click', function () {
+      if (window.MaoRoleLinks) window.MaoRoleLinks.go('close-pay.html');
+      else location.href = 'close-pay.html';
+    });
+    if (family) family.addEventListener('click', function () {
+      if (window.MaoRoleLinks) window.MaoRoleLinks.go('family-cards.html');
+      else location.href = 'family-cards.html';
+    });
     try {
       if (window.RoleFamilyCards) {
         var cards = window.RoleFamilyCards.readAll() || [];
