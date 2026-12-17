@@ -455,8 +455,41 @@ const me=readCurrentCharacter();
 /* ========== 基础设置 ========== */
 const ROOM_TITLES=['今晚慢慢聊','把日常调成静音','只留一点点光','在晚风里坐一会儿','陪你度过今晚'];
 let viewerBase=128;
-let likeTotal=0;
-let followed=false;
+const ROOM_STATE_KEY='maomao_live_room_state_v1';
+function liveAccountId(){
+  try{
+    const scoped=window.__MAO_ACCOUNT_SCOPE__;
+    const meta=document.querySelector('meta[name="mao-account-id"]')?.content;
+    return String((scoped&&scoped.ready===true&&scoped.accountId)||meta||'local');
+  }catch(e){return 'local'}
+}
+function liveRoomId(){return liveAccountId()+'::'+(me.id||'guest')}
+function readRoomState(){
+  const fallback={followed:false,likes:0};
+  try{
+    const raw=JSON.parse(localStorage.getItem(ROOM_STATE_KEY)||'{}');
+    const row=raw[liveRoomId()];
+    if(!row||typeof row!=='object')return fallback;
+    const likes=Number(row.likes);
+    return {
+      followed:row.followed===true,
+      likes:Number.isFinite(likes)&&likes>=0?Math.floor(likes):0
+    };
+  }catch(e){return fallback}
+}
+function writeRoomState(patch){
+  try{
+    const raw=JSON.parse(localStorage.getItem(ROOM_STATE_KEY)||'{}');
+    const all=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{};
+    const key=liveRoomId();
+    const previous=all[key]&&typeof all[key]==='object'?all[key]:{};
+    all[key]=Object.assign({},previous,patch);
+    localStorage.setItem(ROOM_STATE_KEY,JSON.stringify(all));
+  }catch(e){/* 隐私模式或存储满时保留本次内存互动 */}
+}
+const savedRoomState=readRoomState();
+let likeTotal=savedRoomState.likes;
+let followed=savedRoomState.followed;
 
 /* ========== 工具 ========== */
 function toast(msg){
@@ -582,18 +615,28 @@ $('giftBtn').addEventListener('click',openGiftSheet);
 $('giftMask').addEventListener('click',closeGiftSheet);
 
 /* ========== 点赞 ========== */
+function renderLikeCount(){
+  $('likeCount').textContent=likeTotal>999?'999+':String(likeTotal);
+}
+renderLikeCount();
 $('likeBtn').addEventListener('click',()=>{
   likeTotal++;
-  $('likeCount').textContent=likeTotal>999?'999+':likeTotal;
+  renderLikeCount();
+  writeRoomState({likes:likeTotal});
   const b=$('likeBtn');b.classList.remove('liked');void b.offsetWidth;b.classList.add('liked');
   spawnHeart(likeTotal%5===0);
 });
 
 /* ========== 关注 ========== */
-$('followBtn').addEventListener('click',()=>{
-  followed=!followed;
+function renderFollowState(){
   $('followBtn').textContent=followed?'已关注':'+ 关注';
   $('followBtn').classList.toggle('followed',followed);
+}
+renderFollowState();
+$('followBtn').addEventListener('click',()=>{
+  followed=!followed;
+  renderFollowState();
+  writeRoomState({followed:followed});
   if(followed){
     pushBubble({text:'你 关注了 '+esc(me.name),type:'system'});
     toast('已关注');
