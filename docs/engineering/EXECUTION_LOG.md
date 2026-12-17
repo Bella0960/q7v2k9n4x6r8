@@ -498,3 +498,6 @@ On the next turn/session, read this file and the current `AGENTS.md` first. Cont
 
 ## DIARY-MEMORY-P2 · Wire Diary V19 to scoped roles and transactional photo restore
 From 124f02819. Keep existing diary keys, preserve foreign records, stop boot rewrites. PhoneAPI + mounted ChatContextPolicy, one-shot peek and six-hour writer. node --test tests/diary-v19-data-bridge.test.mjs 4 passed. node tests/diary-v19-phase2-data.browser.mjs passed after correcting UTC expectation to local calendar. node tests/diary-actions.browser.mjs passed with isolated Chromium, stubbed HTTP, quota rollback, export and photo restore. Live credentials and hardware NOT VERIFIED. Revert code for rollback, keep official data.
+
+## DIARY-MEMORY-P2 - Connect V5 archive and Studio to PhoneStorage and PhoneAPI
+Read chat history, preserve unknown record fields, category and fixed protection, role switching, CRUD, dedup and explicit summary and merge. No new database. node tests/memory-business.browser.mjs passed with isolated browser and intercepted HTTP. node tests/memory-space-v5-phase1.browser.mjs passed 8 sizes, dynamic roles replacing static sample selectors. No external AI or device validation. Revert adapter and markup together.

@@ -82,6 +82,11 @@ try {
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(`${width}x${height}: ${error.message}`));
+    await page.addInitScript(()=>{
+      localStorage.ai_custom_characters=JSON.stringify([{id:'aki',name:'Aki'},{id:'amber',name:'Amber'}]);
+      localStorage.chat_history_aki=JSON.stringify([{text:'first'},{text:'second'}]);
+      localStorage.chat_history_amber=JSON.stringify([{text:'third',time:'2026-09-15T12:00:00'}]);
+    });
     await page.goto(PAGE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('#phoneTheme .avatar-strip .strip-item', { timeout: 10000 });
     await page.waitForTimeout(450);
@@ -110,10 +115,10 @@ try {
     }
 
     if (width === 412) {
-      await page.locator('#block_a2 .m-head').click();
+      await page.locator('#block_entry1 .m-head').click();
       await page.waitForFunction(() => {
-        const content = document.querySelector('#block_a2 .m-content');
-        return document.querySelector('#block_a2').classList.contains('active') &&
+        const content = document.querySelector('#block_entry1 .m-content');
+        return document.querySelector('#block_entry1').classList.contains('active') &&
           content.getBoundingClientRect().height > 40;
       }, null, { timeout: 3000 });
 
@@ -126,7 +131,7 @@ try {
       await page.locator('.mao-index-trigger').click();
       await page.waitForSelector('#maoIndex', { state: 'hidden' });
 
-      await page.locator('#block_a1 .mao-record-trigger').click();
+      await page.locator('#block_entry0 .mao-record-trigger').click();
       await page.waitForSelector('#maoRecordMenu[open]');
       await page.locator('#maoRecordClose').click();
       await page.waitForSelector('#maoRecordMenu', { state: 'hidden' });
@@ -140,11 +145,10 @@ try {
 
       await page.locator('.strip-item').nth(1).click();
       await page.waitForFunction(() => {
-        const aki = document.querySelector('#aki-data');
-        const amber = document.querySelector('#amber-data');
-        return getComputedStyle(aki).display === 'none' && getComputedStyle(amber).display !== 'none';
+        return document.querySelector('.strip-item.active').dataset.role==='amber' &&
+          document.querySelector('#memList .m-text').textContent==='third';
       });
-      assert.match(await page.locator('#amber-data .m-date').first().innerText(), /09\.15/);
+      assert.match(await page.locator('#memList .m-date').first().innerText(), /09\.15/);
 
       await page.goto(`${BASE_URL}/index.html`, { waitUntil: 'networkidle' });
       await page.locator('[data-name="记忆"]').click();
