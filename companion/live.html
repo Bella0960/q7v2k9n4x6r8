@@ -601,8 +601,19 @@ $('followBtn').addEventListener('click',()=>{
 });
 
 /* ========== 顶部按钮 ========== */
-$('backBtn').addEventListener('click',()=>history.length>1?history.back():location.href='../index.html');
-$('closeBtn').addEventListener('click',()=>history.length>1?history.back():location.href='../index.html');
+function hasInternalReferrer(){
+  try{
+    if(history.length <= 1 || !document.referrer) return false;
+    var ref=new URL(document.referrer);
+    return ref.origin===location.origin && ref.pathname!==location.pathname;
+  }catch(e){return false;}
+}
+function leaveRoom(){
+  if(hasInternalReferrer()) history.back();
+  else location.href='../index.html';
+}
+$('backBtn').addEventListener('click',leaveRoom);
+$('closeBtn').addEventListener('click',leaveRoom);
 $('shareBtn').addEventListener('click',()=>toast('链接已复制，快去分享吧'));
 
 /* ========== 在线人数波动 ========== */

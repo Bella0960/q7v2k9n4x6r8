@@ -15,7 +15,9 @@ try {
  ['tutorial',1,'tutorial/tutorial-v19-guide-v4.html','#menuList .menu-item','#headerTag'],
  ['settings',1,'settings/settings.html','.lp-item',null],
  ['chat',0,'chat/v21/home.html','#p-home','[aria-label="返回桌面"]'],
- ['novelstudio',2,'novel/novel.html','body',null]];
+ ['novelstudio',2,'novel/novel.html','body',null],
+ ['inspect',0,'inspect-phone/select.html','#roles','#backHome'],
+ ['live_room',1,'companion/live.html','.live-room','#backBtn']];
  await p.goto(home);
  await p.evaluate(()=>{
   localStorage.ai_custom_characters=JSON.stringify([{id:'a',name:'A'}]);
@@ -36,8 +38,14 @@ try {
    console.log('landing',p.url().split('/').at(-1).split('?')[0]);
    await p.waitForURL(u=>u.pathname==='/index.html'||u.pathname==='/'); console.log('RETURN',id);
  }
+ await p.evaluate(()=>localStorage.removeItem('ai_custom_characters'));
+ await p.goto(server.origin+'/inspect-phone/select.html');
+ await p.waitForSelector('#backHome');
+ await p.tap('#backHome');
+ await p.waitForURL(u=>u.pathname==='/index.html'||u.pathname==='/');
+ console.log('RETURN inspect-empty');
  if(!process.env.ONLY||process.env.ONLY.includes('sizes')){
- for(const [, ,url,ready] of [...apps.slice(0,5),['',0,'novel/workshop.html','.global-nav']]){
+ for(const [, ,url,ready] of [...apps.slice(0,5),['',0,'inspect-phone/select.html','#roles'],['',0,'companion/live.html','.live-room'],['',0,'novel/workshop.html','.global-nav']]){
    await p.goto(server.origin+'/'+url);await p.waitForSelector(ready,{state:'attached'});
    const issues=[];
    for(const width of [360,375,390,393,412,430,600,768]){
