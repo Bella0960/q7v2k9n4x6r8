@@ -1,0 +1,4667 @@
+{
+  "scannedAt": "2026-12-17T19:49:16.131Z",
+  "root": "D:\\MAOMAO\\worktrees\\mao-public-1218",
+  "fileCount": 939,
+  "htmlCount": 147,
+  "htmlByTop": {
+    "account": 3,
+    "admin": 2,
+    "beauty": 1,
+    "cafe": 1,
+    "chat": 25,
+    "companion": 3,
+    "couple": 1,
+    "design": 1,
+    "desktop": 1,
+    "diary": 2,
+    "docs": 27,
+    "encounter": 1,
+    "envelope": 1,
+    "forum": 8,
+    "games": 7,
+    "growth": 1,
+    "(root)": 1,
+    "inspect-phone": 2,
+    "library": 1,
+    "luck-room": 1,
+    "memory-space": 1,
+    "music": 1,
+    "novel": 14,
+    "poster": 1,
+    "previews": 2,
+    "profile": 2,
+    "settings": 10,
+    "shared": 1,
+    "theme-store": 1,
+    "theme-studio": 1,
+    "tools": 1,
+    "travel": 1,
+    "tutorial": 2,
+    "visual-proof": 4,
+    "wallet": 8,
+    "worldbook": 7
+  },
+  "html": [
+    {
+      "path": "account/bootstrap.html",
+      "title": "MAO · 创作者初始化",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "account/index.html",
+      "title": "MAO · 私人空间",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "account/manage.html",
+      "title": "MAO · 账号管理",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "admin/admin-center.html",
+      "title": "管理中心 · 小手机",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "admin/cloud.html",
+      "title": "云端诊断",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "beauty/beauty.html",
+      "title": "聊天美化 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "cafe/cafe.html",
+      "title": "小店经营",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "chat/call/call-settings.html",
+      "title": "通话设置 · 小手机",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "chat/call/call-ui.html",
+      "title": "语音通话",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "chat/call/call.html",
+      "title": "通话中 · 小手机",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/avatar-manager.html",
+      "title": "头像管理 · 对话设置",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/chat-detail.html",
+      "title": "聊天详情",
+      "scripts": 61,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/chat-search.html",
+      "title": "查找记录 · 小手机",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/chat-settings.html",
+      "title": "对话设置 · 小手机",
+      "scripts": 11,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/chat.html",
+      "title": "聊天 · 小手机",
+      "scripts": 15,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/cloud-inbox.html",
+      "title": "角色云端消息",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/files.html",
+      "title": "共享档案 · 小手机",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "chat/chat/group-play.html",
+      "title": "群聊玩法 · 小手机",
+      "scripts": 13,
+      "dataApps": []
+    },
+    {
+      "path": "chat/contacts/contacts.html",
+      "title": "通讯录",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "chat/contacts/npc-friends.html",
+      "title": "NPC 好友申请",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "chat/contacts/real-chat.html",
+      "title": "真人聊天 · MAOMAO",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "chat/contacts/real-friends.html",
+      "title": "真人好友",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "chat/contacts/scan-friend.html",
+      "title": "扫一扫 · 好友",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "chat/date/date.html",
+      "title": "线下模式 · 沉浸式剧情",
+      "scripts": 14,
+      "dataApps": []
+    },
+    {
+      "path": "chat/date/journey.html",
+      "title": "短线下 · 赴约",
+      "scripts": 12,
+      "dataApps": []
+    },
+    {
+      "path": "chat/footprint/footprint.html",
+      "title": "角色足迹",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "chat/moments/moments.html",
+      "title": "空间 · 小手机",
+      "scripts": 17,
+      "dataApps": []
+    },
+    {
+      "path": "chat/moments/my-moments.html",
+      "title": "我的主页 · 小手机",
+      "scripts": 9,
+      "dataApps": []
+    },
+    {
+      "path": "chat/shake/shake.html",
+      "title": "摇一摇",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "chat/sticker/sticker-manager.html",
+      "title": "表情包库",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "chat/v21/home.html",
+      "title": "V19 R34 — Chat Home / Drawer / Full Lyric",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "chat/v21/r21.html",
+      "title": "Archive — 冷感档案交互样机",
+      "scripts": 15,
+      "dataApps": []
+    },
+    {
+      "path": "companion/companion.html",
+      "title": "陪伴日历 · MAOER",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "companion/live.html",
+      "title": "直播间 · MAOER",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "companion/rituals.html",
+      "title": "角色陪伴 · MAOMAO",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "couple/couple.html",
+      "title": "情侣空间",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "design/note-ribbon-gallery.html",
+      "title": "小手机 · 音符丝带 / 记忆长廊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "desktop/widgets.html",
+      "title": "挂件管理",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "diary/diary-v19-hidden-functions-v4.html",
+      "title": "Archive — 冷感档案交互样机",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "diary/diary.html",
+      "title": "日记 · 小手机",
+      "scripts": 8,
+      "dataApps": []
+    },
+    {
+      "path": "docs/audit-report.html",
+      "title": "phone-app 前端审计修复总结报告",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/01/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/01/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/02/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/02/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/03/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/03/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/04/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/04/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/05/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/05/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/06/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/06/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/07/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/07/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/08/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/08/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/09/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/09/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/10/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/10/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/11/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/11/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/12/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/12/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/13/embedded-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/13/source-body.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "encounter/encounter.html",
+      "title": "邂逅 · 人物卡",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "envelope/envelope.html",
+      "title": "信封 · 私人信件",
+      "scripts": 8,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-detail.html",
+      "title": "讨论档案 — 帖子详情",
+      "scripts": 11,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-editorial.html",
+      "title": "FORUM — 讨论档案",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-my-content.html",
+      "title": "个人档案 · 栏目",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-notifications.html",
+      "title": "消息通知",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-profile.html",
+      "title": "我的主页",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum-settings.html",
+      "title": "论坛设置",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "forum/forum.html",
+      "title": "FORUM — 讨论档案",
+      "scripts": 11,
+      "dataApps": []
+    },
+    {
+      "path": "forum/post-create.html",
+      "title": "发表动态",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "games/cooking.html",
+      "title": "投喂厨房 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "games/diagnose.html",
+      "title": "案件进度诊断",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "games/force-unlock.html",
+      "title": "强制解锁第二个案子",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "games/games.html",
+      "title": "游戏大厅",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "games/reset-cases.html",
+      "title": "重置案件进度",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "games/story-create.html",
+      "title": "自制剧本 · 故事剧场",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "games/story.html",
+      "title": "故事剧场",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "growth/growth.html",
+      "title": "共同成长",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "index.html",
+      "title": "MAo",
+      "scripts": 10,
+      "dataApps": []
+    },
+    {
+      "path": "inspect-phone/phone.html",
+      "title": "查手机",
+      "scripts": 11,
+      "dataApps": [
+        "album",
+        "notes",
+        "forum",
+        "settings",
+        "chat",
+        "browser"
+      ]
+    },
+    {
+      "path": "inspect-phone/select.html",
+      "title": "选择查看的角色",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "library/library.html",
+      "title": "阅读",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "luck-room/luck-room.html",
+      "title": "一点运气 · MAOMAO",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "memory-space/memory-original-plus-v5.html",
+      "title": "Memory Interactive — Archive Cold Minimal",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "music/music.html",
+      "title": "音乐 · Music",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-achievements.html",
+      "title": "创作成就 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-bible.html",
+      "title": "故事资料库 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-continuity.html",
+      "title": "一致性检查 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-detail.html",
+      "title": "作品详情 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-editor.html",
+      "title": "正文编辑室 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-live-room.html",
+      "title": "码字直播间 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-me.html",
+      "title": "作者主页 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-planning.html",
+      "title": "章节策划 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-read.html",
+      "title": "阅读 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-readers.html",
+      "title": "作者模拟器 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-setup.html",
+      "title": "作品设定 · 小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel-stats.html",
+      "title": "写作统计 · 小说工坊",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "novel/novel.html",
+      "title": "小说工坊",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "novel/workshop.html",
+      "title": "Novel Workshop — Mao.",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "poster/poster.html",
+      "title": "VISUAL ARCHIVE · 互动海报",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "previews/diary-redesign-v2.html",
+      "title": "日记 · 预览",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "previews/diary-redesign.html",
+      "title": "日记 · 独立预览",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "profile/edit-profile.html",
+      "title": "编辑资料 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "profile/profile.html",
+      "title": "我的 · 小手机",
+      "scripts": 7,
+      "dataApps": []
+    },
+    {
+      "path": "settings/appearance.html",
+      "title": "Appearance · 外观",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "settings/backup-center.html",
+      "title": "Settings · 设置",
+      "scripts": 11,
+      "dataApps": []
+    },
+    {
+      "path": "settings/cloud-push.html",
+      "title": "云端推送 · Settings",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "settings/font-settings.html",
+      "title": "字体设置",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "settings/icon-settings.html",
+      "title": "Icons · 自定义图标",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "settings/image-generation.html",
+      "title": "角色生图 · MAOMAO",
+      "scripts": 10,
+      "dataApps": []
+    },
+    {
+      "path": "settings/mcp-connections.html",
+      "title": "MCP 连接 · 设置",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "settings/minimax-tts.html",
+      "title": "MiniMax 语音合成 · 设置",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "settings/settings.html",
+      "title": "System Terminal",
+      "scripts": 8,
+      "dataApps": []
+    },
+    {
+      "path": "settings/sound-settings.html",
+      "title": "音效设置",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "shared/generated/chat-home-r34-drawer.html",
+      "title": "",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "theme-store/theme-store.html",
+      "title": "主题商城",
+      "scripts": 9,
+      "dataApps": []
+    },
+    {
+      "path": "theme-studio/theme-studio.html",
+      "title": "主题工作台",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "tools/api-logs.html",
+      "title": "API 调用记录 · 小手机",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "travel/dream-travel.html",
+      "title": "触梦旅行 · 小手机",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "tutorial/tutorial-v19-guide-v4.html",
+      "title": "Tutorial - 保姆级生存指南",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "tutorial/tutorial.html",
+      "title": "教程 · 小手机",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "visual-proof/settings-before-wire.html",
+      "title": "System Terminal",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "visual-proof/settings-pre-native.html",
+      "title": "System Terminal",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "visual-proof/settings-pre-v9-backup.html",
+      "title": "Settings · 设置",
+      "scripts": 10,
+      "dataApps": []
+    },
+    {
+      "path": "visual-proof/v9-shell.html",
+      "title": "System Terminal",
+      "scripts": 0,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/close-pay.html",
+      "title": "亲密付 · 小手机",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/family-cards.html",
+      "title": "赠予卡包 · 小手机",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/finance.html",
+      "title": "记账",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/shop-admin.html",
+      "title": "店铺管理",
+      "scripts": 1,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/shop.html",
+      "title": "商店",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/takeout.html",
+      "title": "外卖 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/wallet-satisfied-v1.html",
+      "title": "钱包",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "wallet/wallet.html",
+      "title": "钱包 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/characters/characters.html",
+      "title": "角色管理",
+      "scripts": 18,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/mask/mask.html",
+      "title": "设定管理",
+      "scripts": 3,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/memory/memory-legacy.html",
+      "title": "记忆空间 · 小手机",
+      "scripts": 9,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/memory/memory.html",
+      "title": "Memory Interactive — Archive Cold Minimal",
+      "scripts": 6,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/settings/regex-settings.html",
+      "title": "正则规则",
+      "scripts": 2,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/settings/rp-protocol.html",
+      "title": "全局伴侣协议 · 小手机",
+      "scripts": 4,
+      "dataApps": []
+    },
+    {
+      "path": "worldbook/worldbook/worldbook.html",
+      "title": "世界书 · 小手机",
+      "scripts": 5,
+      "dataApps": []
+    }
+  ],
+  "storageKeys": {
+    "ai_custom_characters": {
+      "count": 124,
+      "files": [
+        "beauty/beauty.html",
+        "cafe/cafe.html",
+        "chat/call/call-overlay.js",
+        "chat/call/v19-call-receipt.js",
+        "chat/chat/avatar-manager.js",
+        "chat/chat/chat.html",
+        "chat/chat/js/chat-fanwai.js",
+        "chat/date/date.html"
+      ]
+    },
+    "myProfile": {
+      "count": 40,
+      "files": [
+        "chat/call/call-overlay.js",
+        "chat/chat/chat-detail.html",
+        "chat/chat/js/chat-fanwai.js",
+        "chat/date/date.html",
+        "chat/date/journey.html",
+        "chat/moments/moments.html",
+        "forum/forum-profile.html",
+        "forum/post-create.html"
+      ]
+    },
+    "api_settings": {
+      "count": 35,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/date/date.html",
+        "chat/date/journey.html",
+        "companion/live.html",
+        "companion/rituals.html",
+        "forum/post-create.html",
+        "perf/payload.mjs",
+        "perf/v19-5000-window.mjs"
+      ]
+    },
+    "phone_groups": {
+      "count": 32,
+      "files": [
+        "chat/call/call-overlay.js",
+        "chat/chat/chat-detail.html",
+        "chat/chat/chat-settings.html",
+        "chat/chat/chat.html",
+        "chat/chat/group-play.html",
+        "chat/chat/js/chat-fanwai.js",
+        "chat/contacts/contacts.html",
+        "shared/js/group-governance.js"
+      ]
+    },
+    "chat_history_": {
+      "count": 31,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/chat/chat-search.html",
+        "chat/chat/chat.html",
+        "chat/chat/files.html",
+        "chat/chat/js/chat-extras.js",
+        "couple/couple.html",
+        "perf/ab.mjs",
+        "perf/bench.mjs"
+      ]
+    },
+    "phone_current_contact": {
+      "count": 27,
+      "files": [
+        "chat/contacts/npc-friends.html",
+        "chat/date/date.html",
+        "chat/date/journey.html",
+        "companion/live.html",
+        "perf/ab.mjs",
+        "perf/bench.mjs",
+        "perf/curve.mjs",
+        "perf/fixab-regression.mjs"
+      ]
+    },
+    "phone_data_v2": {
+      "count": 18,
+      "files": [
+        "perf/ab.mjs",
+        "perf/bench.mjs",
+        "perf/curve.mjs",
+        "perf/fixab-regression.mjs",
+        "perf/fixc-regression.mjs",
+        "perf/fixd.mjs",
+        "perf/gate.mjs",
+        "perf/payload.mjs"
+      ]
+    },
+    "api_active_profile": {
+      "count": 16,
+      "files": [
+        "settings/js/r3-sections.js",
+        "settings/js/r3-subpages.js",
+        "settings/js/settings.js",
+        "settings/js/v9-real-bridge.js",
+        "shared/js/chat-v21-chat-runtime.js",
+        "shared/js/phone/phone_storage.js",
+        "tests/api-config-mobile.browser.mjs",
+        "tests/api-config-tools.test.mjs"
+      ]
+    },
+    "api_profiles_v1": {
+      "count": 15,
+      "files": [
+        "settings/js/r3-sections.js",
+        "settings/js/r3-subpages.js",
+        "settings/js/settings.js",
+        "settings/js/v9-real-bridge.js",
+        "shared/js/phone/phone_storage.js",
+        "tests/api-config-mobile.browser.mjs",
+        "tests/api-config-tools.test.mjs",
+        "tests/api-settings-editorial-browser.mjs"
+      ]
+    },
+    "regex_rules": {
+      "count": 10,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/phone/chat-regex-policy.js",
+        "tests/regex-editor-ui.test.mjs",
+        "tests/settings-r3-rules.browser.mjs",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-A-backup.mjs",
+        "visual-proof/_verify-business.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "active_font_preset_id": {
+      "count": 9,
+      "files": [
+        "settings/font-settings.html",
+        "settings/js/backup.js",
+        "settings/js/v9-real-bridge.js",
+        "shared/js/appearance-runtime.js",
+        "shared/js/font-loader.js",
+        "tests/r3-accounts.browser.mjs",
+        "theme-store/collection-store.js",
+        "theme-store/theme-store.html"
+      ]
+    },
+    "phone_worldbooks": {
+      "count": 9,
+      "files": [
+        "perf/payload.mjs",
+        "shared/js/phone/chat-role-context.js",
+        "shared/js/phone/chat-scheduled-role-context.js",
+        "shared/js/phone/phone_storage.js",
+        "tests/envelope-async-ownership.browser.mjs",
+        "tests/phone-app-transport.browser.mjs",
+        "tests/stage11/stage11-viewport-suite.mjs",
+        "tests/worldbook-storage-sync-account.r39.browser.mjs"
+      ]
+    },
+    "sticker_libraries": {
+      "count": 9,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/chat/chat-settings.html",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-A-backup.mjs",
+        "visual-proof/_verify-B2-isolation.mjs",
+        "visual-proof/_verify-C-sticker-chat.mjs",
+        "visual-proof/_verify-shadow-sticker.mjs",
+        "visual-proof/_verify-sticker-backup-media.mjs"
+      ]
+    },
+    "font_size_global": {
+      "count": 8,
+      "files": [
+        "settings/font-settings.html",
+        "settings/js/v9-real-bridge.js",
+        "settings/settings.html",
+        "shared/js/font-loader.js",
+        "tests/desktop-icon-geometry.browser.mjs",
+        "visual-proof/_build-v9-shadow.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "forum_posts": {
+      "count": 8,
+      "files": [
+        "forum/forum-detail.html",
+        "forum/forum-my-content.html",
+        "forum/forum-profile.html",
+        "tests/backup-modules.test.mjs",
+        "tests/chat-atomic-multipage.browser.mjs",
+        "tests/forum-chat-blockers.test.mjs",
+        "tests/forum-media-mobile.mjs",
+        "tests/home-indicator-hit-area.test.mjs"
+      ]
+    },
+    "maomao_diary_entries_v1": {
+      "count": 8,
+      "files": [
+        "tests/diary-adapter.browser.mjs",
+        "tests/diary-author-isolation.browser.test.mjs",
+        "tests/diary-storage-trust.test.mjs",
+        "tests/diary-storage.browser.mjs",
+        "tests/diary-v19-phase1.browser.mjs",
+        "tests/diary-v19-phase2-data.browser.mjs",
+        "visual-proof/_data.mjs",
+        "visual-proof/_verify-diary-v4.mjs"
+      ]
+    },
+    "workData": {
+      "count": 8,
+      "files": [
+        "chat/chat/js/chat-extras.js",
+        "shared/js/phone/phone_context.js",
+        "tests/stage11/stage11-chat-pay-suite.mjs",
+        "tests/stage11/stage11-chrome61-locks-suite.mjs",
+        "tests/wallet-closepay.browser.mjs",
+        "tests/wallet-satisfied-v1.browser.mjs",
+        "tests/wallet-transaction.browser.mjs",
+        "wallet/wallet.html"
+      ]
+    },
+    "chat_reply_language": {
+      "count": 7,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "settings/backup-center.html",
+        "settings/js/v9-real-bridge.js",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/settings-pre-v9-backup.html",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "chat_rp_protocol_": {
+      "count": 7,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/phone/chat-role-context.js",
+        "shared/js/phone/phone_context.js",
+        "tests/chat-persona-sources-mandatory.test.mjs",
+        "tests/context-assembler.test.mjs",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "finance_records": {
+      "count": 7,
+      "files": [
+        "shared/js/phone/phone_storage.js",
+        "tests/wallet-closepay.browser.mjs",
+        "tests/wallet-transaction.browser.mjs",
+        "wallet/finance.html",
+        "wallet/shop-admin.html",
+        "wallet/shop.html",
+        "wallet/takeout.html"
+      ]
+    },
+    "maomao_chat_theme_preset": {
+      "count": 7,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "tests/atmosphere-theme-browser.mjs",
+        "tests/beauty-theme-entries-browser.mjs",
+        "tests/chat-bottom-ui.browser.mjs",
+        "tests/chat-light-surfaces-browser.mjs",
+        "tests/moments-publication.browser.mjs",
+        "tests/wechat-theme-browser.mjs"
+      ]
+    },
+    "maomao_color_mode": {
+      "count": 7,
+      "files": [
+        "settings/backup-center.html",
+        "settings/cloud-push.html",
+        "settings/js/v9-real-bridge.js",
+        "tests/r91-v11-product.browser.mjs",
+        "visual-proof/_verify-inc16-smoke.mjs",
+        "visual-proof/_verify-settings-tools-dark.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "maomao_detective_progress_v1": {
+      "count": 7,
+      "files": [
+        "games/force-unlock.html",
+        "games/games.html",
+        "games/js/immersive-v21.js",
+        "tests/case-unlock-fixed.mjs",
+        "tests/case-unlock-repro.mjs",
+        "tests/case-unlock-stuck.mjs",
+        "tests/games-storage-trust.test.mjs"
+      ]
+    },
+    "maomao_theme": {
+      "count": 7,
+      "files": [
+        "settings/appearance.html",
+        "shared/js/liquid-glass-controls.js",
+        "tests/desktop-icon-geometry.browser.mjs",
+        "visual-proof/_build-v9-shadow.mjs",
+        "visual-proof/_verify-A-backup.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "moments": {
+      "count": 7,
+      "files": [
+        "forum/post-create.html",
+        "profile/profile.html",
+        "shared/js/chat-v21-chat-runtime.js",
+        "shared/js/phone/moments-chat-action.js",
+        "shared/js/phone/phone_storage.js",
+        "tests/chat-worldbook-e2e-injection.r34.test.mjs",
+        "tests/moments-publication.browser.mjs"
+      ]
+    },
+    "appearance_settings": {
+      "count": 6,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/05/embedded.js",
+        "settings/settings.html",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_build-v9-shadow.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "chat_history_g1": {
+      "count": 6,
+      "files": [
+        "tests/chat-call-title.browser.test.mjs",
+        "tests/group-game-boundary.test.mjs",
+        "tests/group-game-chat-receipts.test.mjs",
+        "tests/late-request-ownership.r60.browser.mjs",
+        "tests/stage11/stage11-chat-group-suite.mjs",
+        "tests/v19-call-receipts.browser.mjs"
+      ]
+    },
+    "chat_history_r1": {
+      "count": 6,
+      "files": [
+        "tests/r91-delivery-037-phone-navigation.browser.test.mjs",
+        "tests/stage11/stage11-chat-music-suite.mjs",
+        "tests/stage11/stage11-chat-pay-suite.mjs",
+        "tests/stage11/stage11-chat-private-suite.mjs",
+        "tests/stage11/stage11-chat-settings-suite.mjs",
+        "tests/stage11/stage11-chrome61-locks-suite.mjs"
+      ]
+    },
+    "chat_memories_": {
+      "count": 6,
+      "files": [
+        "perf/payload.mjs",
+        "shared/js/phone/memory_recall.js",
+        "shared/js/phone/memory_space_v2.js",
+        "shared/js/phone/phone_storage.js",
+        "tests/storage-quota-reliability.test.mjs",
+        "worldbook/memory/memory-legacy.html"
+      ]
+    },
+    "custom_font_url": {
+      "count": 6,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "settings/font-settings.html",
+        "shared/js/appearance-runtime.js",
+        "shared/js/font-loader.js",
+        "theme-store/collection-store.js",
+        "theme-store/theme-store.html"
+      ]
+    },
+    "ds_layout_v14": {
+      "count": 6,
+      "files": [
+        "tests/desktop-icon-geometry.browser.mjs",
+        "tests/desktop-personalization.browser.mjs",
+        "tests/desktop-photo-storage.browser.mjs",
+        "tests/desktop-widget-catalog.browser.mjs",
+        "tests/stage04-market-integration-browser.mjs",
+        "theme-store/market-expansion.js"
+      ]
+    },
+    "immCasesDone": {
+      "count": 6,
+      "files": [
+        "games/force-unlock.html",
+        "games/games.html",
+        "games/js/immersive-v21.js",
+        "tests/case-unlock-fixed.mjs",
+        "tests/case-unlock-repro.mjs",
+        "tests/case-unlock-stuck.mjs"
+      ]
+    },
+    "maomao_game_role": {
+      "count": 6,
+      "files": [
+        "games/diagnose.html",
+        "games/force-unlock.html",
+        "games/games.html",
+        "games/js/immersive-v21.js",
+        "tests/detective-case-unlock.test.mjs",
+        "tests/games-storage.browser.mjs"
+      ]
+    },
+    "minimax_tts_config": {
+      "count": 6,
+      "files": [
+        "shared/js/chat-tts.js",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-business.mjs",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs",
+        "visual-proof/_verify-settings-v9-tts-schema.mjs"
+      ]
+    },
+    "settings_statusbar": {
+      "count": 6,
+      "files": [
+        "index.html",
+        "settings/backup-center.html",
+        "shared/js/native-feel.js",
+        "tests/global-statusbar-browser.mjs",
+        "tests/music-mobile-browser.mjs",
+        "visual-proof/settings-pre-v9-backup.html"
+      ]
+    },
+    "api_call_logs": {
+      "count": 5,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/chat/chat-settings.html",
+        "forum/post-create.html",
+        "shared/js/phone/phone_storage.js",
+        "tools/api-logs.html"
+      ]
+    },
+    "chat_history_role_a": {
+      "count": 5,
+      "files": [
+        "tests/backup-b0406-media-complete.browser.mjs",
+        "tests/backup-restore-midimport-rollback.browser.mjs",
+        "tests/backup-restore-r46.browser.mjs",
+        "tests/chat-worldbook-block.browser.mjs",
+        "tests/chat-worldbook-e2e-injection.r34.test.mjs"
+      ]
+    },
+    "chat_worldbooks_": {
+      "count": 5,
+      "files": [
+        "library/library.html",
+        "perf/payload.mjs",
+        "shared/js/mao-notebook.js",
+        "shared/js/phone/chat-role-context.js",
+        "tests/worldbook-storage-sync-account.r39.browser.mjs"
+      ]
+    },
+    "moments_notifications": {
+      "count": 5,
+      "files": [
+        "chat/moments/moments.html",
+        "chat/moments/my-moments.html",
+        "forum/forum-notifications.html",
+        "forum/post-create.html",
+        "shared/js/phone/phone_storage.js"
+      ]
+    },
+    "settings_dark_mode": {
+      "count": 5,
+      "files": [
+        "admin/cloud.html",
+        "settings/backup-center.html",
+        "settings/cloud-push.html",
+        "tests/admin-cloud-mobile.browser.mjs",
+        "visual-proof/settings-pre-v9-backup.html"
+      ]
+    },
+    "system-terminal-protocol-preview": {
+      "count": 5,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html",
+        "visual-proof/_verify-business.mjs"
+      ]
+    },
+    "system-terminal-regex-preview": {
+      "count": 5,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html",
+        "visual-proof/_verify-business.mjs"
+      ]
+    },
+    "system-terminal-tts-preview": {
+      "count": 5,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html",
+        "visual-proof/_verify-business.mjs"
+      ]
+    },
+    "call_dnd": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/chat-v21-chat-runtime.js",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "call_video_bg": {
+      "count": 4,
+      "files": [
+        "chat/call/call-overlay.js",
+        "chat/call/call.html",
+        "visual-proof/_verify-settings-v9-integration.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "char_peek_enabled": {
+      "count": 4,
+      "files": [
+        "diary/diary.html",
+        "tests/diary-author-isolation.browser.test.mjs",
+        "tests/diary-storage-trust.test.mjs",
+        "wallet/finance.html"
+      ]
+    },
+    "chat_history_a": {
+      "count": 4,
+      "files": [
+        "tests/backup-modules.test.mjs",
+        "tests/chat-atomic-multipage.browser.mjs",
+        "tests/chat-r21-blocked.browser.mjs",
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "chat_history_TEST_M_A": {
+      "count": 4,
+      "files": [
+        "visual-proof/_shots-memory-v5.mjs",
+        "visual-proof/_smoke-memory-v5.mjs",
+        "visual-proof/_verify-memory-v5-fn.mjs",
+        "visual-proof/_verify-memory-v5-visual.mjs"
+      ]
+    },
+    "chat_memories_TEST_M_A": {
+      "count": 4,
+      "files": [
+        "visual-proof/_shots-memory-v5.mjs",
+        "visual-proof/_smoke-memory-v5.mjs",
+        "visual-proof/_verify-memory-v5-fn.mjs",
+        "visual-proof/_verify-memory-v5-visual.mjs"
+      ]
+    },
+    "chat_mode_": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/chat/js/chat-extras.js",
+        "chat/date/date.html",
+        "chat/date/journey.html"
+      ]
+    },
+    "chat_summary_auto_": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "memory-space/js/memory-business.js",
+        "worldbook/memory/memory-legacy.html",
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "chat_summary_interval_": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "memory-space/js/memory-business.js",
+        "worldbook/memory/memory-legacy.html",
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "chat_summary_processed_": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "memory-space/js/memory-business.js",
+        "worldbook/memory/memory-legacy.html",
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "close_pay": {
+      "count": 4,
+      "files": [
+        "tests/wallet-closepay.browser.mjs",
+        "wallet/js/wallet-ledger.js",
+        "wallet/shop.html",
+        "wallet/takeout.html"
+      ]
+    },
+    "cloud_devices": {
+      "count": 4,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/04/embedded.js",
+        "settings/settings.html",
+        "tests/r3-accounts.browser.mjs",
+        "tests/stage11/stage11-global-settings-suite.mjs"
+      ]
+    },
+    "forum_config": {
+      "count": 4,
+      "files": [
+        "forum/forum-detail.html",
+        "forum/forum-settings.html",
+        "forum/forum.html",
+        "tests/settings-r3-backup16.browser.mjs"
+      ]
+    },
+    "sound_char_": {
+      "count": 4,
+      "files": [
+        "chat/chat/chat-settings.html",
+        "settings/js/v9-real-bridge.js",
+        "shared/js/sound-system.js",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "system-terminal-role-depth-preview": {
+      "count": 4,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html"
+      ]
+    },
+    "system-terminal-role-image-preview": {
+      "count": 4,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html"
+      ]
+    },
+    "system-terminal-subpages-v1": {
+      "count": 4,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html"
+      ]
+    },
+    "system-terminal-voice-bindings-preview": {
+      "count": 4,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html"
+      ]
+    },
+    "system-terminal-wallpaper-preview": {
+      "count": 4,
+      "files": [
+        "settings/settings.html",
+        "visual-proof/settings-before-wire.html",
+        "visual-proof/settings-pre-native.html",
+        "visual-proof/v9-shell.html"
+      ]
+    },
+    "call_ai_initiate": {
+      "count": 3,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/chat-v21-chat-runtime.js",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "call_default_type": {
+      "count": 3,
+      "files": [
+        "chat/call/call-overlay.js",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "call_ringtone": {
+      "count": 3,
+      "files": [
+        "chat/call/call-overlay.js",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "call_volume": {
+      "count": 3,
+      "files": [
+        "settings/js/r3-subpages.js",
+        "shared/js/sound-system.js",
+        "tests/settings-r3-subpages.browser.mjs"
+      ]
+    },
+    "chat_blocked_ids": {
+      "count": 3,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "tests/chat-r21-blocked.browser.mjs",
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_experience_settings": {
+      "count": 3,
+      "files": [
+        "shared/js/haptics.js",
+        "tests/settings-r3-subpages.browser.mjs",
+        "tests/stage11/stage11-global-settings-suite.mjs"
+      ]
+    },
+    "chat_list_cover_migrated_v1": {
+      "count": 3,
+      "files": [
+        "shared/js/chat-home-r34-drawer.js",
+        "shared/js/chat-v21-bridge.js",
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "chat_list_cover_v1": {
+      "count": 3,
+      "files": [
+        "shared/js/chat-v21-bridge.js",
+        "tests/atmosphere-theme-browser.mjs",
+        "tests/chat-bottom-ui.browser.mjs"
+      ]
+    },
+    "chat_stream_enabled": {
+      "count": 3,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "custom_font_color": {
+      "count": 3,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "settings/font-settings.html",
+        "shared/js/font-loader.js"
+      ]
+    },
+    "custom_font_weight": {
+      "count": 3,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-inc16-smoke.mjs",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "home_desktop_opacity": {
+      "count": 3,
+      "files": [
+        "desktop/js/script.js",
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "home_icon_presets_v1": {
+      "count": 3,
+      "files": [
+        "tests/desktop-personalization.browser.mjs",
+        "tests/market-storefront-browser.mjs",
+        "theme-store/storefront.js"
+      ]
+    },
+    "mao.cloud.device": {
+      "count": 3,
+      "files": [
+        "chat/chat/cloud-inbox.js",
+        "chat/contacts/real-friends.html",
+        "tests/cloud-message-workerd.runtime.mjs"
+      ]
+    },
+    "maomao_cafe_state_v1": {
+      "count": 3,
+      "files": [
+        "cafe/cafe.html",
+        "tests/cafe-app-contract.test.mjs",
+        "tests/cafe-partner-decision.browser.mjs"
+      ]
+    },
+    "maomao_chat_list_theme_preset_v1": {
+      "count": 3,
+      "files": [
+        "tests/atmosphere-theme-browser.mjs",
+        "tests/market-collection.test.mjs",
+        "tests/wechat-theme-browser.mjs"
+      ]
+    },
+    "maomao_haptics_enabled_v1": {
+      "count": 3,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "music_local_tracks": {
+      "count": 3,
+      "files": [
+        "tests/music-mobile-browser.mjs",
+        "tests/music-player-state.browser.mjs",
+        "tests/settings-r3-backup16.browser.mjs"
+      ]
+    },
+    "music_state": {
+      "count": 3,
+      "files": [
+        "music/music.html",
+        "tests/music-mobile-browser.mjs",
+        "tests/music-player-state.browser.mjs"
+      ]
+    },
+    "sound_settings": {
+      "count": 3,
+      "files": [
+        "shared/js/sound-system.js",
+        "visual-proof/_verify-settings-v9-consumers.mjs",
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "beauty_chat_global_v1": {
+      "count": 2,
+      "files": [
+        "tests/chat-data-isolation.test.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "call_audio_input": {
+      "count": 2,
+      "files": [
+        "settings/js/r3-subpages.js",
+        "tests/settings-r3-subpages.browser.mjs"
+      ]
+    },
+    "call_audio_output": {
+      "count": 2,
+      "files": [
+        "settings/js/r3-subpages.js",
+        "tests/settings-r3-subpages.browser.mjs"
+      ]
+    },
+    "call_result_": {
+      "count": 2,
+      "files": [
+        "chat/call/call-ui.html",
+        "chat/call/call.html"
+      ]
+    },
+    "call_settings": {
+      "count": 2,
+      "files": [
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "char_last_wrote_": {
+      "count": 2,
+      "files": [
+        "diary/js/diary-actions.js",
+        "tests/diary-storage-trust.test.mjs"
+      ]
+    },
+    "chat_group_alias_": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "chat/chat/chat.html"
+      ]
+    },
+    "chat_group_notice_": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/nav.js"
+      ]
+    },
+    "chat_group_read_": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "chat_history_role-a": {
+      "count": 2,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs",
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "chat_history_role-A": {
+      "count": 2,
+      "files": [
+        "tests/chat-history-corruption-guard.test.mjs",
+        "tests/world-events-contract.test.mjs"
+      ]
+    },
+    "chat_history_solo": {
+      "count": 2,
+      "files": [
+        "tests/memory-space-cleanup.browser.test.mjs",
+        "tests/memory-space-cleanup.test.mjs"
+      ]
+    },
+    "chat_history_una1": {
+      "count": 2,
+      "files": [
+        "visual-proof/_verify-files.mjs",
+        "visual-proof/_verify-search.mjs"
+      ]
+    },
+    "chat_last_summary_": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "chat_memories_TEST_M_B": {
+      "count": 2,
+      "files": [
+        "visual-proof/_smoke-memory-v5.mjs",
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "chat_pin_": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat.html",
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "chat_proactive_contact_": {
+      "count": 2,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "chat_summary_pending_v1_": {
+      "count": 2,
+      "files": [
+        "worldbook/memory/memory-legacy.html",
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "chat_voice_id_": {
+      "count": 2,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "shared/js/chat-tts.js"
+      ]
+    },
+    "chat_worldbooks_g1": {
+      "count": 2,
+      "files": [
+        "tests/context-assembler.test.mjs",
+        "tests/group-speaker-page.browser.mjs"
+      ]
+    },
+    "chat_worldbooks_role_a": {
+      "count": 2,
+      "files": [
+        "tests/group-speaker-page.browser.mjs",
+        "tests/role-worldbook-bindings.test.mjs"
+      ]
+    },
+    "cloud_device_v1": {
+      "count": 2,
+      "files": [
+        "visual-proof/_capture-role-schedule-ui.mjs",
+        "visual-proof/_verify-v9-role-schedule.mjs"
+      ]
+    },
+    "currentPhoneContactId": {
+      "count": 2,
+      "files": [
+        "chat/contacts/npc-friends.html",
+        "shared/js/phone/npc-social.js"
+      ]
+    },
+    "custom_font_family": {
+      "count": 2,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "custom_font_latin": {
+      "count": 2,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "date_v5_scene_opts": {
+      "count": 2,
+      "files": [
+        "chat/date/date.html",
+        "visual-proof/_verify-date-v5.mjs"
+      ]
+    },
+    "dream_ticket_img_": {
+      "count": 2,
+      "files": [
+        "tests/travel-storage-trust.test.mjs",
+        "travel/dream-travel.html"
+      ]
+    },
+    "ds_clock_color": {
+      "count": 2,
+      "files": [
+        "index.html",
+        "tests/clock-palette-longpress.test.mjs"
+      ]
+    },
+    "font_size": {
+      "count": 2,
+      "files": [
+        "settings/font-settings.html",
+        "shared/js/font-loader.js"
+      ]
+    },
+    "footprint_coder-a": {
+      "count": 2,
+      "files": [
+        "tests/footprint-persona-json.test.mjs",
+        "tests/footprint-persona-mobile.browser.test.mjs"
+      ]
+    },
+    "forum_notifications": {
+      "count": 2,
+      "files": [
+        "forum/forum-notifications.html",
+        "shared/js/phone/phone_storage.js"
+      ]
+    },
+    "hidden_chat_dialog_ids": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "hidden_chat_group_ids": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat.html",
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "home_custom_wallpaper": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "tests/moments-publication.browser.mjs"
+      ]
+    },
+    "home_icon_active_preset_v1": {
+      "count": 2,
+      "files": [
+        "tests/desktop-personalization.browser.mjs",
+        "tests/market-storefront-browser.mjs"
+      ]
+    },
+    "home_icon_density": {
+      "count": 2,
+      "files": [
+        "settings/js/v9-real-bridge.js",
+        "visual-proof/_verify-settings-v9-stage4.mjs"
+      ]
+    },
+    "maomao_encounter_preferences_v1": {
+      "count": 2,
+      "files": [
+        "tests/encounter-browser.mjs",
+        "tests/encounter-contract.test.mjs"
+      ]
+    },
+    "maomao_market_collection_v1": {
+      "count": 2,
+      "files": [
+        "tests/market-outfit-scope-browser.mjs",
+        "tests/market-storefront-browser.mjs"
+      ]
+    },
+    "maomao_mcp_connections_v1": {
+      "count": 2,
+      "files": [
+        "tests/stage11/stage11-global-settings-suite.mjs",
+        "visual-proof/_verify-settings-v9-stage2.mjs"
+      ]
+    },
+    "maomao_reader_settings_v1": {
+      "count": 2,
+      "files": [
+        "tests/library-storage.browser.mjs",
+        "tests/reading-coreading-mobile.browser.mjs"
+      ]
+    },
+    "maomao_story_custom": {
+      "count": 2,
+      "files": [
+        "games/story-create.html",
+        "games/story.html"
+      ]
+    },
+    "music_listen_invites_v1": {
+      "count": 2,
+      "files": [
+        "chat/chat/chat-detail.html",
+        "tests/stage11/stage11-chat-music-suite.mjs"
+      ]
+    },
+    "music_played_count": {
+      "count": 2,
+      "files": [
+        "music/music.html",
+        "tests/music-storage-trust.test.mjs"
+      ]
+    },
+    "music_profile_avatar": {
+      "count": 2,
+      "files": [
+        "music/music.html",
+        "tests/chat-regression-contract.test.mjs"
+      ]
+    },
+    "music_profile_name": {
+      "count": 2,
+      "files": [
+        "music/music.html",
+        "tests/music-storage-trust.test.mjs"
+      ]
+    },
+    "music_remote_command_v1": {
+      "count": 2,
+      "files": [
+        "shared/js/chat-home-r34-drawer.js",
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "settings_home_indicator_visible": {
+      "count": 2,
+      "files": [
+        "tests/chat-return-to-desktop.browser.mjs",
+        "tests/global-statusbar-browser.mjs"
+      ]
+    },
+    "shop_cart": {
+      "count": 2,
+      "files": [
+        "tests/wallet-closepay.browser.mjs",
+        "wallet/shop.html"
+      ]
+    },
+    "shop_products": {
+      "count": 2,
+      "files": [
+        "wallet/shop-admin.html",
+        "wallet/shop.html"
+      ]
+    },
+    "system-terminal-role-image-selection": {
+      "count": 2,
+      "files": [
+        "settings/js/r3-subpages.js",
+        "tests/settings-r3-subpages.browser.mjs"
+      ]
+    },
+    "takeout_cart": {
+      "count": 2,
+      "files": [
+        "tests/takeout-add-button.browser.mjs",
+        "wallet/takeout.html"
+      ]
+    },
+    "takeout_cart_shop_id": {
+      "count": 2,
+      "files": [
+        "tests/takeout-add-button.browser.mjs",
+        "wallet/takeout.html"
+      ]
+    },
+    "tutorial.snow": {
+      "count": 2,
+      "files": [
+        "tests/tutorial-v19-phase1.browser.mjs",
+        "tutorial/tutorial-v19-guide-v4.html"
+      ]
+    },
+    "unrelated_key": {
+      "count": 2,
+      "files": [
+        "tests/worldbook-storage-sync-account.r39.browser.mjs",
+        "tests/worldbook-storage-sync.browser.mjs"
+      ]
+    },
+    "v19.lyric.effect": {
+      "count": 2,
+      "files": [
+        "chat/v21/home.html",
+        "shared/js/chat-home-r34-drawer.js"
+      ]
+    },
+    "v19.r31.signature": {
+      "count": 2,
+      "files": [
+        "chat/v21/home.html",
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "voice_settings": {
+      "count": 2,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/03/embedded.js",
+        "settings/settings.html"
+      ]
+    },
+    "__b0406_seeded": {
+      "count": 1,
+      "files": [
+        "tests/backup-b0406-media-complete.browser.mjs"
+      ]
+    },
+    "__b0406d_seeded": {
+      "count": 1,
+      "files": [
+        "tests/backup-b0406-media-defect.browser.mjs"
+      ]
+    },
+    "__c61seed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chrome61-locks-suite.mjs"
+      ]
+    },
+    "__csseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "__diag_seeded": {
+      "count": 1,
+      "files": [
+        "tests/backup-restore-midimport-rollback.browser.mjs"
+      ]
+    },
+    "__eco_unified_seed_v1": {
+      "count": 1,
+      "files": [
+        "tests/ecosystem-unified-browser.mjs"
+      ]
+    },
+    "__gcs": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "__gsseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-global-settings-suite.mjs"
+      ]
+    },
+    "__mao_account_v1__MAO-AAAAAAAAAAAA__ai_custom_characters": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "__mao_account_v1__MAO-CCCCCCCCCCCC__maomao_encounter_card_v2:": {
+      "count": 1,
+      "files": [
+        "tests/encounter-actual-scope.test.mjs"
+      ]
+    },
+    "__musicseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-music-suite.mjs"
+      ]
+    },
+    "__payseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-pay-suite.mjs"
+      ]
+    },
+    "__perf_click": {
+      "count": 1,
+      "files": [
+        "tests/p0-02-page-load-perf.browser.mjs"
+      ]
+    },
+    "__perf_roles_seeded": {
+      "count": 1,
+      "files": [
+        "tests/p0-02-page-load-perf.browser.mjs"
+      ]
+    },
+    "__perfseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-perf-smoke.mjs"
+      ]
+    },
+    "__r46_seeded": {
+      "count": 1,
+      "files": [
+        "tests/backup-restore-r46.browser.mjs"
+      ]
+    },
+    "__seeded": {
+      "count": 1,
+      "files": [
+        "tests/p0-02-page-load-perf.browser.mjs"
+      ]
+    },
+    "__stage11_gp": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-group-suite.mjs"
+      ]
+    },
+    "__stage11_group_": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-group-suite.mjs"
+      ]
+    },
+    "__stage11_mobile_seed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-mobile-audit.mjs"
+      ]
+    },
+    "__stage11_seeded_": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-private-suite.mjs"
+      ]
+    },
+    "__stage12_settings_seed": {
+      "count": 1,
+      "files": [
+        "tests/stage12/stage12-settings-audit.mjs"
+      ]
+    },
+    "__vpseed": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-viewport-suite.mjs"
+      ]
+    },
+    "));\n  assert.equal(writeLines.length > 0, true, ": {
+      "count": 1,
+      "files": [
+        "tests/travel-storage-trust.test.mjs"
+      ]
+    },
+    "ACCOUNT-A:chat_history_a": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "ACCOUNT-B:chat_history_a": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "active_tab": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "at_test_seed": {
+      "count": 1,
+      "files": [
+        "tests/atmosphere-theme-browser.mjs"
+      ]
+    },
+    "beauty_chat_iso_A": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation-browser.mjs"
+      ]
+    },
+    "beauty_chat_roleA": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "beauty_chat_roleB": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "beauty_presets": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "bottom-fixture": {
+      "count": 1,
+      "files": [
+        "tests/chat-bottom-ui.browser.mjs"
+      ]
+    },
+    "character_ai_last_request_": {
+      "count": 1,
+      "files": [
+        "worldbook/characters/js/character-ai-drafts.js"
+      ]
+    },
+    "chat": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "chat_alias_": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-detail.html"
+      ]
+    },
+    "chat_alias_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_auto_call_": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-detail.html"
+      ]
+    },
+    "chat_auto_comment_": {
+      "count": 1,
+      "files": [
+        "chat/moments/moments.html"
+      ]
+    },
+    "chat_auto_moment_": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/moments-chat-action.js"
+      ]
+    },
+    "chat_bg_": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "chat_bg_A": {
+      "count": 1,
+      "files": [
+        "tests/moments-publication.browser.mjs"
+      ]
+    },
+    "chat_bg_mode": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat.html"
+      ]
+    },
+    "chat_followup_state_group_g-test": {
+      "count": 1,
+      "files": [
+        "tests/group-settings-home.browser.test.mjs"
+      ]
+    },
+    "chat_followup_state_private_fixture-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_group_alias_g1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_group_dnd_g1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_group_dnd_group": {
+      "count": 1,
+      "files": [
+        "tests/group-settings-alignment.browser.test.mjs"
+      ]
+    },
+    "chat_group_notice_g1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_group_read_g-legacy": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_group_read_g-manual": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_group_read_g-seen": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_haptics_": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "chat_history_001": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "chat_history_1": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "chat_history_archive": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_history_archive-other": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_history_at_test_a": {
+      "count": 1,
+      "files": [
+        "tests/atmosphere-theme-browser.mjs"
+      ]
+    },
+    "chat_history_b": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "chat_history_baseline": {
+      "count": 1,
+      "files": [
+        "tests/settings-r3-backup16.browser.mjs"
+      ]
+    },
+    "chat_history_bubA": {
+      "count": 1,
+      "files": [
+        "tests/chat-reply-bubbles-browser.mjs"
+      ]
+    },
+    "chat_history_call-r1": {
+      "count": 1,
+      "files": [
+        "tests/chat-call-title.browser.test.mjs"
+      ]
+    },
+    "chat_history_g-fixture": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_history_groupA": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "chat_history_img-r1": {
+      "count": 1,
+      "files": [
+        "tests/chat-image-reload.browser.test.mjs"
+      ]
+    },
+    "chat_history_light-qa": {
+      "count": 1,
+      "files": [
+        "tests/chat-light-surfaces-browser.mjs"
+      ]
+    },
+    "chat_history_npc-fixture": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_history_perf-gate": {
+      "count": 1,
+      "files": [
+        "tests/chat-vl-tail.browser.mjs"
+      ]
+    },
+    "chat_history_perf-v19": {
+      "count": 1,
+      "files": [
+        "perf/v19-5000-window.mjs"
+      ]
+    },
+    "chat_history_probe": {
+      "count": 1,
+      "files": [
+        "tests/chat-r21-detail.browser.mjs"
+      ]
+    },
+    "chat_history_pw-test": {
+      "count": 1,
+      "files": [
+        "tests/inspect-phone-gesture.test.mjs"
+      ]
+    },
+    "chat_history_qa-B": {
+      "count": 1,
+      "files": [
+        "tests/couple-growth.browser.mjs"
+      ]
+    },
+    "chat_history_r": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-viewport-suite.mjs"
+      ]
+    },
+    "chat_history_r2": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-private-suite.mjs"
+      ]
+    },
+    "chat_history_r3-role": {
+      "count": 1,
+      "files": [
+        "tests/settings-r3-subpages.browser.mjs"
+      ]
+    },
+    "chat_history_role_1": {
+      "count": 1,
+      "files": [
+        "tests/chat-reply-bubble-mode.test.mjs"
+      ]
+    },
+    "chat_history_role-restart": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_history_roleA": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "chat_history_roleB": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "chat_history_scene-test": {
+      "count": 1,
+      "files": [
+        "tests/offline-v19-scene.browser.mjs"
+      ]
+    },
+    "chat_history_TEST_CONSUMER": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-consumers.mjs"
+      ]
+    },
+    "chat_history_TEST_date_role": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-date-v5.mjs"
+      ]
+    },
+    "chat_history_TEST_roleA": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-A-backup.mjs"
+      ]
+    },
+    "chat_history_TEST_S_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "chat_history_v11-role": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_last_summary_a": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "chat_last_summary_TEST_S_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "chat_lastread_": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "chat_lastread_fixture-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_lastread_g-manual": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_lastread_g-probe": {
+      "count": 1,
+      "files": [
+        "tests/stage13/chat-drawer.browser.mjs"
+      ]
+    },
+    "chat_lastread_g-seen": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "chat_lastread_role-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "chat_longpress_": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "chat_longpress_mode": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "chat_memories_a": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "chat_memories_b": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "chat_memories_c": {
+      "count": 1,
+      "files": [
+        "tests/notebook-safety.browser.mjs"
+      ]
+    },
+    "chat_memories_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_memories_SHARED_ROLE": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-account.mjs"
+      ]
+    },
+    "chat_memories_solo": {
+      "count": 1,
+      "files": [
+        "tests/memory-space-cleanup.browser.test.mjs"
+      ]
+    },
+    "chat_memories_TEST_CONSUMER": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-consumers.mjs"
+      ]
+    },
+    "chat_memories_TEST_mem_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-base.mjs"
+      ]
+    },
+    "chat_memories_TEST_mem_B": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-base.mjs"
+      ]
+    },
+    "chat_memories_TEST_S_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "chat_memories_TEST_SEM_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-original-semantics.mjs"
+      ]
+    },
+    "chat_memories_TEST_SEM_B": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-original-semantics.mjs"
+      ]
+    },
+    "chat_memory_limit_": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-detail.html"
+      ]
+    },
+    "chat_memory_limit_r2": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_mute_role-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "chat_pin_r2": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_pin_role-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "chat_proactive_contact_c_alpha": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "chat_proactive_contact_ROLE_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-stage2.mjs"
+      ]
+    },
+    "chat_proactive_contact_ROLE_B": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-stage2.mjs"
+      ]
+    },
+    "chat_proactive_contact_test": {
+      "count": 1,
+      "files": [
+        "tests/r3-accounts.browser.mjs"
+      ]
+    },
+    "chat_proactive_interval_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_reply_language_": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "chat_sticker_libs_": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-settings.html"
+      ]
+    },
+    "chat_sticker_libs_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_sticker_libs_TESTROLE_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-B2-isolation.mjs"
+      ]
+    },
+    "chat_sticker_libs_TESTROLE_B": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-B2-isolation.mjs"
+      ]
+    },
+    "chat_stream_checkpoint_role-a:abrupt": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_stream_checkpoint_role-a:discarded": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_summary_": {
+      "count": 1,
+      "files": [
+        "memory-space/js/memory-business.js"
+      ]
+    },
+    "chat_summary_auto_light-qa": {
+      "count": 1,
+      "files": [
+        "tests/chat-light-surfaces-browser.mjs"
+      ]
+    },
+    "chat_summary_auto_role-a": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "chat_summary_auto_TEST_M_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "chat_summary_interval_TEST_M_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "chat_summary_pending_v1_TEST_M_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "chat_summary_pending_v1_TEST_S_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "chat_summary_processed_a": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "chat_summary_processed_TEST_M_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "chat_summary_processed_TEST_S_A": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "chat_time_config_": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-detail.html"
+      ]
+    },
+    "chat_time_config_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_tts_": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "chat_worldbooks_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "chat_worldbooks_rewrite": {
+      "count": 1,
+      "files": [
+        "tests/offline-v19-scene.browser.mjs"
+      ]
+    },
+    "creator_key": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "diary_entry_001": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "diary_fixture_seeded": {
+      "count": 1,
+      "files": [
+        "tests/diary-author-isolation.browser.test.mjs"
+      ]
+    },
+    "diary-phase2-seeded": {
+      "count": 1,
+      "files": [
+        "tests/diary-v19-phase2-data.browser.mjs"
+      ]
+    },
+    "draft": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "ds_image_v1": {
+      "count": 1,
+      "files": [
+        "tests/desktop-photo-storage.browser.mjs"
+      ]
+    },
+    "ds_polaroid_v1": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "ds_postcard_v1": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "ds_r91_home_photo_reset_v1": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "ds_social_v1": {
+      "count": 1,
+      "files": [
+        "tests/desktop-photo-storage.browser.mjs"
+      ]
+    },
+    "fixture_layout": {
+      "count": 1,
+      "files": [
+        "tests/pwa-cross-release-upgrade.browser.mjs"
+      ]
+    },
+    "footprint_": {
+      "count": 1,
+      "files": [
+        "chat/footprint/footprint.html"
+      ]
+    },
+    "footprint_cult-b": {
+      "count": 1,
+      "files": [
+        "tests/footprint-persona-mobile.browser.test.mjs"
+      ]
+    },
+    "footprint_role-A": {
+      "count": 1,
+      "files": [
+        "tests/world-events-contract.test.mjs"
+      ]
+    },
+    "forum_follows": {
+      "count": 1,
+      "files": [
+        "forum/forum-detail.html"
+      ]
+    },
+    "held_key": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "home_custom_icon_bg": {
+      "count": 1,
+      "files": [
+        "desktop/js/script.js"
+      ]
+    },
+    "home_icon_style": {
+      "count": 1,
+      "files": [
+        "desktop/js/script.js"
+      ]
+    },
+    "image-reload-seeded": {
+      "count": 1,
+      "files": [
+        "tests/chat-image-reload.browser.test.mjs"
+      ]
+    },
+    "inspect_story_v1_pw-test": {
+      "count": 1,
+      "files": [
+        "tests/inspect-phone-gesture.test.mjs"
+      ]
+    },
+    "keep": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "late": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "latest_heart_": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-heart-policy.js"
+      ]
+    },
+    "latest_heart_group-1": {
+      "count": 1,
+      "files": [
+        "tests/chat-heart-policy.test.mjs"
+      ]
+    },
+    "mao_session_token": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "maoer_couple_bucket_qa-A": {
+      "count": 1,
+      "files": [
+        "tests/couple-growth.browser.mjs"
+      ]
+    },
+    "maoer_couple_checkin_default": {
+      "count": 1,
+      "files": [
+        "tests/couple-growth.browser.mjs"
+      ]
+    },
+    "maoer_couple_checkin_ghost": {
+      "count": 1,
+      "files": [
+        "tests/couple-growth.browser.mjs"
+      ]
+    },
+    "maoer_couple_checkin_qa-A": {
+      "count": 1,
+      "files": [
+        "tests/couple-growth.browser.mjs"
+      ]
+    },
+    "maoer_daily_questions_default": {
+      "count": 1,
+      "files": [
+        "tests/companion-calendar.browser.mjs"
+      ]
+    },
+    "maoer_daily_questions_ghost": {
+      "count": 1,
+      "files": [
+        "tests/companion-calendar.browser.mjs"
+      ]
+    },
+    "maoer_daily_questions_qa-A": {
+      "count": 1,
+      "files": [
+        "tests/companion-calendar.browser.mjs"
+      ]
+    },
+    "maoer_daily_questions_qa-B": {
+      "count": 1,
+      "files": [
+        "tests/companion-calendar.browser.mjs"
+      ]
+    },
+    "maomao_atmosphere_tone_v1": {
+      "count": 1,
+      "files": [
+        "tests/backup-modules.test.mjs"
+      ]
+    },
+    "maomao_cafe_partner": {
+      "count": 1,
+      "files": [
+        "cafe/cafe.html"
+      ]
+    },
+    "maomao_chat_pair_user_avatar_v1_role-A": {
+      "count": 1,
+      "files": [
+        "tests/chat-avatar-manager-browser.mjs"
+      ]
+    },
+    "maomao_chat_pair_user_avatar_v1_role-B": {
+      "count": 1,
+      "files": [
+        "tests/chat-avatar-manager-browser.mjs"
+      ]
+    },
+    "maomao_code_len": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "maomao_cooking_history_v1": {
+      "count": 1,
+      "files": [
+        "tests/cooking-interaction.browser.mjs"
+      ]
+    },
+    "maomao_detective_generated_cases_v1": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "maomao_detective_immersive_progress_migrated_v1": {
+      "count": 1,
+      "files": [
+        "tests/case-unlock-stuck.mjs"
+      ]
+    },
+    "maomao_detective_team_v1": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "maomao_detective_theme_v1": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "maomao_encounter_candidates_v1": {
+      "count": 1,
+      "files": [
+        "tests/encounter-contract.test.mjs"
+      ]
+    },
+    "maomao_encounter_card_v2:": {
+      "count": 1,
+      "files": [
+        "tests/encounter-actual-scope.test.mjs"
+      ]
+    },
+    "maomao_encounter_removed_v2:": {
+      "count": 1,
+      "files": [
+        "tests/encounter-contract.test.mjs"
+      ]
+    },
+    "maomao_encounter_test_seeded": {
+      "count": 1,
+      "files": [
+        "tests/encounter-browser.mjs"
+      ]
+    },
+    "maomao_envelope_selected_role_v1": {
+      "count": 1,
+      "files": [
+        "envelope/envelope.html"
+      ]
+    },
+    "maomao_game_stats_v1": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "maomao_liquid_glass_settings": {
+      "count": 1,
+      "files": [
+        "tests/desktop-icon-geometry.browser.mjs"
+      ]
+    },
+    "maomao_live_bg_v1": {
+      "count": 1,
+      "files": [
+        "tests/live-room-state.browser.mjs"
+      ]
+    },
+    "maomao_live_room_state_v1": {
+      "count": 1,
+      "files": [
+        "tests/live-room-state.browser.mjs"
+      ]
+    },
+    "maomao_novel_author_v1": {
+      "count": 1,
+      "files": [
+        "tests/novel-workshop-core.browser.mjs"
+      ]
+    },
+    "maomao_reader_comments_v1": {
+      "count": 1,
+      "files": [
+        "library/library.html"
+      ]
+    },
+    "maomao_reader_local_books_v1": {
+      "count": 1,
+      "files": [
+        "library/library.html"
+      ]
+    },
+    "maomao_role_family_cards_v1": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "maomao_story_player_name": {
+      "count": 1,
+      "files": [
+        "tests/story-save.browser.mjs"
+      ]
+    },
+    "maomao_theme_store_owned_v1": {
+      "count": 1,
+      "files": [
+        "tests/market-collection.test.mjs"
+      ]
+    },
+    "maomao_theme_studio_v1": {
+      "count": 1,
+      "files": [
+        "tests/theme-studio-browser.mjs"
+      ]
+    },
+    "memory_summary_config": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "memory-browser-seeded": {
+      "count": 1,
+      "files": [
+        "tests/memory-space-cleanup.browser.test.mjs"
+      ]
+    },
+    "moments-test-seeded": {
+      "count": 1,
+      "files": [
+        "tests/moments-publication.browser.mjs"
+      ]
+    },
+    "music_cover_assets_v1": {
+      "count": 1,
+      "files": [
+        "tests/music-mobile-browser.mjs"
+      ]
+    },
+    "music_fav_count": {
+      "count": 1,
+      "files": [
+        "tests/music-storage-trust.test.mjs"
+      ]
+    },
+    "music_lyrics_auto": {
+      "count": 1,
+      "files": [
+        "tests/music-player-state.browser.mjs"
+      ]
+    },
+    "music_lyrics_v1": {
+      "count": 1,
+      "files": [
+        "tests/music-mobile-browser.mjs"
+      ]
+    },
+    "music_lyrics_visible": {
+      "count": 1,
+      "files": [
+        "tests/music-player-state.browser.mjs"
+      ]
+    },
+    "music_playlists_v1": {
+      "count": 1,
+      "files": [
+        "tests/music-mobile-browser.mjs"
+      ]
+    },
+    "music_profile_bg": {
+      "count": 1,
+      "files": [
+        "music/music.html"
+      ]
+    },
+    "music_profile_handle": {
+      "count": 1,
+      "files": [
+        "music/music.html"
+      ]
+    },
+    "music_recent": {
+      "count": 1,
+      "files": [
+        "tests/music-player-state.browser.mjs"
+      ]
+    },
+    "my_home_cover_migrated_v1": {
+      "count": 1,
+      "files": [
+        "tests/chat-data-isolation.test.mjs"
+      ]
+    },
+    "my_home_cover_v1": {
+      "count": 1,
+      "files": [
+        "tests/atmosphere-theme-browser.mjs"
+      ]
+    },
+    "myLocation": {
+      "count": 1,
+      "files": [
+        "chat/chat/js/chat-extras.js"
+      ]
+    },
+    "nf_dir": {
+      "count": 1,
+      "files": [
+        "shared/js/native-feel.js"
+      ]
+    },
+    "nini_wallet_data": {
+      "count": 1,
+      "files": [
+        "wallet/wallet-satisfied-v1.html"
+      ]
+    },
+    "npc_friend_requests_v2_main-role": {
+      "count": 1,
+      "files": [
+        "tests/chat-atomic-multipage.browser.mjs"
+      ]
+    },
+    "own-key": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "phone_group_game_private_v1_g1_": {
+      "count": 1,
+      "files": [
+        "tests/group-game-boundary.test.mjs"
+      ]
+    },
+    "phone_group_game_v1_g1": {
+      "count": 1,
+      "files": [
+        "tests/group-game-boundary.test.mjs"
+      ]
+    },
+    "phone_memory_data": {
+      "count": 1,
+      "files": [
+        "shared/js/memory.js"
+      ]
+    },
+    "private": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "profile": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "qa-live-state-seeded": {
+      "count": 1,
+      "files": [
+        "tests/live-room-state.browser.mjs"
+      ]
+    },
+    "qa-novel-workshop-seeded": {
+      "count": 1,
+      "files": [
+        "tests/novel-workshop-core.browser.mjs"
+      ]
+    },
+    "qa-wallet-satisfied-seeded": {
+      "count": 1,
+      "files": [
+        "tests/wallet-satisfied-v1.browser.mjs"
+      ]
+    },
+    "r91_037_departure": {
+      "count": 1,
+      "files": [
+        "tests/r91-delivery-037-phone-navigation.browser.test.mjs"
+      ]
+    },
+    "r91_037_frames": {
+      "count": 1,
+      "files": [
+        "tests/r91-delivery-037-phone-navigation.browser.test.mjs"
+      ]
+    },
+    "r91_unread_": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-v21-bridge.js"
+      ]
+    },
+    "r91_unread_fixture-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "r91_unread_g-manual": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "r91_unread_g-probe": {
+      "count": 1,
+      "files": [
+        "tests/stage13/chat-drawer.browser.mjs"
+      ]
+    },
+    "r91_unread_role-a": {
+      "count": 1,
+      "files": [
+        "tests/r91-chat-ui.browser.mjs"
+      ]
+    },
+    "r91-acceptance-seeded": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "role_worldbook_bindings": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-date-v5.mjs"
+      ]
+    },
+    "safe": {
+      "count": 1,
+      "files": [
+        "tests/games-storage-trust.test.mjs"
+      ]
+    },
+    "settings_dock_nav_visible": {
+      "count": 1,
+      "files": [
+        "index.html"
+      ]
+    },
+    "shop_checkout_pending_v1": {
+      "count": 1,
+      "files": [
+        "wallet/shop.html"
+      ]
+    },
+    "shop_orders": {
+      "count": 1,
+      "files": [
+        "wallet/shop.html"
+      ]
+    },
+    "sound_char_r1": {
+      "count": 1,
+      "files": [
+        "tests/stage11/stage11-chat-settings-suite.mjs"
+      ]
+    },
+    "takeout_checkout_pending_v1": {
+      "count": 1,
+      "files": [
+        "wallet/takeout.html"
+      ]
+    },
+    "test": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "TEST_M_SEEDED": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-fn.mjs"
+      ]
+    },
+    "TEST_marker_key": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-A-backup.mjs"
+      ]
+    },
+    "TEST_SEM_SEEDED": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-original-semantics.mjs"
+      ]
+    },
+    "test_string": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "TEST_SUM_SEEDED": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-summary.mjs"
+      ]
+    },
+    "TEST_V5_VISUAL": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-memory-v5-visual.mjs"
+      ]
+    },
+    "TEST_V9_CONSUMER": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-consumers.mjs"
+      ]
+    },
+    "TEST_V9_INT": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-integration.mjs"
+      ]
+    },
+    "TEST_V9_S2": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-settings-v9-stage2.mjs"
+      ]
+    },
+    "test_verified": {
+      "count": 1,
+      "files": [
+        "tests/storage-quota-reliability.test.mjs"
+      ]
+    },
+    "user_memory": {
+      "count": 1,
+      "files": [
+        "chat/chat/chat-detail.html"
+      ]
+    },
+    "v11-seeded": {
+      "count": 1,
+      "files": [
+        "tests/r91-v11-product.browser.mjs"
+      ]
+    },
+    "v19-appearance-preview": {
+      "count": 1,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/05/source.js"
+      ]
+    },
+    "v19-cloud-device-preview": {
+      "count": 1,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/04/source.js"
+      ]
+    },
+    "v19-voice-page-preview": {
+      "count": 1,
+      "files": [
+        "docs/engineering/stage13-acceptance-20261216/evidence/settings/extracted/03/source.js"
+      ]
+    },
+    "v19.r30.drawer.order": {
+      "count": 1,
+      "files": [
+        "chat/v21/home.html"
+      ]
+    },
+    "wallet_balance_b16": {
+      "count": 1,
+      "files": [
+        "tests/settings-r3-backup16.browser.mjs"
+      ]
+    },
+    "worldbooks": {
+      "count": 1,
+      "files": [
+        "visual-proof/_verify-date-v5.mjs"
+      ]
+    }
+  },
+  "indexedDb": {
+    "maomao-media-store": {
+      "count": 4,
+      "files": [
+        "tests/backup-restore-r46.browser.mjs",
+        "tests/music-mobile-browser.mjs",
+        "tests/settings-r3-backup16.browser.mjs",
+        "visual-proof/_verify-sticker-backup-media.mjs"
+      ]
+    },
+    "maomao-font-presets": {
+      "count": 3,
+      "files": [
+        "shared/js/font-loader.js",
+        "tests/font-runtime-performance.test.mjs",
+        "visual-proof/_verify-settings-v9-stage3.mjs"
+      ]
+    },
+    "maomao_diary_photo_store_v1": {
+      "count": 2,
+      "files": [
+        "tests/backup-restore-r46.browser.mjs",
+        "tests/diary-v19-phase2-data.browser.mjs"
+      ]
+    },
+    "maomao-assets": {
+      "count": 2,
+      "files": [
+        "tests/backup-b0406-media-complete.browser.mjs",
+        "tests/backup-b0406-media-defect.browser.mjs"
+      ]
+    },
+    "creator-db": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "fixture_user_data": {
+      "count": 1,
+      "files": [
+        "tests/pwa-cross-release-upgrade.browser.mjs"
+      ]
+    },
+    "held-db": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "late-db": {
+      "count": 1,
+      "files": [
+        "tests/account-scope-lifecycle.browser.mjs"
+      ]
+    },
+    "maomao-moments-cover": {
+      "count": 1,
+      "files": [
+        "tests/backup-b0406-media-complete.browser.mjs"
+      ]
+    },
+    "maomao-reading-library": {
+      "count": 1,
+      "files": [
+        "tests/backup-restore-r46.browser.mjs"
+      ]
+    },
+    "maomao-real-chat-keys-v1": {
+      "count": 1,
+      "files": [
+        "chat/contacts/real-chat-crypto.mjs"
+      ]
+    },
+    "maomao-restore-point": {
+      "count": 1,
+      "files": [
+        "tests/backup-restore-midimport-rollback.browser.mjs"
+      ]
+    },
+    "maomao-summary-guard-v1": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/phone_storage.js"
+      ]
+    },
+    "media-library": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    }
+  },
+  "fetchEndpoints": {
+    "/api/accounts/me": {
+      "count": 6,
+      "files": [
+        "account/account-scope.js",
+        "chat/chat/chat-detail.html",
+        "encounter/encounter-engine.js",
+        "shared/js/mao-account-scope.js",
+        "shared/js/phone/character-card-client.js",
+        "sw.js"
+      ]
+    },
+    "../api/accounts/me": {
+      "count": 1,
+      "files": [
+        "account/settings-link.js"
+      ]
+    },
+    "../chat/chat/chat-detail.html": {
+      "count": 1,
+      "files": [
+        "beauty/beauty.html"
+      ]
+    },
+    "../chat/chat/chat.html": {
+      "count": 1,
+      "files": [
+        "beauty/beauty.html"
+      ]
+    },
+    "../index.html": {
+      "count": 1,
+      "files": [
+        "settings/icon-settings.html"
+      ]
+    },
+    "./pwa-pages.json": {
+      "count": 1,
+      "files": [
+        "sw.js"
+      ]
+    },
+    "),source.indexOf(": {
+      "count": 1,
+      "files": [
+        "tests/pwa-release-stamp.test.mjs"
+      ]
+    },
+    "/api/accounts/security": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "/api/character-cards/": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/character-card-client.js"
+      ]
+    },
+    "/api/social/status": {
+      "count": 1,
+      "files": [
+        "chat/contacts/contacts.html"
+      ]
+    },
+    "/lazy.js?v=same&mao_rev=": {
+      "count": 1,
+      "files": [
+        "tests/pwa-cross-release-upgrade.browser.mjs"
+      ]
+    },
+    "https://external.example/resource": {
+      "count": 1,
+      "files": [
+        "tests/account-storage-isolation.test.mjs"
+      ]
+    },
+    "https://preview.mao520.com/qa-build-receipt.json?baseline=": {
+      "count": 1,
+      "files": [
+        "scripts/qa-direct-release.mjs"
+      ]
+    }
+  },
+  "globals": {
+    "PhoneStorage": {
+      "count": 12,
+      "files": [
+        "shared/js/phone/phone_storage.js",
+        "shared/js/phone/storage/repositories.js",
+        "shared/js/phone/storage/repository.js",
+        "tests/character-ai-mobile-ux.browser.test.mjs",
+        "tests/chat-avatar-manager.test.mjs",
+        "tests/chat-persona-sources-mandatory.test.mjs",
+        "tests/context-assembler.test.mjs",
+        "tests/diary-author-isolation.browser.test.mjs"
+      ]
+    },
+    "AbortController": {
+      "count": 5,
+      "files": [
+        "account/account-scope.js",
+        "chat/chat/js/chat-fanwai.js",
+        "settings/js/v9-real-bridge.js",
+        "shared/js/cloud-push-client.js",
+        "shared/js/mao-account-scope.js"
+      ]
+    },
+    "PhoneAPI": {
+      "count": 4,
+      "files": [
+        "shared/js/phone/phone_api.js",
+        "tests/diary-author-isolation.browser.test.mjs",
+        "tests/inspect-cross-app-interactions.test.mjs",
+        "tests/reading-coreading-mobile.browser.mjs"
+      ]
+    },
+    "MAOMAOChatRoleContext": {
+      "count": 3,
+      "files": [
+        "shared/js/phone/chat-role-context.js",
+        "tests/chat-social-context-delegation.test.mjs",
+        "tests/chat-social-context-failclosed.browser.mjs"
+      ]
+    },
+    "MemoryRecall": {
+      "count": 3,
+      "files": [
+        "shared/js/phone/memory_recall.js",
+        "tests/chat-fanwai-extension.test.mjs",
+        "tests/group-game-boundary.test.mjs"
+      ]
+    },
+    "ChatHistoryAtomic": {
+      "count": 2,
+      "files": [
+        "shared/js/phone/chat-history-atomic.js",
+        "tests/group-game-chat-receipts.test.mjs"
+      ]
+    },
+    "CustomEvent": {
+      "count": 2,
+      "files": [
+        "shared/js/chat-notifier.js",
+        "shared/js/phone/phone_storage.js"
+      ]
+    },
+    "MAOMAOApplyDockVisibility": {
+      "count": 2,
+      "files": [
+        "settings/appearance.html",
+        "shared/js/dock-control.js"
+      ]
+    },
+    "MAOMAOOpenIconCustomize": {
+      "count": 2,
+      "files": [
+        "index.html",
+        "shared/js/liquid-glass-controls.js"
+      ]
+    },
+    "MAOMAOPromptDiagnostic": {
+      "count": 2,
+      "files": [
+        "shared/js/phone/prompt-diagnostic.js",
+        "tests/chat-worldbook-e2e-injection.r34.test.mjs"
+      ]
+    },
+    "MAOMAOReconcileDockLayout": {
+      "count": 2,
+      "files": [
+        "index.html",
+        "shared/js/dock-control.js"
+      ]
+    },
+    "PhoneContext": {
+      "count": 2,
+      "files": [
+        "shared/js/phone/phone_context.js",
+        "tests/chat-service.test.mjs"
+      ]
+    },
+    "PhoneStream": {
+      "count": 2,
+      "files": [
+        "shared/js/phone/phone_stream.js",
+        "tests/chat-service.test.mjs"
+      ]
+    },
+    "RoleWorldbookBindings": {
+      "count": 2,
+      "files": [
+        "shared/js/phone/role-worldbook-bindings.js",
+        "tests/phone-context-privacy.r50.test.mjs"
+      ]
+    },
+    "AIResponseParser": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/ai-response-parser.js"
+      ]
+    },
+    "ApiConfigTools": {
+      "count": 1,
+      "files": [
+        "settings/js/api-config-tools.js"
+      ]
+    },
+    "Blob": {
+      "count": 1,
+      "files": [
+        "tests/media-backup.test.mjs"
+      ]
+    },
+    "CASE_INTERVIEWS": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "CASES": {
+      "count": 1,
+      "files": [
+        "games/games.html"
+      ]
+    },
+    "CharacterAiJSON": {
+      "count": 1,
+      "files": [
+        "worldbook/characters/js/character-ai-json.js"
+      ]
+    },
+    "CharacterSchedulePolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/character-schedule-policy.js"
+      ]
+    },
+    "CharacterWorldAI": {
+      "count": 1,
+      "files": [
+        "worldbook/characters/js/character-ai-drafts.js"
+      ]
+    },
+    "CHAT_R34_DRAWER_ASSETS": {
+      "count": 1,
+      "files": [
+        "shared/generated/chat-home-r34-drawer-assets.js"
+      ]
+    },
+    "ChatBeauty": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-beauty.js"
+      ]
+    },
+    "ChatContextPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-context-policy.js"
+      ]
+    },
+    "ChatFollowUpPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-followup-policy.js"
+      ]
+    },
+    "ChatHeartPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-heart-policy.js"
+      ]
+    },
+    "ChatImageVision": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-image-vision.js"
+      ]
+    },
+    "ChatMessagePolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-message-policy.js"
+      ]
+    },
+    "ChatNotifier": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-notifier.js"
+      ]
+    },
+    "ChatPrefs": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-prefs.js"
+      ]
+    },
+    "ChatPresencePolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-presence-policy.js"
+      ]
+    },
+    "ChatRegexPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-regex-policy.js"
+      ]
+    },
+    "ChatScheduledRoleContext": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-scheduled-role-context.js"
+      ]
+    },
+    "ChatSendPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-send-policy.js"
+      ]
+    },
+    "ForumMedia": {
+      "count": 1,
+      "files": [
+        "forum/forum-media.js"
+      ]
+    },
+    "GroupChatPolicy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/group-chat-policy.js"
+      ]
+    },
+    "GroupMemoryEvents": {
+      "count": 1,
+      "files": [
+        "tests/context-assembler.test.mjs"
+      ]
+    },
+    "InspectInteractionBridge": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/inspect_interaction_bridge.js"
+      ]
+    },
+    "InspectPersonaWeb": {
+      "count": 1,
+      "files": [
+        "inspect-phone/inspect-persona-web.js"
+      ]
+    },
+    "InspectPhoneAccountGuard": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/inspect_account_guard.js"
+      ]
+    },
+    "InspectPhoneFeature": {
+      "count": 1,
+      "files": [
+        "inspect-phone/inspect-feature.js"
+      ]
+    },
+    "InspectPhoneLifeClock": {
+      "count": 1,
+      "files": [
+        "inspect-phone/inspect-life-clock.js"
+      ]
+    },
+    "InspectPhoneNative": {
+      "count": 1,
+      "files": [
+        "inspect-phone/inspect-native-view.js"
+      ]
+    },
+    "LiquidGlass": {
+      "count": 1,
+      "files": [
+        "shared/vendor/liquid-glass/liquid-glass.js"
+      ]
+    },
+    "LiquidGlassConfig": {
+      "count": 1,
+      "files": [
+        "index.html"
+      ]
+    },
+    "MaoCallReceipt": {
+      "count": 1,
+      "files": [
+        "chat/call/v19-call-receipt.js"
+      ]
+    },
+    "MaoCloudAdmin": {
+      "count": 1,
+      "files": [
+        "admin/js/cloud-admin.js"
+      ]
+    },
+    "MaoCloudAdminCore": {
+      "count": 1,
+      "files": [
+        "admin/js/cloud-admin-core.js"
+      ]
+    },
+    "MaoDiaryV19Bridge": {
+      "count": 1,
+      "files": [
+        "diary/js/diary-v19-data-bridge.js"
+      ]
+    },
+    "MaoInspectLife": {
+      "count": 1,
+      "files": [
+        "inspect-phone/life/index.js"
+      ]
+    },
+    "MAOMAO_RP_DEFAULT_PROTOCOL": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/rp-default-protocol.js"
+      ]
+    },
+    "MAOMAO_RP_IDENTITY_GUARD": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/rp-default-protocol.js"
+      ]
+    },
+    "MAOMAO_V9_BRIDGE": {
+      "count": 1,
+      "files": [
+        "settings/js/v9-real-bridge.js"
+      ]
+    },
+    "MAOMAOAppAdapters": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/app-adapters.js"
+      ]
+    },
+    "MAOMAOAppearanceRuntime": {
+      "count": 1,
+      "files": [
+        "shared/js/appearance-runtime.js"
+      ]
+    },
+    "MAOMAOApplyDesktopWallpaper": {
+      "count": 1,
+      "files": [
+        "index.html"
+      ]
+    },
+    "MAOMAOAtmosphereIcons": {
+      "count": 1,
+      "files": [
+        "shared/js/atmosphere-icons.js"
+      ]
+    },
+    "MAOMAOBackupEngine": {
+      "count": 1,
+      "files": [
+        "settings/js/backup.js"
+      ]
+    },
+    "MAOMAOBackupRegistry": {
+      "count": 1,
+      "files": [
+        "settings/js/backup-modules.js"
+      ]
+    },
+    "MAOMAOCallExperience": {
+      "count": 1,
+      "files": [
+        "chat/call/call-overlay.js"
+      ]
+    },
+    "MAOMAOCharacterCards": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/character-card-client.js"
+      ]
+    },
+    "MAOMAOChatListTheme": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-list-theme.js"
+      ]
+    },
+    "MAOMAOChatService": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/chat-service.js"
+      ]
+    },
+    "MaomaoCloud": {
+      "count": 1,
+      "files": [
+        "shared/js/cloud-push-client.js"
+      ]
+    },
+    "MaomaoCloudAtomicInbox": {
+      "count": 1,
+      "files": [
+        "shared/js/cloud-push-atomic-inbox.js"
+      ]
+    },
+    "MAOMAOContextAssembler": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/context-assembler.js"
+      ]
+    },
+    "MAOMAOContrast": {
+      "count": 1,
+      "files": [
+        "shared/js/wallpaper-store.js"
+      ]
+    },
+    "MAOMAOEncounter": {
+      "count": 1,
+      "files": [
+        "encounter/encounter-engine.js"
+      ]
+    },
+    "MAOMAOFanwai": {
+      "count": 1,
+      "files": [
+        "chat/chat/js/chat-fanwai.js"
+      ]
+    },
+    "MAOMAOFanwaiCore": {
+      "count": 1,
+      "files": [
+        "chat/chat/js/chat-fanwai.js"
+      ]
+    },
+    "MAOMAOFontRuntime": {
+      "count": 1,
+      "files": [
+        "shared/js/font-loader.js"
+      ]
+    },
+    "MAOMAOHomeDrawer": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-home-r34-drawer.js"
+      ]
+    },
+    "MAOMAOMarketCollection": {
+      "count": 1,
+      "files": [
+        "theme-store/collection-store.js"
+      ]
+    },
+    "MAOMAOMarketExpansion": {
+      "count": 1,
+      "files": [
+        "theme-store/market-expansion.js"
+      ]
+    },
+    "MAOMAOMusicInvites": {
+      "count": 1,
+      "files": [
+        "music/music.html"
+      ]
+    },
+    "MAOMAOMusicPlayback": {
+      "count": 1,
+      "files": [
+        "music/music.html"
+      ]
+    },
+    "MAOMAORefreshCustomIcons": {
+      "count": 1,
+      "files": [
+        "index.html"
+      ]
+    },
+    "MAOMAOStorefront": {
+      "count": 1,
+      "files": [
+        "theme-store/storefront.js"
+      ]
+    },
+    "MAOMAOStorefrontPreview": {
+      "count": 1,
+      "files": [
+        "theme-store/preview-scene.js"
+      ]
+    },
+    "MAOMAOTheme": {
+      "count": 1,
+      "files": [
+        "shared/js/native-feel.js"
+      ]
+    },
+    "MAOMAOThemeStudio": {
+      "count": 1,
+      "files": [
+        "shared/js/theme-studio-runtime.js"
+      ]
+    },
+    "MAOMAOThemeStudioAssets": {
+      "count": 1,
+      "files": [
+        "shared/js/theme-studio-assets.js"
+      ]
+    },
+    "MaomaoTTS": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-tts.js"
+      ]
+    },
+    "MAOMAOV21Beauty": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-v21-beauty.js"
+      ]
+    },
+    "MAOMAOWallpaperStore": {
+      "count": 1,
+      "files": [
+        "shared/js/wallpaper-store.js"
+      ]
+    },
+    "MaoMcpAiTools": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/mcp-ai-tools.js"
+      ]
+    },
+    "MaoMcpClient": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/mcp-client.js"
+      ]
+    },
+    "MaoMcpRolePermissions": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/mcp-role-permissions.js"
+      ]
+    },
+    "MaoMemorySpace": {
+      "count": 1,
+      "files": [
+        "memory-space/js/memory-business.js"
+      ]
+    },
+    "MAOMemorySpace": {
+      "count": 1,
+      "files": [
+        "worldbook/memory/memory-v5-runtime.js"
+      ]
+    },
+    "MaoNotebook": {
+      "count": 1,
+      "files": [
+        "shared/js/mao-notebook.js"
+      ]
+    },
+    "MaoV21Chat": {
+      "count": 1,
+      "files": [
+        "shared/js/chat-v21-chat-runtime.js"
+      ]
+    },
+    "MaoWorkshop": {
+      "count": 1,
+      "files": [
+        "novel/workshop.html"
+      ]
+    },
+    "MemoryWeight": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/memory-weight.js"
+      ]
+    },
+    "NovelWorkshopBridge": {
+      "count": 1,
+      "files": [
+        "novel/js/novel-workshop-legacy-adapter.js"
+      ]
+    },
+    "NPCSocial": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/npc-social.js"
+      ]
+    },
+    "PhoneApiMonitor": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/phone_api_monitor.js"
+      ]
+    },
+    "PhoneApps": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/phone_apps.js"
+      ]
+    },
+    "PhoneEngine": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/phone_engine.js"
+      ]
+    },
+    "PhoneImageGeneration": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/image-generation.js"
+      ]
+    },
+    "PhoneUI": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/phone_ui.js"
+      ]
+    },
+    "PointerEvent": {
+      "count": 1,
+      "files": [
+        "theme-store/market-expansion.js"
+      ]
+    },
+    "R3Sections": {
+      "count": 1,
+      "files": [
+        "settings/js/r3-sections.js"
+      ]
+    },
+    "R3Subpages": {
+      "count": 1,
+      "files": [
+        "settings/js/r3-subpages.js"
+      ]
+    },
+    "RegexEditorUI": {
+      "count": 1,
+      "files": [
+        "worldbook/settings/regex-editor.js"
+      ]
+    },
+    "RoleAvatarChoice": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-avatar-choice.js"
+      ]
+    },
+    "RoleAvatarLibrary": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-avatar-library.js"
+      ]
+    },
+    "RoleFamilyCards": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role_family_cards.js"
+      ]
+    },
+    "RoleFriendship": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-friendship-contract.js"
+      ]
+    },
+    "RoleFriendshipAuthority": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-friendship-contract.js"
+      ]
+    },
+    "RoleGalleryImageAutonomy": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-gallery-image-autonomy.js"
+      ]
+    },
+    "RolePublicTimeline": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-public-timeline.js"
+      ]
+    },
+    "RoleStickerLibrary": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/role-sticker-library.js"
+      ]
+    },
+    "SoundSystem": {
+      "count": 1,
+      "files": [
+        "chat/call/call-overlay.js"
+      ]
+    },
+    "V19AppBridge": {
+      "count": 1,
+      "files": [
+        "chat/v21/r21.html"
+      ]
+    },
+    "V19GroupMemoryBridge": {
+      "count": 1,
+      "files": [
+        "chat/v21/r21.html"
+      ]
+    },
+    "V19MessageRewriteBridge": {
+      "count": 1,
+      "files": [
+        "chat/v21/r21.html"
+      ]
+    },
+    "V19TranslationBridge": {
+      "count": 1,
+      "files": [
+        "chat/v21/r21.html"
+      ]
+    },
+    "WalletLedger": {
+      "count": 1,
+      "files": [
+        "wallet/js/wallet-ledger.js"
+      ]
+    },
+    "WorldbookResolver": {
+      "count": 1,
+      "files": [
+        "shared/js/phone/worldbook-resolver.js"
+      ]
+    },
+    "WorldEvents": {
+      "count": 1,
+      "files": [
+        "tests/ecosystem-unified-browser.mjs"
+      ]
+    }
+  }
+}
