@@ -13,7 +13,7 @@
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
   if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
-    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store'] :
+    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store','chat-beauty','chat-v21-beauty'] :
       ['wallpaper-store','font-loader','appearance-runtime'];
     if (isR34) {
       var link = document.createElement('link');
@@ -884,6 +884,10 @@
       if (window.MAOMAOHaptics && runtime) window.MAOMAOHaptics.setScopeResolver(function () {
         return runtime.preferences()?.haptics;
       });
+      if (window.MAOMAOV21Beauty && runtime) {
+        window.MAOMAOV21Beauty.install(runtime);
+        window.MAOMAOV21Beauty.apply(runtime);
+      }
       applySettingsBackground();
     }
     if (document.readyState === 'complete') applySettingsClients();
@@ -1185,7 +1189,10 @@
       var originalRenderRoute = window.renderRoute;
       window.renderRoute = function (page) {
         var result = originalRenderRoute.apply(this, arguments);
-        if (page === 'chat') applySettingsBackground();
+        if (page === 'chat') {
+          applySettingsBackground();
+          if (window.MAOMAOV21Beauty) window.MAOMAOV21Beauty.apply(runtime);
+        }
         if (page === 'favorites') syncFavorites();
         return result;
       };
