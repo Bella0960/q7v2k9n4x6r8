@@ -1,0 +1,104 @@
+/* MAOMAO 第一阶段移植适配：只处理宿主壳、安全区、键盘与平板宽度。
+   原稿视觉变量、字体、颜色、装饰和组件尺寸均不在此覆盖。 */
+
+html.mao-embedded,
+html.mao-embedded body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.mao-embedded body {
+  margin: 0;
+}
+
+html.mao-embedded .phone {
+  margin-inline: auto;
+}
+
+/* 手机宽度使用完整视口；不把原稿固定成 430px 居中模型。 */
+@media (max-width: 599px) {
+  html.mao-embedded .phone {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+/* 平板保留单列档案比例，限制行宽并让原稿纸面延续到安全区，而不是横向拉伸。 */
+@media (min-width: 600px) {
+  html.mao-embedded body {
+    align-items: center;
+    background: #e0e0e0;
+  }
+
+  html.mao-embedded .phone {
+    width: min(460px, calc(100vw - 32px));
+    max-width: 460px;
+    height: min(940px, calc(100dvh - 32px));
+    min-height: 0;
+    margin-block: 16px;
+    border-radius: 18px;
+  }
+}
+
+@media (min-width: 768px) {
+  html.mao-embedded .phone {
+    width: min(500px, calc(100vw - 48px));
+    max-width: 500px;
+    height: min(980px, calc(100dvh - 48px));
+  }
+}
+
+/* 键盘弹起时由内部滚动容器承接输入区域，避免页面级平移带动固定背景。 */
+html.mao-keyboard-open body {
+  overflow: hidden;
+}
+
+html.mao-keyboard-open .phone {
+  transform: none !important;
+}
+
+#p-diary .diary-bg,
+#p-diaryRead .diary-bg,
+#p-diaryCompose .diary-bg {
+  transform-origin: center center;
+}
+
+#p-diaryCompose .compose-pad,
+#diary-panel {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 小高度手机上允许首页内容在独立滚动区内收缩，避免底部新建入口压住正文。 */
+@media (max-height: 700px) {
+  #p-diary .diary-home {
+    justify-content: flex-start;
+    padding-top: calc(24px + env(safe-area-inset-top));
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+
+  #p-diary .diary-home::-webkit-scrollbar {
+    display: none;
+  }
+
+  #p-diary .quote {
+    margin-bottom: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.mao-embedded .phone,
+  html.mao-embedded .page {
+    transition: none !important;
+  }
+}

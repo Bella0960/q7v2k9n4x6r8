@@ -185,7 +185,7 @@
    var list=element('nav','at-favorites-links');
    list.setAttribute('aria-label','收藏应用');
    [
-     ['diary','日记收藏','查看收藏的日记与备忘','../diary/diary.html#favorites'],
+     ['diary','日记收藏','查看收藏的日记与备忘','../diary/diary-v19-hidden-functions-v4.html#favorites'],
      ['music','音乐收藏','前往收藏的歌曲列表','../music/music.html#favorites'],
      ['bookmark','海报作品','浏览海报作品与收藏','../poster/poster.html']
    ].forEach(function(row){

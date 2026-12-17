@@ -47,7 +47,7 @@
   ['contacts','联系人','chat/contacts/contacts.html'],
   ['moments','动态','chat/moments/moments.html'],
   ['footprint','角色足迹','chat/footprint/footprint.html'],
-  ['diary','日记','diary/diary.html'],
+  ['diary','日记','diary/diary-v19-hidden-functions-v4.html'],
   ['roles','角色档案','worldbook/characters/characters.html'],
   ['theme','主题商城','theme-store/theme-store.html'],
   ['music','音乐','music/music.html']

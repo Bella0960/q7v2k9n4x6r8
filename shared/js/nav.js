@@ -199,7 +199,7 @@
                 }
                 // Diary uses the same current-account storage guard as its own reader.
                 if(window.__MAO_ACCOUNT_SCOPE__?.ready===true||/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)){
-                    array('maomao_diary_entries_v1').forEach(function(e){if(e&&typeof e.id==='string'&&e.id&&e.date&&typeof e.title==='string')add(e.title,'DIARY',route('diary/diary.html',{archiveEntry:e.id}),'diary:'+e.id)});
+                    array('maomao_diary_entries_v1').forEach(function(e){if(e&&typeof e.id==='string'&&e.id&&e.date&&typeof e.title==='string')add(e.title,'DIARY',route('diary/diary-v19-hidden-functions-v4.html',{archiveEntry:e.id}),'diary:'+e.id)});
                 }
                 return current()?found:[];
             }

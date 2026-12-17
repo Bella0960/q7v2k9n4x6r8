@@ -22,7 +22,7 @@ test('tutorial script parses without syntax errors', () => {
 });
 
 test('tutorial is a desktop app and is added without resetting saved layouts', () => {
-  assert.match(home, /data-href="tutorial\/tutorial\.html"/);
+  assert.match(home, /data-href="tutorial\/tutorial-v19-guide-v4\.html"/);
   assert.match(home, /data-drag="app_tutorial"/);
   assert.match(home, /addTutorialShortcutToExistingLayouts/);
   assert.match(home, /currentLayout\.removed \|\| \[\]\)\.indexOf\(id\)/);
