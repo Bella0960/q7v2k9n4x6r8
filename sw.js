@@ -1,7 +1,7 @@
 /* 小手机 PWA Service Worker
  * 页面与静态资源均采用缓存优先+后台更新，断网/慢网时秒开。
  */
-const CACHE_NAME = 'phone-app-pwa-v207';
+const CACHE_NAME = 'phone-app-pwa-v208';
 const FONT_ASSET_CACHE = 'maomao-font-assets-v1';
 // v196 release: sweep orphaned role-owned media refs during avatar cleanup.
 const APP_SHELL = [
@@ -64,7 +64,8 @@ const APP_SHELL = [
   './cafe/cafe.html',
   './diary/diary-v19-hidden-functions-v4.html',
   './diary/css/diary-v19-maomao-adapt.css?v=phase1-1',
-  './diary/js/diary-v19-maomao-adapt.js?v=phase1-1',
+  './diary/js/diary-v19-data-bridge.js?v=phase2-1',
+  './diary/js/diary-v19-maomao-adapt.js?v=phase2-1',
   './memory-space/memory-original-plus-v5.html',
   './memory-space/css/memory-space-maomao-adapt.css?v=phase1-1',
   './memory-space/js/memory-space-maomao-adapt.js?v=phase1-1',

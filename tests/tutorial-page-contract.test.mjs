@@ -129,7 +129,7 @@ test('tutorial workflow enforces a guide update when user-facing app pages chang
 });
 
 test('PWA app shell caches the current V4 guide bundle and has a matching test command', () => {
-  assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v207'/);
+  assert.match(serviceWorker, /const CACHE_NAME = 'phone-app-pwa-v208'/);
   assert.ok(serviceWorker.includes("'./tutorial/tutorial-v19-guide-v4.html'"));
   assert.ok(serviceWorker.includes("'./tutorial/css/tutorial-v19-maomao-adapt.css'"));
   assert.ok(serviceWorker.includes("'./tutorial/js/tutorial-v19-maomao-adapt.js'"));

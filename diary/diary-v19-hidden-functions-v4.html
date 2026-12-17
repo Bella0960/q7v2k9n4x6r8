@@ -541,7 +541,7 @@ function showChatModeMenu(){closeMatrix();const current=state.page==='offline'?o
 // User names, handles used for identity, filenames and message content are not invented or translated as UI commands.
 // Form buttons, navigation tabs, state controls and action labels keep their existing behavior.
 enableLabelTranslations();
-</script><script>go("diary");</script><script>(()=>{
+</script><script>go("diary");</script><script type="text/plain" data-maomao-diary-app>(()=>{
 const q=(s,r=document)=>r.querySelector(s), qa=(s,r=document)=>[...r.querySelectorAll(s)], E=esc;
 const key='mao-diary-v19-preview-v1', original=state.diary.map((d,i)=>({...d,id:'sample-'+i,day:'2026-'+d.date.split('.').reverse().join('-'),kind:'日记',author:'本人',tags:'',mood:'',photos:[],remark:'',favorite:false,pinned:false}));
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
@@ -611,4 +611,4 @@ let startX=0,startY=0,startT=0;const phone=q('#phone');phone.addEventListener('t
 if(data!==original){homeChanged=true;refreshHome()}
 applyLanguage();
 })();
-</script><script src="js/diary-v19-maomao-adapt.js?v=phase1-1"></script></body></html>
+</script><script src="js/diary-v19-data-bridge.js?v=phase2-1"></script><script src="js/diary-v19-maomao-adapt.js?v=phase2-1"></script></body></html>

@@ -89,7 +89,25 @@ try {
     });
     const page = await context.newPage();
     page.on('pageerror', error => errors.push(`${width}x${height}: ${error.message}`));
+    await context.addInitScript(() => {
+      const fixture = [{
+        id: 'phase1-existing',
+        date: '2026-10-24',
+        title: '静寂观测站',
+        content: '窗外有雪，观测站的灯还亮着。',
+        mood: '平静',
+        noteType: '日记',
+        tags: ['雪', '观测站'],
+        favorite: false,
+        pinned: false,
+        charComments: [],
+        createdAt: '2026-10-24T21:30:00.000Z',
+        updatedAt: '2026-10-24T21:30:00.000Z'
+      }];
+      localStorage.setItem('maomao_diary_entries_v1', JSON.stringify(fixture));
+    });
     await page.goto(PAGE_URL, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => document.querySelector('script[data-maomao-diary-app]')?.dataset.started === '1', null, { timeout: 10000 });
     await page.waitForSelector('#p-diary.active', { timeout: 10000 });
 
     const visual = await page.evaluate(() => {

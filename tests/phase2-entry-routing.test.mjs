@@ -32,7 +32,7 @@ test('PWA shortcut and app shell do not explicitly launch retired visuals', () =
   assert.equal(manifest.shortcuts.some(item => item.url.includes('tutorial/tutorial.html')), false);
   assert.equal(manifest.shortcuts.some(item => item.url.includes('worldbook/memory/memory.html')), false);
 
-  assert.match(sw, /const CACHE_NAME = 'phone-app-pwa-v207'/);
+  assert.match(sw, /const CACHE_NAME = 'phone-app-pwa-v208'/);
   for (const route of Object.values(routes)) {
     assert.ok(sw.includes(`'./${route}'`), `new route missing from APP_SHELL: ${route}`);
   }
