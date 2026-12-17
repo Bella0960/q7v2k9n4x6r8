@@ -32,6 +32,7 @@
     "test:admin:cloud": "node --test tests/admin-cloud-api.test.mjs tests/admin-cloud-sanitize.test.mjs tests/admin-cloud-contract.test.mjs tests/admin-cloud-ui-core.test.mjs",
     "test:admin:cloud:browser": "node tests/admin-cloud-mobile.browser.mjs",
     "test:inspect:contract": "node --test tests/inspect-feature-contract.test.mjs",
+    "test:wallet:satisfied:browser": "node tests/wallet-satisfied-v1.browser.mjs",
     "test:detective:unlock": "node --test tests/detective-case-unlock.test.mjs",
     "perf:bench": "node perf/bench.mjs",
     "perf:bench:mobile": "THROTTLE=4 node perf/bench.mjs",

@@ -1,0 +1,127 @@
+/* MAOMAO 接入适配：只处理真机外壳、安全区、平板居中与软键盘。
+   钱包原稿的颜色、字体、卡片、间距和动效保持冻结。 */
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  display: block;
+  background: #f2f2f7;
+}
+
+#home-screen {
+  display: none !important;
+}
+
+.phone-frame {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.ios-nav {
+  height: auto;
+  min-height: 88px;
+  padding-top: max(44px, env(safe-area-inset-top, 0px));
+}
+
+.ios-scroll-content,
+.bank-card-scroll,
+.bill-list {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.quick-add-btn {
+  bottom: calc(30px + env(safe-area-inset-bottom, 0px));
+}
+
+.modal-overlay,
+.quick-add-overlay {
+  position: absolute;
+  padding: max(16px, env(safe-area-inset-top, 0px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+}
+
+.modal-card,
+.quick-add-sheet {
+  margin: auto;
+  flex: 0 0 auto;
+}
+
+.mao-wallet-meta {
+  max-width: 178px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.mao-wallet-links .ios-item:last-child {
+  border-bottom: 0.5px solid #f2f2f7;
+}
+
+@media (min-width: 600px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #e8e8ed;
+    padding: 24px;
+  }
+
+  .phone-frame {
+    width: min(430px, calc(100vw - 48px));
+    height: min(900px, calc(100dvh - 48px));
+    border-radius: 36px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.18);
+  }
+}
+
+@media (max-width: 360px) {
+  .wallet-main-card {
+    margin: 12px;
+    padding: 20px;
+  }
+
+  #wallet-balance-num {
+    font-size: 30px;
+  }
+
+  .month-stats {
+    margin: 0 12px 12px;
+  }
+
+  .ios-list-group {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+}
+
+@media (max-height: 520px) {
+  .ios-nav {
+    min-height: 64px;
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+  }
+
+  .wallet-main-card {
+    padding: 16px 20px;
+    margin-bottom: 12px;
+  }
+
+  .balance-row {
+    margin-bottom: 14px;
+  }
+
+  .quick-add-btn {
+    bottom: 16px;
+  }
+}

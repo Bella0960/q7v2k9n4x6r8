@@ -1,0 +1,1019 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+    <title>钱包</title>
+
+    <style>
+
+        :root {
+
+            --bg: #f2f2f7;
+
+            --card-bg: #ffffff;
+
+            --text-primary: #1c1c1e;
+
+            --text-secondary: #8e8e93;
+
+            --text-tertiary: #aeaeb2;
+
+            --separator: #e5e5ea;
+
+            --fill-tertiary: #f5f5f7;
+
+            --accent: #007aff;
+
+            --danger: #ff3b30;
+
+            --success: #34c759;
+
+            --shadow-sm: 0 2px 8px rgba(0,0,0,0.04);
+
+            --shadow-md: 0 5px 15px rgba(0,0,0,0.05);
+
+            --shadow-lg: 0 10px 30px rgba(0,0,0,0.1);
+
+            --radius-lg: 20px;
+
+            --radius-md: 14px;
+
+            --radius-sm: 10px;
+
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+        body {
+
+            background: #1a1a1a;
+
+            display: flex; justify-content: center; align-items: center;
+
+            min-height: 100vh;
+
+            font-family: -apple-system, 'SF Pro Display', 'PingFang SC', sans-serif;
+
+            -webkit-font-smoothing: antialiased;
+
+        }
+
+        .phone-frame {
+
+            width: 390px; height: 844px; background: var(--bg);
+
+            border-radius: 44px; overflow: hidden; position: relative;
+
+            box-shadow: 0 30px 60px rgba(0,0,0,0.4);
+
+            display: flex; flex-direction: column;
+
+        }
+
+        #home-screen {
+
+            width: 100%; height: 100%;
+
+            background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+
+            display: flex; flex-direction: column; align-items: center; padding-top: 80px;
+
+        }
+
+        .app-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 18px; padding: 20px; width: 100%; max-width: 320px; }
+
+        .app-item { display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.15s; }
+
+        .app-item:active { transform: scale(0.92); }
+
+        .app-icon {
+
+            width: 60px; height: 60px; border-radius: 18px;
+
+            display: flex; justify-content: center; align-items: center;
+
+            font-size: 30px; margin-bottom: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+
+        }
+
+        .app-label { font-size: 11px; color: #333; font-weight: 500; }
+
+
+
+        /* 钱包容器 */
+
+        .wallet-container {
+
+            position: absolute; top:0; left:0; width:100%; height:100%;
+
+            background: #f2f2f7; z-index:850; display:none; flex-direction:column;
+
+            animation: slideUp 0.35s ease;
+
+        }
+
+        .wallet-container.active { display: flex; }
+
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .ios-nav {
+
+            height: 88px; padding-top: 44px;
+
+            display: flex; align-items: center; justify-content: space-between;
+
+            background: rgba(255,255,255,0.8); backdrop-filter: blur(20px);
+
+            -webkit-backdrop-filter: blur(20px);
+
+            border-bottom: 0.5px solid rgba(0,0,0,0.1);
+
+            padding-left: 16px; padding-right: 16px; flex-shrink: 0;
+
+        }
+
+        .nav-close { color: #007aff; font-size: 17px; cursor: pointer; background: none; border: none; }
+
+        .nav-title { font-weight: 600; font-size: 17px; color: var(--text-primary); }
+
+        .nav-placeholder { width: 40px; }
+
+        .ios-scroll-content { flex: 1; overflow-y: auto; padding: 8px 0 40px; }
+
+        .ios-scroll-content::-webkit-scrollbar { display: none; }
+
+
+
+        /* 余额卡片 */
+
+        .wallet-main-card {
+
+            background: #1c1c1e; color: #fff; margin: 16px; padding: 24px;
+
+            border-radius: var(--radius-lg); box-shadow: var(--shadow-lg);
+
+        }
+
+        .card-label { font-size: 13px; opacity: 0.6; margin-bottom: 8px; }
+
+        .balance-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+
+        #wallet-balance-num { font-size: 34px; font-weight: 700; letter-spacing: -1px; }
+
+        .eye-icon { font-style: normal; cursor: pointer; font-size: 20px; opacity: 0.7; }
+
+        .card-btns { display: flex; gap: 12px; }
+
+        .card-btns button { flex: 1; height: 44px; border-radius: 12px; border: none; font-weight: 600; font-size: 15px; cursor: pointer; }
+
+        .btn-light { background: #fff; color: #000; }
+
+        .btn-dark { background: #3a3a3c; color: #fff; }
+
+
+
+        /* 月度统计 */
+
+        .month-stats { display: flex; gap: 10px; margin: 0 16px 16px; }
+
+        .stat-card {
+
+            flex: 1; background: #fff; border-radius: var(--radius-md);
+
+            padding: 14px 16px; box-shadow: var(--shadow-sm);
+
+        }
+
+        .stat-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+
+        .stat-amount { font-size: 20px; font-weight: 700; color: var(--text-primary); }
+
+        .stat-amount.income { color: var(--success); }
+
+        .stat-amount.expense { color: var(--danger); }
+
+
+
+        /* 列表 */
+
+        .ios-list-group {
+
+            background: #fff; margin: 0 16px 16px; border-radius: 12px;
+
+            overflow: hidden; box-shadow: var(--shadow-sm);
+
+        }
+
+        .ios-item {
+
+            padding: 14px 16px; display: flex; justify-content: space-between;
+
+            align-items: center; border-bottom: 0.5px solid #f2f2f7;
+
+            cursor: pointer; transition: background 0.2s;
+
+        }
+
+        .ios-item:active { background: #e5e5ea; }
+
+        .ios-item:last-child { border-bottom: none; }
+
+        .item-left { font-size: 16px; display: flex; align-items: center; gap: 10px; color: var(--text-primary); }
+
+        .item-right { color: #8e8e93; font-size: 16px; }
+
+
+
+        /* 快速记账按钮 */
+
+        .quick-add-btn {
+
+            position: absolute; bottom: 30px; right: 20px;
+
+            width: 52px; height: 52px; border-radius: 50%;
+
+            background: #1c1c1e; color: #fff; font-size: 24px;
+
+            border: none; cursor: pointer; z-index: 100;
+
+            box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+
+            transition: transform 0.2s; display: flex; align-items: center; justify-content: center;
+
+        }
+
+        .quick-add-btn:active { transform: scale(0.9); }
+
+
+
+        /* 快速记账弹窗 */
+
+        .quick-add-overlay {
+
+            position: fixed; top:0; left:0; width:100%; height:100%;
+
+            background: rgba(0,0,0,0.4); z-index:2000; display:none;
+
+            align-items: center; justify-content: center;
+
+        }
+
+        .quick-add-overlay.active { display: flex; }
+
+        .quick-add-sheet {
+
+            background: rgba(255,255,255,0.96); backdrop-filter: blur(25px);
+
+            border-radius: 22px; padding: 24px; width: 85%; box-shadow: var(--shadow-lg);
+
+        }
+
+        .quick-add-sheet h3 { text-align: center; margin-bottom: 16px; font-size: 17px; }
+
+        .type-toggle { display: flex; gap: 8px; margin-bottom: 14px; }
+
+        .type-toggle button {
+
+            flex:1; padding: 10px; border-radius: 12px; border: none;
+
+            font-size: 14px; font-weight: 500; cursor: pointer; background: var(--fill-tertiary); color: var(--text-secondary);
+
+        }
+
+        .type-toggle button.active { background: var(--accent); color: #fff; }
+
+        .quick-add-sheet input {
+
+            width: 100%; padding: 12px; border: 1px solid var(--separator);
+
+            border-radius: 10px; font-size: 16px; outline: none; margin-bottom: 10px;
+
+        }
+
+        .quick-add-sheet .btn-row { display: flex; gap: 8px; margin-top: 6px; }
+
+        .quick-add-sheet .btn-row button { flex:1; padding:12px; border-radius:12px; border:none; font-size:15px; cursor:pointer; }
+
+        .btn-confirm { background: var(--accent); color: #fff; }
+
+        .btn-cancel { background: var(--fill-tertiary); color: var(--text-primary); }
+
+
+
+        /* 账单详情页 */
+
+        .bill-detail-page {
+
+            position: absolute; top:0; left:0; width:100%; height:100%;
+
+            background: #f2f2f7; z-index:860; display:none; flex-direction:column;
+
+            animation: slideUp 0.35s ease;
+
+        }
+
+        .bill-detail-page.active { display: flex; }
+
+        .bill-filter-bar { display: flex; gap: 8px; padding: 12px 16px; background: #fff; flex-shrink: 0; }
+
+        .bill-filter-btn {
+
+            padding: 6px 14px; border-radius: 16px; border: none;
+
+            font-size: 13px; cursor: pointer; background: var(--fill-tertiary); color: var(--text-secondary);
+
+        }
+
+        .bill-filter-btn.active { background: var(--accent); color: #fff; }
+
+        .bill-list { flex:1; overflow-y:auto; padding: 8px 16px; }
+
+        .bill-item {
+
+            display: flex; align-items: center; gap: 12px; padding: 12px 0;
+
+            border-bottom: 0.5px solid var(--separator);
+
+        }
+
+        .bill-icon-box { width: 40px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+        .bill-info { flex:1; min-width:0; }
+
+        .bill-name { font-size: 15px; font-weight: 500; color: var(--text-primary); }
+
+        .bill-time { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+
+        .bill-amount { font-size: 15px; font-weight: 600; }
+
+        .bill-amount.plus { color: var(--success); }
+
+        .bill-amount.minus { color: var(--danger); }
+
+
+
+        /* 充提弹窗 */
+
+        .modal-overlay {
+
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+
+            background: rgba(0,0,0,0); z-index: 2000;
+
+            display: flex; align-items: center; justify-content: center;
+
+            pointer-events: none; transition: background 0.3s ease;
+
+        }
+
+        .modal-overlay.active { background: rgba(0,0,0,0.5); pointer-events: auto; }
+
+        .modal-card {
+
+            background: #ffffff; border-radius: 20px;
+
+            padding: 24px 20px 20px; width: 85%; max-width: 320px;
+
+            box-shadow: 0 12px 40px rgba(0,0,0,0.18);
+
+            transform: scale(0.8); opacity: 0;
+
+            transition: transform 0.3s cubic-bezier(0.1,0.7,0.1,1.2), opacity 0.3s ease;
+
+        }
+
+        .modal-overlay.active .modal-card { transform: scale(1); opacity: 1; }
+
+        .modal-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+
+        .modal-title { font-size: 17px; font-weight: 600; color: #1c1c1e; }
+
+        .modal-close {
+
+            font-size: 22px; color: #8e8e93; cursor: pointer;
+
+            width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+
+        }
+
+        .modal-close:active { background: #f2f2f7; }
+
+        .modal-input-wrap { position: relative; margin-bottom: 20px; }
+
+        .modal-input-wrap input {
+
+            width: 100%; padding: 14px 16px 14px 36px;
+
+            border: 1px solid #e5e5ea; border-radius: 12px;
+
+            font-size: 17px; color: #1c1c1e; outline: none;
+
+            font-family: -apple-system, 'PingFang SC', sans-serif;
+
+            transition: border-color 0.2s;
+
+        }
+
+        .modal-input-wrap input:focus { border-color: #8e8e93; }
+
+        .modal-input-wrap input::placeholder { color: #aeaeb2; font-size: 15px; }
+
+        .currency-symbol {
+
+            position: absolute; left: 14px; top: 50%;
+
+            transform: translateY(-50%); font-size: 17px;
+
+            color: #8e8e93; font-weight: 500; pointer-events: none;
+
+        }
+
+        .modal-confirm-btn {
+
+            width: 100%; padding: 14px; border-radius: 12px; border: none;
+
+            font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.15s;
+
+        }
+
+        .modal-confirm-btn:active { opacity: 0.75; }
+
+        .recharge-confirm { background: #ffffff; color: #1c1c1e; border: 1px solid #e5e5ea; }
+
+        .withdraw-confirm { background: #1c1c1e; color: #ffffff; }
+
+        .modal-input-group { margin-bottom: 14px; }
+
+        .modal-input-group label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 6px; font-weight: 500; }
+
+        .modal-input-group input {
+
+            width: 100%; padding: 13px 14px; border: 1px solid var(--separator); border-radius: 12px;
+
+            font-size: 15px; color: var(--text-primary); outline: none; font-family: -apple-system, 'PingFang SC', sans-serif;
+
+        }
+
+        .modal-input-group input:focus { border-color: #8e8e93; }
+
+
+
+        /* 银行卡页面 */
+
+        .bank-card-page {
+
+            position: absolute; top:0; left:0; width:100%; height:100%;
+
+            background: #f2f2f7; z-index:870; display:none; flex-direction:column;
+
+            animation: slideUp 0.35s ease;
+
+        }
+
+        .bank-card-page.active { display: flex; }
+
+        .nav-action { color: #007aff; font-size: 16px; cursor: pointer; background: none; border: none; font-weight: 500; }
+
+        .bank-card-scroll { flex:1; overflow-y:auto; padding: 16px; }
+
+        .bank-card-scroll::-webkit-scrollbar { display: none; }
+
+        .bank-empty { text-align: center; color: var(--text-tertiary); padding: 60px 20px; font-size: 14px; }
+
+        .bank-empty-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.6; }
+
+        .bank-card-item {
+
+            background: #1c1c1e; color: #fff; border-radius: var(--radius-lg);
+
+            padding: 20px; margin-bottom: 14px; position: relative;
+
+            box-shadow: var(--shadow-md); display: flex; flex-direction: column; gap: 16px;
+
+        }
+
+        .bank-card-item .bank-logo { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; }
+
+        .bank-card-item .bank-logo-icon {
+
+            width: 42px; height: 42px; border-radius: 12px;
+
+            display: flex; align-items: center; justify-content: center; font-size: 22px;
+
+        }
+
+        .bank-card-item .bank-number { font-size: 20px; letter-spacing: 3px; font-family: 'SF Mono', 'Menlo', 'Consolas', monospace; }
+
+        .bank-card-item .bank-footer { display: flex; justify-content: space-between; align-items: center; font-size: 13px; opacity: 0.7; }
+
+        .bank-card-item .bank-delete { background: rgba(255,255,255,0.15); color: #ff6b6b; border: none; padding: 6px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; }
+
+        .bank-card-item .bank-delete:active { background: rgba(255,255,255,0.25); }
+
+        .add-bank-btn {
+
+            width: 100%; padding: 16px; border-radius: var(--radius-md);
+
+            border: 2px dashed #d1d1d6; background: transparent;
+
+            font-size: 15px; color: var(--text-secondary); cursor: pointer; margin-top: 4px;
+
+        }
+
+        .add-bank-btn:active { background: rgba(0,0,0,0.03); }
+
+
+
+        /* Toast */
+
+        .ws-toast {
+
+            position: absolute; top: 100px; left: 50%; transform: translateX(-50%);
+
+            background: rgba(0,0,0,0.8); color: #fff; padding: 10px 18px;
+
+            border-radius: 18px; font-size: 13px; z-index:999; pointer-events:none;
+
+            transition: opacity 0.4s;
+
+        }
+
+    </style>
+
+    <link rel="stylesheet" href="../shared/css/mobile-fit.css">
+    <link rel="stylesheet" href="./css/wallet-satisfied-adapt.css">
+</head>
+
+<body>
+
+<div class="phone-frame" id="app-root">
+
+    <div id="home-screen">
+
+        <div style="font-size:20px;font-weight:300;color:#fff;margin-bottom:10px;">妮妮的梦想iPhone</div>
+
+        <div class="app-grid">
+
+            <div class="app-item" onclick="alert('微信（演示入口）')"><div class="app-icon" style="background:#07c160;"></div><span class="app-label">微信</span></div>
+
+            <div class="app-item" onclick="walletSystem.open()"><div class="app-icon" style="background:linear-gradient(180deg,#545456,#2c2c2e);"></div><span class="app-label">钱包</span></div>
+
+            <div class="app-item" onclick="alert('记忆（演示入口）')"><div class="app-icon" style="background:#ffd6e7;"></div><span class="app-label">记忆</span></div>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- 钱包主页 -->
+
+    <div class="wallet-container active" id="wallet-page">
+
+        <nav class="ios-nav"><button class="nav-close" onclick="walletSystem.close()">取消</button><span class="nav-title">钱包</span><div class="nav-placeholder"></div></nav>
+
+        <div class="ios-scroll-content">
+
+            <div class="wallet-main-card">
+
+                <div class="card-label">总资产 (元)</div>
+
+                <div class="balance-row"><span id="wallet-balance-num">0.00</span><i class="eye-icon" onclick="walletSystem.toggleEye()">️</i></div>
+
+                <div class="card-btns"><button class="btn-light" onclick="walletSystem.openRecharge()">充值</button><button class="btn-dark" onclick="walletSystem.openWithdraw()">提现</button></div>
+
+            </div>
+
+            <div class="month-stats">
+
+                <div class="stat-card"><div class="stat-label">本月支出</div><div class="stat-amount expense" id="month-expense">¥0.00</div></div>
+
+                <div class="stat-card"><div class="stat-label">本月收入</div><div class="stat-amount income" id="month-income">¥0.00</div></div>
+
+            </div>
+
+            <div class="ios-list-group">
+
+                <div class="ios-item" onclick="walletSystem.openBankCards()"><div class="item-left"> 银行卡</div><div class="item-right"><span id="card-count-tag">0张</span> ›</div></div>
+
+                <div class="ios-item" onclick="walletSystem.openBillDetail()"><div class="item-left">🧾 交易账单</div><div class="item-right">›</div></div>
+
+            </div>
+
+            <div class="ios-list-group mao-wallet-links">
+
+                <div class="ios-item" id="maoClosePay" role="button" tabindex="0"><div class="item-left">亲密付</div><div class="item-right">›</div></div>
+
+                <div class="ios-item" id="maoFamilyCards" role="button" tabindex="0"><div class="item-left">赠予卡包</div><div class="item-right"><span class="mao-wallet-meta" id="maoFamilySummary">角色亲属卡</span> ›</div></div>
+
+            </div>
+
+        </div>
+
+        <button class="quick-add-btn" onclick="walletSystem.openQuickAdd()">+</button>
+
+    </div>
+
+
+
+    <!-- 银行卡管理页面 -->
+
+    <div class="bank-card-page" id="bank-card-page">
+
+        <nav class="ios-nav"><button class="nav-close" onclick="walletSystem.closeBankCards()">‹ 返回</button><span class="nav-title">银行卡</span><button class="nav-action" onclick="walletSystem.openAddBankDialog()">添加</button></nav>
+
+        <div class="bank-card-scroll" id="bank-card-list"></div>
+
+    </div>
+
+
+
+    <!-- 账单详情页 -->
+
+    <div class="bill-detail-page" id="bill-detail-page">
+
+        <nav class="ios-nav"><button class="nav-close" onclick="walletSystem.closeBillDetail()">‹ 返回</button><span class="nav-title">交易账单</span><div class="nav-placeholder"></div></nav>
+
+        <div class="bill-filter-bar">
+
+            <button class="bill-filter-btn active" data-filter="all" onclick="walletSystem.filterBills('all',this)">全部</button>
+
+            <button class="bill-filter-btn" data-filter="income" onclick="walletSystem.filterBills('income',this)">收入</button>
+
+            <button class="bill-filter-btn" data-filter="expense" onclick="walletSystem.filterBills('expense',this)">支出</button>
+
+        </div>
+
+        <div class="bill-list" id="bill-list"></div>
+
+    </div>
+
+
+
+    <!-- 快速记账弹窗 -->
+
+    <div class="quick-add-overlay" id="quick-add-overlay" onclick="if(event.target===this)walletSystem.closeQuickAdd()">
+
+        <div class="quick-add-sheet" onclick="event.stopPropagation()">
+
+            <h3>快速记账</h3>
+
+            <div class="type-toggle" id="quick-type-toggle"><button class="active" data-type="expense">支出</button><button data-type="income">收入</button></div>
+
+            <input type="number" id="quick-amount" placeholder="金额" step="0.01" min="0.01">
+
+            <input type="text" id="quick-note" placeholder="备注（如：早餐、红包）">
+
+            <div class="btn-row"><button class="btn-cancel" onclick="walletSystem.closeQuickAdd()">取消</button><button class="btn-confirm" onclick="walletSystem.confirmQuickAdd()">确认记账</button></div>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- 充值弹窗 -->
+
+    <div class="modal-overlay" id="recharge-modal">
+
+        <div class="modal-card">
+
+            <div class="modal-top"><span class="modal-title">充值</span><span class="modal-close" onclick="walletSystem.closeRechargeModal()">×</span></div>
+
+            <div class="modal-input-wrap"><span class="currency-symbol">¥</span><input type="number" id="recharge-amount" placeholder="请输入金额（元）" step="0.01" min="0.01"></div>
+
+            <button class="modal-confirm-btn recharge-confirm" onclick="walletSystem.confirmRecharge()">确认</button>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- 提现弹窗 -->
+
+    <div class="modal-overlay" id="withdraw-modal">
+
+        <div class="modal-card">
+
+            <div class="modal-top"><span class="modal-title">提现</span><span class="modal-close" onclick="walletSystem.closeWithdrawModal()">×</span></div>
+
+            <div class="modal-input-wrap"><span class="currency-symbol">¥</span><input type="number" id="withdraw-amount" placeholder="请输入金额（元）" step="0.01" min="0.01"></div>
+
+            <button class="modal-confirm-btn withdraw-confirm" onclick="walletSystem.confirmWithdraw()">确认</button>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- 添加银行卡弹窗 -->
+
+    <div class="modal-overlay" id="add-bank-modal">
+
+        <div class="modal-card" style="max-width:340px;">
+
+            <div class="modal-top"><span class="modal-title">添加银行卡</span><span class="modal-close" onclick="walletSystem.closeAddBankDialog()">×</span></div>
+
+            <div class="modal-input-group"><label>持卡人姓名</label><input type="text" id="bank-holder-name" placeholder="请输入持卡人姓名"></div>
+
+            <div class="modal-input-group"><label>银行名称</label><input type="text" id="bank-name" placeholder="如：中国工商银行"></div>
+
+            <div class="modal-input-group"><label>卡号</label><input type="text" id="bank-number-input" placeholder="请输入银行卡号" maxlength="19" inputmode="numeric"></div>
+
+            <button class="modal-confirm-btn withdraw-confirm" onclick="walletSystem.confirmAddBank()">确认添加</button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+
+<script src="../shared/js/role_family_cards.js"></script>
+<script src="./js/wallet-ledger.js?v=20261218wallet1"></script>
+<script>
+
+const walletSystem = {
+
+    state: {
+
+        balance: 1000.00, cards: [], bills: [], isHidden: false,
+
+        quickType: 'expense', billFilter: 'all'
+
+    },
+
+    bankColors: {
+
+        '工商银行':{bg:'#e53935',icon:''},'建设银行':{bg:'#1565c0',icon:'️'},'农业银行':{bg:'#2e7d32',icon:''},
+
+        '中国银行':{bg:'#c62828',icon:'️'},'招商银行':{bg:'#d32f2f',icon:''},'交通银行':{bg:'#1976d2',icon:''},
+
+        '邮储银行':{bg:'#388e3c',icon:''},'浦发银行':{bg:'#283593',icon:''},
+
+    },
+
+
+
+    init() {
+
+        const saved = JSON.parse(localStorage.getItem('nini_wallet_data')||'{}');
+
+        this.state = { ...this.state, ...saved };
+
+        this.syncAll();
+
+    },
+
+    pay(amount, category, title) {
+
+        if(this.state.balance<amount){this.showToast('余额不足');return false;}
+
+        this.state.balance-=amount; this.addBill(category,-amount,title); this.syncAll();
+
+        this.showToast(`已支付 ¥${amount.toFixed(2)}`); return true;
+
+    },
+
+    receive(amount, category, title) {
+
+        this.state.balance+=amount; this.addBill(category,amount,title); this.syncAll();
+
+        this.showToast(`到账 +${amount.toFixed(2)}`);
+
+    },
+
+    addBill(type, amount, target) {
+
+        this.state.bills.unshift({id:'TR'+Date.now(),time:new Date().toLocaleString(),type,amount,target});
+
+        if(this.state.bills.length>100)this.state.bills=this.state.bills.slice(0,100);
+
+        this.save();
+
+    },
+
+    getMonthStats() {
+
+        const now=new Date(), m=now.getMonth(), y=now.getFullYear(); let ex=0,inc=0;
+
+        this.state.bills.forEach(b=>{const d=new Date(b.time);if(d.getMonth()===m&&d.getFullYear()===y){if(b.amount<0)ex+=Math.abs(b.amount);else inc+=b.amount;}});
+
+        return {expense:ex,income:inc};
+
+    },
+
+    syncAll() {
+
+        document.getElementById('wallet-balance-num').innerText=this.state.isHidden?'****':this.state.balance.toFixed(2);
+
+        document.getElementById('card-count-tag').innerText=this.state.cards.length+'张';
+
+        const {expense,income}=this.getMonthStats();
+
+        document.getElementById('month-expense').innerText='¥'+expense.toFixed(2);
+
+        document.getElementById('month-income').innerText='¥'+income.toFixed(2);
+
+        this.save();
+
+    },
+
+    save(){localStorage.setItem('nini_wallet_data',JSON.stringify(this.state));},
+
+    open(){this.init();document.getElementById('wallet-page').classList.add('active');},
+
+    close(){document.getElementById('wallet-page').classList.remove('active');},
+
+    toggleEye(){this.state.isHidden=!this.state.isHidden;this.syncAll();},
+
+
+
+    // 银行卡管理
+
+    openBankCards(){document.getElementById('bank-card-page').classList.add('active');this.renderBankCards();},
+
+    closeBankCards(){document.getElementById('bank-card-page').classList.remove('active');},
+
+    renderBankCards(){
+
+        const list=document.getElementById('bank-card-list');
+
+        if(this.state.cards.length===0){
+
+            list.innerHTML=`<div class="bank-empty"><div class="bank-empty-icon"></div><div>还没有绑定银行卡</div><div style="margin-top:4px;font-size:12px;">点击右上角"添加"按钮绑定</div></div><button class="add-bank-btn" onclick="walletSystem.openAddBankDialog()">＋ 添加银行卡</button>`;
+
+            return;
+
+        }
+
+        list.innerHTML=this.state.cards.map((card,idx)=>{
+
+            const info=this.bankColors[card.bankName]||{bg:'#424242',icon:''};
+
+            return `<div class="bank-card-item"><div class="bank-logo"><div class="bank-logo-icon" style="background:${info.bg}">${info.icon}</div><span>${card.bankName}</span></div><div class="bank-number">**** **** **** ${card.cardNumber.slice(-4)}</div><div class="bank-footer"><span>${card.holderName} · 绑定于 ${card.bindTime}</span><button class="bank-delete" onclick="walletSystem.deleteBankCard(${idx})">解绑</button></div></div>`;
+
+        }).join('')+`<button class="add-bank-btn" onclick="walletSystem.openAddBankDialog()">＋ 添加银行卡</button>`;
+
+    },
+
+    openAddBankDialog(){
+
+        document.getElementById('add-bank-modal').classList.add('active');
+
+        document.getElementById('bank-holder-name').value='';
+
+        document.getElementById('bank-name').value='';
+
+        document.getElementById('bank-number-input').value='';
+
+        setTimeout(()=>document.getElementById('bank-holder-name').focus(),350);
+
+    },
+
+    closeAddBankDialog(){document.getElementById('add-bank-modal').classList.remove('active');},
+
+    confirmAddBank(){
+
+        const holderName=document.getElementById('bank-holder-name').value.trim();
+
+        const bankName=document.getElementById('bank-name').value.trim();
+
+        const cardNumber=document.getElementById('bank-number-input').value.trim();
+
+        if(!holderName){this.showToast('请填写持卡人姓名');return;}
+
+        if(!bankName){this.showToast('请填写银行名称');return;}
+
+        if(!cardNumber||cardNumber.length<10){this.showToast('请填写有效的卡号');return;}
+
+        if(this.state.cards.find(c=>c.cardNumber===cardNumber)){this.showToast('该卡号已绑定');return;}
+
+        const now=new Date();
+
+        const bindTime=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+        this.state.cards.push({holderName,bankName,cardNumber,bindTime});
+
+        this.save();this.renderBankCards();this.closeAddBankDialog();this.syncAll();
+
+        this.showToast('✅ 银行卡已添加');
+
+    },
+
+    deleteBankCard(index){
+
+        if(!confirm(`确定解绑尾号 ${this.state.cards[index].cardNumber.slice(-4)} 的银行卡吗？`))return;
+
+        this.state.cards.splice(index,1);this.save();this.renderBankCards();this.syncAll();
+
+        this.showToast('已解绑');
+
+    },
+
+
+
+    // 充值/提现
+
+    openRecharge(){document.getElementById('recharge-modal').classList.add('active');document.getElementById('recharge-amount').value='';setTimeout(()=>document.getElementById('recharge-amount').focus(),350);},
+
+    closeRechargeModal(){document.getElementById('recharge-modal').classList.remove('active');},
+
+    confirmRecharge(){const a=parseFloat(document.getElementById('recharge-amount').value);if(!a||a<=0){this.showToast('请输入有效金额');return;}this.receive(a,'充值','余额充值');this.closeRechargeModal();},
+
+    openWithdraw(){document.getElementById('withdraw-modal').classList.add('active');document.getElementById('withdraw-amount').value='';setTimeout(()=>document.getElementById('withdraw-amount').focus(),350);},
+
+    closeWithdrawModal(){document.getElementById('withdraw-modal').classList.remove('active');},
+
+    confirmWithdraw(){const a=parseFloat(document.getElementById('withdraw-amount').value);if(!a||a<=0){this.showToast('请输入有效金额');return;}if(this.state.balance<a){this.showToast('余额不足');return;}this.pay(a,'提现','余额提现');this.closeWithdrawModal();},
+
+
+
+    // 账单
+
+    openBillDetail(){document.getElementById('bill-detail-page').classList.add('active');this.renderBillList();},
+
+    closeBillDetail(){document.getElementById('bill-detail-page').classList.remove('active');},
+
+    filterBills(type,el){this.state.billFilter=type;document.querySelectorAll('.bill-filter-btn').forEach(b=>b.classList.remove('active'));el.classList.add('active');this.renderBillList();},
+
+    renderBillList(){
+
+        const list=document.getElementById('bill-list');let bills=this.state.bills;
+
+        if(this.state.billFilter==='income')bills=bills.filter(b=>b.amount>0);
+
+        else if(this.state.billFilter==='expense')bills=bills.filter(b=>b.amount<0);
+
+        if(bills.length===0){list.innerHTML='<div style="text-align:center;color:#c7c7cc;padding:40px;">暂无交易记录</div>';return;}
+
+        const iconMap={充值:'',提现:'',购物消费:'🛍️',转账:'',红包收入:'🧧',退款:'↩️',自定义支出:'',自定义收入:''};
+
+        list.innerHTML=bills.map(b=>{
+
+            const icon=iconMap[b.type]||(b.amount>0?'':''), bg=b.amount>0?'#e8f5e9':'#fff0f0', cls=b.amount>0?'plus':'minus', prefix=b.amount>0?'+':'';
+
+            return `<div class="bill-item"><div class="bill-icon-box" style="background:${bg}">${icon}</div><div class="bill-info"><div class="bill-name">${b.target}</div><div class="bill-time">${b.time}</div></div><div class="bill-amount ${cls}">${prefix}${b.amount.toFixed(2)}</div></div>`;
+
+        }).join('');
+
+    },
+
+
+
+    // 快速记账
+
+    openQuickAdd(){document.getElementById('quick-add-overlay').classList.add('active');},
+
+    closeQuickAdd(){document.getElementById('quick-add-overlay').classList.remove('active');},
+
+    confirmQuickAdd(){
+
+        const amount=parseFloat(document.getElementById('quick-amount').value);
+
+        const note=document.getElementById('quick-note').value.trim()||(this.state.quickType==='expense'?'自定义支出':'自定义收入');
+
+        if(!amount||amount<=0){this.showToast('请输入有效金额');return;}
+
+        if(this.state.quickType==='expense'){this.pay(amount,'自定义支出',note);}else{this.receive(amount,'自定义收入',note);}
+
+        this.closeQuickAdd();document.getElementById('quick-amount').value='';document.getElementById('quick-note').value='';
+
+    },
+
+
+
+    showToast(msg){
+
+        const existing=document.querySelector('.ws-toast');if(existing)existing.remove();
+
+        const toast=document.createElement('div');toast.className='ws-toast';toast.textContent=msg;
+
+        document.getElementById('app-root').appendChild(toast);
+
+        setTimeout(()=>{toast.style.opacity='0';setTimeout(()=>toast.remove(),400);},1500);
+
+    }
+
+};
+
+window.walletSystem = walletSystem;
+
+document.addEventListener('DOMContentLoaded',()=>walletSystem.init());
+
+</script>
+
+<script src="./js/wallet-satisfied-bridge.js?v=20261218wallet1"></script>
+<script src="../shared/js/statusbar-control.js"></script>
+</body>
+
+</html>
