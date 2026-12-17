@@ -4,7 +4,7 @@
 施工分支：`codex/mao-settings-r3-1218`  
 交接基线：`da935691e7256c3d2ba0899ffe1bc439ae884144`  
 本轮代码提交：`4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`（`feat(settings): finish R3 subpages, callbacks and backup completeness`，14 个文件，+1436 / -32）  
-推送目标：`origin/codex/mao-settings-r3-1218`（文档提交紧随代码提交之后；最终分支 HEAD 以推送后的 `git rev-parse HEAD` 与 `git ls-remote` 为准）
+推送目标：`origin/codex/mao-settings-r3-1218`（已推送；校对时远端分支 HEAD 为文档提交 `feb2d84b266f867eb8856c4687b8c9ed8683ed1f`，随后仅追加本次 SHA 记录更新）
 
 本次为接管 Codex 已完成的 R3 设置工程继续收尾，未重新开发、未重做页面、未修改已签收视觉（01、R3 原稿、04 INDEX、05 外观布局、聊天 V19 定稿、背景断层修复）、未合并 main、未修改 Worker、未部署生产。
 
@@ -142,9 +142,11 @@
 ## 十一、GitHub 提交与推送
 
 - 本轮代码提交：`4f0a53e3fc56d0804566e1580c546e8f0fab9cc4`
+- 本轮文档提交（已推送并核对远端）：`feb2d84b266f867eb8856c4687b8c9ed8683ed1f`
 - 基线提交：`da935691e7256c3d2ba0899ffe1bc439ae884144`
 - 推送分支：`codex/mao-settings-r3-1218`
-- 文档与 EXECUTION_LOG 随后的文档提交一并推送；推送后远端分支 HEAD 与本地 HEAD 一致（具体文档提交 SHA 见最终推送回执/最终回复，原因：提交 SHA 无法写入其自身文件内容）。
+- 推送结果：`da935691e..feb2d84b2 codex/mao-settings-r3-1218 -> codex/mao-settings-r3-1218`；`git ls-remote origin refs/heads/codex/mao-settings-r3-1218` 返回 `feb2d84b266f867eb8856c4687b8c9ed8683ed1f`，与本地一致。
+- 说明：随后仅追加本 SHA 记录的元数据提交；最终分支 HEAD 以远端最新提交为准。推送时本机 DNS 返回的 github.com 地址不可达，使用单次命令级 `git -c http.curloptResolve=github.com:443:20.205.243.166` 完成推送，未修改任何系统 DNS、代理、防火墙或 Git 全局配置。
 
 ## 十二、最终评分
 
