@@ -1,7 +1,7 @@
 import { LifeError, cloneJson } from '../life-contracts.js';
 import { LifeAppService } from './life-app-service.js';
 
-const ORDER_STATUSES = ['payment_pending', 'paid', 'shipped', 'completed', 'cancelled', 'payment_failed'];
+const ORDER_STATUSES = ['payment_pending', 'paid', 'shipped', 'completed', 'cancelled', 'payment_failed', 'refunded'];
 
 function amount(value, field = '金额') {
   const n = Number(value);
@@ -240,6 +240,31 @@ export class ShoppingService extends LifeAppService {
       data: { orderId, status }
     });
     return order;
+  }
+
+  async refundOrder(orderId, options = {}) {
+    const order = this.getOrder(orderId);
+    if (!order) throw new LifeError('ORDER_NOT_FOUND', '订单不存在');
+    if (order.status === 'refunded') return { order, refund: null, duplicate: true };
+    if (!['paid', 'shipped', 'completed'].includes(order.status)) {
+      throw new LifeError('ORDER_NOT_REFUNDABLE', '当前订单状态不能退款');
+    }
+    if (!this.finance?.refundOrder) throw new LifeError('FINANCE_UNAVAILABLE', '资产服务不支持退款');
+
+    const refund = await this.finance.refundOrder({
+      orderId,
+      accountId: options.accountId || order.accountId,
+      amount: order.total,
+      category: 'shopping-refund',
+      description: `购物订单退款 ${orderId}`,
+      correlationId: order.correlationId,
+      occurredAt: this.now()
+    });
+    const updated = await this.markStatus(orderId, 'refunded', {
+      refundedAt: this.now(),
+      refundTransactionId: refund.transaction.id
+    });
+    return { order: updated, refund: refund.transaction, duplicate: Boolean(refund.duplicate) };
   }
 
   async ship(orderId) { return this.markStatus(orderId, 'shipped', { shippedAt: this.now() }); }

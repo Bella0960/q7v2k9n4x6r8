@@ -9,6 +9,7 @@
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/role-wallet-scope.js?v=20261218life4"></script>
 <script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
@@ -551,6 +552,10 @@
     return arr;
   }
   let PRODUCTS = loadProducts();
+  window.__MAO_SHOP_PAGE__ = {
+    get products() { return PRODUCTS; },
+    get cart() { return shopCart; }
+  };
 
   function productIcon(type) {
     const map = {
@@ -1205,5 +1210,6 @@
   }
   window.sendGiftToRole = sendGiftToRole;
 </script>
+<script type="module" src="./js/shop-life-bridge.js?v=20261218life4"></script>
 </body>
 </html>

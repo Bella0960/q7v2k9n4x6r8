@@ -1,7 +1,7 @@
 import { LifeError, cloneJson } from '../life-contracts.js';
 import { LifeAppService } from './life-app-service.js';
 
-const DELIVERY_STATUSES = ['payment_pending', 'paid', 'preparing', 'delivering', 'delivered', 'cancelled', 'payment_failed'];
+const DELIVERY_STATUSES = ['payment_pending', 'paid', 'preparing', 'delivering', 'delivered', 'cancelled', 'payment_failed', 'refunded'];
 
 function money(value) {
   const n = Number(value);
@@ -77,6 +77,22 @@ export class TakeoutService extends LifeAppService {
       const existing = root.cart.items.find(item => item.dishId === dishId);
       if (existing) existing.quantity += qty;
       else root.cart.items.push({ dishId, name: dish.name, price: dish.price, quantity: qty });
+    });
+    return this.getCart();
+  }
+
+  async setQuantity(restaurantId, dishId, quantity) {
+    const qty = Math.floor(Number(quantity));
+    await this.repository.mutate(root => {
+      this.ensure(root);
+      if (!root.cart.restaurantId || root.cart.restaurantId !== restaurantId) {
+        throw new LifeError('CART_RESTAURANT_MISMATCH', '购物车不属于当前店铺');
+      }
+      const item = root.cart.items.find(entry => entry.dishId === dishId);
+      if (!item) throw new LifeError('CART_ITEM_NOT_FOUND', '购物车中没有该菜品');
+      if (qty <= 0) root.cart.items = root.cart.items.filter(entry => entry.dishId !== dishId);
+      else item.quantity = qty;
+      if (!root.cart.items.length) root.cart = { restaurantId: null, items: [] };
     });
     return this.getCart();
   }
@@ -187,6 +203,32 @@ export class TakeoutService extends LifeAppService {
       await this.markStatus(orderId, 'payment_failed', { paymentError: error.code || error.message });
       throw error;
     }
+  }
+
+  async refundOrder(orderId, options = {}) {
+    const order = this.get(orderId);
+    if (!order) throw new LifeError('ORDER_NOT_FOUND', '外卖订单不存在');
+    if (order.status === 'refunded') return { order, refund: null, duplicate: true };
+    if (!['paid', 'preparing', 'delivering'].includes(order.status)) {
+      throw new LifeError('ORDER_NOT_REFUNDABLE', '当前配送状态不能退款');
+    }
+    if (!this.finance?.refundOrder) throw new LifeError('FINANCE_UNAVAILABLE', '资产服务不支持退款');
+
+    const refund = await this.finance.refundOrder({
+      orderId,
+      accountId: options.accountId,
+      amount: order.total,
+      category: 'takeout-refund',
+      description: `外卖订单退款 ${order.restaurantName || orderId}`,
+      correlationId: order.correlationId,
+      occurredAt: this.now()
+    });
+    const updated = await this.markStatus(orderId, 'refunded', {
+      deliveryStatus: 'refunded',
+      refundedAt: this.now(),
+      refundTransactionId: refund.transaction.id
+    });
+    return { order: updated, refund: refund.transaction, duplicate: Boolean(refund.duplicate) };
   }
 
   async markStatus(orderId, status, extra = {}) {

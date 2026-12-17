@@ -9,6 +9,7 @@
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/chat-history-atomic.js"></script>
 <script src="../shared/js/phone/role_family_cards.js?v=20261028v3"></script>
+<script src="./js/role-wallet-scope.js?v=20261218life4"></script>
 <script src="./js/wallet-ledger.js?v=20261212txn1"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
@@ -375,6 +376,8 @@
         { id:'d17', name:'加卤蛋', desc:'入味卤蛋', price:3, emoji:'🥚' }
       ]}
   ];
+
+  window.__MAO_TAKEOUT_PAGE__ = { shops: SHOPS };
 
   const CATS = [
     { id:'all', name:'全部' },
@@ -934,5 +937,6 @@
   renderShops();
   updateCartUI();
 </script>
+<script type="module" src="./js/takeout-life-bridge.js?v=20261218life4"></script>
 </body>
 </html>

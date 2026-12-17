@@ -38,6 +38,7 @@
     "test:inspect:life:apps:browser": "node tests/inspect-life-apps.browser.mjs",
     "test:inspect:life:browser": "node tests/inspect-life-core.browser.mjs",
     "test:wallet:satisfied:browser": "node tests/wallet-satisfied-v1.browser.mjs",
+    "test:wallet:commerce:browser": "node tests/wallet-commerce-life.browser.mjs",
     "test:live:state:browser": "node tests/live-room-state.browser.mjs",
     "test:detective:unlock": "node --test tests/detective-case-unlock.test.mjs",
     "perf:bench": "node perf/bench.mjs",
