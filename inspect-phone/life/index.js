@@ -144,6 +144,9 @@ export function createLifeCore(options = {}) {
     calendar: apps?.calendar || null,
     notes: apps?.notes || null,
     album: apps?.album || null,
+    finance: apps?.finance || null,
+    shopping: apps?.shopping || null,
+    takeout: apps?.takeout || null,
     activity: apps?.activity || null,
     initialize(role = resolvedRole) {
       return stateService.getOrInit(role);
