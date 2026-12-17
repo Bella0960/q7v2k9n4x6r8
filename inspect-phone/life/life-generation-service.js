@@ -1,0 +1,216 @@
+/**
+ * 角色生活 AI 生成调度服务。
+ *
+ * 关键边界：
+ * 1. buildContext 只读并组装上下文；
+ * 2. requestPlan 只请求和校验模型结果，不写库；
+ * 3. commitPlan 才在一个 Life Root 事务中写事件、状态和生成幂等键；
+ * 4. AI 超时、空响应、非法 JSON、结构校验失败时不触碰旧数据。
+ */
+
+import {
+  LifeError,
+  createId,
+  dayKey,
+  normalizeGeneratedPlan,
+  nowTs
+} from './life-contracts.js';
+
+export function createPhoneApiRequester(options = {}) {
+  const PhoneAPI = options.PhoneAPI ||
+    (typeof globalThis !== 'undefined' ? globalThis.PhoneAPI : null);
+  const apiConfig = options.apiConfig;
+  const timeoutMs = options.timeoutMs || 60_000;
+
+  return async function phoneApiRequester({ system, user, messages, signal } = {}) {
+    if (!PhoneAPI || typeof PhoneAPI.completeJSON !== 'function') {
+      throw new LifeError('AI_CLIENT_UNAVAILABLE', 'PhoneAPI.completeJSON 不可用');
+    }
+    const result = await PhoneAPI.completeJSON({
+      messages: messages || [
+        { role: 'system', content: system || '' },
+        { role: 'user', content: user || '' }
+      ],
+      system,
+      user,
+      apiConfig,
+      timeoutMs,
+      temperature: options.temperature ?? 0.82,
+      signal
+    });
+    if (!result || result.ok !== true) {
+      throw new LifeError(
+        result?.error?.code || 'AI_REQUEST_FAILED',
+        result?.error?.message || 'AI 生活生成请求失败'
+      );
+    }
+    return result.data;
+  };
+}
+
+export class LifeGenerationService {
+  constructor(options = {}) {
+    this.repository = options.repository;
+    this.eventService = options.eventService;
+    this.stateService = options.stateService || null;
+    this.contextBuilder = options.contextBuilder;
+    this.requester = options.requester || createPhoneApiRequester(options);
+    this.clock = options.clock || Date.now;
+    if (!this.repository) throw new LifeError('REPOSITORY_REQUIRED', 'LifeGenerationService 需要 Repository');
+    if (!this.eventService) throw new LifeError('EVENT_SERVICE_REQUIRED', 'LifeGenerationService 需要 LifeEventService');
+    if (!this.contextBuilder) throw new LifeError('CONTEXT_BUILDER_REQUIRED', 'LifeGenerationService 需要 LifeContextBuilder');
+  }
+
+  dailyKey(now = nowTs(this.clock)) {
+    return `daily:${this.repository.roleId}:${dayKey(now)}`;
+  }
+
+  isDailyDue(now = nowTs(this.clock)) {
+    const root = this.repository.read();
+    if (!root) return true;
+    return root.state?.cursor?.lastGeneratedDay !== dayKey(now) &&
+      !root.generationKeys?.[this.dailyKey(now)];
+  }
+
+  async plan(options = {}) {
+    const now = nowTs(this.clock);
+    const context = await this.contextBuilder.build({
+      now,
+      recentText: options.recentText || '',
+      trigger: options.trigger || 'manual'
+    });
+
+    let raw;
+    try {
+      raw = await this.requester({
+        system: context.systemPrompt,
+        user: context.userPrompt,
+        messages: [
+          { role: 'system', content: context.systemPrompt },
+          { role: 'user', content: context.userPrompt }
+        ],
+        signal: options.signal
+      });
+    } catch (error) {
+      if (error instanceof LifeError) throw error;
+      throw new LifeError('AI_REQUEST_ERROR', error?.message || 'AI 生活生成请求异常', {
+        retryable: true
+      });
+    }
+
+    const plan = normalizeGeneratedPlan(raw, {
+      roleId: this.repository.roleId,
+      accountId: this.repository.accountId,
+      clock: this.clock,
+      now
+    });
+
+    return { plan, context, requestedAt: now };
+  }
+
+  async commitPlan(planInput, options = {}) {
+    const now = nowTs(this.clock);
+    const key = options.idempotencyKey ||
+      `${options.trigger || 'manual'}:${this.repository.roleId}:${now}:${createId('gen', this.clock)}`;
+
+    const plan = normalizeGeneratedPlan(planInput, {
+      roleId: this.repository.roleId,
+      accountId: this.repository.accountId,
+      clock: this.clock,
+      now
+    });
+
+    const existing = this.repository.read();
+    if (existing?.generationKeys?.[key]) {
+      return {
+        skipped: true,
+        reason: 'generation-key-exists',
+        idempotencyKey: key,
+        record: existing.generationKeys[key]
+      };
+    }
+
+    const cursorPatch = {
+      cursor: {
+        lastGeneratedAt: now,
+        lastGeneratedDay: dayKey(now),
+        lastGenerationKey: key
+      }
+    };
+    const statePatch = plan.statePatch
+      ? mergePatches(plan.statePatch, cursorPatch)
+      : cursorPatch;
+
+    const result = await this.eventService.recordMany(plan.events, {
+      correlationKey: plan.correlationKey || key,
+      statePatch,
+      stateReason: options.trigger ? `ai_life_${options.trigger}` : 'ai_life_generated',
+      beforeCommit: (root, commitResult) => {
+        if (root.generationKeys[key]) {
+          throw new LifeError('GENERATION_DUPLICATE', '同一生成结果已提交，禁止重复写入');
+        }
+        root.generationKeys[key] = {
+          at: now,
+          trigger: options.trigger || 'manual',
+          summary: plan.summary,
+          correlationId: commitResult.correlationId,
+          eventIds: commitResult.events.map(event => event.id),
+          duplicateEventIds: commitResult.duplicates.map(event => event.id),
+          stateRevision: commitResult.stateRevision?.revision || null
+        };
+      }
+    });
+
+    return {
+      skipped: false,
+      idempotencyKey: key,
+      summary: plan.summary,
+      correlationId: result.correlationId,
+      events: result.events,
+      duplicates: result.duplicates,
+      stateRevision: result.stateRevision
+    };
+  }
+
+  async generateAndCommit(options = {}) {
+    const { plan, context } = await this.plan(options);
+    const result = await this.commitPlan(plan, {
+      trigger: options.trigger || 'manual',
+      idempotencyKey: options.idempotencyKey
+    });
+    return { ...result, warnings: context.warnings };
+  }
+
+  /**
+   * 每天最多自动生成一次的安全入口。打开手机本身不会反复请求模型。
+   * 没有 API、模型失败或校验失败时抛出异常，由 UI 决定是否提示；旧数据不变。
+   */
+  async generateDailyIfDue(options = {}) {
+    const now = nowTs(this.clock);
+    const key = this.dailyKey(now);
+    if (!this.isDailyDue(now)) {
+      const root = this.repository.read();
+      return {
+        skipped: true,
+        reason: 'already-generated-day',
+        idempotencyKey: key,
+        lastGeneratedAt: root?.state?.cursor?.lastGeneratedAt || null
+      };
+    }
+    return this.generateAndCommit({
+      ...options,
+      trigger: 'daily',
+      idempotencyKey: key
+    });
+  }
+}
+
+function mergePatches(a, b) {
+  const output = { ...a };
+  for (const [domain, patch] of Object.entries(b)) {
+    output[domain] = output[domain] && typeof output[domain] === 'object'
+      ? { ...output[domain], ...patch }
+      : patch;
+  }
+  return output;
+}

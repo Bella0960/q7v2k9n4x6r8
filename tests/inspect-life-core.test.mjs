@@ -1,0 +1,329 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  LifeRepository,
+  LifeStateService,
+  LifeEventService,
+  LifeContextBuilder,
+  LifeGenerationService,
+  createLifeCore,
+  lifeStorageKey,
+  scheduleStatus,
+  dayKey
+} from '../inspect-phone/life/index.js';
+
+function memoryStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem(key) { return map.has(key) ? map.get(key) : null; },
+    setItem(key, value) { map.set(key, String(value)); },
+    removeItem(key) { map.delete(key); }
+  };
+}
+
+function clock(start = Date.parse('2026-12-18T12:00:00+08:00')) {
+  let t = start;
+  return { now: () => t, advance(ms) { t += ms; return t; }, set(value) { t = value; } };
+}
+
+function services({ roleId = 'role-a', accountId = 'MAO-TEST0000000001', storage, time } = {}) {
+  const store = storage || memoryStorage();
+  const timeSource = time || clock();
+  const repository = new LifeRepository({
+    roleId,
+    accountId,
+    storage: store,
+    clock: timeSource.now
+  });
+  const state = new LifeStateService({ repository, clock: timeSource.now });
+  const events = new LifeEventService({ repository, stateService: state, clock: timeSource.now });
+  repository.initialize({ role: { id: roleId, name: '小林', description: '安静的大学生' } });
+  return { store, time: timeSource, repository, state, events };
+}
+
+function validPlan(overrides = {}) {
+  return {
+    summary: '下午去书店买书，然后在咖啡馆坐了一会儿。',
+    correlationKey: 'bookstore-20261218',
+    statePatch: {
+      current: { activity: '在书店翻书', mood: '平静' },
+      finance: { summary: { monthExpense: -68 } }
+    },
+    events: [
+      {
+        type: 'calendar.activity',
+        sourceApp: 'calendar',
+        title: '去书店',
+        description: '下午前往常去的书店。',
+        scheduledAt: Date.parse('2026-12-18T14:00:00+08:00')
+      },
+      {
+        type: 'finance.expense',
+        sourceApp: 'finance',
+        title: '书店买书',
+        description: '买了一本短篇集。',
+        data: { amount: -68, currency: 'CNY', merchant: '街角书店' }
+      },
+      {
+        type: 'album.photo',
+        sourceApp: 'album',
+        title: '书店书架',
+        description: '拍下喜欢的书架。'
+      }
+    ],
+    ...overrides
+  };
+}
+
+test('Life Root 按账号和角色隔离，key 不共用', () => {
+  const keyA = lifeStorageKey({ accountId: 'MAO-A', roleId: 'r1' });
+  const keyB = lifeStorageKey({ accountId: 'MAO-B', roleId: 'r1' });
+  const keyLocal = lifeStorageKey({ accountId: null, roleId: 'r1' });
+  assert.notEqual(keyA, keyB);
+  assert.match(keyA, /ma\.MAO-A/);
+  assert.match(keyLocal, /local-demo/);
+
+  const store = memoryStorage();
+  const a = services({ roleId: 'r1', accountId: 'MAO-A', storage: store });
+  const b = services({ roleId: 'r2', accountId: 'MAO-A', storage: store });
+  assert.notEqual(a.repository.key, b.repository.key);
+  assert.equal(a.repository.read().roleId, 'r1');
+  assert.equal(b.repository.read().roleId, 'r2');
+});
+
+test('状态只接受领域增量，修订版本和历史可追踪', async () => {
+  const { state } = services();
+  const first = await state.patch({
+    domain: 'current',
+    changes: { mood: '平静', location: '学校附近' },
+    reason: 'manual.test'
+  });
+  assert.equal(first.state.revision, 1);
+  assert.equal(first.state.current.mood, '平静');
+
+  const second = await state.patch({
+    domain: 'finance',
+    changes: { summary: { monthExpense: -68 } },
+    reason: 'finance.expense.recorded',
+    sourceEventId: 'evt_test'
+  });
+  assert.equal(second.state.revision, 2);
+  assert.equal(second.state.current.location, '学校附近');
+  assert.equal(second.state.finance.summary.monthExpense, -68);
+
+  const revisions = state.listRevisions();
+  assert.equal(revisions.length, 2);
+  assert.equal(revisions[1].sourceEventId, 'evt_test');
+
+  await assert.rejects(() => state.patch({
+    domain: 'identity',
+    changes: { roleId: 'hacked' },
+    reason: 'bad'
+  }), /EMPTY_STATE_PATCH|没有允许更新的领域/);
+  assert.equal(state.get().roleId, 'role-a');
+
+  await assert.rejects(() => state.patch({
+    domain: 'current',
+    changes: { mood: '冲突' },
+    expectedRevision: 1,
+    reason: 'conflict'
+  }), /STATE_REVISION_CONFLICT|版本冲突|已被其他操作更新/);
+});
+
+test('统一事件支持关联、幂等、来源去重和时间状态', async () => {
+  const { events, time } = services();
+  const scheduled = await events.record({
+    type: 'calendar.activity',
+    sourceApp: 'calendar',
+    title: '明天看展',
+    scheduledAt: time.now() + 86400000
+  });
+  assert.equal(scheduled.lifecycleStatus, 'upcoming');
+  assert.equal(scheduleStatus({ scheduledAt: time.now() - 3600000 }, time.now()), 'due');
+  assert.equal(scheduleStatus({
+    scheduledAt: time.now() - 3600000,
+    lifecycleStatus: 'completed'
+  }, time.now()), 'completed');
+
+  const batch = await events.recordMany([
+    {
+      type: 'shopping.order',
+      sourceApp: 'shopping',
+      sourceEventId: 'order-1',
+      title: '下单书本',
+      data: { amount: -68 }
+    },
+    {
+      type: 'finance.expense',
+      sourceApp: 'finance',
+      sourceEventId: 'tx-1',
+      title: '购书支出',
+      data: { amount: -68 }
+    }
+  ], { correlationKey: 'order-1-correlation' });
+
+  assert.equal(batch.events.length, 2);
+  assert.equal(batch.correlationId, batch.events[0].correlationId);
+  assert.equal(events.correlation(batch.correlationId).length, 2);
+
+  const duplicateSource = await events.record({
+    type: 'shopping.order',
+    sourceApp: 'shopping',
+    sourceEventId: 'order-1',
+    title: '重复订单'
+  });
+  assert.equal(duplicateSource.id, batch.events[0].id);
+
+  const duplicateKey = await events.record({
+    idempotencyKey: 'idem-1',
+    type: 'note.created',
+    sourceApp: 'notes',
+    title: '第一条'
+  });
+  const repeatedKey = await events.record({
+    idempotencyKey: 'idem-1',
+    type: 'note.created',
+    sourceApp: 'notes',
+    title: '重复提交'
+  });
+  assert.equal(repeatedKey.id, duplicateKey.id);
+});
+
+test('写入后重新创建 Repository 可恢复，刷新不重新生成', async () => {
+  const store = memoryStorage();
+  const first = services({ storage: store });
+  await first.events.record({
+    type: 'note.created',
+    sourceApp: 'notes',
+    title: '刷新前的笔记',
+    data: { content: '明天记得还书。' }
+  });
+
+  const reopened = new LifeRepository({
+    roleId: 'role-a',
+    accountId: 'MAO-TEST0000000001',
+    storage: store
+  });
+  const root = reopened.read();
+  assert.equal(root.events.length, 1);
+  assert.equal(root.events[0].data.content, '明天记得还书。');
+  assert.equal(root.state.revision, 0);
+});
+
+test('AI 失败、空响应或非法方案不会覆盖旧数据', async () => {
+  const { repository, events, state, time } = services();
+  await events.record({ type: 'note.created', sourceApp: 'notes', title: '旧事件' });
+  const before = repository.exportRaw();
+
+  const contextBuilder = new LifeContextBuilder({
+    roleId: 'role-a',
+    accountId: 'MAO-TEST0000000001',
+    role: { id: 'role-a', name: '小林' },
+    repository
+  });
+
+  for (const requester of [
+    async () => { throw new Error('timeout'); },
+    async () => null,
+    async () => ({ summary: '', events: [] }),
+    async () => ({ summary: '坏数据', events: [{ sourceApp: 'finance' }] })
+  ]) {
+    const generation = new LifeGenerationService({
+      repository,
+      eventService: events,
+      stateService: state,
+      contextBuilder,
+      requester,
+      clock: time.now
+    });
+    await assert.rejects(() => generation.generateAndCommit({ trigger: 'test' }));
+    assert.equal(repository.exportRaw(), before);
+  }
+});
+
+test('合法 AI 方案在同一事务提交事件、状态、关联和每日幂等键', async () => {
+  const { repository, events, state, time } = services();
+  const contextBuilder = new LifeContextBuilder({
+    roleId: 'role-a',
+    accountId: 'MAO-TEST0000000001',
+    role: { id: 'role-a', name: '小林' },
+    repository
+  });
+  let requests = 0;
+  const generation = new LifeGenerationService({
+    repository,
+    eventService: events,
+    stateService: state,
+    contextBuilder,
+    requester: async () => {
+      requests += 1;
+      return validPlan();
+    },
+    clock: time.now
+  });
+
+  const result = await generation.generateDailyIfDue();
+  assert.equal(result.skipped, false);
+  assert.equal(result.events.length, 3);
+  assert.ok(result.correlationId);
+  assert.equal(state.get().current.activity, '在书店翻书');
+  assert.equal(state.get().cursor.lastGeneratedDay, dayKey(time.now()));
+  assert.equal(events.correlation(result.correlationId).length, 3);
+  assert.equal(repository.read().generationKeys[result.idempotencyKey].eventIds.length, 3);
+
+  const again = await generation.generateDailyIfDue();
+  assert.equal(again.skipped, true);
+  assert.equal(requests, 1);
+  assert.equal(repository.read().events.length, 3);
+});
+
+test('上下文只读取当前角色，并暴露世界书/记忆/聊天来源警告', async () => {
+  const store = memoryStorage();
+  const storage = {
+    ...store,
+    getCharacters: () => [
+      { id: 'role-a', name: '小林', description: '喜欢书店' },
+      { id: 'role-b', name: '另一个角色', description: '不应出现' }
+    ],
+    getWorldbooks: () => [{ id: 'wb-1', name: '书店世界', content: '常去街角书店。', roleIds: ['role-a'] }],
+    result: {
+      getMemories: () => ({ ok: true, value: [{ content: '买过短篇集' }] }),
+      getChatHistory: () => ({ ok: true, value: [{ role: 'user', text: '今天去书店吗' }] })
+    }
+  };
+  const { repository } = services({ storage });
+  const builder = new LifeContextBuilder({
+    roleId: 'role-a',
+    accountId: 'MAO-TEST0000000001',
+    storage,
+    repository,
+    worldbookFilter: (_id, books) => books
+  });
+
+  const context = await builder.build();
+  assert.equal(context.data.role.name, '小林');
+  assert.equal(context.data.worldbooks[0].name, '书店世界');
+  assert.match(context.data.longTermMemories[0], /短篇集/);
+  assert.match(context.data.recentChat[0].text, /书店/);
+  assert.ok(context.warnings.some(w => w.source === 'coreMemory'));
+  assert.doesNotMatch(context.userPrompt, /另一个角色/);
+});
+
+test('createLifeCore 可直接注入浏览器风格 localStorage 和 PhoneStorage', () => {
+  const store = memoryStorage();
+  const PhoneStorage = {
+    getCharacters: () => [{ id: 'r1', name: '小林' }],
+    getWorldbooks: () => []
+  };
+  const core = createLifeCore({
+    roleId: 'r1',
+    accountId: null,
+    storage: store,
+    contextStorage: PhoneStorage
+  });
+  const state = core.initialize();
+  assert.equal(state.identity.displayName, '小林');
+  assert.match(core.storageKey, /local-demo/);
+});
