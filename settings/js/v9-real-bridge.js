@@ -215,17 +215,43 @@
     var profile = getJSON('myProfile', null);
     return profile && typeof profile === 'object' && !Array.isArray(profile) ? profile : {};
   }
+  function editableProfile() {
+    try {
+      var raw = global.localStorage.getItem('myProfile');
+      if (raw === null) return {};
+      var profile = JSON.parse(raw);
+      if (profile && typeof profile === 'object' && !Array.isArray(profile)) return profile;
+    } catch (_) {}
+    return null;
+  }
   function hydrate01(root) {
     var profile = readProfile();
-    if (profile.name) {
-      var trigger = root.getElementById('nameTrigger');
-      if (trigger) {
-        for (var i = 0; i < trigger.childNodes.length; i++) {
-          var node = trigger.childNodes[i];
-          if (node.nodeType === 3 && String(node.nodeValue || '').trim()) { node.nodeValue = ' ' + profile.name + ' '; break; }
-        }
-      }
+    root.getElementById('nameTrigger').textContent = profile.name || profile.nickname || '—';
+    root.querySelectorAll('.form-note').forEach(function (note) {
+      if (note.textContent.includes('真实账户绑定')) note.textContent = '暂不支持修改绑定邮箱，不会发送验证码。';
+      if (note.textContent.includes('真实账户密码')) note.textContent = '确认后将提交密码修改请求。';
+    });
+    // No account security score is supplied by the service.
+    root.querySelector('.score-number').textContent = '—';
+    root.querySelector('.score-label').textContent = '[ — ]';
+    root.querySelector('.score').setAttribute('aria-label', '暂无安全评分');
+    var identity = root.querySelector('.identity-id');
+    identity.setAttribute('role', 'button');
+    identity.tabIndex = 0;
+    identity.setAttribute('aria-label', '复制 MAO ID');
+    async function copyId() {
+      var id = ACCOUNT.me && ACCOUNT.me.id;
+      if (!id) { toast(root, '暂无可复制的 MAO ID'); return; }
+      try {
+        await global.navigator.clipboard.writeText(String(id));
+        toast(root, 'MAO ID 已复制');
+      } catch (_) { toast(root, '未能复制，请检查剪贴板权限'); }
     }
+    identity.addEventListener('click', copyId);
+    identity.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyId(); }
+    });
+    renderAccount(root);
     if (typeof profile.avatar === 'string' && profile.avatar) {
       var avatar = root.getElementById('avatarButton');
       if (avatar) avatar.style.backgroundImage = 'url("' + profile.avatar.replace(/"/g, '%22') + '")';
@@ -235,8 +261,14 @@
     var input = root.getElementById('nameInput');
     var value = input ? String(input.value || '').trim() : '';
     if (value.length < 2 || value.length > 24) return;
-    var profile = Object.assign(readProfile(), { name: value });
-    if (!setJSON('myProfile', profile)) toast(root, 'NAME NOT SAVED · STORAGE UNAVAILABLE');
+    var profile = editableProfile();
+    if (!profile || !setJSON('myProfile', Object.assign(profile, { name: value }))) {
+      root.querySelector('#nameForm .form-error').textContent = '名称未保存，请检查存储后重试。';
+      return;
+    }
+    root.getElementById('nameTrigger').textContent = value;
+    root.getElementById('glassClose').click();
+    toast(root, '名称已保存到本机');
   }
   function saveAvatar01(root, file) {
     if (!file || !/^image\//.test(file.type || '')) return;
@@ -265,8 +297,11 @@
         ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
         var dataUrl = canvas.toDataURL('image/jpeg', 0.82);
         if (!dataUrl || dataUrl.length > 700000) throw new Error('avatar too large after compression');
-        var profile = Object.assign(readProfile(), { avatar: dataUrl });
-        if (!setJSON('myProfile', profile)) toast(root, 'AVATAR SAVED LOCALLY ONLY · STORAGE UNAVAILABLE');
+        var profile = editableProfile();
+        if (!profile || !setJSON('myProfile', Object.assign(profile, { avatar: dataUrl }))) {
+          toast(root, '头像未保存，请检查存储后重试。');
+          return;
+        }
         var button = root.getElementById('avatarButton');
         if (button) button.style.backgroundImage = 'url("' + dataUrl.replace(/"/g, '%22') + '")';
       } catch (e) {
@@ -539,9 +574,9 @@
   }
   function renderAccountDevices(root) {
     var list = root.getElementById('deviceList');
+    ACCOUNT.deviceIds = Object.create(null);
+    ACCOUNT.sessionIds = Object.create(null);
     if (!list) return;
-    ACCOUNT.deviceIds = {};
-    ACCOUNT.sessionIds = {};
     while (list.firstChild) list.removeChild(list.firstChild);
 
     if (ACCOUNT.error) {
@@ -571,15 +606,17 @@
       none.querySelector('.device-state').textContent = '[ NONE ]';
       list.appendChild(none);
     }
-    devices.slice(0, 3).forEach(function (device) {
+    devices.forEach(function (device) {
       var id = String(device.id);
       var label = String(device.label || device.platform || 'MAO 设备');
       var platform = String(device.platform || 'DEVICE');
       var meta = platform.toUpperCase() + ' · LAST ACTIVE ' + formatStamp(device.lastSeenAt);
       ACCOUNT.deviceIds[id] = id;
-      list.appendChild(deviceRow('device', label, meta, '[ REVOKE ]'));
+      var row = deviceRow('device', label, meta, '[ REVOKE ]');
+      row.querySelector('.revoke').dataset.accountId = id;
+      list.appendChild(row);
     });
-    sessions.slice(0, 3).forEach(function (session) {
+    sessions.forEach(function (session) {
       var id = String(session.id);
       var isCurrent = id === currentSession;
       var meta = isCurrent ? 'THIS SESSION / ACTIVE NOW' : 'SESSION · STARTED ' + formatStamp(session.createdAt);
@@ -589,28 +626,18 @@
       } else {
         ACCOUNT.sessionIds[id] = id;
         row = deviceRow('session', '其他登录会话', meta, '[ REVOKE ]');
+        row.querySelector('.revoke').dataset.accountId = id;
         row.classList.add('session-record');
       }
       list.appendChild(row);
     });
-    // 绑定真实 id 到按钮，避免依赖服务端返回顺序。
-    var rows = list.querySelectorAll('.device');
-    var deviceIds = Object.keys(ACCOUNT.deviceIds);
-    var sessionIds = Object.keys(ACCOUNT.sessionIds);
-    var deviceIndex = 0, sessionIndex = 0;
-    for (var i = 0; i < rows.length; i++) {
-      var button = rows[i].querySelector('.revoke');
-      if (!button) continue;
-      if (button.dataset.kind === 'device') button.dataset.accountId = deviceIds[deviceIndex++] || '';
-      else button.dataset.accountId = sessionIds[sessionIndex++] || '';
-    }
   }
   function renderAccount(root) {
     var me = ACCOUNT.me;
     var identity = root.querySelector('.identity-id');
     if (me) {
       var trigger = root.getElementById('nameTrigger');
-      if (trigger && me.username) trigger.textContent = String(me.username);
+      if (trigger) trigger.textContent = String(readProfile().name || me.username || readProfile().nickname || '—');
       if (identity) identity.textContent = 'MAO ID: ' + String(me.id || '—');
       var email = root.getElementById('emailValue');
       if (email) {
@@ -619,31 +646,27 @@
           : '未绑定';
       }
       var state = root.querySelector('.profile-state');
-      if (state) state.textContent = '[ VERIFIED ]';
+      if (state) state.textContent = me.qqEmailVerified ? '[ VERIFIED ]' : '[ SIGNED IN ]';
     } else {
       if (identity) identity.textContent = 'MAO ID: —';
       var signedOutEmail = root.getElementById('emailValue');
-      if (signedOutEmail) signedOutEmail.textContent = '未登录';
+      if (signedOutEmail) signedOutEmail.textContent = ACCOUNT.error === 'SIGNED_OUT' ? '未登录' : '暂不可用';
       var signedOutState = root.querySelector('.profile-state');
       if (signedOutState) signedOutState.textContent = ACCOUNT.error === 'SIGNED_OUT' ? '[ SIGNED OUT ]' : '[ UNAVAILABLE ]';
     }
     renderAccountDevices(root);
   }
   function hydrate01Account(root) {
-    return Promise.all([
+    return Promise.allSettled([
       apiRequest('/api/accounts/me'),
       apiRequest('/api/accounts/security')
     ]).then(function (results) {
-      ACCOUNT.me = (results[0] && results[0].account) || null;
-      ACCOUNT.security = results[1] || null;
+      var me = results[0], security = results[1];
+      ACCOUNT.me = me.value && me.value.account || null;
+      ACCOUNT.security = ACCOUNT.me && security.value || null;
       ACCOUNT.loaded = true;
-      ACCOUNT.error = '';
-      renderAccount(root);
-    }).catch(function (error) {
-      ACCOUNT.loaded = true;
-      ACCOUNT.me = null;
-      ACCOUNT.security = null;
-      ACCOUNT.error = error && error.status === 401 ? 'SIGNED_OUT' : 'UNAVAILABLE';
+      ACCOUNT.error = me.reason && me.reason.status === 401 ? 'SIGNED_OUT' :
+        (!ACCOUNT.security ? 'UNAVAILABLE' : '');
       renderAccount(root);
     });
   }
@@ -667,10 +690,12 @@
     var submitButton = form.querySelector('button[type="submit"], button:not([type])');
     if (submitButton) submitButton.disabled = true;
     apiRequest('/api/accounts/password/change', 'POST', values).then(function (result) {
+      if (!result || !result.changed) { fail('密码未修改。'); return; }
       if (oldInput) oldInput.value = '';
       if (newInput) newInput.value = '';
       if (confirmInput) confirmInput.value = '';
-      toast(root, result && result.changed ? '密码已更新 · 其他会话已退出' : '密码未修改');
+      if (!form.hidden) root.getElementById('glassClose').click();
+      toast(root, '密码已更新 · 其他会话已退出');
       return apiRequest('/api/accounts/security').then(function (security) {
         ACCOUNT.security = security || null;
         renderAccountDevices(root);
@@ -2062,6 +2087,13 @@
   function ensureShellHeaderClearance(key, root) {
     if (!root || root.querySelector('style[data-mao-shell-clearance]')) return;
     var css = ':host{overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch}';
+    if (key === '01') {
+      // Match R3's full-size integration frame and its navigation clearance.
+      css += ':host{position:absolute!important;inset:0!important;transform:none!important}' +
+        '.page{padding-top:calc(84px + env(safe-area-inset-top))!important}' +
+        '.identity-id,.device-copy,.row-value{overflow-wrap:anywhere;min-width:0}' +
+        '.identity-id{cursor:pointer}.glass-panel{max-height:100%;overflow-y:auto}';
+    }
     if (key >= '02' && key <= '09') {
       css += '.micro-head,.top,.topline{margin-top:54px}';
     }
@@ -2100,7 +2132,19 @@
     }
     if (key === '01') {
       var nameForm = root.getElementById('nameForm');
-      if (nameForm) nameForm.addEventListener('submit', function () { saveName01(root); }, true);
+      if (nameForm) nameForm.addEventListener('submit', function (event) {
+        var value = inputValue(root, 'nameInput').trim();
+        if (value.length < 2 || value.length > 24) return; // Signed form owns validation.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        saveName01(root);
+      }, true);
+      var emailForm = root.getElementById('emailForm');
+      emailForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        emailForm.querySelector('.form-error').textContent = '当前服务不支持绑定或修改邮箱，未保存。';
+      }, true);
       var avatarInput = root.getElementById('avatarInput');
       if (avatarInput) {
         // Capture phase is required: the signed page clears input.value at the
@@ -2108,6 +2152,8 @@
         // empty FileList and silently never persist the avatar.
         avatarInput.addEventListener('change', function (event) {
           var file = event.target && event.target.files && event.target.files[0];
+          event.stopImmediatePropagation();
+          event.target.value = '';
           saveAvatar01(root, file);
         }, true);
       }

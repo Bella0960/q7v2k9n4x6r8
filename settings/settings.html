@@ -613,7 +613,17 @@ function toast(){return undefined;}
     (p.scripts || []).forEach(code => {
       try {
         // Keep the signed code intact. Expose its setters only to this page's adapter.
-        const source = key === '04' ? code + '\nreturn { push, contact };' : code;
+        let source = key === '04' ? code + '\nreturn { push, contact };' : code;
+        if (key === '06') {
+          // R3 uses the live rule store. Keep the signed template intact and
+          // roll the list back on failure, leaving the active dialog open.
+          source = code
+            .replace('将从当前独立预览规则中移除。正式项目数据不会受到影响。', '将从当前账户的正则规则中删除。此操作无法撤销。')
+            .replace('此操作只影响当前独立预览。', '确认删除当前规则？')
+            .replace('pendingDeleteId=null;\n  persistRules();renderRules();closeOverlay', 'persistRules();renderRules();pendingDeleteId=null;closeOverlay')
+            .replaceAll('persistRules();renderRules();', "if(!persistRules()){rules=loadRules();renderRules();notify('规则未保存，请检查存储后重试。');return;}renderRules();")
+            .replaceAll('LOCAL PREVIEW ONLY', 'LOCAL').replaceAll('LOCAL PREVIEW', 'LOCAL');
+        }
         const controls = new Function('document', 'window', source)(proxy, window);
         if (key === '04') cloudSwitches = controls;
       } catch (e) { console.error('V9 page ' + key + ' script error:', e); }
