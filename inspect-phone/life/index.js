@@ -23,8 +23,10 @@ import {
   LifeGenerationService,
   createPhoneApiRequester
 } from './life-generation-service.js';
+import { createLifeApps } from './apps/index.js';
 
 export * from './life-contracts.js';
+export * from './apps/index.js';
 export { LifeRepository } from './life-repository.js';
 export { LifeStateService } from './life-state-service.js';
 export { LifeEventService } from './life-event-service.js';
@@ -120,17 +122,29 @@ export function createLifeCore(options = {}) {
     apiConfig: options.apiConfig,
     clock
   });
+  const apps = options.apps === false ? null : createLifeApps({
+    roleId,
+    accountId,
+    events: eventService,
+    clock
+  }, { storage });
 
   return {
     schema: LIFE_SCHEMA_VERSION,
     roleId,
     accountId,
+    clock,
     storageKey: repository.key,
     repository,
     state: stateService,
     events: eventService,
     context: contextBuilder,
     generation: generationService,
+    apps,
+    calendar: apps?.calendar || null,
+    notes: apps?.notes || null,
+    album: apps?.album || null,
+    activity: apps?.activity || null,
     initialize(role = resolvedRole) {
       return stateService.getOrInit(role);
     }
