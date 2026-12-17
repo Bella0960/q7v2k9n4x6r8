@@ -609,11 +609,17 @@ function toast(){return undefined;}
     const proxy = makeProxy(root, bodyEl);
     // 真实业务桥（脚本前）：把应用真实键并入签收页自身键，供其 readState 读取。
     try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.prepare(key, root); } catch (e) {}
+    let cloudSwitches;
     (p.scripts || []).forEach(code => {
-      try { new Function('document', 'window', code)(proxy, window); } catch (e) { console.error('V9 page ' + key + ' script error:', e); }
+      try {
+        // Keep the signed code intact. Expose its setters only to this page's adapter.
+        const source = key === '04' ? code + '\nreturn { push, contact };' : code;
+        const controls = new Function('document', 'window', source)(proxy, window);
+        if (key === '04') cloudSwitches = controls;
+      } catch (e) { console.error('V9 page ' + key + ' script error:', e); }
     });
     // 真实业务桥（脚本后）：回填控件；随后绑定保存监听。
-    try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.after(key, root); } catch (e) {}
+    try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.after(key, root, cloudSwitches); } catch (e) {}
     // R3 继承：配置刷新恢复——通过触发签收页自身控件，复用其内部逻辑（不改视觉 DOM）。
     try { restoreSaved(root, key); } catch (e) {}
     try { window.MAOMAO_V9_BRIDGE && window.MAOMAO_V9_BRIDGE.bind(key, root); } catch (e) {}

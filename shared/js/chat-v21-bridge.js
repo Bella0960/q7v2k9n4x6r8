@@ -822,7 +822,8 @@
 
     // A long press opens the sheet under the finger. Suppress the synthetic
     // tap on its backdrop only for the touch that began on the message.
-    document.getElementById('chatStream').addEventListener('touchend', function (event) {
+    var stream = document.getElementById('chatStream');
+    if (stream) stream.addEventListener('touchend', function (event) {
       if (event.cancelable && event.target.closest('[data-archive-message]') &&
           document.querySelector('#overlay.active #r12Menu')) {
         event.preventDefault();

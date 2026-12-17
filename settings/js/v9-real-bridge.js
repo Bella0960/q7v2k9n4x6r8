@@ -84,7 +84,28 @@
     return mirror;
   }
 
+  // Bind the form to the profile it displayed, including the legacy first-row fallback.
+  var displayedProfiles = new WeakMap();
+  function profileIdentity() {
+    var profiles = getJSON('api_profiles_v1', null);
+    var active = getItem('api_active_profile') || '';
+    if (!Array.isArray(profiles) || !profiles.length) return JSON.stringify([active, null]);
+    var row = profiles.find(function (item) { return item && String(item.id) === active; });
+    if (!row && active) return null;
+    row = row || profiles[0];
+    return row && row.id != null ? JSON.stringify([active, String(row.id)]) : null;
+  }
+
+  function profileStillCurrent(root) {
+    var current = profileIdentity();
+    if (current !== null && displayedProfiles.get(root) === current) return true;
+    toast(root, '方案已变化，请重新打开 AI 与连接');
+    return false;
+  }
+
+
   function hydrate02(root) {
+    displayedProfiles.set(root, profileIdentity());
     var mirror = currentApiMirror();
     if (mirror.baseUrl) setInput(root, 'baseUrl', mirror.baseUrl);
     if (mirror.apiKey) setInput(root, 'apiSecret', mirror.apiKey);
@@ -109,6 +130,7 @@
   }
 
   function save02(root) {
+    if (!profileStillCurrent(root)) return;
     var baseUrl = inputValue(root, 'baseUrl').trim();
     var apiKey = inputValue(root, 'apiSecret').trim();
     var model = inputValue(root, 'modelName').trim();
@@ -154,6 +176,7 @@
   }
 
   function ping02(root) {
+    if (!profileStillCurrent(root)) return;
     var status = root.getElementById('pingStatus');
     var button = root.getElementById('pingButton');
     var baseUrl = inputValue(root, 'baseUrl').trim();
@@ -700,7 +723,10 @@
   var CLOUD = { status: null, autonomy: null, ready: false };
 
   function cloudClient() { return global.MaomaoCloud || null; }
+  var cloudControls = new WeakMap();
   function applyPushVisual(root, on) {
+    var controls = cloudControls.get(root);
+    if (controls && controls.push) return controls.push.set(!!on);
     var push = root.getElementById('pushSwitch');
     if (push) {
       push.classList.toggle('on', !!on);
@@ -710,6 +736,8 @@
     if (label) label.textContent = on ? 'ON' : 'OFF';
   }
   function applyContactVisual(root, on) {
+    var controls = cloudControls.get(root);
+    if (controls && controls.contact) return controls.contact.set(!!on);
     var contact = root.getElementById('contactSwitch');
     if (!contact) return;
     contact.classList.toggle('on', !!on);
@@ -2017,7 +2045,7 @@
       else if (key === '10') hydrate10();
     } catch (e) {}
   }
-  function after(key, root) {
+  function after(key, root, switches) {
     // 脚本执行后：直接回填控件（03/01/02 的签收页不读自身键）。
     try {
       if (key === '01') { hydrate01(root); hydrate01Account(root); }
@@ -2025,7 +2053,10 @@
       else if (key === '03') hydrate03(root);
       else if (key === '05') hydrate05(root);
       else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }
-      else if (key === '04') hydrate04Cloud(root);
+      else if (key === '04') {
+        if (switches) cloudControls.set(root, switches);
+        hydrate04Cloud(root);
+      }
     } catch (e) {}
   }
   function ensureShellHeaderClearance(key, root) {

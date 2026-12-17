@@ -80,7 +80,8 @@ const contactC = await store('chat_proactive_contact_ROLE_C');
 const saveState = await inPage('04', root => root.getElementById('toast').textContent);
 check('04 全局关闭不覆盖角色已设的独立偏好（A=true / B=false 保持）',
   contactA === 'true' && contactB === 'false', JSON.stringify({ contactA, contactB, saveState }));
-check('04 全局关闭只作为未设置角色的默认值（C=false）', contactC === 'false', JSON.stringify({ contactC }));
+const master = JSON.parse(await store('cloud_devices') || '{}').contact;
+check('04 全局关闭写入总闸，未设置角色保留继承状态', master === false && contactC === null, JSON.stringify({ master, contactC }));
 
 // 推送：无权限点击后必须回退为 OFF 并提示，不得假成功
 await inPage('04', root => {
