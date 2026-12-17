@@ -7,6 +7,9 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js?v=20261118v3"></script>
+<script src="v19-call-receipt.js"></script>
+
 <script src="../../shared/js/sound-system.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -402,13 +405,15 @@
   // 来电态由「接听」按钮触发；呼出态由 5 秒自动接通触发，也可手动 window.simulateAccept()
   function handleAccept() {
     if (ringingTimer) { clearTimeout(ringingTimer); ringingTimer = null; }
+    if (connected) return;
     connected = true;
+    if (window.MaoCallReceipt) window.MaoCallReceipt.connected();
     document.getElementById('panelContainer').classList.add('active');
     seconds = 0;
     updateTimer();
     if (timerInterval) clearInterval(timerInterval);
     timerInterval = setInterval(function () {
-      seconds++;
+      seconds = window.MaoCallReceipt ? window.MaoCallReceipt.elapsed() : seconds + 1;
       updateTimer();
     }, 1000);
   }
@@ -418,6 +423,7 @@
   function goBack() {
     if (ringingTimer) { clearTimeout(ringingTimer); ringingTimer = null; }
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    if (window.MaoCallReceipt) return window.MaoCallReceipt.finish();
     // 与 call.html 相同的契约：聊天页 chat-extras.js 据此插入一张通话卡（不发 AI 指令）
     if (roleId) {
       try {

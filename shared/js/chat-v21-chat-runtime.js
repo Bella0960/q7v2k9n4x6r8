@@ -112,9 +112,36 @@
     return Promise.resolve(list);
   }
 
+  // V31 presentation only. Older single calls stored the duration in call.text.
+  function callView(call) {
+    var text = String(call.text || '');
+    var clock = text.match(/(?:通话时长\s*)?(\d+):([0-5]\d)/);
+    var seconds = Number.isFinite(call.duration) ? Math.max(0, Math.floor(call.duration)) :
+      clock ? Number(clock[1]) * 60 + Number(clock[2]) : 0;
+    var state = '未接通';
+    if (/取消/.test(text)) state = '已取消';
+    else if (/拒绝/.test(text)) state = '已拒绝';
+    else if (/未接听/.test(text)) state = '未接听';
+    else if (call.connected !== false && !/未接通/.test(text) &&
+             (call.connected === true || clock || seconds > 0 || /已挂断/.test(text))) state = '已挂断';
+    if (state !== '已挂断') seconds = 0;
+    return {
+      type: call.type, state: state,
+      clock: String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
+    };
+  }
+
+
   function messagePlainText(message) {
     if (!message || typeof message !== 'object') return '';
     if (message.hiddenInV21 === true || message.type === 'recalled') return '';
+    if (message.type === 'call' && message.call) {
+      var call = message.call;
+      var title = call.type === 'video' ? '视频通话' : '语音通话';
+      var detail = call.text || '';
+      if (call.connected === false && !/取消|未接通|未接听|拒绝/.test(detail)) detail = '未接通';
+      return title + '结束' + (detail ? ' · ' + detail : '');
+    }
     var direct = message.text != null ? message.text : (message.content != null ? message.content : message.message);
     if (typeof direct === 'string' && direct.trim()) return direct;
     if (Array.isArray(direct)) {
@@ -166,6 +193,11 @@
         authorName: message.quote.authorName || message.quote.name || '',
         fromRole: message.quote.fromRole || ''
       };
+    }
+    if (message.type === 'call' && message.call && !message.call.group &&
+        current && current.type === 'role' && /^(voice|video)$/.test(message.call.type)) {
+      view.type = 'call';
+      view.call = callView(message.call);
     }
     if (message.type === 'voice') {
       view.type = 'voice';

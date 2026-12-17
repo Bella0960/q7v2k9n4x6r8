@@ -7,6 +7,8 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="v19-call-receipt.js"></script>
+
 <script src="../../shared/js/phone/chat-history-atomic.js?v=20261118v3"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
@@ -356,7 +358,7 @@
   var params = new URLSearchParams(window.location.search);
   var roleId = params.get('id') || '';
   var callType = params.get('type') === 'video' ? 'video' : 'voice';
-  var isGroupCall = params.get('group') === '1' || String(roleId).charAt(0) === 'g';
+  var isGroupCall = !window.MaoCallReceipt && (params.get('group') === '1' || String(roleId).charAt(0) === 'g');
 
   function readJSON(key) {
     try {
@@ -459,10 +461,11 @@
 
   function setConnected() {
     connected = true;
+    if (window.MaoCallReceipt) window.MaoCallReceipt.connected();
     stage.classList.add('connected');
     statusEl.textContent = formatTime(0);
     tickTimer = setInterval(function () {
-      seconds++;
+      seconds = window.MaoCallReceipt ? window.MaoCallReceipt.elapsed() : seconds + 1;
       statusEl.textContent = formatTime(seconds);
     }, 1000);
   }
@@ -505,6 +508,13 @@
     if(hangupButton) hangupButton.disabled=true;
     if (connectTimer) clearTimeout(connectTimer);
     if (tickTimer) clearInterval(tickTimer);
+    if (window.MaoCallReceipt) {
+      if (!await window.MaoCallReceipt.finish()) {
+        endingCall = false;
+        if (hangupButton) hangupButton.disabled = false;
+      }
+      return;
+    }
     try {
       sessionStorage.setItem('call_result_' + roleId, JSON.stringify({
         type: callType,

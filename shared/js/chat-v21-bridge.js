@@ -85,7 +85,9 @@
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
       if (!message || message.type === 'date' || message.type === 'system') continue;
-      var content = text(message.content || message.text || message.message);
+      var content = message.type === 'call' && message.call
+        ? (message.call.type === 'video' ? '[视频通话]' : '[语音通话]')
+        : text(message.content || message.text || message.message);
       if (content) {
         return {
           text: content.replace(/\s+/g, ' ').trim(),
@@ -829,6 +831,18 @@
         event.preventDefault();
       }
     }, { passive: false });
+
+    var originalStartCall = window.startCall;
+    window.startCall = function (kind) {
+      var active = runtime && runtime.current();
+      if (!active || active.type !== 'role' || !active.entity ||
+          (kind !== 'voice' && kind !== 'video')) {
+        return originalStartCall.apply(this, arguments);
+      }
+      var path = kind === 'video' ? 'call.html' : 'call-ui.html';
+      var query = new URLSearchParams({ id: active.id, source: 'v19', type: kind });
+      location.replace('../call/' + path + '?' + query.toString());
+    };
 
     // R21 backPage resolves overlays and nested pages before choosing its root.
     // The live conversation list belongs to R34, not the embedded preview.
