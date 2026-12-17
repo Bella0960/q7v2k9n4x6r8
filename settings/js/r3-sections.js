@@ -61,6 +61,7 @@
     panel=byId('sub-'+id);
     display(panel,true);
     panel.querySelector('[data-sub-back]').focus({preventScroll:true});
+    if (id==='role-depth') loadDepth();
     if (id==='api-profiles') profiles();
     if (id==='model-manager') models();
     if (id==='runtime-logs') diagnostics();
@@ -90,14 +91,44 @@
   });
   document.querySelectorAll('.subpage[id^="sub-"]').forEach(page=>{
     intercept(page.querySelector('[data-sub-back]'),close);
-    intercept(page.querySelector('.sub-save'),close);
+    if(!['sub-role-depth','sub-runtime-logs','sub-module-backup'].includes(page.id)) intercept(page.querySelector('.sub-save'),close);
   });
-  for (const id of ['role-depth','role-images','call-audio','chat-beauty']) {
+  for (const id of ['role-images','call-audio','chat-beauty']) {
     const page=byId('sub-'+id);
     page.querySelector('.sub-save').textContent='[ DONE ]';
     page.querySelector('.sub-intro').prepend('仅预览，当前没有可用的写入接口。');
     if(id==='role-images') byId('roleImageGenerate').disabled=true;
   }
+  const depthKey='system-terminal-role-depth-preview';
+  const depthPanel=byId('sub-role-depth');
+  const depthSave=depthPanel.querySelector('.sub-save');
+  const sources=Array.from(depthPanel.querySelectorAll('[data-depth-source]'));
+  let previousDepth;
+  function loadDepth(){
+    try {
+      previousDepth=localStorage.getItem(depthKey);
+      const saved=JSON.parse(previousDepth)||{depth:4,mode:'balanced',sources:sources.map(el=>el.dataset.depthSource)};
+      if(!Array.isArray(saved.sources) || !(Number(saved.depth)>=1 && Number(saved.depth)<=8) ||
+        !['deep','compact','balanced'].includes(saved.mode) || (saved.version && saved.version!==1)) throw Error();
+      byId('roleDepthRange').value=saved.depth;
+      byId('roleDepthValue').textContent=saved.depth+' / 8';
+      byId('roleDepthMode').querySelector('[data-value="'+saved.mode+'"]').click();
+      sources.forEach(el=>el.classList.toggle('on',saved.sources.includes(el.dataset.depthSource)));
+      depthSave.disabled=false;
+      depthSave.textContent='[ SAVE ]';
+    }catch{depthSave.disabled=true;depthSave.textContent='[ READ ERROR ]'}
+  }
+  depthSave.addEventListener('click',e=>{
+    e.preventDefault();e.stopImmediatePropagation();
+    try{
+      if(previousDepth!==localStorage.getItem(depthKey))throw Error();
+      const raw=JSON.stringify({version:1,depth:byId('roleDepthRange').value,mode:byId('roleDepthMode').dataset.value,
+        sources:sources.filter(el=>el.classList.contains('on')).map(el=>el.dataset.depthSource)});
+      localStorage.setItem(depthKey,raw);
+      if(localStorage.getItem(depthKey)!==raw)throw Error();
+      close();
+    }catch{depthSave.textContent='[ RETRY ]'}
+  },true);
   const registry=window.MAOMAOBackupRegistry, engine=window.MAOMAOBackupEngine;
   const scope=byId('backupModuleSelect');
   scope.replaceChildren(...registry.list().map(entry=>new Option(entry.label,entry.id)));

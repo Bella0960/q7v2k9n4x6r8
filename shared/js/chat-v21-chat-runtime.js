@@ -161,6 +161,47 @@
     return map[message.type] || '';
   }
 
+  // Keep binary content out of history. Resolve the existing stickerId on display.
+  var stickerReads = new Map();
+  NS.stickerImage = function (st) {
+    var key=st.mediaKey;
+    if (key && (key !== 'sticker_media_' + st.id || !global.MAOMAOWallpaperStore)) return Promise.resolve('');
+    if (key && stickerReads.has(key)) return stickerReads.get(key);
+    var job=Promise.resolve(key ? global.MAOMAOWallpaperStore.getByKey(key) : st.img).then(function (url) {
+      if (typeof url !== 'string') return '';
+      if (/^data:image\/(?:webp|png|gif|jpeg);base64,[a-z0-9+/=]+$/i.test(url)) return url;
+      if (!/^https?:\/\//i.test(url) || /['"<>\\\s]/.test(url)) return '';
+      var parsed=new URL(url);
+      return parsed.username || parsed.password ? '' : parsed.href;
+    });
+    if (key) {
+      stickerReads.set(key,job);
+      job.finally(function () { stickerReads.delete(key); }).catch(function () {});
+    }
+    return job;
+  };
+  function resolveStickers(views) {
+    var pending=views.filter(function (view) { return view.stickerId && !view.photo; });
+    if (!pending.length) return;
+    var libraries=readJSON('sticker_libraries',[]);
+    if (!Array.isArray(libraries)) return;
+    var index=new Map();
+    libraries.forEach(function (lib) {
+      if (Array.isArray(lib?.stickers)) lib.stickers.forEach(function (st) { if(st?.id)index.set(String(st.id),st); });
+    });
+    var active=current;
+    Promise.allSettled(pending.map(async function (view) {
+      var st=index.get(String(view.stickerId));
+      if (st) view.photo=await NS.stickerImage(st);
+    })).then(function () {
+      var state=global.__MAO_V21_R21_STATE__;
+      if (current!==active || state?.messages[active.name]!==views || state.page!=='chat' || !pending.some(v=>v.photo)) return;
+      var stream=document.getElementById('chatStream'),top=stream?.scrollTop;
+      global.renderChat();
+      if (stream) stream.scrollTop=top;
+    });
+  }
+
   function toViewMessage(message, fallbackName) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true) return null;
     if (message.type === 'recalled') {
@@ -206,6 +247,7 @@
     }
     if (message.type === 'sticker') {
       view.type = 'sticker';
+      view.stickerId = message.stickerId;
       view.photo = message.photo || message.image || '';
     }
     if (message.type === 'location') {
@@ -249,6 +291,7 @@
       views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text });
     }
     state.messages[current.name] = views;
+    if (!streaming) resolveStickers(views);
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
       global.renderChat();
       if (typeof global.scrollChat === 'function') global.scrollChat();
@@ -571,7 +614,7 @@
     return { ok: true, text: translated };
   };
 
-  function memoryText(roleId) {
+  function memoryText(roleId,limit) {
     try {
       var result = global.MemoryRecall && global.MemoryRecall.getMemoriesResult
         ? global.MemoryRecall.getMemoriesResult(roleId)
@@ -585,7 +628,7 @@
           var sb = typeof score === 'function' ? score(b) : Number(b.importance || 3);
           return sb - sa;
         })
-        .slice(0, 12)
+        .slice(0, limit || 12)
         .map(function (item) { return '- ' + String(item.content || item.text || '').trim(); })
         .filter(function (line) { return line.length > 3; })
         .join('\n');
@@ -636,17 +679,19 @@
     } catch (_) { /* Playback must not invalidate committed messages. */ }
   }
   function historyLimit() {
-    var config = readJSON('api_settings', {}) || {};
-    var count = Number(config.memoryCount);
+    var count = Number(aiConfig().memoryCount);
     return Number.isInteger(count) && count > 0 ? count : 40;
   }
   function buildSystemPrompt(speaker, options) {
     options = options || {};
     var user = profile();
+    var depth=readJSON('system-terminal-role-depth-preview',null);
+    if (depth?.version!==1 || !Array.isArray(depth.sources) || !(Number(depth.depth)>=1 && Number(depth.depth)<=8)) depth=null;
     var envelope = null;
     if (global.MAOMAOChatRoleContext && typeof global.MAOMAOChatRoleContext.buildSavedSourceEnvelope === 'function') {
       envelope = global.MAOMAOChatRoleContext.buildSavedSourceEnvelope({
         role: speaker,
+        settingsSources: depth?.sources,
         group: options.group || undefined,
         conversationId: current.id,
         currentText: options.text || '',
@@ -668,7 +713,9 @@
     var identityGuide = global.MAOMAOChatRoleContext.buildIdentityAnswerGuidance;
     if (typeof identityGuide === 'function') sections.push(identityGuide(speaker));
 
-    var memories = memoryText(speaker.id);
+    // Balanced level four retains the existing 12-record limit. Never widen authorization.
+    var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
+    var memories = depth && !depth.sources.includes('memory') ? '' : memoryText(speaker.id,limit);
     if (memories) sections.push('[长期记忆]\n' + memories);
 
     if (current.type === 'group' && options.group) {
@@ -709,8 +756,14 @@
   }
 
   function aiConfig() {
-    var config = readJSON('api_settings', {});
+    var config = readJSON('api_settings', {}) || {};
+    var profiles=readJSON('api_profiles_v1',[]);
+    var active=global.localStorage.getItem('api_active_profile');
+    if (Array.isArray(profiles) && profiles.length && active) {
+      config=profiles.find(function (row) { return row && String(row.id)===active; }) || {};
+    }
     return {
+      memoryCount:config.memoryCount,
       apiKey: String(config.apiKey || '').trim(),
       baseUrl: String(config.baseUrl || 'https://api.openai.com/v1').trim(),
       model: String(config.model || 'gpt-4o-mini').trim(),
@@ -755,6 +808,7 @@
     if (busy) throw new Error('CHAT_BUSY');
     busy = true;
     try {
+      var conversation = current;
       var history = loadRaw(current.id);
       var group = null;
       var speaker = null;
@@ -777,6 +831,8 @@
         recent: history.slice(-Math.min(20,historyLimit())),
         group: group
       });
+      var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
+      if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
       var apiMessages = buildApiMessages(history, context.system, speaker);
       var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
@@ -808,6 +864,15 @@
         throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
       }
 
+      if (conversation !== current) throw Error('CONVERSATION_CHANGED');
+      var invite = allowInvite && /\[发起语音通话\]\s*$/.test(fullText);
+      fullText = fullText.replace(/\[发起语音通话\]/g,'').trim();
+      if (!fullText && invite) fullText = '[通话邀请]';
+      if (!fullText) throw Error('EMPTY_REPLY');
+      if (global.ChatRegexPolicy) {
+        fullText=global.ChatRegexPolicy.applySaved(fullText,global.localStorage).trim();
+        if (!fullText) throw Error('EMPTY_REPLY');
+      }
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
@@ -839,6 +904,8 @@
         }
       }
       await appendMessages(current.id, replies);
+      if (current!==conversation) return replies[replies.length-1];
+      if (invite && NS.inviteCall && global.localStorage.getItem('call_dnd') !== 'true') NS.inviteCall(conversation);
       feedback('receive');
       clearPaint();
       return replies[replies.length - 1];

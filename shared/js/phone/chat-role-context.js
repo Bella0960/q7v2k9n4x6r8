@@ -397,6 +397,10 @@
       rawBooks = store.getItem('phone_worldbooks');
     } catch (_) { return {ok:false,code:'storage'}; }
     // An incomplete dossier may substitute only its persona, never the global RP contract.
+    // Source switches can narrow the saved scope only. Identity guards remain mandatory.
+    var sources = Array.isArray(options.settingsSources) ? options.settingsSources : null;
+    if (sources && !sources.includes('persona')) persona = MINIMAL_PERSONA_PROMPT;
+    if (sources && !sources.includes('protocol')) rawProtocol = '';
     var protocol = rawProtocol ||
       String(options.defaultProtocol || global.MAOMAO_RP_DEFAULT_PROTOCOL || '').trim();
     if (!protocol) return {ok:false,code:'protocol'};
@@ -415,11 +419,11 @@
       currentText:options.currentText, recentMessages:options.recentMessages
     });
     if (!lore.ok) return lore;
-    var worldbook = lore.worldbook;
+    var worldbook = sources && !sources.includes('worldbook') ? '' : lore.worldbook;
     if(worldbook.length>32000)return {ok:false,code:'worldbook-too-long'};
     var name = String(role.name || '').trim();
     var userName = String(options.userName || '').trim() || '未知';
-    var memory = String(options.memory || role.memory || '').trim();
+    var memory = sources && !sources.includes('memory') ? '' : String(options.memory || role.memory || '').trim();
     var expanded = protocol
       .replace(/\{\{char\}\}/g,name)
       .replace(/\{\{user\}\}/g,userName)

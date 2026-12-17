@@ -11,9 +11,27 @@
   var isR34 = /\/chat\/v21\/home\.html(?:[?#]|$)/.test(location.pathname + location.search);
 
   // Keep the signed document untouched. Load the existing clients alongside this bridge.
-  if (isR21 && document.currentScript) {
+  if ((isR21 || isR34) && document.currentScript) {
     var base = document.currentScript.src;
-    ['chat-prefs','haptics','sound-system','wallpaper-store'].forEach(function (name) {
+    var clients = isR21 ? ['phone/chat-regex-policy','chat-prefs','haptics','sound-system','wallpaper-store'] :
+      ['wallpaper-store','font-loader','appearance-runtime'];
+    if (isR34) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = new URL('../css/color-mode.css' + new URL(base).search,base).href;
+      document.head.appendChild(link);
+      // Keep the archive layout. Opt in to the existing display preferences only on the list.
+      var appearance = document.createElement('style');
+      appearance.textContent = [
+        ':root.dark[data-mao-color-mode] {--paper:#181818;--ink:#eceeef;--body:#d3d9da;--muted:#a0a6a8;--line:#383838;--rule:#555}',
+        ':root.dark[data-mao-color-mode] .phone {color:var(--ink)}',
+        ':root.dark[data-mao-color-mode] .conversation .preview {color:var(--muted)}',
+        ':root #p-home .conversation .name {font-size:calc(15px * var(--global-font-scale,1))}',
+        ':root #p-home .conversation .preview {font-size:calc(12px * var(--global-font-scale,1))}'
+      ].join('\n');
+      document.head.appendChild(appearance);
+    }
+    clients.forEach(function (name) {
       var script = document.createElement('script');
       script.src = new URL(name + '.js' + new URL(base).search,base).href;
       script.async = false;
@@ -870,6 +888,30 @@
     }
     if (document.readyState === 'complete') applySettingsClients();
     else window.addEventListener('load',applySettingsClients,{once:true});
+    var callClient;
+    function loadCallClient() {
+      if (!callClient) callClient = Promise.all(['css','js'].map(function (extension) {
+        return new Promise(function (resolve,reject) {
+          var src=new URL('../call/call-overlay.'+extension+new URL(base).search,location.href).href;
+          var node=document.createElement(extension==='css'?'link':'script');
+          node.onload=resolve;
+          node.onerror=function () { node.remove(); reject(Error('CALL_CLIENT_UNAVAILABLE')); };
+          if (extension==='css') {node.rel='stylesheet';node.href=src;} else node.src=src;
+          document.head.appendChild(node);
+        });
+      })).catch(function (error) { callClient=null;throw error; });
+      return callClient;
+    }
+    runtime.inviteCall = async function (conversation) {
+      try {
+        await loadCallClient();
+        if (runtime.current()!==conversation || conversation.type!=='role' ||
+            localStorage.call_ai_initiate!=='true' || localStorage.call_dnd==='true') return;
+        window.MAOMAOCallExperience.invite(conversation.entity,function (kind) {
+          if (runtime.current()===conversation) window.startCall(kind);
+        });
+      } catch (_) { if (window.toast) window.toast('来电服务暂不可用'); }
+    };
     var originalStartCall = window.startCall;
     window.startCall = function (kind) {
       var active = runtime && runtime.current();
@@ -1025,8 +1067,7 @@
     window.messageMenu = function (index) {
       var prefs = runtime && runtime.preferences();
       var action = ({copy:0,quote:1,translate:10})[prefs && prefs.longpress];
-      var chatState = window.__MAO_V21_R21_STATE__;
-      var msg = chatState?.messages[chatState.contact]?.[index];
+      var msg = activeViewMessage(index);
       if (msg && msg.text && Number.isInteger(action) && typeof window.r12Allowed === 'function' && window.r12Allowed(msg,action)) {
         return window.messageAction(index,action);
       }
@@ -1200,6 +1241,58 @@
         return result;
       };
     }
+
+    // Use the signed sticker grid, keeping its temporary imports independent.
+    var stickerMenu = window.chatStickerMenu;
+    if (typeof stickerMenu === 'function') window.chatStickerMenu = function () {
+      stickerMenu.apply(this,arguments);
+      var grid = document.querySelector('#overlay .chat-sticker-grid');
+      var libraries = readJSON('sticker_libraries',[]);
+      if (!grid || !Array.isArray(libraries)) return;
+      var upload = grid.lastElementChild;
+      var viewer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          viewer.unobserve(entry.target);
+          entry.target.loadSticker();
+        });
+      });
+      var disposed = new MutationObserver(function () {
+        if (grid.isConnected) return;
+        viewer.disconnect();
+        disposed.disconnect();
+      });
+      disposed.observe(document.getElementById('overlay'),{childList:true,subtree:true});
+      libraries.forEach(function (library) {
+        if (!Array.isArray(library?.stickers)) return;
+        library.stickers.forEach(function (st) {
+          if (!st?.id) return;
+          var btn=document.createElement('button'), img=document.createElement('img');
+          btn.type='button';
+          img.alt=String(st.desc||'贴纸');
+          img.referrerPolicy='no-referrer';
+          btn.appendChild(img);
+          btn.loadSticker=async function () {
+            try {
+              var src=await runtime.stickerImage(st);
+              if (!src) throw Error();
+              img.src=src;
+            } catch (_) { btn.disabled=true; img.alt='图片不可用'; }
+          };
+          btn.onclick=async function () {
+            if (!img.naturalWidth) return window.toast('图片尚未加载');
+            btn.disabled=true;
+            try {
+              var saved=await runtime.appendOutgoing({type:'sticker',stickerId:String(st.id),text:'[表情]',quote:quoteSnapshot()});
+              if (!saved.ok) throw Error();
+              if (grid.isConnected) window.closeOverlay();
+            } catch (_) { btn.disabled=false; window.toast('表情未保存'); }
+          };
+          grid.insertBefore(btn,upload);
+          viewer.observe(btn);
+        });
+      });
+    };
 
     var persistableOutgoingTypes = new Set(['voice', 'location', 'card', 'sticker']);
     if (typeof window.appendChatMessage === 'function') {

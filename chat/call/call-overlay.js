@@ -704,7 +704,7 @@
 
   // Incoming calls use the same in-chat engine; never navigate to the legacy call page.
   // A call may start only after the person taps Accept.
-  function invite(character) {
+  function invite(character, onAccept) {
     if (!character || !character.id || activeSession) return false;
     var roleId = String(character.id);
     var inviteType = defaultCallType();
@@ -747,6 +747,10 @@
       if (!button || !panel.contains(button)) return;
       var action = button.getAttribute('data-invite-action');
       dismiss();
+      if (action === 'accept' && typeof onAccept === 'function') {
+        onAccept(inviteType);
+        return;
+      }
       if (action === 'accept' && !start(inviteType, character)) {
         if (typeof global.showToast === 'function') global.showToast('语音通话暂不可用');
       }

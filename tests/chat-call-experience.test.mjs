@@ -25,7 +25,7 @@ test('AI incoming and group call entries use the unified in-chat engine', () => 
   assert.match(detail, /calls\.invite\(currentCharacter\)/);
   assert.match(detail, /calls\.start\('group', currentCharacter\)/);
   assert.doesNotMatch(detail, /location\.href\s*=\s*['"]\.\.\/call\/call(?:-ui)?\.html/);
-  assert.match(overlay, /function invite\(character\)/);
+  assert.match(overlay, /function invite\(character, onAccept\)/);
   assert.match(overlay, /data-invite-action="accept"/);
   assert.match(overlay, /data-invite-action="decline"/);
   assert.match(overlay, /action === 'accept' && !start\(inviteType, character\)/);

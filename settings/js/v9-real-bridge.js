@@ -79,7 +79,7 @@
         if (String(profiles[i] && profiles[i].id) === String(activeId)) { hit = profiles[i]; break; }
       }
       if (!hit) hit = profiles[0];
-      if (hit && typeof hit === 'object') mirror = Object.assign({}, mirror, hit);
+      if (hit && typeof hit === 'object') mirror = Object.assign({}, hit);
     }
     return mirror;
   }
@@ -93,7 +93,7 @@
     var row = profiles.find(function (item) { return item && String(item.id) === active; });
     if (!row && active) return null;
     row = row || profiles[0];
-    return row && row.id != null ? JSON.stringify([active, String(row.id)]) : null;
+    return row && row.id != null ? JSON.stringify([active, row]) : null;
   }
 
   function profileStillCurrent(root) {
@@ -213,6 +213,7 @@
 
     var beforeSettings = getItem('api_settings');
     var beforeProfiles = getItem('api_profiles_v1');
+    if (beforeProfiles !== null && !Array.isArray(getJSON('api_profiles_v1',null))) { toast(root,'方案数据异常，未保存'); return; }
     var mirror = currentApiMirror();
     var next = Object.assign({}, mirror, {
       baseUrl: baseUrl, apiKey: apiKey, model: model,
@@ -245,6 +246,7 @@
         return;
       }
     }
+    displayedProfiles.set(root,profileIdentity());
     if (Array.isArray(profiles) && profiles.length) bindProfiles(root,endpointControls.get(root));
     toast(root, 'CONFIG SAVED');
   }
