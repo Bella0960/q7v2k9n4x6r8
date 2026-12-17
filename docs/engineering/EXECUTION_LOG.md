@@ -1662,3 +1662,7 @@ npm run build 通过（3/3）。node tests/settings-r3-source.browser.mjs 10 宽
 - 索引长按或 Shift+Enter 打开原稿选择层。20 个外层条目重复功能转到已有编辑器，14 个页内面板逐项开关。角色深度、角色图片、通话音频路由、聊天美化仍仅预览。未新增存储格式，撤回代码后保留原数据与媒体引用。
 - 已有 integration 27、stage2 12、consumers 7、媒体及分类单测 23 通过。npm run build 通过。node tests/settings-r3-pages.browser.mjs 240 项（十档宽度、浏览器及模拟 standalone）。node tests/settings-r3-wiring.browser.mjs 分项通过 sections/02/03/07/chat 与修复后的 11。node tests/settings-r3-rules.browser.mjs 通过。chat-service 与 chat-prefs-consumer-contract 11 项通过。backup-restore-midimport-rollback 15 项，backup-b0406-media-complete 21 项通过。
 - 旧 stage3 曾有两项失败，原未登录断言改为 SIGNED OUT 和 NO ACCOUNT SESSION，实际壁纸由新测试覆盖。旧 stage4 使用退役 chat-input 超时，未宣称全套通过。真机安全区、安装态、外部服务、完整通话及设备权限 NOT VERIFIED。eng:conflicts 超时，复扫后再提 PR。未达到最终签收。
+
+### SETTINGS-R3-02-13 反馈增量（续 520224bd3）
+node tests/settings-r3-feedback.browser.mjs 验证模拟 MiniMax 音色请求和服务失败提示、角色级 SSE 覆盖、长按引用、震动偏好与收发音效调用。随后 POWER_ONLY=1 验证开关独立保存、试听发送提示。npm run build 通过，刷新本机 4410/4411 后带版本脚本均为 HTTP 200。保留云端及备份原有预览警告。
+stage4 外观段单独执行 7 通过、3 失败（旧聊天列表选择器 NO_CARD、字体及深浅模式未验证）。未修改签收聊天 HTML/CSS。后续需核对当前聊天列表设计允许的外观范围，确认 04/08 线上授权和 10 来电门控。20 个外层选项检查了分组计数及模块备份入口，未逐一完成真机验收。未签收。

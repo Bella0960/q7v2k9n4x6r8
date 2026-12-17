@@ -493,7 +493,17 @@
       toast(root,'语音设置已保存');
     },true);
     root.getElementById('powerToggle').addEventListener('click',function () {
-      if (state.credentialsSaved) sync03(root);
+      if (!state.credentialsSaved) return;
+      var saved = ttsConfig();
+      if (!setJSON('minimax_tts_config',Object.assign({},saved,{enabled:state.enabled}))) {
+        state.enabled = saved.enabled === true;
+        this.classList.toggle('on',state.enabled);
+        this.setAttribute('aria-pressed',String(state.enabled));
+        root.getElementById('powerText').textContent = state.enabled ? 'ENABLED' : 'DISABLED';
+        root.getElementById('soundMark').classList.toggle('active',state.enabled);
+        root.getElementById('engineState').textContent = 'SAVE FAILED';
+        toast(root,'语音开关未保存');
+      }
     });
   }
   function sync03(root) {
