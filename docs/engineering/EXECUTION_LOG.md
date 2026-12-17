@@ -1666,3 +1666,7 @@ npm run build 通过（3/3）。node tests/settings-r3-source.browser.mjs 10 宽
 ### SETTINGS-R3-02-13 反馈增量（续 520224bd3）
 node tests/settings-r3-feedback.browser.mjs 验证模拟 MiniMax 音色请求和服务失败提示、角色级 SSE 覆盖、长按引用、震动偏好与收发音效调用。随后 POWER_ONLY=1 验证开关独立保存、试听发送提示。npm run build 通过，刷新本机 4410/4411 后带版本脚本均为 HTTP 200。保留云端及备份原有预览警告。
 stage4 外观段单独执行 7 通过、3 失败（旧聊天列表选择器 NO_CARD、字体及深浅模式未验证）。未修改签收聊天 HTML/CSS。后续需核对当前聊天列表设计允许的外观范围，确认 04/08 线上授权和 10 来电门控。20 个外层选项检查了分组计数及模块备份入口，未逐一完成真机验收。未签收。
+
+## SETTINGS-R3-BG · 02–13 背景专项 · 续接 896de8b6c
+原稿 SHA256 74711e90deda260d9f445598fd9f4f33c4fb3d8b0c7040c3ce8bd81f80d6d731。旧宿主变换使 fixed 背景跟随内容滚动，html,body 未映射，05 深色选择器损坏。恢复 12 份原稿 CSS，挂载时映射宿主，动画与定位移至外层。未改 01、业务脚本、聊天、Worker、数据。回退本次提交即可。
+npm run build 通过。node tests/settings-r3-background.browser.mjs（SRC 指向原稿，R3_OUT 可选）Chromium 320/360/375/390/393/411/412/430/600/1280 共 120 组通过，比较 390 原稿与接入页计算样式、滚动背景边界、深色选择器及溢出。node tests/settings-r3-wiring.browser.mjs 七项 PASS。4410 默认动画实测 03–07 滚到底背景均为 0–844，05–07 底部 PNG 与原稿一致。03/04 保留业务提示，04 原稿滚到底时 INDEX 与首行重叠，按原稿保留。证据 D:/MAOMAO/r3-proof-02-13/bg-*。未验证真机，未发布。
