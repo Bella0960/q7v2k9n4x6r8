@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Memory Interactive — Archive Cold Minimal</title>
+<link rel="stylesheet" href="css/memory-space-maomao-adapt.css?v=phase1-1">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  background-color: #E0E0E0; width: 100%; height: 100%; overflow: hidden;
+  font-family: "Helvetica Neue", "Hiragino Sans GB", "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  display: flex; justify-content: center; align-items: center;
+}
+
+.phone {
+  width: 100%; max-width: 400px; height: 100vh; max-height: 850px;
+  background-color: #F7F7F7; position: relative; overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.1);
+  display: flex; flex-direction: column;
+}
+
+/* 顶部导航 */
+.top-nav {
+  flex-shrink: 0; z-index: 100;
+  background: rgba(247,247,247,0.95); backdrop-filter: blur(15px);
+  padding: calc(20px + env(safe-area-inset-top)) 25px 15px 25px;
+  display: flex; justify-content: space-between; align-items: baseline;
+  position: relative; border-bottom: 1px solid #EAEAEA;
+}
+.nav-text { 
+  font-size: 10px; font-family: "Courier New", monospace; color: #555; letter-spacing: 1px; cursor: pointer;
+  transition: color 0.2s, transform 0.1s;
+}
+.nav-text:active { color: #886060; transform: scale(0.95); }
+.nav-title { font-size: 10px; font-family: "Courier New", monospace; color: #A0A0A0; letter-spacing: 3px; }
+
+/* 记忆空间 */
+.memory-container { flex: 1; overflow-y: auto; padding: 15px 0 60px 0; scrollbar-width: none; }
+.memory-container::-webkit-scrollbar { display: none; }
+
+/* 头像索引条 */
+.avatar-strip { 
+  display: flex; gap: 25px; padding: 10px 25px 20px 25px; 
+  align-items: flex-end; 
+}
+.strip-item { 
+  display: flex; flex-direction: column; align-items: center; gap: 10px; 
+  opacity: 0.4; transition: all 0.4s cubic-bezier(0.34,1.56,0.64,1); cursor: pointer; 
+}
+.strip-item.active { opacity: 1; transform: scale(1.15) translateY(-5px); }
+/* ✨ 细节：点击头像时的按压感 */
+.strip-item:active { transform: scale(0.95); transition: transform 0.1s; }
+
+.strip-avatar { 
+  width: 44px; height: 44px; background-size: cover; background-position: center;
+  filter: grayscale(100%) contrast(1.1); border-radius: 2px; 
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+.strip-name { 
+  font-family: "Courier New", monospace; font-size: 8px; color: #111; letter-spacing: 1px; 
+}
+.strip-item.active .strip-name { color: #886060; font-weight: 600; }
+
+.avatar-divider { 
+  width: calc(100% - 50px); margin: 0 auto 10px auto; 
+  height: 1px; border-bottom: 1px dashed #EAEAEA; 
+}
+
+/* 记忆列表区 */
+.essay-content { padding: 0 25px; }
+.mem-list { display: flex; flex-direction: column; gap: 0; }
+
+.mem-block {
+  display: flex; flex-direction: column;
+  border-bottom: 1px solid #EAEAEA;
+  padding: 16px 0;
+}
+
+/* ✨ 细节：点击头部时的轻微下沉感 */
+.m-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  cursor: pointer; position: relative; padding: 5px 0;
+  transition: opacity 0.2s;
+}
+.m-head:active { opacity: 0.6; }
+
+.m-date { font-family: "Songti SC", serif; font-size: 18px; color: #111; transition: color 0.3s; }
+.m-loc { 
+  font-family: "Courier New", monospace; font-size: 9px; color: #888; 
+  letter-spacing: 1px; cursor: pointer; border-bottom: 1px dashed transparent; 
+  transition: color 0.3s, transform 0.1s;
+}
+.m-loc:active { transform: scale(0.95); }
+.mem-block.active .m-date { color: #886060; }
+
+/* 内容区折叠 */
+.m-content {
+  max-height: 0; overflow: hidden; opacity: 0;
+  transition: max-height 0.6s cubic-bezier(0.25, 1, 0.3, 1), opacity 0.4s ease;
+}
+.mem-block.active .m-content {
+  max-height: 800px; opacity: 1; margin-top: 15px;
+}
+
+/* 文本与解密 */
+.m-text-wrap { position: relative; min-height: 20px; }
+.m-text {
+  font-family: "Songti SC", "SimSun", serif; font-size: 14.5px; color: #333;
+  line-height: 2.1; letter-spacing: 1.2px; text-align: justify;
+}
+
+/* ✨ 细节：墨水晕染微动效（点完后触发） */
+.m-text .highlight { 
+  color: #886060; font-weight: 600; 
+  display: inline-block;
+  animation: inkSpread 0.6s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+@keyframes inkSpread {
+  0% { transform: scale(1.05); opacity: 0.5; filter: blur(1.5px); }
+  100% { transform: scale(1); opacity: 1; filter: blur(0); }
+}
+
+.encrypted-text {
+  font-family: "Courier New", monospace; font-size: 10px; color: #D0D0D0;
+  letter-spacing: 2px; display: flex; align-items: center; justify-content: center;
+  padding: 10px 0;
+}
+
+.m-controls {
+  display: flex; justify-content: flex-end; align-items: center; margin-top: 18px;
+}
+.m-mood {
+  font-family: "Courier New", monospace; font-size: 9px; color: #A0A0A0;
+  letter-spacing: 1px; cursor: pointer; transition: all 0.2s;
+}
+.m-mood:active { color: #111; transform: scale(0.95); }
+
+/* ✨ 细节：更细腻的光标 */
+.cursor {
+  display: inline-block; width: 4px; height: 12px; background: #886060;
+  animation: breathe 1s infinite ease-in-out; vertical-align: middle; margin-left: 2px;
+  border-radius: 1px;
+}
+@keyframes breathe {
+  0%, 100% { opacity: 1; transform: scaleY(1); }
+  50% { opacity: 0.3; transform: scaleY(0.85); }
+}
+
+.theme-warm .highlight { color: #D29999 !important; }
+.theme-sad .highlight { color: #777 !important; font-weight: 400; font-style: italic; }
+</style>
+</head>
+<body>
+
+<div class="phone" id="phoneTheme">
+
+  <div class="top-nav">
+    <div class="nav-text">[ BACK ]</div>
+    <div class="nav-title">ARCHIVE</div>
+    <div class="nav-text">[ EDIT ]</div>
+  </div>
+
+  <div class="memory-container">
+    
+    <div class="avatar-strip">
+      <div class="strip-item active" onclick="switchPerson('aki', this)">
+        <div class="strip-avatar" style="background-image:url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=100')"></div>
+        <span class="strip-name">01 / AKI</span>
+      </div>
+      <div class="strip-item" onclick="switchPerson('amber', this)">
+        <div class="strip-avatar" style="background-image:url('https://images.unsplash.com/photo-1494790108377-be9c29b29330?q=80&w=100')"></div>
+        <span class="strip-name">02 / AMBER</span>
+      </div>
+    </div>
+
+    <div class="avatar-divider"></div>
+
+    <div class="essay-content">
+      <div class="mem-list" id="memList">
+        
+        <!-- Aki Data (默认展开，视觉不变) -->
+        <div id="aki-data" style="display: block;">
+          <div class="mem-block active" id="block_a1">
+            <div class="m-head" onclick="toggleMemory('a1')">
+              <span class="m-date">10.24</span>
+              <span class="m-loc" onclick="switchLoc(event, this, 'SAPPORO COFFEE', '[ 札幌咖啡 ]')">SAPPORO COFFEE</span>
+            </div>
+            <div class="m-content">
+              <div class="m-text-wrap">
+                <div class="m-text" id="text_a1">今天他跟我去了街角的咖啡馆。外面的雪下得很大，我们坐在靠窗的位置，点了一杯热拿铁。<span class="highlight">好开心</span>。只要看着他认真的样子，就觉得时间过得很慢。</div>
+              </div>
+              <div class="m-controls">
+                <div class="m-mood" onclick="changeMood('theme-warm', this)">[ MOOD: WARM ]</div>
+              </div>
+            </div>
+          </div>
+          
+          <div class="mem-block" id="block_a2">
+            <div class="m-head" onclick="toggleMemory('a2')">
+              <span class="m-date">10.20</span>
+              <span class="m-loc" onclick="switchLoc(event, this, 'OBSERVATORY', '[ 观测站 ]')">OBSERVATORY</span>
+            </div>
+            <div class="m-content">
+              <div class="m-text-wrap">
+                <div class="encrypted-text" id="text_a2">---- SECURE RECORD ----</div>
+              </div>
+              <div class="m-controls">
+                <div class="m-mood" onclick="changeMood('theme-sad', this)">[ MOOD: QUIET ]</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Amber Data (隐藏，切换时显示) -->
+        <div id="amber-data" style="display: none;">
+          <div class="mem-block active" id="block_b1">
+            <div class="m-head" onclick="toggleMemory('b1')">
+              <span class="m-date">09.15</span>
+              <span class="m-loc" onclick="switchLoc(event, this, 'ARCHIVE ROOM', '[ 资料室 ]')">ARCHIVE ROOM</span>
+            </div>
+            <div class="m-content">
+              <div class="m-text-wrap">
+                <div class="m-text" id="text_b1">Amber 递给我一张老唱片。底片上什么也没有，只是一片灰色。<span class="highlight">但我还是接过了那张唱片</span>，并对她说：谢谢，我很喜欢。</div>
+              </div>
+              <div class="m-controls">
+                <div class="m-mood" onclick="changeMood('theme-warm', this)">[ MOOD: WARM ]</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const textData = {
+    'a1': '今天他跟我去了街角的咖啡馆。外面的雪下得很大，我们坐在靠窗的位置，点了一杯热拿铁。<span class="highlight">好开心</span>。只要看着他认真的样子，就觉得时间过得很慢。',
+    'a2': '设备重启的第五次。我们在屏幕两端沉默了很久。那种不用说话也能感受到的安静，比任何语言都让我觉得<span class="highlight">踏实</span>。',
+    'b1': 'Amber 递给我一张老唱片。底片上什么也没有，只是一片灰色。<span class="highlight">但我还是接过了那张唱片</span>，并对她说：谢谢，我很喜欢。'
+  };
+
+  let typingTimers = {};
+
+  // 1. 切换人物
+  function switchPerson(personId, el) {
+    document.querySelectorAll('.strip-item').forEach(item => item.classList.remove('active'));
+    el.classList.add('active');
+    
+    for (let key in typingTimers) { clearInterval(typingTimers[key]); }
+
+    if (personId === 'aki') {
+      document.getElementById('aki-data').style.display = 'block';
+      document.getElementById('amber-data').style.display = 'none';
+    } else {
+      document.getElementById('aki-data').style.display = 'none';
+      document.getElementById('amber-data').style.display = 'block';
+    }
+  }
+
+  // 2. 折叠与打字解密
+  function toggleMemory(id) {
+    const block = document.getElementById('block_' + id);
+    const textEl = document.getElementById('text_' + id);
+    const htmlContent = textData[id];
+    
+    if (block.classList.contains('active')) {
+      block.classList.remove('active');
+      if (typingTimers[id]) clearInterval(typingTimers[id]);
+    } else {
+      block.classList.add('active');
+      
+      if (textEl.classList.contains('encrypted-text') || textEl.innerText.includes('SECURE')) {
+        textEl.className = 'm-text';
+        textEl.innerHTML = '<span class="cursor"></span>';
+        
+        const tempDiv = document.createElement('div');
+        tempDiv.innerHTML = htmlContent;
+        const plainText = tempDiv.innerText;
+        
+        let i = 0;
+        if (typingTimers[id]) clearInterval(typingTimers[id]);
+        typingTimers[id] = setInterval(() => {
+          if (i < plainText.length) {
+            textEl.innerHTML = plainText.substring(0, i + 1) + '<span class="cursor"></span>';
+            i += 2; 
+          } else {
+            clearInterval(typingTimers[id]);
+            // 打字结束时，高亮动画触发
+            textEl.innerHTML = htmlContent;
+          }
+        }, 10); 
+      }
+    }
+  }
+
+  // 3. 地点翻译
+  function switchLoc(e, el, enText, zhText) {
+    e.stopPropagation();
+    if (el.innerText === enText) {
+      el.innerText = zhText;
+      el.style.color = '#886060';
+    } else {
+      el.innerText = enText;
+      el.style.color = '#888';
+    }
+  }
+
+  // 4. 情绪主题切换
+  function changeMood(themeClass, btnEl) {
+    const phone = document.getElementById('phoneTheme');
+    phone.classList.remove('theme-warm', 'theme-sad');
+    phone.classList.add(themeClass);
+    const originalText = btnEl.innerText;
+    btnEl.innerText = '[ LOADING ]';
+    btnEl.style.color = '#111';
+    setTimeout(() => {
+      btnEl.innerText = originalText;
+      btnEl.style.color = '#A0A0A0';
+    }, 800);
+  }
+</script>
+
+<style id="mao-memory-added-style">
+/* Local additions only. Original styles above remain intact. */
+.avatar-strip{position:relative}
+.mao-index-trigger{position:absolute;right:25px;bottom:8px;min-height:0;padding:12px 0;background:none;border:none;color:#888;font:8px/normal "Courier New",monospace;letter-spacing:1px;cursor:pointer}
+.mao-index-trigger[aria-expanded=true]{color:#886060}
+.mao-record-trigger{background:none;border:0;color:#A0A0A0;font:9px/1.3 "Courier New",monospace;letter-spacing:1px;cursor:pointer;padding:0 12px 0 0;line-height:normal;white-space:nowrap}
+.mao-index-trigger:focus-visible,.mao-record-trigger:focus-visible,.mao-extra button:focus-visible{outline:1px solid #777;outline-offset:3px}
+.mao-extra{color:#333;font:13px/1.8 "Songti SC","SimSun",serif;--mono:"Courier New",monospace;--muted:#888;--accent:#886060;--line:#EAEAEA}
+.mao-extra [hidden],.mao-extra[hidden]{display:none!important}
+#maoIndex{margin:0 25px 5px;padding:2px 0 12px;animation:maoReveal .25s ease}
+@keyframes maoReveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+#maoStudio{position:absolute;inset:0;z-index:110;background:#F7F7F7;display:flex;flex-direction:column;animation:maoReveal .25s ease}
+#maoStudio .top-nav{font-family:"Helvetica Neue",sans-serif}
+#maoStudio .studio-body{overflow:auto;flex:1;padding:23px 25px 60px;scrollbar-width:none}
+.mao-extra .studio-heading{font:22px/1.5 "Songti SC","SimSun",serif;letter-spacing:1.4px;margin:15px 0 18px;color:#111}
+.mao-extra .mono,.mao-extra small,.mao-extra .op,.mao-extra .en{font:9px/1.5 var(--mono);letter-spacing:1px;color:#888}
+.mao-extra .op{color:#555;white-space:normal}
+.mao-extra .danger{color:#886060}
+.mao-extra .en{display:block;margin-top:3px}
+.mao-extra .sect{border-bottom:1px solid var(--line)}
+.mao-extra .sect>summary{list-style:none;cursor:pointer;min-height:58px;display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:8px}
+.mao-extra .sect>summary:after{content:'[ + ]';font:9px var(--mono);color:#999}
+.mao-extra .sect[open]>summary:after{content:'[ − ]'}
+.mao-extra summary::-webkit-details-marker{display:none}
+.mao-extra .index{font:9px var(--mono);color:#A0A0A0}
+.mao-extra .inside{padding:0 0 20px}
+.mao-extra button:not(.nav-text){font:inherit;border:0;border-radius:0;color:inherit;cursor:pointer;background:none;padding:8px 0;min-height:36px}
+.mao-extra button.op{font:9px/1.6 var(--mono);letter-spacing:1px;color:#555}
+.mao-extra button.danger{color:#886060}
+.mao-extra button:disabled{color:#aaa;cursor:default}
+.mao-extra .line{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px}
+.mao-extra .line>*{min-width:0}
+.mao-extra .row{display:flex;flex-wrap:wrap;gap:3px 14px;align-items:center}
+.mao-extra .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px;margin:10px 0 14px}
+.mao-extra .stats b{display:block;font:22px var(--mono);color:#555;font-weight:400}
+.mao-extra .stats span{font-size:12px;color:#888}
+.mao-extra .record{border-top:1px dashed #EAEAEA;padding:12px 0}
+.mao-extra .record p{margin:6px 0;overflow-wrap:anywhere}
+.mao-extra .hint,.mao-extra .empty{font-size:12px;color:#777;line-height:1.8;margin:7px 0;overflow-wrap:anywhere}
+.mao-extra .chip[aria-pressed=true]{color:#886060;text-decoration:underline;text-underline-offset:4px}
+.mao-extra input:not([type=range]):not([type=checkbox]),.mao-extra select{font:inherit;color:#333;background:transparent;border:0;border-radius:0;border-bottom:1px solid #ccc;outline:none;box-shadow:none;min-height:36px;max-width:100%;min-width:0}
+.mao-extra input:not([type=range]):not([type=checkbox]):focus,.mao-extra select:focus{border-bottom-color:#555;outline:none;box-shadow:none}
+.mao-extra .line input[type=number]{width:65px;text-align:right}
+.mao-extra input[type=checkbox]{accent-color:#777}
+.mao-extra input[type=range]{appearance:none;width:100%;height:24px;background:none;accent-color:#777;cursor:pointer}
+.mao-extra input[type=range]::-webkit-slider-runnable-track{height:1px;background:#aaa}
+.mao-extra input[type=range]::-webkit-slider-thumb{appearance:none;width:9px;height:9px;background:#888;border-radius:50%;margin-top:-4px}
+.mao-extra input[type=range]::-moz-range-track{height:1px;background:#aaa}
+.mao-extra input[type=range]::-moz-range-thumb{width:9px;height:9px;background:#888;border:none;border-radius:50%}
+.mao-extra input[type=range]:focus-visible{outline:1px solid #999}
+.mao-extra .range-row{margin:14px 0}
+.mao-extra .range-row div{display:flex;justify-content:space-between;gap:8px}
+.mao-extra output{font:10px var(--mono);color:#888;white-space:nowrap}
+.mao-extra .full{width:100%}
+.mao-extra .modal,dialog.mao-extra{margin:auto;border:0;background:rgba(247,247,247,.95);width:min(320px,calc(100% - 50px));max-height:75dvh;overflow:auto;padding:23px 25px;box-shadow:0 12px 45px #0000000d;backdrop-filter:blur(15px)}
+dialog.mao-extra::backdrop{background:rgba(225,225,225,.30);backdrop-filter:blur(7px)}
+dialog.mao-extra h2{font:18px/1.5 "Songti SC","SimSun",serif;color:#111;margin:10px 0}
+dialog.mao-extra p{margin:8px 0 15px;overflow-wrap:anywhere}
+#maoRecordMenu .record-ops{display:flex;flex-direction:column;align-items:stretch}
+#maoRecordMenu .record-ops button{text-align:left;border-bottom:1px solid #EAEAEA;display:flex;justify-content:space-between;align-items:center;min-height:46px}
+#maoRecordMenu .record-ops button small{font:9px var(--mono)}
+#status{position:absolute;z-index:120;bottom:18px;left:25px;right:25px;text-align:center;color:#886060;font-size:12px;background:rgba(247,247,247,.95);padding:8px;pointer-events:none;animation:maoReveal .2s ease}
+#status:empty{display:none}
+@media(prefers-reduced-motion:reduce){#maoStudio,#maoIndex,#status{animation:none}}
+
+/* V5: optical alignment and restrained typography; original template untouched. */
+.avatar-strip .strip-item.active .strip-name{transform:translateY(1.15px)}
+.mao-index-trigger::after{content:'';position:absolute;inset:-6px 0}
+.mao-record-trigger{position:relative}
+.mao-record-trigger::after{content:'';position:absolute;inset:-16px 0}
+.mao-index-trigger:focus-visible,.mao-record-trigger:focus-visible,.mao-extra button:focus-visible,.mao-extra summary:focus-visible{outline:none;text-decoration:underline;text-decoration-color:#777;text-underline-offset:4px}
+#maoStudio .top-nav{line-height:normal;font-family:"Helvetica Neue","Hiragino Sans GB","PingFang SC",sans-serif}
+#maoStudio .studio-body{padding:23px 25px 60px}
+.mao-extra .studio-heading{font:18px/1.5 "Songti SC","SimSun",serif;letter-spacing:1.2px;margin:10px 0 12px}
+.mao-extra .sect>summary{align-items:baseline;min-height:54px;padding:12px 0;line-height:1.5;grid-template-columns:22px minmax(0,1fr) auto}
+.mao-extra .sect>summary .index,.mao-extra .sect>summary:after{font:9px/1.5 var(--mono);letter-spacing:1px}
+.mao-extra .sect>summary .en{font:8px/1.5 var(--mono);margin-top:2px}
+#browse .inside>details>summary{align-items:baseline;justify-content:space-between;list-style:none}
+.mao-extra .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px;margin:4px 0 10px}
+.mao-extra .stats>div{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.mao-extra .stats b{order:2;display:inline;font:12px/1.5 var(--mono);color:#555}
+.mao-extra .stats span{font:11px/1.5 "Songti SC","SimSun",serif;color:#777}
+.mao-extra .range-row{margin:12px 0}
+.mao-extra .range-row div{align-items:baseline;line-height:1.5}
+.mao-extra output{font:10px/1.5 var(--mono)}
+.mao-extra input[type=range]:focus-visible{outline:none;box-shadow:none}
+.mao-extra input[type=range]:focus-visible::-webkit-slider-runnable-track{background:#444}
+.mao-extra input[type=range]:focus-visible::-webkit-slider-thumb{background:#444}
+.mao-extra input[type=range]:focus-visible::-moz-range-track{background:#444}
+.mao-extra input[type=range]:focus-visible::-moz-range-thumb{background:#444}
+.mao-extra input[type=checkbox]:focus-visible{outline:1px solid #777;outline-offset:2px}
+</style>
+
+<div class="mao-extra" id="maoIndex" hidden><div class="mono">ARCHIVE / INDEX</div><details class="sect" id="browse"><summary><span class="index">01</span><span>记忆检索<span class="en">RECALL / HISTORY</span></span></summary><div class="inside"><details><summary style="display:flex;gap:12px;min-height:42px">档案概览 <span class="op">[ VIEW ]</span></summary><div class="stats" id="stats"></div><div class="hint" id="last"></div></details><input aria-label="检索聊天记录" class="full" id="query" placeholder="检索聊天记录" type="search"/><div id="history"></div><button class="op" hidden="" id="more">[ EARLIER / 40 ]</button></div></details><details class="sect" id="manage"><summary><span class="index">02</span><span>记忆库<span class="en">COLLECTION / KEEP</span></span></summary><div class="inside"><div id="library"></div></div></details></div>
+<section id="maoStudio" class="mao-extra" hidden aria-label="记忆整理">
+  <div class="top-nav"><div class="nav-text" role="button" tabindex="0" id="maoStudioBack">[ BACK ]</div><div class="nav-title">STUDIO</div><div class="nav-text" role="button" tabindex="0" id="maoStudioDone">[ DONE ]</div></div>
+  <div class="studio-body"><div class="mono" id="maoStudioRole"></div><div class="studio-heading">记忆整理</div><details class="sect" id="summary"><summary><span class="index">03</span><span>记忆总结<span class="en">EXTRACT / SUMMARY</span></span></summary><div class="inside"><div class="line"><span>总结提醒</span><button class="op" id="remind">[ ON ]</button></div><div class="line"><label for="interval">触发阈值 · 条</label><input id="interval" max="200" min="1" type="number" value="20"/></div><p class="hint">仅提醒，确认后调用 API；不会自动消耗额度。</p><div class="en">CATEGORY / 分类</div><div class="row" id="cats"></div><div class="line"><label for="recent">最近消息 · 条</label><input id="recent" max="200" min="1" type="number" value="30"/></div><p class="hint" id="pending"></p><div class="row"><button class="op" id="recentBtn">[ RECENT ]</button><button class="op" id="batchBtn">[ NEXT BATCH ]</button></div><p class="hint">单次整理最多30条，保留原文。样机只展示请求确认，不调用真实 API。</p></div></details><details class="sect" id="organize"><summary><span class="index">04</span><span>记忆整理<span class="en">REFINE / MERGE</span></span></summary><div class="inside"><div class="row"><button class="op" id="dedup">[ DEDUP ]</button><button class="op" id="merge">[ MERGE ]</button></div><p class="hint">去重在本地进行。智能合并需要 AI；固定记忆、关键事件、纪念日不参与。</p><div id="toolResult"></div></div></details><details class="sect" id="advanced"><summary><span class="index">05</span><span>高级参数<span class="en">CONFIG / PARAMETERS</span></span></summary><div class="inside"><div class="line"><span>总结模式</span><button class="op" id="mode">[ SEPARATE ]</button></div><div id="ranges"></div><p class="hint">总结回合数在旧版没有已确认的业务消费方，保留参数展示，不宣称已生效。参数作用范围以正式接口为准。</p><button class="op" id="saveConfig">[ SAVE ]</button></div></details></div>
+</section>
+<select id="scope" hidden aria-hidden="true" tabindex="-1"></select><p class="mao-extra status" id="status" role="status" aria-live="polite"></p>
+<dialog class="mao-extra" id="maoRecordMenu" aria-labelledby="maoRecordTitle"><div class="mono" id="maoRecordRef">ARCHIVE / RECORD</div><h2 id="maoRecordTitle">记忆操作</h2><div class="record-ops" id="maoRecordOps"></div><button class="op" id="maoRecordClose">[ CLOSE ]</button></dialog>
+<dialog aria-labelledby="modalTitle" class="modal mao-extra" id="modal"><span class="mono muted">ARCHIVE / CONFIRM</span><h2 id="modalTitle"></h2><p id="modalText"></p><div class="row"><button class="op" id="cancel">[ CANCEL ]</button><button class="op danger" id="confirm">[ CONFIRM ]</button></div></dialog>
+<script id="mao-memory-added-script">
+(function(){
+
+'use strict';const $=id=>document.getElementById(id), E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const cats=['剧情','关键事件','生活细节','纪念日','互动偏好'];const key='mao-memory-original-additions-v3';let data={roles:{},active:'',config:{mode:'separate',turns:20,min:100,max:500,core:70,long:50,coremax:200,longmax:500}};try{const old=JSON.parse(localStorage.getItem(key));if(old&&old.roles&&old.config)data=old}catch{}let page=40,selected=new Set(cats),action=null;const role=()=>data.roles[data.active];function persist(){try{localStorage.setItem(key,JSON.stringify(data));return true}catch{return false}}let statusTimer;function say(s){$('status').textContent=s;clearTimeout(statusTimer);statusTimer=setTimeout(()=>$('status').textContent='',3500)}function commit(s){say(persist()?s:'保存失败：浏览器未允许本地存储。')}function ask(t,m,fn){$('modalTitle').textContent=t;$('modalText').textContent=m;action=fn;$('modal').showModal()}$('cancel').onclick=()=>$('modal').close();$('confirm').onclick=()=>{const f=action;action=null;$('modal').close();if(f)f()};$('modal').addEventListener('close',()=>action=null);$('modal').addEventListener('click',e=>{if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('modal').close()}});
+const mk=(name,ids)=>({name,remind:true,interval:20,recent:30,processed:0,history:ids.map(id=>({id,time:document.querySelector('#block_'+id+' .m-date').textContent,text:(()=>{const el=document.createElement('div');el.innerHTML=textData[id];return el.textContent})()})),mem:[]});
+if(!data.roles.aki||!data.roles.amber){data.roles={aki:mk('01 / AKI',['a1','a2']),amber:mk('02 / AMBER',['b1'])};data.roles.aki.mem.push({id:'demo-a2',source:'a2',text:data.roles.aki.history[1].text,cat:'生活细节',importance:3,status:'pending'});}
+data.active='aki';
+$('query').oninput=()=>{page=40;renderHistory()};$('more').onclick=()=>{page+=40;renderHistory()};function renderHistory(){const r=role(),q=$('query').value.trim().toLowerCase(),arr=(r?.history||[]).filter(x=>x.text.toLowerCase().includes(q)).slice().reverse();$('history').innerHTML=arr.slice(0,page).map(x=>`<article class="record"><small>${E(x.time)}</small><p>${E(x.text)}</p><button class="op" data-remember="${E(x.id)}" ${r.mem.some(m=>m.source===x.id||m.text===x.text)?'disabled':''}>${r.mem.some(m=>m.source===x.id||m.text===x.text)?'[ SAVED ]':'[ KEEP ]'}</button></article>`).join('')||'<p class="empty">暂无匹配记录。</p>';$('more').hidden=arr.length<=page}function renderLib(){const r=role(),arr=(r?.mem||[]).slice().sort((a,b)=>({fixed:0,pending:1,confirmed:2}[a.status]-{fixed:0,pending:1,confirmed:2}[b.status]));$('library').innerHTML=arr.map(m=>`<article class="record"><small>${E(m.cat)} / ${m.importance}/5 / ${E({fixed:'FIXED',pending:'PENDING',confirmed:'CONFIRMED'}[m.status])}</small><p>${E(m.text)}</p><div class="row">${m.status==='pending'?`<button class="op" data-act="confirm" data-id="${E(m.id)}">[ CONFIRM ]</button>`:''}<button class="op" data-act="pin" data-id="${E(m.id)}">[ ${m.status==='fixed'?'UNPIN':'PIN'} ]</button><button class="op danger" data-act="delete" data-id="${E(m.id)}">[ DELETE ]</button></div></article>`).join('')||'<p class="empty">暂无长期记忆。</p>'}function renderStats(){const r=role(),h=r?.history||[],m=r?.mem||[];$('stats').innerHTML=[[h.length,'示例记录'],[m.length,'长期记忆'],[m.filter(x=>x.status==='fixed').length,'已固定'],[m.filter(x=>x.status==='pending').length,'待确认']].map(([n,t])=>`<div><b>${n}</b><span>${t}</span></div>`).join('');$('last').textContent=h.length?'最近示例记录 · '+h.at(-1).time+' · '+h.at(-1).text:'暂无最近对话。'}function render(){const r=role();$('scope').innerHTML=Object.keys(data.roles).length?Object.entries(data.roles).map(([id,x])=>`<option value="${E(id)}">${E(x.name)}</option>`).join(''):'<option value="">尚未选择档案</option>';$('scope').value=data.active;$('remind').textContent=r?.remind?'[ ON ]':'[ OFF ]';$('interval').value=r?.interval??20;$('recent').value=r?.recent??30;$('pending').textContent=`待整理 ${Math.max(0,(r?.history.length||0)-(r?.processed||0))} 条`;$('mode').textContent=data.config.mode==='merge'?'[ MERGE ]':'[ SEPARATE ]';['remind','interval','recent','recentBtn','batchBtn','dedup','merge'].forEach(x=>$(x).disabled=!r);renderStats();renderHistory();renderLib()}
+$('history').onclick=e=>{const b=e.target.closest('[data-remember]'),r=role();if(!b||!r)return;const m=r.history.find(x=>x.id===b.dataset.remember);if(!m||r.mem.some(x=>x.source===m.id||x.text===m.text))return;r.mem.push({id:'m'+Date.now(),source:m.id,text:m.text,cat:'生活细节',importance:3,status:'confirmed'});commit('已加入示例长期记忆。');render()};$('library').onclick=e=>{const b=e.target.closest('[data-act]'),r=role();if(!b||!r)return;const m=r.mem.find(x=>x.id===b.dataset.id);if(!m)return;const a=b.dataset.act;if(a==='delete'){ask('删除此记忆？','仅删除这条示例长期记忆，原始聊天记录保留。',()=>{r.mem=r.mem.filter(x=>x.id!==m.id);commit('已删除示例记忆。');render()});return}m.status=a==='confirm'?'confirmed':m.status==='fixed'?'confirmed':'fixed';commit('示例状态已更新。');render()};$('remind').onclick=()=>{const r=role();if(!r)return;r.remind=!r.remind;commit('示例提醒设置已保存。');render()};for(const id of ['interval','recent'])$(id).onchange=()=>{const r=role();if(!r)return;r[id]=Math.max(1,Math.min(200,Math.trunc(Number($(id).value)||20)));commit('示例参数已保存。');render()};$('cats').innerHTML=cats.map((x,i)=>`<button class="chip" data-cat="${i}" aria-pressed="true">${x}</button>`).join('');$('cats').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;const x=cats[Number(b.dataset.cat)];if(selected.has(x))selected.delete(x);else selected.add(x);b.setAttribute('aria-pressed',String(selected.has(x)))};function summary(batch){const r=role();if(!r)return;const n=batch?Math.min(30,r.history.length-r.processed):Math.min(30,r.recent,r.history.length);if(n<1||!selected.size){say('没有可整理的消息，或尚未选择分类。');return}ask('总结请求预览',`范围：${n} 条；分类：${[...selected].join('、')}。正式接入后需调用 API。本样机不会发出请求或推进整理进度。`,()=>say('仅完成请求确认预览，未生成或修改记忆。'))}$('recentBtn').onclick=()=>summary(false);$('batchBtn').onclick=()=>summary(true);
+function sim(a,b){a=a.replace(/\s|[，。！？：、]/g,'');b=b.replace(/\s|[，。！？：、]/g,'');if(a===b)return 1;const A=new Set([...a]),B=new Set([...b]);return [...A].filter(x=>B.has(x)).length/Math.max(1,new Set([...A,...B]).size)}$('dedup').onclick=()=>{const r=role();if(!r)return;const a=r.mem.filter(m=>m.status!=='fixed'&&!['关键事件','纪念日'].includes(m.cat)),pairs=[],seen=new Set();a.forEach((x,i)=>a.slice(i+1).forEach(y=>{let s=sim(x.text,y.text);if(s>=.8&&!seen.has(y.id)){seen.add(y.id);pairs.push([x,y,s])}}));const box=$('toolResult');if(!pairs.length){box.innerHTML='<p class="hint">未发现重复示例记忆。</p>';return}box.innerHTML=pairs.map(([x,y,s],i)=>`<div class="record"><label><input type="checkbox" data-pair="${i}" checked> ${E(y.text)}</label><p class="hint">与「${E(x.text)}」相似 ${Math.round(s*100)}%</p></div>`).join('')+'<div class="row"><button id="dedupCancel" class="op">[ CANCEL ]</button><button id="dedupApply" class="op danger">[ DELETE SELECTED ]</button></div>';$('dedupCancel').onclick=()=>box.innerHTML='';$('dedupApply').onclick=()=>{const ids=[...box.querySelectorAll('input:checked')].map(x=>pairs[Number(x.dataset.pair)][1].id);if(!ids.length){say('未选择条目。');return}ask('删除重复记忆？',`选中 ${ids.length} 条示例记忆。`,()=>{r.mem=r.mem.filter(x=>!ids.includes(x.id));box.innerHTML='';commit('已删除重复示例记忆。');render()})}};$('merge').onclick=()=>{const r=role();if(!r)return;const groups=['剧情','生活细节','互动偏好'].map(c=>[c,r.mem.filter(m=>m.status==='confirmed'&&m.cat===c).length]).filter(x=>x[1]>=3);if(!groups.length){$('toolResult').innerHTML='<p class="hint">暂无可合并的记忆。同类已确认记忆至少需要3条。</p>';return}$('toolResult').innerHTML=groups.map(([c,n])=>`<div class="line"><span>${c}</span><small>${n} / ${Math.max(1,Math.round(n/2))} 条</small></div>`).join('')+'<p class="hint">合并预估，非实际生成结果。</p><div class="row"><button id="mergeCancel" class="op">[ CANCEL ]</button><button id="mergeApply" class="op">[ CONFIRM ]</button></div>';$('mergeCancel').onclick=()=>$('toolResult').innerHTML='';$('mergeApply').onclick=()=>ask('确认合并请求？','正式接入需要 AI；此样机不调用 API，不删除原记忆。',()=>say('仅完成合并确认预览。'))};const sliders=[['turns','总结回合数',5,50,1,'轮'],['min','总结最少字数',50,500,10,'字'],['max','单次总结最多生成',100,1000,50,'字'],['core','核心记忆重要阈值',0,100,1,''],['long','长期记忆重要阈值',0,100,1,''],['coremax','核心记忆单条上限',50,500,10,'字'],['longmax','长期记忆单条上限',100,1000,50,'字']];$('ranges').innerHTML=sliders.map(([k,t,min,max,step,u])=>`<div class="range-row"><div><label for="r-${k}">${t}</label><output id="o-${k}">${data.config[k]} ${u}</output></div><input id="r-${k}" type="range" min="${min}" max="${max}" step="${step}" value="${data.config[k]}"></div>`).join('');for(const[k,t,min,max,step,u]of sliders)$('r-'+k).oninput=e=>{data.config[k]=Number(e.target.value);$('o-'+k).textContent=e.target.value+' '+u};$('mode').onclick=()=>{data.config.mode=data.config.mode==='merge'?'separate':'merge';$('mode').textContent=data.config.mode==='merge'?'[ MERGE ]':'[ SEPARATE ]'};$('saveConfig').onclick=()=>commit('样机参数已保存。');render();
+
+
+const phone=document.getElementById('phoneTheme'),memoryContainer=phone.querySelector('.memory-container'),indexPanel=$('maoIndex'),studio=$('maoStudio');
+phone.append(studio,$('status'),$('scope'));memoryContainer.querySelector('.avatar-divider').after(indexPanel);
+const indexButton=document.createElement('button');indexButton.type='button';indexButton.className='mao-index-trigger';indexButton.textContent='[ INDEX + ]';indexButton.setAttribute('aria-expanded','false');indexButton.setAttribute('aria-controls','maoIndex');phone.querySelector('.avatar-strip').append(indexButton);
+indexButton.onclick=()=>{indexPanel.hidden=!indexPanel.hidden;indexButton.setAttribute('aria-expanded',String(!indexPanel.hidden));indexButton.textContent=indexPanel.hidden?'[ INDEX + ]':'[ INDEX − ]';if(!indexPanel.hidden)render()};
+function bindKey(el,fn){el.addEventListener('click',fn);el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}})}
+const edit=phone.querySelector('.top-nav .nav-text:last-child');edit.setAttribute('role','button');edit.tabIndex=0;edit.setAttribute('aria-controls','maoStudio');edit.setAttribute('aria-expanded','false');
+function closeStudio(){studio.hidden=true;memoryContainer.inert=false;phone.querySelector('.top-nav').inert=false;edit.setAttribute('aria-expanded','false');edit.focus({preventScroll:true})}
+function openStudio(){studio.querySelectorAll('details').forEach(x=>x.open=false);$('maoStudioRole').textContent='CURRENT ARCHIVE / '+role().name;studio.hidden=false;memoryContainer.inert=true;phone.querySelector('.top-nav').inert=true;edit.setAttribute('aria-expanded','true');render();$('maoStudioBack').focus({preventScroll:true})}
+bindKey(edit,openStudio);bindKey($('maoStudioBack'),closeStudio);bindKey($('maoStudioDone'),closeStudio);
+function selectRole(id){data.active=id;page=40;$('query').value='';$('toolResult').innerHTML='';$('maoRecordMenu').close();selected=new Set(cats);$('cats').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','true'));render()}
+const originalSwitch=window.switchPerson;window.switchPerson=function(id,el){originalSwitch(id,el);selectRole(id)};
+const menu=$('maoRecordMenu');$('maoRecordClose').onclick=()=>menu.close();menu.addEventListener('click',e=>{if(e.target===menu){const r=menu.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)menu.close()}});
+function menuFor(id){const r=role(),item=r.history.find(x=>x.id===id);if(!item)return;let saved=r.mem.find(x=>x.source===id||x.text===item.text);$('maoRecordRef').textContent=r.name+' / '+item.time;$('maoRecordOps').innerHTML='';function add(label,en,fn,danger=false){const b=document.createElement('button');b.type='button';if(danger)b.className='danger';b.innerHTML='<span>'+label+'</span><small>[ '+en+' ]</small>';b.onclick=fn;$('maoRecordOps').append(b)}
+if(!saved){add('加入长期记忆','KEEP',()=>{r.mem.push({id:'m'+Date.now(),source:id,text:item.text,cat:'生活细节',importance:3,status:'confirmed'});menu.close();commit('已加入样机长期记忆。');render()})}else{if(saved.status==='pending')add('确认记忆','CONFIRM',()=>{saved.status='confirmed';menu.close();commit('已确认样机记忆。');render()});add(saved.status==='fixed'?'取消固定':'固定记忆',saved.status==='fixed'?'UNPIN':'PIN',()=>{saved.status=saved.status==='fixed'?'confirmed':'fixed';menu.close();commit('样机记忆状态已更新。');render()});add('删除长期记忆','DELETE',()=>{menu.close();ask('删除此记忆？','只删除长期记忆，原稿中的记录保留。',()=>{r.mem=r.mem.filter(m=>m.id!==saved.id);commit('已删除样机长期记忆。');render()})},true)}menu.showModal()}
+phone.querySelectorAll('.mem-block').forEach(block=>{const id=block.id.slice(6),b=document.createElement('button');b.className='mao-record-trigger';b.type='button';b.textContent='[ ... ]';b.setAttribute('aria-label','记忆操作');b.onclick=()=>menuFor(id);block.querySelector('.m-controls').prepend(b);function sync(){b.tabIndex=block.classList.contains('active')?0:-1;b.disabled=!block.classList.contains('active')}sync();new MutationObserver(sync).observe(block,{attributes:true,attributeFilter:['class']})});
+// The original BACK is still the original label; only use real browser navigation when available.
+const back=phone.querySelector('.top-nav .nav-text:first-child');back.setAttribute('role','button');back.tabIndex=0;bindKey(back,()=>{if(!indexPanel.hidden){indexButton.click();return}if(history.length>1&&document.referrer)history.back();else location.href='../index.html'});
+render();
+
+})();
+</script>
+<script src="js/memory-space-maomao-adapt.js?v=phase1-1"></script>
+</body>
+</html>

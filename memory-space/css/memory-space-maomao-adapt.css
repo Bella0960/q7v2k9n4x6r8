@@ -1,0 +1,73 @@
+/* Memory Space 第一阶段宿主适配：
+   只补全面屏安全区、真机高度、短屏弹层与输入滚动；不覆盖原稿视觉令牌。 */
+
+.memory-container {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+
+#maoStudio .studio-body {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+
+#status {
+  bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+dialog.mao-extra {
+  max-height: calc(100dvh - 48px);
+}
+
+@media (max-width: 599px) {
+  html,
+  body {
+    align-items: stretch;
+  }
+
+  body {
+    padding: 0;
+  }
+
+  #phoneTheme.phone {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 600px) {
+  #phoneTheme.phone {
+    height: min(850px, calc(100dvh - 32px));
+    max-height: min(850px, calc(100dvh - 32px));
+  }
+}
+
+@media (max-height: 700px) {
+  .top-nav {
+    padding-top: calc(14px + env(safe-area-inset-top));
+    padding-bottom: 11px;
+  }
+
+  .avatar-strip {
+    padding-top: 6px;
+    padding-bottom: 14px;
+  }
+}
+
+html.mao-memory-keyboard-open .memory-container,
+html.mao-memory-keyboard-open #maoStudio .studio-body {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #maoIndex,
+  #maoStudio,
+  #status,
+  .mem-block,
+  .m-content {
+    animation: none !important;
+    transition: none !important;
+  }
+}
