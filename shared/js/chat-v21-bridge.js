@@ -136,7 +136,9 @@
     var avatars = new Map();
 
     function add(item, type) {
-      if (!item || item.id == null || !item.name) return;
+      if (!item || item.id == null) return;
+      var name = type === 'group' ? item.groupName || item.name || item.title : item.name;
+      if (!name) return;
       var id = String(item.id);
       var hidden = type === 'group' ? hiddenGroups.has(id) : hiddenRoles.has(id);
       if (hidden) return;
@@ -150,9 +152,9 @@
       if (avatar) avatars.set(avatarKey, avatar);
 
       flags[id] = { pinned: pinned, unread: unread, deleted: false };
-      meta[id] = { type: type, name: String(item.name), avatar: avatar };
+      meta[id] = { type: type, name: String(name), avatar: avatar };
       rows.push([
-        String(item.name),
+        String(name),
         (history && history.time) || '',
         (history && history.text) || '暂无消息',
         avatarKey,
@@ -817,6 +819,26 @@
     var chatName = window.__MAO_V21_CHAT_NAME__;
     var chatType = window.__MAO_V21_CHAT_TYPE__;
     var runtime = window.MaoV21Chat;
+
+    // A long press opens the sheet under the finger. Suppress the synthetic
+    // tap on its backdrop only for the touch that began on the message.
+    document.getElementById('chatStream').addEventListener('touchend', function (event) {
+      if (event.cancelable && event.target.closest('[data-archive-message]') &&
+          document.querySelector('#overlay.active #r12Menu')) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+
+    // R21 backPage resolves overlays and nested pages before choosing its root.
+    // The live conversation list belongs to R34, not the embedded preview.
+    var originalChangeRoute = window.changeRoute;
+    window.changeRoute = function (page, backward) {
+      if (backward && page === 'home') {
+        location.replace('home.html');
+        return;
+      }
+      return originalChangeRoute.apply(this, arguments);
+    };
 
     var originalGo = window.go;
     window.go = function (page, root) {
