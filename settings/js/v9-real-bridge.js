@@ -542,95 +542,57 @@
     if (!text) return '';
     return text.replace(/^(.{1,2}).*(@.*)$/, '$1***$2');
   }
-  function deviceRow(kind, title, meta, actionLabel) {
-    var doc = documentOf();
-    var wrap = doc.createElement('div');
-    wrap.className = 'device';
-    var copy = doc.createElement('div');
-    copy.className = 'device-copy';
-    var name = doc.createElement('span');
-    name.className = 'device-name';
-    name.textContent = title;
-    var detail = doc.createElement('span');
-    detail.className = 'device-meta';
-    detail.textContent = meta;
-    copy.appendChild(name);
-    copy.appendChild(detail);
-    wrap.appendChild(copy);
-    if (actionLabel) {
-      var button = doc.createElement('button');
-      button.type = 'button';
-      button.className = 'revoke';
-      button.dataset.kind = kind;
-      button.textContent = actionLabel;
-      wrap.appendChild(button);
-    } else {
-      var state = doc.createElement('span');
-      state.className = 'device-state';
-      state.textContent = '[ CURRENT ]';
-      wrap.appendChild(state);
-    }
-    return wrap;
-  }
+  // Retain the three signed R3 rows before replacing preview values.
+  var rowTemplates = new WeakMap();
   function renderAccountDevices(root) {
     var list = root.getElementById('deviceList');
+    if (!list) return;
+    if (!rowTemplates.has(list)) rowTemplates.set(list, Array.from(list.children));
+    var templates = rowTemplates.get(list);
+    var security = ACCOUNT.security || {};
     ACCOUNT.deviceIds = Object.create(null);
     ACCOUNT.sessionIds = Object.create(null);
-    if (!list) return;
-    while (list.firstChild) list.removeChild(list.firstChild);
-
-    if (ACCOUNT.error) {
-      // 未登录 / 服务不可达：不得显示任何「在线设备」占位。
-      var blocked = deviceRow('', '设备与会话', 'NO ACCOUNT SESSION · DEVICE DATA UNAVAILABLE', '');
-      blocked.querySelector('.device-state').textContent = '[ NOT LOADED ]';
-      list.appendChild(blocked);
-      return;
-    }
-    if (!ACCOUNT.loaded) {
-      var pending = deviceRow('', '设备与会话', 'WAITING FOR ACCOUNT SERVICE', '');
-      pending.querySelector('.device-state').textContent = '[ LOADING ]';
-      list.appendChild(pending);
-      return;
-    }
-    var security = ACCOUNT.security || {};
-    var devices = (Array.isArray(security.devices) ? security.devices : []).filter(function (device) {
-      return device && device.id && !device.revokedAt;
-    });
-    var sessions = (Array.isArray(security.sessions) ? security.sessions : []).filter(function (session) {
-      return session && session.id && !session.revokedAt;
-    });
-    var currentSession = String(security.currentSessionId || '');
-
-    if (!devices.length) {
-      var none = deviceRow('', '已授权设备', 'NO REGISTERED DEVICE', '');
-      none.querySelector('.device-state').textContent = '[ NONE ]';
-      list.appendChild(none);
-    }
-    devices.forEach(function (device) {
-      var id = String(device.id);
-      var label = String(device.label || device.platform || 'MAO 设备');
-      var platform = String(device.platform || 'DEVICE');
-      var meta = platform.toUpperCase() + ' · LAST ACTIVE ' + formatStamp(device.lastSeenAt);
-      ACCOUNT.deviceIds[id] = id;
-      var row = deviceRow('device', label, meta, '[ REVOKE ]');
-      row.querySelector('.revoke').dataset.accountId = id;
-      list.appendChild(row);
-    });
-    sessions.forEach(function (session) {
-      var id = String(session.id);
-      var isCurrent = id === currentSession;
-      var meta = isCurrent ? 'THIS SESSION / ACTIVE NOW' : 'SESSION · STARTED ' + formatStamp(session.createdAt);
-      var row;
-      if (isCurrent) {
-        row = deviceRow('', '当前会话', meta, '');
-      } else {
-        ACCOUNT.sessionIds[id] = id;
-        row = deviceRow('session', '其他登录会话', meta, '[ REVOKE ]');
-        row.querySelector('.revoke').dataset.accountId = id;
-        row.classList.add('session-record');
+    list.replaceChildren();
+    function append(kind, title, detail, id, state) {
+      var row = templates[kind === 'device' ? 1 : kind === 'session' ? 2 : 0].cloneNode(true);
+      if (row.id && list.querySelector('#otherSession')) row.removeAttribute('id');
+      row.querySelector('.device-name').textContent = title;
+      row.querySelector('.device-meta').textContent = detail;
+      if (state) {
+        row.classList.remove('current');
+        row.querySelector('.device-state').textContent = state;
+      } else if (kind !== 'current') {
+        var button = row.querySelector('.revoke');
+        button.dataset.kind = kind;
+        button.dataset.accountId = id;
+        (kind === 'device' ? ACCOUNT.deviceIds : ACCOUNT.sessionIds)[id] = id;
       }
       list.appendChild(row);
+    }
+    if (!ACCOUNT.loaded || ACCOUNT.error) {
+      var signedOut = ACCOUNT.error === 'SIGNED_OUT';
+      append('', '设备与会话', signedOut ? 'NO ACCOUNT SESSION' : 'DEVICE DATA UNAVAILABLE', '',
+        !ACCOUNT.loaded ? '[ LOADING ]' : signedOut ? '[ SIGNED OUT ]' : '[ NOT LOADED ]');
+      return;
+    }
+    var sessions = (Array.isArray(security.sessions) ? security.sessions : []).filter(function (item) {
+      return item && item.id && !item.revokedAt && !item.expired;
     });
+    var current = sessions.find(function (item) {
+      return security.currentSessionId ? String(item.id) === String(security.currentSessionId) : item.current === true;
+    });
+    // The account API identifies this browser session, not a registered device ID.
+    if (current) list.appendChild(templates[0].cloneNode(true));
+    (Array.isArray(security.devices) ? security.devices : []).forEach(function (item) {
+      if (!item || !item.id || item.revokedAt) return;
+      append('device', item.label || item.platform || '已授权设备',
+        String(item.platform || 'DEVICE').toUpperCase() + ' · LAST ACTIVE ' + formatStamp(item.lastSeenAt), String(item.id));
+    });
+    sessions.forEach(function (item) {
+      if (item === current || item.current) return;
+      append('session', '其他登录会话', 'SESSION · LAST ACTIVE ' + formatStamp(item.lastUsedAt || item.createdAt), String(item.id));
+    });
+    if (!list.children.length) append('', '设备与会话', 'NO ACTIVE SESSION', '', '[ NONE ]');
   }
   function renderAccount(root) {
     var me = ACCOUNT.me;
@@ -642,14 +604,16 @@
       var email = root.getElementById('emailValue');
       if (email) {
         email.textContent = me.qqEmail
-          ? maskEmail(me.qqEmail) + (me.qqEmailVerified ? ' · 已验证' : ' · 未验证')
+          ? maskEmail(me.qqEmail)
           : '未绑定';
       }
+      if (email) email.title = me.qqEmailVerified ? '已验证' : '未验证';
       var state = root.querySelector('.profile-state');
       if (state) state.textContent = me.qqEmailVerified ? '[ VERIFIED ]' : '[ SIGNED IN ]';
     } else {
       if (identity) identity.textContent = 'MAO ID: —';
       var signedOutEmail = root.getElementById('emailValue');
+      if (signedOutEmail) signedOutEmail.removeAttribute('title');
       if (signedOutEmail) signedOutEmail.textContent = ACCOUNT.error === 'SIGNED_OUT' ? '未登录' : '暂不可用';
       var signedOutState = root.querySelector('.profile-state');
       if (signedOutState) signedOutState.textContent = ACCOUNT.error === 'SIGNED_OUT' ? '[ SIGNED OUT ]' : '[ UNAVAILABLE ]';
@@ -2091,7 +2055,7 @@
       // Match R3's full-size integration frame and its navigation clearance.
       css += ':host{position:absolute!important;inset:0!important;transform:none!important}' +
         "\n      :host{width:100%;min-width:0;}\n      :host{overflow-x:hidden!important;}\n      ::-webkit-scrollbar{display:none!important}*{scrollbar-width:none!important}\n      .page,.shell{max-width:100%!important;}\n    .page,.shell{padding-top:calc(84px + env(safe-area-inset-top))!important;} .subpage{padding-top:calc(84px + env(safe-area-inset-top))!important;}" +
-        '#avatarButton{background-color:#dedede}' +
+        ':host{overflow:hidden!important}.page{height:100dvh;overflow-y:auto}#avatarButton{background-color:#dedede}' +
         '.identity-id,.device-copy,.row-value{overflow-wrap:anywhere;min-width:0}' +
         '.identity-id{cursor:pointer}.glass-panel{max-height:100%;overflow-y:auto}';
     }

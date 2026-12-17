@@ -445,7 +445,7 @@ async function openTab(page, index, title) {
   });
   check('01 已登录：名称来自账号服务', signedIn.trigger.includes('沈青禾'), signedIn.trigger);
   check('01 已登录：MAO ID 真实', signedIn.id.includes('acc_9f3'), signedIn.id);
-  check('01 已登录：邮箱脱敏 + 已验证', /\*\*\*@qq\.com/.test(signedIn.email) && /已验证/.test(signedIn.email), signedIn.email);
+  check('01 已登录：邮箱脱敏 + 已验证', /\*\*\*@qq\.com/.test(signedIn.email) && /VERIFIED/.test(signedIn.state), signedIn.email);
   check('01 已登录：设备与会话来自 /api/accounts/security', signedIn.devices.length >= 3, JSON.stringify(signedIn.devices.map(d => d.name)));
 
   // 密码修改：真实 POST + 成功反馈
