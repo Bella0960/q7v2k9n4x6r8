@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#F7F7F7">
 <title>V19 R34 — Chat Home / Drawer / Full Lyric</title>
 <script src="../../shared/js/phone/inspect_account_guard.js?v=1218v3"></script>
+<script src="../../shared/js/safe-area.js?v=20261218b"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script type="module" src="../../inspect-phone/life/life-memory.js"></script>
 <script src="../../shared/js/chat-v21-chat-runtime.js?v=life1218"></script>
@@ -26,7 +27,7 @@ input,textarea{border:0;background:transparent;outline:none;min-width:0}
 input::placeholder,textarea::placeholder{color:#b7b7b7}
 textarea{resize:none}
 a{color:inherit}
-.phone{position:relative;width:100%;max-width:430px;height:100dvh;background:var(--paper);overflow:hidden;box-shadow:0 18px 55px #00000012}
+.phone{position:relative;width:100%;max-width:430px;height:var(--mao-viewport-height,100dvh);background:var(--paper);overflow:hidden;box-shadow:0 18px 55px #00000012}
 .drawer,.drawer-mask,.lyric-sheet{user-select:none;-webkit-user-select:none}
 .drawer input,.drawer textarea{user-select:text;-webkit-user-select:text}
 .page{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;background:var(--paper);visibility:hidden;opacity:0;pointer-events:none;transform:translateX(15px);transition:opacity .35s var(--route-ease),transform .35s var(--route-ease);z-index:0}
