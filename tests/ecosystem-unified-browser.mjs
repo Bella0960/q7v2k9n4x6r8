@@ -96,9 +96,9 @@ try{
       const role={id:roleId,name:'测试角色七',persona:'独立角色，不改变原始人设',
         tone:'简短自然',encounterOrigin:{version:1,sourceCandidateId:'enc_qa777',
           linkedAt:'2026-11-21T08:30:00.000Z',createdAt:originDate}};
-      localStorage.setItem('ai_custom_characters',JSON.stringify([role]));
-      const stored=JSON.parse(localStorage.getItem('ai_custom_characters')||'null');
-      return Array.isArray(stored)&&stored.length===1&&String(stored[0].id)===roleId;
+      const saved=window.PhoneStorage.result.saveCharacters([role]);
+      const stored=window.PhoneStorage.result.getCharacters();
+      return saved.ok===true&&stored.ok===true&&Array.isArray(stored.value)&&stored.value.some(item=>String(item.id)===roleId);
     },{roleId,originDate});
     assert.equal(seedCheck,true,'same-origin synthetic role seed must persist');
     const path='/worldbook/characters/characters.html?from=footprint&encounterRole='+
