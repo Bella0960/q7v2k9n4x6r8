@@ -1699,3 +1699,5 @@ Novel standalone route only per owner. Base 48b190317, direct transfer of integr
 See ../architecture/round4-life-core/11-integration-boundaries.md for baseline, 63 baseline checks and reproduced wallet key collision. Runtime stopped pending ownership and migration decisions. No QA request.
 ## MAO-V35-INVITE · partial
 db78e947a V35 history renderer only. See ../architecture/round4-life-core/12-v35-invitation.md for tests and missing authoritative decision service. No QA request.
+## MAO-1218-B1 (rollback f4468cd7dd0891da8366b4d0c2bead5cbcc62de0)
+Scope inspect stories by injected account and role. Owner, feature and interaction suites passed (39). Updated bridge URL assertions. Old stories untouched and hidden. Server identity not verified. Next wallet.

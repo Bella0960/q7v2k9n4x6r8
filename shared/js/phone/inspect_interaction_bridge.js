@@ -7,7 +7,7 @@
   var MAX_EVENTS=30,MAX_AGE=30*86400000, FRESH_LIMIT=2, BACKGROUND_LIMIT=2, FOCUS_TTL=20*60000;
   var TYPES={note_created:true,note_edited:true,moment_comment:true,forum_comment:true,browser_search:true};
   function str(v,n){return String(v==null?'':v).slice(0,n);}
-  function key(roleId){return 'inspect_story_v1_'+encodeURIComponent(String(roleId));}
+  function key(roleId){if(global.InspectPhoneAccountGuard)return global.InspectPhoneAccountGuard.storyKey(roleId);return 'inspect_story_v1_'+encodeURIComponent(String(roleId));}
   function list(v){return Array.isArray(v)?v:[];}
   function read(roleId,storage){
     var local=storage||global.localStorage, story;

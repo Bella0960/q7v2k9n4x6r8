@@ -53,7 +53,7 @@
   function clampTime(t,now) {var n=num(t,now.getTime());return Math.min(now.getTime(),Math.max(now.getTime()-35*86400000,n));}
   function cap(list,n) {return Array.isArray(list)?list.slice(0,n):[];}
   function arr(list) {return Array.isArray(list)?list:[];}
-  function storyKey(roleId) {return 'inspect_story_v1_'+encodeURIComponent(String(roleId));}
+  function storyKey(roleId) {if(global.InspectPhoneAccountGuard)return global.InspectPhoneAccountGuard.storyKey(roleId);return 'inspect_story_v1_'+encodeURIComponent(String(roleId));}
   function hash(x) {var h=2166136261;for(var i=0;i<x.length;i++){h=Math.imul(h^x.charCodeAt(i),16777619);}return h>>>0;}
   function hiddenPin(roleId,role) {
     var birthday=role&&String(role.birthday||role.birthDate||role.birthdate||'').replace(/\D/g,'');

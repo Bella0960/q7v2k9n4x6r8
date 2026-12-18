@@ -18,13 +18,13 @@ function state(){
     return {mode:'authenticated',accountId:id};
   }
   if(scope&&scope.ready)return {mode:'blocked',accountId:null};
-  return {mode:'local-demo',accountId:null};
+  return {mode:'blocked',accountId:null};
 }
 function canRead(record){
   var s=state();
   if(s.mode==='blocked')return false;
   if(!record||typeof record!=='object')return false;
-  if(s.mode==='authenticated')return !record.ownerAccountId||record.ownerAccountId===s.accountId;
+  if(s.mode==='authenticated')return record.ownerAccountId===s.accountId;
   return !record.ownerAccountId;
 }
 function stamp(record){
@@ -37,5 +37,10 @@ function stamp(record){
   }
   return !record.ownerAccountId;
 }
-global.InspectPhoneAccountGuard={state:state,canRead:canRead,stamp:stamp};
+function storyKey(roleId){
+  var s=state();
+  if(s.mode!=='authenticated'||!String(roleId??'').trim())throw new Error('ACCOUNT_SCOPE_BLOCKED');
+  return 'inspect_story_v2:'+s.accountId+':'+encodeURIComponent(String(roleId));
+}
+global.InspectPhoneAccountGuard={storyKey:storyKey,state:state,canRead:canRead,stamp:stamp};
 })(window);
