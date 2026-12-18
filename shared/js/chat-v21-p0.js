@@ -1491,6 +1491,7 @@
     window.renderRoute = function (page) {
       var result;
       // 原稿部分演示页在群聊/无演示成员时会抛错；先完成本页正式渲染，保证路由不被旧逻辑阻断。
+      if (page === 'composeMoment') { try { window.renderMomentRoles(); } catch (_) {} }
       if (page === 'chatSettings') window.v21RenderChatSettings();
       if (page === 'groupSettings') window.v21RenderGroupSettings();
       if (page === 'manage') window.v21RenderManage();
@@ -1892,14 +1893,14 @@
       showOverlay('<div class="sysheader"><span>' + (kind === 'transfer' ? 'TRANSFER' : 'RED PACKET') + '</span><span>LOCAL WALLET</span></div>' +
         '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + (kind === 'transfer' ? '转账' : '红包') + '</p>' +
         '<p class="sub" style="margin-bottom:10px">虚拟余额：' + esc(balanceText) + '</p>' +
-        '<label class="archive-field">金额 / ¥<input id="r4MoneyAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.01"></label>' +
+        '<label class="archive-field">金额 / ¥<input id="moneyAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.01"></label>' +
         '<label class="archive-field">' + (kind === 'transfer' ? '转账说明' : '红包祝福') + '<input id="r4MoneyNote" maxlength="40" placeholder="' + (kind === 'transfer' ? '…' : '大吉大利') + '"></label>' +
         '<p id="r4MoneyError" class="sub" style="min-height:18px"></p>' +
         '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
         '<button type="button" class="primary" onclick="window.v21R4SendMoney(\'' + kind + '\')">[ SEND ]</button></div>', true);
     };
     window.v21R4SendMoney = function (kind) {
-      var amountEl = document.getElementById('r4MoneyAmount');
+      var amountEl = document.getElementById('moneyAmount');
       var noteEl = document.getElementById('r4MoneyNote');
       var errEl = document.getElementById('r4MoneyError');
       var n = Number(amountEl ? amountEl.value : '');
@@ -2146,6 +2147,8 @@
       };
       window.MaoV21Chat.createMoment.__r4Publisher = true;
     }
+    // R21 内联脚本在解析时已用样机数据渲染过一次发布者条；这里覆盖函数后立即用正式数据重绘。
+    try { window.renderMomentRoles(); } catch (_) {}
   }
 
   function install() {

@@ -190,12 +190,12 @@ try {
         assert.equal(await page.locator('#plusBtn').getAttribute('aria-expanded'), 'false');
         assert.equal(await page.locator('#messageInput').inputValue(), '检查输入框');
 
-        // A real matrix action keeps the signed safe fallback instead of faking a wallet write.
+        // 第四轮：红包已接入项目内部虚拟钱包（不再是占位提示）；打开浮层不写聊天记录。
         await page.locator('#plusBtn').click();
         await matrix.locator('#matrixGrid button[onclick="matrixAction(9)"]').click();
         await page.locator('#overlay.active').waitFor({ state: 'visible' });
-        assert.match(await page.locator('#overlayContent').innerText(), /红包与转账尚未接入本地钱包/);
-        assert.equal(await page.locator('#moneyAmount').count(), 0);
+        assert.match(await page.locator('#overlayContent').innerText(), /虚拟余额/);
+        assert.equal(await page.locator('#moneyAmount').count(), 1);
         await page.keyboard.press('Escape');
         await page.locator('#overlay').waitFor({ state: 'hidden' });
         assert.equal(await page.locator('#messageInput').inputValue(), '检查输入框');

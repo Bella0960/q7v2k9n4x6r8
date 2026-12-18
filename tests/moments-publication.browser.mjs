@@ -67,9 +67,12 @@ try {
         await page.locator('#p-moments .rootnav button[onclick="go(\'composeMoment\')"]').click();
         await page.locator('#p-composeMoment.active').waitFor();
         const roleButtons = page.locator('#composeRoleIndex .role-item');
+        // 第四轮：发布者改为「本人 + 当前账号正式角色库」（seed 为 A、B 两个角色 + 本人 = 3）。
         assert.equal(await roleButtons.count(), 3, 'signed R21 role strip remains available');
-        await roleButtons.nth(1).click();
-        assert.equal(await roleButtons.nth(1).getAttribute('aria-pressed'), 'true');
+        assert.match(await roleButtons.nth(0).innerText(), /TEST/i, '首发者为本机 myProfile 昵称，不再是样机 UNA');
+        assert.doesNotMatch(await roleButtons.allInnerTexts().then(t => t.join(' ')), /UNA|AKI|AMBER/);
+        await roleButtons.nth(0).click();
+        assert.equal(await roleButtons.nth(0).getAttribute('aria-pressed'), 'true');
         await page.locator('#p-composeMoment [data-choice="visibility"]').click();
         await page.locator('#p-momentVisibility.active').waitFor();
         await page.locator('#visibilityList [onclick="chooseVisibility(1)"]').click();
