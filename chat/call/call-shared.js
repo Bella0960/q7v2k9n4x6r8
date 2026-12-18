@@ -346,6 +346,113 @@
       clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
     });
     document.addEventListener('DOMContentLoaded', syncKeyboard);
+    installCallBgPicker();
+  }
+
+  /* 第四轮补充专项：通话背景点击更换与持久化（复用 MAOMAOWallpaperStore；语音/视频分别按 key 隔离） */
+  function installCallBgPicker() {
+    var bg = document.getElementById('callBg');
+    if (!bg || window.__r4CallBgInstalled) return;
+    window.__r4CallBgInstalled = true;
+    var key = isVideo ? 'call_bg_video' : 'call_bg_voice';
+    var draft = '';
+    function ensureStore(cb) {
+      if (window.MAOMAOWallpaperStore) return cb(window.MAOMAOWallpaperStore);
+      var sc = document.createElement('script');
+      sc.src = '../../shared/js/wallpaper-store.js';
+      sc.onload = function () { cb(window.MAOMAOWallpaperStore || null); };
+      sc.onerror = function () { cb(null); };
+      document.head.appendChild(sc);
+    }
+    function lsGet() { try { return localStorage.getItem('r4bg_' + key) || ''; } catch (_) { return ''; } }
+    function apply(data) {
+      if (data) { bg.style.backgroundImage = 'url("' + data + '")'; bg.dataset.r4BgApplied = '1'; }
+      else { bg.style.backgroundImage = ''; delete bg.dataset.r4BgApplied; }
+    }
+    function toastCall(text) {
+      var old = document.querySelector('.r4-call-toast'); if (old) old.remove();
+      var el = document.createElement('div');
+      el.className = 'r4-call-toast'; el.textContent = text;
+      el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(17,17,17,.82);color:#f7f7f7;padding:8px 14px;font:11px "Songti SC","STSong",serif;letter-spacing:1px;z-index:1001;pointer-events:none';
+      document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1600);
+    }
+    ensureStore(function (store) {
+      if (store && typeof store.getByKey === 'function') {
+        Promise.resolve(store.getByKey(key)).then(function (data) { apply(data || lsGet()); }).catch(function () { apply(lsGet()); });
+      } else apply(lsGet());
+    });
+    function closeSheet() { var old = document.getElementById('r4CallBgSheet'); if (old) old.remove(); }
+    function sheet(html) {
+      closeSheet();
+      var wrap = document.createElement('div');
+      wrap.id = 'r4CallBgSheet';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.38);display:flex;align-items:center;justify-content:center;padding:24px';
+      wrap.innerHTML = '<div style="width:100%;max-width:300px;background:#f7f7f7;border:1px solid #d0d0d0;padding:18px 16px;color:#111;font-family:\'Songti SC\',\'STSong\',serif">' + html + '</div>';
+      wrap.addEventListener('click', function (e) { if (e.target === wrap) closeSheet(); });
+      document.body.appendChild(wrap);
+      return wrap;
+    }
+    function openMenu() {
+      draft = '';
+      var w = sheet('<p style="font:10px \'Courier New\',monospace;letter-spacing:1.4px;color:#999;margin-bottom:12px">BACKGROUND / ' + (isVideo ? 'VIDEO' : 'VOICE') + '</p>' +
+        '<button type="button" data-r4="pick" style="display:flex;justify-content:space-between;width:100%;padding:12px 0;border:0;border-bottom:1px solid #eaeaea;background:none;font-size:14px;color:#111"><span>更换背景</span><span style="font:10px \'Courier New\',monospace">[ SELECT ]</span></button>' +
+        '<button type="button" data-r4="reset" style="display:flex;justify-content:space-between;width:100%;padding:12px 0;border:0;border-bottom:1px solid #eaeaea;background:none;font-size:14px;color:#111"><span>恢复默认</span><span style="font:10px \'Courier New\',monospace">[ RESET ]</span></button>' +
+        '<button type="button" data-r4="cancel" style="display:block;width:100%;padding:14px 0 2px;border:0;background:none;font:10px \'Courier New\',monospace;letter-spacing:1px;color:#666">[ CANCEL ]</button>' +
+        '<input id="r4CallBgFile" type="file" accept="image/*" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">');
+      w.querySelector('[data-r4="pick"]').onclick = function () { var i = document.getElementById('r4CallBgFile'); if (i) { i.value = ''; i.click(); } };
+      w.querySelector('[data-r4="reset"]').onclick = function () {
+        ensureStore(function (store) {
+          try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
+          var done = function () { apply(''); closeSheet(); toastCall('已恢复默认背景'); };
+          if (store && typeof store.removeByKey === 'function') { try { Promise.resolve(store.removeByKey(key)).then(done, done); return; } catch (_) {} }
+          done();
+        });
+      };
+      w.querySelector('[data-r4="cancel"]').onclick = closeSheet;
+      w.querySelector('#r4CallBgFile').onchange = function (e) { readFile(e.target.files && e.target.files[0]); };
+    }
+    function readFile(file) {
+      if (!file) return;
+      if (!/^image\//i.test(file.type || '')) { toastCall('请选择图片文件'); return; }
+      var reader = new FileReader();
+      reader.onerror = function () { toastCall('图片读取失败'); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { toastCall('图片读取失败'); };
+        img.onload = function () {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, scale = Math.min(1, 1600 / Math.max(w, h || 1)), out;
+          try {
+            var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * scale)); c.height = Math.max(1, Math.round(h * scale));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); out = c.toDataURL('image/jpeg', 0.86);
+          } catch (_) { out = String(reader.result || ''); }
+          draft = out;
+          var box = sheet('<p style="font:10px \'Courier New\',monospace;letter-spacing:1.4px;color:#999;margin-bottom:12px">PREVIEW / ' + (isVideo ? 'VIDEO' : 'VOICE') + '</p>' +
+            '<div style="width:100%;height:170px;margin-bottom:14px;background:url(&quot;' + out + '&quot;) center/cover no-repeat;border:1px solid #eaeaea"></div>' +
+            '<div style="display:flex;justify-content:space-between;gap:12px">' +
+            '<button type="button" data-r4="back" style="flex:1;padding:12px 0;border:1px solid #d0d0d0;background:none;font:10px \'Courier New\',monospace;letter-spacing:1px;color:#333">[ BACK ]</button>' +
+            '<button type="button" data-r4="save" style="flex:1;padding:12px 0;border:1px solid #111;background:#111;font:10px \'Courier New\',monospace;letter-spacing:1px;color:#f7f7f7">[ SAVE ]</button></div>');
+          box.querySelector('[data-r4="back"]').onclick = openMenu;
+          box.querySelector('[data-r4="save"]').onclick = function () {
+            var data = draft; if (!data) return;
+            ensureStore(function (store) {
+              var persist = (store && typeof store.saveByKey === 'function')
+                ? Promise.resolve().then(function () { return store.saveByKey(key, data); }).then(function () { return true; }).catch(function () { return false; })
+                : Promise.resolve(false);
+              persist.then(function (ok) {
+                if (!ok) { try { localStorage.setItem('r4bg_' + key, data); ok = true; } catch (_) { ok = false; } }
+                if (!ok) { toastCall('背景保存失败，请重试'); return; }
+                try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
+                apply(data); closeSheet(); toastCall('背景已保存');
+              });
+            });
+          };
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    }
+    // 只有点在背景本身（非按钮、输入框、头像等交互元素）才打开浮层。
+    bg.addEventListener('click', function (e) { if (e.target === bg) { e.stopPropagation(); openMenu(); } });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
