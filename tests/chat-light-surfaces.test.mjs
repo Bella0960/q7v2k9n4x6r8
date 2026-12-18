@@ -38,7 +38,10 @@ test('default composer removes the legacy duplicate and leaves native submit ena
  const document={querySelector:()=>({getAttribute:()=> 'default'}),getElementById:id=>id==='myFloatSend'?{remove:()=>removed++}:form};
  vm.runInNewContext(source+';sync();',{document,force:()=>forced++,fixAll:()=>forced++});
  assert.equal(removed,1);assert.equal(forced,0);assert.ok(properties.includes('display'));
- assert.equal((html.match(/<form class="input-dock"[\s\S]*?<\/form>/)[0].match(/type="submit"/g)||[]).length,1);
+ const formHtml=html.match(/<form class="input-dock"[\s\S]*?<\/form>/)[0];
+ assert.equal((formHtml.match(/type="submit"/g)||[]).length,2,'legacy and V19 submit controls remain in markup for theme compatibility');
+ const lightCss=read('shared/css/chat-light-surfaces.css');
+ assert.match(lightCss,/body\\.chat-light-detail[\\s\\S]*?\\[data-chat-theme-preset="default"\\][\\s\\S]*?\\.send-icon-btn \\{\\s*display:none !important;/,'V19 default hides the legacy send button and exposes only GEN | SEND');
 });
 test('both HTML pages retain parseable inline scripts',()=>{
  for(const path of ['chat/chat/chat.html','chat/chat/chat-detail.html']){
