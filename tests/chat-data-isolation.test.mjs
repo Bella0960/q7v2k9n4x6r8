@@ -17,6 +17,7 @@ const forumDetailSource = read('forum/forum-detail.html');
 const callPageSource = read('chat/call/call.html');
 const atomicCallSource = read('shared/js/phone/chat-history-atomic.js');
 const couplePageSource = read('couple/couple.html');
+const coupleAdapterSource = read('couple/couple-adapter.js');
 const shopPageSource = read('wallet/shop.html');
 const takeoutPageSource = read('wallet/takeout.html');
 const familyCardsPageSource = read('wallet/family-cards.html');
@@ -776,10 +777,17 @@ test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成�
 });
 
 test('情侣绑定：邀请消息持久化结果与资料保存提示保持区分', () => {
-  assert.match(couplePageSource, /let invitationSaved = true/);
-  assert.match(couplePageSource, /await atomic\.appendIf\(partnerId, message, null, \[\]\)/);
-  assert.match(couplePageSource, /invitationSaved = !!\(saved && saved\.ok\)/);
-  assert.match(couplePageSource, /资料已保存，但邀请消息没有写入聊天记录/);
+  assert.match(coupleAdapterSource, /if \(!atomic \|\| typeof atomic\.appendIf !== 'function'\) \{ resolve\(false\); return; \}/);
+  assert.match(coupleAdapterSource, /if \(chatHistoryUnsafe\(partner\) \|\| !atomicSafe\) \{/);
+  assert.match(coupleAdapterSource, /atomic\.appendIf\(partner, message, null, \[\]\)\.then\(function \(saved\) \{\s*resolve\(!!\(saved && saved\.ok\)\);/);
+  assert.match(coupleAdapterSource, /\.catch\(function \(error\) \{\s*console\.error\('\[Couple\] partner invitation history persistence failed:', error\);\s*resolve\(false\);/);
+  assert.match(couplePageSource, /maomaoSendChatMessage\(payload\)/);
+  assert.match(couplePageSource, /SENT TO CHAT · WAITING FOR ACCEPTANCE/);
+  assert.match(couplePageSource, /NOT SENT · CHAT DELIVERY FAILED/);
+  assert.match(couplePageSource, /btn\.textContent='\[ RETRY \]'/);
+  assert.match(coupleAdapterSource, /if \(!write\(K\.profile, next\)\) return;/);
+  assert.match(coupleAdapterSource, /toast\('资料已保存'\)/);
+  assert.ok(!coupleAdapterSource.includes('资料已保存，但邀请消息'), '邀请失败不得复用资料保存成功提示');
 });
 
 

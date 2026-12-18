@@ -1823,6 +1823,29 @@
 
     installDirectoryBridges();
 
+    function decorateGroupSenders() {
+      if (!runtime || !runtime.current || runtime.current()?.type !== 'group') return;
+      var viewState = window.__MAO_V21_R21_STATE__;
+      var list = viewState && viewState.messages ? viewState.messages[viewState.contact] : null;
+      if (!Array.isArray(list)) return;
+      document.querySelectorAll('#chatStream .msg.them[data-archive-message]').forEach(function (node) {
+        var message = list[Number(node.dataset.archiveMessage)];
+        if (!message || !message.senderName || node.querySelector('.r8-sender')) return;
+        var label = document.createElement('span');
+        label.className = 'r8-sender';
+        label.textContent = message.senderName;
+        node.insertBefore(label, node.firstChild);
+      });
+    }
+    var originalRenderChat = window.renderChat;
+    if (typeof originalRenderChat === 'function') {
+      window.renderChat = function () {
+        var result = originalRenderChat.apply(this, arguments);
+        decorateGroupSenders();
+        return result;
+      };
+    }
+
     if (chatId && chatName) {
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });

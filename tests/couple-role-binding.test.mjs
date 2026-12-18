@@ -20,7 +20,7 @@ const page = readFileSync(resolve(root, 'couple/couple.html'), 'utf8');
 const adapter = readFileSync(resolve(root, 'couple/couple-adapter.js'), 'utf8');
 const archivedOriginal = readFileSync(resolve(root, 'docs/architecture/round5-core-integration/sources/our-space-enhanced-preview-v2.html'), 'utf8');
 
-test('情侣空间直接使用最终增强原稿：仅允许 3 处适配层接入改动', () => {
+test('情侣空间直接使用最终增强原稿：仅允许已登记的适配接入与平板流式覆盖', () => {
   const archivedHash = createHash('sha256').update(archivedOriginal, 'utf8').digest('hex').toUpperCase();
   assert.equal(archivedHash, '92A04EA2B8A5CD2B81258B09B417A54C95617EE494283F813DE83E88DB4EA0AE',
     '归档原稿必须与用户指定的最终增强原稿一致');
@@ -30,6 +30,8 @@ test('情侣空间直接使用最终增强原稿：仅允许 3 处适配层接�
   normalized = normalized.replace('<script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>\n', '');
   normalized = normalized.replace('<script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>\n', '');
   normalized = normalized.replace('\n<script src="./couple-adapter.js?v=20261218a"></script>', '');
+  // 全站统一的平板流式适配覆盖（600×960 验收），只在 480–1100px 生效，不改原稿内容。
+  normalized = normalized.replace('<style id="tablet-fluid-fit">@media (min-width:480px) and (max-width:1100px){html,body{background:#f7f7f7!important}.phone{width:100%!important;max-width:none!important;box-shadow:none!important}}</style>\n', '');
   normalized = normalized.replace('<div class="portrait" style="background-color:#dedede;background-image:none"></div>\n        <div class="card-meta">AKI / 2026</div>',
     "<div class=\"portrait\" style=\"background-image:url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400')\"></div>\n        <div class=\"card-meta\">AKI / 2026</div>");
   normalized = normalized.replace('<div class="portrait" style="background-color:#dedede;background-image:none"></div>\n        <div class="card-meta right">UNA / 2026</div>',

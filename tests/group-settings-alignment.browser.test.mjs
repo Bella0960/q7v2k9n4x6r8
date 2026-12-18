@@ -1,12 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 // V19-R21 群聊设置对齐回归：四分组结构、fallback 禁用、免打扰持久化、单聊隔离。
 // 视觉标准为签收原件 offline-cinematic…无关，此处标准是 V19-R21 groupSettings 屏
 // （存档 D:\MAOMAO\handoff\r21-groupsettings-extract.txt）。
 
-const B = process.env.MAOMAO_TEST_ORIGIN || 'http://127.0.0.1:5173/';
+let B = process.env.MAOMAO_TEST_ORIGIN || '';
+let server;
+test.before(async () => {
+    if (B) return;
+    server = await startPwaBuiltServer({ root: 'dist' });
+    B = server.origin + '/';
+});
+test.after(async () => {
+    if (server) await server.close();
+});
 
 const SEED = () => {
     localStorage.setItem('ai_custom_characters', JSON.stringify([

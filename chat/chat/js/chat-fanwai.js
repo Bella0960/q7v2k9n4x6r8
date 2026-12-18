@@ -2,6 +2,9 @@
 (function (global) {
   'use strict';
 
+  // 记录脚本自身位置，使正式 R21 页面与旧版聊天页都能解析同一份番外 CSS。
+  var FW_SCRIPT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
+
   // 认证作用域必须在注册任何记忆提供方或公开扩展 API 之前完成校验。
   // 否则即使菜单不挂载，其他脚本也可能通过早期插件接口读取角色背景。
   if (typeof document !== 'undefined' && document.querySelector) {
@@ -1443,18 +1446,26 @@
 
   function init() {
     var grid = document.querySelector('#plusPanelOverlay .plus-grid');
-    var shell = document.querySelector('.phone-mockup');
-    if (!grid || !shell || grid.querySelector('[data-feat="fanwai"]')) return;
-    var item = document.createElement('button');
-    item.className = 'plus-item'; item.type = 'button'; item.dataset.feat = 'fanwai';
-    item.innerHTML = '<span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="plus-label">番外</span>';
-    item.addEventListener('click', function () {
-      if (typeof global.closePlusPanel === 'function') global.closePlusPanel();
-      openPicker();
-    });
-    grid.appendChild(item);
+    // 旧版聊天页使用 .phone-mockup 与旧加号面板；正式 R21 使用 .phone 容器。
+    var shell = document.querySelector('.phone-mockup') || document.querySelector('.phone');
+    if (!shell) return;
+    if (grid) {
+      if (grid.querySelector('[data-feat="fanwai"]')) return;
+      var item = document.createElement('button');
+      item.className = 'plus-item'; item.type = 'button'; item.dataset.feat = 'fanwai';
+      item.innerHTML = '<span class="plus-icon-circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span><span class="plus-label">番外</span>';
+      item.addEventListener('click', function () {
+        if (typeof global.closePlusPanel === 'function') global.closePlusPanel();
+        openPicker();
+      });
+      grid.appendChild(item);
+    } else if (global.__MAOMAO_FANWAI_R21__) {
+      return;
+    }
     var style = document.createElement('link'); style.rel = 'stylesheet';
-    style.href = 'js/chat-fanwai.css?v=20261116softcore6';
+    style.href = FW_SCRIPT_SRC
+      ? FW_SCRIPT_SRC.replace(/[^/]*$/, '') + 'chat-fanwai.css?v=20261116softcore6'
+      : 'js/chat-fanwai.css?v=20261116softcore6';
     var styleReleaseMeta = document.querySelector('meta[name="mao-build-release"]');
     var styleRelease = styleReleaseMeta && styleReleaseMeta.content;
     if (/^[a-f0-9]{24}$/.test(styleRelease || '')) {
@@ -1485,6 +1496,15 @@
     });
     shell.appendChild(root);
     state.root = root;
+    if (!grid) {
+      // 正式 R21 唯一入口：只暴露挂载控制，由 R21 适配器把按钮放进现有「更多功能」矩阵。
+      global.__MAOMAO_FANWAI_R21__ = Object.freeze({
+        open: function () { if (!state.opened) return openPicker(); },
+        close: function () { if (state.opened) return close(); },
+        isOpen: function () { return !!state.opened; }
+      });
+      try { document.dispatchEvent(new CustomEvent('maomao:fanwai-ready')); } catch (_) {}
+    }
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && state.opened) close();
     });

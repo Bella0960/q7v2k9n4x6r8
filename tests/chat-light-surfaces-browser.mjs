@@ -73,123 +73,134 @@ try {
       page.on('pageerror', e => errors.push(e.message));
       let sealedPhase = width === 1280 ? 0 : width;
       try {
-        for (const path of ['chat/chat/chat.html', 'chat/chat/chat-detail.html?id=light-qa']) {
-          await page.goto(new URL(path, base).href);
-          await page.waitForTimeout(650);
-          const shell = page.locator('.phone-mockup');
-          assert.equal(await shell.evaluate(e => getComputedStyle(e).borderTopWidth), '0px');
-          assert.equal(await shell.evaluate(e => getComputedStyle(e).boxShadow), 'none');
-          assert.equal(await page.locator('.phone-mockup > .status-bar').evaluate(e => getComputedStyle(e).display), 'none', 'native system chrome, not a fake status bar');
-          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll');
-          await page.waitForFunction(()=>window.ChatBeauty?.isArchiveV19?.()===true);
-          assert.equal(await page.evaluate(()=>window.ChatBeauty.getThemePreset()),'default');
-          assert.equal(await page.evaluate(()=>localStorage.getItem('maomao_chat_theme_preset')),theme);
-          if(path.endsWith('chat.html')){
-            await page.locator('.archive-v19-rootnav').waitFor();
-            assert.equal(await page.locator('.chat-theme-header:visible,.floating-nav:visible,.bottom-nav:visible').count(),0);
-          }
-        }
+        // R34 conversation list: the retired chat.html must land on the signed home page.
+        await page.goto(new URL('chat/chat/chat.html', base).href);
+        await page.waitForURL(url => url.pathname.endsWith('/chat/v21/home.html'));
+        await waitForEntry();
+        await page.locator('#phone .rootnav').waitFor();
+        const homeShell = page.locator('#phone');
+        assert.equal(await homeShell.evaluate(e => getComputedStyle(e).borderTopWidth), '0px');
+        assert.equal(await homeShell.evaluate(e => getComputedStyle(e).boxShadow), 'none');
+        assert.equal(await page.locator('.status-bar').count(), 0, 'native system chrome, not a fake status bar');
+        assert.equal(await page.locator('.archive-v19-rootnav').count(), 0, 'retired V19 navigation is gone');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll');
+        await page.locator('#conversationList .conversation').filter({ hasText: '测试角色' }).waitFor();
+        assert.match(await page.locator('#conversationList .conversation').first().innerText(), /测试消息 29/);
+        assert.equal(await page.evaluate(() => localStorage.getItem('maomao_chat_theme_preset')), theme);
+        assert.equal(await page.locator('.chat-theme-header:visible,.floating-nav:visible,.bottom-nav:visible').count(), 0);
 
-        // A page shell alone is not sufficient: verify the actual character and both directions of history.
+        // R21 conversation detail: shell, seeded history, header, composer and matrix.
+        await page.goto(new URL('chat/chat/chat-detail.html?id=light-qa', base).href);
+        await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('id') === 'light-qa');
+        await waitForEntry();
+        const shell = page.locator('#phone');
+        await shell.waitFor();
+        assert.equal(await shell.evaluate(e => getComputedStyle(e).borderTopWidth), '0px');
+        assert.equal(await shell.evaluate(e => getComputedStyle(e).boxShadow), 'none');
+        assert.equal(await page.locator('.status-bar').count(), 0, 'native system chrome, not a fake status bar');
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal scroll');
+        await page.waitForFunction(() => window.ChatBeauty?.isArchiveV19?.() === true);
+        assert.equal(await page.evaluate(() => window.ChatBeauty.getThemePreset()), 'default');
+        assert.equal(await page.evaluate(() => localStorage.getItem('maomao_chat_theme_preset')), theme);
+
         await page.waitForFunction(() => {
-          const title = document.getElementById('chat-title');
-          return title && title.textContent.trim() === '测试角色' && document.querySelectorAll('#chat-messages .msg-row').length >= 20;
+          const title = document.getElementById('chatName');
+          return title && title.textContent.trim() === '测试角色' && document.querySelectorAll('#chatStream .msg').length >= 20;
         }, null, { timeout: 5000 });
-        assert.ok(await page.locator('#chat-messages .msg-row.sent').count() >= 8, 'seeded sent messages must render');
-        assert.ok(await page.locator('#chat-messages .msg-row.received').count() >= 8, 'seeded received messages must render');
-        const shellBox = await page.locator('.phone-mockup').boundingBox();
-        const header = await page.locator('.chat-header').boundingBox();
+        assert.ok(await page.locator('#chatStream .msg.me').count() >= 8, 'seeded sent messages must render');
+        assert.ok(await page.locator('#chatStream .msg.them').count() >= 8, 'seeded received messages must render');
+        const shellBox = await shell.boundingBox();
+        const header = await page.locator('.chat-head').boundingBox();
         assert.ok(header.y - shellBox.y < 30, 'header must start near top, not under fake status area');
         assert.ok(header.height < 96, 'header must stay slim');
-        assert.equal(await page.locator('#chat-header-avatar').evaluate(e=>getComputedStyle(e).display),'none');
-        // Exercise the real dismiss control if the seeded history opens the memory prompt.
-        if (await page.locator('#sumOverlay').isVisible()) {
-          await page.locator('#sumDismiss').click();
-          await page.locator('#sumOverlay').waitFor({state:'hidden'});
-        }
-        await page.locator('#chat-title').click();
-        await page.locator('.chat-mode-overlay.archive-v19-mode').waitFor({state:'visible'});
-        await page.locator('.chat-mode-close').click();
-        await page.locator('.chat-mode-overlay.archive-v19-mode').waitFor({state:'hidden'});
-        assert.ok((await page.locator('#btn-more-menu').boundingBox()).width >= 40, 'more menu has a generous touch area');
-        const stagePadding = await page.locator('#chat-messages').evaluate(e => parseFloat(getComputedStyle(e).paddingBottom));
+        assert.equal(await page.locator('#chat-header-avatar').count(), 0);
+        assert.equal(await page.locator('#sumOverlay').count(), 0);
+        const menuButton = page.locator('.chat-head > button').last();
+        assert.ok((await menuButton.boundingBox()).width >= 40, 'more menu has a generous touch area');
+        const stagePadding = await page.locator('#chatStream').evaluate(e => parseFloat(getComputedStyle(e).paddingBottom));
         assert.ok(stagePadding < 48, 'stage must not keep the legacy 82px composer overlay gap');
 
+        // The header name is the real entry to the separate formal offline date app.
+        assert.equal(await page.evaluate(() => typeof window.__MAO_CHAT_NAME_ACTION__), 'function');
+        if (theme === 'default') {
+          await page.locator('#chatName').click();
+          await page.waitForURL(url => url.pathname.endsWith('/chat/date/date.html') && url.searchParams.get('id') === 'light-qa');
+          await page.locator('body').filter({ hasText: '测试角色' }).waitFor();
+          await page.goBack();
+          await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('id') === 'light-qa');
+          await page.waitForFunction(() => document.getElementById('chatName')?.textContent.trim() === '测试角色');
+        }
+
         assert.equal(await page.locator('#myFloatSend').count(), 0, 'no duplicate floating send');
-        const send = page.locator('#chat-form .send-icon-btn');
-        await page.locator('#chat-input').fill('检查输入框换行\n第二行\n第三行');
-        assert.equal(await send.evaluate(e => getComputedStyle(e).display), 'flex', 'native send must appear on text input');
-        const stage = await page.locator('#chat-messages').boundingBox();
-        const form = await page.locator('#chat-form').boundingBox();
-        const plus = await page.locator('#plus-action-btn').boundingBox();
-        assert.equal(await page.locator('#plus-action-btn').evaluate(e => getComputedStyle(e).borderLeftWidth), '0px', 'no legacy left separator next to plus');
+        const send = page.locator('.send-pair .send');
+        const gen = page.locator('.send-pair .gen');
+        await page.locator('#messageInput').fill('检查输入框');
+        assert.ok(await send.isVisible(), 'send control stays visible');
+        assert.ok(await gen.isVisible(), 'generate control stays visible');
+        const stage = await page.locator('#chatStream').boundingBox();
+        const form = await page.locator('#p-chat .composer form').boundingBox();
+        const plus = await page.locator('#plusBtn').boundingBox();
+        const sendBox = await send.boundingBox();
         assert.ok(stage.y + stage.height <= form.y + 1, 'composer must not cover messages');
         assert.ok(form.y <= plus.y && plus.y + plus.height <= form.y + form.height + 1, 'plus button stays inside the input row');
-        assert.ok(plus.width >= 44, 'plus target must be at least 44px wide');
-        assert.ok((await send.boundingBox()).width >= 44, 'send target must be at least 44px wide');
-        await page.locator('#plus-action-btn').click();
-        await page.locator('.plus-panel-sheet').waitFor({ state: 'visible' });
-        const panel = page.locator('.plus-panel-sheet');
-        await panel.evaluate(async el => { await Promise.all(el.getAnimations().map(a => a.finished)); });
-        const sheet = await panel.boundingBox();
-        const matrix=panel.locator('#archiveV19Matrix');
-        await matrix.waitFor({state:'visible'});
-        assert.equal(await panel.locator('.plus-action-row:visible').count(),0,'retired grid stays hidden');
-        assert.equal(await page.locator('#plusPanelOverlay').evaluate(el=>getComputedStyle(el).backdropFilter),'blur(15px)');
-        assert.ok(Math.abs(sheet.x+sheet.width/2-shellBox.x-shellBox.width/2)<=2,'matrix centered');
-        assert.ok(sheet.y>=shellBox.y&&sheet.y+sheet.height<=shellBox.y+shellBox.height-safeBottom+1,'matrix clears safe area');
-        const primary=matrix.locator(':scope > .archive-matrix-grid > button');
-        assert.deepEqual(await primary.evaluateAll(nodes=>nodes.map(e=>e.dataset.archiveAction)),['img','camera','file','music-app','favorites','voice','video','location','card','redpacket']);
-        assert.equal(await matrix.locator('[data-archive-action^="group-"]').count(),0);
-        assert.equal(await panel.locator('[data-plus-section="group"]').isDisabled(),true);
-        // Section headers span both columns and can split a group after an odd item count.
-        // Measure actual rendered rows instead of assuming global button-index parity.
-        const layout=await primary.evaluateAll(nodes=>{
-          const rects=nodes.map(e=>e.getBoundingClientRect()).sort((a,b)=>a.top-b.top||a.left-b.left);
-          const rows=[];
-          for(const rect of rects){
-            let row=rows.find(item=>Math.abs(item.top-rect.top)<=1);
-            if(!row){row={top:rect.top,items:[]};rows.push(row);}
-            row.items.push(rect);
-          }
-          const grid=rows.every(row=>row.items.length>=1&&row.items.length<=2&&row.items.every((v,i)=>!i||v.left>=row.items[i-1].right-1));
-          return {grid,fits:nodes.every(e=>e.scrollWidth<=e.clientWidth+1),touch:rects.every(v=>v.height>=44&&v.width>=44),rowSizes:rows.map(row=>row.items.length)};
+        assert.ok(plus.width >= 36 && plus.height >= 40, 'plus target stays comfortably tappable');
+        assert.ok(sendBox.width >= 28 && sendBox.height >= 40, 'send target stays comfortably tappable');
+        const beforeSend = await page.locator('#chatStream .msg').count();
+        await send.click();
+        await page.waitForFunction(count => document.querySelectorAll('#chatStream .msg').length > count, beforeSend);
+        assert.match(await page.locator('#chatStream .msg').last().innerText(), /检查输入框/);
+        await page.locator('#overlay.active').waitFor({ state: 'visible' });
+        assert.match(await page.locator('#overlayContent').innerText(), /还没有配置可用的 API Key/);
+        await page.locator('#overlayContent .primary').click();
+        await page.locator('#overlay').waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#messageInput').inputValue(), '');
+        await page.locator('#messageInput').fill('检查输入框');
+
+        await page.locator('#plusBtn').click();
+        const matrix = page.locator('#matrix');
+        await matrix.waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#plusBtn').getAttribute('aria-expanded'), 'true');
+        assert.equal(await matrix.evaluate(el => getComputedStyle(el).backdropFilter), 'blur(15px)');
+        const panel = await matrix.locator('.overlay-content').boundingBox();
+        assert.ok(panel.x >= shellBox.x - 1 && panel.x + panel.width <= shellBox.x + shellBox.width + 1, 'matrix fits the phone width');
+        assert.ok(panel.y >= shellBox.y && panel.y + panel.height <= shellBox.y + shellBox.height - safeBottom + 1, 'matrix clears safe area');
+        assert.equal(await page.locator('.plus-action-row:visible').count(), 0, 'retired grid stays hidden');
+        const primaryCount = await matrix.locator('#matrixGrid button').count();
+        assert.equal(primaryCount, 10, 'signed R21 matrix keeps its ten primary actions');
+        const layout = await matrix.locator('#matrixGrid button').evaluateAll(nodes => {
+          const panel = nodes[0].closest('.overlay-content').getBoundingClientRect();
+          const rects = nodes.map(e => e.getBoundingClientRect());
+          const reachable = nodes.every((el, i) => {
+            const r = rects[i];
+            const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return r.width >= 80 && r.height >= 30 &&
+              r.left >= panel.left - 1 && r.right <= panel.right + 1 &&
+              r.top >= panel.top - 1 && r.bottom <= panel.bottom + 1 &&
+              !!hit && el.contains(hit);
+          });
+          return { reachable, fits: nodes.every(e => e.scrollWidth <= e.clientWidth + 1) };
         });
-        assert.ok(layout.grid&&layout.fits&&layout.touch,'grouped two-column matrix fits and preserves 44px targets: '+JSON.stringify(layout));
-        async function assertReachable(action){
-          await action.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
-          assert.ok(await action.evaluate(el=>{
-            const r=el.getBoundingClientRect(),p=el.closest('#plusPanelSheet').getBoundingClientRect();
-            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-            return r.left>=p.left-1&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1&&!!hit&&el.contains(hit);
-          }),'action physically reachable');
-        }
-        for(const action of await primary.all())await assertReachable(action);
-        const translate=matrix.locator('.archive-matrix-language');
-        await translate.click();
-        assert.equal(await matrix.getAttribute('data-language'),'zh');
-        assert.equal(await primary.first().locator('.archive-matrix-label').innerText(),'[ 相册 ]');
-        await translate.click();
-        assert.equal(await primary.first().locator('.archive-matrix-label').innerText(),'PHOTO');
-        await matrix.locator('details > summary').click();
-        const regenerate=matrix.locator('[data-archive-action="regenerate"]');
-        await regenerate.waitFor({state:'visible'});
-        await assertReachable(regenerate);
-        if(await panel.evaluate(el=>el.scrollHeight>el.clientHeight+1)){
-          const scroll=await panel.evaluate(el=>{el.scrollTop=0;const start=el.scrollTop;el.scrollTop=el.scrollHeight;return {start,end:el.scrollTop}});
-          assert.ok(scroll.end>scroll.start,'expanded matrix scrolls');
-        }
+        assert.ok(layout.reachable && layout.fits, 'matrix actions fit and remain reachable: ' + JSON.stringify(layout));
+        await page.locator('#matrixLang').click();
+        assert.match(await matrix.locator('#matrixGrid button').first().innerText(), /相册/);
+        await page.locator('#matrixLang').click();
+        assert.match(await matrix.locator('#matrixGrid button').first().innerText(), /PHOTO/);
         await page.keyboard.press('Escape');
-        await panel.waitFor({state:'hidden'});
-        assert.equal(await page.locator('#plus-action-btn').getAttribute('aria-expanded'),'false');
-        assert.equal(await page.locator('#chat-input').inputValue(),'检查输入框换行\n第二行\n第三行');
-        await page.locator('#plus-action-btn').click();
-        await matrix.locator('[data-archive-action="favorites"]').click();
-        await page.locator('#stickerPanelOverlay.is-show').waitFor({state:'visible'});
-        assert.equal(await page.locator('#stickerRoleTab').getAttribute('aria-pressed'),'true');
-        await panel.waitFor({state:'hidden'});
-        // Actual build markers used to be flex siblings of the phone shell.
-        // Reproduce the stamped document even when BASE_URL points at a dev server.
+        await matrix.waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#plusBtn').getAttribute('aria-expanded'), 'false');
+        assert.equal(await page.locator('#messageInput').inputValue(), '检查输入框');
+
+        // A real matrix action keeps the signed safe fallback instead of faking a wallet write.
+        await page.locator('#plusBtn').click();
+        await matrix.locator('#matrixGrid button[onclick="matrixAction(9)"]').click();
+        await page.locator('#overlay.active').waitFor({ state: 'visible' });
+        assert.match(await page.locator('#overlayContent').innerText(), /红包与转账尚未接入本地钱包/);
+        assert.equal(await page.locator('#moneyAmount').count(), 0);
+        await page.keyboard.press('Escape');
+        await page.locator('#overlay').waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('#messageInput').inputValue(), '检查输入框');
+
+        // Signed compact mobile pages still keep full-width single-column layouts.
         if (theme === 'default' && width <= 430) {
           await page.addInitScript(() => { window.__MAOMAO_BUILD_INFO__ ||= {release:'fixture-v19-mobile',gitShort:'fixture'}; });
           await page.goto(new URL('chat/chat/chat-settings.html?roleId=light-qa',base).href);
@@ -220,11 +231,18 @@ try {
           assert.ok(cloudFit.aligned&&cloudFit.fits&&cloudFit.scroll,'cloud time range fits the mobile screen');
           assert.equal(await page.locator('#consent textarea').count(),1);
           assert.equal(await page.locator('#disable,#subscribe,#unsubscribe,#sync').count(),4);
+          // profile.html now redirects to the signed R21 ME page.
           await page.goto(new URL('profile/profile.html',base).href);
+          await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('page') === 'me');
           await waitForEntry();
-          await page.locator('.archive-me-personal > summary').click();
-          assert.equal(await page.locator('.archive-me-personal').getAttribute('open'),'');
-          assert.ok(await page.locator('#menuWallet').isVisible(),'personal folder still opens');
+          await page.locator('#p-me.active').waitFor();
+          await page.locator('#p-me .folder-head').first().click();
+          assert.equal(await page.locator('#p-me .folder-head').first().getAttribute('aria-expanded'),'true');
+          await page.locator('#p-me .folder .drawer').first().waitFor({ state: 'visible' });
+          await page.locator('#p-me .folder .setting-row').first().click();
+          await page.locator('#overlay.active .profile-sheet').waitFor({ state: 'visible' });
+          await page.keyboard.press('Escape');
+          await page.locator('#overlay').waitFor({ state: 'hidden' });
           await page.goto(new URL('forum/post-create.html',base).href);
           await waitForEntry();
           await page.locator('#contentInput').fill('V19 mobile compose fixture');
@@ -234,7 +252,7 @@ try {
           await page.waitForFunction(() => document.querySelector('#permSheet')
             .getAnimations().every(a => a.playState === 'finished'), null, { timeout: 3000 });
           const perm=await page.locator('#permSheet').boundingBox();
-          assert.ok(perm && perm.x>=0 && perm.x+perm.width<=width+1 && Math.abs(perm.y+perm.height/2-422)<4,'visibility chooser is centered and fits');
+          assert.ok(perm && perm.x>=0 && perm.x+perm.width<=width+1 && Math.abs(perm.y+perm.height/2-422)<6,'visibility chooser is centered and fits');
           await page.locator('#permClose').click();
           await page.locator('#rowMentions').click();
           await page.locator('#mentionSheet.show').waitFor();

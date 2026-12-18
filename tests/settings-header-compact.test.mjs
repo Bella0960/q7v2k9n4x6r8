@@ -29,7 +29,7 @@ test('Settings back button and title are side by side in compact header', () => 
 
 test('Settings remains a working scrollable menu with existing routes and account row', () => {
   assert.match(css, /\.content\s*\{[^}]*overflow-y:\s*auto\s*;/s);
-  for (const fragment of ['class="menu-row user-row"', "window.location.href='appearance.html'", "window.location.href='icon-settings.html'", 'id="rowExportData"', 'id="rowImportData"']) {
+  for (const fragment of ['class="menu-row user-row"', "window.location.href='settings.html?page=05'", "window.location.href='settings.html?page=05&sub=icon-manager'", 'id="rowExportData"', 'id="rowImportData"']) {
     assert.ok(html.includes(fragment), 'existing entry missing: ' + fragment);
   }
   assert.match(compact, /\.phone-mockup\s*>\s*\.content\s+\.menu-row\s*\{/);

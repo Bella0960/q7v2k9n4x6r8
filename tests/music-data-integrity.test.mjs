@@ -12,8 +12,10 @@ const backup = readFileSync(new URL('../settings/js/backup.js', import.meta.url)
 
 test('MUSIC-UI-001: actual embedded player script is syntactically valid', () => {
   const scripts = [...music.matchAll(/<script\s*>([\s\S]*?)<\/script>/g)];
-  assert.equal(scripts.length, 1, 'one inline native player script');
-  assert.doesNotThrow(() => new Script(scripts[0][1], { filename: 'music/music.html:inline' }));
+  assert.ok(scripts.length >= 1, 'inline native player script must exist');
+  scripts.forEach((script, index) => {
+    assert.doesNotThrow(() => new Script(script[1], { filename: `music/music.html:inline-${index}` }));
+  });
 });
 
 test('MUSIC-UI-001: native-status ownership, favorites and playback remain', () => {

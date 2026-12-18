@@ -132,10 +132,16 @@ function simulateCreate(scenario) {
       }
     }
   };
+  const avatarStart = chat.indexOf('    function isRetiredAvatarSrc(src) {');
+  const avatarEnd = chat.indexOf('    var _storage = window.PhoneStorage;', avatarStart);
+  assert.ok(avatarStart > 0 && avatarEnd > avatarStart);
+  const avatarHelpers = new Function('safeImgSrc', 'window',
+    chat.slice(avatarStart, avatarEnd) + '\nreturn { safeAvatarSrc };'
+  )(helpers.safeImgSrc, windowStub);
   new Function('document', 'localStorage', 'setTimeout', 'renderChatList', 'showToast',
-    'escapeHtml', 'safeImgSrc', 'window', creationScript)(
+    'escapeHtml', 'safeImgSrc', 'safeAvatarSrc', 'window', creationScript)(
     fakeDocument, storage, () => 0, () => { renderCount++; }, text => notices.push(text),
-    helpers.escapeHtml, helpers.safeImgSrc, windowStub
+    helpers.escapeHtml, helpers.safeImgSrc, avatarHelpers.safeAvatarSrc, windowStub
   );
   // Both existing entry routes use the actual creation script and DOM IDs.
   (wechat || scenario === 'wrongTheme' ? elements.menuGroupChild : elements.silverGroupEntryBtn).fire();

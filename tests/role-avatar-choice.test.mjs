@@ -521,7 +521,11 @@ function makeCharacterProfileStorageHarness() {
   const start = manager.indexOf('(function watchExternalRoleAvatarChanges() {');
   const end = manager.indexOf('// 从邂逅候选收藏进入原有角色编辑器', start);
   assert.ok(start >= 0 && end > start, 'cross-tab character-profile watcher must exist');
-  const code = manager.slice(start, end);
+  const helperStart = manager.indexOf('function safeCharacterAvatar(src) {');
+  const helperEnd = manager.indexOf('function characterAvatarMarkup(', helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, 'safeCharacterAvatar helper must exist');
+  const safeAvatarHelper = manager.slice(helperStart, helperEnd);
+  const code = safeAvatarHelper + '\n' + manager.slice(start, end);
   const winListeners = {};
   const docListeners = {};
   const containerListeners = {};
@@ -558,7 +562,7 @@ function makeCharacterProfileStorageHarness() {
     },
     createElement(tagName) {
       return {
-        tagName: tagName.toUpperCase(), className: '', src: '', alt: '', textContent: '',
+        tagName: tagName.toUpperCase(), className: '', src: '', alt: '', textContent: '', style: {},
         getAttribute(name) { return name === 'src' ? this.src : ''; },
         replaceWith(next) { currentAvatar = next; }
       };
@@ -665,17 +669,18 @@ test('deleted role in another tab safely returns profile to character list', () 
 });
 
 
-test('fallback initials update after external role rename without rewriting unsaved controls', () => {
+test('fallback gray placeholder stays after external role rename without rewriting unsaved controls', () => {
   const f = makeCharacterProfileStorageHarness();
   f.roles['role-A'].avatar = '';
   f.fire('window', 'storage', { key: 'ai_custom_characters' });
   f.flush();
   assert.equal(f.avatar.tagName, 'DIV');
-  assert.equal(f.avatar.textContent, 'A');
+  assert.equal(f.avatar.textContent, '');
+  assert.match(f.avatar.className, /archive-gray-avatar/);
   f.roles['role-A'].name = 'Beatrice';
   f.fire('window', 'storage', { key: 'ai_custom_characters' });
   f.flush();
   assert.equal(f.avatar.tagName, 'DIV');
-  assert.equal(f.avatar.textContent, 'B');
+  assert.equal(f.avatar.textContent, '', 'renamed role must not leak an initial into the plain gray placeholder');
   assert.equal(f.calls.library.length, 2);
 });

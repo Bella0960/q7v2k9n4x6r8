@@ -112,7 +112,7 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
     if (u.includes('/api/accounts/me')) return route.fulfill({json:{
       ok:true,account:{id:accountId,role:accountRole,status:'active'}
     }});
-    if (u.startsWith(BASE) && /\/chat\/chat\/chat-(detail|settings)\.html/.test(u)) {
+    if (u.startsWith(BASE) && /\/chat\/v21\/r21\.html|\/chat\/chat\/chat-(detail|settings)\.html/.test(u)) {
       const response = await route.fetch();
       const html = (await response.text()).replace(/<head[^>]*>/i, head => head +
         '<meta name="mao-account-id" content="' + accountId + '">' +
@@ -168,7 +168,10 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
     });
   }
   await page.goto(`${BASE}${url}`, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#chat-input', { timeout: 15000 });
+  const targetId = new URL(url, BASE).searchParams.get('id');
+  await page.waitForSelector('#p-chat.active #messageInput', { timeout: 15000 });
+  await page.waitForFunction(id => window.MaoV21Chat?.current?.()?.id === id &&
+    typeof window.PhoneContext?.prepareChatPrivacy === 'function', targetId, { timeout: 15000 });
   await page.waitForTimeout(500);
   if (revoke || revokeWallet) await page.evaluate(wallet => {
     window.MAOMAOPromptDiagnostic = {
@@ -182,11 +185,10 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
       }
     };
   }, revokeWallet);
-  await page.fill('#chat-input', '你好');
-  await page.dispatchEvent('#chat-input', 'input');
+  await page.fill('#messageInput', '你好');
+  await page.dispatchEvent('#messageInput', 'input');
   await page.waitForTimeout(150);
-  const form = await page.$('form');
-  if (form) await form.evaluate(f => f.requestSubmit ? f.requestSubmit() : f.submit());
+  await page.locator('#p-chat .send-pair button.send').click();
   await page.waitForTimeout(waitMs);
   const sawPost = await page.evaluate(() => window.r53SawPost === true);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role_a') || '[]'));
@@ -204,7 +206,7 @@ async function main() {
     /* 1. 单聊：角色 A 挂载 la → 提示词只含 la，不含 lb/lc */
     {
       const { system } = await sendAndCapture(browser, {
-        url: '/chat/chat/chat-detail.html?id=role_a',
+        url: '/chat/v21/r21.html?id=role_a',
         extra: { chat_worldbooks_role_a: JSON.stringify(['la']) }
       });
       check('单聊：系统提示词非空', system.length > 0, 'len=' + system.length);
@@ -217,7 +219,7 @@ async function main() {
     /* 2. 单聊：显式清空 → 不得注入任何世界书 */
     {
       const { system } = await sendAndCapture(browser, {
-        url: '/chat/chat/chat-detail.html?id=role_a',
+        url: '/chat/v21/r21.html?id=role_a',
         extra: {
           chat_worldbooks_role_a: '[]',
           ai_custom_characters: JSON.stringify([{ ...MEMBERS[0], worldBookIds: ['la'] }, MEMBERS[1], MEMBERS[2]])
@@ -230,7 +232,7 @@ async function main() {
     /* 3. 单聊：挂载禁用书 → 不得注入 */
     {
       const { system } = await sendAndCapture(browser, {
-        url: '/chat/chat/chat-detail.html?id=role_a',
+        url: '/chat/v21/r21.html?id=role_a',
         extra: { chat_worldbooks_role_a: JSON.stringify(['l_off']) }
       });
       check('禁用书：不注入内容', !system.includes('停用内容FFF'), 'leak disabled');
@@ -239,7 +241,7 @@ async function main() {
     /* 4. 群聊：发言者只经旧键挂载 lb → 必须注入 lb + 群共享，不得注入 la/lc */
     {
       const { system } = await sendAndCapture(browser, {
-        url: '/chat/chat/chat-detail.html?id=g1',
+        url: '/chat/v21/r21.html?id=g1',
         extra: {
           chat_worldbooks_g1: JSON.stringify(['g_shared']),
           chat_worldbooks_role_a: JSON.stringify(['la']),
@@ -255,7 +257,7 @@ async function main() {
       check('群聊：最多只含一位成员的私有书', privates.length <= 1, JSON.stringify(privates));
     }
     const revoked = await sendAndCapture(browser, {
-      url: '/chat/chat/chat-detail.html?id=role_a',
+      url: '/chat/v21/r21.html?id=role_a',
       extra: {moments: JSON.stringify([{authorId:'role_a', visibility:'public',
         content:'撤销动态夹具', time:Date.now()}])},
       revoke: true
@@ -264,7 +266,7 @@ async function main() {
       JSON.stringify({sawPost:revoked.sawPost, requests:revoked.captured.length}));
     for (const ordinary of [false, true]) {
       const wallet = await sendAndCapture(browser, {
-        url: '/chat/chat/chat-detail.html?id=role_a',
+        url: '/chat/v21/r21.html?id=role_a',
         extra: {workData: JSON.stringify({balance:123, history:[{roleId:'role_a',type:'expense'}]})},
         revokeWallet: true, ordinary,
         waitMs: 1800

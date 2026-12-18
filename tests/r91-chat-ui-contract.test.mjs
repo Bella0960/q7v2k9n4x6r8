@@ -549,7 +549,7 @@ test('Archive V19 favorites retains real app destinations and has a plain gray p
   const html=read('profile/profile.html');
   assert.match(html,/<dialog id="archiveFavorites" aria-labelledby="archiveFavoritesTitle">/);
   assert.match(html,/id="menuFavorites" aria-haspopup="dialog"/);
-  for(const href of ['../diary/diary.html#favorites','../music/music.html#favorites','../poster/poster.html'])assert.ok(html.includes('href="'+href+'"'));
+  for(const href of ['../diary/diary-v19-hidden-functions-v4.html#favorites','../music/music.html#favorites','../poster/poster.html'])assert.ok(html.includes('href="'+href+'"'));
   assert.match(html,/favorites\.showModal\(\)/);
   assert.match(html,/favorites\.close\(\)/);
   assert.match(html,/favoritesEntry\.focus\(\)/);

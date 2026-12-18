@@ -30,6 +30,7 @@ const REQUIRED = [
   'chat/chat/js/chat-extras.js',
   'chat/chat/js/chat-fanwai.js',
   'chat/chat/js/chat-fanwai.css',
+  'shared/js/chat-fanwai-r21.js',
   'shared/js/phone/phone_api.js'
 ];
 
@@ -116,26 +117,26 @@ try {
         { waitUntil: 'domcontentloaded', timeout: 25000 }
       );
       assert.equal(response?.status(), 200, viewport.label + ': chat HTML must load');
-      stage = 'waiting for original extension source entry';
-      const sourceEntry = page.locator('#plusPanelOverlay .plus-grid [data-feat="fanwai"]');
-      await sourceEntry.waitFor({ state: 'attached', timeout: 20000 });
-      assert.equal(await sourceEntry.count(), 1, 'exactly one original extension source entry is retained');
-      stage = 'opening V19 action matrix';
-      await page.locator('#plus-action-btn').click();
-      const actionMatrix = page.locator('#archiveV19Matrix');
-      await actionMatrix.waitFor({ state: 'visible' });
-      stage = 'checking V19 MORE section label';
-      const moreSummary = actionMatrix.locator('details > summary');
-      assert.equal(await moreSummary.locator('span').nth(1).textContent(), 'MORE');
-      assert.equal(await moreSummary.locator('small').textContent(), '');
-      assert.equal(await moreSummary.locator('small').getAttribute('aria-hidden'), 'true');
-      stage = 'opening V19 extended actions';
-      await actionMatrix.locator('details > summary').click();
-      const entry = actionMatrix.locator('[data-archive-action="fanwai"]');
-      await entry.waitFor({ state: 'visible', timeout: 20000 });
-      assert.equal(await entry.count(), 1, 'fanwai maps once into the visible V19 action matrix');
-      assert.equal(await entry.isEnabled(), true, 'the existing extension remains actionable');
-      await entry.click();
+      stage = 'waiting for formal R21 chat route';
+      await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html'), { timeout: 25000 });
+      await page.locator('#p-chat.active').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('#plusPanelOverlay, #plus-action-btn, #archiveV19Matrix').count(), 0,
+        'retired V19 plus panel/action matrix must not be restored');
+      await page.waitForFunction(() => !!window.__MAOMAO_FANWAI_R21__, null, { timeout: 20000 });
+      stage = 'opening R21 action matrix';
+      await page.locator('#plusBtn').click();
+      await page.locator('#matrix.active').waitFor({ state: 'visible' });
+      const moreFolder = page.locator('#matrixExtra .folder').filter({ hasText: 'MORE' }).first();
+      await moreFolder.waitFor({ state: 'visible' });
+      if (!(await moreFolder.evaluate(el => el.classList.contains('open')))) {
+        await moreFolder.locator('.folder-head').click();
+      }
+      stage = 'waiting for fanwai entry in MORE matrix';
+      const sourceEntry = page.locator('#matrixExtra [data-feat="fanwai"]');
+      await sourceEntry.waitFor({ state: 'visible', timeout: 20000 });
+      assert.equal(await sourceEntry.count(), 1, 'exactly one fanwai entry is mounted in the formal R21 MORE matrix');
+      assert.equal(await sourceEntry.isEnabled(), true, 'the existing extension remains actionable');
+      await sourceEntry.click();
       stage = 'opening fanwai picker';
       const sheet = page.locator('#fanwaiLayer .fw-sheet');
       await sheet.waitFor({ state: 'visible' });
@@ -242,7 +243,7 @@ try {
               window.__MAO_ACCOUNT_SCOPE__ = { accountId, ready: true };
             }, guardCase.scope);
           }
-          await guarded.route('**/chat/chat/chat-detail.html*', async route => {
+          await guarded.route('**/chat/v21/r21.html*', async route => {
             const response = await route.fetch();
             const original = await response.text();
             const modified = original.replace(/<head\b[^>]*>/i,
@@ -255,18 +256,22 @@ try {
             timeout: 20000
           });
           const guardedResponse = await guarded.goto(
-            origin + '/chat/chat/chat-detail.html?id=' + encodeURIComponent(seedRole.id),
+            origin + '/chat/v21/r21.html?id=' + encodeURIComponent(seedRole.id),
             { waitUntil: 'domcontentloaded', timeout: 25000 }
           );
           assert.equal(guardedResponse?.status(), 200);
           await refusal;
+          await guarded.locator('#p-chat.active').waitFor({ state: 'visible' });
+          await guarded.locator('#plusBtn').click();
+          await guarded.locator('#matrix.active').waitFor({ state: 'visible' });
           const exposed = await guarded.evaluate(() => ({
-            menu: document.querySelectorAll('#plusPanelOverlay [data-feat="fanwai"]').length,
+            menu: document.querySelectorAll('#matrixExtra [data-feat="fanwai"]').length,
             reader: !!document.querySelector('#fanwaiLayer'),
             core: typeof window.MAOMAOFanwaiCore,
-            plugins: typeof window.MAOMAOFanwai
+            plugins: typeof window.MAOMAOFanwai,
+            controller: typeof window.__MAOMAO_FANWAI_R21__
           }));
-          assert.deepEqual(exposed, { menu: 0, reader: false, core: 'undefined', plugins: 'undefined' },
+          assert.deepEqual(exposed, { menu: 0, reader: false, core: 'undefined', plugins: 'undefined', controller: 'undefined' },
             guardCase.label + ' must not expose protected story or memory interfaces');
         } finally {
           await guarded.close();

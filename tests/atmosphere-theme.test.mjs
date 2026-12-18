@@ -145,7 +145,7 @@ test('drawer quick routes reuse real MAOMAO pages, never placeholder actions',()
   'chat/contacts/contacts.html',
   'chat/moments/moments.html',
   'chat/footprint/footprint.html',
-  'diary/diary.html',
+  'diary/diary-v19-hidden-functions-v4.html',
   'worldbook/characters/characters.html',
   'theme-store/theme-store.html',
   'music/music.html'

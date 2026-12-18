@@ -111,6 +111,14 @@ async function freshPage(viewport = { width: 390, height: 844 }) {
     isMobile: viewport.width <= 480,
     hasTouch: viewport.width <= 480,
   });
+  await ctx.route('**/inspect-phone/phone.html*', async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const accountId = 'MAO-PWTEST000001';
+    const injected = html.replace('<head>', '<head><meta name="mao-account-id" content="' + accountId + '">' +
+      '<script>window.__MAO_ACCOUNT_SCOPE__={ready:true,accountId:"' + accountId + '",role:"user"};</script>');
+    await route.fulfill({ response, body: injected });
+  });
   await ctx.addInitScript((seed) => {
     localStorage.setItem('ai_custom_characters', seed);
     localStorage.setItem('phone_current_contact', 'pw-test');
@@ -426,6 +434,8 @@ async function main() {
         await page.locator('[data-action="start"]').click();
       }
       await enter('pw-test');
+      await page.locator('.dock [data-app="chat"]').tap();
+      assert(await page.locator('#appHome').isVisible(), width + 'px 请求页展示返回桌面');
       await page.locator('#appHome').tap();
       assert(await page.locator('#appHome').isHidden(), width + 'px 请求页可返回桌面');
       const dockCentered = await page.locator('.dock').evaluate(dock => {
@@ -459,7 +469,10 @@ async function main() {
       assert((await page.locator('#appBody').innerText()).includes('买颜料'), '备忘录按画师档案生成');
       await page.locator('#appHome').tap();
       assert(await page.locator('#appHome').isHidden(), '备忘录正文可直返桌面');
-      const moments = await page.evaluate(() => JSON.parse(localStorage.getItem('inspect_story_v1_pw-test')).sections.moments.moments);
+      const moments = await page.evaluate(() => {
+        const key = window.InspectPhoneFeature.storyKey('pw-test');
+        return JSON.parse(localStorage.getItem(key)).sections.moments.moments;
+      });
       assert(moments.some(moment => moment.text.includes('买颜料')), '朋友圈与画师聊天同源生成');
       await enter('pw-boss');
       await authorize();

@@ -1,10 +1,11 @@
 /**
- * Real-browser regression: assetId-backed chat images must recover after reload
- * and after a full re-render, even though history rows are assembled in a
- * detached DocumentFragment before being mounted.
+ * Real-browser regression for the signed R21 attachment contract:
+ * a selected image is compressed into a bounded local data URL and persisted
+ * through the formal chat runtime, then survives reload and a full re-render;
+ * a local file is stored once and restores as a byte-identical browser download.
  *
  * Requires a built site and a local preview on PORT (default 34407).
- * Run: npm run build && node tests/chat-image-reload.browser.mjs
+ * Run: npm run build && node --test tests/chat-image-reload.browser.test.mjs
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -23,7 +24,7 @@ const PNG = Buffer.from(
 let server;
 let browser;
 
-test('asset images survive reload and cached full re-render', async (t) => {
+test('R21 image survives reload/re-render and file restores as an identical download', async (t) => {
   if (ownsServer) {
     server = spawn(process.execPath, [
       'node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1',
@@ -67,86 +68,99 @@ test('asset images survive reload and cached full re-render', async (t) => {
   });
 
   await page.goto(origin + '/chat/chat/chat-detail.html?id=img-r1', { waitUntil: 'load' });
-  await page.waitForTimeout(1500);
+  await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('id') === 'img-r1');
+  await page.waitForFunction(() => window.MaoV21Chat?.current?.()?.id === 'img-r1');
+  assert.equal(await page.locator('#chatStream .msg').count(), 0);
 
-  // Upload through the real plus → privacy consent → file chooser path.
-  await page.locator('#plus-action-btn').click();
-  await page.waitForTimeout(300);
-  await page.locator('#archiveV19Matrix [data-archive-action="img"]').click();
-  await page.waitForTimeout(300);
+  // Real plus → PHOTO → browser file chooser path.
+  await page.locator('#plusBtn').click();
+  await page.locator('#matrix.active').waitFor({ state: 'visible' });
   const chooserPromise = page.waitForEvent('filechooser');
-  const consent = page.locator('#chatImagePrivacyContinue');
-  if (await consent.count()) await consent.click();
+  await page.locator('#matrixGrid button[onclick="matrixAction(0)"]').click();
   const chooser = await chooserPromise;
   await chooser.setFiles({ name: 'reload.png', mimeType: 'image/png', buffer: PNG });
-  await page.waitForTimeout(3500);
-
-  const blobImages = () => page.evaluate(() =>
-    [...document.querySelectorAll('#chat-messages img.msg-media-img')]
-      .filter(img => (img.getAttribute('src') || '').startsWith('blob:')).length
-  );
-
-  assert.equal(await blobImages(), 1, 'uploaded image is visible');
-
-  // Cached URL + detached fragment: the exact regression path.
-  await page.evaluate(() => {
-    if (typeof renderAllMessages !== 'function') throw new Error('renderAllMessages unavailable');
-    renderAllMessages();
+  const imageMessage = page.locator('#chatStream .msg .paperpic .photo');
+  await imageMessage.waitFor({ state: 'visible' });
+  assert.equal(await imageMessage.count(), 1, 'uploaded image renders immediately');
+  const imageState = await imageMessage.evaluate(async el => {
+    const raw = el.style.backgroundImage || '';
+    const src = (raw.match(/url\(["']?([^"')]+)["']?\)/) || [])[1] || raw;
+    const probe = new Image();
+    const decoded = await new Promise(resolve => {
+      probe.onload = () => resolve({ complete: true, width: probe.naturalWidth });
+      probe.onerror = () => resolve({ complete: false, width: 0 });
+      probe.src = src;
+    });
+    return { src, ...decoded };
   });
-  await page.waitForTimeout(1000);
-  assert.equal(await blobImages(), 1, 'cached image attaches during full re-render');
+  assert.ok(imageState.src.startsWith('data:image/jpeg;base64,'), 'R21 compresses the chosen image into a bounded data URL');
+  assert.equal(imageState.complete, true);
+  assert.ok(imageState.width > 0, 'persisted image decodes');
+  const storedImage = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_img-r1') || '[]')[0]);
+  assert.equal(storedImage?.type, 'image');
+  assert.ok(storedImage?.mid, 'image message keeps a formal mid');
+  assert.ok(storedImage?.photo?.startsWith('data:image/jpeg;base64,'), 'image is persisted through runtime');
+  assert.ok(!JSON.stringify(storedImage).includes('blob:'), 'no stale blob URL is written');
 
-  // Fresh document: asynchronous IDB read + detached fragment.
   await page.reload({ waitUntil: 'load' });
-  await page.waitForTimeout(3000);
-  assert.equal(await blobImages(), 1, 'image restores after reload');
-  const decoded = await page.evaluate(() => {
-    const img = document.querySelector('#chat-messages img.msg-media-img');
-    return img ? { complete: img.complete, naturalWidth: img.naturalWidth } : null;
+  await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html'));
+  await page.waitForFunction(() => window.MaoV21Chat?.current?.()?.id === 'img-r1');
+  await imageMessage.waitFor({ state: 'visible' });
+  const restored = await imageMessage.evaluate(async el => {
+    const raw = el.style.backgroundImage || '';
+    const src = (raw.match(/url\(["']?([^"')]+)["']?\)/) || [])[1] || raw;
+    const probe = new Image();
+    const decoded = await new Promise(resolve => {
+      probe.onload = () => resolve({ complete: true, width: probe.naturalWidth });
+      probe.onerror = () => resolve({ complete: false, width: 0 });
+      probe.src = src;
+    });
+    return { src, ...decoded };
   });
-  assert.ok(decoded && decoded.complete && decoded.naturalWidth > 0,
-    `restored image decodes: ${JSON.stringify(decoded)}`);
+  assert.equal(restored.src, storedImage.photo, 'reloaded image resolves the same durable payload');
+  assert.equal(restored.complete, true);
+  assert.ok(restored.width > 0, 'reloaded image decodes');
 
-  // bfcache-like lifecycle: pagehide revokes URLs; persisted pageshow re-renders.
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
-  await page.waitForTimeout(150);
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await page.waitForTimeout(2500);
-  assert.equal(await blobImages(), 1, 'bfcache-style restore resolves a fresh object URL');
-  assert.deepEqual(errors, [], 'no page errors');
+  // Full re-render path must reuse the same durable image record.
+  await page.evaluate(() => window.renderChat());
+  await imageMessage.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#chatStream .msg').count(), 1, 're-render keeps one message, not a duplicate');
 
-  const stored = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem('chat_history_img-r1') || '[]')
-  );
-  const imageMessage = stored.find(m => m.type === 'image');
-  assert.ok(imageMessage?.assetId && imageMessage?.mid, 'message keeps assetId and mid');
-  assert.ok(!String(imageMessage.img || '').startsWith('data:'), 'no new base64 payload in chat history');
+  // Real document upload, formal persistence, reload, and actual browser download.
+  const bytes = Buffer.from('V19 file archive fixture\n档案内容', 'utf8');
+  await page.locator('#plusBtn').click();
+  await page.locator('#matrix.active').waitFor({ state: 'visible' });
+  await page.locator('#matrixGrid button[onclick="matrixAction(2)"]').click();
+  await page.locator('#overlay.active').waitFor({ state: 'visible' });
+  const fileChooserPromise = page.waitForEvent('filechooser');
+  await page.locator('#overlayContent button[onclick="window.v21PickLocalFile()"]').click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({ name: 'archive-fixture.txt', mimeType: 'text/plain', buffer: bytes });
+  const ticket = page.locator('#chatStream .ticket.file-ticket');
+  await ticket.waitFor({ state: 'visible' });
+  assert.match(await ticket.innerText(), /FILE ARCHIVE/);
+  assert.match(await ticket.innerText(), /archive-fixture\.txt/);
+  const storedFile = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('chat_history_img-r1') || '[]').find(m => m.type === 'file'));
+  assert.ok(storedFile?.mid, 'file message keeps a formal mid');
+  assert.deepEqual({ name: storedFile.file.name, size: storedFile.file.size, kind: storedFile.file.kind },
+    { name: 'archive-fixture.txt', size: bytes.length, kind: 'TXT' });
+  assert.equal(storedFile.file.created, false);
+  assert.match(storedFile.file.url, /^data:text\/plain;base64,/);
+  assert.deepEqual(Buffer.from(storedFile.file.url.split(',')[1], 'base64'), bytes);
 
-  // Real document upload, IndexedDB bytes, reload, and actual browser download.
-  const bytes = Buffer.from('V19 file archive fixture\n档案内容','utf8');
-  await page.locator('#plus-action-btn').click();
-  await page.locator('#archiveV19Matrix [data-archive-action="file"]').click();
-  const fileChooser = page.waitForEvent('filechooser');
-  await page.locator('#archiveFileChoose').click();
-  await (await fileChooser).setFiles({name:'archive-fixture.txt',mimeType:'text/plain',buffer:bytes});
-  const ticket = page.locator('.archive-file-ticket');
-  await ticket.waitFor({state:'visible'});
-  assert.match(await ticket.textContent(),/FILE ARCHIVE/);
-  assert.match(await ticket.textContent(),/archive-fixture\.txt/);
-  const fileMessage = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_img-r1')||'[]').find(m=>m.type==='file'));
-  assert.ok(fileMessage?.assetId && fileMessage?.mid);
-  assert.deepEqual(fileMessage.file,{name:'archive-fixture.txt',size:bytes.length,kind:'TXT'});
-  assert.equal(fileMessage.img,undefined);
-  assert.equal(fileMessage.file.url,undefined);
-  await page.reload({waitUntil:'load'});
-  await ticket.waitFor({state:'visible'});
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html'));
+  await page.waitForFunction(() => window.MaoV21Chat?.current?.()?.id === 'img-r1');
+  await ticket.waitFor({ state: 'visible' });
   await ticket.click();
-  await page.locator('#archiveFileSave').waitFor({state:'visible'});
+  await page.locator('#overlay.active .chat-file-download').waitFor({ state: 'visible' });
   const downloading = page.waitForEvent('download');
-  await page.locator('#archiveFileSave').click();
+  await page.locator('#overlay.active .chat-file-download').click();
   const download = await downloading;
-  assert.equal(download.suggestedFilename(),'archive-fixture.txt');
-  assert.deepEqual(await readFile(await download.path()),bytes,'restored file must be byte-identical');
-  await page.locator('#archiveFileClose').click();
-  assert.deepEqual(errors, [], 'file attachment produces no page errors');
+  assert.equal(download.suggestedFilename(), 'archive-fixture.txt');
+  assert.deepEqual(await readFile(await download.path()), bytes, 'restored file must be byte-identical');
+  await page.keyboard.press('Escape');
+  await page.locator('#overlay').waitFor({ state: 'hidden' });
+  assert.deepEqual(errors, [], 'no page errors');
 });

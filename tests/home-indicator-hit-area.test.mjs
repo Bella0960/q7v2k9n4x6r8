@@ -171,6 +171,11 @@ async function runViewport(browser, baseUrl, viewport) {
   ];
   await context.addInitScript((seedPosts) => {
     localStorage.setItem('forum_posts', JSON.stringify(seedPosts));
+    localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'c_test', name: '测试角色' }]));
+    localStorage.setItem('chat_history_c_test', JSON.stringify([
+      { role: 'received', text: '你好', time: Date.now() - 60000 },
+      { role: 'user', text: '在吗', time: Date.now() - 30000 }
+    ]));
   }, seededPosts);
   const page = await context.newPage();
   const checks = [];
@@ -187,9 +192,12 @@ async function runViewport(browser, baseUrl, viewport) {
     await sleep(250);
   };
 
-  // ---------- 1. 聊天输入框 ----------
-  await openPage(`${baseUrl}/chat/chat/chat-detail.html?id=c_test`, '#chat-input');
-  const chatGeom = await page.evaluate(measureRects, '#chat-input');
+  // ---------- 1. 正式 R21 聊天输入框 ----------
+  // R21 是全屏聊天页，不挂全局 Home 条；验证输入框中心点击可聚焦输入且没有旧版遮罩拦截。
+  await page.goto(`${baseUrl}/chat/v21/r21.html?id=c_test`, { waitUntil: 'load' });
+  await page.waitForSelector('#p-chat.active #messageInput', { timeout: 10000 });
+  await sleep(300);
+  const chatGeom = await page.evaluate(measureRects, '#p-chat.active #messageInput');
   const chatStack = chatGeom.targetCenter ? await hitStack(page, chatGeom.targetCenter.x, chatGeom.targetCenter.y) : null;
   const chatUrlBefore = pathOf();
   if (chatGeom.targetCenter) {
@@ -197,29 +205,31 @@ async function runViewport(browser, baseUrl, viewport) {
     await sleep(450);
   }
   const chatAfter = await page.evaluate(() => {
-    const input = document.querySelector('#chat-input');
+    const input = document.querySelector('#p-chat.active #messageInput');
     return {
       activeId: document.activeElement ? (document.activeElement.id || document.activeElement.tagName.toLowerCase()) : null,
       hasInput: !!input,
       value: input ? input.value : null,
-      path: location.pathname
+      path: location.pathname,
+      hasGlobalHomeBar: !!document.querySelector('button.maomao-global-home-indicator')
     };
   });
-  const chatFocused = chatAfter.hasInput && chatAfter.activeId === 'chat-input';
+  const chatFocused = chatAfter.hasInput && chatAfter.activeId === 'messageInput';
   add('chat.input-center.clicking.focus', chatFocused && chatAfter.path === chatUrlBefore && !isIndex(),
     { beforePath: chatUrlBefore, afterPath: chatAfter.path, activeId: chatAfter.activeId, hitStack: chatStack });
   if (chatFocused && !isIndex()) {
     await page.keyboard.type('x');
     await sleep(120);
-    const typed = await page.evaluate(() => document.querySelector('#chat-input') ? document.querySelector('#chat-input').value : '');
+    const typed = await page.evaluate(() => document.querySelector('#p-chat.active #messageInput') ? document.querySelector('#p-chat.active #messageInput').value : '');
     add('chat.input-center.clicking.typing', typed.includes('x'), { value: typed.slice(-4) });
   } else {
     add('chat.input-center.clicking.typing', false, { skippedBecauseNotFocused: true });
   }
-  const chatGeom2 = await page.evaluate(measureRects, '#chat-input');
+  const chatGeom2 = await page.evaluate(measureRects, '#p-chat.active #messageInput');
   const chatOverflow = await readOverflow(page);
-  add('chat.input.center.insideBarRect', !!(chatGeom2.overlap && chatGeom2.overlap.width > 0 && chatGeom2.overlap.height > 0),
-    { overlap: chatGeom2.overlap, bar: chatGeom2.bar, target: chatGeom2.target });
+  const chatNotBlocked = !!(chatStack && chatStack.top && chatStack.top.startsWith('input#messageInput'));
+  add('chat.input.center.not-covered', !chatAfter.hasGlobalHomeBar && chatNotBlocked && chatAfter.hasInput,
+    { hasGlobalHomeBar: chatAfter.hasGlobalHomeBar, hitTop: chatStack && chatStack.top, overlap: chatGeom2.overlap, bar: chatGeom2.bar });
   add('chat.no-horizontal-overflow', chatOverflow.overflow <= 0, chatOverflow);
 
   // ---------- 2. 论坛 tab ----------

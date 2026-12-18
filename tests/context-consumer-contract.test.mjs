@@ -60,7 +60,10 @@ const SHARED_CONSUMERS = [
   'shared/js/phone/chat-context-policy.js',
   'shared/js/phone/chat-role-context.js',
   'shared/js/phone/chat-scheduled-role-context.js',
-  'shared/js/phone/phone_context.js'
+  'shared/js/phone/phone_context.js',
+  // 日记/回忆应用共享读取边界：仍只调用唯一的 buildWorldbookInjectionText，
+  // 由账号作用域 owns/scoped 与挂载列表过滤，仅作为独立应用的共享适配层。
+  'shared/js/mao-notebook.js'
 ];
 
 test('世界书注入消费方清单与精确 head 一致（唯一注入实现）', () => {

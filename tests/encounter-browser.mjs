@@ -357,7 +357,9 @@ try {
           .find(r=>r.id===inserted.id)?.persona,inserted.persona,
           '再遇预览不得修改正式角色人设');
         await revisit.locator('[data-reunion-chat]').click();
-        await revisit.waitForURL(/\/chat\/chat\/chat-detail\.html\?/);
+        await revisit.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('id') === inserted.id);
+        assert.equal(new URL(revisit.url()).pathname,'/chat/v21/r21.html',
+          '主动去聊天必须进入正式 R21 聊天页');
         assert.equal(new URL(revisit.url()).searchParams.get('id'),inserted.id,
           '主动去聊天必须传已有正式角色 ID');
       } finally {

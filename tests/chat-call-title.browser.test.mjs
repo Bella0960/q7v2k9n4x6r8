@@ -1,6 +1,7 @@
 /**
- * Real-browser regression: opening a call must show the requested mode's title
- * immediately, before connection or mode-switch events.
+ * Real-browser regression: the signed R21 call actions must enter the formal
+ * single-role call pages with the requested title already visible, before any
+ * connection/mode-switch event. Group conversations stay guarded in R21.
  *
  * Run after npm run build: node --test tests/chat-call-title.browser.test.mjs
  */
@@ -15,7 +16,7 @@ const ownsServer = !process.env.CHAT_CALL_QA_ORIGIN;
 let server;
 let browser;
 
-test('private video/voice and group calls initialize the correct title', async (t) => {
+test('private video/voice calls open the matching formal title in R21', async (t) => {
   if (ownsServer) {
     server = spawn(process.execPath, [
       'node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1',
@@ -48,43 +49,44 @@ test('private video/voice and group calls initialize the correct title', async (
     localStorage.setItem('chat_history_g1', JSON.stringify([]));
   });
 
-  async function openCall(id, mode) {
+  async function openR21(id) {
     await page.goto(`${origin}/chat/chat/chat-detail.html?id=${id}`, { waitUntil: 'load' });
-    await page.waitForTimeout(1400);
-    await page.locator('#plus-action-btn').click();
-    await page.waitForTimeout(300);
-    const matrix = page.locator('#archiveV19Matrix');
-    await matrix.waitFor({state:'visible'});
-    if (mode === 'group') {
-      await matrix.locator('details > summary').click();
-      await matrix.locator('[data-archive-action="group-call"]').click();
-    } else if (mode === 'video') {
-      await matrix.locator('[data-archive-action="video"]').click();
-    } else {
-      await matrix.locator('[data-archive-action="voice"]').click();
-    }
-    await page.waitForTimeout(500);
-    return page.evaluate(() => {
-      const layer = document.querySelector('.maomao-call-layer');
-      if (!layer) return null;
-      return {
-        title: layer.querySelector('[data-call-title]')?.textContent,
-        aria: layer.getAttribute('aria-label'),
-        switchLabel: layer.querySelector('[data-switch-label]')?.textContent,
-        video: layer.classList.contains('is-video'),
-        group: layer.classList.contains('is-group')
-      };
-    });
+    await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('id') === id);
+    await page.waitForFunction(id => window.MaoV21Chat?.current?.()?.id === id, id);
+    await page.locator('#plusBtn').click();
+    await page.locator('#matrix.active').waitFor({ state: 'visible' });
   }
 
-  const video = await openCall('call-r1', 'video');
-  assert.deepEqual(video, { title: '视频通话', aria: '视频通话', switchLabel: '切换语音', video: true, group: false });
+  async function openCall(kind) {
+    await openR21('call-r1');
+    await page.locator('#matrixGrid button[onclick="matrixAction(6)"]').click();
+    await page.locator('#overlay.active').waitFor({ state: 'visible' });
+    await page.locator(`#overlayContent button[onclick*="startCall('${kind}')"]`).click();
+    const path = kind === 'video' ? '/chat/call/video-call.html' : '/chat/call/voice-call.html';
+    await page.waitForURL(url => url.pathname.endsWith(path) && url.searchParams.get('id') === 'call-r1' && url.searchParams.get('type') === kind);
+    const title = kind === 'video' ? '视频通话' : '语音通话';
+    const mainTitle = page.locator('#callRoot');
+    await mainTitle.waitFor({ state: 'visible' });
+    // The formal call page carries the mode in title/aria/type and shows the contact as its hero title.
+    assert.equal(await page.title(), title);
+    assert.equal(await mainTitle.getAttribute('aria-label'), title);
+    assert.equal(await page.locator('body').getAttribute('data-call-type'), kind);
+    assert.equal(await page.locator('#callTitle').innerText(), '通话角色');
+    if (await page.locator('#callName').count()) assert.equal(await page.locator('#callName').innerText(), '通话角色');
+    return { title, aria: await mainTitle.getAttribute('aria-label'), type: await page.locator('body').getAttribute('data-call-type') };
+  }
 
-  const voice = await openCall('call-r1', 'voice');
-  assert.deepEqual(voice, { title: '语音通话', aria: '语音通话', switchLabel: '切换视频', video: false, group: false });
+  assert.deepEqual(await openCall('video'), { title: '视频通话', aria: '视频通话', type: 'video' });
+  assert.deepEqual(await openCall('voice'), { title: '语音通话', aria: '语音通话', type: 'voice' });
 
-  const group = await openCall('g1', 'group');
-  assert.deepEqual(group, { title: '群语音通话', aria: '群语音通话', switchLabel: '切换视频', video: false, group: true });
+  // R21 does not fake a group call from the one-to-one matrix; it keeps the signed guard.
+  await openR21('g1');
+  await page.locator('#matrixGrid button[onclick="matrixAction(6)"]').click();
+  await page.locator('#overlay.active').waitFor({ state: 'visible' });
+  await page.locator('#overlayContent button[onclick*="startCall(\'video\')"]').click();
+  await page.waitForFunction(() => /请从单人角色对话发起通话/.test(document.body.innerText));
+  assert.equal(new URL(page.url()).pathname.endsWith('/chat/v21/r21.html'), true, 'group call guard stays on R21');
+  assert.equal(await page.locator('#callRoot').count(), 0);
 
   assert.deepEqual(errors, [], 'no page errors');
 });

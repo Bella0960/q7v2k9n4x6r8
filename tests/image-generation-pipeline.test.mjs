@@ -11,6 +11,8 @@ const backupSource = readFileSync(resolve(root, 'settings/js/backup.js'), 'utf8'
 // V9 R3 签收后，角色图库入口和真实 API 配置表单保留在 backup-center.html；
 // settings.html 是 V9 签收主界面，不再包含旧版设置菜单链接。
 const settingsSource = readFileSync(resolve(root, 'settings/backup-center.html'), 'utf8');
+const settingsMainSource = readFileSync(resolve(root, 'settings/settings.html'), 'utf8');
+const settingsSubpageSource = readFileSync(resolve(root, 'settings/js/r3-subpages.js'), 'utf8');
 const imagePageSource = readFileSync(resolve(root, 'settings/image-generation.html'), 'utf8');
 const chatSource = readFileSync(resolve(root, 'chat/chat/chat-detail.html'), 'utf8');
 
@@ -153,7 +155,10 @@ test('chat reference failure does not create a chat message attachment', async (
 });
 
 test('settings, backup, and chat are connected to the assetId-based image record contract', () => {
-    assert.match(settingsSource, /image-generation\.html/);
+    assert.match(settingsSource, /settings\.html\?page=02&sub=role-images/);
+    assert.match(settingsMainSource, /id="sub-role-images"/);
+    assert.match(settingsMainSource, /id="imageRoleSelect"/);
+    assert.match(settingsSubpageSource, /\.\.\/shared\/js\/phone\/image-generation\.js/);
     assert.match(imagePageSource, /角色图库/);
     assert.match(imagePageSource, /data-filter="private"/);
     assert.match(mediaSource, /var DB_VERSION = 2/);

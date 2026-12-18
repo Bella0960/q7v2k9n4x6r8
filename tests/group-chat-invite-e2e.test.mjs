@@ -27,7 +27,7 @@ function startServer() {
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404); res.end('not found'); return; }
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
-      if (/^\/chat\/chat\/chat-(detail|settings)\.html$/.test(p)) {
+      if (/^\/chat\/(?:chat\/chat-(?:detail|settings)\.html|v21\/r21\.html)$/.test(p)) {
         const accountTags = `<meta name="mao-account-id" content="${testAccount.id}">` +
           `<meta name="mao-account-role" content="${testAccount.role}">` +
           '<script src="/shared/js/mao-account-scope.js"></script>';
@@ -72,9 +72,27 @@ async function read(page, key) {
   return page.evaluate((k) => JSON.parse(localStorage.getItem(k) || 'null'), key);
 }
 async function sendFromVisibleComposer(page) {
-  const button = page.locator('#chat-form .send-pair-send[type="submit"]');
+  const input = page.locator('#p-chat.active #messageInput');
+  await input.waitFor({ state: 'visible', timeout: 10000 });
+  const button = page.locator('#p-chat.active .send-pair button.send');
   await button.waitFor({ state: 'visible', timeout: 10000 });
   await button.click();
+}
+async function openGroupFromLegacyEntry(page, groupId) {
+  await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
+  await page.waitForURL(/\/chat\/v21\/home\.html/, { timeout: 15000 });
+  const row = page.locator('#conversationList .archive-swipe[data-conversation="' + groupId + '"] .conversation');
+  await row.waitFor({ state: 'visible', timeout: 15000 });
+  await Promise.all([
+    page.waitForURL(/\/chat\/v21\/r21\.html/, { timeout: 15000 }),
+    row.click()
+  ]);
+  const landed = new URL(page.url());
+  assert.equal(landed.pathname, '/chat/v21/r21.html', 'must land on the formal R21 chat page');
+  assert.equal(landed.searchParams.get('chat') || landed.searchParams.get('id'), groupId,
+    'must retain the selected group id');
+  await page.waitForFunction(id => window.MaoV21Chat?.current?.()?.id === id, groupId, { timeout: 15000 });
+  await page.waitForSelector('#p-chat.active #messageInput', { timeout: 15000 });
 }
 async function setupGroup(page, groups, roles) {
   await seed(page, { phone_groups: groups, ai_custom_characters: roles, api_settings: apiSeed() });
@@ -243,26 +261,18 @@ test('C6-C8 chat.html -> chat-detail renders 3 members and request context conta
       });
     });
 
-    await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
-    await page.waitForFunction(() => document.querySelectorAll('.chat-group-card').length > 0);
-    const groupCard = page.locator('.chat-group-card[data-gid="g1"]');
-    await groupCard.waitFor({ state: 'visible' });
-    await Promise.all([
-      page.waitForURL(/chat-detail\.html/, { timeout: 15000 }),
-      groupCard.click()
-    ]);
-    assert.ok(page.url().includes('id=g1'), 'must land on chat-detail with group id');
+    await openGroupFromLegacyEntry(page, 'g1');
 
-    // Group header is intentionally compact: 3 role members + user = 4.
-    // Nickname, roles, and member settings are still asserted against the real AI request below.
+    // R21 header is intentionally compact and shows the group name; member count
+    // and settings are verified against the real request below.
     await page.waitForFunction(() =>
-      document.getElementById('chat-title')?.textContent?.trim() === '三人测试群（4）'
+      document.getElementById('chatName')?.textContent?.trim() === '三人测试群'
     );
-    assert.equal((await page.locator('#chat-title').innerText()).trim(), '三人测试群（4）');
-    assert.equal(await page.locator('#chat-status-sub').isVisible(), false,
+    assert.equal((await page.locator('#chatName').innerText()).trim(), '三人测试群');
+    assert.equal(await page.locator('#chat-status-sub').count(), 0,
       'group member/online subtitle must not appear as a gray header box');
 
-    await page.locator('#chat-input').fill('大家好');
+    await page.locator('#p-chat.active #messageInput').fill('大家好');
     await sendFromVisibleComposer(page);
     let body;
     try {
@@ -300,34 +310,32 @@ test('C6-C8 chat.html -> chat-detail renders 3 members and request context conta
     assert.ok(system.includes('话唠度=90/100'), 'invited member talkativeness in context');
     assert.ok(system.includes('兴趣=推理、音乐'), 'invited member interests in context');
     assert.ok(system.includes('本轮由你（阿五）'), 'reply pick is the invited member');
-    assert.ok(system.includes('【本轮角色档案 · 身份依据】'), 'source-first role identity section must be present');
-    assert.ok(system.includes('姓名：角色三'), 'identity anchor must use the selected role, not the group title');
-    assert.ok(!system.includes('姓名：三人测试群'), 'group title is not a speaker persona');
-    const authoredPrefix = system.split('【本轮角色档案 · 身份依据】')[0] || '';
-    assert.ok(authoredPrefix.includes('夜班编辑人设') || system.includes('【本轮角色档案 · 身份依据】\n姓名：角色三\n夜班编辑人设'),
-      'the selected group member persona must be present in the user-authored priority section');
+    assert.ok(system.includes('你就是【角色三】本人'), 'R21 source-first identity anchor must use the selected role');
+    assert.ok(!system.includes('姓名：三人测试群') && !system.includes('你就是【三人测试群】'),
+      'group title is not a speaker persona');
+    assert.ok(system.indexOf('夜班编辑人设') >= 0 && system.indexOf('夜班编辑人设') < system.indexOf('[群成员自然互动]'),
+      'saved speaker persona must appear ahead of group mechanics');
     assert.ok(!system.includes('【群聊口吻纠偏】') && system.includes('[群成员自然互动]'),
       'group reply should retain natural speaker context without a duplicate bot lecture');
-    const received = page.locator('.msg-row.received.group-member-row').last();
+    const received = page.locator('#chatStream .msg.them').last();
     await received.waitFor({ state: 'visible', timeout: 12000 });
     await received.scrollIntoViewIfNeeded();
-    assert.equal((await received.locator('.msg-sender').textContent() || '').trim(), '阿五');
+    assert.equal((await received.locator('.r8-sender').textContent() || '').trim(), '阿五');
     for (const width of [375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
       const layout = await received.evaluate((row) => {
-        const name = row.querySelector('.msg-sender');
-        const avatar = row.querySelector('.msg-avatar');
-        const bubble = row.querySelector('.msg-bubble');
-        const a = avatar.getBoundingClientRect(), n = name.getBoundingClientRect(), b = bubble.getBoundingClientRect();
-        return { display: getComputedStyle(row).display, avatarLeft: a.left, avatarRight: a.right,
-          nameLeft: n.left, nameTop: n.top, bubbleLeft: b.left, bubbleTop: b.top, bubbleRight: b.right,
-          viewport: innerWidth };
+        const sender = row.querySelector('.r8-sender');
+        const bubble = row.querySelector('.msg-body');
+        const a = sender.getBoundingClientRect(), b = bubble.getBoundingClientRect();
+        return { senderText: sender.textContent.trim(), senderBottom: a.bottom, bubbleTop: b.top,
+          bubbleLeft: b.left, bubbleRight: b.right, viewport: innerWidth,
+          pageWidth: document.documentElement.scrollWidth };
       });
-      assert.equal(layout.display, 'grid', width + ': group message must use two-column layout');
-      assert.ok(layout.avatarRight < layout.nameLeft, width + ': avatar must sit left of name');
-      assert.ok(Math.abs(layout.nameLeft - layout.bubbleLeft) <= 4, width + ': name and message must share left edge');
-      assert.ok(layout.nameTop < layout.bubbleTop, width + ': sender name must appear above the message');
-      assert.ok(layout.bubbleRight <= layout.viewport + 1, width + ': bubble must stay within viewport');
+      assert.equal(layout.senderText, '阿五', width + ': group reply sender label');
+      assert.ok(layout.senderBottom <= layout.bubbleTop + 1, width + ': sender name must appear above the message');
+      assert.ok(layout.bubbleLeft >= 0 && layout.bubbleRight <= layout.viewport + 1,
+        width + ': bubble must stay within viewport');
+      assert.ok(layout.pageWidth <= layout.viewport + 1, width + ': group chat must not overflow horizontally');
     }
     await page.close();
   } finally {
@@ -374,36 +382,23 @@ test('C9 spectatorMode saved in settings page is reflected in a fresh chat-detai
           body: 'data: {"choices":[{"delta":{"content":"收到"}}]}\n\ndata: [DONE]\n\n'
         });
       });
-      // Use the same real navigation path as the user: chat list -> group card -> detail.
-      await page.goto(baseUrl + '/chat/chat/chat.html', { waitUntil: 'load' });
-      const listGroups = await read(page, 'phone_groups');
-      const listGroup = listGroups.find((item) => String(item.id) === 'g1');
-      assert.equal(listGroup?.settings?.spectatorMode, expectedSpectatorMode,
-        'chat list must preserve the spectator setting saved in group settings');
-      const groupCard = page.locator('.chat-group-card[data-gid="g1"]');
-      await groupCard.waitFor({ state: 'visible', timeout: 15000 });
-      await Promise.all([
-        page.waitForURL(/chat-detail\.html/, { timeout: 15000 }),
-        groupCard.click()
-      ]);
-      assert.ok(page.url().includes('id=g1'), 'fresh detail page must retain the selected group id');
+      // Use the same real navigation path as the user: legacy chat list -> R34 home -> group row -> R21 chat.
+      await openGroupFromLegacyEntry(page, 'g1');
       const detailGroups = await read(page, 'phone_groups');
       const detailGroup = detailGroups.find((item) => String(item.id) === 'g1');
       assert.equal(detailGroup?.settings?.spectatorMode, expectedSpectatorMode,
-        'fresh chat-detail must load the persisted spectator setting before sending');
-      // Wait for the populated compact group title, not the removed members/online subtitle.
+        'fresh R21 chat must load the persisted spectator setting before sending');
       await page.waitForFunction(() =>
-        document.getElementById('chat-title')?.textContent?.trim() === '旁观测试群（4）'
+        document.getElementById('chatName')?.textContent?.trim() === '旁观测试群'
       );
-      assert.equal(await page.locator('#chat-status-sub').isVisible(), false);
-      await page.waitForFunction(() => document.querySelectorAll('#chat-input').length === 1);
+      assert.equal(await page.locator('#chat-status-sub').count(), 0);
       // Exercise the actual user path. Each mode gets a distinct message so the
       // group's duplicate-message guard does not reject the second request.
       const testMessage = expectedSpectatorMode
         ? '旁观模式下继续剧情'
         : '关闭旁观模式后继续剧情';
-      await page.locator('#chat-input').fill(testMessage);
-      const inputBeforeSend = await page.locator('#chat-input').inputValue();
+      await page.locator('#p-chat.active #messageInput').fill(testMessage);
+      const inputBeforeSend = await page.locator('#p-chat.active #messageInput').inputValue();
       assert.equal(inputBeforeSend, testMessage, 'the real composer must contain the test message');
       await sendFromVisibleComposer(page);
       let body;
@@ -418,10 +413,10 @@ test('C9 spectatorMode saved in settings page is reflected in a fresh chat-detai
           try { groups = JSON.parse(localStorage.getItem('phone_groups') || '[]'); } catch {}
           try { api = JSON.parse(localStorage.getItem('api_settings') || '{}'); } catch {}
           const group = groups.find(item => String(item.id) === 'g1') || null;
-          const input = document.getElementById('chat-input');
+          const input = document.getElementById('messageInput');
           return {
             url: location.href,
-            groupTitle: document.getElementById('chat-title')?.textContent || '',
+            groupTitle: document.getElementById('chatName')?.textContent || '',
             inputValue: input?.value || '',
             apiKeyPresent: !!(api.apiKey && String(api.apiKey).trim()),
             apiBaseUrl: api.baseUrl || '',

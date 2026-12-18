@@ -222,6 +222,9 @@
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
+    if (!mine && current && current.type === 'group') {
+      view.senderName = String(message.name || message.authorName || fallbackName || '');
+    }
     if (message.translation) {
       view.translation = message.translation;
       view.translationLanguage = message.translationLanguage;
@@ -644,7 +647,7 @@
       var id = String(member.id);
       if (id === 'user' || id === 'me' || member.isUser === true || member.type === 'user') return false;
       if (member.muted === true || member.isMuted === true) {
-        if (!member.mutedUntil || Number(member.mutedUntil) <= Date.now()) return true;
+        if (member.mutedUntil && Number(member.mutedUntil) <= Date.now()) return true;
         return false;
       }
       return true;
@@ -814,6 +817,111 @@
     NS.refresh();
   }
 
+  function dynamicPrivacy(currentConversation, speaker, group) {
+    var identity = global.document && global.document.querySelector ?
+      global.document.querySelector('meta[name="mao-account-id"]') : null;
+    if (!identity || !identity.content || !global.PhoneContext ||
+        typeof global.PhoneContext.prepareChatPrivacy !== 'function') return null;
+    var readers = null;
+    if (global.RolePublicTimeline && global.PhoneStorage && typeof global.PhoneStorage.getMoments === 'function') {
+      readers = {
+        read: function () { return global.PhoneStorage.getMoments(); },
+        role: function (id, posts, options) { return global.RolePublicTimeline.buildRolePrompt(id, posts, options); },
+        group: function (members, posts, options) { return global.RolePublicTimeline.buildGroupPrompt(members, posts, options); }
+      };
+    }
+    try {
+      return global.PhoneContext.prepareChatPrivacy(
+        String(speaker.id),
+        group ? function () {
+          var latest = findGroup(currentConversation.id);
+          return latest && (!global.GroupGovernance || global.GroupGovernance.userIsInGroup(latest)) ? latest : null;
+        } : null,
+        readers
+      );
+    } catch (_) {
+      throw new Error('CONTEXT_ACCESS_DENIED');
+    }
+  }
+
+  async function markUserSendFailed(conversationId, mid, reason) {
+    if (!conversationId || !mid) return false;
+    var expected = loadRaw(conversationId);
+    var changed = false;
+    var replacement = expected.map(function (message) {
+      if (!message || message.mid !== mid) return message;
+      changed = true;
+      return Object.assign({}, message, { sendFailed: true, sendFailedReason: reason || 'api-error' });
+    });
+    if (!changed) return false;
+    try {
+      if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.replaceIfUnchanged === 'function') {
+        var outcome = await global.ChatHistoryAtomic.replaceIfUnchanged(
+          conversationId, expected, replacement, expected
+        );
+        if (!outcome || outcome.ok === false) return false;
+      } else {
+        writeJSON(historyKey(conversationId), replacement);
+      }
+      NS.refresh();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function groupMemberProfile(group, member) {
+    var base = findCharacter(member.id) || {};
+    var id = String(member.id);
+    var roleName = String(base.name || base.nickname || member.name || id);
+    var displayName = String(member.nickname || base.nickname || roleName);
+    var interests = Array.isArray(member.interests) ? member.interests
+      : (Array.isArray(base.interests) ? base.interests : []);
+    var talk = member.talkativeness != null ? Number(member.talkativeness)
+      : (base.talkativeness != null ? Number(base.talkativeness) : 0.5);
+    if (!isFinite(talk)) talk = 0.5;
+    return Object.assign({}, base, {
+      id: id,
+      name: roleName,
+      displayName: displayName,
+      title: String(member.title || base.title || ''),
+      talkativeness: Math.max(0, Math.min(1, talk)),
+      interests: interests
+    });
+  }
+
+  function groupPromptSections(group, speaker, speakerName) {
+    var members = (Array.isArray(group.members) ? group.members : []).filter(function (item) {
+      return item && item.id != null && String(item.id) !== 'user' && String(item.id) !== 'me' &&
+        item.isUser !== true && item.type !== 'user';
+    }).map(function (member) { return groupMemberProfile(group, member); });
+    if (!members.some(function (member) { return member.id === String(speaker.id); })) {
+      members.unshift(speaker);
+    }
+    var roster = members.map(function (member) {
+      return member.displayName || member.name || member.id;
+    }).join('、') || '暂无成员';
+    var lines = members.map(function (member) {
+      var talk = Math.round(member.talkativeness * 100);
+      var interests = (member.interests || []).join('、') || '未特别设置';
+      return '- ' + (member.displayName || member.name) + '（姓名：' + member.name +
+        (member.title ? '；头衔：' + member.title : '') + '；话唠度=' + talk + '/100；兴趣=' + interests + '）';
+    });
+    var sections = [
+      '【本轮群聊参与者】你正在群聊「' + String(group.name || group.groupName || '群聊') +
+        '」中，群成员有：' + roster + '。本轮由你（' + speakerName + '）以第一人称发言。',
+      '[群内成员资料：仅用来理解其他人]\n' + lines.join('\n') +
+        '\n不要把公开目录当成成员的人设，也不要冒用其他人的经历。',
+      '[群聊回复规则]\n直接输出' + speakerName + '的聊天内容即可，不要输出名字前缀、不要用冒号开头、不要模拟其他成员发言，一次只由你一个人说话。',
+      '[群成员自然互动]\n你们是在同一个群里的真实角色。先读懂最近几条群消息，再按自己的性格回应其中某一位成员；可以赞同、追问、补充、开玩笑或温和地不同意。不要每次都把话题拉回用户身上，不要机械复述上一句，不要替其他成员发言，也不要凭空编造人际关系或共同经历。回复保持简短自然，像群聊消息。',
+      '[本轮角色发言倾向]\n话唠度=' + Math.round(speaker.talkativeness * 100) + '/100；兴趣=' +
+        ((speaker.interests || []).join('、') || '未特别设置') +
+        '。话唠度只影响自然参与群聊的主动性；兴趣只用于判断是否对话题有真实回应欲，不要机械提及这些设置。'
+    ];
+    if (group.settings && group.settings.spectatorMode) {
+      sections.push('[旁观模式]\n用户当前是旁观者。用户发来的文字是剧情走向提示或导演指令；角色之间优先自然交流、争论、互相回应，不要每句话都直接向用户提问或称呼用户，也不要替用户发言。');
+    }
+    return sections;
+  }
+
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
     if (busy) throw new Error('CHAT_BUSY');
@@ -829,8 +937,8 @@
         group = current.entity || findGroup(current.id);
         var member = selectGroupSpeaker(group, options.text || '', history);
         if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
-        speaker = findCharacter(member.id) || member;
-        speakerName = speaker.name || speaker.nickname || member.name || '群成员';
+        speaker = groupMemberProfile(group, member);
+        speakerName = speaker.displayName || speaker.name || member.name || '群成员';
       } else {
         speaker = current.entity || findCharacter(current.id);
         if (!speaker) throw new Error('CHARACTER_NOT_FOUND');
@@ -842,18 +950,30 @@
         recent: history.slice(-Math.min(20,historyLimit())),
         group: group
       });
+      if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
       var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
       if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
+      var privacy = dynamicPrivacy(conversation, speaker, group);
+      if (privacy && privacy.text) {
+        context.privacyText = '\n\n' + privacy.text;
+        context.system += context.privacyText;
+      }
       var apiMessages = buildApiMessages(history, context.system, speaker);
       var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
       var fields = requestFields(config.model, config);
       if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
-        var fit = global.PhoneContext.fitChatMessages(apiMessages, fields, [context.memories].filter(Boolean));
+        var fit = global.PhoneContext.fitChatMessages(apiMessages, fields,
+          [context.memories, context.privacyText].filter(Boolean));
         if (!fit || fit.ok === false) throw new Error((fit && fit.code) || 'CONTEXT_BUDGET');
       }
 
+      var diagnostic = global.MAOMAOPromptDiagnostic;
+      var beforeSend = diagnostic && typeof diagnostic.isEnabled === 'function' &&
+        typeof diagnostic.beforeSend === 'function' && diagnostic.isEnabled()
+        ? function (messages) { return diagnostic.beforeSend(messages); } : null;
+      var privacyVerify = privacy ? function () { privacy.verify(); } : null;
       var service = global.MAOMAOChatService;
       var send = fields.stream ? service.sendTurnStream : service.sendTurn;
       var result = await send({
@@ -861,6 +981,8 @@
         requestFields: fields,
         apiConfig: config,
         connectMs: 60000,
+        beforeSend: beforeSend,
+        privacyVerify: privacyVerify,
         onPaint: function (text) { paint(text, speakerName); }
       });
       if (!result || result.ok === false) {
@@ -936,6 +1058,7 @@
     if (!text || busy) return { ok: false, code: busy ? 'BUSY' : 'EMPTY' };
 
     var quote = options && options.quote ? options.quote : null;
+    var conversationId = current.id;
     var userMessage = {
       mid: uid('mid_'),
       role: 'user',
@@ -953,7 +1076,7 @@
     }
 
     try {
-      await appendMessages(current.id, [userMessage]);
+      await appendMessages(conversationId, [userMessage]);
       feedback('send');
       NS.refresh();
     } catch (error) {
@@ -969,8 +1092,10 @@
       var reply = await runGeneration({ text: text });
       return { ok: true, persisted: true, reply: reply };
     } catch (error) {
+      var reason = error && error.message || 'GENERATION_FAILED';
+      await markUserSendFailed(conversationId, userMessage.mid, reason);
       NS.refresh();
-      return { ok: false, persisted: true, code: error.message || 'GENERATION_FAILED' };
+      return { ok: false, persisted: true, code: reason };
     }
   };
 
