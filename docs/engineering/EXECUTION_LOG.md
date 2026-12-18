@@ -1715,3 +1715,5 @@ See docs/architecture/round4-life-core/13-owner-life-v35.md. Build and three loc
 Batch new order transitions and commit source links atomically. Core apps commerce tests passed using controlled requester. Real model unverified. Next context and browser wiring.
 ## MAO-1218-B7 (rollback 838166f7c51f8b06a93a9665b634fc41ccea17ba)
 Connect permission gated increments and role scoped dialogue memory. Core, auth, inspect, chat history tests passed. No live AI or account validation. Next browser regression.
+## MAO-1218-B8 (rollback f03f706f6d8d3d66a4a4ad1dea10b46ac2252896)
+Read production worldbook envelopes and use selected API profile. Build and Edge 390 and 768 browser incremental reload with controlled model passed. Live AI unverified. Next wallet regression.

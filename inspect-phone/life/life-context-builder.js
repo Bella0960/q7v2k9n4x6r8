@@ -107,7 +107,7 @@ export class LifeContextBuilder {
         return found;
       }
     }
-    if (this.role) return this.role;
+    if (this.role && String(this.role.id ?? this.role.roleId) === this.roleId) return this.role;
     throw new LifeError('ROLE_NOT_FOUND', '找不到当前角色卡，已停止生活生成');
   }
 
@@ -123,7 +123,9 @@ export class LifeContextBuilder {
     }
     try {
       const filtered = this.worldbookFilter(this.roleId, all, role);
-      return { items: asArray(filtered).slice(0, this.limits.worldbooks), warning: null };
+      if (filtered?.ok === false) return {items:[],warning:{source:'worldbook',code:filtered.error || 'FILTER_FAILED'}};
+      const selected = filtered?.ok === true ? filtered.books : filtered;
+      return { items: asArray(selected).slice(0, this.limits.worldbooks), warning: null };
     } catch (error) {
       return { items: [], warning: { source: 'worldbook', code: error?.code || 'FILTER_FAILED' } };
     }

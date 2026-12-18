@@ -1519,7 +1519,7 @@
         if(core && core.roleId===roleId && permission && inspectApiConfig()?.apiKey &&
            accountGuard?.state().accountId===core.accountId){
           const grant=permission;
-          core.generation.generateIncrementIfDue({isActive:()=>permission===grant})
+          core.generation.generateIncrementIfDue({profile:inspectApiConfig(),isActive:()=>permission===grant})
             .catch(()=>hint('生活增量未保存，下次查看时重试。'));
         }
         return;

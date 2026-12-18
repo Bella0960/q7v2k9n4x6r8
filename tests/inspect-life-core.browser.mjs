@@ -65,8 +65,13 @@ try {
     });
     await installLifeFixture(context);
     await context.addInitScript(() => {
+      localStorage.setItem('phone_worldbooks', JSON.stringify([
+        {id:'book-a',name:'书店',content:'每周三闭店'},
+        {id:'book-b',name:'未绑定',content:'别人的世界书'}
+      ]));
+      localStorage.setItem('chat_memories_role-a',JSON.stringify([{status:'fixed',content:'记住窗边座位'}]));
       localStorage.setItem('ai_custom_characters', JSON.stringify([
-        { id: 'role-a', name: '小林', description: '喜欢书店的大学生' },
+        { id: 'role-a', worldBookIds:['book-a'], name: '小林', description: '喜欢书店的大学生' },
         { id: 'role-b', name: '阿澈', description: '独立设计师' }
       ]));
     });
@@ -125,6 +130,32 @@ try {
     assert.equal(failureProtection.threw, true);
     assert.equal(failureProtection.unchanged, true);
     assert.equal(failureProtection.count, 1);
+
+    const incremental = await pageA.evaluate(async()=>{
+      const core=window.MaoInspectLife.getDefault();
+      await core.events.record({type:'shopping.order_paid',sourceApp:'shopping',title:'书店付款',data:{orderId:'qa-one'}});
+      let prompt='';
+      core.generation.requester=async ({user})=>{
+        prompt=user;
+        return {summary:'在书店阅读',events:[{type:'life.activity',title:'开始阅读'}],
+          statePatch:{current:{activity:'阅读'},social:{recent:'读书会'}}};
+      };
+      await core.generation.generateIncrementIfDue();
+      return prompt;
+    });
+    for(const expected of ['喜欢书店的大学生','每周三闭店','记住窗边座位','书店付款'])
+      assert.ok(incremental.includes(expected),expected);
+    assert.doesNotMatch(incremental,/别人的世界书/);
+    await pageA.reload({waitUntil:'domcontentloaded'});
+    await pageA.waitForFunction(()=>window.MaoInspectLife?.getDefault());
+    const restoredLife=await pageA.evaluate(async()=>{
+      const core=window.MaoInspectLife.getDefault();
+      const root=core.repository.read();
+      return [root.state.current.activity,root.state.social.recent,
+        (await core.context.build()).data.lifeMemories,
+        (await core.generation.generateIncrementIfDue()).reason];
+    });
+    assert.deepEqual(restoredLife,['阅读','读书会',['在书店阅读'],'cooldown']);
 
     const pageB = await openRole(context, 'role-b');
     const isolated = await pageB.evaluate(() => {
