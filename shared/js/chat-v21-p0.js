@@ -177,11 +177,15 @@
     var list = roles();
     var rows = list.map(function (role, index) {
       var name = roleName(role);
-      var handle = String(role.wechatId || role.account || role.persona || '').slice(0, 28);
-      return '<label class="sheet-row" style="display:flex;align-items:center;gap:12px">' +
+      // 2026-12-18 真机反馈：这里原来回退到 role.persona（人设摘要），一行名字下面
+      // 再压一大段剧情设定，行距被挤死。只保留必要标识（微信号 / 账号），没有就不显示第二行。
+      var handle = String(role.wechatId || role.account || '').trim().slice(0, 24);
+      return '<label class="sheet-row v21-group-pick" style="display:flex;align-items:center;gap:14px;padding:15px 0;min-height:66px">' +
         '<span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
-        '<span style="flex:1;min-width:0"><span style="display:block">' + esc(name) + '</span>' +
-        '<span class="mono muted" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(handle || '角色') + '</span></span>' +
+        '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px">' +
+        '<span style="display:block;line-height:1.45">' + esc(name) + '</span>' +
+        (handle ? '<span class="mono muted" style="display:block;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(handle) + '</span>' : '') +
+        '</span>' +
         '<input type="checkbox" data-v21-group-member value="' + esc(role.id) + '" style="width:auto" aria-label="选择 ' + esc(name) + '">' +
         '</label>';
     }).join('');

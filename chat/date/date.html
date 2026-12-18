@@ -1889,6 +1889,53 @@ html[data-shell="1"] .date-toast{
 .v5-scene #story .msg-block.date-translation-block::before{content:"TRANSLATION / 译文"}
 .v5-scene #story .msg-block.date-translation-block{color:#2b2b2b}
 </style>
+<style id="scene-header-back-pro">
+/* 2026-12-18 真机反馈：顶部 BACK 是后来补的入口，挤在天气列里很突兀。
+   现在把顶栏拆成两行编辑式结构：第一行只放微克制的 BACK / MENU 工具标签，
+   第二行保留原稿的头像 + 地点天气，不新增按钮、不换字体、不加底色。 */
+.v5-scene .scene-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  grid-template-areas: "back menu" "avatar meta" !important;
+  align-items: start !important;
+  row-gap: 10px !important;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 25px 15px !important;
+}
+.v5-scene .scene-header > .v5-back {
+  grid-area: back;
+  justify-self: start;
+  align-self: center;
+  font: 8px/1 var(--mono, "Courier New", monospace) !important;
+  letter-spacing: 2px !important;
+  color: #b3b3b3 !important;
+  padding: 0 !important;
+  min-height: 24px !important;
+  border: 0 !important;
+  text-decoration: none !important;
+}
+.v5-scene .scene-header > .v5-menu {
+  grid-area: menu;
+  justify-self: end;
+  align-self: center;
+  font: 8px/1 var(--mono, "Courier New", monospace) !important;
+  letter-spacing: 2px !important;
+  color: #b3b3b3 !important;
+  padding: 0 !important;
+  min-height: 24px !important;
+  border: 0 !important;
+}
+.v5-scene .scene-header > .top-avatar-wrap {
+  grid-area: avatar;
+  justify-self: start;
+  align-items: flex-start !important;
+}
+.v5-scene .scene-header > .scene-meta {
+  grid-area: meta;
+  justify-self: end;
+}
+.v5-scene .scene-header > .v5-back:active,
+.v5-scene .scene-header > .v5-menu:active { color: #333 !important; }
+</style>
 </head>
 <body>
 <div class="page sys-root v5-scene">
@@ -4289,6 +4336,7 @@ html[data-shell="1"] .date-toast{
     })();
 })();
 </script>
+<script src="../../shared/js/safe-area.js?v=20261218a"></script>
 <script src="../../shared/shell/shell.js?v=arch003-2"></script>
 <script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#story',text:'.msg-block'});</script>
 

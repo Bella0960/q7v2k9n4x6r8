@@ -118,7 +118,8 @@
             '<ol aria-label="最近 50 条请求"></ol>' +
             '<p class="phone-api-monitor-status" role="status"></p>' +
             '<footer><button type="button" data-action="copy">复制全部报错日志</button>' +
-            '<button type="button" data-action="clear">清空日志</button></footer>';
+            '<button type="button" data-action="clear">清空日志</button>' +
+            '<button type="button" data-action="disable">关闭监控浮层</button></footer>';
         doc.body.append(ball, panel);
 
         const list = panel.querySelector('ol');
@@ -238,6 +239,14 @@
                 await window.navigator.clipboard.writeText(errors.map(format).join('\n'));
                 status.textContent = '已复制报错日志';
             } catch { status.textContent = '复制失败，请重试'; }
+        });
+        // 用户明确要求：浮层必须能从这里直接关掉，不能只能回设置页找开关。
+        panel.querySelector('[data-action="disable"]').addEventListener('click', () => {
+            try { window.localStorage.setItem(enabledKey, '0'); } catch (_) {}
+            const toggleEl = doc.getElementById('phone-api-monitor-toggle');
+            if (toggleEl) toggleEl.checked = false;
+            sync();
+            status.textContent = '监控浮层已关闭，可在设置里重新开启';
         });
         clear.addEventListener('click', () => {
             try {

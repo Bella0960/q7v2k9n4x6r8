@@ -168,7 +168,51 @@
     return { type: type, roleId: roleId, name: name, state: state, connectedAt: connectedAt, ended: ended };
   };
 
+  /* 2026-12-18 真机修复：
+     1) 文字输入面板原本 absolute 定在 bottom:124px，正好压住麦克风/挂断那一排按钮；
+        这里把面板插进控制区内部（语音插到控制行之前，视频插到按钮网格之前），
+        由布局自然决定位置，不再依赖任何固定 offset。
+     2) 键盘弹起时把通话根节点顶起来，保证输入框和挂断按钮都在可视区内。 */
+  function placeTextPanel() {
+    var panel = $('#callTextPanel');
+    if (!panel) return;
+    if (type === 'video') {
+      var gradient = document.querySelector('.videocall-controls-gradient');
+      if (gradient && panel.parentNode !== gradient) gradient.insertBefore(panel, gradient.firstChild);
+      return;
+    }
+    var bottom = document.querySelector('.voicecall-controls-bottom');
+    if (bottom && panel.parentNode !== bottom) bottom.insertBefore(panel, bottom.firstChild);
+  }
+
+  function syncKeyboardLift() {
+    var rootEl = $('#callRoot');
+    var vv = window.visualViewport;
+    if (!rootEl || !vv) return;
+    var layoutH = document.documentElement.clientHeight || window.innerHeight || 0;
+    // 只有「布局视口没跟着缩」的内核（iOS Safari / 部分旧 WebView）才需要整体上移，
+    // 安卓 Chrome 会把布局视口一起改小，再上移就会把内容顶出屏幕。
+    var stickLayout = layoutH - vv.height > 80;
+    var lift = Math.round(Math.max(0, layoutH - vv.height - vv.offsetTop));
+    rootEl.style.transform = (stickLayout && lift > 40) ? 'translateY(-' + lift + 'px)' : '';
+  }
+
+  function bindKeyboardLift() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    vv.addEventListener('resize', syncKeyboardLift);
+    vv.addEventListener('scroll', syncKeyboardLift);
+    var input = $('#callTextInput');
+    if (input) {
+      input.addEventListener('focus', function () { setTimeout(syncKeyboardLift, 60); });
+      input.addEventListener('blur', function () { setTimeout(syncKeyboardLift, 60); });
+    }
+    syncKeyboardLift();
+  }
+
   function init() {
+    placeTextPanel();
+    bindKeyboardLift();
     renderProfile();
     renderState();
     renderSubtitles();
@@ -202,7 +246,7 @@
       if (state !== 'CONNECTED') { var t = $('#callToast'); if (t) { t.textContent = '接通后可输入文字'; t.classList.remove('hidden'); setTimeout(function () { t.classList.add('hidden'); }, 1400); } return; }
       textMode = !textMode; syncTextMode();
     });
-    var form = $('#callTextForm');
+    var form = document.querySelector('form#callTextForm, form#callTextPanel');
     if (form) form.addEventListener('submit', function (event) {
       event.preventDefault();
       var input = $('#callTextInput'); var value = input ? input.value.trim() : '';

@@ -22,7 +22,8 @@ html[data-shell="1"] {
   --sys-dur-base: .25s;
   --sys-ease: ease;
   --sys-safe-top: env(safe-area-inset-top, 0px);
-  --sys-safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* env() 在安卓常为 0：叠加 shared/js/safe-area.js 探测的兜底值，避免输入行贴着手势条 */
+  --sys-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px));
   --sys-safe-left: env(safe-area-inset-left, 0px);
   --sys-safe-right: env(safe-area-inset-right, 0px);
   --sys-shell-vh: 100vh;

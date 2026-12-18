@@ -202,11 +202,13 @@
     min-width: 0 !important;
   }
 
-  /* 底部固定 Dock 栏：贴合真机安全区底部 */
+  /* 底部固定 Dock 栏：贴合真机安全区底部。
+     env() 在安卓 Chrome / 安卓 PWA 常返回 0，--mao-safe-bottom 由
+     shared/js/safe-area.js 探测并兜底，三者取最大值，避免 Dock 落进手势条。 */
   .dock-wrapper {
     flex-shrink: 0 !important;
     width: 100% !important;
-    padding: 0 14px max(8px, env(safe-area-inset-bottom, 0px)) !important;
+    padding: 0 14px max(8px, var(--mao-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)) !important;
     box-sizing: border-box !important;
   }
 
@@ -454,5 +456,34 @@
     grid-template-rows: repeat(4, 68px) !important;
     grid-auto-rows: 68px !important;
     gap: 8px 8px !important;
+  }
+}
+
+/* ============================================================
+ * 2026-12-18 真机视口修复（P0）
+ * 1. 高度一律吃 visualViewport 实测值：安卓地址栏 / 应用内浏览器工具栏会压缩
+ *    可视高度，100dvh 仍可能把底部 Dock、发送行、挂断按钮推到屏幕外。
+ *    --mao-viewport-height 由 shared/js/safe-area.js 写入，键盘弹起时不写入。
+ * 2. 底部统一留出安全区：max(设计值, --mao-safe-bottom, env())。
+ * 只改壳层高度与安全区，不改任何已签收的视觉与组件尺寸。
+ * ============================================================ */
+@media (max-width: 768px) {
+  .phone,
+  .phone-mockup,
+  .app-frame {
+    height: var(--mao-viewport-height, 100dvh) !important;
+    max-height: none !important;
+  }
+
+  /* Dock 永远贴在可视区底部；内容区预留 Dock 高度，滚动内容不会被挡。 */
+  body.maomao-home .dock-wrapper {
+    padding-bottom: max(10px, var(--mao-safe-bottom, 0px), env(safe-area-inset-bottom, 0px)) !important;
+    background: transparent !important;
+  }
+  body.maomao-home .dock-bar {
+    margin-bottom: 0 !important;
+  }
+  body.maomao-home .pages-container {
+    padding-bottom: 10px !important;
   }
 }

@@ -7,7 +7,9 @@ html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: h
 body { font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif; color: #fff; user-select: none; }
 button { font: inherit; color: inherit; }
 .call-root {
-  position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  height: 100vh; height: 100dvh; height: var(--mao-viewport-height, 100dvh);
+  z-index: 100; display: flex; flex-direction: column;
   color: #fff; overflow: hidden; background: #1b1b1b;
 }
 .call-bg-default { background: radial-gradient(120% 90% at 50% 24%, #4a4a4a 0%, #2d2d2d 46%, #161616 100%); }
@@ -68,7 +70,7 @@ button { font: inherit; color: inherit; }
 .call-empty-hint { margin: auto; text-align: center; font-family: "Courier New", monospace; font-size: 10.5px; letter-spacing: 1.6px; opacity: .38; line-height: 2; }
 
 /* 控制区 */
-.voicecall-controls-bottom { flex: none; padding: 10px 20px max(26px, env(safe-area-inset-bottom)); }
+.voicecall-controls-bottom { flex: none; padding: 10px 20px max(26px, var(--mao-safe-bottom, 0px), env(safe-area-inset-bottom)); }
 .call-controls-row { display: flex; align-items: flex-start; justify-content: center; gap: 34px; }
 .call-control-item { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 58px; }
 .call-control-label { font-family: "Courier New", monospace; font-size: 9.5px; letter-spacing: 1.2px; opacity: .62; }
@@ -101,8 +103,11 @@ button { font: inherit; color: inherit; }
 
 /* 文字输入面板 */
 .call-text-input-panel {
-  z-index: 14; width: 100%; padding: 0 18px 8px; flex-shrink: 0;
-  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 124px);
+  /* 2026-12-18 真机修复：原稿 bottom:124px 落在挂断按钮区域内会遮挡控制键。
+     现改为随控制区一起排布（JS 把它插到 .voicecall-controls-bottom 顶部），
+     高度由内容决定，不再用任何魔法数字。 */
+  z-index: 14; width: 100%; padding: 0 0 10px; flex: none;
+  position: relative; left: auto; right: auto; bottom: auto;
 }
 .call-text-input-shell {
   width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px;
@@ -142,7 +147,8 @@ button { font: inherit; color: inherit; }
 .videocall-controls-gradient {
   position: absolute; bottom: 0; left: 0; right: 0; z-index: 12;
   display: flex; justify-content: center; align-items: center;
-  padding: 22px 20px max(28px, env(safe-area-inset-bottom));
+  padding: 22px 20px max(28px, var(--mao-safe-bottom, 0px), env(safe-area-inset-bottom));
+  flex-direction: column; align-items: center; gap: 10px;
   background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.2) 62%, transparent 100%);
 }
 .videocall-controls-grid { display: flex; align-items: flex-start; justify-content: center; gap: 34px; }
@@ -151,7 +157,7 @@ button { font: inherit; color: inherit; }
   padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.78); color: rgba(255,255,255,.92);
   font-size: 12px; letter-spacing: .4px; pointer-events: none;
 }
-.videocall-text-input-panel { position: absolute; left: 14px; right: 14px; bottom: calc(max(30px, env(safe-area-inset-bottom, 0px)) + 152px); width: auto; padding: 0; }
+.videocall-text-input-panel { position: relative; left: auto; right: auto; bottom: auto; width: 100%; padding: 0; }
 
 /* 原稿辅助工具类 */
 .absolute { position: absolute; } .inset-0 { inset: 0; } .relative { position: relative; }
