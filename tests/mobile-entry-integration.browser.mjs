@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 import {startPwaBuiltServer} from './helpers/pwa-built-server.mjs';
 import assert from 'node:assert/strict';
-const server=await startPwaBuiltServer(),browser=await chromium.launch();
+const server=await startPwaBuiltServer(),browser=await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
 try {
  const p=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
  const errors=[];
@@ -13,7 +13,7 @@ try {
  ['diary',2,'diary/diary-v19-hidden-functions-v4.html','#diary-layer','#p-diary .nav button:first-child'],
  ['memory',0,'memory-space/memory-original-plus-v5.html','.mao-index-trigger','#phoneTheme>.top-nav .nav-text:first-child'],
  ['tutorial',1,'tutorial/tutorial-v19-guide-v4.html','#menuList .menu-item','#headerTag'],
- ['settings',1,'settings/settings.html','.lp-item',null],
+ ['settings',1,'settings/settings.html','.lp-item','.lp-title'],
  ['chat',0,'chat/v21/home.html','#p-home','[aria-label="返回桌面"]'],
  ['novelstudio',2,'novel/novel.html','body',null],
  ['inspect',0,'inspect-phone/select.html','#roles','#backHome'],

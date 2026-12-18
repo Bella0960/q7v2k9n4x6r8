@@ -1723,3 +1723,5 @@ Moved optional context off redirect page. 126 Node checks passed. Edge core chat
 128 checks passed plus core and wallet Edge. Protected stale writes and retry after scope loss. Fixed event-only plans with empty patch. Real provider and authenticated worker not verified. Next report.
 ## MAO-1218: Document first Life increment verification and rollback (rollback 59f5b5aefe181eb5f0400ccd9615e4b065310825)
 See docs/architecture/round4-life-core/14-life-increments.md. 128 Node and three Edge suites passed. Legacy chat background timeout reproduced. Verify real account and model before acceptance.
+## ROUND5-SETTINGS: Link System Terminal to desktop with R3 typography (rollback 526f02e7e5eaa137c8d24b47f8196ba76a02b028)
+Edge desktop click and return passed. R3 handoff source and built page matched five typography and position probes at 390x844. Local only. Next workshop routes.
