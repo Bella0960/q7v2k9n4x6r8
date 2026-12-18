@@ -14,6 +14,7 @@ try {
  ['memory',0,'memory-space/memory-original-plus-v5.html','.mao-index-trigger','#phoneTheme>.top-nav .nav-text:first-child'],
  ['tutorial',1,'tutorial/tutorial-v19-guide-v4.html','#menuList .menu-item','#headerTag'],
  ['settings',1,'settings/settings.html','.lp-item','.lp-title'],
+ ['couple',1,'couple/couple.html','.poster-stage','.nav button:first-child'],
  ['chat',0,'chat/v21/home.html','#p-home','[aria-label="返回桌面"]'],
  ['novelstudio',2,'novel/workshop.html','.global-nav','#novelDesktopReturn'],
  ['inspect',0,'inspect-phone/select.html','#roles','#backHome'],
@@ -45,7 +46,7 @@ try {
  await p.waitForURL(u=>u.pathname==='/index.html'||u.pathname==='/');
  console.log('RETURN inspect-empty');
  if(!process.env.ONLY||process.env.ONLY.includes('sizes')){
- for(const [, ,url,ready] of [...apps.slice(0,5),['',0,'inspect-phone/select.html','#roles'],['',0,'companion/live.html','.live-room'],['',0,'novel/workshop.html','.global-nav']]){
+ for(const [, ,url,ready] of [...apps.slice(0,6),['',0,'inspect-phone/select.html','#roles'],['',0,'companion/live.html','.live-room'],['',0,'novel/workshop.html','.global-nav']]){
    await p.goto(server.origin+'/'+url);await p.waitForSelector(ready,{state:'attached'});
    const issues=[];
    for(const width of [360,375,390,393,412,430,600,768]){

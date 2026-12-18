@@ -17,7 +17,7 @@ try {
     await new Promise(resolve=>setTimeout(resolve,180));
   }
   assert.equal(ready,true);
-  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  browser=await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {headless:true,args:['--no-sandbox']});
   for(const width of [375,390,430]){
     const ctx=await browser.newContext({viewport:{width,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     let stage='route';
@@ -67,7 +67,7 @@ try {
         document.getElementById('setNameA').value='玩家';
         document.getElementById('setNameB').value='角色乙';
         document.getElementById('setPartner').value='qa-B';
-        window.saveSet();
+        return window.saveSet();
       });
       assert.equal(await page.evaluate(()=>localStorage.getItem('chat_history_qa-B')),'{corrupt-chat',
         'corrupt chat history must never be replaced by an empty synthetic list');

@@ -1727,3 +1727,5 @@ See docs/architecture/round4-life-core/14-life-increments.md. 128 Node and three
 Edge desktop click and return passed. R3 handoff source and built page matched five typography and position probes at 390x844. Local only. Next workshop routes.
 ## ROUND5-NOVEL: Open existing workshop from desktop and shelf links (rollback d817dc4dbae5aafefaa560a0ef7238a1e45cff76)
 Built desktop launch and return, legacy adapter preservation and full mobile novel suite passed. Old standalone URL retained for compatibility. Next archive.
+## ROUND5-COUPLE: Integrate existing archive UI at canonical role route (rollback ad94a041738f23fed9f124c5b848ce2c4310e569)
+Source 4e41ab35c with current atomic save and role validation retained. 51 checks passed. Desktop return and growth browser at 375,390,430 passed before roleId alias addition. No V35 transaction. Next R21.
