@@ -59,6 +59,46 @@
   var tickTimer = 0;
   var connectTimer = 0;
 
+  /* ---------- 跨页面最小化会话（原稿 [ MIN ] / [ RESUME ] / [ END ]） ----------
+   * 退出全屏通话界面 ≠ 挂断：会话快照存 localStorage，返回聊天/桌面后计时按
+   * startedAt 时间戳连续；RESUME 回到通话页恢复，HANG UP / END 才写记录并清理。 */
+  var SESSION_KEY = 'mao_call_session';
+  var hangupRequested = params.get('hangup') === '1';
+  var savedSession = null;
+  try { savedSession = readJSON(SESSION_KEY, null); } catch (_) { savedSession = null; }
+  var restored = !!(savedSession && savedSession.roleId === roleId && savedSession.type === type);
+
+  function saveSession(messages) {
+    var snapshot = {
+      roleId: roleId, name: name, type: type,
+      startedAt: startedAt, connectedAt: connectedAt, state: state,
+      messages: messages || [], savedAt: Date.now(), version: 1
+    };
+    try { localStorage.setItem(SESSION_KEY, JSON.stringify(snapshot)); } catch (_) {}
+  }
+  function clearSession() {
+    try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+  }
+  function snapshotMessages() {
+    var host = $('#callMsgs');
+    if (!host) return [];
+    return Array.prototype.slice.call(host.querySelectorAll('p')).map(function (p) {
+      return { from: p.classList.contains('me') ? 'me' : 'them', text: p.textContent || '' };
+    });
+  }
+  function restoreMessages(messages) {
+    var host = $('#callMsgs');
+    if (!host || !Array.isArray(messages)) return;
+    host.innerHTML = '';
+    messages.forEach(function (m) {
+      if (!m || !m.text) return;
+      var p = document.createElement('p');
+      p.className = m.from === 'me' ? 'me' : 'them';
+      p.textContent = m.text;
+      host.appendChild(p);
+    });
+  }
+
   /* ---------- 原稿视觉：把角色头像写进 --aki，自己写进 --una ---------- */
   function renderProfile() {
     var root = $('#callRoot');
@@ -85,11 +125,11 @@
   /* ---------- 原稿 startCall(type) ---------- */
   function startCall() {
     if (ended || state === 'ONGOING') return;
+    // 新通话与旧快照角色/类型不一致时，先清掉过期会话，避免跨角色串状态。
+    if (savedSession && !(savedSession.roleId === roleId && savedSession.type === type)) clearSession();
     startedAt = startedAt || Date.now();
     state = 'CALLING';
     renderStatus();
-    var msgs = $('#callMsgs');
-    if (msgs) msgs.innerHTML = '<p class="mono" style="text-align:center">SIMULATED CALL / 视觉演示</p>';
     var input = $('#callInput'); if (input) input.value = '';
     var timerEl = $('#timer'); if (timerEl) timerEl.textContent = '00:00';
     clearInterval(tickTimer); tickLoop();
@@ -110,14 +150,15 @@
   function connect() {
     if (ended) return;
     state = 'ONGOING';
-    connectedAt = Date.now();
+    connectedAt = connectedAt || Date.now();
     renderStatus();
   }
 
-  /* ---------- 原稿 endCall() ---------- */
+  /* ---------- 原稿 endCall()：挂断才结束会话、写记录、清理状态 ---------- */
   function endCall(byUser) {
     if (ended) return;
     ended = true;
+    clearSession();
     clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
     var wasConnected = state === 'ONGOING' && connectedAt > 0;
     var duration = wasConnected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
@@ -152,6 +193,18 @@
     }
     return Promise.resolve(fallback());
   }
+
+  /* ---------- 原稿 [ MIN ]：退出全屏通话界面，会话保留 ----------
+   * 不停止计时、不写挂断记录、不清理会话；只把快照存下并返回聊天详情页，
+   * 由共享的最小化通话条提供 [ RESUME ] / [ END ] 入口。 */
+  function minimizeCall() {
+    if (ended || state === 'ENDED') return;
+    var input = $('#callInput'); if (input) input.blur();
+    saveSession(snapshotMessages());
+    var query = new URLSearchParams({ chat: roleId, name: name, type: 'role', minCall: '1' });
+    location.href = '../v21/r21.html?' + query.toString();
+  }
+  window.__MAO_MINIMIZE_CALL__ = minimizeCall;
 
   /* ---------- 原稿 callSend(e)：只本地追加、滚动到底，不伪造对方回复 ---------- */
   window.callSend = function (event) {
@@ -226,8 +279,23 @@
   }
 
   window.__MAO_CALL_STATE__ = function () {
-    return { type: type, roleId: roleId, name: name, state: state, connectedAt: connectedAt, ended: ended };
+    return { type: type, roleId: roleId, name: name, state: state, connectedAt: connectedAt, ended: ended, restored: restored };
   };
+
+  function restoreSession() {
+    if (!restored) return;
+    startedAt = savedSession.startedAt || Date.now();
+    connectedAt = savedSession.connectedAt || 0;
+    state = savedSession.state === 'ONGOING' ? 'ONGOING' : 'CALLING';
+    restoreMessages(savedSession.messages);
+    renderStatus();
+    clearInterval(tickTimer); tickLoop();
+    if (state === 'ONGOING') {
+      clearTimeout(connectTimer);
+    } else {
+      connectTimer = setTimeout(connect, 2800);
+    }
+  }
 
   function init() {
     renderProfile();
@@ -238,11 +306,25 @@
     if (form) form.addEventListener('submit', window.callSend);
     var hang = $('#callHangup');
     if (hang) hang.addEventListener('click', function (event) { event.preventDefault(); endCall(true); });
+    var min = $('#callMin');
+    if (min) min.addEventListener('click', function (event) { event.preventDefault(); minimizeCall(); });
     var status = $('#callStatus');
     if (status) status.addEventListener('click', function (event) { event.preventDefault(); });
     var box = $('#incoming');
-    if (incomingFirst && box) box.classList.add('active');
-    else startCall();
+
+    if (restored) restoreSession();
+
+    if (hangupRequested) {
+      // 最小化条上的 [ END ]：回到通话页走正式挂断流程，只在这里写一次记录。
+      endCall(true);
+      return;
+    }
+
+    if (incomingFirst && box) {
+      box.classList.add('active');
+    } else if (!restored) {
+      startCall();
+    }
 
     try { history.pushState({ call: true }, '', location.href); } catch (_) {}
     window.addEventListener('popstate', function () { if (!ended) endCall(false); });
