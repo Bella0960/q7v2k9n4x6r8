@@ -1149,7 +1149,8 @@
       if (i === 2) { window.chatFileMenu(); return; }
       if (i === 3) { auditUnavailable('音乐', '聊天内音乐分享尚未接入本地正式业务，不会创建或伪造任何内容与成功状态。'); return; }
       if (i === 4) { if (typeof window.go === 'function') window.go('favorites'); return; }
-      if (i === 5 || i === 6) { if (typeof window.startCall === 'function') window.startCall(i === 5 ? 'voice' : 'video'); return; }
+      if (i === 5) { if (typeof window.b1RecordSheet === 'function') window.b1RecordSheet(); return; }
+      if (i === 6) { if (typeof window.b1CallMenu === 'function') window.b1CallMenu(); return; }
       if (i === 7) { window.composeSpecial('location'); return; }
       if (i === 8) { auditUnavailable('名片', '聊天内发送名片尚未接入本地正式业务，不会创建或伪造任何内容与成功状态。'); return; }
       if (i === 9) { window.moneyOverlay(); return; }
