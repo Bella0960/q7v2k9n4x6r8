@@ -1,3 +1,4 @@
+import {installLifeFixture} from './life-browser-scope.mjs';
 /**
  * 第四轮收尾：钱包 / 购物 / 外卖正式页面真实点击验收。
  * 覆盖余额写入、购物车、配送费、支付、退款、刷新恢复、角色隔离、重复支付和余额不足保护。
@@ -36,7 +37,7 @@ async function waitServer() {
 }
 
 function walletKey(roleId) {
-  return `workData:role.${encodeURIComponent(roleId)}`;
+  return `workData:v2.MAO-TEST0000000001:role.${encodeURIComponent(roleId)}`;
 }
 
 async function walletBalance(page, roleId) {
@@ -75,13 +76,14 @@ async function openTakeout(context, roleId) {
 
 try {
   await waitServer();
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     isMobile: true,
     hasTouch: true,
     serviceWorkers: 'block'
   });
+    await installLifeFixture(context);
 
   // 1. 钱包充值真实写入并展开流水。
   const wallet = await openWallet(context, roleA);

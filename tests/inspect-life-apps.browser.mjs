@@ -1,3 +1,4 @@
+import {installLifeFixture} from './life-browser-scope.mjs';
 /**
  * 第二批生活应用浏览器持久化验收。
  * 从真实 phone.html 加载 ESM，验证日历/备忘录/相册写入、刷新恢复、关联和角色隔离。
@@ -52,7 +53,7 @@ async function openRole(context, roleId) {
 
 try {
   await waitServer();
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
 
   for (const width of [390, 768]) {
     const context = await browser.newContext({
@@ -61,6 +62,7 @@ try {
       hasTouch: width < 600,
       serviceWorkers: 'block'
     });
+    await installLifeFixture(context);
     await context.addInitScript(() => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([
         { id: 'role-a', name: '小林' },

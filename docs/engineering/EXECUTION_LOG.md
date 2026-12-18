@@ -1709,3 +1709,5 @@ Project commerce transitions into LifeState and read fixed memories. 13 core and
 Require injected browser account for Life and wallet timelines. Auth and Life checks passed with explicit unit owners. No demo writes. Worker login and cloud ownership unverified. Next V35.
 ## MAO-1218-B5 (rollback 2326ae1730a70acce1dbebba15bc4a838742242e)
 Match V35 cards against separate participant role IDs. Owner and history tests and Edge fragment tests passed. No authoritative couple transaction found. Dual delivery and decisions blocked pending service authorization. Next verify remote.
+## MAO-1218 regression report and browser fixtures
+See docs/architecture/round4-life-core/13-owner-life-v35.md. Build and three local Edge page suites passed. Rollback test changes to 6c0036cec. No live invitation authority or deployment.

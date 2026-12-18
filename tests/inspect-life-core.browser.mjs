@@ -1,3 +1,4 @@
+import {installLifeFixture} from './life-browser-scope.mjs';
 /**
  * 第四轮 Character Life Core 浏览器验收。
  * 覆盖：真实 phone.html 模块加载、角色隔离、刷新恢复、生成失败不覆盖、390/768 无横向溢出。
@@ -53,7 +54,7 @@ async function openRole(context, roleId) {
 
 try {
   await waitServer();
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
 
   for (const width of [390, 768]) {
     const context = await browser.newContext({
@@ -62,6 +63,7 @@ try {
       hasTouch: width < 600,
       serviceWorkers: 'block'
     });
+    await installLifeFixture(context);
     await context.addInitScript(() => {
       localStorage.setItem('ai_custom_characters', JSON.stringify([
         { id: 'role-a', name: '小林', description: '喜欢书店的大学生' },
