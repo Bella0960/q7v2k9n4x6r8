@@ -677,3 +677,34 @@
   renderInviteIdentity();
   fillEditor();
 })();
+
+/* ------------------------------------------------------------------
+ * 2026-12-18 真机全屏适配（适配层注入，原稿 couple.html 保持逐字不变）
+ * 根因：原稿 .phone 限宽 400px，430px 机型左右各露 15px 页面底色；高度写死 100vh，
+ * 地址栏/应用内浏览器工具栏可见时比可视区高，底部信息条被推下屏。
+ * 只改壳层宽高与安全区，原稿配色、字体、组件尺寸一律不动。
+ * ------------------------------------------------------------------ */
+(function injectMobileFit() {
+  try {
+    if (document.getElementById('couple-mobile-fit')) return;
+    var style = document.createElement('style');
+    style.id = 'couple-mobile-fit';
+    style.textContent = [
+      '@media (max-width: 767px) {',
+      '  html, body { background: #ffffff !important; }',
+      '  body { display: flex !important; justify-content: center !important; align-items: stretch !important; overflow: hidden !important; }',
+      '  .phone { width: 100% !important; max-width: none !important;',
+      '    height: 100vh !important; height: 100dvh !important; height: var(--mao-viewport-height, 100dvh) !important;',
+      '    max-height: none !important; border-radius: 0 !important; box-shadow: none !important; }',
+      '  .info-bar { bottom: calc(30px + max(0px, var(--mao-safe-bottom, 0px))) !important; }',
+      '}'
+    ].join('\n');
+    document.head.appendChild(style);
+    if (!window.__maoSafeAreaReady) {
+      var script = document.createElement('script');
+      script.src = '../shared/js/safe-area.js?v=20261218a';
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+  } catch (error) {}
+})();

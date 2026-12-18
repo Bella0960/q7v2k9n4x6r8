@@ -192,27 +192,6 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
 
 </style>
 <style id="tablet-fluid-fit">@media (min-width:480px) and (max-width:1100px){html,body{background:#f7f7f7!important}.phone{width:100%!important;max-width:none!important;box-shadow:none!important}}</style>
-<style id="mobile-full-bleed-fit">
-/* 2026-12-18 真机全屏适配：只在手机宽度生效，不动原稿配色/字体/组件尺寸。
-   根因：原稿 .phone 限宽 400px，430px 机型左右各露 15px 页面底色；高度 100vh
-   在地址栏/工具栏可见时比可视区高，底部信息条被推下屏。 */
-@media (max-width: 767px) {
-  html, body { background: #ffffff !important; }
-  body { display: flex; justify-content: center; align-items: stretch; overflow: hidden; }
-  .phone {
-    width: 100% !important;
-    max-width: none !important;
-    height: 100vh !important;
-    height: 100dvh !important;
-    height: var(--mao-viewport-height, 100dvh) !important;
-    max-height: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-  }
-  .info-bar { bottom: calc(30px + max(0px, var(--mao-safe-bottom, 0px))); }
-}
-</style>
-
 </head>
 <body>
 <div class="phone">
@@ -380,7 +359,6 @@ body { background: #E0E0E0; display: flex; justify-content: center; font-family:
 
 </div>
 
-<script src="../shared/js/safe-area.js?v=20261218a"></script>
 <script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>
 <script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script>
