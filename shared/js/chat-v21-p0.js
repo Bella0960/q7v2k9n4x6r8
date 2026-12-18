@@ -100,6 +100,34 @@
     var src = safeAvatar(value);
     return src ? ' style="background-image:url(\'' + src.replace(/'/g, "\\'") + '\')"' : '';
   }
+  // P0 对话设置「我」的身份解析（与 R21 旧设置页 syncSelfCard / 双方备注保持一致）：
+  //   1) 会话专属身份：chat_alias_<roleId>.myAlias（对话设置「我的备注」/ 双方备注）
+  //   2) 本机个人资料：PhoneStorage.result.getMyProfile()（myProfile.nickname / avatar）
+  // 绝不读取聊天对象 role 的资料，也不硬编码登录账号名。头像只取本人头像。
+  function selfProfile() {
+    var p = null;
+    try {
+      if (window.PhoneStorage && window.PhoneStorage.result && typeof window.PhoneStorage.result.getMyProfile === 'function') {
+        p = window.PhoneStorage.result.getMyProfile().value;
+      }
+    } catch (_) {}
+    if (!p || typeof p !== 'object') p = profileRaw();
+    return p && typeof p === 'object' ? p : {};
+  }
+  function selfIdentity(roleId) {
+    var p = selfProfile();
+    var alias = readJSON('chat_alias_' + String(roleId == null ? '' : roleId), {});
+    var myAlias = alias && typeof alias === 'object' && typeof alias.myAlias === 'string' ? alias.myAlias.trim() : '';
+    var baseName = String(p.nickname || p.name || '').trim();
+    var handle = String(p.wechatId || p.account || '').trim();
+    return {
+      name: myAlias || baseName || '身份未确认',
+      handle: handle ? '@' + handle.replace(/^@/, '') : 'IDENTITY / PROFILE',
+      avatar: p.avatar || p.avatarUrl || p.portrait || '',
+      confirmed: !!(myAlias || baseName)
+    };
+  }
+  window.v21SelfIdentity = selfIdentity;
   function groups() {
     var list = null;
     try {
@@ -537,7 +565,8 @@
       }
       var role = active.entity || roleById(active.id) || {};
       var name = roleName(role) || active.name;
-      var handle = String(role.wechatId || role.account || ('ID ' + active.id));
+      // 身份区属于「我」：读本人在当前会话的身份（会话专属备注优先，其次 myProfile），不再写聊天对象资料。
+      var self = selfIdentity(active.id);
       var state = chatSettingsState(active.id);
       var rowHtml = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
@@ -551,9 +580,9 @@
         '<div class="scroll">' +
         '<div class="hero"><div class="photo forest"></div><div class="hero-title">对话设置<small>PERSONAL ARCHIVE</small></div></div>' +
         '<div class="pad" style="padding-top:0">' +
-        '<div class="profile-sheet"><span class="small-avatar photo photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
-        '<div><div class="serif" id="settingsName" style="font-size:22px;letter-spacing:2px">' + esc(name) + '</div>' +
-        '<span class="sub">' + esc(handle) + '</span></div></div>' +
+        '<div class="profile-sheet" data-identity="self"><span class="small-avatar photo photo-gray"' + photoStyle(self.avatar) + '></span>' +
+        '<div><div class="serif" id="settingsName" style="font-size:22px;letter-spacing:2px">' + esc(self.name) + '</div>' +
+        '<span class="sub">' + esc(self.handle) + '</span></div></div>' +
         folderHtml('01', '角色与赴约', 'ROLE / DATE',
           rowHtml('01', '角色资料', '[ VIEW ]', "window.viewProfile('" + String(name).replace(/'/g, "\\'") + "')") +
           rowHtml('02', '去线下赴约', '[ OPEN ]', "window.openRoleDate('settings')") +
@@ -945,6 +974,35 @@
       if (page === 'chat') updateChatChrome();
       return result;
     };
+    // R21 样机的 r18SyncSelf() 在演示 members 为空时会把身份卡清成「身份未确认」。
+    // 正式模式下由 v21SelfIdentity 接管身份卡，避免样机逻辑覆盖本人身份。
+    function paintSelfCard() {
+      var card = document.querySelector('#p-chatSettings .profile-sheet[data-identity="self"]');
+      if (!card) return false;
+      var active = activeConversation();
+      var st = window.__MAO_V21_R21_STATE__ || {};
+      var roleId = active && active.type === 'role' ? active.id : (st.contact || '');
+      var self = selfIdentity(roleId);
+      var nameEl = card.querySelector('#settingsName');
+      var photoEl = card.querySelector('.photo');
+      var src = safeAvatar(self.avatar);
+      if (nameEl) nameEl.textContent = self.name;
+      if (photoEl) photoEl.style.backgroundImage = src ? "url('" + src.replace(/'/g, "\\'") + "')" : 'none';
+      delete card.dataset.identityId;
+      return true;
+    }
+    if (typeof window.r18SyncSelf === 'function') {
+      window.r18SyncSelf = function () { paintSelfCard(); };
+    }
+    if (typeof window.syncChatSettings === 'function' && !window.syncChatSettings.__maoFormalSelf) {
+      var prevSyncChatSettings = window.syncChatSettings;
+      window.syncChatSettings = function () {
+        prevSyncChatSettings.apply(this, arguments);
+        // 样机 sync 冲掉正式身份卡时，用正式身份解析结果重绘身份卡（不重排整页）。
+        paintSelfCard();
+      };
+      window.syncChatSettings.__maoFormalSelf = true;
+    }
     var prevRenderChat = window.renderChat;
     window.renderChat = function () {
       var result = prevRenderChat ? prevRenderChat.apply(this, arguments) : undefined;
