@@ -511,7 +511,7 @@
         '聊天页面显示异常时，先记录具体页面、主题名称和操作步骤，再反馈问题。'
       ],
       test: '使用已有旧主题记录的测试账号，刷新聊天列表与详情，确认仍显示 V19，原有角色资料与历史聊天不丢失。',
-      href: '../settings/settings.html?page=09&sub=chat-beauty', action: '打开聊天美化'
+      href: '../beauty/beauty.html', action: '打开聊天美化'
     },
     {
       id: 'forum-moments', category: '社交', title: '论坛与聊天时刻',
@@ -668,9 +668,9 @@
     {id:'app-worldbook',category:'应用',title:'世界书',summary:'用于管理故事世界设定和可供角色引用的资料条目。',location:'桌面 → 世界书。',steps:['打开「世界书」，查看现有世界设定列表。','新增或编辑条目时，先写清条目标题、背景内容和触发线索，再保存。','返回角色聊天，用条目中明确的关键词验证上下文是否能引用该设定。'],test:'新增一条无敏感内容的测试设定，保存后重新进入世界书确认仍存在。',href:'../worldbook/worldbook/worldbook.html',action:'打开世界书'},
     {id:'app-memory',category:'应用',title:'记忆空间',summary:'查看和维护长期记忆；它与当前聊天窗口的最近消息条数不是同一设置。',location:'桌面 → 记忆。',steps:['打开「记忆空间」，确认当前所选角色。','查看当前角色已保存的记忆内容，再按页面提供的编辑入口维护记录。','切换到另一个角色，确认两者记忆不混用。'],test:'分别查看两个角色的记忆列表，确认当前角色切换后内容随角色变化。',href:'../memory-space/memory-original-plus-v5.html',action:'打开记忆空间'},
     {id:'app-forum',category:'社交',title:'论坛',summary:'浏览帖子、话题和互动内容。',location:'桌面 → 论坛。',steps:['打开论坛首页，先认识顶部话题区和内容列表。','选择一条帖子进入详情，阅读正文和评论。','使用页面可见的发布或互动入口前，先确认当前账号/角色身份。'],test:'打开一条帖子详情再返回列表，确认详情正常显示且没有空白页。',href:'../forum/forum.html',action:'打开论坛'},
-    {id:'app-wallet',category:'应用',title:'钱包',summary:'查看 MAOMAO 内的虚拟钱包和应用内模拟交易。',location:'桌面 → 钱包。',steps:['打开钱包，查看当前钱包页面显示的余额和交易信息。','在任何模拟交易前先阅读金额、用途和确认信息。','钱包是应用内模拟数据，不是真实银行账户，不会产生真实付款。'],test:'查看钱包首页及一条交易记录，不进行真实支付或输入银行卡信息。',href:'../wallet/wallet.html',action:'打开钱包'},
+    {id:'app-wallet',category:'应用',title:'钱包',summary:'查看 MAOMAO 内的虚拟钱包和应用内模拟交易。',location:'桌面 → 钱包。',steps:['打开钱包，查看当前钱包页面显示的余额和交易信息。','在任何模拟交易前先阅读金额、用途和确认信息。','钱包是应用内模拟数据，不是真实银行账户，不会产生真实付款。'],test:'查看钱包首页及一条交易记录，不进行真实支付或输入银行卡信息。',href:'../wallet/wallet-satisfied-v1.html',action:'打开钱包'},
     {id:'app-music',category:'应用',title:'音乐',summary:'浏览音乐页面、推荐内容和最近播放。',location:'桌面 → 音乐。',steps:['打开音乐，查看推荐区域和「Recently played」等模块。','从页面可用的音乐条目进入播放或详情。','返回音乐页确认最近播放区域按页面实际数据更新。'],test:'打开音乐页并启动一个可用的示例条目，检查播放控件是否响应。',href:'../music/music.html',action:'打开音乐'},
-    {id:'app-beauty',category:'外观',title:'聊天美化',summary:'单独管理聊天列表和聊天页面外观，不要把外观主题与角色数据设置混在一起。',location:'桌面 → 聊天美化。',steps:['打开「聊天美化」，查看「消息细节美化」和「聊天页面主题」入口。','一次只调整一个区域，预览后再保存。','返回聊天列表与聊天详情分别检查效果。'],test:'更换一项非破坏性的样式设置，确认列表和详情没有出现错位或文字遮挡。',href:'../settings/settings.html?page=09&sub=chat-beauty',action:'打开聊天美化'},
+    {id:'app-beauty',category:'外观',title:'聊天美化',summary:'单独管理聊天列表和聊天页面外观，不要把外观主题与角色数据设置混在一起。',location:'桌面 → 聊天美化。',steps:['打开「聊天美化」，查看「消息细节美化」和「聊天页面主题」入口。','一次只调整一个区域，预览后再保存。','返回聊天列表与聊天详情分别检查效果。'],test:'更换一项非破坏性的样式设置，确认列表和详情没有出现错位或文字遮挡。',href:'../beauty/beauty.html',action:'打开聊天美化'},
     {id:'app-theme-store',category:'外观',title:'主题商城',summary:'挑选并应用聊天列表主题、整套聊天主题、气泡预设和字体方案。',location:'桌面 → 主题商城。',steps:['打开主题商城，查看「聊天列表主题」「整套聊天主题」「聊天气泡预设」「字体方案」。','进入一个分类先预览，再选择需要的方案。','在「我的主题」里查看已保存或已应用的方案。'],test:'只切换一项主题方案，回到聊天列表和聊天详情检查；不满意就恢复原方案。',href:'../theme-store/theme-store.html',action:'打开主题商城'},
     {id:'app-characters',category:'角色',title:'角色库',summary:'创建和管理主角色，进入每个角色独立档案。',location:'桌面 → 角色库。',steps:['打开角色库，查看角色列表。','点开某个角色进入档案；可继续管理头像、基本资料、人设和说话习惯。','使用右上角添加入口创建新主角色，保存后回列表确认。'],test:'打开两位主角色档案，确认头像收藏和生活线数据各自独立。',href:'../worldbook/characters/characters.html',action:'打开角色库'},
     {id:'app-footprint',category:'角色',title:'角色足迹',summary:'按时间查看角色的行程和生活记录。',location:'桌面 → 角色足迹；也可从角色对话设置的 CHAT TOOLS → 足迹进入。',steps:['打开「角色足迹」，查看本周时间线和日期分组。','点开某条足迹记录，阅读当天行程和相关记忆。','切换角色或日期，查看对应记录是否更新。'],test:'打开一条足迹详情再返回时间线，确认页面导航和日期显示正常。',href:'../chat/footprint/footprint.html',action:'打开角色足迹'},
@@ -718,9 +718,9 @@
     ['世界书', 'worldbook/worldbook/worldbook.html', '世界设定与条目'],
     ['记忆', 'memory-space/memory-original-plus-v5.html', '角色长期记忆'],
     ['论坛', 'forum/forum.html', '社区帖子与互动'],
-    ['钱包', 'wallet/wallet.html', '钱包与虚拟交易'],
+    ['钱包', 'wallet/wallet-satisfied-v1.html', '钱包与虚拟交易'],
     ['音乐', 'music/music.html', '音乐播放器'],
-    ['聊天美化', 'settings/settings.html?page=09&sub=chat-beauty', '聊天界面美化'],
+    ['聊天美化', 'beauty/beauty.html', '聊天界面美化'],
     ['主题工作台', 'theme-studio/theme-studio.html', '手机聊天列表、详情及气泡样式编辑'],
     ['主题商城', 'theme-store/theme-store.html', '主题方案'],
     ['角色库', 'worldbook/characters/characters.html', '角色资料、头像收藏与配对'],
