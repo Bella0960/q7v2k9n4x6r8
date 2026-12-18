@@ -1514,7 +1514,15 @@
       if(a==='start'){
         if(!selected.length){hint('请至少选择一个板块。');return;}
         if(!commit()){chooseScreen();return;}
-        close();preparePersonalApps();return;
+        close();preparePersonalApps();
+        const core=global.MaoInspectLife?.getDefault();
+        if(core && core.roleId===roleId && permission && inspectApiConfig()?.apiKey &&
+           accountGuard?.state().accountId===core.accountId){
+          const grant=permission;
+          core.generation.generateIncrementIfDue({isActive:()=>permission===grant})
+            .catch(()=>hint('生活增量未保存，下次查看时重试。'));
+        }
+        return;
       }
       if(a==='all'){
         var beforeSelected=selected.slice();

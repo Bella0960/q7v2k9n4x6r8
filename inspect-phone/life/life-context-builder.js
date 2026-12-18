@@ -1,3 +1,4 @@
+import {lifeSummaries} from './life-memory.js';
 /**
  * 角色生活生成上下文组装器。
  *
@@ -177,6 +178,7 @@ export class LifeContextBuilder {
       if (!root) return { state: null, events: [], warning: null };
       return {
         state: root.state,
+        summaries: lifeSummaries(root),
         events: root.events.slice(-this.limits.events),
         warning: null
       };
@@ -218,12 +220,13 @@ export class LifeContextBuilder {
       worldbooks: worldbooks.items.map(book => ({
         id: book.id,
         name: clip(book.name || book.title, 120),
-        content: clip(book.content || book.text || book.description, this.limits.worldbookChars)
+        content: clip(book.content || book.text || book.description, Math.floor(this.limits.worldbookChars / Math.max(1,worldbooks.items.length)))
       })),
       coreMemories: coreMemories.items.map(item => clip(item.content || item.text || item, 500)),
       longTermMemories: longTermMemories.items.map(item => clip(item.content || item.text || item, 500)),
       recentChat: chat.items,
       recentUserText,
+      lifeMemories: life.summaries || [],
       lifeState: life.state,
       recentEvents: life.events.map(event => ({
         id: event.id,
@@ -270,15 +273,18 @@ export class LifeContextBuilder {
     if (data.role.description) lines.push(`角色设定：${data.role.description}`);
     if (data.recentUserText) lines.push(`用户刚刚关注：${data.recentUserText}`);
 
+    lines.push('长期生活记录', ...data.lifeMemories);
+    lines.push('最近活动与社交状态', JSON.stringify([data.lifeState?.current,data.lifeState?.social]).slice(0,800));
+    lines.push('近期生活事实', ...data.recentEvents.slice(-6).map(e=>[e.type,e.title,e.description].join(' ').slice(0,160)));
     lines.push('\n【显式绑定世界书】');
     if (!data.worldbooks.length) lines.push('（无可用绑定或绑定读取器未配置；不要自行补造世界书）');
     data.worldbooks.forEach((book, i) => lines.push(`${i + 1}. ${book.name}\n${book.content}`));
 
     lines.push('\n【核心记忆】');
-    lines.push(data.coreMemories.length ? data.coreMemories.map(x => `- ${x}`).join('\n') : '（暂无独立核心记忆读取结果）');
+    lines.push(data.coreMemories.length ? data.coreMemories.slice(-4).map(x => `- ${x}`).join('\n') : '（暂无独立核心记忆读取结果）');
 
     lines.push('\n【长期记忆】');
-    lines.push(data.longTermMemories.length ? data.longTermMemories.map(x => `- ${x}`).join('\n') : '（暂无）');
+    lines.push(data.longTermMemories.length ? data.longTermMemories.slice(-4).map(x => `- ${x}`).join('\n') : '（暂无）');
 
     lines.push('\n【近期聊天】');
     lines.push(data.recentChat.length

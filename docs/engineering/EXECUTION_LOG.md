@@ -1713,3 +1713,5 @@ Match V35 cards against separate participant role IDs. Owner and history tests a
 See docs/architecture/round4-life-core/13-owner-life-v35.md. Build and three local Edge page suites passed. Rollback test changes to 6c0036cec. No live invitation authority or deployment.
 ## MAO-1218-B6 (rollback fb7d85fcee12c389568acb57a279b476155d9c9a)
 Batch new order transitions and commit source links atomically. Core apps commerce tests passed using controlled requester. Real model unverified. Next context and browser wiring.
+## MAO-1218-B7 (rollback 838166f7c51f8b06a93a9665b634fc41ccea17ba)
+Connect permission gated increments and role scoped dialogue memory. Core, auth, inspect, chat history tests passed. No live AI or account validation. Next browser regression.

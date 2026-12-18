@@ -124,6 +124,12 @@ export function createLifeCore(options = {}) {
     eventService,
     stateService,
     contextBuilder,
+    assertScope: runtime.document ? () => {
+      const active = resolveInspectAccount(runtime);
+      const card = findRole(roleId, null, runtime.PhoneStorage);
+      if (active !== accountId || !card || (card.ownerAccountId && card.ownerAccountId !== active))
+        throw new LifeError('ROLE_SCOPE_MISMATCH', '角色或会话已变更');
+    } : undefined,
     requester: options.requester,
     PhoneAPI: options.PhoneAPI,
     apiConfig: options.apiConfig,

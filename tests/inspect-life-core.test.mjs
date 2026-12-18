@@ -374,3 +374,18 @@ test('increment batches survive reload, isolate roles and preserve financial sta
   assert.equal(repository.read().events.filter(e=>e.origin==='ai_generated').length,2);
   assert.equal(repository.read().state.finance.lastOrderTransition.status,'refunded');
 });
+
+test('longer life history and dialogue stay in the addressed account and role',async()=>{
+  const {dialogueBackground}=await import('../inspect-phone/life/life-memory.js');
+  const storage=memoryStorage();
+  const {repository,events}=services({storage});
+  const contextBuilder=new LifeContextBuilder({roleId:'role-a',role:{id:'role-a',name:'林'},repository});
+  const generation=new LifeGenerationService({repository,eventService:events,contextBuilder});
+  await generation.commitPlan({summary:'常去的书店',events:[{title:'散步'}]});
+  assert.match((await contextBuilder.build()).userPrompt,/常去的书店/);
+  const runtime={localStorage:storage,InspectPhoneAccountGuard:{state:()=>({mode:'authenticated',accountId:repository.accountId})}};
+  assert.match(dialogueBackground('role-a',runtime),/常去的书店/);
+  assert.equal(dialogueBackground('role-b',runtime),'');
+  runtime.InspectPhoneAccountGuard.state=()=>({mode:'authenticated',accountId:'MAO-AAAAAAAAAAAA'});
+  assert.equal(dialogueBackground('role-a',runtime),'');
+});
