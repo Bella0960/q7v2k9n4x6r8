@@ -9,7 +9,7 @@ test('QA Settings exposes the integrated cloud push control and retains its orig
   const settings = read('settings/settings.html');
   assert.match(settings, /云端推送/);
   assert.match(settings, /pushSwitch/);
-  assert.match(settings, /shared\\/js\\/cloud-push-client\\.js/);
+  assert.match(settings, /shared\/js\/cloud-push-client\.js/);
   assert.ok(existsSync(new URL('../settings/cloud-push.html', import.meta.url)));
 });
 
