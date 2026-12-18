@@ -835,7 +835,7 @@
           }).join('')+'</div><form class="inspect-compose" id="inspectCompose"><input name="message" maxlength="200" placeholder="以角色身份发送消息" autocomplete="off" aria-label="发送消息">'+
             '<button type="submit" '+(pendingChat?'disabled':'')+'>'+(pendingChat?'回复中':'发送')+'</button></form>';
         }else body='<div class="list">'+arr(section.contacts).map(function(c,i){
-          var m=arr(c.messages).slice(-1)[0]||{};return '<button class="item inspect-contact" data-detail="chat" data-index="'+i+'"><span class="inspect-avatar">'+html(c.avatar||c.name.slice(0,1))+'</span><span><strong>'+html(c.name)+'</strong><small>'+html(c.relationship||'')+' · '+html(dateTime(c.lastTime))+' · '+html(m.text||'暂无消息')+'</small></span>'+
+          var m=arr(c.messages).slice(-1)[0]||{};var avRaw=String(c.avatar||'').trim();try{if(avRaw&&((window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(avRaw))||/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avRaw)))avRaw='';}catch(e){avRaw='';}var avHtml=avRaw?'<img src="'+html(avRaw)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">':'';return '<button class="item inspect-contact" data-detail="chat" data-index="'+i+'"><span class="inspect-avatar">'+avHtml+'</span><span><strong>'+html(c.name)+'</strong><small>'+html(c.relationship||'')+' · '+html(dateTime(c.lastTime))+' · '+html(m.text||'暂无消息')+'</small></span>'+
             (num(c.unread,0)>0?'<i class="inspect-unread" aria-label="未读"></i>':'')+'</button>';
         }).join('')+'</div>';
       } else if(current==='moments'){

@@ -17,12 +17,10 @@
   function tap(kind,index,body,css){return '<button type="button" class="nv-tap '+(css||'')+'" data-detail="'+esc(kind)+'" data-index="'+n(index)+'">'+body+'</button>';}
   function displayName(name){var full=String(name||'');return full.replace(/^(高中好友|社团伙伴|同事|室友|表姐|表哥|表弟|表妹|好友|邻居)/,'')||full;}
   function avatar(name,size,image){
-    var label=esc(String(name||'?').slice(0,1));
-    var token=String(name||'').split('').reduce(function(a,c){return(a*31+c.charCodeAt(0))%997;},7)%6;
     var url=String(image||'').trim();
     var safe=/^(https?:\/\/|\/(?!\/)|\.\.\/|\.\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(url);
-    return '<span class="nv-avatar '+(size||'')+' tint-'+token+'">'+
-      (safe?'<img src="'+esc(url)+'" alt="" loading="lazy">':label)+'</span>';
+    return '<span class="nv-avatar '+(size||'')+'"'+(safe?'':' style="background:#dedede"')+'>'+
+      (safe?'<img src="'+esc(url)+'" alt="" loading="lazy">':'')+'</span>';
   }
   function group(title,body){return '<section class="nv-group">'+(title?'<h3>'+esc(title)+'</h3>':'')+body+'</section>';}
   function sourceLine(source){return '<p class="nv-source">'+esc(source||'本地虚构剧情')+' · 不读取真实设备记录</p>';}

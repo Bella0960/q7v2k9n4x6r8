@@ -106,7 +106,7 @@
   }
   .call-portrait-avatar img,
   .fullscreen-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .avatar-fallback { width: 28px; height: 28px; }
+  .avatar-fallback { width: 100%; height: 100%; background: #dedede; display: block; border-radius: inherit; }
 
   .call-card-meta { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; margin-bottom: 14px; }
   .call-card-title { font-size: 0.813rem; font-weight: 700; color: #2C2C2E; letter-spacing: -0.2px; }
@@ -345,20 +345,30 @@
   }
 
   var roleName = (role && role.name) ? role.name : '未知联系人';
-  var roleAvatar = (role && role.avatar) ? role.avatar : '';
+  var roleAvatar = safeAvatarSrc(role && role.avatar);
 
   // 我自己的资料（呼出态白卡头像用我的头像）
   var myProfile = window.PhoneStorage && typeof PhoneStorage.getMyProfile === 'function'
     ? (PhoneStorage.getMyProfile() || {}) : (readJSON('myProfile') || {});
-  var myAvatar = myProfile.avatar || '';
+  var myAvatar = safeAvatarSrc(myProfile.avatar);
 
-  // 无头像时的默认灰色细线条小人 SVG
-  var FALLBACK_SVG = '<svg class="avatar-fallback" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+  // 无头像时的默认纯灰块（无兔子/动物/人物/Emoji/网图）
+  var FALLBACK_HTML = '<span class="avatar-fallback" aria-hidden="true"></span>';
+
+  function safeAvatarSrc(src) {
+    var value = String(src == null ? '' : src).trim();
+    if (!value) return '';
+    try {
+      if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(value)) return '';
+    } catch (e) {}
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value)) return '';
+    if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(value)) return '';
+    return value.replace(/"/g, '&quot;');
+  }
 
   function avatarHTML(src) {
-    return src
-      ? '<img src="' + src + '" alt="">'
-      : FALLBACK_SVG;
+    var safe = safeAvatarSrc(src);
+    return safe ? '<img src="' + safe + '" alt="">' : FALLBACK_HTML;
   }
 
   // ================= 真实数据绑定（按来电/呼出形态区分） =================

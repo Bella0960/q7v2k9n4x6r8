@@ -2811,16 +2811,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         const chatHeaderAvatar = document.getElementById('chat-header-avatar');
         if (chatHeaderAvatar) {
             const headerAvatarSource = String(currentCharacter.avatar || currentCharacter.avatarUrl || '').trim();
-            if (headerAvatarSource) {
-                const headerAvatarImage = document.createElement('img');
-                headerAvatarImage.src = headerAvatarSource;
-                headerAvatarImage.alt = '';
-                chatHeaderAvatar.replaceChildren(headerAvatarImage);
-            } else {
-                const headerAvatarInitial = document.createElement('span');
-                headerAvatarInitial.textContent = Array.from(contactName)[0] || '聊';
-                chatHeaderAvatar.replaceChildren(headerAvatarInitial);
-            }
+            fillAvatar(chatHeaderAvatar, headerAvatarSource, USER_SVG);
         }
 
         const chatTitle = document.getElementById('chat-title');
@@ -3683,8 +3674,8 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             return !!last && last.role === 'system_error' && String(last.text || '') === String(text || '');
         }
 
-        // 头像占位：极细线条 SVG 小人（黑白灰规范，无 Emoji）
-        const USER_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#888888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+        // 头像占位：默认统一为纯灰 #dedede（无兔子/动物/人物/Emoji/网图）。
+        const USER_SVG = '';
 
         // 我的头像：从 myProfile.avatar 实时读取
         // Fix B（头像缓存）：原实现在每条"自己发的消息"渲染时都执行
@@ -3701,7 +3692,10 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 if (raw === _myAvatarCache.raw) return _myAvatarCache.avatar; // 命中缓存，跳过 JSON.parse
                 if (raw) {
                     const parsed = JSON.parse(raw);
-                    const avatar = (parsed && parsed.avatar) || '';
+                    let avatar = (parsed && parsed.avatar) || '';
+                    try {
+                        if (avatar && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(avatar)) avatar = '';
+                    } catch (error) { avatar = ''; }
                     _myAvatarCache = { raw, avatar };
                     return avatar;
                 }
@@ -3757,15 +3751,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 String(latest.avatarAssetId || '') === String(currentCharacter.avatarAssetId || '')) return;
             currentCharacter.avatar = next;
             currentCharacter.avatarAssetId = latest.avatarAssetId || '';
-            if (chatHeaderAvatar) {
-                if (next.startsWith('data:image/') || next.startsWith('blob:') || /^https?:/i.test(next)) {
-                    var image = document.createElement('img');
-                    image.src = next; image.alt = '';
-                    chatHeaderAvatar.replaceChildren(image);
-                } else {
-                    chatHeaderAvatar.textContent = String(latest.name || '').slice(0, 1);
-                }
-            }
+            if (chatHeaderAvatar) fillAvatar(chatHeaderAvatar, next, USER_SVG);
             document.querySelectorAll('.msg-row.received .msg-avatar').forEach(function (node) {
                 fillAvatar(node, next, USER_SVG);
             });
@@ -4602,7 +4588,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 const cdAvSrc = safeUrl(cd.avatar);
                 const cdAv = cdAvSrc
                     ? '<img src="' + escHtml(cdAvSrc) + '" alt="">'
-                    : escHtml(String(cd.name || '?').slice(0, 1));
+                    : '<span class="archive-gray-avatar" aria-hidden="true" style="display:block;width:100%;height:100%;background:#dedede"></span>';
                 bubble.innerHTML = '<div class="msg-card card-share">' +
                     '<div class="card-avatar">' + cdAv + '</div>' +
                     '<div class="card-info"><div class="card-name">' + escHtml(cd.name || '') + '</div>' +
@@ -4703,7 +4689,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                 fillAvatar(avatar, getMyAvatar(), USER_SVG);
             } else if (isError) {
                 avatar.textContent = '!';
-                avatar.style.backgroundColor = '#E5E5EA';
+                avatar.style.backgroundColor = '#dedede';
                 avatar.style.color = '#666666';
             } else {
                 // Group replies show the speaking member's own avatar, not the group cover.
@@ -9545,7 +9531,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     var avSrc = safeUrl(t.avatar);
                     var av = avSrc
                         ? '<img src="' + escHtml(avSrc) + '" alt="">'
-                        : escHtml(String(t.name || '?').slice(0, 1));
+                        : '<span class="archive-gray-avatar" aria-hidden="true" style="display:block;width:100%;height:100%;background:#dedede"></span>';
                     return '<button class="fw-item" type="button" data-id="' + escHtml(t.id) + '" data-name="' + escHtml(t.name) + '">' +
                         '<span class="fw-avatar">' + av + '</span>' +
                         '<span class="fw-name">' + escHtml(t.name) + '</span>' +
@@ -10357,19 +10343,25 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
         // 属性赋值也无法用引号闭合出新的标签。
         function fillAvatar(el, src, fallbackHtml) {
             var s = safeUrl(src);
-            // r91-chat-ui replaces the placeholder SVG with this exact V19
-            // state. Avoid parsing and then removing one SVG per mounted row.
-            if (!s && fallbackHtml === USER_SVG && el.classList.contains('msg-avatar') &&
-                (document.body.classList.contains('archive-v19-private') || document.body.classList.contains('archive-v19-group'))) {
+            try {
+                if (s && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(s)) s = '';
+            } catch (error) { s = ''; }
+            // V19 standardized default: plain gray block, no person SVG / letter / emoji.
+            el.classList.remove('archive-gray-avatar');
+            if (!s) {
                 el.replaceChildren();
                 el.classList.add('archive-gray-avatar');
                 return el;
             }
-            if (!s) { el.innerHTML = fallbackHtml || ''; return el; }
             el.innerHTML = '';
             var img = document.createElement('img');
             img.alt = '';
             img.src = s;
+            img.addEventListener('error', function () {
+                if (img.parentNode !== el) return;
+                el.replaceChildren();
+                el.classList.add('archive-gray-avatar');
+            }, { once: true });
             el.appendChild(img);
             return el;
         }

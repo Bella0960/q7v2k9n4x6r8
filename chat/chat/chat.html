@@ -619,6 +619,16 @@
     height: 100%;
     object-fit: cover;
   }
+  .chat-avatar.archive-gray-avatar,
+  .group-member-avatar.archive-gray-avatar,
+  body.r91-v11-home #chatListContainer .chat-avatar.archive-gray-avatar {
+    background: #dedede !important;
+    color: transparent;
+  }
+  .chat-avatar.archive-gray-avatar > svg,
+  .group-member-avatar.archive-gray-avatar > svg {
+    display: none;
+  }
 
   /* 群聊头像：成员小网格 */
   .chat-avatar.group-avatar {
@@ -1005,7 +1015,20 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
     var CHARACTERS_KEY = 'ai_custom_characters';
     var HIDDEN_CHATS_KEY = 'hidden_chat_dialog_ids';
 
-    var USER_SVG_SMALL = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#555555" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>';
+    var USER_SVG_SMALL = '';
+
+    function isRetiredAvatarSrc(src) {
+      try {
+        if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function') {
+          return PhoneStorage.isRetiredBuiltinAvatar(src);
+        }
+      } catch (e) {}
+      return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(String(src || ''));
+    }
+    function safeAvatarSrc(src) {
+      var s = safeImgSrc(src);
+      return (!s || isRetiredAvatarSrc(s)) ? '' : s;
+    }
 
     var _storage = window.PhoneStorage;
 
@@ -1263,10 +1286,10 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
       return '';
     }
 
-    // 生成头像 HTML：白名单不通过时回落到首字母占位，绝不把不可信值拼进 src
+    // 生成头像 HTML：白名单不通过时返回空内容，由外层纯灰底块承载默认头像
     function avatarHtml(src, name) {
       var s = safeImgSrc(src);
-      return s ? '<img src="' + escapeHtml(s) + '" alt="">' : escapeHtml(String(name || '?').slice(0, 1));
+      return s ? '<img src="' + escapeHtml(s) + '" alt="">' : '';
     }
 
     function renderChatList() {
@@ -1313,17 +1336,16 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
 
       function groupAvatarHTML(g) {
         // 自定义群头像优先（与 chat-settings.html 的 renderGroupAvatar 保持一致）
-        if (g && g.avatar && safeImgSrc(g.avatar)) {
-          return '<img src="' + escapeHtml(safeImgSrc(g.avatar)) + '" alt="">';
+        var customGroupAvatar = g ? safeAvatarSrc(g.avatar) : '';
+        if (customGroupAvatar) {
+          return '<img src="' + escapeHtml(customGroupAvatar) + '" alt="">';
         }
-        var members = g.members || [];
-        if (members.length === 0) {
-          return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
-        }
-        return members.slice(0, 4).map(function(m) {
-          return safeImgSrc(m.avatar)
-            ? '<img src="' + escapeHtml(safeImgSrc(m.avatar)) + '" alt="">'
-            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+        var memberAvatars = (g && Array.isArray(g.members) ? g.members : []).map(function(m) {
+          return safeAvatarSrc(m && m.avatar);
+        }).filter(Boolean).slice(0, 4);
+        if (!memberAvatars.length) return '';
+        return memberAvatars.map(function(src) {
+          return '<img src="' + escapeHtml(src) + '" alt="">';
         }).join('');
       }
 
@@ -1334,13 +1356,15 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
           var alias = localStorage.getItem('chat_group_alias_' + gid);
           if (alias) displayName = alias;
         } catch (e) {}
-        var isCustomAv = !!(g && g.avatar);
+        var isCustomAv = !!(g && safeAvatarSrc(g.avatar));
+        var groupAvHTML = groupAvatarHTML(g);
+        var groupAvClass = 'chat-avatar group-avatar' + (isCustomAv ? ' group-avatar-custom' : '') + (groupAvHTML ? '' : ' archive-gray-avatar');
         var groupMeta = cachedMeta(gid);
         var showUnread = groupMeta.incoming && g.preferences?.muted !== true && groupMeta.time > conversationReadCursor(gid, true);
         var groupPreview = groupMeta.time ? groupMeta.preview : (g.members || []).map(function(m) { return m.name; }).join('、');
         return '' +
           '<div class="chat-slim-card chat-group-card" data-gid="' + escapeHtml(gid) + '">' +
-            '<div class="chat-avatar group-avatar' + (isCustomAv ? ' group-avatar-custom' : '') + '">' + groupAvatarHTML(g) + '</div>' +
+            '<div class="' + groupAvClass + '">' + groupAvHTML + '</div>' +
             '<div class="chat-meta">' +
               '<div class="chat-title-row">' +
                 '<span class="chat-name">' + escapeHtml(displayName) + '</span>' +
@@ -1353,16 +1377,17 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
 
       var rolesHTML = roles.map(function (role) {
         var name = role.name || '角色';
-        var avatarInner = safeImgSrc(role.avatar)
-          ? '<img src="' + escapeHtml(safeImgSrc(role.avatar)) + '" alt="">'
-          : USER_SVG_SMALL;
+        var avSrc = safeAvatarSrc(role.avatar);
+        var avatarInner = avSrc
+          ? '<img src="' + escapeHtml(avSrc) + '" alt="">'
+          : '';
         var messageMeta = cachedMeta(role.id);
         var showUnread = messageMeta.incoming &&
           messageMeta.time > conversationReadCursor(role.id, false);
 
         return '' +
           '<div class="chat-slim-card" data-id="' + escapeHtml(role.id) + '">' +
-            '<div class="chat-avatar">' + avatarInner + '</div>' +
+            '<div class="chat-avatar' + (avSrc ? '' : ' archive-gray-avatar') + '">' + avatarInner + '</div>' +
             '<div class="chat-meta">' +
               '<div class="chat-title-row">' +
                 '<span class="chat-name">' + escapeHtml(name) + '</span>' +
@@ -1389,7 +1414,7 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
         var hasMessages = conversation.lastMessageAt !== null;
         return '' +
           '<div class="chat-slim-card chat-real-card" data-real-peer="' + escapeHtml(conversation.id) + '">' +
-            '<div class="chat-avatar">' + escapeHtml(Array.from(name)[0] || '?') + '</div>' +
+            '<div class="chat-avatar archive-gray-avatar"></div>' +
             '<div class="chat-meta">' +
               '<div class="chat-title-row">' +
                 '<span class="chat-name">' + escapeHtml(name) + '</span>' +
@@ -1530,12 +1555,12 @@ body.r91-v11-home .r21-desktop-return:focus-visible{outline:none;text-decoration
         }
         membersList.innerHTML = roles.map(function(r) {
           var id = String(r.id);
-          var safeAvatar = safeImgSrc(r.avatar);
+          var safeAvatar = safeAvatarSrc(r.avatar);
           var av = safeAvatar
             ? '<img src="' + escapeHtml(safeAvatar) + '" alt="">'
-            : '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+            : '';
           return '<div class="group-member-item" data-id="' + escapeHtml(id) + '">' +
-            '<div class="group-member-avatar">' + av + '</div>' +
+            '<div class="group-member-avatar' + (safeAvatar ? '' : ' archive-gray-avatar') + '">' + av + '</div>' +
             '<div class="group-member-name">' + escapeHtml(String(r.name || '未命名')) + '</div>' +
             '<div class="group-member-check"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>' +
             '</div>';

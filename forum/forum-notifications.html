@@ -158,16 +158,20 @@
   };
 
   function renderAvatarHtml(n) {
-    if (n.actorAvatar) {
-      return '<div class="n-avatar"><img src="' + escapeHtml(n.actorAvatar) + '" alt=""></div>';
+    function safeNoticeAvatar(src) {
+      var value = String(src == null ? '' : src).trim();
+      if (!value) return '';
+      try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(value)) return ''; } catch (e) {}
+      if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value)) return '';
+      if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(value)) return '';
+      return value;
     }
-    // 旧 forum 通知可能只给了 n.avatar（颜色）和 n.name
-    if (n.avatar && typeof n.avatar === 'string' && n.avatar.indexOf('#') === 0) {
-      return '<div class="n-avatar" style="background:' + escapeHtml(n.avatar) + '">' + escapeHtml((n.name || 'U')[0]) + '</div>';
+    var avatarSrc = safeNoticeAvatar(n.actorAvatar);
+    if (avatarSrc) {
+      return '<div class="n-avatar"><img src="' + escapeHtml(avatarSrc) + '" alt=""></div>';
     }
-    // 兜底：按名字首字 + 固定灰色
-    var firstChar = (n.actorName || n.name || 'U')[0];
-    return '<div class="n-avatar" style="background:#C7C7CC;">' + escapeHtml(firstChar) + '</div>';
+    // 无自定义头像：统一纯灰块（不显示首字、动物、人物、Emoji 或随机网图）
+    return '<div class="n-avatar archive-gray-avatar" style="background:#dedede"></div>';
   }
 
   function render() {

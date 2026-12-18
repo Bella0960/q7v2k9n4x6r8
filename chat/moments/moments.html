@@ -189,11 +189,11 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
             background-position: right 8px center;
         }
 
-        /* 封面头像：有图显图，无图浅灰圆角方块 + 细线条 SVG 占位 */
+        /* 封面头像：有图显图，无图统一纯灰 #dedede */
         .cover-avatar-left {
             width: 58px;
             height: 58px;
-            background: #E5E5EA;
+            background: #dedede;
             border-radius: 14px;
             display: flex;
             align-items: center;
@@ -241,7 +241,7 @@ a:active, button:active, [role="button"]:active { transform: scale(0.97); }</sty
         .post-item .moment-avatar {
             width: 32px;
             height: 32px;
-            background-color: #E5E5EA;
+            background-color: #dedede;
             border-radius: 10px;
             overflow: hidden;
             flex-shrink: 0;
@@ -659,7 +659,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
             </div>
 
             <div class="archive-moments-profile">
-                <div class="archive-moments-identity"><div class="archive-moments-portrait"><span class="archive-moments-id" id="archiveMomentsId"></span><div class="cover-avatar-left" id="coverAvatar"><svg viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div>
+                <div class="archive-moments-identity"><div class="archive-moments-portrait"><span class="archive-moments-id" id="archiveMomentsId"></span><div class="cover-avatar-left archive-gray-avatar" id="coverAvatar"></div>
                 
                 </div><div><div class="archive-moments-name" id="wechatCoverName"></div><span class="archive-moments-mono" id="archiveMomentsHandle"></span></div></div>
                 <div class="archive-moments-stats"><div><strong id="archivePostCount">00</strong><small>POSTS</small></div><div><strong id="archiveFriendCount">00</strong><small>FRIENDS</small></div></div>
@@ -743,21 +743,29 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
         }
 
         /* ================= 工具 ================= */
-        // 头像：有图显图，无图灰色 SVG 小人（禁止文字/Emoji）
-        var AVATAR_FALLBACK_SVG =
-            '<svg viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-        function avatarHTML(avatar) {
-            if (avatar) {
-                return '<div class="moment-avatar"><img src="' + avatar + '" alt="" onerror="window.__momentAvatarFallback && window.__momentAvatarFallback(this)"></div>';
-            }
-            return '<div class="moment-avatar">' + AVATAR_FALLBACK_SVG + '</div>';
+        // 头像：有自定义图显图；无图或旧内置头像统一纯灰 #dedede（无兔子/动物/人物/Emoji/网图）
+        function safeAvatarSrc(avatar) {
+            var src = String(avatar == null ? '' : avatar).trim();
+            if (!src) return '';
+            try {
+                if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(src)) return '';
+            } catch (e) {}
+            if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src)) return '';
+            if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(src)) return '';
+            return src.replace(/"/g, '&quot;');
         }
-        // 图片地址失效时自动换回灰色 SVG，绝不白屏
+        function avatarHTML(avatar) {
+            var src = safeAvatarSrc(avatar);
+            if (src) {
+                return '<div class="moment-avatar"><img src="' + src + '" alt="" onerror="window.__momentAvatarFallback && window.__momentAvatarFallback(this)"></div>';
+            }
+            return '<div class="moment-avatar archive-gray-avatar"></div>';
+        }
+        // 图片地址失效时自动换回纯灰块，绝不白屏或回退人物图标
         window.__momentAvatarFallback = function (img) {
             try {
                 var box = img.parentNode;
-                if (box) box.innerHTML = AVATAR_FALLBACK_SVG;
+                if (box) { box.replaceChildren(); box.classList.add('archive-gray-avatar'); }
             } catch (e) {}
         };
 
@@ -765,7 +773,7 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
         function getMyInfo() {
             if (_storage) {
                 var p = _storage.getMyProfile();
-                if (p) return { id: p.id || 'me', name: p.nickname || '我', avatar: p.avatar || '' };
+                if (p) return { id: p.id || 'me', name: p.nickname || '我', avatar: safeAvatarSrc(p.avatar || '') };
             }
             return { id: 'me', name: '我', avatar: '' };
         }
@@ -1546,11 +1554,20 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
                 if (store) store.get().then(function (source) {
                     if (revision === coverRevision && source) displayCover(source);
                 }).catch(function () {});
-                if (p.avatar) {
-                    avatarBox.innerHTML = '<img src="' + p.avatar + '" alt="">';
-                } else {
-                    avatarBox.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-                        '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+                var coverAvatarSrc = safeAvatarSrc(p.avatar);
+                avatarBox.replaceChildren();
+                avatarBox.classList.add('archive-gray-avatar');
+                if (coverAvatarSrc) {
+                    var coverAvatarImg = document.createElement('img');
+                    coverAvatarImg.alt = '';
+                    coverAvatarImg.src = coverAvatarSrc;
+                    coverAvatarImg.addEventListener('error', function () {
+                        if (coverAvatarImg.parentNode !== avatarBox) return;
+                        avatarBox.replaceChildren();
+                        avatarBox.classList.add('archive-gray-avatar');
+                    }, { once: true });
+                    avatarBox.replaceChildren(coverAvatarImg);
+                    avatarBox.classList.remove('archive-gray-avatar');
                 }
             }
 

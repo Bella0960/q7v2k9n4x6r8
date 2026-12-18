@@ -280,18 +280,22 @@ try {
     assert.equal(bView.wishes.length, 0, 'B 不能看到 A 的心愿或原稿假心愿');
     assert.equal(bView.logs.some(l => l.includes('初雪的日子') || l.includes('在听歌')), false);
     assert.ok(bView.logs.some(l => l.includes('双人同频状态')));
-    // 邀请默认头像也是纯色底首字，不是兔子
+    // 邀请默认头像是纯灰占位，不是兔子或首字
     await page.locator('.info-text > div:last-child').click();
     await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
     const invDefault = await page.evaluate(() => ({
       avMe: inviteAvatarMe.style.backgroundImage, avMeText: inviteAvatarMe.textContent,
-      avPartner: inviteAvatarPartner.style.backgroundImage, avPartnerText: inviteAvatarPartner.textContent
+      avPartner: inviteAvatarPartner.style.backgroundImage, avPartnerText: inviteAvatarPartner.textContent,
+      avMeBg: getComputedStyle(inviteAvatarMe).backgroundColor,
+      avPartnerBg: getComputedStyle(inviteAvatarPartner).backgroundColor
     }));
     assert.equal(invDefault.avMe, '');
     assert.equal(invDefault.avPartner, '');
-    assert.equal(invDefault.avMeText.trim().length, 1);
-    assert.equal(invDefault.avPartnerText.trim().length, 1);
+    assert.equal(invDefault.avMeText, '');
+    assert.equal(invDefault.avPartnerText, '');
+    assert.equal(invDefault.avMeBg, 'rgb(222, 222, 222)');
+    assert.equal(invDefault.avPartnerBg, 'rgb(222, 222, 222)');
     await page.locator('.invite-close').click();
 
     // 无效深链与冲突参数：禁止落库，禁止回退到 default
@@ -494,11 +498,16 @@ try {
     await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
     const av = await page.evaluate(() => ({
       a: inviteAvatarMe.style.backgroundImage, aText: inviteAvatarMe.textContent,
-      b: inviteAvatarPartner.style.backgroundImage, bText: inviteAvatarPartner.textContent
+      b: inviteAvatarPartner.style.backgroundImage, bText: inviteAvatarPartner.textContent,
+      aBg: getComputedStyle(inviteAvatarMe).backgroundColor,
+      bBg: getComputedStyle(inviteAvatarPartner).backgroundColor
     }));
     assert.equal(av.a, '');
     assert.equal(av.b, '');
-    assert.ok(av.aText.trim().length === 1 && av.bText.trim().length === 1);
+    assert.equal(av.aText, '');
+    assert.equal(av.bText, '');
+    assert.equal(av.aBg, 'rgb(222, 222, 222)');
+    assert.equal(av.bBg, 'rgb(222, 222, 222)');
     assert.deepEqual(dialogs, [], '注入内容不得触发任何弹窗');
     assert.deepEqual(errors, []);
     pass('avatar-injection-and-retired-bunny-blocked');

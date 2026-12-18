@@ -169,38 +169,86 @@
     };
 
     // 我（玩家 profile）
-    // 新安装或旧资料没有头像时，从三款内置头像中自动分配一款。
-    // 只补空头像；用户已上传或选择的头像永远优先。
-    var DEFAULT_AVATAR_PRESETS = [
-        { id: "bunny", name: "兔子", dataUrl: "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Cellipse%20cx%3D%2268.75%22%20cy%3D%2250%22%20rx%3D%2215.625%22%20ry%3D%2243.75%22%20fill%3D%22%23e8e8ea%22%20transform%3D%22rotate(-8%2068.75%2050)%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22131.25%22%20cy%3D%2250%22%20rx%3D%2215.625%22%20ry%3D%2243.75%22%20fill%3D%22%23e8e8ea%22%20transform%3D%22rotate(8%20131.25%2050)%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22118.75%22%20rx%3D%2262.5%22%20ry%3D%2256.25%22%20fill%3D%22%23f5f5f6%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2278.125%22%20cy%3D%22118.75%22%20r%3D%226.25%22%20fill%3D%22%23555%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22121.875%22%20cy%3D%22118.75%22%20r%3D%226.25%22%20fill%3D%22%23555%22%2F%3E%0A%3C%2Fsvg%3E" },
-        { id: "cat", name: "眼镜猫", dataUrl: "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Ccircle%20cx%3D%22100%22%20cy%3D%22100%22%20r%3D%22100%22%20fill%3D%22%23f5f5f6%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M44%2068%20L32%2020%20L76%2044%20Z%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M156%2068%20L168%2020%20L124%2044%20Z%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22106%22%20rx%3D%2268%22%20ry%3D%2262%22%20fill%3D%22%23fafafb%22%2F%3E%0A%20%20%3Crect%20x%3D%2244%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Crect%20x%3D%22106%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cline%20x1%3D%2294%22%20y1%3D%22103%22%20x2%3D%22106%22%20y2%3D%22103%22%20stroke%3D%22%23222%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2272%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23222%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22128%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23222%22%2F%3E%0A%3C%2Fsvg%3E" },
-        { id: "cat-dark", name: "深色眼镜猫", dataUrl: "data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%22200%22%20height%3D%22200%22%3E%0A%20%20%3Ccircle%20cx%3D%22100%22%20cy%3D%22100%22%20r%3D%22100%22%20fill%3D%22%23e8e8ea%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M44%2068%20L32%2020%20L76%2044%20Z%22%20fill%3D%22%23c8c8ca%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M156%2068%20L168%2020%20L124%2044%20Z%22%20fill%3D%22%23c8c8ca%22%2F%3E%0A%20%20%3Cellipse%20cx%3D%22100%22%20cy%3D%22106%22%20rx%3D%2268%22%20ry%3D%2262%22%20fill%3D%22%23e0e0e2%22%2F%3E%0A%20%20%3Crect%20x%3D%2244%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Crect%20x%3D%22106%22%20y%3D%2286%22%20width%3D%2250%22%20height%3D%2238%22%20rx%3D%2212%22%20fill%3D%22none%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Cline%20x1%3D%2294%22%20y1%3D%22103%22%20x2%3D%22106%22%20y2%3D%22103%22%20stroke%3D%22%23333%22%20stroke-width%3D%226%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%2272%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23333%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22128%22%20cy%3D%22103%22%20r%3D%226%22%20fill%3D%22%23333%22%2F%3E%0A%3C%2Fsvg%3E" }
+    // 2026-12-18: 系统内置兔子/眼镜猫默认头像已彻底移除。
+    // 新资料默认头像为空，由界面统一显示纯灰 #dedede；绝不随机分配任何动物、人物、Emoji 或网图。
+    // 旧的兔子/猫预设头像仍可识别并仅清理这些系统内置值；用户上传头像与角色自定义头像原样保留。
+    var RETIRED_AVATAR_HASHES = [
+        "855:575332027:3708955492",
+        "1271:2464494304:2778812715",
+        "1271:3050287874:3216348523"
     ];
-
-    NS.getDefaultAvatarPresets = function () {
-        return DEFAULT_AVATAR_PRESETS.map(function (item) {
-            return { id: item.id, name: item.name, dataUrl: item.dataUrl };
-        });
-    };
-
-    NS.ensureDefaultMyAvatar = function () {
-        var profile = NS.rawGet('myProfile', null);
-        if (!profile || typeof profile !== 'object' || Array.isArray(profile)) profile = {};
-        if (typeof profile.avatar === 'string' && profile.avatar.trim()) return profile;
-
-        var index = 0;
+    function retiredAvatarHash(src) {
+        var a = 2166136261, b = 0;
+        for (var i = 0; i < src.length; i++) {
+            var c = src.charCodeAt(i);
+            a = Math.imul(a ^ c, 16777619) >>> 0;
+            b = (Math.imul(b, 31) + c) >>> 0;
+        }
+        return src.length + ':' + a + ':' + b;
+    }
+    NS.isRetiredBuiltinAvatar = function (value) {
+        var src = String(value == null ? '' : value).trim();
+        if (!src) return false;
+        if (/^data:image\/svg\+xml[;,]/i.test(src)) {
+            if (RETIRED_AVATAR_HASHES.indexOf(retiredAvatarHash(src)) !== -1) return true;
+            var decoded = src;
+            try { decoded = decodeURIComponent(src); } catch (error) {}
+            if (/viewBox\s*=\s*["']0 0 200 200["']/i.test(decoded) && (
+                /<ellipse[^>]*cx\s*=\s*["']68\.75["']/i.test(decoded) ||
+                /M44\s+68\s+L32\s+20\s+L76\s+44\s+Z/i.test(decoded) ||
+                /M156\s+68\s+L168\s+20\s+L124\s+44\s+Z/i.test(decoded)
+            )) return true;
+        }
+        if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src)) return true;
         try {
-            index = Math.floor(Math.random() * DEFAULT_AVATAR_PRESETS.length);
+            var base = (typeof document !== 'undefined' && document.baseURI) ? document.baseURI : 'http://127.0.0.1/';
+            var url = new URL(src, base);
+            var baseUrl = new URL(base);
+            if (url.origin === baseUrl.origin && /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg$/i.test(url.pathname)) return true;
         } catch (error) {}
-        if (index < 0 || index >= DEFAULT_AVATAR_PRESETS.length) index = 0;
-
-        profile.avatar = DEFAULT_AVATAR_PRESETS[index].dataUrl;
-        if (!NS.rawSet('myProfile', profile)) {
-            console.warn('[PhoneStorage] default avatar could not be persisted');
+        return false;
+    };
+    NS.getDefaultAvatarPresets = function () { return []; };
+    NS.ensureDefaultMyAvatar = function () {
+        var raw = null;
+        try { raw = localStorage.getItem('myProfile'); } catch (error) {}
+        if (raw == null) return {};
+        var profile;
+        try { profile = JSON.parse(raw); } catch (error) { return {}; }
+        if (!profile || typeof profile !== 'object' || Array.isArray(profile)) return {};
+        if (NS.isRetiredBuiltinAvatar(profile.avatar)) {
+            profile.avatar = '';
+            if (!NS.rawSet('myProfile', profile)) {
+                console.warn('[PhoneStorage] retired avatar cleanup could not be persisted');
+            }
         }
         return profile;
     };
-
+    NS.migrateRetiredBuiltinAvatars = function () {
+        NS.ensureDefaultMyAvatar();
+        var chars = NS.rawGet('ai_custom_characters', null);
+        if (Array.isArray(chars)) {
+            var charsChanged = false;
+            chars.forEach(function (item) {
+                if (item && typeof item === 'object' && !Array.isArray(item) && NS.isRetiredBuiltinAvatar(item.avatar)) {
+                    item.avatar = '';
+                    charsChanged = true;
+                }
+            });
+            if (charsChanged) NS.rawSet('ai_custom_characters', chars);
+        }
+        var groups = NS.rawGet('phone_groups', null);
+        if (Array.isArray(groups)) {
+            var groupsChanged = false;
+            groups.forEach(function (group) {
+                if (group && typeof group === 'object' && !Array.isArray(group) && NS.isRetiredBuiltinAvatar(group.avatar)) {
+                    group.avatar = '';
+                    groupsChanged = true;
+                }
+            });
+            if (groupsChanged) NS.rawSet('phone_groups', groups);
+        }
+    };
     NS.getMyProfile = function () {
         return NS.ensureDefaultMyAvatar();
     };
@@ -209,9 +257,9 @@
         NS.rawSet('myProfile', profile || {});
     };
 
-    // 早期初始化：让直接读取 myProfile 的旧页面也能拿到已分配头像。
-    try { NS.ensureDefaultMyAvatar(); } catch (error) {
-        console.warn('[PhoneStorage] default avatar initialization skipped', error);
+    // 早期初始化：清理历史遗留的系统内置动物头像（仅清系统值，保留自定义头像），不自动分配新头像。
+    try { NS.migrateRetiredBuiltinAvatars(); } catch (error) {
+        console.warn('[PhoneStorage] retired avatar migration skipped', error);
     }
 
     // 世界书

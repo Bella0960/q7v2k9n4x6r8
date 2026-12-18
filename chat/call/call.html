@@ -386,20 +386,23 @@
   var displayName = isGroupCall
     ? ((currentGroup && currentGroup.name) || '群聊')
     : ((character && character.name) ? character.name : '未知联系人');
-  var avatarSrc = character && character.avatar ? character.avatar : '';
-  var myAvatarSrc = myProfile.avatar || '';
-  var myInitial = (myProfile.nickname || '我').trim().charAt(0) || '我';
-  var roleInitial = displayName.charAt(0) || '?';
+  function isRetiredCallAvatar(src) {
+    var value = String(src || '');
+    try { if (window.PhoneStorage && PhoneStorage.isRetiredBuiltinAvatar && PhoneStorage.isRetiredBuiltinAvatar(value)) return true; } catch (e) {}
+    return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value);
+  }
+  var avatarSrc = character && character.avatar && !isRetiredCallAvatar(character.avatar) ? character.avatar : '';
+  var myAvatarSrc = myProfile.avatar && !isRetiredCallAvatar(myProfile.avatar) ? myProfile.avatar : '';
 
-  function avatarHTML(src, initial) {
-    return src ? '<img src="' + src + '" alt="">' : '<span>' + initial + '</span>';
+  function avatarHTML(src) {
+    return src ? '<img src="' + src + '" alt="">' : '<span class="archive-gray-avatar" aria-hidden="true" style="display:block;width:100%;height:100%;background:#dedede"></span>';
   }
 
   // ================= 渲染基础信息 =================
   document.getElementById('callName').textContent = displayName;
-  document.getElementById('mainAvatar').innerHTML = avatarHTML(avatarSrc, roleInitial);
-  document.getElementById('remoteAvatar').innerHTML = avatarHTML(avatarSrc, roleInitial);
-  document.getElementById('selfPip').innerHTML = avatarHTML(myAvatarSrc, myInitial);
+  document.getElementById('mainAvatar').innerHTML = avatarHTML(avatarSrc);
+  document.getElementById('remoteAvatar').innerHTML = avatarHTML(avatarSrc);
+  document.getElementById('selfPip').innerHTML = avatarHTML(myAvatarSrc);
 
   function escapeCallHtml(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
@@ -418,16 +421,16 @@
         if (Array.isArray(roles)) role = roles.find(function (item) { return item && String(item.id) === String(member.id); }) || null;
         var name = String(member.nickname || member.name || (role && role.name) || '群成员');
         var avatar = String(member.avatar || (role && role.avatar) || '');
-        var initials = escapeCallHtml(name.trim().charAt(0) || '群');
-        var avatarMarkup = avatar ? '<img src="' + escapeCallHtml(avatar) + '" alt="">' : initials;
+        if (isRetiredCallAvatar(avatar)) avatar = '';
+        var avatarMarkup = avatar ? '<img src="' + escapeCallHtml(avatar) + '" alt="">' : '';
         var roleLabel = String(member.title || (member.isAdmin ? '管理员' : (String(currentGroup && currentGroup.ownerId || '') === String(member.id) ? '群主' : '群成员')));
         return '<div class="group-participant' + (index === 0 ? ' is-active' : '') + '">' +
-          '<div class="group-participant-avatar">' + avatarMarkup + '</div>' +
+          '<div class="group-participant-avatar"' + (avatar ? '' : ' style="background:#dedede"') + '>' + avatarMarkup + '</div>' +
           '<div class="group-participant-name">' + escapeCallHtml(name) + '</div>' +
           '<div class="group-participant-role">' + escapeCallHtml(roleLabel) + '</div></div>';
       }).join('');
       if (!groupMembers.length) {
-        groupGrid.innerHTML = '<div class="group-participant"><div class="group-participant-avatar">群</div><div class="group-participant-name">暂无群成员</div><div class="group-participant-role">可在群设置中添加角色</div></div>';
+        groupGrid.innerHTML = '<div class="group-participant"><div class="group-participant-avatar" style="background:#dedede"></div><div class="group-participant-name">暂无群成员</div><div class="group-participant-role">可在群设置中添加角色</div></div>';
       }
     }
     document.getElementById('callStatus').textContent = '正在呼叫群成员…';

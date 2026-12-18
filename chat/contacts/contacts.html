@@ -129,7 +129,7 @@
     height: 36px;
     border-radius: 6px;
     overflow: hidden;
-    background: #EDEDED;
+    background: #dedede;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -241,7 +241,7 @@ body.r91-v11-contacts .quick-entry-label{font:13px 'Songti SC','STSong','SimSun'
 body.r91-v11-contacts .contact-section-title{font:20px 'Courier New',monospace!important;letter-spacing:2px;background:transparent!important;border-bottom:1px dashed #eaeaea!important;padding:0 0 4px!important;margin:18px 0 0!important}
 body.r91-v11-contacts .contact-item{display:block!important;padding:0!important;margin:0!important;border:0!important;border-bottom:1px dashed #ededed!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
 .archive-contact-head{width:100%;display:flex;align-items:center;gap:12px;padding:13px 0;min-height:72px;border:0;background:transparent;text-align:left;color:inherit}.archive-contact-portrait{position:relative;width:40px;flex:0 0 40px}.archive-contact-id{position:absolute;top:-9px;left:0;font:7px 'Courier New',monospace;color:#aaa;z-index:1}
-body.r91-v11-contacts .contact-avatar{width:40px!important;height:48px!important;border:0!important;border-radius:2px!important;background:#e5e5e5!important;box-shadow:none!important;filter:grayscale(100%);margin:0!important}
+body.r91-v11-contacts .contact-avatar{width:40px!important;height:48px!important;border:0!important;border-radius:2px!important;background:#dedede!important;box-shadow:none!important;filter:grayscale(100%);margin:0!important}
 body.r91-v11-contacts .contact-avatar img{border-radius:0!important;object-fit:cover}
 body.r91-v11-contacts .contact-info{flex:1;min-width:0}.archive-contact-meta{font:8px 'Courier New',monospace;color:#999;letter-spacing:1px}
 body.r91-v11-contacts .contact-name{font:15px 'Songti SC','STSong','SimSun',serif!important;letter-spacing:1px;margin-bottom:5px}
@@ -338,7 +338,7 @@ body.r91-v11-contacts .contact-name{font:15px 'Songti SC','STSong','SimSun',seri
 
     function avatarFallback(name) {
       var ch = (name || '角').charAt(0);
-      return '<div class="contact-avatar">' + escapeHtml(ch) + '</div>';
+      return '<div class="contact-avatar archive-gray-avatar" style="background:#dedede"></div>';
     }
 
     function contactInitial(role) {
@@ -431,8 +431,11 @@ body.r91-v11-contacts .contact-name{font:15px 'Songti SC','STSong','SimSun',seri
           '<div class="contact-section-title">' + letter + '</div>';
         html += groups[letter].map(function(role){
           var name = role.name || '角色';
-          var avatar = role.avatar
-            ? '<div class="contact-avatar"><img src="' + escapeHtml(role.avatar) + '" alt=""></div>'
+          var avatarSrc = String(role.avatar || '').trim();
+          try { if (window.PhoneStorage && PhoneStorage.isRetiredBuiltinAvatar && PhoneStorage.isRetiredBuiltinAvatar(avatarSrc)) avatarSrc = ''; } catch (e) {}
+          if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avatarSrc)) avatarSrc = '';
+          var avatar = avatarSrc
+            ? '<div class="contact-avatar"><img src="' + escapeHtml(avatarSrc) + '" alt=""></div>'
             : avatarFallback(name);
           return '<div class="contact-item" data-id="' + escapeHtml(role.id) + '">' +
             avatar + '<div class="contact-info"><div class="contact-name">' + escapeHtml(name) + '</div></div>' +

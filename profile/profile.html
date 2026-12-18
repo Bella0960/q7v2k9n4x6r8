@@ -431,6 +431,7 @@ body.r91-v11-profile .profile-content{position:relative!important;inset:auto!imp
                 avatarBox.classList.add('archive-gray-avatar');
             }
             var avatarUrl = typeof profile.avatar === 'string' ? profile.avatar.trim() : '';
+            if (_storage && typeof _storage.isRetiredBuiltinAvatar === 'function' && _storage.isRetiredBuiltinAvatar(avatarUrl)) avatarUrl = '';
             if (/^(data:image\/(?:png|jpe?g|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(avatarUrl)) {
                 var avatarImg = document.createElement('img');
                 avatarImg.alt = '头像';

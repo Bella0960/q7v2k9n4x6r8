@@ -502,17 +502,20 @@ function rand(a,b){return a+Math.random()*(b-a)}
 
 /* ========== 主播形象 ========== */
 function renderHost(){
-  const initial=(me.name||'?').slice(0,1);
   $('hostNameTop').textContent=me.name+' 的直播间';
   document.title=me.name+' 的直播间 · MAOER';
   const p=$('hostPortrait');
   const t=$('hostAvatarTop');
-  if(me.avatar){
-    p.innerHTML='<img src="'+me.avatar+'" alt="">';
-    t.innerHTML='<img src="'+me.avatar+'" alt="">';
+  const rawAvatar=String(me.avatar||'');
+  let retired=false;
+  try{retired=!!(window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(rawAvatar));}catch(e){}
+  const hostAvatar=(rawAvatar&&!retired&&!/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(rawAvatar))?rawAvatar:'';
+  if(hostAvatar){
+    p.textContent='';p.style.backgroundImage='url("'+hostAvatar.replace(/["\\]/g,'')+'")';
+    t.textContent='';t.style.backgroundImage='url("'+hostAvatar.replace(/["\\]/g,'')+'")';
   }else{
-    p.textContent=initial;
-    t.textContent=initial;
+    p.textContent='';p.style.backgroundImage='none';p.style.backgroundColor='#dedede';
+    t.textContent='';t.style.backgroundImage='none';t.style.backgroundColor='#dedede';
   }
   $('roomTitle').textContent=pick(ROOM_TITLES);
 }

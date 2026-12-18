@@ -38,7 +38,7 @@
   }
   .avatar {
     width: 40px; height: 40px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
-    background: #111; color: #fff;
+    background: #dedede; color: transparent;
     display: flex; align-items: center; justify-content: center;
     font-size: 0.938rem; font-weight: 600;
   }
@@ -261,7 +261,7 @@
       <button class="back-btn" onclick="window.location.href='../index.html'">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2.5" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
-      <div class="avatar" id="financeUserAvatar">我</div>
+      <div class="avatar archive-gray-avatar" id="financeUserAvatar"></div>
       <div>
         <div class="hello">Hello,</div>
         <div class="name">我的账本</div>
@@ -545,11 +545,19 @@
     var profile = window.PhoneStorage && typeof PhoneStorage.getMyProfile === 'function'
       ? PhoneStorage.getMyProfile() : {};
     var src = profile && typeof profile.avatar === 'string' ? profile.avatar : '';
+    try {
+      if (src && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(src)) src = '';
+    } catch (err) { src = ''; }
+    function showGray() { avatarEl.replaceChildren(); avatarEl.classList.add('archive-gray-avatar'); }
     if (src && /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.|\/)/i.test(src)) {
       var image = document.createElement('img');
       image.src = src;
       image.alt = '';
+      image.addEventListener('error', function () { if (image.parentNode === avatarEl) showGray(); }, { once: true });
       avatarEl.replaceChildren(image);
+      avatarEl.classList.remove('archive-gray-avatar');
+    } else {
+      showGray();
     }
   } catch (e) {}
 })();

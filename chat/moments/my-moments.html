@@ -132,7 +132,7 @@
   }
   .profile-avatar {
     width: 63px; height: 63px;
-    background: #E9E9EE;
+    background: #dedede;
     border-radius: 50%;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 4px 14px rgba(0,0,0,0.10);
@@ -392,7 +392,7 @@
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    background: #F2F2F7;
+    background: #dedede;
     overflow: hidden;
     flex-shrink: 0;
     display: flex;
@@ -585,9 +585,17 @@
     var MY_HOME_COVER_KEY = 'my_home_cover_v1';
     var MY_HOME_COVER_MIGRATED_KEY = 'my_home_cover_migrated_v1';
 
-    var AVATAR_FALLBACK_SVG =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-      '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    // 默认头像统一纯灰 #dedede（无兔子/动物/人物/Emoji/网图），仅保留用户自定义图
+    function safeAvatarSrc(avatar) {
+      var src = String(avatar == null ? '' : avatar).trim();
+      if (!src) return '';
+      try {
+        if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(src)) return '';
+      } catch (e) {}
+      if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src)) return '';
+      if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\/(?!\/)|\.\.?\/)/i.test(src)) return '';
+      return src.replace(/"/g, '&quot;');
+    }
 
     var _storage = window.PhoneStorage;
 
@@ -686,14 +694,18 @@
       document.getElementById('profileName').textContent = name;
 
       var avatarBox = document.getElementById('profileAvatar');
-      avatarBox.innerHTML = p.avatar
-        ? '<img src="' + p.avatar + '" alt="头像">'
-        : AVATAR_FALLBACK_SVG;
-      var avatarImg = avatarBox.querySelector('img');
-      if (avatarImg) {
-        avatarImg.addEventListener('error', function () {
-          avatarBox.innerHTML = AVATAR_FALLBACK_SVG;
-        });
+      function showGrayProfileAvatar() { avatarBox.replaceChildren(); avatarBox.classList.add('archive-gray-avatar'); }
+      var profileAvatarSrc = safeAvatarSrc(p.avatar);
+      showGrayProfileAvatar();
+      if (profileAvatarSrc) {
+        var avatarEl = document.createElement('img');
+        avatarEl.alt = '头像';
+        avatarEl.src = profileAvatarSrc;
+        avatarEl.addEventListener('error', function () {
+          if (avatarEl.parentNode === avatarBox) showGrayProfileAvatar();
+        }, { once: true });
+        avatarBox.replaceChildren(avatarEl);
+        avatarBox.classList.remove('archive-gray-avatar');
       }
 
       var coverImg = document.getElementById('coverImg');
@@ -990,11 +1002,11 @@
     var cmImgInput = document.getElementById('cmImgInput');
 
     function avatarBlock(avatar) {
-      if (avatar) {
-        return '<div class="cm-avatar"><img src="' + avatar + '" alt=""></div>';
+      var src = safeAvatarSrc(avatar);
+      if (src) {
+        return '<div class="cm-avatar"><img src="' + src + '" alt=""></div>';
       }
-      return '<div class="cm-avatar">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="#A0A0A0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>';
+      return '<div class="cm-avatar archive-gray-avatar"></div>';
     }
 
     function compressImage(file, cb) {

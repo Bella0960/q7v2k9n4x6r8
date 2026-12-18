@@ -59,6 +59,26 @@
     }
   }
 
+  function isRetiredAvatar(value) {
+    var src = String(value || '').trim();
+    if (!src) return false;
+    try {
+      if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' &&
+          PhoneStorage.isRetiredBuiltinAvatar(src)) return true;
+    } catch (error) {}
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src)) return true;
+    if (/^data:image\/svg\+xml/i.test(src)) {
+      var decoded = src;
+      try { decoded = decodeURIComponent(src); } catch (error) {}
+      if (/<ellipse\b[^>]*\bcx=["']?68\.75/i.test(decoded)) return true;
+      if (/M44 68 L32 20 L76 44 Z/i.test(decoded) || /M156 68 L168 20 L124 44 Z/i.test(decoded)) return true;
+      if (/viewBox=["']0 0 200 200["']/i.test(decoded) &&
+          /<circle\b[^>]*\bcx=["']100["'][^>]*\bcy=["']100["']/i.test(decoded) &&
+          /fill=["']#(?:f5f5f6|e8e8ea)["']/i.test(decoded)) return true;
+    }
+    return false;
+  }
+
   function text(value) {
     if (value == null) return '';
     if (typeof value === 'string') return value;
@@ -84,7 +104,7 @@
     var fields = ['avatar', 'avatarUrl', 'avatar_url', 'portrait', 'cover', 'photo'];
     for (var i = 0; i < fields.length; i += 1) {
       var value = item[fields[i]];
-      if (typeof value === 'string' && /^(?:data:image\/|https?:\/\/|\/|\.\/|\.\.\/)/i.test(value)) {
+      if (typeof value === 'string' && !isRetiredAvatar(value) && /^(?:data:image\/|https?:\/\/|\/|\.\/|\.\.\/)/i.test(value)) {
         return value;
       }
     }
@@ -639,7 +659,8 @@
         (image ? '<span class="m-photo"><span class="r34-photo-date">MOMENT</span></span>' : '');
       card.querySelector('.serif').textContent = authorName(item);
       card.querySelector('.m-text').textContent = String(item.content || '');
-      var avatar = imageValue(item.avatar || item.authorAvatar || '');
+      var rawAvatar = item.avatar || item.authorAvatar || '';
+      var avatar = isRetiredAvatar(rawAvatar) ? '' : imageValue(rawAvatar);
       if (avatar) card.querySelector('.m-av').style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
       if (image) card.querySelector('.m-photo').style.backgroundImage = 'url("' + image.replace(/"/g, '\\"') + '")';
       card.addEventListener('click', function () { location.href = 'r21.html?page=moments'; });
@@ -830,7 +851,7 @@
             current.nickname = nextName;
             current.name = nextName;
           }
-          if (state && state.avatar && /^(data:image\/|https?:\/\/|blob:)/i.test(String(state.avatar))) {
+          if (state && state.avatar && !isRetiredAvatar(state.avatar) && /^(data:image\/|https?:\/\/|blob:)/i.test(String(state.avatar))) {
             current.avatar = state.avatar;
           }
           writeJSON('myProfile', current);
@@ -1358,6 +1379,7 @@
 
       function safeImage(value) {
         value = String(value || '');
+        if (isRetiredAvatar(value)) return '';
         return /^(https?:\/\/|data:image\/|blob:)/i.test(value) ? value : '';
       }
 
@@ -1368,9 +1390,8 @@
 
       function avatarMarkup(person, extraClass) {
         var image = safeImage(person.avatar);
-        return '<span class="photo sheet-photo ' + (extraClass || '') + '" data-v21-avatar="' +
-          escapeHtml(image) + '" data-v21-fallback="' + escapeHtml(String(person.name || '?').slice(0, 1)) +
-          '" aria-hidden="true"></span>';
+        return '<div class="photo sheet-photo photo-gray ' + (extraClass || '') + '" data-v21-avatar="' +
+          escapeHtml(image) + '" data-v21-fallback="" aria-hidden="true"></div>';
       }
 
       function contactRow(person, index) {

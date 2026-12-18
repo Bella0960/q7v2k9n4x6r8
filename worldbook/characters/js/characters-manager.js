@@ -4,6 +4,22 @@ const LEGACY_CONTACT_KEY = 'currentPhoneContactId';
 
 const DEFAULT_ROLES = [];
 
+// 默认头像统一纯灰 #dedede：不显示兔子/动物/人物/Emoji/首字/随机网图；仅保留自定义头像图片。
+function safeCharacterAvatar(src) {
+    var value = String(src == null ? '' : src).trim();
+    if (!value) return '';
+    try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(value)) return ''; } catch (e) {}
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value)) return '';
+    if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(value)) return '';
+    return value;
+}
+function characterAvatarMarkup(src, className) {
+    var safe = safeCharacterAvatar(src);
+    return safe
+        ? '<img class="' + className + '" src="' + escapeHtml(safe) + '" alt="">'
+        : '<div class="' + className + ' archive-gray-avatar" style="background:#dedede"></div>';
+}
+
 // 获取当前选中的角色 ID
 function getCurrentPhoneContactId() {
     try {
@@ -960,9 +976,7 @@ function renderRoleProfile() {
     ensureRoleSocialData(role);
     const count = role.npcCharacters.length;
     const currentId = getCurrentPhoneContactId();
-    const avatar = role.avatar
-        ? '<img class="profile-hero-avatar" src="' + escapeHtml(role.avatar) + '" alt="">'
-        : '<div class="profile-hero-avatar">' + escapeHtml((role.name || '角').slice(0, 1)) + '</div>';
+    const avatar = characterAvatarMarkup(role.avatar, 'profile-hero-avatar');
 
     document.getElementById('profileHeaderTitle').textContent = role.name || 'Character';
     content.innerHTML =
@@ -1268,9 +1282,7 @@ function renderRelationshipView() {
 
     list.innerHTML = visible.map(function (npc) {
         const name = String(npc.name || '未命名人物');
-        const avatar = npc.avatar
-            ? '<img class="npc-avatar" src="' + escapeHtml(npc.avatar) + '" alt="">'
-            : '<div class="npc-avatar">' + escapeHtml(name.slice(0, 1)) + '</div>';
+        const avatar = characterAvatarMarkup(npc.avatar, 'npc-avatar');
         return '<button class="npc-card" type="button" data-npc-id="' + escapeHtml(String(npc.id)) + '">' +
             avatar + '<span class="npc-card-meta"><span class="npc-card-name">' + escapeHtml(name) + '</span>' +
             '<span class="npc-card-relation">' + escapeHtml(npc.relation || RELATION_CATEGORY_LABELS[npc.category] || '关系人物') + '</span>' +
@@ -1303,9 +1315,7 @@ function renderNpcProfile() {
         return;
     }
     const name = String(npc.name || '未命名人物');
-    const avatar = npc.avatar
-        ? '<img class="npc-profile-avatar" src="' + escapeHtml(npc.avatar) + '" alt="">'
-        : '<div class="npc-profile-avatar">' + escapeHtml(name.slice(0, 1)) + '</div>';
+    const avatar = characterAvatarMarkup(npc.avatar, 'npc-profile-avatar');
     const blocks = [
         ['身份 / 职业', npc.profession],
         ['性格特点', npc.personality],
@@ -2575,13 +2585,11 @@ if (cropCanvas) {
         if (!container) return;
         const oldAvatar = container.querySelector('.profile-hero-avatar');
         if (!oldAvatar) return;
-        const nextSrc = String(role.avatar || '');
+        const nextSrc = safeCharacterAvatar(role.avatar);
         const currentSrc = oldAvatar.tagName === 'IMG' ? oldAvatar.getAttribute('src') || '' : '';
-        // A text-only fallback also needs to reflect a renamed character,
-        // without recreating the entire profile or touching editor fields.
+        // A plain-gray placeholder needs no text fallback and must not leak a renamed initial.
         if (!nextSrc && oldAvatar.tagName !== 'IMG') {
-            const initial = String(role.name || '角').slice(0, 1);
-            if (oldAvatar.textContent !== initial) oldAvatar.textContent = initial;
+            if (oldAvatar.textContent) oldAvatar.textContent = '';
             return;
         }
         if (nextSrc !== currentSrc) {
@@ -2591,7 +2599,8 @@ if (cropCanvas) {
                 nextAvatar.src = nextSrc;
                 nextAvatar.alt = '';
             } else {
-                nextAvatar.textContent = String(role.name || '角').slice(0, 1);
+                nextAvatar.className += ' archive-gray-avatar';
+                nextAvatar.style.background = '#dedede';
             }
             oldAvatar.replaceWith(nextAvatar);
         }

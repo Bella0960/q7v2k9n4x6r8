@@ -423,6 +423,7 @@
         var AVATAR_PRESET_DATA = {gray:"data:image/svg+xml;charset=UTF-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22%23dedede%22%2F%3E%3C%2Fsvg%3E"};
   function isRetiredBuiltinAvatar(src) {
     src=String(src||'').trim();
+    if(window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(src))return true;
     if(/^data:image\/svg\+xml[;,]/i.test(src)){
       var a=2166136261,b=0;
       for(var i=0;i<src.length;i++){var c=src.charCodeAt(i);a=Math.imul(a^c,16777619)>>>0;b=(Math.imul(b,31)+c)>>>0;}

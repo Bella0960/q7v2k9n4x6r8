@@ -118,7 +118,7 @@
     }
     function avatar(url, label) {
       var tile = node('span', '', 'group-home-avatar');
-      if(/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url||''))url='';
+      if((window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(url))||/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(url||''))url='';
       if (/^(?:data:image\/(?:jpeg|png|webp|gif);|https?:\/\/|blob:|\.\.?\/)/i.test(url || '')) {
         var image = node('img');
         image.src = url;

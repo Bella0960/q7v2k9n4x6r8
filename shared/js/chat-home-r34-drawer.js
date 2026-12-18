@@ -18,7 +18,7 @@
     '.drawer-mask{pointer-events:none;}',
     ':host(.drawer-open) .drawer-mask{pointer-events:auto;}',
     '.drawer-wall .dw-photo{background-size:cover;background-position:center;}',
-    '.r34-real-avatar{background-color:#e4e4e4;background-size:cover;background-position:center;background-repeat:no-repeat;}',
+    '.r34-real-avatar{background-color:#dedede;background-size:cover;background-position:center;background-repeat:no-repeat;}',
     '.moment-photo{background-size:cover;background-position:center;}',
     '.r34-empty{padding:18px 2px 8px;font:11px/1.8 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#9a9a9a;}',
     '.r34-link-button{width:100%;border:0;background:transparent;text-align:left;color:inherit;font:inherit;cursor:pointer;padding:0;}',
@@ -162,15 +162,12 @@
   function isRetiredDefaultAvatar(value) {
     var src = String(value || '');
     if (!src) return true;
-    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#'")]|$)/i.test(src)) return true;
     try {
-      if (window.PhoneStorage && typeof window.PhoneStorage.getDefaultAvatarPresets === 'function') {
-        return window.PhoneStorage.getDefaultAvatarPresets().some(function (item) {
-          return item && item.dataUrl === src;
-        });
+      if (window.PhoneStorage && typeof window.PhoneStorage.isRetiredBuiltinAvatar === 'function') {
+        return window.PhoneStorage.isRetiredBuiltinAvatar(src);
       }
     } catch (_) {}
-    return false;
+    return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#'")]|$)/i.test(src);
   }
 
   function setAvatar(el, value) {

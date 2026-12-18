@@ -93,10 +93,10 @@ test('Moments strips only preview/test seed records and preserves real posts', (
 test('V19 defaults are solid gray and preserve actual avatar images', () => {
   const runtime=read('shared/js/r91-chat-ui.js');
   const css=read('shared/css/r91-chat-ui.css');
-  const compatibility=read('assets/avatar-bunny.svg');
+  for(const asset of ['avatar-bunny.svg','avatar-cat.svg','avatar-cat-dark.svg','mao-bunny-192.png','mao-bunny-512.png']){
+    assert.equal(fs.existsSync(path.join(root,'assets',asset)),false,'retired animal avatar asset must be removed: '+asset);
+  }
   assert.doesNotMatch(runtime,/var bunnyUrl|img\.src = bunnyUrl|applyBunnyAvatars/);
-  assert.match(compatibility,/<rect width="200" height="200" fill="#dedede"\/>/);
-  assert.doesNotMatch(compatibility,/<(?:circle|ellipse|path|image|text)\b/);
   assert.match(css,/background:#dedede!important;background-image:none!important;color:transparent!important/);
   assert.match(runtime,/images\.filter\(isRetiredRabbit\)/);
   assert.match(runtime,/delete element\.dataset\.r91Bunny/);
@@ -160,7 +160,7 @@ test('slow tab navigation never hides the whole document', () => {
 
 test('PWA cache generation advances for the new chat UI assets', () => {
   const serviceWorker = read('sw.js');
-  assert.match(serviceWorker, /phone-app-pwa-v320/);
+  assert.match(serviceWorker, /phone-app-pwa-v322/);
   assert.match(serviceWorker, /r91-chat-ui\.js\?v=20261206delivery037b/);
   assert.match(serviceWorker, /r91-chat-ui\.css\?v=20261206delivery037/);
 });

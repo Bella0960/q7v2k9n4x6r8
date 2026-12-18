@@ -41,7 +41,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .hero-rule:before{content:"";position:absolute;left:0;top:-1px;width:42px;height:2px;background:#77746C}
 .role-strip{display:flex;align-items:center;justify-content:space-between;padding:13px 0 16px;border-bottom:1px solid var(--line);gap:12px}
 .role-picker{display:flex;align-items:center;gap:11px;border:0;background:transparent;padding:0;text-align:left;min-width:0;cursor:pointer}
-.role-avatar{width:38px;height:38px;border-radius:50%;background:#E6E3DC;display:grid;place-items:center;overflow:hidden;color:#68665F;font:16px Georgia,serif;flex-shrink:0}
+.role-avatar{width:38px;height:38px;border-radius:50%;background:#dedede;display:grid;place-items:center;overflow:hidden;color:transparent;font:16px Georgia,serif;flex-shrink:0}
 .role-avatar img{width:100%;height:100%;object-fit:cover}
 .role-meta{display:flex;flex-direction:column;gap:3px;min-width:0}
 .role-label{font-size:10px;color:#96938A;letter-spacing:.12em}
@@ -680,7 +680,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
     <div class="role-strip">
       <button class="role-picker" id="rolePickerButton" type="button">
-        <span class="role-avatar" id="activeRoleAvatar">信</span>
+        <span class="role-avatar" id="activeRoleAvatar"></span>
         <span class="role-meta">
           <span class="role-label">当前通信对象</span>
           <span class="role-name" id="activeRoleName">选择一位角色</span>
@@ -1022,11 +1022,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     window.scrollTo(0,0);
   }
   function roleAvatarMarkup(role){
-    if(role && role.avatar) return '<img src="'+escapeHtml(role.avatar)+'" alt="">';
-    return escapeHtml((role && role.name ? role.name : '角').slice(0,1));
+    var src = (role && typeof role.avatar === 'string') ? role.avatar.trim() : '';
+    if (!src) return '';
+    try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(src)) return ''; } catch (e) { return ''; }
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src)) return '';
+    if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(src)) return '';
+    return '<img src="'+escapeHtml(src)+'" alt="">';
   }
   function updateRoleBar(){
-    $('activeRoleAvatar').innerHTML=currentRole ? roleAvatarMarkup(currentRole) : '信';
+    $('activeRoleAvatar').innerHTML=currentRole ? roleAvatarMarkup(currentRole) : '';
     $('activeRoleName').textContent=currentRole ? currentRole.name : '尚未选择角色';
   }
   function renderRoleOptions(){

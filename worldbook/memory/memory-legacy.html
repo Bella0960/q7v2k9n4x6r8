@@ -1047,7 +1047,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
     // ===== 角色选择 + 记忆管理 =====
     const CHAR_STORAGE = 'ai_custom_characters';
     const GROUP_STORAGE = 'phone_groups';
-    const PERSON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    const PERSON_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" fill="#dedede"/></svg>';
     let currentMemId = null;
 
     const CAT_LABEL = { key: '关键事件', plot: '剧情', detail: '生活细节', anniversary: '纪念日', preference: '互动偏好' };
@@ -1121,7 +1121,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:1px solid 
             currentMemId = items[0].id;
         }
         picker.innerHTML = items.map(it => {
-            const av = it.avatar ? '<img src="' + it.avatar + '" alt="">' : PERSON_SVG;
+            const av = (it.avatar && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(it.avatar)) ? '<img src="' + it.avatar + '" alt="">' : PERSON_SVG;
             return '<div class="char-item' + (String(it.id) === String(currentMemId) ? ' active' : '') + '" data-id="' + it.id + '">' +
                 '<div class="char-avatar">' + av + '</div>' +
                 '<div class="char-name">' + escapeHtml(it.name) + '</div>' +

@@ -269,7 +269,7 @@
             '.cn-popup.show { transform:translateY(0); opacity:1; }',
             '.cn-popup .cn-avatar {',
             '  width:38px; height:38px; border-radius:9px; flex:0 0 38px;',
-            '  background:#f0f0f0; overflow:hidden;',
+            '  background:#dedede; overflow:hidden;',
             '  display:flex; align-items:center; justify-content:center;',
             '  font-size:16px; font-weight:700; color:#666;',
             '}',
@@ -313,7 +313,7 @@
         var avSrc = safeImgSrc(contact.avatar);
         var avatarInner = avSrc
             ? '<img src="' + escapeHtml(avSrc) + '" alt="">'
-            : escapeHtml(String(contact.name || '?').slice(0, 1));
+            : '';
 
         var preview = String(message.text || '').replace(/\s+/g, ' ').trim();
         if (message.type === 'image') preview = '[图片]';

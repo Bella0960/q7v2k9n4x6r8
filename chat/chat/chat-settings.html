@@ -390,7 +390,7 @@
     width: 46px;
     height: 46px;
     border-radius: 50%;
-    background: #F2F2F7;
+    background: #dedede;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -467,7 +467,7 @@
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    background: #EEEEF0;
+    background: #dedede;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -485,6 +485,8 @@
     stroke: #999999;
     stroke-width: 1.5;
   }
+  .gp-avatar.archive-gray-avatar, .gp-member-avatar.archive-gray-avatar, .archive-settings-portrait.archive-gray-avatar { background: #dedede !important; color: transparent !important; }
+  .gp-avatar.archive-gray-avatar > svg, .gp-member-avatar.archive-gray-avatar > svg { display: none; }
   .gp-member-name {
     flex: 1;
     font-size: 0.844rem;
@@ -2294,9 +2296,15 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   function showIdentity(name, archiveImage) {
     archiveName.textContent=name;
     archivePortrait.replaceChildren();
-    if(archivePortrait && typeof archiveImage==='string' && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif)[;,]|https?:\/\/|blob:|\.{1,2}\/)/i.test(archiveImage) && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(archiveImage)){
-      var archiveImg=document.createElement('img');archiveImg.alt='';archiveImg.src=archiveImage;
-      archiveImg.addEventListener('error',function(){archiveImg.remove();},{once:true});archivePortrait.appendChild(archiveImg);
+    archivePortrait.classList.add('archive-gray-avatar');
+    var identitySrc=typeof archiveImage==='string'?archiveImage.trim():'';
+    var retired=false;
+    try { retired=!!(window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(identitySrc)); } catch(e){}
+    if(retired)identitySrc='';
+    if(identitySrc && /^(?:data:image\/(?:png|jpeg|jpg|webp|gif|avif|svg\+xml)[;,]|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(identitySrc)){
+      var archiveImg=document.createElement('img');archiveImg.alt='';archiveImg.src=identitySrc;
+      archiveImg.addEventListener('error',function(){archiveImg.remove();archivePortrait.classList.add('archive-gray-avatar');},{once:true});
+      archivePortrait.appendChild(archiveImg);archivePortrait.classList.remove('archive-gray-avatar');
     }
   }
   function syncSelfCard() {
@@ -2345,8 +2353,20 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
   // ================= 群聊信息（GROUP 区块：头像 / 群名 / 备注 / 公告 / 管理） =================
   // 数据源：phone_groups（群本体）、chat_group_alias_<gid>（群备注）、chat_group_notice_<gid>（群公告）
   if (isGroupSetting) {
-    var GROUP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
-    var PERSON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+    function gpIsRetiredAvatar(value) {
+      var src = String(value == null ? '' : value).trim();
+      if (!src) return false;
+      try {
+        if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function') return PhoneStorage.isRetiredBuiltinAvatar(src);
+      } catch (e) {}
+      return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(src);
+    }
+    function gpSafeAvatarSrc(value) {
+      var src = String(value == null ? '' : value).trim();
+      if (!src || gpIsRetiredAvatar(src)) return '';
+      if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(src)) return '';
+      return src;
+    }
     var groupInfoSection = document.getElementById('groupInfoSection');
     var gpNameText = document.getElementById('gpNameText');
     var gpAvatar = document.getElementById('gpAvatar');
@@ -2446,11 +2466,10 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
         return;
       }
       gpInvitePanel.innerHTML = '<div class="gp-invite-list">' + roles.map(function (r) {
-        var av = r.avatar
-          ? '<img src="' + gpEscape(r.avatar) + '" alt="">'
-          : PERSON_SVG;
+        var avSrc = gpSafeAvatarSrc(r.avatar);
+        var av = avSrc ? '<img src="' + gpEscape(avSrc) + '" alt="">' : '';
         return '<div class="gp-invite-row" data-role-id="' + gpEscape(String(r.id)) + '">' +
-          '<div class="gp-member-avatar">' + av + '</div>' +
+          '<div class="gp-member-avatar' + (avSrc ? '' : ' archive-gray-avatar') + '">' + av + '</div>' +
           '<span class="gp-invite-name">' + gpEscape(r.name || '未命名角色') + '</span>' +
           '<button type="button" class="gp-invite-add" data-invite-role="' + gpEscape(String(r.id)) + '">邀请</button>' +
         '</div>';
@@ -2458,20 +2477,23 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
     }
     function renderGroupAvatar(el, group) {
       if (!el) return;
-      if (group && group.avatar) {
-        el.innerHTML = '<img src="' + group.avatar + '" alt="">';
+      var customGroupAvatar = gpSafeAvatarSrc(group && group.avatar);
+      if (customGroupAvatar) {
+        el.classList.remove('archive-gray-avatar');
+        el.innerHTML = '<img src="' + gpEscape(customGroupAvatar) + '" alt="">';
         return;
       }
       var members = (group && group.members) || [];
-      if (members.length) {
-        var cells = members.slice(0, 4).map(function (m) {
-          return m.avatar
-            ? '<img class="gp-avatar-cell" src="' + m.avatar + '" alt="">'
-            : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-        }).join('');
+      var cells = members.slice(0, 4).map(function (m) {
+        var src = gpSafeAvatarSrc(m && m.avatar);
+        return src ? '<img class="gp-avatar-cell" src="' + gpEscape(src) + '" alt="">' : '';
+      }).filter(Boolean).join('');
+      if (cells) {
+        el.classList.remove('archive-gray-avatar');
         el.innerHTML = cells;
       } else {
-        el.innerHTML = GROUP_SVG;
+        el.replaceChildren();
+        el.classList.add('archive-gray-avatar');
       }
     }
     const coverButton = document.querySelector('.cs-stage .archive-settings-cover');
@@ -2519,11 +2541,12 @@ body.r91-v11-settings #__maomaoBuildLine{box-sizing:border-box;width:100%;paddin
       gpNoticeSub.textContent = notice ? (notice.length > 18 ? notice.slice(0, 18) + '…' : notice) : '未设置公告';
       // 成员列表
       gpMembersList.innerHTML = members.length ? members.map(function (m) {
-        var av = m.avatar
-          ? '<img src="' + m.avatar + '" alt="">'
-          : PERSON_SVG;
+        var avSrc = gpSafeAvatarSrc(m.avatar);
+        var av = avSrc
+          ? '<img src="' + gpEscape(avSrc) + '" alt="">'
+          : '';
         return '<div class="gp-member-row" data-mid="' + String(m.id) + '">' +
-          '<div class="gp-member-avatar">' + av + '</div>' +
+          '<div class="gp-member-avatar' + (avSrc ? '' : ' archive-gray-avatar') + '">' + av + '</div>' +
           '<span class="gp-member-name">' + String(m.name || '成员') + '</span>' +
           '<button type="button" class="gp-member-remove">移除</button>' +
         '</div>';

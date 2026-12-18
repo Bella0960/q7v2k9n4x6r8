@@ -429,16 +429,22 @@
             if (idEl) idEl.textContent = id;
             if (avatarEl) {
                 var avatarSrc = typeof profile.avatar === 'string' ? profile.avatar : '';
+                try { if (avatarSrc && window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(avatarSrc)) avatarSrc = ''; } catch (err) { avatarSrc = ''; }
                 avatarEl.textContent = '';
                 avatarEl.style.overflow = 'hidden';
-                if (avatarSrc && /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.|\/)/i.test(avatarSrc)) {
+                avatarEl.style.background = '#dedede';
+                avatarEl.classList.add('archive-gray-avatar');
+                avatarEl.replaceChildren();
+                if (avatarSrc && /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.|\/)/i.test(avatarSrc) && !/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avatarSrc)) {
                     var avatarImage = document.createElement('img');
                     avatarImage.src = avatarSrc;
                     avatarImage.alt = '';
                     avatarImage.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;border-radius:inherit;';
+                    avatarImage.addEventListener('error', function () {
+                        if (avatarImage.parentNode === avatarEl) avatarEl.replaceChildren();
+                    }, { once: true });
                     avatarEl.appendChild(avatarImage);
-                } else {
-                    avatarEl.textContent = (name || '简').trim().charAt(0);
+                    avatarEl.classList.remove('archive-gray-avatar');
                 }
             }
         } catch (e) {}

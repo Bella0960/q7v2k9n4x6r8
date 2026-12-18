@@ -330,7 +330,17 @@
     renderAccount(root);
     if (typeof profile.avatar === 'string' && profile.avatar) {
       var avatar = root.getElementById('avatarButton');
-      if (avatar) avatar.style.backgroundImage = 'url("' + profile.avatar.replace(/"/g, '%22') + '")';
+      var avatarSrc = profile.avatar;
+      try {
+        if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(avatarSrc)) avatarSrc = '';
+      } catch (e) { avatarSrc = ''; }
+      if (avatar) {
+        if (avatarSrc && /^(?:data:image\/|https?:\/\/|blob:|\/|\.\.?\/)/i.test(avatarSrc)) {
+          avatar.style.backgroundImage = 'url("' + avatarSrc.replace(/"/g, '%22') + '")';
+        } else {
+          avatar.style.backgroundImage = '';
+        }
+      }
     }
   }
   function saveName01(root) {

@@ -60,7 +60,7 @@
   .archive-sub { font-size: 11px; color: #777; line-height: 1.9; max-width: 220px; }
   .fig-square {
     width: 76px; height: 100px; flex-shrink: 0;
-    background: #ececec; color: #505050;
+    background: #dedede; color: transparent;
     border: 1px solid #e5e5e5;
     display: grid; place-items: center;
     font: 40px var(--serif); font-weight: 400;
@@ -192,13 +192,23 @@
   document.getElementById('bio').textContent = '记录想法、收藏与生活碎片';
   document.getElementById('bio2').textContent = sign;
 
-  /* 头像：已上传显示图片，否则显示首字 */
+  /* 头像：已上传的自定义图片保留，否则统一纯灰 #dedede（不显示首字/动物/人物/Emoji） */
   const avatarBox = document.getElementById('bigAvatar');
-  const storedAvatar = (me.avatar || '').indexOf('data:') === 0 ? me.avatar : '';
+  function isRetiredProfileAvatar(v) {
+    try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(v)) return true; } catch (e) {}
+    const s = String(v || '');
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(s)) return true;
+    try {
+      const d = decodeURIComponent(s);
+      return /viewBox\s*=\s*["']0 0 200 200["']/i.test(d) && (/<ellipse[^>]*cx\s*=\s*["']68\.75["']/i.test(d) || /M44\s+68\s+L32\s+20\s+L76\s+44/i.test(d));
+    } catch (e) { return false; }
+  }
+  const storedAvatar = (typeof me.avatar === 'string' && me.avatar.indexOf('data:') === 0 && !isRetiredProfileAvatar(me.avatar)) ? me.avatar : '';
   if (storedAvatar) {
     avatarBox.innerHTML = '<img src="' + storedAvatar + '" alt="" style="width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.03);display:block">';
   } else {
-    avatarBox.textContent = nick[0];
+    avatarBox.replaceChildren();
+    avatarBox.textContent = '';
   }
   document.getElementById('avatarInput').addEventListener('change', function (e) {
     const file = e.target.files && e.target.files[0];

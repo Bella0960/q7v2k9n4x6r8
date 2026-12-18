@@ -83,7 +83,7 @@
   }
   .cp-avatar {
     width: 52px; height: 52px; border-radius: 50%;
-    background: #E9E9EB; color: #8E8E93;
+    background: #dedede; color: transparent;
     display: flex; align-items: center; justify-content: center;
     font-size: 20px; font-weight: 500; overflow: hidden; flex-shrink: 0;
   }
@@ -204,7 +204,7 @@
     <!-- 选择对象 -->
     <div class="cp-card" id="personCard">
       <div class="cp-person" id="personRow">
-        <div class="cp-avatar" id="personAvatar">角</div>
+        <div class="cp-avatar archive-gray-avatar" id="personAvatar"></div>
         <div class="cp-person-meta">
           <div class="cp-person-name" id="personName">未设置</div>
           <div class="cp-person-sub">点击选择亲密付对象</div>
@@ -302,6 +302,31 @@
     toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1600);
   }
 
+  function cpSafeAvatar(src) {
+    var value = String(src == null ? '' : src).trim();
+    if (!value) return '';
+    try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(value)) return ''; } catch (e) {}
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value)) return '';
+    if (!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(value)) return '';
+    return value.replace(/"/g, '&quot;');
+  }
+  function cpShowAvatar(el, src) {
+    if (!el) return;
+    var safe = cpSafeAvatar(src);
+    el.replaceChildren();
+    el.classList.add('archive-gray-avatar');
+    if (!safe) return;
+    var img = document.createElement('img');
+    img.alt = '';
+    img.src = safe;
+    img.addEventListener('error', function () {
+      if (img.parentNode !== el) return;
+      el.replaceChildren();
+      el.classList.add('archive-gray-avatar');
+    }, { once: true });
+    el.appendChild(img);
+    el.classList.remove('archive-gray-avatar');
+  }
   function render() {
     var d = getData();
     var sw = document.getElementById('cpSwitch');
@@ -312,18 +337,10 @@
     var nameEl = document.getElementById('personName');
     if (d.roleName) {
       nameEl.textContent = d.roleName;
-      if (d.roleAvatar) {
-        avatar.innerHTML = '<img src="' + d.roleAvatar + '" alt="">';
-      } else {
-        avatar.textContent = d.roleName.charAt(0);
-        avatar.innerHTML = '';
-        avatar.textContent = d.roleName.charAt(0);
-      }
     } else {
       nameEl.textContent = '未设置';
-      avatar.innerHTML = '';
-      avatar.textContent = '角';
     }
+    cpShowAvatar(avatar, d.roleAvatar);
 
     // 额度
     document.getElementById('limitValue').textContent = d.limit || 0;
@@ -380,11 +397,10 @@
     } else {
       box.innerHTML = chars.map(function(c){
         var ch = c.name || '角色';
-        var av = c.avatar
-          ? '<img src="' + c.avatar + '" alt="">'
-          : ch.charAt(0);
-        return '<div class="cp-picker-item" data-id="' + (c.id||'') + '" data-name="' + ch + '" data-avatar="' + (c.avatar||'') + '">' +
-          '<div class="cp-avatar">' + av + '</div>' +
+        var avSrc = cpSafeAvatar(c.avatar);
+        var av = avSrc ? '<img src="' + avSrc + '" alt="">' : '';
+        return '<div class="cp-picker-item" data-id="' + (c.id||'') + '" data-name="' + ch + '" data-avatar="' + avSrc + '">' +
+          '<div class="cp-avatar' + (avSrc ? '' : ' archive-gray-avatar') + '">' + av + '</div>' +
           '<span>' + ch + '</span>' +
         '</div>';
       }).join('');

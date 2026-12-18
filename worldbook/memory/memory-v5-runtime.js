@@ -109,12 +109,18 @@
   }
   function currentRoleId() { var role = activeRole(); return role ? String(role.id) : ''; }
 
-  var PERSON_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#c9c9c9" stroke-width="1.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2"/></svg>');
+  var GRAY_AVATAR = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" fill="#dedede"/></svg>');
 
+  function isRetiredMemoryAvatar(src) {
+    var value = String(src || '').trim();
+    if (!value) return false;
+    try { if (window.PhoneStorage && typeof PhoneStorage.isRetiredBuiltinAvatar === 'function' && PhoneStorage.isRetiredBuiltinAvatar(value)) return true; } catch (e) {}
+    return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value);
+  }
   function avatarOf(role) {
     var avatar = role && role.avatar;
-    return (typeof avatar === 'string' && avatar.trim()) ? avatar : PERSON_SVG;
+    return (typeof avatar === 'string' && avatar.trim() && !isRetiredMemoryAvatar(avatar)) ? avatar : GRAY_AVATAR;
   }
   function labelOf(role, index) {
     var name = String((role && role.name) || '未命名').trim().toUpperCase().slice(0, 10);

@@ -256,7 +256,7 @@
 
   /* ================= 角色头像：默认占位（无图时显示首字） ================= */
   .avatar.placeholder {
-    background: #E9E9EB;
+    background: #dedede;
     color: #8E8E93;
     display: flex;
     align-items: center;
@@ -523,14 +523,15 @@
     } catch (e) { return []; }
   }
 
-  // 单个角色头像节点：有 avatar 图就渲染 img，没有就显示名字首字占位
+  // 单个角色头像节点：有自定义头像图就渲染 img，没有就显示纯灰占位
   function avatarHTML(role) {
-    const name = role.name || '角';
-    const ch = name.charAt(0);
-    if (role.avatar) {
-      return '<div class="avatar"><img src="' + escapeFootprintHtml(role.avatar) + '" alt=""></div>';
+    let avatarSrc = String(role.avatar || '').trim();
+    try { if (window.PhoneStorage && PhoneStorage.isRetiredBuiltinAvatar && PhoneStorage.isRetiredBuiltinAvatar(avatarSrc)) avatarSrc = ''; } catch (e) {}
+    if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(avatarSrc)) avatarSrc = '';
+    if (avatarSrc) {
+      return '<div class="avatar"><img src="' + escapeFootprintHtml(avatarSrc) + '" alt=""></div>';
     }
-    return '<div class="avatar placeholder">' + escapeFootprintHtml(ch) + '</div>';
+    return '<div class="avatar placeholder" style="background:#dedede"></div>';
   }
 
   function renderRoles() {

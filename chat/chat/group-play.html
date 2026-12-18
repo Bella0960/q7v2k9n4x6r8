@@ -97,7 +97,7 @@ body{background:#e7e7e9;color:var(--ink);font-family:-apple-system,BlinkMacSyste
 .member{border:1px solid #ececf0;border-radius:8px;padding:12px 14px;background:#fff}
 .member-head{display:flex;align-items:center;gap:8px}
 .member-toggle{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:2px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
-.avatar{width:36px;height:36px;border-radius:8px;background:#f0f0f3;overflow:hidden;display:grid;place-items:center;flex:none;font-size:14px;color:#777}
+.avatar{width:36px;height:36px;border-radius:8px;background:#dedede;overflow:hidden;display:grid;place-items:center;flex:none;font-size:14px;color:transparent}
 .avatar img{width:100%;height:100%;object-fit:cover}
 .member-heading{min-width:0;flex:1}
 .member-name{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -287,7 +287,7 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
     <div class="section"><h3>群主与权限</h3><span>OWNER / ADMIN</span></div>
     <div class="member" id="ownerPanel">
       <div class="member-head">
-        <div class="avatar" id="ownerAvatar">我</div>
+        <div class="avatar archive-gray-avatar" id="ownerAvatar"></div>
         <div class="member-heading"><div class="member-name" id="ownerName">我（群主）</div><div class="member-id" id="ownerDesc">当前群主</div></div>
       </div>
       <div class="field">
@@ -373,6 +373,18 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
       var modeSelect=document.getElementById('groupChatMode');
       if(modeSelect)modeSelect.value=group.settings.chatMode;
     }
+    function safeGroupPlayAvatar(src){
+      var value=String(src==null?'':src).trim();
+      if(!value)return '';
+      try{if(window.PhoneStorage&&typeof PhoneStorage.isRetiredBuiltinAvatar==='function'&&PhoneStorage.isRetiredBuiltinAvatar(value))return '';}catch(e){}
+      if(/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(value))return '';
+      if(!/^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.{1,2}\/|\/)/i.test(value))return '';
+      return value;
+    }
+    function groupPlayAvatarMarkup(src){
+      var safe=safeGroupPlayAvatar(src);
+      return safe?'<img src="'+escapeHtml(safe)+'" alt="">':'';
+    }
     function renderOwner(){
       var select=document.getElementById('ownerSelect');
       var ownerName=document.getElementById('ownerName');
@@ -382,7 +394,8 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
       var owner=members.find(function(m){return String(m.id)===String(group.ownerId);});
       ownerName.textContent=owner?(owner.nickname||owner.name||'群成员'):'我（群主）';
       ownerDesc.textContent=owner?'群主 · '+(owner.title||'成员'):'当前由你管理群聊';
-      ownerAvatar.innerHTML=owner?(owner.avatar?'<img src="'+escapeHtml(owner.avatar)+'" alt="">':escapeHtml((owner.nickname||owner.name||'群').slice(0,1))):'我';
+      ownerAvatar.innerHTML=groupPlayAvatarMarkup(owner && owner.avatar);
+      ownerAvatar.classList.toggle('archive-gray-avatar',!ownerAvatar.querySelector('img'));
       select.innerHTML='<option value="__user">我自己（不转让）</option>'+members.map(function(m){
         return '<option value="'+escapeHtml(String(m.id))+'">'+escapeHtml(m.nickname||m.name||'未命名成员')+(m.isAdmin?' · 管理员':'')+'</option>';
       }).join('');
@@ -446,7 +459,7 @@ body.r91-v11-group .category-back{font:10px var(--archive-mono)!important}
       list.innerHTML=members.map(function(member){
         var id=String(member.id==null?'':member.id);
         var isOpen=expandedMembers[id]===true;
-        var avatar=member.avatar?'<img src="'+escapeHtml(member.avatar)+'" alt="">':escapeHtml((member.nickname||member.name||'群').slice(0,1));
+        var avatar=groupPlayAvatarMarkup(member.avatar);
         var talkativeness=Number(member.talkativeness);if(!isFinite(talkativeness))talkativeness=0.5;talkativeness=Math.max(0,Math.min(1,talkativeness));
         var replyThreshold=Number(member.replyThreshold);if(!isFinite(replyThreshold))replyThreshold=talkativeness>=0.7?45:(talkativeness<=0.3?75:55);
         var interestSource=Array.isArray(member.interestTags)&&member.interestTags.length?member.interestTags:member.interests;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -2160,7 +2160,8 @@ test('whole-chat theme is refreshed when a chat page is restored from browser hi
 
 
 // Official app icon changed from the retired bunny to the approved cat on 2026-12-15.
-test('MAo uses the cat as its installed app icon and exposes the three default avatar presets', () => {
+// 2026-12-18: all bundled animal default avatars are removed; the only edit-page preset is plain gray.
+test('MAo uses the cat as its installed app icon and ships no bundled rabbit/cat avatar assets', () => {
   const manifest = JSON.parse(read('manifest.json'));
   assert.equal(manifest.name, 'MAo');
   assert.equal(manifest.short_name, 'MAo');
@@ -2173,28 +2174,26 @@ test('MAo uses the cat as its installed app icon and exposes the three default a
   assert.match(homePage, /name="apple-mobile-web-app-title" content="MAo"/);
   assert.ok(homePage.includes('apple-touch-icon') && homePage.includes('mao-cat-192.png'));
 
-  for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg']) {
+  for (const asset of ['avatar-bunny.svg', 'avatar-cat.svg', 'avatar-cat-dark.svg', 'mao-bunny-192.png', 'mao-bunny-512.png']) {
+    assert.equal(existsSync(resolve(root, 'assets', asset)), false, 'retired animal avatar asset must be removed: ' + asset);
+    assert.ok(!serviceWorker.includes('./assets/' + asset), 'service worker must not precache retired asset: ' + asset);
     assert.ok(!profileEditor.includes('data-avatar-src="../assets/' + asset + '"'), 'retired avatar must not be selectable: ' + asset);
-    assert.ok(serviceWorker.includes('./assets/' + asset), 'avatar must be available offline: ' + asset);
-    assert.ok(read('assets/' + asset).includes('<svg'), 'avatar SVG asset should exist: ' + asset);
   }
   assert.equal((profileEditor.match(/data-avatar-src="gray"/g) || []).length, 1);
-  assert.match(profileEditor,/var AVATAR_PRESET_DATA = \{gray:"data:image\/svg\+xml/);
-  assert.match(read('assets/avatar-bunny.svg'), /<rect[^>]*fill="#dedede"\/>/);
-  assert.doesNotMatch(read('assets/avatar-bunny.svg'), /<(?:path|circle|ellipse|text|image)\b/);
-  assert.match(profileEditor,/isRetiredBuiltinAvatar\(avatarUrl\)/);
+  assert.match(profileEditor, /var AVATAR_PRESET_DATA = \{gray:"data:image\/svg\+xml/);
+  assert.match(profileEditor, /isRetiredBuiltinAvatar\(avatarUrl\)/);
   assert.ok(serviceWorker.includes('./assets/mao-cat-192.png'));
   assert.ok(serviceWorker.includes('./assets/mao-cat-512.png'));
   assert.ok(serviceWorker.includes('./assets/mao-cat-maskable-512.png'));
-  assert.ok(!serviceWorker.includes('./assets/mao-bunny-192.png'));
-  assert.ok(!serviceWorker.includes('./assets/mao-bunny-512.png'));
 });
 
 
-test('PhoneStorage automatically assigns one of the three default avatars only when the profile avatar is empty', () => {
-  function bootStorage(initialProfile, randomValue) {
+test('PhoneStorage keeps empty avatars empty, clears retired animal avatars, and preserves custom avatars', () => {
+  function bootStorage(initial, extra) {
     const data = new Map();
-    if (initialProfile !== undefined) data.set('myProfile', JSON.stringify(initialProfile));
+    for (const [key, value] of Object.entries(Object.assign({}, initial, extra))) {
+      data.set(key, typeof value === 'string' ? value : JSON.stringify(value));
+    }
     const localStorage = {
       getItem(key) { return data.has(key) ? data.get(key) : null; },
       setItem(key, value) { data.set(key, String(value)); },
@@ -2207,21 +2206,56 @@ test('PhoneStorage automatically assigns one of the three default avatars only w
       window: windowLike,
       localStorage,
       console: { warn() {} },
-      Math: { floor: Math.floor, random: () => randomValue }
+      URL
     });
     return { api: windowLike.PhoneStorage, data };
   }
 
-  const fresh = bootStorage(undefined, 0.5);
-  const presets = fresh.api.getDefaultAvatarPresets();
-  assert.equal(presets.length, 3);
-  const assigned = fresh.api.getMyProfile();
-  assert.ok(presets.some(item => item.dataUrl === assigned.avatar), 'fresh profile receives one of the three built-in avatars');
-  assert.equal(JSON.parse(fresh.data.get('myProfile')).avatar, assigned.avatar, 'default avatar is persisted');
-  assert.equal(fresh.api.getMyProfile().avatar, assigned.avatar, 'the assigned default stays stable between pages');
+  const retiredAnimal = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><ellipse cx="68.75" cy="50" rx="15.625" ry="43.75" fill="#e8e8ea"/></svg>');
+  const retiredPath = '/assets/avatar-bunny.svg?v=1';
+  const grayPreset = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="#dedede"/></svg>');
+  const customAvatar = 'data:image/png;base64,custom-avatar';
 
-  const existing = bootStorage({ nickname: '已有用户', avatar: 'data:image/png;base64,custom-avatar' }, 0.1);
-  assert.equal(existing.api.getMyProfile().avatar, 'data:image/png;base64,custom-avatar', 'existing custom avatar must never be overwritten');
+  const fresh = bootStorage();
+  assert.equal(fresh.api.getDefaultAvatarPresets().length, 0, 'no built-in animal avatar presets remain');
+  assert.equal(fresh.api.isRetiredBuiltinAvatar(retiredAnimal), true);
+  assert.equal(fresh.api.isRetiredBuiltinAvatar(retiredPath), true);
+  assert.equal(fresh.api.isRetiredBuiltinAvatar(customAvatar), false);
+  assert.equal(fresh.api.isRetiredBuiltinAvatar(grayPreset), false);
+  const freshProfile = fresh.api.getMyProfile();
+  assert.ok(!freshProfile.avatar, 'fresh profile keeps an empty avatar for plain-gray UI default');
+  assert.equal(fresh.data.has('myProfile'), false, 'no default avatar is generated or persisted');
+
+  const retiredProfile = bootStorage({ myProfile: { nickname: '旧用户', avatar: retiredAnimal, sign: '保留签名' } });
+  const cleaned = retiredProfile.api.getMyProfile();
+  assert.equal(cleaned.avatar, '', 'retired system animal avatar is cleared');
+  assert.equal(cleaned.nickname, '旧用户');
+  assert.equal(cleaned.sign, '保留签名');
+  assert.equal(JSON.parse(retiredProfile.data.get('myProfile')).avatar, '', 'cleanup is persisted');
+
+  const existing = bootStorage({ myProfile: { nickname: '已有用户', avatar: customAvatar } });
+  assert.equal(existing.api.getMyProfile().avatar, customAvatar, 'existing custom avatar must never be overwritten');
+
+  const migrated = bootStorage({
+    myProfile: { nickname: '用户', avatar: retiredAnimal },
+    ai_custom_characters: [
+      { id: 'role-a', name: '角色甲', avatar: retiredAnimal },
+      { id: 'role-b', name: '角色乙', avatar: customAvatar }
+    ],
+    phone_groups: [
+      { id: 'group-a', name: '群聊', avatar: retiredPath },
+      { id: 'group-b', name: '自定义群', avatar: customAvatar }
+    ]
+  });
+  migrated.api.migrateRetiredBuiltinAvatars();
+  const chars = JSON.parse(migrated.data.get('ai_custom_characters'));
+  assert.equal(chars[0].avatar, '');
+  assert.equal(chars[1].avatar, customAvatar);
+  const groups = JSON.parse(migrated.data.get('phone_groups'));
+  assert.equal(groups[0].avatar, '');
+  assert.equal(groups[1].avatar, customAvatar);
 });
 
 test('the shared default portrait is displayed across music, chat calls, settings, finance and forum identity surfaces', () => {
@@ -2258,9 +2292,11 @@ test('the shared default portrait is displayed across music, chat calls, setting
   assert.ok(forumDetail.includes('avatarContent(r, false)'));
 
   assert.ok(couple.includes('phone_storage.js'));
-  assert.ok(couple.includes('const myPortrait = safeSrc(profile.myAvatar || sharedAvatar);'), 'couple profile keeps its own portrait, safely falling back to the shared default');
-  assert.ok(couple.includes('const safeSrc = s =>'), 'couple portrait sources must pass protocol validation before rendering');
-  assert.ok(couple.includes('esc(myPortrait)'), 'couple portrait URL must be escaped before HTML insertion');
+  const coupleAdapter = read('couple/couple-adapter.js');
+  assert.ok(couple.includes('./couple-adapter.js'), 'couple page must load its business adapter');
+  assert.ok(coupleAdapter.includes('isRetiredBuiltinAvatar'), 'couple adapter must reject retired built-in animal avatars');
+  assert.ok(coupleAdapter.includes('#dedede'), 'couple adapter must use a plain gray default portrait');
+  assert.ok(coupleAdapter.includes("'../index.html'"), 'couple page must return to the real desktop');
 });
 
 

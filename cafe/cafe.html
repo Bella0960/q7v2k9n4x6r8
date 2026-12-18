@@ -437,7 +437,7 @@ function accToggle(acc){
 }
 function nameOf(r){return r&&(r.name||r.nickname||r.charName)||'经营搭档';}
 function getRoles(){var r=[];try{if(window.PhoneStorage&&window.PhoneStorage.getCharacters)r=window.PhoneStorage.getCharacters()||[];if(!r.length){var raw=localStorage.getItem('ai_custom_characters');r=raw?JSON.parse(raw):[];}}catch(e){r=[];}roles=(Array.isArray(r)?r:[]).filter(function(x){return x&&x.id;});if(!roles.length)roles=[fallbackRole];var saved=localStorage.getItem('maomao_cafe_partner'),current=window.PhoneStorage&&window.PhoneStorage.getCurrentContactId?window.PhoneStorage.getCurrentContactId():null;role=roles.find(function(x){return String(x.id)===String(saved);})||roles.find(function(x){return String(x.id)===String(current);})||roles[0]||fallbackRole;}
-function renderPartner(){$('partnerSelect').innerHTML=roles.map(function(r){return '<option value="'+esc(r.id)+'">'+esc(nameOf(r))+'</option>';}).join('');$('partnerSelect').value=String(role.id);var src=role.avatar||role.avatarUrl||role.avatarData||role.image||'';var a=$('partnerAvatar');a.style.background=role.avatarBg||role.color||'#777';a.innerHTML=src?'<img src="'+esc(src)+'" alt="">':esc(nameOf(role).slice(0,1));$('partnerName').textContent=nameOf(role);$('partnerCaption').textContent='经营搭档 · 角色性格会影响建议语气';}
+function renderPartner(){$('partnerSelect').innerHTML=roles.map(function(r){return '<option value="'+esc(r.id)+'">'+esc(nameOf(r))+'</option>';}).join('');$('partnerSelect').value=String(role.id);var src=role.avatar||role.avatarUrl||role.avatarData||role.image||'';var a=$('partnerAvatar');a.style.background='#dedede';a.innerHTML=src?'<img src="'+esc(src)+'" alt="">':'';$('partnerName').textContent=nameOf(role);$('partnerCaption').textContent='经营搭档 · 角色性格会影响建议语气';}
 function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(function(){el.classList.remove('show');},2000);}
 function ing(id){return ING.find(function(x){return x.id===id;});}function item(id){return (st.itemOverrides||{})[id]||ITEMS.concat(st.customItems||[]).find(function(x){return x.id===id;});}
 function price(p){return Number(st.prices[p.id]||p.price);}function stat(k,d){st[k]=clamp((Number(st[k])||0)+d,0,100);}function needed(){return st.level*60;}function eventNow(){return EVENTS[clamp(st.event,0,EVENTS.length-1)];}
@@ -857,7 +857,7 @@ function renderOverview(){
   }).join('')+'</div>';
   /* 搭档建议：次级文字层次，不抢视觉中心 */
   var advice=adviceForToday(),src=role.avatar||role.avatarUrl||role.avatarData||role.image||'';
-  var av='<span class="ed-partner-avatar" style="background:'+esc(role.avatarBg||role.color||'#777')+'">'+(src?'<img src="'+esc(src)+'" alt="">':esc(nameOf(role).slice(0,1)))+'</span>';
+  var av='<span class="ed-partner-avatar" style="background:#dedede">'+(src?'<img src="'+esc(src)+'" alt="">':'')+'</span>';
   html+='<div class="ed-rule"></div>';
   html+='<div class="ed-partner"><div class="ed-partner-head">'+av+'<span class="ed-partner-name">'+esc(nameOf(role))+' · 搭档建议</span></div>';
   html+='<p class="ed-partner-line">'+esc(advice.line||'我们先看看今天的情况，再决定怎么应对。')+'</p>';

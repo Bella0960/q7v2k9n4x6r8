@@ -450,9 +450,9 @@ function renderSprites(list){
       el.innerHTML = '<img src="' + esc(img) + '" alt="' + esc(displayName) + '">' +
         '<div class="sprite-name">' + esc(displayName) + '</div>';
     } else {
-      var ch = (displayName || '?').slice(0,1);
+      var ch = '';
       el.innerHTML =
-        '<div class="sprite-avatar" style="background:linear-gradient(135deg,' + spriteColors[i % spriteColors.length] + ',#333)">' + esc(ch) + '</div>' +
+        '<div class="sprite-avatar" style="background:#dedede">' + esc(ch) + '</div>' +
         '<div class="sprite-name">' + esc(displayName) + '</div>';
     }
     area.appendChild(el);

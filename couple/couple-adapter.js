@@ -575,11 +575,12 @@
   /* ---------------- 双人同频邀请：留在原稿请柬里，发送走正式聊天原子写入 ---------------- */
   function paintInviteAvatar(el, name, avatar, fallback) {
     if (!el) return;
-    el.textContent = String(name || fallback || '•').trim().slice(0, 1) || fallback || '•';
+    el.textContent = '';
+    el.style.backgroundColor = '#dedede';
     el.style.backgroundImage = '';
     var img = safeAvatar(avatar);
     if (img) {
-      el.textContent = '';
+      el.style.backgroundColor = '';
       el.style.backgroundImage = 'url("' + img + '")';
     }
   }

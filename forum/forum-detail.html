@@ -146,7 +146,7 @@
   .comment:last-child { border-bottom: none; }
   .c-avatar {
     width: 27px; height: 27px; border-radius: 50%;
-    background: #ececec; color: #505050;
+    background: #dedede; color: transparent;
     display: grid; place-items: center;
     font: 11px var(--serif); font-weight: 400;
     flex-shrink: 0; box-shadow: none;
@@ -869,20 +869,24 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     try { const profile = window.PhoneStorage && typeof PhoneStorage.getMyProfile === 'function' ? PhoneStorage.getMyProfile() : null; return profile && typeof profile.avatar === 'string' ? profile.avatar : ''; }
     catch (e) { return ''; }
   }
+  function isRetiredForumAvatar(src) {
+    try {
+      const P = window.PhoneStorage;
+      if (P && typeof P.isRetiredBuiltinAvatar === 'function' && P.isRetiredBuiltinAvatar(src)) return true;
+    } catch (e) {}
+    return /\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg(?:[?#]|$)/i.test(String(src || ''));
+  }
   function isSafeAvatarImage(src) {
-    return typeof src === 'string' && /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.|\/)/i.test(src);
+    return typeof src === 'string' && !isRetiredForumAvatar(src) && /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|svg\+xml|avif);|https?:\/\/|blob:|\.|\/)/i.test(src);
   }
   function avatarContent(item, isUserPost) {
     const own = !!isUserPost || isOwn(item);
     const src = own ? getMyForumAvatar() : (item && item.avatar);
     if (isSafeAvatarImage(src)) return '<img src="' + esc(src) + '" alt="">';
-    const value = item && item.avatar;
-    return esc(value && value.length === 1 ? value : ((item && item.name) || '?')[0]);
+    return '';
   }
   function avatarBackground(item, isUserPost) {
-    const own = !!isUserPost || isOwn(item);
-    const value = item && item.avatar;
-    return !own && typeof value === 'string' && value.indexOf('#') === 0 ? value : '#ececec';
+    return isSafeAvatarImage(item && item.avatar) ? '#ececec' : '#dedede';
   }
 
 
