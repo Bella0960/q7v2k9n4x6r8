@@ -190,6 +190,18 @@
     };
   }
 
+  if (!root.Promise.prototype.finally) {
+    root.Promise.prototype.finally = function (onSettled) {
+      var proto = Object.getPrototypeOf(this).constructor || root.Promise;
+      var callback = typeof onSettled === 'function' ? onSettled : function () {};
+      return this.then(function (value) {
+        return proto.resolve(callback()).then(function () { return value; });
+      }, function (reason) {
+        return proto.resolve(callback()).then(function () { throw reason; });
+      });
+    };
+  }
+
   if (!Array.prototype.at) {
     Object.defineProperty(Array.prototype, 'at', {
       configurable: true, writable: true,
