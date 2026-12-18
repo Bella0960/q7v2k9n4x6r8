@@ -2173,6 +2173,7 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 @media(prefers-color-scheme:dark){body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:#242424;--archive-menu-ink:#e1e1e1;--archive-menu-rule:#484848;--archive-menu-muted:#aaa}body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox{color:#bdbdbd!important}}
 
 </style>
+<script src="./js/couple-invitation.js"></script>
 </head>
 <body class="chat-light-detail r91-v11-detail">
     <div class="phone-mockup">
@@ -4251,6 +4252,11 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
             // 气泡身份：单气泡消息等于 mid；老记录多气泡消息为 mid#index（解析后回填）。
             row.dataset.bubbleId = msgMid;
             row.dataset.bubbleIndex = '0';
+            if (msg.type === 'couple_invitation' && !isGroupChat) {
+                row.appendChild(window.MaoCoupleCard.render(msg, currentCharacter.id, isSent, window.MaoCoupleInvitationService));
+                host.appendChild(row);
+                return;
+            }
 
             const bubble = document.createElement('div');
             bubble.className = 'msg-bubble';
