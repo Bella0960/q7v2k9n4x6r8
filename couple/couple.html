@@ -1,865 +1,701 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#F7F7F9">
-<title>情侣空间</title>
-<script src="../shared/js/native-feel.js"></script>
-<script src="../shared/js/phone/phone_storage.js"></script>
-<link rel="stylesheet" href="../shared/css/mobile-fit.css">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Modern Luxury Invitation</title>
 <style>
+:root { --paper: #F7F7F7; --ink: #111; --body: #333; --muted: #999; --faint: #C0C0C0; --line: #EAEAEA; --accent: #886060; --serif: 'Songti SC', 'SimSun', serif; --mono: 'Courier New', monospace; }
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+body { background: #E0E0E0; display: flex; justify-content: center; font-family: sans-serif; overflow: hidden; }
+.phone { width: 100%; max-width: 400px; height: 100vh; max-height: 850px; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 50px rgba(0,0,0,0.1); }
 
-:root{
-  --paper:#F7F7F9;--ink:#171717;--body:#444;--muted:#888;--faint:#BFC0C5;
-  --line:#E6E6EA;--accent:#817171;--serif:"Songti SC","Noto Serif SC",Georgia,serif;
-  --mono:"Courier New",monospace;
+/* 流动微光背景 */
+.ambient-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; background: #F7F7F7;}
+.blob-1 { position: absolute; top: -10%; left: -20%; width: 90%; height: 90%; background: radial-gradient(circle, rgba(253, 238, 238, 0.9) 0%, transparent 70%); border-radius: 50%; animation: float1 15s infinite ease-in-out alternate; }
+.blob-2 { position: absolute; bottom: -20%; right: -20%; width: 100%; height: 100%; background: radial-gradient(circle, rgba(238, 240, 243, 0.9) 0%, transparent 70%); border-radius: 50%; animation: float2 18s infinite ease-in-out alternate; }
+@keyframes float1 { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(15vw, 10vh) scale(1.1); } }
+@keyframes float2 { 0% { transform: translate(0, 0) scale(1); } 100% { transform: translate(-10vw, -10vh) scale(1.15); } }
+
+/* 主视觉区 (原样保留) */
+.cinematic-hero { position: relative; flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 10;}
+.poster-stage { position: relative; width: 100%; height: 480px; display: flex; justify-content: center; align-items: center; cursor: pointer;}
+.card-wrap { position: absolute; background: #FFF; padding: 8px 8px 24px 8px; border-radius: 1px; box-shadow: 0 25px 50px rgba(0,0,0,0.06), 0 5px 15px rgba(0,0,0,0.03); transition: all 0.6s cubic-bezier(0.34,1.56,0.64,1); }
+.p-aki { transform: translate(-35px, -25px) rotate(-6deg); z-index: 1; }
+.p-una { transform: translate(35px, 25px) rotate(5deg); z-index: 2; }
+.portrait { width: 155px; height: 215px; background-size: cover; background-position: center; filter: grayscale(100%) contrast(1.05); transition: all 0.6s; }
+.card-meta { position: absolute; bottom: 8px; left: 10px; font: 8px var(--mono); color: var(--faint); letter-spacing: 1px;}
+.card-meta.right { left: auto; right: 10px; }
+.name-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 10; pointer-events: none;}
+.name-line { font: 48px/1.1 var(--serif); color: var(--ink); letter-spacing: -1px; transition: all 0.6s cubic-bezier(0.34,1.56,0.64,1); text-shadow: 0 0 20px rgba(255,255,255,0.9);}
+.name-aki { margin-left: -70px; }
+.name-una { margin-left: 70px; color: var(--accent); }
+.poster-stage.active .p-aki { transform: translate(-60px, -40px) rotate(-9deg) scale(1.02); }
+.poster-stage.active .p-una { transform: translate(60px, 40px) rotate(8deg) scale(1.02); }
+.poster-stage.active .portrait { filter: grayscale(20%) contrast(1.05); }
+.poster-stage.active .name-aki { transform: translateX(-110px) rotate(-8deg); opacity: 0.7; }
+.poster-stage.active .name-una { transform: translateX(110px) rotate(8deg); opacity: 0.7; }
+
+/* 抽屉等基础样式 (略) */
+.menu-btn { position: absolute; right: 0; bottom: 0; width: 40px; height: 40px; display: flex; justify-content: center; align-items: center; font: 24px var(--mono); color: var(--ink); cursor: pointer; transition: 0.3s; border-radius: 50%; z-index: 250;}
+.menu-btn.active { transform: rotate(45deg); color: var(--accent);}
+.drawer-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.15); backdrop-filter: blur(3px); z-index: 190; opacity: 0; pointer-events: none; transition: 0.3s; }
+.drawer-overlay.open { opacity: 1; pointer-events: auto; }
+
+/* ========================================= */
+/* ✨ 终极重构：现代法式切角烫印请柬 */
+/* ========================================= */
+.invite-overlay { 
+  position: absolute; inset: 0; z-index: 300; 
+  background: rgba(247, 247, 247, 0.4); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  display: flex; flex-direction: column; justify-content: center; align-items: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.4s ease;
 }
-*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-*{scrollbar-width:none;-ms-overflow-style:none}
-*::-webkit-scrollbar{display:none}
-html{min-height:100%;background:var(--paper)}
-body{
-  min-height:100vh;max-width:430px;margin:0 auto;overflow-x:hidden;
-  background:var(--paper);color:var(--ink);font-family:var(--serif);
-  -webkit-font-smoothing:antialiased;padding-bottom:calc(28px + env(safe-area-inset-bottom));
+.invite-overlay.active { opacity: 1; pointer-events: auto; }
+
+/* 外壳：做极微弱的切角，像真正的高级卡片 */
+.invite-card { 
+  width: 85%; max-width: 320px; 
+  background: #FFF; 
+  /* 裁切四个角，现代极简的高级工艺 */
+  clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+  /* 超厚阴影 */
+  box-shadow: 0 10px 30px rgba(0,0,0,0.05), 0 30px 60px rgba(136,96,96,0.1); 
+  position: relative; transform: translateY(20px); transition: transform 0.5s cubic-bezier(0.34,1.56,0.64,1);
+  padding: 2px; /* 留出内边距，模拟纸张厚度 */
 }
-button,input,textarea,select{font:inherit}
-button{color:inherit}
-.ambient-bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;background:var(--paper)}
-.ambient-bg:before,.ambient-bg:after{content:"";position:absolute;border-radius:50%;pointer-events:none}
-.ambient-bg:before{width:76vw;height:76vw;max-width:360px;max-height:360px;left:-30%;top:8%;background:radial-gradient(circle,rgba(225,225,229,.52),rgba(247,247,249,0) 72%)}
-.ambient-bg:after{width:90vw;height:90vw;max-width:420px;max-height:420px;right:-42%;bottom:2%;background:radial-gradient(circle,rgba(232,229,229,.42),rgba(247,247,249,0) 72%)}
-.space-page{position:relative;z-index:1;width:100%;max-width:430px;margin:0 auto}
-.nav{
-  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
-  padding:calc(17px + env(safe-area-inset-top)) 24px 12px;
+.invite-overlay.active .invite-card { transform: translateY(0); }
+
+/* 内页 */
+.invite-inner { 
+  background: #FCFAF8; /* 带极微暖意的特种纸颜色 */
+  clip-path: polygon(11px 0, calc(100% - 11px) 0, 100% 11px, 100% calc(100% - 11px), calc(100% - 11px) 100%, 11px 100%, 0 calc(100% - 11px), 0 11px);
+  padding: 45px 20px; 
+  display: flex; flex-direction: column; align-items: center;
+  position: relative;
+  /* 极其隐蔽的内框压印线 */
+  box-shadow: inset 0 0 0 1px rgba(136,96,96,0.08);
 }
-.nav button{
-  border:0;background:none;padding:8px 0;font:9px var(--mono);letter-spacing:1.8px;
-  color:var(--muted);cursor:pointer;text-align:left;
+
+/* 顶部：柔和交织的丝带 (纯SVG，不再生硬) */
+.rings-icon { width: 60px; height: 30px; position: relative; margin-bottom: 25px; z-index: 2;}
+.rings-svg { width: 100%; height: 100%; fill: none; stroke: var(--accent); stroke-width: 1; stroke-linecap: round; }
+/* 采用柔和的波浪交叉 */
+.rings-svg path:nth-child(1) { d: path("M 5,15 C 20,5 30,25 55,15"); opacity: 0.4; }
+.rings-svg path:nth-child(2) { d: path("M 5,15 C 20,25 30,5 55,15"); opacity: 0.8; }
+
+/* 文字排版 (原样保留) */
+.invite-title { font: 22px var(--serif); color: var(--ink); letter-spacing: 6px; margin-bottom: 10px; z-index: 2; padding-left: 6px; }
+.invite-sub { font: 8px var(--mono); color: var(--muted); letter-spacing: 3px; margin-bottom: 35px; z-index: 2; }
+
+.invite-poem { font: 13px/2.2 var(--serif); color: var(--body); text-align: center; letter-spacing: 1.5px; margin-bottom: 35px; z-index: 2;}
+
+.invite-date-area { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 35px; z-index: 2;}
+.invite-date { font: 10px var(--mono); color: var(--ink); letter-spacing: 2px;}
+.invite-countdown { font: 8px var(--mono); color: var(--faint); letter-spacing: 1px;}
+
+/* 按钮：极细的线框 */
+.invite-btn { 
+  font: 10px var(--mono); color: var(--ink); background: transparent; 
+  border: 1px solid var(--ink); padding: 10px 25px; letter-spacing: 3px; 
+  cursor: pointer; transition: all 0.3s; z-index: 2;
 }
-.nav button:last-child{text-align:right}
-.nav-title{font:9px var(--mono);letter-spacing:2.5px;color:var(--ink);white-space:nowrap}
-.top-deco{
-  margin:9px 24px 0;padding-bottom:7px;display:flex;justify-content:space-between;gap:12px;
-  color:var(--faint);font:8px var(--mono);letter-spacing:1.2px;
+.invite-btn:active { background: var(--ink); color: #FFF; }
+.invite-btn.waiting { border-color: var(--accent); color: var(--accent); animation: blink 1.5s infinite alternate; pointer-events: none;}
+
+.invite-close { margin-top: 35px; font: 9px var(--mono); color: var(--faint); cursor: pointer; letter-spacing: 2px; z-index: 2;}
+
+/* 其他样式 (抽屉、打字机等与原版一致) */
+.top-deco { position: absolute; top: calc(60px + env(safe-area-inset-top)); left: 25px; right: 25px; display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 1px solid var(--line); padding-bottom: 5px; z-index: 10;}
+.top-deco span { font: 7px var(--mono); color: var(--faint); letter-spacing: 1px; }
+.nav { position: absolute; top: 0; left: 0; right: 0; padding: calc(20px + env(safe-area-inset-top)) 25px 10px; display: flex; justify-content: space-between; z-index: 100; pointer-events: none;}
+.nav button, .nav span { pointer-events: auto; font: 9px var(--mono); letter-spacing: 2px; color: var(--ink); background: none; border: none; cursor: pointer;}
+.info-bar { position: absolute; bottom: calc(30px + env(safe-area-inset-bottom)); left: 25px; right: 25px; z-index: 100; display: flex; flex-direction: column; gap: 15px;}
+.info-text { display: flex; justify-content: space-between; align-items: baseline; }
+.days-left { display: flex; flex-direction: column; gap: 4px; width: 50%;}
+.info-text span { font: 9px var(--mono); color: var(--muted); letter-spacing: 2px;}
+.info-text strong { font: 18px var(--mono); color: var(--ink); font-weight: 600;}
+.progress-track { width: 100%; height: 1px; background: var(--line); position: relative; margin-top: 5px; }
+.progress-fill { position: absolute; left: 0; top: 0; height: 1px; background: var(--accent); width: 24%; }
+.progress-fill::after { content: ''; position: absolute; right: 0; top: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent);}
+.ecg-wrap { position: absolute; bottom: calc(130px + env(safe-area-inset-bottom)); left: 0; right: 0; height: 30px; z-index: 5; opacity: 0.6;}
+.ecg-svg { width: 100%; height: 100%; fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 600; stroke-dashoffset: 600; animation: dash 5s linear infinite; }
+@keyframes dash { to { stroke-dashoffset: 0; } }
+.love-quote { font: italic 11px var(--mono); color: var(--muted); letter-spacing: 1px; min-height: 16px; display: flex; align-items: center;}
+.cursor { display: inline-block; width: 4px; height: 10px; background: var(--accent); margin-left: 2px; animation: blink 1s infinite; }
+.drawer { position: absolute; bottom: -100%; left: 0; right: 0; height: 70vh; background: rgba(255,255,255,0.96); backdrop-filter: blur(20px); border-radius: 20px 20px 0 0; z-index: 200; padding: 25px 25px calc(20px + env(safe-area-inset-bottom)); transition: bottom 0.5s cubic-bezier(0.25, 0.8, 0.25, 1); display: flex; flex-direction: column; box-shadow: 0 -10px 40px rgba(0,0,0,0.05);}
+.drawer.open { bottom: 0; }
+.drawer-header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 15px; margin-bottom: 10px;}
+.drawer-header h3 { font: 14px var(--serif); color: var(--ink); letter-spacing: 2px;}
+.drawer-header span { font: 10px var(--mono); color: var(--accent); cursor: pointer; letter-spacing: 1px;}
+.drawer-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0;}
+.drawer-section-title { font: 8px var(--mono); color: var(--faint); letter-spacing: 2px; margin: 15px 0 5px 0;}
+.todo-item { display: flex; align-items: center; gap: 12px; cursor: pointer; padding: 16px 0; border-bottom: 1px dashed var(--line); transition: 0.3s; }
+.todo-box { font: 12px var(--mono); color: var(--muted); white-space: nowrap; flex-shrink: 0;}
+.todo-text { font: 13px var(--serif); color: var(--ink); position: relative; flex: 1;}
+.todo-text::after { content: ''; position: absolute; left: 0; top: 50%; width: 0%; height: 1px; background: var(--accent); transition: width 0.3s ease;}
+.todo-item.done .todo-text { color: var(--faint); }
+.todo-item.done .todo-text::after { width: 100%; }
+.todo-item.done .todo-box { color: var(--accent); }
+.todo-tag { font: 8px var(--mono); color: var(--faint); margin-left: 5px;}
+.add-todo { font: 11px var(--mono); color: var(--accent); text-align: center; padding: 15px 0; cursor: pointer; border-bottom: 1px dashed var(--line);}
+.log-item { display: flex; justify-content: space-between; align-items: center; cursor: pointer; padding: 16px 0; border-bottom: 1px dashed var(--line); }
+.log-name { font: 13px var(--serif); color: var(--body); letter-spacing: 1px; display: flex; align-items: center; gap: 8px;}
+.log-val { font: 9px var(--mono); color: var(--muted);}
+.log-val.accent { color: var(--accent); }
+.pulse-dot { width: 5px; height: 5px; background: var(--accent); border-radius: 50%; animation: pulse 1.5s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(136,96,96,0.4); } 70% { box-shadow: 0 0 0 6px rgba(136,96,96,0); } 100% { box-shadow: 0 0 0 0 rgba(136,96,96,0); } }
+
+/* ===== Added functionality layer: original visual components remain untouched ===== */
+.edit-overlay{
+  position:absolute;inset:0;z-index:360;display:flex;align-items:center;justify-content:center;
+  padding:22px;background:rgba(247,247,247,.58);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  opacity:0;pointer-events:none;transition:opacity .28s ease;
 }
-.cinematic-hero{display:flex;flex-direction:column;align-items:center}
-.poster-stage{
-  position:relative;width:100%;height:clamp(300px,43vh,370px);display:flex;
-  align-items:center;justify-content:center;cursor:pointer;isolation:isolate;
+.edit-overlay.active{opacity:1;pointer-events:auto}
+.edit-panel{
+  width:min(100%,340px);max-height:82%;overflow:auto;background:rgba(255,255,255,.94);
+  border:1px solid rgba(136,96,96,.16);padding:22px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.08);
+  transform:translateY(12px);transition:transform .3s ease;
 }
-.card-wrap{
-  position:absolute;background:#fff;padding:7px 7px 23px;border-radius:2px;
-  box-shadow:0 16px 34px rgba(0,0,0,.055),0 2px 8px rgba(0,0,0,.025);
-  transition:transform .42s cubic-bezier(.2,.75,.25,1),filter .42s;
+.edit-overlay.active .edit-panel{transform:translateY(0)}
+.edit-head{display:flex;justify-content:space-between;align-items:center;padding-bottom:13px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.edit-head h3{font:14px var(--serif);letter-spacing:2px;color:var(--ink);font-weight:400}
+.edit-close{border:0;background:none;font:9px var(--mono);letter-spacing:1px;color:var(--accent);padding:5px;cursor:pointer}
+.edit-field{margin:0 0 13px}
+.edit-field label{display:block;font:8px var(--mono);letter-spacing:1.5px;color:var(--muted);margin-bottom:6px}
+.edit-field input,.edit-field textarea{
+  display:block;width:100%;border:1px solid var(--line);border-radius:0;background:#fff;padding:10px 11px;
+  color:var(--ink);font:12px var(--serif);outline:none;user-select:text
 }
-.p-aki{transform:translate(-35px,-14px) rotate(-6deg);z-index:1}
-.p-una{transform:translate(35px,15px) rotate(5deg);z-index:2}
-.portrait{
-  width:clamp(126px,37vw,150px);height:clamp(174px,49vw,198px);
-  display:flex;align-items:center;justify-content:center;overflow:hidden;
-  background:#E8E9EC;filter:grayscale(100%) contrast(1.035);
+.edit-field textarea{min-height:54px;resize:vertical;line-height:1.6}
+.edit-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.edit-save{
+  width:100%;border:1px solid var(--ink);background:var(--ink);color:#fff;padding:12px;
+  font:9px var(--mono);letter-spacing:2px;margin-top:5px;cursor:pointer
 }
-.portrait.is-empty{color:transparent;font-size:0;background:#E8E9EC}
-.portrait img{width:100%;height:100%;display:block;object-fit:cover}
-.card-meta{
-  position:absolute;bottom:7px;left:9px;max-width:calc(100% - 18px);
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:#B6B6BB;font:7px var(--mono);letter-spacing:1px;
-}
-.card-meta.right{left:auto;right:9px;text-align:right}
-.name-box{
-  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  z-index:5;pointer-events:none;
-}
-.name-line{
-  max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  color:var(--ink);font:clamp(30px,8vw,39px)/1.04 var(--serif);
-  letter-spacing:1px;text-shadow:0 0 18px rgba(255,255,255,.95);
-  transition:transform .42s,opacity .42s;
-}
-.name-aki{margin-left:-42px}
-.name-una{margin-left:42px;color:var(--accent)}
-.poster-stage.active .p-aki{transform:translate(-49px,-23px) rotate(-8deg) scale(1.015)}
-.poster-stage.active .p-una{transform:translate(49px,23px) rotate(7deg) scale(1.015)}
-.poster-stage.active .portrait{filter:grayscale(18%) contrast(1.035)}
-.poster-stage.active .name-aki{transform:translateX(-12px);opacity:.84}
-.poster-stage.active .name-una{transform:translateX(12px);opacity:.84}
-.hero-meta{
-  width:100%;padding:0 26px;display:flex;justify-content:space-between;gap:12px;
-  color:var(--muted);font:8px var(--mono);letter-spacing:1.2px;text-transform:uppercase;
-}
-.hero-meta span:last-child{text-align:right}
-.chat-btn{
-  margin-top:18px;padding:8px 21px;border:1px solid #C8C8CD;background:transparent;
-  color:#666;font:9px var(--mono);letter-spacing:2px;cursor:pointer;
-}
-.chat-btn:active{background:#EDEDF0}
-.ecg-wrap{height:24px;margin:22px 0 0;opacity:.46}
-.ecg-svg{width:100%;height:100%;fill:none;stroke:#A7A1A1;stroke-width:1;stroke-dasharray:600;stroke-dashoffset:600;animation:draw-line 3.2s ease forwards}
-@keyframes draw-line{to{stroke-dashoffset:0}}
-.info-bar{position:relative;margin:4px 24px 22px;display:flex;flex-direction:column;gap:15px}
-.love-quote{min-height:18px;color:#777;font:italic 11px/1.6 var(--serif);letter-spacing:.35px}
-.info-text{display:flex;justify-content:space-between;align-items:flex-end;gap:18px}
-.days-left{width:57%;display:flex;flex-direction:column;gap:5px}
-.info-label{font:8px var(--mono);letter-spacing:2px;color:var(--muted)}
-.days-value{display:flex;align-items:baseline;gap:7px;font:36px/1 Georgia,serif;color:var(--ink);letter-spacing:-1px}
-.days-value small{font:9px var(--mono);letter-spacing:1.5px;color:var(--muted)}
-.progress-track{width:100%;height:1px;background:var(--line);position:relative;margin-top:5px}
-.progress-fill{position:absolute;left:0;top:0;width:0;height:1px;background:var(--accent);transition:width .45s}
-.progress-fill:after{content:"";position:absolute;right:-2px;top:-2px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
-.next-target{width:39%;display:flex;flex-direction:column;align-items:flex-end;gap:5px;text-align:right}
-.next-target strong{font:17px/1.2 var(--serif);font-weight:400;color:#555}
-.next-target small{font:8px var(--mono);letter-spacing:1px;color:var(--faint)}
-.info-actions{display:flex;justify-content:flex-end;align-items:center}
-.menu-btn{
-  width:34px;height:34px;border:0;background:transparent;border-radius:50%;
-  display:flex;align-items:center;justify-content:center;color:#555;
-  font:24px/1 var(--serif);cursor:pointer;transition:transform .25s,color .25s;
-}
-.menu-btn.active{transform:rotate(45deg);color:var(--accent)}
-.intimacy{margin:0 24px 20px;padding:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.inti-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
-.inti-label{font:8px var(--mono);letter-spacing:2px;color:var(--muted)}
-.inti-value{font:9px var(--mono);letter-spacing:1px;color:#777}
-.inti-bar{height:1px;background:#E8E8EB;position:relative}
-.inti-fill{height:1px;background:var(--accent);transition:width .4s}
-.checkin-btn{
-  margin-top:13px;padding:9px 0;border:0;background:transparent;color:#555;
-  font:9px var(--mono);letter-spacing:2px;cursor:pointer;
-}
-.checkin-btn:disabled{color:#BFC0C5;cursor:default}
-.page-footer{margin:26px 24px 0;display:flex;justify-content:space-between;color:#C2C2C7;font:7px var(--mono);letter-spacing:1.5px}
-.drawer-overlay{
-  position:fixed;inset:0;z-index:190;background:rgba(20,20,22,.12);
-  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
-  opacity:0;pointer-events:none;transition:opacity .28s;
-}
-.drawer-overlay.open{opacity:1;pointer-events:auto}
-.drawer{
-  position:fixed;left:50%;bottom:0;z-index:200;width:min(100%,430px);height:min(76vh,650px);
-  transform:translate(-50%,105%);transition:transform .38s cubic-bezier(.22,.72,.2,1);
-  background:rgba(250,250,251,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  border-radius:18px 18px 0 0;padding:24px 25px calc(20px + env(safe-area-inset-bottom));
-  display:flex;flex-direction:column;box-shadow:0 -12px 36px rgba(0,0,0,.055);
-}
-.drawer.open{transform:translate(-50%,0)}
-.drawer-header{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:15px}
-.drawer-header h3{font:18px var(--serif);font-weight:400;letter-spacing:2px}
-.drawer-header span{margin-left:auto;margin-right:15px;color:var(--faint);font:8px var(--mono);letter-spacing:1.5px}
-.drawer-close{border:0;background:none;color:var(--muted);font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
-.invite-row{
-  width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;
-  padding:15px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
-  background:transparent;border-left:0;border-right:0;text-align:left;cursor:pointer;
-}
-.invite-row strong{font:13px var(--serif);font-weight:400}
-.invite-row small{font:8px var(--mono);letter-spacing:1px;color:var(--accent)}
-.drawer-content{flex:1;overflow-y:auto;padding-bottom:10px}
-.drawer-section-title{display:flex;justify-content:space-between;align-items:center;margin:21px 0 10px;color:var(--faint);font:8px var(--mono);letter-spacing:2px}
-.drawer-section-title em{font-style:normal;color:#999;letter-spacing:1px}
-.wish-line{display:flex;align-items:flex-start;gap:11px;padding:9px 0;color:#444;font:13px/1.55 var(--serif)}
-.wish-mark{width:6px;height:6px;margin-top:7px;border:1px solid #AAA;border-radius:50%;flex-shrink:0}
-.wish-line.done{color:#B7B7BC;text-decoration:line-through}
-.wish-line.done .wish-mark{background:#AAA}
-.drawer-empty{padding:10px 0;color:#B9B9BE;font:11px var(--serif)}
-.drawer-add{
-  display:block;margin:7px 0 0;padding:9px 0;border:0;background:none;
-  color:var(--accent);font:8px var(--mono);letter-spacing:1.7px;cursor:pointer;
-}
-.archive-line{padding:10px 0;border-bottom:1px solid rgba(220,220,224,.55)}
-.archive-line:last-child{border-bottom:0}
-.archive-meta{display:flex;justify-content:space-between;gap:12px;color:#AAA;font:8px var(--mono);letter-spacing:1px}
-.archive-text{margin-top:5px;color:#555;font:12px/1.6 var(--serif);overflow-wrap:anywhere}
-.drawer-links{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding-top:15px;border-top:1px solid var(--line)}
-.drawer-links button{border:0;background:none;text-align:left;color:#555;font:11px var(--serif);cursor:pointer}
-.drawer-links small{display:block;margin-top:5px;color:#AAA;font:7px var(--mono);letter-spacing:1px}
-.sheet-backdrop{
-  position:fixed;inset:0;z-index:300;display:none;align-items:center;justify-content:center;
-  padding:18px;background:rgba(20,20,22,.16);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
-}
-.sheet-backdrop.show{display:flex}
-.sheet{
-  width:min(100%,370px);max-height:82vh;overflow-y:auto;
-  padding:23px 22px calc(22px + env(safe-area-inset-bottom));
-  border:1px solid rgba(255,255,255,.72);border-radius:16px;
-  background:rgba(250,250,251,.94);box-shadow:0 18px 50px rgba(0,0,0,.08);
-  animation:sheet-in .22s ease both;
-}
-@keyframes sheet-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-.sheet-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:17px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-.sheet-head h3{font:14px var(--serif);font-weight:400;letter-spacing:1.5px}
-.sheet-close{width:27px;height:27px;border:0;background:transparent;color:#888;font:12px var(--mono);cursor:pointer}
-.input-row{display:flex;gap:8px;margin-bottom:14px}
-.input-row input,.input-row textarea{
-  flex:1;min-width:0;border:0;border-bottom:1px solid #D7D7DC;border-radius:0;
-  padding:10px 3px;background:transparent;color:#333;font:13px var(--serif);outline:none;
-}
-.input-row input::placeholder,.input-row textarea::placeholder{color:#B8B8BE}
-.input-row button{border:0;border-bottom:1px solid #888;background:transparent;padding:0 9px;color:#666;font:9px var(--mono);letter-spacing:1px;cursor:pointer}
-.list-item{display:flex;align-items:flex-start;gap:10px;padding:12px 2px;margin-bottom:2px;border-bottom:1px solid rgba(225,225,229,.65);background:transparent}
-.list-item.done .li-text{text-decoration:line-through;color:#B5B5BA}
-.li-check{width:17px;height:17px;margin-top:2px;border:1px solid #BDBDC2;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;color:transparent;font:10px var(--mono);cursor:pointer;flex-shrink:0}
-.list-item.done .li-check{background:#555;border-color:#555;color:#fff}
-.li-text{flex:1;color:#444;font:13px/1.6 var(--serif);overflow-wrap:anywhere}
-.li-meta{margin-top:3px;color:#AAA;font:8px var(--mono);letter-spacing:.5px}
-.li-del{border:0;background:none;padding:1px 3px;color:#B0B0B5;font:12px var(--mono);cursor:pointer}
-.msg-item{padding:10px 0;margin-bottom:8px;border-bottom:1px solid rgba(225,225,229,.65)}
-.msg-row-me{text-align:right}
-.msg-bubble{display:inline-block;max-width:82%;padding:9px 13px;background:#333;color:#F8F8F9;font:12px/1.6 var(--serif);text-align:left;overflow-wrap:anywhere}
-.msg-row-them .msg-bubble{background:#ECECEF;color:#444}
-.msg-time{margin-top:5px;color:#AAA;font:8px var(--mono);letter-spacing:.5px}
-.set-row{margin-bottom:14px}
-.set-row label{display:block;margin-bottom:6px;color:#888;font:8px var(--mono);letter-spacing:1.4px}
-.set-row input,.set-row select{
-  width:100%;border:0;border-bottom:1px solid #D8D8DD;border-radius:0;
-  padding:10px 2px;background:transparent;color:#333;font:13px var(--serif);outline:none;
-}
-.save-set-btn{
-  width:100%;margin-top:9px;padding:12px;border:1px solid #555;background:#333;
-  color:#F8F8F9;font:9px var(--mono);letter-spacing:2px;cursor:pointer;
-}
-.empty{padding:24px 0;text-align:center;color:#B8B8BE;font:11px var(--serif)}
-.toast{
-  position:fixed;left:50%;bottom:calc(34px + env(safe-area-inset-bottom));z-index:500;
-  transform:translate(-50%,10px);padding:9px 17px;border-radius:30px;
-  background:rgba(35,35,37,.9);color:#fff;font:10px var(--serif);letter-spacing:.5px;
-  opacity:0;pointer-events:none;transition:opacity .22s,transform .22s;white-space:nowrap;
-}
-.toast.show{opacity:1;transform:translate(-50%,0)}
-.invite-overlay{
-  position:fixed;inset:0;z-index:400;display:flex;flex-direction:column;justify-content:center;align-items:center;
-  padding:22px;background:rgba(247,247,249,.42);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);
-  opacity:0;pointer-events:none;transition:opacity .3s;
-}
-.invite-overlay.active{opacity:1;pointer-events:auto}
-.invite-card{
-  width:min(86%,330px);padding:2px;background:#fff;
-  clip-path:polygon(11px 0,calc(100% - 11px) 0,100% 11px,100% calc(100% - 11px),calc(100% - 11px) 100%,11px 100%,0 calc(100% - 11px),0 11px);
-  box-shadow:0 18px 48px rgba(0,0,0,.08);transform:translateY(12px);transition:transform .35s;
-}
-.invite-overlay.active .invite-card{transform:translateY(0)}
-.invite-inner{
-  padding:38px 22px 30px;background:#FCFCFC;
-  clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px),0 10px);
-  display:flex;flex-direction:column;align-items:center;text-align:center;
-}
-.rings-icon{width:56px;height:28px;margin-bottom:22px}
-.rings-svg{width:100%;height:100%;fill:none;stroke:var(--accent);stroke-width:1;stroke-linecap:round}
-.invite-title{color:var(--ink);font:21px var(--serif);letter-spacing:5px;margin-bottom:9px}
-.invite-sub{color:#AAA;font:8px var(--mono);letter-spacing:2px;margin-bottom:27px}
-.invite-poem{color:#555;font:12px/2.1 var(--serif);letter-spacing:1px;margin-bottom:25px}
-.invite-date-area{display:flex;flex-direction:column;gap:5px;margin-bottom:25px}
-.invite-date{color:#777;font:9px var(--mono);letter-spacing:1.5px}
-.invite-countdown{color:#B8B8BD;font:8px var(--mono);letter-spacing:1px}
-.invite-btn{padding:10px 18px;border:1px solid #555;background:transparent;color:#333;font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
-.invite-btn:active{background:#333;color:#fff}
-.invite-close{margin-top:22px;color:#AAA;font:8px var(--mono);letter-spacing:1.5px;cursor:pointer}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media(min-width:431px){body{border-left:1px solid #EFEFF1;border-right:1px solid #EFEFF1}}
-@media(max-width:360px){
-  .nav{padding-left:19px;padding-right:19px}
-  .top-deco{margin-left:19px;margin-right:19px}
-  .info-bar,.intimacy,.page-footer{margin-left:19px;margin-right:19px}
-  .card-wrap{padding:6px 6px 21px}
-}
+.edit-note{font:8px/1.7 var(--mono);color:var(--faint);margin-top:9px;text-align:center}
+.add-wish-panel{display:flex;gap:8px;align-items:center;margin:5px 0 8px}
+.add-wish-panel input{min-width:0;flex:1;border:1px solid var(--line);background:#fff;padding:9px;font:12px var(--serif);color:var(--ink);user-select:text}
+.add-wish-panel button{border:1px solid var(--accent);background:transparent;color:var(--accent);padding:9px 11px;font:9px var(--mono);cursor:pointer}
+.wish-remove{border:0;background:none;color:var(--faint);font:10px var(--mono);padding:5px;cursor:pointer}
+@media(max-height:650px){.edit-panel{max-height:88%;padding:17px 16px 14px}.edit-field{margin-bottom:9px}}
+
+
+/* Added only for the two-person invitation identity detail */
+.couple-invite-people{display:flex;align-items:center;justify-content:center;gap:17px;margin:0 0 18px;z-index:2}
+.invite-person{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:58px}
+.invite-avatar{width:38px;height:38px;border-radius:50%;background:#dedede;border:1px solid rgba(136,96,96,.22);display:flex;align-items:center;justify-content:center;overflow:hidden;color:#777;font:11px var(--serif);background-size:cover;background-position:center}
+.invite-person span{font:8px var(--mono);letter-spacing:1px;color:var(--muted);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.invite-link-mark{font:14px var(--serif);color:var(--accent);padding-bottom:13px}
+.invite-status{font:8px var(--mono);letter-spacing:1px;color:var(--muted);margin-top:12px;z-index:2;text-align:center;min-height:12px}
 
 </style>
 </head>
 <body>
+<div class="phone">
 
-<div class="ambient-bg" aria-hidden="true"></div>
-<main class="space-page">
-  <nav class="nav">
-    <button type="button" onclick="window.location.href='../index.html'">[ BACK ]</button>
-    <span class="nav-title">OUR SPACE</span>
-    <button type="button" onclick="openSet()">[ EDIT ]</button>
-  </nav>
-
-  <div class="top-deco">
-    <span>LOVE LOG / PRIVATE ARCHIVE</span>
-    <span>PAIR RECORD</span>
+  <div class="ambient-bg">
+    <div class="blob-1"></div>
+    <div class="blob-2"></div>
   </div>
 
-  <section class="cinematic-hero">
+  <div class="nav">
+    <button>[ BACK ]</button>
+    <span>OUR SPACE</span>
+    <button>[ EDIT ]</button>
+  </div>
+
+  <div class="top-deco">
+    <div class="ruler"></div>
+    <span>LOVE LOG / EST. 2026</span>
+    <span>SAPPORO · -2°C</span>
+  </div>
+
+  <div class="cinematic-hero">
     <div class="poster-stage" id="posterStage" onclick="this.classList.toggle('active')">
       <div class="card-wrap p-aki">
-        <div class="portrait is-empty" id="avA" onclick="pickAvatar('my')" role="button" aria-label="设置我的照片"></div>
-        <div class="card-meta" id="metaA">ME / PROFILE</div>
+        <div class="portrait" style="background-color:#dedede;background-image:none"></div>
+        <div class="card-meta">AKI / 2026</div>
       </div>
       <div class="card-wrap p-una">
-        <div class="portrait is-empty" id="avB" onclick="pickAvatar('ta')" role="button" aria-label="设置对方照片"></div>
-        <div class="card-meta right" id="metaB">TA / PROFILE</div>
+        <div class="portrait" style="background-color:#dedede;background-image:none"></div>
+        <div class="card-meta right">UNA / 2026</div>
       </div>
       <div class="name-box">
-        <div class="name-line name-aki" id="heroNameA">我</div>
-        <div class="name-line name-una" id="heroNameB">TA</div>
+        <div class="name-line name-aki">AKI</div>
+        <div class="name-line name-una">UNA</div>
       </div>
     </div>
+  </div>
 
-    <div class="hero-meta">
-      <span id="coupleSince">设置纪念日，开始记录</span>
-      <span id="loveDate">尚未设置纪念日</span>
-    </div>
-    <button class="chat-btn" id="chatBtn" type="button" onclick="chatWithTa()">[ OPEN CHAT ]</button>
-    <span class="sr-only" id="coupleNames"></span>
-  </section>
-
-  <div class="ecg-wrap" aria-hidden="true">
-    <svg class="ecg-svg" viewBox="0 0 400 24" preserveAspectRatio="none">
-      <path d="M0 12 L142 12 L150 12 L156 4 L164 20 L172 12 L244 12 L251 8 L257 16 L263 12 L400 12"/>
+  <div class="ecg-wrap">
+    <svg class="ecg-svg" viewBox="0 0 400 30" preserveAspectRatio="none">
+      <path d="M0 15 L150 15 L155 5 L165 25 L175 15 L250 15 L255 10 L260 20 L265 15 L400 15" />
     </svg>
   </div>
 
-  <section class="info-bar">
-    <div class="love-quote" id="typingQuote">“把普通的日子，慢慢过成我们的纪念。”</div>
+  <div class="info-bar">
+    <div class="love-quote" id="typingQuote"></div>
     <div class="info-text">
       <div class="days-left">
-        <span class="info-label">TOGETHER</span>
-        <div class="days-value"><span id="daysNum">0</span><small>DAYS</small></div>
-        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <span>TOGETHER</span>
+        <strong>128 <span style="font-size:10px; font-weight:400; color:var(--muted);">DAYS</span></strong>
+        <div class="progress-track"><div class="progress-fill"></div></div>
       </div>
-      <div class="next-target">
-        <span class="info-label">NEXT MILESTONE</span>
-        <strong id="nextTarget">100 DAYS</strong>
-        <small id="nextTargetRemain">ADD YOUR DATE</small>
+      <div style="text-align: right; cursor: pointer;" onclick="toggleDrawer(event)">
+        <span>NEXT TARGET</span><br>
+        <span style="font-family: var(--serif); font-size: 11px; color: var(--body);">520 DAYS</span>
       </div>
     </div>
-    <div class="info-actions">
-      <button class="menu-btn" id="menuBtn" type="button" onclick="toggleDrawer(event)" aria-label="打开双人档案">+</button>
-    </div>
-  </section>
-
-  <section class="intimacy">
-    <div class="inti-row">
-      <span class="inti-label">INTIMACY</span>
-      <span class="inti-value" id="intiVal">Lv.1 · 100</span>
-    </div>
-    <div class="inti-bar"><div class="inti-fill" id="intiFill" style="width:10%"></div></div>
-    <button class="checkin-btn" id="checkinBtn" type="button" onclick="doCheckin()">[ CHECK IN ]</button>
-  </section>
-
-  <div class="page-footer">
-    <span>OUR DAYS, OUR STORY</span>
-    <span>PRIVATE ARCHIVE</span>
   </div>
-</main>
 
-<div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer(event)"></div>
-<section class="drawer" id="drawer" aria-label="双人档案">
-  <div class="drawer-header">
-    <h3>双人档案</h3>
-    <span>OUR ARCHIVE</span>
-    <button class="drawer-close" type="button" onclick="toggleDrawer()">[ CLOSE ]</button>
-  </div>
-  <button class="invite-row" type="button" onclick="openInvite()">
-    <strong>创建双人空间 / 发送邀请</strong>
-    <small>[ SET UP ]</small>
-  </button>
-  <div class="drawer-content">
-    <div class="drawer-section-title"><span>WISH LIST / 共同心愿</span><em id="bucketDesc">0/0 件</em></div>
-    <div id="wishPreview"><div class="drawer-empty">还没有共同心愿</div></div>
-    <button class="drawer-add" type="button" onclick="openSheet('bucket')">[ + NEW WISH ]</button>
+  <div class="drawer-overlay" id="drawerOverlay" onclick="toggleDrawer(event)"></div>
 
-    <div class="drawer-section-title"><span>ARCHIVE LOG / 共同记录</span><em id="archiveCount">0 ENTRIES</em></div>
-    <div id="archivePreview"><div class="drawer-empty">还没有共同记录</div></div>
-
-    <div class="drawer-links">
-      <button type="button" onclick="openSheet('moments')">共同记忆<small id="momentsDesc">0 段</small></button>
-      <button type="button" onclick="openSheet('msg')">悄悄话<small id="msgDesc">0 条</small></button>
-      <button type="button" onclick="openSheet('mood')">今日心情<small id="moodDesc">记录</small></button>
+  <div class="drawer" id="drawer">
+    <div class="drawer-header">
+      <h3>双人档案</h3>
+      <span onclick="toggleDrawer(event)">[ CLOSE ]</span>
+    </div>
+    <div class="drawer-content">
+      <div class="log-item" style="border-bottom: none; padding-bottom: 5px;" onclick="openInvite()">
+        <span class="log-name" style="color: var(--accent);">发送双人同频邀请</span>
+        <span class="log-val accent">[ GENERATE LINK ]</span>
+      </div>
+      <div class="drawer-section-title">WISH LIST / 共同心愿</div>
+      <div class="todo-item" onclick="this.classList.toggle('done')">
+        <span class="todo-box">[  ]</span>
+        <span class="todo-text">去北海道看一场真正的雪<span class="todo-tag">[ 旅行 ]</span></span>
+      </div>
+      <div class="todo-item done" onclick="this.classList.toggle('done')">
+        <span class="todo-box">[ ✓ ]</span>
+        <span class="todo-text">在街角咖啡馆一起喝拿铁<span class="todo-tag">[ 日常 ]</span></span>
+      </div>
+      <div class="add-todo" onclick="alert('呼出新建心愿输入框')">[ + NEW WISH ]</div>
+      <div class="drawer-section-title">ARCHIVE LOG / 档案记录</div>
+      <div class="log-item">
+        <span class="log-name">初雪的日子</span>
+        <span class="log-val">2026.11.12</span>
+      </div>
+      <div class="log-item">
+        <span class="log-name">双人同频状态 <span class="pulse-dot"></span></span>
+        <span class="log-val">在听歌 / 同在</span>
+      </div>
     </div>
   </div>
-</section>
 
-<div class="sheet-backdrop" id="sheetBackdrop" onclick="if(event.target===this)closeSheet()">
-  <div class="sheet" id="sheetBody"></div>
+
+  <!-- Added EDIT panel. The original page components and invitation card are unchanged. -->
+  <div class="edit-overlay" id="editOverlay" aria-hidden="true">
+    <section class="edit-panel" role="dialog" aria-modal="true" aria-label="编辑双人资料">
+      <div class="edit-head"><h3>双人资料 / PROFILE</h3><button type="button" class="edit-close" id="editClose">[ CLOSE ]</button></div>
+      <div class="edit-two">
+        <div class="edit-field"><label>PERSON A / ENGLISH NAME</label><input id="profileNameA" maxlength="20" placeholder="AKI"></div>
+        <div class="edit-field"><label>PERSON A / 昵称</label><input id="profileNickA" maxlength="16" placeholder="输入昵称"></div>
+      </div>
+      <div class="edit-field"><label>PERSON A / 简介</label><textarea id="profileBioA" maxlength="100" placeholder="写一句关于自己的介绍"></textarea></div>
+      <div class="edit-two">
+        <div class="edit-field"><label>PERSON B / ENGLISH NAME</label><input id="profileNameB" maxlength="20" placeholder="UNA"></div>
+        <div class="edit-field"><label>PERSON B / 昵称</label><input id="profileNickB" maxlength="16" placeholder="输入昵称"></div>
+      </div>
+      <div class="edit-field"><label>PERSON B / 简介</label><textarea id="profileBioB" maxlength="100" placeholder="写一句关于TA的介绍"></textarea></div>
+      <div class="edit-two">
+        <div class="edit-field"><label>TOGETHER SINCE / 在一起的日期</label><input id="profileStartDate" type="date"></div>
+        <div class="edit-field"><label>ANNIVERSARY / 纪念日</label><input id="profileAnniversary" type="date"></div>
+      </div>
+      <button type="button" class="edit-save" id="profileSave">[ SAVE PROFILE ]</button>
+      <div class="edit-note">资料保存在当前浏览器 · 可随时再次编辑</div>
+    </section>
+  </div>
+
+  <!-- 终极请柬浮层 -->
+  <div class="invite-overlay" id="inviteOverlay">
+    <div class="invite-card" id="inviteCard">
+      <div class="invite-inner">
+
+        <!-- 顶部：柔和交织的红线 -->
+        <div class="rings-icon">
+          <svg class="rings-svg" viewBox="0 0 60 30">
+            <path d="M 5,15 C 20,5 30,25 55,15" />
+            <path d="M 5,15 C 20,25 30,5 55,15" />
+          </svg>
+        </div>
+
+        <div class="invite-title">同频之约</div>
+        <div class="invite-sub">TO SHARE THIS UNIVERSE</div>
+
+        <div class="invite-poem">
+          在此邀你与我共建双人档案。<br>
+          从今往后的每一次心跳，<br>
+          都将在你我之间产生共鸣。
+        </div>
+
+        
+        <div class="couple-invite-people" id="coupleInvitePeople">
+          <div class="invite-person">
+            <div class="invite-avatar" id="inviteAvatarMe">我</div>
+            <span id="inviteNameMe">ME</span>
+          </div>
+          <span class="invite-link-mark">×</span>
+          <div class="invite-person">
+            <div class="invite-avatar" id="inviteAvatarPartner">TA</div>
+            <span id="inviteNamePartner">PARTNER</span>
+          </div>
+        </div>
+        <div class="invite-status" id="inviteStatus">INVITATION READY · WAITING TO SEND</div>
+
+        <div class="invite-date-area">
+          <span class="invite-date">EST. 2026 · FOREVER</span>
+          <span class="invite-countdown">AWAITING YOUR VOW</span>
+        </div>
+
+        <button class="invite-btn" id="transmitBtn" onclick="transmitInvite(this)">[ SEAL & SEND ]</button>
+
+        <div class="invite-close" onclick="closeInvite()">[ CLOSE ]</div>
+      </div>
+    </div>
+  </div>
+
 </div>
 
-<div class="sheet-backdrop" id="setBackdrop" onclick="if(event.target===this)closeSet()">
-  <div class="sheet">
-    <div class="sheet-head">
-      <h3>双人资料</h3>
-      <button class="sheet-close" type="button" onclick="closeSet()">×</button>
-    </div>
-    <div class="set-row">
-      <label>你的名字</label>
-      <input id="setNameA" maxlength="12" placeholder="填写显示名称">
-    </div>
-    <div class="set-row">
-      <label>TA 的名字</label>
-      <input id="setNameB" maxlength="12" placeholder="填写显示名称">
-    </div>
-    <div class="set-row">
-      <label>绑定聊天里的 TA</label>
-      <select id="setPartner"><option value="">不绑定</option></select>
-    </div>
-    <div class="set-row">
-      <label>在一起的日子</label>
-      <input id="setDate" type="date">
-    </div>
-    <button class="save-set-btn" type="button" onclick="saveSet()">[ SAVE PROFILE ]</button>
-  </div>
-</div>
-
-<input type="file" id="avatarFile" accept="image/*" style="display:none;">
-<div class="toast" id="toast"></div>
-
-<div class="invite-overlay" id="inviteOverlay" onclick="if(event.target===this)closeInvite()">
-  <div class="invite-card">
-    <div class="invite-inner">
-      <div class="rings-icon">
-        <svg class="rings-svg" viewBox="0 0 60 30" aria-hidden="true">
-          <path d="M5 15 C20 5 30 25 55 15"/>
-          <path d="M5 15 C20 25 30 5 55 15"/>
-        </svg>
-      </div>
-      <div class="invite-title">同频之约</div>
-      <div class="invite-sub">TO SHARE THIS SPACE</div>
-      <div class="invite-poem">
-        选择一位角色，建立你们的双人档案。<br>
-        保存资料后，会通过对应聊天发送邀请。<br>
-        纪念日、心愿与共同记录，都留在这里。
-      </div>
-      <div class="invite-date-area">
-        <span class="invite-date">OUR SPACE / PRIVATE ARCHIVE</span>
-        <span class="invite-countdown">邀请状态以实际保存结果为准</span>
-      </div>
-      <button class="invite-btn" type="button" onclick="closeInvite();openSet()">[ EDIT PROFILE & BIND ]</button>
-      <div class="invite-close" onclick="closeInvite()">[ CLOSE ]</div>
-    </div>
-  </div>
-</div>
-
+<script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>
 <script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script>
-(function(){
-  // 绑定到具体角色：URL 指定 → 共享层当前角色。缺失或冲突时禁止落库。
-  // 原来只读 localStorage.currentRoleId，多数用户会落到 'default'，不同角色的情侣空间共用一份数据。
-  const urlParams = new URLSearchParams(window.location.search);
-  function sharedRoles(){
-    try{
-      const ps=window.PhoneStorage;
-      if(ps&&typeof ps.getCharacters==='function'){
-        const list=ps.getCharacters()||[];
-        if(Array.isArray(list))return list.filter(r=>r&&r.id!=null&&String(r.id).trim());
+  function toggleDrawer(e) {
+    if(e) e.stopPropagation(); 
+    const drawer = document.getElementById('drawer');
+    const overlay = document.getElementById('drawerOverlay');
+    const btn = null;
+    if (drawer.classList.contains('open')) {
+      drawer.classList.remove('open');
+      overlay.classList.remove('open');
+      if (btn) btn.classList.remove('active');
+    } else {
+      drawer.classList.add('open');
+      overlay.classList.add('open');
+      if (btn) btn.classList.add('active');
+    }
+  }
+
+  function openInvite() {
+    toggleDrawer(); 
+    document.getElementById('inviteOverlay').classList.add('active');
+    document.getElementById('inviteCard').classList.add('active');
+  }
+  function closeInvite() {
+    document.getElementById('inviteOverlay').classList.remove('active');
+    document.getElementById('inviteCard').classList.remove('active');
+    const btn = document.getElementById('transmitBtn');
+    btn.innerText = '[ SEAL & SEND ]';
+    btn.classList.remove('waiting');
+  }
+
+  function transmitInvite(btn) {
+    btn.innerText = '[ AWAITING VOW... ]';
+    btn.classList.add('waiting');
+    setTimeout(() => {
+      if(document.getElementById('inviteOverlay').classList.contains('active')) {
+        btn.innerText = '[ BOUND ]';
+        btn.classList.remove('waiting');
+        btn.style.color = 'var(--accent)';
+        btn.style.borderColor = 'var(--accent)';
+        setTimeout(() => {
+           closeInvite();
+           alert('对方已签下誓约，同频档案已建立。');
+        }, 1000);
       }
-    }catch(e){}
-    return [];
+    }, 3000);
   }
-  function sharedCurrentRoleId(){
-    try{
-      const ps=window.PhoneStorage;
-      if(ps&&typeof ps.getCurrentContactId==='function')return String(ps.getCurrentContactId()||'');
-    }catch(e){}
-    return '';
+
+  const quotes = ["“ 今天风很大，出门记得戴围巾。 ”", "“ 想和你一起看今年的第一场雪。 ”", "“ 听到了吗？我的心跳在为你加速。 ”"];
+  let quoteIndex = 0;
+  const quoteEl = document.getElementById('typingQuote');
+  let charIndex = 0;
+  let isDeleting = false;
+
+  function typeQuote() {
+    const currentQuote = quotes[quoteIndex];
+    if (isDeleting) {
+      quoteEl.innerHTML = currentQuote.substring(0, charIndex - 1);
+      charIndex--;
+    } else {
+      quoteEl.innerHTML = currentQuote.substring(0, charIndex + 1) + '<span class="cursor"></span>';
+      charIndex++;
+    }
+    let typeSpeed = isDeleting ? 30 : 100;
+    if (!isDeleting && charIndex === currentQuote.length) {
+      typeSpeed = 2500; isDeleting = true;
+    } else if (isDeleting && charIndex === 0) {
+      isDeleting = false; quoteIndex = (quoteIndex + 1) % quotes.length; typeSpeed = 500;
+    }
+    setTimeout(typeQuote, typeSpeed);
   }
-  function validatedRoleId(id){
-    if(id==null||!String(id).trim())return '';
-    const hit=sharedRoles().find(r=>String(r.id)===String(id));
-    return hit?String(hit.id):'';
-  }
-  const requested=urlParams.getAll('id').concat(urlParams.getAll('roleId'));
-  const explicitRole=requested.length ? (requested.every(id=>id===requested[0]) ? requested[0] : '') : null;
-  const roleId=explicitRole!==null ? validatedRoleId(explicitRole) : validatedRoleId(sharedCurrentRoleId());
-  const canStore=!!roleId; // missing/invalid IDs never use a shared default bucket
-  const K = {
-    profile:'maoer_couple_profile_'+roleId,
-    bucket:'maoer_couple_bucket_'+roleId,
-    moments:'maoer_couple_moments_'+roleId,
-    msgs:'maoer_couple_msgs_'+roleId,
-    checkin:'maoer_couple_checkin_'+roleId,
-    mood:'maoer_couple_mood_'+roleId
-  };
-  const $ = id => document.getElementById(id);
-  const originalRaw=Object.create(null), invalidStoredKeys=new Set();
-  const read = (k,d) => {
-    if(!canStore)return d;
+  setTimeout(typeQuote, 1000);
+
+
+  /* ===== Added profile + date + editable wish-list behavior ===== */
+  (function(){
+    const STORE_KEY = 'maoer_our_space_profile_v1';
+    const $ = (id) => document.getElementById(id);
+    const defaults = {
+      nameA:'AKI', nickA:'', bioA:'',
+      nameB:'UNA', nickB:'', bioB:'',
+      startDate:'', anniversary:''
+    };
+    let profile = {...defaults};
     try {
-      const raw=localStorage.getItem(k);
-      originalRaw[k]=raw;
-      if(raw===null)return d;
-      const parsed=JSON.parse(raw);
-      const typeOk=parsed!==null &&
-        (Array.isArray(d)?Array.isArray(parsed):
-          (typeof d==='object' ? typeof parsed==='object'&&!Array.isArray(parsed) : typeof parsed===typeof d));
-      if(!typeOk){invalidStoredKeys.add(k);return d;}
-      return parsed;
-    } catch(e){invalidStoredKeys.add(k);return d;}
-  };
-  /* Bad existing data is NEVER overwritten. Detect stale other-tab changes,
-     writes silently dropped by storage, and real quota errors separately. */
-  let storeWarned = false;
-  const write = (k,v) => {
-    if(!canStore){ toast('未绑定有效角色，只能查看不能保存'); return false; }
-    if(invalidStoredKeys.has(k)){toast('原有存档无法读取，为保护数据已禁止覆盖');return false;}
-    try {
-      const current=localStorage.getItem(k);
-      if(Object.prototype.hasOwnProperty.call(originalRaw,k) && current!==originalRaw[k]){
-        toast('资料已在其他标签页更新，请刷新后重试');return false;
+      const saved = localStorage.getItem(STORE_KEY);
+      if(saved){
+        const parsed = JSON.parse(saved);
+        if(parsed && typeof parsed === 'object' && !Array.isArray(parsed)) profile = {...defaults,...parsed};
       }
-      const payload=JSON.stringify(v);
-      localStorage.setItem(k,payload);
-      if(localStorage.getItem(k)!==payload)throw new Error('Couple storage readback mismatch');
-      originalRaw[k]=payload;
-      return true;
-    } catch(e) {
-      if(!storeWarned){storeWarned=true;toast('本机存储空间不足，这次修改没能保存');}
-      return false;
+    } catch(e) { /* Preserve the original page if local storage is unavailable. */ }
+
+    const editOverlay = $('editOverlay');
+    const editButton = document.querySelector('.nav button:last-child');
+    const nameA = document.querySelector('.name-aki');
+    const nameB = document.querySelector('.name-una');
+    const metaA = document.querySelector('.p-aki .card-meta');
+    const metaB = document.querySelector('.p-una .card-meta');
+    const togetherStrong = document.querySelector('.days-left strong');
+    const progress = document.querySelector('.progress-fill');
+    const nextTarget = document.querySelector('.info-text > div:last-child');
+
+    function daysBetween(start, end){
+      const a = new Date(start + 'T00:00:00');
+      const b = new Date(end + 'T00:00:00');
+      return Math.floor((b-a)/86400000);
     }
-  };
-  /* 头像地址只允许安全协议，避免把用户数据当 HTML 注进 innerHTML。 */
-  const safeSrc = s => {
-    const v = String(s == null ? '' : s).trim();
-    return /^(?:data:image\/(?:png|jpe?g|gif|webp|bmp|avif|svg\+xml);|https?:\/\/|blob:|\.{0,2}\/)/i.test(v) ? v : '';
-  };
-  const today = () => { let d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
-  const esc = s => String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-
-  let profile = read(K.profile, {nameA:'', nameB:'', startDate:'', partnerId:'', myAvatar:'', taAvatar:''});
-  let bucket = read(K.bucket, []);
-  let moments = read(K.moments, []);
-  let msgs = read(K.msgs, []);
-  let checkins = read(K.checkin, []);
-  let mood = read(K.mood, {});
-
-  function toast(s){ const t=$('toast'); t.textContent=s; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),1800); }
-
-  function renderProfile(){
-    let avA = $('avA'), avB = $('avB');
-    let sharedAvatar = '';
-    try {
-      const me = window.PhoneStorage && typeof PhoneStorage.getMyProfile === 'function'
-        ? PhoneStorage.getMyProfile() : null;
-      sharedAvatar = me && typeof me.avatar === 'string' ? me.avatar : '';
-    } catch(e) {}
-    const myPortrait = safeSrc(profile.myAvatar || sharedAvatar);
-    if(myPortrait){
-      avA.classList.remove('is-empty');
-      avA.innerHTML = '<img src="'+esc(myPortrait)+'" alt="">';
-    } else {
-      avA.textContent = (profile.nameA||'我')[0];
-      avA.classList.add('is-empty');
+    function todayISO(){
+      const d = new Date();
+      return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
     }
-    const taPortrait = safeSrc(profile.taAvatar);
-    if(taPortrait){
-      avB.classList.remove('is-empty');
-      avB.innerHTML = '<img src="'+esc(taPortrait)+'" alt="">';
-    } else {
-      avB.textContent = (profile.nameB||'TA')[0];
-      avB.classList.add('is-empty');
+    function daysTogether(){
+      if(!profile.startDate) return 0;
+      const diff = daysBetween(profile.startDate,todayISO());
+      return diff >= 0 ? diff + 1 : 0;
     }
-    const nameA=profile.nameA||'我', nameB=profile.nameB||'TA';
-    $('heroNameA').textContent = nameA;
-    $('heroNameB').textContent = nameB;
-    $('metaA').textContent = nameA+' / ME';
-    $('metaB').textContent = nameB+' / TA';
-    $('coupleNames').textContent = nameA+' × '+nameB;
-
-    let days=0;
-    if(profile.startDate){
-      const start=new Date(profile.startDate+'T00:00:00');
-      const now=new Date(today()+'T00:00:00');
-      if(Number.isFinite(start.getTime()) && start<=now){
-        days=Math.floor((now-start)/86400000)+1;
+    function daysToAnniversary(){
+      if(!profile.anniversary) return null;
+      const now = new Date(todayISO()+'T00:00:00');
+      const parts = profile.anniversary.split('-').map(Number);
+      let target = new Date(now.getFullYear(),parts[1]-1,parts[2]);
+      if(target < now) target = new Date(now.getFullYear()+1,parts[1]-1,parts[2]);
+      return Math.ceil((target-now)/86400000);
+    }
+    function render(){
+      const a = profile.nameA || 'AKI';
+      const b = profile.nameB || 'UNA';
+      if(nameA) nameA.textContent = a;
+      if(nameB) nameB.textContent = b;
+      if(metaA) metaA.textContent = (profile.nickA || a).toUpperCase() + ' / ' + (profile.startDate ? profile.startDate.slice(0,4) : 'OUR STORY');
+      if(metaB) metaB.textContent = (profile.nickB || b).toUpperCase() + ' / ' + (profile.startDate ? profile.startDate.slice(0,4) : 'OUR STORY');
+      const days = daysTogether();
+      if(togetherStrong){
+        togetherStrong.innerHTML = String(days) + ' <span style="font-size:10px;font-weight:400;color:var(--muted)">DAYS</span>';
       }
-      $('loveDate').textContent = '— SINCE '+profile.startDate.replace(/-/g,'.')+' —';
-      $('coupleSince').textContent = 'OUR STORY BEGINS';
-    } else {
-      $('loveDate').textContent = '尚未设置纪念日';
-      $('coupleSince').textContent = '设置纪念日，开始记录';
+      if(progress) progress.style.width = Math.min(100, (days/520)*100) + '%';
+      if(nextTarget){
+        const span = nextTarget.querySelectorAll('span');
+        if(span.length > 1){
+          span[0].textContent = 'NEXT TARGET';
+          span[1].textContent = profile.anniversary
+            ? (daysToAnniversary() === 0 ? 'ANNIVERSARY TODAY' : 'ANNIVERSARY · ' + daysToAnniversary() + ' DAYS')
+            : '520 DAYS';
+        }
+      }
+      const quote = $('typingQuote');
+      if(quote && (profile.nickA || profile.nickB)){
+        quote.setAttribute('aria-label', [profile.nickA,profile.nickB].filter(Boolean).join(' × '));
+      }
     }
-    $('daysNum').textContent = String(days);
-    const target=Math.max(100,Math.ceil((days+1)/100)*100);
-    $('nextTarget').textContent = target+' DAYS';
-    $('nextTargetRemain').textContent = profile.startDate ? 'IN '+Math.max(0,target-days)+' DAYS' : 'ADD YOUR DATE';
-    $('progressFill').style.width = profile.startDate ? Math.min(100,days/target*100)+'%' : '0%';
-    renderIntimacy();
-  }
-  function renderIntimacy(){
-    let base = 100, bonus = checkins.length, total = base + bonus;
-    let lv = Math.floor(total/100)+1, pct = total%100;
-    $('intiVal').textContent = 'Lv.'+lv+' · '+total;
-    $('intiFill').style.width = Math.max(8,pct)+'%';
-    let todayChecked = checkins.includes(today());
-    $('checkinBtn').disabled = todayChecked;
-    $('checkinBtn').textContent = todayChecked ? 'Checked In' : 'Check In';
-  }
-  /* 打卡按钮是内联 onclick="doCheckin()"，内联事件只在全局作用域里找函数：
-     之前 doCheckin 只在 IIFE 内部，点下去直接 ReferenceError，亲密度永远不涨。 */
-  window.doCheckin = function(){
-    let t=today(); if(checkins.includes(t)) return;
-    const next=checkins.concat([t]);
-    if(!write(K.checkin,next)){ toast('打卡没能保存，请清理本机存储后再试'); return; }
-    checkins=next; renderIntimacy(); renderDesc(); toast('亲密度 +1');
-  };
-
-  function renderDesc(){
-    $('bucketDesc').textContent = bucket.filter(x=>x&&x.done).length+'/'+bucket.length+' 件';
-    $('momentsDesc').textContent = moments.length+' 段';
-    $('msgDesc').textContent = msgs.length+' 条';
-    const todayMood=Array.isArray(mood[today()])?mood[today()]:['',''];
-    $('moodDesc').textContent = todayMood.some(Boolean) ? '已记录' : '记录';
-    $('archiveCount').textContent = (moments.length+msgs.length+checkins.length)+' ENTRIES';
-    renderArchivePreview();
-  }
-
-  function renderArchivePreview(){
-    const wish=$('wishPreview');
-    const pending=bucket.slice().filter(x=>x&&x.text).slice(0,3);
-    wish.innerHTML=pending.length
-      ? pending.map(x=>'<div class="wish-line '+(x.done?'done':'')+'"><span class="wish-mark"></span><span>'+esc(x.text)+'</span></div>').join('')
-      : '<div class="drawer-empty">还没有共同心愿</div>';
-
-    const entries=[];
-    const lastMoment=moments.slice().sort((a,b)=>String(b.created||'').localeCompare(String(a.created||'')))[0];
-    if(lastMoment)entries.push({label:'MEMORY',date:lastMoment.created||'',text:lastMoment.text||''});
-    const lastMsg=msgs.slice().sort((a,b)=>(Number(b.ts)||0)-(Number(a.ts)||0))[0];
-    if(lastMsg)entries.push({label:'WHISPER',date:lastMsg.time||'',text:lastMsg.text||''});
-    const todayMood=Array.isArray(mood[today()])?mood[today()]:['',''];
-    if(todayMood.some(Boolean))entries.push({label:'TODAY',date:today(),text:[todayMood[0],todayMood[1]].filter(Boolean).join(' / ')});
-    if(checkins.length)entries.push({label:'CHECK IN',date:checkins[checkins.length-1],text:'累计 '+checkins.length+' 次同频打卡'});
-    const archive=$('archivePreview');
-    archive.innerHTML=entries.length
-      ? entries.slice(0,3).map(x=>'<div class="archive-line"><div class="archive-meta"><span>'+esc(x.label)+'</span><span>'+esc(x.date)+'</span></div><div class="archive-text">'+esc(x.text)+'</div></div>').join('')
-      : '<div class="drawer-empty">还没有共同记录</div>';
-  }
-
-  window.toggleDrawer = function(e){
-    if(e) e.stopPropagation();
-    const drawer=$('drawer'), overlay=$('drawerOverlay'), btn=$('menuBtn');
-    const opening=!drawer.classList.contains('open');
-    drawer.classList.toggle('open',opening);
-    overlay.classList.toggle('open',opening);
-    btn.classList.toggle('active',opening);
-  };
-  window.openInvite = function(e){
-    if(e) e.stopPropagation();
-    if($('drawer').classList.contains('open')) window.toggleDrawer();
-    $('inviteOverlay').classList.add('active');
-  };
-  window.closeInvite = function(){
-    $('inviteOverlay').classList.remove('active');
-  };
-
-  let currentSheet = '';
-  function openSheet(type){
-    if($('drawer').classList.contains('open')) window.toggleDrawer();
-    currentSheet = type;
-    let body = $('sheetBody');
-    if(type==='bucket') body.innerHTML = bucketHTML();
-    else if(type==='moments') body.innerHTML = momentsHTML();
-    else if(type==='msg') body.innerHTML = msgHTML();
-    else if(type==='mood') body.innerHTML = moodHTML();
-    $('sheetBackdrop').classList.add('show');
-  }
-  function closeSheet(){ $('sheetBackdrop').classList.remove('show'); currentSheet=''; }
-
-  function bucketHTML(){
-    let list = bucket.map(x =>
-      '<div class="list-item '+(x.done?'done':'')+'">'
-      + '<div class="li-check" onclick="toggleBucket(\''+x.id+'\')">'+(x.done?'✓':'')+'</div>'
-      + '<div style="flex:1"><div class="li-text">'+esc(x.text)+'</div><div class="li-meta">'+(x.done?'已完成':'加入于 '+esc(x.created))+'</div></div>'
-      + '<button class="li-del" onclick="delBucket(\''+x.id+'\')">✕</button></div>'
-    ).join('');
-    return '<div class="sheet-head"><h3>Bucket List</h3><button class="sheet-close" onclick="closeSheet()">✕</button></div>'
-      + '<div class="input-row"><input id="bucketInput" placeholder="想一起做的事…" maxlength="50"><button onclick="addBucket()">添加</button></div>'
-      + (list || '<div class="empty">— 还没有想做的事 —</div>');
-  }
-  function momentsHTML(){
-    let list = moments.slice().sort((a,b)=>b.created.localeCompare(a.created)).map(x =>
-      '<div class="list-item" style="display:block;">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">'
-      + '<span style="font-size:0.62rem;color:#b09888;letter-spacing:0.1em;">'+esc(x.created)+'</span>'
-      + '<button class="li-del" onclick="delMoment(\''+x.id+'\')">✕</button></div>'
-      + '<div class="li-text" style="white-space:pre-wrap;">'+esc(x.text)+'</div></div>'
-    ).join('');
-    return '<div class="sheet-head"><h3>Moments</h3><button class="sheet-close" onclick="closeSheet()">✕</button></div>'
-      + '<div style="margin-bottom:16px;"><textarea id="momentInput" placeholder="今天发生了什么值得记住的事？" maxlength="500" style="width:100%;border:1px solid #d8c8b8;padding:11px 13px;font-size:0.813rem;outline:none;background:#fff;color:#2a1f1f;min-height:80px;font-family:inherit;resize:vertical;"></textarea>'
-      + '<button onclick="addMoment()" style="margin-top:8px;width:100%;border:1px solid #2a1f1f;background:#2a1f1f;color:#f5efe5;padding:12px;font-size:0.72rem;letter-spacing:0.2em;cursor:pointer;font-family:inherit;">保存记忆</button></div>'
-      + (list || '<div class="empty">— 还没有回忆 —</div>');
-  }
-  function msgHTML(){
-    let list = msgs.slice().sort((a,b)=>a.ts-b.ts).map(x =>
-      '<div class="msg-item '+(x.who==='me'?'msg-row-me':'msg-row-them')+'">'
-      + '<div class="msg-bubble">'+esc(x.text)+'</div>'
-      + '<div class="msg-time">'+(x.who==='me'?esc(profile.nameA||'我'):esc(profile.nameB||'TA'))+' · '+esc(x.time)+'</div></div>'
-    ).join('');
-    return '<div class="sheet-head"><h3>Whispers</h3><button class="sheet-close" onclick="closeSheet()">✕</button></div>'
-      + '<div style="display:flex;gap:6px;margin-bottom:10px;">'
-      + '<button id="msgWhoMe" onclick="switchMsgWho(\'me\')" style="flex:1;padding:8px;border:1px solid #2a1f1f;background:#2a1f1f;color:#fff;font-size:0.7rem;cursor:pointer;">以'+esc(profile.nameA||'我')+'发送</button>'
-      + '<button id="msgWhoTa" onclick="switchMsgWho(\'ta\')" style="flex:1;padding:8px;border:1px solid #d8c8b8;background:#fff;color:#8a7060;font-size:0.7rem;cursor:pointer;">以'+esc(profile.nameB||'TA')+'发送</button>'
-      + '</div>'
-      + '<div class="input-row"><input id="msgInput" placeholder="写下悄悄话…" maxlength="100"><button onclick="addMsg()">发送</button></div>'
-      + (list || '<div class="empty">— 还没有留言 —</div>');
-  }
-  function moodHTML(){
-    let t = today(), cur = mood[t] || ['',''];
-    return '<div class="sheet-head"><h3>Today</h3><button class="sheet-close" onclick="closeSheet()">✕</button></div>'
-      + '<div style="font-size:0.62rem;color:#8a7060;margin-bottom:6px;letter-spacing:0.15em;">'+esc(profile.nameA||'我')+'</div>'
-      + '<textarea id="moodA" maxlength="200" placeholder="今天感觉…" style="width:100%;border:1px solid #d8c8b8;padding:11px 13px;font-size:0.813rem;outline:none;background:#fff;color:#2a1f1f;min-height:60px;font-family:inherit;resize:vertical;margin-bottom:14px;">'+esc(cur[0]||'')+'</textarea>'
-      + '<div style="font-size:0.62rem;color:#8a7060;margin-bottom:6px;letter-spacing:0.15em;">'+esc(profile.nameB||'TA')+'</div>'
-      + '<textarea id="moodB" maxlength="200" placeholder="TA今天感觉…" style="width:100%;border:1px solid #d8c8b8;padding:11px 13px;font-size:0.813rem;outline:none;background:#fff;color:#2a1f1f;min-height:60px;font-family:inherit;resize:vertical;margin-bottom:14px;">'+esc(cur[1]||'')+'</textarea>'
-      + '<button onclick="saveMood()" style="width:100%;border:1px solid #2a1f1f;background:transparent;color:#2a1f1f;padding:12px;font-size:0.72rem;letter-spacing:0.2em;cursor:pointer;font-family:inherit;">保存</button>';
-  }
-
-  /* 每个改动都先算出新数组、写成功才替换内存，失败时界面与磁盘都不变。 */
-  window.addBucket = function(){
-    let v=$('bucketInput').value.trim(); if(!v) return;
-    const next=bucket.concat([{id:Date.now().toString(36),text:v,done:false,created:today()}]);
-    if(!write(K.bucket,next)) return;
-    bucket=next; $('sheetBody').innerHTML=bucketHTML(); renderDesc(); toast('已加入清单');
-  };
-  window.toggleBucket = function(id){
-    const next=bucket.map(x=>x.id===id?{...x,done:!x.done}:x);
-    if(!write(K.bucket,next)) return;
-    bucket=next; $('sheetBody').innerHTML=bucketHTML(); renderDesc();
-  };
-  window.delBucket = function(id){
-    if(!confirm('删除这项？')) return;
-    const next=bucket.filter(x=>x.id!==id);
-    if(!write(K.bucket,next)) return;
-    bucket=next; $('sheetBody').innerHTML=bucketHTML(); renderDesc();
-  };
-  window.addMoment = function(){
-    let v=$('momentInput').value.trim(); if(!v) return;
-    const next=moments.concat([{id:Date.now().toString(36),text:v,created:today()}]);
-    if(!write(K.moments,next)) return;
-    moments=next; $('sheetBody').innerHTML=momentsHTML(); renderDesc(); toast('已保存');
-  };
-  window.delMoment = function(id){
-    if(!confirm('删除这段记忆？')) return;
-    const next=moments.filter(x=>x.id!==id);
-    if(!write(K.moments,next)) return;
-    moments=next; $('sheetBody').innerHTML=momentsHTML(); renderDesc();
-  };
-  let currentMsgWho = 'me';
-  window.switchMsgWho = function(who){
-    currentMsgWho = who;
-    const me = $('msgWhoMe'), ta = $('msgWhoTa');
-    if(who==='me'){
-      me.style.background = '#2a1f1f'; me.style.color = '#fff'; me.style.borderColor = '#2a1f1f';
-      ta.style.background = '#fff'; ta.style.color = '#8a7060'; ta.style.borderColor = '#d8c8b8';
-    } else {
-      ta.style.background = '#2a1f1f'; ta.style.color = '#fff'; ta.style.borderColor = '#2a1f1f';
-      me.style.background = '#fff'; me.style.color = '#8a7060'; me.style.borderColor = '#d8c8b8';
+    function openEditor(){
+      $('profileNameA').value = profile.nameA || '';
+      $('profileNickA').value = profile.nickA || '';
+      $('profileBioA').value = profile.bioA || '';
+      $('profileNameB').value = profile.nameB || '';
+      $('profileNickB').value = profile.nickB || '';
+      $('profileBioB').value = profile.bioB || '';
+      $('profileStartDate').value = profile.startDate || '';
+      $('profileAnniversary').value = profile.anniversary || '';
+      editOverlay.classList.add('active');
+      editOverlay.setAttribute('aria-hidden','false');
     }
-  };
-  window.addMsg = function(){
-    let v=$('msgInput').value.trim(); if(!v) return;
-    let now=new Date();
-    const next=msgs.concat([{who:currentMsgWho,text:v,time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'),ts:Date.now()}]);
-    if(!write(K.msgs,next)) return;
-    msgs=next; $('sheetBody').innerHTML=msgHTML(); currentMsgWho='me'; renderDesc();
-  };
-  window.saveMood = function(){
-    const next={...mood};
-    next[today()]=[$('moodA').value.trim(),$('moodB').value.trim()];
-    if(!write(K.mood,next)) return;
-    mood=next; renderDesc(); toast('已保存');
-  };
-
-  window.openSet = function(){
-    if($('drawer').classList.contains('open')) window.toggleDrawer();
-    $('setNameA').value = profile.nameA||'';
-    $('setNameB').value = profile.nameB||'';
-    $('setDate').value = profile.startDate||'';
-    let sel = $('setPartner');
-    sel.innerHTML = '<option value="">不绑定</option>';
-    /* 正式角色优先；只有本机还没有正式角色时，才退回旧的 ai_custom_characters 列表。 */
-    let options = sharedRoles().map(r => ({ id: String(r.id), name: r.name, avatar: r.avatar || '' }));
-    if (!options.length) {
-      try { JSON.parse(localStorage.getItem('ai_custom_characters')||'[]').forEach(c => options.push({ id: String(c.id), name: c.name || c.id, avatar: c.avatar || '' })); } catch(e){}
+    function closeEditor(){
+      editOverlay.classList.remove('active');
+      editOverlay.setAttribute('aria-hidden','true');
     }
-    options.forEach(c => {
-      let o=document.createElement('option');
-      o.value=c.id; o.textContent=c.name;
-      if(String(profile.partnerId)===String(c.id)) o.selected=true;
-      sel.appendChild(o);
+    if(editButton) editButton.addEventListener('click',openEditor);
+    $('editClose').addEventListener('click',closeEditor);
+    editOverlay.addEventListener('click',(e)=>{if(e.target===editOverlay)closeEditor();});
+    $('profileSave').addEventListener('click',()=>{
+      const next = {
+        nameA:$('profileNameA').value.trim() || 'AKI',
+        nickA:$('profileNickA').value.trim(),
+        bioA:$('profileBioA').value.trim(),
+        nameB:$('profileNameB').value.trim() || 'UNA',
+        nickB:$('profileNickB').value.trim(),
+        bioB:$('profileBioB').value.trim(),
+        startDate:$('profileStartDate').value,
+        anniversary:$('profileAnniversary').value
+      };
+      if(next.startDate && next.startDate > todayISO()){
+        alert('在一起的日期不能晚于今天。'); return;
+      }
+      try{
+        localStorage.setItem(STORE_KEY,JSON.stringify(next));
+        const check = JSON.parse(localStorage.getItem(STORE_KEY)||'null');
+        if(!check || check.nameA!==next.nameA || check.nameB!==next.nameB) throw new Error('save verify failed');
+        profile = next;
+        render();
+        closeEditor();
+      }catch(e){alert('资料没有保存成功，请检查浏览器存储空间后重试。');}
     });
-    $('setBackdrop').classList.add('show');
-  };
-  window.closeSet = function(){ $('setBackdrop').classList.remove('show'); };
-  $('setPartner').addEventListener('change', function(){
-    let id=this.value; if(!id) return;
-    let c = sharedRoles().filter(r => String(r.id)===String(id))[0] || null;
-    if(!c){
-      try { c = JSON.parse(localStorage.getItem('ai_custom_characters')||'[]').filter(x=>String(x.id)===String(id))[0] || null; } catch(e){ c = null; }
+
+    // Replace the original demo alert with a working inline add-wish interaction.
+    const wishAdd = document.querySelector('.add-todo');
+    const wishContainer = document.querySelector('.drawer-content');
+    function persistWishState(){
+      try{
+        const items = [...document.querySelectorAll('.todo-item')].map(el=>({
+          text:el.querySelector('.todo-text')?.childNodes[0]?.textContent?.trim() || el.innerText.trim(),
+          done:el.classList.contains('done')
+        }));
+        localStorage.setItem('maoer_our_space_wishes_v1',JSON.stringify(items));
+      }catch(e){}
     }
-    if(!c) return;
-    $('setNameB').value = c.name || '';
-    if(c.avatar) profile.taAvatar = c.avatar;   /* 仅暂存在内存，Save 时才落盘 */
-  });
-  window.chatWithTa = function(){ if(!profile.partnerId){ toast('先在设置里绑定TA'); return; } window.location.href='../chat/chat/chat-detail.html?id='+encodeURIComponent(profile.partnerId); };
-
-  let avatarTarget = '';
-  window.pickAvatar = function(w){ avatarTarget=w; $('avatarFile').click(); };
-  $('avatarFile').addEventListener('change', function(e){
-    let f=e.target.files[0]; if(!f) return;
-    let reader=new FileReader();
-    reader.onload=function(ev){ let img=new Image(); img.onload=function(){ let c=document.createElement('canvas'); let s=200; c.width=s; c.height=s; let ctx=c.getContext('2d'); let r=Math.min(img.width,img.height); ctx.drawImage(img,(img.width-r)/2,(img.height-r)/2,r,r,0,0,s,s); let data=c.toDataURL('image/jpeg',0.8); const next={...profile}; if(avatarTarget==='my') next.myAvatar=data; else next.taAvatar=data; if(!write(K.profile,next)) return; profile=next; renderProfile(); toast('头像已更新'); }; img.onerror=function(){ toast('这张图片没能读取'); }; img.src=ev.target.result; };
-    reader.readAsDataURL(f); e.target.value='';
-  });
-
-  window.saveSet = async function(){
-    const hadPartner = !!profile.partnerId;
-    const nextProfile = { ...profile, nameA:$('setNameA').value.trim(), nameB:$('setNameB').value.trim(), startDate:$('setDate').value, partnerId:$('setPartner').value, myAvatar:profile.myAvatar||'', taAvatar:profile.taAvatar||'' };
-    if(nextProfile.partnerId&&!validatedRoleId(nextProfile.partnerId)){
-      toast('邀请对象不是有效的正式角色，资料没有保存');return;
-    }
-    /* 资料写失败就整体不生效，不能出现「名字变了、绑定没变」或者反过来。 */
-    if(!write(K.profile, nextProfile)){ toast('资料没能保存，请清理本机存储后再试'); return; }
-    profile = nextProfile; renderProfile(); closeSet();
-    $('chatBtn').style.display = profile.partnerId ? 'inline-block' : 'none';
-
-    // 新绑定：资料保存与聊天邀请分开确认，不能把消息写入失败伪装成完整成功。
-    let invitationSaved = true;
-    if(!hadPartner && profile.partnerId){
-      const partnerId = nextProfile.partnerId;
-      // Guard: never append an invitation over corrupted chat history.
-      let historyUnsafe = false;
-      try {
-        const direct = localStorage.getItem('chat_history_' + partnerId);
-        if (direct != null) {
-          const parsed = JSON.parse(direct);
-          if (!Array.isArray(parsed)) historyUnsafe = true;
-        }
-      } catch (e) { historyUnsafe = true; }
-      const atomic = window.ChatHistoryAtomic;
-      let atomicSafe = true;
-      if (atomic && typeof atomic.chatHistorySafe === 'function') {
-        try { atomicSafe = await atomic.chatHistorySafe(partnerId, null, []); } catch (e) { atomicSafe = false; }
+    try{
+      const savedWishes = JSON.parse(localStorage.getItem('maoer_our_space_wishes_v1')||'null');
+      if(Array.isArray(savedWishes) && savedWishes.length){
+        const list = document.querySelectorAll('.todo-item');
+        savedWishes.slice(0,list.length).forEach((w,i)=>{if(w.done)list[i].classList.add('done');else list[i].classList.remove('done');});
       }
-      if (historyUnsafe || !atomicSafe) {
-        invitationSaved = false;
-        console.warn('[Couple] partner chat history corrupted or unavailable; skipping invitation write');
-      } else {
-        const msg = '♡ 邀请你绑定我们的情侣空间，从此以后，我们的纪念日、回忆、心愿清单，都存在这里啦。';
-        const message = { role: 'user', text: msg, time: Date.now(), type: 'text' };
-        try {
-          const saved = atomic && await atomic.appendIf(partnerId, message, null, []);
-          invitationSaved = !!(saved && saved.ok);
-        } catch(error) {
-          invitationSaved = false;
-          console.error('[Couple] partner invitation history persistence failed:', error);
+    }catch(e){}
+    document.querySelectorAll('.todo-item').forEach(el=>el.addEventListener('click',()=>setTimeout(persistWishState,0)));
+    if(wishAdd && wishContainer){
+      wishAdd.removeAttribute('onclick');
+      wishAdd.addEventListener('click',()=>{
+        let form = document.getElementById('newWishForm');
+        if(form){form.remove();return;}
+        form = document.createElement('div');
+        form.id='newWishForm';
+        form.className='add-wish-panel';
+        form.innerHTML='<input id="newWishText" maxlength="80" placeholder="写下一件想一起完成的事"><button type="button" id="saveNewWish">ADD</button>';
+        wishAdd.before(form);
+        $('saveNewWish').addEventListener('click',()=>{
+          const input=$('newWishText'); const value=input.value.trim(); if(!value)return;
+          const item=document.createElement('div');
+          item.className='todo-item';
+          const box=document.createElement('span');box.className='todo-box';box.textContent='[  ]';
+          const text=document.createElement('span');text.className='todo-text';text.textContent=value;
+          item.append(box,text);
+          item.addEventListener('click',()=>{item.classList.toggle('done');box.textContent=item.classList.contains('done')?'[ ✓ ]':'[  ]';persistWishState();});
+          wishAdd.before(item);
+          form.remove();persistWishState();
+        });
+      });
+    }
+    render();
+  })();
+
+
+
+  /* ===== Two-person invitation identity + chat handoff detail ===== */
+  (function(){
+    const $ = (id)=>document.getElementById(id);
+    const safeImage = (value)=>{
+      if(typeof value!=='string') return '';
+      const v=value.trim();
+      return /^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v) ? v : '';
+    };
+    function currentIdentity(){
+      let me={name:'我',avatar:''}, partner={name:'TA',avatar:''};
+      try{
+        const store=window.PhoneStorage;
+        if(store && typeof store.getMyProfile==='function'){
+          const p=store.getMyProfile()||{};
+          me.name=p.name||p.nickname||'我';
+          me.avatar=safeImage(p.avatar||p.avatarUrl||p.photo);
         }
+        if(store && typeof store.getCharacters==='function'){
+          const roles=store.getCharacters()||[];
+          const currentId=typeof store.getCurrentContactId==='function'?store.getCurrentContactId():null;
+          const found=roles.find(x=>String(x.id)===String(currentId));
+          if(found){
+            partner.name=found.nickname||found.name||found.displayName||'TA';
+            partner.avatar=safeImage(found.avatar||found.avatarUrl||found.photo);
+          }
+        }
+      }catch(e){}
+      return {me,partner};
+    }
+    function paintAvatar(el, person, fallback){
+      if(!el)return;
+      el.textContent=(person.name||fallback||'•').trim().slice(0,1)||fallback||'•';
+      el.style.backgroundImage='';
+      const image=safeImage(person.avatar);
+      if(image){
+        el.textContent='';
+        el.style.backgroundImage='url("'+image.replace(/["\\\\]/g,'')+'")';
       }
     }
+    function renderInvitePeople(){
+      const {me,partner}=currentIdentity();
+      const saved=(()=>{try{return JSON.parse(localStorage.getItem('maoer_our_space_profile_v1')||'{}')}catch(e){return {}}})();
+      const myName=saved.nickA||me.name||'我';
+      const partnerName=saved.nickB||partner.name||'TA';
+      $('inviteNameMe').textContent=(myName||'我').toUpperCase();
+      $('inviteNamePartner').textContent=(partnerName||'TA').toUpperCase();
+      paintAvatar($('inviteAvatarMe'),{name:myName,avatar:me.avatar},'我');
+      paintAvatar($('inviteAvatarPartner'),{name:partnerName,avatar:partner.avatar},'TA');
+      return {me:{...me,name:myName},partner:{...partner,name:partnerName}};
+    }
+    const originalOpen=window.openInvite;
+    window.openInvite=function(){
+      renderInvitePeople();
+      const status=$('inviteStatus');
+      if(status) status.textContent='INVITATION READY · WAITING TO SEND';
+      if(typeof originalOpen==='function') originalOpen();
+    };
+    const originalTransmit=window.transmitInvite;
+    window.transmitInvite=function(btn){
+      const identities=renderInvitePeople();
+      const payload={
+        type:'couple_invitation',
+        status:'pending',
+        createdAt:new Date().toISOString(),
+        sender:identities.me,
+        recipient:identities.partner,
+        title:'同频之约',
+        text:'邀请你与我建立双人档案。'
+      };
+      // Emit a typed event for the MAOMAO chat adapter. Standalone preview does not pretend
+      // that a real chat message was delivered when no app bridge is connected.
+      const bridgeAvailable=typeof window.maomaoSendChatMessage==='function';
+      if(bridgeAvailable){
+        Promise.resolve(window.maomaoSendChatMessage(payload)).then(result=>{
+          if(result===false) throw new Error('chat send rejected');
+          localStorage.setItem('maoer_our_space_invite_v1',JSON.stringify(payload));
+          $('inviteStatus').textContent='SENT TO CHAT · WAITING FOR ACCEPTANCE';
+          btn.textContent='[ SENT ]';
+          btn.classList.remove('waiting');
+        }).catch(()=>{
+          $('inviteStatus').textContent='NOT SENT · CHAT DELIVERY FAILED';
+          btn.textContent='[ RETRY ]';
+          btn.classList.remove('waiting');
+        });
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('maomao:couple-invite',{detail:payload}));
+      localStorage.setItem('maoer_our_space_invite_preview_v1',JSON.stringify(payload));
+      $('inviteStatus').textContent='PREVIEW ONLY · CHAT BRIDGE NOT CONNECTED';
+      btn.textContent='[ PREVIEW READY ]';
+      btn.classList.remove('waiting');
+    };
+    renderInvitePeople();
+  })();
 
-    toast(invitationSaved
-      ? '已保存'
-      : '资料已保存，但邀请消息没有写入聊天记录，请稍后在聊天中重试');
-  };
-  window.closeSheet = closeSheet;
-  window.openSheet = openSheet;
-  window.closeSet = closeSet;
-
-  renderProfile(); renderDesc();
-  $('chatBtn').style.display = profile.partnerId ? 'inline-block' : 'none';
-})();
 </script>
+<script src="./couple-adapter.js?v=20261218a"></script>
 </body>
 </html>

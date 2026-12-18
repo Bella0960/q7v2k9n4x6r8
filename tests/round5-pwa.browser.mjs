@@ -30,7 +30,7 @@ try {
     await page.waitForURL(u=>u.pathname==='/'+path,{waitUntil:'domcontentloaded'});
     await page.locator(back).waitFor();
     await page.reload({waitUntil:'domcontentloaded'});
-    if(id==='couple') assert.equal(await page.locator('#heroNameB').innerText(),'乙');
+    if(id==='couple') assert.equal(await page.locator('.name-una').innerText(),'乙');
     if(id==='settings'){
       assert.equal(await page.locator('.lp-item').count(),13);
       for(let i=0;i<13;i++){

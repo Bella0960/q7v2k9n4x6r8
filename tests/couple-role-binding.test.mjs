@@ -1,374 +1,100 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import vm from 'node:vm';
 
 /* APP-COUPLE-001 · 情侣空间（couple/couple.html）
+ * 最终原稿：our-space-enhanced-preview-v2.html（2026-12-18 指定原稿）
+ * 本文件做源码级守卫；真实浏览器行为验收见 tests/couple-original-v2-adapter.browser.mjs
  * 重点回归：
  *  1. 必须绑正式角色（PhoneStorage 当前角色），不同角色不共用一份数据
- *  2. 绑定对象来自正式角色列表，而不是旧 ai_custom_characters
- *  3. 写失败不能假报成功，内存也不能先改
- *  4. 头像地址不得把用户数据当 HTML 注入
- * 全部本地 mock，无网络请求。 */
+ *  2. 写失败不能假报成功；损坏/其他标签页数据不得覆盖
+ *  3. 邀请必须走聊天主键原子写入，且不得覆盖损坏历史
+ *  4. 头像地址不得把用户数据当 HTML 注入，也不得显示系统内置动物头像
+ */
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const page = readFileSync(resolve(root, 'couple/couple.html'), 'utf8');
+const adapter = readFileSync(resolve(root, 'couple/couple-adapter.js'), 'utf8');
+const archivedOriginal = readFileSync(resolve(root, 'docs/architecture/round5-core-integration/sources/our-space-enhanced-preview-v2.html'), 'utf8');
 
-const script = (() => {
-  const start = page.indexOf('<script>');
-  const end = page.indexOf('</script>', start);
-  assert.ok(start > 0 && end > 0, 'couple script not found');
-  return page.slice(start + '<script>'.length, end);
-})();
+test('情侣空间直接使用最终增强原稿：仅允许 3 处适配层接入改动', () => {
+  const archivedHash = createHash('sha256').update(archivedOriginal, 'utf8').digest('hex').toUpperCase();
+  assert.equal(archivedHash, '92A04EA2B8A5CD2B81258B09B417A54C95617EE494283F813DE83E88DB4EA0AE',
+    '归档原稿必须与用户指定的最终增强原稿一致');
 
-function makeStore(seed = {}) {
-  const raw = { ...seed };
-  let quota = false;
-  return {
-    getItem: (k) => (k in raw ? raw[k] : null),
-    setItem: (k, v) => {
-      if (quota) throw Object.assign(new Error('QuotaExceededError'), { name: 'QuotaExceededError' });
-      raw[k] = String(v);
-    },
-    removeItem: (k) => { delete raw[k]; },
-    failWrites: (f) => { quota = f; },
-    raw,
-  };
-}
-
-function makeEl(id) {
-  const el = {
-    id, innerHTML: '', textContent: '', value: '', disabled: false, selected: false,
-    style: {}, dataset: {}, children: [],
-    classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, toggle(c, on) { if (on) this._s.add(c); else this._s.delete(c); }, contains(c) { return this._s.has(c); } },
-    addEventListener(ev, fn) { (this._h = this._h || {})[ev] = fn; },
-    appendChild(c) { this.children.push(c); },
-    click() { if (this._h && this._h.click) return this._h.click({ target: this }); },
-    querySelectorAll() { return []; },
-  };
-  return el;
-}
-
-const ROLES = [{ id: 'roleA', name: '阿岚', avatar: 'data:image/png;base64,AAA' }, { id: 'roleB', name: '白露' }];
-
-function makeRuntime({ store, currentRole = 'roleA', confirmAnswer = true, search = '', characters = ROLES } = {}) {
-  const els = {};
-  const sandbox = {
-    localStorage: store,
-    document: {
-      getElementById: (id) => (els[id] = els[id] || makeEl(id)),
-      createElement: (tag) => makeEl(tag),
-      querySelectorAll: () => [],
-    },
-    location: { search },
-    URLSearchParams,
-    confirm: () => confirmAnswer,
-    FileReader: class {},
-    Image: class {},
-    setTimeout, clearTimeout, JSON, Object, String, Number, Array, Math, Date, Promise, Error, console,
-  };
-  sandbox.window = sandbox;
-  sandbox.PhoneStorage = {
-    getCharacters: () => characters,
-    getCurrentContactId: () => currentRole,
-    getMyProfile: () => ({ name: '我', avatar: '' }),
-  };
-  // ChatHistoryAtomic mock used by saveSet when inviting partner to chat.
-  sandbox.ChatHistoryAtomic = {
-    async appendIf(partnerId, message, _token, _lock) {
-      try {
-        const ls = sandbox.localStorage;
-        let history = [];
-        try { history = JSON.parse(ls.getItem('chat_history_' + partnerId) || '[]'); } catch (e) { history = []; }
-        if (!Array.isArray(history)) history = [];
-        history.push(message);
-        ls.setItem('chat_history_' + partnerId, JSON.stringify(history));
-        return { ok: true };
-      } catch (e) {
-        return { ok: false };
-      }
-    }
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(script, sandbox);
-  const get = (id) => (els[id] = els[id] || makeEl(id));
-  return { sb: sandbox, get, store };
-}
-
-test('绑定正式角色：数据写进以正式角色 ID 命名的键', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store, currentRole: 'roleB' });
-  r.get('bucketInput').value = '一起去看海';
-  r.sb.addBucket();
-
-  assert.ok(store.raw['maoer_couple_bucket_roleB'], '必须按正式角色 ID 落库');
-  assert.equal(store.raw['maoer_couple_bucket_default'], undefined, '不得再落到 default');
-  assert.deepEqual(JSON.parse(store.raw['maoer_couple_bucket_roleB']).map((x) => x.text), ['一起去看海']);
+  // 把正式页按允许的差异还原后，必须与原稿逐字一致。
+  let normalized = page;
+  normalized = normalized.replace('<script src="../shared/js/phone/phone_storage.js?v=20261218a"></script>\n', '');
+  normalized = normalized.replace('<script src="../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>\n', '');
+  normalized = normalized.replace('\n<script src="./couple-adapter.js?v=20261218a"></script>', '');
+  normalized = normalized.replace('<div class="portrait" style="background-color:#dedede;background-image:none"></div>\n        <div class="card-meta">AKI / 2026</div>',
+    "<div class=\"portrait\" style=\"background-image:url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400')\"></div>\n        <div class=\"card-meta\">AKI / 2026</div>");
+  normalized = normalized.replace('<div class="portrait" style="background-color:#dedede;background-image:none"></div>\n        <div class="card-meta right">UNA / 2026</div>',
+    "<div class=\"portrait\" style=\"background-image:url('https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?q=80&w=400')\"></div>\n        <div class=\"card-meta right\">UNA / 2026</div>");
+  assert.equal(normalized, archivedOriginal, '除脚本接入与去除未授权外链占位图外，不得改动最终原稿 HTML/CSS/JS');
+  assert.doesNotMatch(page, /images\.unsplash\.com/, '不得保留未经授权的外链占位图');
 });
 
-test('角色隔离：A 的心愿清单不会出现在 B 的空间', () => {
-  const store = makeStore();
-  const a = makeRuntime({ store, currentRole: 'roleA' });
-  a.get('bucketInput').value = 'A 的心愿';
-  a.sb.addBucket();
+test('原稿关键结构、动效与交互全部保留', () => {
+  for (const token of [
+    'class="phone"', 'class="ambient-bg"', 'class="blob-1"', 'class="blob-2"',
+    'class="poster-stage"', 'id="posterStage"', 'class="card-wrap p-aki"', 'class="card-wrap p-una"',
+    'class="name-line name-aki"', 'class="ecg-svg"', 'id="typingQuote"', 'id="drawer"', 'id="drawerOverlay"',
+    '发送双人同频邀请', 'WISH LIST / 共同心愿', 'ARCHIVE LOG / 档案记录', 'class="add-todo"',
+    'id="editOverlay"', 'id="profileNameA"', 'id="profileNameB"', 'id="profileStartDate"', 'id="profileAnniversary"',
+    'id="inviteOverlay"', 'id="inviteAvatarMe"', 'id="inviteAvatarPartner"', 'id="transmitBtn"',
+    'onclick="openInvite()"', 'onclick="transmitInvite(this)"', 'onclick="closeInvite()"',
+    'onclick="toggleDrawer(event)"', "onclick=\"this.classList.toggle('active')\"",
+    '@keyframes float1', '@keyframes float2', '@keyframes pulse'
+  ]) assert.ok(page.includes(token), '最终原稿元素/交互缺失: ' + token);
 
-  const b = makeRuntime({ store, currentRole: 'roleB' });
-  assert.equal(b.get('bucketDesc').textContent, '0/0 件', 'B 打开必须是空的');
-});
-
-test('URL ?id= 优先于当前角色', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store, currentRole: 'roleB' });
-  /* 通过 location 注入 ?id=roleA 并重新加载一次 */
-  const store2 = makeStore();
-  const sandbox = {
-    localStorage: store2,
-    document: { getElementById: (id) => makeEl(id), createElement: (t) => makeEl(t), querySelectorAll: () => [] },
-    location: { search: '?id=roleA' },
-    URLSearchParams,
-    confirm: () => true,
-    setTimeout, clearTimeout, JSON, Object, String, Number, Array, Math, Date, Promise, Error, console,
-  };
-  sandbox.window = sandbox;
-  sandbox.PhoneStorage = { getCharacters: () => ROLES, getCurrentContactId: () => 'roleB', getMyProfile: () => ({}) };
-  vm.createContext(sandbox);
-  vm.runInContext(script, sandbox);
-  const bucketInput = makeEl('bucketInput');
-  bucketInput.value = '深链写入';
-  sandbox.document.getElementById = (id) => (id === 'bucketInput' ? bucketInput : makeEl(id));
-  sandbox.addBucket();
-  assert.ok(store2.raw['maoer_couple_bucket_roleA']);
-  assert.equal(r.store.raw['maoer_couple_bucket_roleB'], undefined);
-});
-
-test('写失败：不提示成功，内存也不留半截数据', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
-  r.get('bucketInput').value = '第一项';
-  r.sb.addBucket();
-  assert.equal(JSON.parse(store.raw['maoer_couple_bucket_roleA']).length, 1);
-
-  store.failWrites(true);
-  r.get('bucketInput').value = '第二项（写不进去）';
-  r.sb.addBucket();
-  assert.equal(JSON.parse(store.raw['maoer_couple_bucket_roleA']).length, 1, '磁盘不能变');
-  assert.equal(r.get('bucketDesc').textContent, '0/1 件', '内存也不能变成 2 项');
-  assert.ok(r.get('toast').textContent.includes('存储空间不足'), '要说明原因');
-});
-
-test('打卡写失败：按钮不会变成已打卡', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
-  store.failWrites(true);
-  r.sb.doCheckin();
-  assert.equal(r.get('checkinBtn').disabled, false, '失败时不能显示已打卡');
-  assert.equal(store.raw['maoer_couple_checkin_roleA'], undefined);
-});
-
-test('心情写失败：不静默吞掉', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
-  r.get('moodA').value = '今天很好';
-  r.get('moodB').value = '也挺好';
-  store.failWrites(true);
-  r.sb.saveMood();
-  assert.equal(store.raw['maoer_couple_mood_roleA'], undefined);
-  assert.ok(r.get('toast').textContent.includes('存储空间不足'));
-});
-
-test('绑定对象来自正式角色列表，不是旧 ai_custom_characters', () => {
-  const store = makeStore({ ai_custom_characters: JSON.stringify([{ id: 'legacy', name: '旧角色' }]) });
-  const r = makeRuntime({ store });
-  r.sb.openSet();
-  const sel = r.get('setPartner');
-  const values = sel.children.map((c) => c.value);
-  assert.ok(values.includes('roleA') && values.includes('roleB'), '必须列出正式角色');
-  assert.equal(values.includes('legacy'), false, '有正式角色时不再混入旧列表');
-});
-
-test('saveSet 写失败：不会出现「名字变了、绑定没变」', async () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
-  r.sb.openSet();
-  r.get('setNameA').value = '新名字';
-  r.get('setNameB').value = 'TA';
-  r.get('setDate').value = '2024-05-20';
-  r.get('setPartner').value = 'roleA';
-  store.failWrites(true);
-  await r.sb.saveSet();
-
-  assert.equal(store.raw['maoer_couple_profile_roleA'], undefined, '写失败不得落盘');
-  assert.ok(r.get('toast').textContent.includes('没能保存'));
-});
-
-test('无效深链与失效当前角色：不能写 default 或幽灵角色桶', () => {
-  const store = makeStore();
-  for(const params of [{search:'?id=ghost',currentRole:'roleA'},{search:'',currentRole:'ghost'}]){
-    const r = makeRuntime({store,...params});
-    r.get('bucketInput').value='禁止落库';
-    r.sb.addBucket();
-  }
-  assert.equal(store.raw.maoer_couple_bucket_default,undefined);
-  assert.equal(store.raw.maoer_couple_bucket_ghost,undefined);
-  assert.equal(store.raw.maoer_couple_bucket_roleA,undefined);
-});
-
-test('聊天主键损坏：绑定资料可保存，但邀请不能覆盖历史且必须明确告警', async () => {
-  const store=makeStore({chat_history_roleB:'{corrupted-chat'});
-  const r=makeRuntime({store,currentRole:'roleA'});
-  r.get('setNameA').value='玩家';
-  r.get('setNameB').value='角色乙';
-  r.get('setPartner').value='roleB';
-  await r.sb.saveSet();
-  assert.equal(store.raw.chat_history_roleB,'{corrupted-chat','绝不把损坏记录写成空数组');
-  assert.equal(JSON.parse(store.raw.maoer_couple_profile_roleA).partnerId,'roleB');
-  assert.match(r.get('toast').textContent,/邀请消息没有写入/);
-});
-
-test('其他角色聊天不变：邀请只追加绑定对象且回读一致', async () => {
-  const firstA=JSON.stringify([{role:'user',text:'A-keep',time:1,type:'text'}]);
-  const firstB=JSON.stringify([{role:'user',text:'B-keep',time:2,type:'text'}]);
-  const store=makeStore({chat_history_roleA:firstA,chat_history_roleB:firstB});
-  const r=makeRuntime({store,currentRole:'roleA'});
-  r.get('setNameA').value='玩家';r.get('setNameB').value='角色乙';r.get('setPartner').value='roleB';
-  await r.sb.saveSet();
-  const b=JSON.parse(store.raw.chat_history_roleB);
-  assert.equal(store.raw.chat_history_roleA,firstA);
-  assert.equal(b.length,2);
-  assert.equal(b[0].text,'B-keep');
-  assert.equal(b[1].role,'user');
-  assert.match(r.get('toast').textContent,/已保存/);
-});
-
-test('PhoneStorage.result 显示主聊天损坏：禁止创建替代空历史', async () => {
-  const store=makeStore({chat_history_roleB:'{corrupt'});
-  const r=makeRuntime({store,currentRole:'roleA'});
-  let saveCalls=0;
-  r.sb.PhoneStorage.result={
-    getChatHistory:()=>({ok:false,error:{code:'CORRUPT_DATA'}}),
-    saveChatHistory:()=>{saveCalls++;return {ok:true};}
-  };
-  r.get('setNameA').value='玩家';r.get('setPartner').value='roleB';
-  await r.sb.saveSet();
-  assert.equal(saveCalls,0);
-  assert.equal(store.raw.chat_history_roleB,'{corrupt');
-  assert.match(r.get('toast').textContent,/邀请消息没有写入/);
-});
-
-test('既有情侣清单损坏：拒绝覆盖原始字节，不把损坏数据变成空数组', () => {
-  const raw='{damaged-original';
-  const store=makeStore({maoer_couple_bucket_roleA:raw});
-  const r=makeRuntime({store});
-  r.get('bucketInput').value='新的清单';
-  r.sb.addBucket();
-  assert.equal(store.raw.maoer_couple_bucket_roleA,raw);
-  assert.match(r.get('toast').textContent,/禁止覆盖/);
-});
-
-test('另一个标签修改了同一角色的清单：拒绝用旧页面内容覆盖', () => {
-  const store=makeStore({maoer_couple_bucket_roleA:'[]'});
-  const r=makeRuntime({store});
-  const newer=JSON.stringify([{id:'other-tab',text:'另一标签的清单',done:false}]);
-  store.raw.maoer_couple_bucket_roleA=newer;
-  r.get('bucketInput').value='旧标签的新内容';
-  r.sb.addBucket();
-  assert.equal(store.raw.maoer_couple_bucket_roleA,newer);
-  assert.match(r.get('toast').textContent,/其他标签页/);
-});
-
-test('头像地址：非白名单协议不进入 innerHTML', () => {
-  const store = makeStore();
-  store.raw['maoer_couple_profile_roleA'] = JSON.stringify({ taAvatar: 'x" onerror="alert(1)', myAvatar: 'javascript:alert(1)' });
-  const r = makeRuntime({ store });
-  const html = r.get('avA').innerHTML + r.get('avB').innerHTML;
-  assert.equal(html.includes('onerror'), false, '属性注入必须被拦掉');
-  assert.equal(html.includes('javascript:'), false);
-  /* 没有图片时回落到首字 */
-  assert.ok(r.get('avA').textContent.length > 0);
-});
-
-test('内联 onclick 调用的函数必须挂在 window 上，否则点了就报错', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
+  // 内联 onclick 调用的函数必须是全局可解析的
   const names = [...page.matchAll(/onclick="([a-zA-Z_$][\w$]*)\(/g)].map((m) => m[1]);
-  const unique = [...new Set(names)].filter((n) => !['if', 'for', 'while', 'return', 'window'].includes(n));
-  assert.ok(unique.length >= 8, '应能扫到内联处理器');
-  const missing = unique.filter((n) => typeof r.sb[n] !== 'function');
-  assert.deepEqual(missing, [], '这些内联函数没有暴露到 window：' + missing.join(','));
+  const unique = [...new Set(names)].filter((n) => !['if', 'for', 'while', 'return', 'window', 'alert'].includes(n));
+  for (const name of unique) {
+    assert.ok(new RegExp('function\\s+' + name + '\\s*\\(').test(page), '原稿缺少全局内联函数: ' + name);
+  }
+  assert.ok(unique.includes('toggleDrawer') && unique.includes('openInvite') && unique.includes('closeInvite'));
 });
 
-test('源码守卫：绑正式角色、写失败有返回、无重复 AI 通道', () => {
-  assert.ok(script.includes('getCurrentContactId'), '必须优先用共享当前角色');
-  assert.equal(/const roleId = urlParams.get\('id'\) \|\| localStorage\.getItem\('currentRoleId'\) \|\| 'default'/.test(script), false, '旧的默认兜底必须被替换');
-  assert.ok(script.includes('return true;') && script.includes('storeWarned'), '写入必须返回布尔并可提示');
-  assert.equal(/fetch\(|PhoneAPI/.test(script), false, '本页不应有任何模型调用');
-  assert.ok(script.includes('safeSrc'), '头像地址必须过白名单');
-  assert.equal(/Made by|作者：/.test(page), false, 'no developer signature');
-});
-
-test('新版情侣空间使用双人影像主视觉，并移除样例图片与模拟邀请成功', () => {
-  assert.match(page, /class="poster-stage"/);
-  assert.match(page, /id="wishPreview"/);
-  assert.match(page, /id="archivePreview"/);
-  assert.match(page, /id="inviteOverlay"/);
-  assert.doesNotMatch(page, /images\.unsplash\.com|AWAITING VOW|对方已签下誓约/);
+test('适配层：绑定正式角色、角色隔离键与旧存储键全部保留', () => {
   for (const key of [
     'maoer_couple_profile_', 'maoer_couple_bucket_', 'maoer_couple_moments_',
     'maoer_couple_msgs_', 'maoer_couple_checkin_', 'maoer_couple_mood_'
-  ]) assert.ok(page.includes(key), 'existing storage key must remain: ' + key);
+  ]) assert.ok(adapter.includes(key), 'existing storage key must remain: ' + key);
+  assert.ok(adapter.includes('getCurrentContactId'), '必须优先用共享当前角色');
+  assert.ok(adapter.includes('validatedRoleId'), 'URL/当前角色必须校验正式角色');
+  assert.equal(/roleId\s*=\s*.*\|\|\s*'default'/.test(adapter), false, '不得回落到共享 default');
+  assert.ok(adapter.includes('已绑定 · '), '档案抽屉应显示真实绑定状态，不显示原稿假样例');
+  assert.doesNotMatch(adapter, /初雪的日子|在听歌|对方已签下誓约/);
 });
 
-test('新版档案抽屉从既有数据实时显示心愿、记忆、悄悄话和今日心情', () => {
-  const store = makeStore();
-  const r = makeRuntime({ store });
-
-  r.sb.openSheet('bucket');
-  r.get('bucketInput').value = '一起去看雪';
-  r.sb.addBucket();
-  assert.match(r.get('wishPreview').innerHTML, /一起去看雪/);
-
-  r.sb.openSheet('moments');
-  r.get('momentInput').value = '第一次一起看海';
-  r.sb.addMoment();
-  assert.match(r.get('archivePreview').innerHTML, /第一次一起看海/);
-
-  r.sb.openSheet('msg');
-  r.get('msgInput').value = '晚安，明天见';
-  r.sb.addMsg();
-  assert.match(r.get('archivePreview').innerHTML, /晚安，明天见/);
-
-  r.sb.openSheet('mood');
-  r.get('moodA').value = '今天很开心';
-  r.get('moodB').value = '我也是';
-  r.sb.saveMood();
-  assert.match(r.get('archivePreview').innerHTML, /今天很开心/);
-  assert.match(r.get('archivePreview').innerHTML, /我也是/);
+test('适配层：写失败有返回、损坏与其他标签页数据不覆盖、无模型调用', () => {
+  assert.ok(adapter.includes('originalRaw'), '必须具备其他标签页写入冲突检测');
+  assert.ok(adapter.includes('invalidStoredKeys'), '必须保护损坏存档不被覆盖');
+  assert.ok(adapter.includes('return true;') && adapter.includes('storeWarned'), '写入必须返回布尔并可提示');
+  assert.ok(adapter.includes('readback mismatch'), '必须回读校验');
+  assert.equal(/fetch\(|PhoneAPI/.test(adapter), false, '本页不应有任何模型调用');
+  assert.equal(/Made by|作者：/.test(page + adapter), false, 'no developer signature');
 });
 
-test('新版主页姓名、照片占位和纪念日由现有角色资料驱动', () => {
-  const store = makeStore({
-    maoer_couple_profile_roleA: JSON.stringify({
-      nameA: '阿岚', nameB: '白露', startDate: '2026-01-01',
-      partnerId: 'roleB', myAvatar: '', taAvatar: ''
-    })
-  });
-  const r = makeRuntime({ store });
-  assert.equal(r.get('heroNameA').textContent, '阿岚');
-  assert.equal(r.get('heroNameB').textContent, '白露');
-  assert.equal(r.get('coupleNames').textContent, '阿岚 × 白露');
-  assert.ok(r.get('nextTarget').textContent.endsWith('DAYS'));
-  assert.equal(r.get('chatBtn').style.display, 'inline-block');
+test('适配层：邀请走聊天历史原子写入并拦截损坏历史', () => {
+  assert.ok(adapter.includes('window.maomaoSendChatMessage'), '需接入原稿的聊天桥接约定');
+  assert.ok(adapter.includes('ChatHistoryAtomic'), '必须使用共享原子写入');
+  assert.ok(adapter.includes('chatHistorySafe'), '写入前必须做聊天历史安全检查');
+  assert.ok(adapter.includes('appendIf'), '必须通过 appendIf 追加，不得整段覆盖');
+  assert.ok(adapter.includes('chat_history_'), '必须检查目标角色聊天主键');
+  assert.ok(adapter.includes('邀请你绑定我们的情侣空间'), '邀请文案保持既有聊天邀请语义');
 });
 
-test('roleId alias and conflicting parameters never fall back to another role',()=>{
-  const store=makeStore();
-  for(const search of ['?roleId=roleB','?id=roleA&roleId=roleB','?id=roleB&id=roleA']){
-    const r=makeRuntime({store,search,currentRole:'roleA'});
-    r.get('bucketInput').value='bound';
-    r.sb.addBucket();
-  }
-  assert.equal(store.raw.maoer_couple_bucket_roleA,undefined);
-  assert.equal(JSON.parse(store.raw.maoer_couple_bucket_roleB).length,1);
+test('适配层：头像白名单与旧内置动物头像过滤', () => {
+  assert.ok(adapter.includes('safeAvatar'), '头像地址必须过白名单');
+  assert.ok(adapter.includes('isRetiredBuiltinAvatar'), '必须拦截系统内置动物头像');
+  assert.match(adapter, /data:image\\\/\(\?:png\|jpe\?g\|gif\|webp/);
+  assert.ok(adapter.includes('#dedede'), '无头像时必须是纯灰占位');
+  assert.ok(adapter.includes("backgroundImage = 'none'"), '默认头像不得显示图片/兔子');
+  assert.ok(adapter.includes('data:image'), '必须支持用户上传的 data:image 头像');
 });
