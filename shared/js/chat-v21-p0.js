@@ -2149,15 +2149,242 @@
     }
     // R21 内联脚本在解析时已用样机数据渲染过一次发布者条；这里覆盖函数后立即用正式数据重绘。
     try { window.renderMomentRoles(); } catch (_) {}
+
+  }
+
+
+  /* ===== 第四轮补充专项：背景图片点击更换与持久化（复用 MAOMAOWallpaperStore，r21 与 home 共用） ===== */
+  function installR4BackgroundPicker() {
+      if (window.__r4BgPickerInstalled) return;
+      window.__r4BgPickerInstalled = true;
+      var CACHE = {};
+      var state4 = { key: '', label: '', draft: '' };
+
+      function store() { return window.MAOMAOWallpaperStore || null; }
+      function lsGet(key) { try { return localStorage.getItem('r4bg_' + key) || ''; } catch (_) { return ''; } }
+      function readKey(key) {
+        var s = store();
+        var fallback = lsGet(key);
+        if (!s || typeof s.getByKey !== 'function') return Promise.resolve(fallback);
+        return Promise.resolve().then(function () { return s.getByKey(key); })
+          .then(function (v) { return v || fallback; }).catch(function () { return fallback; });
+      }
+      function writeKey(key, dataUrl) {
+        var s = store();
+        var p = (s && typeof s.saveByKey === 'function')
+          ? Promise.resolve().then(function () { return s.saveByKey(key, dataUrl); }).then(function () { return true; }).catch(function () { return false; })
+          : Promise.resolve(false);
+        return p.then(function (ok) {
+          if (ok) { try { localStorage.removeItem('r4bg_' + key); } catch (_) {} return true; }
+          try { localStorage.setItem('r4bg_' + key, dataUrl); return true; } catch (_) { return false; }
+        });
+      }
+      function removeKey(key) {
+        var s = store();
+        try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
+        if (s && typeof s.removeByKey === 'function') { try { Promise.resolve(s.removeByKey(key)).catch(function () {}); } catch (_) {} }
+        return Promise.resolve();
+      }
+      function cid() {
+        try { var c = activeConversation() || {}; return String(c.id || c.contactId || 'me'); } catch (_) { return 'me'; }
+      }
+      function currentKeyFor(surface) {
+        if (surface === 'home') return 'home_cover_bg';
+        if (surface === 'moments') return 'moments_cover_bg';
+        if (surface === 'offline') return 'offline_scene_bg';
+        if (surface === 'chatSettings') return 'chat_settings_hero_' + cid();
+        if (surface === 'groupSettings') return 'group_cover_' + cid();
+        if (surface === 'chat') return 'chat_bg_' + cid();
+        return '';
+      }
+      function elFor(key) {
+        if (key === 'home_cover_bg') return document.getElementById('homeCover');
+        if (key === 'moments_cover_bg') return document.querySelector('#p-moments .moment-cover > .photo');
+        if (key === 'offline_scene_bg') return document.querySelector('#p-offline .scene-bg');
+        if (key.indexOf('chat_settings_hero_') === 0) return document.querySelector('#p-chatSettings .hero > .photo');
+        if (key.indexOf('group_cover_') === 0) return document.getElementById('groupCover');
+        return null;
+      }
+      function rememberOrig(el) {
+        if (!el) return;
+        if (!el.__r4Orig) el.__r4Orig = { bg: el.style.backgroundImage || '', cls: el.className || '' };
+      }
+      function applyKey(key, data) {
+        if (key.indexOf('chat_bg_') === 0) {
+          var page = document.getElementById('p-chat');
+          if (!page) return;
+          if (data) {
+            page.classList.add('r3-wallpaper-active');
+            page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("' + data + '")';
+          } else {
+            page.classList.remove('r3-wallpaper-active');
+            page.style.backgroundImage = '';
+          }
+          return;
+        }
+        var el = elFor(key);
+        if (!el) return;
+        rememberOrig(el);
+        if (data) {
+          el.style.backgroundImage = 'url("' + data + '")';
+          el.dataset.r4BgApplied = '1';
+        } else {
+          el.style.backgroundImage = el.__r4Orig.bg;
+          el.className = el.__r4Orig.cls;
+          delete el.dataset.r4BgApplied;
+        }
+      }
+      function loadInto(key) {
+        if (!key) return Promise.resolve('');
+        return readKey(key).then(function (data) {
+          CACHE[key] = data || '';
+          applyKey(key, data || '');
+          return data || '';
+        });
+      }
+      function preload() {
+        ['home_cover_bg', 'moments_cover_bg', 'offline_scene_bg'].forEach(loadInto);
+        var c = cid();
+        loadInto('chat_bg_' + c);
+        if (document.querySelector('#p-chatSettings .hero > .photo')) loadInto('chat_settings_hero_' + c);
+        if (document.getElementById('groupCover')) loadInto('group_cover_' + c);
+      }
+
+      function openPicker(key, label) {
+        state4.key = key; state4.label = label || '背景图片'; state4.draft = '';
+        try { closeOverlay(); } catch (_) {}
+        showOverlay('<div class="sysheader"><span>BACKGROUND</span><span>ARCHIVE</span></div>' +
+          '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(state4.label) + '</p>' +
+          '<div class="setting-row" role="button" tabindex="0" onclick="window.v21R4BgPick()"><span>更换背景</span><span class="value">[ SELECT ]</span></div>' +
+          '<div class="setting-row" role="button" tabindex="0" onclick="window.v21R4BgReset()"><span>恢复默认</span><span class="value">[ RESET ]</span></div>' +
+          '<button class="close" type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+          '<input id="r4BgFile" type="file" accept="image/*" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0" onchange="window.v21R4BgFile(this)">', true);
+      }
+      function pickFile() {
+        var input = document.getElementById('r4BgFile');
+        if (input) { input.value = ''; input.click(); }
+      }
+      function readAndPreview(file) {
+        if (!file) return;
+        if (!/^image\//i.test(file.type || '')) { try { toast('请选择图片文件'); } catch (_) {} return; }
+        var reader = new FileReader();
+        reader.onerror = function () { try { toast('图片读取失败'); } catch (_) {} };
+        reader.onload = function () {
+          var img = new Image();
+          img.onerror = function () { try { toast('图片读取失败'); } catch (_) {} };
+          img.onload = function () {
+            var maxSide = 1600, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            var scale = Math.min(1, maxSide / Math.max(w, h || 1));
+            var out;
+            try {
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(w * scale)); canvas.height = Math.max(1, Math.round(h * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              out = canvas.toDataURL('image/jpeg', 0.86);
+            } catch (_) { out = String(reader.result || ''); }
+            state4.draft = out;
+            showOverlay('<div class="sysheader"><span>PREVIEW</span><span>BACKGROUND</span></div>' +
+              '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(state4.label) + '</p>' +
+              '<div id="r4BgPreview" style="width:100%;height:170px;margin-bottom:12px;background:url(&quot;' + out + '&quot;) center/cover no-repeat;border:1px solid var(--line)"></div>' +
+              '<div class="actions"><button type="button" onclick="window.v21R4BgOpen()">[ BACK ]</button>' +
+              '<button type="button" class="primary" onclick="window.v21R4BgSave()">[ SAVE ]</button></div>', true);
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      }
+      function saveDraft() {
+        if (!state4.draft || !state4.key) return;
+        var key = state4.key, draft = state4.draft;
+        writeKey(key, draft).then(function (ok) {
+          if (!ok) { try { toast('背景保存失败，请重试'); } catch (_) {} return; }
+          CACHE[key] = draft;
+          applyKey(key, draft);
+          try { closeOverlay(); toast('背景已保存'); } catch (_) {}
+        });
+      }
+      function resetKey() {
+        var key = state4.key;
+        if (!key) return;
+        removeKey(key).then(function () {
+          CACHE[key] = '';
+          applyKey(key, '');
+          try { closeOverlay(); toast('已恢复默认背景'); } catch (_) {}
+        });
+      }
+
+      window.v21R4BgOpen = function (key, label) {
+        var surface = key || '';
+        if (!surface) surface = currentKeyFor(surface);
+        openPicker(key || state4.key, label || state4.label);
+      };
+      window.v21R4BgPick = pickFile;
+      window.v21R4BgFile = function (input) { readAndPreview(input && input.files && input.files[0]); };
+      window.v21R4BgSave = saveDraft;
+      window.v21R4BgReset = resetKey;
+
+      var SURFACES = [
+        ['.homebanner', 'home', '聊天首页封面'],
+        ['.group-cover', 'groupSettings', '群聊设置顶部背景'],
+        ['#p-chatSettings .hero', 'chatSettings', '单聊对话设置顶部背景'],
+        ['#p-moments .moment-cover', 'moments', '朋友圈封面'],
+        ['#p-offline .scene-bg', 'offline', '赴约场景背景']
+      ];
+      function onCaptureClick(e) {
+        var t = e.target;
+        if (!t || !t.closest) return;
+        for (var i = 0; i < SURFACES.length; i++) {
+          var el = t.closest(SURFACES[i][0]);
+          if (el && el.closest('.page')) {
+            var page = el.closest('.page');
+            if (page.classList.contains('active') && !el.closest('#overlay')) {
+              e.preventDefault(); e.stopPropagation();
+              openPicker(currentKeyFor(SURFACES[i][1]), SURFACES[i][2]);
+              return;
+            }
+          }
+        }
+        if (t.id === 'p-chat') {
+          e.preventDefault(); e.stopPropagation();
+          openPicker('chat_bg_' + cid(), '单聊背景');
+        }
+      }
+      document.addEventListener('click', onCaptureClick, true);
+      document.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('setting-row') && e.target.closest('#overlay')) {
+          e.preventDefault(); e.target.click();
+        }
+      });
+
+      if (typeof window.renderRoute === 'function') {
+        var prevRoute4 = window.renderRoute;
+        window.renderRoute = function (id) {
+          var r = prevRoute4.apply(this, arguments);
+          try {
+            if (id === 'home' || id === 'moments' || id === 'offline' || id === 'chatSettings' || id === 'groupSettings' || id === 'chat') loadInto(currentKeyFor(id));
+          } catch (_) {}
+          return r;
+        };
+      }
+      setTimeout(preload, 0);
   }
 
   function install() {
     window.newGroup = window.v21OpenGroupCreator;
+    try { installR4BackgroundPicker(); } catch (e) { window.__r4BgInstallErr = String(e && e.stack || e); }
     if (isR34) {
       window.v21R34OpenChat.__wrapped = true;
       window.openChat = function (id) { return window.v21R34OpenChat(id); };
     }
-    if (isR21) installR21();
+    if (isR21) {
+      if (window.MaoV21Chat) { try { installR21(); } catch (e) { window.__r4InstallErr = String(e && e.stack || e); } return; }
+      // 构建产物下 bridge 可能晚于 DOMContentLoaded 才挂载 MaoV21Chat；短暂等待后重试，避免整层正式业务缺席。
+      var r4Tries = 0;
+      var r4Timer = setInterval(function () {
+        if (window.MaoV21Chat) { clearInterval(r4Timer); try { installR21(); } catch (e) { window.__r4InstallErr = String(e && e.stack || e); } }
+        else if (++r4Tries > 80) clearInterval(r4Timer);
+      }, 100);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
