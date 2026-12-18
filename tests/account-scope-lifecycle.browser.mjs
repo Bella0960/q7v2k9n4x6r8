@@ -115,7 +115,7 @@ async function cacheWrite(page, name, text) {
 let browser = null;
 let stage = 'start';
 try {
-  browser = await chromium.launch();
+  browser = await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
   stage = 'two-tabs';
   const { context, state } = await newContext();
 

@@ -1731,3 +1731,5 @@ Built desktop launch and return, legacy adapter preservation and full mobile nov
 Source 4e41ab35c with current atomic save and role validation retained. 51 checks passed. Desktop return and growth browser at 375,390,430 passed before roleId alias addition. No V35 transaction. Next R21.
 ## ROUND5-R21: Verify real chat surfaces and preserve scoped media (rollback c3d912f1e496de9de6a5f8cc28cb31140f1f2811)
 10 Edge assertions passed for role and group isolation, card snapshots and separate covers. No layout redesign. Next Life request and PWA checks.
+## ROUND5-CORE: Verify scoped prompts and controlled app reopen (rollback 1f8d5338c0b55caf69bc65ef70f9b610c65a7aae)
+9 synthetic session scenarios, Life request boundary, PWA desktop launches and settings 01-13 open and back passed. Worker login and live model not verified. Local D drive only.

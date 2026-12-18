@@ -69,9 +69,9 @@ try {
         {id:'book-a',name:'书店',content:'每周三闭店'},
         {id:'book-b',name:'未绑定',content:'别人的世界书'}
       ]));
-      localStorage.setItem('chat_memories_role-a',JSON.stringify([{status:'fixed',content:'记住窗边座位'}]));
+      localStorage.setItem('chat_memories_role-a',JSON.stringify([{status:'fixed',content:'记住窗边座位'},{status:'confirmed',content:'常借历史小说'}]));
       localStorage.setItem('ai_custom_characters', JSON.stringify([
-        { id: 'role-a', worldBookIds:['book-a'], name: '小林', description: '喜欢书店的大学生' },
+        { id: 'role-a', worldBookIds:['book-a'], persona:'安静的古籍修复学徒', name: '小林', description: '喜欢书店的大学生' },
         { id: 'role-b', name: '阿澈', description: '独立设计师' }
       ]));
     });
@@ -165,7 +165,9 @@ try {
       localStorage.setItem('api_settings',JSON.stringify({apiKey:'fixture-only'}));
       const result=[];
       const intercept=async({apiMessages})=>{
-        result.push(apiMessages[0].content.includes('在书店阅读'));
+        const text=apiMessages[0].content;
+        result.push(['安静的古籍修复学徒','每周三闭店','记住窗边座位','常借历史小说','在书店阅读','书店付款','别人的世界书']
+          .filter(token=>text.includes(token)));
         return {ok:false,code:'PROBE_STOP'};
       };
       window.MAOMAOChatService={sendTurn:intercept,sendTurnStream:intercept};
@@ -179,7 +181,7 @@ try {
       localStorage.removeItem('api_settings');
       return result;
     });
-    assert.deepEqual(probe,[true,false,false]);
+    assert.deepEqual(probe,[['安静的古籍修复学徒','每周三闭店','记住窗边座位','常借历史小说','在书店阅读','书店付款'],[],[]]);
     await chat.close();
 
     const pageB = await openRole(context, 'role-b');
