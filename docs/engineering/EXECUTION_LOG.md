@@ -1725,3 +1725,5 @@ Moved optional context off redirect page. 126 Node checks passed. Edge core chat
 See docs/architecture/round4-life-core/14-life-increments.md. 128 Node and three Edge suites passed. Legacy chat background timeout reproduced. Verify real account and model before acceptance.
 ## ROUND5-SETTINGS: Link System Terminal to desktop with R3 typography (rollback 526f02e7e5eaa137c8d24b47f8196ba76a02b028)
 Edge desktop click and return passed. R3 handoff source and built page matched five typography and position probes at 390x844. Local only. Next workshop routes.
+## ROUND5-NOVEL: Open existing workshop from desktop and shelf links (rollback d817dc4dbae5aafefaa560a0ef7238a1e45cff76)
+Built desktop launch and return, legacy adapter preservation and full mobile novel suite passed. Old standalone URL retained for compatibility. Next archive.

@@ -174,7 +174,7 @@ function generateChapter(){const w=syncWork(),title=$('chapterTitle').value.trim
 $('newWork').onclick=$('newWorkTop').onclick=()=>{const w=blankWork();db.works.unshift(w);db.activeId=w.id;activeChapterId=null;persist();renderAll();fillEditor();switchTab('studio')};
 $('saveWork').onclick=()=>{syncWork();persist();renderAll();toast('作品设定已保存')};$('generateOutline').onclick=generateOutline;$('generateChapter').onclick=generateChapter;$('saveChapter').onclick=()=>saveChapter(false);$('publishChapter').onclick=()=>saveChapter(true);$('newChapter').onclick=()=>{const w=syncWork();activeChapterId=null;$('chapterTitle').value='第'+(w.chapters.length+1)+'章';$('chapterBody').value='';updateChapterWordCount();renderChapters()};$('simulateReaders').onclick=randomReaderFeedback;
 $('exportWork').onclick=()=>{const w=current();if(!w){toast('先打开一本作品');return}const blob=new Blob([JSON.stringify(w,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=(w.title||'novel').replace(/[\\/:*?"<>|]/g,'_')+'.json';a.click();URL.revokeObjectURL(url);toast('已导出作品备份')};
-$('back').onclick=()=>{if(history.length>1)history.back();else location.href='novel.html'};
+$('back').onclick=()=>{if(history.length>1)history.back();else location.href='workshop.html'};
 
 $('openApiSettings').onclick=()=>{location.href='../settings/settings.html'};
 function novelBusy(btn,on,label){if(on){btn.dataset.oldText=btn.textContent;btn.textContent=label;btn.disabled=true}else{btn.textContent=btn.dataset.oldText||btn.textContent;btn.disabled=false;delete btn.dataset.oldText}}

@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 (async()=>{
-const browser=await chromium.launch();
+const browser=await chromium.launch(process.env.EDGE_TEST ? {channel:'msedge'} : {});
 try{
 const page=await browser.newPage({serviceWorkers:'block',hasTouch:true,isMobile:true});
 page.setDefaultTimeout(2800);

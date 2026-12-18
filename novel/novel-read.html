@@ -119,7 +119,7 @@ function load(){
 function renderNotFound(){
   $('brand').textContent='阅读';
   $('chapterSwitch').innerHTML='';
-  $('readerHost').innerHTML='<div class="state"><strong>没有找到这部作品</strong><p>作品可能已被删除，或当前浏览器没有这份本地数据。</p><button class="btn dark" onclick="location.href=\'novel.html\'">返回作品书架</button></div>';
+  $('readerHost').innerHTML='<div class="state"><strong>没有找到这部作品</strong><p>作品可能已被删除，或当前浏览器没有这份本地数据。</p><button class="btn dark" onclick="location.href=\'workshop.html\'">返回作品书架</button></div>';
   $('prevCh').disabled=true;$('nextCh').disabled=true;
 }
 function renderEmpty(){
@@ -171,7 +171,7 @@ function stepSize(d){
   s=Math.min(MAX,Math.max(MIN,s+d*STEP));
   document.documentElement.style.setProperty('--read-size',s+'px');
 }
-$('back').onclick=()=>{if(history.length>1)history.back();else location.href='novel.html'};
+$('back').onclick=()=>{if(history.length>1)history.back();else location.href='workshop.html'};
 $('write').onclick=()=>{location.href='novel-editor.html'};
 $('prevCh').onclick=()=>{if(current>0){current--;renderChapter()}};
 $('nextCh').onclick=()=>{if(current<chapters.length-1){current++;renderChapter()}};

@@ -265,7 +265,7 @@ function addFeed(name,msg){const item={name,msg,at:Date.now()};feed.push(item);f
 function renderFeed(){const el=$('feed');if(!feed.length){el.innerHTML='<div class="feed-empty">开始本场后，可以触发模拟观众留言或自己添加一条测试留言。</div>';return}el.innerHTML=feed.slice().reverse().map(x=>'<div class="feed-item"><strong>'+esc(x.name)+' <span style="font-size:9px;color:#aaa;font-weight:400">· 模拟</span></strong><p>'+esc(x.msg)+'</p><small>'+new Date(x.at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+'</small></div>').join('')}
 function renderHistory(){let saved={};try{saved=JSON.parse(localStorage.getItem(ROOM)||'{}')}catch(e){}const list=Array.isArray(saved.history)?saved.history:[];$('history').innerHTML=list.length?list.slice(0,20).map(x=>'<div class="history-row"><div><strong>'+esc(x.workTitle)+'</strong><br><span class="muted">'+new Date(x.at).toLocaleString()+' · '+Math.floor((x.seconds||0)/60)+' 分钟</span></div><div style="text-align:right;white-space:nowrap"><strong>'+Number(x.words||0).toLocaleString()+' 字</strong><br><span class="muted">目标 '+Number(x.goal||0).toLocaleString()+'</span></div></div>').join(''):'<div class="feed-empty">还没有保存过的写作场次。</div>'}
 
-$('back').onclick=()=>{if(session&&!session.ended){if(!confirm('本场还没结束，离开后计时不会继续。确定离开吗？'))return}if(history.length>1)history.back();else location.href='novel.html'};
+$('back').onclick=()=>{if(session&&!session.ended){if(!confirm('本场还没结束，离开后计时不会继续。确定离开吗？'))return}if(history.length>1)history.back();else location.href='workshop.html'};
 $('start').onclick=start;$('pause').onclick=pause;$('finish').onclick=finish;
 $('draft').addEventListener('input',update);
 $('focusNote').addEventListener('input',syncFlag);

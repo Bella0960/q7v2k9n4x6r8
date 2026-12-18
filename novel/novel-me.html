@@ -154,7 +154,7 @@ textarea{resize:vertical;min-height:77px}
       <section class="panel recent">
         <div class="panel-heading"><h2>作者工具</h2><span>SHORTCUTS</span></div>
         <nav class="link-list" aria-label="作者功能入口">
-          <a class="quick-link" href="novel.html"><strong>我的书架</strong></a>
+          <a class="quick-link" href="workshop.html"><strong>我的书架</strong></a>
           <a class="quick-link" href="novel-stats.html"><strong>写作统计</strong></a>
           <a class="quick-link" href="novel-achievements.html"><strong>创作成就</strong></a>
           <a class="quick-link" href="novel-live-room.html"><strong>码字直播间</strong></a>
@@ -166,7 +166,7 @@ textarea{resize:vertical;min-height:77px}
   </div>
 
   <section class="panel recent">
-    <div class="recent-head"><h2>最近创作</h2><a href="novel.html">前往书架</a></div>
+    <div class="recent-head"><h2>最近创作</h2><a href="workshop.html">前往书架</a></div>
     <div id="recentWorks"><div class="empty">正在整理作品记录……</div></div>
   </section>
   <p class="footnote">LOCAL FIRST / 作者资料独立保存在当前浏览器，不会覆盖小说作品数据。清除浏览器数据可能导致本地资料丢失。</p>
@@ -288,7 +288,7 @@ function resetProfile(){
  try{localStorage.setItem(PROFILE_KEY,JSON.stringify(next))}catch(error){$('saveState').textContent='恢复默认失败';toast('本机储存空间不足，无法保存');return}
  profile=next;setForm();$('saveState').textContent='已恢复默认资料';toast('已恢复默认资料');
 }
-$('back').addEventListener('click',()=>{location.href='novel.html'});
+$('back').addEventListener('click',()=>{location.href='workshop.html'});
 $('profileForm').addEventListener('submit',saveProfile);
 $('resetProfile').addEventListener('click',resetProfile);
 $('avatarUpload').addEventListener('click',()=>$('avatarFile').click());

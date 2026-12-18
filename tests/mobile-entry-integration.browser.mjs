@@ -15,7 +15,7 @@ try {
  ['tutorial',1,'tutorial/tutorial-v19-guide-v4.html','#menuList .menu-item','#headerTag'],
  ['settings',1,'settings/settings.html','.lp-item','.lp-title'],
  ['chat',0,'chat/v21/home.html','#p-home','[aria-label="返回桌面"]'],
- ['novelstudio',2,'novel/novel.html','body',null],
+ ['novelstudio',2,'novel/workshop.html','.global-nav','#novelDesktopReturn'],
  ['inspect',0,'inspect-phone/select.html','#roles','#backHome'],
  ['live_room',1,'companion/live.html','.live-room','#backBtn']];
  await p.goto(home);
