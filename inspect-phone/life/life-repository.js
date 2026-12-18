@@ -39,7 +39,15 @@ export class LifeRepository {
     throw new LifeError('STORAGE_UNAVAILABLE', '未提供可用的本地存储');
   }
 
+  assertSession() {
+    if (typeof window === 'undefined') return;
+    const session = window.InspectPhoneAccountGuard?.state();
+    if (session?.mode !== 'authenticated' || session.accountId !== this.accountId)
+      throw new LifeError('ACCOUNT_SCOPE_MISMATCH','账号已切换或会话不可用');
+  }
+
   rawRead() {
+    this.assertSession();
     try {
       return this.storage.getItem(this.key);
     } catch (error) {
@@ -79,6 +87,8 @@ export class LifeRepository {
     if (!root.state || !Array.isArray(root.events) || !Array.isArray(root.revisions)) {
       throw new LifeError('LIFE_ROOT_INVALID', '生活核心数据结构不完整');
     }
+    if (root.events.some(event=>!event || event.roleId !== this.roleId || event.ownerAccountId !== this.accountId))
+      throw new LifeError('EVENT_SCOPE_MISMATCH','生活记录归属异常，已停止读写');
     return root;
   }
 
@@ -108,22 +118,19 @@ export class LifeRepository {
       revisions: [],
       generationKeys: {}
     };
-    this.write(root);
+    this.write(root, null);
     return root;
   }
 
-  write(root) {
+  write(root, expected) {
+    this.assertSession();
+    this.assertIdentity(root);
     const next = cloneJson(root);
     next.updatedAt = nowTs(this.clock);
     const serialized = JSON.stringify(next);
 
-    let previousRaw = null;
-    try {
-      previousRaw = this.storage.getItem(this.key);
-    } catch {
-      // 读取旧值仅用于写后校验失败时尽力恢复；读取失败不阻断首次写入。
-    }
-
+    if (expected !== undefined && JSON.stringify(this.read()) !== JSON.stringify(expected))
+      throw new LifeError('LIFE_WRITE_CONFLICT','生活记录已更新，请重试');
     try {
       this.storage.setItem(this.key, serialized);
     } catch (error) {
@@ -143,10 +150,8 @@ export class LifeRepository {
     }
 
     if (verified !== serialized) {
-      if (previousRaw != null) {
-        try { this.storage.setItem(this.key, previousRaw); } catch { /* 保留原始错误 */ }
-      }
-      throw new LifeError('STORAGE_WRITE_NOT_PERSISTED', '生活核心数据写入后校验不一致，已尝试恢复旧值');
+      // The observed value may belong to another writer. Never overwrite it with a stale snapshot.
+      throw new LifeError('STORAGE_WRITE_NOT_PERSISTED', '生活核心写入校验失败，请重新读取');
     }
     return next;
   }
@@ -161,11 +166,7 @@ export class LifeRepository {
       if (!root) throw new LifeError('LIFE_ROOT_NOT_INITIALIZED', '生活核心尚未初始化');
       const draft = cloneJson(root);
       const output = await worker(draft);
-      this.assertIdentity(draft);
-      if (JSON.stringify(this.read()) !== JSON.stringify(root)) {
-        throw new LifeError('LIFE_WRITE_CONFLICT', '生活记录已更新，请重试');
-      }
-      return { root: this.write(draft), output };
+      return { root: this.write(draft, root), output };
     };
     const locks = globalThis.navigator?.locks;
     if (locks?.request) return locks.request('mao-life-write:'+this.key, run);

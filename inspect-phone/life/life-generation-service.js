@@ -166,6 +166,7 @@ export class LifeGenerationService {
         }
         if (sourceIds.length) {
           this.assertScope?.();
+          if (options.isActive && !options.isActive()) throw new LifeError('SCOPE_CHANGED','查看许可已变更');
           const consumed = new Set(Object.values(root.generationKeys).flatMap(row=>row.sourceIds || []));
           if (!commitResult.events.length || sourceIds.some(id=>consumed.has(id))) {
             throw new LifeError('GENERATION_DUPLICATE', '增量已处理');
@@ -229,8 +230,9 @@ export class LifeGenerationService {
         throw new LifeError('INVALID_INCREMENT','增量不得生成账务或重复订单');
       plan.statePatch = Object.fromEntries(Object.entries(plan.statePatch || {})
         .filter(([domain])=>['current','social'].includes(domain)));
+      if (!Object.keys(plan.statePatch).length) delete plan.statePatch;
       if (options.isActive && !options.isActive()) throw new LifeError('SCOPE_CHANGED','查看许可已变更');
-      const result = await this.commitPlan(plan,{trigger:'increment',sourceIds,
+      const result = await this.commitPlan(plan,{trigger:'increment',sourceIds,isActive:options.isActive,
         idempotencyKey:'increment:'+sourceIds[0]});
       return {...result,warnings:context.warnings};
     };

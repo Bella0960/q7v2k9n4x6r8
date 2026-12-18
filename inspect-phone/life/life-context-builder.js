@@ -107,7 +107,6 @@ export class LifeContextBuilder {
         return found;
       }
     }
-    if (this.role && String(this.role.id ?? this.role.roleId) === this.roleId) return this.role;
     throw new LifeError('ROLE_NOT_FOUND', '找不到当前角色卡，已停止生活生成');
   }
 

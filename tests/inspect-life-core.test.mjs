@@ -389,3 +389,31 @@ test('longer life history and dialogue stay in the addressed account and role',a
   runtime.InspectPhoneAccountGuard.state=()=>({mode:'authenticated',accountId:'MAO-AAAAAAAAAAAA'});
   assert.equal(dialogueBackground('role-a',runtime),'');
 });
+test('increment refuses a changed session and retries the unconsumed source',async()=>{
+  const {repository,events,time}=services();
+  await events.record({type:'shopping.order_paid',sourceApp:'shopping',title:'paid',data:{orderId:'x'}});
+  const before=repository.exportRaw();
+  let active=true;
+  const gen=new LifeGenerationService({repository,eventService:events,clock:time.now,
+    contextBuilder:new LifeContextBuilder({roleId:'role-a',role:{id:'role-a'},repository}),
+    assertScope:()=>{if(!active)throw new Error('revoked')},
+    requester:async()=>{active=false;return {summary:'test',events:[{title:'reading'}]}}});
+  await assert.rejects(gen.generateIncrementIfDue(),/revoked/);
+  assert.equal(repository.exportRaw(),before);
+  active=true;
+  gen.requester=async()=>({summary:'test',events:[{title:'reading'}]});
+  assert.equal((await gen.generateIncrementIfDue()).skipped,false);
+});
+test('reject mixed roots and stale concurrent mutations without overwriting newer data',async()=>{
+  const {repository,events}=services();
+  await events.record({type:'life.event',title:'first'});
+  const stale=repository.read();
+  await events.record({type:'life.event',title:'newer'});
+  assert.throws(()=>repository.write(stale,stale),{code:'LIFE_WRITE_CONFLICT'});
+  assert.equal(repository.read().events.length,2);
+  stale.events[0].ownerAccountId='other';
+  const raw=JSON.stringify(stale);
+  repository.storage.setItem(repository.key,raw);
+  assert.throws(()=>repository.read(),{code:'EVENT_SCOPE_MISMATCH'});
+  assert.equal(repository.exportRaw(),raw);
+});
