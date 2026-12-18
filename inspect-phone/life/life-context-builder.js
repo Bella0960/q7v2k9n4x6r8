@@ -140,12 +140,17 @@ export class LifeContextBuilder {
     }
     if (kind === 'longTerm') {
       const result = callReader(this.storage, 'getMemories', [this.roleId]);
-      if (result.ok) return { items: asArray(result.value), warning: null };
+      if (result.ok) return { items: asArray(result.value).filter(item =>
+        (!item?.ownerAccountId || item.ownerAccountId === this.accountId) &&
+        (!item?.roleId || String(item.roleId) === this.roleId)), warning: null };
       if (result.error?.code === 'NOT_FOUND') return { items: [], warning: null };
       return { items: [], warning: { source: 'longTermMemory', code: result.error?.code || 'READ_FAILED' } };
     }
-    // 当前稳定公共层未暴露独立“核心记忆”仓库；保留显式扩展点，不伪造数据。
-    return { items: [], warning: { source: 'coreMemory', code: 'CORE_READER_NOT_CONFIGURED' } };
+    // MemoryRecall uses fixed for explicitly pinned memories.
+    const source = this.readMemories('longTerm');
+    return { items: source.items.filter(item => item?.status === 'fixed' &&
+      (!item.roleId || String(item.roleId) === this.roleId) &&
+      (!item.ownerAccountId || item.ownerAccountId === this.accountId)), warning: source.warning };
   }
 
   readChat() {

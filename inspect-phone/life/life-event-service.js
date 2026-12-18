@@ -60,6 +60,18 @@ export class LifeEventService {
       for (const event of normalizedInputs) {
         if (correlationId && !event.correlationId) event.correlationId = correlationId;
 
+        const orderId = event.data?.orderId;
+        const status = event.type.replace(/^(shopping|takeout)\.(order_)?/, '');
+        if (typeof orderId === 'string' && orderId && ['shopping','takeout'].includes(event.sourceApp)
+            && event.type.startsWith(event.sourceApp+'.')
+            && ['paid','preparing','delivering','delivered','shipped','completed','refunded'].includes(status)) {
+          const previous = root.events.find(item => item.sourceApp === event.sourceApp &&
+            item.type === event.type && item.data?.orderId === orderId);
+          if (previous) {
+            duplicates.push(previous);
+            continue;
+          }
+        }
         const existingById = root.events.find(item => item.id === event.id);
         if (existingById) {
           duplicates.push(existingById);
@@ -97,6 +109,17 @@ export class LifeEventService {
         return String(a.id).localeCompare(String(b.id));
       });
 
+      // Derive only from newly persisted transitions in the same repository mutation.
+      for (const event of created) {
+        const match = /^(shopping|takeout)\.(?:order_)?(paid|preparing|delivering|delivered|shipped|completed|refunded)$/.exec(event.type);
+        if (!match || match[1] !== event.sourceApp || typeof event.data?.orderId !== 'string') continue;
+        statePatch ||= {};
+        statePatch.finance ||= {};
+        statePatch.finance.lastOrderTransition = {
+          orderId: event.data.orderId, sourceApp: event.sourceApp, status: match[2],
+          occurredAt: event.occurredAt, eventId: event.id
+        };
+      }
       let stateRevision = null;
       if (statePatch && created.length) {
         const revision = (root.state.revision || 0) + 1;

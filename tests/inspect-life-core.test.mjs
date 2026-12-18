@@ -307,7 +307,8 @@ test('上下文只读取当前角色，并暴露世界书/记忆/聊天来源警
   assert.equal(context.data.worldbooks[0].name, '书店世界');
   assert.match(context.data.longTermMemories[0], /短篇集/);
   assert.match(context.data.recentChat[0].text, /书店/);
-  assert.ok(context.warnings.some(w => w.source === 'coreMemory'));
+  assert.deepEqual(context.data.coreMemories, []);
+  assert.ok(!context.warnings.some(w => w.source === 'coreMemory'));
   assert.doesNotMatch(context.userPrompt, /另一个角色/);
 });
 
@@ -326,4 +327,20 @@ test('createLifeCore 可直接注入浏览器风格 localStorage 和 PhoneStorag
   const state = core.initialize();
   assert.equal(state.identity.displayName, '小林');
   assert.match(core.storageKey, /local-demo/);
+});
+
+test('commerce transitions update state once and fixed memory follows the role', async()=>{
+  const {repository,events}=services();
+  repository.initialize();
+  for(const status of ['order_paid','preparing','delivering','delivered','refunded']){
+    const input={sourceApp:'takeout',type:'takeout.'+status,title:status,data:{orderId:'one'}};
+    await events.record({...input,sourceEventId:status+'1'});
+    await events.record({...input,sourceEventId:status+'2'});
+    assert.equal(repository.read().state.finance.lastOrderTransition.status,status.replace('order_',''));
+  }
+  assert.equal(repository.read().events.length,5);
+  const builder=new LifeContextBuilder({roleId:'role-a',accountId:'a',storage:{getMemories:()=>[
+    {status:'fixed',content:'keep',ownerAccountId:'a'},{status:'fixed',ownerAccountId:'b'},
+    {status:'confirmed'},{status:'fixed',roleId:'other'}]}});
+  assert.deepEqual(builder.readMemories('core').items.map(m=>m.content),['keep']);
 });

@@ -1703,3 +1703,5 @@ db78e947a V35 history renderer only. See ../architecture/round4-life-core/12-v35
 Scope inspect stories by injected account and role. Owner, feature and interaction suites passed (39). Updated bridge URL assertions. Old stories untouched and hidden. Server identity not verified. Next wallet.
 ## MAO-1218-B2 (rollback f2389bbbc884270bb57f59d979604c3274a6a3a2)
 Separate explicit wallet role keys without legacy adoption. Wallet owner and commerce tests passed. 16 scopes reopened. Browser auth and restricted WebViews unverified. Next state.
+## MAO-1218-B3 (rollback ad14aa978e44d55f0a5b3381468151fc89ee0284)
+Project commerce transitions into LifeState and read fixed memories. 13 core and commerce checks passed. Empty fixed list now valid. No balance mutation or AI call. Live context unverified. Next auth.
