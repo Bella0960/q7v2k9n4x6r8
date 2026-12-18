@@ -1717,3 +1717,5 @@ Batch new order transitions and commit source links atomically. Core apps commer
 Connect permission gated increments and role scoped dialogue memory. Core, auth, inspect, chat history tests passed. No live AI or account validation. Next browser regression.
 ## MAO-1218-B8 (rollback f03f706f6d8d3d66a4a4ad1dea10b46ac2252896)
 Read production worldbook envelopes and use selected API profile. Build and Edge 390 and 768 browser incremental reload with controlled model passed. Live AI unverified. Next wallet regression.
+## MAO-1218-B9: Route Life memory through the active private chat runtime (rollback 792aeb05a7a43a775e37f676fd297c7011ed327b)
+Moved optional context off redirect page. 126 Node checks passed. Edge core chat request boundary and wallet to phone regression passed. Legacy chat background test timed out on baseline and current redirect. Live AI unverified.

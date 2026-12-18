@@ -157,6 +157,31 @@ try {
     });
     assert.deepEqual(restoredLife,['阅读','读书会',['在书店阅读'],'cooldown']);
 
+    const chat=await context.newPage();
+    await chat.route('**/*',route=>route.request().url().startsWith(origin+'/') ? route.fallback() : route.abort());
+    await chat.goto(origin+'/chat/chat/chat-detail.html?id=role-a');
+    await chat.waitForFunction(()=>window.MaoV21Chat && window.MaoLifeMemory);
+    const probe=await chat.evaluate(async()=>{
+      localStorage.setItem('api_settings',JSON.stringify({apiKey:'fixture-only'}));
+      const result=[];
+      const intercept=async({apiMessages})=>{
+        result.push(apiMessages[0].content.includes('在书店阅读'));
+        return {ok:false,code:'PROBE_STOP'};
+      };
+      window.MAOMAOChatService={sendTurn:intercept,sendTurnStream:intercept};
+      for(const id of ['role-a','role-b','role-a']){
+        if(result.length===2)localStorage.setItem('system-terminal-role-depth-preview',
+          JSON.stringify({version:1,depth:4,sources:['role']}));
+        window.MaoV21Chat.open({id,type:'role'});
+        const turn=await window.MaoV21Chat.generate();
+        if(turn.code!=='PROBE_STOP')return turn.code;
+      }
+      localStorage.removeItem('api_settings');
+      return result;
+    });
+    assert.deepEqual(probe,[true,false,false]);
+    await chat.close();
+
     const pageB = await openRole(context, 'role-b');
     const isolated = await pageB.evaluate(() => {
       const core = window.MaoInspectLife.getDefault();

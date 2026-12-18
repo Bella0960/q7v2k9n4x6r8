@@ -716,6 +716,15 @@
     // Balanced level four retains the existing 12-record limit. Never widen authorization.
     var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
     var memories = depth && !depth.sources.includes('memory') ? '' : memoryText(speaker.id,limit);
+    if (current.type === 'role' && String(speaker.id) === current.id &&
+        (!depth || depth.sources.includes('memory')) && global.MaoLifeMemory) {
+      try {
+        var life = global.MaoLifeMemory.dialogueBackground(current.id);
+        if (life) memories = [memories,life].filter(Boolean).join('\n');
+      } catch (_) {
+        // A damaged optional life record must not block the original conversation.
+      }
+    }
     if (memories) sections.push('[长期记忆]\n' + memories);
 
     if (current.type === 'group' && options.group) {

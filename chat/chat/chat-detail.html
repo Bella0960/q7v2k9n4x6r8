@@ -2174,7 +2174,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
 @media(prefers-color-scheme:dark){body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) #msgSheetList{--archive-menu-paper:#242424;--archive-menu-ink:#e1e1e1;--archive-menu-rule:#484848;--archive-menu-muted:#aaa}body.archive-v19-private .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) .chat-header #cloudRoleInbox{color:#bdbdbd!important}}
 
 </style>
-<script type="module" src="../../inspect-phone/life/life-memory.js"></script>
 <script src="./js/couple-invitation.js"></script>
 </head>
 <body class="chat-light-detail r91-v11-detail">
@@ -7542,8 +7541,6 @@ body:is(.archive-v19-private,.archive-v19-group) .phone-mockup:is(:not([data-cha
                     if (inspectPromptPacket && inspectPromptPacket.text) {
                         systemPrompt += '\n\n' + inspectPromptPacket.text;
                     }
-                    const lifeBackground = window.MaoLifeMemory?.dialogueBackground(String(currentRoleId || currentCharacter.id || ''));
-                    if (lifeBackground) systemPrompt += '\n\n' + lifeBackground;
                 } catch (inspectError) {
                     console.warn('[ChatInspectContext] role-local phone clues unavailable:', inspectError);
                 }

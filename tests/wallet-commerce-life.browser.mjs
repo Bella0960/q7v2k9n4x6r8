@@ -140,6 +140,7 @@ try {
   const shopTimeline = await shop.evaluate(() => {
     const runtime = window.MaoShopLife;
     return {
+      transition: runtime.timeline.state.get().finance.lastOrderTransition,
       error: runtime.timelineError?.message || null,
       events: runtime.timeline.events.list({ sourceApp: 'shopping' }).map(event => ({
         type: event.type,
@@ -149,6 +150,7 @@ try {
     };
   });
   assert.equal(shopTimeline.error, null);
+  assert.equal(shopTimeline.transition.status,'refunded');
   assert.ok(shopTimeline.events.some(event => event.type === 'shopping.order_paid'));
   assert.ok(shopTimeline.events.some(event => event.type === 'shopping.order_refunded'));
   const paidEvent = shopTimeline.events.find(event => event.type === 'shopping.order_paid');
@@ -178,6 +180,7 @@ try {
   await takeout.click('button:has-text("骑手取餐")');
   await takeout.waitForSelector('button:has-text("确认送达")');
   await takeout.click('button:has-text("确认送达")');
+  await takeout.locator('#takeoutOrdersList').getByText('已送达',{exact:true}).first().waitFor();
   assert.match(await takeout.locator('#takeoutOrdersList').innerText(), /已送达/);
   await takeout.click('#takeoutOrdersOverlay .sheet-close');
 
@@ -201,6 +204,8 @@ try {
     const events = runtime.timeline.events.list();
     return {
       error: runtime.timelineError?.message || null,
+      transition: runtime.timeline.state.get().finance.lastOrderTransition,
+      refunded: events.some(event=>event.type==='shopping.order_refunded'),
       sources: [...new Set(events.map(event => event.sourceApp))],
       takeoutTypes: events.filter(event => event.sourceApp === 'takeout').map(event => event.type),
       roleIds: [...new Set(events.map(event => event.roleId))]
@@ -212,6 +217,21 @@ try {
   assert.ok(unifiedTimeline.takeoutTypes.filter(type => type === 'takeout.order_paid').length >= 2);
   assert.ok(unifiedTimeline.takeoutTypes.includes('takeout.delivered'));
   assert.deepEqual(unifiedTimeline.roleIds, [roleA]);
+  assert.equal(unifiedTimeline.refunded,true);
+  assert.equal(unifiedTimeline.transition.status,'paid');
+  const phone=await context.newPage();
+  await phone.addInitScript(id=>localStorage.setItem('ai_custom_characters',JSON.stringify([{id,name:'测试角色'}])),roleA);
+  await phone.goto(origin+'/inspect-phone/phone.html?id='+encodeURIComponent(roleA));
+  await phone.waitForFunction(()=>window.MaoInspectLife?.getDefault());
+  const facts=await phone.evaluate(async()=>{
+    const core=window.MaoInspectLife.getDefault();
+    const data=(await core.context.build()).data;
+    return {transition:core.state.get().finance.lastOrderTransition, types:data.recentEvents.map(e=>e.type)};
+  });
+  assert.deepEqual(facts.transition,unifiedTimeline.transition);
+  for(const type of ['shopping.order_paid','shopping.order_refunded','takeout.delivering','takeout.delivered'])
+    assert.ok(facts.types.includes(type),type);
+  await phone.close();
   await takeout.evaluate(() => window.MaoTakeoutLife.openOrders());
   assert.match(await takeout.locator('#takeoutOrdersList').innerText(), /深夜烧烤摊/);
   await takeout.close();
