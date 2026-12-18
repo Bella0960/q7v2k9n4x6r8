@@ -1705,3 +1705,5 @@ Scope inspect stories by injected account and role. Owner, feature and interacti
 Separate explicit wallet role keys without legacy adoption. Wallet owner and commerce tests passed. 16 scopes reopened. Browser auth and restricted WebViews unverified. Next state.
 ## MAO-1218-B3 (rollback ad14aa978e44d55f0a5b3381468151fc89ee0284)
 Project commerce transitions into LifeState and read fixed memories. 13 core and commerce checks passed. Empty fixed list now valid. No balance mutation or AI call. Live context unverified. Next auth.
+## MAO-1218-B4 (rollback a7ff28164d04657e7f291782faec9c8bb5054aaf)
+Require injected browser account for Life and wallet timelines. Auth and Life checks passed with explicit unit owners. No demo writes. Worker login and cloud ownership unverified. Next V35.

@@ -80,10 +80,10 @@ function validPlan(overrides = {}) {
 test('Life Root 按账号和角色隔离，key 不共用', () => {
   const keyA = lifeStorageKey({ accountId: 'MAO-A', roleId: 'r1' });
   const keyB = lifeStorageKey({ accountId: 'MAO-B', roleId: 'r1' });
-  const keyLocal = lifeStorageKey({ accountId: null, roleId: 'r1' });
+  assert.throws(()=>lifeStorageKey({accountId:null,roleId:'r1'}),{code:'ACCOUNT_REQUIRED'});
   assert.notEqual(keyA, keyB);
   assert.match(keyA, /ma\.MAO-A/);
-  assert.match(keyLocal, /local-demo/);
+  assert.notEqual(lifeStorageKey({accountId:'甲',roleId:'r1'}),lifeStorageKey({accountId:'乙',roleId:'r1'}));
 
   const store = memoryStorage();
   const a = services({ roleId: 'r1', accountId: 'MAO-A', storage: store });
@@ -320,13 +320,13 @@ test('createLifeCore 可直接注入浏览器风格 localStorage 和 PhoneStorag
   };
   const core = createLifeCore({
     roleId: 'r1',
-    accountId: null,
+    accountId: 'MAO-A',
     storage: store,
     contextStorage: PhoneStorage
   });
   const state = core.initialize();
   assert.equal(state.identity.displayName, '小林');
-  assert.match(core.storageKey, /local-demo/);
+  assert.match(core.storageKey, /ma\.MAO-A/);
 });
 
 test('commerce transitions update state once and fixed memory follows the role', async()=>{

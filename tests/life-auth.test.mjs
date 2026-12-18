@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {createLifeCore} from '../inspect-phone/life/index.js';
+import {createWalletLifeTimeline} from '../wallet/js/life-timeline-runtime.js';
+const globalObject={document:{querySelector:()=>null}};
+const options={roleId:'r',accountId:'MAO-AAAAAAAAAAAA',globalObject};
+for(const create of [createLifeCore,createWalletLifeTimeline])assert.throws(()=>create(options),/ACCOUNT_REQUIRED|Account scope/);
+const accountId='MAO-BBBBBBBBBBBB';
+globalObject.document.querySelector=()=>({getAttribute:()=>accountId});
+globalObject.__MAO_ACCOUNT_SCOPE__={ready:true,accountId};
+for(const create of [createLifeCore,createWalletLifeTimeline])assert.throws(()=>create(options),/ACCOUNT_SCOPE_MISMATCH|Account scope/);
+assert.throws(()=>createLifeCore({...options,accountId}),{code:'ROLE_SCOPE_MISMATCH'});

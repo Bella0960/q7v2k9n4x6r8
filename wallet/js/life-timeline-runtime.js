@@ -15,9 +15,7 @@ export function resolveWalletLifeAccountId(globalObject = globalThis) {
   const metaAccountId = meta?.getAttribute?.('content')?.trim() || '';
   const scope = globalObject.__MAO_ACCOUNT_SCOPE__;
 
-  // 钱包页当前没有账号注入脚本；只有 meta 与运行时 scope 明确一致时才使用认证账号。
-  // 不一致时不猜测账号，退回本地演示作用域会有串号风险，因此直接停止时间线写入。
-  if (metaAccountId) {
+  if (/^MAO-[A-Z0-9]{12,24}$/.test(metaAccountId)) {
     if (scope?.ready === true && String(scope.accountId || '') === metaAccountId) {
       return metaAccountId;
     }
@@ -25,7 +23,7 @@ export function resolveWalletLifeAccountId(globalObject = globalThis) {
     error.code = 'ACCOUNT_SCOPE_NOT_READY';
     throw error;
   }
-  return null;
+  throw new Error('ACCOUNT_REQUIRED');
 }
 
 export function createWalletLifeTimeline(options = {}) {
@@ -33,9 +31,8 @@ export function createWalletLifeTimeline(options = {}) {
   if (!roleId) throw new Error('缺少角色 ID，无法创建生活时间线');
 
   const storage = options.storage || globalThis.localStorage;
-  const accountId = options.accountId === undefined
-    ? resolveWalletLifeAccountId(options.globalObject || globalThis)
-    : (options.accountId || null);
+  const accountId = resolveWalletLifeAccountId(typeof window === 'undefined' ? options.globalObject || globalThis : window);
+  if (options.accountId !== undefined && options.accountId !== accountId) throw new Error('ACCOUNT_SCOPE_MISMATCH');
   const clock = options.clock || Date.now;
 
   const repository = new LifeRepository({ roleId, accountId, storage, clock });

@@ -22,7 +22,8 @@ export function lifeAppStorageKey(app, { accountId, roleId }) {
   const appId = cleanIdPart(app, 'app');
   const rid = assertRoleId(roleId);
   const aid = normalizeAccountId(accountId);
-  const scope = aid ? `ma.${cleanIdPart(aid, 'account')}` : 'local-demo';
+  if (!aid || aid === 'local-demo') throw new LifeError('ACCOUNT_REQUIRED', 'Missing account');
+  const scope = 'ma.' + encodeURIComponent(aid);
   return `${LIFE_APP_PREFIX}:${appId}:${scope}:role.${encodeURIComponent(rid)}`;
 }
 

@@ -110,7 +110,8 @@ export function normalizeAccountId(accountId) {
 export function lifeStorageKey({ accountId, roleId }) {
   const rid = assertRoleId(roleId);
   const aid = normalizeAccountId(accountId);
-  const scope = aid ? `ma.${cleanIdPart(aid, 'account')}` : 'local-demo';
+  if (!aid || aid === 'local-demo') throw new LifeError('ACCOUNT_REQUIRED', 'Missing account');
+  const scope = 'ma.' + encodeURIComponent(aid);
   return `${LIFE_STORAGE_PREFIX}:${scope}:role.${encodeURIComponent(rid)}`;
 }
 

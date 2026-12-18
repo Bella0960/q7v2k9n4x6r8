@@ -78,9 +78,12 @@ function findRole(roleId, explicitRole, PhoneStorage) {
 
 export function createLifeCore(options = {}) {
   const roleId = assertRoleId(options.roleId || options.role?.id || options.role?.roleId);
-  const accountId = options.accountId === undefined
-    ? resolveInspectAccount(options.globalObject || globalThis)
-    : (options.accountId || null);
+  const runtime = typeof window !== 'undefined' ? window : options.globalObject || globalThis;
+  const accountId = runtime.document ? resolveInspectAccount(runtime) : options.accountId;
+  if (!accountId || (runtime.document && (!/^MAO-[A-Z0-9]{12,24}$/.test(accountId) ||
+      (options.accountId !== undefined && options.accountId !== accountId)))) {
+    throw new LifeError('ACCOUNT_REQUIRED', 'Account scope unavailable');
+  }
   const clock = options.clock || Date.now;
   const storage = options.storage ||
     (options.globalObject || globalThis).localStorage ||
@@ -88,7 +91,11 @@ export function createLifeCore(options = {}) {
   const phoneStorage = options.contextStorage ||
     (options.globalObject || globalThis).PhoneStorage ||
     null;
-  const resolvedRole = options.role || findRole(roleId, null, phoneStorage);
+  const resolvedRole = runtime.document ? findRole(roleId, null, runtime.PhoneStorage) :
+    options.role || findRole(roleId, null, phoneStorage);
+  if (runtime.document && (!resolvedRole || (resolvedRole.ownerAccountId && resolvedRole.ownerAccountId !== accountId))) {
+    throw new LifeError('ROLE_SCOPE_MISMATCH', 'Role unavailable');
+  }
 
   const repository = options.repository || new LifeRepository({
     roleId,
@@ -184,7 +191,7 @@ export async function bootstrapCurrentInspectPhone(options = {}) {
       PhoneStorage,
       ...options
     });
-    core.initialize(role);
+    core.initialize();
     defaultCore = core;
     bootstrapError = null;
     return core;

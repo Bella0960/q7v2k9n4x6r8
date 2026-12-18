@@ -13,7 +13,7 @@ const NOW = new Date('2026-12-18T12:00:00+08:00').getTime();
 
 function createCore(roleId = 'commerce-role', storage = new MemoryStorage()) {
   const core = createLifeCore({
-    roleId,
+    roleId, accountId:'MAO-TEST0000000001',
     storage,
     contextStorage: null,
     role: { id: roleId, name: roleId },

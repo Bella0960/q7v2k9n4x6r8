@@ -20,8 +20,9 @@ import { createWalletLifeTimeline } from './life-timeline-runtime.js';
     timelineError = error;
     console.warn('[MaoShopLife] 统一时间线未启用：', error?.message || error);
   }
-  const events = timeline?.events || { record: async () => null };
-  const apps = createLifeApps({ roleId: scope.roleId, accountId: timeline?.accountId || null, events }, { storage });
+  if (!timeline) return;
+  const events = timeline.events;
+  const apps = createLifeApps({ roleId: scope.roleId, accountId: timeline.accountId, events }, { storage });
   const assets = new WalletAssetGateway({ storage });
   apps.shopping.finance = assets;
 

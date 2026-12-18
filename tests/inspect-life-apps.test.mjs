@@ -11,7 +11,7 @@ class MemoryStorage {
 
 const NOW = new Date('2026-12-18T10:00:00+08:00').getTime();
 
-function createCore(roleId = 'role-a', storage = new MemoryStorage(), accountId = null) {
+function createCore(roleId = 'role-a', storage = new MemoryStorage(), accountId = 'MAO-TEST0000000001') {
   const core = createLifeCore({
     roleId,
     accountId,
