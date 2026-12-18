@@ -344,3 +344,33 @@ test('commerce transitions update state once and fixed memory follows the role',
     {status:'confirmed'},{status:'fixed',roleId:'other'}]}});
   assert.deepEqual(builder.readMemories('core').items.map(m=>m.content),['keep']);
 });
+
+test('increment batches survive reload, isolate roles and preserve financial state',async()=>{
+  const {repository,events,time}=services();
+  let calls=0;
+  const create=()=>new LifeGenerationService({repository,eventService:events,clock:time.now,
+    contextBuilder:new LifeContextBuilder({roleId:'role-a',role:{id:'role-a',name:'林'},repository}),
+    requester:async({user})=>{
+      calls++; assert.match(user,/林/); assert.match(user,/takeout/);
+      return {summary:'晚餐',events:[{type:'life.activity',title:'饭后散步'}],
+        statePatch:{current:{activity:'散步'},finance:{balance:999}}};
+    }});
+  const service=create();
+  assert.equal((await service.generateIncrementIfDue()).reason,'no-new-events');
+  const add=status=>events.record({type:'takeout.'+status,sourceApp:'takeout',data:{orderId:'o'},title:status});
+  await Promise.all([add('order_paid'),add('delivered')]);
+  await Promise.all([service.generateIncrementIfDue(),service.generateIncrementIfDue()]);
+  assert.equal(calls,1);
+  assert.equal(repository.read().events.find(e=>e.origin==='ai_generated').relatedEventIds.length,2);
+  assert.equal(repository.read().state.current.activity,'散步');
+  assert.notEqual(repository.read().state.finance.balance,999);
+  await add('refunded');
+  assert.equal((await create().generateIncrementIfDue()).reason,'cooldown');
+  time.advance(1800001);
+  await create().generateIncrementIfDue();
+  time.advance(1800001);
+  assert.equal((await create().generateIncrementIfDue()).reason,'no-new-events');
+  assert.equal(calls,2);
+  assert.equal(repository.read().events.filter(e=>e.origin==='ai_generated').length,2);
+  assert.equal(repository.read().state.finance.lastOrderTransition.status,'refunded');
+});

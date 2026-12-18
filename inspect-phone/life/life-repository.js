@@ -156,14 +156,24 @@ export class LifeRepository {
    * worker 可以是同步函数；返回值会透传给调用服务。
    */
   async mutate(worker) {
-    const root = this.read();
-    if (!root) throw new LifeError('LIFE_ROOT_NOT_INITIALIZED', '生活核心尚未初始化');
-    const draft = cloneJson(root);
-    const output = await worker(draft);
-    this.assertIdentity(draft);
-    const saved = this.write(draft);
-    return { root: saved, output };
+    const run = async () => {
+      const root = this.read();
+      if (!root) throw new LifeError('LIFE_ROOT_NOT_INITIALIZED', '生活核心尚未初始化');
+      const draft = cloneJson(root);
+      const output = await worker(draft);
+      this.assertIdentity(draft);
+      if (JSON.stringify(this.read()) !== JSON.stringify(root)) {
+        throw new LifeError('LIFE_WRITE_CONFLICT', '生活记录已更新，请重试');
+      }
+      return { root: this.write(draft), output };
+    };
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request('mao-life-write:'+this.key, run);
+    const pending = (this.pendingWrite || Promise.resolve()).then(run, run);
+    this.pendingWrite = pending.catch(()=>{});
+    return pending;
   }
+
 
   assertIdentity(root) {
     if (String(root.roleId) !== this.roleId ||

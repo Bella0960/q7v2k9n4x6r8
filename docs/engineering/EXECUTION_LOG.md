@@ -1711,3 +1711,5 @@ Require injected browser account for Life and wallet timelines. Auth and Life ch
 Match V35 cards against separate participant role IDs. Owner and history tests and Edge fragment tests passed. No authoritative couple transaction found. Dual delivery and decisions blocked pending service authorization. Next verify remote.
 ## MAO-1218 regression report and browser fixtures
 See docs/architecture/round4-life-core/13-owner-life-v35.md. Build and three local Edge page suites passed. Rollback test changes to 6c0036cec. No live invitation authority or deployment.
+## MAO-1218-B6 (rollback fb7d85fcee12c389568acb57a279b476155d9c9a)
+Batch new order transitions and commit source links atomically. Core apps commerce tests passed using controlled requester. Real model unverified. Next context and browser wiring.

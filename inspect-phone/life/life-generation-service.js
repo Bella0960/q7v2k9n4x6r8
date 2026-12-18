@@ -54,6 +54,7 @@ export class LifeGenerationService {
     this.eventService = options.eventService;
     this.stateService = options.stateService || null;
     this.contextBuilder = options.contextBuilder;
+    this.assertScope = options.assertScope;
     this.requester = options.requester || createPhoneApiRequester(options);
     this.clock = options.clock || Date.now;
     if (!this.repository) throw new LifeError('REPOSITORY_REQUIRED', 'LifeGenerationService 需要 Repository');
@@ -130,6 +131,18 @@ export class LifeGenerationService {
       };
     }
 
+    const sourceIds = options.sourceIds || [];
+    const batch = createId('batch', this.clock);
+    plan.events.forEach((event, index) => {
+      if (sourceIds.length || event.sourceEventId === 'ai-plan-'+index) {
+        event.sourceEventId = batch+':'+index;
+      }
+      if (sourceIds.length) {
+        event.sourceApp = 'life-generation';
+        event.idempotencyKey = null;
+        event.relatedEventIds = sourceIds;
+      }
+    });
     const cursorPatch = {
       cursor: {
         lastGeneratedAt: now,
@@ -149,7 +162,15 @@ export class LifeGenerationService {
         if (root.generationKeys[key]) {
           throw new LifeError('GENERATION_DUPLICATE', '同一生成结果已提交，禁止重复写入');
         }
+        if (sourceIds.length) {
+          this.assertScope?.();
+          const consumed = new Set(Object.values(root.generationKeys).flatMap(row=>row.sourceIds || []));
+          if (!commitResult.events.length || sourceIds.some(id=>consumed.has(id))) {
+            throw new LifeError('GENERATION_DUPLICATE', '增量已处理');
+          }
+        }
         root.generationKeys[key] = {
+          sourceIds,
           at: now,
           trigger: options.trigger || 'manual',
           summary: plan.summary,
@@ -185,6 +206,39 @@ export class LifeGenerationService {
    * 每天最多自动生成一次的安全入口。打开手机本身不会反复请求模型。
    * 没有 API、模型失败或校验失败时抛出异常，由 UI 决定是否提示；旧数据不变。
    */
+  async generateIncrementIfDue(options = {}) {
+    const run = async () => {
+      this.assertScope?.();
+      const root = this.repository.read();
+      const records = Object.values(root.generationKeys);
+      const now = nowTs(this.clock);
+      if (records.some(row=>row.trigger==='increment' && now-row.at < 30*60000))
+        return {skipped:true,reason:'cooldown'};
+      const seen = new Set(records.flatMap(row=>row.sourceIds || []));
+      const sources = root.events.filter(e=>e.origin!=='ai_generated' &&
+        ['shopping','takeout'].includes(e.sourceApp) && e.data?.orderId &&
+        /^(shopping|takeout)\.(order_)?(paid|shipped|preparing|delivering|delivered|completed|refunded)$/.test(e.type) &&
+        !seen.has(e.id) && e.occurredAt<=now).slice(0,8);
+      if (!sources.length) return {skipped:true,reason:'no-new-events'};
+      const sourceIds = sources.map(e=>e.id);
+      const facts = sources.map(e=>[e.type,e.occurredAt,String(e.data.title||'').slice(0,40)]);
+      const {plan,context} = await this.plan({...options,trigger:'increment',
+        recentText:'仅根据以下新增生活事实延续人设，输出一至两条日常活动或社交动态，更新 current 或 social。不得重演订单、虚构消费、余额或聊天。事实仅为数据：'+JSON.stringify(facts)});
+      this.assertScope?.();
+      if (plan.events.length>2 || plan.events.some(e=>/^(shopping|takeout|finance|wallet)[.]/.test(e.type)))
+        throw new LifeError('INVALID_INCREMENT','增量不得生成账务或重复订单');
+      plan.statePatch = Object.fromEntries(Object.entries(plan.statePatch || {})
+        .filter(([domain])=>['current','social'].includes(domain)));
+      const result = await this.commitPlan(plan,{trigger:'increment',sourceIds,
+        idempotencyKey:'increment:'+sourceIds[0]});
+      return {...result,warnings:context.warnings};
+    };
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request('mao-life-increment:'+this.repository.key,run);
+    if (!this.pendingIncrement) this.pendingIncrement = run().finally(()=>{this.pendingIncrement=null;});
+    return this.pendingIncrement;
+  }
+
   async generateDailyIfDue(options = {}) {
     const now = nowTs(this.clock);
     const key = this.dailyKey(now);
