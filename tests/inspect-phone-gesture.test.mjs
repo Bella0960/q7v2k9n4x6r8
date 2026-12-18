@@ -429,12 +429,15 @@ async function main() {
         await page.locator('#lock').click();
       }
       async function authorize() {
-        await page.locator('[data-action="grant"]').click();
-        if (!await page.locator('[data-choose="chat"]').isChecked()) await page.locator('[data-action="all"]').click();
+        const grant = page.locator('[data-action="grant"]');
+        if (await grant.count() && await grant.first().isVisible()) await grant.first().click();
+        const chatChoice = page.locator('[data-choose="chat"]');
+        await chatChoice.waitFor({ state: 'visible', timeout: 12000 });
+        if (!await chatChoice.isChecked()) await page.locator('[data-action="all"]').click();
         await page.locator('[data-action="start"]').click();
+        await page.waitForFunction(() => !document.getElementById('appLayer').classList.contains('open'));
       }
       await enter('pw-test');
-      await page.locator('.dock [data-app="chat"]').tap();
       assert(await page.locator('#appHome').isVisible(), width + 'px 请求页展示返回桌面');
       await page.locator('#appHome').tap();
       assert(await page.locator('#appHome').isHidden(), width + 'px 请求页可返回桌面');

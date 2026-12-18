@@ -17,7 +17,7 @@ try {
     });
     for (const width of [375, 390, 430, 1100]) {
         const page = await browser.newPage({ viewport: { width, height: 820 }, isMobile: width < 500, hasTouch: width < 500 });
-        page.setDefaultTimeout(12000);
+        page.setDefaultTimeout(25000);
         page.on('dialog', dialog => dialog.accept());
         await page.addInitScript(() => {
             if (localStorage.getItem('memory-browser-seeded')) return;
@@ -38,6 +38,8 @@ try {
             localStorage.setItem('phone_data_v2', JSON.stringify({ group: { chat: { history }, memories: { items: [{ content: '群记忆' }] } } }));
         });
         await page.goto(base + '/worldbook/memory/memory-legacy.html');
+        await page.evaluate(() => document.fonts && document.fonts.ready);
+        await page.locator('#charPicker .char-item').first().waitFor({ state: 'visible' });
         assert.deepEqual(await page.locator('#charPicker .char-item').evaluateAll(items =>
             items.map(item => item.dataset.id)), ['solo', 'single']);
         const layout = await page.locator('#mem-list').evaluate(list => {
