@@ -1733,3 +1733,5 @@ Source 4e41ab35c with current atomic save and role validation retained. 51 check
 10 Edge assertions passed for role and group isolation, card snapshots and separate covers. No layout redesign. Next Life request and PWA checks.
 ## ROUND5-CORE: Verify scoped prompts and controlled app reopen (rollback 1f8d5338c0b55caf69bc65ef70f9b610c65a7aae)
 9 synthetic session scenarios, Life request boundary, PWA desktop launches and settings 01-13 open and back passed. Worker login and live model not verified. Local D drive only.
+## ROUND5: Record local acceptance evidence and route inventory (rollback 5c99d87b49fd6f517cfb6c0cf2077526f619c7f1)
+See docs/architecture/round5-core-integration/01-local-acceptance.md for all paths, baseline and next steps. Local only. Real authentication and AI not verified by owner direction.
