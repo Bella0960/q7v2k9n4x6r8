@@ -1889,6 +1889,11 @@ html[data-shell="1"] .date-toast{
 .v5-scene #story .msg-block.date-translation-block::before{content:"TRANSLATION / 译文"}
 .v5-scene #story .msg-block.date-translation-block{color:#2b2b2b}
 </style>
+<style id="scene-safe-bottom">
+/* 只在本页兜底：安卓 env(safe-area-inset-bottom) 常为 0，输入行会贴住手势条。
+   --mao-safe-bottom 由 shared/js/safe-area.js 探测（触摸设备兜底 26px）。 */
+html[data-shell="1"] { --sys-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mao-safe-bottom, 0px)); }
+</style>
 <style id="scene-header-back-pro">
 /* 2026-12-18 真机反馈：顶部 BACK 是后来补的入口，挤在天气列里很突兀。
    现在把顶栏拆成两行编辑式结构：第一行只放微克制的 BACK / MENU 工具标签，
