@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>视频通话</title>
+<link rel="stylesheet" href="call-v2.css">
+</head>
+<body data-call-type="video">
+<main class="call-root call-video-root" id="callRoot" role="application" aria-label="视频通话">
+  <div class="videocall-bg-blur" id="videoBlur" aria-hidden="true"></div>
+  <div class="videocall-bg-avatar" aria-hidden="true"><div class="video-avatar-frame" id="videoAvatar"></div></div>
+  <div class="videocall-self-cam" id="selfCam" aria-label="我的画面">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"></path><path d="m15 11 5-3v8l-5-3"></path></svg>
+    <span>ME</span>
+  </div>
+
+  <div class="call-video-layer">
+    <header class="gcall-topbar videocall-topbar">
+      <div class="gcall-topbar-title videocall-name" id="callTitle">视频通话</div>
+      <div class="gcall-topbar-sub videocall-name" id="callStatus" data-anim>正在呼叫…</div>
+    </header>
+    <div class="hidden" id="callAvatar"></div>
+    <div class="hidden" id="callName"></div>
+    <div class="call-ring hidden" aria-hidden="true"></div>
+  </div>
+
+  <div class="call-subtitles-log" id="videoSubtitles" aria-live="polite">
+    <div class="call-empty-hint">VIDEO CALL · WAITING FOR ANSWER</div>
+  </div>
+
+  <form class="call-text-input-panel videocall-text-input-panel hidden" id="callTextPanel" autocomplete="off">
+    <div class="call-text-input-shell">
+      <input class="call-text-input" id="callTextInput" type="text" placeholder="输入文字…" aria-label="通话中输入文字" maxlength="200">
+      <button type="button" class="call-text-send-btn" id="callTextClose" aria-label="收起输入框">×</button>
+      <button type="submit" class="call-text-send-btn" aria-label="发送">SEND</button>
+    </div>
+  </form>
+
+  <div class="videocall-controls-gradient">
+    <div class="videocall-controls-grid">
+      <div class="call-control-item">
+        <button type="button" class="ui-call-btn ui-call-btn-muted" id="callMute" aria-label="麦克风" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"></path><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+        </button>
+        <span class="call-control-label">麦克风</span>
+      </div>
+      <div class="call-control-item">
+        <button type="button" class="ui-call-btn ui-call-btn-muted" id="callSpeaker" aria-label="扬声器" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"></path><path d="M16 9a4 4 0 0 1 0 6"></path></svg>
+        </button>
+        <span class="call-control-label">扬声器</span>
+      </div>
+      <div class="call-control-item">
+        <button type="button" class="ui-call-mic" id="callTextToggle" data-state="idle" aria-label="文字输入" aria-pressed="false"><span class="ui-call-input-text-icon">T</span></button>
+        <span class="call-control-label">文字</span>
+      </div>
+      <div class="call-control-item">
+        <button type="button" class="ui-call-btn ui-call-btn-danger ui-call-btn-lg" id="callCancel" aria-label="取消视频通话" data-action="cancel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14c4.5-4 11.5-4 16 0l-2.2 2.6-3.3-1.4v-2.2a11 11 0 0 0-5 0v2.2L6.2 16.6 4 14Z"></path></svg>
+        </button>
+        <span class="call-control-label" id="callCancelLabel">取消</span>
+      </div>
+    </div>
+  </div>
+  <div class="videocall-toast hidden" id="callToast" role="status"></div>
+  <span id="callHint" class="hidden"></span>
+</main>
+<script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/chat-history-atomic.js"></script>
+<script src="call-shared.js"></script>
+</body>
+</html>

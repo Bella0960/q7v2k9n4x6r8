@@ -203,7 +203,7 @@
   }
 
   function toViewMessage(message, fallbackName) {
-    if (!message || typeof message !== 'object' || message.hiddenInV21 === true) return null;
+    if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
     if (message.type === 'recalled') {
       return {
         type: 'sys',
@@ -255,6 +255,7 @@
       view.text = message.text || message.address || '[位置]';
       view.address = message.address || '';
       view.location = message.location || (message.lat != null ? { lat: message.lat, lng: message.lng } : null);
+      view.coord = message.coord || view.address || (view.location && view.location.lat != null ? (view.location.lat + ', ' + view.location.lng) : '');
     }
     if (message.type === 'card') {
       view.type = 'card';
@@ -979,7 +980,7 @@
     var allowedFields = [
       'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
       'amount', 'packetStatus', 'card', 'title', 'address', 'lat', 'lng', 'name',
-      'memberId', 'quote', 'stickerId', 'voiceDuration'
+      'memberId', 'quote', 'stickerId', 'voiceDuration', 'call'
     ];
     var message = {
       mid: uid('mid_'),

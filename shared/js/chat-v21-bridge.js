@@ -133,7 +133,7 @@
     if (!Array.isArray(list)) return null;
     for (var i = list.length - 1; i >= 0; i -= 1) {
       var message = list[i];
-      if (!message || message.type === 'date' || message.type === 'system') continue;
+      if (!message || message.type === 'date' || message.type === 'system' || message.mode === 'date') continue;
       var content = message.type === 'call' && message.call
         ? (message.call.type === 'video' ? '[视频通话]' : '[语音通话]')
         : text(message.content || message.text || message.message);
@@ -151,7 +151,7 @@
     var list = readJSON('chat_history_' + id, []);
     if (!Array.isArray(list)) return [];
     return list.slice(-200).map(function (message) {
-      if (!message || typeof message !== 'object') return null;
+      if (!message || typeof message !== 'object' || message.mode === 'date') return null;
       if (message.type === 'date') {
         return { type: 'date', text: text(message.text || message.content) };
       }

@@ -349,12 +349,12 @@
                 </button>
 
 
-                <!-- 赴约 App：线下沉浸式剧情模式（简称：线下模式） -->
-                <button class="app-card app-tile" type="button" data-href="chat/date/date.html" data-drag="app_date" data-name="线下模式" title="线下模式">
+                <!-- 赴约 App：统一线下剧情应用 -->
+                <button class="app-card app-tile" type="button" data-href="chat/date/date.html" data-drag="app_date" data-name="赴约" title="赴约">
                   <span class="app-icon">
                     <svg viewBox="0 0 32 32" aria-hidden="true"><image href="./assets/mao-soft/round04/fish-white.svg" width="32" height="32"/></svg>
                   </span>
-                  <span class="app-name">线下模式</span>
+                  <span class="app-name">赴约</span>
                   <span class="ds-del" title="移除">×</span>
                 </button>
 
@@ -887,6 +887,24 @@
         while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
         var page = currentLayout.pages[pageIndex];
         var anchor = page.indexOf('app_characters');
+        page.splice(anchor >= 0 ? anchor + 1 : page.length, 0, id);
+        saveLayout(currentLayout);
+      })();
+
+      // 赴约独立应用：旧版布局没有该入口或被隐藏时增量补回，保留其它应用位置不变。
+      (function addDateShortcutToExistingLayouts() {
+        var id = 'app_date';
+        var exists = (currentLayout.pages || []).some(function (page) { return page.indexOf(id) !== -1; })
+          || (currentLayout.dock || []).indexOf(id) !== -1;
+        currentLayout.removed = (currentLayout.removed || []).filter(function (item) { return item !== id; });
+        if (exists) return;
+        var pageIndex = (currentLayout.pages || []).findIndex(function (page) {
+          return page.indexOf('app_dreamtravel') !== -1 || page.indexOf('app_novelstudio') !== -1;
+        });
+        if (pageIndex < 0) pageIndex = Math.min(2, Math.max(0, currentLayout.pages.length - 1));
+        while (currentLayout.pages.length <= pageIndex) currentLayout.pages.push([]);
+        var page = currentLayout.pages[pageIndex];
+        var anchor = page.indexOf('app_dreamtravel');
         page.splice(anchor >= 0 ? anchor + 1 : page.length, 0, id);
         saveLayout(currentLayout);
       })();

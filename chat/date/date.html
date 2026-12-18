@@ -1884,6 +1884,11 @@ html[data-shell="1"] .date-toast{
 }
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css?v=20261216stage11"/>
+<style>
+.v5-scene #story .msg-block.is-tapped,.v5-scene #story .msg-block.is-tapped *{color:#886060!important}
+.v5-scene #story .msg-block.date-translation-block::before{content:"TRANSLATION / 译文"}
+.v5-scene #story .msg-block.date-translation-block{color:#2b2b2b}
+</style>
 </head>
 <body>
 <div class="page sys-root v5-scene">
@@ -3293,13 +3298,12 @@ html[data-shell="1"] .date-toast{
             return;
         }
 
-        // 真实使用：只在还没有任何赴约剧情时补一条角色开场白。
-        // 线上聊天与路上消息保留在同一历史中，但不属于小说正文。
-        var hasDateMsg = history.some(function (m) { return m && m.mode === 'date'; });
-        if (hasDateMsg) return;
-        var previousHistory = history.slice();
-        history.push({ role: 'assistant', text: buildLocalOpening(), time: Date.now(), mode: 'date', scene: sceneName || undefined });
-        await saveHistory(history, previousHistory);
+        // 真实使用：没有赴约剧情时保持空态，不写入任何演示开场白，避免伪造 AI 内容。
+        if (isPreview) {
+            var pv = history.some(function (m) { return m && m.mode === 'date'; });
+            if (!pv) return;
+        }
+        return;
     }
     // 本地模拟流式：逐字上屏，最终落库并渲染为气泡
     function localReplySim(rewriteIndex) {
@@ -4443,6 +4447,352 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
   window.addEventListener('pageshow', function () { S = loadS(); syncSnow(); });
   resize();
   window.__dateSnow = { syncSnow: syncSnow, reload: function () { S = loadS(); syncSnow(); scheduleRects(); } };
+})();
+</script>
+
+<script>
+/* ===== 统一赴约入口 / 返回 / 角色选择 / 长短模式（保留 V19-V5 原件样式，不改已签收视觉） ===== */
+(function () {
+  var qs = new URLSearchParams(location.search);
+  var from = qs.get('from') || '';
+  var requestedId = qs.get('id') || '';
+  var roleId = requestedId || localStorage.getItem('phone_current_contact') || '';
+  if (roleId.charAt(0) === 'g') roleId = '';
+  if (!requestedId) {
+    try {
+      var saved = JSON.parse(localStorage.getItem('date_last_role') || '""');
+      if (!roleId && saved) roleId = String(saved);
+    } catch (e) {}
+  }
+  var roles = [];
+  try {
+    roles = window.PhoneStorage && typeof PhoneStorage.getCharacters === 'function'
+      ? PhoneStorage.getCharacters()
+      : JSON.parse(localStorage.getItem('ai_custom_characters') || '[]');
+  } catch (e) { roles = []; }
+  if (!Array.isArray(roles)) roles = [];
+  roles = roles.filter(function (r) { return r && r.id != null && String(r.id).charAt(0) !== 'g'; });
+  function roleName(r) { return String((r && (r.name || r.nickname || r.title)) || 'TA'); }
+  function roleById(id) {
+    for (var i = 0; i < roles.length; i++) if (String(roles[i].id) === String(id)) return roles[i];
+    return null;
+  }
+  // 当前实际角色：优先 URL 显式 id，其次 localStorage 当前角色，再次页面已经解析出的角色。
+  if (!roleId) {
+    var byName = document.getElementById('byName');
+    if (byName && byName.textContent && byName.textContent !== 'TA') {
+      for (var i = 0; i < roles.length; i++) if (roleName(roles[i]) === byName.textContent) { roleId = String(roles[i].id); break; }
+    }
+  }
+  if (roleId && roleById(roleId)) {
+    try { localStorage.setItem('date_last_role', JSON.stringify(String(roleId))); } catch (e) {}
+  }
+  var charName = roleById(roleId) ? roleName(roleById(roleId)) : ((document.getElementById('byName') && document.getElementById('byName').textContent) || 'TA');
+
+  // 返回入口：桌面进入返回桌面；聊天/对话设置进入返回原角色聊天，不误回桌面。
+  var backLink = document.getElementById('backLink');
+  function chatUrl(extraPage) {
+    var p = new URLSearchParams({ chat: String(roleId), name: charName, type: 'role' });
+    if (extraPage) p.set('page', extraPage);
+    return '../v21/r21.html?' + p.toString();
+  }
+  if (backLink) {
+    if (from === 'chat' || from === 'settings') {
+      backLink.href = chatUrl(from === 'settings' ? 'chatSettings' : '');
+      backLink.setAttribute('aria-label', '返回原角色聊天');
+    } else {
+      backLink.href = '../../index.html';
+      backLink.setAttribute('aria-label', '返回桌面');
+    }
+    backLink.addEventListener('click', function (e) {
+      if (from === 'chat' || from === 'settings') {
+        try { sessionStorage.setItem('v21_return_to_chat', JSON.stringify({ id: String(roleId), from: from })); } catch (err) {}
+      }
+    });
+  }
+
+  // 角色名 / 头像点击：选择已有角色（不覆盖页面原视觉，只在点击后弹出原位选择层）。
+  var profileBtn = document.getElementById('profileBtn');
+  function closeRolePicker() {
+    var old = document.getElementById('dateRolePicker');
+    if (old) old.remove();
+    if (profileBtn) profileBtn.setAttribute('aria-expanded', 'false');
+  }
+  function openRolePicker() {
+    if (document.getElementById('dateRolePicker')) { closeRolePicker(); return; }
+    var layer = document.createElement('div');
+    layer.id = 'dateRolePicker';
+    layer.setAttribute('role', 'dialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', '选择赴约角色');
+    layer.style.cssText = 'position:absolute;inset:0;z-index:90;background:rgba(255,255,255,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;padding:74px 22px 30px;color:#1f1f1f;font-family:"Songti SC","SimSun",serif';
+    var rows = roles.map(function (r) {
+      var active = String(r.id) === String(roleId);
+      var src = String(r.avatar || r.avatarUrl || r.image || '').trim();
+      if (/\/assets\/avatar-(?:bunny|cat|cat-dark)\.svg/i.test(src)) src = '';
+      var av = src ? '<span style="width:40px;height:40px;border-radius:50%;background:#dedede center/cover no-repeat url(\'' + src.replace(/'/g, "\\'") + '\')"></span>' : '<span style="width:40px;height:40px;border-radius:50%;background:#dedede"></span>';
+      return '<button type="button" data-role-id="' + String(r.id).replace(/"/g, '&quot;') + '" style="display:flex;align-items:center;gap:14px;width:100%;padding:15px 4px;border:0;border-bottom:1px solid #e2e2e2;background:transparent;text-align:left;color:#1f1f1f;font-family:inherit">' +
+        av + '<span style="flex:1;font-size:18px;letter-spacing:1.5px">' + roleName(r).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }) + '</span>' +
+        '<span style="font:10px/1.4 "Courier New",monospace;letter-spacing:1px;color:#777">' + (active ? '[ CURRENT ]' : '[ SELECT ]') + '</span></button>';
+    }).join('');
+    if (!roles.length) rows = '<p style="font-size:14px;line-height:2;color:#555">还没有可以约见的角色。请先到角色库创建角色。</p>';
+    layer.innerHTML = '<div style="display:flex;align-items:baseline;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid #d8d8d8">' +
+      '<span style="font-size:12px;letter-spacing:2px">SCENE / ROLE</span>' +
+      '<span style="font:10px/1.4 "Courier New",monospace;letter-spacing:1.4px;color:#777">SELECT A ROLE</span></div>' +
+      '<div style="flex:1;overflow:auto;margin-top:8px">' + rows + '</div>' +
+      '<div style="display:flex;gap:12px;margin-top:20px">' +
+      (roles.length ? '' : '<button type="button" id="dateRoleLibrary" style="flex:1;padding:12px;border:1px solid #bbb;background:transparent;font:11px "Courier New",monospace;letter-spacing:1px">[ 角色库 ]</button>') +
+      '<button type="button" id="dateRolePickerClose" style="flex:1;padding:12px;border:1px solid #bbb;background:transparent;font:11px "Courier New",monospace;letter-spacing:1px">[ CLOSE ]</button></div>';
+    var host = document.querySelector('.page.sys-root') || document.body;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    host.appendChild(layer);
+    if (profileBtn) profileBtn.setAttribute('aria-expanded', 'true');
+    layer.addEventListener('click', function (e) {
+      if (e.target === layer) { closeRolePicker(); return; }
+      var btn = e.target.closest ? e.target.closest('[data-role-id]') : null;
+      if (btn) {
+        var nextId = btn.getAttribute('data-role-id');
+        var next = roleById(nextId);
+        if (next) {
+          var p = new URLSearchParams();
+          p.set('id', String(nextId));
+          if (from) p.set('from', from);
+          if (qs.get('mode')) p.set('mode', qs.get('mode'));
+          closeRolePicker();
+          location.href = 'date.html?' + p.toString();
+        }
+        return;
+      }
+      if (e.target.closest && e.target.closest('#dateRolePickerClose')) { closeRolePicker(); return; }
+      if (e.target.closest && e.target.closest('#dateRoleLibrary')) { location.href = '../../worldbook/characters/characters.html'; }
+    });
+  }
+  if (profileBtn) profileBtn.addEventListener('click', function (e) {
+    e.preventDefault(); e.stopImmediatePropagation(); openRolePicker();
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeRolePicker(); });
+
+  // 长短线下统一模式：保留同一赴约应用与同一份历史，仅切换篇幅基准与提示。
+  var wopts = window.__dateWopts;
+  if (wopts) {
+    var body = document.querySelector('#drawer .drawer-body');
+    var genPanel = body ? body.querySelector('details.major:nth-of-type(2) .panel') : null;
+    if (genPanel && !document.getElementById('dateModeGroup')) {
+      var group = document.createElement('details');
+      group.className = 'minor';
+      group.id = 'dateModeGroup';
+      group.innerHTML = '<summary><span>赴约模式</span><span class="mark"></span></summary>' +
+        '<div class="sub-panel"><div><div class="setting-row">线下篇幅模式</div>' +
+        '<div class="choice-row" id="dateModeChoices">' +
+        '<button type="button" class="choice" data-date-mode="long">长线下</button>' +
+        '<button type="button" class="choice" data-date-mode="short">短线下</button></div></div>' +
+        '<output id="dateModeHint" class="small-value"></output></div>';
+      genPanel.insertBefore(group, genPanel.firstChild);
+    }
+    if (genPanel && !document.getElementById('dateVoiceTranslate')) {
+      var vt = document.createElement('details');
+      vt.className = 'minor';
+      vt.id = 'dateVoiceTranslate';
+      vt.innerHTML = '<summary><span>语音与翻译</span><span class="mark"></span></summary>' +
+        '<div class="sub-panel"><div><div class="setting-row"><span>角色回复朗读</span>' +
+        '<div class="choice-row"><button type="button" class="choice" id="dateSpeakBtn">朗读</button><button type="button" class="choice" id="dateStopSpeakBtn">停止</button></div></div></div>' +
+        '<div><div class="setting-row"><span>最新回复翻译</span>' +
+        '<div class="choice-row"><button type="button" class="choice" id="dateTranslateBtn">翻译</button><button type="button" class="choice" id="dateOriginalBtn">原文</button></div></div></div>' +
+        '<div class="hint" id="dateVoiceStatus" role="status" aria-live="polite"></div></div>';
+      genPanel.appendChild(vt);
+
+      var vtStatus = function (text) { var el = document.getElementById('dateVoiceStatus'); if (el) el.textContent = text; };
+      var vtLatest = function () {
+        var blocks = document.querySelectorAll('#story .msg-block.p-ai:not(.date-translation-block)');
+        return blocks.length ? blocks[blocks.length - 1] : null;
+      };
+      var vtText = function () {
+        var b = vtLatest();
+        if (!b) return '';
+        return String(b.innerText || b.textContent || '').replace(/[ \t]+/g, ' ').trim();
+      };
+      var vtKey = 'date_translation_' + String(roleId || '');
+      var vtReadCache = function () { try { return JSON.parse(localStorage.getItem(vtKey) || 'null'); } catch (e) { return null; } };
+      var vtWriteCache = function (obj) { try { localStorage.setItem(vtKey, JSON.stringify(obj)); } catch (e) {} };
+      var vtBlock = function () { return document.querySelector('#story .msg-block.date-translation-block'); };
+      var vtRemoveBlock = function () { var old = vtBlock(); if (old) old.remove(); var orig = vtLatest(); if (orig) orig.hidden = false; };
+      var vtShow = function (original, text, visible) {
+        if (!original) return;
+        var existing = vtBlock();
+        if (existing) existing.remove();
+        var block = document.createElement('div');
+        block.className = 'msg-block p-ai date-translation-block';
+        block.setAttribute('data-date-translation', '1');
+        block.textContent = String(text || '');
+        original.insertAdjacentElement('afterend', block);
+        original.hidden = !!visible;
+        block.hidden = !visible;
+      };
+      var vtRestore = function () {
+        var cached = vtReadCache();
+        var current = vtText();
+        var original = vtLatest();
+        if (!cached || !current || !original) return;
+        if (String(cached.source || '') !== current) { vtRemoveBlock(); return; }
+        if (cached.text) vtShow(original, cached.text, cached.visible === true);
+      };
+      window.__dateRestoreTranslation = vtRestore;
+      setTimeout(vtRestore, 900);
+
+      var speakBtn = document.getElementById('dateSpeakBtn');
+      var stopBtn = document.getElementById('dateStopSpeakBtn');
+      var trBtn = document.getElementById('dateTranslateBtn');
+      var orBtn = document.getElementById('dateOriginalBtn');
+      var synth = window.speechSynthesis;
+      if (synth) {
+        window.addEventListener('pagehide', function () { try { synth.cancel(); } catch (e) {} });
+        document.addEventListener('visibilitychange', function () { if (document.hidden) { try { synth.cancel(); } catch (e) {} } });
+      }
+      if (speakBtn) speakBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var text = vtText();
+        if (!text) { vtStatus('还没有可朗读的角色回复。'); return; }
+        if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { vtStatus('当前浏览器不支持语音朗读。'); return; }
+        try { synth.cancel(); } catch (err) {}
+        try {
+          var utter = new SpeechSynthesisUtterance(text);
+          utter.lang = /[\u4e00-\u9fff]/.test(text) ? 'zh-CN' : 'en-US';
+          utter.rate = 0.95;
+          utter.onend = function () { vtStatus('朗读结束。'); };
+          utter.onerror = function (ev) {
+            if (ev && (ev.error === 'canceled' || ev.error === 'interrupted')) return;
+            vtStatus('朗读未能完成，请检查系统语音后重试。');
+          };
+          synth.speak(utter);
+          vtStatus('正在朗读最新角色回复…');
+        } catch (err) { vtStatus('朗读未能完成，请检查系统语音后重试。'); }
+      });
+      if (stopBtn) stopBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (synth) { try { synth.cancel(); } catch (err) {} }
+        vtStatus('已停止朗读。');
+      });
+      if (orBtn) orBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var orig = vtLatest(); var block = vtBlock();
+        if (orig) orig.hidden = false;
+        if (block) block.hidden = true;
+        var cached = vtReadCache(); if (cached && cached.text) { cached.visible = false; vtWriteCache(cached); }
+        vtStatus(block ? '已显示原文。' : '当前显示的就是原文。');
+      });
+      if (trBtn) trBtn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var original = vtLatest();
+        var text = vtText();
+        if (!original || !text) { vtStatus('还没有可翻译的角色回复。'); return; }
+        var cached = vtReadCache();
+        if (cached && cached.text && String(cached.source || '') === text) {
+          vtShow(original, cached.text, true); cached.visible = true; vtWriteCache(cached);
+          vtStatus('已显示译文，可使用「原文」恢复。'); return;
+        }
+        var cfg = {};
+        try { cfg = JSON.parse(localStorage.getItem('api_settings') || '{}') || {}; } catch (err) {}
+        if (!String(cfg.apiKey || '').trim()) { vtStatus('还没有配置可用的 API Key，无法翻译；原文已保留。'); if (typeof window.toast === 'function') window.toast('请先配置 API Key'); return; }
+        if (!window.PhoneStream || typeof window.PhoneStream.chat !== 'function') { vtStatus('翻译组件没有加载成功，请刷新页面后重试。'); if (typeof window.toast === 'function') window.toast('翻译组件未加载'); return; }
+        var toEnglish = /[\u4e00-\u9fff]/.test(text);
+        var target = toEnglish ? 'English' : '简体中文';
+        vtStatus('正在翻译最新角色回复…');
+        trBtn.disabled = true;
+        window.PhoneStream.chat({
+          baseUrl: cfg.baseUrl || 'https://api.openai.com/v1', apiKey: cfg.apiKey, model: cfg.model || 'gpt-3.5-turbo',
+          messages: [
+            { role: 'system', content: '你是翻译引擎，只做翻译，不解释不回答原文。目标语言：' + target + '。保留人名地名数字和换行，只输出译文。' },
+            { role: 'user', content: text }
+          ],
+          temperature: 0.1, maxTokens: Math.min(Number(cfg.maxTokens) || 1200, 1800)
+        }).then(function (result) {
+          if (!result || !result.ok) { vtStatus('翻译失败，原文已保留，请稍后重试。'); if (typeof window.toast === 'function') window.toast('翻译失败'); return; }
+          var out = String(result.fullText || result.text || '').trim();
+          if (!out) { vtStatus('翻译结果为空，原文已保留。'); if (typeof window.toast === 'function') window.toast('翻译失败'); return; }
+          var originalNow = vtLatest();
+          if (!originalNow || vtText() !== text) { vtStatus('对话已更新，请重新点击翻译。'); return; }
+          var rec = { source: text, text: out, target: target, visible: true, time: Date.now() };
+          vtWriteCache(rec);
+          vtShow(originalNow, out, true);
+          vtStatus('已翻译最新角色回复，可使用「原文」恢复。');
+        }).catch(function () {
+          vtStatus('翻译失败，原文已保留，请稍后重试。'); if (typeof window.toast === 'function') window.toast('翻译失败');
+        }).finally(function () { trBtn.disabled = false; });
+      });
+      window.addEventListener('pageshow', function () { setTimeout(vtRestore, 200); });
+
+      // 文字点击变为暗酒红 #886060；点击空白恢复原文颜色。
+      var storyNode = document.getElementById('story');
+      if (storyNode) {
+        storyNode.addEventListener('click', function (e) {
+          if (e.target.closest && e.target.closest('.msg-ops,.edit-box,button,[data-date-translation]')) return;
+          var block = e.target.closest ? e.target.closest('.msg-block:not(.date-translation-block)') : null;
+          var prev = storyNode.querySelectorAll('.msg-block.is-tapped');
+          for (var i = 0; i < prev.length; i++) prev[i].classList.remove('is-tapped');
+          if (block) block.classList.add('is-tapped');
+        }, true);
+        storyNode.addEventListener('click', function (e) {
+          if (e.target === storyNode) {
+            var prev = storyNode.querySelectorAll('.msg-block.is-tapped');
+            for (var i = 0; i < prev.length; i++) prev[i].classList.remove('is-tapped');
+          }
+        });
+      }
+    }
+    function applyMode(mode, opts) {
+      mode = mode === 'short' ? 'short' : 'long';
+      var base = mode === 'short' ? 350 : 1000;
+      if (!opts || opts.updateWord !== false) {
+        wopts.set('wordBase', base);
+        document.querySelectorAll('#wordBase').forEach(function (el) { el.value = base; });
+        document.querySelectorAll('#wordCount').forEach(function (el) { el.value = base; });
+        document.querySelectorAll('#wordRange').forEach(function (el) { el.textContent = Math.round(base * 0.8) + '–' + Math.round(base * 1.2) + ' 字'; });
+      }
+      document.documentElement.setAttribute('data-date-mode', mode);
+      document.querySelectorAll('[data-date-mode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-date-mode') === mode)); b.classList.toggle('active', b.getAttribute('data-date-mode') === mode); });
+      var hint = document.getElementById('dateModeHint');
+      if (hint) hint.textContent = mode === 'short' ? '短线下 · 轻量行程与短场景，共用同一份赴约历史' : '长线下 · 完整场景与长描写，共用同一份赴约历史';
+      try {
+        var u = new URL(location.href);
+        if (mode === 'short') u.searchParams.set('mode', 'short'); else u.searchParams.delete('mode');
+        history.replaceState(null, '', u.pathname + (u.search ? u.search : ''));
+      } catch (e) {}
+    }
+    window.__dateApplyMode = applyMode;
+    window.__dateCurrentMode = function () { return (wopts.get && wopts.get().mode) === 'short' ? 'short' : 'long'; };
+    document.querySelectorAll('[data-date-mode]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault(); e.stopPropagation();
+        var mode = btn.getAttribute('data-date-mode');
+        wopts.set('mode', mode);
+        applyMode(mode);
+      });
+    });
+    var storedMode = 'long';
+    try {
+      var storedWrite = JSON.parse(localStorage.getItem('date_writing_opts') || '{}') || {};
+      if (storedWrite.mode === 'short') storedMode = 'short';
+    } catch (e) {}
+    var initialMode = qs.get('mode') === 'short' ? 'short' : (qs.get('mode') === 'long' ? 'long' : ((wopts.get && wopts.get().mode) === 'short' ? 'short' : storedMode));
+    if ((wopts.get && wopts.get().mode) !== initialMode) wopts.set('mode', initialMode);
+    applyMode(initialMode, { updateWord: qs.get('mode') === 'short' });
+  }
+  // 把当前角色写回 URL，保证三入口看到同一角色同一份历史。
+  if (roleId) {
+    try {
+      var u2 = new URL(location.href);
+      if (u2.searchParams.get('id') !== String(roleId)) {
+        u2.searchParams.set('id', String(roleId));
+        history.replaceState(null, '', u2.pathname + '?' + u2.searchParams.toString());
+      }
+    } catch (e) {}
+  }
+  // 返回原对话时保留此标记，R21 据此恢复草稿与滚动位置。
+  window.addEventListener('pageshow', function () {
+    if (backLink && (from === 'chat' || from === 'settings')) {
+      backLink.href = chatUrl(from === 'settings' ? 'chatSettings' : '');
+    }
+  });
 })();
 </script>
 </body>

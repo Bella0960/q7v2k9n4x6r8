@@ -1,0 +1,162 @@
+/* 新版语音/视频通话页面样式 — 提取自 D:\MAOMAO\reference\ai-virtual-phone123\components\chat\voice-call-screen.tsx / video-call-screen.tsx
+ * 类名、结构与层级沿用原稿；色彩按 MAOMAO 纯黑白灰体系收敛，不新增彩色。
+ */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+body { font-family: "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif; color: #fff; user-select: none; }
+button { font: inherit; color: inherit; }
+.call-root {
+  position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column;
+  color: #fff; overflow: hidden; background: #1b1b1b;
+}
+.call-bg-default { background: radial-gradient(120% 90% at 50% 24%, #4a4a4a 0%, #2d2d2d 46%, #161616 100%); }
+.call-overlay { position: absolute; inset: 0; z-index: 0; background: transparent; }
+.call-overlay[data-has-image] { background: rgba(0, 0, 0, .55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.voicecall-controls, .call-video-layer { position: relative; z-index: 2; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.gcall-body { flex: 1; min-height: 0; }
+.gcall-topbar { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 34px 20px 4px; text-align: center; }
+.gcall-topbar-title { font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 21px; letter-spacing: 2px; text-shadow: 0 1px 4px rgba(0,0,0,.45); }
+.gcall-topbar-sub { font-family: "Courier New", Courier, monospace; font-size: 11px; letter-spacing: 1.4px; opacity: .72; min-height: 15px; }
+.gcall-topbar-sub[data-anim] { animation: call-status-breathe 1.6s ease-in-out infinite; }
+.videocall-name { text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+@keyframes call-status-breathe { 0%,100% { opacity: .45; } 50% { opacity: .95; } }
+
+.call-avatar-wrap { flex: none; display: flex; justify-content: center; align-items: center; padding: 28px 0 18px; }
+.call-avatar-relative { position: relative; display: flex; align-items: center; justify-content: center; }
+.voicecall-avatar {
+  width: 128px; height: 128px; border-radius: 50%; overflow: hidden;
+  border: 2px solid rgba(255,255,255,.32); background: #333;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 4px rgba(255,255,255,.08);
+  transition: box-shadow .3s ease;
+}
+.voicecall-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.voicecall-avatar .avatar-letter { font-family: Georgia, "Songti SC", serif; font-size: 46px; color: #f2f2f2; }
+.voicecall-avatar[data-speaking] { animation: voicecall-avatar-pulse 1s ease-in-out infinite; }
+.call-ring {
+  position: absolute; width: 160px; height: 160px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,.22); pointer-events: none;
+  animation: voicecall-ring 1.6s ease-out infinite;
+}
+.call-ring.delay { animation-delay: .55s; }
+@keyframes voicecall-ring {
+  0% { transform: scale(.82); opacity: .8; }
+  100% { transform: scale(1.28); opacity: 0; }
+}
+@keyframes voicecall-avatar-pulse {
+  0%, 100% { box-shadow: 0 0 0 4px rgba(255,255,255,.08); }
+  50% { box-shadow: 0 0 0 9px rgba(255,255,255,.14), 0 0 0 17px rgba(255,255,255,.06); }
+}
+.call-name { text-align: center; font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 19px; letter-spacing: 2px; margin-bottom: 8px; }
+
+/* 语音字幕区域 */
+.voicecall-subtitle-mask {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 10px 20px 14px;
+  display: flex; flex-direction: column; gap: 8px; position: relative;
+}
+.voicecall-subtitle-mask > :first-child { margin-top: auto; }
+.call-subtitle {
+  padding: 6px 14px; border-radius: 8px; max-width: 82%;
+  font-size: 12.6px; line-height: 1.55; word-break: break-word;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  text-shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+.call-subtitle[data-role="user"] { align-self: flex-end; background: rgba(255,255,255,.22); }
+.call-subtitle[data-role="assistant"] { align-self: flex-start; background: rgba(0,0,0,.38); }
+.call-subtitle-sender { font-family: "Courier New", monospace; font-size: 9px; letter-spacing: 1px; opacity: .66; margin-bottom: 2px; }
+.call-empty-hint { margin: auto; text-align: center; font-family: "Courier New", monospace; font-size: 10.5px; letter-spacing: 1.6px; opacity: .38; line-height: 2; }
+
+/* 控制区 */
+.voicecall-controls-bottom { flex: none; padding: 10px 20px max(26px, env(safe-area-inset-bottom)); }
+.call-controls-row { display: flex; align-items: flex-start; justify-content: center; gap: 34px; }
+.call-control-item { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 58px; }
+.call-control-label { font-family: "Courier New", monospace; font-size: 9.5px; letter-spacing: 1.2px; opacity: .62; }
+.ui-call-btn {
+  width: 56px; height: 56px; border-radius: 50%; border: 1px solid rgba(255,255,255,.2);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: #fff; background: rgba(255,255,255,.15); transition: background .2s, transform .12s;
+}
+.ui-call-btn:active { transform: scale(.95); }
+.ui-call-btn svg { width: 23px; height: 23px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ui-call-btn-muted { background: rgba(255,255,255,.14); }
+.ui-call-btn-muted[data-checked], .ui-call-btn-muted[aria-pressed="true"] { background: rgba(255,255,255,.4); color: #111; }
+.ui-call-btn-success { background: #f4f4f4; color: #171717; border-color: #f4f4f4; }
+.ui-call-btn-danger { background: #1b1b1b; color: #fff; border-color: rgba(255,255,255,.35); }
+.ui-call-btn-lg { width: 64px; height: 64px; }
+.ui-call-btn-lg svg { width: 27px; height: 27px; }
+.ui-call-mic {
+  width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.28);
+  display: flex; align-items: center; justify-content: center; color: #fff;
+  background: rgba(255,255,255,.16); cursor: pointer; transition: background .2s, transform .15s;
+  font-family: "Courier New", monospace; font-size: 17px; font-weight: 700;
+}
+.ui-call-mic[data-state="idle"] { animation: voicecall-mic-breathe 2s ease-in-out infinite; }
+.ui-call-mic[data-state="text"] { background: rgba(255,255,255,.26); }
+@keyframes voicecall-mic-breathe { 0%,100% { box-shadow: 0 0 0 0 rgba(255,255,255,.12); } 50% { box-shadow: 0 0 0 8px rgba(255,255,255,.06); } }
+.call-hangup-main { margin-top: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.call-hangup-main .ui-call-btn { width: 68px; height: 68px; }
+.call-hangup-main .ui-call-btn svg { width: 29px; height: 29px; }
+.call-hangup-main .call-control-label { font-size: 10px; opacity: .72; }
+
+/* 文字输入面板 */
+.call-text-input-panel {
+  z-index: 14; width: 100%; padding: 0 18px 8px; flex-shrink: 0;
+  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 124px);
+}
+.call-text-input-shell {
+  width: 100%; min-height: 42px; display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px 7px 13px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px;
+  background: rgba(20,20,20,.5); box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.call-text-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: #fff; font-size: 13.5px; line-height: 1.35; user-select: text; }
+.call-text-input::placeholder { color: rgba(255,255,255,.5); }
+.call-text-send-btn { width: 34px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: rgba(255,255,255,.9); cursor: pointer; font-family: "Courier New", monospace; font-size: 10px; letter-spacing: 1px; }
+.call-text-send-btn:disabled { opacity: .35; }
+
+/* 视频通话原稿布局 */
+.call-video-root { background: #000; }
+.videocall-bg-blur { position: absolute; inset: 0; transform: scale(1.12); background-size: cover; background-position: center; filter: blur(24px) brightness(.34) grayscale(1); z-index: 0; }
+.videocall-bg-avatar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 1; }
+.videocall-bg-avatar .video-avatar-frame { width: 158px; height: 158px; border-radius: 50%; overflow: hidden; background: #2b2b2b; border: 2px solid rgba(255,255,255,.26); display: flex; align-items: center; justify-content: center; }
+.videocall-bg-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.videocall-bg-avatar .avatar-letter { font-family: Georgia, "Songti SC", serif; font-size: 54px; color: #eee; }
+.videocall-self-cam {
+  position: absolute; right: 16px; width: 88px; height: 120px; border-radius: 12px;
+  background: #232323; z-index: 10; overflow: hidden; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 6px;
+  top: max(64px, env(safe-area-inset-top)); box-shadow: 0 4px 12px rgba(0,0,0,.5);
+  border: 1px solid rgba(255,255,255,.16); color: rgba(255,255,255,.55);
+  font-family: "Courier New", monospace; font-size: 9px; letter-spacing: 1.2px;
+}
+.videocall-self-cam svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.4; }
+.videocall-topbar { position: relative; z-index: 4; padding-top: 30px; }
+.call-subtitles-log {
+  position: absolute; left: 0; right: 0; bottom: calc(max(30px, env(safe-area-inset-bottom, 0px)) + 178px);
+  max-height: min(34dvh, 250px); z-index: 10; padding: 16px 20px 10px;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 6px;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+.call-subtitles-log .call-subtitle { font-size: 12px; }
+.videocall-controls-gradient {
+  position: absolute; bottom: 0; left: 0; right: 0; z-index: 12;
+  display: flex; justify-content: center; align-items: center;
+  padding: 22px 20px max(28px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.2) 62%, transparent 100%);
+}
+.videocall-controls-grid { display: flex; align-items: flex-start; justify-content: center; gap: 34px; }
+.videocall-toast {
+  position: absolute; bottom: 222px; left: 50%; transform: translateX(-50%); z-index: 12;
+  padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.78); color: rgba(255,255,255,.92);
+  font-size: 12px; letter-spacing: .4px; pointer-events: none;
+}
+.videocall-text-input-panel { position: absolute; left: 14px; right: 14px; bottom: calc(max(30px, env(safe-area-inset-bottom, 0px)) + 152px); width: auto; padding: 0; }
+
+/* 原稿辅助工具类 */
+.absolute { position: absolute; } .inset-0 { inset: 0; } .relative { position: relative; }
+.flex { display: flex; } .flex-col { flex-direction: column; } .flex-1 { flex: 1; }
+.items-center { align-items: center; } .justify-center { justify-content: center; }
+.text-center { text-align: center; } .w-full { width: 100%; } .h-full { height: 100%; }
+.object-cover { object-fit: cover; } .overflow-hidden { overflow: hidden; } .min-h-0 { min-height: 0; }
+.hidden { display: none !important; }
