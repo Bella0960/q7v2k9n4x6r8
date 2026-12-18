@@ -290,3 +290,8 @@ body.chat-light-detail .phone-mockup[data-chat-theme-preset="imessage"] .plus-pa
   backdrop-filter:none !important;
   -webkit-backdrop-filter:none !important;
 }
+/* V19 default composer uses the GEN | SEND pair; hide the legacy submit control.
+   Classic themes retain their original native send button. */
+body.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form .send-icon-btn {
+  display:none !important;
+}
