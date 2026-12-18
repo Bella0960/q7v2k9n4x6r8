@@ -1,74 +1,46 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>语音通话</title>
 <link rel="stylesheet" href="call-v2.css">
 </head>
 <body data-call-type="voice">
-<main class="call-root call-bg-default" id="callRoot" role="application" aria-label="语音通话">
-  <div class="call-overlay" aria-hidden="true"></div>
-  <div class="voicecall-controls gcall-body">
-    <header class="gcall-topbar">
-      <div class="gcall-topbar-title" id="callTitle">语音通话</div>
-      <div class="gcall-topbar-sub" id="callStatus" data-anim>正在呼叫…</div>
-    </header>
-
-    <div class="call-avatar-wrap">
-      <div class="call-avatar-relative">
-        <div class="voicecall-avatar" id="callAvatar" data-speaking></div>
-        <div class="call-ring"></div>
-        <div class="call-ring delay"></div>
-      </div>
+<!-- 结构逐字沿用用户签收原稿 V19-R21(2).html 的 #callScreen / #incoming -->
+<main class="phone" id="callRoot" aria-label="语音通话">
+  <section class="call-screen voice active" id="callScreen">
+    <div class="call-bg" id="callBg"></div>
+    <div class="photo call-avatar" id="callAvatar" style="background-image:var(--aki)"></div>
+    <div class="call-top">
+      <span><span id="callTitle">Aki</span> <button class="mono" type="button" id="callStatus">CALLING</button></span>
+      <span class="mono" id="timer">00:00</span>
     </div>
-    <div class="call-name" id="callName"></div>
-
-    <div class="voicecall-subtitle-mask" id="voiceSubtitles" aria-live="polite">
-      <div class="call-empty-hint">VOICE CALL · WAITING FOR ANSWER</div>
+    <div class="call-msgs" id="callMsgs"></div>
+    <div class="call-controls">
+      <form class="composer-row" id="callForm" autocomplete="off">
+        <input id="callInput" placeholder="输入通话文字…" maxlength="200" aria-label="通话文字">
+        <button class="text-action" type="submit">[ SEND ]</button>
+      </form>
+      <button class="hangup" id="callHangup" type="button" aria-label="挂断语音通话">HANG UP</button>
     </div>
+  </section>
 
-    <div class="voicecall-controls-bottom">
-      <div class="call-controls-row">
-        <div class="call-control-item">
-          <button type="button" class="ui-call-btn ui-call-btn-muted" id="callMute" aria-label="静音" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z"></path><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
-          </button>
-          <span class="call-control-label">静音</span>
-        </div>
-        <div class="call-control-item">
-          <button type="button" class="ui-call-mic ui-call-mic-lg" id="callTextToggle" data-state="idle" aria-label="文字输入" aria-pressed="false"><span class="ui-call-input-text-icon">T</span></button>
-          <span class="call-control-label">文字</span>
-        </div>
-        <div class="call-control-item">
-          <button type="button" class="ui-call-btn ui-call-btn-muted" id="callSpeaker" aria-label="扬声器" aria-pressed="true">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Z"></path><path d="M16 9a4 4 0 0 1 0 6"></path><path d="M18.5 6.5a8 8 0 0 1 0 11"></path></svg>
-          </button>
-          <span class="call-control-label">扬声器</span>
-        </div>
-      </div>
-      <div class="call-hangup-main">
-        <button type="button" class="ui-call-btn ui-call-btn-danger" id="callCancel" aria-label="取消语音通话" data-action="cancel">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14c4.5-4 11.5-4 16 0l-2.2 2.6-3.3-1.4v-2.2a11 11 0 0 0-5 0v2.2L6.2 16.6 4 14Z"></path></svg>
-        </button>
-        <span class="call-control-label" id="callCancelLabel">取消</span>
-      </div>
+  <section class="incoming" id="incoming">
+    <div>
+      <div class="photo" id="incomingPhoto" style="background-image:var(--aki)"></div>
+      <div class="name" id="incomingName">Aki</div>
+      <button class="mono muted" type="button" id="incomingLabel">INCOMING CALL</button>
     </div>
-  </div>
-
-  <form class="call-text-input-panel voicecall-text-input-panel hidden" id="callTextPanel" autocomplete="off">
-    <div class="call-text-input-shell">
-      <input class="call-text-input" id="callTextInput" type="text" placeholder="输入文字…" aria-label="通话中输入文字" maxlength="200">
-      <button type="button" class="call-text-send-btn" id="callTextClose" aria-label="收起输入框">×</button>
-      <button type="submit" class="call-text-send-btn" aria-label="发送">SEND</button>
+    <div class="actions">
+      <button class="accent" type="button" id="incomingDecline">DECLINE</button>
+      <button type="button" id="incomingAccept" style="border-bottom:1px solid #111">ACCEPT</button>
     </div>
-  </form>
-  <div class="videocall-toast hidden" id="callToast" role="status"></div>
-  <span id="callHint" class="hidden"></span>
+  </section>
 </main>
 <script src="../../shared/js/safe-area.js?v=20261218a"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/chat-history-atomic.js"></script>
-<script src="call-shared.js"></script>
+<script src="call-shared.js?v=20261218b"></script>
 </body>
 </html>

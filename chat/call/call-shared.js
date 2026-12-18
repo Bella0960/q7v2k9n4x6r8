@@ -1,13 +1,17 @@
-/* 新版语音/视频通话状态机 —— 由 call-voice.html / call-video.html 共用
- * 原稿来源：D:\MAOMAO\reference\ai-virtual-phone123\components\chat\voice-call-screen.tsx / video-call-screen.tsx
- * 真实接入：角色资料读取、本地呼叫状态、取消/接通/挂断、正式聊天通话记录、返回原聊天。
+/* 语音 / 视频通话 —— 交互逻辑移植自用户签收原稿 V19-R21(2).html
+ * 原稿函数：startCall(type) / endCall() / callSend(e) / 输入框 focus→.typing
+ * 保留的业务接线（不改视觉）：角色昵称头像读取、接通计时、取消/挂断、通话记录写入、返回原聊天。
+ * 不伪造 AI 回复、不伪装真实音视频连接：本机没有实时通话通道时只记录用户发出的文字。
  */
 (function () {
   'use strict';
   var params = new URLSearchParams(location.search);
-  var type = document.body.getAttribute('data-call-type') === 'video' ? 'video' : 'voice';
+  var screen = document.getElementById('callScreen');
+  var isVideo = !!(screen && screen.classList.contains('video'));
+  var type = isVideo ? 'video' : 'voice';
   var roleId = String(params.get('id') || '').trim();
   var paramName = String(params.get('name') || '').trim();
+  var incomingFirst = params.get('mode') === 'incoming' || params.get('incoming') === '1';
   var $ = function (s) { return document.querySelector(s); };
 
   function readJSON(key, fallback) {
@@ -29,101 +33,102 @@
     try { if (window.PhoneStorage && PhoneStorage.isRetiredBuiltinAvatar && PhoneStorage.isRetiredBuiltinAvatar(src)) return ''; } catch (_) {}
     return /^(data:image\/|https?:\/\/|blob:|\/|\.\.?\/)/i.test(src) ? src : '';
   }
+  function myAvatar() {
+    try {
+      var me = window.PhoneStorage && PhoneStorage.getMyProfile ? PhoneStorage.getMyProfile() : null;
+      return safeAvatar(me && (me.avatar || me.avatarUrl || me.portrait));
+    } catch (_) { return ''; }
+  }
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(Number(sec) || 0));
     return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }
+  function bg(url) {
+    return url ? 'url("' + url.replace(/"/g, '\\"') + '")' : '';
   }
 
   var r = role() || {};
   var name = paramName || String(r.name || r.nickname || r.title || '未命名角色');
   var avatar = safeAvatar(r.avatar || r.avatarUrl || r.portrait || params.get('avatar') || '');
-  var letter = (name || '?').trim().charAt(0).toUpperCase() || '?';
 
-  var state = 'CONNECTING';
-  var connectTimer = 0;
-  var tickTimer = 0;
+  var state = 'CALLING';           // CALLING → ONGOING → ENDED
+  var startedAt = 0;
   var connectedAt = 0;
   var ended = false;
-  var muted = false;
-  var speaker = true;
-  var textMode = false;
-  var subtitles = [];
+  var moveTimer = 0;
+  var tickTimer = 0;
+  var connectTimer = 0;
 
+  /* ---------- 原稿视觉：把角色头像写进 --aki，自己写进 --una ---------- */
   function renderProfile() {
-    var title = $('#callTitle'); if (title) title.textContent = name;
-    var nameEl = $('#callName'); if (nameEl) nameEl.textContent = name;
-    var imgHost = $('#callAvatar');
-    if (imgHost) {
-      imgHost.innerHTML = avatar
-        ? '<img src="' + avatar.replace(/"/g, '&quot;') + '" alt="' + name.replace(/"/g, '&quot;') + '">'
-        : '<span class="avatar-letter">' + letter.replace(/</g, '&lt;') + '</span>';
+    var root = $('#callRoot');
+    if (root) {
+      root.style.setProperty('--aki', avatar ? bg(avatar) : 'none');
+      root.style.setProperty('--una', myAvatar() ? bg(myAvatar()) : 'none');
     }
-    if (type === 'video') {
-      var bg = $('#videoBlur');
-      if (bg) bg.style.backgroundImage = avatar ? 'url("' + avatar.replace(/"/g, '\\"') + '")' : 'radial-gradient(circle at 50% 38%, #4a4a4a 0%, #202020 62%, #090909 100%)';
-      var frame = $('#videoAvatar');
-      if (frame) {
-        frame.innerHTML = avatar
-          ? '<img src="' + avatar.replace(/"/g, '&quot;') + '" alt="">'
-          : '<span class="avatar-letter">' + letter.replace(/</g, '&lt;') + '</span>';
-      }
-    }
+    var nm = $('#callTitle'); if (nm) nm.textContent = name;
+    var inm = $('#incomingName'); if (inm) inm.textContent = name;
   }
 
-  function statusText() {
-    if (state === 'CONNECTING') return '正在呼叫…';
-    if (state === 'CONNECTED') return (connectedAt ? formatTime((Date.now() - connectedAt) / 1000) + ' · ' : '') + '通话中';
-    if (state === 'ENDED') return '通话结束';
-    return '';
-  }
-  function renderState() {
+  function renderStatus() {
     var s = $('#callStatus');
-    if (s) {
-      s.textContent = statusText();
-      if (state === 'CONNECTING') s.setAttribute('data-anim', ''); else s.removeAttribute('data-anim');
-    }
-    var btn = $('#callCancel');
-    if (btn) {
-      var label = state === 'CONNECTING' ? '取消' : '挂断';
-      btn.setAttribute('aria-label', label + (type === 'video' ? '视频通话' : '语音通话'));
-      btn.dataset.action = state === 'CONNECTING' ? 'cancel' : 'hangup';
-      var lab = $('#callCancelLabel'); if (lab) lab.textContent = label;
-    }
-    var rings = document.querySelectorAll('.call-ring');
-    Array.prototype.forEach.call(rings, function (ring) { ring.classList.toggle('hidden', state !== 'CONNECTING'); });
-    var hint = $('#callHint');
-    if (hint) hint.textContent = state === 'CONNECTING' ? 'WAITING FOR ANSWER' : (state === 'CONNECTED' ? 'CONNECTED' : 'CALL ENDED');
+    if (s) s.textContent = state === 'CALLING' ? 'CALLING' : (state === 'ONGOING' ? 'ONGOING' : 'ENDED');
   }
 
-  function pushSubtitle(roleValue, text) {
-    subtitles.push({ role: roleValue, text: text });
-    renderSubtitles();
-  }
-  function renderSubtitles() {
-    var host = type === 'video' ? $('#videoSubtitles') : $('#voiceSubtitles');
-    if (!host) return;
-    if (!subtitles.length) {
-      host.innerHTML = type === 'video'
-        ? '<div class="call-empty-hint">VIDEO CALL · ' + (state === 'CONNECTING' ? 'WAITING FOR ANSWER' : 'CONNECTED') + '</div>'
-        : '<div class="call-empty-hint">VOICE CALL · ' + (state === 'CONNECTING' ? 'WAITING FOR ANSWER' : 'CONNECTED') + '</div>';
-      return;
-    }
-    host.innerHTML = subtitles.map(function (item) {
-      return '<div class="call-subtitle" data-role="' + item.role + '">' +
-        '<div class="call-subtitle-sender">' + (item.role === 'user' ? 'ME' : name.toUpperCase()) + '</div>' +
-        '<div>' + item.text.replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }) + '</div></div>';
-    }).join('');
-    host.scrollTop = host.scrollHeight;
+  function tick() {
+    var t = $('#timer');
+    if (!t) return;
+    var base = startedAt || Date.now();
+    t.textContent = formatTime((Date.now() - base) / 1000);
   }
 
+  /* ---------- 原稿 startCall(type) ---------- */
+  function startCall() {
+    if (ended || state === 'ONGOING') return;
+    startedAt = startedAt || Date.now();
+    state = 'CALLING';
+    renderStatus();
+    var msgs = $('#callMsgs');
+    if (msgs) msgs.innerHTML = '<p class="mono" style="text-align:center">SIMULATED CALL / 视觉演示</p>';
+    var input = $('#callInput'); if (input) input.value = '';
+    var timerEl = $('#timer'); if (timerEl) timerEl.textContent = '00:00';
+    clearInterval(tickTimer); tickLoop();
+    clearTimeout(connectTimer);
+    // 本机没有实时通话通道：按原稿节奏 2.8s 进入通话中状态（只是状态机，不声称已建立音视频连接）
+    connectTimer = setTimeout(connect, 2800);
+    var voice = !isVideo;
+    if (voice) {
+      moveTimer = setTimeout(function () {
+        var av = $('#callAvatar'); if (av) av.classList.add('moved');
+      }, 1500);
+    }
+  }
+  function tickLoop() {
+    tick();
+    tickTimer = setInterval(tick, 1000);
+  }
   function connect() {
-    if (state !== 'CONNECTING' || ended) return;
-    clearTimeout(connectTimer); connectTimer = 0;
-    state = 'CONNECTED';
+    if (ended) return;
+    state = 'ONGOING';
     connectedAt = Date.now();
-    renderState();
-    renderSubtitles();
-    tickTimer = setInterval(function () { renderState(); }, 1000);
+    renderStatus();
+  }
+
+  /* ---------- 原稿 endCall() ---------- */
+  function endCall(byUser) {
+    if (ended) return;
+    ended = true;
+    clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
+    var wasConnected = state === 'ONGOING' && connectedAt > 0;
+    var duration = wasConnected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
+    state = 'ENDED';
+    renderStatus();
+    var label = wasConnected ? '通话时长 ' + formatTime(duration) : '已取消';
+    var record = { type: type, connected: wasConnected, duration: duration, text: label, endedAt: Date.now() };
+    appendCallRecord(record).then(function () {
+      var query = new URLSearchParams({ chat: roleId, name: name, type: 'role' });
+      location.replace('../v21/r21.html?' + query.toString() + '&callReturn=1');
+    });
   }
 
   function appendCallRecord(record) {
@@ -148,19 +153,75 @@
     return Promise.resolve(fallback());
   }
 
-  function finish(byUser) {
-    if (ended) return;
-    ended = true;
-    clearTimeout(connectTimer); clearInterval(tickTimer);
-    var wasConnected = state === 'CONNECTED' && connectedAt > 0;
-    var duration = wasConnected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
-    state = 'ENDED';
-    renderState();
-    var label = wasConnected ? '通话时长 ' + formatTime(duration) : '已取消';
-    var record = { type: type, connected: wasConnected, duration: duration, text: label, endedAt: Date.now() };
-    appendCallRecord(record).then(function () {
-      var query = new URLSearchParams({ chat: roleId, name: name, type: 'role' });
-      location.replace('../v21/r21.html?' + query.toString() + '&callReturn=1');
+  /* ---------- 原稿 callSend(e)：只本地追加、滚动到底，不伪造对方回复 ---------- */
+  window.callSend = function (event) {
+    if (event && event.preventDefault) event.preventDefault();
+    var input = $('#callInput');
+    var value = input ? input.value.trim() : '';
+    if (!value) return;
+    if (state === 'ENDED') return;
+    var host = $('#callMsgs');
+    if (host) {
+      var p = document.createElement('p');
+      p.className = 'me';
+      p.textContent = value;
+      host.appendChild(p);
+      host.scrollTop = host.scrollHeight;
+    }
+    if (input) input.value = '';
+  };
+
+  /* ---------- 原稿：输入框 focus 给 #callScreen 加 .typing ---------- */
+  function bindTyping() {
+    var input = $('#callInput');
+    if (!input || !screen) return;
+    input.addEventListener('focus', function () { screen.classList.add('typing'); });
+    input.addEventListener('blur', function () { screen.classList.remove('typing'); });
+  }
+
+  /* ---------- [真机适配] 键盘弹起：只在布局视口不跟着缩的内核上整体上移 ---------- */
+  function syncKeyboard() {
+    var vv = window.visualViewport;
+    if (!vv || !screen) return;
+    var layoutH = document.documentElement.clientHeight || window.innerHeight || 0;
+    var gap = Math.max(0, layoutH - vv.height);
+    var stickLayout = gap - vv.offsetTop > 80;
+    var lift = Math.round(Math.max(0, gap - vv.offsetTop));
+    document.documentElement.style.setProperty('--mao-kb', (stickLayout ? lift : 0) + 'px');
+    screen.classList.toggle('kb-up', stickLayout && lift > 40);
+  }
+  function bindKeyboard() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    vv.addEventListener('resize', syncKeyboard);
+    vv.addEventListener('scroll', syncKeyboard);
+    var input = $('#callInput');
+    if (input) {
+      input.addEventListener('focus', function () { setTimeout(syncKeyboard, 60); });
+      input.addEventListener('blur', function () { setTimeout(syncKeyboard, 60); });
+    }
+    syncKeyboard();
+  }
+
+  /* ---------- 来电页（原稿 #incoming） ---------- */
+  function bindIncoming() {
+    var box = $('#incoming');
+    if (!box) return;
+    var decline = $('#incomingDecline');
+    var accept = $('#incomingAccept');
+    if (decline) decline.addEventListener('click', function () {
+      box.classList.remove('active');
+      // 拒接 = 未接通取消，写一条取消记录后返回聊天
+      state = 'CALLING'; ended = false;
+      var t = setTimeout(function () { endCall(true); }, 120);
+      if (t) {}
+    });
+    if (accept) accept.addEventListener('click', function () {
+      box.classList.remove('active');
+      startCall();
+      // 原稿的来电接听即通话中：直接进入 ONGOING 计时
+      clearTimeout(connectTimer);
+      connect();
     });
   }
 
@@ -168,104 +229,27 @@
     return { type: type, roleId: roleId, name: name, state: state, connectedAt: connectedAt, ended: ended };
   };
 
-  /* 2026-12-18 真机修复：
-     1) 文字输入面板原本 absolute 定在 bottom:124px，正好压住麦克风/挂断那一排按钮；
-        这里把面板插进控制区内部（语音插到控制行之前，视频插到按钮网格之前），
-        由布局自然决定位置，不再依赖任何固定 offset。
-     2) 键盘弹起时把通话根节点顶起来，保证输入框和挂断按钮都在可视区内。 */
-  function placeTextPanel() {
-    var panel = $('#callTextPanel');
-    if (!panel) return;
-    if (type === 'video') {
-      var gradient = document.querySelector('.videocall-controls-gradient');
-      if (gradient && panel.parentNode !== gradient) gradient.insertBefore(panel, gradient.firstChild);
-      return;
-    }
-    var bottom = document.querySelector('.voicecall-controls-bottom');
-    if (bottom && panel.parentNode !== bottom) bottom.insertBefore(panel, bottom.firstChild);
-  }
-
-  function syncKeyboardLift() {
-    var rootEl = $('#callRoot');
-    var vv = window.visualViewport;
-    if (!rootEl || !vv) return;
-    var layoutH = document.documentElement.clientHeight || window.innerHeight || 0;
-    // 只有「布局视口没跟着缩」的内核（iOS Safari / 部分旧 WebView）才需要整体上移，
-    // 安卓 Chrome 会把布局视口一起改小，再上移就会把内容顶出屏幕。
-    var stickLayout = layoutH - vv.height > 80;
-    var lift = Math.round(Math.max(0, layoutH - vv.height - vv.offsetTop));
-    rootEl.style.transform = (stickLayout && lift > 40) ? 'translateY(-' + lift + 'px)' : '';
-  }
-
-  function bindKeyboardLift() {
-    var vv = window.visualViewport;
-    if (!vv) return;
-    vv.addEventListener('resize', syncKeyboardLift);
-    vv.addEventListener('scroll', syncKeyboardLift);
-    var input = $('#callTextInput');
-    if (input) {
-      input.addEventListener('focus', function () { setTimeout(syncKeyboardLift, 60); });
-      input.addEventListener('blur', function () { setTimeout(syncKeyboardLift, 60); });
-    }
-    syncKeyboardLift();
-  }
-
   function init() {
-    placeTextPanel();
-    bindKeyboardLift();
     renderProfile();
-    renderState();
-    renderSubtitles();
-    connectTimer = setTimeout(connect, 2800);
-    var btn = $('#callCancel');
-    if (btn) btn.addEventListener('click', function (event) { event.preventDefault(); finish(true); });
+    bindTyping();
+    bindKeyboard();
+    bindIncoming();
+    var form = $('#callForm');
+    if (form) form.addEventListener('submit', window.callSend);
+    var hang = $('#callHangup');
+    if (hang) hang.addEventListener('click', function (event) { event.preventDefault(); endCall(true); });
+    var status = $('#callStatus');
+    if (status) status.addEventListener('click', function (event) { event.preventDefault(); });
+    var box = $('#incoming');
+    if (incomingFirst && box) box.classList.add('active');
+    else startCall();
 
-    var miniVoice = $('#callMute');
-    if (miniVoice) miniVoice.addEventListener('click', function () {
-      muted = !muted; miniVoice.setAttribute('aria-pressed', String(muted));
-      miniVoice.dataset.checked = muted ? 'true' : 'false';
-      if (type === 'voice') miniVoice.dataset.state = muted ? 'idle-muted' : 'idle';
-      if ($('#callToast')) { $('#callToast').textContent = muted ? '麦克风已静音（本机）' : '麦克风已开启'; $('#callToast').classList.remove('hidden'); setTimeout(function () { var t = $('#callToast'); if (t) t.classList.add('hidden'); }, 1200); }
-    });
-    var spk = $('#callSpeaker');
-    if (spk) spk.addEventListener('click', function () {
-      speaker = !speaker; spk.setAttribute('aria-pressed', String(speaker));
-    });
-    var textToggle = $('#callTextToggle');
-    var panel = $('#callTextPanel');
-    function syncTextMode() {
-      if (!panel) return;
-      panel.classList.toggle('hidden', !textMode || state === 'CONNECTING' || state === 'ENDED');
-      if (textToggle) {
-        textToggle.setAttribute('aria-pressed', String(textMode));
-        if (type === 'voice') textToggle.dataset.state = textMode ? 'text' : 'idle';
-      }
-      if (textMode && state === 'CONNECTED') { var input = $('#callTextInput'); if (input) setTimeout(function () { input.focus(); }, 50); }
-    }
-    if (textToggle) textToggle.addEventListener('click', function () {
-      if (state !== 'CONNECTED') { var t = $('#callToast'); if (t) { t.textContent = '接通后可输入文字'; t.classList.remove('hidden'); setTimeout(function () { t.classList.add('hidden'); }, 1400); } return; }
-      textMode = !textMode; syncTextMode();
-    });
-    var form = document.querySelector('form#callTextForm, form#callTextPanel');
-    if (form) form.addEventListener('submit', function (event) {
-      event.preventDefault();
-      var input = $('#callTextInput'); var value = input ? input.value.trim() : '';
-      if (!value || state !== 'CONNECTED') return;
-      pushSubtitle('user', value);
-      if (input) input.value = '';
-      // 不伪造 AI 回复：本机没有配置通话实时 AI 时只记录用户文字，进入历史会话后可继续正式生成。
-    });
-    var panelClose = $('#callTextClose');
-    if (panelClose) panelClose.addEventListener('click', function () { textMode = false; syncTextMode(); });
-    // 接通后同步更新字幕占位
-    var timer = setInterval(function () {
-      if (state !== 'CONNECTING') { clearInterval(timer); renderSubtitles(); }
-    }, 200);
-
-    // 系统返回 / 浏览器返回：视为取消或挂断，立即结束并释放所有资源。
     try { history.pushState({ call: true }, '', location.href); } catch (_) {}
-    window.addEventListener('popstate', function () { if (!ended) finish(false); });
-    window.addEventListener('pagehide', function () { clearTimeout(connectTimer); clearInterval(tickTimer); });
+    window.addEventListener('popstate', function () { if (!ended) endCall(false); });
+    window.addEventListener('pagehide', function () {
+      clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
+    });
+    document.addEventListener('DOMContentLoaded', syncKeyboard);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
