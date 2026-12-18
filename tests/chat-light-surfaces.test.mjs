@@ -41,7 +41,7 @@ test('default composer removes the legacy duplicate and leaves native submit ena
  const formHtml=html.match(/<form class="input-dock"[\s\S]*?<\/form>/)[0];
  assert.equal((formHtml.match(/type="submit"/g)||[]).length,2,'legacy and V19 submit controls remain in markup for theme compatibility');
  const lightCss=read('shared/css/chat-light-surfaces.css');
- const ruleStart=lightCss.indexOf('body.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form .send-icon-btn {');
+ const ruleStart=lightCss.lastIndexOf('body.chat-light-detail .phone-mockup:is(:not([data-chat-theme-preset]),[data-chat-theme-preset="default"]) form#chat-form .send-icon-btn {');
  assert.notEqual(ruleStart,-1,'V19 default legacy-send override exists');
  assert.ok(lightCss.slice(ruleStart,lightCss.indexOf('}',ruleStart)).includes('display:none !important'),'V19 default hides the legacy send button and exposes only GEN | SEND');
 });
