@@ -224,24 +224,57 @@ try {
     return 'landed ' + page.url();
   });
 
+  // ---------- 聊天美化：桌面独立入口 ----------
+  await step('05B 聊天美化：桌面独立入口保存并返回真实桌面', async () => {
+    await gotoDesktop();
+    const tile = page.locator('[data-drag="app_beauty"]').first();
+    assert.equal(await tile.getAttribute('data-href'), 'beauty/beauty.html');
+    await tile.click();
+    await page.waitForURL(u => u.pathname === '/beauty/beauty.html', { timeout: 12000 });
+    await page.waitForFunction(() => document.querySelectorAll('#vbScope option').length > 0 && !!document.getElementById('btnRight'));
+    const apply = (sel, value) => page.locator(sel).evaluate((el, v) => {
+      el.value = v;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }, value);
+    await apply('#vbMyBg', '#1c1c1e');
+    await apply('#vbMyColor', '#ffffff');
+    await apply('#vbSideRadiusTL', '20');
+    await page.locator('#btnRight').click();
+    await page.waitForFunction(() => {
+      try { return String(JSON.parse(localStorage.beauty_chat_global_v1 || '{}')?.vars?.myBubbleBg || '').toLowerCase() === '#1c1c1e'; }
+      catch (_) { return false; }
+    });
+    const saved = await page.evaluate(() => JSON.parse(localStorage.beauty_chat_global_v1).vars);
+    assert.equal(saved.myBubbleBg.toLowerCase(), '#1c1c1e');
+    assert.equal(saved.myBubbleColor.toLowerCase(), '#ffffff');
+    assert.equal(saved.myBubbleRadiusTL, 20);
+    await shot('beauty-saved');
+    await page.locator('.back-btn').click();
+    await page.waitForURL(u => u.pathname === '/index.html', { timeout: 12000 });
+    await page.waitForSelector('.app-tile', { state: 'visible' });
+    await page.waitForTimeout(600);
+    return 'entry=beauty/beauty.html; saved myBubbleBg=#1c1c1e; returned ' + page.url();
+  });
+
   // ---------- 4. Couple space ----------
-  await step('06 情侣空间：从桌面进入，绑定角色、保存双人资料与邀请', async () => {
+  await step('06 情侣空间：从桌面进入最终原稿，保存双人资料并发送邀请', async () => {
     await clickTile('couple', 'couple/couple.html', 1);
-    await page.locator('.nav').waitFor({ state: 'visible' });
-    assert.equal((await page.locator('.nav-title').innerText()).trim(), 'OUR SPACE');
+    await page.locator('.poster-stage').waitFor({ state: 'visible' });
+    assert.equal(await page.title(), 'Modern Luxury Invitation');
     if (await page.evaluate(() => document.getElementById('inviteOverlay').classList.contains('active'))) {
-      await page.locator('#inviteOverlay .invite-close').click();
+      await page.locator('.invite-close').click();
       await page.waitForTimeout(600);
     }
-    await page.locator('.nav button').nth(1).click(); // [ EDIT ]
-    await page.locator('#setBackdrop.show').waitFor({ state: 'visible' });
-    await page.fill('#setNameA', COUPLE_NAME_A);
-    await page.selectOption('#setPartner', roleId);
-    assert.equal(await page.inputValue('#setNameB'), ROLE_NAME, 'partner select autofills TA name');
-    await page.fill('#setDate', COUPLE_DATE);
+    await page.locator('.nav button:last-child').click(); // [ EDIT ]
+    await page.waitForFunction(() => document.getElementById('editOverlay').classList.contains('active'));
+    await page.fill('#profileNameA', COUPLE_NAME_A);
+    await page.fill('#profileNameB', ROLE_NAME);
+    await page.fill('#profileStartDate', COUPLE_DATE);
     await shot('couple-edit-sheet');
-    await page.locator('.save-set-btn').click();
-    await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('已保存'), null, { timeout: 8000 });
+    await page.locator('#profileSave').click();
+    await page.waitForFunction(() => !document.getElementById('editOverlay').classList.contains('active'));
+    await page.waitForFunction(() => (document.getElementById('coupleToast')?.textContent || '').includes('资料已保存'));
     await page.waitForTimeout(500);
     const data = await page.evaluate(id => ({
       profile: JSON.parse(localStorage.getItem('maoer_couple_profile_' + id) || 'null'),
@@ -251,59 +284,79 @@ try {
     assert.equal(data.profile.nameB, ROLE_NAME);
     assert.equal(data.profile.startDate, COUPLE_DATE);
     assert.equal(data.profile.partnerId, roleId);
-    assert.ok(Array.isArray(data.history) && data.history.some(m => /邀请你绑定我们的情侣空间/.test(String(m && (m.text || m.content || '')))), 'invitation written to role chat history');
-    assert.equal((await page.locator('#heroNameA').innerText()).trim(), COUPLE_NAME_A);
-    assert.equal((await page.locator('#heroNameB').innerText()).trim(), ROLE_NAME);
+    assert.equal((await page.locator('.name-aki').innerText()).trim(), COUPLE_NAME_A);
+    assert.equal((await page.locator('.name-una').innerText()).trim(), ROLE_NAME);
+    await page.locator('.info-text > div:last-child').click();
+    await page.waitForFunction(() => document.getElementById('drawer').classList.contains('open'));
+    await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
+    await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
+    await page.locator('#transmitBtn').click();
+    await page.waitForFunction(() => (document.getElementById('inviteStatus')?.textContent || '').includes('SENT TO CHAT'));
+    await page.waitForTimeout(500);
+    const history = await page.evaluate(id => JSON.parse(localStorage.getItem('chat_history_' + id) || '[]'), roleId);
+    assert.ok(Array.isArray(history) && history.some(m => /邀请你绑定我们的情侣空间/.test(String(m && (m.text || m.content || '')))), 'invitation written to role chat history');
     await shot('couple-saved');
-    return `profile nameA=${data.profile.nameA} nameB=${data.profile.nameB} date=${data.profile.startDate}; chat_history_${roleId} invitation=${data.history.length} msg`;
+    await page.locator('.invite-close').click();
+    await page.waitForFunction(() => !document.getElementById('inviteOverlay').classList.contains('active'));
+    return `profile nameA=${data.profile.nameA} nameB=${data.profile.nameB} date=${data.profile.startDate}; chat_history_${roleId} invitation=${history.length} msg`;
   });
 
-  await step('07 情侣空间：打卡与共同心愿写入，刷新后恢复', async () => {
-    await page.locator('#checkinBtn').click();
-    await page.waitForTimeout(700);
-    const checkins = await page.evaluate(id => JSON.parse(localStorage.getItem('maoer_couple_checkin_' + id) || '[]'), roleId);
-    assert.equal(checkins.length, 1, 'one check-in persisted');
-    await page.locator('#menuBtn').click();
-    await page.locator('#drawer.open').waitFor({ state: 'visible' });
-    await page.locator("button[onclick=\"openSheet('bucket')\"]").click();
-    await page.locator('#bucketInput').waitFor({ state: 'visible' });
-    await page.fill('#bucketInput', WISH_TEXT);
-    await page.locator('button[onclick="addBucket()"]').click();
-    await page.waitForTimeout(600);
+  await step('07 情侣空间：新增共同心愿，刷新后资料与心愿恢复', async () => {
+    await page.locator('.info-text > div:last-child').click();
+    await page.waitForFunction(() => document.getElementById('drawer').classList.contains('open'));
+    await page.locator('.add-todo').click();
+    await page.locator('#newWishText').waitFor({ state: 'visible' });
+    await page.fill('#newWishText', WISH_TEXT);
+    await page.locator('#saveNewWish').click();
+    await page.waitForFunction(id => JSON.parse(localStorage.getItem('maoer_couple_bucket_' + id) || '[]').length === 1, roleId);
     const bucket = await page.evaluate(id => JSON.parse(localStorage.getItem('maoer_couple_bucket_' + id) || '[]'), roleId);
     assert.equal(bucket.length, 1);
     assert.equal(bucket[0].text, WISH_TEXT);
     await page.reload({ waitUntil: 'load' });
-    await page.locator('.nav').waitFor({ state: 'visible' });
+    await page.locator('.poster-stage').waitFor({ state: 'visible' });
     await page.waitForTimeout(900);
-    assert.equal((await page.locator('#heroNameA').innerText()).trim(), COUPLE_NAME_A);
-    assert.equal((await page.locator('#heroNameB').innerText()).trim(), ROLE_NAME);
-    const since = await page.locator('#loveDate').innerText();
-    assert.ok(!/尚未设置纪念日/.test(since), 'anniversary restored: ' + since);
-    await page.locator('#menuBtn').click();
-    await page.locator('#drawer.open').waitFor({ state: 'visible' });
-    await page.waitForTimeout(400);
-    const wishText = await page.locator('#wishPreview').innerText();
+    assert.equal((await page.locator('.name-aki').innerText()).trim(), COUPLE_NAME_A);
+    assert.equal((await page.locator('.name-una').innerText()).trim(), ROLE_NAME);
+    assert.match(await page.locator('.p-aki .card-meta').innerText(), /2025/);
+    const since = (await page.locator('.days-left strong').innerText()).trim();
+    assert.match(since, /^\d+\s*DAYS?/);
+    await page.locator('.info-text > div:last-child').click();
+    await page.waitForFunction(() => document.getElementById('drawer').classList.contains('open'));
+    await page.waitForTimeout(350);
+    const wishText = await page.locator('.todo-item', { hasText: WISH_TEXT }).innerText();
     assert.ok(wishText.includes(WISH_TEXT), 'wish restored in drawer: ' + wishText.slice(0, 80));
     await shot('couple-refreshed-restored');
-    await page.locator('.drawer-close').click();
-    await page.waitForTimeout(600);
-    return `checkin=${checkins.length}; wish=${bucket[0].text}; refreshed: names=${COUPLE_NAME_A}/${ROLE_NAME}, since="${since.trim()}", wishVisible=true`;
+    await page.locator('.drawer-header span').click();
+    await page.waitForFunction(() => !document.getElementById('drawer').classList.contains('open'));
+    await page.waitForTimeout(400);
+    return `wish=${bucket[0].text}; refreshed names=${COUPLE_NAME_A}/${ROLE_NAME}, since="${since}", wishVisible=true`;
   });
 
-  await step('08 应用跳转：情侣空间 [ OPEN CHAT ] 跳到绑定角色聊天', async () => {
-    await page.locator('#chatBtn').click();
-    await page.waitForURL(u => /\/chat\/v21\/r21\.html$/.test(u.pathname), { timeout: 12000 });
+  await step('08 情侣空间：点击返回回到真实桌面', async () => {
+    await page.locator('.nav button:first-child').click();
+    await page.waitForURL(u => u.pathname === '/index.html', { timeout: 12000 });
+    await page.waitForSelector('.app-tile', { state: 'visible' });
+    await page.waitForTimeout(700);
+    return 'landed ' + page.url();
+  });
+
+  await step('09 聊天：从真实桌面进入聊天，确认情侣邀请已写入', async () => {
+    await gotoDesktop();
+    const tile = page.locator('[data-drag="app_chat"]').first();
+    assert.equal(await tile.getAttribute('data-href'), 'chat/v21/home.html');
+    await tile.click();
+    await page.waitForURL(u => u.pathname === '/chat/v21/home.html', { timeout: 12000 });
+    await page.waitForLoadState('load');
+    const row = page.locator('.archive-swipe[data-conversation="' + roleId + '"]');
+    await row.waitFor({ state: 'visible', timeout: 10000 });
+    await row.locator('button.conversation').click();
+    await page.waitForURL(u => u.pathname === '/chat/v21/r21.html' && u.searchParams.get('chat') === roleId, { timeout: 12000 });
     await page.locator('#chatName').waitFor({ state: 'visible' });
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(1500);
     assert.equal((await page.locator('#chatName').innerText()).trim(), ROLE_NAME);
     const stream = await page.locator('#chatStream').innerText();
     assert.ok(stream.includes('邀请你绑定我们的情侣空间'), 'couple invitation visible in chat stream');
     await shot('chat-from-couple');
-    return 'URL ' + page.url() + ' ; chatName=' + ROLE_NAME + ' ; invitation visible in stream';
-  });
-
-  await step('09 聊天：返回首页并点击 RETURN TO DESKTOP 回到真实桌面', async () => {
     await page.locator('#p-chat .chat-head button').first().click();
     await page.waitForURL(u => /\/chat\/v21\/home\.html$/.test(u.pathname), { timeout: 12000 });
     await page.locator('[aria-label="返回桌面"]').waitFor({ state: 'visible' });
@@ -312,7 +365,7 @@ try {
     await page.waitForURL(u => u.pathname === '/index.html', { timeout: 12000 });
     await page.waitForSelector('.app-tile', { state: 'visible' });
     await page.waitForTimeout(700);
-    return 'landed ' + page.url();
+    return 'invitation visible in stream; landed ' + page.url();
   });
 
   // ---------- 5. Novel workshop ----------
@@ -398,8 +451,18 @@ try {
     await page.waitForTimeout(1200);
     const rowText = (await row.innerText()).replace(/\n+/g, ' | ');
     assert.ok(rowText.includes(ROLE_NAME), 'conversation shows role name');
+    const avatar = await row.locator('.portrait .photo').evaluate(el => {
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return { bg: style.backgroundColor, bgImage: style.backgroundImage, text: el.textContent.trim(),
+        width: rect.width, height: rect.height };
+    });
+    assert.equal(avatar.bg, 'rgb(222, 222, 222)', 'default role avatar is plain gray');
+    assert.equal(avatar.bgImage, 'none');
+    assert.equal(avatar.text, '');
+    assert.ok(avatar.width > 0 && avatar.height > 0, 'default avatar visible');
     await shot('chat-home');
-    return 'conversation=' + rowText.slice(0, 120);
+    return 'conversation=' + rowText.slice(0, 120) + '; avatar=#dedede';
   });
 
   await step('14 聊天：点开角色会话，历史消息与邀请可见，发送一条文字并写入本地记录', async () => {
@@ -424,6 +487,16 @@ try {
     await shot('chat-sent');
     const streamAfter = await page.locator('#chatStream').innerText();
     assert.ok(streamAfter.includes(CHAT_TEXT), 'sent text visible in stream');
+    const bubble = await page.evaluate(() => {
+      const el = document.querySelector('#chatStream .msg.me .msg-body');
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      return { background: style.backgroundColor, color: style.color, radius: style.borderRadius };
+    });
+    assert.ok(bubble, 'sent bubble rendered');
+    assert.equal(bubble.background, 'rgb(28, 28, 30)', 'standalone beauty myBubbleBg applied');
+    assert.equal(bubble.color, 'rgb(255, 255, 255)', 'standalone beauty myBubbleColor applied');
+    assert.match(bubble.radius, /^20px/, 'standalone beauty radius applied');
     if (overlayText) {
       const ack = page.locator('#overlayContent button.primary, #overlayContent button', { hasText: '知道了' }).first();
       if (await ack.isVisible().catch(() => false)) { await ack.click(); await page.waitForTimeout(600); }
