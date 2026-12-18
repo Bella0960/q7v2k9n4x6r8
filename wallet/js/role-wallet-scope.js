@@ -1,7 +1,7 @@
 /*
  * 角色钱包存储隔离层（第四轮收尾专项）。
  *
- * 无 id / id=me 时完全保持旧版全局 workData，不迁移、不改名、不复制。
+
  * 从查手机携带 ?id=<roleId> 进入时，只把钱包、购物、外卖的当前业务 key
  * 映射到该角色的本地作用域；商品目录、角色卡、聊天等共享数据仍走原 key。
  *
@@ -11,27 +11,20 @@
 (function (window) {
   'use strict';
 
-  function roleIdFromUrl() {
-    try {
-      var params = new URLSearchParams(window.location.search || '');
-      return String(params.get('id') || params.get('roleId') || '').trim();
-    } catch (_) {
-      return '';
-    }
-  }
-
-  function safeScope(roleId) {
-    return encodeURIComponent(String(roleId).replace(/[^a-zA-Z0-9_\-.:]/g, '_')).slice(0, 160);
-  }
-
-  var roleId = roleIdFromUrl();
-  if (!roleId || roleId === 'me' || roleId === 'default') {
-    window.MaoWalletScope = Object.freeze({ roleId: 'me', scoped: false, storage: window.localStorage });
+  // Only a page without a role parameter opens the existing personal wallet.
+  var params = new URLSearchParams(window.location.search || '');
+  if (!params.has('id') && !params.has('roleId')) {
+    window.MaoWalletScope = Object.freeze({roleId:'me',scoped:false,storage:window.localStorage});
     return;
   }
-
-  var scope = 'role.' + safeScope(roleId);
+  var ids = params.getAll('id').concat(params.getAll('roleId'));
+  var roleId = ids[0];
+  var guard = window.InspectPhoneAccountGuard;
+  var accountId = guard?.state().accountId;
+  var valid = accountId && roleId && roleId.trim() === roleId && ids.every(id=>id===roleId);
+  var scope = valid ? 'v2.'+accountId+':role.'+encodeURIComponent(roleId) : null;
   var exactKeys = new Set([
+    'close_pay','maomao_role_family_cards_v1',
     'workData',
     'finance_records',
     'shop_cart',
@@ -44,6 +37,7 @@
   ]);
 
   function mapKey(key) {
+    if (!scope || guard.state().accountId !== accountId) throw new Error('ACCOUNT_SCOPE_BLOCKED');
     var raw = String(key);
     if (exactKeys.has(raw)) return raw + ':' + scope;
     return raw;
@@ -74,6 +68,8 @@
   window.MaoWalletScope = Object.freeze({
     roleId: roleId,
     scoped: true,
+    blocked: !valid,
+    accountId: accountId,
     scope: scope,
     storage: scopedStorage,
     mapKey: mapKey

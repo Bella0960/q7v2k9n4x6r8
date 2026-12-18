@@ -11,7 +11,7 @@
     try {
       var params = new URLSearchParams(window.location.search || '');
       var id = String(params.get('id') || params.get('roleId') || '').trim();
-      if (!id || id === 'me' || id === 'default') return '';
+      if (!id) return '';
       return id;
     } catch (_) {
       return '';
