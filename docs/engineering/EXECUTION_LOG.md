@@ -1707,3 +1707,5 @@ Separate explicit wallet role keys without legacy adoption. Wallet owner and com
 Project commerce transitions into LifeState and read fixed memories. 13 core and commerce checks passed. Empty fixed list now valid. No balance mutation or AI call. Live context unverified. Next auth.
 ## MAO-1218-B4 (rollback a7ff28164d04657e7f291782faec9c8bb5054aaf)
 Require injected browser account for Life and wallet timelines. Auth and Life checks passed with explicit unit owners. No demo writes. Worker login and cloud ownership unverified. Next V35.
+## MAO-1218-B5 (rollback 2326ae1730a70acce1dbebba15bc4a838742242e)
+Match V35 cards against separate participant role IDs. Owner and history tests and Edge fragment tests passed. No authoritative couple transaction found. Dual delivery and decisions blocked pending service authorization. Next verify remote.

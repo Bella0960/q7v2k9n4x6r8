@@ -1,0 +1,13 @@
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const window={};
+vm.runInNewContext(readFileSync('chat/chat/js/couple-invitation.js','utf8'),{window});
+const {participant}=window.MaoCoupleCard;
+const m={senderId:'MAO-AAAAAAAAAAAA',recipientId:'MAO-BBBBBBBBBBBB',senderRoleId:'甲',recipientRoleId:'乙'};
+assert.ok(participant(m,'甲',true,m.senderId));
+assert.ok(participant(m,'乙',false,m.recipientId));
+assert.ok(!participant(m,'乙',false,m.senderId));
+assert.ok(!participant(m,'甲',false,m.recipientId));
+assert.ok(!participant(m,'乙',false,'MAO-CCCCCCCCCCCC'));
+assert.ok(!participant({...m,recipientRoleId:''},'乙',false,m.recipientId));

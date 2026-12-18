@@ -162,10 +162,22 @@ function renderInviteCard(m, mine){
     </div>
   `;
 }
+// Each participant has a different local chat key. Never use the peer's key.
+function participant(message, roleId, mine, accountId) {
+  const {senderId,recipientId,senderRoleId,recipientRoleId} = message;
+  if (![senderId,recipientId].every(id=>typeof id==='string' && /^MAO-[A-Z0-9]{12,24}$/.test(id)) ||
+      senderId===recipientId || ![senderRoleId,recipientRoleId].every(id=>typeof id==='string' && id && id.trim()===id)) return false;
+  return accountId === (mine ? senderId : recipientId) &&
+    String(roleId) === (mine ? senderRoleId : recipientRoleId);
+}
 function render(message, roleId, mine, service) {
   const host = document.createElement('div');
   const {invitationId, senderId, recipientId, status} = message;
-  if (message.type !== 'couple_invitation' || !roleId || message.roleId !== String(roleId) ||
+  const accountId = window.InspectPhoneAccountGuard?.state().accountId;
+  const paired = message.senderRoleId !== undefined || message.recipientRoleId !== undefined;
+  const identified = paired && participant(message, roleId, mine, accountId);
+  if (message.type !== 'couple_invitation' || roleId == null ||
+      (paired ? !identified : message.roleId !== String(roleId)) ||
       ![invitationId,senderId,recipientId,message.senderName,message.recipientName].every(v=>typeof v==='string' && v.trim()) ||
       senderId===recipientId || !['pending','accepted','declined'].includes(status)) {
     host.textContent = '邀请信息无效';
@@ -183,18 +195,24 @@ function render(message, roleId, mine, service) {
   }
   const buttons = root.querySelectorAll('button');
   const setDisabled = value => buttons.forEach(b=>b.disabled=value);
-  if (!service || typeof service.decide !== 'function' || service.accountId !== recipientId) {
+  const validUntil = () => Number.isSafeInteger(message.expiresAt) && message.expiresAt > Date.now();
+  if (!identified || mine || !validUntil() || !service || typeof service.decide !== 'function' || service.accountId !== recipientId) {
     setDisabled(true);
     buttons.forEach(b=>b.title='当前无法验证接收方或连接邀请服务');
     return host;
   }
   buttons.forEach(button=>button.addEventListener('click',async()=>{
     if (button.disabled) return;
+    if (!validUntil() || window.InspectPhoneAccountGuard?.state().accountId !== recipientId) {
+      setDisabled(true);
+      root.querySelector('.waiting').textContent='邀请已过期或账号已变更';
+      return;
+    }
     setDisabled(true);
     try {
       // The owner must validate expiry, membership and pending status atomically.
       // The history subscription re-renders the canonical message on success.
-      const result = await service.decide({invitationId,senderId,recipientId,roleId:message.roleId,
+      const result = await service.decide({invitationId,recipientRoleId:message.recipientRoleId,
         decision:button.dataset.decision});
       if (result?.ok !== true) throw new Error();
     } catch {
@@ -204,5 +222,5 @@ function render(message, roleId, mine, service) {
   }));
   return host;
 }
-window.MaoCoupleCard = Object.freeze({render});
+window.MaoCoupleCard = Object.freeze({render,participant});
 })();
