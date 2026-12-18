@@ -444,7 +444,10 @@ async function qaHttpSmoke(coreInitialized) {
     loginJsResponse.text(), loginCssResponse.text(),
     bootstrapHtmlResponse.text(), bootstrapJsResponse.text()
   ]);
-  assert.ok(loginJs.includes("subtitle.classList.toggle('qa-login-hint'"),
+  // Vite/esbuild may rewrite string quotes in the served bundle, so match the
+  // call contract (subtitle toggle with the qa-login-hint class) regardless of
+  // whether the minifier emitted single or double quotes.
+  assert.ok(/subtitle\.classList\.toggle\(\s*['"]qa-login-hint['"]/.test(loginJs),
     'QA-only password warning JavaScript is stale or missing');
   const loginWarningRule = /#loginPanel\s*>\s*\.lead\.qa-login-hint\s*\{[^}]*\bdisplay\s*:\s*block\b/;
   assert.match(loginCss, loginWarningRule, 'QA login source stylesheet is stale or missing');
