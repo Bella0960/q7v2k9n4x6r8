@@ -5,10 +5,11 @@ import { Script } from 'node:vm';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('QA Settings AI menu links to the original cloud push module', () => {
+test('QA Settings exposes the integrated cloud push control and retains its original module', () => {
   const settings = read('settings/settings.html');
-  assert.match(settings, /window\.location\.href='cloud-push\.html'/);
-  assert.match(settings, /<span class="t-cn">云端推送<\/span>/);
+  assert.match(settings, /云端推送/);
+  assert.match(settings, /pushSwitch/);
+  assert.match(settings, /shared\\/js\\/cloud-push-client\\.js/);
   assert.ok(existsSync(new URL('../settings/cloud-push.html', import.meta.url)));
 });
 
