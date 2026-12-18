@@ -35,7 +35,7 @@ try{
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',dialog=>dialog.accept());
   try{
-   await page.goto(new URL('settings/settings.html#api',base).href);
+   await page.goto(new URL('settings/backup-center.html#api',base).href);
    await page.locator('#api-tools-drawer summary').waitFor({state:'visible',timeout:12000});
    assert.equal(await page.locator('#btnApiExportProfiles').isVisible(),false,'export is hidden on the default API surface');
    await page.locator('#api-tools-drawer summary').click();
