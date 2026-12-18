@@ -1695,3 +1695,5 @@ NOT VERIFIED real cloud/MCP/MiniMax, hardware audio, Android/PWA, all module com
 
 ## MAO-MOBILE-INTEGRATION-1218
 Novel standalone route only per owner. Base 48b190317, direct transfer of integration ZIP with ef483394d safeguards. Existing desktop and legacy routes unchanged. Formal author key, shared PhoneAPI and chapter-specific snapshots. Confirmation archives removed items inside the existing root. Backup adds absent IDs without replacing existing works, global profile or version history. node tests/novel-workshop-bridge.test.cjs and node tests/mobile-novel.browser.cjs passed including four tabs x eight widths, readback, profile, readers, rename, delete and recovery, legacy edits, return. Chromium only. No live AI, hardware or release. Rollback by reverting standalone route, retain data.
+## MAO-LIFE-1218 preflight (D0)
+See ../architecture/round4-life-core/11-integration-boundaries.md for baseline, 63 baseline checks and reproduced wallet key collision. Runtime stopped pending ownership and migration decisions. No QA request.
