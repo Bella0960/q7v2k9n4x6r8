@@ -26,10 +26,21 @@ try {
   assert.equal(await page.locator('.screen[data-integrated-page="02"]').evaluate(el => el.inert), false);
 
   await page.goto(server.origin + '/index.html');
-  const beautyTile = page.locator('[data-href="settings/settings.html?page=09&sub=chat-beauty"]');
+  const beautyTile = page.locator('[data-href="beauty/beauty.html"]');
+  assert.equal(await beautyTile.count(), 1, 'desktop has one standalone chat beauty app entry');
   await beautyTile.click();
-  await page.waitForFunction(() => document.getElementById('sub-chat-beauty')?.classList.contains('active'));
+  await page.waitForURL(/\/beauty\/beauty\.html$/);
+  await page.waitForFunction(() => !!document.getElementById('btnRight'));
   console.log('PASS desktop-beauty-entry');
+
+  await page.locator('.back-btn').click();
+  await page.waitForURL(/\/index\.html$/);
+  console.log('PASS beauty-back-to-desktop');
+
+  await page.goto(server.origin + '/beauty/beauty.html');
+  await page.locator('.back-btn').click();
+  await page.waitForURL(/\/index\.html$/);
+  console.log('PASS beauty-direct-back-to-desktop');
 
   await page.goto(server.origin + '/theme-store/theme-store.html');
   await page.locator('[data-action="market-route"][data-id="appearance"]').first().click();

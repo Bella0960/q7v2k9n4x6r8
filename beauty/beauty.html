@@ -1167,7 +1167,16 @@ function leftAction(){
 }
 function goBack(){
   if (document.getElementById('editView').classList.contains('show')) showList();
-  else history.back();
+  else {
+    try {
+      var ref = document.referrer ? new URL(document.referrer) : null;
+      if (ref && ref.origin === location.origin && /\/index\.html$/.test(ref.pathname) && history.length > 1) {
+        history.back();
+        return;
+      }
+    } catch (e) {}
+    location.href = '../index.html';
+  }
 }
 function validatePresetCSS(css){
   if (!css || !css.trim()) return 'CSS 内容是空的，先粘贴或导入样式。';
