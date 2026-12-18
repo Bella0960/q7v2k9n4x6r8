@@ -53,6 +53,9 @@ function startServer() {
 const image = (label) => 'data:image/png;base64,' + label;
 
 const SEED = {
+  ai_custom_characters: JSON.stringify([{id:'iso_A',name:'甲'},{id:'iso_B',name:'乙'}]),
+  phone_groups: JSON.stringify([{id:'iso_G',groupName:'测试群',members:['iso_A','iso_B']}]),
+  chat_history_iso_G: JSON.stringify([{mid:'group-1',role:'received',memberId:'iso_B',text:'群聊独立消息',time:1}]),
   beauty_chat_global_v1: JSON.stringify({
     v: 1,
     updatedAt: 1,
@@ -84,9 +87,9 @@ const SEED = {
 async function waitForStyleValue(page, needle) {
   await page.waitForFunction(
     (value) => {
-      const el = document.getElementById('chat-messages');
+      const el = document.getElementById('p-chat');
       if (!el) return false;
-      return el.style.getPropertyValue('--chat-bg-image').indexOf(value) !== -1;
+      return el.style.backgroundImage.indexOf(value) !== -1;
     },
     needle,
     { timeout: 6000 }
@@ -144,11 +147,11 @@ async function main() {
 
   try {
     // 1. 全局聊天背景：无角色配置时 A/B 都显示全局图
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_A', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_A', { waitUntil: 'domcontentloaded' });
     await waitForStyleValue(page, 'GLOBALIMG');
     results.push('A 会话显示全局聊天背景');
 
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_B', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_B', { waitUntil: 'domcontentloaded' });
     await waitForStyleValue(page, 'GLOBALIMG');
     results.push('B 会话显示全局聊天背景');
 
@@ -160,66 +163,73 @@ async function main() {
         vars: { chatBg: 'idb-image:beauty_chat_bg_role_iso_A' }
       }));
     });
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_A', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_A', { waitUntil: 'domcontentloaded' });
     await waitForStyleValue(page, 'ROLEAIMG');
     results.push('A 会话优先显示角色专属背景');
 
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_B', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_B', { waitUntil: 'domcontentloaded' });
     await waitForStyleValue(page, 'GLOBALIMG');
     results.push('B 会话未被 A 的角色背景覆盖');
 
     // 3. 名片快照只在所属会话渲染
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_A', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_A', { waitUntil: 'domcontentloaded' });
     await waitForText(page, '卡片甲', true);
     results.push('A 会话渲染名片快照');
 
-    await page.goto(origin + '/chat/chat/chat-detail.html?id=iso_B', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?id=iso_B', { waitUntil: 'domcontentloaded' });
     await waitForText(page, 'B 会话的普通消息', true);
     assert.equal(await page.evaluate(() => document.body.innerText.includes('卡片甲')), false);
     results.push('B 会话不出现 A 的名片');
 
+    await page.goto(origin+'/chat/v21/r21.html?id=iso_G&type=group');
+    await waitForText(page,'群聊独立消息',true);
+    await waitForStyleValue(page,'GLOBALIMG');
+    assert.equal(await page.locator('#p-chat').innerText().then(t=>/卡片甲|B 会话的普通消息/.test(t)),false);
+    assert.equal(await page.evaluate(()=>window.MaoV21Chat.current().type),'group');
+    results.push('群聊没有混入单聊消息或专属背景');
+
     // 4. 聊天列表封面与我的主页封面互不覆盖
-    await page.goto(origin + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => {
-        const box = document.getElementById('coverBox');
+        const box = document.getElementById('homeCover');
         return !!box && box.style.backgroundImage.indexOf('CHATCOVER') !== -1;
       },
-      { timeout: 6000 }
+      undefined, { timeout: 6000 }
     );
-    assert.equal(await page.evaluate(() => document.getElementById('coverBox').style.backgroundImage.includes('HOMECOVER')), false);
+    assert.equal(await page.evaluate(() => document.getElementById('homeCover').style.backgroundImage.includes('HOMECOVER')), false);
     results.push('聊天列表显示自己的封面');
 
-    await page.goto(origin + '/chat/moments/my-moments.html', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?page=moments', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => {
-        const img = document.getElementById('coverImg');
-        return !!img && img.src.indexOf('HOMECOVER') !== -1;
+        const img = document.querySelector('#p-moments .moment-cover>.photo');
+        return !!img && img.style.backgroundImage.indexOf('HOMECOVER') !== -1;
       },
-      { timeout: 6000 }
+      undefined, { timeout: 6000 }
     );
-    assert.equal(await page.evaluate(() => document.getElementById('coverImg').src.includes('CHATCOVER')), false);
+    assert.equal(await page.evaluate(() => document.querySelector('#p-moments .moment-cover>.photo').style.backgroundImage.includes('CHATCOVER')), false);
     results.push('我的主页显示自己的封面');
 
     // 5. 编辑共享 myProfile.cover 后，两套独立封面保持不变
     await page.evaluate(() => {
       localStorage.setItem('myProfile', JSON.stringify({ nickname: '我', cover: 'data:image/png;base64,PROFILECOVER2' }));
     });
-    await page.goto(origin + '/chat/chat/chat.html', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => {
-        const box = document.getElementById('coverBox');
+        const box = document.getElementById('homeCover');
         return !!box && box.style.backgroundImage.indexOf('CHATCOVER') !== -1;
       },
-      { timeout: 6000 }
+      undefined, { timeout: 6000 }
     );
-    await page.goto(origin + '/chat/moments/my-moments.html', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/chat/v21/r21.html?page=moments', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(
       () => {
-        const img = document.getElementById('coverImg');
-        return !!img && img.src.indexOf('HOMECOVER') !== -1;
+        const img = document.querySelector('#p-moments .moment-cover>.photo');
+        return !!img && img.style.backgroundImage.indexOf('HOMECOVER') !== -1;
       },
-      { timeout: 6000 }
+      undefined, { timeout: 6000 }
     );
     results.push('编辑 myProfile.cover 不覆盖两套独立封面');
   } finally {

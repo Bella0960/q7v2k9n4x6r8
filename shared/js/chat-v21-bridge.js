@@ -657,7 +657,7 @@
     installR34MomentSync();
     installR34MemoSync();
     installR34MusicCommands();
-    installR34CoverSync();
+    // Apply the explicit list cover after the profile fallback.
 
     var profile = myProfile();
     var state = window.__MAO_V21_STATE__;
@@ -674,6 +674,7 @@
       if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
     }
 
+    installR34CoverSync();
     var initialSignature = profile.sign || profile.signature || profile.signatureText || '';
     if (initialSignature) {
       localStorage.setItem('v19.r31.signature', String(initialSignature).slice(0, 8));
@@ -845,6 +846,15 @@
 
   function installR21() {
     installAvatarBridge();
+    // Restore only the personal wallpaper in the existing Moments cover slot.
+    var personalCover = document.querySelector('#p-moments .moment-cover>.photo');
+    if (personalCover) {
+      try {
+        var ownCover = localStorage.getItem('my_home_cover_v1');
+        if (/^data:image\/(png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(ownCover || ''))
+          personalCover.style.backgroundImage = 'url("'+ownCover+'")';
+      } catch (_) { /* Retain the signed fallback. */ }
+    }
 
     var chatId = window.__MAO_V21_CHAT_ID__;
     var chatName = window.__MAO_V21_CHAT_NAME__;
@@ -871,7 +881,7 @@
         var own = readJSON('beauty_chat_' + active.id, null);
         var common = readJSON('beauty_chat_global_v1', null);
         var image = own?.vars?.chatBg || localStorage.getItem('chat_bg_' + active.id) || common?.vars?.chatBg;
-        if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id) {
+        if (image === 'idb-image:beauty_chat_bg_global' || image === 'idb-image:beauty_chat_bg_' + active.id || image === 'idb-image:beauty_chat_bg_role_' + active.id) {
           image = await window.MAOMAOWallpaperStore.getByKey(image.slice(10));
         }
         if (revision !== backgroundRead || runtime.current() !== active || page.style.backgroundImage) return;

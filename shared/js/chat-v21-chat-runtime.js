@@ -258,6 +258,7 @@
     }
     if (message.type === 'card') {
       view.type = 'card';
+      if (!message.text && message.card?.name) view.text = String(message.card.name);
       view.card = message.card || {
         name: message.name || '',
         title: message.title || '',

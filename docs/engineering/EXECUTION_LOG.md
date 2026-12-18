@@ -1729,3 +1729,5 @@ Edge desktop click and return passed. R3 handoff source and built page matched f
 Built desktop launch and return, legacy adapter preservation and full mobile novel suite passed. Old standalone URL retained for compatibility. Next archive.
 ## ROUND5-COUPLE: Integrate existing archive UI at canonical role route (rollback ad94a041738f23fed9f124c5b848ce2c4310e569)
 Source 4e41ab35c with current atomic save and role validation retained. 51 checks passed. Desktop return and growth browser at 375,390,430 passed before roleId alias addition. No V35 transaction. Next R21.
+## ROUND5-R21: Verify real chat surfaces and preserve scoped media (rollback c3d912f1e496de9de6a5f8cc28cb31140f1f2811)
+10 Edge assertions passed for role and group isolation, card snapshots and separate covers. No layout redesign. Next Life request and PWA checks.
