@@ -1942,22 +1942,113 @@ html[data-shell="1"] .date-toast{
 .v5-scene .scene-header > .v5-back:active,
 .v5-scene .scene-header > .v5-menu:active { color: #333 !important; }
 </style>
+<style id="scene-header-back-b">
+/* Header B — Independent Back Row: 数值来自用户最终原稿（.scene-header/.nav-row/.back-btn/.nav-code/
+   .id-row/.top-avatar-wrap/.avatar-frame(::before 01 / ::after L角标)/.top-avatar/.top-name/.scene-meta）。 */
+.v5-scene .scene-header.header-b {
+  position: absolute !important;
+  top: 0; left: 0; right: 0; z-index: 20;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 25px 15px !important;
+  pointer-events: none;
+}
+.v5-scene .scene-header.header-b * { pointer-events: auto; }
+.v5-scene .scene-header.header-b .nav-row {
+  display: flex; justify-content: space-between; align-items: center; min-height: 24px;
+  width: 100%;
+}
+.v5-scene .scene-header.header-b .back-btn {
+  font: 9px var(--mono) !important; letter-spacing: 1px !important; color: var(--muted) !important;
+  background: none; border: 0; padding: 0 !important; min-height: 32px;
+  cursor: pointer; text-align: left; white-space: nowrap;
+  text-decoration: none !important;
+  transition: color .25s;
+}
+.v5-scene .scene-header.header-b .back-btn:active { color: var(--accent) !important; }
+.v5-scene .scene-header.header-b .nav-code {
+  font: 8px var(--mono) !important; letter-spacing: 1.4px !important; color: var(--faint, #C0C0C0) !important;
+  white-space: nowrap; cursor: pointer; transition: color .25s;
+  background: none; border: 0; padding: 0; min-height: 32px;
+}
+.v5-scene .scene-header.header-b .nav-code:active { color: var(--accent) !important; }
+.v5-scene .scene-header.header-b .id-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%;
+}
+.v5-scene .scene-header.header-b .top-avatar-wrap {
+  display: flex; flex-direction: row; align-items: center; gap: 12px; min-width: 0; cursor: pointer;
+  background: transparent; border: 0; padding: 0;
+}
+.v5-scene .scene-header.header-b .avatar-frame {
+  position: relative; width: 36px; height: 36px; padding: 2px;
+  border: 1px solid var(--faint, #C0C0C0); border-radius: 0; flex-shrink: 0; overflow: visible;
+  background: transparent;
+}
+.v5-scene .scene-header.header-b .avatar-frame::before {
+  content: '01'; position: absolute; top: -10px; left: 0;
+  font: 6px var(--mono); color: var(--faint, #C0C0C0); letter-spacing: 1px;
+}
+.v5-scene .scene-header.header-b .avatar-frame::after {
+  content: ''; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px;
+  border-top: 1px solid var(--faint, #C0C0C0); border-right: 1px solid var(--faint, #C0C0C0);
+}
+.v5-scene .scene-header.header-b .top-avatar {
+  display: block; width: 100%; height: 100%; border-radius: 0;
+  background-size: cover; background-position: center;
+  filter: grayscale(100%) contrast(1.1);
+}
+.v5-scene .scene-header.header-b .top-name {
+  font: 13px var(--serif) !important; color: var(--ink) !important; letter-spacing: 1px !important;
+  text-shadow: 0 1px 2px var(--paper); white-space: nowrap;
+}
+.v5-scene .scene-header.header-b .scene-meta {
+  font: 8px var(--mono) !important; color: var(--accent) !important; letter-spacing: 1px !important;
+  display: flex; flex-direction: column; gap: 5px; text-align: right;
+  background: rgba(247, 247, 247, .6); padding: 6px; border-radius: 2px;
+  border: 0 !important; cursor: pointer; flex-shrink: 0; align-items: flex-end;
+}
+.v5-scene .scene-header.header-b .scene-meta span {
+  border-bottom: 1px dashed transparent; transition: .3s; white-space: nowrap;
+}
+.v5-scene .scene-header.header-b .scene-meta span:active { border-bottom-color: var(--accent); }
+@media (max-width: 360px) {
+  .v5-scene .scene-header.header-b { padding-left: 18px !important; padding-right: 18px !important; }
+  .v5-scene .scene-header.header-b .back-btn { font-size: 8px !important; }
+  .v5-scene .scene-header.header-b .nav-code { font-size: 7px !important; letter-spacing: 1px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v5-scene .scene-header.header-b .back-btn,
+  .v5-scene .scene-header.header-b .nav-code,
+  .v5-scene .scene-header.header-b .avatar-frame::before,
+  .v5-scene .scene-header.header-b .avatar-frame::after,
+  .v5-scene .scene-header.header-b .scene-meta span { transition: none !important; animation: none !important; }
+}
+</style>
 </head>
 <body>
 <div class="page sys-root v5-scene">
   <div class="scene-bg" id="sceneBg" aria-hidden="true"></div>
   <canvas class="snow-canvas" id="snowCanvas" aria-hidden="true"></canvas>
-  <header class="scene-header">
-    <button class="top-avatar-wrap" id="profileBtn" type="button" aria-label="角色资料">
-      <span class="avatar-frame"><span class="character-portrait top-avatar archive-gray-avatar" id="characterPortrait" aria-hidden="true"><span id="characterInitial"></span></span></span>
-      <span class="top-name" id="byName">TA</span>
-    </button>
-    <button class="scene-meta" id="sceneMeta" type="button" aria-label="赴约设置" title="赴约设置">
-      <span class="place" id="byMeta">SAPPORO / CAFE</span>
-      <span class="weather" id="weatherDisplay">面对面</span>
-    </button>
-    <a class="v5-back" id="backLink" href="../../index.html" aria-label="返回桌面">[ BACK ]</a>
-    <button class="v5-menu" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
+  <!-- 第四轮：Header B — Independent Back Row（用户 2026-12-19 提供的最终原稿逐项移植）
+       第一行：返回 + 工具标签；第二行：头像框（01 角标 + 右上 L 角）+ 角色名 + 场景天气 -->
+  <header class="scene-header header-b">
+    <div class="nav-row">
+      <a class="back-btn" id="backLink" href="../../index.html" aria-label="返回桌面">[ BACK ]</a>
+      <button class="nav-code" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
+    </div>
+    <div class="id-row">
+      <button class="top-avatar-wrap" id="profileBtn" type="button" aria-label="角色资料">
+        <span class="avatar-frame"><span class="character-portrait top-avatar archive-gray-avatar" id="characterPortrait" aria-hidden="true"><span id="characterInitial"></span></span></span>
+        <span class="top-name" id="byName">TA</span>
+      </button>
+      <button class="scene-meta" id="sceneMeta" type="button" aria-label="赴约设置" title="赴约设置">
+        <span class="place" id="byMeta">SAPPORO / CAFE</span>
+        <span class="weather" id="weatherDisplay">面对面</span>
+      </button>
+    </div>
   </header>
   <h1 class="title" id="dateTitle" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;">线下模式</h1>
   <div class="scene-quote-slot" id="byline"><div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div></div>

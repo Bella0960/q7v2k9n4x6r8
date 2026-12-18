@@ -521,11 +521,15 @@
     var list = raw === null ? [] : JSON.parse(raw);
     if (!Array.isArray(list)) return { ok: false, code: 'INVALID_MOMENTS' };
     var now = Date.now();
+    // 发布者数据源：默认本人（myProfile）；允许角色作为发布者时由调用方传入
+    // authorId/author/avatar/byAI（来自当前账号正式角色库，绝不使用演示角色）。
+    var authorId = input.authorId != null && String(input.authorId).trim() ? String(input.authorId) : 'me';
+    var isSelf = authorId === 'me';
     var post = {
-      id: 'moment_me_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
-      authorId: 'me',
-      author: profile().name,
-      avatar: profile().raw.avatar || profile().raw.avatarUrl || '',
+      id: (isSelf ? 'moment_me_' : 'moment_role_') + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
+      authorId: authorId,
+      author: isSelf ? profile().name : String(input.author || '').trim() || authorId,
+      avatar: isSelf ? (profile().raw.avatar || profile().raw.avatarUrl || '') : String(input.avatar || ''),
       content: text,
       sub: String(input.sub || ''),
       images: images,
@@ -535,7 +539,7 @@
       liked: false,
       comments: 0,
       commentList: [],
-      byAI: false,
+      byAI: !isSelf,
       visibility: input.visibility || 'public'
     };
     writeMoments([post].concat(list));

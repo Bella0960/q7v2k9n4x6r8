@@ -54,6 +54,11 @@ try {
     });
   }
   async function openRoleProfile() {
+    // 第四轮恢复原稿 00 设置目录 › 01—07 结构：先展开 00 设置目录，再展开 01 角色与记忆。
+    const idx = page.locator('#p-chatSettings.active .folder.settings-index-root > .folder-head');
+    if (!(await idx.evaluate(el => el.parentElement.classList.contains('open')))) await idx.click();
+    const f01 = page.locator('#p-chatSettings.active .folder.settings-index-root .folder-head', { hasText: '角色与记忆' });
+    if (!(await f01.evaluate(el => el.parentElement.classList.contains('open')))) await f01.click();
     await page.locator('#p-chatSettings.active .setting-row', { hasText: '角色资料' }).click();
     await page.locator('#overlay.active').waitFor({ state: 'visible' });
     const text = await page.locator('#overlayContent').innerText();

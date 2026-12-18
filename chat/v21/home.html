@@ -836,9 +836,16 @@ syncLyricEffect();
 .r34-restore button{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:34px;font:12px var(--serif);letter-spacing:.7px;color:#777}.r34-restore button span:last-child{font:10px var(--mono)}
 @media(max-width:350px){.memo-head{gap:4px}.memo-count{font-size:7px;letter-spacing:0}.memo-add{margin-left:0}}
 @media(prefers-reduced-motion:reduce){.drawer-open .sig-word span{animation:none}.memo-row .memo-circle,.memo-row .memo-circle::after,.memo-ink{transition:none!important}}
-/* R35: align the name/time row with the portrait photo center; avatar size and position stay untouched. */
-#p-home .conversation{align-items:flex-start}
-#p-home .conversation .data{padding-top:17.5px}
+/* 第四轮：聊天首页列表对齐恢复 R21 原稿（头像/名称/时间/摘要同一行内居中基线，不再让头像偏上、名称偏下）。
+   数值逐条取自 V19-R21(2).html：#p-home .conversation / .name / .preview / .time。 */
+#p-home .conversation{align-items:center;min-height:76px;padding:12px 0}
+#p-home .conversation .data{padding-top:0;gap:8px}
+#p-home .conversation .name{font:15px var(--serif);letter-spacing:1.5px}
+#p-home .conversation .preview{font:12px/1.8 var(--serif);letter-spacing:1px}
+#p-home .conversation .time{font-size:8px;letter-spacing:.7px;margin-left:8px}
+#p-home .conversation .portrait{width:38px;flex-shrink:0}
+#p-home .conversation .portrait .photo{background-color:#dedede}
+#p-home .conversation .data>span:first-child{align-items:baseline}
 </style>
 <script id="r34-script">
 const hiddenKey='v19.r34.drawer.hidden';let hiddenModules=new Set();try{const a=JSON.parse(localStorage.getItem(hiddenKey)||'[]');if(Array.isArray(a))hiddenModules=new Set(a.filter(k=>modules.some(m=>m.dataset.module===k)))}catch(e){}

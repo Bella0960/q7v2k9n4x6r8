@@ -211,7 +211,7 @@
       return '<label class="sheet-row v21-group-pick" style="display:flex;align-items:center;gap:14px;padding:15px 0;min-height:66px">' +
         '<span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
         '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:7px">' +
-        '<span style="display:block;line-height:1.45">' + esc(name) + '</span>' +
+        '<span class="v21-group-pick-name serif" style="display:block;font-family:var(--serif,\'Songti SC\',\'STSong\',\'Noto Serif SC\',\'SimSun\',serif);font-size:13px;font-weight:400;letter-spacing:1px;line-height:1.45;color:var(--ink,#111)">' + esc(name) + '</span>' +
         (handle ? '<span class="mono muted" style="display:block;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(handle) + '</span>' : '') +
         '</span>' +
         '<input type="checkbox" data-v21-group-member value="' + esc(role.id) + '" style="width:auto" aria-label="选择 ' + esc(name) + '">' +
@@ -554,6 +554,221 @@
         '<button class="primary" onclick="location.href=\'../../worldbook/worldbook/worldbook.html?id=' + encodeURIComponent(active.id) + '\'">[ 打开世界书 ]</button></div>');
     };
 
+/* ---------- 第四轮：单聊对话设置完整恢复（R21 原稿 00 设置目录 › 01—07） ----------
+     * 原稿来源：chat/v21/r21.html 第 297 行 create('chatSettings') 与 V19-R21(2).html。
+     * 全部 01—07 板块、每板块全部子项、顺序、名称、默认值与原稿逐项一致；
+     * 每项持久化到 v21_chat_settings_<roleId>（沿用既有存储键，不新建重复存储）。 */
+    function rerenderChatSettings() {
+      var openFolders = [];
+      document.querySelectorAll('#p-chatSettings .folder.open .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
+      window.v21RenderChatSettings();
+      document.querySelectorAll('#p-chatSettings .folder').forEach(function (folder) {
+        var title = folder.querySelector('.folder-title');
+        if (title && openFolders.indexOf(title.textContent) >= 0) folder.classList.add('open');
+        try { if (typeof window.syncDrawer === 'function') window.syncDrawer(folder); } catch (_) {}
+      });
+    }
+    function r4SettingsRaw(id) { var s = readJSON(settingStorageKey(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4Bool(raw, key, def) { return raw[key] === undefined ? !!def : !!raw[key]; }
+    var R4_DISPLAY = {
+      contextCount: function (v) { return String(v).replace(' 条', ''); },
+      bubbleMode: function (v) { return ({ '自动': 'AUTO', '单条': 'SINGLE', '连续多条': 'MULTI' })[v] || v; },
+      timeAwareness: function (v) { return ({ '真实时间': 'REAL', '关闭': 'OFF', '虚拟时间': 'VIRTUAL' })[v] || v; },
+      soundMode: function (v) { return ({ '跟随全局默认': 'DEFAULT', '静音': 'MUTE' })[v] || v; }
+    };
+    function r4Choice(raw, key, def) {
+      var v = raw[key] === undefined ? def : raw[key];
+      var f = R4_DISPLAY[key];
+      return '[ ' + (f ? f(v) : v) + ' ]';
+    }
+    function r4EmitChange(id, key, value) {
+      try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
+      try { window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: key, value: value } })); } catch (_) {}
+    }
+    window.v21R4Toggle = function (id, key, def) {
+      var saved = r4SettingsRaw(id);
+      saved[key] = !r4Bool(saved, key, def);
+      writeJSON(settingStorageKey(id), saved);
+      rerenderChatSettings();
+      r4EmitChange(id, key, saved[key]);
+    };
+    window.v21R4Pick = function (id, key, title, options) {
+      var saved = r4SettingsRaw(id);
+      var current = saved[key];
+      var html = '<div class="sysheader"><span>CHAT SETTING</span><span>SELECT</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">' + esc(title) + '</p>';
+      (options || []).forEach(function (option, i) {
+        var on = current !== undefined && String(current) === String(option);
+        html += '<button type="button" class="setting-row" data-i="' + String(i + 1).padStart(2, '0') + '" onclick="window.v21R4Set(\'' + esc(id) + '\',\'' + key + '\',\'' + String(option).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">' +
+          '<span>' + esc(option) + '</span><span class="value">' + (on ? '[ ✓ ]' : '[ ]') + '</span></button>';
+      });
+      html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+      showOverlay(html);
+    };
+    window.v21R4Set = function (id, key, value) {
+      var saved = r4SettingsRaw(id);
+      saved[key] = value;
+      writeJSON(settingStorageKey(id), saved);
+      closeOverlay();
+      rerenderChatSettings();
+      r4EmitChange(id, key, value);
+    };
+    /* 01 双方备注：正式读写既有 chat_alias_<roleId>（{myAlias, roleAlias}） */
+    window.v21R4Alias = function (id) {
+      var alias = readJSON('chat_alias_' + id, {}) || {};
+      showOverlay('<div class="sysheader"><span>ALIAS</span><span>SELECT</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">双方备注</p>' +
+        '<label class="archive-field">我的备注<input id="aliasMine" placeholder="…" value="' + esc(alias.myAlias || '') + '"></label>' +
+        '<label class="archive-field">对方备注<input id="aliasOther" placeholder="…" value="' + esc(alias.roleAlias || alias.otherAlias || '') + '"></label>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SaveAlias(\'' + esc(id) + '\')">[ SAVE ]</button></div>');
+    };
+    window.v21R4SaveAlias = function (id) {
+      var mine = (document.getElementById('aliasMine') || {}).value || '';
+      var other = (document.getElementById('aliasOther') || {}).value || '';
+      var alias = readJSON('chat_alias_' + id, {}) || {};
+      alias.myAlias = mine.trim();
+      alias.roleAlias = other.trim();
+      writeJSON('chat_alias_' + id, alias);
+      closeOverlay();
+      rerenderChatSettings();
+      try { if (typeof window.syncChatTitle === 'function') window.syncChatTitle(); } catch (_) {}
+      r4EmitChange(id, 'alias', alias);
+      toast('备注已保存');
+    };
+    /* 通用确认浮层（沿用 R21 原稿 confirmAction 的居中确认外观） */
+    window.v21R4Confirm = function (title, text, actionKey) {
+      window.__v21R4PendingAction = actionKey;
+      showOverlay('<div class="sysheader"><span>CONFIRM</span><span>LOCAL</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.9;margin:12px 0">' + esc(title) + '</p>' +
+        '<p class="sub" style="line-height:1.9">' + esc(text) + '</p>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4ConfirmGo()">[ CONFIRM ]</button></div>');
+    };
+    window.v21R4ConfirmGo = function () {
+      var key = window.__v21R4PendingAction; window.__v21R4PendingAction = '';
+      closeOverlay();
+      if (!key) return;
+      if (String(key).indexOf('transferOwner:') === 0) {
+        var newOwner = String(key).slice('transferOwner:'.length);
+        var g = activeGroup(); if (!g) return;
+        var updatedOwner = updateGroup(groupId(g), function (grp) {
+          (Array.isArray(grp.members) ? grp.members : []).forEach(function (m) {
+            if (!m) return;
+            var mid = String(m.id || m.roleId);
+            m.role = mid === newOwner ? 'owner' : (m.role === 'owner' ? 'member' : m.role);
+          });
+        });
+        if (updatedOwner) { try { refreshRuntimeGroup(updatedOwner); } catch (_) {} toast('群主已转让'); window.v21RenderGroupSettings(); }
+        return;
+      }
+      if (key === 'clearChat') window.v21R4ClearChat();
+      else if (key === 'deleteChat') window.v21R4DeleteChat();
+      else if (key === 'blockRole') window.v21R4BlockRole();
+    };
+    window.v21R4ClearChat = function () {
+      var active = activeConversation(); if (!active) return;
+      var id = active.id;
+      var initial = readJSON('chat_history_' + id, []);
+      if (!Array.isArray(initial)) initial = [];
+      if (!initial.length) { toast('当前对话没有聊天记录'); return; }
+      if (!window.ChatHistoryAtomic || typeof window.ChatHistoryAtomic.replaceIfUnchanged !== 'function') { toast('本地记录暂时无法清空'); return; }
+      window.ChatHistoryAtomic.replaceIfUnchanged(String(id), initial, []).then(function (res) {
+        if (!res || res.ok === false) { toast('聊天记录已变化，请重试'); return; }
+        try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
+        toast('聊天记录已清空');
+      }).catch(function () { toast('本地记录暂时无法清空'); });
+    };
+    window.v21R4Danger = function () {
+      var active = activeConversation(); if (!active) return;
+      var blocked = r4SettingsRaw(active.id).blocked === true;
+      showOverlay('<div class="sysheader"><span>MANAGE</span><span>ARCHIVE</span></div>' +
+        '<button class="setting-row" onclick="closeOverlay();window.v21R4Confirm(\'拉黑该角色？\',\'拉黑只标记关系状态，不会删除聊天记录。\',\'blockRole\')"><span>拉黑 TA</span><span class="value">' + (blocked ? '[ 已拉黑 ]' : '[ SELECT ]') + '</span></button>' +
+        '<button class="setting-row" onclick="closeOverlay();window.v21R4Confirm(\'删除该会话？\',\'将清空当前对话的本地聊天记录；角色资料不会被删除。\',\'deleteChat\')"><span>删除会话</span><span class="value">[ SELECT ]</span></button>' +
+        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
+    };
+    window.v21R4BlockRole = function () {
+      var active = activeConversation(); if (!active) return;
+      var saved = r4SettingsRaw(active.id);
+      saved.blocked = saved.blocked !== true;
+      writeJSON(settingStorageKey(active.id), saved);
+      r4EmitChange(active.id, 'blocked', saved.blocked);
+      toast(saved.blocked ? '已拉黑（聊天记录保留）' : '已取消拉黑');
+    };
+    window.v21R4DeleteChat = function () {
+      var active = activeConversation(); if (!active) return;
+      var id = active.id;
+      var initial = readJSON('chat_history_' + id, []);
+      if (!Array.isArray(initial)) initial = [];
+      if (!window.ChatHistoryAtomic || typeof window.ChatHistoryAtomic.replaceIfUnchanged !== 'function') { toast('本地记录暂时无法删除'); return; }
+      window.ChatHistoryAtomic.replaceIfUnchanged(String(id), initial, []).then(function (res) {
+        if (!res || res.ok === false) { toast('聊天记录已变化，请重试'); return; }
+        try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
+        if (typeof window.go === 'function') window.go('home', true);
+        toast('会话已删除');
+      }).catch(function () { toast('本地记录暂时无法删除'); });
+    };
+    /* 07 导出聊天记录：真实读取当前对话历史并生成本地 TXT 文件 */
+    window.v21R4ExportChat = function () {
+      var active = activeConversation(); if (!active) return;
+      var list = readJSON('chat_history_' + active.id, []);
+      if (!Array.isArray(list) || !list.length) { toast('当前对话没有可导出的聊天记录'); return; }
+      var lines = [];
+      lines.push('MAOMAO 聊天记录导出');
+      lines.push('对话：' + (active.name || active.id));
+      lines.push('时间：' + new Date().toLocaleString('zh-CN'));
+      lines.push('');
+      list.forEach(function (m) {
+        if (!m || typeof m !== 'object' || m.hiddenInV21 === true) return;
+        var who = (m.role === 'user' || m.from === 'me') ? (profileName() || '我') : (m.name || m.authorName || active.name || '对方');
+        var when = m.time ? new Date(m.time).toLocaleString('zh-CN') : '';
+        var body = m.text != null ? String(m.text) : (m.content != null ? String(m.content) : '[' + (m.type || '消息') + ']');
+        if (m.type === 'voice') body = '[语音 ' + (m.duration || m.voiceDuration || 0) + '秒] ' + (m.transcript || '');
+        if (m.type === 'packet') body = '[红包] ¥' + (m.amount != null ? Number(m.amount).toFixed(2) : '');
+        if (m.type === 'transfer') body = '[转账] ¥' + (m.amount != null ? Number(m.amount).toFixed(2) : '');
+        if (m.type === 'card' && m.card) body = '[名片] ' + (m.card.name || '');
+        if (m.type === 'location') body = '[位置] ' + (m.text || m.address || '');
+        if (m.type === 'file' && m.file) body = '[文件] ' + (m.file.name || '');
+        lines.push('[' + when + '] ' + who + '：' + body);
+      });
+      var text = lines.join('\n');
+      var safeName = String(active.name || 'chat').replace(/[\\/:*?"<>|]/g, '_');
+      try {
+        var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = safeName + '_聊天记录.txt';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (_) {} }, 3000);
+        toast('已导出 TXT 聊天记录');
+      } catch (_) {
+        v21ChatSettingInfo('导出聊天记录', text.slice(0, 4000));
+      }
+    };
+    /* 04 模拟来电：本机本地状态机（不伪造真实来电，不写入聊天记录） */
+    window.v21R4Incoming = function () {
+      var active = activeConversation(); if (!active) return;
+      var role = active.entity || roleById(active.id) || {};
+      var avatar = role.avatar || role.avatarUrl || role.portrait || '';
+      showOverlay('<div class="sysheader"><span>INCOMING CALL</span><span>LOCAL TEST</span></div>' +
+        '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(avatar) + '></span>' +
+        '<div><div class="serif" style="font-size:20px">' + esc(roleName(role) || active.name) + '</div><span class="sub">模拟来电 · 本机测试</span></div></div>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ DECLINE ]</button>' +
+        '<button type="button" class="primary" onclick="closeOverlay();window.startCall(\'voice\')">[ ACCEPT ]</button></div>');
+    };
+    window.v21R4Footprints = function (id) {
+      var list = readJSON('chat_footprints_' + id, []);
+      var text = Array.isArray(list) && list.length ? list.slice(-12).map(function (f) {
+        return '· ' + (f && (f.text || f.title || f.note) || '');
+      }).filter(function (s) { return s.length > 2; }).join('\n') : '当前对话还没有足迹记录。';
+      v21ChatSettingInfo('足迹', text);
+    };
+    window.v21R4Mask = function (id) {
+      var masks = readJSON('chat_masks_' + id, []);
+      var text = Array.isArray(masks) && masks.length ? masks.map(function (m) { return '· ' + (m && (m.name || m.title) || ''); }).join('\n') : '当前对话还没有面具设定。面具用于角色在特定场景下的身份与称呼切换。';
+      v21ChatSettingInfo('面具', text);
+    };
+
     window.v21RenderChatSettings = function () {
       var page = document.getElementById('p-chatSettings');
       if (!page) return;
@@ -567,38 +782,85 @@
       var name = roleName(role) || active.name;
       // 身份区属于「我」：读本人在当前会话的身份（会话专属备注优先，其次 myProfile），不再写聊天对象资料。
       var self = selfIdentity(active.id);
-      var state = chatSettingsState(active.id);
+      var st = chatSettingsState(active.id);
+      var saved = r4SettingsRaw(active.id);
+      var alias = readJSON('chat_alias_' + active.id, {}) || {};
+      var hasAlias = !!(String(alias.myAlias || '').trim() || String(alias.roleAlias || alias.otherAlias || '').trim());
+      var idJs = String(active.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       var rowHtml = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
-      var folderHtml = function (i, title, en, rows, open) {
-        return '<div class="folder' + (open ? ' open' : '') + '"><button type="button" class="folder-head" onclick="toggleOpen(this.parentElement)">' +
+      var tg = function (key, def, i, label) {
+        return rowHtml(i, label, r4Bool(saved, key, def) ? '[ ON ]' : '[ OFF ]', 'window.v21R4Toggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+      };
+      var pk = function (key, def, i, label, options) {
+        var opts = options.map(function (o) { return "'" + String(o).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }).join(',');
+        return rowHtml(i, label, r4Choice(saved, key, def), 'window.v21R4Pick(\'' + idJs + '\',\'' + key + '\',\'' + label.replace(/'/g, "\\'") + '\',[' + opts + '])');
+      };
+      var folderHtml = function (i, title, en, rows, open, cls) {
+        return '<div class="folder' + (open ? ' open' : '') + (cls ? ' ' + cls : '') + '"><button type="button" class="folder-head" onclick="toggleOpen(this.parentElement)">' +
           '<span class="folder-title"><small>' + i + '</small>' + title + '<small>' + en + '</small></span><span class="folder-sign">+</span></button>' +
           '<div class="drawer"><div>' + rows + '</div></div></div>';
       };
+      var f01 = folderHtml('01', '角色与记忆', 'MEMORY',
+        rowHtml('01', '角色资料', '[ VIEW ]', "window.viewProfile('" + String(name).replace(/'/g, "\\'") + "')") +
+        rowHtml('02', '记忆空间', '[ ARCHIVE ]', 'window.v21ShowMemories()') +
+        rowHtml('03', '挂载世界书', '[ VIEW ]', 'window.v21ShowWorldbooks()') +
+        tg('proactive', true, '04', '主动联系') +
+        pk('contextCount', '20 条', '05', '上下文条数', ['10 条', '20 条', '30 条', '50 条']) +
+        pk('memorySummary', '最近 30 条记录', '06', '记忆总结', ['最近 30 条记录', '最近 100 条记录', '全部记录']) +
+        tg('walletRead', false, '07', '角色钱包活动读取权限'));
+      var f02 = folderHtml('02', '消息偏好', 'NOTIFY',
+        tg('autoChat', false, '01', '自动聊天') +
+        tg('multiBubble', true, '02', '多气泡') +
+        rowHtml('03', '消息免打扰', st.mute ? '[ ON ]' : '[ OFF ]', "window.v21ChatSettingPick('消息免打扰','mute',[{label:'开启',value:true},{label:'关闭',value:false}])") +
+        rowHtml('04', '置顶对话', st.pinned ? '[ ON ]' : '[ OFF ]', "window.v21SaveChatSetting('" + idJs + "','pinned'," + (st.pinned ? 'false' : 'true') + ")") +
+        pk('timeAwareness', '真实时间', '05', '时间感知', ['关闭', '真实时间', '虚拟时间']) +
+        pk('stickerScope', '角色表情', '06', '挂载表情包', ['角色表情', '全部表情']) +
+        pk('bubbleMode', '自动', '07', '回复气泡模式', ['自动', '单条', '连续多条']) +
+        pk('soundMode', '跟随全局默认', '08', '消息音效', ['跟随全局默认', '静音']));
+      var f03 = folderHtml('03', '归档', 'ARCHIVE',
+        rowHtml('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
+        rowHtml('02', '聊天背景', '[ VIEW ]', "go('wallpaper')") +
+        rowHtml('03', '共享文件', '[ FILES ]', "go('files')") +
+        rowHtml('04', '清空聊天记录', '[ CLEAR ]', "window.v21R4Confirm('清空聊天记录？','仅清空当前对话的本地聊天记录，角色资料与记忆不会被删除。','clearChat')"));
+      var f04 = folderHtml('04', '通话', 'CALL',
+        rowHtml('01', '语音通话', '[ VOICE ]', "window.startCall('voice')") +
+        rowHtml('02', '视频通话', '[ VIDEO ]', "window.startCall('video')") +
+        rowHtml('03', '模拟来电', '[ TEST ]', 'window.v21R4Incoming()') +
+        tg('autoCall', false, '04', '自动来电') +
+        pk('callMode', '跟随全局设置', '05', '通话设置', ['跟随全局设置', '语音通话', '视频通话']));
+      var f05 = folderHtml('05', '基本设置', 'BASIC',
+        rowHtml('01', '双方备注', hasAlias ? '[ 已设定 ]' : '[ EDIT ]', 'window.v21R4Alias(\'' + idJs + '\')') +
+        rowHtml('02', '头像管理', '[ VIEW ]', "go('avatarArchive')") +
+        tg('chatAvatar', false, '03', '聊天头像') +
+        tg('textSnow', true, '04', '文字积雪'));
+      var f06 = folderHtml('06', '动态与主动互动', 'SOCIAL',
+        tg('autoPost', false, '01', '自动发动态') +
+        pk('contactInterval', '24 小时', '02', '最短联系间隔', ['24 小时', '48 小时', '72 小时']) +
+        tg('followUp', false, '03', '自然追问') +
+        tg('autoCommentMoments', false, '04', '自动评论我的动态') +
+        tg('roleAutoInteract', false, '05', '角色自动互动') +
+        pk('moments', '开启', '07', '时刻', ['开启', '关闭']));
+      var f07 = folderHtml('07', '聊天工具', 'TOOLS',
+        rowHtml('01', '足迹', '[ VIEW ]', 'window.v21R4Footprints(\'' + idJs + '\')') +
+        rowHtml('02', '面具', '[ VIEW ]', 'window.v21R4Mask(\'' + idJs + '\')') +
+        rowHtml('03', '导出聊天记录', '[ TXT ]', 'window.v21R4ExportChat()'));
+      var danger = '<div class="danger-zone"><button type="button" class="danger" onclick="window.v21R4Danger()">[ MANAGE ]</button></div>';
       var html = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Chat Settings</span><span></span></header>' +
         '<div class="scroll">' +
         '<div class="hero"><div class="photo forest"></div><div class="hero-title">对话设置<small>PERSONAL ARCHIVE</small></div></div>' +
         '<div class="pad" style="padding-top:0">' +
-        '<div class="profile-sheet" data-identity="self"><span class="small-avatar photo photo-gray"' + photoStyle(self.avatar) + '></span>' +
-        '<div><div class="serif" id="settingsName" style="font-size:22px;letter-spacing:2px">' + esc(self.name) + '</div>' +
-        '<span class="sub">' + esc(self.handle) + '</span></div></div>' +
-        folderHtml('01', '角色与赴约', 'ROLE / DATE',
-          rowHtml('01', '角色资料', '[ VIEW ]', "window.viewProfile('" + String(name).replace(/'/g, "\\'") + "')") +
-          rowHtml('02', '去线下赴约', '[ OPEN ]', "window.openRoleDate('settings')") +
-          rowHtml('03', '记忆空间', '[ VIEW ]', 'window.v21ShowMemories()') +
-          rowHtml('04', '挂载世界书', '[ VIEW ]', 'window.v21ShowWorldbooks()'), true) +
-        folderHtml('02', '对话与提醒', 'CHAT PREFS',
-          rowHtml('01', '置顶对话', state.pinned ? '[ ON ]' : '[ OFF ]', "window.v21SaveChatSetting('" + esc(active.id) + "','pinned'," + (state.pinned ? 'false' : 'true') + ")") +
-          rowHtml('02', '消息免打扰', state.mute ? '[ ON ]' : '[ OFF ]', "window.v21SaveChatSetting('" + esc(active.id) + "','mute'," + (state.mute ? 'false' : 'true') + ")") +
-          rowHtml('03', '长按消息操作', state.longpress.toUpperCase(), "window.v21ChatSettingPick('长按消息操作','longpress',[{label:'打开功能菜单',value:'menu'},{label:'翻译',value:'translate'},{label:'复制',value:'copy'},{label:'引用',value:'quote'}])") +
-          rowHtml('04', '流式输出', state.stream ? '[ ON ]' : '[ OFF ]', "window.v21ChatSettingPick('流式输出','stream',[{label:'开启',value:true},{label:'关闭',value:false}])")) +
-        folderHtml('03', '外观与工具', 'APPEARANCE',
-          rowHtml('01', '聊天美化', '[ OPEN ]', "location.href='../../beauty/beauty.html?role=" + encodeURIComponent(active.id) + "&from=chat'") +
-          rowHtml('02', '聊天背景', '[ OPEN ]', "location.href='../../beauty/beauty.html?role=" + encodeURIComponent(active.id) + "&from=chat'") +
-          rowHtml('03', '模型与上下文', '[ VIEW ]', "window.v21ChatSettingInfo('模型与上下文', '上下文条数、回复语言与模型配置由「设置 › 模型与 API」统一管理。当前对话按角色配置调用正式聊天服务。')")) +
+        '<button class="profile-sheet" type="button" disabled><span class="small-avatar photo photo-gray"' + photoStyle(self.avatar) + '></span>' +
+        '<span><span class="serif" style="font-size:22px;letter-spacing:2px;display:block" id="settingsName">' + esc(self.name) + '</span>' +
+        '<span class="sub">' + esc(self.handle) + '</span></span></button>' +
+        folderHtml('00', '设置目录', 'SETTINGS INDEX', f01 + f02 + f03 + f04 + f05 + f06 + f07 + danger, true, 'settings-index-root') +
         '</div></div>';
       page.innerHTML = html;
+      var card = page.querySelector('#p-chatSettings .profile-sheet, .profile-sheet');
+      if (card) card.dataset.identity = 'self';
+      var drawer = page.querySelector('.folder.settings-index-root > .drawer');
+      if (drawer) { drawer.inert = false; drawer.setAttribute('aria-hidden', 'false'); }
     };
 
     function formalFolder(title, en, inner, open) {
@@ -626,6 +888,236 @@
     };
 
     /* ---------- Group settings / manage / notices ---------- */
+/* ---------- 第四轮：群聊对话设置完整恢复（R21 原稿 01—04 + b3 挂载世界书） ---------- */
+    function r4GroupRaw(id) { var s = readJSON('v21_group_settings_' + String(id), {}); return s && typeof s === 'object' ? s : {}; }
+    function r4GroupToggle(id, key, def) {
+      var saved = r4GroupRaw(id);
+      saved[key] = saved[key] === undefined ? !def : !saved[key];
+      writeJSON('v21_group_settings_' + String(id), saved);
+      window.v21RenderGroupSettings();
+      r4EmitChange(id, key, saved[key]);
+    }
+    function r4GroupPick(id, key, title, options) {
+      var saved = r4GroupRaw(id);
+      var current = saved[key];
+      var html = '<div class="sysheader"><span>GROUP SETTING</span><span>SELECT</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">' + esc(title) + '</p>';
+      (options || []).forEach(function (option, i) {
+        var on = current !== undefined && String(current) === String(option);
+        html += '<button type="button" class="setting-row" data-i="' + String(i + 1).padStart(2, '0') + '" onclick="window.v21R4GroupSet(\'' + esc(id) + '\',\'' + key + '\',\'' + String(option).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">' +
+          '<span>' + esc(option) + '</span><span class="value">' + (on ? '[ ✓ ]' : '[ ]') + '</span></button>';
+      });
+      html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+      showOverlay(html);
+    }
+    window.v21R4GroupSet = function (id, key, value) {
+      var saved = r4GroupRaw(id);
+      saved[key] = value;
+      writeJSON('v21_group_settings_' + String(id), saved);
+      closeOverlay();
+      window.v21RenderGroupSettings();
+      r4EmitChange(id, key, value);
+    };
+    window.r4GroupToggle = r4GroupToggle;
+    window.r4GroupPick = r4GroupPick;
+
+    window.v21R4GroupNick = function () {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      var value = String((group.preferences && group.preferences.myNickname) || r4GroupRaw(id).myNickname || '').trim();
+      showOverlay('<div class="sysheader"><span>NICKNAME</span><span>EDIT</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">我在本群的昵称</p>' +
+        '<label class="archive-field">群内昵称<input id="v21GroupNickInput" maxlength="24" placeholder="留空则使用我的昵称" value="' + esc(value) + '"></label>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4GroupNickSave()">[ SAVE ]</button></div>', true);
+    };
+    window.v21R4GroupNickSave = function () {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      var input = document.getElementById('v21GroupNickInput');
+      var value = input ? input.value.trim() : '';
+      var saved = r4GroupRaw(id); saved.myNickname = value;
+      writeJSON('v21_group_settings_' + String(id), saved);
+      var updated = updateGroup(id, function (g) {
+        if (!g.preferences || typeof g.preferences !== 'object') g.preferences = {};
+        g.preferences.myNickname = value;
+      });
+      closeOverlay();
+      if (updated) { try { refreshRuntimeGroup(updated); } catch (_) {} }
+      window.v21RenderGroupSettings();
+      toast(value ? '群昵称已保存' : '已恢复使用我的昵称');
+    };
+
+    window.v21R4GroupMemory = function () {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      var list = readJSON('chat_memories_' + id, []);
+      if (!Array.isArray(list) || !list.length) list = readJSON('group_memories_' + id, []);
+      var text = Array.isArray(list) && list.length ? list.slice(-10).map(function (m) {
+        return '· ' + String(m && (m.content || m.text) || '').trim();
+      }).filter(function (s) { return s.length > 2; }).join('\n') : '当前群聊还没有共同的记忆记录。';
+      v21ChatSettingInfo('群聊记忆空间', text);
+    };
+
+    window.v21R4GroupWorldbooks = function () {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      var saved = r4GroupRaw(id);
+      var bound = arrayOfWorldbookNames(saved.worldbook || group.worldbooks || group.worldBookNames);
+      showOverlay('<div class="sysheader"><span>WORLD BOOK</span><span>GROUP</span></div>' +
+        '<p class="serif" style="font-size:15px;margin-bottom:10px">挂载世界书</p>' +
+        '<p class="sub" style="line-height:1.9;white-space:pre-wrap">' + esc(bound.length ? bound.join('\n') : '当前群聊尚未挂载世界书。') + '</p>' +
+        '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
+        '<button class="primary" onclick="location.href=\'../../worldbook/worldbook/worldbook.html\'">[ 打开世界书 ]</button></div>');
+    };
+    function arrayOfWorldbookNames(value) {
+      var list = value;
+      if (!Array.isArray(list)) list = list ? [list] : [];
+      return list.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title || x.id)) || ''; }).filter(Boolean);
+    }
+
+    window.v21R4GroupQr = function () {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      showOverlay('<div class="sysheader"><span>GROUP QR</span><span>LOCAL</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(groupName(group)) + '</p>' +
+        '<p class="sub" style="line-height:1.9;word-break:break-all">群标识：' + esc(id) + '</p>' +
+        '<p class="sub" style="line-height:1.9">群二维码仅用于本机识别该群聊，不包含任何真实个人信息。</p>' +
+        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
+    };
+
+    /* 原稿 04 群聊玩法 › 01 群聊机制 / 02 群主与权限 */
+    var R4_GROUP_MECHANISM = ['群聊模式', '同步成员的单聊记忆', '旁观模式', '允许角色自主管理群聊', '允许角色私聊', '角色自主接话', '动态关系变化', '群聊自然追问', '最多自动接话次数'];
+    var R4_GROUP_OWNER = ['转让群主', '允许角色向我发起群邀请', '退出群聊'];
+    window.groupPlay = function (type) {
+      var group = activeGroup(); if (!group) return;
+      var id = groupId(group);
+      var saved = r4GroupRaw(id);
+      if (type === 'owner') {
+        showOverlay('<div class="sysheader"><span>OWNER / ADMIN</span><span>LOCAL</span></div>' +
+          '<button class="setting-row" onclick="window.v21R4TransferOwner()"><span>01 转让群主</span><span class="value">[ VIEW ]</span></button>' +
+          '<button class="setting-row" onclick="window.r4GroupToggle(\'' + esc(id) + '\',\'allowInvite\',false)"><span>02 允许角色向我发起群邀请</span><span class="value">' + (saved.allowInvite === true ? '[ ON ]' : '[ OFF ]') + '</span></button>' +
+          '<button class="setting-row" onclick="closeOverlay();window.v21LeaveGroup()"><span>03 退出群聊</span><span class="value">[ EXIT ]</span></button>' +
+          '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
+        return;
+      }
+      var r = function (i, label, value, onclick) {
+        return '<button class="setting-row" data-i="' + String(i + 1).padStart(2, '0') + '" onclick="' + esc(onclick) + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
+      };
+      var tg = function (key, def, i, label) {
+        return r(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + id.replace(/'/g, "\\'") + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+      };
+      var html = '<div class="sysheader"><span>GROUP MECHANISM</span><span>LOCAL</span></div>' +
+        r(0, '群聊模式', saved.chatMode || '线上', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'chatMode\',\'群聊模式\',[\'线上\',\'线下\'])') +
+        tg('syncPrivateMemory', false, 1, '同步成员的单聊记忆') +
+        tg('spectatorMode', false, 2, '旁观模式') +
+        tg('roleManage', false, 3, '允许角色自主管理群聊') +
+        tg('allowRolePrivate', false, 4, '允许角色私聊') +
+        tg('roleAutoReply', true, 5, '角色自主接话') +
+        tg('dynamicRelation', false, 6, '动态关系变化') +
+        tg('groupFollowUp', false, 7, '群聊自然追问') +
+        r(8, '最多自动接话次数', '[ ' + (saved.maxAutoTurns || '3 轮') + ' ]', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'maxAutoTurns\',\'最多自动接话次数\',[\'关闭\',\'1 轮\',\'2 轮\',\'3 轮\'])') +
+        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+      showOverlay(html);
+    };
+    window.v21R4TransferOwner = function () {
+      var group = activeGroup(); if (!group) return;
+      var members = groupDisplayMembers(group);
+      if (!members.length) { toast('群内暂无可转让的成员'); return; }
+      var html = '<div class="sysheader"><span>TRANSFER OWNER</span><span>SELECT</span></div>';
+      members.forEach(function (m, i) {
+        html += '<button class="setting-row" onclick="window.v21R4TransferOwnerTo(\'' + esc(m.id) + '\')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(m.name) + '</span><span class="value">[ SELECT ]</span></button>';
+      });
+      html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+      showOverlay(html);
+    };
+    window.v21R4TransferOwnerTo = function (roleIdValue) {
+      var group = activeGroup(); if (!group) return;
+      var role = roleById(roleIdValue);
+      var label = role ? roleName(role) : '该成员';
+      window.v21R4Confirm('转让群主？', '将群主转让给「' + label + '」，转让后仍保留你的成员身份。', 'transferOwner:' + roleIdValue);
+    };
+
+    /* 原稿 04 群聊玩法 › 03 成员资料与发言 / 04 成员关系与熟悉度 */
+    window.chooseGroupMember = function (relationship) {
+      var group = activeGroup(); if (!group) return;
+      var members = (Array.isArray(group.members) ? group.members : []).filter(function (m) { return m && (m.id || m.roleId) && m.id !== 'user' && m.id !== 'me' && m.role !== 'own'; });
+      if (!members.length) { toast('群内暂无可设置的成员'); return; }
+      var rel = relationship === true;
+      var html = '<div class="sysheader"><span>' + (rel ? 'RELATIONSHIPS' : 'IDENTITY / HOURS') + '</span><span>LOCAL</span></div>';
+      members.forEach(function (m, i) {
+        var role = roleById(m.id || m.roleId) || {};
+        var nm = m.name || roleName(role) || String(m.id || m.roleId);
+        html += '<button class="setting-row" onclick="window.v21R4GroupMemberFields(\'' + esc(String(m.id || m.roleId)) + '\',' + (rel ? 'true' : 'false') + ')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(nm) + '</span><span class="value">[ VIEW ]</span></button>';
+      });
+      html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+      showOverlay(html);
+    };
+    window.v21R4GroupMemberFields = function (roleIdValue, relationship) {
+      var group = activeGroup(); if (!group) return;
+      var raw = (Array.isArray(group.members) ? group.members : []).filter(function (m) { return m && String(m.id || m.roleId) === String(roleIdValue); })[0];
+      var role = roleById(roleIdValue) || {};
+      if (!raw) { toast('成员不存在'); return; }
+      var nm = raw.name || roleName(role) || roleIdValue;
+      var meta = raw.meta && typeof raw.meta === 'object' ? raw.meta : {};
+      var idJs = String(roleIdValue).replace(/'/g, "\\'");
+      var tg = function (key, i, label) {
+        return '<button class="setting-row" onclick="window.v21R4GroupMemberToggle(\'' + idJs + '\',\'' + key + '\')"><span>' + i + ' ' + label + '</span><span class="value">' + (meta[key] === true ? '[ ON ]' : '[ OFF ]') + '</span></button>';
+      };
+      if (relationship === true) {
+        showOverlay('<div class="sysheader"><span>' + esc(nm) + '</span><span>RELATIONSHIPS</span></div>' +
+          '<label class="archive-field">与我的关系<input id="r4MemberRelation" placeholder="例如：同事 / 旧友" value="' + esc(meta.relation || '') + '"></label>' +
+          '<label class="archive-field">熟悉度（0—100）<input id="r4MemberFamiliarity" type="number" min="0" max="100" value="' + esc(meta.familiarity == null ? '' : meta.familiarity) + '"></label>' +
+          '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+          '<button type="button" class="primary" onclick="window.v21R4GroupMemberSave(\'' + idJs + '\')">[ SAVE ]</button></div>');
+        return;
+      }
+      showOverlay('<div class="sysheader"><span>' + esc(nm) + '</span><span>IDENTITY / HOURS</span></div>' +
+        '<label class="archive-field">群昵称<input id="r4MemberNick" placeholder="…" maxlength="24" value="' + esc(meta.nickname || '') + '"></label>' +
+        '<label class="archive-field">专属头衔<input id="r4MemberTitle" placeholder="例如：观测员 / 管理员" maxlength="24" value="' + esc(meta.title || '') + '"></label>' +
+        tg('admin', '03', '管理员') +
+        tg('muted', '04', '禁言') +
+        tg('secretIdentity', '05', '秘密身份') +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4GroupMemberSave(\'' + idJs + '\')">[ SAVE ]</button></div>');
+    };
+    window.v21R4GroupMemberToggle = function (roleIdValue, key) {
+      var group = activeGroup(); if (!group) return;
+      var updated = updateGroup(groupId(group), function (g) {
+        (Array.isArray(g.members) ? g.members : []).forEach(function (m) {
+          if (!m || String(m.id || m.roleId) !== String(roleIdValue)) return;
+          if (!m.meta || typeof m.meta !== 'object') m.meta = {};
+          m.meta[key] = m.meta[key] !== true;
+        });
+      });
+      if (!updated) { toast('成员设置保存失败'); return; }
+      window.v21R4GroupMemberFields(roleIdValue, false);
+    };
+    window.v21R4GroupMemberSave = function (roleIdValue) {
+      var group = activeGroup(); if (!group) return;
+      var nickEl = document.getElementById('r4MemberNick');
+      var titleEl = document.getElementById('r4MemberTitle');
+      var relEl = document.getElementById('r4MemberRelation');
+      var famEl = document.getElementById('r4MemberFamiliarity');
+      var updated = updateGroup(groupId(group), function (g) {
+        (Array.isArray(g.members) ? g.members : []).forEach(function (m) {
+          if (!m || String(m.id || m.roleId) !== String(roleIdValue)) return;
+          if (!m.meta || typeof m.meta !== 'object') m.meta = {};
+          if (nickEl) m.meta.nickname = nickEl.value.trim();
+          if (titleEl) m.meta.title = titleEl.value.trim();
+          if (relEl) m.meta.relation = relEl.value.trim();
+          if (famEl) {
+            var n = Number(famEl.value);
+            m.meta.familiarity = Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : '';
+          }
+        });
+      });
+      if (!updated) { toast('成员设置保存失败'); return; }
+      closeOverlay();
+      try { refreshRuntimeGroup(updated); } catch (_) {}
+      toast('成员设置已保存');
+    };
+
     function renderGroupSettings() {
       var page = document.getElementById('p-groupSettings');
       if (!page) return;
@@ -636,35 +1128,73 @@
           '<div class="scroll pad"><p class="list-empty">请选择一个群聊。</p></div>';
         return;
       }
-      var id = groupId(group), name = groupName(group);
+      var id = groupId(group), name = groupName(group), idJs = String(id).replace(/'/g, "\\'");
       var members = groupDisplayMembers(group);
       var noticeCount = (Array.isArray(group.notices) ? group.notices.length : 0) + (group.notice ? 1 : 0);
       var cover = group.cover && /^(snow|forest|ridge)$/.test(group.cover) ? group.cover : 'snow';
+      var saved = r4GroupRaw(id);
+      var myNick = String((group.preferences && group.preferences.myNickname) || saved.myNickname || '').trim();
+      var handle = String(group.handle || group.wechatId || '').trim();
       var memberHtml = members.length ? members.map(function (member, i) {
         return '<button class="member" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">' +
           '<span class="mono">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span class="photo photo-gray"' + photoStyle(member.avatar) + '></span>' +
           '<span class="serif">' + esc(member.name) + '</span></button>';
       }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无真实角色成员。</p>';
-      page.innerHTML = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Group Settings</span><span></span></header>' +
+      var row = function (i, label, value, onclick) {
+        return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
+      };
+      var gt = function (key, def, i, label) {
+        return row(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + idJs + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+      };
+      var gp = function (key, def, i, label, options) {
+        var opts = options.map(function (o) { return "'" + String(o).replace(/'/g, "\\'") + "'"; }).join(',');
+        return row(i, label, '[ ' + (saved[key] === undefined ? def : saved[key]) + ' ]', 'window.r4GroupPick(\'' + idJs + '\',\'' + key + '\',\'' + label + '\',[' + opts + '])');
+      };
+      var folder = function (i, title, en, rows, open) {
+        return '<div class="folder' + (open ? ' open' : '') + '"><button type="button" class="folder-head" onclick="toggleOpen(this.parentElement)">' +
+          '<span class="folder-title"><small>' + i + '</small>' + title + '<small>' + en + '</small></span><span class="folder-sign">+</span></button>' +
+          '<div class="drawer"><div>' + rows + '</div></div></div>';
+      };
+      page.innerHTML = '<header class="nav float"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Group Settings</span><span></span></header>' +
         '<div class="scroll">' +
         '<div class="moment-cover group-cover"><button id="groupCover" type="button" class="photo ' + cover + '" style="width:100%" onclick="window.v21CycleGroupCover()" aria-label="更换封面"></button></div>' +
-        '<div class="group-profile"><span style="position:relative"><span class="index">G:' + esc(String(id).slice(-3).toUpperCase()) + '</span>' +
-        '<span class="photo sheet-photo photo-gray"' + photoStyle(group.avatar) + '></span></span>' +
+        '<div class="group-profile"><button type="button" style="position:relative" onclick="window.v21GroupInfo()"><span class="index">G:' + esc(String(id).slice(-3).toUpperCase()) + '</span>' +
+        '<span class="photo sheet-photo photo-gray"' + photoStyle(group.avatar) + '></span></button>' +
         '<div><div class="group-name">' + esc(name) + '</div>' +
-        '<div class="group-meta"><button type="button" onclick="window.v21ToggleGroupMembers()">' + members.length + ' MEMBERS</button></div></div></div>' +
+        '<div class="group-meta">' + (handle ? '@' + esc(handle) + ' · ' : '') + '<button type="button" onclick="window.v21ToggleGroupMembers()">' + members.length + ' MEMBERS</button></div></div></div>' +
         '<div class="pad" style="padding-top:0">' +
         '<div class="section-label"><span>MEMBERS</span><button type="button" id="memberToggle" onclick="window.v21ToggleGroupMembers()">' + members.length + ' <span class="fold-glyph">+</span></button></div>' +
         '<div class="member-window" id="memberWindow"><div class="member-grid">' + memberHtml + '</div></div>' +
         '<div class="member-actions" id="memberActions" inert aria-hidden="true"><button type="button" onclick="window.v21OpenAddGroupMember()">[ + INVITE ]</button><button type="button" onclick="go(\'manage\')">[ − REMOVE ]</button></div>' +
+        '<div style="height:30px"></div>' +
+        '<div class="section-label"><span>SETTINGS</span><button type="button" onclick="window.v21GroupInfo()">SYSTEM</button></div>' +
+        folder('01', '群资料', 'GROUP',
+          row('01', '群聊名称', '[' + name + ']', 'window.v21RenameGroup()') +
+          row('02', '群公告', '[ ' + (noticeCount ? String(noticeCount).padStart(2, '0') : 'NEW') + ' ]', "go('notices')") +
+          row('03', '我在本群的昵称', '[' + (myNick || '未设置') + ']', 'window.v21R4GroupNick()') +
+          row('04', '群二维码', '[ QR ]', 'window.v21R4GroupQr()') +
+          row('05', '群成员管理', '[ VIEW ]', "go('manage')") +
+          row('06', '挂载世界书', '[ VIEW ]', 'window.v21R4GroupWorldbooks()') +
+          row('07', '群聊记忆空间', '[ VIEW ]', 'window.v21R4GroupMemory()'), true) +
+        folder('02', '通知', 'NOTIFY',
+          gt('pinned', false, '01', '置顶聊天') +
+          gt('mute', false, '02', '消息免打扰') +
+          gp('sound', 'CHIME', '03', '消息提示音', ['CHIME', '跟随全局默认', '静音'])) +
+        folder('03', '归档', 'ARCHIVE',
+          row('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
+          row('02', '共享文件', '[ FILES ]', "go('files')") +
+          row('03', '聊天背景', '[ WALLPAPER ]', "go('wallpaper')") +
+          row('04', '群相册', '[ VIEW ]', "go('library')") +
+          row('05', '导出聊天记录', '[ TXT ]', 'window.v21R4ExportChat()') +
+          row('06', '清空聊天记录', '[ CLEAR ]', "window.v21R4Confirm('清空群聊记录？','仅清空当前群聊的本地聊天记录，成员与群资料不会被删除。','clearChat')")) +
+        folder('04', '群聊玩法', 'GROUP PLAY',
+          row('01', '群聊机制', '[ VIEW ]', "window.groupPlay('mechanism')") +
+          row('02', '群主与权限', '[ VIEW ]', "window.groupPlay('owner')") +
+          row('03', '成员资料与发言', '[ VIEW ]', 'window.chooseGroupMember(false)') +
+          row('04', '成员关系与熟悉度', '[ VIEW ]', 'window.chooseGroupMember(true)')) +
         '<div style="height:24px"></div>' +
-        formalFolder('群聊设置', 'GROUP SETTINGS',
-          '<button class="setting-row" onclick="go(\'notices\')"><span>群公告</span><span class="value">[ ' + (noticeCount ? String(noticeCount).padStart(2, '0') : 'NEW') + ' ]</span></button>' +
-          '<button class="setting-row" onclick="go(\'manage\')"><span>成员管理</span><span class="value">[ ' + members.length + ' ]</span></button>' +
-          '<button class="setting-row" onclick="window.v21RenameGroup()"><span>群聊名称</span><span class="value">[ ' + esc(name) + ' ]</span></button>' +
-          '<button class="setting-row" onclick="window.v21GroupInfo()"><span>群聊资料</span><span class="value">[ VIEW ]</span></button>', true) +
-        '<div style="height:24px"></div>' +
-        '<button class="danger" onclick="window.v21LeaveGroup()">[ 退出群聊 ]</button>' +
+        '<button class="danger" onclick="window.v21LeaveGroup()">DELETE AND LEAVE</button>' +
         '<div style="height:40px"></div></div></div>';
     }
     window.v21RenderGroupSettings = renderGroupSettings;
@@ -1314,6 +1844,308 @@
       if (action === 9) { auditUnavailable('角色心声', '角色心声尚未接入正式生成流程，不会展示或写入演示内容。'); return; }
       return prevExtraMessageAction ? prevExtraMessageAction.apply(this, arguments) : undefined;
     };
+/* ===== 第四轮：聊天功能菜单正式本地虚拟业务接线 =====
+     * 红包/转账：项目内部虚拟钱包（workData.balance + history，复用 WalletLedger 读取/保存）
+     * 名片：当前账号角色库；位置：手动虚拟地点（不调用 GPS）；语音：时长+文字（不启用麦克风）
+     * 全部通过 runtime.appendOutgoing 写入正式聊天历史，刷新、退出重进后恢复。 */
+    function r4WalletRead() {
+      try {
+        if (window.WalletLedger && typeof window.WalletLedger.read === 'function') {
+          var w = window.WalletLedger.read(localStorage);
+          if (w && typeof w.balance === 'number') return w;
+        }
+      } catch (_) {}
+      try {
+        var raw = localStorage.getItem('workData');
+        var data = raw ? JSON.parse(raw) : { balance: 1000, history: [] };
+        if (data && typeof data.balance === 'number') return data;
+      } catch (_) {}
+      return null;
+    }
+    function r4WalletSend(amount, kind, note) {
+      var wallet = r4WalletRead();
+      if (!wallet) return { ok: false, code: 'WALLET_UNREADABLE' };
+      var cents = Math.round(Number(amount) * 100);
+      var bal = Math.round(Number(wallet.balance || 0) * 100);
+      if (!Number.isFinite(cents) || cents <= 0) return { ok: false, code: 'INVALID_AMOUNT' };
+      if (bal < cents) return { ok: false, code: 'INSUFFICIENT_BALANCE' };
+      var txnId = 'chat_' + kind + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      var entry = {
+        id: txnId, txnId: txnId, type: 'expense', category: kind === 'packet' ? '红包' : '转账',
+        title: (kind === 'packet' ? '发出红包' : '发起转账') + (note ? ' · ' + note : ''),
+        amount: cents / 100, time: Date.now(), conversationId: String((activeConversation() || {}).id || '')
+      };
+      wallet.balance = (bal - cents) / 100;
+      if (!Array.isArray(wallet.history)) wallet.history = [];
+      wallet.history.unshift(entry);
+      var saved = false;
+      try {
+        if (window.WalletLedger && typeof window.WalletLedger.save === 'function') saved = window.WalletLedger.save(localStorage, wallet);
+      } catch (_) {}
+      if (!saved) { try { localStorage.setItem('workData', JSON.stringify(wallet)); saved = true; } catch (_) {} }
+      return saved ? { ok: true, txnId: txnId, balance: wallet.balance } : { ok: false, code: 'SAVE_FAILED' };
+    }
+    window.v21R4Money = function (type) {
+      var kind = type === 'transfer' ? 'transfer' : 'packet';
+      var wallet = r4WalletRead();
+      var balanceText = wallet ? '¥ ' + Number(wallet.balance || 0).toFixed(2) : '钱包不可用';
+      showOverlay('<div class="sysheader"><span>' + (kind === 'transfer' ? 'TRANSFER' : 'RED PACKET') + '</span><span>LOCAL WALLET</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + (kind === 'transfer' ? '转账' : '红包') + '</p>' +
+        '<p class="sub" style="margin-bottom:10px">虚拟余额：' + esc(balanceText) + '</p>' +
+        '<label class="archive-field">金额 / ¥<input id="r4MoneyAmount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.01"></label>' +
+        '<label class="archive-field">' + (kind === 'transfer' ? '转账说明' : '红包祝福') + '<input id="r4MoneyNote" maxlength="40" placeholder="' + (kind === 'transfer' ? '…' : '大吉大利') + '"></label>' +
+        '<p id="r4MoneyError" class="sub" style="min-height:18px"></p>' +
+        '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SendMoney(\'' + kind + '\')">[ SEND ]</button></div>', true);
+    };
+    window.v21R4SendMoney = function (kind) {
+      var amountEl = document.getElementById('r4MoneyAmount');
+      var noteEl = document.getElementById('r4MoneyNote');
+      var errEl = document.getElementById('r4MoneyError');
+      var n = Number(amountEl ? amountEl.value : '');
+      if (!amountEl || !String(amountEl.value).trim() || !Number.isFinite(n) || n < 0.01 || n > 99999 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-7) {
+        if (errEl) errEl.textContent = '请输入大于 0 且最多两位小数的金额。'; return;
+      }
+      var note = noteEl ? noteEl.value.trim() : '';
+      var res = r4WalletSend(n, kind === 'transfer' ? 'transfer' : 'packet', note);
+      if (!res.ok) {
+        if (errEl) errEl.textContent = res.code === 'INSUFFICIENT_BALANCE' ? '虚拟余额不足。' : '虚拟钱包保存失败，请重试。';
+        return;
+      }
+      runtime.appendOutgoing({
+        type: kind === 'transfer' ? 'transfer' : 'packet', amount: Number((Math.round(n * 100) / 100).toFixed(2)),
+        packetStatus: '待领取', text: note || (kind === 'transfer' ? '转账' : '红包')
+      }).then(function (saved) {
+        if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '消息未保存，请重试。'; return; }
+        closeOverlay(); toast(kind === 'transfer' ? '转账已发送' : '红包已发送');
+      }).catch(function () { if (errEl) errEl.textContent = '消息未保存，请重试。'; });
+    };
+    window.moneyOverlay = function (type) { closeMatrix(); window.v21R4Money(typeof type === 'string' ? type : 'packet'); };
+
+    /* 名片：来源 = 当前账号正式角色库（+ 本人），不读真实通讯录 */
+    window.b2Card = function () {
+      closeMatrix();
+      var list = roles().map(function (role) {
+        return { id: String(role.id), name: roleName(role), handle: role.wechatId || role.account || ('ID ' + role.id), avatar: role.avatar || role.avatarUrl || role.portrait || '', self: false };
+      }).filter(function (r) { return r.name; });
+      var me = selfIdentity((activeConversation() || {}).id || '');
+      list.unshift({ id: 'me', name: profileName() || '我', handle: me.handle, avatar: me.avatar, self: true });
+      var html = '<div class="sysheader"><span>CARD</span><span>ROLE LIBRARY</span></div>';
+      list.forEach(function (item, i) {
+        html += '<button class="setting-row" onclick="window.v21R4SendCard(' + i + ')"><span>' + esc(item.name) + '</span><span class="value">[ SEND ]</span></button>';
+      });
+      if (!list.length) html += '<p class="sub">角色库暂无角色。</p>';
+      html += '<button class="close" onclick="closeOverlay()">[ CANCEL ]</button>';
+      window.__r4CardList = list;
+      showOverlay(html);
+    };
+    window.v21R4SendCard = function (index) {
+      var item = (window.__r4CardList || [])[index]; if (!item) return;
+      runtime.appendOutgoing({ type: 'card', text: item.name, card: { name: item.name, title: item.handle, handle: item.handle, roleId: item.id, avatar: item.avatar, self: item.self === true } }).then(function (saved) {
+        if (!saved || saved.ok === false) { toast('名片未保存，请重试'); return; }
+        closeOverlay(); toast('名片已发送');
+      }).catch(function () { toast('名片未保存，请重试'); });
+    };
+
+    /* 位置：手动输入虚拟地点，不请求 GPS，不获取真实位置 */
+    window.b2Location = function () { closeMatrix(); window.composeSpecial('location'); };
+    window.v21R4Location = function () {
+      closeMatrix();
+      showOverlay('<div class="sysheader"><span>LOCATION</span><span>VIRTUAL</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">分享位置</p>' +
+        '<label class="archive-field">地点名称<input id="r4LocName" maxlength="40" placeholder="例如：旧书店二楼"></label>' +
+        '<label class="archive-field">场景描述<input id="r4LocDesc" maxlength="80" placeholder="例如：窗边靠街的位置"></label>' +
+        '<p class="sub">虚拟场景地点，仅作为聊天消息保存，不读取真实定位。</p>' +
+        '<p id="r4LocError" class="sub" style="min-height:18px"></p>' +
+        '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SendLocation()">[ SEND ]</button></div>', true);
+    };
+    window.v21R4SendLocation = function () {
+      var nameEl = document.getElementById('r4LocName');
+      var descEl = document.getElementById('r4LocDesc');
+      var errEl = document.getElementById('r4LocError');
+      var name = nameEl ? nameEl.value.trim() : '';
+      var desc = descEl ? descEl.value.trim() : '';
+      if (!name) { if (errEl) errEl.textContent = '请填写地点名称。'; return; }
+      runtime.appendOutgoing({ type: 'location', text: name, address: desc || name, coord: desc || name, location: { virtual: true, name: name, description: desc } }).then(function (saved) {
+        if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '位置未保存，请重试。'; return; }
+        closeOverlay(); toast('位置已发送');
+      }).catch(function () { if (errEl) errEl.textContent = '位置未保存，请重试。'; });
+    };
+    window.composeSpecial = function (type) {
+      if (type === 'location') { window.v21R4Location(); return; }
+      if (type === 'anniversary') {
+        closeMatrix();
+        showOverlay('<div class="sysheader"><span>ANNIVERSARY</span><span>LOCAL</span></div>' +
+          '<label class="archive-field">纪念日名称<input id="r4AnniName" maxlength="30" placeholder="例如：第一次见面"></label>' +
+          '<label class="archive-field">日期<input id="r4AnniDate" type="date"></label>' +
+          '<p id="r4AnniError" class="sub" style="min-height:18px"></p>' +
+          '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+          '<button type="button" class="primary" onclick="window.v21R4SendAnni()">[ SEND ]</button></div>', true);
+        return;
+      }
+      if (type === 'gift') {
+        closeMatrix();
+        var gifts = ['一束花', '一杯热咖啡', '一本书', '一张手写卡片'];
+        var html = '<div class="sysheader"><span>GIFT</span><span>VIRTUAL</span></div>';
+        gifts.forEach(function (g, i) {
+          html += '<button class="setting-row" onclick="window.v21R4SendGift(' + i + ')"><span>' + esc(g) + '</span><span class="value">[ SEND ]</span></button>';
+        });
+        window.__r4Gifts = gifts;
+        html += '<button class="close" onclick="closeOverlay()">[ CANCEL ]</button>';
+        showOverlay(html);
+        return;
+      }
+      auditUnavailable('功能', '该入口暂无对应本地业务。');
+    };
+    window.v21R4SendAnni = function () {
+      var nameEl = document.getElementById('r4AnniName'), dateEl = document.getElementById('r4AnniDate'), errEl = document.getElementById('r4AnniError');
+      var name = nameEl ? nameEl.value.trim() : '', date = dateEl ? dateEl.value : '';
+      if (!name || !date) { if (errEl) errEl.textContent = '请填写纪念日名称与日期。'; return; }
+      runtime.appendOutgoing({ type: 'text', text: '【纪念日】' + name + ' · ' + date }).then(function (saved) {
+        if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '未保存，请重试。'; return; }
+        closeOverlay(); toast('纪念日已发送');
+      });
+    };
+    window.v21R4SendGift = function (i) {
+      var g = (window.__r4Gifts || [])[i]; if (!g) return;
+      runtime.appendOutgoing({ type: 'text', text: '【礼物】' + g }).then(function (saved) {
+        if (!saved || saved.ok === false) { toast('礼物未保存，请重试'); return; }
+        closeOverlay(); toast('礼物已送出');
+      });
+    };
+
+    /* 聊天功能菜单：保留原 index 编号，全部指向正式本地业务 */
+    window.matrixAction = function (i) {
+      closeMatrix();
+      if (i === 0 || i === 1) { window.pickChatPhoto(i === 1); return; }
+      if (i === 2) { window.chatFileMenu(); return; }
+      if (i === 3) { window.v21R4MusicShare(); return; }
+      if (i === 4) { if (typeof window.go === 'function') window.go('favorites'); return; }
+      if (i === 5) { if (typeof window.b1RecordSheet === 'function') window.b1RecordSheet(); return; }
+      if (i === 6) { if (typeof window.b1CallMenu === 'function') window.b1CallMenu(); return; }
+      if (i === 7) { window.v21R4Location(); return; }
+      if (i === 8) { window.b2Card(); return; }
+      if (i === 9) { window.v21R4Money('packet'); return; }
+      window.v21R4Menu();
+    };
+    window.v21R4MusicShare = function () {
+      showOverlay('<div class="sysheader"><span>MUSIC</span><span>SHARE</span></div>' +
+        '<label class="archive-field">歌曲名称<input id="r4SongName" maxlength="40" placeholder="输入歌名"></label>' +
+        '<label class="archive-field">歌手<input id="r4SongArtist" maxlength="40" placeholder="可选"></label>' +
+        '<p id="r4SongError" class="sub" style="min-height:18px"></p>' +
+        '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SendSong()">[ SEND ]</button></div>', true);
+    };
+    window.v21R4SendSong = function () {
+      var n = document.getElementById('r4SongName'), a = document.getElementById('r4SongArtist'), e = document.getElementById('r4SongError');
+      var name = n ? n.value.trim() : ''; if (!name) { if (e) e.textContent = '请输入歌曲名称。'; return; }
+      var artist = a ? a.value.trim() : '';
+      runtime.appendOutgoing({ type: 'text', text: '🎵 分享歌曲：' + name + (artist ? ' — ' + artist : '') }).then(function (saved) {
+        if (!saved || saved.ok === false) { if (e) e.textContent = '未保存，请重试。'; return; }
+        closeOverlay(); toast('音乐已分享');
+      });
+    };
+    window.v21R4Narration = function () {
+      showOverlay('<div class="sysheader"><span>NARRATION</span><span>WRITE</span></div>' +
+        '<label class="archive-field">旁白 / 动作<input id="r4NarrText" maxlength="120" placeholder="例如：轻轻合上了窗"></label>' +
+        '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SendNarration()">[ SEND ]</button></div>', true);
+    };
+    window.v21R4SendNarration = function () {
+      var el = document.getElementById('r4NarrText'); var text = el ? el.value.trim() : '';
+      if (!text) return;
+      runtime.appendOutgoing({ type: 'text', text: '（' + text + '）' }).then(function (saved) { if (saved && saved.ok !== false) closeOverlay(); });
+    };
+    window.extraMatrixAction = function (i) {
+      closeMatrix();
+      if (i === 0) { window.v21R4Money('transfer'); return; }
+      if (i === 1) { window.composeSpecial('gift'); return; }
+      if (i === 2) { return window.chatStickerMenu(); }
+      if (i === 3) { return window.b1VoiceInput(); }
+      if (i === 4) { return window.openRoleDate('chat'); }
+      if (i === 6) { window.composeSpecial('anniversary'); return; }
+      if (i === 7) { window.v21R4Narration(); return; }
+      if (i === 9) { return window.showChatModeMenu(); }
+      if (i === 10) { return window.v19GenerateReply(); }
+      var active = activeConversation();
+      if (i === 11 && active && active.type === 'group') {
+        showOverlay('<div class="sysheader"><span>GROUP POLL</span><span>LOCAL</span></div>' +
+          '<label class="archive-field">投票问题<input id="r4PollQ" maxlength="60" placeholder="比如：周末去哪"></label>' +
+          '<label class="archive-field">选项（每行一个）<textarea id="r4PollOpts" rows="4" placeholder="选项一&#10;选项二"></textarea></label>' +
+          '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
+          '<button type="button" class="primary" onclick="window.v21R4SendPoll()">[ SEND ]</button></div>', true);
+        return;
+      }
+      if (i === 12 && active && active.type === 'group') {
+        var cur = readJSON('v21_group_chain_' + active.id, []);
+        var lines = ['1. ' + (profileName() || '我')].concat((Array.isArray(cur) ? cur : []).map(function (x, k) { return (k + 2) + '. ' + x; }));
+        runtime.appendOutgoing({ type: 'text', text: '【群接龙】\n' + lines.join('\n') }).then(function (saved) {
+          if (saved && saved.ok !== false) {
+            cur = Array.isArray(cur) ? cur : []; cur.push(profileName() || '我'); writeJSON('v21_group_chain_' + active.id, cur);
+            toast('已加入群接龙');
+          }
+        });
+        return;
+      }
+      if (i === 13) { window.startCall('voice'); return; }
+      if (prevExtraMatrix) return prevExtraMatrix.apply(this, arguments);
+    };
+    window.v21R4SendPoll = function () {
+      var qEl = document.getElementById('r4PollQ'), oEl = document.getElementById('r4PollOpts');
+      var q = qEl ? qEl.value.trim() : '';
+      var opts = (oEl ? oEl.value : '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      if (!q || opts.length < 2) { toast('请填写问题与至少两个选项'); return; }
+      runtime.appendOutgoing({ type: 'text', text: '【群投票】' + q + '\n' + opts.map(function (o, k) { return String.fromCharCode(65 + k) + '. ' + o; }).join('\n') }).then(function (saved) {
+        if (saved && saved.ok !== false) { closeOverlay(); toast('群投票已发送'); }
+      });
+    };
+    window.v21R4Menu = function () { closeOverlay(); if (typeof window.toggleMatrix === 'function') { var m = document.getElementById('matrix'); if (m && !m.classList.contains('active')) window.toggleMatrix(); } };
+
+    /* ===== 第四轮：朋友圈发布者数据源（正式本人 + 角色库，替换 UNA/AKI/AMBER 样机） ===== */
+    var r4MomentPubIndex = 0;
+    window.__R4_MOMENT_PUBLISHERS__ = function () {
+      var list = [];
+      var self = selfIdentity((activeConversation() || {}).id || '');
+      list.push({ id: 'me', name: profileName() || self.name || '我', avatar: self.avatar || '', handle: self.handle || '' });
+      roles().forEach(function (role) {
+        var nm = roleName(role);
+        if (!nm) return;
+        list.push({ id: String(role.id), name: nm, avatar: role.avatar || role.avatarUrl || role.portrait || '', handle: role.wechatId || role.account || '' });
+      });
+      return list;
+    };
+    window.renderMomentRoles = function () {
+      var host = document.getElementById('composeRoleIndex');
+      if (!host) return;
+      var list = window.__R4_MOMENT_PUBLISHERS__();
+      if (r4MomentPubIndex >= list.length) r4MomentPubIndex = 0;
+      host.innerHTML = '<div class="role-strip">' + list.map(function (p, i) {
+        var on = i === r4MomentPubIndex;
+        return '<button type="button" class="role-item' + (on ? ' active' : '') + '" aria-pressed="' + on + '" onclick="window.chooseMomentRole(' + i + ')">' +
+          '<div class="photo photo-gray"' + photoStyle(p.avatar) + '></div><span>' + esc(String(p.name).toUpperCase()) + '</span></button>';
+      }).join('') + '</div>';
+      window.__R4_MOMENT_PUBLISHER__ = list[r4MomentPubIndex] || list[0];
+    };
+    window.chooseMomentRole = function (i) {
+      var list = window.__R4_MOMENT_PUBLISHERS__();
+      r4MomentPubIndex = (Number(i) >= 0 && Number(i) < list.length) ? Number(i) : 0;
+      window.renderMomentRoles();
+    };
+    if (window.MaoV21Chat && typeof window.MaoV21Chat.createMoment === 'function' && !window.MaoV21Chat.createMoment.__r4Publisher) {
+      var r4OrigCreateMoment = window.MaoV21Chat.createMoment;
+      window.MaoV21Chat.createMoment = function (input) {
+        input = input || {};
+        var pub = window.__R4_MOMENT_PUBLISHER__;
+        if (pub && pub.id && pub.id !== 'me') {
+          input = Object.assign({}, input, { authorId: pub.id, author: pub.name, avatar: pub.avatar || '' });
+        } else {
+          input = Object.assign({}, input, { authorId: 'me' });
+        }
+        return r4OrigCreateMoment.call(this, input);
+      };
+      window.MaoV21Chat.createMoment.__r4Publisher = true;
+    }
   }
 
   function install() {

@@ -43,15 +43,15 @@
     var style = document.createElement('style');
     style.id = 'mao-call-mini-bar-style';
     style.textContent = [
+      /* 原稿 .b3-callbar：background 用纸面变量（=纸面同色，视觉透明），无阴影无卡片底框 */
       '.mao-call-minibar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:0;right:0;z-index:130;',
-      'display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:34px;margin:0 25px;',
-      'padding:6px 0;border-bottom:1px solid #e4e4e1;background:rgba(255,255,255,.97);',
-      'font-family:"Songti SC","STSong",Georgia,serif;font-size:12px;color:#111;}',
-      '.mao-call-minibar.in-flow{position:static;border-bottom:1px solid #e4e4e1;flex-shrink:0;}',
-      '.mao-call-minibar .mc-resume{display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;}',
+      'display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:32px;margin:0 25px;',
+      'padding:3px 0;border-bottom:1px solid var(--line,#eaeaea);background:var(--paper,#f7f7f7);box-shadow:none;border-radius:0;',
+      'font-family:var(--serif,"Songti SC","STSong",Georgia,serif);font-size:12px;letter-spacing:0;color:var(--ink,#111);}',
+      '.mao-call-minibar.in-flow{position:static;flex-shrink:0;}',
+      '.mao-call-minibar .mc-resume{display:flex;align-items:center;gap:10px;min-width:0;flex:1;text-align:left;font:12px var(--serif,"Songti SC","STSong",Georgia,serif);letter-spacing:0;color:var(--ink,#111);}',
       '.mao-call-minibar .mc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
-      '.mao-call-minibar .mc-timer,.mao-call-minibar .mc-action{font-family:"Courier New",monospace;font-size:9px;letter-spacing:1px;white-space:nowrap;color:#666;}',
-      '.mao-call-minibar .mc-end{font-family:"Courier New",monospace;font-size:9px;letter-spacing:1px;white-space:nowrap;color:#888;}'
+      '.mao-call-minibar .mc-timer,.mao-call-minibar .mc-action,.mao-call-minibar .mc-end{font-family:var(--mono,"Courier New",monospace);font-size:9px;letter-spacing:.5px;white-space:nowrap;color:var(--ink,#111);}'
     ].join('');
     document.head.appendChild(style);
   }

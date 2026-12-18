@@ -129,6 +129,8 @@
     if (savedSession && !(savedSession.roleId === roleId && savedSession.type === type)) clearSession();
     startedAt = startedAt || Date.now();
     state = 'CALLING';
+    // 原稿：新通话先复位头像，再在 1.5s 后加上 .moved 执行缩小位移动效。
+    var avatarReset = $('#callAvatar'); if (avatarReset) avatarReset.classList.remove('moved');
     renderStatus();
     var input = $('#callInput'); if (input) input.value = '';
     var timerEl = $('#timer'); if (timerEl) timerEl.textContent = '00:00';
@@ -292,8 +294,20 @@
     clearInterval(tickTimer); tickLoop();
     if (state === 'ONGOING') {
       clearTimeout(connectTimer);
+      // RESUME 恢复已接通的语音通话：头像必须保持在左上角小尺寸状态，
+      // 不能因为页面重新加载又回到页面中央（新建通话才重新执行初始位移动效）。
+      if (!isVideo) {
+        var restoredAvatar = $('#callAvatar');
+        if (restoredAvatar) restoredAvatar.classList.add('moved');
+      }
     } else {
       connectTimer = setTimeout(connect, 2800);
+      if (!isVideo) {
+        clearTimeout(moveTimer);
+        moveTimer = setTimeout(function () {
+          var av = $('#callAvatar'); if (av) av.classList.add('moved');
+        }, 1500);
+      }
     }
   }
 
