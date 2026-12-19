@@ -1033,49 +1033,65 @@
     }
 
     // 失败重试：错误浮层 RETRY 与旧版行内重试入口 window.retryFailedMessage 共用。
-    var sending = false;
+    // 发送锁按会话隔离：A 会话在途时，用户切到 B 仍可正常发送，旧请求不锁新会话。
+    var sendingByConversation = Object.create(null);
     var retryInFlight = false;
+    function activeConversationId() {
+      try {
+        var current = runtime && typeof runtime.current === 'function' ? runtime.current() : null;
+        return current && current.id != null ? String(current.id) : '';
+      } catch (_) { return ''; }
+    }
     async function performRetry(mid) {
       var targetMid = mid != null ? String(mid) : pendingRetryMid;
       if (!targetMid || !runtime || typeof runtime.retryMessage !== 'function') return;
-      if (sending || retryInFlight || (runtime.isBusy && runtime.isBusy())) {
+      var convId = activeConversationId();
+      if (sendingByConversation[convId] || retryInFlight ||
+          (runtime.isBusy && runtime.isBusy(convId || undefined))) {
         if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
         return;
       }
       if (typeof window.closeOverlay === 'function') window.closeOverlay();
       retryInFlight = true;
-      sending = true;
+      if (convId) sendingByConversation[convId] = true;
       try {
         var result = await runtime.retryMessage(targetMid);
+        var stillOnSame = activeConversationId() === convId;
         if (!result || result.ok === false) {
-          reportChatError(result && result.code || 'SEND_FAILED', targetMid);
-        } else {
+          // 用户已切走：失败标记保留在原会话，不在当前会话弹错误浮层/RETRY。
+          if (stillOnSame && !(result && result.silent)) {
+            reportChatError(result && result.code || 'SEND_FAILED', targetMid);
+          }
+        } else if (!result.backgrounded) {
           pendingRetryMid = null;
         }
       } catch (_) {
-        reportChatError('SEND_FAILED', targetMid);
+        if (activeConversationId() === convId) reportChatError('SEND_FAILED', targetMid);
       } finally {
         retryInFlight = false;
-        sending = false;
+        if (convId) delete sendingByConversation[convId];
       }
     }
     window.retryFailedMessage = function (mid) { return performRetry(mid); };
     window.__maoRetryFromOverlay = function () { return performRetry(); };
 
-    var sending = false;
     window.manualGroupContinue = function () {
       if (!runtime || typeof runtime.continueGroup !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
         return Promise.resolve({ ok: false, code: 'RUNTIME_UNAVAILABLE' });
       }
-      if (sending || runtime.isBusy()) return Promise.resolve({ ok: false, code: 'BUSY' });
-      sending = true;
+      var convId = activeConversationId();
+      if (sendingByConversation[convId] || (runtime.isBusy && runtime.isBusy(convId || undefined))) {
+        return Promise.resolve({ ok: false, code: 'BUSY' });
+      }
+      if (convId) sendingByConversation[convId] = true;
       return runtime.continueGroup().then(function (result) {
-        if (!result || result.ok === false) {
+        var stillOnSame = activeConversationId() === convId;
+        if ((!result || result.ok === false) && stillOnSame && !(result && result.silent)) {
           reportChatError(result && result.code || 'GROUP_CONTINUE_FAILED');
         }
         return result;
-      }).finally(function () { sending = false; });
+      }).finally(function () { if (convId) delete sendingByConversation[convId]; });
     };
 
     window.sendMsg = async function (event) {
@@ -1092,7 +1108,9 @@
         reportChatError('RUNTIME_UNAVAILABLE');
         return;
       }
-      if (sending || runtime.isBusy()) {
+      var convId = activeConversationId();
+      if (sendingByConversation[convId] ||
+          (runtime.isBusy && runtime.isBusy(convId || undefined))) {
         if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
         return;
       }
@@ -1101,12 +1119,13 @@
       var draft = input.value;
       var changed = false;
       function markChanged() { changed = true; }
-      sending = true;
+      if (convId) sendingByConversation[convId] = true;
       input.addEventListener('input', markChanged);
       try {
         var result = await runtime.sendText(text, { quote: quote });
-        // The user message can be committed even if model generation fails.
-        if (result && result.persisted) {
+        var stillOnSame = activeConversationId() === convId;
+        // 后台完成（用户已切走）时不清空当前输入、不清当前引用、不弹当前会话浮层。
+        if (stillOnSame && result && result.persisted && !result.backgrounded) {
           if (!changed && input.value === draft) {
             input.value = '';
             input.style.height = 'auto';
@@ -1117,17 +1136,19 @@
             window.clearChatQuote();
           }
         }
-        if (!result || !result.ok || result.code === 'MISSING_API_KEY') {
+        if (stillOnSame && !(result && result.backgrounded) &&
+            (!result || !result.ok || result.code === 'MISSING_API_KEY') &&
+            !(result && result.silent)) {
           reportChatError(
             result && result.code || 'SEND_FAILED',
             result && result.retryMid
           );
         }
       } catch (_) {
-        reportChatError('SEND_FAILED');
+        if (activeConversationId() === convId) reportChatError('SEND_FAILED');
       } finally {
         input.removeEventListener('input', markChanged);
-        sending = false;
+        if (convId) delete sendingByConversation[convId];
       }
     };
 
@@ -1136,9 +1157,18 @@
         reportChatError('RUNTIME_UNAVAILABLE');
         return;
       }
-      if (sending || runtime.isBusy()) return;
-      var result = await runtime.generate();
-      if (!result || result.ok === false) reportChatError(result && result.code || 'GENERATION_FAILED');
+      var convId = activeConversationId();
+      if (sendingByConversation[convId] || (runtime.isBusy && runtime.isBusy(convId || undefined))) return;
+      if (convId) sendingByConversation[convId] = true;
+      try {
+        var result = await runtime.generate();
+        if (activeConversationId() === convId && !(result && result.silent) &&
+            (!result || result.ok === false)) {
+          reportChatError(result && result.code || 'GENERATION_FAILED');
+        }
+      } finally {
+        if (convId) delete sendingByConversation[convId];
+      }
     };
 
     window.sendMoney = function () {

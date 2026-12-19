@@ -8,9 +8,31 @@
 
   var NS = global.MaoV21Chat = { version: 1 };
   var current = null;
-  var busy = false;
-  var streamTimer = 0;
-  var streamText = '';
+  // 生成锁与流式草稿按会话隔离：A 会话在途请求不阻塞 B 会话，也不把临时气泡画进 B。
+  var busyCountByConversation = Object.create(null);
+  var paintTimerByConversation = Object.create(null);
+  var paintTextByConversation = Object.create(null);
+
+  function accountIdNow() {
+    try {
+      var meta = global.document && global.document.querySelector
+        ? global.document.querySelector('meta[name="mao-account-id"]') : null;
+      return meta && meta.content ? String(meta.content) : '';
+    } catch (_) { return ''; }
+  }
+
+  function isConversationBusy(id) {
+    var key = String(id == null ? '' : id);
+    return !!(key && (busyCountByConversation[key] || 0) > 0);
+  }
+
+  // 一次生成只允许把 UI 副作用落到发起时的会话与账号；切换后旧响应只能静默写回原会话历史。
+  function generationOwnerActive(conversation, accountId) {
+    if (!conversation || !current || String(current.id) !== String(conversation.id)) return false;
+    var nowAccount = accountIdNow();
+    if (accountId && nowAccount && nowAccount !== String(accountId)) return false;
+    return true;
+  }
 
   function readJSON(key, fallback) {
     try {
@@ -809,24 +831,29 @@
     return fields;
   }
 
-  function paint(text, speakerName) {
-    streamText = String(text || '');
-    if (streamTimer) return;
-    streamTimer = global.setTimeout(function () {
-      streamTimer = 0;
-      if (!current) return;
-      var raw = loadRaw(current.id);
-      renderViews(raw, { text: streamText, name: speakerName });
+  function paint(conversation, accountId, text, speakerName) {
+    if (!conversation || !generationOwnerActive(conversation, accountId)) return;
+    var cid = String(conversation.id);
+    paintTextByConversation[cid] = String(text || '');
+    if (paintTimerByConversation[cid]) return;
+    paintTimerByConversation[cid] = global.setTimeout(function () {
+      paintTimerByConversation[cid] = 0;
+      if (!generationOwnerActive(conversation, accountId)) return;
+      var raw = loadRaw(cid);
+      renderViews(raw, { text: paintTextByConversation[cid] || '', name: speakerName });
     }, 60);
   }
 
-  function clearPaint() {
-    if (streamTimer) {
-      global.clearTimeout(streamTimer);
-      streamTimer = 0;
+  function clearPaint(conversation, refresh) {
+    var cid = conversation && conversation.id != null ? String(conversation.id) : '';
+    if (cid) {
+      if (paintTimerByConversation[cid]) {
+        global.clearTimeout(paintTimerByConversation[cid]);
+        paintTimerByConversation[cid] = 0;
+      }
+      delete paintTextByConversation[cid];
     }
-    streamText = '';
-    NS.refresh();
+    if (refresh !== false && generationOwnerActive(conversation, accountIdNow())) NS.refresh();
   }
 
   function dynamicPrivacy(currentConversation, speaker, group) {
@@ -875,9 +902,40 @@
       } else {
         writeJSON(historyKey(conversationId), replacement);
       }
-      NS.refresh();
       return true;
     } catch (_) { return false; }
+  }
+
+  // 按指定会话清除某条用户消息的失败标记；用于用户已切走、重试在后台成功的场景，
+  // 不能走绑定当前会话的 commitMutation，避免误改新会话历史。
+  async function clearUserSendFailed(conversationId, mid) {
+    if (!conversationId || !mid) return false;
+    var expected = loadRaw(conversationId);
+    var changed = false;
+    var replacement = expected.map(function (message) {
+      if (!message || message.mid !== mid || !message.sendFailed) return message;
+      changed = true;
+      var next = Object.assign({}, message);
+      delete next.sendFailed;
+      delete next.sendFailedReason;
+      return next;
+    });
+    if (!changed) return false;
+    try {
+      if (global.ChatHistoryAtomic && typeof global.ChatHistoryAtomic.replaceIfUnchanged === 'function') {
+        var outcome = await global.ChatHistoryAtomic.replaceIfUnchanged(
+          conversationId, expected, replacement, expected
+        );
+        if (!outcome || outcome.ok === false) return false;
+      } else {
+        writeJSON(historyKey(conversationId), replacement);
+      }
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function viewingConversation(conversationId) {
+    return !!current && String(current.id) === String(conversationId);
   }
 
   function groupMemberProfile(group, member) {
@@ -936,11 +994,13 @@
 
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
-    if (busy) throw new Error('CHAT_BUSY');
-    busy = true;
+    var conversation = current;
+    var generationAccountId = accountIdNow();
+    var generationCid = String(conversation.id);
+    if (isConversationBusy(generationCid)) throw new Error('CHAT_BUSY');
+    busyCountByConversation[generationCid] = (busyCountByConversation[generationCid] || 0) + 1;
     try {
-      var conversation = current;
-      var history = loadRaw(current.id);
+      var history = loadRaw(conversation.id);
       var group = null;
       var speaker = null;
       var speakerName = current.name;
@@ -1004,13 +1064,21 @@
         connectMs: 60000,
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
-        onPaint: function (text) { paint(text, speakerName); }
+        onPaint: function (text) { paint(conversation, generationAccountId, text, speakerName); }
       });
+      // 账号已切换：旧账号响应不得写入当前（可能已隔离的）存储，也不按生成失败标记。
+      if (!generationOwnerActive(conversation, generationAccountId) &&
+          accountIdNow() && generationAccountId &&
+          accountIdNow() !== generationAccountId) {
+        var accountError = new Error('ACCOUNT_CHANGED');
+        accountError.ownershipStale = true;
+        throw accountError;
+      }
       if (!result || result.ok === false) {
         throw new Error(result && result.code || 'CHAT_SERVICE_DENIED');
       }
       var streamResult = result.streamResult || {};
-      var fullText = String(streamResult.fullText || streamText || '').trim();
+      var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
       if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
         fullText = global.AIResponseParser.chatText(fullText).trim();
       }
@@ -1018,10 +1086,11 @@
         throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
       }
 
-      if (conversation !== current) throw Error('CONVERSATION_CHANGED');
+      var ownerStillActive = generationOwnerActive(conversation, generationAccountId);
       // 群自动接话时模型可用 [群聊结束] 收尾：控制标记不作为可见消息落库。
       if (group && options.groupFollowup === true &&
           !String(fullText).replace(/\[群聊结束\]/g, '').trim()) {
+        clearPaint(conversation, false);
         return null;
       }
       var invite = allowInvite && /\[发起语音通话\]\s*$/.test(fullText);
@@ -1039,7 +1108,7 @@
         time: Date.now(),
         turnId: turnId
       };
-      if (current.type === 'group') {
+      if (conversation.type === 'group') {
         replyMeta.name = speakerName;
         replyMeta.memberId = String(speaker.id);
       }
@@ -1057,24 +1126,32 @@
           text: fullText,
           time: replyMeta.time
         }];
-        if (current.type === 'group') {
+        if (conversation.type === 'group') {
           replies[0].name = speakerName;
           replies[0].memberId = String(speaker.id);
         }
       }
-      await appendMessages(current.id, replies);
-      if (current!==conversation) return replies[replies.length-1];
+      // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
+      await appendMessages(generationCid, replies);
+      var lastReply = replies[replies.length - 1];
+      if (!ownerStillActive) {
+        // 不刷新当前会话：A 的后台落库不能清掉 B 正在显示的流式草稿。
+        clearPaint(conversation, false);
+        lastReply.backgrounded = true;
+        return lastReply;
+      }
       if (invite && NS.inviteCall && global.localStorage.getItem('call_dnd') !== 'true') NS.inviteCall(conversation);
       feedback('receive');
-      clearPaint();
-      return replies[replies.length - 1];
+      clearPaint(conversation, true);
+      return lastReply;
     } finally {
-      busy = false;
-      if (streamTimer) {
-        global.clearTimeout(streamTimer);
-        streamTimer = 0;
+      busyCountByConversation[generationCid] = Math.max(0, (busyCountByConversation[generationCid] || 1) - 1);
+      if (!busyCountByConversation[generationCid]) delete busyCountByConversation[generationCid];
+      if (paintTimerByConversation[generationCid]) {
+        global.clearTimeout(paintTimerByConversation[generationCid]);
+        paintTimerByConversation[generationCid] = 0;
       }
-      streamText = '';
+      delete paintTextByConversation[generationCid];
     }
   }
 
@@ -1159,11 +1236,13 @@
   NS.sendText = async function (text, options) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     text = String(text || '').trim();
-    if (!text || busy) return { ok: false, code: busy ? 'BUSY' : 'EMPTY' };
+    var conversationId = String(current.id);
+    if (!text || isConversationBusy(conversationId)) {
+      return { ok: false, code: isConversationBusy(conversationId) ? 'BUSY' : 'EMPTY' };
+    }
     var chainToken = ++groupChainToken;
 
     var quote = options && options.quote ? options.quote : null;
-    var conversationId = current.id;
     var userMessage = {
       mid: uid('mid_'),
       role: 'user',
@@ -1182,8 +1261,10 @@
 
     try {
       await appendMessages(conversationId, [userMessage]);
-      feedback('send');
-      NS.refresh();
+      if (viewingConversation(conversationId)) {
+        feedback('send');
+        NS.refresh();
+      }
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
@@ -1195,6 +1276,10 @@
 
     try {
       var reply = await runGeneration({ text: text });
+      // 用户已切到别的会话：回复已在 runGeneration 内写回原会话，不再驱动群自动连锁或当前 UI。
+      if (reply && reply.backgrounded) {
+        return { ok: true, persisted: true, backgrounded: true, conversationId: conversationId, reply: reply };
+      }
       var groupFollowups = 0;
       if (reply && current && current.type === 'group' && chainToken === groupChainToken) {
         groupFollowups = await runGroupAutoFollowups(conversationId, chainToken);
@@ -1202,9 +1287,21 @@
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {
       var reason = error && error.message || 'GENERATION_FAILED';
+      // 账号切换等归属失效不是服务商失败：不写失败标记、不弹重试，避免污染新账号/新会话。
+      if (error && error.ownershipStale) {
+        return { ok: true, persisted: true, backgrounded: true, code: reason };
+      }
       await markUserSendFailed(conversationId, userMessage.mid, reason);
-      NS.refresh();
-      return { ok: false, persisted: true, code: reason, retryMid: userMessage.mid };
+      var stillOnOrigin = viewingConversation(conversationId);
+      if (stillOnOrigin) NS.refresh();
+      return {
+        ok: false,
+        persisted: true,
+        code: reason,
+        retryMid: userMessage.mid,
+        backgrounded: !stillOnOrigin,
+        silent: !stillOnOrigin
+      };
     }
   };
 
@@ -1212,10 +1309,10 @@
   // 历史重新生成；成功追加助手回复后，再原子清除原失败标记。失败则保留/更新标记。
   NS.retryMessage = async function (mid) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
-    if (busy) return { ok: false, code: 'BUSY' };
+    if (isConversationBusy(current.id)) return { ok: false, code: 'BUSY' };
     if (mid == null || String(mid) === '') return { ok: false, code: 'RETRY_TARGET_REQUIRED' };
 
-    var conversationId = current.id;
+    var conversationId = String(current.id);
     var target = loadRaw(conversationId).find(function (message) {
       return message && message.role === 'user' && String(message.mid) === String(mid);
     });
@@ -1224,6 +1321,11 @@
 
     try {
       var reply = await runGeneration({ text: target.text || '', retryMid: String(mid) });
+      if (reply && reply.backgrounded) {
+        // 用户重试后切走：回复已写回原会话，按原会话 id 清除失败标记，不触碰当前会话。
+        await clearUserSendFailed(conversationId, mid);
+        return { ok: true, retryMid: String(mid), backgrounded: true, reply: reply };
+      }
       // 助手回复已由 runGeneration 追加；这里基于最新历史清除失败标记，
       // commitMutation 内部重新读取并做版本校验，不会覆盖刚追加的回复。
       try {
@@ -1236,13 +1338,23 @@
           return false;
         });
       } catch (_) { /* 标记清理失败不影响已确认的回复落库；消息仍可再次重试。 */ }
-      NS.refresh();
+      if (viewingConversation(conversationId)) NS.refresh();
       return { ok: true, retryMid: String(mid), reply: reply };
     } catch (error) {
       var reason = error && error.message || 'GENERATION_FAILED';
+      if (error && error.ownershipStale) {
+        return { ok: true, backgrounded: true, code: reason, retryMid: String(mid) };
+      }
       await markUserSendFailed(conversationId, mid, reason);
-      NS.refresh();
-      return { ok: false, code: reason, retryMid: String(mid) };
+      var stillOnOrigin = viewingConversation(conversationId);
+      if (stillOnOrigin) NS.refresh();
+      return {
+        ok: false,
+        code: reason,
+        retryMid: String(mid),
+        backgrounded: !stillOnOrigin,
+        silent: !stillOnOrigin
+      };
     }
   };
 
@@ -1250,9 +1362,9 @@
   // 手动触发是新的一段，不依赖 autoTalkEnabled，也不在此再次自动连锁。
   NS.continueGroup = async function () {
     if (!current || current.type !== 'group') return { ok: false, code: 'NOT_GROUP' };
-    if (busy) return { ok: false, code: 'BUSY' };
+    if (isConversationBusy(current.id)) return { ok: false, code: 'BUSY' };
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
-    var conversationId = current.id;
+    var conversationId = String(current.id);
     var token = ++groupChainToken;
     try {
       var reply = await runGeneration({
@@ -1261,12 +1373,23 @@
         manualContinue: true,
         groupAutoDepth: 1
       });
+      if (reply && reply.backgrounded) {
+        return { ok: true, persisted: true, backgrounded: true, reply: reply };
+      }
       if (token !== groupChainToken) return { ok: false, code: 'SUPERSEDED' };
-      NS.refresh();
+      if (viewingConversation(conversationId)) NS.refresh();
       return { ok: true, persisted: true, reply: reply };
     } catch (error) {
-      NS.refresh();
-      return { ok: false, code: error && error.message || 'GROUP_CONTINUE_FAILED' };
+      if (error && error.ownershipStale) {
+        return { ok: true, backgrounded: true, code: error.message };
+      }
+      if (viewingConversation(conversationId)) NS.refresh();
+      return {
+        ok: false,
+        code: error && error.message || 'GROUP_CONTINUE_FAILED',
+        backgrounded: !viewingConversation(conversationId),
+        silent: !viewingConversation(conversationId)
+      };
     }
   };
 
@@ -1332,5 +1455,8 @@
     }
   };
 
-  NS.isBusy = function () { return busy; };
+  NS.isBusy = function (id) {
+    var key = id != null ? String(id) : (current && current.id);
+    return isConversationBusy(key);
+  };
 })(window);
