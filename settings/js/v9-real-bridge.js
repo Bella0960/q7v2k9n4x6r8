@@ -219,6 +219,8 @@
       if (keyInput) keyInput.type = 'password';
     }
     enhance02(root);
+    // 进入页面或切换 API 方案时，模型折叠保持收起并清掉上一方案的临时搜索/列表。
+    resetModelFold(root);
     if (controls) {
       controls.setTokens(Number(mirror.maxTokens) || 4096);
       controls.setTemperature(num(mirror.temperature,0.7));
@@ -453,28 +455,28 @@
   /* ---------- Model picker: centered translucent overlay + manual ID ---------- */
 
   var enhanced02 = new WeakSet();
-  function modelOverlayMarkup() {
+  // 最近一次成功拉取的模型 ID，供展开区内搜索框即时过滤；不写入存储。
+  var modelIds02 = new WeakMap();
+
+  // 默认模型「原地折叠」展开区。结构挂在 R3 原稿模型 .row 内部、model-line 之后，
+  // 不使用遮罩、浮层、卡片或抽屉；背景、基线、细线全部继承 02 原稿。
+  function modelFoldMarkup() {
     return '' +
-      '<div class="mao-model-overlay" id="maoModelOverlay" role="dialog" aria-modal="true" aria-label="选择模型 ID" aria-hidden="true">' +
-        '<section class="mao-model-panel glass-modal" role="document">' +
-          '<div class="mao-model-content">' +
-            '<header class="mao-model-head modal-head">' +
-              '<span class="mao-model-title modal-title">SELECT MODEL ID</span>' +
-              '<div class="mao-model-head-actions modal-head-actions">' +
-                '<button type="button" id="maoModelRetry">[ RETRY ]</button>' +
-                '<button type="button" id="maoModelClose">[ CLOSE ]</button>' +
-              '</div>' +
-            '</header>' +
-            '<p class="mao-model-status modal-desc" id="maoModelStatus"></p>' +
-            '<div class="mao-model-list model-list" id="maoModelList"></div>' +
-            '<div class="mao-model-manual manual-row">' +
-              '<div class="mao-model-field manual-field">' +
-                '<input id="maoModelManual" type="text" spellcheck="false" autocomplete="off" placeholder="或手动填写完整 Model ID" aria-label="手动模型 ID">' +
-              '</div>' +
-              '<button type="button" class="mao-model-use manual-use" id="maoModelUse">[ USE ]</button>' +
+      '<div class="mao-model-fold" id="maoModelFold">' +
+        '<div class="mao-model-fold-in">' +
+          '<div class="mao-model-body">' +
+            '<div class="mao-model-tools">' +
+              '<input id="maoModelSearch" class="mao-model-search" type="text" spellcheck="false" autocomplete="off" placeholder="筛选 MODEL ID" aria-label="筛选模型 ID">' +
+              '<button type="button" id="maoModelRetry" class="mao-model-retry">[ RETRY ]</button>' +
+            '</div>' +
+            '<p class="mao-model-status" id="maoModelStatus" aria-live="polite"></p>' +
+            '<div class="mao-model-list" id="maoModelList"></div>' +
+            '<div class="mao-model-manual">' +
+              '<input id="maoModelManual" class="mao-model-manual-input" type="text" spellcheck="false" autocomplete="off" placeholder="或手动填写完整 Model ID" aria-label="手动模型 ID">' +
+              '<button type="button" id="maoModelUse" class="mao-model-use">[ USE ]</button>' +
             '</div>' +
           '</div>' +
-        '</section>' +
+        '</div>' +
       '</div>';
   }
 
@@ -483,50 +485,46 @@
     var style = document.createElement('style');
     style.setAttribute('data-mao-api-enhance', '1');
     style.textContent = '' +
-      '.mao-fetch-btn{font:8px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.5px;color:var(--muted,#888);background:none;border:0;padding:0;max-width:67%;text-align:right;cursor:pointer}' +
-      '.mao-fetch-btn:active{color:var(--wine,#886060)}' +
       '.ping-status.failed{color:var(--body,#333)}' +
       '.ping-status.caution{color:var(--muted,#888)}' +
       '.mao-gen-row{display:flex;align-items:center;gap:14px;padding:0 0 13px}' +
       '.mao-gen-btn{font:7px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#999);background:none;border:0;padding:4px 0;min-height:24px;cursor:pointer}' +
       '.mao-gen-btn:active{color:var(--wine,#886060)}' +
-      '.mao-model-overlay{position:absolute;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;padding:24px 24px calc(34px + env(safe-area-inset-bottom));opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s cubic-bezier(.25,.8,.25,1),visibility .3s}' +
-      '.mao-model-overlay.open{opacity:1;visibility:visible;pointer-events:auto}' +
-      '.mao-model-overlay::before{content:"";position:absolute;inset:0;background:rgba(180,180,180,.12);pointer-events:none}' +
-      '.mao-model-panel{position:relative;width:100%;max-width:342px;max-height:74dvh;display:flex;flex-direction:column;padding:16px 18px 18px;background:rgba(247,247,247,.56);-webkit-backdrop-filter:blur(30px) saturate(.92);backdrop-filter:blur(30px) saturate(.92);border:1px solid rgba(160,160,160,.20);box-shadow:0 14px 40px rgba(0,0,0,.045);overflow:hidden;transform:translateY(8px) scale(.99);opacity:0;transition:transform .38s cubic-bezier(.25,.8,.25,1),opacity .28s cubic-bezier(.25,.8,.25,1)}' +
-      '.mao-model-overlay.open .mao-model-panel{transform:translateY(0) scale(1);opacity:1}' +
-      '.mao-model-content{position:relative;z-index:2;display:flex;flex-direction:column;min-height:0}' +
-      '.mao-model-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:11px;border-bottom:1px solid rgba(180,180,180,.28)}' +
-      '.mao-model-title{font:9px var(--mono,"Courier New",monospace);letter-spacing:1.6px;color:#444;white-space:nowrap;text-transform:uppercase}' +
-      '.mao-model-head-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}' +
-      '.mao-model-head-actions button{font:9px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#555;min-height:26px;white-space:nowrap;background:none;border:0;padding:0;cursor:pointer;transition:color .22s cubic-bezier(.25,.8,.25,1)}' +
-      '.mao-model-head-actions button:active{color:#886060}' +
-      '.mao-model-status{margin:0;padding:13px 0 11px;font:12px/1.8 var(--serif,"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",SimSun,serif);letter-spacing:1.2px;color:#555;border-bottom:1px dashed rgba(180,180,180,.34);word-break:break-word}' +
-      '.mao-model-status .count,.mao-model-count{color:#886060}' +
-      '.mao-model-status.retrying{animation:maoModelPulse 1s cubic-bezier(.25,.8,.25,1) infinite}' +
-      '@keyframes maoModelPulse{50%{opacity:.38}}' +
-      '.mao-model-list{display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}' +
-      '.mao-model-option{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 2px;min-height:46px;border:0;border-bottom:1px dashed rgba(180,180,180,.32);background:none;text-align:left;cursor:pointer;transition:background .22s cubic-bezier(.25,.8,.25,1)}' +
-      '.mao-model-option:last-child{border-bottom:1px solid rgba(180,180,180,.28)}' +
-      '.mao-model-option::before{content:"";position:absolute;left:-10px;top:50%;width:1px;height:0;background:#886060;transform:translateY(-50%);opacity:0;transition:height .26s cubic-bezier(.34,1.56,.64,1),opacity .2s}' +
-      '.mao-model-option:active{background:rgba(255,255,255,.22)}' +
-      '.mao-model-option.selected{background:rgba(255,255,255,.26)}' +
-      '.mao-model-option.selected::before{height:18px;opacity:1}' +
-      '.mao-model-id{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:#222}' +
-      '.mao-model-pick{flex-shrink:0;white-space:nowrap;font-style:normal;font:8px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#777;min-height:26px}' +
-      '.mao-model-option.selected .mao-model-id,.mao-model-option.selected .mao-model-pick{color:#886060}' +
-      '.mao-model-option.selected .mao-model-pick{font-weight:bold}' +
-      '.mao-model-manual{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:4px}' +
-      '.mao-model-field{flex:1;min-width:0;position:relative}' +
-      '.mao-model-field input{width:100%;min-width:0;border:0;border-bottom:1px solid rgba(150,150,150,.55);border-radius:0;background:transparent;outline:none;padding:5px 0 7px;font:12.5px/1.7 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:#222;-webkit-appearance:none;appearance:none;transition:border-color .22s cubic-bezier(.25,.8,.25,1)}' +
-      '.mao-model-field input::placeholder{font:11.5px/1.7 var(--serif,"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",SimSun,serif);letter-spacing:1.1px;color:#888}' +
-      '.mao-model-field input:focus{border-bottom-color:#333}' +
-      '.mao-model-field input:focus::placeholder{color:transparent}' +
-      '.mao-model-use{flex-shrink:0;white-space:nowrap;font:9px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#999;background:none;border:0;padding:0;min-height:30px;cursor:pointer;transition:color .22s}' +
-      '.mao-model-use.ready{color:#111;font-weight:bold}' +
-      '.mao-model-use:active,.mao-model-use.ready:active{color:#886060}' +
-      '@media(max-width:360px){.mao-model-overlay{padding-left:18px;padding-right:18px}.mao-model-panel{padding:14px 15px 16px}.mao-model-id{font-size:12px}}' +
-      '@media(prefers-reduced-motion:reduce){.mao-model-overlay,.mao-model-panel,.mao-model-option,.mao-model-option::before,.mao-model-field input,.mao-model-status.retrying{transition:none!important;animation:none!important}}';
+      // 收起态：整行可点，但不新增图标/箭头/按钮，右侧恢复原稿 DEFAULT MODEL 装饰。
+      '.mao-model-head{cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      '#modelName{cursor:pointer;-webkit-tap-highlight-color:transparent}' +
+      // 展开态：复用 R3 rule-detail 的 grid 0fr/1fr 折叠语言与同类缓动，文档流自然推开后续参数区。
+      '.mao-model-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .32s cubic-bezier(.22,.72,.2,1)}' +
+      '.mao-model-fold.open{grid-template-rows:1fr}' +
+      '.mao-model-fold-in{overflow:hidden;min-height:0}' +
+      '.mao-model-body{padding:2px 0 2px}' +
+      '.mao-model-tools{display:flex;align-items:center;gap:14px;padding:4px 0 9px;border-bottom:1px dashed rgba(150,150,150,.30)}' +
+      '.mao-model-search{flex:1;min-width:0;width:100%;border:0;border-bottom:1px solid #d2d2d2;background:transparent;outline:none;padding:7px 0;font:11px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:var(--ink,#222);-webkit-appearance:none;appearance:none}' +
+      '.mao-model-search::placeholder{font:11px/1.5 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif);letter-spacing:.8px;color:var(--muted,#999)}' +
+      '.mao-model-search:focus{border-bottom-color:var(--wine,#886060)}' +
+      '.mao-model-retry{flex:0 0 auto;font:8px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.5px;color:var(--muted,#888);background:none;border:0;padding:4px 0;min-height:24px;cursor:pointer}' +
+      '.mao-model-retry:active{color:var(--wine,#886060)}' +
+      '.mao-model-status{margin:0;padding:9px 0;font:11px/1.8 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif);letter-spacing:.5px;color:var(--muted,#888);word-break:break-word}' +
+      '.mao-model-status .count{color:var(--wine,#886060)}' +
+      '.mao-model-status.retrying{animation:maoModelFoldPulse 1s cubic-bezier(.22,.72,.2,1) infinite}' +
+      '@keyframes maoModelFoldPulse{50%{opacity:.4}}' +
+      '.mao-model-list{max-height:224px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}' +
+      '.mao-model-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:11px 0;min-height:44px;border:0;border-bottom:1px dashed rgba(150,150,150,.26);background:none;text-align:left;cursor:pointer}' +
+      '.mao-model-option:last-child{border-bottom:0}' +
+      '.mao-model-id{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:11.5px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:var(--body,#333)}' +
+      '.mao-model-pick{flex:0 0 auto;white-space:nowrap;font-style:normal;font:8px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.6px;color:var(--muted,#999)}' +
+      // 选中态按最新指令：仅暗酒红文字与 [ SELECTED ]，不加底色块、左竖线或卡片。
+      '.mao-model-option.selected .mao-model-id,.mao-model-option.selected .mao-model-pick{color:var(--wine,#886060)}' +
+      '.mao-model-empty{padding:11px 0;font:11px/1.8 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif);letter-spacing:.5px;color:var(--muted,#888);border-bottom:1px dashed rgba(150,150,150,.26)}' +
+      '.mao-model-manual{display:flex;align-items:center;gap:12px;margin-top:9px}' +
+      '.mao-model-manual-input{flex:1;min-width:0;width:100%;border:0;border-bottom:1px solid #d2d2d2;background:transparent;outline:none;padding:7px 0;font:11px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:var(--ink,#222);-webkit-appearance:none;appearance:none}' +
+      '.mao-model-manual-input::placeholder{font:11px/1.5 var(--serif,"Songti SC","STSong","Noto Serif CJK SC",SimSun,serif);letter-spacing:.8px;color:var(--muted,#999)}' +
+      '.mao-model-manual-input:focus{border-bottom-color:var(--wine,#886060)}' +
+      '.mao-model-use{flex:0 0 auto;white-space:nowrap;font:8px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.6px;color:var(--muted,#999);background:none;border:0;padding:6px 0;min-height:28px;cursor:pointer}' +
+      '.mao-model-use.ready{color:var(--ink,#222)}' +
+      '.mao-model-use:active,.mao-model-use.ready:active{color:var(--wine,#886060)}' +
+      '@media(max-width:360px){.mao-model-id{font-size:11px}.mao-model-list{max-height:208px}}' +
+      '@media(prefers-reduced-motion:reduce){.mao-model-fold,.mao-model-status.retrying{transition:none!important;animation:none!important}}';
     root.appendChild(style);
   }
 
@@ -543,10 +541,23 @@
   function renderModelList(root, ids) {
     var list = root.getElementById('maoModelList');
     if (!list) return;
+    modelIds02.set(root, ids);
+    var search = root.getElementById('maoModelSearch');
+    var query = search ? search.value.trim().toLowerCase() : '';
+    var visible = query
+      ? ids.filter(function (id) { return String(id).toLowerCase().indexOf(query) !== -1; })
+      : ids;
     list.replaceChildren();
     var modelInput = root.getElementById('modelName');
     var currentId = modelInput ? modelInput.value.trim() : '';
-    ids.forEach(function (id) {
+    if (!visible.length) {
+      var empty = document.createElement('div');
+      empty.className = 'mao-model-empty';
+      empty.textContent = query ? '没有匹配的模型，可在下方手动填写完整 ID。' : '暂未获取到模型，可在下方手动填写完整 ID。';
+      list.appendChild(empty);
+      return;
+    }
+    visible.forEach(function (id) {
       var selected = id === currentId;
       var button = document.createElement('button');
       button.type = 'button';
@@ -581,30 +592,19 @@
       status.textContent = '正在拉取模型列表…';
     }
     var result = await Api.fetchModelIds(cfg);
-    // Overlay may have been closed/re-rendered while request was in flight.
-    if (!root.getElementById('maoModelOverlay')) return;
+    // 请求返回时折叠区可能已被收起或随方案切换重建；节点不存在则丢弃本次结果。
+    if (!root.getElementById('maoModelFold')) return;
     if (status) status.classList.remove('retrying');
     if (!result.ok) {
       var error = result.error || {};
-      if (status) status.textContent = (error.zh || '拉取失败') + ' 仍可在下方手动填写。';
+      if (status) status.textContent = (error.zh || '拉取失败') + ' 可点击 RETRY 重试，或在下方手动填写。';
       return;
     }
     if (status) {
-      status.innerHTML = '已获取 <span class="mao-model-count">' + result.ids.length +
+      status.innerHTML = '已获取 <span class="count">' + result.ids.length +
         '</span> 个模型，点击选择；也可手动填写。';
     }
     renderModelList(root, result.ids);
-  }
-
-  function openModelPicker(root) {
-    var overlay = root.getElementById('maoModelOverlay');
-    if (!overlay) return;
-    overlay.classList.add('open');
-    overlay.setAttribute('aria-hidden', 'false');
-    var manual = root.getElementById('maoModelManual');
-    if (manual) manual.value = inputValue(root, 'modelName');
-    syncManualUse(root);
-    loadModels(root);
   }
 
   function syncManualUse(root) {
@@ -614,17 +614,53 @@
     useButton.classList.toggle('ready', Boolean(input.value.trim()));
   }
 
-  function closeModelPicker(root) {
-    var overlay = root.getElementById('maoModelOverlay');
-    if (!overlay) return;
-    overlay.classList.remove('open');
-    overlay.setAttribute('aria-hidden', 'true');
+  function setModelFold(root, open) {
+    var fold = root.getElementById('maoModelFold');
+    if (!fold) return;
+    fold.classList.toggle('open', Boolean(open));
+    var trigger = root.getElementById('modelFetchTrigger');
+    if (trigger) trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    var modelInput = root.getElementById('modelName');
+    if (modelInput) modelInput.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) {
+      var manual = root.getElementById('maoModelManual');
+      if (manual && !manual.value) manual.value = inputValue(root, 'modelName');
+      var search = root.getElementById('maoModelSearch');
+      if (search && search.value) {
+        var cached = modelIds02.get(root);
+        if (cached) renderModelList(root, cached);
+      }
+      syncManualUse(root);
+      loadModels(root);
+    }
+  }
+
+  function openModelPicker(root) { setModelFold(root, true); }
+  function closeModelPicker(root) { setModelFold(root, false); }
+  function toggleModelPicker(root) {
+    var fold = root.getElementById('maoModelFold');
+    setModelFold(root, !(fold && fold.classList.contains('open')));
+  }
+
+  // 切换 API 方案 / 重新水合时收起折叠并清空上一方案的搜索与列表，避免串方案展示。
+  function resetModelFold(root) {
+    closeModelPicker(root);
+    var search = root.getElementById('maoModelSearch');
+    if (search) search.value = '';
+    var list = root.getElementById('maoModelList');
+    if (list) list.replaceChildren();
+    var status = root.getElementById('maoModelStatus');
+    if (status) { status.textContent = ''; status.classList.remove('retrying'); }
+    modelIds02.delete(root);
   }
 
   function enhance02(root) {
     if (!root || enhanced02.has(root)) return;
     var pingRow = root.querySelector('.ping-row');
     if (!pingRow) return; // Signed 02 structure not mounted yet; retry on next hydrate.
+    var modelInput = root.getElementById('modelName');
+    var modelRow = modelInput ? modelInput.closest('.row') : null;
+    if (!modelRow) return;
     enhanced02.add(root);
     injectEnhanceStyle(root);
 
@@ -639,22 +675,67 @@
     genRow.appendChild(genButton);
     pingRow.insertAdjacentElement('afterend', genRow);
 
-    var wrap = document.createElement('div');
-    wrap.innerHTML = modelOverlayMarkup();
-    var overlay = wrap.firstElementChild;
-    root.appendChild(overlay);
+    // 折叠区作为模型 .row 的最后一个子节点进入正常文档流，后续参数区自然下移。
+    var foldWrap = document.createElement('div');
+    foldWrap.innerHTML = modelFoldMarkup();
+    var fold = foldWrap.firstElementChild;
+    modelRow.appendChild(fold);
 
-    var trigger = root.getElementById('modelFetchTrigger');
-    if (trigger) trigger.addEventListener('click', function (event) {
-      event.preventDefault();
+    // 原稿右侧是装饰性 DEFAULT MODEL；codemod 期临时换成的 FETCH 按钮在此恢复为
+    // 无按钮外观的同名装饰，并保留 #modelFetchTrigger 作为整行展开钩子与测试锚点。
+    var oldTrigger = root.getElementById('modelFetchTrigger');
+    var trigger = oldTrigger;
+    if (oldTrigger && oldTrigger.tagName !== 'SPAN') {
+      var restored = document.createElement('span');
+      restored.className = 'row-meta';
+      restored.id = 'modelFetchTrigger';
+      restored.textContent = 'DEFAULT MODEL';
+      oldTrigger.replaceWith(restored);
+      trigger = restored;
+    } else if (trigger) {
+      trigger.textContent = 'DEFAULT MODEL';
+    }
+    if (trigger) {
+      trigger.setAttribute('role', 'button');
+      trigger.setAttribute('tabindex', '0');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    var head = modelRow.querySelector('.row-head');
+    if (head) {
+      head.classList.add('mao-model-head');
+      head.addEventListener('click', function (event) {
+        event.preventDefault();
+        toggleModelPicker(root);
+      });
+      head.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          toggleModelPicker(root);
+        }
+      });
+    }
+    if (modelInput) {
+      // 收起态主输入仅作当前 ID 展示与展开入口；手动填写统一收进展开区，避免双输入源。
+      modelInput.readOnly = true;
+      modelInput.setAttribute('aria-expanded', 'false');
+      modelInput.addEventListener('click', function () {
+        if (!fold.classList.contains('open')) openModelPicker(root);
+      });
+    }
+
+    root.getElementById('maoModelRetry').addEventListener('click', function (event) {
       event.stopPropagation();
-      openModelPicker(root);
+      loadModels(root);
     });
-    root.getElementById('maoModelClose').addEventListener('click', function () { closeModelPicker(root); });
-    root.getElementById('maoModelRetry').addEventListener('click', function () { loadModels(root); });
-    overlay.addEventListener('click', function (event) {
-      if (event.target === overlay) closeModelPicker(root);
-    });
+    var searchInput = root.getElementById('maoModelSearch');
+    if (searchInput) {
+      searchInput.addEventListener('input', function () {
+        var cached = modelIds02.get(root);
+        if (cached) renderModelList(root, cached);
+      });
+      searchInput.addEventListener('click', function (event) { event.stopPropagation(); });
+    }
     var useManual = function () {
       var input = root.getElementById('maoModelManual');
       var id = input && input.value.trim();
@@ -665,7 +746,10 @@
       }
       applyModelChoice(root, id);
     };
-    root.getElementById('maoModelUse').addEventListener('click', useManual);
+    root.getElementById('maoModelUse').addEventListener('click', function (event) {
+      event.stopPropagation();
+      useManual();
+    });
     root.getElementById('maoModelManual').addEventListener('keydown', function (event) {
       if (event.key === 'Enter') { event.preventDefault(); useManual(); }
     });
@@ -673,7 +757,7 @@
       syncManualUse(root);
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && overlay.classList.contains('open')) closeModelPicker(root);
+      if (event.key === 'Escape' && fold.classList.contains('open')) closeModelPicker(root);
     });
   }
 

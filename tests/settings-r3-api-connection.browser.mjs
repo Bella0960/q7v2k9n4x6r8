@@ -3,7 +3,7 @@
  * 覆盖：
  *  - 固定 sk-proj- 前缀移除，任意格式密钥完整粘贴/保存/刷新恢复；
  *  - 多 API Profiles 切换隔离；
- *  - /models 拉取、中置浮层选择、失败后手填 Model ID；
+ *  - /models 拉取、默认模型原地折叠选择（含搜索过滤、选中自动收起）、失败后手填 Model ID；
  *  - PING 分级（鉴权/限流/模型不在列表）与真实生成探测；
  *  - 不再出现假 PING 计时与演示说明。
  */
@@ -159,22 +159,55 @@ try {
   await h.locator('.holo-option[data-provider="p1"]').tap();
   await page.waitForFunction(() => localStorage.getItem('api_active_profile') === 'p1');
 
-  // 5) Model list overlay fetch + select persists.
+  // 5) Inline accordion fetch + search filter + select collapses and persists.
   modelsStatus = 200;
   await h.locator('#modelFetchTrigger').tap();
   await page.waitForSelector('[data-v9-page="02"]', { state: 'attached' });
   await page.waitForFunction(() => {
     const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
-    return sr && sr.querySelectorAll('#maoModelOverlay .mao-model-option').length === 2;
+    return sr && sr.querySelector('#maoModelFold.open') &&
+      sr.querySelectorAll('#maoModelFold .mao-model-option').length === 2;
   }, { timeout: 8000 });
-  await h.locator('#maoModelOverlay .mao-model-option', { hasText: 'model-x' }).tap();
+
+  // Search narrows the rendered options without another request.
+  await h.locator('#maoModelSearch').fill('model-x');
+  await page.waitForFunction(() => {
+    const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+    return sr && sr.querySelectorAll('#maoModelFold .mao-model-option').length === 1;
+  }, { timeout: 3000 });
+  await h.locator('#maoModelSearch').fill('');
+  await page.waitForFunction(() => {
+    const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+    return sr && sr.querySelectorAll('#maoModelFold .mao-model-option').length === 2;
+  }, { timeout: 3000 });
+
+  await h.locator('#maoModelFold .mao-model-option', { hasText: 'model-x' }).tap();
   await page.waitForFunction(() => {
     try { return JSON.parse(localStorage.api_settings).model === 'model-x'; } catch { return false; }
   }, { timeout: 5000 });
+  // Choosing a model collapses the inline list and updates the collapsed field.
+  await page.waitForFunction(() => {
+    const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+    return sr && !sr.querySelector('#maoModelFold.open') &&
+      sr.getElementById('modelName').value === 'model-x';
+  }, { timeout: 3000 });
 
-  // 6) Fetch failure must not block manual Model ID entry.
-  modelsStatus = 401;
+  // Refresh / re-enter restores the chosen model from the persisted profile.
+  h = await enter02(page);
+  assert.equal(await h.locator('#modelName').inputValue(), 'model-x');
+
+  // Reopen: tapping the header again expands, and selection is marked in place.
   await h.locator('#modelFetchTrigger').tap();
+  await page.waitForFunction(() => {
+    const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+    const sel = sr && sr.querySelector('#maoModelFold .mao-model-option.selected');
+    return sr && sr.querySelector('#maoModelFold.open') && sel &&
+      /SELECTED/.test(sel.textContent) && /model-x/.test(sel.textContent);
+  }, { timeout: 5000 });
+
+  // 6) Fetch failure must not block manual Model ID entry; USE collapses too.
+  modelsStatus = 401;
+  await h.locator('#maoModelRetry').tap();
   await page.waitForFunction(() => {
     const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
     const t = sr ? sr.getElementById('maoModelStatus').textContent : '';
@@ -185,6 +218,11 @@ try {
   await page.waitForFunction(() => {
     try { return JSON.parse(localStorage.api_settings).model === 'manual-model-y'; } catch { return false; }
   }, { timeout: 5000 });
+  await page.waitForFunction(() => {
+    const sr = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+    return sr && !sr.querySelector('#maoModelFold.open') &&
+      sr.getElementById('modelName').value === 'manual-model-y';
+  }, { timeout: 3000 });
 
   // 7) PING classification.
   modelsStatus = 401;
