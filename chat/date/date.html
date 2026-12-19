@@ -1827,6 +1827,8 @@ html[data-shell="1"] .date-toast{
 /* ===== V19-V5 赴约设置抽屉（签收原件 1:1） ===== */
 /* 新增：左侧隐藏目录；关闭时不占据主页面空间 */
 .v5-scene .scrim {position:absolute;inset:0;background:rgba(40,40,40,.09);z-index:79;opacity:0;visibility:hidden;transition:opacity .32s,visibility .32s;border:0}
+.v5-scene.page {touch-action:pan-y;overscroll-behavior-x:none}
+.v5-scene .story {touch-action:pan-y}
 .v5-scene .drawer {position:absolute;inset:0 auto 0 0;width:79%;max-width:316px;z-index:80;background:rgba(247,247,247,.96);backdrop-filter:blur(16px);border-right:1px solid #dedede;transform:translateX(-101%);visibility:hidden;transition:transform .34s cubic-bezier(.22,.8,.3,1),visibility .34s;display:flex;flex-direction:column;color:var(--ink);touch-action:pan-y}
 .v5-scene.page.drawer-open .drawer{transform:translateX(0);visibility:visible}
 .v5-scene.page.drawer-open .scrim{opacity:1;visibility:visible}
@@ -4661,21 +4663,68 @@ html[data-shell="1"] .date-toast{
   var sm = document.getElementById('sceneMeta'); if (sm) sm.onclick = function () { S.metaZh = !S.metaZh; save(); renderMeta(); };
   var cd = $('closeDrawer'); if (cd) cd.onclick = function () { setDrawer(false); };
   if (scrim) scrim.onclick = function () { setDrawer(false); };
-  // 赴约侧栏原稿入口：左缘右滑打开 / 左滑关闭；Alt+ArrowRight 也可打开（原稿 V10 侧栏行为）。
+  // 赴约侧栏原稿入口：右滑打开 / 左滑关闭（真实触摸事件 + 方向锁定；纵向滚动不拦截）。
   var swipeStart = null;
+  var suppressClickUntil = 0;
+  function swipeBlocked(target) {
+    if (!target || !target.closest) return false;
+    if (target.closest('.scrim')) return false;
+    return !!target.closest('input,textarea,button,summary,a,[contenteditable],.msg-ops,.writing-pop,.writing-backdrop');
+  }
+  function findTouch(list, id) {
+    if (!list) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].identifier === id) return list[i];
+    return null;
+  }
+  page.addEventListener('touchstart', function (e) {
+    if (!e.touches || e.touches.length !== 1 || swipeBlocked(e.target)) { swipeStart = null; return; }
+    var t = e.touches[0];
+    swipeStart = { x: t.clientX, y: t.clientY, id: t.identifier, axis: null };
+  }, { passive: true });
+  page.addEventListener('touchmove', function (e) {
+    if (!swipeStart) return;
+    var t = findTouch(e.touches, swipeStart.id);
+    if (!t) { swipeStart = null; return; }
+    var dx = t.clientX - swipeStart.x, dy = t.clientY - swipeStart.y;
+    if (swipeStart.axis === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      swipeStart.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    }
+    if (swipeStart.axis === 'x' && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  function endSwipe(e, cancelled) {
+    if (!swipeStart) return;
+    var s = swipeStart; swipeStart = null;
+    if (cancelled) return;
+    var t = findTouch(e.changedTouches, s.id) || (e.changedTouches && e.changedTouches[0]);
+    if (!t) return;
+    var dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      if (dx > 0 && !opened) { setDrawer(true); suppressClickUntil = performance.now() + 350; }
+      else if (dx < 0 && opened) { setDrawer(false); suppressClickUntil = performance.now() + 350; }
+    }
+  }
+  page.addEventListener('touchend', function (e) { endSwipe(e, false); }, { passive: true });
+  page.addEventListener('touchcancel', function (e) { endSwipe(e, true); }, { passive: true });
+  page.addEventListener('click', function (e) {
+    if (performance.now() < suppressClickUntil) {
+      e.preventDefault(); e.stopPropagation(); suppressClickUntil = 0;
+    }
+  }, true);
+  // 桌面鼠标/触控笔兼容（触摸由上面的 touch 事件独占，避免 pointercancel 误中断）。
   page.addEventListener('pointerdown', function (e) {
-    if (e.button !== 0 || (e.target.closest && e.target.closest('input,textarea,button,summary,[contenteditable]'))) return;
-    swipeStart = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    if (e.pointerType === 'touch' || e.button !== 0 || swipeBlocked(e.target)) return;
+    swipeStart = { x: e.clientX, y: e.clientY, id: e.pointerId, axis: 'x' };
   });
   page.addEventListener('pointerup', function (e) {
-    if (!swipeStart || swipeStart.id !== e.pointerId) return;
+    if (e.pointerType === 'touch' || !swipeStart || swipeStart.id !== e.pointerId) return;
     var dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y; swipeStart = null;
     if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.5) {
       if (dx > 0 && !opened) setDrawer(true);
       if (dx < 0 && opened) setDrawer(false);
     }
   });
-  page.addEventListener('pointercancel', function () { swipeStart = null; });
+  page.addEventListener('pointercancel', function (e) { if (e.pointerType !== 'touch') swipeStart = null; });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && opened) setDrawer(false);
     if (e.altKey && e.key === 'ArrowRight' && !opened) setDrawer(true);
