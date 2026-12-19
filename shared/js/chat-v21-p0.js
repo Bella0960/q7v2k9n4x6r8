@@ -343,6 +343,24 @@
   function installR21() {
     var runtime = window.MaoV21Chat;
     if (!runtime) return;
+    // 第四轮：红包/转账领取状态写回正式聊天历史（r21 原稿 openPacket 仅改内存视图）
+    if (typeof window.openPacket === 'function' && !window.openPacket.__r4Persist) {
+      var r4OrigOpenPacket = window.openPacket;
+      window.openPacket = function (i) {
+        var persistMid = '';
+        try {
+          var st = window.__MAO_V21_R21_STATE__;
+          var m = st && st.messages && st.messages[st.contact] && st.messages[st.contact][i];
+          if (m && m.mid && (m.type === 'packet' || m.type === 'transfer') && m.from === 'them' && !m.opened && !m.opening) persistMid = m.mid;
+        } catch (_) {}
+        var ret = r4OrigOpenPacket.apply(this, arguments);
+        if (persistMid) {
+          try { Promise.resolve(runtime.markPacketOpened(persistMid)).catch(function () {}); } catch (_) {}
+        }
+        return ret;
+      };
+      window.openPacket.__r4Persist = true;
+    }
     var RETURN_KEY = 'v21_chat_return_state';
     var restoredStateId = '';
     function saveChatReturnState() {

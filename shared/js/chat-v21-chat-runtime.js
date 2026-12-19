@@ -1108,7 +1108,7 @@
     partial = partial && typeof partial === 'object' ? partial : {};
     var allowedFields = [
       'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
-      'amount', 'packetStatus', 'card', 'title', 'address', 'lat', 'lng', 'name',
+      'amount', 'packetStatus', 'opened', 'card', 'title', 'address', 'lat', 'lng', 'name',
       'memberId', 'quote', 'stickerId', 'voiceDuration', 'call'
     ];
     var message = {
@@ -1131,6 +1131,26 @@
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
+  };
+
+  // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
+  NS.markPacketOpened = async function (mid) {
+    if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
+    var name = current.name;
+    var result = await commitMutation(mid, function (message) {
+      if (!message || (message.type !== 'packet' && message.type !== 'transfer')) return false;
+      if (message.opened) return false;
+      message.opened = true;
+      if (message.packetStatus === '待领取' || !message.packetStatus) message.packetStatus = '已领取';
+      return true;
+    });
+    if (result && result.ok) {
+      try {
+        await appendMessages(current.id, [{ mid: uid('mid_'), role: 'system', type: 'sys', text: '[ 你已领取 ' + name + ' 的模拟红包 ]', time: Date.now() }]);
+        NS.refresh();
+      } catch (_) {}
+    }
+    return result;
   };
 
   NS.generate = async function () {
