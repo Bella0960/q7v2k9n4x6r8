@@ -9,6 +9,14 @@ import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 const MOCK = 'https://mock-maomao.test/v1';
 const sseFor = text => String(text).match(/[\s\S]{1,6}/g).map(p => 'data: ' + JSON.stringify({ choices: [{ delta: { content: p } }] }) + '\n\n').join('') + 'data: [DONE]\n\n';
 const server = await startPwaBuiltServer({ root: 'dist' });
+const waitForNode = async (predicate, timeout = 8000, label = 'condition') => {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    try { if (await predicate()) return; } catch (_) {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error('Timed out waiting for ' + label);
+};
 let browser;
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -84,10 +92,20 @@ try {
     const voice = page.locator('#specialVoice');
     assert.equal(await voice.textContent(), '******');
     assert.equal(await voice.getAttribute('data-inner-state'), 'hidden');
+    await page.evaluate(() => {
+      window.__r5VoiceChunks = [];
+      const el = document.getElementById('specialVoice');
+      if (!el) return;
+      window.__r5VoiceObserver = new MutationObserver(() => {
+        const t = el.textContent || '';
+        if (t && t !== '******' && !window.__r5VoiceChunks.includes(t)) window.__r5VoiceChunks.push(t);
+      });
+      window.__r5VoiceObserver.observe(el, { childList: true, characterData: true, subtree: true });
+    });
     await voice.click();
-    await page.waitForTimeout(110);
-    const partial = await voice.textContent();
-    assert.ok(partial.length >= 1 && partial.length < '其实我今天有点累。'.length, '点击后应为逐字解密而非一次显示');
+    await page.waitForFunction(() => (window.__r5VoiceChunks || []).length > 0, null, { timeout: 3000 });
+    const firstChunk = await page.evaluate(() => window.__r5VoiceChunks[0]);
+    assert.ok(firstChunk.length >= 1 && firstChunk.length < '其实我今天有点累。'.length, '点击后应为逐字解密而非一次显示');
     await page.waitForFunction(() => document.getElementById('specialVoice')?.getAttribute('data-inner-state') === 'decrypted', null, { timeout: 4000 });
     assert.equal(await voice.textContent(), '其实我今天有点累。');
     await page.locator('#overlay .close').click();
@@ -243,9 +261,9 @@ try {
     delay = 600;
     await page.locator('#messageInput').fill('测试上下文限制');
     await page.locator('#p-chat .composer button.send').click();
-    await page.waitForTimeout(170);
+    await page.waitForFunction(() => document.querySelectorAll('#chatStream .status-typing').length === 1, null, { timeout: 2500 });
     assert.equal(await page.locator('#chatStream .status-typing').count(), 1, '生成期间应显示原稿 .status-typing');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.role === 'assistant' && m.text === '收到啦。'), null, { timeout: 5000 });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.role === 'assistant' && m.text === '收到啦。'), null, { timeout: 8000 });
     await page.waitForTimeout(200);
     assert.equal(await page.locator('#chatStream .status-typing').count(), 0, '生成完成后应清除正在输入');
     const first = requests[0];
@@ -254,7 +272,8 @@ try {
     assert.equal(first.messages[1].content, '历史消息 15');
     assert.equal(/\[时间感知\]/.test(first.messages[0].content), false, '时间感知关闭时不得注入时间');
     // 自动续聊：延迟 1500ms 后的第二次生成
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && m.text === '收到啦。').length >= 2, null, { timeout: 6000 });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && m.text === '收到啦。').length >= 2, null, { timeout: 15000 });
+    await waitForNode(() => requests.length >= 2, 8000, 'auto-chat second request');
     assert.ok(requests.length >= 2);
     assert.equal(requests[1].stream, false);
     // 虚拟时间开启后的系统提示
@@ -263,12 +282,11 @@ try {
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
     await page.waitForTimeout(400);
     const before = requests.length;
+    const repliesBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && m.text === '收到啦。').length);
     await page.locator('#messageInput').fill('测试虚拟时间');
     await page.locator('#p-chat .composer button.send').click();
-    await page.waitForFunction(n => window.__r5ReqCount === undefined || true, before);
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.role === 'assistant' && m.text === '收到啦。'), null, { timeout: 5000 });
-    await page.waitForFunction(n => true, before);
-    await page.waitForTimeout(900);
+    await page.waitForFunction(n => JSON.parse(localStorage.getItem('chat_history_A') || '[]').filter(m => m.role === 'assistant' && m.text === '收到啦。').length > n, repliesBefore, { timeout: 10000 });
+    await waitForNode(() => requests.slice(before).some(r => /\[时间感知\][\s\S]*2030-01-02 08:30 咖啡馆/.test(String(r.messages?.[0]?.content || ''))), 10000, 'virtual-time request');
     const latest = requests[requests.length - 1];
     assert.match(latest.messages[0].content, /\[时间感知\][\s\S]*2030-01-02 08:30 咖啡馆/);
     assert.equal(requests.some(r => /样机/.test(String(r.messages?.[0]?.content || ''))), false);
@@ -278,7 +296,7 @@ try {
     await page.locator('#p-chatSettings .folder-head').filter({ hasText: '基本设置' }).click();
     await page.waitForTimeout(400);
     await page.locator('#p-chatSettings .setting-row').filter({ hasText: '聊天头像' }).click();
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('v21_chat_settings_A') || '{}').chatAvatar === true, null, { timeout: 3000 });
     const afterAvatar = await page.evaluate(() => JSON.parse(localStorage.getItem('v21_chat_settings_A') || '{}'));
     assert.equal(afterAvatar.chatAvatar, true, '聊天头像开关必须写入 v21_chat_settings_A');
     assert.equal(afterAvatar.chatPortraits, undefined);
@@ -286,28 +304,28 @@ try {
     assert.ok(avatarEvents.some(e => e && e.id === 'A' && e.key === 'chatAvatar' && e.value === true), '必须广播正确角色 ID 的 mao:chat-setting-change');
     await page.evaluate(() => window.go('chat'));
     await page.locator('#p-chat.active').waitFor({ timeout: 5000 });
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => document.querySelectorAll('#chatStream .chat-avatar-mini').length > 0, null, { timeout: 3000 });
     assert.ok(await page.locator('#chatStream .chat-avatar-mini').count() > 0, '开启聊天头像后正式聊天流必须渲染头像');
     await page.evaluate(() => { window.__r5SnowEvents = []; window.addEventListener('mao:chat-setting-change', e => window.__r5SnowEvents.push(e.detail)); window.go('chatSettings'); });
     await page.locator('#p-chatSettings .folder-head').filter({ hasText: '基本设置' }).click();
     await page.waitForTimeout(400);
     await page.locator('#p-chatSettings .setting-row').filter({ hasText: '文字积雪' }).click();
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('v21_chat_settings_A') || '{}').textSnow === false, null, { timeout: 3000 });
     assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('v21_chat_settings_A') || '{}'))).textSnow, false, '文字积雪关闭必须写入正式键');
     assert.ok((await page.evaluate(() => window.__r5SnowEvents)).some(e => e && e.id === 'A' && e.key === 'textSnow' && e.value === false));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => document.querySelectorAll('#chatStream .chat-avatar-mini').length > 0, null, { timeout: 3000 });
     assert.ok(await page.locator('#chatStream .chat-avatar-mini').count() > 0, '刷新后聊天头像设置仍生效');
     assert.equal(await page.locator('#p-chat .r7-snow').evaluate(el => el.hidden), true, '关闭文字积雪后刷新不应再下雪');
     await page.evaluate(() => window.go('chatSettings'));
     await page.locator('#p-chatSettings .folder-head').filter({ hasText: '基本设置' }).click();
     await page.waitForTimeout(400);
     await page.locator('#p-chatSettings .setting-row').filter({ hasText: '文字积雪' }).click();
-    await page.waitForTimeout(300);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('v21_chat_settings_A') || '{}').textSnow === true, null, { timeout: 3000 });
     await page.evaluate(() => window.go('chat'));
     await page.locator('#p-chat.active').waitFor({ timeout: 5000 });
-    await page.waitForTimeout(500);
+    await page.waitForFunction(() => document.getElementById('p-chat')?.querySelector('.r7-snow')?.hidden === false, null, { timeout: 3000 });
     assert.equal(await page.locator('#p-chat .r7-snow').evaluate(el => el.hidden), false, '重新开启文字积雪后聊天页应恢复下雪');
     assert.deepEqual(errors, []);
     await context.close();
@@ -327,9 +345,17 @@ try {
       const rows = ['p1', 'p2'].map((id, i) => ({ id, name: id === 'p1' ? '主方案' : '备用方案', baseUrl: origin + '/v1', apiKey: 'key-' + i, model: 'test-' + id, maxTokens: 1024 * (i + 1), memoryCount: 2 }));
       localStorage.api_profiles_v1 = JSON.stringify(rows); localStorage.api_active_profile = 'p1'; localStorage.api_settings = JSON.stringify(rows[0]);
     }, server.origin);
-    await page.goto(url); await page.waitForTimeout(600);
-    await page.locator('.lp-item[data-idx="1"]').tap(); await page.waitForTimeout(1000);
+    await page.goto(url);
+    await page.locator('.lp-item[data-idx="1"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.waitForTimeout(300);
+    await page.locator('.lp-item[data-idx="1"]').tap();
     const host = page.locator('[data-v9-page="02"]');
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-v9-page="02"]');
+      const r = el && el.shadowRoot;
+      return !!(r && r.getElementById('providerTrigger') && r.getElementById('holo'));
+    }, null, { timeout: 5000 });
+    await page.waitForTimeout(800);
     const trigger = host.locator('#providerTrigger');
     const snap = () => host.evaluate(el => { const r = el.shadowRoot; const q = id => { const e = r.getElementById(id); const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]; }; const holo = r.getElementById('holo'); return { trig: q('providerTrigger'), holo: q('holo'), cls: holo.className, inline: holo.getAttribute('style'), aria: holo.getAttribute('aria-hidden'), inert: holo.inert }; });
     const base = await snap();
@@ -370,31 +396,46 @@ try {
     await page.waitForTimeout(700);
     const opt = host.locator('.holo-option.active');
     const ob = await opt.boundingBox();
-    await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
-    await page.waitForTimeout(250);
+    await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
+    await host.locator('#profileRenameAction').waitFor({ state: 'visible', timeout: 2000 });
     assert.equal(await host.locator('#profileRenameAction').isVisible(), true, '长按方案后应显示 [ RENAME ]');
     await host.locator('#profileRenameAction').tap();
-    await page.waitForTimeout(250);
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-v9-page="02"]')?.shadowRoot?.getElementById('profileRenameGlass');
+      return el && getComputedStyle(el).visibility === 'visible';
+    }, null, { timeout: 3000 });
     assert.equal(await host.locator('#profileRenameGlass').evaluate(el => getComputedStyle(el).visibility), 'visible');
     await host.locator('#profileRenameInput').fill('晨间方案');
     await host.locator('#profileRenameForm button[type=submit]').tap();
-    await page.waitForTimeout(350);
+    await waitForNode(async () => (await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1 || '[]')[0]?.name)) === '晨间方案', 5000, 'renamed profile saved');
     const stored = await page.evaluate(() => ({ rows: JSON.parse(localStorage.api_profiles_v1), active: localStorage.api_active_profile, mirror: JSON.parse(localStorage.api_settings) }));
     assert.equal(stored.rows[0].name, '晨间方案'); assert.equal(stored.rows[0].id, 'p1'); assert.equal(stored.rows[0].apiKey, 'key-0'); assert.equal(stored.rows[0].baseUrl, server.origin + '/v1');
     assert.equal(stored.active, 'p1'); assert.equal(stored.mirror.name, '晨间方案'); assert.equal(stored.mirror.apiKey, 'key-0');
     // 空名称提示与取消不修改
     await trigger.tap(); await page.waitForTimeout(700);
     const opt2 = host.locator('.holo-option').nth(1); const ob2 = await opt2.boundingBox();
-    await page.mouse.move(ob2.x + ob2.width / 2, ob2.y + ob2.height / 2); await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up();
-    await page.waitForTimeout(220);
-    await host.locator('#profileRenameAction').tap(); await page.waitForTimeout(200);
-    await host.locator('#profileRenameInput').fill(''); await host.locator('#profileRenameForm button[type=submit]').tap(); await page.waitForTimeout(120);
+    await page.mouse.move(ob2.x + ob2.width / 2, ob2.y + ob2.height / 2); await page.mouse.down(); await page.waitForTimeout(800); await page.mouse.up();
+    await host.locator('#profileRenameAction').waitFor({ state: 'visible', timeout: 2000 });
+    await host.locator('#profileRenameAction').tap();
+    await page.waitForFunction(() => {
+      const el = document.querySelector('[data-v9-page="02"]')?.shadowRoot?.getElementById('profileRenameGlass');
+      return el && getComputedStyle(el).visibility === 'visible';
+    }, null, { timeout: 3000 });
+    await host.locator('#profileRenameInput').fill('');
+    await host.locator('#profileRenameForm button[type=submit]').tap();
+    await waitForNode(async () => /请输入方案名称/.test(await host.locator('#profileRenameGlass .form-error').textContent()), 3000, 'empty name validation');
     assert.match(await host.locator('#profileRenameGlass .form-error').textContent(), /请输入方案名称/);
-    await host.locator('#profileRenameForm [data-cancel]').tap(); await page.waitForTimeout(250);
+    await host.locator('#profileRenameForm [data-cancel]').tap();
+    await page.waitForTimeout(300);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1).map(x => x.name)), ['晨间方案', '备用方案']);
     // 刷新恢复新名称
-    await page.reload(); await page.waitForTimeout(600);
-    await page.locator('.lp-item[data-idx="1"]').tap(); await page.waitForTimeout(900);
+    await page.reload();
+    await page.locator('.lp-item[data-idx="1"]').waitFor({ state: 'visible', timeout: 5000 });
+    await page.locator('.lp-item[data-idx="1"]').tap();
+    await page.waitForFunction(() => {
+      const r = document.querySelector('[data-v9-page="02"]')?.shadowRoot;
+      return r && r.getElementById('providerName')?.textContent.trim() === '晨间方案';
+    }, null, { timeout: 5000 });
     assert.equal((await host.locator('#providerName').textContent()).trim(), '晨间方案');
     assert.deepEqual((await host.locator('.holo-option strong').allTextContents()).map(x => x.trim()), ['晨间方案', '备用方案']);
     assert.deepEqual(errors, []);
