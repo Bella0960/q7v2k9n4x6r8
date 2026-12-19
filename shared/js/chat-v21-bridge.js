@@ -913,6 +913,7 @@
         page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("'+image+'")';
       } catch (_) { /* Unavailable media leaves the signed default intact. */ }
     }
+    window.__maoV21ApplySettingsBg = applySettingsBackground;
     function applySettingsClients() {
       if (window.MAOMAOHaptics && runtime) window.MAOMAOHaptics.setScopeResolver(function () {
         return runtime.preferences()?.haptics;

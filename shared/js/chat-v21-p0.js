@@ -2232,11 +2232,14 @@
           var page = document.getElementById('p-chat');
           if (!page) return;
           if (data) {
+            page.dataset.r4ChatBgApplied = '1';
             page.classList.add('r3-wallpaper-active');
             page.style.backgroundImage = 'linear-gradient(rgba(247,247,247,.79),rgba(247,247,247,.79)),url("' + data + '")';
-          } else {
+          } else if (page.dataset.r4ChatBgApplied === '1') {
+            delete page.dataset.r4ChatBgApplied;
             page.classList.remove('r3-wallpaper-active');
             page.style.backgroundImage = '';
+            if (typeof window.__maoV21ApplySettingsBg === 'function') window.__maoV21ApplySettingsBg();
           }
           return;
         }
