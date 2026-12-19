@@ -2100,6 +2100,8 @@
           !e.target.closest('#liquidGlassControls')
         ) {
           exitEdit();
+          // 这次点击只用于退出编辑：标记事件，避免冒泡到“空白处点击换壁纸”监听后误开浮层挡住桌面。
+          e.__maoEditExitClick = true;
         }
       }, true);
 
@@ -3656,6 +3658,8 @@
     return true;
   }
   document.addEventListener('click', function (e) {
+    // 编辑模式中点空白只是“退出编辑”，同一次点击不得再打开壁纸浮层（否则全屏浮层会挡住桌面挂件）。
+    if (e.__maoEditExitClick) return;
     if (document.body.classList.contains('home-editing') || document.body.classList.contains('home-dragging') || document.body.classList.contains('home-paging')) return;
     if (overlay && overlay.style.display === 'flex') return;
     if (!isBlankDesktopTarget(e.target)) return;
