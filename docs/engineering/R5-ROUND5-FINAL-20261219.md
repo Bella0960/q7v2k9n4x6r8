@@ -2,9 +2,8 @@
 
 - 候选分支：`integration/qa-mobile-candidate-1218`
 - 本轮基线（上一轮已发布 QA）：`ff2b8f64d2b4e29efd485ab10a5c3a2e2cd92021`（run `50497078740`）
-- 本轮产品代码/测试提交：`97d16117b785712818c5356753cc9d23cff34e13`
-- 最终候选（含本报告/矩阵/交接）：以本轮最终 HEAD 为准（QA 发布后回读 `sourceCommit`）
-- 唯一 QA 站：https://preview.mao520.com
+- 本轮产品代码/测试提交：`97d16117b785712818c5356753cc9d23cff34e13`（源码、测试、`perf/r5-bench.mjs`）；后续门禁适配提交 `14be5fcf`（gate48 顶部模式菜单）、`22b64b12`（九档入场动画稳定等待）、`d7a03049`（R5 回归去固定等待竞态），最终 QA 候选 SHA：`d7a030499890a0592cbc8fb18f0688751aa86c4f`（已推送、已发布 QA）
+- 唯一 QA 站：https://preview.mao520.com（已发布并回读一致）
 - 唯一总控：`Bella0960/web-runtime-lab` Issue #10
 - 本轮最低阶段签收线：**90/100**；正式签收线 95/100 与真机视觉最终签收由用户确认。
 
@@ -88,7 +87,7 @@
 - `chat/date/date.html`：Header B、侧栏 V5 字段、背景/触觉/赴约模式/语音翻译设置。
 - `settings/js/v9-real-bridge.js`：R3 `.glass` 重命名浮层、holo 弹性状态机、长按入口、滚动锁定边界、原稿 CSS 注入。
 - `perf/r5-bench.mjs`：可重复性能基准（`--root --out`，headless Chromium 390×844）。
-- 测试：新增 `tests/r5-formal-round5.browser.test.mjs`、`tests/r5-background-wallpaper.browser.test.mjs`、`tests/r5-mobile-interactions.browser.test.mjs`、`tests/r5-special-audit.browser.test.mjs`；适配 `tests/chat-rich-messages.browser.test.mjs`（排除翻译引擎请求后继续统计真实生成重玩，未删断言）、`tests/r4-chat-journey.browser.test.mjs`、`tests/r4-mobile-nine-width.browser.test.mjs`、`tests/settings-r3-wiring.browser.mjs`、`tests/settings-r3-consumption.browser.mjs`（按真实 `video-call/voice-call/call-ui/call` 路由与挂断按钮适配旧基线，未删断言）。
+- 测试：新增 `tests/r5-formal-round5.browser.test.mjs`、`tests/r5-background-wallpaper.browser.test.mjs`、`tests/r5-mobile-interactions.browser.test.mjs`、`tests/r5-special-audit.browser.test.mjs`；适配 `tests/chat-rich-messages.browser.test.mjs`（排除翻译引擎请求后继续统计真实生成重玩，未删断言）、`tests/r4-chat-journey.browser.test.mjs`、`tests/r4-mobile-nine-width.browser.test.mjs`（等原生入场动画结束再测九档几何，未放宽断言）、`tests/chat-light-surfaces-browser.mjs`（gate48 顶部名称先展开 4 项模式菜单再进赴约，保留原赴约/回退断言）、`tests/r5-formal-round5.browser.test.mjs`（固定等待改为状态轮询/首字观察器，保留并强化全部断言）、`tests/settings-r3-wiring.browser.mjs`、`tests/settings-r3-consumption.browser.mjs`（按真实 `video-call/voice-call/call-ui/call` 路由与挂断按钮适配旧基线，未删断言）。
 
 ## 4. 自动化与浏览器测试结果（本地 Chromium 146.0.7680.31）
 
@@ -109,7 +108,9 @@
 - `tests/chat-r21-detail.browser.mjs` 依赖旧 chat-detail DOM 与 `ChatHeartPolicy.appendHearts` 自动刷新假设；现 r21 仅对正式含 `innerVoice` 的消息渲染 `[ 心声 ]`。
 - 二者属第四轮已记录的历史漂移，本轮未改旧断言也未伪造通过；后续应按真实 r21 入口重写为新回归（不删断言）。本轮已按真实路由修复同类的 `settings-r3-consumption.browser.mjs`。
 
-完整 51 项发布门禁：见第 5 节（由公共隔离工作流执行）。
+- `tests/chat-light-surfaces-browser.mjs`（gate48）：24/24 PASS；按 P0-01 新交互先断言 `#chatName` 展开 `#chatModeSheet` 4 项，再点击线下赴约进入 `date.html?id=light-qa`，返回恢复 `r21.html` 与角色名。
+- 本地完整门禁演练：`node --test --test-concurrency=1` 共 3079 项，其中 1 项为旧基线 `r4-mobile-nine-width` 的入场动画恰逢加载导致 768px 瞬时 +10px 假溢出，改为等待 `nf-enter` 结束后转绿；其余 49 项为本机旧 git 2.34 不支持 `merge-tree` 的 `engineering-qa-*` 环境基线（与第四轮相同）。
+- 云端公共隔离工作流完整 51 项发布门禁：**全部通过**（run `50523642843`，2026-12-19 13m49s，job `155894332952`）；期间未删除断言、未降低门禁；首次部署尝试 `50521245281` 的 51 项门禁同样全通过、产物已上线且 SHA 一致，但部署后安全守卫返回 `other-guard`；使用同一已测试 SHA 重跑后全绿并完成回读。
 
 ## 5. 性能测量（本地 VM，headless Chromium 146.0.7680.31，390×844，无节流）
 
@@ -132,10 +133,15 @@
 
 结论：本轮只报告实测数据，不宣称全面性能优化；确定性改善为聊天 DOM 节点数与最终资源节点/监听器数量，其他指标在宿主抖动范围内同量级。
 
-## 6. 唯一 QA 站发布回执（待工作流返回后回填）
+## 6. 唯一 QA 站发布回执（已发布并回读）
 
-- 状态：待公共隔离工作流执行（将使用 `Bella0960/web-runtime-lab` `reusable-qa-request.yml`，`operation=release`、`confirmation=qa-only`、精确候选 SHA）。
-- 回读要求：`https://preview.mao520.com/qa-build-receipt.json` 的 `sourceCommit` 与候选 SHA 一致；`/account/index.html` 构建版本/release/git；`/sw.js` Service Worker 版本；全部记录于本文件与接管记录。
+- 发布通道：`Bella0960/web-runtime-lab` `.github/workflows/reusable-qa-request.yml`，`operation=release`、`confirmation=qa-only`、`candidate=d7a030499890a0592cbc8fb18f0688751aa86c4f`；未触碰生产环境/main/identity core，未另建测试站，未触发私有仓 Actions。
+- 最终成功 run：**`50523642843`**（成功，13m49s，job `155894332952`，2026-12-19T18:27:59Z 开始，2026-12-19T18:41:48Z 左右完成）；51 项门禁全部通过后部署既有 QA Worker。
+- `https://preview.mao520.com/qa-build-receipt.json` 回读：`{"sourceCommit":"d7a030499890a0592cbc8fb18f0688751aa86c4f"}`。
+- `https://preview.mao520.com/account/index.html` 回读：meta `content="4676e02144574b48ebdfdc8e"`；构建信息 `release:"4676e02144574b48ebdfdc8e",git:"d7a030499890a0592cbc8fb18f0688751aa86c4f"`。
+- `https://preview.mao520.com/sw.js` 回读：`CACHE_NAME = 'phone-app-pwa-v322-4676e02144574b48ebdfdc8e'`，`BUILD_RELEASE = '4676e02144574b48ebdfdc8e'`。
+- `https://preview.mao520.com/api/admin/bootstrap/status` 回读：`ok:true, initialized:true, configured:true, identityMode:"delegated", qaIdentityCore:true, identityAuthorityConnected:true, identityAuthorityInitialized:true, signInReady:true, qaSetupAllowed:false`。
+- 回读时间：2026-12-19T18:42:43Z（北京时间 2026-12-20 02:42:43）。QA 构建的 `sourceCommit` 与最终测试候选完全一致；QA 已发布，用户真机验收仍待完成。后续仅新增本报告/矩阵/交接文档提交，不改变构建产物与 QA 回执。
 
 ## 7. 用户手机验收清单（真机 / PWA）
 
@@ -174,11 +180,11 @@
 | 移动端九档适配 | 9 / 10 | 九档+390×844/411×818/600×960 自动几何通过；实体设备/PWA 待用户验收 |
 | 性能 | 4 / 5 | 有前后测量与资源数据；未宣称全面优化，宿主抖动明显 |
 | 测试与工程纪律 | 9.5 / 10 | 新增永久回归，未删断言，修复 51 门禁前回归；旧非门禁 2 项漂移待重写 |
-| QA 发布与回执 | 待 QA | 待完整 51 项门禁与唯一 QA 站回读 |
-| **总分** | **93 / 100（待 QA 确认）** | 达到 90 阶段线；低于 95 正式签收线，不宣称正式完成 |
+| QA 发布与回执 | 5 / 5 | 51 项门禁通过，唯一 QA 站已发布，`sourceCommit`/account/SW/status 回读一致 |
+| **总分** | **93.5 / 100** | 达到 90 阶段线；低于 95 正式签收线，不宣称正式完成 |
 
 ## 10. 下一步施工起点
 
-- 用公共隔离工作流对最终候选 SHA 执行完整 51 项门禁并发布唯一 QA 站，回读 `sourceCommit`/account/SW 并把回执回填第 6 节与接管记录；
+- 本轮可执行施工、完整 51 项门禁、唯一 QA 站发布与回读已完成；当前停止于等待用户真机验收。
 - 用户按第 7 节清单真机验收；根据反馈处理 `.glass` 模糊/酒红口径、Header B 双头像（若需）、背景预设进 IndexedDB、旧非门禁测试重写；
 - 用户确认后再评估停止生成按钮等未授权扩展。
