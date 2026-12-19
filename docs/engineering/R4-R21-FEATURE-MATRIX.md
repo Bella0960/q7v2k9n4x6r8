@@ -1,4 +1,4 @@
-# MAOMAO 第四轮 R21 聊天完整性 · 功能对照矩阵（截至候选 867d6f05）
+# MAOMAO 第四轮 R21 聊天完整性 · 功能对照矩阵（截至 2026-12-19，P0-04 `c515bb5f` + P0-05）
 
 对照来源：A = 用户 R21 最终原稿 `V19-R21(2).html`；B = 仓库历史正式实现；C = 当前 QA 版本（https://preview.mao520.com/，回执 SHA 见文末）。
 状态说明：**已恢复**＝已实现并有自动化/本地证据，真机视觉待用户确认；**部分**＝已有接线但存在明确缺口；**未完成**＝本轮尚未施工。
@@ -8,18 +8,18 @@
 | 聊天首页 | `create('home')`、rootnav、会话列表 | `chat-v21/home.html` + bridge 会话列表 | 已恢复原稿对齐（头像右列、名称 15px serif、时间 8px 等）；封面支持点击换背景 | 曾用 R35 对齐块覆盖 R21 值；封面点击只循环预设图 | `3f0161c3`、`2c757c16` | `chat-light-surfaces-browser`（375/390/430/1280×6 主题）通过；`r4-background-picker.browser` 通过；真机待确认 |
 | 联系人 | `#p-contacts` | r21 内联 | 未改动，沿用原稿 | — | — | 未做专项回归 |
 | 单聊 | `create('chat')`、`renderChat` | r21 + `chat-v21-p0.js` / `chat-v21-chat-runtime.js` | 主体沿用；背景支持点击换图并持久化；Header B 在赴约页 | 原背景仅为内存 Map `r3Wallpapers` | `3f0161c3`、`2c757c16` | 会话渲染由 light-surfaces 覆盖；真机待确认 |
-| 群聊 | `#p-chat`（群会话分支） | r21 + runtime | 自动往返上限 3 轮保留；部分群设置未接入运行时读取 | 群设置只存 `v21_group_settings_<gid>` | — | 未做群自动轮转回归 |
+| 群聊 | `#p-chat`（群会话分支） | r21 + runtime | 群聊运行时读取正式 `phone_groups.group.settings`：旁观模式、共享群聊历史、成员单聊记忆同步、允许角色私聊、秘密身份（别名/隐藏资料）、管理员/禁言、群管理隐藏动作、自动轮转（含首次回应最多 3 回合）均已接通；群私聊正文写角色单聊、群内只留 `group_private` 指针并由原稿按钮进入 | 原群设置只写 `v21_group_settings_<gid>`，运行时未消费；私聊/禁言/秘密身份仅原型 | P0-05 提交（依赖 `c515bb5f`） | `tests/group-settings-runtime.browser.test.mjs`、`chat-group-generation.browser.mjs` 通过；真机/PWA 待验收 |
 | 创建群聊 | `v21OpenGroupCreator` | `chat-v21-p0.js` | 已移除人设资料行、拉开间距、名称改回 serif 13px/400/1.5 字距 1px | 字体族被组件默认覆盖 | `3f0161c3` | 未截图验收，真机待确认 |
 | 单聊对话设置 | `create('chatSettings')`，编号 01–07 | 旧 `v21RenderChatSettings` 三板块 | 已恢复 00 设置目录 + 01–07 全部板块及子项（角色与记忆/消息偏好/归档/通话/基本设置/动态与主动互动/聊天工具），偏好写入 `v21_chat_settings_<roleId>` | 被简化为 01–03 三块 | `3f0161c3` | `chat-v21-settings-identity.browser.mjs` 7/7 通过；设置项与运行时联动仅接通事件 `mao:chat-setting-change`，多数尚未被 runtime 消费 |
-| 群聊对话设置 | `create('groupSettings')`，编号 01–04 | `renderGroupSettings` | 已恢复 01 群资料（7 项）/02 通知/03 归档/04 群聊玩法（机制、权限、成员资料、关系）+ 退出二次确认 | 被简化为少量条目 | `3f0161c3` | `group-settings-alignment`、`group-settings-home`、`group-governance` 通过；秘密身份/旁观/私聊权限/共享历史仅持久化，运行时未读取 |
-| 聊天功能菜单 | `matrix-grid` 10 项 + `extraMatrix` | p0 旧占位 `auditUnavailable` | 红包/转账走内部虚拟钱包并写消息；名片走角色库；位置为手动虚拟地点；照片/文件/语音/歌曲分享已接线；贴纸、引用、收藏、转发、待办、朋友圈分享、一起听歌未逐项恢复；重玩、直播间未接管 | 部分被占位替代并覆盖为简化实现 | `3f0161c3`、`5b5d2f96` | light-surfaces 校验 10 项矩阵可达、红包浮层显示虚拟余额；红包 `opened` 未持久化；投票/接龙/礼物/纪念日/旁白/音乐为文本消息非专用卡片 |
+| 群聊对话设置 | `create('groupSettings')`，编号 01–04 | `renderGroupSettings` | 已恢复 01 群资料（7 项）/02 通知/03 归档/04 群聊玩法（机制、权限、成员资料、关系）+ 退出二次确认；机制浮层 11 项、成员资料、群聊记忆空间浮层均读写正式 `group.settings`（含 `sharedHistory`/`secretIdentity`/`autoTalkTotalRounds`）及成员顶层 `isAdmin/muted/secretIdentity/nickname/title` 并镜像旧键；管理员任命自动开启 `allowRoleActions`；记忆空间可打开既有 `memory-legacy.html?view=groups&groupId=` | 原仅写 `v21_group_settings` + `meta.*`，运行时未读取，两套数据不一致 | `3f0161c3` + P0-05 提交 | `group-settings-alignment`、`group-settings-home`、`group-governance` 103/103、`group-settings-runtime` 通过；真机待验收 |
+| 聊天功能菜单 | `matrix-grid` 10 项 + `extraMatrix` | p0 + runtime | 红包/转账走内部虚拟钱包并原子持久化 `opened`；名片走角色库；位置为手动虚拟地点；照片/文件/语音/歌曲分享已接线；重玩原子替换旧回复且请求排除旧回复；直播间接管仅角色单聊写入当前位置后进入既有页面；群投票/接龙/礼物/纪念日/旁白/音乐分享使用专用 canonical 结构并在原稿组件渲染；贴纸/引用/收藏/转发/待办/朋友圈分享/一起听歌逐项接线（互动类转发降级文本并保留富字段） | 原部分占位替代、群互动硬编码群名与旧存储；仅保留 blob 媒体/真实群游戏入口边界 | `3f0161c3`、`5b5d2f96`、`c515bb5f` | `tests/chat-rich-messages.browser.test.mjs` 通过（重玩/富消息/群互动/刷新恢复）；真机待验收 |
 | 长按消息菜单 | r21 内联（引用/复制/删除/转发等） | r21 + `extraMessageAction` | 沿用原稿 | — | — | 未做专项回归 |
 | 朋友圈 | `create('moments')`、compose、`composeRoleIndex` | `chat-v21-chat-runtime.js` `createMoment` | 发布者改为「本人 + 正式角色库」，即时重绘；本人发布 `moment_me_`，角色发布角色 id；封面支持点击换背景 | 硬编码 UNA/AKI/AMBER 且解析期先渲染 | `3f0161c3`、`5b5d2f96`、`2c757c16` | `moments-publication.browser.mjs` 375/390/430 通过；分组与通讯录分组联动未专项验证 |
 | 语音消息 | 菜单 6 / extra 3 | `b1RecordSheet` + runtime voice | 选择时长 + 文本生成语音消息，不调用麦克风 | — | `3f0161c3` | 菜单入口可达；消息展示由 runtime 渲染，未逐项真机确认 |
 | 语音通话 | 原稿 b3-call / callbar | `chat/call/call-shared.js`、`call-v2.css`、`call-mini-bar.js` | 最小化条改为原稿透明底（去白底卡片）；新增 `.moved` 头像位移逻辑：接通约 1.5s 缩到 80×100 到左上，恢复会话保持 `.moved`；通话背景支持点击换图 | 最小化条带白色底框；恢复时未恢复 `.moved` | `3f0161c3`、`867d6f05` | `chat:call:browser` 通过；连续交互（发起→位移→最小化→聊天→恢复）未在真机跑完 |
 | 视频通话 | 原稿视频分支 | 同上 | 保留自身结构，不套用语音头像位移动效；背景独立键 `call_bg_video` | — | `867d6f05` | 仅背景选择器本地验证通过；最小化恢复回归未做 |
 | 通话最小化与恢复 | 原稿 `.b3-callbar`、`b3RestoreCall()` | `call-mini-bar.js` + `restoreSession()` | 样式与状态逻辑已恢复 | 同上 | `3f0161c3` | 待真机确认 |
-| 消息持久化 | 正式消息模型 | `chat-v21-chat-runtime.js` `appendOutgoing` | 富消息经 `appendOutgoing` 入库；`allowedFields` 不含 `opened`，红包领取状态无法持久化 | 既有字段白名单限制 | — | 朋友圈/红包/名片本地验证部分覆盖；`opened` 为缺口 |
+| 消息持久化 | 正式消息模型 | `chat-v21-chat-runtime.js` `appendOutgoing` | 富消息经 `appendOutgoing` 入库并保留专用字段；`allowedFields` 已含 `opened`，红包/转账领取状态原子写回；群私聊指针字段与角色单聊私有记录分离 | 原字段白名单不含 `opened`，部分富消息仅文本占位 | `8de09a34`、`c515bb5f` | `r4-packet-opened.browser`、`chat-rich-messages.browser`、`chat-api-error-recovery`（25/25）等通过；真机待验收 |
 | 角色身份及上下文 | 身份卡、`paintSelfCard` | 第三轮 `selfIdentity`/`v21SelfIdentity` | 保留第三轮修复：本人资料 `data-identity="self"`、会话专属身份、对方角色互不覆盖 | — | `3f0161c3` 保留 `cf24b735` | `chat-v21-settings-identity.browser.mjs` 7/7 通过 |
 | 我的资料（ME） | `create('me')` + `editRecord` 原稿 | `profile/profile.html` + `profile/edit-profile.html`（PhoneStorage） | 已恢复：移除 profile.html 强制跳转，正式档案 ME 重新渲染；底部导航「我的」进入正式资料页；编辑页经 PhoneStorage 读写并回读校验；昵称/签名/微信号/头像/封面保存后返回与刷新恢复；身份别名 `name`/`signature`/`signatureText`/`avatarUrl` 同步；收藏/黑名单/隐私/资料库/个人功能/SYSTEM/EDIT 入口在位 | profile.html 曾被 `3222b8a6` 加入无条件跳转绕开正式档案页；编辑页原直接读写裸 localStorage，未落头像与签名别名 | `a0234620` | `chat-r21-blocked`、`default-avatar-gray`、`profile-me-personal-spacing`、`chat-regression-contract`、`r91-chat-ui-contract`、`chat-home-avatar-and-mode-label` 通过；真机资料编辑/头像上传待用户签收；r21 样机 `editRecord` 自测路径仍为演示态，仅直链可达 |
 | 背景图片点击更换与持久化（补充专项） | 各页已有背景区域 | `MAOMAOWallpaperStore`（IndexedDB）+ localStorage `chat_bg_<id>` | 首页封面/单聊背景/单聊设置顶部/群聊设置顶部/朋友圈封面/赴约场景/语音通话/视频通话已接入；赴约独立页 `chat/date/date.html` 背景、桌面壁纸未接入 | 原背景仅为内存/预设值，无点击入口 | `2c757c16`、`867d6f05` | `r4-background-picker.browser.mjs` 通过；通话背景 本地脚本验证（打开浮层→选图→保存→刷新恢复→恢复默认）；取消/失败分支部分覆盖 |
@@ -36,8 +36,8 @@
 ## 尚未完成的真实缺口（本矩阵如实记录，不宣称已验收）
 
 1. 赴约独立页背景、小手机桌面壁纸点击入口未接入统一选择器。
-2. 菜单缺口：重玩、直播间未接管；群投票/接龙/礼物/纪念日/旁白/音乐分享仅写文本富消息而非专用卡片；红包 `opened` 状态未持久化；贴纸/引用/收藏/转发/待办/朋友圈分享/一起听歌未逐项核对。
-3. 群聊运行时未读取全部群设置（秘密身份、旁观、允许角色私聊、共享历史、自动轮转等）。
+2. 菜单与富消息主项已关闭（P0-04 `c515bb5f`）；保留边界：照片/本地文件上传仍为 blob、真实群游戏入口未扩展。
+3. P0-05 群聊设置运行时接线已关闭（正式 `group.settings`/成员字段、秘密身份、旁观、私聊、共享历史、记忆空间、管理员/禁言、自动轮转≤3）；真机/PWA 与秘密身份视觉验收尚未执行。
 4. 尺寸矩阵（360/375/390/393/411/412/430/600/768）、Android/iOS WebKit/PWA 独立安装/键盘弹起、语音与视频通话完整连续交互回归均未执行。
 5. 每阶段独立提交未拆分；当前按批次提交为 `3f0161c3` → `5b5d2f96` → `2c757c16` → `867d6f05`。
 
@@ -72,3 +72,11 @@
 - 重玩、直播间已接管；群投票/接龙/礼物/纪念日/旁白/音乐分享恢复专用消息结构（`group_poll`、`group_chain`、`gift`、`anniversary`、`narration`、`music`，兼容 `music_invite`），不再写文本占位；群投票/接龙的选项投票、加入/编辑、结束状态与礼物签收均原子写回 `chat_history` 并刷新恢复。
 - 贴纸（自定义贴纸库 `stickerId`）、引用（`quote`）、收藏（`favorite` + `listFavorites`）、转发（`forwardMessage`：媒体保留字段，互动类按原稿降级可读文本）、待办（`todo` due/note/done + `toggleTodo`）、朋友圈分享（`momentShare` author/date/excerpt）、一起听歌（旧版 `music_invite` 渲染 LISTEN TOGETHER）逐项核对；新增 `tests/chat-rich-messages.browser.test.mjs`。
 - 仍未完成：照片/本地文件上传持久媒体库（blob 边界）、真实群游戏入口边界、P0-05 群聊设置运行时接线、真机/PWA 验收；此前矩阵“尚未完成的真实缺口”第 2 条中除上述边界外均已关闭。
+
+## P0-05 群聊设置运行时接线（2026-12-19）
+
+- 群设置与成员状态以 `phone_groups.group.settings` 及成员顶层正式字段为准（旧 `v21_group_settings_<gid>` / `meta.*` 回退兼容并镜像），运行时 `MaoV21Chat.groupSettings/isGroupMemberMuted/isGroupMemberAdmin/isGroupMemberSecret/groupMemberAlias` 与 `GroupGovernance` 统一消费。
+- 群聊机制浮层/成员资料/群聊记忆空间改为读写正式设置；群记忆空间可打开 `worldbook/memory/memory-legacy.html?view=groups&groupId=<id>`。
+- 运行时已接通旁观模式、共享群聊历史（只读取公开记忆）、成员单聊记忆同步（仅当前发言者本人、不视作其他成员已知）、允许角色私聊（正文写角色单聊，群内只留 `group_private` 指针并由原稿按钮进入）、秘密身份（成员级/群级别名与隐藏资料，禁私聊）、管理员/禁言（含旧 `meta` 回退）、群管理隐藏动作经 `GroupGovernance.apply` 校验写回、自动轮转总回合≤3。
+- 新增 gate49 自动发现回归 `tests/group-settings-runtime.browser.test.mjs`；`npm run test:group:governance` 103/103，`group-settings-alignment`、`group-settings-home`、`chat-group-generation`、`chat-rich-messages`、`settings-r3-chat-background`（8/8）、`chat-api-error-recovery`（25/25）、`chat-core-send-recovery`、`r4-packet-opened` 通过。
+- 边界：本地自动化与构建通过不等于真机/PWA 验收；未做真机，未达到 95/100 视觉签收。P0-04 `c515bb5f` 与本项提交尚未 push，线上 QA 仍为 `c8c74244...`（不含 P0-04/P0-05），未同步总控 Issue #10。

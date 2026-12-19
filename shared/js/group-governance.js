@@ -29,11 +29,19 @@
     return id(g.ownerId || '__user') === who ? 3 : isAdmin(m) ? 2 : 1;
   }
   function isAdmin(m) {
-    return m && (typeof m.isAdmin === 'boolean' ? m.isAdmin : m.memberRole === 'admin');
+    if (!m) return false;
+    if (typeof m.isAdmin === 'boolean') return m.isAdmin;
+    if (m.memberRole === 'admin') return true;
+    return !!(m.meta && m.meta.admin === true);
   }
   function muted(m, now) {
-    return !!(m && (typeof m.muted === 'boolean' ? m.muted : m.isMuted === true) &&
-      (!(Number(m.mutedUntil) > 0) || Number(m.mutedUntil) > (now || Date.now())));
+    if (!m) return false;
+    var active;
+    if (typeof m.muted === 'boolean') active = m.muted;
+    else if (typeof m.isMuted === 'boolean') active = m.isMuted;
+    else active = !!(m.meta && m.meta.muted === true);
+    if (!active) return false;
+    return !(Number(m.mutedUntil) > 0) || Number(m.mutedUntil) > (now || Date.now());
   }
   function joined(g) { return !!g && g.userMembership !== 'left' && g.userMembership !== 'declined'; }
   function fail(code, message) { return { ok: false, code: code, message: message }; }

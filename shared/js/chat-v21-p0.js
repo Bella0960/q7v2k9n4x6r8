@@ -79,6 +79,84 @@
     for (var i = 0; i < list.length; i += 1) if (String(list[i].id) === id) return list[i];
     return null;
   }
+  function r4CanonicalSettings(group) {
+    if (!group) return {};
+    try {
+      if (window.MaoV21Chat && typeof window.MaoV21Chat.groupSettings === 'function') {
+        return window.MaoV21Chat.groupSettings(group);
+      }
+    } catch (_) {}
+    var raw = group.settings && typeof group.settings === 'object' ? group.settings : {};
+    return Object.assign({
+      scheduleEnabled: false, memorySharing: false, spectatorMode: false, allowRoleActions: false,
+      allowRoleInvitations: true, allowPrivateMessages: true, autoTalkEnabled: false,
+      relationshipDynamicsEnabled: true, followUpEnabled: false, autoTalkTotalRounds: 2,
+      sharedHistory: true, secretIdentity: false, chatMode: 'online'
+    }, raw);
+  }
+  function r4MemberMuted(member) {
+    try {
+      if (window.MaoV21Chat && typeof window.MaoV21Chat.isGroupMemberMuted === 'function') {
+        return !!window.MaoV21Chat.isGroupMemberMuted(member);
+      }
+    } catch (_) {}
+    if (!member) return false;
+    var active = typeof member.muted === 'boolean' ? member.muted
+      : (typeof member.isMuted === 'boolean' ? member.isMuted : !!(member.meta && member.meta.muted));
+    if (!active) return false;
+    return !(Number(member.mutedUntil) > 0) || Number(member.mutedUntil) > Date.now();
+  }
+  function r4MemberAdmin(member) {
+    try {
+      if (window.MaoV21Chat && typeof window.MaoV21Chat.isGroupMemberAdmin === 'function') {
+        return !!window.MaoV21Chat.isGroupMemberAdmin(member);
+      }
+    } catch (_) {}
+    if (!member) return false;
+    if (typeof member.isAdmin === 'boolean') return member.isAdmin;
+    return member.memberRole === 'admin' || !!(member.meta && member.meta.admin === true);
+  }
+  function r4MemberSecret(group, member) {
+    try {
+      if (window.MaoV21Chat && typeof window.MaoV21Chat.isGroupMemberSecret === 'function') {
+        return !!window.MaoV21Chat.isGroupMemberSecret(group, member);
+      }
+    } catch (_) {}
+    return !!(member && (member.secretIdentity === true || (member.meta && member.meta.secretIdentity === true)));
+  }
+  function r4MemberAlias(group, member) {
+    try {
+      if (window.MaoV21Chat && typeof window.MaoV21Chat.groupMemberAlias === 'function') {
+        return window.MaoV21Chat.groupMemberAlias(group, member);
+      }
+    } catch (_) {}
+    return '成员';
+  }
+  function r4MemberRaw(group, roleIdValue) {
+    var raw = Array.isArray(group && group.members) ? group.members : [];
+    return raw.find(function (m) { return m && String(m.id || m.roleId) === String(roleIdValue); }) || null;
+  }
+  function r4MirrorLegacyGroupSettings(id, group) {
+    var settings = r4CanonicalSettings(group);
+    var saved = readJSON('v21_group_settings_' + String(id), {});
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+    saved.syncPrivateMemory = settings.memorySharing === true;
+    saved.spectatorMode = settings.spectatorMode === true;
+    saved.roleManage = settings.allowRoleActions === true;
+    saved.allowInvite = settings.allowRoleInvitations !== false;
+    saved.allowRolePrivate = settings.allowPrivateMessages !== false;
+    saved.roleAutoReply = settings.autoTalkEnabled === true;
+    saved.dynamicRelation = settings.relationshipDynamicsEnabled !== false;
+    saved.groupFollowUp = settings.followUpEnabled === true;
+    saved.secretIdentity = settings.secretIdentity === true;
+    saved.sharedHistory = settings.sharedHistory !== false;
+    saved.chatMode = settings.chatMode === 'offline' ? '线下' : '线上';
+    var total = Number(settings.autoTalkTotalRounds);
+    if (!isFinite(total)) total = 2;
+    total = Math.max(0, Math.min(3, Math.round(total)));
+    saved.maxAutoTurns = total <= 0 ? '关闭' : total + ' 轮';
+    writeJSON('v21_group_settings_' + String(id), saved);
+  }
   function roleByName(name) {
     var list = roles();
     for (var i = 0; i < list.length; i += 1) {
@@ -162,7 +240,14 @@
         missing: !role,
         raw: member
       };
-    }).filter(function (item) { return item.id && item.id !== 'user' && item.id !== 'me'; });
+    }).filter(function (item) { return item.id && item.id !== 'user' && item.id !== 'me'; }).map(function (item, index, list) {
+      item.secret = r4MemberSecret(group, item.raw);
+      item.alias = '成员 ' + String(index + 1).padStart(2, '0');
+      item.displayName = item.secret ? item.alias : item.name;
+      item.admin = r4MemberAdmin(item.raw);
+      item.muted = r4MemberMuted(item.raw);
+      return item;
+    });
   }
   function groupById(id) {
     id = String(id == null ? '' : id);
@@ -197,6 +282,7 @@
   function refreshRuntimeGroup(group) {
     if (!group || !window.MaoV21Chat) return;
     try { window.MaoV21Chat.open({ id: groupId(group), name: groupName(group), type: 'group' }); } catch (_) {}
+    try { if (window.MaoV21Chat.refresh) window.MaoV21Chat.refresh(); } catch (_) {}
   }
 
   /* ---------------- 本地群聊创建 ---------------- */
@@ -908,16 +994,81 @@
     /* ---------- Group settings / manage / notices ---------- */
 /* ---------- 第四轮：群聊对话设置完整恢复（R21 原稿 01—04 + b3 挂载世界书） ---------- */
     function r4GroupRaw(id) { var s = readJSON('v21_group_settings_' + String(id), {}); return s && typeof s === 'object' ? s : {}; }
+    var R4_CANONICAL_GROUP_KEYS = {
+      scheduleEnabled: true, memorySharing: true, spectatorMode: true, allowRoleActions: true,
+      allowRoleInvitations: true, allowPrivateMessages: true, autoTalkEnabled: true,
+      relationshipDynamicsEnabled: true, followUpEnabled: true, autoTalkRounds: true,
+      autoTalkTotalRounds: true, chatMode: true, sharedHistory: true, secretIdentity: true,
+      autoTalkDelayMs: true, allowInvite: true, maxAutoTurns: true
+    };
+    function r4AutoTalkTotal(value) {
+      if (typeof value === 'number') return Number.isFinite(value) ? Math.max(0, Math.min(3, Math.round(value))) : 0;
+      var text = String(value == null ? '' : value).trim();
+      if (!text || /关闭/.test(text)) return 0;
+      var matched = text.match(/\d+/);
+      return matched ? Math.max(0, Math.min(3, Math.round(Number(matched[0])))) : 0;
+    }
+    function r4ApplyGroupSetting(id, key, value) {
+      var canonicalKey = key === 'allowInvite' ? 'allowRoleInvitations' : key;
+      if (canonicalKey === 'maxAutoTurns') canonicalKey = 'autoTalkTotalRounds';
+      var updated = updateGroup(id, function (g) {
+        if (!g.settings || typeof g.settings !== 'object') g.settings = {};
+        if (canonicalKey === 'autoTalkTotalRounds') {
+          var total = r4AutoTalkTotal(value);
+          g.settings.autoTalkTotalRounds = total;
+          g.settings.autoTalkRounds = total <= 0 ? 0 : Math.min(2, total - 1);
+          return;
+        }
+        if (canonicalKey === 'chatMode') {
+          g.settings.chatMode = (value === 'offline' || value === '线下') ? 'offline' : 'online';
+          return;
+        }
+        g.settings[canonicalKey] = value;
+      });
+      if (updated) r4MirrorLegacyGroupSettings(id, updated);
+      return updated;
+    }
+    function r4RefreshOpenGroupPlay() {
+      if (window.__r4GroupPlayType && document.getElementById('r4GroupPlaySheet')) {
+        window.groupPlay(window.__r4GroupPlayType);
+      }
+    }
     function r4GroupToggle(id, key, def) {
+      if (R4_CANONICAL_GROUP_KEYS[key]) {
+        var group = groupById(id);
+        if (!group) { toast('群聊不存在或已删除'); return; }
+        var canonicalKey = key === 'allowInvite' ? 'allowRoleInvitations' : key;
+        var settings = r4CanonicalSettings(group);
+        var current = settings[canonicalKey];
+        if (typeof current !== 'boolean') current = !!def;
+        var next = !current;
+        var updated = r4ApplyGroupSetting(id, canonicalKey, next);
+        if (!updated) { toast('群聊设置保存失败'); return; }
+        try { refreshRuntimeGroup(updated); } catch (_) {}
+        window.v21RenderGroupSettings();
+        r4EmitChange(id, canonicalKey, next);
+        r4RefreshOpenGroupPlay();
+        return;
+      }
       var saved = r4GroupRaw(id);
       saved[key] = saved[key] === undefined ? !def : !saved[key];
       writeJSON('v21_group_settings_' + String(id), saved);
       window.v21RenderGroupSettings();
       r4EmitChange(id, key, saved[key]);
+      r4RefreshOpenGroupPlay();
     }
     function r4GroupPick(id, key, title, options) {
       var saved = r4GroupRaw(id);
+      var group = groupById(id);
+      var settings = r4CanonicalSettings(group);
       var current = saved[key];
+      if (key === 'chatMode') current = settings.chatMode === 'offline' ? '线下' : '线上';
+      else if (key === 'maxAutoTurns') {
+        var total = Number(settings.autoTalkTotalRounds);
+        if (!isFinite(total)) total = 2;
+        total = Math.max(0, Math.min(3, Math.round(total)));
+        current = total <= 0 ? '关闭' : total + ' 轮';
+      }
       var html = '<div class="sysheader"><span>GROUP SETTING</span><span>SELECT</span></div>' +
         '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">' + esc(title) + '</p>';
       (options || []).forEach(function (option, i) {
@@ -929,6 +1080,15 @@
       showOverlay(html);
     }
     window.v21R4GroupSet = function (id, key, value) {
+      if (R4_CANONICAL_GROUP_KEYS[key]) {
+        var updated = r4ApplyGroupSetting(id, key, value);
+        if (!updated) { toast('群聊设置保存失败'); return; }
+        closeOverlay();
+        try { refreshRuntimeGroup(updated); } catch (_) {}
+        window.v21RenderGroupSettings();
+        r4EmitChange(id, key === 'allowInvite' ? 'allowRoleInvitations' : key, key === 'maxAutoTurns' ? r4AutoTalkTotal(value) : value);
+        return;
+      }
       var saved = r4GroupRaw(id);
       saved[key] = value;
       writeJSON('v21_group_settings_' + String(id), saved);
@@ -969,12 +1129,38 @@
     window.v21R4GroupMemory = function () {
       var group = activeGroup(); if (!group) return;
       var id = groupId(group);
+      var settings = r4CanonicalSettings(group);
       var list = readJSON('chat_memories_' + id, []);
-      if (!Array.isArray(list) || !list.length) list = readJSON('group_memories_' + id, []);
-      var text = Array.isArray(list) && list.length ? list.slice(-10).map(function (m) {
-        return '· ' + String(m && (m.content || m.text) || '').trim();
-      }).filter(function (s) { return s.length > 2; }).join('\n') : '当前群聊还没有共同的记忆记录。';
-      v21ChatSettingInfo('群聊记忆空间', text);
+      var publicList = Array.isArray(list) ? list.filter(function (m) {
+        return m && m.status !== 'deleted' && m.visibility !== 'private' && m.visibility !== 'role_only' &&
+          String(m.content || m.text || '').trim();
+      }) : [];
+      var memoryUrl = '../../worldbook/memory/memory-legacy.html?view=groups&groupId=' + encodeURIComponent(id);
+      var rowBtn = function (index, label, key, enabled) {
+        return '<button type="button" class="setting-row" data-r4-memory-toggle="' + key + '" onclick="window.v21R4GroupMemoryToggle(\'' + key + '\')">' +
+          '<span>' + index + ' ' + esc(label) + '</span><span class="value">' + (enabled ? '[ ON ]' : '[ OFF ]') + '</span></button>';
+      };
+      showOverlay('<div id="r4GroupMemorySheet">' +
+        '<div class="sysheader"><span>MEMORY</span><span>GROUP ARCHIVE</span></div>' +
+        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(groupName(group)) + '</p>' +
+        rowBtn('01', '共享群聊历史', 'sharedHistory', settings.sharedHistory !== false) +
+        rowBtn('02', '同步成员的单聊记忆', 'memorySharing', settings.memorySharing === true) +
+        '<button type="button" class="setting-row" data-r4-open-memory="1" onclick="location.href=\'' + esc(memoryUrl) + '\'">' +
+        '<span>03 打开记忆空间</span><span class="value">[ OPEN ]</span></button>' +
+        '<p class="sub" style="line-height:1.9">已保存 ' + publicList.length + ' 条本群共同回忆。共享群聊历史只读取本群公开共同记忆；同步成员单聊记忆只允许当前发言者参考自己的单聊记忆，不会泄露给其他成员。</p>' +
+        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
+    };
+    window.v21R4GroupMemoryToggle = function (key) {
+      if (key !== 'sharedHistory' && key !== 'memorySharing') return;
+      var group = activeGroup(); if (!group) return;
+      var settings = r4CanonicalSettings(group);
+      var current = key === 'sharedHistory' ? settings.sharedHistory !== false : settings.memorySharing === true;
+      var updated = r4ApplyGroupSetting(groupId(group), key, !current);
+      if (!updated) { toast('群聊设置保存失败'); return; }
+      try { refreshRuntimeGroup(updated); } catch (_) {}
+      window.v21RenderGroupSettings();
+      window.v21R4GroupMemory();
+      r4EmitChange(groupId(group), key, !current);
     };
 
     window.v21R4GroupWorldbooks = function () {
@@ -1005,37 +1191,47 @@
     };
 
     /* 原稿 04 群聊玩法 › 01 群聊机制 / 02 群主与权限 */
-    var R4_GROUP_MECHANISM = ['群聊模式', '同步成员的单聊记忆', '旁观模式', '允许角色自主管理群聊', '允许角色私聊', '角色自主接话', '动态关系变化', '群聊自然追问', '最多自动接话次数'];
+    var R4_GROUP_MECHANISM = ['群聊模式', '同步成员的单聊记忆', '旁观模式', '允许角色自主管理群聊', '允许角色私聊', '角色自主接话', '动态关系变化', '群聊自然追问', '秘密身份', '共享群聊历史', '最多自动接话次数'];
     var R4_GROUP_OWNER = ['转让群主', '允许角色向我发起群邀请', '退出群聊'];
     window.groupPlay = function (type) {
       var group = activeGroup(); if (!group) return;
       var id = groupId(group);
-      var saved = r4GroupRaw(id);
+      var settings = r4CanonicalSettings(group);
+      window.__r4GroupPlayType = type;
       if (type === 'owner') {
-        showOverlay('<div class="sysheader"><span>OWNER / ADMIN</span><span>LOCAL</span></div>' +
+        showOverlay('<div id="r4GroupPlaySheet">' +
+          '<div class="sysheader"><span>OWNER / ADMIN</span><span>LOCAL</span></div>' +
           '<button class="setting-row" onclick="window.v21R4TransferOwner()"><span>01 转让群主</span><span class="value">[ VIEW ]</span></button>' +
-          '<button class="setting-row" onclick="window.r4GroupToggle(\'' + esc(id) + '\',\'allowInvite\',false)"><span>02 允许角色向我发起群邀请</span><span class="value">' + (saved.allowInvite === true ? '[ ON ]' : '[ OFF ]') + '</span></button>' +
+          '<button class="setting-row" onclick="window.r4GroupToggle(\'' + esc(id) + '\',\'allowRoleInvitations\',true)"><span>02 允许角色向我发起群邀请</span><span class="value">' + (settings.allowRoleInvitations !== false ? '[ ON ]' : '[ OFF ]') + '</span></button>' +
           '<button class="setting-row" onclick="closeOverlay();window.v21LeaveGroup()"><span>03 退出群聊</span><span class="value">[ EXIT ]</span></button>' +
-          '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
+          '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
         return;
       }
       var r = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + String(i + 1).padStart(2, '0') + '" onclick="' + esc(onclick) + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
       var tg = function (key, def, i, label) {
-        return r(i, label, (saved[key] === undefined ? def : saved[key]) ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + id.replace(/'/g, "\\'") + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
+        var enabled = typeof settings[key] === 'boolean' ? settings[key] : def;
+        return r(i, label, enabled ? '[ ON ]' : '[ OFF ]', 'window.r4GroupToggle(\'' + id.replace(/'/g, "\\'") + '\',\'' + key + '\',' + (def ? 'true' : 'false') + ')');
       };
-      var html = '<div class="sysheader"><span>GROUP MECHANISM</span><span>LOCAL</span></div>' +
-        r(0, '群聊模式', saved.chatMode || '线上', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'chatMode\',\'群聊模式\',[\'线上\',\'线下\'])') +
-        tg('syncPrivateMemory', false, 1, '同步成员的单聊记忆') +
+      var totalTurns = Number(settings.autoTalkTotalRounds);
+      if (!isFinite(totalTurns)) totalTurns = 2;
+      totalTurns = Math.max(0, Math.min(3, Math.round(totalTurns)));
+      var turnsLabel = totalTurns <= 0 ? '关闭' : totalTurns + ' 轮';
+      var html = '<div id="r4GroupPlaySheet">' +
+        '<div class="sysheader"><span>GROUP MECHANISM</span><span>LOCAL</span></div>' +
+        r(0, '群聊模式', settings.chatMode === 'offline' ? '线下' : '线上', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'chatMode\',\'群聊模式\',[\'线上\',\'线下\'])') +
+        tg('memorySharing', false, 1, '同步成员的单聊记忆') +
         tg('spectatorMode', false, 2, '旁观模式') +
-        tg('roleManage', false, 3, '允许角色自主管理群聊') +
-        tg('allowRolePrivate', false, 4, '允许角色私聊') +
-        tg('roleAutoReply', true, 5, '角色自主接话') +
-        tg('dynamicRelation', false, 6, '动态关系变化') +
-        tg('groupFollowUp', false, 7, '群聊自然追问') +
-        r(8, '最多自动接话次数', '[ ' + (saved.maxAutoTurns || '3 轮') + ' ]', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'maxAutoTurns\',\'最多自动接话次数\',[\'关闭\',\'1 轮\',\'2 轮\',\'3 轮\'])') +
-        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
+        tg('allowRoleActions', false, 3, '允许角色自主管理群聊') +
+        tg('allowPrivateMessages', true, 4, '允许角色私聊') +
+        tg('autoTalkEnabled', false, 5, '角色自主接话') +
+        tg('relationshipDynamicsEnabled', true, 6, '动态关系变化') +
+        tg('followUpEnabled', false, 7, '群聊自然追问') +
+        tg('secretIdentity', false, 8, '秘密身份') +
+        tg('sharedHistory', true, 9, '共享群聊历史') +
+        r(10, '最多自动接话次数', '[ ' + turnsLabel + ' ]', 'window.r4GroupPick(\'' + id.replace(/'/g, "\\'") + '\',\'maxAutoTurns\',\'最多自动接话次数\',[\'关闭\',\'1 轮\',\'2 轮\',\'3 轮\'])') +
+        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>';
       showOverlay(html);
     };
     window.v21R4TransferOwner = function () {
@@ -1044,7 +1240,7 @@
       if (!members.length) { toast('群内暂无可转让的成员'); return; }
       var html = '<div class="sysheader"><span>TRANSFER OWNER</span><span>SELECT</span></div>';
       members.forEach(function (m, i) {
-        html += '<button class="setting-row" onclick="window.v21R4TransferOwnerTo(\'' + esc(m.id) + '\')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(m.name) + '</span><span class="value">[ SELECT ]</span></button>';
+        html += '<button class="setting-row" onclick="window.v21R4TransferOwnerTo(\'' + esc(m.id) + '\')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(m.displayName || m.name) + '</span><span class="value">[ SELECT ]</span></button>';
       });
       html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
       showOverlay(html);
@@ -1066,6 +1262,7 @@
       members.forEach(function (m, i) {
         var role = roleById(m.id || m.roleId) || {};
         var nm = m.name || roleName(role) || String(m.id || m.roleId);
+        if (r4MemberSecret(group, m)) nm = r4MemberAlias(group, m);
         html += '<button class="setting-row" onclick="window.v21R4GroupMemberFields(\'' + esc(String(m.id || m.roleId)) + '\',' + (rel ? 'true' : 'false') + ')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(nm) + '</span><span class="value">[ VIEW ]</span></button>';
       });
       html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
@@ -1073,14 +1270,15 @@
     };
     window.v21R4GroupMemberFields = function (roleIdValue, relationship) {
       var group = activeGroup(); if (!group) return;
-      var raw = (Array.isArray(group.members) ? group.members : []).filter(function (m) { return m && String(m.id || m.roleId) === String(roleIdValue); })[0];
+      var raw = r4MemberRaw(group, roleIdValue);
       var role = roleById(roleIdValue) || {};
       if (!raw) { toast('成员不存在'); return; }
-      var nm = raw.name || roleName(role) || roleIdValue;
+      var memberSecretOnly = raw.secretIdentity === true || !!(raw.meta && raw.meta.secretIdentity === true);
+      var nm = r4MemberSecret(group, raw) ? r4MemberAlias(group, raw) : (raw.name || roleName(role) || roleIdValue);
       var meta = raw.meta && typeof raw.meta === 'object' ? raw.meta : {};
       var idJs = String(roleIdValue).replace(/'/g, "\\'");
-      var tg = function (key, i, label) {
-        return '<button class="setting-row" onclick="window.v21R4GroupMemberToggle(\'' + idJs + '\',\'' + key + '\')"><span>' + i + ' ' + label + '</span><span class="value">' + (meta[key] === true ? '[ ON ]' : '[ OFF ]') + '</span></button>';
+      var tg = function (key, i, label, enabled) {
+        return '<button class="setting-row" data-r4-member-toggle="' + key + '" onclick="window.v21R4GroupMemberToggle(\'' + idJs + '\',\'' + key + '\')"><span>' + i + ' ' + label + '</span><span class="value">' + (enabled ? '[ ON ]' : '[ OFF ]') + '</span></button>';
       };
       if (relationship === true) {
         showOverlay('<div class="sysheader"><span>' + esc(nm) + '</span><span>RELATIONSHIPS</span></div>' +
@@ -1090,25 +1288,52 @@
           '<button type="button" class="primary" onclick="window.v21R4GroupMemberSave(\'' + idJs + '\')">[ SAVE ]</button></div>');
         return;
       }
-      showOverlay('<div class="sysheader"><span>' + esc(nm) + '</span><span>IDENTITY / HOURS</span></div>' +
-        '<label class="archive-field">群昵称<input id="r4MemberNick" placeholder="…" maxlength="24" value="' + esc(meta.nickname || '') + '"></label>' +
-        '<label class="archive-field">专属头衔<input id="r4MemberTitle" placeholder="例如：观测员 / 管理员" maxlength="24" value="' + esc(meta.title || '') + '"></label>' +
-        tg('admin', '03', '管理员') +
-        tg('muted', '04', '禁言') +
-        tg('secretIdentity', '05', '秘密身份') +
+      showOverlay('<div id="r4GroupMemberFields">' +
+        '<div class="sysheader"><span>' + esc(nm) + '</span><span>IDENTITY / HOURS</span></div>' +
+        '<label class="archive-field">群昵称<input id="r4MemberNick" placeholder="…" maxlength="24" value="' + esc(meta.nickname || raw.nickname || '') + '"></label>' +
+        '<label class="archive-field">专属头衔<input id="r4MemberTitle" placeholder="例如：观测员 / 管理员" maxlength="24" value="' + esc(meta.title || raw.title || '') + '"></label>' +
+        tg('admin', '03', '管理员', r4MemberAdmin(raw)) +
+        tg('muted', '04', '禁言', r4MemberMuted(raw)) +
+        tg('secretIdentity', '05', '秘密身份', memberSecretOnly) +
         '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
-        '<button type="button" class="primary" onclick="window.v21R4GroupMemberSave(\'' + idJs + '\')">[ SAVE ]</button></div>');
+        '<button type="button" class="primary" onclick="window.v21R4GroupMemberSave(\'' + idJs + '\')">[ SAVE ]</button></div></div>');
     };
     window.v21R4GroupMemberToggle = function (roleIdValue, key) {
       var group = activeGroup(); if (!group) return;
+      var raw = r4MemberRaw(group, roleIdValue);
+      if (!raw) { toast('成员不存在'); return; }
+      var memberSecretOnly = raw.secretIdentity === true || !!(raw.meta && raw.meta.secretIdentity === true);
+      var next;
+      if (key === 'admin') next = !r4MemberAdmin(raw);
+      else if (key === 'muted') next = !r4MemberMuted(raw);
+      else if (key === 'secretIdentity') next = !memberSecretOnly;
+      else return;
       var updated = updateGroup(groupId(group), function (g) {
-        (Array.isArray(g.members) ? g.members : []).forEach(function (m) {
-          if (!m || String(m.id || m.roleId) !== String(roleIdValue)) return;
-          if (!m.meta || typeof m.meta !== 'object') m.meta = {};
-          m.meta[key] = m.meta[key] !== true;
-        });
+        var m = r4MemberRaw(g, roleIdValue);
+        if (!m) return;
+        if (!m.meta || typeof m.meta !== 'object') m.meta = {};
+        if (key === 'admin') {
+          m.isAdmin = next;
+          m.memberRole = next ? 'admin' : 'member';
+          m.meta.admin = next;
+          if (next) {
+            if (!g.settings || typeof g.settings !== 'object') g.settings = {};
+            g.settings.allowRoleActions = true;
+          }
+        } else if (key === 'muted') {
+          m.muted = next;
+          m.isMuted = next;
+          m.mutedUntil = 0;
+          m.meta.muted = next;
+        } else {
+          m.secretIdentity = next;
+          m.meta.secretIdentity = next;
+        }
       });
       if (!updated) { toast('成员设置保存失败'); return; }
+      if (key === 'admin' && next) r4MirrorLegacyGroupSettings(groupId(updated), updated);
+      try { refreshRuntimeGroup(updated); } catch (_) {}
+      window.v21RenderGroupSettings();
       window.v21R4GroupMemberFields(roleIdValue, false);
     };
     window.v21R4GroupMemberSave = function (roleIdValue) {
@@ -1121,8 +1346,8 @@
         (Array.isArray(g.members) ? g.members : []).forEach(function (m) {
           if (!m || String(m.id || m.roleId) !== String(roleIdValue)) return;
           if (!m.meta || typeof m.meta !== 'object') m.meta = {};
-          if (nickEl) m.meta.nickname = nickEl.value.trim();
-          if (titleEl) m.meta.title = titleEl.value.trim();
+          if (nickEl) { m.meta.nickname = nickEl.value.trim(); m.nickname = m.meta.nickname; }
+          if (titleEl) { m.meta.title = titleEl.value.trim(); m.title = m.meta.title; }
           if (relEl) m.meta.relation = relEl.value.trim();
           if (famEl) {
             var n = Number(famEl.value);
@@ -1133,6 +1358,7 @@
       if (!updated) { toast('成员设置保存失败'); return; }
       closeOverlay();
       try { refreshRuntimeGroup(updated); } catch (_) {}
+      window.v21RenderGroupSettings();
       toast('成员设置已保存');
     };
 
@@ -1157,7 +1383,7 @@
         return '<button class="member" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">' +
           '<span class="mono">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span class="photo photo-gray"' + photoStyle(member.avatar) + '></span>' +
-          '<span class="serif">' + esc(member.name) + '</span></button>';
+          '<span class="serif">' + esc(member.displayName || member.name) + '</span></button>';
       }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无真实角色成员。</p>';
       var row = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
@@ -1229,16 +1455,49 @@
       var updated = updateGroup(groupId(group), function (g) { g.cover = next; });
       if (updated) { var el = document.getElementById('groupCover'); if (el) el.className = 'photo ' + next; }
     };
+    window.v21OpenGroupPrivate = function (roleIdValue) {
+      var group = activeGroup();
+      if (!group) { toast('请先打开群聊'); return false; }
+      var raw = r4MemberRaw(group, roleIdValue);
+      if (!raw) { toast('成员不存在'); return false; }
+      var settings = r4CanonicalSettings(group);
+      if (settings.allowPrivateMessages === false) {
+        toast('当前群聊已关闭角色私聊');
+        return false;
+      }
+      if (settings.secretIdentity === true || r4MemberSecret(group, raw)) {
+        toast('当前群聊私聊入口不可用');
+        return false;
+      }
+      var role = roleById(roleIdValue);
+      if (!role) { toast('该成员对应的角色档案已不存在'); return false; }
+      closeOverlay();
+      if (window.v21OpenConversation) window.v21OpenConversation(role.id, 'role', roleName(role));
+      return true;
+    };
     window.v21GroupMemberSheet = function (roleIdValue) {
       var role = roleById(roleIdValue);
       if (!role) { toast('该成员对应的角色档案已不存在'); return; }
+      var group = activeGroup();
+      var raw = group ? r4MemberRaw(group, roleIdValue) : null;
+      if (group && raw && r4MemberSecret(group, raw)) {
+        var alias = r4MemberAlias(group, raw);
+        showOverlay('<div class="sysheader"><span>MEMBER</span><span>HIDDEN</span></div>' +
+          '<div class="profile-sheet"><span class="photo small-avatar photo-gray"></span>' +
+          '<div><div class="serif" style="font-size:20px">' + esc(alias) + '</div>' +
+          '<span class="sub">IDENTITY / HIDDEN</span></div></div>' +
+          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">秘密身份仅影响本机群聊展示，不会读取或暴露真实资料。</p>' +
+          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+        return;
+      }
       var persona = String(role.persona || role.description || role.signature || '').trim();
       showOverlay('<div class="sysheader"><span>MEMBER</span><span>ROLE</span></div>' +
         '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
         '<div><div class="serif" style="font-size:20px">' + esc(roleName(role)) + '</div>' +
         '<span class="sub">' + esc(role.wechatId || role.account || ('ID ' + role.id)) + '</span></div></div>' +
         '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(persona.slice(0, 160) || '尚未填写人设简介。') + '</p>' +
-        '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button><button class="primary" onclick="closeOverlay();window.v21OpenDirectRole(\'' + esc(role.id) + '\')">[ 查看资料 ]</button></div>');
+        '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
+        '<button class="primary" onclick="window.v21OpenGroupPrivate(\'' + esc(role.id) + '\')">[ 私聊 ]</button></div>');
     };
     window.v21OpenDirectRole = function (roleIdValue) {
       var role = roleById(roleIdValue); if (!role) return;
@@ -1329,8 +1588,8 @@
           '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
           '<span style="position:relative"><span class="index">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span class="photo sheet-photo photo-gray"' + photoStyle(member.avatar) + '></span></span>' +
-          '<span class="info"><span class="name" style="display:block">' + esc(member.name) + '</span>' +
-          '<span class="mono muted">' + esc(member.handle || 'ROLE') + ' · 成员</span></span>' +
+          '<span class="info"><span class="name" style="display:block">' + esc(member.displayName || member.name) + '</span>' +
+          '<span class="mono muted">' + esc(member.secret ? 'IDENTITY / HIDDEN' : (member.handle || 'ROLE')) + ' · ' + (member.admin ? '管理员' : '成员') + (member.muted ? ' · 已禁言' : '') + '</span></span>' +
           '<span class="mono muted fold-glyph">⋯</span></button>' +
           '<div class="drawer"><div><div class="contact-actions" style="flex-direction:column;gap:4px">' +
           '<button type="button" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">[ 查看资料 ]</button>' +

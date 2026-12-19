@@ -91,6 +91,135 @@
     }) || null;
   }
 
+  // P0-05：群设置以 phone_groups.group.settings 为正式键；旧 r21 独立缓存只做兼容回退。
+  function legacyGroupSettingsOf(group) {
+    if (!group || group.id == null) return {};
+    try {
+      var saved = readJSON('v21_group_settings_' + String(group.id), {});
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    } catch (_) { return {}; }
+  }
+
+  function parseAutoTalkTotal(value) {
+    if (value == null || value === '') return null;
+    if (typeof value === 'number') return isFinite(value) ? Math.max(0, Math.min(3, Math.round(value))) : null;
+    var text = String(value).trim();
+    if (!text || /关闭|off|none/i.test(text)) return 0;
+    var matched = text.match(/\d+/);
+    if (!matched) return null;
+    return Math.max(0, Math.min(3, Math.round(Number(matched[0]))));
+  }
+
+  function resolveGroupSettings(group) {
+    var canonical = group && group.settings && typeof group.settings === 'object' && !Array.isArray(group.settings)
+      ? group.settings : {};
+    var legacy = legacyGroupSettingsOf(group);
+    function has(object, key) {
+      return !!object && Object.prototype.hasOwnProperty.call(object, key) && object[key] !== undefined;
+    }
+    function value(key, legacyKey) {
+      if (has(canonical, key)) return canonical[key];
+      if (legacyKey && has(legacy, legacyKey)) return legacy[legacyKey];
+      if (has(legacy, key)) return legacy[key];
+      return undefined;
+    }
+    function bool(value, fallback) {
+      if (typeof value === 'boolean') return value;
+      if (value === 'true' || value === 1 || value === '1') return true;
+      if (value === 'false' || value === 0 || value === '0') return false;
+      return fallback;
+    }
+    var settings = {};
+    settings.scheduleEnabled = bool(value('scheduleEnabled'), false);
+    settings.memorySharing = bool(value('memorySharing', 'syncPrivateMemory'), false);
+    settings.spectatorMode = bool(value('spectatorMode'), false);
+    settings.allowRoleActions = bool(value('allowRoleActions', 'roleManage'), false);
+    settings.allowRoleInvitations = bool(value('allowRoleInvitations', 'allowInvite'), true);
+    settings.allowPrivateMessages = bool(value('allowPrivateMessages', 'allowRolePrivate'), true);
+    settings.autoTalkEnabled = bool(value('autoTalkEnabled', 'roleAutoReply'), false);
+    settings.relationshipDynamicsEnabled = bool(value('relationshipDynamicsEnabled', 'dynamicRelation'), true);
+    settings.followUpEnabled = bool(value('followUpEnabled', 'groupFollowUp'), false);
+    settings.sharedHistory = bool(value('sharedHistory'), true);
+    settings.secretIdentity = bool(value('secretIdentity'), false);
+    var mode = value('chatMode');
+    settings.chatMode = (mode === 'offline' || mode === '线下') ? 'offline' : 'online';
+
+    var total = null;
+    if (has(canonical, 'autoTalkTotalRounds')) total = parseAutoTalkTotal(canonical.autoTalkTotalRounds);
+    else if (has(legacy, 'autoTalkTotalRounds')) total = parseAutoTalkTotal(legacy.autoTalkTotalRounds);
+    else if (has(canonical, 'autoTalkRounds')) {
+      var canonicalExtra = Number(canonical.autoTalkRounds);
+      if (isFinite(canonicalExtra)) total = Math.max(0, Math.min(3, Math.round(canonicalExtra) + 1));
+    } else if (has(legacy, 'autoTalkRounds')) {
+      var legacyExtra = Number(legacy.autoTalkRounds);
+      if (isFinite(legacyExtra)) total = Math.max(0, Math.min(3, Math.round(legacyExtra) + 1));
+    } else if (has(legacy, 'maxAutoTurns')) total = parseAutoTalkTotal(legacy.maxAutoTurns);
+    else if (has(canonical, 'maxAutoTurns')) total = parseAutoTalkTotal(canonical.maxAutoTurns);
+    settings.autoTalkTotalRounds = total == null ? 2 : total;
+    var delay = Number(value('autoTalkDelayMs'));
+    if (isFinite(delay) && delay >= 0) settings.autoTalkDelayMs = delay;
+    return settings;
+  }
+
+  function groupMemberList(group) {
+    return group && Array.isArray(group.members) ? group.members.filter(function (member) {
+      return member && member.id != null && String(member.id) !== 'user' && String(member.id) !== 'me' &&
+        member.isUser !== true && member.type !== 'user';
+    }) : [];
+  }
+
+  function findGroupMember(group, target) {
+    if (!group || target == null) return null;
+    var key = String(target);
+    var members = Array.isArray(group.members) ? group.members : [];
+    return members.find(function (member) {
+      return member && member.id != null && String(member.id) === key;
+    }) || members.find(function (member) {
+      return member && (String(member.name || '') === key || String(member.nickname || '') === key);
+    }) || null;
+  }
+
+  function isGroupMemberMuted(member, now) {
+    if (!member || typeof member !== 'object') return false;
+    now = Number(now) || Date.now();
+    var active;
+    if (typeof member.muted === 'boolean') active = member.muted;
+    else if (typeof member.isMuted === 'boolean') active = member.isMuted;
+    else active = !!(member.meta && member.meta.muted === true);
+    if (!active) return false;
+    var until = Number(member.mutedUntil) || 0;
+    if (until > 0 && until <= now) return false;
+    return true;
+  }
+
+  function isGroupMemberAdmin(member) {
+    if (!member || typeof member !== 'object') return false;
+    if (typeof member.isAdmin === 'boolean') return member.isAdmin;
+    if (member.memberRole === 'admin') return true;
+    return !!(member.meta && member.meta.admin === true);
+  }
+
+  function isGroupMemberSecret(group, member) {
+    if (group && resolveGroupSettings(group).secretIdentity === true) return true;
+    if (!member || typeof member !== 'object') return false;
+    if (member.secretIdentity === true) return true;
+    return !!(member.meta && member.meta.secretIdentity === true);
+  }
+
+  function groupMemberAlias(group, member) {
+    var list = groupMemberList(group);
+    var id = member && member.id != null ? String(member.id) : String(member == null ? '' : member);
+    var index = list.findIndex(function (item) { return String(item.id) === id; });
+    if (index >= 0) return '成员 ' + String(index + 1).padStart(2, '0');
+    return '成员';
+  }
+
+  NS.groupSettings = resolveGroupSettings;
+  NS.isGroupMemberMuted = isGroupMemberMuted;
+  NS.isGroupMemberAdmin = isGroupMemberAdmin;
+  NS.isGroupMemberSecret = isGroupMemberSecret;
+  NS.groupMemberAlias = groupMemberAlias;
+
   NS.open = function (selection) {
     if (!selection || !selection.id) return null;
     var type = selection.type === 'group' ? 'group' : 'role';
@@ -281,7 +410,19 @@
       time: message.time || Date.now()
     };
     if (!mine && current && current.type === 'group') {
-      view.senderName = String(message.name || message.authorName || fallbackName || '');
+      var senderLabel = String(message.name || message.authorName || fallbackName || '');
+      var activeGroup = findGroup(current.id) || current.entity;
+      if (activeGroup) {
+        var senderId = message.memberId || message.senderId || message.privateRoleId;
+        var senderMember = senderId != null ? findGroupMember(activeGroup, senderId)
+          : findGroupMember(activeGroup, senderLabel);
+        if (!senderMember && senderLabel) senderMember = findGroupMember(activeGroup, senderLabel);
+        if (senderMember && isGroupMemberSecret(activeGroup, senderMember)) {
+          senderLabel = groupMemberAlias(activeGroup, senderMember);
+        }
+      }
+      view.senderName = senderLabel;
+      view.name = senderLabel;
     }
     if (message.translation) {
       view.translation = message.translation;
@@ -425,6 +566,13 @@
       view.amount = message.amount;
       view.opened = !!message.opened;
       view.packetStatus = message.packetStatus;
+    }
+    if (message.type === 'group_private') {
+      view.type = 'group_private';
+      view.text = '';
+      view.privateRoleId = String(message.privateRoleId || message.senderId || '');
+      view.privateMessageId = String(message.privateMessageId || '');
+      if (!view.senderName) view.senderName = view.name;
     }
     return view;
   }
@@ -793,10 +941,7 @@
       if (!member || member.id == null) return false;
       var id = String(member.id);
       if (id === 'user' || id === 'me' || member.isUser === true || member.type === 'user') return false;
-      if (member.muted === true || member.isMuted === true) {
-        if (member.mutedUntil && Number(member.mutedUntil) <= Date.now()) return true;
-        return false;
-      }
+      if (isGroupMemberMuted(member, Date.now())) return false;
       return true;
     });
     if (!members.length) return null;
@@ -867,7 +1012,9 @@
 
     // Balanced level four retains the existing 12-record limit. Never widen authorization.
     var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
-    var memories = depth && !depth.sources.includes('memory') ? '' : memoryText(speaker.id,limit);
+    var groupCfg = current.type === 'group' && options.group ? resolveGroupSettings(options.group) : null;
+    var allowPrivateMemory = !groupCfg || groupCfg.memorySharing === true;
+    var memories = (!allowPrivateMemory || (depth && !depth.sources.includes('memory'))) ? '' : memoryText(speaker.id,limit);
     if (current.type === 'role' && String(speaker.id) === current.id &&
         (!depth || depth.sources.includes('memory')) && global.MaoLifeMemory) {
       try {
@@ -877,7 +1024,14 @@
         // A damaged optional life record must not block the original conversation.
       }
     }
-    if (memories) sections.push('[长期记忆]\n' + memories);
+    if (memories) {
+      if (groupCfg) {
+        sections.push('[当前发言者本人可参考的单聊长期记忆]\n' + memories +
+          '\n这只是你自己的既有记忆，不是其他群成员已知的事，也不能冒充群内公开共同经历。');
+      } else {
+        sections.push('[长期记忆]\n' + memories);
+      }
+    }
 
     if (current.type === 'group' && options.group) {
       var groupName = options.group.name || options.group.groupName || current.name;
@@ -898,7 +1052,7 @@
   function buildApiMessages(rawHistory, systemPrompt, speaker) {
     var messages = [{ role: 'system', content: systemPrompt }];
     rawHistory.slice(-historyLimit()).forEach(function (m) {
-      if (!m || m.hiddenInV21 === true || m.type === 'recalled') return;
+      if (!m || m.hiddenInV21 === true || m.type === 'recalled' || m.type === 'group_private') return;
       var text = messagePlainText(m);
       if (!text) return;
       if (m.type === 'date' || m.type === 'system') return;
@@ -1062,7 +1216,8 @@
     var base = findCharacter(member.id) || {};
     var id = String(member.id);
     var roleName = String(base.name || base.nickname || member.name || id);
-    var displayName = String(member.nickname || base.nickname || roleName);
+    var meta = member.meta && typeof member.meta === 'object' ? member.meta : {};
+    var displayName = String(member.nickname || meta.nickname || base.nickname || roleName);
     var interests = Array.isArray(member.interests) ? member.interests
       : (Array.isArray(base.interests) ? base.interests : []);
     var talk = member.talkativeness != null ? Number(member.talkativeness)
@@ -1072,44 +1227,237 @@
       id: id,
       name: roleName,
       displayName: displayName,
-      title: String(member.title || base.title || ''),
+      title: String(member.title || meta.title || base.title || ''),
       talkativeness: Math.max(0, Math.min(1, talk)),
       interests: interests
     });
   }
 
+  function groupPublicMemoryText(group) {
+    if (!group || group.id == null) return '';
+    try {
+      var list = [];
+      if (global.MemoryRecall && typeof global.MemoryRecall.getMemories === 'function') {
+        list = global.MemoryRecall.getMemories(String(group.id));
+      } else {
+        list = readJSON('chat_memories_' + String(group.id), []);
+      }
+      if (!Array.isArray(list)) return '';
+      return list.filter(function (item) {
+        if (!item || item.status === 'deleted') return false;
+        if (item.visibility === 'private' || item.visibility === 'role_only') return false;
+        if (item.type === 'group_private' || item.type === 'group_game_private') return false;
+        if (/private|role_only/i.test(String(item.source || ''))) return false;
+        return !!String(item.content || item.text || '').trim();
+      }).slice(-20).map(function (item) {
+        return '- ' + String(item.content || item.text || '').trim().slice(0, 300);
+      }).join('\n');
+    } catch (_) { return ''; }
+  }
+
+  function memberPromptName(group, member) {
+    return isGroupMemberSecret(group, member)
+      ? groupMemberAlias(group, member)
+      : String(member.nickname || (member.meta && member.meta.nickname) || member.name || member.id || '成员');
+  }
+
   function groupPromptSections(group, speaker, speakerName) {
-    var members = (Array.isArray(group.members) ? group.members : []).filter(function (item) {
-      return item && item.id != null && String(item.id) !== 'user' && String(item.id) !== 'me' &&
-        item.isUser !== true && item.type !== 'user';
-    }).map(function (member) { return groupMemberProfile(group, member); });
+    var settings = resolveGroupSettings(group);
+    var rawMembers = groupMemberList(group);
+    var rawSpeaker = rawMembers.find(function (member) { return String(member.id) === String(speaker.id); }) || null;
+    var members = rawMembers.map(function (member) { return groupMemberProfile(group, member); });
     if (!members.some(function (member) { return member.id === String(speaker.id); })) {
       members.unshift(speaker);
     }
-    var roster = members.map(function (member) {
-      return member.displayName || member.name || member.id;
-    }).join('、') || '暂无成员';
-    var lines = members.map(function (member) {
+    var roster = rawMembers.map(function (member) { return memberPromptName(group, member); }).join('、') ||
+      members.map(function (member) { return member.displayName || member.name || member.id; }).join('、') || '暂无成员';
+    var lines = rawMembers.map(function (raw) {
+      var member = members.find(function (item) { return item.id === String(raw.id); }) || groupMemberProfile(group, raw);
+      var publicName = memberPromptName(group, raw);
       var talk = Math.round(member.talkativeness * 100);
       var interests = (member.interests || []).join('、') || '未特别设置';
-      return '- ' + (member.displayName || member.name) + '（姓名：' + member.name +
-        (member.title ? '；头衔：' + member.title : '') + '；话唠度=' + talk + '/100；兴趣=' + interests + '）';
+      return '- ' + publicName + (publicName !== member.name ? '（内部成员编号，不在公开回复中暴露真实姓名）' : '（姓名：' + member.name + '）') +
+        (member.title ? '；头衔：' + member.title : '') + '；话唠度=' + talk + '/100；兴趣=' + interests;
     });
+    var publicSpeakerName = rawSpeaker ? memberPromptName(group, rawSpeaker) : speakerName;
     var sections = [
       '【本轮群聊参与者】你正在群聊「' + String(group.name || group.groupName || '群聊') +
-        '」中，群成员有：' + roster + '。本轮由你（' + speakerName + '）以第一人称发言。',
+        '」中，群成员有：' + roster + '。本轮由你（' + publicSpeakerName + '）以第一人称发言。',
       '[群内成员资料：仅用来理解其他人]\n' + lines.join('\n') +
         '\n不要把公开目录当成成员的人设，也不要冒用其他人的经历。',
-      '[群聊回复规则]\n直接输出' + speakerName + '的聊天内容即可，不要输出名字前缀、不要用冒号开头、不要模拟其他成员发言，一次只由你一个人说话。',
+      '[群聊回复规则]\n直接输出' + publicSpeakerName + '的聊天内容即可，不要输出名字前缀、不要用冒号开头、不要模拟其他成员发言，一次只由你一个人说话。',
       '[群成员自然互动]\n你们是在同一个群里的真实角色。先读懂最近几条群消息，再按自己的性格回应其中某一位成员；可以赞同、追问、补充、开玩笑或温和地不同意。不要每次都把话题拉回用户身上，不要机械复述上一句，不要替其他成员发言，也不要凭空编造人际关系或共同经历。回复保持简短自然，像群聊消息。',
       '[本轮角色发言倾向]\n话唠度=' + Math.round(speaker.talkativeness * 100) + '/100；兴趣=' +
         ((speaker.interests || []).join('、') || '未特别设置') +
         '。话唠度只影响自然参与群聊的主动性；兴趣只用于判断是否对话题有真实回应欲，不要机械提及这些设置。'
     ];
-    if (group.settings && group.settings.spectatorMode) {
+    if (settings.spectatorMode) {
       sections.push('[旁观模式]\n用户当前是旁观者。用户发来的文字是剧情走向提示或导演指令；角色之间优先自然交流、争论、互相回应，不要每句话都直接向用户提问或称呼用户，也不要替用户发言。');
     }
+    if (settings.sharedHistory) {
+      var publicMemory = groupPublicMemoryText(group);
+      if (publicMemory) {
+        sections.push('[群聊共同记忆]\n以下是本群公开的共同经历，仅来自群聊共享记忆，不包含任何成员的私聊或单聊记忆：\n' + publicMemory);
+      }
+    }
+    var privateAllowed = settings.allowPrivateMessages !== false && settings.secretIdentity !== true &&
+      !(rawSpeaker && isGroupMemberSecret(group, rawSpeaker));
+    if (privateAllowed) {
+      sections.push('[群成员私聊能力]\n你可以偶尔向用户发起私聊，但不要每轮都触发，仅在出现适合单独说的话、想补充秘密或想私下安慰用户时使用。仅允许给自己发私聊：在本轮正常群聊回复末尾另起一行写 [群私聊:你的准确角色ID:私聊内容]。角色ID必须从群成员名单中确认且是本轮发言者自己的ID；私聊内容控制在1-3句，不要解释标记。每轮最多一条。');
+    }
+    if (settings.allowRoleActions) {
+      sections.push('[群管理行动]\n只有带有管理员或群主身份的成员才可以根据剧情执行群管理操作。若用户明确要求且你具有管理权限，可在正常台词末尾添加隐藏标记：[群动作:禁言:成员姓名或ID] 或 [群动作:解禁:成员姓名或ID]；也支持 [群动作:改名:新群名]、[群动作:邀请:角色名]、[群动作:移除:角色名]、[群动作:头衔:成员ID|新头衔]（头衔不超过20字）。不能禁言群主、不能越权管理其他管理员；未获允许不要擅自操作。系统会验证身份并保存，不要向用户解释隐藏标记。');
+    }
     return sections;
+  }
+
+  function parseGroupReplyDirectives(text, group, speaker) {
+    var source = String(text || '');
+    var result = { text: source, privateMessage: null, actions: [] };
+    if (!group) return result;
+    var settings = resolveGroupSettings(group);
+    var rawSpeaker = speaker && speaker.id != null ? findGroupMember(group, speaker.id) : null;
+    var privateAllowed = settings.allowPrivateMessages !== false && settings.secretIdentity !== true &&
+      !(rawSpeaker && isGroupMemberSecret(group, rawSpeaker)) &&
+      !(rawSpeaker && isGroupMemberMuted(rawSpeaker));
+    result.text = result.text.replace(/\[群私聊[:：]([^:：\]]+)[:：]([^\]]{1,300})\]/g, function (marker, targetKey, privateText) {
+      if (!privateAllowed || result.privateMessage) return '';
+      var target = findGroupMember(group, String(targetKey || '').trim());
+      if (!target || !rawSpeaker || String(target.id) !== String(rawSpeaker.id)) return '';
+      if (isGroupMemberMuted(target)) return '';
+      var content = String(privateText || '').trim().slice(0, 300);
+      if (!content) return '';
+      result.privateMessage = {
+        roleId: String(target.id),
+        name: String(target.nickname || (target.meta && target.meta.nickname) || target.name || target.id),
+        text: content
+      };
+      return '';
+    });
+    if (settings.allowRoleActions === true) {
+      result.text = result.text.replace(/\[群动作[:：](改名|邀请|移除|禁言|解禁|头衔)[:：]([^\]]{1,80})\]/g, function (marker, action, targetName) {
+        var target = String(targetName || '').trim();
+        if (target) result.actions.push({ action: String(action), target: target });
+        return '';
+      });
+    } else {
+      result.text = result.text.replace(/\[群动作[:：](?:改名|邀请|移除|禁言|解禁|头衔)[:：][^\]]{1,80}\]/g, '');
+    }
+    // 不完整或被拒绝的隐藏指令不得进入公开群聊正文。
+    result.text = result.text.replace(/\[(?:群私聊|群动作)[:：][\s\S]*/g, '');
+    result.text = result.text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    return result;
+  }
+
+  async function saveGroupPrivateMessage(group, speaker, pending) {
+    if (!group || !pending || !pending.roleId || !pending.text) return false;
+    var latest = findGroup(group.id) || group;
+    var settings = resolveGroupSettings(latest);
+    var rawSpeaker = findGroupMember(latest, speaker && speaker.id);
+    if (!rawSpeaker || settings.allowPrivateMessages === false || settings.secretIdentity === true ||
+        isGroupMemberSecret(latest, rawSpeaker) || isGroupMemberMuted(rawSpeaker)) return false;
+    var role = findCharacter(pending.roleId);
+    if (!role) return false;
+    var time = Date.now();
+    var privateMessage = {
+      mid: uid('mid_'),
+      role: 'assistant',
+      type: 'text',
+      text: pending.text,
+      time: time,
+      name: String(role.name || pending.name || pending.roleId),
+      fromGroupId: String(latest.id),
+      privateFromGroup: true,
+      privateGroupReceiptV1: true,
+      visibility: 'private'
+    };
+    try {
+      await appendMessages(String(pending.roleId), [privateMessage]);
+    } catch (_) {
+      toast('群私聊消息没有保存成功，未显示已发送状态');
+      return false;
+    }
+    var pointer = {
+      mid: 'grp_receipt_' + String(pending.roleId) + '_' + privateMessage.mid,
+      role: 'assistant',
+      type: 'group_private',
+      text: '',
+      privateMessageId: privateMessage.mid,
+      senderId: String(pending.roleId),
+      privateRoleId: String(pending.roleId),
+      senderName: pending.name,
+      name: pending.name,
+      fromGroupId: String(latest.id),
+      time: time
+    };
+    try {
+      await appendMessages(String(latest.id), [pointer]);
+    } catch (_) {
+      toast('私聊已保存，但群聊中的私聊入口没有保存成功');
+      return false;
+    }
+    return true;
+  }
+
+  function applyQueuedGroupActions(groupId, speaker, actions) {
+    if (!Array.isArray(actions) || !actions.length) return 0;
+    if (!global.GroupGovernance || typeof global.GroupGovernance.apply !== 'function') return 0;
+    var latest = findGroup(groupId);
+    if (!latest || !latest.settings || typeof latest.settings !== 'object') return 0;
+    var settings = resolveGroupSettings(latest);
+    if (settings.allowRoleActions !== true) return 0;
+    if (latest.settings.allowRoleActions !== true) latest.settings.allowRoleActions = true;
+    var liveSpeaker = findGroupMember(latest, speaker && speaker.id);
+    if (!liveSpeaker || isGroupMemberMuted(liveSpeaker)) return 0;
+    var nameMap = { '改名': 'rename', '邀请': 'invite', '移除': 'remove', '禁言': 'mute', '解禁': 'unmute', '头衔': 'set-title' };
+    var applied = 0;
+    actions.slice(0, 4).forEach(function (item) {
+      var actionName = nameMap[item.action];
+      if (!actionName) return;
+      var target = String(item.target || '').trim();
+      var titleValue = '';
+      if (actionName === 'set-title') {
+        var separator = target.indexOf('|');
+        if (separator < 1) return;
+        titleValue = target.slice(separator + 1).trim();
+        target = target.slice(0, separator).trim();
+      }
+      if (!target) return;
+      var roles = [];
+      try {
+        if (global.PhoneStorage && typeof global.PhoneStorage.getCharacters === 'function') roles = global.PhoneStorage.getCharacters();
+        else roles = characters();
+      } catch (_) { roles = characters(); }
+      if (!Array.isArray(roles)) roles = [];
+      var result = global.GroupGovernance.apply({
+        group: latest,
+        actorId: String(speaker.id),
+        action: actionName,
+        target: target,
+        options: { roles: roles, title: titleValue, minutes: 0 },
+        save: function () {
+          var list = groups();
+          var index = list.findIndex(function (item) { return item && String(item.id) === String(groupId); });
+          if (index < 0) return false;
+          list[index] = latest;
+          try {
+            writeJSON('phone_groups', list);
+            var check = readJSON('phone_groups', []);
+            var saved = Array.isArray(check) && check.find(function (item) { return item && String(item.id) === String(groupId); });
+            return !!saved && JSON.stringify(saved) === JSON.stringify(latest);
+          } catch (_) { return false; }
+        }
+      });
+      if (result && result.ok) {
+        applied += 1;
+        var fresh = findGroup(groupId);
+        if (fresh && current && String(current.id) === String(groupId)) current.entity = fresh;
+        if (result.message) toast(result.message);
+      } else if (result && result.code !== 'DISABLED' && result.message) {
+        toast(result.message);
+      }
+    });
+    return applied;
   }
 
   async function runGeneration(options) {
@@ -1145,7 +1493,8 @@
       var speakerName = current.name;
 
       if (current.type === 'group') {
-        group = current.entity || findGroup(current.id);
+        group = findGroup(current.id) || current.entity;
+        if (group) current.entity = group;
         var member = selectGroupSpeaker(group, options.text || '', promptHistory, {
           followup: options.groupFollowup === true
         });
@@ -1247,6 +1596,28 @@
         fullText=global.ChatRegexPolicy.applySaved(fullText,global.localStorage).trim();
         if (!fullText) throw Error('EMPTY_REPLY');
       }
+      var groupDirective = null;
+      if (conversation.type === 'group' && group) {
+        groupDirective = parseGroupReplyDirectives(fullText, group, speaker);
+        fullText = groupDirective.text;
+        if (!fullText) {
+          if (groupDirective.privateMessage) {
+            await saveGroupPrivateMessage(group, speaker, groupDirective.privateMessage);
+          }
+          if (groupDirective.actions.length) {
+            applyQueuedGroupActions(group.id, speaker, groupDirective.actions);
+          }
+          if (options.groupFollowup === true) {
+            clearPaint(conversation, false);
+            return null;
+          }
+          if (groupDirective.privateMessage || groupDirective.actions.length) {
+            clearPaint(conversation, false);
+            return null;
+          }
+          throw Error('EMPTY_REPLY');
+        }
+      }
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
@@ -1302,6 +1673,14 @@
       } else {
         await appendMessages(generationCid, replies);
       }
+      if (groupDirective) {
+        if (groupDirective.privateMessage) {
+          await saveGroupPrivateMessage(group, speaker, groupDirective.privateMessage);
+        }
+        if (groupDirective.actions.length) {
+          applyQueuedGroupActions(group.id, speaker, groupDirective.actions);
+        }
+      }
       var lastReply = replies[replies.length - 1];
       if (!ownerStillActive) {
         // 不刷新当前会话：A 的后台落库不能清掉 B 正在显示的流式草稿。
@@ -1330,32 +1709,28 @@
   var groupChainToken = 0;
 
   function groupAutoExtraTurns(group) {
-    var settings = group && group.settings && typeof group.settings === 'object' ? group.settings : {};
+    var settings = resolveGroupSettings(group);
     if (settings.autoTalkEnabled !== true) return 0;
     if (Number.isFinite(Number(settings.autoTalkTotalRounds))) {
       var total = Math.round(Number(settings.autoTalkTotalRounds));
-      return Math.max(0, Math.min(GROUP_AUTO_TOTAL_HARD_LIMIT, total)) - 1;
+      return Math.max(0, Math.min(GROUP_AUTO_TOTAL_HARD_LIMIT, total) - 1);
     }
-    // 旧字段 autoTalkRounds 表示“首次回应后追加几轮”，历史合法值 0/1/2，默认 1。
-    var legacyExtra = Number(settings.autoTalkRounds);
-    if ([0, 1, 2].indexOf(legacyExtra) === -1) legacyExtra = 1;
-    return Math.min(GROUP_AUTO_TOTAL_HARD_LIMIT - 1, legacyExtra);
+    return 0;
   }
 
   function groupCanAutoTalk(group) {
     if (!group || !Array.isArray(group.members)) return false;
     var now = Date.now();
     var speakers = group.members.filter(function (member) {
-      if (!member || member.type === 'user' || member.isUser === true) return false;
-      if (member.muted === true) return false;
-      if (Number(member.mutedUntil) > now) return false;
-      return true;
+      if (!member || member.type === 'user' || member.isUser === true || String(member.id) === 'user' || String(member.id) === 'me') return false;
+      return !isGroupMemberMuted(member, now);
     });
     return speakers.length >= 2;
   }
 
   function groupFollowupDelayMs(group) {
-    var configured = Number(group && group.settings && group.settings.autoTalkDelayMs);
+    var settings = resolveGroupSettings(group);
+    var configured = Number(settings.autoTalkDelayMs);
     if (Number.isFinite(configured) && configured >= 0) return configured;
     return 800;
   }
