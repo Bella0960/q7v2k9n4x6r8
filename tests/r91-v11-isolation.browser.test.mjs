@@ -173,8 +173,15 @@ test('R34/R21 built routes, real touchscreen swipe/cancel and service worker col
   assert.equal(await page.locator('#p-moments #postList').count(), 1, 'moments page owns its timeline mount');
   assert.equal(await page.locator('#p-moments #conversationList').count(), 0);
 
-  await expectR21('/profile/profile.html', { pageParam: 'me', pageId: 'p-me' });
-  assert.equal(await page.locator('#p-me .me-hero').count(), 1, 'profile entry lands on the ME page');
+  // a0234620 起 profile/profile.html 恢复为独立维护版 ME，不再强制跳转 R21；
+  // R21 ME 面板仍随包发布，直接进入以保留其挂载/隔离断言。
+  await expectR21('/chat/v21/r21.html?page=me', { pageParam: 'me', pageId: 'p-me' });
+  assert.equal(await page.locator('#p-me .me-hero').count(), 1, 'R21 ME page mounts its hero');
+
+  await page.goto(fixture.origin + '/profile/profile.html', { waitUntil: 'load' });
+  await page.waitForURL(url => url.pathname.endsWith('/profile/profile.html'));
+  assert.equal(await page.locator('#profileAvatar').count(), 1,
+    'restored standalone archive ME renders its edit-profile entry');
 
   await expectR21('/chat/chat/chat-detail.html?id=isolation-a', { pageParam: null, pageId: 'p-chat', detail: true });
   assert.equal(await page.locator('#chatName').innerText(), '测试甲');
