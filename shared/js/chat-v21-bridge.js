@@ -1424,14 +1424,76 @@
       };
     }
 
-    // Use the signed sticker grid, keeping its temporary imports independent.
+    // Use the signed sticker grid. Formal library stickers resolve through
+    // sticker_libraries + IndexedDB (MAOMAOWallpaperStore) and respect role favorites.
+    function stickerRoleId() {
+      var active = runtime && typeof runtime.current === 'function' ? runtime.current() : null;
+      return active && active.type === 'role' ? String(active.id) : '';
+    }
+    function formalStickerKey(libraryId, stickerId) {
+      var api = window.RoleStickerLibrary;
+      return api && typeof api.stickerKey === 'function' ? api.stickerKey(libraryId, stickerId) : '';
+    }
+    window.v21FormalStickerFavorite = function (libraryId, stickerId, buttonEl) {
+      var roleId = stickerRoleId();
+      var api = window.RoleStickerLibrary;
+      if (!roleId || !api || typeof api.toggle !== 'function') {
+        window.toast('仅单聊角色支持专属收藏');
+        return;
+      }
+      var key = formalStickerKey(libraryId, stickerId);
+      if (!key) return;
+      var res = api.toggle(roleId, key);
+      if (!res || res.ok === false) { window.toast('收藏未保存'); return; }
+      if (buttonEl) buttonEl.textContent = res.selected ? '[ 已收藏 ]' : '[ 收藏 ]';
+      var detailValue = document.getElementById('v21FormalFavValue');
+      if (detailValue) detailValue.textContent = res.selected ? '[ ON ]' : '[ OFF ]';
+    };
+    window.v21FormalStickerDetail = function (libraryId, stickerId) {
+      var libraries = readJSON('sticker_libraries', []);
+      if (!Array.isArray(libraries)) libraries = [];
+      var library = libraries.find(function (item) { return item && String(item.id) === String(libraryId); });
+      var sticker = library && Array.isArray(library.stickers)
+        ? library.stickers.find(function (item) { return item && String(item.id) === String(stickerId); }) : null;
+      if (!library || !sticker) { window.toast('表情已不在档案中'); return; }
+      var roleId = stickerRoleId();
+      var api = window.RoleStickerLibrary;
+      var key = formalStickerKey(library.id, sticker.id);
+      var selected = !!(roleId && api && key && api.has(roleId, key));
+      window.showOverlay(
+        '<div class="sysheader"><span>STICKER</span><span>ARCHIVE</span></div>' +
+        '<img class="b1-sticker-preview" id="v21FormalStickerPreview" alt="表情预览">' +
+        '<button class="setting-row" data-i="01" id="v21FormalFavRow"><span>角色专属收藏</span><span class="value" id="v21FormalFavValue">' +
+        (selected ? '[ ON ]' : '[ OFF ]') + '</span></button>' +
+        '<button class="close" id="v21FormalStickerBack">[ BACK ]</button>'
+      );
+      var preview = document.getElementById('v21FormalStickerPreview');
+      var favRow = document.getElementById('v21FormalFavRow');
+      var back = document.getElementById('v21FormalStickerBack');
+      if (favRow) {
+        favRow.onclick = function () {
+          window.v21FormalStickerFavorite(library.id, sticker.id, document.getElementById('v21FormalFavValue'));
+        };
+      }
+      if (back) back.onclick = function () { window.chatStickerMenu('manage'); };
+      if (preview && runtime && typeof runtime.stickerImage === 'function') {
+        runtime.stickerImage(sticker).then(function (src) {
+          if (!src || !preview.isConnected) { if (preview && preview.isConnected) preview.alt = '图片不可用'; return; }
+          preview.src = src;
+        }).catch(function () { if (preview && preview.isConnected) preview.alt = '图片不可用'; });
+      }
+    };
     var stickerMenu = window.chatStickerMenu;
-    if (typeof stickerMenu === 'function') window.chatStickerMenu = function () {
-      stickerMenu.apply(this,arguments);
+    if (typeof stickerMenu === 'function') window.chatStickerMenu = function (requestedMode) {
+      var mode = requestedMode || 'all';
+      window.__maoStickerMode = mode;
+      stickerMenu.apply(this, arguments);
       var grid = document.querySelector('#overlay .chat-sticker-grid');
-      var libraries = readJSON('sticker_libraries',[]);
+      var libraries = readJSON('sticker_libraries', []);
       if (!grid || !Array.isArray(libraries)) return;
       var upload = grid.lastElementChild;
+      var roleId = stickerRoleId();
+      var roleApi = window.RoleStickerLibrary;
       var viewer = new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
           if (!entry.isIntersecting) return;
@@ -1444,36 +1506,161 @@
         viewer.disconnect();
         disposed.disconnect();
       });
-      disposed.observe(document.getElementById('overlay'),{childList:true,subtree:true});
+      disposed.observe(document.getElementById('overlay'), { childList: true, subtree: true });
       libraries.forEach(function (library) {
-        if (!Array.isArray(library?.stickers)) return;
+        if (!library || !Array.isArray(library.stickers)) return;
         library.stickers.forEach(function (st) {
-          if (!st?.id) return;
-          var btn=document.createElement('button'), img=document.createElement('img');
-          btn.type='button';
-          img.alt=String(st.desc||'贴纸');
-          img.referrerPolicy='no-referrer';
+          if (!st || !st.id) return;
+          var key = formalStickerKey(library.id, st.id);
+          if (mode === 'role') {
+            if (!roleId || !roleApi || !key || !roleApi.has(roleId, key)) return;
+          }
+          var btn = document.createElement('button'), img = document.createElement('img');
+          btn.type = 'button';
+          btn.setAttribute('aria-label', (mode === 'manage' ? '查看' : '发送') + '表情 ' + String(st.desc || st.id));
+          img.alt = String(st.desc || '贴纸');
+          img.referrerPolicy = 'no-referrer';
           btn.appendChild(img);
-          btn.loadSticker=async function () {
+          btn.loadSticker = async function () {
             try {
-              var src=await runtime.stickerImage(st);
+              var src = await runtime.stickerImage(st);
               if (!src) throw Error();
-              img.src=src;
-            } catch (_) { btn.disabled=true; img.alt='图片不可用'; }
+              img.src = src;
+            } catch (_) { btn.disabled = true; img.alt = '图片不可用'; }
           };
-          btn.onclick=async function () {
+          btn.onclick = async function () {
+            if (mode === 'manage') {
+              window.v21FormalStickerDetail(library.id, st.id);
+              return;
+            }
             if (!img.naturalWidth) return window.toast('图片尚未加载');
-            btn.disabled=true;
+            btn.disabled = true;
             try {
-              var saved=await runtime.appendOutgoing({type:'sticker',stickerId:String(st.id),text:'[表情]',quote:quoteSnapshot()});
-              if (!saved.ok) throw Error();
+              var saved = await runtime.appendOutgoing({ type: 'sticker', stickerId: String(st.id), text: '[表情]', quote: quoteSnapshot() });
+              if (!saved || saved.ok === false) throw Error();
               if (grid.isConnected) window.closeOverlay();
-            } catch (_) { btn.disabled=false; window.toast('表情未保存'); }
+            } catch (_) { btn.disabled = false; window.toast('表情未保存'); }
           };
-          grid.insertBefore(btn,upload);
-          viewer.observe(btn);
+          if (mode === 'manage') {
+            var cell = document.createElement('div');
+            cell.className = 'b1-sticker';
+            cell.appendChild(btn);
+            var fav = document.createElement('button');
+            fav.type = 'button';
+            fav.className = 'b1-sticker-action';
+            fav.textContent = (roleId && roleApi && key && roleApi.has(roleId, key)) ? '[ 已收藏 ]' : '[ 收藏 ]';
+            fav.onclick = function () {
+              window.v21FormalStickerFavorite(library.id, st.id, fav);
+            };
+            cell.appendChild(fav);
+            grid.insertBefore(cell, upload);
+            viewer.observe(btn);
+          } else {
+            grid.insertBefore(btn, upload);
+            viewer.observe(btn);
+          }
         });
       });
+    };
+
+    // 聊天内导入贴纸：不再写入刷新即失的内存 blob 列表，直接进入正式 sticker_libraries 与 IndexedDB。
+    function waitForWallpaperStore() {
+      return new Promise(function (resolve) {
+        var tries = 0;
+        (function check() {
+          if (window.MAOMAOWallpaperStore) { resolve(window.MAOMAOWallpaperStore); return; }
+          tries += 1;
+          if (tries >= 60) { resolve(null); return; }
+          setTimeout(check, 50);
+        })();
+      });
+    }
+    function readStickerFile(file) {
+      return new Promise(function (resolve, reject) {
+        var reader = new FileReader();
+        reader.onload = function () { resolve(String(reader.result || '')); };
+        reader.onerror = function () { reject(new Error('READ_FAILED')); };
+        reader.readAsDataURL(file);
+      });
+    }
+    function normalizeStickerDataUrl(file) {
+      return readStickerFile(file).then(function (dataUrl) {
+        var type = String(file.type || '').toLowerCase();
+        if (!/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(dataUrl)) {
+          throw new Error('UNSUPPORTED_IMAGE');
+        }
+        if (type === 'image/gif' && file.size <= 600 * 1024) return dataUrl;
+        if (file.size <= 300 * 1024) return dataUrl;
+        return new Promise(function (resolve) {
+          var img = new Image();
+          img.onload = function () {
+            try {
+              var maxSide = 512;
+              var scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+              canvas.height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/png'));
+            } catch (_) { resolve(dataUrl); }
+          };
+          img.onerror = function () { resolve(''); };
+          img.src = dataUrl;
+        });
+      });
+    }
+    window.importChatSticker = function () {
+      var picker = document.getElementById('filePicker');
+      if (!picker) { window.toast('无法打开图片选择器'); return; }
+      picker.value = '';
+      picker.onchange = function () {
+        var file = picker.files && picker.files[0];
+        picker.value = '';
+        picker.onchange = null;
+        if (!file) return;
+        if (!/^image\//i.test(String(file.type || ''))) { window.toast('请选择图片文件'); return; }
+        if (file.size > 8 * 1024 * 1024) { window.toast('图片超过 8MB，未导入'); return; }
+        Promise.all([waitForWallpaperStore(), normalizeStickerDataUrl(file)]).then(async function (values) {
+          var store = values[0], dataUrl = values[1];
+          if (!store || typeof store.saveStickerImage !== 'function') throw new Error('STORE_UNAVAILABLE');
+          if (!dataUrl) throw new Error('EMPTY_IMAGE');
+          var stickerId = 'sticker_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+          var mediaKey = 'sticker_media_' + stickerId;
+          var rawLibraries = window.localStorage.getItem('sticker_libraries');
+          var libraries = [];
+          if (rawLibraries != null && rawLibraries !== '') {
+            try { libraries = JSON.parse(rawLibraries); } catch (_) { throw new Error('BAD_LIBRARY_DATA'); }
+            if (!Array.isArray(libraries)) throw new Error('BAD_LIBRARY_DATA');
+          }
+          var saved = await store.saveStickerImage(mediaKey, dataUrl);
+          if (!saved) throw new Error('MEDIA_SAVE_FAILED');
+          var library = libraries.find(function (item) { return item && item.id === 'lib_chat_imported'; });
+          if (!library) {
+            library = { id: 'lib_chat_imported', name: '聊天导入', stickers: [] };
+            libraries.push(library);
+          }
+          if (!Array.isArray(library.stickers)) library.stickers = [];
+          var desc = String(file.name || '导入表情').replace(/\.[^.]+$/, '').slice(0, 24) || '导入表情';
+          library.stickers.push({ id: stickerId, mediaKey: mediaKey, img: '', desc: desc });
+          try {
+            window.localStorage.setItem('sticker_libraries', JSON.stringify(libraries));
+          } catch (_) {
+            try { if (typeof store.removeByKey === 'function') await store.removeByKey(mediaKey); } catch (_) {}
+            throw new Error('LIBRARY_WRITE_FAILED');
+          }
+          window.toast('表情已保存到贴纸档案');
+          if (typeof window.chatStickerMenu === 'function') {
+            window.chatStickerMenu(window.__maoStickerMode || 'all');
+          }
+        }).catch(function (err) {
+          var code = err && err.message;
+          if (code === 'BAD_LIBRARY_DATA') window.toast('贴纸档案数据异常，未覆盖原数据');
+          else if (code === 'STORE_UNAVAILABLE') window.toast('贴纸图片存储尚未就绪，请稍后重试');
+          else if (code === 'UNSUPPORTED_IMAGE' || code === 'EMPTY_IMAGE') window.toast('请选择 PNG / JPG / WebP / GIF 图片');
+          else window.toast('表情保存失败，请重试');
+        });
+      };
+      picker.click();
     };
 
     var persistableOutgoingTypes = new Set([

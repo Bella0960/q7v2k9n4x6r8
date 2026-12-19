@@ -53,6 +53,89 @@
     return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
   }
 
+  // 聊天媒体持久化：新发送的照片/文件写入正式 IndexedDB 媒体仓储（maomao-assets），
+  // 消息历史只保存 assetId 与 owner 引用；展示时按需转回 data URL，旧 data URL 历史继续兼容。
+  var chatMediaReads = new Map();
+  function mediaRepository() {
+    try {
+      if (!global.PhoneStorage || typeof global.PhoneStorage.MediaRepository !== 'function') return null;
+      if (!mediaRepository._instance) mediaRepository._instance = new global.PhoneStorage.MediaRepository();
+      return mediaRepository._instance;
+    } catch (_) { return null; }
+  }
+  function chatMediaOwnerId(conversation, mid, accountId) {
+    if (!conversation || mid == null) return '';
+    return String(accountId == null ? accountIdNow() : accountId) + ':' +
+      String(conversation.type || '') + ':' + String(conversation.id) + ':' + String(mid);
+  }
+  NS.newMessageId = function () { return uid('mid_'); };
+  NS.prepareOutgoingMedia = function (input, mimeType) {
+    if (!current) return Promise.resolve({ ok: false, code: 'NO_ACTIVE_CONVERSATION' });
+    var repo = mediaRepository();
+    if (!repo) return Promise.resolve({ ok: false, code: 'MEDIA_UNAVAILABLE' });
+    var conversation = current;
+    var mid = uid('mid_');
+    var ownerId = chatMediaOwnerId(conversation, mid);
+    return repo.putBlob(input, {
+      type: 'chat-media',
+      mimeType: mimeType || 'application/octet-stream',
+      ownerType: 'chat-message',
+      ownerId: ownerId
+    }).then(function (res) {
+      if (!res || res.ok === false || !res.value || !res.value.assetId) {
+        return { ok: false, code: res && res.error && res.error.code || 'MEDIA_SAVE_FAILED' };
+      }
+      return { ok: true, mid: mid, assetId: res.value.assetId, ownerId: ownerId, size: res.value.size };
+    }).catch(function () { return { ok: false, code: 'MEDIA_SAVE_FAILED' }; });
+  };
+  function releaseAsset(assetId, ownerId) {
+    var repo = mediaRepository();
+    if (!repo || !assetId || !ownerId) return Promise.resolve(false);
+    return Promise.resolve(repo.removeRef(assetId, 'chat-message', ownerId)).then(function () {
+      return repo.removeAsset(assetId);
+    }).then(function (res) {
+      // 仍有其他消息/账号引用时 removeAsset 会拒绝，这是共享去重的正常保护。
+      return !!(res && res.ok);
+    }).catch(function () { return false; });
+  }
+  NS.releasePreparedMedia = function (prepared) {
+    if (!prepared || !prepared.assetId || !prepared.ownerId) return Promise.resolve(false);
+    return releaseAsset(prepared.assetId, prepared.ownerId);
+  };
+  NS.releaseMessageMedia = function (conversation, message) {
+    if (!conversation || !message) return Promise.resolve(false);
+    var ids = [];
+    if (message.photoAssetId) ids.push(String(message.photoAssetId));
+    if (message.file && message.file.assetId) ids.push(String(message.file.assetId));
+    if (!ids.length) return Promise.resolve(false);
+    var ownerId = chatMediaOwnerId(conversation, message.mid, accountIdNow());
+    return Promise.all(ids.map(function (assetId) { return releaseAsset(assetId, ownerId); }))
+      .then(function (list) { return list.some(Boolean); });
+  };
+  NS.releaseConversationMedia = function (conversation, rawList) {
+    if (!conversation) return Promise.resolve(false);
+    var items = Array.isArray(rawList) ? rawList.slice() : loadRaw(conversation.id);
+    return Promise.all(items.map(function (message) {
+      return NS.releaseMessageMedia(conversation, message);
+    })).then(function (list) { return list.some(Boolean); });
+  };
+  NS.mediaDataUrl = function (assetId) {
+    assetId = String(assetId || '');
+    if (!/^as_[A-Z2-7]{32}$/.test(assetId)) return Promise.resolve('');
+    if (chatMediaReads.has(assetId)) return chatMediaReads.get(assetId);
+    var repo = mediaRepository();
+    if (!repo) return Promise.resolve('');
+    var job = Promise.resolve(repo.toDataUrl(assetId)).then(function (res) {
+      if (!res || res.ok === false || typeof res.value !== 'string') {
+        chatMediaReads.delete(assetId);
+        return '';
+      }
+      return res.value;
+    }).catch(function () { chatMediaReads.delete(assetId); return ''; });
+    chatMediaReads.set(assetId, job);
+    return job;
+  };
+
   function toast(message) {
     try {
       if (typeof global.toast === 'function') global.toast(String(message || ''));
@@ -389,6 +472,35 @@
     });
   }
 
+  function resolveChatMedia(views) {
+    var pending = views.filter(function (view) {
+      if (!view) return false;
+      if (view.type === 'image' && view.photoAssetId && !view.photo) return true;
+      return view.type === 'file' && view.file && view.file.assetId && !view.file.url;
+    });
+    if (!pending.length) return;
+    var active = current;
+    Promise.allSettled(pending.map(function (view) {
+      var assetId = view.type === 'image' ? view.photoAssetId : (view.file && view.file.assetId);
+      return NS.mediaDataUrl(assetId).then(function (url) {
+        if (url) {
+          if (view.type === 'image') view.photo = url;
+          else view.file.url = url;
+        } else if (view.type === 'image') {
+          // 媒体仓储里找不到资源时退回可读文本，避免空白图片卡片。
+          view.type = 'text';
+          view.text = '[图片不可用]';
+        }
+      });
+    })).then(function () {
+      var state = global.__MAO_V21_R21_STATE__;
+      if (current !== active || state?.messages[active.name] !== views || state.page !== 'chat') return;
+      var stream = document.getElementById('chatStream'), top = stream?.scrollTop;
+      global.renderChat();
+      if (stream) stream.scrollTop = top;
+    });
+  }
+
   function toViewMessage(message, fallbackName) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
     if (message.type === 'recalled') {
@@ -554,12 +666,17 @@
     }
     if (message.type === 'file') {
       view.type = 'file';
-      view.file = message.file || { name: message.text || '[文件]' };
+      view.file = message.file && typeof message.file === 'object'
+        ? Object.assign({}, message.file)
+        : { name: message.text || '[文件]' };
+      view.file.assetId = view.file.assetId || message.fileAssetId || '';
+      view.file.url = view.file.url || '';
     }
     if (message.type === 'image') {
       view.type = 'image';
       view.photo = message.image || message.photo || message.url || '';
-      if (!view.photo) view.text = message.text || '[图片]';
+      view.photoAssetId = String(message.photoAssetId || '');
+      if (!view.photo && !view.photoAssetId) view.text = message.text || '[图片]';
     }
     if ((message.type === 'packet' || message.type === 'transfer') && (message.amount != null)) {
       view.type = message.type;
@@ -586,7 +703,7 @@
       views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text });
     }
     state.messages[current.name] = views;
-    if (!streaming) resolveStickers(views);
+    if (!streaming) { resolveStickers(views); resolveChatMedia(views); }
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
       global.renderChat();
       if (typeof global.scrollChat === 'function') global.scrollChat();
@@ -633,14 +750,28 @@
     });
   };
 
-  NS.recallMessage = function (mid) {
-    return commitMutation(mid, function (message) {
+  NS.recallMessage = async function (mid) {
+    var conversation = current;
+    var prior = conversation ? loadRaw(conversation.id).find(function (message) {
+      return message && String(message.mid) === String(mid);
+    }) : null;
+    var result = await commitMutation(mid, function (message) {
       if (message.role !== 'user' && message.from !== 'me') return false;
       message.type = 'recalled';
       message.text = '';
       message.content = '';
       message.recalledAt = Date.now();
+      // 撤回后不再保留媒体引用，避免本地资源泄漏。
+      delete message.photo;
+      delete message.image;
+      delete message.photoAssetId;
+      delete message.file;
+      delete message.fileAssetId;
     });
+    if (result && result.ok && prior) {
+      try { await NS.releaseMessageMedia(conversation, prior); } catch (_) {}
+    }
+    return result;
   };
 
   // V21 删除只在新视图隐藏，不物理删除用户历史；旧记录仍保留在正式存储中。
@@ -1527,6 +1658,23 @@
         context.privacyText = '\n\n' + privacy.text;
         context.system += context.privacyText;
       }
+      // 角色专属表情库：仅单聊可触发；从正式 sticker_libraries + 角色收藏解析并按需回填 IDB 图片。
+      var roleStickerCatalog = [];
+      if (!group && !regenTarget && global.RoleStickerLibrary &&
+          typeof global.RoleStickerLibrary.resolveSelected === 'function' &&
+          typeof global.RoleStickerLibrary.buildReplyPrompt === 'function') {
+        try {
+          var roleStickerLibraries = readJSON('sticker_libraries', []);
+          roleStickerCatalog = global.RoleStickerLibrary.resolveSelected(
+            String(conversation.id), roleStickerLibraries, 16
+          );
+          if (roleStickerCatalog.length && typeof global.RoleStickerLibrary.hydrateCatalog === 'function') {
+            roleStickerCatalog = await global.RoleStickerLibrary.hydrateCatalog(roleStickerCatalog);
+          }
+          var roleStickerPrompt = global.RoleStickerLibrary.buildReplyPrompt(roleStickerCatalog);
+          if (roleStickerPrompt) context.system += '\n\n' + roleStickerPrompt;
+        } catch (_) { roleStickerCatalog = []; }
+      }
       var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
       var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
@@ -1552,7 +1700,14 @@
         connectMs: 60000,
         beforeSend: beforeSend,
         privacyVerify: privacyVerify,
-        onPaint: function (text) { paint(conversation, generationAccountId, text, speakerName); }
+        onPaint: function (text) {
+          var shown = text;
+          if (roleStickerCatalog.length && global.RoleStickerLibrary &&
+              typeof global.RoleStickerLibrary.stripStreamMarker === 'function') {
+            shown = global.RoleStickerLibrary.stripStreamMarker(text);
+          }
+          paint(conversation, generationAccountId, shown, speakerName);
+        }
       });
       // 账号已切换：旧账号响应不得写入当前（可能已隔离的）存储，也不按生成失败标记。
       if (!generationOwnerActive(conversation, generationAccountId) &&
@@ -1618,6 +1773,13 @@
           throw Error('EMPTY_REPLY');
         }
       }
+      var parsedRoleSticker = { text: fullText, stickers: [] };
+      if (!group && !regenTarget && roleStickerCatalog.length && global.RoleStickerLibrary &&
+          typeof global.RoleStickerLibrary.parseReply === 'function') {
+        parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, roleStickerCatalog, 1);
+        fullText = parsedRoleSticker.text;
+        if (!fullText && !(parsedRoleSticker.stickers || []).length) throw Error('EMPTY_REPLY');
+      }
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
@@ -1630,7 +1792,9 @@
         replyMeta.memberId = String(speaker.id);
       }
       var replies;
-      if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
+      if (!fullText && parsedRoleSticker.stickers.length && !regenTarget) {
+        replies = [];
+      } else if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
         replies = global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta);
       } else {
         replies = [{
@@ -1647,6 +1811,19 @@
           replies[0].name = speakerName;
           replies[0].memberId = String(speaker.id);
         }
+      }
+      if (!group && !regenTarget && parsedRoleSticker.stickers.length) {
+        parsedRoleSticker.stickers.slice(0, 1).forEach(function (sticker) {
+          if (!sticker || !sticker.stickerId) return;
+          replies.push({
+            mid: uid('mid_'),
+            role: 'assistant',
+            type: 'sticker',
+            stickerId: String(sticker.stickerId),
+            text: '[表情]',
+            time: Date.now() + 1
+          });
+        });
       }
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
       if (regenTarget) {
@@ -1985,7 +2162,7 @@
   };
 
   var outgoingAllowedFields = [
-    'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
+    'type', 'text', 'duration', 'transcript', 'photo', 'photoAssetId', 'file', 'location', 'coord',
     'amount', 'packetStatus', 'opened', 'card', 'cardId', 'cardName', 'title', 'address',
     'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
     'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
@@ -2001,7 +2178,8 @@
   // 礼物/纪念日/音乐/旁白等使用专用字段落盘；视图映射在 toViewMessage 中完成。
   function normalizeOutgoingMessage(partial) {
     var inputType = String(partial.type || 'text');
-    var message = { mid: uid('mid_'), role: 'user', from: 'me', type: 'text', time: Date.now() };
+    var reservedMid = typeof partial.mid === 'string' && /^mid_[a-z0-9_-]{6,}$/i.test(partial.mid) ? partial.mid : '';
+    var message = { mid: reservedMid || uid('mid_'), role: 'user', from: 'me', type: 'text', time: Date.now() };
     outgoingAllowedFields.forEach(function (field) {
       if (partial[field] === undefined) return;
       var value = partial[field];

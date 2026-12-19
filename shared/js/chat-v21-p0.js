@@ -779,6 +779,10 @@
       if (!window.ChatHistoryAtomic || typeof window.ChatHistoryAtomic.replaceIfUnchanged !== 'function') { toast('本地记录暂时无法清空'); return; }
       window.ChatHistoryAtomic.replaceIfUnchanged(String(id), initial, []).then(function (res) {
         if (!res || res.ok === false) { toast('聊天记录已变化，请重试'); return; }
+        var activeConversationRef = runtime.current ? runtime.current() : active;
+        if (typeof runtime.releaseConversationMedia === 'function') {
+          runtime.releaseConversationMedia(activeConversationRef || active, initial).catch(function () {});
+        }
         try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
         toast('聊天记录已清空');
       }).catch(function () { toast('本地记录暂时无法清空'); });
@@ -807,9 +811,15 @@
       if (!window.ChatHistoryAtomic || typeof window.ChatHistoryAtomic.replaceIfUnchanged !== 'function') { toast('本地记录暂时无法删除'); return; }
       window.ChatHistoryAtomic.replaceIfUnchanged(String(id), initial, []).then(function (res) {
         if (!res || res.ok === false) { toast('聊天记录已变化，请重试'); return; }
-        try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
-        if (typeof window.go === 'function') window.go('home', true);
-        toast('会话已删除');
+        var activeConversationRef = runtime.current ? runtime.current() : active;
+        var release = typeof runtime.releaseConversationMedia === 'function'
+          ? runtime.releaseConversationMedia(activeConversationRef || active, initial).catch(function () {})
+          : Promise.resolve(false);
+        return release.then(function () {
+          try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
+          if (typeof window.go === 'function') window.go('home', true);
+          toast('会话已删除');
+        });
       }).catch(function () { toast('本地记录暂时无法删除'); });
     };
     /* 07 导出聊天记录：真实读取当前对话历史并生成本地 TXT 文件 */
@@ -1917,10 +1927,34 @@
         if (!String(file.type || '').startsWith('image/')) { toast('请选择图片文件'); return; }
         compressImage(file, 960).then(function (dataUrl) {
           if (!dataUrl) throw new Error('EMPTY_IMAGE');
-          if (dataUrl.length > 1500000) { toast('图片过大，未写入本地聊天记录'); return; }
-          return runtime.appendOutgoing({ type: 'image', photo: dataUrl, text: '[图片]' });
+          // 优先写入正式 IndexedDB 媒体仓储，历史只保留 assetId；旧 data URL 路径仅作仓储不可用兜底。
+          var prepare = typeof runtime.prepareOutgoingMedia === 'function'
+            ? runtime.prepareOutgoingMedia(dataUrl, 'image/jpeg')
+            : Promise.resolve({ ok: false, code: 'MEDIA_UNAVAILABLE' });
+          return prepare.then(function (prepared) {
+            if (!prepared || !prepared.ok) {
+              if (dataUrl.length > 1500000) {
+                return { ok: false, silence: true };
+              }
+              return runtime.appendOutgoing({ type: 'image', photo: dataUrl, text: '[图片]' });
+            }
+            return runtime.appendOutgoing({
+              type: 'image', mid: prepared.mid, photo: '', photoAssetId: prepared.assetId, text: '[图片]'
+            }).then(function (saved) {
+              if (!saved || saved.ok === false) {
+                if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+                return saved;
+              }
+              return saved;
+            }).catch(function (err) {
+              if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+              throw err;
+            });
+          });
         }).then(function (saved) {
-          if (!saved || saved.ok === false) toast('图片未保存，请重试');
+          if (!saved || saved.ok === false) {
+            if (!saved || !saved.silence) toast('图片未保存，请重试');
+          }
         }).catch(function () { toast('图片读取失败，未发送'); });
       };
       input.click();
@@ -1948,7 +1982,26 @@
       if (!name || !text.trim()) { if (errEl) errEl.textContent = '请填写文档名称和内容。'; return; }
       if (!/\.txt$/i.test(name)) name += '.txt';
       var dataUrl = 'data:text/plain;charset=utf-8,' + encodeURIComponent(text);
-      runtime.appendOutgoing({ type: 'file', file: { name: name, size: text.length, kind: 'TXT', url: dataUrl, created: true, text: text } }).then(function (saved) {
+      var prepare = typeof runtime.prepareOutgoingMedia === 'function'
+        ? runtime.prepareOutgoingMedia(dataUrl, 'text/plain') : Promise.resolve({ ok: false });
+      prepare.then(function (prepared) {
+        if (prepared && prepared.ok) {
+          return runtime.appendOutgoing({
+            type: 'file', mid: prepared.mid,
+            file: { name: name, size: text.length, kind: 'TXT', url: '', assetId: prepared.assetId, created: true, text: text }
+          }).then(function (saved) {
+            if (!saved || saved.ok === false) {
+              if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+              return saved;
+            }
+            return saved;
+          }).catch(function (err) {
+            if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+            throw err;
+          });
+        }
+        return runtime.appendOutgoing({ type: 'file', file: { name: name, size: text.length, kind: 'TXT', url: dataUrl, created: true, text: text } });
+      }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '文件未保存，请重试。'; return; }
         closeOverlay();
       }).catch(function () { if (errEl) errEl.textContent = '文件未保存，请重试。'; });
@@ -1961,12 +2014,38 @@
         var file = input.files && input.files[0];
         input.remove();
         if (!file) return;
-        if (file.size > 360 * 1024) { toast('文件超过本地聊天存储上限，未发送'); return; }
+        if (file.size > 5 * 1024 * 1024) { toast('文件超过 5MB，未发送'); return; }
         readFileAsDataURL(file).then(function (dataUrl) {
           var kind = (file.name.split('.').pop() || 'FILE').toUpperCase().slice(0, 12);
-          return runtime.appendOutgoing({ type: 'file', file: { name: file.name, size: file.size, kind: kind, url: dataUrl, created: false } });
+          var prepare = typeof runtime.prepareOutgoingMedia === 'function'
+            ? runtime.prepareOutgoingMedia(dataUrl, file.type || 'application/octet-stream')
+            : Promise.resolve({ ok: false });
+          return prepare.then(function (prepared) {
+            if (prepared && prepared.ok) {
+              return runtime.appendOutgoing({
+                type: 'file', mid: prepared.mid,
+                file: { name: file.name, size: file.size, kind: kind, url: '', assetId: prepared.assetId, created: false }
+              }).then(function (saved) {
+                if (!saved || saved.ok === false) {
+                  if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+                  return saved;
+                }
+                return saved;
+              }).catch(function (err) {
+                if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
+                throw err;
+              });
+            }
+            if (file.size > 360 * 1024) {
+              toast('文件超过本地聊天存储上限，未发送');
+              return { ok: false, silence: true };
+            }
+            return runtime.appendOutgoing({ type: 'file', file: { name: file.name, size: file.size, kind: kind, url: dataUrl, created: false } });
+          });
         }).then(function (saved) {
-          if (!saved || saved.ok === false) toast('文件未保存，请重试');
+          if (!saved || saved.ok === false) {
+            if (!saved || !saved.silence) toast('文件未保存，请重试');
+          }
         }).catch(function () { toast('文件读取失败，未发送'); });
       };
       input.click();
