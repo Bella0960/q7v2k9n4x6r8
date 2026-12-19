@@ -139,7 +139,7 @@ try {
   await page.locator('#p-editRecord.active').waitFor({ timeout: 15000 });
   assert.equal(await page.inputValue('#record-name'), '乙昵称');
   await page.locator('#p-editRecord .record-mask:has-text("SWITCH MASK")').click();
-  await page.waitForFunction(() => document.querySelector('#overlay')?.classList.contains('active'));
+  await page.locator('#overlay.active [onclick*="saveRecordMask"]').first().waitFor({ state: 'visible', timeout: 15000 });
   const rowsText = await page.locator('#overlay').innerText();
   assert.match(rowsText, /设定甲/);
   assert.match(rowsText, /设定乙/);
@@ -151,7 +151,7 @@ try {
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('myProfile')).nickname), '乙昵称');
   // 再选甲并保存
   await page.locator('#p-editRecord .record-mask:has-text("SWITCH MASK")').click();
-  await page.waitForFunction(() => document.querySelector('#overlay')?.classList.contains('active'));
+  await page.locator('#overlay.active [onclick*="saveRecordMask"]').first().waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('#overlay [onclick*="saveRecordMask"]').filter({ hasText: '设定甲' }).click();
   await page.waitForTimeout(120);
   assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), 'mask_b', '点选自身仍只是草稿');
