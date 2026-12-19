@@ -2037,7 +2037,7 @@ html[data-shell="1"] .date-toast{
   <header class="scene-header header-b">
     <div class="nav-row">
       <a class="back-btn" id="backLink" href="../../index.html" aria-label="返回桌面">[ BACK ]</a>
-      <button class="nav-code" id="writingBtn" type="button" title="剧情功能与美化" aria-label="打开剧情功能与美化菜单" aria-expanded="false" aria-controls="writingPop">[ MENU ]</button>
+      <button class="nav-code" id="writingBtn" type="button" data-en="OFFLINE" data-zh="[ 离线 ]" aria-label="离线状态">OFFLINE</button>
     </div>
     <div class="id-row">
       <button class="top-avatar-wrap" id="profileBtn" type="button" aria-label="角色资料">
@@ -4520,7 +4520,9 @@ html[data-shell="1"] .date-toast{
     drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
     if (scrim) scrim.inert = !on;
   }
-  var mb = $('writingBtn'); if (mb) mb.onclick = function () { setDrawer(!opened); };
+  // Header B 原稿交互：右上角 OFFLINE 状态点击在 OFFLINE / [ 离线 ] 间切换；赴约设置改由右侧场景信息（原稿 scene-meta）打开。
+  var mb = $('writingBtn'); if (mb) mb.onclick = function () { mb.textContent = mb.textContent.trim() === 'OFFLINE' ? (mb.dataset.zh || '[ 离线 ]') : (mb.dataset.en || 'OFFLINE'); };
+  var sm = document.getElementById('sceneMeta'); if (sm) sm.onclick = function () { setDrawer(!opened); };
   var cd = $('closeDrawer'); if (cd) cd.onclick = function () { setDrawer(false); };
   if (scrim) scrim.onclick = function () { setDrawer(false); };
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && opened) setDrawer(false); });
