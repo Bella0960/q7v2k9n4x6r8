@@ -21,6 +21,11 @@ try {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   let mockStatus = 200;
   const requests = [];
+  const isGenerationRequest = (item) => {
+    const first = item && item.payload && Array.isArray(item.payload.messages) ? item.payload.messages[0] : null;
+    return !(first && typeof first.content === 'string' && first.content.includes('你是翻译引擎'));
+  };
+  const generationRequests = () => requests.filter(isGenerationRequest);
   await context.route(MOCK_BASE + '/**', async (route) => {
     const req = route.request();
     if (req.method() === 'OPTIONS') {
@@ -142,9 +147,10 @@ try {
   assert.equal(raw.some((m) => m.mid === 'old_reply_1'), false, '重玩成功后旧回复应被替换');
   assert.equal(raw.filter((m) => /新回复NEW_REPLY/.test(m.text || '')).length, 1, '重玩只新增一条新回复');
   assert.equal(raw.some((m) => m.mid === 'legacy_music_1') && raw.some((m) => m.mid === 'sticker_seed_1'), true, '重玩不能误删其他历史消息');
-  assert.equal(requests.length, 1);
-  assert.equal(JSON.stringify(requests[0].payload).includes('旧回复OLD_REPLY'), false, '重玩请求上下文不应包含被替换的旧回复');
-  assert.equal(JSON.stringify(requests[0].payload).includes('你好'), true, '重玩请求应保留原始用户上下文');
+  const replayGen = generationRequests();
+  assert.equal(replayGen.length, 1, '重玩应只发起一次聊天生成请求（外语自动翻译另计）');
+  assert.equal(JSON.stringify(replayGen[0].payload).includes('旧回复OLD_REPLY'), false, '重玩请求上下文不应包含被替换的旧回复');
+  assert.equal(JSON.stringify(replayGen[0].payload).includes('你好'), true, '重玩请求应保留原始用户上下文');
   assert.match(await page.locator('#chatStream').innerText(), /新回复NEW_REPLY/);
 
   // 2) 重玩失败：旧回复保持不变，不落半成品。
@@ -155,7 +161,7 @@ try {
   await page.waitForFunction(() => true, null, { timeout: 100 }).catch(() => {});
   await page.waitForTimeout(1800);
   raw = await rawA(page);
-  assert.equal(requests.length >= 2, true, '失败重玩应发起请求');
+  assert.equal(generationRequests().length >= 2, true, '失败重玩应发起请求');
   assert.equal(raw.filter((m) => /新回复NEW_REPLY/.test(m.text || '')).length, 1, '重玩失败后原新回复仍在且不重复');
   assert.equal(raw.some((m) => m.mid === 'old_reply_1'), false, '失败重玩不得复活旧回复');
   mockStatus = 200;
@@ -398,7 +404,7 @@ try {
 
   assert.deepEqual(pageErrors, [], '过程中不应出现未捕获页面错误');
   console.log('P0_04_RICH_MESSAGES_PASS', JSON.stringify({
-    replayRequests: requests.length,
+    replayRequests: generationRequests().length,
     rawA: (await rawA(page)).length,
     rawGroup: (await rawGroup(groupPage)).length,
     rawB: (await rawB(page)).length

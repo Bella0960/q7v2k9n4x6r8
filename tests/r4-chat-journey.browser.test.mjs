@@ -66,7 +66,10 @@ try {
   assert.match(await page.locator('#p-groupSettings').innerText(), /群成员管理/);
   await page.evaluate(() => window.go('manage'));
   await page.locator('#p-manage.active').waitFor({ timeout: 8000 });
-  assert.equal(await page.locator('[data-v21-manage-member]').count(), 2);
+  // 第五轮 P0-04：统一成员视图必须包含本人（2 个角色 + 本人 = 3），且本人为群主。
+  assert.equal(await page.locator('[data-v21-manage-member]').count(), 3);
+  assert.equal(await page.locator('[data-v21-manage-member="me"]').count(), 1);
+  assert.match(await page.locator('[data-v21-manage-member="me"]').innerText(), /群主/);
 
   // 3. 创建群聊并进入新群
   await page.goto(server.origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
@@ -141,7 +144,11 @@ try {
   // 7. 单聊 -> 线下赴约 -> 返回原单聊
   await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E6%9E%97%E6%B7%B1&type=role', { waitUntil: 'domcontentloaded' });
   await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
+  // 第五轮 P0-01：点击角色名称展开线上/线下/角色档案/聊天头像选择，再选“线下 · 赴约”。
   await page.locator('#chatName').click();
+  await page.locator('#chatModeSheet').waitFor({ state: 'visible', timeout: 5000 });
+  assert.equal(await page.locator('#chatModeSheet [data-chat-mode]').count(), 4);
+  await page.locator('#chatModeSheet [data-chat-mode="offline"]').click();
   await page.waitForURL(u => u.pathname.endsWith('/chat/date/date.html'), { timeout: 10000 });
   assert.equal(new URL(page.url()).searchParams.get('from'), 'chat');
   assert.equal(new URL(page.url()).searchParams.get('id'), 'A');

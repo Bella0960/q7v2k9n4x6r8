@@ -1718,14 +1718,14 @@
 
       function contactRow(person, index) {
         var typeLabel = person.type === 'group' ? 'GROUP' : 'FRIEND';
-        var handle = person.handle ? escapeHtml(person.handle) : typeLabel;
+        var handle = person.handle ? escapeHtml(person.handle) + ' · ' : '';
         return '<div class="contact" data-v21-contact="' + escapeHtml(person.id) + '" data-v21-type="' +
           escapeHtml(person.type) + '" data-v21-name="' + escapeHtml(person.name) + '">' +
           '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
           '<span style="position:relative"><span class="index">' + String(index + 1).padStart(2, '0') + '</span>' +
           avatarMarkup(person) + '</span>' +
           '<span class="info"><span class="name" style="display:block">' + escapeHtml(person.name) + '</span>' +
-          '<span class="mono muted">' + handle + ' · ' + typeLabel + '</span></span>' +
+          '<span class="mono muted">' + handle + '<span class="role-label">' + typeLabel + '</span></span></span>' +
           '<span class="mono muted fold-glyph">+</span></button>' +
           '<div class="drawer"><div><div class="contact-actions">' +
           '<button type="button" data-v21-action="chat">[ 发送消息 ]</button>' +
@@ -1773,7 +1773,138 @@
         if (typeof window.syncDrawer === 'function') {
           root.querySelectorAll('.contact').forEach(function (node) { window.syncDrawer(node); });
         }
+        try {
+          if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(root);
+        } catch (_) {}
       }
+
+      // 第五轮 P0-07：分组管理原稿结构（r21 contactGroups）接入正式联系人数据。
+      function contactGroupFolderMarkup(group, index, contactMap) {
+        var members = group.memberIds.map(function (id) { return contactMap[id]; }).filter(Boolean);
+        var rows = members.map(function (person, k) {
+          return '<button class="setting-row" type="button" data-i="' + String(k + 1).padStart(2, '0') + '" onclick="v21ViewContactProfile(\'' +
+            escapeHtml(person.id).replace(/'/g, "\\'") + '\')"><span>' + escapeHtml(person.name) + '</span><span class="value">[ VIEW ]</span></button>';
+        }).join('');
+        rows += '<button class="setting-row" type="button" data-i="—" data-v21-edit-group="' + escapeHtml(group.id) +
+          '"><span>编辑分组</span><span class="value">[ EDIT ]</span></button>';
+        return '<div class="folder" data-v21-contact-group="' + escapeHtml(group.id) + '" data-v21-group-name="' + escapeHtml(group.name) + '">' +
+          '<button class="folder-head" type="button" onclick="toggleOpen(this.parentElement)"><span class="folder-title"><small>' +
+          String(index + 1).padStart(2, '0') + '</small>' + escapeHtml(group.name) + '<small>GROUP / ' + String(members.length).padStart(2, '0') +
+          '</small></span><span class="folder-sign">+</span></button><div class="drawer"><div>' + rows + '</div></div></div>';
+      }
+
+      function renderContactGroups() {
+        var holder = document.getElementById('contactGroupList');
+        if (!holder) return;
+        var data = runtime.listContacts();
+        var contacts = data.roles.concat(data.groups);
+        var contactMap = Object.create(null);
+        contacts.forEach(function (person) { contactMap[String(person.id)] = person; });
+        var list = runtime.listContactGroups();
+        var html = '<div class="section-label"><span>GROUP INDEX</span></div>';
+        if (!list.length) html += '<p class="list-empty">暂无分组。点击右上角 [ + ] 新建分组。</p>';
+        list.forEach(function (group, index) { html += contactGroupFolderMarkup(group, index, contactMap); });
+        holder.innerHTML = html;
+        holder.querySelectorAll('.folder').forEach(function (node) { if (typeof window.syncDrawer === 'function') window.syncDrawer(node); });
+        try { if (typeof window.enableLabelTranslations === 'function') window.enableLabelTranslations(holder); } catch (_) {}
+        syncArchiveGroups(list, null, null, null);
+      }
+
+      function syncArchiveGroups(groups, oldName, newName, removedName) {
+        try {
+          if (typeof window.__r5SyncContactGroups === 'function') {
+            window.__r5SyncContactGroups(groups, oldName || '', newName || '', removedName || '');
+          }
+        } catch (_) {}
+      }
+
+      var editingContactGroupId = '';
+      function findContactGroup(key) {
+        var list = runtime.listContactGroups();
+        if (key === -1 || key === '-1' || key === null || key === undefined || key === '') return null;
+        var byId = list.find(function (item) { return item.id === String(key); });
+        if (byId) return byId;
+        var index = Number(key);
+        return Number.isInteger(index) && index >= 0 && index < list.length ? list[index] : null;
+      }
+
+      window.editContactGroup = function (key) {
+        if (typeof window.showOverlay !== 'function') return;
+        var group = findContactGroup(key);
+        editingContactGroupId = group ? group.id : '';
+        var data = runtime.listContacts();
+        var contacts = data.roles.concat(data.groups);
+        var selected = Object.create(null);
+        (group ? group.memberIds : []).forEach(function (id) { selected[String(id)] = true; });
+        var choices = contacts.map(function (person, j) {
+          var yes = !!selected[String(person.id)];
+          return '<button class="setting-row" type="button" data-i="' + String(j + 1).padStart(2, '0') + '" data-group-person="' +
+            escapeHtml(person.id) + '" aria-pressed="' + String(yes) + '" onclick="toggleArchiveChoice(this)"><span>' +
+            escapeHtml(person.name) + '</span><span class="value">' + (yes ? '[ ✓ ]' : '[ ]') + '</span></button>';
+        }).join('');
+        var html = '<div class="sysheader"><span>GROUPS</span><span>EDIT</span></div>' +
+          '<input id="groupNameEdit" placeholder="分组名称" aria-label="分组名称" maxlength="40" value="' + escapeHtml(group ? group.name : '') + '">' +
+          '<div class="archive-choice-list">' + (choices || '<p class="list-empty">暂无可分组的联系人。</p>') + '</div>' +
+          '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+          '<button type="button" id="groupSaveBtn" onclick="saveContactGroup()">[ SAVE ]</button></div>' +
+          (group ? '<button class="danger" type="button" id="groupDeleteBtn" onclick="removeContactGroup()">DELETE GROUP</button>' : '');
+        window.showOverlay(html, true);
+        var input = document.getElementById('groupNameEdit');
+        if (input) input.addEventListener('keydown', function (event) {
+          if (event.key === 'Enter') { event.preventDefault(); window.saveContactGroup(); }
+        });
+      };
+
+      window.saveContactGroup = function () {
+        var input = document.getElementById('groupNameEdit');
+        var name = input ? String(input.value || '').trim() : '';
+        if (!name) { if (typeof window.toast === 'function') window.toast('请输入分组名称'); return; }
+        var oldGroup = editingContactGroupId ? runtime.listContactGroups().find(function (item) { return item.id === editingContactGroupId; }) : null;
+        var memberIds = Array.from(document.querySelectorAll('#overlay [data-group-person][aria-pressed="true"]')).map(function (node) {
+          return node.getAttribute('data-group-person');
+        });
+        var result = runtime.saveContactGroup({ id: editingContactGroupId, name: name, memberIds: memberIds });
+        if (!result || result.ok === false) {
+          if (typeof window.toast === 'function') window.toast(result && result.code === 'DUPLICATE_NAME' ? '分组名称已存在' : '请输入分组名称');
+          return;
+        }
+        if (typeof window.closeOverlay === 'function') window.closeOverlay();
+        renderContactGroups();
+        syncArchiveGroups(result.groups, oldGroup ? oldGroup.name : null, name, null);
+      };
+
+      window.removeContactGroup = function () {
+        var id = editingContactGroupId;
+        var group = id ? runtime.listContactGroups().find(function (item) { return item.id === id; }) : null;
+        if (!group) return;
+        var remove = function () {
+          var result = runtime.deleteContactGroup(group.id);
+          if (result && result.ok) {
+            renderContactGroups();
+            syncArchiveGroups(result.groups, null, null, group.name);
+            if (typeof window.enableLabelTranslations === 'function') {
+              try { window.enableLabelTranslations(document.getElementById('p-contactGroups') || document); } catch (_) {}
+            }
+          }
+        };
+        if (typeof window.confirmAction === 'function') window.confirmAction('删除该分组？', '只删除分组，不删除联系人。', remove);
+        else remove();
+      };
+
+      window.v21ViewContactProfile = function (id) {
+        var data = runtime.listContacts();
+        var person = data.roles.concat(data.groups).find(function (item) { return String(item.id) === String(id); });
+        if (!person) return;
+        if (typeof window.viewProfile === 'function') window.viewProfile(person.name);
+      };
+
+      document.addEventListener('click', function (event) {
+        var editButton = event.target.closest && event.target.closest('[data-v21-edit-group]');
+        if (editButton) {
+          event.preventDefault();
+          window.editContactGroup(editButton.getAttribute('data-v21-edit-group'));
+        }
+      });
 
       function syncMe() {
         var profile = runtime.listContacts().profile;
@@ -2131,6 +2262,7 @@
           }
           var result = originalRouteForDirectory.apply(this, arguments);
           if (page === 'contacts') window.setTimeout(renderContacts, 0);
+          if (page === 'contactGroups') window.setTimeout(renderContactGroups, 0);
           if (page === 'me') window.setTimeout(syncMe, 0);
           if (page === 'moments') window.setTimeout(paintMomentAvatars, 0);
           if (page === 'search') window.setTimeout(function () {
@@ -2141,6 +2273,7 @@
       }
       window.__MAO_V21_SYNC_DIRECTORY__ = renderContacts;
       window.__MAO_V21_SYNC_ME__ = syncMe;
+      try { syncArchiveGroups(runtime.listContactGroups(), null, null, null); } catch (_) {}
     }
 
     installDirectoryBridges();

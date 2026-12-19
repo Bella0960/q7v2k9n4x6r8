@@ -198,6 +198,395 @@
     return { rows: list, activeId: id, created: true, persisted: persisted };
   }
 
+  // 第五轮 P0-11/12/13：API 预设长按重命名（复用 PAGES 01 原稿 .glass 居中半透明组件）与浮层状态机稳定化。
+  var R3_GLASS_CSS = `
+.glass{--accent:#886060}
+.glass{
+  position:fixed;inset:0;z-index:30;
+  display:flex;align-items:center;justify-content:center;
+  padding:26px;
+  background:rgba(255,255,255,.12);
+  -webkit-backdrop-filter:blur(14px);
+  backdrop-filter:blur(14px);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity .28s ease,visibility .28s ease;
+}
+.glass.open{opacity:1;visibility:visible;pointer-events:auto}
+.glass-backdrop{position:absolute;inset:0;width:100%;height:100%;cursor:default}
+.glass-panel{
+  position:relative;width:min(100%,330px);
+  transform:translateY(10px);transition:transform .4s var(--ease);
+}
+.glass.open .glass-panel{transform:translateY(0)}
+.glass-head{
+  display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+  padding:0 0 11px;border-bottom:1px dashed rgba(150,150,150,.45);
+  font:8px var(--mono);letter-spacing:1.5px;color:var(--muted);
+}
+.glass-head button{min-height:28px;font:8px var(--mono);letter-spacing:1px;color:var(--body)}
+.glass-title{margin:20px 0 19px;font:normal 20px/1.2 var(--serif);letter-spacing:1.4px;color:var(--ink)}
+.form{display:flex;flex-direction:column;gap:10px}
+.form[hidden]{display:none!important}
+.form label{font:11px var(--serif);color:var(--muted)}
+.field{
+  display:block;width:100%;min-height:39px;padding:8px 0;
+  border:0;border-bottom:1px solid #BDBDBD;
+  background:transparent;color:var(--ink);
+  font:14px var(--serif);letter-spacing:.7px;
+  outline:none!important;box-shadow:none!important;
+}
+.field:focus,.field:focus-visible{border-bottom-color:var(--accent);outline:none!important;box-shadow:none!important}
+.field::placeholder{color:#B0B0B0}
+.form-error{min-height:0;font:10px/1.6 var(--serif);color:var(--accent)}
+.form-error:empty{display:none}
+.form-actions{display:flex;justify-content:flex-end;align-items:baseline;gap:25px;padding:12px 0 0}
+.form-actions button{min-height:34px;font:9px var(--mono);letter-spacing:1px;color:var(--body)}
+.form-actions button:last-child{color:var(--accent)}
+`;
+  var R3_HOLO_STABLE_CSS = `
+.holo{transform:translate3d(0,100%,0);backface-visibility:hidden;-webkit-backface-visibility:hidden;will-change:transform,opacity}
+.holo.open{transform:translate3d(0,0,0)}
+.holo-list{transform:translate3d(0,24px,0);will-change:transform}
+.holo.open .holo-list{transform:translate3d(0,0,0)}
+.holo[inert]{pointer-events:none!important}
+.holo-rename{display:none;position:absolute;bottom:calc(94px + env(safe-area-inset-bottom));color:var(--wine);font:8px var(--mono);letter-spacing:2px;min-height:34px;padding:8px 15px}
+.holo.rename-armed .holo-rename{display:block}
+`;
+  function rewriteProfileName(root, targetId, nextName) {
+    var rows = getJSON('api_profiles_v1', null);
+    if (!Array.isArray(rows) || !rows.length) return { ok: false, code: 'NO_PROFILES' };
+    var target = null;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i] && String(rows[i].id) === String(targetId)) { target = rows[i]; break; }
+    }
+    if (!target) return { ok: false, code: 'NOT_FOUND' };
+    var beforeProfiles = getItem('api_profiles_v1');
+    var beforeSettings = getItem('api_settings');
+    var list = rows.map(function (row) {
+      if (!row || String(row.id) !== String(targetId)) return row;
+      return Object.assign({}, row, { name: nextName });
+    });
+    var activeId = getItem('api_active_profile') || String(rows[0].id);
+    var nextSettings = null;
+    try {
+      var mirror = getJSON('api_settings', null);
+      if (mirror && typeof mirror === 'object' && !Array.isArray(mirror)) {
+        if (String(mirror.id) === String(targetId) || String(targetId) === String(activeId)) {
+          nextSettings = JSON.stringify(Object.assign({}, mirror, { name: nextName }));
+        }
+      }
+    } catch (_) {}
+    if (!setJSON('api_profiles_v1', list)) return { ok: false, code: 'WRITE_FAILED' };
+    if (nextSettings !== null && !setItem('api_settings', nextSettings)) {
+      if (beforeProfiles != null) setItem('api_profiles_v1', beforeProfiles);
+      if (beforeSettings != null) setItem('api_settings', beforeSettings);
+      return { ok: false, code: 'WRITE_FAILED' };
+    }
+    // 即时同步右上角名称与已打开的预设列表，不改 active、API 地址、密钥、模型及其他字段。
+    if (String(targetId) === String(activeId)) {
+      var nameEl = root.getElementById('providerName');
+      if (nameEl) nameEl.textContent = String(nextName).toUpperCase();
+    }
+    var options = root.querySelectorAll('.holo-option');
+    for (var k = 0; k < options.length; k++) {
+      if (String(options[k].dataset.provider) === String(targetId)) {
+        var strong = options[k].querySelector('strong');
+        if (strong) strong.textContent = nextName;
+        break;
+      }
+    }
+    try { displayedProfiles.set(root, profileIdentity()); } catch (_) {}
+    return { ok: true, activeId: activeId };
+  }
+
+  function installProfileControls(root, controls) {
+    var profileHost = root && (root.host || root);
+    if (!profileHost || !profileHost.dataset || profileHost.dataset.maoProfileControls === '1') return;
+    profileHost.dataset.maoProfileControls = '1';
+    var holo = root.getElementById('holo');
+    var trigger = root.getElementById('providerTrigger');
+    var closeBtn = root.getElementById('holoClose');
+    if (!holo || !trigger) return;
+    var style = document.createElement('style');
+    style.setAttribute('data-mao-r3-profile', '1');
+    style.textContent = R3_GLASS_CSS + R3_HOLO_STABLE_CSS;
+    root.append(style);
+    var renameAction = document.createElement('button');
+    renameAction.type = 'button';
+    renameAction.className = 'holo-rename';
+    renameAction.id = 'profileRenameAction';
+    renameAction.textContent = '[ RENAME ]';
+    if (closeBtn && closeBtn.parentNode) closeBtn.parentNode.insertBefore(renameAction, closeBtn);
+    else holo.append(renameAction);
+
+    var glass = document.createElement('div');
+    glass.className = 'glass';
+    glass.id = 'profileRenameGlass';
+    glass.setAttribute('role', 'dialog');
+    glass.setAttribute('aria-modal', 'true');
+    glass.setAttribute('aria-hidden', 'true');
+    glass.innerHTML = '<button class="glass-backdrop" id="profileRenameBackdrop" type="button" aria-label="关闭编辑"></button>' +
+      '<div class="glass-panel">' +
+      '<div class="glass-head"><span>API / PROFILE NAME</span><button id="profileRenameClose" type="button">[ CLOSE ]</button></div>' +
+      '<h2 class="glass-title">方案名称</h2>' +
+      '<form class="form" id="profileRenameForm" novalidate>' +
+      '<label for="profileRenameInput">方案名称</label>' +
+      '<input class="field" id="profileRenameInput" maxlength="40" autocomplete="off" required>' +
+      '<p class="form-error" role="alert"></p>' +
+      '<div class="form-actions"><button type="button" data-cancel>[ CANCEL ]</button><button type="submit">[ SAVE ]</button></div>' +
+      '</form></div></div>';
+    root.append(glass);
+    var input = glass.querySelector('#profileRenameInput');
+    var error = glass.querySelector('.form-error');
+    var form = glass.querySelector('#profileRenameForm');
+
+    var isOpen = false;
+    var renameTargetId = '';
+    var lastFocus = null;
+    var pressTimer = 0;
+    var longPressFired = false;
+    var suppressClick = false;
+    var hostScroll = { top: 0, left: 0 };
+    function stabilizeScroll() {
+      // 仅在浮层打开期间锁定滚动位置；关闭后必须允许页面正常滚动（否则会打断保存按钮等普通点击的滚动定位）。
+      var locked = isOpen || glass.classList.contains('open');
+      if (!locked) return;
+      try {
+        var phone = profileHost.closest ? profileHost.closest('.phone') : null;
+        if (phone) {
+          if (phone.scrollTop) phone.scrollTop = 0;
+          if (phone.scrollLeft) phone.scrollLeft = 0;
+        }
+      } catch (_) {}
+      try {
+        if (profileHost.scrollTop !== hostScroll.top) profileHost.scrollTop = hostScroll.top;
+        if (profileHost.scrollLeft !== hostScroll.left) profileHost.scrollLeft = hostScroll.left;
+      } catch (_) {}
+    }
+    function rememberPageScroll() {
+      try { hostScroll.top = profileHost.scrollTop || 0; hostScroll.left = profileHost.scrollLeft || 0; } catch (_) {}
+    }
+
+    function activeProfileId() {
+      var rows = getJSON('api_profiles_v1', []);
+      var active = getItem('api_active_profile') || '';
+      if (Array.isArray(rows) && rows.length) {
+        var hit = rows.find(function (r) { return r && String(r.id) === String(active); });
+        if (hit) return String(hit.id);
+        return String(rows[0].id);
+      }
+      return active;
+    }
+    function profileNameById(id) {
+      var rows = getJSON('api_profiles_v1', []);
+      var hit = Array.isArray(rows) ? rows.find(function (r) { return r && String(r.id) === String(id); }) : null;
+      return hit ? String(hit.name || hit.provider || '') : '';
+    }
+    function resetScroll() {
+      try { holo.scrollTop = 0; var list = holo.querySelector('.holo-list'); if (list) list.scrollTop = 0; } catch (_) {}
+    }
+    function stableOpen(options) {
+      options = options || {};
+      if (options.rename) {
+        renameTargetId = String(options.targetId || activeProfileId());
+        holo.classList.add('rename-armed');
+      } else if (options.keepRename !== true) {
+        holo.classList.remove('rename-armed');
+      }
+      if (isOpen) {
+        if (options.rename) {
+          root.querySelectorAll('.holo-option').forEach(function (b) {
+            b.classList.toggle('active', String(b.dataset.provider) === String(getItem('api_active_profile') || activeProfileId()));
+          });
+        }
+        stabilizeScroll();
+        return;
+      }
+      isOpen = true;
+      suppressClick = false;
+      rememberPageScroll();
+      lastFocus = root.activeElement || document.activeElement;
+      resetScroll();
+      holo.inert = false;
+      holo.setAttribute('aria-hidden', 'false');
+      holo.classList.add('open');
+      trigger.setAttribute('aria-expanded', 'true');
+      // 立即同步控件状态；不使用重复计时器或叠加 transform。
+      root.querySelectorAll('.holo-option').forEach(function (b) {
+        b.classList.toggle('active', String(b.dataset.provider) === String(getItem('api_active_profile') || activeProfileId()));
+      });
+      if (options.focus !== false) {
+        try { (renameAction.offsetParent ? renameAction : holo.querySelector('.holo-option.active') || holo).focus({ preventScroll: true }); } catch (_) {}
+      }
+      stabilizeScroll();
+    }
+    function stableClose(restoreFocus) {
+      clearTimeout(pressTimer);
+      pressTimer = 0;
+      if (!isOpen) {
+        holo.classList.remove('open', 'rename-armed');
+        holo.setAttribute('aria-hidden', 'true');
+        holo.inert = true;
+        trigger.setAttribute('aria-expanded', 'false');
+        return;
+      }
+      isOpen = false;
+      longPressFired = false;
+      holo.classList.remove('open');
+      holo.setAttribute('aria-hidden', 'true');
+      holo.inert = true;
+      holo.classList.remove('rename-armed');
+      trigger.setAttribute('aria-expanded', 'false');
+      resetScroll();
+      if (restoreFocus !== false) {
+        try { trigger.focus({ preventScroll: true }); } catch (_) {}
+      }
+      stabilizeScroll();
+    }
+    function openGlass(targetId) {
+      renameTargetId = String(targetId || activeProfileId());
+      var name = profileNameById(renameTargetId);
+      input.value = name;
+      error.textContent = '';
+      glass.classList.add('open');
+      glass.setAttribute('aria-hidden', 'false');
+      try { input.focus({ preventScroll: true }); input.select(); } catch (_) {}
+      stabilizeScroll();
+    }
+    function closeGlass() {
+      if (!glass.classList.contains('open')) return;
+      glass.classList.remove('open');
+      glass.setAttribute('aria-hidden', 'true');
+      error.textContent = '';
+      try { if (trigger) trigger.focus({ preventScroll: true }); } catch (_) {}
+      stabilizeScroll();
+    }
+    function clearLongPress() {
+      clearTimeout(pressTimer);
+      pressTimer = 0;
+    }
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.setAttribute('aria-controls', 'holo');
+    trigger.setAttribute('aria-expanded', String(isOpen));
+
+    // 捕获阶段接管原稿的打开/关闭入口，保证状态机唯一、动画可逆且不累积。
+    root.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('#profileRenameAction')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!isOpen) return;
+        var targetId = renameTargetId || activeProfileId();
+        holo.classList.remove('rename-armed');
+        openGlass(targetId);
+        return;
+      }
+      if (target.closest('#providerTrigger')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (suppressClick) { suppressClick = false; return; }
+        if (isOpen) { stableClose(); return; }
+        stableOpen({});
+        return;
+      }
+      if (target.closest('#holoClose') || target === holo) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        stableClose();
+        return;
+      }
+      var option = target.closest('.holo-option');
+      if (option && suppressClick) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        suppressClick = false;
+        return;
+      }
+      if (target.closest('#profileRenameBackdrop') || target.closest('#profileRenameClose') || target.closest('#profileRenameForm [data-cancel]')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        closeGlass();
+        return;
+      }
+    }, true);
+
+    root.addEventListener('submit', function (event) {
+      if (!event.target || event.target.id !== 'profileRenameForm') return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      var name = String(input.value || '').trim();
+      if (!name) { error.textContent = '请输入方案名称'; input.focus(); return; }
+      if (name === profileNameById(renameTargetId)) { closeGlass(); stableClose(); return; }
+      var result = rewriteProfileName(root, renameTargetId, name);
+      if (!result.ok) {
+        error.textContent = result.code === 'WRITE_FAILED' ? '保存失败，请检查存储' : '方案不存在或已变化';
+        return;
+      }
+      closeGlass();
+      stableClose();
+      toast(root, 'PROFILE RENAMED');
+    }, true);
+
+    // 长按名称显示隐藏的重命名操作；单击仍保持原有展开交互。
+    function beginPress(event, targetId, isOption) {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      clearLongPress();
+      longPressFired = false;
+      suppressClick = false;
+      var startX = event.clientX, startY = event.clientY;
+      pressTimer = setTimeout(function () {
+        pressTimer = 0;
+        longPressFired = true;
+        suppressClick = true;
+        if (isOption) {
+          stableOpen({ rename: true, targetId: targetId, keepRename: true, focus: false });
+        } else {
+          stableOpen({ rename: true, targetId: activeProfileId(), focus: false });
+        }
+        if (renameAction) { try { renameAction.focus({ preventScroll: true }); } catch (_) {} }
+      }, 520);
+      function cancelIfMoved(e) {
+        if (Math.abs((e.clientX || startX) - startX) > 8 || Math.abs((e.clientY || startY) - startY) > 8) clearLongPress();
+      }
+      root.addEventListener('pointermove', cancelIfMoved, { once: true, capture: true });
+    }
+    root.addEventListener('pointerdown', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      if (target.closest('#providerTrigger')) beginPress(event, '', false);
+      else {
+        var option = target.closest('.holo-option');
+        if (option) beginPress(event, String(option.dataset.provider || ''), true);
+      }
+    }, true);
+    root.addEventListener('pointerup', function () { clearLongPress(); }, true);
+    root.addEventListener('pointercancel', function () { clearLongPress(); }, true);
+    root.addEventListener('pointerleave', function () { clearLongPress(); }, true);
+    trigger.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+
+    root.addEventListener('keydown', function (event) {
+      var target = event.target;
+      if (event.key === 'Escape') {
+        if (glass.classList.contains('open')) { event.preventDefault(); event.stopImmediatePropagation(); closeGlass(); return; }
+        if (isOpen) { event.preventDefault(); event.stopImmediatePropagation(); stableClose(); return; }
+      }
+      if (target === trigger && event.shiftKey && event.key === 'Enter') {
+        event.preventDefault(); event.stopImmediatePropagation();
+        stableOpen({ rename: true, targetId: activeProfileId() });
+      }
+      if (input.value && error.textContent && event.key !== 'Escape') error.textContent = '';
+    }, true);
+    input.addEventListener('input', function () { if (error.textContent) error.textContent = ''; });
+
+    // 页面切换后清理状态、焦点、滚动与长按计时器，避免残留。
+    var screen = root.host && root.host.closest ? root.host.closest('[data-integrated-page]') : null;
+    if (screen) {
+      var obs = new MutationObserver(function () {
+        if (screen.inert) { clearLongPress(); closeGlass(); stableClose(false); }
+      });
+      obs.observe(screen, { attributes: true, attributeFilter: ['inert'] });
+    }
+    controls.closeHolo = stableClose;
+    controls.openHolo = stableOpen;
+    holo.inert = true;
+    holo.setAttribute('aria-hidden', 'true');
+  }
+
   var endpointControls = new WeakMap();
   function hydrate02(root, controls) {
     endpointControls.set(root,controls);
@@ -2710,7 +3099,7 @@
           root.appendChild(demo);
         }
       }
-      else if (key === '02') hydrate02(root,switches);
+      else if (key === '02') { hydrate02(root,switches); installProfileControls(root, switches); }
       else if (key === '03') { hydrate03(root); bindVoice(root,switches); }
       else if (key === '05') hydrate05(root);
       else if (key === '09') { fillRoleSelect(root); hydrateRolePanel(root); }

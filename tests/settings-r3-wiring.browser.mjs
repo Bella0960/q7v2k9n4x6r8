@@ -104,7 +104,8 @@ try {
     console.log('PASS wallpaper');
     const result=await p.evaluate(async()=>{const r=await MaoV21Chat.sendText('test');return [r.ok,r.code]});
     assert.ok(requests.length,JSON.stringify(result));
-    const req=requests.at(-1);
+    // 第五轮 P0-09：外语回复会自动追加一条中文译文请求；这里断言聊天生成请求本身的流式/语言设置。
+    const req=requests.find(r=>Array.isArray(r.messages)&&r.messages.some(m=>String(m.content||'').includes('old1')))||requests[0];
     assert.equal(req.stream,false);
     assert.match(req.messages[0].content,/英语/);
     assert.ok(req.messages.length<=3);

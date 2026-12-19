@@ -228,7 +228,18 @@
   }
   function groupDisplayMembers(group) {
     var raw = group && Array.isArray(group.members) ? group.members : [];
-    return raw.map(function (member) {
+    // 第五轮 P0-04：正式数据模型里 group.members 只保存 AI 角色（运行时据此自动生成），
+    // 本人以统一成员视图加入：计入总数、展示本人头像昵称与群主身份，但绝不写回 AI 成员数组。
+    var rawOwner = group && (group.ownerId != null ? group.ownerId : group.owner);
+    var ownerId = '';
+    if (rawOwner != null && ['me', 'user', 'self', ''].indexOf(String(rawOwner)) < 0) ownerId = String(rawOwner);
+    if (!ownerId) {
+      var legacyOwner = raw.filter(function (m) {
+        return m && typeof m === 'object' && (m.role === 'owner' || m.memberRole === 'owner');
+      })[0];
+      if (legacyOwner) ownerId = String(legacyOwner.id || legacyOwner.roleId || '');
+    }
+    var roleItems = raw.map(function (member) {
       var id = member && typeof member === 'object' ? member.id : member;
       var role = roleById(id);
       var name = role ? roleName(role) : String((member && typeof member === 'object' && (member.name || member.nickname)) || '已移除成员');
@@ -244,10 +255,30 @@
       item.secret = r4MemberSecret(group, item.raw);
       item.alias = '成员 ' + String(index + 1).padStart(2, '0');
       item.displayName = item.secret ? item.alias : item.name;
-      item.admin = r4MemberAdmin(item.raw);
+      item.owner = !!ownerId && item.id === ownerId;
+      item.admin = item.owner ? false : r4MemberAdmin(item.raw);
       item.muted = r4MemberMuted(item.raw);
+      item.isSelf = false;
+      item.roleLabel = item.owner ? '群主' : item.admin ? '管理员' : '成员';
+      item.role = item.owner ? 'owner' : item.admin ? 'admin' : 'member';
       return item;
     });
+    var p = selfProfile();
+    var selfName = String(p.nickname || p.name || '').trim() || '我';
+    var selfHandle = String(p.wechatId || p.account || '').trim();
+    var selfIsOwner = !ownerId; // 默认创建者/历史未记录群主均归本人；已明确转让则按 ownerId
+    var selfItem = {
+      id: 'me', name: selfName, displayName: selfName,
+      handle: selfHandle ? '@' + selfHandle.replace(/^@/, '') : '',
+      avatar: safeAvatar(p.avatar || p.avatarUrl || p.portrait),
+      missing: false, raw: { id: 'me', name: selfName, role: selfIsOwner ? 'owner' : 'member' },
+      secret: false, alias: '我', owner: selfIsOwner, admin: false, muted: false,
+      isSelf: true, roleLabel: selfIsOwner ? '群主' : '成员', role: selfIsOwner ? 'owner' : 'member'
+    };
+    return [selfItem].concat(roleItems);
+  }
+  function groupAiMemberCount(group) {
+    return groupDisplayMembers(group).filter(function (m) { return !m.isSelf; }).length;
   }
   function groupById(id) {
     id = String(id == null ? '' : id);
@@ -513,14 +544,37 @@
     window.r5OpenApp = async function (app) {
       if (app === 'date') return window.openRoleDate('chat');
     };
-    window.__MAO_CHAT_NAME_ACTION__ = function () {
-      var active = activeConversation();
-      if (active && active.type === 'role') { window.openRoleDate('chat'); return; }
+    window.__MAO_CHAT_NAME_ACTION__ = function ($event) {
+      if ($event && typeof $event.preventDefault === 'function') $event.preventDefault();
+      // 第五轮 P0-01：恢复 R21 原稿的角色名称选择菜单，不直接跳转赴约。
       if (typeof window.showChatModeMenu === 'function') window.showChatModeMenu();
+    };
+    window.v21SelectOnlineChat = function () {
+      // 线上聊天是当前已打开的正式会话：保留角色身份、历史、背景、草稿与滚动位置。
+      if (typeof closeOverlay === 'function') closeOverlay();
+      var active = activeConversation();
+      if (active && active.type === 'role') {
+        try { window.__MAO_V21_ONLINE_MODE__ = { id: String(active.id), at: Date.now() }; } catch (_) {}
+      }
+      return true;
     };
 
     // Direct formal startCall replaces legacy call-ui/call.html.
-    window.startCall = function (kind) { window.v21StartCall(kind); };
+    window.startCall = function (kind) {
+      if (kind !== 'voice' && kind !== 'video') {
+        try {
+          var activeForCall = activeConversation();
+          if (activeForCall && activeForCall.type === 'role') {
+            var rawCall = readJSON(settingStorageKey(activeForCall.id), {}) || {};
+            if (rawCall.callMode === '视频通话') kind = 'video';
+            else if (rawCall.callMode === '语音通话') kind = 'voice';
+            else if (window.PhoneCallSettings && typeof window.PhoneCallSettings.defaultKind === 'function') kind = window.PhoneCallSettings.defaultKind();
+          }
+        } catch (_) {}
+      }
+      if (kind !== 'video') kind = 'voice';
+      window.v21StartCall(kind);
+    };
 
     // Group-aware mode sheet (name click enters date for roles, menu for groups).
     window.showChatModeMenu = function () {
@@ -535,11 +589,13 @@
           '<button class="setting-row" onclick="closeOverlay();go(\'notices\')"><span>群公告</span><span class="value">[ OPEN ]</span></button>' +
           '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
       } else {
+        var avatarStatus = typeof window.chatAvatarStatus === 'function' ? window.chatAvatarStatus() : '[ OFF ]';
         showOverlay('<div id="chatModeSheet"><div class="sysheader"><span>CHAT MODE</span><span>SELECT</span></div>' +
           '<p class="mode-caption">' + esc(active.name) + '</p>' +
-          '<button class="setting-row" onclick="closeOverlay()"><span>线上聊天</span><span class="value">[ ON ]</span></button>' +
-          '<button class="setting-row" onclick="window.openRoleDate(\'chat\')"><span>线下 · 赴约</span><span class="value">[ OPEN ]</span></button>' +
-          '<button class="setting-row" onclick="closeOverlay();window.viewProfile(\'' + esc(active.name).replace(/'/g, '\\\'') + '\')"><span>角色档案</span><span class="value">[ VIEW ]</span></button>' +
+          '<button class="setting-row" data-chat-mode="online" onclick="window.v21SelectOnlineChat()"><span>01 线上聊天</span><span class="value">[ ON ]</span></button>' +
+          '<button class="setting-row" data-chat-mode="offline" onclick="closeOverlay();window.openRoleDate(\'chat\')"><span>02 线下 · 赴约</span><span class="value">[ SELECT ]</span></button>' +
+          '<button class="setting-row" data-chat-mode="profile" onclick="closeOverlay();window.viewProfile(\'' + esc(active.name).replace(/'/g, '\\\'') + '\')"><span>03 角色档案</span><span class="value">[ VIEW ]</span></button>' +
+          '<button class="setting-row" data-chat-mode="avatar" onclick="closeOverlay();if(typeof window.showChatAvatarSettings===\'function\')window.showChatAvatarSettings()"><span>04 聊天头像</span><span class="value">' + esc(avatarStatus) + '</span></button>' +
           '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button></div>');
       }
     };
@@ -685,7 +741,45 @@
       var f = R4_DISPLAY[key];
       return '[ ' + (f ? f(v) : v) + ' ]';
     }
+    function r4ApplyChatSettingSideEffects(id, key, value) {
+      // 正式 runtime 消费链路：v21_chat_settings_<roleId> 同步写入既有正式业务键/权限。
+      try {
+        var rid = String(id);
+        if (key === 'contextCount') {
+          var n = parseInt(String(value).replace(/\D+/g, ''), 10);
+          if ([10, 20, 30, 50].indexOf(n) >= 0) localStorage.setItem('chat_memory_limit_' + rid, String(n));
+        } else if (key === 'memorySummary') {
+          localStorage.setItem('chat_memory_summary_' + rid, String(value));
+        } else if (key === 'proactive') {
+          localStorage.setItem('chat_proactive_contact_' + rid, value ? 'true' : 'false');
+        } else if (key === 'contactInterval') {
+          var h = parseInt(String(value), 10);
+          if ([24, 48, 72].indexOf(h) >= 0) localStorage.setItem('chat_proactive_interval_' + rid, String(h));
+        } else if (key === 'followUp') {
+          localStorage.setItem('chat_followup_enabled_' + rid, value ? 'true' : 'false');
+          if (!value) { try { localStorage.removeItem('chat_followup_state_private_' + rid); } catch (_) {} }
+        } else if (key === 'autoPost') {
+          localStorage.setItem('chat_auto_moment_' + rid, JSON.stringify(!!value));
+        } else if (key === 'autoCommentMoments') {
+          localStorage.setItem('chat_auto_comment_' + rid, JSON.stringify(!!value));
+        } else if (key === 'roleAutoInteract') {
+          localStorage.setItem('chat_auto_interact_' + rid, JSON.stringify(!!value));
+        } else if (key === 'autoCall') {
+          localStorage.setItem('chat_auto_call_' + rid, JSON.stringify(!!value));
+        } else if (key === 'autoChat') {
+          localStorage.setItem('chat_auto_chat_' + rid, JSON.stringify(!!value));
+        } else if (key === 'callMode') {
+          localStorage.setItem('chat_call_mode_' + rid, String(value));
+        } else if (key === 'soundMode') {
+          localStorage.setItem('chat_sound_mode_' + rid, String(value));
+        } else if (key === 'walletRead' && window.PhoneContext &&
+                   typeof window.PhoneContext.setWalletContextPermission === 'function') {
+          window.PhoneContext.setWalletContextPermission(rid, !!value);
+        }
+      } catch (_) {}
+    }
     function r4EmitChange(id, key, value) {
+      r4ApplyChatSettingSideEffects(id, key, value);
       try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
       try { window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: key, value: value } })); } catch (_) {}
     }
@@ -757,10 +851,13 @@
         var newOwner = String(key).slice('transferOwner:'.length);
         var g = activeGroup(); if (!g) return;
         var updatedOwner = updateGroup(groupId(g), function (grp) {
+          grp.owner = newOwner;
+          grp.ownerId = newOwner;
           (Array.isArray(grp.members) ? grp.members : []).forEach(function (m) {
             if (!m) return;
             var mid = String(m.id || m.roleId);
-            m.role = mid === newOwner ? 'owner' : (m.role === 'owner' ? 'member' : m.role);
+            if (mid === newOwner) { m.role = 'owner'; m.isAdmin = false; }
+            else if (m.role === 'owner' || m.memberRole === 'owner') { m.role = 'member'; }
           });
         });
         if (updatedOwner) { try { refreshRuntimeGroup(updatedOwner); } catch (_) {} toast('群主已转让'); window.v21RenderGroupSettings(); }
@@ -864,11 +961,13 @@
       var active = activeConversation(); if (!active) return;
       var role = active.entity || roleById(active.id) || {};
       var avatar = role.avatar || role.avatarUrl || role.portrait || '';
+      var incomingMode = (readJSON(settingStorageKey(active.id), {}) || {}).callMode;
+      var acceptKind = incomingMode === '视频通话' ? 'video' : 'voice';
       showOverlay('<div class="sysheader"><span>INCOMING CALL</span><span>LOCAL TEST</span></div>' +
         '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(avatar) + '></span>' +
         '<div><div class="serif" style="font-size:20px">' + esc(roleName(role) || active.name) + '</div><span class="sub">模拟来电 · 本机测试</span></div></div>' +
         '<div class="actions"><button type="button" onclick="closeOverlay()">[ DECLINE ]</button>' +
-        '<button type="button" class="primary" onclick="closeOverlay();window.startCall(\'voice\')">[ ACCEPT ]</button></div>');
+        '<button type="button" class="primary" onclick="closeOverlay();window.startCall(\'' + acceptKind + '\')">[ ACCEPT ]</button></div>');
     };
     window.v21R4Footprints = function (id) {
       var list = readJSON('chat_footprints_' + id, []);
@@ -1246,20 +1345,23 @@
     };
     window.v21R4TransferOwner = function () {
       var group = activeGroup(); if (!group) return;
-      var members = groupDisplayMembers(group);
-      if (!members.length) { toast('群内暂无可转让的成员'); return; }
+      var currentOwner = groupDisplayMembers(group).filter(function (m) { return m.owner; })[0];
+      var members = groupDisplayMembers(group).filter(function (m) { return !m.isSelf && !m.owner; });
+      if (!members.length) { toast('群内暂无可转让的角色成员'); return; }
       var html = '<div class="sysheader"><span>TRANSFER OWNER</span><span>SELECT</span></div>';
       members.forEach(function (m, i) {
-        html += '<button class="setting-row" onclick="window.v21R4TransferOwnerTo(\'' + esc(m.id) + '\')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(m.displayName || m.name) + '</span><span class="value">[ SELECT ]</span></button>';
+        html += '<button class="setting-row" onclick="window.v21R4TransferOwnerTo(\'' + esc(m.id) + '\')"><span>' + String(i + 1).padStart(2, '0') + ' ' + esc(m.displayName || m.name) + ' · ' + esc(m.roleLabel || '成员') + '</span><span class="value">[ SELECT ]</span></button>';
       });
       html += '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>';
       showOverlay(html);
     };
     window.v21R4TransferOwnerTo = function (roleIdValue) {
       var group = activeGroup(); if (!group) return;
+      if (String(roleIdValue) === 'me' || String(roleIdValue) === 'user') { toast('不能将群主转让给本人'); return; }
       var role = roleById(roleIdValue);
-      var label = role ? roleName(role) : '该成员';
-      window.v21R4Confirm('转让群主？', '将群主转让给「' + label + '」，转让后仍保留你的成员身份。', 'transferOwner:' + roleIdValue);
+      if (!role) { toast('该成员对应的角色档案已不存在'); return; }
+      var label = roleName(role);
+      window.v21R4Confirm('转让群主？', '将群主转让给「' + label + '」，转让后你仍保留成员身份。', 'transferOwner:' + roleIdValue);
     };
 
     /* 原稿 04 群聊玩法 › 03 成员资料与发言 / 04 成员关系与熟悉度 */
@@ -1390,11 +1492,11 @@
       var myNick = String((group.preferences && group.preferences.myNickname) || saved.myNickname || '').trim();
       var handle = String(group.handle || group.wechatId || '').trim();
       var memberHtml = members.length ? members.map(function (member, i) {
-        return '<button class="member" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">' +
+        return '<button class="member" data-member-id="' + esc(member.id) + '" data-member-role="' + esc(member.role || 'member') + '" aria-label="' + esc((member.displayName || member.name) + ' · ' + (member.roleLabel || '成员')) + '" title="' + esc((member.displayName || member.name) + ' · ' + (member.roleLabel || '成员')) + '" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">' +
           '<span class="mono">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span class="photo photo-gray"' + photoStyle(member.avatar) + '></span>' +
           '<span class="serif">' + esc(member.displayName || member.name) + '</span></button>';
-      }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无真实角色成员。</p>';
+      }).join('') : '<p class="list-empty" style="grid-column:1/-1">群内暂无成员。</p>';
       var row = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
       };
@@ -1468,6 +1570,7 @@
     window.v21OpenGroupPrivate = function (roleIdValue) {
       var group = activeGroup();
       if (!group) { toast('请先打开群聊'); return false; }
+      if (String(roleIdValue) === 'me' || String(roleIdValue) === 'user') { toast('不能与本人建立角色私聊'); return false; }
       var raw = r4MemberRaw(group, roleIdValue);
       if (!raw) { toast('成员不存在'); return false; }
       var settings = r4CanonicalSettings(group);
@@ -1486,9 +1589,23 @@
       return true;
     };
     window.v21GroupMemberSheet = function (roleIdValue) {
+      var group = activeGroup();
+      if (String(roleIdValue) === 'me' || String(roleIdValue) === 'user') {
+        var selfShown = group ? groupDisplayMembers(group).filter(function (m) { return m.isSelf; })[0] : null;
+        var selfInfo = selfProfile();
+        var sName = selfShown ? selfShown.name : (String(selfInfo.nickname || selfInfo.name || '').trim() || '我');
+        var sHandle = selfShown ? selfShown.handle : '';
+        var sRole = selfShown ? selfShown.roleLabel : '成员';
+        showOverlay('<div class="sysheader"><span>MEMBER</span><span>YOU</span></div>' +
+          '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(selfShown ? selfShown.avatar : '') + '></span>' +
+          '<div><div class="serif" style="font-size:20px">' + esc(sName) + '</div>' +
+          '<span class="sub">' + esc(sRole) + (sHandle ? ' · ' + esc(sHandle) : '') + '</span></div></div>' +
+          '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">本人账号成员（非 AI 角色）。群主与管理员身份由本群成员关系统一维护。</p>' +
+          '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+        return;
+      }
       var role = roleById(roleIdValue);
       if (!role) { toast('该成员对应的角色档案已不存在'); return; }
-      var group = activeGroup();
       var raw = group ? r4MemberRaw(group, roleIdValue) : null;
       if (group && raw && r4MemberSecret(group, raw)) {
         var alias = r4MemberAlias(group, raw);
@@ -1504,7 +1621,7 @@
       showOverlay('<div class="sysheader"><span>MEMBER</span><span>ROLE</span></div>' +
         '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
         '<div><div class="serif" style="font-size:20px">' + esc(roleName(role)) + '</div>' +
-        '<span class="sub">' + esc(role.wechatId || role.account || ('ID ' + role.id)) + '</span></div></div>' +
+        '<span class="sub">' + (function(){ var sh = groupDisplayMembers(group).filter(function (m) { return m.id === String(role.id); })[0]; return esc((sh && sh.roleLabel || '成员') + ' · ') + esc(role.wechatId || role.account || ('ID ' + role.id)); })() + '</span></div></div>' +
         '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(persona.slice(0, 160) || '尚未填写人设简介。') + '</p>' +
         '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
         '<button class="primary" onclick="window.v21OpenGroupPrivate(\'' + esc(role.id) + '\')">[ 私聊 ]</button></div>');
@@ -1594,16 +1711,18 @@
       }
       var members = groupDisplayMembers(group);
       var rows = members.length ? members.map(function (member, i) {
-        return '<div class="contact" data-v21-manage-member="' + esc(member.id) + '">' +
+        var roleText = member.roleLabel || (member.owner ? '群主' : member.admin ? '管理员' : '成员');
+        var metaText = member.secret ? 'IDENTITY / HIDDEN' : (member.isSelf ? (member.handle ? member.handle + ' · 我' : '我') : (member.handle || 'ROLE'));
+        return '<div class="contact" data-v21-manage-member="' + esc(member.id) + '" data-member-role="' + esc(member.role || 'member') + '">' +
           '<button class="contact-head" type="button" onclick="toggleContact(this)">' +
           '<span style="position:relative"><span class="index">' + String(i + 1).padStart(2, '0') + '</span>' +
           '<span class="photo sheet-photo photo-gray"' + photoStyle(member.avatar) + '></span></span>' +
           '<span class="info"><span class="name" style="display:block">' + esc(member.displayName || member.name) + '</span>' +
-          '<span class="mono muted">' + esc(member.secret ? 'IDENTITY / HIDDEN' : (member.handle || 'ROLE')) + ' · ' + (member.admin ? '管理员' : '成员') + (member.muted ? ' · 已禁言' : '') + '</span></span>' +
+          '<span class="mono muted">' + esc(metaText) + ' · <span class="role-label">' + esc(roleText) + '</span>' + (member.muted ? ' · 已禁言' : '') + '</span></span>' +
           '<span class="mono muted fold-glyph">⋯</span></button>' +
           '<div class="drawer"><div><div class="contact-actions" style="flex-direction:column;gap:4px">' +
           '<button type="button" onclick="window.v21GroupMemberSheet(\'' + esc(member.id) + '\')">[ 查看资料 ]</button>' +
-          '<button type="button" class="accent" onclick="window.v21RemoveGroupMember(\'' + esc(member.id) + '\')">[ 移出群聊 ]</button>' +
+          (member.isSelf ? '' : '<button type="button" class="accent" onclick="window.v21RemoveGroupMember(\'' + esc(member.id) + '\')">[ 移出群聊 ]</button>') +
           '</div></div></div></div>';
       }).join('') : '<p class="list-empty">群内暂无成员。</p>';
       page.innerHTML = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Member Manage</span>' +
@@ -1614,20 +1733,25 @@
     window.v21RenderManage = renderManage;
     window.v21RemoveGroupMember = function (roleIdValue) {
       var group = activeGroup(); if (!group) return;
+      if (String(roleIdValue) === 'me' || String(roleIdValue) === 'user') { toast('不能在成员管理中移出本人'); return; }
+      var shown = groupDisplayMembers(group).filter(function (m) { return m.id === String(roleIdValue); })[0];
+      if (shown && shown.owner) { toast('群主不能被移出群聊，请先转让群主'); return; }
       var role = roleById(roleIdValue);
       var memberLabel = role ? roleName(role) : '该成员';
       if (typeof window.confirmAction === 'function') {
         window.confirmAction('移出群聊？', '确认将「' + memberLabel + '」移出当前群聊？成员资料与历史消息不会被删除。', function () {
           var current = activeGroup(); if (!current) return;
-          var remaining = groupDisplayMembers(current).filter(function (m) { return m.id !== String(roleIdValue); });
-          if (!remaining.length) { toast('群聊至少需要保留一位成员'); return; }
-          var rawById = {};
-          (Array.isArray(current.members) ? current.members : []).forEach(function (m) {
+          var rawList = (Array.isArray(current.members) ? current.members : []).filter(function (m) {
             var mid = m && typeof m === 'object' ? String(m.id) : String(m);
-            rawById[mid] = m;
+            return mid && mid !== 'me' && mid !== 'user';
           });
+          var remaining = rawList.filter(function (m) {
+            var mid = m && typeof m === 'object' ? String(m.id) : String(m);
+            return mid !== String(roleIdValue);
+          });
+          if (!remaining.length) { toast('群聊至少需要保留一位角色成员'); return; }
           var updated = updateGroup(groupId(current), function (g) {
-            g.members = remaining.map(function (m) { return rawById[m.id] || { id: m.id, name: m.name, role: 'member' }; });
+            g.members = remaining; // 仅重写 AI 角色成员，本人不在 group.members 中
           });
           if (!updated) return;
           refreshRuntimeGroup(updated);
@@ -2124,9 +2248,67 @@
     };
     window.b2Location = function () { auditUnavailable('位置', '请通过聊天加号中的位置入口获取真实定位，不会手动伪造坐标。'); };
     window.b2Card = function () { auditUnavailable('名片', '聊天内发送名片尚未接入本地正式业务，不会创建或伪造任何内容与成功状态。'); };
-    window.showInnerVoice = function () {
-      auditUnavailable('角色心声', '角色心声尚未接入正式生成流程，不会展示或写入演示内容。');
+    /* ===== 第五轮 P0-08：心声默认隐藏，仅按需从原稿入口点开并逐字解密 ===== */
+    var innerVoiceState = { timer: 0, mid: '', text: '' };
+    function clearInnerVoiceTimer() {
+      if (innerVoiceState.timer) {
+        clearInterval(innerVoiceState.timer);
+        innerVoiceState.timer = 0;
+      }
+    }
+    window.__maoInnerVoiceClear = clearInnerVoiceTimer;
+    var prevCloseOverlayVoice = window.closeOverlay;
+    window.closeOverlay = function () {
+      clearInnerVoiceTimer();
+      innerVoiceState.mid = '';
+      innerVoiceState.text = '';
+      return typeof prevCloseOverlayVoice === 'function' ? prevCloseOverlayVoice.apply(this, arguments) : undefined;
     };
+    window.showInnerVoice = function (index) {
+      var message = currentViewMessage(index);
+      var text = message && message.from === 'them' && typeof message.innerVoice === 'string'
+        ? message.innerVoice.trim() : '';
+      if (!message || message.from !== 'them' || !text) {
+        copiedToast('这条消息没有可解密的心声');
+        return;
+      }
+      clearInnerVoiceTimer();
+      if (typeof window.closeOverlay === 'function') window.closeOverlay();
+      innerVoiceState.mid = String(message.mid || '');
+      innerVoiceState.text = text;
+      showOverlay('<div class="sysheader"><span>INNER VOICE</span><span>ARCHIVE</span></div>' +
+        '<button type="button" class="inner-hint" onclick="decryptSpecial()">TAP TO DECRYPT INNER VOICE</button>' +
+        '<div class="inner-voice" id="specialVoice" role="button" tabindex="0" aria-label="解密角色心声" ' +
+        'onclick="decryptSpecial()" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();decryptSpecial()}">******</div>' +
+        '<button class="close" type="button" onclick="closeOverlay()">[ CLOSE ]</button>');
+      var voiceEl = document.getElementById('specialVoice');
+      if (voiceEl) { voiceEl.setAttribute('data-inner-state', 'hidden'); voiceEl.setAttribute('aria-expanded', 'false'); }
+    };
+    window.decryptSpecial = function () {
+      clearInnerVoiceTimer();
+      var el = document.getElementById('specialVoice');
+      if (!el) return;
+      var text = innerVoiceState.text;
+      if (!text) { el.textContent = '暂无心声记录。'; return; }
+      el.textContent = '';
+      el.setAttribute('data-inner-state', 'decrypting');
+      el.setAttribute('aria-expanded', 'true');
+      var cursor = 0;
+      var captureText = text;
+      innerVoiceState.timer = setInterval(function () {
+        if (!el.isConnected || !document.getElementById('overlay') ||
+            !document.getElementById('overlay').classList.contains('active') ||
+            innerVoiceState.text !== captureText || cursor >= captureText.length) {
+          clearInnerVoiceTimer();
+          if (el.isConnected && cursor >= captureText.length) {
+            el.setAttribute('data-inner-state', 'decrypted');
+          }
+          return;
+        }
+        el.textContent += captureText.charAt(cursor++);
+      }, 50);
+    };
+    window.addEventListener('hashchange', clearInnerVoiceTimer);
     var copiedToast = function (text) { if (typeof window.toast === 'function') window.toast(text); };
     function copyMessageText(text) {
       text = String(text || '');
@@ -2142,15 +2324,45 @@
         area.select(); document.execCommand('copy'); area.remove(); copiedToast('已复制');
       } catch (_) { copiedToast('复制失败'); }
     }
+    function setTranslationHiddenFormal(index, hidden) {
+      var message = currentViewMessage(index);
+      if (!message || !message.translation) return;
+      if (runtime && message.mid && typeof runtime.setTranslationHidden === 'function') {
+        runtime.setTranslationHidden(message.mid, hidden).then(function (res) {
+          if (!res || res.ok === false) { copiedToast('译文状态未保存，请重试'); return; }
+          try { runtime.refresh(); } catch (_) {}
+        }).catch(function () { copiedToast('译文状态未保存，请重试'); });
+        return;
+      }
+      message.translationHidden = hidden === true;
+      try { runtime.refresh(); } catch (_) {}
+    }
+    window.toggleChatTranslation = function (index) {
+      var message = currentViewMessage(index);
+      if (!message || !message.translation) return;
+      setTranslationHiddenFormal(index, !message.translationHidden);
+    };
     function translateFormal(index) {
       var message = currentViewMessage(index);
       if (!message || !message.text) { auditUnavailable('翻译', '这条消息没有可翻译的文字。'); return; }
+      if (message.translation) {
+        setTranslationHiddenFormal(index, !message.translationHidden);
+        copiedToast(message.translationHidden ? '已展开译文' : '已收起译文');
+        return;
+      }
       if (!runtime || typeof runtime.translateText !== 'function') { auditUnavailable('翻译', '翻译服务尚未接入当前项目。'); return; }
       copiedToast('正在翻译…');
+      var activeAtStart = activeConversation();
+      var cidAtStart = activeAtStart ? String(activeAtStart.id) : '';
+      var accountAtStart = r5AccountScope();
       runtime.translateText(message.text, 'ZH').then(function (result) {
         if (!result || result.ok === false || !result.text) {
           if (result && result.code === 'MISSING_API_KEY') auditUnavailable('翻译服务', '还没有配置可用的 API Key，无法生成译文。原文已保留。');
           else auditUnavailable('翻译服务', '翻译失败，原文未修改，请稍后重试。');
+          return;
+        }
+        var activeNow = activeConversation();
+        if (!activeNow || String(activeNow.id) !== cidAtStart || r5AccountScope() !== accountAtStart) {
           return;
         }
         if (message.mid && typeof runtime.saveTranslation === 'function') {
@@ -2164,6 +2376,100 @@
         try { runtime.refresh(); } catch (_) {}
       }).catch(function () { auditUnavailable('翻译服务', '翻译失败，原文未修改，请稍后重试。'); });
     }
+
+    /* ===== 第五轮 P0-09：外语消息自动中文译文（原文在上、译文在下，默认展开，按消息ID持久化） ===== */
+    function r5AccountScope() {
+      try {
+        var meta = document.querySelector('meta[name="mao-account-id"]');
+        if (meta && meta.content) return String(meta.content);
+      } catch (_) {}
+      try { if (window.__MAO_ACCOUNT_SCOPE__) return String(window.__MAO_ACCOUNT_SCOPE__); } catch (_) {}
+      return 'default';
+    }
+    function r5LooksForeign(raw) {
+      var text = String(raw || '').trim();
+      if (!text) return false;
+      if (/^\[[^\]]+\]$/.test(text)) return false;
+      var probe = text.replace(/https?:\/\/\S+/gi, ' ').replace(/<[^>]*>/g, ' ');
+      if (/[\u3040-\u30ff]/.test(probe)) return true;
+      if (/[\uac00-\ud7af\u1100-\u11ff]/.test(probe)) return true;
+      var hasHan = /[\u3400-\u4dbf\u4e00-\u9fff]/.test(probe);
+      var latinWords = probe.match(/[A-Za-z]{2,}/g) || [];
+      if (latinWords.length) return true;
+      var latinSingle = (probe.match(/[A-Za-z]/g) || []).length;
+      return !hasHan && latinSingle > 0;
+    }
+    var r5AutoAttempts = Object.create(null);
+    var r5AutoPending = Object.create(null);
+    var r5AutoLastAccount = '';
+    function r5AttemptsKey() { return 'v21_auto_translation_attempts_' + r5AccountScope(); }
+    function r5LoadAttempts() {
+      var acct = r5AccountScope();
+      if (r5AutoLastAccount !== acct) {
+        r5AutoLastAccount = acct;
+        r5AutoAttempts = readJSON(r5AttemptsKey(), {}) || {};
+        r5AutoPending = Object.create(null);
+      }
+    }
+    function r5SaveAttempts() {
+      try {
+        var keys = Object.keys(r5AutoAttempts);
+        if (keys.length > 120) keys.slice(0, keys.length - 120).forEach(function (k) { delete r5AutoAttempts[k]; });
+        writeJSON(r5AttemptsKey(), r5AutoAttempts);
+      } catch (_) {}
+    }
+    function r5MessageHash(text) {
+      var s = String(text || ''), h = 0;
+      for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+      return String(h);
+    }
+    function r5RunAutoTranslation() {
+      if (!runtime || typeof runtime.translateText !== 'function') return;
+      var state = window.__MAO_V21_R21_STATE__ || window.state;
+      if (!state || state.page !== 'chat' || !state.contact) return;
+      var active = activeConversation();
+      if (!active || !active.id) return;
+      var list = state.messages && state.messages[state.contact];
+      if (!Array.isArray(list)) return;
+      r5LoadAttempts();
+      var cid = String(active.id);
+      var acct = r5AccountScope();
+      list.forEach(function (message) {
+        if (!message || message.from !== 'them' || !message.mid) return;
+        var type = message.type || 'text';
+        if (type !== 'text' && type !== 'post' && type !== '') return;
+        if (typeof message.text !== 'string' || !message.text.trim()) return;
+        if (message.translation) return;
+        if (!r5LooksForeign(message.text)) return;
+        var attemptKey = acct + ':' + cid + ':' + String(message.mid) + ':' + r5MessageHash(message.text);
+        if (r5AutoPending[attemptKey]) return;
+        var previous = r5AutoAttempts[attemptKey];
+        if (previous && Date.now() - Number(previous.at || 0) < 5 * 60 * 1000) return;
+        r5AutoPending[attemptKey] = true;
+        r5AutoAttempts[attemptKey] = { at: Date.now(), cid: cid, mid: String(message.mid) };
+        r5SaveAttempts();
+        var mid = String(message.mid);
+        var sourceText = message.text;
+        var accountAtStart = acct;
+        Promise.resolve(runtime.translateText(sourceText, 'ZH')).then(function (result) {
+          delete r5AutoPending[attemptKey];
+          if (!result || result.ok === false || !result.text) return;
+          var now = activeConversation();
+          if (!now || String(now.id) !== cid || r5AccountScope() !== accountAtStart) return;
+          var liveState = window.__MAO_V21_R21_STATE__ || window.state;
+          var liveList = liveState && liveState.messages && liveState.messages[liveState.contact];
+          var live = Array.isArray(liveList) ? liveList.filter(function (x) { return x && String(x.mid) === mid && x.text === sourceText; })[0] : null;
+          if (!live || live.translation) return;
+          if (typeof runtime.saveTranslation === 'function') {
+            runtime.saveTranslation(mid, result.text, 'ZH').then(function (saved) {
+              if (!saved || saved.ok === false) return;
+              try { runtime.refresh(); } catch (_) {}
+            }).catch(function () {});
+          }
+        }).catch(function () { delete r5AutoPending[attemptKey]; });
+      });
+    }
+    window.__maoAutoTranslateScan = r5RunAutoTranslation;
     var prevMessageAction = window.messageAction;
     window.messageAction = function (index, action) {
       if (action === 0) {
@@ -2217,7 +2523,7 @@
     window.extraMessageAction = function (index, action) {
       if (action === 4) { if (typeof closeOverlay === 'function') closeOverlay(); forwardFormal(index); return; }
       if (action === 5) { auditUnavailable('改写消息', '消息改写尚未接入本地聊天，原消息不会被修改。'); return; }
-      if (action === 9) { auditUnavailable('角色心声', '角色心声尚未接入正式生成流程，不会展示或写入演示内容。'); return; }
+      if (action === 9) { if (typeof closeOverlay === 'function') closeOverlay(); window.showInnerVoice(index); return; }
       return prevExtraMessageAction ? prevExtraMessageAction.apply(this, arguments) : undefined;
     };
 /* ===== 第四轮：聊天功能菜单正式本地虚拟业务接线 =====
@@ -2692,6 +2998,16 @@
     // R21 内联脚本在解析时已用样机数据渲染过一次发布者条；这里覆盖函数后立即用正式数据重绘。
     try { window.renderMomentRoles(); } catch (_) {}
 
+    // 第五轮 P0-09：在所有正式 renderChat 包装完成之后挂接自动翻译扫描。
+    if (typeof window.renderChat === 'function') {
+      var r5PrevRenderChat = window.renderChat;
+      window.renderChat = function () {
+        var out = r5PrevRenderChat.apply(this, arguments);
+        try { r5RunAutoTranslation(); } catch (_) {}
+        return out;
+      };
+      window.renderChat.__r5AutoWrapped = true;
+    }
   }
 
 
@@ -2806,15 +3122,79 @@
         if (document.getElementById('groupCover')) loadInto('group_cover_' + c);
       }
 
-      function openPicker(key, label) {
-        state4.key = key; state4.label = label || '背景图片'; state4.draft = '';
-        try { closeOverlay(); } catch (_) {}
-        showOverlay('<div class="sysheader"><span>BACKGROUND</span><span>ARCHIVE</span></div>' +
+      var R5_BG_PRESETS = ['snow', 'forest', 'ridge'];
+      function r5PresetUrl(name) {
+        return new URL('../chat/assets/r21-' + name + '.jpg', location.href).href;
+      }
+      function r5PresetOf(data) {
+        if (!data) return '';
+        var value = String(data);
+        for (var i = 0; i < R5_BG_PRESETS.length; i++) {
+          var name = R5_BG_PRESETS[i];
+          if (value === r5PresetUrl(name) || value.indexOf('r21-' + name + '.jpg') >= 0) return name;
+        }
+        return '';
+      }
+      function r5RenderPickerBody() {
+        var selected = state4.selected || r5PresetOf(state4.draft);
+        var hasLocal = !!(state4.draft && !selected);
+        var previewBg = state4.draft ? 'background-image:url(&quot;' + esc(state4.draft) + '&quot;)' : '';
+        return '<div class="sysheader"><span>BACKGROUND</span><span>ARCHIVE</span></div>' +
           '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(state4.label) + '</p>' +
+          '<div class="photo wallpaper-preview' + (selected ? ' ' + selected : '') + '" id="r4BgPreviewStage" style="height:170px;margin-bottom:18px;border-radius:2px;background-size:cover;background-position:center;' + previewBg + '"><span class="mono" style="position:absolute;bottom:10px;right:10px;color:#fff;background:rgba(0,0,0,.25);padding:2px 6px">' + (selected ? 'PREVIEW / 0' + (R5_BG_PRESETS.indexOf(selected) + 1) : hasLocal ? 'PREVIEW / LOCAL' : 'PREVIEW / DEFAULT') + '</span></div>' +
+          '<div class="section-label"><span>SELECT ARCHIVE IMAGE</span></div>' +
+          '<div class="wp-grid" id="r4BgGrid">' +
+            R5_BG_PRESETS.map(function (name, index) {
+              return '<button class="photo ' + name + (selected === name ? ' selected' : '') + '" type="button" aria-label="预设背景 ' + name + '" aria-pressed="' + (selected === name) + '" onclick="window.v21R4BgPreset(\'' + name + '\',this)"><span class="index">0' + (index + 1) + '</span></button>';
+            }).join('') +
+            '<button class="plus-tile' + (hasLocal ? ' selected' : '') + '" type="button" aria-label="本地图片" title="本地图片" onclick="window.v21R4BgPick()">+</button>' +
+          '</div>' +
           '<div class="setting-row" role="button" tabindex="0" data-i="01" onclick="window.v21R4BgPick()"><span>更换背景</span><span class="value">[ SELECT ]</span></div>' +
           '<div class="setting-row" role="button" tabindex="0" data-i="02" onclick="window.v21R4BgReset()"><span>恢复默认</span><span class="value">[ RESET ]</span></div>' +
-          '<button class="close" type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
-          '<input id="r4BgFile" type="file" accept="image/*" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0" onchange="window.v21R4BgFile(this)">', true);
+          '<div class="actions"><button class="close" type="button" onclick="closeOverlay()" aria-label="关闭背景选择器">[ CLOSE / CANCEL ]</button>' +
+          '<button class="primary" type="button" id="r4BgSaveDraft" onclick="window.v21R4BgSave()">[ SAVE ]</button></div>' +
+          '<input id="r4BgFile" type="file" accept="image/*" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0" onchange="window.v21R4BgFile(this)">';
+      }
+      function openPicker(key, label) {
+        state4.key = key; state4.label = label || '背景图片'; state4.draft = '';
+        state4.selected = ''; state4.touched = false;
+        var cached = CACHE[key] || '';
+        state4.draft = cached;
+        state4.selected = r5PresetOf(cached);
+        try { closeOverlay(); } catch (_) {}
+        showOverlay(r5RenderPickerBody());
+        var atOpenKey = key;
+        // 读取 IndexedDB 中已持久化背景（异步）并刷新为当前选中态，不改变用户正在进行的操作。
+        readKey(key).then(function (data) {
+          if (state4.key !== atOpenKey) return;
+          if (state4.touched) return;
+          state4.draft = data || '';
+          state4.selected = r5PresetOf(data);
+          CACHE[key] = data || '';
+          var host = document.getElementById('overlayContent');
+          if (host && document.getElementById('overlay').classList.contains('active') && !state4.touched) {
+            host.innerHTML = r5RenderPickerBody();
+          }
+        }).catch(function () {});
+      }
+      function selectPreset(name) {
+        if (R5_BG_PRESETS.indexOf(name) < 0) return;
+        state4.draft = r5PresetUrl(name);
+        state4.selected = name;
+        state4.touched = true;
+        var preview = document.getElementById('r4BgPreviewStage');
+        if (preview) {
+          preview.className = 'photo wallpaper-preview ' + name;
+          preview.style.backgroundImage = 'url("' + state4.draft + '")';
+          var mono = preview.querySelector('.mono');
+          if (mono) mono.textContent = 'PREVIEW / 0' + (R5_BG_PRESETS.indexOf(name) + 1);
+        }
+        var grid = document.getElementById('r4BgGrid');
+        if (grid) {
+          $$('.wp-grid button', grid).forEach(function (btn) { btn.classList.remove('selected'); btn.setAttribute('aria-pressed', 'false'); });
+          var chosen = grid.querySelector('.photo.' + name);
+          if (chosen) { chosen.classList.add('selected'); chosen.setAttribute('aria-pressed', 'true'); }
+        }
       }
       function pickFile() {
         var input = document.getElementById('r4BgFile');
@@ -2839,6 +3219,8 @@
               out = canvas.toDataURL('image/jpeg', 0.86);
             } catch (_) { out = String(reader.result || ''); }
             state4.draft = out;
+            state4.selected = '';
+            state4.touched = true;
             showOverlay('<div class="sysheader"><span>PREVIEW</span><span>BACKGROUND</span></div>' +
               '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(state4.label) + '</p>' +
               '<div id="r4BgPreview" style="width:100%;height:170px;margin-bottom:12px;background:url(&quot;' + out + '&quot;) center/cover no-repeat;border:1px solid var(--line)"></div>' +
@@ -2872,6 +3254,12 @@
         });
       }
 
+      window.v21R4BgPreset = function (name, btn) { selectPreset(name); };
+      // 第五轮：供 R21 原稿 #p-wallpaper 页面（设置→聊天背景）复用同一正式存储/应用链路。
+      window.v21R4LoadBgValue = function (key) { return readKey(key).then(function (v) { return v || ''; }); };
+      window.v21R4SaveBgValue = function (key, data) { return writeKey(key, data); };
+      window.v21R4RemoveBgValue = function (key) { return removeKey(key).then(function () { return true; }); };
+      window.v21R4ApplyBgValue = function (key, data) { CACHE[key] = data || ''; applyKey(key, data || ''); };
       window.v21R4BgOpen = function (key, label) {
         var surface = key || '';
         if (!surface) surface = currentKeyFor(surface);

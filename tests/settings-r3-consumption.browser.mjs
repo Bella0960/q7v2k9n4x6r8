@@ -103,9 +103,12 @@ try{
    assert.equal(await panel.getAttribute('aria-label'),'视频来电');
    assert.ok(await p.evaluate(()=>window.rings)>0);
    await panel.locator('[data-invite-action="accept"]').tap();
-   await p.waitForURL('**/call.html?**');
-   await p.locator('#btnHangup').tap();
-   await p.waitForURL('**/r21.html?**');
+   // 第五轮基线适配：当前正式通话入口按类型进入 video-call.html/voice-call.html（#callHangup）或 call-ui.html（#btnFullHangup）/call.html（#btnHangup）。
+   await p.waitForFunction(() => /\/chat\/call\/(video-call|voice-call|call-ui|call)\.html$/.test(location.pathname), null, { timeout: 8000 });
+   const callPath = new URL(p.url()).pathname;
+   const hangSel = callPath.endsWith('/call-ui.html') ? '#btnFullHangup' : (callPath.endsWith('/call.html') ? '#btnHangup' : '#callHangup');
+   await p.locator(hangSel).tap();
+   await p.waitForFunction(() => /\/r21\.html$/.test(location.pathname), null, { timeout: 8000 });
    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.chat_history_aa).at(-1).type),'call');
  });
  await run('appearance',async()=>{

@@ -85,7 +85,12 @@ try {
     assert.ok(m.f && m.f.top >= 0 && m.f.bottom <= m.vh + 1, `${width} 赴约输入区越界`);
     assert.ok(m.i && m.s && m.i.bottom <= m.vh && m.s.bottom <= m.vh && m.s.right <= m.vw, `${width} 赴约输入控件被裁切`);
     assert.ok(m.p && m.p.left >= 0 && m.p.top >= 0 && m.p.bottom < (m.f ? m.f.top : m.vh), `${width} 赴约头像与输入区重叠`);
+    // Header B 原稿：点击场景信息切换英文/中文翻译，不再直接打开抽屉；
+    // 侧栏通过左缘右滑或 Alt+ArrowRight 打开（保留第四轮全部几何断言）。
+    const metaBefore = await page.locator('#byMeta').textContent();
     await page.locator('#sceneMeta').click();
+    await page.waitForFunction(prev => document.getElementById('byMeta')?.textContent !== prev, metaBefore, { timeout: 3000 });
+    await page.keyboard.press('Alt+ArrowRight');
     await page.waitForFunction(() => {
       const d = document.getElementById('drawer');
       return d && d.parentElement.classList.contains('drawer-open') && getComputedStyle(d).transform === 'matrix(1, 0, 0, 1, 0, 0)';

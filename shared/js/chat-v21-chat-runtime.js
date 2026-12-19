@@ -541,6 +541,9 @@
       view.translationLanguage = message.translationLanguage;
       view.translationHidden = !!message.translationHidden;
     }
+    if (typeof message.innerVoice === 'string' && message.innerVoice.trim()) {
+      view.innerVoice = message.innerVoice.trim().slice(0, 200);
+    }
     if (message.quote && message.quote.text) {
       view.quote = {
         mid: message.quote.mid || null,
@@ -700,7 +703,7 @@
     if (!state) return;
     var views = rawList.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
     if (streaming) {
-      views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text });
+      views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text, _streaming: true });
     }
     state.messages[current.name] = views;
     if (!streaming) { resolveStickers(views); resolveChatMedia(views); }
@@ -747,6 +750,7 @@
       delete message.translationAt;
       delete message.sampleTranslation;
       delete message.translationHidden;
+      delete message.innerVoice;
     });
   };
 
@@ -767,6 +771,11 @@
       delete message.photoAssetId;
       delete message.file;
       delete message.fileAssetId;
+      delete message.translation;
+      delete message.translationLanguage;
+      delete message.translationAt;
+      delete message.translationHidden;
+      delete message.innerVoice;
     });
     if (result && result.ok && prior) {
       try { await NS.releaseMessageMedia(conversation, prior); } catch (_) {}
@@ -799,6 +808,14 @@
     });
   };
 
+  NS.setTranslationHidden = function (mid, hidden) {
+    return commitMutation(mid, function (message) {
+      if (!message.translation) return false;
+      message.translationHidden = hidden === true;
+      message.translationAt = message.translationAt || Date.now();
+    });
+  };
+
   NS.listContacts = function () {
     return {
       profile: profile(),
@@ -823,6 +840,64 @@
         };
       })
     };
+  };
+
+  // 第五轮 P0-07：通讯录分组使用正式联系人 ID，独立存储且只删除分组本身，不触碰联系人/角色数据。
+  var CONTACT_GROUPS_KEY = 'phone_contact_groups';
+  NS.listContactGroups = function () {
+    var raw = readJSON(CONTACT_GROUPS_KEY, []);
+    var list = Array.isArray(raw) ? raw : [];
+    return list.filter(function (item) {
+      return item && item.id && String(item.name || '').trim();
+    }).map(function (item) {
+      return {
+        id: String(item.id),
+        name: String(item.name || '').trim(),
+        memberIds: Array.isArray(item.memberIds) ? item.memberIds.map(String) : [],
+        updatedAt: Number(item.updatedAt) || 0
+      };
+    });
+  };
+  function directoryContactIds() {
+    var dir = NS.listContacts();
+    var ids = Object.create(null);
+    dir.roles.concat(dir.groups).forEach(function (person) { ids[String(person.id)] = true; });
+    return ids;
+  }
+  NS.saveContactGroup = function (input) {
+    var name = String(input && input.name || '').trim();
+    if (!name) return { ok: false, code: 'NAME_REQUIRED' };
+    var currentList = NS.listContactGroups();
+    var id = String(input && input.id || '').trim();
+    var existing = id ? currentList.find(function (item) { return item.id === id; }) : null;
+    if (currentList.some(function (item) { return item.name.toLowerCase() === name.toLowerCase() && (!existing || item.id !== existing.id); })) {
+      return { ok: false, code: 'DUPLICATE_NAME' };
+    }
+    var validIds = directoryContactIds();
+    var seen = Object.create(null);
+    var memberIds = (Array.isArray(input && input.memberIds) ? input.memberIds : []).map(String).filter(function (mid) {
+      if (!validIds[mid] || seen[mid]) return false;
+      seen[mid] = true;
+      return true;
+    });
+    var group = {
+      id: existing ? existing.id : uid('cg_'),
+      name: name,
+      memberIds: memberIds,
+      updatedAt: Date.now()
+    };
+    var next = existing ? currentList.map(function (item) { return item.id === existing.id ? group : item; }) : currentList.concat([group]);
+    writeJSON(CONTACT_GROUPS_KEY, next);
+    return { ok: true, group: group, groups: next };
+  };
+  NS.deleteContactGroup = function (id) {
+    id = String(id || '');
+    if (!id) return { ok: false, code: 'ID_REQUIRED' };
+    var currentList = NS.listContactGroups();
+    var next = currentList.filter(function (item) { return item.id !== id; });
+    if (next.length === currentList.length) return { ok: false, code: 'NOT_FOUND' };
+    writeJSON(CONTACT_GROUPS_KEY, next);
+    return { ok: true, groups: next };
   };
 
   NS.updateMyProfile = function (patch) {
@@ -1103,10 +1178,54 @@
   };
   function feedback(event) {
     try {
+      if (current && current.type === 'role') {
+        var sound = NS.chatSettings(current.id);
+        if (sound && (sound.mute || sound.soundMode === '静音')) return;
+      }
       if (global.SoundSystem) global.SoundSystem.play(event,current.type === 'role' ? current.id : '');
     } catch (_) { /* Playback must not invalidate committed messages. */ }
   }
-  function historyLimit() {
+  // 第五轮：单聊对话设置 01–07 正式运行时读取（v21_chat_settings_<roleId> + 既有 legacy 键）。
+  NS.chatSettings = function (roleId) {
+    var id = String(roleId == null ? '' : roleId);
+    var raw = readJSON('v21_chat_settings_' + id, {});
+    if (!raw || typeof raw !== 'object') raw = {};
+    var contextCount = parseInt(String(raw.contextCount == null ? '' : raw.contextCount).replace(/\D+/g, ''), 10);
+    if ([10, 20, 30, 50].indexOf(contextCount) === -1) {
+      var legacyLimit = parseInt(global.localStorage.getItem('chat_memory_limit_' + id), 10);
+      contextCount = [10, 20, 30, 50].indexOf(legacyLimit) !== -1 ? legacyLimit : null;
+    }
+    var summary = String(raw.memorySummary || global.localStorage.getItem('chat_memory_summary_' + id) || '最近 30 条记录');
+    var summaryLimit = summary === '全部记录' ? 1000000 : (summary === '最近 100 条记录' ? 100 : 30);
+    var bubbleMap = { '单条': 'single', '连续多条': 'multi', '自动': 'auto' };
+    var bubbleMode = raw.bubbleMode != null ? (bubbleMap[String(raw.bubbleMode)] || null) : null;
+    if (raw.multiBubble === false) bubbleMode = 'single';
+    return {
+      raw: raw,
+      contextCount: contextCount,
+      memorySummary: summary,
+      summaryLimit: summaryLimit,
+      bubbleMode: bubbleMode,
+      multiBubble: raw.multiBubble === undefined ? true : !!raw.multiBubble,
+      timeAwareness: String(raw.timeAwareness || '真实时间'),
+      virtualDate: String(raw.virtualDate || ''),
+      virtualTime: String(raw.virtualTime || ''),
+      virtualScene: String(raw.virtualScene || ''),
+      stickerScope: String(raw.stickerScope || '角色表情'),
+      soundMode: String(raw.soundMode || global.localStorage.getItem('chat_sound_mode_' + id) || '跟随全局默认'),
+      mute: raw.mute === true,
+      blocked: raw.blocked === true,
+      autoChat: raw.autoChat === true,
+      autoCall: raw.autoCall === true,
+      callMode: String(raw.callMode || global.localStorage.getItem('chat_call_mode_' + id) || '跟随全局设置'),
+      walletRead: raw.walletRead === true
+    };
+  };
+  function historyLimit(roleId) {
+    if (roleId != null) {
+      var scoped = NS.chatSettings(roleId);
+      if (scoped && scoped.contextCount) return scoped.contextCount;
+    }
     var count = Number(aiConfig().memoryCount);
     return Number.isInteger(count) && count > 0 ? count : 40;
   }
@@ -1143,6 +1262,8 @@
 
     // Balanced level four retains the existing 12-record limit. Never widen authorization.
     var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
+    var roleChatSettings = current.type === 'role' ? NS.chatSettings(current.id) : null;
+    if (roleChatSettings && roleChatSettings.summaryLimit) limit = roleChatSettings.summaryLimit;
     var groupCfg = current.type === 'group' && options.group ? resolveGroupSettings(options.group) : null;
     var allowPrivateMemory = !groupCfg || groupCfg.memorySharing === true;
     var memories = (!allowPrivateMemory || (depth && !depth.sources.includes('memory'))) ? '' : memoryText(speaker.id,limit);
@@ -1172,6 +1293,15 @@
         '不能代替用户或其他成员说话。群内其他成员的发言使用【群成员 名称】标记。'
       );
     }
+    if (roleChatSettings && roleChatSettings.timeAwareness !== '关闭') {
+      var timeText = '';
+      if (roleChatSettings.timeAwareness === '虚拟时间' && (roleChatSettings.virtualDate || roleChatSettings.virtualTime)) {
+        timeText = [roleChatSettings.virtualDate, roleChatSettings.virtualTime, roleChatSettings.virtualScene].filter(Boolean).join(' ');
+      } else {
+        try { timeText = new Date().toLocaleString('zh-CN', { hour12: false }); } catch (_) { timeText = new Date().toString(); }
+      }
+      if (timeText) sections.push('[时间感知]\n当前时间：' + timeText + '\n可以自然感知时间，但不要机械报时或编造未提供的日期。');
+    }
     sections.push('[输出要求]\n直接输出角色消息正文；不要输出模型解释、接口状态或系统说明。');
     return {
       system: sections.filter(Boolean).join('\n\n'),
@@ -1182,7 +1312,7 @@
 
   function buildApiMessages(rawHistory, systemPrompt, speaker) {
     var messages = [{ role: 'system', content: systemPrompt }];
-    rawHistory.slice(-historyLimit()).forEach(function (m) {
+    rawHistory.slice(-historyLimit(current && current.id)).forEach(function (m) {
       if (!m || m.hiddenInV21 === true || m.type === 'recalled' || m.type === 'group_private') return;
       var text = messagePlainText(m);
       if (!text) return;
@@ -1228,9 +1358,17 @@
     };
   }
 
-  function requestFields(model, config) {
+  function requestFields(model, config, conversationId) {
     var prefs = NS.preferences();
-    var fields = { model: model, temperature: config.temperature, stream: !prefs || prefs.stream };
+    var stream = !prefs || prefs.stream;
+    if (conversationId != null && current && current.type === 'role') {
+      try {
+        var rawStream = global.localStorage.getItem('chat_stream_' + String(conversationId));
+        if (rawStream === '0') stream = false;
+        else if (rawStream === '1') stream = true;
+      } catch (_) {}
+    }
+    var fields = { model: model, temperature: config.temperature, stream: stream };
     if (Number(config.maxTokens) > 0) fields.max_tokens = Math.floor(Number(config.maxTokens));
     if (Number(config.topP) > 0 && Number(config.topP) < 1) fields.top_p = Number(config.topP);
     return fields;
@@ -1596,8 +1734,10 @@
     var conversation = current;
     var generationAccountId = accountIdNow();
     var generationCid = String(conversation.id);
+    if (conversation.type === 'role' && NS.chatSettings(conversation.id).blocked) throw new Error('ROLE_BLOCKED');
     if (isConversationBusy(generationCid)) throw new Error('CHAT_BUSY');
     busyCountByConversation[generationCid] = (busyCountByConversation[generationCid] || 0) + 1;
+    if (viewingConversation(generationCid)) { try { NS.refresh(); } catch (_) {} }
     try {
       var history = loadRaw(conversation.id);
       var regenTarget = null;
@@ -1640,7 +1780,7 @@
 
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
-        recent: promptHistory.slice(-Math.min(20,historyLimit())),
+        recent: promptHistory.slice(-Math.min(20,historyLimit(current && current.id))),
         group: group
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
@@ -1653,6 +1793,11 @@
       }
       var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
       if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
+      if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
+        context.system += '\n\n' + global.ChatHeartPolicy.buildPrompt({ isGroupChat: !!group });
+      } else {
+        context.system += '\n\n[角色心声]\n心声不是每轮必需；仅在确有必要时，在整条回复最后另起一行输出一次 [心声:简短的内心念头]。不要解释标记，不替用户或其他成员发言。';
+      }
       var privacy = dynamicPrivacy(conversation, speaker, group);
       if (privacy && privacy.text) {
         context.privacyText = '\n\n' + privacy.text;
@@ -1665,9 +1810,28 @@
           typeof global.RoleStickerLibrary.buildReplyPrompt === 'function') {
         try {
           var roleStickerLibraries = readJSON('sticker_libraries', []);
-          roleStickerCatalog = global.RoleStickerLibrary.resolveSelected(
-            String(conversation.id), roleStickerLibraries, 16
-          );
+          var chatSettingsForSticker = NS.chatSettings(conversation.id);
+          if (chatSettingsForSticker && chatSettingsForSticker.stickerScope === '全部表情' && Array.isArray(roleStickerLibraries)) {
+            var allStickerSeen = Object.create(null);
+            roleStickerLibraries.forEach(function (library) {
+              if (!library || !Array.isArray(library.stickers)) return;
+              library.stickers.forEach(function (sticker) {
+                if (!sticker || (!sticker.img && !sticker.mediaKey) || sticker.id == null || roleStickerCatalog.length >= 16) return;
+                var key = String(library.id) + ':' + String(sticker.id);
+                if (allStickerSeen[key]) return;
+                allStickerSeen[key] = true;
+                roleStickerCatalog.push({
+                  key: key, libraryId: String(library.id), stickerId: String(sticker.id),
+                  libraryName: String(library.name || ''), img: String(sticker.img || ''),
+                  mediaKey: sticker.mediaKey ? String(sticker.mediaKey) : '', desc: String(sticker.desc || '')
+                });
+              });
+            });
+          } else {
+            roleStickerCatalog = global.RoleStickerLibrary.resolveSelected(
+              String(conversation.id), roleStickerLibraries, 16
+            );
+          }
           if (roleStickerCatalog.length && typeof global.RoleStickerLibrary.hydrateCatalog === 'function') {
             roleStickerCatalog = await global.RoleStickerLibrary.hydrateCatalog(roleStickerCatalog);
           }
@@ -1679,7 +1843,7 @@
       var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
-      var fields = requestFields(config.model, config);
+      var fields = requestFields(config.model, config, generationCid);
       if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
         var fit = global.PhoneContext.fitChatMessages(apiMessages, fields,
           [context.memories, context.privacyText].filter(Boolean));
@@ -1706,6 +1870,8 @@
               typeof global.RoleStickerLibrary.stripStreamMarker === 'function') {
             shown = global.RoleStickerLibrary.stripStreamMarker(text);
           }
+          // 心声通过隐藏解密入口按需查看，不混入流式正文。
+          shown = String(shown || '').replace(/\[心声[:：][^\]]*\]?/g, '');
           paint(conversation, generationAccountId, shown, speakerName);
         }
       });
@@ -1725,6 +1891,20 @@
       if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
         fullText = global.AIResponseParser.chatText(fullText).trim();
       }
+      var parsedHeartMarkers = { text: fullText, hearts: [] };
+      try {
+        if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.extractMarkers === 'function') {
+          parsedHeartMarkers = global.ChatHeartPolicy.extractMarkers(fullText);
+        } else {
+          var heartRegex = /\[心声[:：]([^\]]{1,200})\]/g;
+          var heartMatch;
+          while ((heartMatch = heartRegex.exec(fullText)) !== null) {
+            if (String(heartMatch[1] || '').trim()) parsedHeartMarkers.hearts.push(String(heartMatch[1]).trim());
+          }
+          parsedHeartMarkers.text = fullText.replace(heartRegex, '').replace(/[ \t]+\n/g, '\n').replace(/\s+$/, '');
+        }
+      } catch (_) { parsedHeartMarkers = { text: fullText, hearts: [] }; }
+      fullText = String(parsedHeartMarkers.text || '').trim();
       if (!streamResult.ok || !fullText) {
         var streamError = streamResult.error || {};
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
@@ -1781,6 +1961,10 @@
         if (!fullText && !(parsedRoleSticker.stickers || []).length) throw Error('EMPTY_REPLY');
       }
       var bubbleMode = speaker.replyBubbleMode || config.replyBubbleMode || 'auto';
+      if (conversation.type === 'role') {
+        var formalBubbleSettings = NS.chatSettings(conversation.id);
+        if (formalBubbleSettings && formalBubbleSettings.bubbleMode) bubbleMode = formalBubbleSettings.bubbleMode;
+      }
       var turnId = 'turn_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
       var replyMeta = {
         naturalSplit: true,
@@ -1810,6 +1994,16 @@
         if (conversation.type === 'group') {
           replies[0].name = speakerName;
           replies[0].memberId = String(speaker.id);
+        }
+      }
+      if (parsedHeartMarkers.hearts.length) {
+        var heartText = parsedHeartMarkers.hearts.join('\n').slice(0, 200);
+        for (var hi = replies.length - 1; hi >= 0; hi--) {
+          var heartReply = replies[hi];
+          if (heartReply && (heartReply.role === 'assistant' || heartReply.role === 'received' || heartReply.role === 'ai') && heartReply.type === 'text') {
+            heartReply.innerVoice = heartText;
+            break;
+          }
         }
       }
       if (!group && !regenTarget && parsedRoleSticker.stickers.length) {
@@ -1858,6 +2052,19 @@
           applyQueuedGroupActions(group.id, speaker, groupDirective.actions);
         }
       }
+      if (parsedHeartMarkers.hearts.length && global.ChatHeartPolicy && typeof global.ChatHeartPolicy.appendHearts === 'function') {
+        try {
+          var heartScopeId = String(conversation.id);
+          var heartSpeakerId = group ? String(speaker.id) : String(conversation.id);
+          global.ChatHeartPolicy.appendHearts(global.localStorage, {
+            conversationId: heartScopeId,
+            speakerId: heartSpeakerId,
+            isGroupChat: !!group,
+            legacyRoleId: group ? '' : String(conversation.id),
+            turnId: String(turnId || '')
+          }, parsedHeartMarkers.hearts, Date.now());
+        } catch (_) { /* 心声历史为增量索引，失败不阻塞已落库正文 */ }
+      }
       var lastReply = replies[replies.length - 1];
       if (!ownerStillActive) {
         // 不刷新当前会话：A 的后台落库不能清掉 B 正在显示的流式草稿。
@@ -1877,6 +2084,7 @@
         paintTimerByConversation[generationCid] = 0;
       }
       delete paintTextByConversation[generationCid];
+      if (viewingConversation(generationCid)) { try { NS.refresh(); } catch (_) {} }
     }
   }
 
@@ -2004,6 +2212,15 @@
       var groupFollowups = 0;
       if (reply && current && current.type === 'group' && chainToken === groupChainToken) {
         groupFollowups = await runGroupAutoFollowups(conversationId, chainToken);
+      }
+      if (reply && current && current.type === 'role' && String(current.id) === conversationId &&
+          NS.chatSettings(conversationId).autoChat === true) {
+        // 自动聊天：用户发送后若开启自动聊天，自动补一轮角色主动延续（不递归、可被新发送/切换会话取消）。
+        global.setTimeout(function () {
+          if (!current || String(current.id) !== conversationId || current.type !== 'role') return;
+          if (isConversationBusy(conversationId)) return;
+          runGeneration({ text: '', autoChat: true }).catch(function () {});
+        }, 1500);
       }
       return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {
@@ -2459,7 +2676,7 @@
       copy = clonePlainData(source) || { type: 'text', text: messagePlainText(source) };
       delete copy.mid; delete copy.time; delete copy.role; delete copy.from;
       ['hiddenInV21', 'favorite', 'favoritedAt', 'translation', 'translationLanguage', 'translationHidden',
-        'translationAt', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
+        'translationAt', 'innerVoice', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
         'turnId', 'bubbleIndex', 'bubbleCount', 'senderName', 'senderId', 'sendState', 'delivery',
         'packetStatus', 'opening', 'opened', 'memberId', 'meta'].forEach(function (key) { delete copy[key]; });
     }
