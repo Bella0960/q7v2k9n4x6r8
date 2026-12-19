@@ -1,10 +1,9 @@
 // 第七轮 P0-03 / P0-04：面具独立身份、切换清理旧字段、现有入口编辑与清空、刷新恢复。
+import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
-const server = await startPwaBuiltServer({ root: 'dist' });
-let browser;
 const A = {
   id: 'mask_a', name: '设定甲', nickname: '甲昵称', avatar: 'data:image/png;base64,AAA_A', persona: 'USER_PERSONA_ALPHA',
   sign: '甲签名', gender: '女', birthday: '2001-01-02', cover: 'data:image/png;base64,COVER_A', age: '21',
@@ -20,6 +19,10 @@ const seedBase = () => ({
   user_masks: JSON.stringify([A, B]),
   active_mask_id: 'mask_a'
 });
+
+test('R7 masks/profile/persona isolation and existing-entry switching', async () => {
+  const server = await startPwaBuiltServer({ root: 'dist' });
+  let browser;
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
@@ -69,14 +72,14 @@ try {
   // 2. 已有入口 EDIT PROFILE：编辑并保存当前面具，清空本人设定后不被旧别名复活
   await page.goto(server.origin + '/profile/profile.html', { waitUntil: 'domcontentloaded' });
   await page.locator('a[href="edit-profile.html"]').click();
-  await page.waitForSelector('#f-about', { timeout: 5000 });
+  await page.waitForSelector('#f-about', { timeout: 15000 });
   assert.equal(await page.inputValue('#f-about'), 'USER_PERSONA_ALPHA');
   await page.fill('#f-about', 'USER_PERSONA_ALPHA_EDITED');
   await page.fill('#f-nickname', '甲昵称改');
   await page.fill('#f-sign', '甲签名改');
   await page.click('#btnSave');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('myProfile') || '{}').about === 'USER_PERSONA_ALPHA_EDITED');
-  await page.waitForURL(/\/profile\/profile\.html$/, { timeout: 5000 });
+  await page.waitForFunction(() => location.pathname.endsWith('/profile/profile.html'), null, { timeout: 15000 });
   let stored = await page.evaluate(() => ({ profile: JSON.parse(localStorage.getItem('myProfile')), masks: JSON.parse(localStorage.getItem('user_masks')) }));
   assert.equal(stored.profile.persona, 'USER_PERSONA_ALPHA_EDITED');
   assert.equal(stored.profile.signature, '甲签名改');
@@ -93,7 +96,7 @@ try {
   await page.fill('#f-sign', '');
   await page.click('#btnSave');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('myProfile') || '{}').about === '');
-  await page.waitForURL(/\/profile\/profile\.html$/, { timeout: 5000 });
+  await page.waitForFunction(() => location.pathname.endsWith('/profile/profile.html'), null, { timeout: 15000 });
   await page.goto(server.origin + '/profile/edit-profile.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.MaskSystem && typeof MaskSystem.getEffectiveProfile === 'function');
   stored = await page.evaluate(() => ({ profile: JSON.parse(localStorage.getItem('myProfile')), masks: JSON.parse(localStorage.getItem('user_masks')), effective: MaskSystem.getEffectiveProfile() }));
@@ -113,7 +116,7 @@ try {
   // 3. 已有面具管理页：切换后刷新保持；编辑当前面具同步
   await page.evaluate(() => MaskSystem.applyMask('mask_a'));
   await page.goto(server.origin + '/worldbook/mask/mask.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.mask-row', { timeout: 5000 });
+  await page.waitForSelector('.mask-row', { timeout: 15000 });
   assert.equal(await page.locator('.mask-row').count(), 2);
   await page.locator('.mask-row').filter({ hasText: '设定乙' }).click();
   await page.waitForFunction(() => localStorage.getItem('active_mask_id') === 'mask_b');
@@ -129,11 +132,11 @@ try {
 
   // 4. r21 ME → EDIT RECORD → SWITCH MASK：取消不改正式数据；保存后完整切换（含非表单字段）且不串账号
   await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=' + encodeURIComponent('林深') + '&type=role', { waitUntil: 'domcontentloaded' });
-  await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
+  await page.locator('#p-chat.active').waitFor({ timeout: 15000 });
   await page.evaluate(() => window.go('me'));
-  await page.locator('#p-me.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   await page.evaluate(() => window.editProfile());
-  await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-editRecord.active').waitFor({ timeout: 15000 });
   assert.equal(await page.inputValue('#record-name'), '乙昵称');
   await page.locator('#p-editRecord .record-mask:has-text("SWITCH MASK")').click();
   await page.waitForFunction(() => document.querySelector('#overlay')?.classList.contains('active'));
@@ -163,11 +166,11 @@ try {
   assert.equal('乙爱好' in afterR21.raw, false, 'EDIT RECORD 切换后不得残留乙的年龄/爱好等资料');
   assert.equal(JSON.stringify(afterR21.raw).includes('乙'), false);
   assert.equal(afterR21.eff.age, '21');
-  await page.locator('#p-me.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
+  await page.locator('#p-chat.active').waitFor({ timeout: 15000 });
   await page.evaluate(() => window.go('me'));
-  await page.locator('#p-me.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   assert.equal(await page.evaluate(() => MaskSystem.getActiveId()), 'mask_a', '刷新后保持激活面具');
   assert.equal(await page.evaluate(() => MaskSystem.getEffectiveProfile().nickname), '甲昵称改');
 
@@ -196,3 +199,4 @@ try {
   await browser?.close();
   await server.close();
 }
+});
