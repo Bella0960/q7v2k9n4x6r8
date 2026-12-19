@@ -74,6 +74,21 @@ try {
     assert.ok(m.f && m.f.top >= 0 && m.f.bottom <= m.vh + 1, `${width} 赴约输入区越界`);
     assert.ok(m.i && m.s && m.i.bottom <= m.vh && m.s.bottom <= m.vh && m.s.right <= m.vw, `${width} 赴约输入控件被裁切`);
     assert.ok(m.p && m.p.left >= 0 && m.p.top >= 0 && m.p.bottom < (m.f ? m.f.top : m.vh), `${width} 赴约头像与输入区重叠`);
+    await page.locator('#sceneMeta').click();
+    await page.waitForFunction(() => {
+      const d = document.getElementById('drawer');
+      return d && d.parentElement.classList.contains('drawer-open') && getComputedStyle(d).transform === 'matrix(1, 0, 0, 1, 0, 0)';
+    }, null, { timeout: 3000 });
+    m = await page.evaluate(() => {
+      const d = document.getElementById('drawer'); const r = d.getBoundingClientRect();
+      return { vw: innerWidth, vh: innerHeight, open: d.parentElement.classList.contains('drawer-open'), left: r.left, right: r.right, top: r.top, bottom: r.bottom, vis: getComputedStyle(d).visibility };
+    });
+    assert.equal(m.open, true, `${width} 赴约侧栏未打开`);
+    assert.equal(m.vis, 'visible');
+    assert.ok(m.left >= 0 && m.right <= m.vw + 1 && m.top >= 0 && m.bottom <= m.vh + 1, `${width} 赴约侧栏越界`);
+    await page.locator('#closeDrawer').click();
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator('#drawer').evaluate(el => el.parentElement.classList.contains('drawer-open') || el.getAttribute('aria-hidden') !== 'true'), false, `${width} 赴约侧栏未关闭`);
 
     // 5. 创建群聊浮层：顶部与底部按钮不被裁切
     await page.goto(server.origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
