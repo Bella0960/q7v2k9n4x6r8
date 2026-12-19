@@ -2191,7 +2191,7 @@
       function currentKeyFor(surface) {
         if (surface === 'home') return 'home_cover_bg';
         if (surface === 'moments') return 'moments_cover_bg';
-        if (surface === 'offline') return 'offline_scene_bg';
+        if (surface === 'offline') return 'offline_scene_bg_' + cid();
         if (surface === 'chatSettings') return 'chat_settings_hero_' + cid();
         if (surface === 'groupSettings') return 'group_cover_' + cid();
         if (surface === 'chat') return 'chat_bg_' + cid();
@@ -2200,7 +2200,7 @@
       function elFor(key) {
         if (key === 'home_cover_bg') return document.getElementById('homeCover');
         if (key === 'moments_cover_bg') return document.querySelector('#p-moments .moment-cover > .photo');
-        if (key === 'offline_scene_bg') return document.querySelector('#p-offline .scene-bg');
+        if (key.indexOf('offline_scene_bg') === 0) return document.querySelector('#p-offline .scene-bg');
         if (key.indexOf('chat_settings_hero_') === 0) return document.querySelector('#p-chatSettings .hero > .photo');
         if (key.indexOf('group_cover_') === 0) return document.getElementById('groupCover');
         return null;
@@ -2234,17 +2234,28 @@
           delete el.dataset.r4BgApplied;
         }
       }
+      function legacyOf(key) {
+        return key && key.indexOf('offline_scene_bg_') === 0 ? 'offline_scene_bg' : '';
+      }
       function loadInto(key) {
         if (!key) return Promise.resolve('');
         return readKey(key).then(function (data) {
+          if (data) return data;
+          var legacy = legacyOf(key);
+          if (!legacy) return '';
+          var suppressed = false;
+          try { suppressed = !!localStorage.getItem('r4bg_scoped_reset_' + key); } catch (_) {}
+          if (suppressed) return '';
+          return readKey(legacy); // 兼容旧版全局 offline_scene_bg，不删除旧数据
+        }).then(function (data) {
           CACHE[key] = data || '';
           applyKey(key, data || '');
           return data || '';
         });
       }
       function preload() {
-        ['home_cover_bg', 'moments_cover_bg', 'offline_scene_bg'].forEach(loadInto);
         var c = cid();
+        ['home_cover_bg', 'moments_cover_bg', 'offline_scene_bg_' + c].forEach(loadInto);
         loadInto('chat_bg_' + c);
         if (document.querySelector('#p-chatSettings .hero > .photo')) loadInto('chat_settings_hero_' + c);
         if (document.getElementById('groupCover')) loadInto('group_cover_' + c);
@@ -2298,6 +2309,7 @@
         var key = state4.key, draft = state4.draft;
         writeKey(key, draft).then(function (ok) {
           if (!ok) { try { toast('背景保存失败，请重试'); } catch (_) {} return; }
+          try { localStorage.removeItem('r4bg_scoped_reset_' + key); } catch (_) {}
           CACHE[key] = draft;
           applyKey(key, draft);
           try { closeOverlay(); toast('背景已保存'); } catch (_) {}
@@ -2307,6 +2319,8 @@
         var key = state4.key;
         if (!key) return;
         removeKey(key).then(function () {
+          // 仅本角色恢复默认：不清空旧版全局键，只写本角色的抑制标记，避免回退显示旧图。
+          if (legacyOf(key)) { try { localStorage.setItem('r4bg_scoped_reset_' + key, '1'); } catch (_) {} }
           CACHE[key] = '';
           applyKey(key, '');
           try { closeOverlay(); toast('已恢复默认背景'); } catch (_) {}

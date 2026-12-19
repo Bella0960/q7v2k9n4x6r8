@@ -3472,6 +3472,173 @@
   })();
 </script>
 
+<script>
+/* 第四轮：桌面壁纸 — 点击桌面空白区域打开中置半透明浮层更换壁纸（复用 home_custom_wallpaper / MAOMAOWallpaperStore，不新增可见入口、不影响图标/小组件/长按/拖动/横向翻页）。 */
+(function () {
+  'use strict';
+  var KEY = 'home_custom_wallpaper';
+  var overlay = null, previewEl = null, confirmBtn = null, pending = null, pickPending = false, fileInput = null;
+  function store() { return window.MAOMAOWallpaperStore; }
+  function readSaved() {
+    var s = store();
+    if (!s || typeof s.get !== 'function') return Promise.resolve('');
+    return Promise.resolve().then(function () { return s.get(); }).catch(function () { return ''; });
+  }
+  function paintPreview() {
+    if (!previewEl) return;
+    var img = pending || previewEl.__saved || '';
+    previewEl.style.backgroundImage = img ? 'url("' + img + '")' : 'none';
+  }
+  function close() {
+    if (!overlay) return;
+    overlay.style.display = 'none';
+    pending = null;
+    pickPending = false;
+  }
+  function compress(file, cb) {
+    var reader = new FileReader();
+    reader.onload = function (ev) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var maxW = 1280;
+          var scale = Math.min(1, maxW / (img.width || maxW));
+          var c = document.createElement('canvas');
+          c.width = Math.round((img.width || maxW) * scale);
+          c.height = Math.round((img.height || maxW) * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          cb(c.toDataURL('image/jpeg', 0.82));
+        } catch (e) { cb(''); }
+      };
+      img.onerror = function () { cb(''); };
+      img.src = ev.target.result;
+    };
+    reader.onerror = function () { cb(''); };
+    reader.readAsDataURL(file);
+  }
+  function mkBtn(label, fn) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.style.cssText = 'width:100%;padding:11px 0;border-radius:12px;border:1px solid rgba(0,0,0,.10);background:rgba(255,255,255,.78);color:#1a1a1a;font-size:14px;letter-spacing:.06em;font-family:inherit;cursor:pointer;';
+    b.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
+    return b;
+  }
+  function build() {
+    overlay = document.createElement('div');
+    overlay.id = 'r4DesktopBgOverlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '更换背景');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(20,20,20,.30);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);';
+    var panel = document.createElement('div');
+    panel.style.cssText = 'width:min(300px,calc(100vw - 48px));padding:18px 16px 14px;border-radius:18px;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.65);box-shadow:0 18px 48px rgba(0,0,0,.16);box-sizing:border-box;color:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;';
+    var title = document.createElement('div');
+    title.textContent = '更换背景';
+    title.style.cssText = 'font-size:14px;letter-spacing:.12em;font-weight:600;text-align:center;margin-bottom:12px;';
+    previewEl = document.createElement('div');
+    previewEl.id = 'r4DesktopBgPreview';
+    previewEl.style.cssText = 'width:100%;height:120px;border-radius:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid rgba(0,0,0,.06);margin-bottom:12px;';
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
+    wrap.appendChild(mkBtn('更换背景', function () {
+      pickPending = true;
+      fileInput.value = '';
+      fileInput.click();
+    }));
+    wrap.appendChild(mkBtn('恢复默认', function () {
+      var s = store();
+      pending = null;
+      close();
+      if (s && typeof s.removeByKey === 'function') {
+        Promise.resolve().then(function () { return s.removeByKey(KEY); }).catch(function () {}).then(function () {
+          if (typeof window.MAOMAOApplyDesktopWallpaper === 'function') window.MAOMAOApplyDesktopWallpaper();
+        });
+      } else if (s && typeof s.clearWallpaper === 'function') {
+        Promise.resolve().then(function () { return s.clearWallpaper(); }).catch(function () {}).then(function () {
+          if (typeof window.MAOMAOApplyDesktopWallpaper === 'function') window.MAOMAOApplyDesktopWallpaper();
+        });
+      }
+    }));
+    confirmBtn = mkBtn('确认保存', function () {
+      if (!pending) return;
+      var data = pending;
+      var s = store();
+      pending = null;
+      close();
+      var save = (s && typeof s.saveByKey === 'function')
+        ? Promise.resolve().then(function () { return s.saveByKey(KEY, data); })
+        : (s && typeof s.save === 'function' ? Promise.resolve().then(function () { return s.save(data); }) : Promise.reject(new Error('no store')));
+      Promise.resolve(save).catch(function () {}).then(function () {
+        if (typeof window.MAOMAOApplyDesktopWallpaper === 'function') return window.MAOMAOApplyDesktopWallpaper();
+        var root = document.documentElement;
+        root.style.setProperty('--desktop-bg-img', 'url("' + data + '")');
+        root.setAttribute('data-home-wallpaper', 'custom');
+      });
+    });
+    confirmBtn.style.display = 'none';
+    confirmBtn.style.background = 'rgba(26,26,26,.88)';
+    confirmBtn.style.color = '#ffffff';
+    confirmBtn.style.borderColor = 'rgba(26,26,26,.88)';
+    wrap.appendChild(confirmBtn);
+    wrap.appendChild(mkBtn('取消', function () { close(); }));
+    panel.appendChild(title);
+    panel.appendChild(previewEl);
+    panel.appendChild(wrap);
+    overlay.appendChild(panel);
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
+    panel.addEventListener('click', function (e) { e.stopPropagation(); });
+    document.body.appendChild(overlay);
+    fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.id = 'r4DesktopBgFile';
+    fileInput.hidden = true;
+    fileInput.addEventListener('change', function () {
+      var fromOverlay = pickPending;
+      pickPending = false;
+      if (!fromOverlay) return;
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      compress(file, function (dataUrl) {
+        fileInput.value = '';
+        if (!dataUrl) return;
+        pending = dataUrl;
+        paintPreview();
+        if (confirmBtn) confirmBtn.style.display = '';
+      });
+    });
+    document.body.appendChild(fileInput);
+  }
+  function open() {
+    if (!overlay) build();
+    pending = null;
+    close();
+    overlay.style.display = 'flex';
+    paintPreview();
+    readSaved().then(function (saved) {
+      previewEl.__saved = saved || '';
+      paintPreview();
+    });
+  }
+  function isBlankDesktopTarget(target) {
+    if (!target || !target.closest) return false;
+    if (!target.closest('#homeScreen')) return false;
+    if (target.closest('[data-drag], .dot')) return false;
+    if (target.closest('button, a, input, textarea, select')) return false;
+    return true;
+  }
+  document.addEventListener('click', function (e) {
+    if (document.body.classList.contains('home-editing') || document.body.classList.contains('home-dragging') || document.body.classList.contains('home-paging')) return;
+    if (overlay && overlay.style.display === 'flex') return;
+    if (!isBlankDesktopTarget(e.target)) return;
+    open();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && overlay && overlay.style.display === 'flex') close();
+  });
+})();
+</script>
 <script src="shared/js/safe-area.js?v=20261218a"></script>
 <script src="shared/js/dock-control.js?v=20261023v1"></script>
 <script src="shared/js/liquid-glass-controls.js?v=20261125motion2"></script>

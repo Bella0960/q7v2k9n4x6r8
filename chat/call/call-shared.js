@@ -354,7 +354,8 @@
     var bg = document.getElementById('callBg');
     if (!bg || window.__r4CallBgInstalled) return;
     window.__r4CallBgInstalled = true;
-    var key = isVideo ? 'call_bg_video' : 'call_bg_voice';
+    var legacyKey = isVideo ? 'call_bg_video' : 'call_bg_voice';
+    var key = legacyKey + '_' + (roleId || 'default'); // 按角色 + 通话类型隔离
     var draft = '';
     function ensureStore(cb) {
       if (window.MAOMAOWallpaperStore) return cb(window.MAOMAOWallpaperStore);
@@ -364,7 +365,7 @@
       sc.onerror = function () { cb(null); };
       document.head.appendChild(sc);
     }
-    function lsGet() { try { return localStorage.getItem('r4bg_' + key) || ''; } catch (_) { return ''; } }
+    function lsGet(k) { try { return localStorage.getItem('r4bg_' + (k || key)) || ''; } catch (_) { return ''; } }
     function apply(data) {
       if (data) { bg.style.backgroundImage = 'url("' + data + '")'; bg.dataset.r4BgApplied = '1'; }
       else { bg.style.backgroundImage = ''; delete bg.dataset.r4BgApplied; }
@@ -376,10 +377,20 @@
       el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(17,17,17,.82);color:#f7f7f7;padding:8px 14px;font:11px "Songti SC","STSong",serif;letter-spacing:1px;z-index:1001;pointer-events:none';
       document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1600);
     }
-    ensureStore(function (store) {
-      if (store && typeof store.getByKey === 'function') {
-        Promise.resolve(store.getByKey(key)).then(function (data) { apply(data || lsGet()); }).catch(function () { apply(lsGet()); });
-      } else apply(lsGet());
+    function readStore(k) {
+      var store = window.MAOMAOWallpaperStore;
+      if (store && typeof store.getByKey === 'function') return Promise.resolve().then(function () { return store.getByKey(k); }).catch(function () { return ''; });
+      return Promise.resolve(lsGet(k));
+    }
+    ensureStore(function () {
+      var suppressed = false;
+      try { suppressed = !!localStorage.getItem('r4bg_scoped_reset_' + key); } catch (_) {}
+      readStore(key).then(function (data) {
+        if (data) { apply(data); return; }
+        if (suppressed) { apply(''); return; }
+        // 兼容旧版全局 call_bg_voice / call_bg_video：仅在本角色未单独设置时回退读取，不删除旧数据
+        return readStore(legacyKey).then(function (old) { apply(old || lsGet(legacyKey)); });
+      });
     });
     function closeSheet() { var old = document.getElementById('r4CallBgSheet'); if (old) old.remove(); }
     function sheet(html) {
@@ -403,6 +414,8 @@
       w.querySelector('[data-r4="reset"]').onclick = function () {
         ensureStore(function (store) {
           try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
+          // 仅本角色恢复默认：保留旧版全局键，只写本角色/本类型的抑制标记
+          try { localStorage.setItem('r4bg_scoped_reset_' + key, '1'); } catch (_) {}
           var done = function () { apply(''); closeSheet(); toastCall('已恢复默认背景'); };
           if (store && typeof store.removeByKey === 'function') { try { Promise.resolve(store.removeByKey(key)).then(done, done); return; } catch (_) {} }
           done();
@@ -441,7 +454,7 @@
               persist.then(function (ok) {
                 if (!ok) { try { localStorage.setItem('r4bg_' + key, data); ok = true; } catch (_) { ok = false; } }
                 if (!ok) { toastCall('背景保存失败，请重试'); return; }
-                try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
+                try { localStorage.removeItem('r4bg_' + key); localStorage.removeItem('r4bg_scoped_reset_' + key); } catch (_) {}
                 apply(data); closeSheet(); toastCall('背景已保存');
               });
             });
