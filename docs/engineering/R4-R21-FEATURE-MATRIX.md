@@ -46,6 +46,7 @@
 - 唯一 QA 站：https://preview.mao520.com/ ，回执：`https://preview.mao520.com/qa-build-receipt.json`。
 - 本轮已成功发布 SHA：`5b5d2f96`（run 50395146480）、`2c757c16`（run 50403516896）。
 - 本轮已成功发布 SHA：`5b5d2f96`（run 50395146480）、`2c757c16`（run 50403516896）、`867d6f05`（run 50406134891，线上回执 `sourceCommit` 已确认）。
+- P0-04/P0-05 已发布 QA：候选 `8a1ac8cef3d29e42922d4d48b4d4bbbc16b68e59`（run `50485974038`），线上回执 `sourceCommit` 一致，account release=`77e47e1b25889a06af23d00f`，SW=`phone-app-pwa-v322-77e47e1b25889a06af23d00f`。
 ## 第四轮接管窗口（新会话）进展
 
 - `7df7f36f`：赴约独立页 `chat/date/date.html` Header B 第一行右上恢复原稿 `OFFLINE` 状态与点击中英切换（OFFLINE ↔ [ 离线 ]），赴约设置改由右侧场景信息 `#sceneMeta` 打开。本地 `chat-light-surfaces-browser.mjs`、`encounter-browser.mjs` 通过。
@@ -79,4 +80,4 @@
 - 群聊机制浮层/成员资料/群聊记忆空间改为读写正式设置；群记忆空间可打开 `worldbook/memory/memory-legacy.html?view=groups&groupId=<id>`。
 - 运行时已接通旁观模式、共享群聊历史（只读取公开记忆）、成员单聊记忆同步（仅当前发言者本人、不视作其他成员已知）、允许角色私聊（正文写角色单聊，群内只留 `group_private` 指针并由原稿按钮进入）、秘密身份（成员级/群级别名与隐藏资料，禁私聊）、管理员/禁言（含旧 `meta` 回退）、群管理隐藏动作经 `GroupGovernance.apply` 校验写回、自动轮转总回合≤3。
 - 新增 gate49 自动发现回归 `tests/group-settings-runtime.browser.test.mjs`；`npm run test:group:governance` 103/103，`group-settings-alignment`、`group-settings-home`、`chat-group-generation`、`chat-rich-messages`、`settings-r3-chat-background`（8/8）、`chat-api-error-recovery`（25/25）、`chat-core-send-recovery`、`r4-packet-opened` 通过。
-- 边界：本地自动化与构建通过不等于真机/PWA 验收；未做真机，未达到 95/100 视觉签收。P0-04 `c515bb5f` 与本项提交尚未 push，线上 QA 仍为 `c8c74244...`（不含 P0-04/P0-05），未同步总控 Issue #10。
+- 边界：本地自动化与构建通过不等于真机/PWA 验收；未做真机，未达到 95/100 视觉签收。P0-04 `c515bb5f` 与 P0-05 `8a1ac8ce` 已推送并发布唯一 QA 站（run `50485974038`，回执 SHA `8a1ac8cef3d29e42922d4d48b4d4bbbc16b68e59`；account release=`77e47e1b25889a06af23d00f`；SW=`phone-app-pwa-v322-77e47e1b25889a06af23d00f`）。
