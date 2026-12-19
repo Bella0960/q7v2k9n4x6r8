@@ -1724,9 +1724,31 @@
         return /^(https?:\/\/|data:image\/|blob:)/i.test(value) ? value : '';
       }
 
+      // P0-11：通讯录按拼音/英文字母首字母分类；只显示实际存在的分区，
+      // 无法识别首字母的名称才归入 #。禁止写死具体联系人姓名。
+      var CONTACT_PINYIN_LETTERS = 'ABCDEFGHJKLMNOPQRSTWXYZ';
+      var CONTACT_PINYIN_BOUNDARIES = ['阿', '八', '嚓', '哒', '妸', '发', '旮', '哈', '丌', '咔', '垃', '妈', '拿', '噢', '趴', '七', '然', '撒', '他', '挖', '夕', '丫', '匝'];
+      var contactPinyinCollator = null;
+      try {
+        contactPinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin');
+      } catch (_) {
+        try { contactPinyinCollator = new Intl.Collator('zh-Hans-CN'); } catch (__) {}
+      }
       function initialLetter(name) {
-        var first = String(name || '').trim().charAt(0).toUpperCase();
-        return /^[A-Z]$/.test(first) ? first : '#';
+        var raw = String(name == null ? '' : name).trim();
+        if (raw && typeof raw.normalize === 'function') raw = raw.normalize('NFKC').trim();
+        if (!raw) return '#';
+        var first = raw.charAt(0).toUpperCase();
+        if (/^[A-Z]$/.test(first)) return first;
+        if (contactPinyinCollator && /[\u3400-\u9fff\uf900-\ufaff]/.test(first)) {
+          for (var i = 0; i < CONTACT_PINYIN_BOUNDARIES.length; i += 1) {
+            if (contactPinyinCollator.compare(first, CONTACT_PINYIN_BOUNDARIES[i]) < 0) {
+              return i === 0 ? '#' : CONTACT_PINYIN_LETTERS.charAt(i - 1);
+            }
+          }
+          return 'Z';
+        }
+        return '#';
       }
 
       function avatarMarkup(person, extraClass) {
