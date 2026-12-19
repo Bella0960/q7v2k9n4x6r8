@@ -637,6 +637,9 @@
     var mine = message.role === 'user' || message.from === 'me';
     var view = {
       mid: message.mid,
+      turnId: message.turnId ? String(message.turnId) : '',
+      speakerId: String(message.memberId || message.senderId || message.privateRoleId || ''),
+      heartCleared: message.heartCleared === true,
       from: mine ? 'me' : 'them',
       name: mine ? profile().name : String(message.name || message.authorName || fallbackName || ''),
       text: messagePlainText(message),
@@ -662,7 +665,7 @@
       view.translationLanguage = message.translationLanguage;
       view.translationHidden = !!message.translationHidden;
     }
-    if (typeof message.innerVoice === 'string' && message.innerVoice.trim()) {
+    if (message.heartCleared !== true && typeof message.innerVoice === 'string' && message.innerVoice.trim()) {
       view.innerVoice = message.innerVoice.trim().slice(0, 200);
     }
     if (message.quote && message.quote.text) {
@@ -823,6 +826,19 @@
     var state = global.__MAO_V21_R21_STATE__;
     if (!state) return;
     var views = rawList.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
+    // 同一轮生成可能拆成多条气泡：心声只绑定到该轮 turnId，不虚构逐条心声，也不跨轮读取最新记录。
+    var turnHearts = Object.create(null);
+    rawList.forEach(function (message) {
+      if (!message || message.hiddenInV21 === true || message.heartCleared === true) return;
+      var turnId = String(message.turnId || '');
+      var heart = typeof message.innerVoice === 'string' ? message.innerVoice.trim().slice(0, 200) : '';
+      if (turnId && heart && !turnHearts[turnId]) turnHearts[turnId] = heart;
+    });
+    views.forEach(function (view) {
+      if (view && view.from === 'them' && !view.heartCleared && !view.innerVoice && view.turnId && turnHearts[view.turnId]) {
+        view.innerVoice = turnHearts[view.turnId];
+      }
+    });
     if (streaming) {
       views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text, _streaming: true });
     }
@@ -872,6 +888,7 @@
       delete message.sampleTranslation;
       delete message.translationHidden;
       delete message.innerVoice;
+      message.heartCleared = true;
     });
   };
 
@@ -897,6 +914,7 @@
       delete message.translationAt;
       delete message.translationHidden;
       delete message.innerVoice;
+      message.heartCleared = true;
     });
     if (result && result.ok && prior) {
       try { await NS.releaseMessageMedia(conversation, prior); } catch (_) {}
@@ -1284,6 +1302,27 @@
       role: { id: String(role.id), name: speakerName },
       model: config.model
     };
+  };
+
+  // 按消息自身关联（优先消息内直接心声，其次同一 turnId 的正式心声历史），绝不读取“最新一条”代替。
+  NS.heartForMessage = function (message) {
+    if (!message || typeof message !== 'object') return '';
+    if (message.heartCleared === true) return '';
+    var direct = typeof message.innerVoice === 'string' ? message.innerVoice.trim() : '';
+    if (direct) return direct.slice(0, 200);
+    var turnId = String(message.turnId || '');
+    if (!turnId || !current || !global.ChatHeartPolicy ||
+        typeof global.ChatHeartPolicy.findByTurn !== 'function') return '';
+    var isGroup = current.type === 'group';
+    var speakerId = isGroup ? String(message.speakerId || message.memberId || '') : String(current.id);
+    if (!speakerId || (isGroup && speakerId === String(current.id))) return '';
+    var result = global.ChatHeartPolicy.findByTurn(global.localStorage, {
+      conversationId: String(current.id),
+      speakerId: speakerId,
+      isGroupChat: isGroup,
+      legacyRoleId: isGroup ? '' : String(current.id)
+    }, turnId);
+    return result && result.ok ? String(result.text || '').trim().slice(0, 200) : '';
   };
 
   NS.listFavorites = function () {
@@ -2040,7 +2079,7 @@
       if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
         context.system += '\n\n' + global.ChatHeartPolicy.buildPrompt({ isGroupChat: !!group });
       } else {
-        context.system += '\n\n[角色心声]\n心声不是每轮必需；仅在确有必要时，在整条回复最后另起一行输出一次 [心声:简短的内心念头]。不要解释标记，不替用户或其他成员发言。';
+        context.system += '\n\n[角色心声]\n每一轮角色回复都必须生成一条隐藏心声，在整条回复最后另起一行输出且只输出一次 [心声:简短的内心念头]。无论界面是否显示心声都不得省略；心声不得混入可见正文或译文，不要解释标记，不替用户或其他成员发言。';
       }
       var privacy = dynamicPrivacy(conversation, speaker, group);
       if (privacy && privacy.text) {
@@ -2114,8 +2153,12 @@
               typeof global.RoleStickerLibrary.stripStreamMarker === 'function') {
             shown = global.RoleStickerLibrary.stripStreamMarker(text);
           }
-          // 心声通过隐藏解密入口按需查看，不混入流式正文。
-          shown = String(shown || '').replace(/\[心声[:：][^\]]*\]?/g, '');
+          // 心声通过隐藏解密入口按需查看，不混入流式正文（兼顾全角/圆括号与未闭合的流式片段）。
+          shown = String(shown || '');
+          if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.stripMarkers === 'function') {
+            shown = global.ChatHeartPolicy.stripMarkers(shown);
+          }
+          shown = shown.replace(/(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：][^\]】］\)）]*[\]】］\)）]?/g, '');
           paint(conversation, generationAccountId, shown, speakerName);
         }
       });
@@ -2132,20 +2175,34 @@
       }
       var streamResult = result.streamResult || {};
       var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
-      if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
-        fullText = global.AIResponseParser.chatText(fullText).trim();
-      }
       var parsedHeartMarkers = { text: fullText, hearts: [] };
       try {
+        // 先读取原始返回（包括 JSON 里的 innerVoice 等兼容字段和正文末尾标记），
+        // 再让统一解析器提取正文，避免结构化返回的心声在 chatText 阶段被丢弃。
         if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.extractMarkers === 'function') {
           parsedHeartMarkers = global.ChatHeartPolicy.extractMarkers(fullText);
         } else {
-          var heartRegex = /\[心声[:：]([^\]]{1,200})\]/g;
+          var heartRegex = /(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：]\s*([^\]】］\)）]{1,200}?)\s*(?:\]|】|］|\)|）)/g;
           var heartMatch;
           while ((heartMatch = heartRegex.exec(fullText)) !== null) {
             if (String(heartMatch[1] || '').trim()) parsedHeartMarkers.hearts.push(String(heartMatch[1]).trim());
           }
           parsedHeartMarkers.text = fullText.replace(heartRegex, '').replace(/[ \t]+\n/g, '\n').replace(/\s+$/, '');
+        }
+        var replyForParser = String(parsedHeartMarkers.text || '');
+        if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
+          replyForParser = global.AIResponseParser.chatText(replyForParser).trim();
+        }
+        if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.extractMarkers === 'function') {
+          var parsedFromReply = global.ChatHeartPolicy.extractMarkers(replyForParser);
+          var combinedHearts = (parsedHeartMarkers.hearts || []).slice();
+          (parsedFromReply.hearts || []).forEach(function (heart) {
+            var value = String(heart || '').trim().slice(0, 200);
+            if (value && combinedHearts.indexOf(value) < 0) combinedHearts.push(value);
+          });
+          parsedHeartMarkers = { text: String(parsedFromReply.text || '').trim(), hearts: combinedHearts };
+        } else {
+          parsedHeartMarkers.text = String(replyForParser || '').trim();
         }
       } catch (_) { parsedHeartMarkers = { text: fullText, hearts: [] }; }
       fullText = String(parsedHeartMarkers.text || '').trim();
@@ -2244,7 +2301,7 @@
         var heartText = parsedHeartMarkers.hearts.join('\n').slice(0, 200);
         for (var hi = replies.length - 1; hi >= 0; hi--) {
           var heartReply = replies[hi];
-          if (heartReply && (heartReply.role === 'assistant' || heartReply.role === 'received' || heartReply.role === 'ai') && heartReply.type === 'text') {
+          if (heartReply && (heartReply.role === 'assistant' || heartReply.role === 'received' || heartReply.role === 'ai') && (!heartReply.type || heartReply.type === 'text')) {
             heartReply.innerVoice = heartText;
             break;
           }
@@ -2920,7 +2977,7 @@
       copy = clonePlainData(source) || { type: 'text', text: messagePlainText(source) };
       delete copy.mid; delete copy.time; delete copy.role; delete copy.from;
       ['hiddenInV21', 'favorite', 'favoritedAt', 'translation', 'translationLanguage', 'translationHidden',
-        'translationAt', 'innerVoice', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
+        'translationAt', 'innerVoice', 'heartCleared', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
         'turnId', 'bubbleIndex', 'bubbleCount', 'senderName', 'senderId', 'sendState', 'delivery',
         'packetStatus', 'opening', 'opened', 'memberId', 'meta'].forEach(function (key) { delete copy[key]; });
     }

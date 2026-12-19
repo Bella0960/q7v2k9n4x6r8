@@ -48,21 +48,144 @@
       encodeURIComponent(scope.speakerId);
   }
 
-  function extractMarkers(raw) {
-    var source = String(raw || '');
-    var regex = /\[心声[:：]([^\]]{1,200})\]/g;
+  var HEART_KEYS = {
+    innervoice: true,
+    innerthought: true,
+    innerthoughts: true,
+    innermonologue: true,
+    heart: true,
+    heartvoice: true,
+    heartthought: true,
+    voiceover: true,
+    '心声': true,
+    '心聲': true,
+    '内心独白': true,
+    '內心獨白': true,
+    '内心': true,
+    '內心': true
+  };
+
+  function normalizedHeartKey(key) {
+    return String(key == null ? '' : key).replace(/[\s_-]+/g, '').toLowerCase();
+  }
+
+  function isHeartKey(key) {
+    var rawKey = text(key);
+    if (HEART_KEYS[rawKey]) return true;
+    var normalized = normalizedHeartKey(rawKey);
+    return !!normalized && normalized !== '心声' && !!HEART_KEYS[normalized];
+  }
+
+  function collectHeartValue(value, out, depth) {
+    if (depth > 4 || out.length >= 6) return;
+    if (typeof value === 'string') {
+      var item = text(value);
+      if (item) pushHeart(out, item);
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach(function (entry) {
+        if (out.length < 6) collectHeartValue(entry, out, depth + 1);
+      });
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    ['text', 'content', 'voice', 'innerVoice', 'inner_voice', 'thought'].forEach(function (key) {
+      if (out.length >= 6) return;
+      if (Object.prototype.hasOwnProperty.call(value, key)) collectHeartValue(value[key], out, depth + 1);
+    });
+  }
+
+  function pushHeart(list, value) {
+    var item = text(value).slice(0, MAX_TEXT);
+    if (item && list.indexOf(item) < 0) list.push(item);
+  }
+
+  function collectJsonHearts(value, out, depth, inheritedHeart) {
+    if (depth > 4 || out.length >= 6) return;
+    if (typeof value === 'string') {
+      if (inheritedHeart) pushHeart(out, value);
+      return;
+    }
+    if (Array.isArray(value)) {
+      value.forEach(function (entry) {
+        collectJsonHearts(entry, out, depth + 1, inheritedHeart);
+      });
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    Object.keys(value).forEach(function (key) {
+      if (out.length >= 6) return;
+      var entry = value[key];
+      if (isHeartKey(key)) {
+        collectHeartValue(entry, out, depth + 1);
+        return;
+      }
+      // Some compatible gateways wrap the model JSON in data/result/response/reply.
+      collectJsonHearts(entry, out, depth + 1, inheritedHeart);
+    });
+  }
+
+  function parseJsonHeartFields(source) {
+    var trimmed = text(source);
+    if (!trimmed) return [];
+    var fenceMatch = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
+    if (fenceMatch) trimmed = trimText(fenceMatch[1]);
+    if (!trimmed || (trimmed.charAt(0) !== '{' && trimmed.charAt(0) !== '[')) return [];
+    var parsed;
+    try { parsed = JSON.parse(trimmed); } catch (_) { return []; }
     var hearts = [];
+    collectJsonHearts(parsed, hearts, 0, false);
+    return hearts;
+  }
+
+  function trimText(value) {
+    return String(value == null ? '' : value).trim();
+  }
+
+  function stripBracketHearts(raw, hearts) {
+    var source = String(raw || '');
+    var regex = /(?:\[|【|［|\(|（)\s*(?:心声|心聲)\s*[:：]\s*([^\]】］\)）]{1,200}?)\s*(?:\]|】|］|\)|）)/g;
     var match;
     regex.lastIndex = 0;
     while ((match = regex.exec(source)) !== null) {
       var value = text(match[1]);
-      if (value) hearts.push(value.slice(0, MAX_TEXT));
+      if (value) pushHeart(hearts, value);
     }
-    var cleaned = source.replace(regex, '')
+    return source.replace(regex, '')
       .replace(/[ \t]+\n/g, '\n')
       .replace(/\n{3,}/g, '\n\n')
       .replace(/\s+$/, '');
+  }
+
+  function extractMarkers(raw) {
+    var source = String(raw || '');
+    var hearts = parseJsonHeartFields(source);
+    var cleaned = stripBracketHearts(source, hearts);
     return { text: cleaned, hearts: hearts };
+  }
+
+  function stripMarkers(raw) {
+    return stripBracketHearts(raw, []);
+  }
+
+  function findByTurn(storage, options, turnId) {
+    var wanted = text(turnId);
+    if (!wanted) return { ok: false, code: 'turn', records: [], record: null, text: '' };
+    var history = readHistory(storage, options);
+    if (!history.ok) return { ok: false, code: history.code, records: [], record: null, text: '' };
+    var matched = history.records.filter(function (record) {
+      return text(record.turnId) === wanted;
+    });
+    var joined = matched.map(function (record) { return text(record.text); })
+      .filter(Boolean).join('\n').slice(0, MAX_TEXT);
+    return {
+      ok: true,
+      code: 'ok',
+      records: matched,
+      record: matched.length ? matched[matched.length - 1] : null,
+      text: joined
+    };
   }
 
   function normalizeRecord(item, scope, requireIdentity) {
@@ -240,8 +363,8 @@
       '【角色心声与人格一致性】',
       '心声是本轮发言者自己没有说出口的短暂念头，不是第二段对话，也不是旁白。',
       '严格遵循本轮已经加载的角色人设、世界书、记忆、关系和说话习惯，不为生成心声改变角色身份、价值观或表达方式。',
-      '心声不是每轮必需。只有当确实存在一个值得保留、且与可见回复不同的内心念头时才生成；没有必要时完全省略。',
-      '如需生成，在整条回复最后另起一行输出一次：[心声:简短的内心念头]。一次最多一条，不重复正文，也不代替正常回复。',
+      '每一轮角色回复都必须生成一条隐藏心声，无论界面是否显示心声，都不得省略或停止生成。',
+      '在整条回复最后另起一行输出且只输出一次：[心声:简短的内心念头]。心声必须单独放在该标记中，不混入可见回复正文或译文，不重复正文，也不代替正常回复。',
       '只表达角色自身可以合理知道的感受和判断；不替用户或其他成员猜心，不把猜测写成事实，不虚构已经发生的经历或已执行的现实动作。',
       '心声不得变成对用户的要求、压力或情绪操控；不要解释隐藏标记。'
     ];
@@ -253,6 +376,8 @@
 
   global.ChatHeartPolicy = Object.freeze({
     extractMarkers: extractMarkers,
+    stripMarkers: stripMarkers,
+    findByTurn: findByTurn,
     storageKey: storageKey,
     readHistory: readHistory,
     appendHearts: appendHearts,

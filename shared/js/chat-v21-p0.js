@@ -2266,16 +2266,26 @@
     };
     window.showInnerVoice = function (index) {
       var message = currentViewMessage(index);
-      var text = message && message.from === 'them' && typeof message.innerVoice === 'string'
-        ? message.innerVoice.trim() : '';
-      if (!message || message.from !== 'them' || !text) {
+      if (!message || message.from !== 'them') {
         copiedToast('这条消息没有可解密的心声');
         return;
+      }
+      var text = typeof message.innerVoice === 'string' && message.innerVoice.trim()
+        ? message.innerVoice.trim()
+        : '';
+      if (!text && runtime && typeof runtime.heartForMessage === 'function') {
+        text = String(runtime.heartForMessage(message) || '').trim();
       }
       clearInnerVoiceTimer();
       if (typeof window.closeOverlay === 'function') window.closeOverlay();
       innerVoiceState.mid = String(message.mid || '');
       innerVoiceState.text = text;
+      if (!text) {
+        showOverlay('<div class="sysheader"><span>INNER VOICE</span><span>ARCHIVE</span></div>' +
+          '<p class="b1-hint r20-inner-empty">暂无心声记录。</p>' +
+          '<button class="close" type="button" onclick="closeOverlay()">[ CLOSE ]</button>');
+        return;
+      }
       showOverlay('<div class="sysheader"><span>INNER VOICE</span><span>ARCHIVE</span></div>' +
         '<button type="button" class="inner-hint" onclick="decryptSpecial()">TAP TO DECRYPT INNER VOICE</button>' +
         '<div class="inner-voice" id="specialVoice" role="button" tabindex="0" aria-label="解密角色心声" ' +

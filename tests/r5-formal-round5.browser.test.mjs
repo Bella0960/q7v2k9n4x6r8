@@ -52,6 +52,7 @@ try {
       localStorage.setItem('api_active_profile', 'p1');
       localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'synthetic-key', model: 'mock-model', baseUrl: 'https://mock-maomao.test/v1' }));
       localStorage.setItem('sticker_libraries', '[]');
+      localStorage.setItem('v21_chat_settings_A', JSON.stringify({ chatPortraits: { role: true, self: false }, chatAvatar: true }));
     });
     const page = await context.newPage();
     const errors = []; page.on('pageerror', e => errors.push(String(e.message).slice(0, 180)));
@@ -83,10 +84,11 @@ try {
     await page.locator('#chatStream .r13-trans-box .message-translation').first().click();
     await page.waitForFunction(() => /早上好，我很好。/.test(document.querySelector('#chatStream .r13-trans-box')?.innerText || ''), null, { timeout: 5000 });
 
-    // P0-08：心声默认隐藏，入口可点开，50ms 逐字解密，重开重新隐藏
+    // P0-08：心声默认隐藏，入口为角色消息左侧头像，50ms 逐字解密，重开重新隐藏
     assert.equal(await page.locator('#chatStream .inner-voice').count(), 0, '普通聊天不得默认展示心声');
-    const heart = page.locator('#chatStream .chat-heart-entry');
-    assert.equal(await heart.count(), 1);
+    assert.equal(await page.locator('#chatStream .chat-heart-entry').count(), 0, '不得在消息底部常驻心声按钮');
+    const heart = page.locator('#chatStream .msg.them .chat-avatar-mini');
+    assert.equal(await heart.count(), 2);
     await heart.first().click();
     await page.locator('#overlay.active').waitFor({ timeout: 3000 });
     const voice = page.locator('#specialVoice');

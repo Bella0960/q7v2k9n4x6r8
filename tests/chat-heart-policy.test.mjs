@@ -137,10 +137,23 @@ test('failed storage writes and corrupted records fail closed without claiming s
   assert.equal(corrupted.getItem(policy.storageKey(options)), '{broken');
 });
 
-test('heart prompt is optional, persona-bound, and isolates group speakers', () => {
+test('heart markers also accept JSON innerVoice fields and bracket variants', () => {
+  const policy = createPolicy();
+  const json = policy.extractMarkers('```json\n{"text":"正文内容","innerVoice":"结构化心声"}\n```');
+  assert.equal(json.text.includes('结构化心声'), true);
+  assert.deepEqual(Array.from(json.hearts), ['结构化心声']);
+  const variants = policy.extractMarkers('正文\n【心声：全角心声】\n（心聲:繁体心声）');
+  assert.equal(variants.text, '正文');
+  assert.deepEqual(Array.from(variants.hearts), ['全角心声', '繁体心声']);
+  const turn = policy.findByTurn;
+  assert.equal(typeof turn, 'function');
+});
+
+test('heart prompt is mandatory every turn, persona-bound, and isolates group speakers', () => {
   const policy = createPolicy();
   const prompt = policy.buildPrompt({ isGroupChat: true });
-  assert.match(prompt, /不是每轮必需/);
+  assert.match(prompt, /每一轮角色回复都必须生成/);
+  assert.match(prompt, /无论界面是否显示心声/);
   assert.match(prompt, /角色人设、世界书、记忆/);
   assert.match(prompt, /每位成员的心声必须彼此隔离/);
   assert.match(prompt, /不得变成对用户的要求/);
