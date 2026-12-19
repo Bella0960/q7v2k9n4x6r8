@@ -644,7 +644,8 @@
     } catch (_) { return ''; }
   }
 
-  function selectGroupSpeaker(group, text, history) {
+  function selectGroupSpeaker(group, text, history, options) {
+    var followup = !!(options && options.followup);
     if (!group || !Array.isArray(group.members)) return null;
     var members = group.members.filter(function (member) {
       if (!member || member.id == null) return false;
@@ -671,7 +672,7 @@
         members: group.members,
         text: text || '',
         previousSpeakerId: previous,
-        isFollowup: false,
+        isFollowup: followup,
         allowFallback: true
       });
       if (selected && selected.member) return selected.member;
@@ -941,7 +942,9 @@
 
       if (current.type === 'group') {
         group = current.entity || findGroup(current.id);
-        var member = selectGroupSpeaker(group, options.text || '', history);
+        var member = selectGroupSpeaker(group, options.text || '', history, {
+          followup: options.groupFollowup === true
+        });
         if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
         speaker = groupMemberProfile(group, member);
         speakerName = speaker.displayName || speaker.name || member.name || '群成员';
@@ -957,6 +960,13 @@
         group: group
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
+      if (group && options.groupFollowup === true && Number(options.groupAutoDepth) > 0) {
+        context.system += '\n\n[自主接话回合 ' + Number(options.groupAutoDepth) + ']' +
+          '\n这是系统安排的自动接话，不是用户新发的消息。请接着最近一位群成员的话题说，' +
+          '当前发言者应当与上一位发言者不同，只输出你自己的 1-3 句群聊消息。' +
+          '如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。' +
+          '禁止把“继续”当成用户实际说的话。';
+      }
       var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
       if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
       var privacy = dynamicPrivacy(conversation, speaker, group);
@@ -1004,6 +1014,11 @@
       }
 
       if (conversation !== current) throw Error('CONVERSATION_CHANGED');
+      // 群自动接话时模型可用 [群聊结束] 收尾：控制标记不作为可见消息落库。
+      if (group && options.groupFollowup === true &&
+          !String(fullText).replace(/\[群聊结束\]/g, '').trim()) {
+        return null;
+      }
       var invite = allowInvite && /\[发起语音通话\]\s*$/.test(fullText);
       fullText = fullText.replace(/\[发起语音通话\]/g,'').trim();
       if (!fullText && invite) fullText = '[通话邀请]';
@@ -1058,10 +1073,89 @@
     }
   }
 
+  // 群聊自动往返编排：一次用户发言只在群设置开启时追加角色接话，
+  // 含首次回应在内硬顶 3 个角色回合；用户新发言或手动继续会开启新的一段。
+  var GROUP_AUTO_TOTAL_HARD_LIMIT = 3;
+  var groupChainToken = 0;
+
+  function groupAutoExtraTurns(group) {
+    var settings = group && group.settings && typeof group.settings === 'object' ? group.settings : {};
+    if (settings.autoTalkEnabled !== true) return 0;
+    if (Number.isFinite(Number(settings.autoTalkTotalRounds))) {
+      var total = Math.round(Number(settings.autoTalkTotalRounds));
+      return Math.max(0, Math.min(GROUP_AUTO_TOTAL_HARD_LIMIT, total)) - 1;
+    }
+    // 旧字段 autoTalkRounds 表示“首次回应后追加几轮”，历史合法值 0/1/2，默认 1。
+    var legacyExtra = Number(settings.autoTalkRounds);
+    if ([0, 1, 2].indexOf(legacyExtra) === -1) legacyExtra = 1;
+    return Math.min(GROUP_AUTO_TOTAL_HARD_LIMIT - 1, legacyExtra);
+  }
+
+  function groupCanAutoTalk(group) {
+    if (!group || !Array.isArray(group.members)) return false;
+    var now = Date.now();
+    var speakers = group.members.filter(function (member) {
+      if (!member || member.type === 'user' || member.isUser === true) return false;
+      if (member.muted === true) return false;
+      if (Number(member.mutedUntil) > now) return false;
+      return true;
+    });
+    return speakers.length >= 2;
+  }
+
+  function groupFollowupDelayMs(group) {
+    var configured = Number(group && group.settings && group.settings.autoTalkDelayMs);
+    if (Number.isFinite(configured) && configured >= 0) return configured;
+    return 800;
+  }
+
+  async function runGroupAutoFollowups(conversationId, token) {
+    var generated = 0;
+    var group = current && current.id === conversationId ? current.entity : findGroup(conversationId);
+    var extra = groupAutoExtraTurns(group);
+    if (extra <= 0 || !groupCanAutoTalk(group)) return 0;
+
+    for (var depth = 1; depth <= extra; depth++) {
+      if (token !== groupChainToken) break;
+      if (!current || current.id !== conversationId || current.type !== 'group') break;
+
+      var latest = findGroup(conversationId);
+      if (latest) {
+        group = latest;
+        current.entity = latest;
+      }
+      if (groupAutoExtraTurns(group) < depth || !groupCanAutoTalk(group)) break;
+
+      var delay = groupFollowupDelayMs(group);
+      if (delay > 0) {
+        await new Promise(function (resolve) { setTimeout(resolve, delay); });
+      }
+      if (token !== groupChainToken) break;
+      if (!current || current.id !== conversationId || current.type !== 'group') break;
+
+      try {
+        var followup = await runGeneration({
+          text: '',
+          groupFollowup: true,
+          groupAutoDepth: depth
+        });
+        // 模型输出 [群聊结束] 或本轮无可见正文时自然收尾，不报错、不硬聊。
+        if (!followup) break;
+        generated += 1;
+        NS.refresh();
+      } catch (error) {
+        // 自动接话失败时保留此前已生成消息并停止连锁，不重复写用户消息。
+        break;
+      }
+    }
+    return generated;
+  }
+
   NS.sendText = async function (text, options) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     text = String(text || '').trim();
     if (!text || busy) return { ok: false, code: busy ? 'BUSY' : 'EMPTY' };
+    var chainToken = ++groupChainToken;
 
     var quote = options && options.quote ? options.quote : null;
     var conversationId = current.id;
@@ -1096,7 +1190,11 @@
 
     try {
       var reply = await runGeneration({ text: text });
-      return { ok: true, persisted: true, reply: reply };
+      var groupFollowups = 0;
+      if (reply && current && current.type === 'group' && chainToken === groupChainToken) {
+        groupFollowups = await runGroupAutoFollowups(conversationId, chainToken);
+      }
+      return { ok: true, persisted: true, reply: reply, groupFollowups: groupFollowups };
     } catch (error) {
       var reason = error && error.message || 'GENERATION_FAILED';
       await markUserSendFailed(conversationId, userMessage.mid, reason);
@@ -1140,6 +1238,30 @@
       await markUserSendFailed(conversationId, mid, reason);
       NS.refresh();
       return { ok: false, code: reason, retryMid: String(mid) };
+    }
+  };
+
+  // 群聊达到自动上限后，由用户手动“继续生成”：追加一条角色接话。
+  // 手动触发是新的一段，不依赖 autoTalkEnabled，也不在此再次自动连锁。
+  NS.continueGroup = async function () {
+    if (!current || current.type !== 'group') return { ok: false, code: 'NOT_GROUP' };
+    if (busy) return { ok: false, code: 'BUSY' };
+    if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    var conversationId = current.id;
+    var token = ++groupChainToken;
+    try {
+      var reply = await runGeneration({
+        text: '',
+        groupFollowup: true,
+        manualContinue: true,
+        groupAutoDepth: 1
+      });
+      if (token !== groupChainToken) return { ok: false, code: 'SUPERSEDED' };
+      NS.refresh();
+      return { ok: true, persisted: true, reply: reply };
+    } catch (error) {
+      NS.refresh();
+      return { ok: false, code: error && error.message || 'GROUP_CONTINUE_FAILED' };
     }
   };
 

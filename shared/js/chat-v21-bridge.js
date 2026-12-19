@@ -1063,8 +1063,28 @@
     window.__maoRetryFromOverlay = function () { return performRetry(); };
 
     var sending = false;
+    window.manualGroupContinue = function () {
+      if (!runtime || typeof runtime.continueGroup !== 'function') {
+        reportChatError('RUNTIME_UNAVAILABLE');
+        return Promise.resolve({ ok: false, code: 'RUNTIME_UNAVAILABLE' });
+      }
+      if (sending || runtime.isBusy()) return Promise.resolve({ ok: false, code: 'BUSY' });
+      sending = true;
+      return runtime.continueGroup().then(function (result) {
+        if (!result || result.ok === false) {
+          reportChatError(result && result.code || 'GROUP_CONTINUE_FAILED');
+        }
+        return result;
+      }).finally(function () { sending = false; });
+    };
+
     window.sendMsg = async function (event) {
       if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      // 兼容旧版编程式调用：群聊“手动继续”只触发一次角色接话，不读取输入框。
+      if (event && typeof event === 'object' && typeof event.preventDefault !== 'function') {
+        if (event.manualContinue) return window.manualGroupContinue();
+        return { ok: false, code: 'UNSUPPORTED_PROGRAMMATIC_SEND' };
+      }
       var input = document.getElementById('messageInput');
       var text = input ? input.value.trim() : '';
       if (!text) return;
