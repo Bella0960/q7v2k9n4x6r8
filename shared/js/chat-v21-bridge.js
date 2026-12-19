@@ -1076,6 +1076,36 @@
     window.retryFailedMessage = function (mid) { return performRetry(mid); };
     window.__maoRetryFromOverlay = function () { return performRetry(); };
 
+    // 重玩：调用运行时重新生成上一条 AI 回复；成功后才由运行时替换旧回复。
+    window.__maoReplayLast = async function (mid) {
+      if (!runtime || typeof runtime.regenerateReply !== 'function') {
+        reportChatError('RUNTIME_UNAVAILABLE');
+        return { ok: false, code: 'RUNTIME_UNAVAILABLE' };
+      }
+      var convId = activeConversationId();
+      if (sendingByConversation[convId] || retryInFlight ||
+          (runtime.isBusy && runtime.isBusy(convId || undefined))) {
+        if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
+        return { ok: false, code: 'BUSY' };
+      }
+      if (convId) sendingByConversation[convId] = true;
+      try {
+        var result = await runtime.regenerateReply(mid);
+        var stillOnSame = activeConversationId() === convId;
+        if (stillOnSame && (!result || result.ok === false) && !(result && result.silent)) {
+          reportChatError(result && result.code || 'REPLAY_FAILED');
+        } else if (stillOnSame && result && result.ok === true && typeof window.toast === 'function') {
+          window.toast('已重玩本轮回复');
+        }
+        return result;
+      } catch (_) {
+        if (activeConversationId() === convId) reportChatError('REPLAY_FAILED');
+        return { ok: false, code: 'REPLAY_FAILED' };
+      } finally {
+        if (convId) delete sendingByConversation[convId];
+      }
+    };
+
     window.manualGroupContinue = function () {
       if (!runtime || typeof runtime.continueGroup !== 'function') {
         reportChatError('RUNTIME_UNAVAILABLE');
@@ -1446,7 +1476,10 @@
       });
     };
 
-    var persistableOutgoingTypes = new Set(['voice', 'location', 'card', 'sticker']);
+    var persistableOutgoingTypes = new Set([
+      'voice', 'location', 'card', 'sticker', 'todo', 'momentShare', 'gameResult',
+      'anniversary', 'gift', 'narration', 'music', 'musicShare', 'music_invite', 'poll', 'chain', 'family'
+    ]);
     if (typeof window.appendChatMessage === 'function') {
       var originalAppendChatMessage = window.appendChatMessage;
       window.appendChatMessage = function (message, contact) {

@@ -66,3 +66,9 @@
 
 - 设置 01–13 全部接入正式业务键；本轮修复 05 外观设置中的聊天背景在 r21 被 p0 背景选择器空值清理覆盖的问题（全局背景真实生效、单聊单独背景优先、刷新保持）。
 - 新增 gate49 自动发现回归 `tests/settings-r3-chat-background.browser.test.mjs`（8 项）；R3 设置专项浏览器测试全部通过（除需外部归档环境变量的 `settings-r3-source`）。
+
+## P0-04 聊天功能菜单及富消息（2026-12-19）
+
+- 重玩、直播间已接管；群投票/接龙/礼物/纪念日/旁白/音乐分享恢复专用消息结构（`group_poll`、`group_chain`、`gift`、`anniversary`、`narration`、`music`，兼容 `music_invite`），不再写文本占位；群投票/接龙的选项投票、加入/编辑、结束状态与礼物签收均原子写回 `chat_history` 并刷新恢复。
+- 贴纸（自定义贴纸库 `stickerId`）、引用（`quote`）、收藏（`favorite` + `listFavorites`）、转发（`forwardMessage`：媒体保留字段，互动类按原稿降级可读文本）、待办（`todo` due/note/done + `toggleTodo`）、朋友圈分享（`momentShare` author/date/excerpt）、一起听歌（旧版 `music_invite` 渲染 LISTEN TOGETHER）逐项核对；新增 `tests/chat-rich-messages.browser.test.mjs`。
+- 仍未完成：照片/本地文件上传持久媒体库（blob 边界）、真实群游戏入口边界、P0-05 群聊设置运行时接线、真机/PWA 验收；此前矩阵“尚未完成的真实缺口”第 2 条中除上述边界外均已关闭。

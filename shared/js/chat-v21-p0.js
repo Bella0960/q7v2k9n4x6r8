@@ -1826,35 +1826,37 @@
     };
     function forwardFormal(index) {
       var m = currentViewMessage(index);
-      var st = window.__MAO_V21_R21_STATE__ || {};
-      if (!m) return;
-      var contacts = runtime && runtime.listContacts ? runtime.listContacts() : { roles: [], groups: [] };
-      var targets = (contacts.roles || []).concat(contacts.groups || []).filter(function (c) { return c && String(c.id) !== String(st.activeId || ''); });
+      var active = activeConversation();
+      if (!m || !m.mid) return;
+      if (!runtime || typeof runtime.forwardMessage !== 'function') {
+        auditUnavailable('转发', '转发运行时不可用，请稍后重试。');
+        return;
+      }
+      var contacts = runtime.listContacts ? runtime.listContacts() : { roles: [], groups: [] };
+      var targets = (contacts.roles || []).concat(contacts.groups || []).filter(function (c) {
+        return c && (!active || String(c.id) !== String(active.id));
+      });
       if (!targets.length) { auditUnavailable('转发', '当前没有其他可转发的角色或群聊。'); return; }
-      var text = m.text || (m.type === 'voice' ? ('[语音] ' + (m.transcript || '')) : '[消息]');
+      window.__v21ForwardSourceMid = String(m.mid);
       var html = '<div class="sysheader"><span>FORWARD</span><span>SELECT</span></div>';
       targets.forEach(function (c, i) {
-        html += '<button class="add-option" onclick="window.v21ForwardTo(' + JSON.stringify(String(c.id)).replace(/"/g, '&quot;') + ',' + JSON.stringify(String(c.name || '')).replace(/"/g, '&quot;') + ',' + JSON.stringify(String(text)).replace(/"/g, '&quot;') + ')">' + esc(c.name || '未命名') + '<span class="mono idx">' + String(i + 1).padStart(2, '0') + '</span></button>';
+        html += '<button class="add-option" onclick="window.v21ForwardTo(' + JSON.stringify(String(c.id)).replace(/"/g, '&quot;') + ',' + JSON.stringify(String(c.name || '')).replace(/"/g, '&quot;') + ')">' + esc(c.name || '未命名') + '<span class="mono idx">' + String(i + 1).padStart(2, '0') + '</span></button>';
       });
       html += '<div class="actions"><button class="close" onclick="closeOverlay()">[ CANCEL ]</button></div>';
       showOverlay(html);
     }
-    window.v21ForwardTo = function (targetId, targetName, text) {
+    window.v21ForwardTo = function (targetId, targetName) {
+      var sourceMid = window.__v21ForwardSourceMid;
+      window.__v21ForwardSourceMid = '';
       closeOverlay();
-      var entry = { mid: 'mid_fwd_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), role: 'user', from: 'me', type: 'text', text: '[转发] ' + String(text || ''), time: Date.now() };
-      var done = function () { copiedToast('已转发给 ' + targetName); };
-      if (window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf === 'function') {
-        window.ChatHistoryAtomic.appendManyIf(String(targetId), [entry], null, []).then(function (res) {
-          if (res && res.ok !== false) done(); else auditUnavailable('转发', '转发未保存，请稍后重试。');
-        }).catch(function () { auditUnavailable('转发', '转发未保存，请稍后重试。'); });
+      if (!sourceMid || !runtime || typeof runtime.forwardMessage !== 'function') {
+        auditUnavailable('转发', '转发运行时不可用，请稍后重试。');
         return;
       }
-      try {
-        var key = 'chat_history_' + String(targetId);
-        var list = JSON.parse(localStorage.getItem(key) || '[]');
-        if (!Array.isArray(list)) list = [];
-        list.push(entry); localStorage.setItem(key, JSON.stringify(list)); done();
-      } catch (_) { auditUnavailable('转发', '转发未保存，请稍后重试。'); }
+      runtime.forwardMessage(sourceMid, targetId).then(function (res) {
+        if (!res || res.ok === false) { auditUnavailable('转发', '转发未保存，请稍后重试。'); return; }
+        copiedToast('已转发给 ' + targetName);
+      }).catch(function () { auditUnavailable('转发', '转发未保存，请稍后重试。'); });
     };
     var prevExtraMessageAction = window.extraMessageAction;
     window.extraMessageAction = function (index, action) {
@@ -2017,21 +2019,31 @@
       }
       auditUnavailable('功能', '该入口暂无对应本地业务。');
     };
+    function r4AnniversaryDays(dateStr) {
+      if (!dateStr) return '';
+      var target = new Date(dateStr + 'T00:00:00');
+      if (isNaN(target.getTime())) return '';
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var diff = Math.round((target - today) / 86400000);
+      if (diff > 0) return '还有 ' + diff + ' 天';
+      if (diff < 0) return '已过去 ' + Math.abs(diff) + ' 天';
+      return '就是今天';
+    }
     window.v21R4SendAnni = function () {
       var nameEl = document.getElementById('r4AnniName'), dateEl = document.getElementById('r4AnniDate'), errEl = document.getElementById('r4AnniError');
       var name = nameEl ? nameEl.value.trim() : '', date = dateEl ? dateEl.value : '';
       if (!name || !date) { if (errEl) errEl.textContent = '请填写纪念日名称与日期。'; return; }
-      runtime.appendOutgoing({ type: 'text', text: '【纪念日】' + name + ' · ' + date }).then(function (saved) {
+      runtime.appendOutgoing({ type: 'anniversary', text: name, anniversary: { name: name, date: date, daysText: r4AnniversaryDays(date) } }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '未保存，请重试。'; return; }
         closeOverlay(); toast('纪念日已发送');
-      });
+      }).catch(function () { if (errEl) errEl.textContent = '未保存，请重试。'; });
     };
     window.v21R4SendGift = function (i) {
       var g = (window.__r4Gifts || [])[i]; if (!g) return;
-      runtime.appendOutgoing({ type: 'text', text: '【礼物】' + g }).then(function (saved) {
+      runtime.appendOutgoing({ type: 'gift', text: g, gift: { name: g, tag: g } }).then(function (saved) {
         if (!saved || saved.ok === false) { toast('礼物未保存，请重试'); return; }
         closeOverlay(); toast('礼物已送出');
-      });
+      }).catch(function () { toast('礼物未保存，请重试'); });
     };
 
     /* 聊天功能菜单：保留原 index 编号，全部指向正式本地业务 */
@@ -2060,10 +2072,10 @@
       var n = document.getElementById('r4SongName'), a = document.getElementById('r4SongArtist'), e = document.getElementById('r4SongError');
       var name = n ? n.value.trim() : ''; if (!name) { if (e) e.textContent = '请输入歌曲名称。'; return; }
       var artist = a ? a.value.trim() : '';
-      runtime.appendOutgoing({ type: 'text', text: '🎵 分享歌曲：' + name + (artist ? ' — ' + artist : '') }).then(function (saved) {
+      runtime.appendOutgoing({ type: 'music', text: name, trackName: name, artist: artist, music: { trackName: name, artist: artist } }).then(function (saved) {
         if (!saved || saved.ok === false) { if (e) e.textContent = '未保存，请重试。'; return; }
         closeOverlay(); toast('音乐已分享');
-      });
+      }).catch(function () { if (e) e.textContent = '未保存，请重试。'; });
     };
     window.v21R4Narration = function () {
       showOverlay('<div class="sysheader"><span>NARRATION</span><span>WRITE</span></div>' +
@@ -2074,7 +2086,165 @@
     window.v21R4SendNarration = function () {
       var el = document.getElementById('r4NarrText'); var text = el ? el.value.trim() : '';
       if (!text) return;
-      runtime.appendOutgoing({ type: 'text', text: '（' + text + '）' }).then(function (saved) { if (saved && saved.ok !== false) closeOverlay(); });
+      runtime.appendOutgoing({ type: 'narration', text: text }).then(function (saved) {
+        if (!saved || saved.ok === false) { toast('旁白未保存，请重试'); return; }
+        closeOverlay(); toast('旁白已发送');
+      }).catch(function () { toast('旁白未保存，请重试'); });
+    };
+    function r4ActiveGroup() {
+      var active = activeConversation();
+      return active && active.type === 'group' ? active : null;
+    }
+    window.composeGroupInteraction = function (type) {
+      if (!r4ActiveGroup() || (type !== 'poll' && type !== 'chain')) { toast('当前会话不可发起群互动'); return; }
+      showOverlay('<div class="sysheader"><span>' + (type === 'poll' ? 'POLL' : 'CHAIN') + '</span><span>ARCHIVE</span></div>' +
+        '<input id="interactionTitle" maxlength="160" placeholder="' + (type === 'poll' ? '投票问题' : '接龙主题') + '">' +
+        (type === 'poll' ? '<textarea id="interactionOptions" maxlength="800" placeholder="每行一个选项"></textarea>' : '') +
+        '<p id="v21GroupStatus" role="status" class="sub" style="min-height:18px"></p>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R4SendGroupInteraction(\'' + type + '\')">[ CREATE ]</button></div>');
+    };
+    window.v21R4SendGroupInteraction = function (type) {
+      if (!r4ActiveGroup() || (type !== 'poll' && type !== 'chain')) return;
+      var statusEl = document.getElementById('v21GroupStatus');
+      var setStatus = function (text) { if (statusEl) statusEl.textContent = text; else toast(text); };
+      var titleEl = document.getElementById('interactionTitle');
+      var text = titleEl ? titleEl.value.trim() : '';
+      if (!text) { setStatus('请输入主题。'); return; }
+      var payload;
+      if (type === 'poll') {
+        var optionsEl = document.getElementById('interactionOptions');
+        var options = (optionsEl ? optionsEl.value : '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+        if (options.length < 2 || options.length > 8 || new Set(options).size !== options.length || options.some(function (x) { return x.length > 80; })) {
+          setStatus('请填写 2–8 个不重复选项，每项不超过 80 字。'); return;
+        }
+        payload = { type: 'group_poll', text: text, poll: { question: text, options: options, votes: {}, closed: false } };
+      } else {
+        payload = { type: 'group_chain', text: text, chain: { title: text, entries: [], closed: false } };
+      }
+      runtime.appendOutgoing(payload).then(function (saved) {
+        if (!saved || saved.ok === false) { setStatus('未保存，请重试。'); return; }
+        closeOverlay(); toast(type === 'poll' ? '群投票已发送' : '群接龙已创建');
+      }).catch(function () { setStatus('未保存，请重试。'); });
+    };
+    window.groupInteractionHTML = function (m, i) {
+      var isGroup = !!r4ActiveGroup();
+      var allowed = isGroup && !m.closed;
+      var canClose = allowed && m.from === 'me';
+      var options = (m.options || []).map(function (n, j) {
+        return '<button class="setting-row" ' + (allowed ? '' : 'disabled') + ' aria-pressed="' + (m.vote === j) + '" onclick="voteDemo(' + i + ',' + j + ')">' +
+          '<span>' + esc(n) + '</span><span class="value">[ ' + (m.vote === j ? '01' : '00') + ' ]</span></button>';
+      }).join('');
+      var entries = (m.entries || []).map(function (v, j) {
+        return '<p>' + String(j + 1).padStart(2, '0') + '　' + esc(v) + '</p>';
+      }).join('');
+      return '<div class="interaction-paper"><span class="mono muted">' + (m.type === 'poll' ? 'POLL' : 'CHAIN') + ' / ARCHIVE</span>' +
+        '<p>' + esc(m.text) + '</p>' +
+        (m.type === 'poll' ? options : entries + (allowed ? '<button class="mono" onclick="joinDemoChain(' + i + ')">[ ' + (m.joined ? ' EDIT ' : ' JOIN ') + ' ]</button>' : '')) +
+        '<div class="sub">' + (m.closed ? '[ 已结束 ]' : (canClose ? '<button onclick="endDemoInteraction(' + i + ')">[ CLOSE ]</button>' : '')) + '</div></div>';
+    };
+    window.voteDemo = function (i, j) {
+      if (!r4ActiveGroup()) return;
+      var m = currentViewMessage(i);
+      if (!m || m.type !== 'poll' || m.closed || !m.mid || !runtime || typeof runtime.votePoll !== 'function') return;
+      runtime.votePoll(m.mid, j).then(function (res) {
+        if (!res || res.ok === false) toast('投票未保存，请重试');
+      }).catch(function () { toast('投票未保存，请重试'); });
+    };
+    window.joinDemoChain = function (i) {
+      if (!r4ActiveGroup()) return;
+      var m = currentViewMessage(i);
+      if (!m || m.type !== 'chain' || m.closed || !m.mid) return;
+      showOverlay('<div class="sysheader"><span>CHAIN</span><span>JOIN</span></div>' +
+        '<input id="chainEntry" maxlength="160" placeholder="我的内容" value="' + esc(m.selfText || '') + '">' +
+        '<p id="v21ChainStatus" class="sub" role="status" style="min-height:18px"></p>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
+        '<button type="button" class="primary" onclick="window.saveChain(' + i + ')">[ JOIN ]</button></div>', true);
+    };
+    window.saveChain = function (i) {
+      var m = currentViewMessage(i);
+      var input = document.getElementById('chainEntry');
+      var statusEl = document.getElementById('v21ChainStatus');
+      var value = input ? input.value.trim() : '';
+      if (!value) { if (statusEl) statusEl.textContent = '请输入接龙内容。'; return Promise.resolve({ ok: false, code: 'EMPTY_CHAIN_ENTRY' }); }
+      if (!m || m.type !== 'chain' || m.closed || !m.mid || !runtime || typeof runtime.joinChain !== 'function') {
+        return Promise.resolve({ ok: false, code: 'INVALID_CHAIN' });
+      }
+      return runtime.joinChain(m.mid, value).then(function (res) {
+        if (!res || res.ok === false) { if (statusEl) statusEl.textContent = '接龙未保存，请重试。'; return res || { ok: false }; }
+        closeOverlay(); toast('已加入群接龙'); return res;
+      }).catch(function () {
+        if (statusEl) statusEl.textContent = '接龙未保存，请重试。';
+        return { ok: false, code: 'WRITE_FAILED' };
+      });
+    };
+    window.endDemoInteraction = function (i) {
+      var m = currentViewMessage(i);
+      if (!m || (m.type !== 'poll' && m.type !== 'chain') || m.closed || !m.mid) return;
+      if (m.from !== 'me') { toast('只有发起人可以结束此互动'); return; }
+      var finish = function () {
+        runtime.closeInteraction(m.mid).then(function (res) {
+          if (!res || res.ok === false) toast('结束状态未保存，请重试');
+        }).catch(function () { toast('结束状态未保存，请重试'); });
+      };
+      if (typeof window.confirmAction === 'function') window.confirmAction('结束此互动？', '结束后不可再投票或接龙。', finish);
+      else finish();
+    };
+    window.acceptSpecial = function (i) {
+      var m = currentViewMessage(i);
+      if (!m || !m.mid || (m.type !== 'gift' && m.type !== 'family') || m.from !== 'them') return;
+      if (!runtime || typeof runtime.acceptGift !== 'function') { toast('签收状态未保存，请重试'); return; }
+      runtime.acceptGift(m.mid).then(function (res) {
+        if (!res || res.ok === false) { toast('签收状态未保存，请重试'); return; }
+        closeOverlay(); toast(m.type === 'family' ? '已激活' : '已签收');
+      }).catch(function () { toast('签收状态未保存，请重试'); });
+    };
+    window.b2ToggleTodo = function (i) {
+      var m = currentViewMessage(i);
+      if (!m || m.type !== 'todo' || !m.mid || !runtime || typeof runtime.toggleTodo !== 'function') return;
+      runtime.toggleTodo(m.mid).then(function (res) {
+        if (!res || res.ok === false) { toast('待办状态未保存，请重试'); return; }
+        if (typeof window.b2Detail === 'function') window.b2Detail(i);
+      }).catch(function () { toast('待办状态未保存，请重试'); });
+    };
+    var prevChatQuoteText = window.chatQuoteText;
+    window.chatQuoteText = function (m) {
+      if (!m || typeof m !== 'object') return '';
+      if (m.type === 'group_poll' || m.type === 'poll') {
+        var p = m.poll && typeof m.poll === 'object' ? m.poll : {};
+        return '[ 投票 ] ' + String(p.question || m.text || '');
+      }
+      if (m.type === 'group_chain' || m.type === 'chain') {
+        var c = m.chain && typeof m.chain === 'object' ? m.chain : {};
+        return '[ 接龙 ] ' + String(c.title || m.text || '');
+      }
+      if (m.type === 'gift' || m.type === 'family') {
+        var g = m.gift && typeof m.gift === 'object' ? m.gift : {};
+        return '[ 礼物 ] ' + String(g.name || m.text || '');
+      }
+      if (m.type === 'anniversary') {
+        var a = m.anniversary && typeof m.anniversary === 'object' ? m.anniversary : {};
+        return '[ 纪念日 ] ' + String(a.name || m.text || '') + (a.date || m.date ? ' · ' + String(a.date || m.date) : '');
+      }
+      if (m.type === 'narration') return '（' + String(m.text || '') + '）';
+      if (m.type === 'music' || m.type === 'music_invite' || m.type === 'musicShare') {
+        var mu = m.music && typeof m.music === 'object' ? m.music : {};
+        var track = String(mu.trackName || mu.name || m.trackName || m.text || '');
+        var artist = String(mu.artist || m.artist || '');
+        return '《' + track + '》' + (artist ? ' — ' + artist : '');
+      }
+      if (m.type === 'todo') {
+        var items = m.todo && Array.isArray(m.todo.items) ? m.todo.items : [];
+        return '[ 待办 ] ' + String(m.text || items.map(function (x) { return x && x.text || ''; }).filter(Boolean).join(' / '));
+      }
+      if (m.type === 'momentShare') return '[ 朋友圈分享 ] ' + String(m.text || '');
+      if (m.type === 'gameResult') return '[ 游戏结果 ] ' + String(m.text || '');
+      if (m.type === 'card') {
+        var card = m.card && typeof m.card === 'object' ? m.card : {};
+        return '[ 名片 ] ' + String(m.text || card.name || m.name || '');
+      }
+      if (typeof prevChatQuoteText === 'function') return prevChatQuoteText.call(this, m);
+      return String(m.text || '[ 消息 ]');
     };
     window.extraMatrixAction = function (i) {
       closeMatrix();
@@ -2083,42 +2253,41 @@
       if (i === 2) { return window.chatStickerMenu(); }
       if (i === 3) { return window.b1VoiceInput(); }
       if (i === 4) { return window.openRoleDate('chat'); }
+      if (i === 5) {
+        var replay = function () {
+          if (window.__maoReplayLast) return window.__maoReplayLast();
+          auditUnavailable('重玩', '重玩运行时不可用，原回复未修改。');
+        };
+        if (typeof window.confirmAction === 'function') window.confirmAction('重玩上一条回复？', '将基于当前上下文重新生成，新回复成功后才替换旧回复。', replay);
+        else replay();
+        return;
+      }
       if (i === 6) { window.composeSpecial('anniversary'); return; }
       if (i === 7) { window.v21R4Narration(); return; }
+      if (i === 8) {
+        var liveActive = activeConversation();
+        if (!liveActive || liveActive.type !== 'role') { auditUnavailable('直播间', '直播间仅支持角色单聊入口。'); return; }
+        try { localStorage.setItem('phone_current_contact', String(liveActive.id)); } catch (_) {}
+        location.href = '../../companion/live.html';
+        return;
+      }
       if (i === 9) { return window.showChatModeMenu(); }
       if (i === 10) { return window.v19GenerateReply(); }
       var active = activeConversation();
-      if (i === 11 && active && active.type === 'group') {
-        showOverlay('<div class="sysheader"><span>GROUP POLL</span><span>LOCAL</span></div>' +
-          '<label class="archive-field">投票问题<input id="r4PollQ" maxlength="60" placeholder="比如：周末去哪"></label>' +
-          '<label class="archive-field">选项（每行一个）<textarea id="r4PollOpts" rows="4" placeholder="选项一&#10;选项二"></textarea></label>' +
-          '<div class="actions"><button type="button" onclick="window.v21R4Menu()">[ BACK ]</button>' +
-          '<button type="button" class="primary" onclick="window.v21R4SendPoll()">[ SEND ]</button></div>', true);
+      if (i === 11) {
+        if (active && active.type === 'group') window.composeGroupInteraction('poll');
+        else auditUnavailable('群投票', '群投票仅支持群聊。');
         return;
       }
-      if (i === 12 && active && active.type === 'group') {
-        var cur = readJSON('v21_group_chain_' + active.id, []);
-        var lines = ['1. ' + (profileName() || '我')].concat((Array.isArray(cur) ? cur : []).map(function (x, k) { return (k + 2) + '. ' + x; }));
-        runtime.appendOutgoing({ type: 'text', text: '【群接龙】\n' + lines.join('\n') }).then(function (saved) {
-          if (saved && saved.ok !== false) {
-            cur = Array.isArray(cur) ? cur : []; cur.push(profileName() || '我'); writeJSON('v21_group_chain_' + active.id, cur);
-            toast('已加入群接龙');
-          }
-        });
+      if (i === 12) {
+        if (active && active.type === 'group') window.composeGroupInteraction('chain');
+        else auditUnavailable('群接龙', '群接龙仅支持群聊。');
         return;
       }
-      if (i === 13) { window.startCall('voice'); return; }
+      if (i === 13 && active && active.type === 'group') { window.startCall('voice'); return; }
       if (prevExtraMatrix) return prevExtraMatrix.apply(this, arguments);
     };
-    window.v21R4SendPoll = function () {
-      var qEl = document.getElementById('r4PollQ'), oEl = document.getElementById('r4PollOpts');
-      var q = qEl ? qEl.value.trim() : '';
-      var opts = (oEl ? oEl.value : '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
-      if (!q || opts.length < 2) { toast('请填写问题与至少两个选项'); return; }
-      runtime.appendOutgoing({ type: 'text', text: '【群投票】' + q + '\n' + opts.map(function (o, k) { return String.fromCharCode(65 + k) + '. ' + o; }).join('\n') }).then(function (saved) {
-        if (saved && saved.ok !== false) { closeOverlay(); toast('群投票已发送'); }
-      });
-    };
+    window.v21R4SendPoll = function () { return window.v21R4SendGroupInteraction('poll'); };
     window.v21R4Menu = function () { closeOverlay(); if (typeof window.toggleMatrix === 'function') { var m = document.getElementById('matrix'); if (m && !m.classList.contains('active')) window.toggleMatrix(); } };
 
     /* ===== 第四轮：朋友圈发布者数据源（正式本人 + 角色库，替换 UNA/AKI/AMBER 样机） ===== */

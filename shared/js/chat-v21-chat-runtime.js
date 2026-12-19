@@ -174,6 +174,42 @@
         return '';
       }).filter(Boolean).join('\n');
     }
+    if (message.type === 'group_poll' || message.type === 'poll') {
+      var poll = message.poll && typeof message.poll === 'object' ? message.poll : {};
+      return '[投票] ' + String(poll.question || message.text || '');
+    }
+    if (message.type === 'group_chain' || message.type === 'chain') {
+      var chain = message.chain && typeof message.chain === 'object' ? message.chain : {};
+      return '[接龙] ' + String(chain.title || message.text || '');
+    }
+    if (message.type === 'gift' || message.type === 'family') {
+      var gift = message.gift && typeof message.gift === 'object' ? message.gift : {};
+      return '[礼物] ' + String(gift.name || message.text || '');
+    }
+    if (message.type === 'anniversary') {
+      var anni = message.anniversary && typeof message.anniversary === 'object' ? message.anniversary : {};
+      var anniDate = String(anni.date || message.date || '');
+      return '[纪念日] ' + String(anni.name || message.text || '') + (anniDate ? ' · ' + anniDate : '');
+    }
+    if (message.type === 'narration') return '（' + String(message.text || '') + '）';
+    if (message.type === 'music' || message.type === 'music_invite' || message.type === 'musicShare') {
+      var music = message.music && typeof message.music === 'object' ? message.music : {};
+      var track = String(music.trackName || music.name || message.trackName || message.text || '');
+      var artist = String(music.artist || message.artist || '');
+      var prefix = message.type === 'music_invite' || music.inviteId ? '[一起听歌] ' : '[音乐] ';
+      return prefix + '《' + track + '》' + (artist ? ' — ' + artist : '');
+    }
+    if (message.type === 'todo') {
+      var todoItems = message.todo && Array.isArray(message.todo.items) ? message.todo.items : [];
+      var todoText = message.text || todoItems.map(function (item) { return item && item.text || ''; }).filter(Boolean).join(' / ');
+      return '[待办] ' + todoText;
+    }
+    if (message.type === 'momentShare') return '[朋友圈分享] ' + String(message.text || '');
+    if (message.type === 'gameResult') return '[游戏结果] ' + String(message.text || '');
+    if (message.type === 'card') {
+      var card = message.card && typeof message.card === 'object' ? message.card : {};
+      return '[名片] ' + String(message.text || card.name || message.name || '');
+    }
     var map = {
       image: '[图片]', voice: '[语音]', sticker: '[表情]', packet: '[红包]',
       transfer: '[转账]', file: '[文件]', location: '[位置]', call: '[通话]',
@@ -284,12 +320,96 @@
     }
     if (message.type === 'card') {
       view.type = 'card';
-      if (!message.text && message.card?.name) view.text = String(message.card.name);
-      view.card = message.card || {
+      var cardData = message.card && typeof message.card === 'object' ? message.card : null;
+      if (!message.text && cardData && cardData.name) view.text = String(cardData.name);
+      view.card = cardData || {
         name: message.name || '',
         title: message.title || '',
         text: message.text || ''
       };
+      view.cardId = String(message.cardId || cardData && (cardData.handle || cardData.title) || '');
+      view.cardName = String(message.cardName || cardData && cardData.name || view.text || '');
+    }
+    if (message.type === 'poll' || message.type === 'group_poll') {
+      var pollData = message.poll && typeof message.poll === 'object' ? message.poll : {};
+      var pollOptions = Array.isArray(pollData.options) ? pollData.options : (Array.isArray(message.options) ? message.options : []);
+      var pollVotes = pollData.votes && typeof pollData.votes === 'object' ? pollData.votes : {};
+      var myVote = Number.isInteger(pollVotes.__user) ? pollVotes.__user :
+        (Number.isInteger(message.vote) ? message.vote : -1);
+      view.type = 'poll';
+      view.text = String(pollData.question || message.text || '');
+      view.options = pollOptions.slice(0, 8).map(function (option) { return String(option); });
+      view.vote = myVote;
+      view.closed = pollData.closed === true || message.closed === true;
+    }
+    if (message.type === 'chain' || message.type === 'group_chain') {
+      var chainData = message.chain && typeof message.chain === 'object' ? message.chain : {};
+      var rawEntries = Array.isArray(chainData.entries) ? chainData.entries : (Array.isArray(message.entries) ? message.entries : []);
+      var selfEntry = -1;
+      var entryTexts = rawEntries.map(function (entry, idx) {
+        if (typeof entry === 'string') return entry;
+        if (!entry || typeof entry !== 'object') return '';
+        if (entry.byMe === true || entry.memberId === 'user' || String(entry.memberId || '') === 'user') selfEntry = idx;
+        return String(entry.text || '');
+      });
+      view.type = 'chain';
+      view.text = String(chainData.title || message.text || '');
+      view.entries = entryTexts;
+      view.joined = selfEntry >= 0 || message.joined === true;
+      view.selfEntry = selfEntry;
+      view.selfText = selfEntry >= 0 ? entryTexts[selfEntry] : '';
+      view.closed = chainData.closed === true || message.closed === true;
+    }
+    if (message.type === 'gift' || message.type === 'family') {
+      var giftData = message.gift && typeof message.gift === 'object' ? message.gift : {};
+      view.type = message.type;
+      view.text = String(giftData.name || giftData.title || message.text || '');
+      view.accepted = message.accepted === true;
+      view.gift = giftData;
+    }
+    if (message.type === 'anniversary') {
+      var anniData = message.anniversary && typeof message.anniversary === 'object' ? message.anniversary : {};
+      var rawDate = String(anniData.date || message.date || '');
+      var dateMatch = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      view.type = 'anniversary';
+      view.text = String(anniData.name || message.text || '');
+      view.date = dateMatch ? dateMatch[2] + ' . ' + dateMatch[3] : rawDate;
+      view.daysText = String(anniData.daysText || message.daysText || '');
+    }
+    if (message.type === 'narration') {
+      view.type = 'narration';
+      view.text = String(message.text || '');
+    }
+    if (message.type === 'music' || message.type === 'music_invite' || message.type === 'musicShare') {
+      var musicData = message.music && typeof message.music === 'object' ? message.music : {};
+      view.type = 'music';
+      view.text = String(musicData.trackName || musicData.name || message.trackName || message.text || '');
+      view.artist = String(musicData.artist || message.artist || '');
+      view.musicInvite = message.type === 'music_invite' || !!musicData.inviteId;
+      view.inviteStatus = String(musicData.status || message.status || '');
+    }
+    if (message.type === 'todo') {
+      var todoData = message.todo && typeof message.todo === 'object' ? message.todo : null;
+      var todoItems = todoData && Array.isArray(todoData.items) ? todoData.items : [];
+      view.type = 'todo';
+      view.text = String(message.text || todoItems.map(function (item) { return item && item.text || ''; }).filter(Boolean).join(' / '));
+      view.due = String(message.due || '');
+      view.note = String(message.note || '');
+      view.done = message.done === true || (!!todoItems.length && todoItems.every(function (item) { return !!(item && item.done); }));
+      if (todoData) view.todo = todoData;
+    }
+    if (message.type === 'momentShare') {
+      view.type = 'momentShare';
+      view.text = String(message.text || '');
+      view.author = String(message.author || message.name || '');
+      view.date = String(message.date || '');
+      view.excerpt = String(message.excerpt || '');
+    }
+    if (message.type === 'gameResult') {
+      view.type = 'gameResult';
+      view.text = String(message.text || '');
+      view.outcome = String(message.outcome || '');
+      view.note = String(message.note || '');
     }
     if (message.type === 'file') {
       view.type = 'file';
@@ -1001,13 +1121,32 @@
     busyCountByConversation[generationCid] = (busyCountByConversation[generationCid] || 0) + 1;
     try {
       var history = loadRaw(conversation.id);
+      var regenTarget = null;
+      if (options.regenTargetMid) {
+        var regenIndex = history.findIndex(function (message) {
+          return message && String(message.mid) === String(options.regenTargetMid);
+        });
+        if (regenIndex < 0) throw new Error('REPLAY_TARGET_NOT_FOUND');
+        regenTarget = history[regenIndex];
+        if (!regenTarget || (regenTarget.role !== 'assistant' && regenTarget.role !== 'received' && regenTarget.role !== 'ai')) {
+          throw new Error('INVALID_REPLAY_TARGET');
+        }
+      }
+      var promptHistory = history;
+      if (regenTarget) {
+        promptHistory = history.filter(function (message) {
+          if (!message) return false;
+          if (regenTarget.turnId && message.turnId === regenTarget.turnId) return false;
+          return String(message.mid || '') !== String(regenTarget.mid || '');
+        });
+      }
       var group = null;
       var speaker = null;
       var speakerName = current.name;
 
       if (current.type === 'group') {
         group = current.entity || findGroup(current.id);
-        var member = selectGroupSpeaker(group, options.text || '', history, {
+        var member = selectGroupSpeaker(group, options.text || '', promptHistory, {
           followup: options.groupFollowup === true
         });
         if (!member) throw new Error('NO_AVAILABLE_GROUP_SPEAKER');
@@ -1021,7 +1160,7 @@
 
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
-        recent: history.slice(-Math.min(20,historyLimit())),
+        recent: promptHistory.slice(-Math.min(20,historyLimit())),
         group: group
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
@@ -1039,7 +1178,7 @@
         context.privacyText = '\n\n' + privacy.text;
         context.system += context.privacyText;
       }
-      var apiMessages = buildApiMessages(history, context.system, speaker);
+      var apiMessages = buildApiMessages(promptHistory, context.system, speaker);
       var config = aiConfig();
       if (!config.apiKey) throw new Error('MISSING_API_KEY');
 
@@ -1139,7 +1278,30 @@
         }
       }
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
-      await appendMessages(generationCid, replies);
+      if (regenTarget) {
+        // 重玩：保留旧回复直到新回复成功；在同一历史版本上移除旧回复并写入新回复。
+        if (!global.ChatHistoryAtomic || typeof global.ChatHistoryAtomic.replaceIfUnchanged !== 'function') {
+          throw new Error('ATOMIC_HISTORY_UNAVAILABLE');
+        }
+        var expectedHistory = loadRaw(generationCid);
+        var targetStill = expectedHistory.some(function (message) {
+          return message && String(message.mid || '') === String(regenTarget.mid || '');
+        });
+        if (!targetStill) throw new Error('REPLAY_TARGET_CHANGED');
+        var excludeMid = String(regenTarget.mid || '');
+        var excludeTurn = regenTarget.turnId ? String(regenTarget.turnId) : '';
+        var nextHistory = expectedHistory.filter(function (message) {
+          if (!message) return false;
+          if (excludeTurn && String(message.turnId || '') === excludeTurn) return false;
+          return String(message.mid || '') !== excludeMid;
+        }).concat(replies);
+        var replaced = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, expectedHistory, nextHistory);
+        if (!replaced || replaced.ok === false) {
+          throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
+        }
+      } else {
+        await appendMessages(generationCid, replies);
+      }
       var lastReply = replies[replies.length - 1];
       if (!ownerStillActive) {
         // 不刷新当前会话：A 的后台落库不能清掉 B 正在显示的流式草稿。
@@ -1365,6 +1527,53 @@
     }
   };
 
+  // 重玩上一条（或指定 mid）AI 回复：不新增用户消息；新回复成功落库后才替换旧回复。
+  NS.regenerateReply = async function (mid) {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    if (isConversationBusy(current.id)) return { ok: false, code: 'BUSY' };
+    var conversationId = String(current.id);
+    var history = loadRaw(conversationId);
+    var target = null;
+    if (mid != null && String(mid) !== '') {
+      target = history.find(function (message) {
+        return message && String(message.mid || '') === String(mid);
+      }) || null;
+    } else {
+      for (var i = history.length - 1; i >= 0; i -= 1) {
+        var candidate = history[i];
+        if (candidate && (candidate.role === 'assistant' || candidate.role === 'received' || candidate.role === 'ai') &&
+            candidate.hiddenInV21 !== true) { target = candidate; break; }
+      }
+    }
+    if (!target) return { ok: false, code: 'NO_REPLY_TO_REPLAY' };
+    if (target.role !== 'assistant' && target.role !== 'received' && target.role !== 'ai') {
+      return { ok: false, code: 'INVALID_REPLAY_TARGET' };
+    }
+    if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    var lastUserText = '';
+    var targetIndex = history.indexOf(target);
+    for (var j = Math.max(0, targetIndex - 1); j >= 0; j -= 1) {
+      var previous = history[j];
+      if (previous && (previous.role === 'user' || previous.from === 'me') && previous.type !== 'system' && previous.type !== 'sys') {
+        lastUserText = messagePlainText(previous) || '';
+        break;
+      }
+    }
+    try {
+      var reply = await runGeneration({ text: lastUserText, regenTargetMid: String(target.mid || '') });
+      if (reply && reply.backgrounded) {
+        return { ok: true, reply: reply, backgrounded: true };
+      }
+      return { ok: true, reply: reply };
+    } catch (error) {
+      clearPaint(current && String(current.id) === conversationId ? current : { id: conversationId }, false);
+      if (viewingConversation(conversationId)) NS.refresh();
+      var code = error && error.message || 'REPLAY_FAILED';
+      if (error && error.ownershipStale) return { ok: true, backgrounded: true, code: code };
+      return { ok: false, code: code };
+    }
+  };
+
   // 群聊达到自动上限后，由用户手动“继续生成”：追加一条角色接话。
   // 手动触发是新的一段，不依赖 autoTalkEnabled，也不在此再次自动连锁。
   NS.continueGroup = async function () {
@@ -1400,24 +1609,141 @@
     }
   };
 
+  var outgoingAllowedFields = [
+    'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
+    'amount', 'packetStatus', 'opened', 'card', 'cardId', 'cardName', 'title', 'address',
+    'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
+    'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
+    'accepted', 'date', 'daysText', 'due', 'note', 'done', 'author', 'excerpt', 'outcome',
+    'music', 'trackName', 'artist', 'inviteId', 'status'
+  ];
+
+  function clonePlainData(value) {
+    try { return JSON.parse(JSON.stringify(value)); } catch (_) { return undefined; }
+  }
+
+  // 正式消息模型：投票/接龙复用旧产品 group_poll/group_chain 的 poll/chain 结构，
+  // 礼物/纪念日/音乐/旁白等使用专用字段落盘；视图映射在 toViewMessage 中完成。
+  function normalizeOutgoingMessage(partial) {
+    var inputType = String(partial.type || 'text');
+    var message = { mid: uid('mid_'), role: 'user', from: 'me', type: 'text', time: Date.now() };
+    outgoingAllowedFields.forEach(function (field) {
+      if (partial[field] === undefined) return;
+      var value = partial[field];
+      if (value && typeof value === 'object') value = clonePlainData(value);
+      if (value !== undefined) message[field] = value;
+    });
+    if (inputType === 'poll' || inputType === 'group_poll') {
+      var srcPoll = partial.poll && typeof partial.poll === 'object' ? partial.poll : {};
+      var question = String(srcPoll.question || partial.text || '').trim();
+      var rawOptions = Array.isArray(srcPoll.options) ? srcPoll.options :
+        (Array.isArray(partial.options) ? partial.options : []);
+      var options = rawOptions.map(function (option) { return String(option == null ? '' : option).trim(); }).filter(Boolean);
+      if (!question) return { ok: false, code: 'INVALID_POLL_QUESTION' };
+      if (options.length < 2 || options.length > 8 || new Set(options).size !== options.length ||
+          options.some(function (option) { return option.length > 80; })) {
+        return { ok: false, code: 'INVALID_POLL_OPTIONS' };
+      }
+      var votes = srcPoll.votes && typeof srcPoll.votes === 'object' ? clonePlainData(srcPoll.votes) || {} : {};
+      if (!Object.keys(votes).length && Number.isInteger(partial.vote) && partial.vote >= 0) votes.__user = partial.vote;
+      message.type = 'group_poll';
+      message.poll = { question: question, options: options, votes: votes, closed: srcPoll.closed === true || partial.closed === true };
+      message.text = '[群投票] ' + question;
+      message.vote = Number.isInteger(votes.__user) ? votes.__user : -1;
+      message.closed = message.poll.closed;
+      return { ok: true, message: message };
+    }
+    if (inputType === 'chain' || inputType === 'group_chain') {
+      var srcChain = partial.chain && typeof partial.chain === 'object' ? partial.chain : {};
+      var chainTitle = String(srcChain.title || partial.text || '').trim();
+      if (!chainTitle) return { ok: false, code: 'INVALID_CHAIN_TITLE' };
+      var rawEntries = Array.isArray(srcChain.entries) ? srcChain.entries :
+        (Array.isArray(partial.entries) ? partial.entries : []);
+      var entries = [];
+      rawEntries.forEach(function (entry) {
+        if (typeof entry === 'string') {
+          var textOnly = entry.trim();
+          if (textOnly) entries.push({ name: profile().name || '我', text: textOnly.slice(0, 160) });
+          return;
+        }
+        if (!entry || typeof entry !== 'object') return;
+        var entryText = String(entry.text || '').trim();
+        if (!entryText) return;
+        entries.push({
+          name: String(entry.name || entry.authorName || profile().name || '我'),
+          memberId: String(entry.memberId || (entry.byMe === true ? 'user' : '')),
+          byMe: entry.byMe === true || entry.memberId === 'user',
+          text: entryText.slice(0, 160)
+        });
+      });
+      message.type = 'group_chain';
+      message.chain = { title: chainTitle, entries: entries, closed: srcChain.closed === true || partial.closed === true };
+      message.text = '[群接龙] ' + chainTitle;
+      message.closed = message.chain.closed;
+      return { ok: true, message: message };
+    }
+    if (inputType === 'gift') {
+      var giftSrc = partial.gift && typeof partial.gift === 'object' ? partial.gift : {};
+      var giftName = String(giftSrc.name || giftSrc.title || partial.text || '').trim();
+      if (!giftName) return { ok: false, code: 'INVALID_GIFT_NAME' };
+      message.type = 'gift';
+      message.gift = Object.assign({}, giftSrc, {
+        name: giftName,
+        tag: String(giftSrc.tag || giftName),
+        message: String(giftSrc.message || '')
+      });
+      message.text = '[礼物] ' + giftName;
+      message.accepted = partial.accepted === true;
+      return { ok: true, message: message };
+    }
+    if (inputType === 'anniversary') {
+      var anniSrc = partial.anniversary && typeof partial.anniversary === 'object' ? partial.anniversary : {};
+      var anniName = String(anniSrc.name || anniSrc.text || partial.text || '').trim();
+      var anniDate = String(anniSrc.date || partial.date || '').trim();
+      if (!anniName || !anniDate) return { ok: false, code: 'INVALID_ANNIVERSARY' };
+      message.type = 'anniversary';
+      message.anniversary = {
+        name: anniName,
+        date: anniDate,
+        daysText: String(anniSrc.daysText || partial.daysText || '')
+      };
+      message.text = '[纪念日] ' + anniName + ' · ' + anniDate;
+      return { ok: true, message: message };
+    }
+    if (inputType === 'music' || inputType === 'musicShare' || inputType === 'music_invite') {
+      var musicSrc = partial.music && typeof partial.music === 'object' ? partial.music : {};
+      var trackName = String(musicSrc.trackName || musicSrc.name || partial.trackName || partial.text || '').trim();
+      if (!trackName) return { ok: false, code: 'INVALID_MUSIC_TRACK' };
+      var artistName = String(musicSrc.artist || partial.artist || '').trim();
+      var rawType = inputType === 'music_invite' || musicSrc.inviteId || partial.inviteId ? 'music_invite' : 'music';
+      message.type = rawType;
+      message.music = {
+        inviteId: String(musicSrc.inviteId || partial.inviteId || ''),
+        trackId: String(musicSrc.trackId || ''),
+        trackName: trackName,
+        artist: artistName,
+        status: String(musicSrc.status || partial.status || (rawType === 'music_invite' ? 'pending' : ''))
+      };
+      message.text = (rawType === 'music_invite' ? '一起听歌 · 《' : '分享歌曲 · 《') + trackName + '》' + (artistName ? ' — ' + artistName : '');
+      return { ok: true, message: message };
+    }
+    if (inputType === 'narration') {
+      var narrationText = String(partial.text || '').trim();
+      if (!narrationText) return { ok: false, code: 'INVALID_NARRATION' };
+      message.type = 'narration';
+      message.text = narrationText;
+      return { ok: true, message: message };
+    }
+    message.type = inputType === 'musicShare' ? 'music' : inputType;
+    return { ok: true, message: message };
+  }
+
   NS.appendOutgoing = async function (partial) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     partial = partial && typeof partial === 'object' ? partial : {};
-    var allowedFields = [
-      'type', 'text', 'duration', 'transcript', 'photo', 'file', 'location', 'coord',
-      'amount', 'packetStatus', 'opened', 'card', 'title', 'address', 'lat', 'lng', 'name',
-      'memberId', 'quote', 'stickerId', 'voiceDuration', 'call'
-    ];
-    var message = {
-      mid: uid('mid_'),
-      role: 'user',
-      from: 'me',
-      type: 'text',
-      time: Date.now()
-    };
-    allowedFields.forEach(function (field) {
-      if (partial[field] !== undefined) message[field] = partial[field];
-    });
+    var normalized = normalizeOutgoingMessage(partial);
+    if (!normalized.ok) return normalized;
+    var message = normalized.message;
     if (!message.text && message.type === 'voice') {
       message.text = String(message.duration || message.voiceDuration || 0) + ' SEC';
     }
@@ -1448,6 +1774,153 @@
       } catch (_) {}
     }
     return result;
+  };
+
+  // 专用富消息状态写回：投票/接龙/待办/礼物签收均原子写入正式聊天记录。
+  NS.votePoll = function (mid, optionIndex) {
+    optionIndex = Number(optionIndex);
+    return commitMutation(mid, function (message) {
+      if (!message || (message.type !== 'group_poll' && message.type !== 'poll')) return false;
+      var poll = message.poll && typeof message.poll === 'object' ? message.poll : null;
+      if (!poll) {
+        poll = {
+          question: String(message.text || ''),
+          options: Array.isArray(message.options) ? message.options.slice() : [],
+          votes: {},
+          closed: message.closed === true
+        };
+        message.poll = poll;
+      }
+      if (poll.closed === true || message.closed === true) return false;
+      if (!Array.isArray(poll.options) || !Number.isInteger(optionIndex) ||
+          optionIndex < 0 || optionIndex >= poll.options.length) return false;
+      if (!poll.votes || typeof poll.votes !== 'object') poll.votes = {};
+      var previous = Number.isInteger(poll.votes.__user) ? poll.votes.__user : -1;
+      poll.votes.__user = previous === optionIndex ? -1 : optionIndex;
+      message.vote = poll.votes.__user;
+      return true;
+    });
+  };
+
+  NS.joinChain = function (mid, text) {
+    text = String(text == null ? '' : text).trim().slice(0, 160);
+    if (!text) return Promise.resolve({ ok: false, code: 'EMPTY_CHAIN_ENTRY' });
+    return commitMutation(mid, function (message) {
+      if (!message || (message.type !== 'group_chain' && message.type !== 'chain')) return false;
+      var chain = message.chain && typeof message.chain === 'object' ? message.chain : null;
+      if (!chain) {
+        chain = message.chain = {
+          title: String(message.text || ''),
+          entries: Array.isArray(message.entries) ? message.entries.slice() : [],
+          closed: message.closed === true
+        };
+      }
+      if (chain.closed === true) return false;
+      if (!Array.isArray(chain.entries)) chain.entries = [];
+      var selfIndex = chain.entries.findIndex(function (entry) {
+        return entry && typeof entry === 'object' && (entry.byMe === true || entry.memberId === 'user');
+      });
+      if (selfIndex >= 0) {
+        chain.entries[selfIndex].text = text;
+        chain.entries[selfIndex].byMe = true;
+        chain.entries[selfIndex].memberId = 'user';
+        if (!chain.entries[selfIndex].name) chain.entries[selfIndex].name = profile().name || '我';
+      } else {
+        chain.entries.push({ name: profile().name || '我', memberId: 'user', byMe: true, text: text });
+      }
+      return true;
+    });
+  };
+
+  NS.closeInteraction = function (mid) {
+    return commitMutation(mid, function (message) {
+      if (!message) return false;
+      if (message.type === 'group_poll' || message.type === 'poll') {
+        if (message.poll && typeof message.poll === 'object') message.poll.closed = true;
+        message.closed = true;
+        return true;
+      }
+      if (message.type === 'group_chain' || message.type === 'chain') {
+        if (message.chain && typeof message.chain === 'object') message.chain.closed = true;
+        message.closed = true;
+        return true;
+      }
+      return false;
+    });
+  };
+
+  NS.toggleTodo = function (mid) {
+    return commitMutation(mid, function (message) {
+      if (!message || message.type !== 'todo') return false;
+      var items = message.todo && Array.isArray(message.todo.items) ? message.todo.items : null;
+      var wasDone = message.done === true || (!!items && items.length > 0 &&
+        items.every(function (item) { return !!(item && item.done); }));
+      var nextDone = !wasDone;
+      message.done = nextDone;
+      if (items) items.forEach(function (item) { if (item && typeof item === 'object') item.done = nextDone; });
+      message.todoDoneAt = Date.now();
+      return true;
+    });
+  };
+
+  NS.acceptGift = function (mid) {
+    return commitMutation(mid, function (message) {
+      if (!message || (message.type !== 'gift' && message.type !== 'family')) return false;
+      if (message.accepted === true) return false;
+      message.accepted = true;
+      message.acceptedAt = Date.now();
+      return true;
+    });
+  };
+
+  NS.forwardMessage = async function (sourceMid, targetId) {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    targetId = String(targetId == null ? '' : targetId);
+    if (!targetId) return { ok: false, code: 'FORWARD_TARGET_REQUIRED' };
+    if (targetId === String(current.id)) return { ok: false, code: 'FORWARD_SAME_CONVERSATION' };
+    var contacts = NS.listContacts();
+    var known = (contacts.roles || []).concat(contacts.groups || []).some(function (contact) {
+      return contact && String(contact.id) === targetId;
+    });
+    if (!known) return { ok: false, code: 'FORWARD_TARGET_NOT_FOUND' };
+    var source = loadRaw(current.id).find(function (message) {
+      return message && String(message.mid) === String(sourceMid);
+    });
+    if (!source || source.hiddenInV21 === true) return { ok: false, code: 'FORWARD_SOURCE_NOT_FOUND' };
+    var interactive = ['packet', 'transfer', 'groupInvite', 'group_poll', 'poll', 'group_chain', 'chain',
+      'gift', 'family', 'gameResult', 'todo', 'privateHint'];
+    var copy;
+    if (interactive.indexOf(source.type) >= 0) {
+      var plain = '';
+      if (source.type === 'packet') plain = '[ 红包 ] ' + String(source.text || '');
+      else if (source.type === 'transfer') plain = '[ 转账 ] ' + String(source.text || '');
+      else if (source.type === 'group_poll' || source.type === 'poll') plain = messagePlainText(source);
+      else if (source.type === 'group_chain' || source.type === 'chain') plain = messagePlainText(source);
+      else if (source.type === 'gift' || source.type === 'family') plain = '[ 礼物 ] ' + String((source.gift && source.gift.name) || source.text || '');
+      else if (source.type === 'gameResult') plain = '[ 游戏结果 ] ' + String(source.text || '');
+      else if (source.type === 'todo') plain = messagePlainText(source);
+      else if (source.type === 'privateHint') plain = '[ 群成员私聊 ] ' + String(source.text || '');
+      else plain = messagePlainText(source) || '[ 消息 ]';
+      copy = { type: 'text', text: plain };
+    } else {
+      copy = clonePlainData(source) || { type: 'text', text: messagePlainText(source) };
+      delete copy.mid; delete copy.time; delete copy.role; delete copy.from;
+      ['hiddenInV21', 'favorite', 'favoritedAt', 'translation', 'translationLanguage', 'translationHidden',
+        'translationAt', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
+        'turnId', 'bubbleIndex', 'bubbleCount', 'senderName', 'senderId', 'sendState', 'delivery',
+        'packetStatus', 'opening', 'opened', 'memberId', 'meta'].forEach(function (key) { delete copy[key]; });
+    }
+    copy.mid = uid('mid_');
+    copy.role = 'user';
+    copy.from = 'me';
+    copy.time = Date.now();
+    copy.forwarded = true;
+    try {
+      await appendMessages(targetId, [copy]);
+      return { ok: true, targetId: targetId, message: copy };
+    } catch (error) {
+      return { ok: false, code: error.message || 'FORWARD_WRITE_FAILED' };
+    }
   };
 
   NS.generate = async function () {
