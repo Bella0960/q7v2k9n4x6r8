@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#F7F7F7">
+<title>V38 — 白透磨砂玻璃弹窗 / Model Select</title>
+<style>
+:root{
+  --paper:#f7f7f7;--ink:#111;--body:#333;--muted:#999;--faint:#b5b5b5;--line:#eaeaea;--rule:#d0d0d0;--accent:#886060;
+  --serif:"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC","SimSun",serif;
+  --mono:"Courier New",monospace;
+  --sans:"Helvetica Neue","PingFang SC","Hiragino Sans GB",sans-serif;
+  --ease:cubic-bezier(.34,1.56,.64,1);
+  --route-ease:cubic-bezier(.25,.8,.25,1);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#d8d8d8;font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+body{display:flex;justify-content:center}
+button,input{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;text-align:left;transition:color .22s var(--route-ease),border-color .22s var(--route-ease),background .22s var(--route-ease)}
+button:active{color:var(--accent)}
+button:focus-visible{outline:none;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#999}
+input{border:0;background:transparent;outline:none;min-width:0}
+input::placeholder{color:#9e9e9e}
+*{scrollbar-width:none}
+*::-webkit-scrollbar{display:none}
+
+.phone{
+  position:relative;width:100%;max-width:430px;height:100dvh;
+  background:var(--paper);overflow:hidden;color:var(--ink)
+}
+.mono{font-family:var(--mono);font-size:9px;letter-spacing:1.1px;text-transform:uppercase}
+.serif{font-family:var(--serif);letter-spacing:1.4px}
+
+/* ===== 底层：为了透出冷感模糊而存在 ===== */
+.underlay{position:absolute;inset:0;z-index:0;overflow:hidden}
+.underlay-bg{
+  position:absolute;inset:0;
+  background:
+    linear-gradient(165deg,rgba(247,247,247,.86),rgba(230,230,230,.52)),
+    var(--snow);
+  background-size:cover;
+  background-position:center;
+  filter:grayscale(1) contrast(1.08);
+  opacity:.62
+}
+/* 底层轻度预模糊，弹窗再叠一层磨砂 */
+.underlay-blur-layer{
+  position:absolute;inset:0;
+  backdrop-filter:blur(6px);
+  -webkit-backdrop-filter:blur(6px);
+  background:linear-gradient(180deg,rgba(247,247,247,.30),rgba(235,235,235,.18));
+  pointer-events:none
+}
+
+.under-index{
+  position:absolute;top:calc(22px + env(safe-area-inset-top));left:25px;z-index:2;
+  display:flex;flex-direction:column;gap:4px;pointer-events:none
+}
+.under-index .num{
+  font:26px/1 var(--mono);font-weight:700;letter-spacing:1px;color:#111
+}
+.under-index .en{
+  font:8px var(--mono);letter-spacing:2.2px;color:#999
+}
+
+/* 底层模糊块：给白透层提供明暗透光参照 */
+.under-ghost{
+  position:absolute;left:25px;right:25px;z-index:1;pointer-events:none;
+  display:flex;flex-direction:column;gap:14px
+}
+.under-ghost.g1{top:148px}
+.under-ghost.g2{top:262px}
+
+.ghost-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:10px 0;border-bottom:1px dashed rgba(140,140,140,.24);
+  filter:blur(3px);opacity:.55
+}
+.ghost-bar{height:8px;background:rgba(40,40,40,.24);width:44%}
+.ghost-bar.short{width:24%}
+.ghost-dark{
+  position:absolute;right:18px;top:112px;width:176px;height:44px;
+  background:rgba(25,25,25,.16);filter:blur(20px);border-radius:30px
+}
+.ghost-dark.second{
+  left:14px;top:176px;width:150px;height:38px;background:rgba(45,45,45,.12)
+}
+
+/* 关闭后的底层重开入口 */
+.reopen-wrap{
+  position:absolute;left:0;right:0;bottom:calc(46px + env(safe-area-inset-bottom));
+  z-index:6;display:flex;justify-content:center;pointer-events:none;
+  opacity:0;transition:opacity .3s var(--route-ease)
+}
+.phone.modal-closed .reopen-wrap{opacity:1;pointer-events:auto}
+.reopen-btn{
+  font:10px var(--mono);letter-spacing:1px;color:#555;
+  padding:8px 16px;border:1px solid rgba(170,170,170,.35);
+  background:rgba(247,247,247,.40);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)
+}
+.reopen-btn:active{color:var(--accent);border-color:var(--accent)}
+
+/* ===== 弹窗层 ===== */
+.modal-layer{
+  position:absolute;inset:0;z-index:20;
+  display:flex;align-items:center;justify-content:center;
+  padding:24px 24px calc(34px + env(safe-area-inset-bottom));
+  opacity:1;visibility:visible;
+  transition:opacity .3s var(--route-ease),visibility .3s
+}
+.phone.modal-closed .modal-layer{
+  opacity:0;visibility:hidden;pointer-events:none
+}
+
+/* 极轻冷灰遮罩，不压黑也不发光 */
+.modal-layer::before{
+  content:"";position:absolute;inset:0;
+  background:rgba(180,180,180,.12);
+  pointer-events:none
+}
+
+/* ===== 白透磨砂玻璃弹窗：无发光边、无高光描边 ===== */
+.glass-modal{
+  position:relative;width:100%;max-width:342px;
+  padding:16px 18px 18px;
+  /* 白透磨砂：半透明纸白，底层模糊轮廓可见 */
+  background:rgba(247,247,247,.56);
+  backdrop-filter:blur(30px) saturate(.92);
+  -webkit-backdrop-filter:blur(30px) saturate(.92);
+  /* 只留极淡冷灰轮廓，绝不做发光白边 */
+  border:1px solid rgba(160,160,160,.20);
+  box-shadow:0 14px 40px rgba(0,0,0,.045);
+  transition:transform .38s var(--route-ease),opacity .28s var(--route-ease);
+  overflow:hidden
+}
+.phone.modal-closed .glass-modal{
+  transform:translateY(8px) scale(.99);opacity:0
+}
+
+/* 内部内容层 */
+.modal-content{position:relative;z-index:2}
+
+/* 顶部行 */
+.modal-head{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding-bottom:11px;border-bottom:1px solid rgba(180,180,180,.28)
+}
+.modal-title{
+  font:9px var(--mono);letter-spacing:1.6px;color:#444;
+  white-space:nowrap;text-transform:uppercase
+}
+.modal-head-actions{
+  display:flex;align-items:center;gap:14px;flex-shrink:0
+}
+.modal-head-actions button{
+  font:9px var(--mono);letter-spacing:.6px;color:#555;
+  min-height:26px;white-space:nowrap
+}
+.modal-head-actions button:active{color:var(--accent)}
+
+/* 说明 */
+.modal-desc{
+  padding:13px 0 11px;
+  font:12px/1.8 var(--serif);letter-spacing:1.2px;color:#555;
+  border-bottom:1px dashed rgba(180,180,180,.34)
+}
+.modal-desc .count{color:var(--accent)}
+.modal-desc.retrying{animation:retryPulse 1s var(--route-ease) infinite}
+@keyframes retryPulse{50%{opacity:.38}}
+
+/* 模型列表 */
+.model-list{display:flex;flex-direction:column}
+.model-row{
+  position:relative;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  width:100%;padding:12px 2px;
+  border-bottom:1px dashed rgba(180,180,180,.32);
+  min-height:46px;
+  transition:background .22s var(--route-ease)
+}
+.model-row:last-child{border-bottom:1px solid rgba(180,180,180,.28)}
+.model-row::before{
+  content:"";position:absolute;left:-10px;top:50%;width:1px;height:0;
+  background:var(--accent);transform:translateY(-50%);
+  transition:height .26s var(--ease),opacity .2s;opacity:0
+}
+.model-row:active{background:rgba(255,255,255,.22)}
+.model-row.selected{background:rgba(255,255,255,.26)}
+.model-row.selected::before{height:18px;opacity:1}
+
+.model-id{
+  font:13px/1.5 var(--mono);letter-spacing:.2px;color:#222;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  text-transform:none
+}
+.model-row.selected .model-id{color:var(--accent)}
+
+.model-pick{
+  font:8px var(--mono);letter-spacing:.6px;color:#777;
+  white-space:nowrap;flex-shrink:0;min-height:26px
+}
+.model-row.selected .model-pick{color:var(--accent);font-weight:bold}
+
+/* 手动填写 */
+.manual-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-top:14px;padding-top:4px
+}
+.manual-field{flex:1;min-width:0;position:relative}
+.manual-field input{
+  width:100%;font:12.5px/1.7 var(--mono);letter-spacing:.2px;
+  color:#222;padding:5px 0 7px;
+  border-bottom:1px solid rgba(150,150,150,.55);
+  transition:border-color .22s var(--route-ease)
+}
+.manual-field input::placeholder{
+  font:11.5px var(--serif);letter-spacing:1.1px;color:#888
+}
+.manual-field input:focus{border-bottom-color:#333}
+.manual-field input:focus::placeholder{color:transparent}
+
+.manual-use{
+  font:9px var(--mono);letter-spacing:.6px;color:#999;
+  min-height:30px;white-space:nowrap;flex-shrink:0;
+  transition:color .22s
+}
+.manual-use.ready{color:#111;font-weight:bold}
+.manual-use.ready:active{color:var(--accent)}
+
+/* Toast 同样用冷感磨砂，不发光 */
+.toast{
+  position:absolute;bottom:88px;left:50%;transform:translateX(-50%);z-index:100;
+  background:rgba(247,247,247,.58);
+  backdrop-filter:blur(22px) saturate(.92);
+  -webkit-backdrop-filter:blur(22px) saturate(.92);
+  border:1px dashed rgba(160,160,160,.45);
+  padding:8px 15px;font:9px var(--mono);letter-spacing:.6px;color:#333;
+  white-space:nowrap;max-width:calc(100% - 48px);overflow-wrap:anywhere;
+  text-align:center;pointer-events:none;animation:appear .28s var(--route-ease)
+}
+@keyframes appear{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
+
+@media(max-width:360px){
+  .modal-layer{padding-inline:18px}
+  .glass-modal{padding:14px 15px 16px}
+  .model-id{font-size:12px}
+  .under-index{left:18px}
+  .under-ghost{left:18px;right:18px}
+}
+@media(prefers-reduced-motion:reduce){
+  .phone *,.phone *::before,.phone *::after{
+    animation:none!important;transition:none!important
+  }
+}
+</style>
+</head>
+<body>
+<main class="phone" id="phone"
+  style="--snow:url('https://images.unsplash.com/photo-1517299321609-52687d1bc55a?q=80&w=800&auto=format&fit=crop')">
+
+  <!-- 底层：02 INDEX + 模糊内容 -->
+  <div class="underlay" aria-hidden="true">
+    <div class="underlay-bg"></div>
+    <div class="underlay-blur-layer"></div>
+
+    <div class="under-index">
+      <span class="num">02</span>
+      <span class="en">INDEX</span>
+    </div>
+
+    <div class="ghost-dark"></div>
+    <div class="ghost-dark second"></div>
+
+    <div class="under-ghost g1">
+      <div class="ghost-row"><span class="ghost-bar"></span><span class="ghost-bar short"></span></div>
+      <div class="ghost-row"><span class="ghost-bar" style="width:56%"></span><span class="ghost-bar short"></span></div>
+      <div class="ghost-row"><span class="ghost-bar" style="width:34%"></span><span class="ghost-bar short"></span></div>
+    </div>
+    <div class="under-ghost g2">
+      <div class="ghost-row"><span class="ghost-bar" style="width:48%"></span><span class="ghost-bar short"></span></div>
+      <div class="ghost-row"><span class="ghost-bar" style="width:38%"></span><span class="ghost-bar short"></span></div>
+    </div>
+  </div>
+
+  <!-- 关闭后重开 -->
+  <div class="reopen-wrap">
+    <button class="reopen-btn" onclick="openModal()">[ 重新打开模型选择 ]</button>
+  </div>
+
+  <!-- 白透磨砂弹窗 -->
+  <div class="modal-layer" id="modalLayer" role="dialog" aria-modal="true" aria-label="选择模型 ID">
+    <section class="glass-modal" id="glassModal">
+      <div class="modal-content">
+
+        <header class="modal-head">
+          <span class="modal-title">SELECT MODEL ID</span>
+          <div class="modal-head-actions">
+            <button onclick="retryModels()">[ RETRY ]</button>
+            <button onclick="closeModal()">[ CLOSE ]</button>
+          </div>
+        </header>
+
+        <p class="modal-desc" id="modalDesc">
+          已获取 <span class="count" id="modelCount">4</span> 个模型，点击选择；也可手动填写。
+        </p>
+
+        <div class="model-list" id="modelList"></div>
+
+        <div class="manual-row">
+          <div class="manual-field">
+            <input id="manualModel" type="text" placeholder="或手动填写完整 Model ID" autocomplete="off" spellcheck="false">
+          </div>
+          <button class="manual-use" id="manualUse" onclick="useManual()">[ USE ]</button>
+        </div>
+
+      </div>
+    </section>
+  </div>
+
+</main>
+
+<script>
+const phone = document.getElementById('phone');
+const $ = s => document.querySelector(s);
+
+let models = [
+  'claude-3-5-sonnet',
+  'deepseek-chat',
+  'gpt-4o',
+  'gpt-4o-mini'
+];
+
+let selected = 'deepseek-chat';
+let retrying = false;
+let toastTimer = null;
+
+function esc(s){
+  return String(s ?? '').replace(/[&<>"']/g, x => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[x]));
+}
+
+function toast(text){
+  document.querySelector('.toast')?.remove();
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = text;
+  phone.append(el);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.remove(), 1700);
+}
+
+function renderModels(){
+  const list = $('#modelList');
+  $('#modelCount').textContent = models.length;
+  list.innerHTML = models.map(m => `
+    <button class="model-row ${m === selected ? 'selected' : ''}" data-model="${esc(m)}" onclick="pickModel(this)">
+      <span class="model-id">${esc(m)}</span>
+      <span class="model-pick">${m === selected ? '[ SELECTED ]' : '[ SELECT ]'}</span>
+    </button>
+  `).join('');
+}
+
+function pickModel(btn){
+  selected = btn.dataset.model;
+  renderModels();
+  toast('已选择 · ' + selected);
+}
+
+function useManual(){
+  const input = $('#manualModel');
+  const val = input.value.trim();
+  if(!val){
+    input.focus();
+    toast('请输入完整 Model ID');
+    return;
+  }
+  selected = val;
+  if(!models.includes(val)) models.unshift(val);
+  renderModels();
+  input.value = '';
+  updateManualBtn();
+  toast('已应用手动 Model ID · ' + val);
+}
+
+function updateManualBtn(){
+  const input = $('#manualModel');
+  const btn = $('#manualUse');
+  if(!input || !btn) return;
+  btn.classList.toggle('ready', !!input.value.trim());
+}
+
+function retryModels(){
+  if(retrying) return;
+  retrying = true;
+  const desc = $('#modalDesc');
+  desc.classList.add('retrying');
+  desc.textContent = '正在重新获取模型列表…';
+
+  setTimeout(() => {
+    desc.classList.remove('retrying');
+    desc.innerHTML = `已获取 <span class="count" id="modelCount">${models.length}</span> 个模型，点击选择；也可手动填写。`;
+    retrying = false;
+    renderModels();
+    toast('模型列表已刷新');
+  }, 850);
+}
+
+function closeModal(){
+  phone.classList.add('modal-closed');
+}
+
+function openModal(){
+  phone.classList.remove('modal-closed');
+  renderModels();
+  updateManualBtn();
+}
+
+renderModels();
+updateManualBtn();
+
+const manualInput = $('#manualModel');
+if(manualInput){
+  manualInput.addEventListener('input', updateManualBtn);
+  manualInput.addEventListener('keydown', e => {
+    if(e.key === 'Enter'){
+      e.preventDefault();
+      useManual();
+    }
+  });
+}
+
+$('#modalLayer').addEventListener('click', e => {
+  if(e.target === $('#modalLayer')) closeModal();
+});
+
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape') closeModal();
+});
+</script>
+</body>
+</html>

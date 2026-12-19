@@ -455,22 +455,26 @@
   var enhanced02 = new WeakSet();
   function modelOverlayMarkup() {
     return '' +
-      '<div class="mao-model-overlay" id="maoModelOverlay" aria-hidden="true">' +
-        '<div class="mao-model-panel" role="dialog" aria-modal="true" aria-label="选择模型">' +
-          '<div class="mao-model-head">' +
-            '<span>SELECT MODEL / MODEL ID</span>' +
-            '<span class="mao-model-head-actions">' +
-              '<button type="button" id="maoModelRetry">[ RETRY ]</button>' +
-              '<button type="button" id="maoModelClose">[ CLOSE ]</button>' +
-            '</span>' +
+      '<div class="mao-model-overlay" id="maoModelOverlay" role="dialog" aria-modal="true" aria-label="选择模型 ID" aria-hidden="true">' +
+        '<section class="mao-model-panel glass-modal" role="document">' +
+          '<div class="mao-model-content">' +
+            '<header class="mao-model-head modal-head">' +
+              '<span class="mao-model-title modal-title">SELECT MODEL ID</span>' +
+              '<div class="mao-model-head-actions modal-head-actions">' +
+                '<button type="button" id="maoModelRetry">[ RETRY ]</button>' +
+                '<button type="button" id="maoModelClose">[ CLOSE ]</button>' +
+              '</div>' +
+            '</header>' +
+            '<p class="mao-model-status modal-desc" id="maoModelStatus"></p>' +
+            '<div class="mao-model-list model-list" id="maoModelList"></div>' +
+            '<div class="mao-model-manual manual-row">' +
+              '<div class="mao-model-field manual-field">' +
+                '<input id="maoModelManual" type="text" spellcheck="false" autocomplete="off" placeholder="或手动填写完整 Model ID" aria-label="手动模型 ID">' +
+              '</div>' +
+              '<button type="button" class="mao-model-use manual-use" id="maoModelUse">[ USE ]</button>' +
+            '</div>' +
           '</div>' +
-          '<div class="mao-model-status" id="maoModelStatus"></div>' +
-          '<div class="mao-model-list" id="maoModelList"></div>' +
-          '<div class="mao-model-manual">' +
-            '<input id="maoModelManual" type="text" spellcheck="false" autocomplete="off" placeholder="或手动填写完整 Model ID" aria-label="手动模型 ID">' +
-            '<button type="button" id="maoModelUse">[ USE ]</button>' +
-          '</div>' +
-        '</div>' +
+        '</section>' +
       '</div>';
   }
 
@@ -486,22 +490,43 @@
       '.mao-gen-row{display:flex;align-items:center;gap:14px;padding:0 0 13px}' +
       '.mao-gen-btn{font:7px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#999);background:none;border:0;padding:4px 0;min-height:24px;cursor:pointer}' +
       '.mao-gen-btn:active{color:var(--wine,#886060)}' +
-      '.mao-model-overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:27px;background:rgba(17,17,17,.16);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}' +
-      '.mao-model-overlay.open{opacity:1;visibility:visible}' +
-      '.mao-model-panel{width:100%;max-width:340px;max-height:72dvh;display:flex;flex-direction:column;background:rgba(255,255,255,.97);border:1px solid var(--line,#EAEAEA);padding:16px 17px 15px}' +
-      '.mao-model-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:1px dashed var(--line,#EAEAEA)}' +
-      '.mao-model-head>span:first-child{font:8px var(--mono,"Courier New",monospace);letter-spacing:1.4px;color:var(--muted,#999)}' +
-      '.mao-model-head-actions{display:flex;gap:12px;flex:0 0 auto}' +
-      '.mao-model-head button{font:8px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--body,#333);background:none;border:0;min-height:24px;padding:0;cursor:pointer}' +
-      '.mao-model-status{margin-top:10px;font:8px/1.7 var(--mono,"Courier New",monospace);color:var(--muted,#888);letter-spacing:.3px;word-break:break-word}' +
-      '.mao-model-list{margin-top:4px;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}' +
-      '.mao-model-option{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px dashed var(--line,#EAEAEA);background:none;border-left:0;border-right:0;border-top:0;text-align:left;cursor:pointer}' +
-      '.mao-model-option .id{min-width:0;overflow-wrap:anywhere;font:10px/1.5 var(--mono,"Courier New",monospace);color:var(--body,#333)}' +
-      '.mao-model-option em{flex:0 0 auto;font-style:normal;font:7px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#999)}' +
-      '.mao-model-option:active .id,.mao-model-option:active em{color:var(--wine,#886060)}' +
-      '.mao-model-manual{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line,#EAEAEA)}' +
-      '.mao-model-manual input{flex:1;min-width:0;border-bottom:1px solid #d2d2d2;background:transparent;padding:7px 0;font:10px var(--mono,"Courier New",monospace);color:var(--ink,#111)}' +
-      '.mao-model-manual button{flex:0 0 auto;font:8px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--wine,#886060);background:none;border:0;min-height:30px;cursor:pointer}';
+      '.mao-model-overlay{position:absolute;inset:0;z-index:260;display:flex;align-items:center;justify-content:center;padding:24px 24px calc(34px + env(safe-area-inset-bottom));opacity:0;visibility:hidden;pointer-events:none;transition:opacity .3s cubic-bezier(.25,.8,.25,1),visibility .3s}' +
+      '.mao-model-overlay.open{opacity:1;visibility:visible;pointer-events:auto}' +
+      '.mao-model-overlay::before{content:"";position:absolute;inset:0;background:rgba(180,180,180,.12);pointer-events:none}' +
+      '.mao-model-panel{position:relative;width:100%;max-width:342px;max-height:74dvh;display:flex;flex-direction:column;padding:16px 18px 18px;background:rgba(247,247,247,.56);-webkit-backdrop-filter:blur(30px) saturate(.92);backdrop-filter:blur(30px) saturate(.92);border:1px solid rgba(160,160,160,.20);box-shadow:0 14px 40px rgba(0,0,0,.045);overflow:hidden;transform:translateY(8px) scale(.99);opacity:0;transition:transform .38s cubic-bezier(.25,.8,.25,1),opacity .28s cubic-bezier(.25,.8,.25,1)}' +
+      '.mao-model-overlay.open .mao-model-panel{transform:translateY(0) scale(1);opacity:1}' +
+      '.mao-model-content{position:relative;z-index:2;display:flex;flex-direction:column;min-height:0}' +
+      '.mao-model-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-bottom:11px;border-bottom:1px solid rgba(180,180,180,.28)}' +
+      '.mao-model-title{font:9px var(--mono,"Courier New",monospace);letter-spacing:1.6px;color:#444;white-space:nowrap;text-transform:uppercase}' +
+      '.mao-model-head-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}' +
+      '.mao-model-head-actions button{font:9px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#555;min-height:26px;white-space:nowrap;background:none;border:0;padding:0;cursor:pointer;transition:color .22s cubic-bezier(.25,.8,.25,1)}' +
+      '.mao-model-head-actions button:active{color:#886060}' +
+      '.mao-model-status{margin:0;padding:13px 0 11px;font:12px/1.8 var(--serif,"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",SimSun,serif);letter-spacing:1.2px;color:#555;border-bottom:1px dashed rgba(180,180,180,.34);word-break:break-word}' +
+      '.mao-model-status .count,.mao-model-count{color:#886060}' +
+      '.mao-model-status.retrying{animation:maoModelPulse 1s cubic-bezier(.25,.8,.25,1) infinite}' +
+      '@keyframes maoModelPulse{50%{opacity:.38}}' +
+      '.mao-model-list{display:flex;flex-direction:column;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}' +
+      '.mao-model-option{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 2px;min-height:46px;border:0;border-bottom:1px dashed rgba(180,180,180,.32);background:none;text-align:left;cursor:pointer;transition:background .22s cubic-bezier(.25,.8,.25,1)}' +
+      '.mao-model-option:last-child{border-bottom:1px solid rgba(180,180,180,.28)}' +
+      '.mao-model-option::before{content:"";position:absolute;left:-10px;top:50%;width:1px;height:0;background:#886060;transform:translateY(-50%);opacity:0;transition:height .26s cubic-bezier(.34,1.56,.64,1),opacity .2s}' +
+      '.mao-model-option:active{background:rgba(255,255,255,.22)}' +
+      '.mao-model-option.selected{background:rgba(255,255,255,.26)}' +
+      '.mao-model-option.selected::before{height:18px;opacity:1}' +
+      '.mao-model-id{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:#222}' +
+      '.mao-model-pick{flex-shrink:0;white-space:nowrap;font-style:normal;font:8px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#777;min-height:26px}' +
+      '.mao-model-option.selected .mao-model-id,.mao-model-option.selected .mao-model-pick{color:#886060}' +
+      '.mao-model-option.selected .mao-model-pick{font-weight:bold}' +
+      '.mao-model-manual{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:4px}' +
+      '.mao-model-field{flex:1;min-width:0;position:relative}' +
+      '.mao-model-field input{width:100%;min-width:0;border:0;border-bottom:1px solid rgba(150,150,150,.55);border-radius:0;background:transparent;outline:none;padding:5px 0 7px;font:12.5px/1.7 var(--mono,"Courier New",monospace);letter-spacing:.2px;color:#222;-webkit-appearance:none;appearance:none;transition:border-color .22s cubic-bezier(.25,.8,.25,1)}' +
+      '.mao-model-field input::placeholder{font:11.5px/1.7 var(--serif,"Songti SC","STSong","Noto Serif SC","Noto Serif CJK SC",SimSun,serif);letter-spacing:1.1px;color:#888}' +
+      '.mao-model-field input:focus{border-bottom-color:#333}' +
+      '.mao-model-field input:focus::placeholder{color:transparent}' +
+      '.mao-model-use{flex-shrink:0;white-space:nowrap;font:9px var(--mono,"Courier New",monospace);letter-spacing:.6px;color:#999;background:none;border:0;padding:0;min-height:30px;cursor:pointer;transition:color .22s}' +
+      '.mao-model-use.ready{color:#111;font-weight:bold}' +
+      '.mao-model-use:active,.mao-model-use.ready:active{color:#886060}' +
+      '@media(max-width:360px){.mao-model-overlay{padding-left:18px;padding-right:18px}.mao-model-panel{padding:14px 15px 16px}.mao-model-id{font-size:12px}}' +
+      '@media(prefers-reduced-motion:reduce){.mao-model-overlay,.mao-model-panel,.mao-model-option,.mao-model-option::before,.mao-model-field input,.mao-model-status.retrying{transition:none!important;animation:none!important}}';
     root.appendChild(style);
   }
 
@@ -519,15 +544,19 @@
     var list = root.getElementById('maoModelList');
     if (!list) return;
     list.replaceChildren();
+    var modelInput = root.getElementById('modelName');
+    var currentId = modelInput ? modelInput.value.trim() : '';
     ids.forEach(function (id) {
+      var selected = id === currentId;
       var button = document.createElement('button');
       button.type = 'button';
-      button.className = 'mao-model-option';
+      button.className = 'mao-model-option' + (selected ? ' selected' : '');
       var name = document.createElement('span');
-      name.className = 'id';
+      name.className = 'mao-model-id model-id';
       name.textContent = id;
       var pick = document.createElement('em');
-      pick.textContent = '[ SELECT ]';
+      pick.className = 'mao-model-pick model-pick';
+      pick.textContent = selected ? '[ SELECTED ]' : '[ SELECT ]';
       button.appendChild(name);
       button.appendChild(pick);
       button.addEventListener('click', function () { applyModelChoice(root, id); });
@@ -541,21 +570,29 @@
     var list = root.getElementById('maoModelList');
     var cfg = apiConfig02(root);
     if (list) list.replaceChildren();
+    if (status) status.classList.remove('retrying');
     if (!Api) { if (status) status.textContent = '连接模块未加载，可直接手动填写 Model ID。'; return; }
     if (!Api.validEndpoint(cfg.baseUrl) || !cfg.apiKey) {
       if (status) status.textContent = '填写服务地址与完整密钥后可拉取列表；也可以直接在下方手动填写 Model ID。';
       return;
     }
-    if (status) status.textContent = '正在拉取模型列表…';
+    if (status) {
+      status.classList.add('retrying');
+      status.textContent = '正在拉取模型列表…';
+    }
     var result = await Api.fetchModelIds(cfg);
     // Overlay may have been closed/re-rendered while request was in flight.
     if (!root.getElementById('maoModelOverlay')) return;
+    if (status) status.classList.remove('retrying');
     if (!result.ok) {
       var error = result.error || {};
       if (status) status.textContent = (error.zh || '拉取失败') + ' 仍可在下方手动填写。';
       return;
     }
-    if (status) status.textContent = '已获取 ' + result.ids.length + ' 个模型，点击选择；也可手动填写。';
+    if (status) {
+      status.innerHTML = '已获取 <span class="mao-model-count">' + result.ids.length +
+        '</span> 个模型，点击选择；也可手动填写。';
+    }
     renderModelList(root, result.ids);
   }
 
@@ -566,7 +603,15 @@
     overlay.setAttribute('aria-hidden', 'false');
     var manual = root.getElementById('maoModelManual');
     if (manual) manual.value = inputValue(root, 'modelName');
+    syncManualUse(root);
     loadModels(root);
+  }
+
+  function syncManualUse(root) {
+    var input = root.getElementById('maoModelManual');
+    var useButton = root.getElementById('maoModelUse');
+    if (!input || !useButton) return;
+    useButton.classList.toggle('ready', Boolean(input.value.trim()));
   }
 
   function closeModelPicker(root) {
@@ -623,6 +668,9 @@
     root.getElementById('maoModelUse').addEventListener('click', useManual);
     root.getElementById('maoModelManual').addEventListener('keydown', function (event) {
       if (event.key === 'Enter') { event.preventDefault(); useManual(); }
+    });
+    root.getElementById('maoModelManual').addEventListener('input', function () {
+      syncManualUse(root);
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && overlay.classList.contains('open')) closeModelPicker(root);
