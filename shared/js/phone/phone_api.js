@@ -134,6 +134,20 @@
         return completeRequest(opts, false);
     };
 
+    // 设置页「测试生成」诊断出口：用 max_tokens=1 的最小请求验证模型与生成权限。
+    // 刻意复用 completeRequest（同一鉴权头、超时、账号分发闸门、监控与日志），
+    // 不另建第二套聊天补全传输；成功返回正文文本，失败按原异常（含 status）抛出。
+    NS.probeGeneration = function (opts) {
+        opts = opts || {};
+        return completeRequest({
+            apiConfig: opts.apiConfig,
+            messages: [{ role: 'user', content: opts.prompt || 'ping' }],
+            maxTokens: 1,
+            temperature: 0,
+            timeoutMs: opts.timeoutMs || 20000
+        }, false);
+    };
+
     // One business terminal per request, including structured-output validation (#533).
     async function completeRequest(opts, structured) {
         opts = opts || {};

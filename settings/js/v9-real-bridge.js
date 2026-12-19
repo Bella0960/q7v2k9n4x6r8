@@ -164,15 +164,61 @@
     });
   }
 
+  // First-run / legacy mirror without api_profiles_v1: materialize exactly one
+  // real profile so profile switching, isolation and runtime reads share the
+  // same store. Never seeds a demo key or model.
+  function ensureProfiles02() {
+    var rows = getJSON('api_profiles_v1', null);
+    var activeId = getItem('api_active_profile') || '';
+    if (Array.isArray(rows) && rows.length) {
+      var exists = rows.some(function (row) { return row && String(row.id) === String(activeId); });
+      if (!exists) {
+        activeId = String(rows[0].id);
+        setItem('api_active_profile', activeId);
+      }
+      return { rows: rows, activeId: activeId, created: false };
+    }
+    var mirror = getJSON('api_settings', null);
+    var seed = mirror && typeof mirror === 'object' && !Array.isArray(mirror) ? mirror : {};
+    var id = seed.id != null && String(seed.id) ? String(seed.id) : 'p-' + Date.now().toString(36);
+    var row = Object.assign({
+      name: '我的方案',
+      provider: 'custom',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: '',
+      model: '',
+      temperature: 0.7,
+      maxTokens: 4096
+    }, seed, { id: id });
+    var list = [row];
+    var raw = JSON.stringify(list);
+    var persisted = setItem('api_profiles_v1', raw);
+    setItem('api_active_profile', id);
+    if (getItem('api_settings') == null) setItem('api_settings', JSON.stringify(row));
+    return { rows: list, activeId: id, created: true, persisted: persisted };
+  }
+
   var endpointControls = new WeakMap();
   function hydrate02(root, controls) {
     endpointControls.set(root,controls);
+    ensureProfiles02();
     bindProfiles(root,controls);
     displayedProfiles.set(root, profileIdentity());
     var mirror = currentApiMirror();
     if (mirror.baseUrl) setInput(root, 'baseUrl', mirror.baseUrl);
-    root.getElementById('apiSecret').value = mirror.apiKey || '';
-    if (mirror.model) setInput(root, 'modelName', mirror.model);
+    // The full key is one independent editable field; always reflect stored
+    // bytes, including empty, and reset masking when switching profiles.
+    var keyInput = root.getElementById('apiSecret');
+    if (keyInput) keyInput.value = mirror.apiKey || '';
+    var modelInput = root.getElementById('modelName');
+    if (modelInput) modelInput.value = mirror.model || '';
+    var secureButton = root.getElementById('secureToggle');
+    if (secureButton) {
+      secureButton.textContent = '[ SECURED ]';
+      secureButton.classList.remove('exposed');
+      if (keyInput) keyInput.type = 'password';
+    }
+    enhance02(root);
     if (controls) {
       controls.setTokens(Number(mirror.maxTokens) || 4096);
       controls.setTemperature(num(mirror.temperature,0.7));
@@ -207,7 +253,7 @@
     var baseUrl = inputValue(root, 'baseUrl').trim();
     var apiKey = inputValue(root, 'apiSecret').trim();
     var model = inputValue(root, 'modelName').trim();
-    if (!baseUrl || !model) { toast(root, 'COMPLETE REQUIRED FIELDS'); return; }
+    if (!baseUrl || !model) { toast(root, '请填写服务地址并选择或填写模型'); return false; }
     var temperature = num(root.getElementById('temperatureTrack') && root.getElementById('temperatureTrack').getAttribute('aria-valuenow'), 0.7);
     var tokens = parseInt(String(text(root, 'tokenValue')).replace(/[^\d]/g, ''), 10) || 4096;
 
@@ -220,9 +266,10 @@
       temperature: temperature, maxTokens: tokens
     });
     if (!setJSON('api_settings', next)) {
-      toast(root, 'SAVE FAILED · STORAGE UNAVAILABLE');
-      return;
+      toast(root, '保存失败：本机存储不可用');
+      return false;
     }
+    ensureProfiles02();
     var profiles = getJSON('api_profiles_v1', null);
     if (Array.isArray(profiles) && profiles.length) {
       var activeId = getItem('api_active_profile') || '';
@@ -233,7 +280,7 @@
       if (index < 0) index = 0;
       var copy = Object.assign({}, profiles[index], {
         baseUrl: baseUrl, apiKey: apiKey, model: model,
-        temperature: temperature, maxTokens: tokens
+        temperature: temperature, maxTokens: tokens, updatedAt: new Date().toISOString()
       });
       var list = profiles.slice();
       list[index] = copy;
@@ -242,46 +289,343 @@
           if (beforeSettings == null) removeItem('api_settings'); else setItem('api_settings', beforeSettings);
           if (beforeProfiles != null) setItem('api_profiles_v1', beforeProfiles);
         } catch (e) {}
-        toast(root, 'SAVE FAILED · CONFIG REVERTED');
-        return;
+        toast(root, '保存失败，已恢复原配置');
+        return false;
       }
     }
     displayedProfiles.set(root,profileIdentity());
     if (Array.isArray(profiles) && profiles.length) bindProfiles(root,endpointControls.get(root));
     toast(root, 'CONFIG SAVED');
+    return true;
   }
 
-  function ping02(root) {
-    if (!profileStillCurrent(root)) return;
+  function apiConfig02(root) {
+    return {
+      baseUrl: inputValue(root, 'baseUrl').trim(),
+      apiKey: inputValue(root, 'apiSecret').trim(),
+      model: inputValue(root, 'modelName').trim()
+    };
+  }
+
+  function setPingState(root, message, state) {
     var status = root.getElementById('pingStatus');
     var button = root.getElementById('pingButton');
-    var baseUrl = inputValue(root, 'baseUrl').trim();
-    var apiKey = inputValue(root, 'apiSecret').trim();
-    function settle(message, ok) {
-      if (status) {
-        status.textContent = message;
-        status.className = 'ping-status ' + (ok ? 'connected' : 'routing');
-      }
-      if (button) { button.textContent = '[ PING ]'; button.disabled = false; }
+    if (status) {
+      status.textContent = message;
+      // state: 'connected' | 'failed' | 'caution' | 'routing'
+      status.className = 'ping-status' + (state ? ' ' + state : '');
     }
-    if (!baseUrl || !/^https?:\/\//i.test(baseUrl)) { settle('INVALID ENDPOINT', false); return; }
-    if (!apiKey) { settle('SET API KEY FIRST', false); return; }
+    if (button) { button.textContent = '[ PING ]'; button.disabled = false; }
+  }
+
+  function errorLabel(error) {
+    if (!error) return 'FAILED';
+    var map = {
+      AUTH_FAILED: 'AUTH FAILED',
+      QUOTA_EXHAUSTED: 'QUOTA EXHAUSTED',
+      RATE_LIMITED: 'RATE LIMITED',
+      MODELS_API_UNSUPPORTED: 'MODELS API UNSUPPORTED',
+      MODEL_NOT_FOUND: 'MODEL NOT FOUND',
+      MODEL_OR_ENDPOINT_NOT_FOUND: 'MODEL / ENDPOINT 404',
+      TIMEOUT: 'TIMEOUT',
+      NETWORK_UNREACHABLE: 'NETWORK ERROR',
+      INVALID_ENDPOINT: 'INVALID ENDPOINT',
+      MISSING_KEY: 'SET API KEY FIRST',
+      MISSING_MODEL: 'SELECT MODEL FIRST',
+      SERVER_ERROR: 'SERVER ERROR',
+      PROVIDER_SERVER_ERROR: 'SERVER ERROR',
+      REQUEST_REJECTED: 'REQUEST REJECTED',
+      EMPTY_MODEL_LIST: 'EMPTY MODEL LIST',
+      BAD_RESPONSE: 'BAD RESPONSE',
+      EMPTY_CHOICES: 'NO GENERATION RESULT'
+    };
+    return map[error.code] || ('FAILED' + (error.httpStatus ? ' / ' + error.httpStatus : ''));
+  }
+
+  // PING verifies reachability + authentication + model-list availability.
+  // It deliberately does NOT claim generation works; use the separate
+  // [ TEST GENERATION ] probe for an actual chat completion.
+  async function ping02(root) {
+    if (!profileStillCurrent(root)) return;
+    var Api = global.MaomaoApiConnection;
+    var cfg = apiConfig02(root);
+    if (!Api) { setPingState(root, 'TEST UNAVAILABLE', 'failed'); return; }
+    if (!Api.validEndpoint(cfg.baseUrl)) {
+      setPingState(root, 'INVALID ENDPOINT', 'failed');
+      toast(root, '请先填写有效的服务地址（http/https）');
+      return;
+    }
+    if (!cfg.apiKey) {
+      setPingState(root, 'SET API KEY FIRST', 'failed');
+      toast(root, '请先填写完整 API 密钥');
+      return;
+    }
+    var button = root.getElementById('pingButton');
     if (button) { button.disabled = true; button.textContent = '[ TESTING ]'; }
-    if (status) { status.className = 'ping-status routing'; status.textContent = 'ROUTING...'; }
-    var controller = new AbortController();
-    var timer = setTimeout(function () { controller.abort(); }, 12000);
-    var label = baseUrl.replace(/\/+$/, '') + '/models';
-    fetch(label, {
-      method: 'GET',
-      headers: { Authorization: 'Bearer ' + apiKey },
-      signal: controller.signal
-    }).then(function (response) {
-      clearTimeout(timer);
-      if (response.ok) settle('CONNECTED / HTTP ' + response.status, true);
-      else settle('FAILED / HTTP ' + response.status, false);
-    }).catch(function (error) {
-      clearTimeout(timer);
-      settle(error && error.name === 'AbortError' ? 'FAILED / TIMEOUT' : 'FAILED / NETWORK', false);
+    setPingState(root, 'CHECKING /MODELS…', 'routing');
+    var result = await Api.fetchModelIds(cfg);
+    if (!result.ok) {
+      var error = result.error || {};
+      setPingState(root, errorLabel(error), error.stage === 'endpoint' ? 'caution' : 'failed');
+      toast(root, error.zh || '连接测试失败');
+      return;
+    }
+    if (!cfg.model) {
+      setPingState(root, 'AUTH OK · ' + result.ids.length + ' MODELS · SELECT', 'connected');
+      return;
+    }
+    if (result.ids.indexOf(cfg.model) >= 0) {
+      setPingState(root, 'AUTH + MODEL AVAILABLE', 'connected');
+    } else {
+      // Some compatible providers hide deployed/custom ids from /models;
+      // report as caution rather than a hard failure, generation probe decides.
+      setPingState(root, 'AUTH OK · MODEL NOT LISTED', 'caution');
+    }
+  }
+
+  // Real minimal generation request (max_tokens=1) through the shared
+  // PhoneAPI transport (same auth/timeout/dispatch gate as chat). This is the
+  // only check that proves model invocation + generation permission work;
+  // PING /models alone cannot prove generation.
+  async function generation02(root) {
+    if (!profileStillCurrent(root)) return;
+    var Api = global.MaomaoApiConnection;
+    var cfg = apiConfig02(root);
+    var genButton = root.getElementById('genTestButton');
+    if (!global.PhoneAPI || typeof global.PhoneAPI.probeGeneration !== 'function') {
+      setPingState(root, 'GENERATION TEST UNAVAILABLE', 'failed');
+      toast(root, '生成探测模块未加载');
+      return;
+    }
+    if (Api) cfg.baseUrl = Api.normalizeBaseUrl(cfg.baseUrl);
+    if (!cfg.baseUrl || !/^https?:\/\//i.test(cfg.baseUrl)) {
+      setPingState(root, 'INVALID ENDPOINT', 'failed');
+      toast(root, '请先填写有效的服务地址');
+      return;
+    }
+    if (!cfg.apiKey) {
+      setPingState(root, 'SET API KEY FIRST', 'failed');
+      toast(root, '请先填写完整 API 密钥');
+      return;
+    }
+    if (!cfg.model) {
+      setPingState(root, 'SELECT MODEL FIRST', 'failed');
+      toast(root, '请先选择或手动填写模型');
+      return;
+    }
+    if (genButton) { genButton.disabled = true; genButton.textContent = '[ TESTING… ]'; }
+    setPingState(root, 'REQUESTING GENERATION…', 'routing');
+
+    var classified = null;
+    try {
+      var reply = await global.PhoneAPI.probeGeneration({
+        apiConfig: { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
+        timeoutMs: 20000
+      });
+      if (typeof reply === 'string' && reply.trim()) {
+        setPingState(root, 'GENERATION OK · REAL REPLY RECEIVED', 'connected');
+        toast(root, '鉴权、模型与生成均可用');
+      } else {
+        classified = { code: 'EMPTY_CHOICES', zh: '服务已响应，但未返回生成结果，不能认定生成可用' };
+      }
+    } catch (err) {
+      var message = (err && err.message) || '';
+      if (err && err.status && Api) {
+        classified = Api.classifyHttp(err.status, message, 'generation');
+      } else if (Api) {
+        var timedOut = /超时|timeout|aborted/i.test(message) || (err && err.name === 'AbortError');
+        classified = Api.classifyNetworkError(err || new Error(message), timedOut);
+        if (/没有返回可用|正文|choices/i.test(message)) {
+          classified = { code: 'EMPTY_CHOICES', zh: '服务已响应，但未返回有效生成内容' };
+        }
+      } else {
+        classified = { code: 'GENERATION_FAILED', zh: message || '生成测试失败' };
+      }
+    } finally {
+      if (genButton) { genButton.disabled = false; genButton.textContent = '[ TEST GENERATION ]'; }
+    }
+    if (classified) {
+      setPingState(root, errorLabel(classified), 'failed');
+      toast(root, classified.zh || '生成测试失败');
+    }
+  }
+
+  /* ---------- Model picker: centered translucent overlay + manual ID ---------- */
+
+  var enhanced02 = new WeakSet();
+  function modelOverlayMarkup() {
+    return '' +
+      '<div class="mao-model-overlay" id="maoModelOverlay" aria-hidden="true">' +
+        '<div class="mao-model-panel" role="dialog" aria-modal="true" aria-label="选择模型">' +
+          '<div class="mao-model-head">' +
+            '<span>SELECT MODEL / MODEL ID</span>' +
+            '<span class="mao-model-head-actions">' +
+              '<button type="button" id="maoModelRetry">[ RETRY ]</button>' +
+              '<button type="button" id="maoModelClose">[ CLOSE ]</button>' +
+            '</span>' +
+          '</div>' +
+          '<div class="mao-model-status" id="maoModelStatus"></div>' +
+          '<div class="mao-model-list" id="maoModelList"></div>' +
+          '<div class="mao-model-manual">' +
+            '<input id="maoModelManual" type="text" spellcheck="false" autocomplete="off" placeholder="或手动填写完整 Model ID" aria-label="手动模型 ID">' +
+            '<button type="button" id="maoModelUse">[ USE ]</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  function injectEnhanceStyle(root) {
+    if (root.querySelector('style[data-mao-api-enhance]')) return;
+    var style = document.createElement('style');
+    style.setAttribute('data-mao-api-enhance', '1');
+    style.textContent = '' +
+      '.mao-fetch-btn{font:8px/1.5 var(--mono,"Courier New",monospace);letter-spacing:.5px;color:var(--muted,#888);background:none;border:0;padding:0;max-width:67%;text-align:right;cursor:pointer}' +
+      '.mao-fetch-btn:active{color:var(--wine,#886060)}' +
+      '.ping-status.failed{color:var(--body,#333)}' +
+      '.ping-status.caution{color:var(--muted,#888)}' +
+      '.mao-gen-row{display:flex;align-items:center;gap:14px;padding:0 0 13px}' +
+      '.mao-gen-btn{font:7px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#999);background:none;border:0;padding:4px 0;min-height:24px;cursor:pointer}' +
+      '.mao-gen-btn:active{color:var(--wine,#886060)}' +
+      '.mao-model-overlay{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:27px;background:rgba(17,17,17,.16);opacity:0;visibility:hidden;transition:opacity .2s ease,visibility .2s}' +
+      '.mao-model-overlay.open{opacity:1;visibility:visible}' +
+      '.mao-model-panel{width:100%;max-width:340px;max-height:72dvh;display:flex;flex-direction:column;background:rgba(255,255,255,.97);border:1px solid var(--line,#EAEAEA);padding:16px 17px 15px}' +
+      '.mao-model-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-bottom:10px;border-bottom:1px dashed var(--line,#EAEAEA)}' +
+      '.mao-model-head>span:first-child{font:8px var(--mono,"Courier New",monospace);letter-spacing:1.4px;color:var(--muted,#999)}' +
+      '.mao-model-head-actions{display:flex;gap:12px;flex:0 0 auto}' +
+      '.mao-model-head button{font:8px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--body,#333);background:none;border:0;min-height:24px;padding:0;cursor:pointer}' +
+      '.mao-model-status{margin-top:10px;font:8px/1.7 var(--mono,"Courier New",monospace);color:var(--muted,#888);letter-spacing:.3px;word-break:break-word}' +
+      '.mao-model-list{margin-top:4px;overflow-y:auto;-webkit-overflow-scrolling:touch;min-height:0}' +
+      '.mao-model-option{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px dashed var(--line,#EAEAEA);background:none;border-left:0;border-right:0;border-top:0;text-align:left;cursor:pointer}' +
+      '.mao-model-option .id{min-width:0;overflow-wrap:anywhere;font:10px/1.5 var(--mono,"Courier New",monospace);color:var(--body,#333)}' +
+      '.mao-model-option em{flex:0 0 auto;font-style:normal;font:7px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--muted,#999)}' +
+      '.mao-model-option:active .id,.mao-model-option:active em{color:var(--wine,#886060)}' +
+      '.mao-model-manual{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line,#EAEAEA)}' +
+      '.mao-model-manual input{flex:1;min-width:0;border-bottom:1px solid #d2d2d2;background:transparent;padding:7px 0;font:10px var(--mono,"Courier New",monospace);color:var(--ink,#111)}' +
+      '.mao-model-manual button{flex:0 0 auto;font:8px var(--mono,"Courier New",monospace);letter-spacing:1px;color:var(--wine,#886060);background:none;border:0;min-height:30px;cursor:pointer}';
+    root.appendChild(style);
+  }
+
+  function applyModelChoice(root, id) {
+    var modelInput = root.getElementById('modelName');
+    if (!modelInput) return;
+    modelInput.value = id;
+    try { modelInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
+    try { modelInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
+    closeModelPicker(root);
+    save02(root);
+  }
+
+  function renderModelList(root, ids) {
+    var list = root.getElementById('maoModelList');
+    if (!list) return;
+    list.replaceChildren();
+    ids.forEach(function (id) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mao-model-option';
+      var name = document.createElement('span');
+      name.className = 'id';
+      name.textContent = id;
+      var pick = document.createElement('em');
+      pick.textContent = '[ SELECT ]';
+      button.appendChild(name);
+      button.appendChild(pick);
+      button.addEventListener('click', function () { applyModelChoice(root, id); });
+      list.appendChild(button);
+    });
+  }
+
+  async function loadModels(root) {
+    var Api = global.MaomaoApiConnection;
+    var status = root.getElementById('maoModelStatus');
+    var list = root.getElementById('maoModelList');
+    var cfg = apiConfig02(root);
+    if (list) list.replaceChildren();
+    if (!Api) { if (status) status.textContent = '连接模块未加载，可直接手动填写 Model ID。'; return; }
+    if (!Api.validEndpoint(cfg.baseUrl) || !cfg.apiKey) {
+      if (status) status.textContent = '填写服务地址与完整密钥后可拉取列表；也可以直接在下方手动填写 Model ID。';
+      return;
+    }
+    if (status) status.textContent = '正在拉取模型列表…';
+    var result = await Api.fetchModelIds(cfg);
+    // Overlay may have been closed/re-rendered while request was in flight.
+    if (!root.getElementById('maoModelOverlay')) return;
+    if (!result.ok) {
+      var error = result.error || {};
+      if (status) status.textContent = (error.zh || '拉取失败') + ' 仍可在下方手动填写。';
+      return;
+    }
+    if (status) status.textContent = '已获取 ' + result.ids.length + ' 个模型，点击选择；也可手动填写。';
+    renderModelList(root, result.ids);
+  }
+
+  function openModelPicker(root) {
+    var overlay = root.getElementById('maoModelOverlay');
+    if (!overlay) return;
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    var manual = root.getElementById('maoModelManual');
+    if (manual) manual.value = inputValue(root, 'modelName');
+    loadModels(root);
+  }
+
+  function closeModelPicker(root) {
+    var overlay = root.getElementById('maoModelOverlay');
+    if (!overlay) return;
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+  }
+
+  function enhance02(root) {
+    if (!root || enhanced02.has(root)) return;
+    var pingRow = root.querySelector('.ping-row');
+    if (!pingRow) return; // Signed 02 structure not mounted yet; retry on next hydrate.
+    enhanced02.add(root);
+    injectEnhanceStyle(root);
+
+    var genRow = document.createElement('div');
+    genRow.className = 'mao-gen-row';
+    var genButton = document.createElement('button');
+    genButton.type = 'button';
+    genButton.className = 'mao-gen-btn';
+    genButton.id = 'genTestButton';
+    genButton.textContent = '[ TEST GENERATION ]';
+    genButton.addEventListener('click', function () { generation02(root); });
+    genRow.appendChild(genButton);
+    pingRow.insertAdjacentElement('afterend', genRow);
+
+    var wrap = document.createElement('div');
+    wrap.innerHTML = modelOverlayMarkup();
+    var overlay = wrap.firstElementChild;
+    root.appendChild(overlay);
+
+    var trigger = root.getElementById('modelFetchTrigger');
+    if (trigger) trigger.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      openModelPicker(root);
+    });
+    root.getElementById('maoModelClose').addEventListener('click', function () { closeModelPicker(root); });
+    root.getElementById('maoModelRetry').addEventListener('click', function () { loadModels(root); });
+    overlay.addEventListener('click', function (event) {
+      if (event.target === overlay) closeModelPicker(root);
+    });
+    var useManual = function () {
+      var input = root.getElementById('maoModelManual');
+      var id = input && input.value.trim();
+      if (!id) {
+        var status = root.getElementById('maoModelStatus');
+        if (status) status.textContent = '请填写完整 Model ID，或从列表选择。';
+        return;
+      }
+      applyModelChoice(root, id);
+    };
+    root.getElementById('maoModelUse').addEventListener('click', useManual);
+    root.getElementById('maoModelManual').addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') { event.preventDefault(); useManual(); }
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && overlay.classList.contains('open')) closeModelPicker(root);
     });
   }
 
