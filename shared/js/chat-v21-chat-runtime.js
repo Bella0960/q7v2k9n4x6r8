@@ -775,13 +775,18 @@
   }
 
   function aiConfig() {
+    // 与赴约等入口共用 PhoneAPI 的激活方案解析；共享模块缺失时保留同口径兜底。
+    if (global.PhoneAPI && typeof global.PhoneAPI.resolveChatConfig === 'function') {
+      return global.PhoneAPI.resolveChatConfig(global.localStorage);
+    }
     var config = readJSON('api_settings', {}) || {};
     var profiles=readJSON('api_profiles_v1',[]);
     var active=global.localStorage.getItem('api_active_profile');
     if (Array.isArray(profiles) && profiles.length && active) {
       // A stale active id (e.g. profile removed elsewhere) must not blank the
       // runtime config; fall back to the synchronized api_settings mirror.
-      config=profiles.find(function (row) { return row && String(row.id)===active; }) || config;
+      var matched = profiles.find(function (row) { return row && String(row.id)===active; });
+      if (matched) config = matched;
     }
     return {
       memoryCount:config.memoryCount,

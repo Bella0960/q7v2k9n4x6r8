@@ -557,4 +557,42 @@
         } catch (e) {}
     }
 
-})(window);
+    /* ========== 激活聊天方案解析（聊天 / 赴约 / 候选回复共用同一口径） ==========
+     * 优先 api_active_profile 指向的 api_profiles_v1 方案；active 缺失或指向已删除
+     * 方案时回退 api_settings 同步镜像；字段默认值与 V21 聊天运行时保持一致。
+     * 纯读取，不发起请求、不打印密钥。storage 可注入以便测试与账号隔离。 */
+    NS.resolveChatConfig = function (storage) {
+        var store = storage || (typeof global !== 'undefined' ? global.localStorage : null);
+        function readJSON(key, fallback) {
+            try {
+                var raw = store && store.getItem(key);
+                if (raw == null) return fallback;
+                var parsed = JSON.parse(raw);
+                return parsed == null ? fallback : parsed;
+            } catch (e) { return fallback; }
+        }
+        var config = readJSON('api_settings', {}) || {};
+        var profiles = readJSON('api_profiles_v1', []);
+        var activeId = store && store.getItem('api_active_profile');
+        if (Array.isArray(profiles) && profiles.length && activeId) {
+            var active = profiles.find(function (row) {
+                return row && String(row.id) === String(activeId);
+            });
+            // 失效 active id 不得清空配置：找不到时继续使用同步镜像。
+            if (active) config = active;
+        }
+        config = config && typeof config === 'object' ? config : {};
+        return {
+            memoryCount: config.memoryCount,
+            apiKey: String(config.apiKey || '').trim(),
+            baseUrl: String(config.baseUrl || 'https://api.openai.com/v1').trim(),
+            model: String(config.model || 'gpt-4o-mini').trim(),
+            temperature: config.temperature != null ? config.temperature : 0.7,
+            maxTokens: config.maxTokens,
+            topP: config.topP,
+            replyBubbleMode: config.replyBubbleMode || config.bubbleMode || 'auto',
+            fallbackModels: Array.isArray(config.fallbackModels) ? config.fallbackModels : []
+        };
+    };
+
+})(typeof window !== 'undefined' ? window : globalThis);
