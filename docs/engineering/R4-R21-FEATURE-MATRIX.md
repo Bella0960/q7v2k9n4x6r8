@@ -61,3 +61,8 @@
 - 下一窗口起点：第二批（聊天菜单与富消息：重玩、直播间、红包 `opened` 持久化、群投票/接龙/礼物/纪念日/旁白/音乐分享原稿组件等）。
 - 第二批首项（提交 `8de09a34`）：红包/转账 `opened` 领取状态原子写回 `chat_history`（`MaoV21Chat.markPacketOpened`），追加一条「[ 你已领取 X 的模拟红包 ]」系统提示；重复点击被 `opened` 拦截不重复领取；刷新后 `.packet.opened` 保持；`appendOutgoing` allowedFields 增加 `opened`。测试 `tests/r4-packet-opened.browser.mjs`；回归 `r4-background-picker`、`chat-light-surfaces`、`moments-publication` 通过。
 - 第二批其余仍待做：重玩、直播间接管；群投票/接龙/礼物/纪念日/旁白/音乐分享原稿专用消息结构（现仍为 `type:'text'`）；贴纸/引用/收藏/转发/待办/朋友圈分享/一起听歌逐项核对；统一消息契约验证。
+
+## P0-03 R3 设置接线（2026-12-19，`1915d6b1`）
+
+- 设置 01–13 全部接入正式业务键；本轮修复 05 外观设置中的聊天背景在 r21 被 p0 背景选择器空值清理覆盖的问题（全局背景真实生效、单聊单独背景优先、刷新保持）。
+- 新增 gate49 自动发现回归 `tests/settings-r3-chat-background.browser.test.mjs`（8 项）；R3 设置专项浏览器测试全部通过（除需外部归档环境变量的 `settings-r3-source`）。
