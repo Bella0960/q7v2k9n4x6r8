@@ -3516,37 +3516,49 @@
     reader.onerror = function () { cb(''); };
     reader.readAsDataURL(file);
   }
-  function mkBtn(label, fn) {
+  function row(label, en, dataI, fn) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.textContent = label;
-    b.style.cssText = 'width:100%;padding:11px 0;border-radius:12px;border:1px solid rgba(0,0,0,.10);background:rgba(255,255,255,.78);color:#1a1a1a;font-size:14px;letter-spacing:.06em;font-family:inherit;cursor:pointer;';
+    b.className = 'r4-bg-row';
+    b.dataset.i = dataI;
+    var zh = document.createElement('span');
+    zh.className = 'r4-bg-row-zh';
+    zh.textContent = label;
+    var enEl = document.createElement('span');
+    enEl.className = 'r4-bg-row-en';
+    enEl.textContent = en;
+    b.appendChild(zh);
+    b.appendChild(enEl);
     b.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
     return b;
   }
   function build() {
     overlay = document.createElement('div');
     overlay.id = 'r4DesktopBgOverlay';
+    overlay.className = 'r4-bg-overlay';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-label', '更换背景');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(20,20,20,.30);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);';
     var panel = document.createElement('div');
-    panel.style.cssText = 'width:min(300px,calc(100vw - 48px));padding:18px 16px 14px;border-radius:18px;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.65);box-shadow:0 18px 48px rgba(0,0,0,.16);box-sizing:border-box;color:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;';
+    panel.className = 'r4-bg-panel';
+    var sys = document.createElement('div');
+    sys.className = 'r4-bg-sysheader';
+    var s1 = document.createElement('span'); s1.textContent = 'BACKGROUND';
+    var s2 = document.createElement('span'); s2.textContent = 'ARCHIVE';
+    sys.appendChild(s1); sys.appendChild(s2);
     var title = document.createElement('div');
-    title.textContent = '更换背景';
-    title.style.cssText = 'font-size:14px;letter-spacing:.12em;font-weight:600;text-align:center;margin-bottom:12px;';
+    title.className = 'r4-bg-title';
+    title.textContent = '聊天首页封面';
     previewEl = document.createElement('div');
     previewEl.id = 'r4DesktopBgPreview';
-    previewEl.style.cssText = 'width:100%;height:120px;border-radius:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid rgba(0,0,0,.06);margin-bottom:12px;';
+    previewEl.className = 'r4-bg-preview';
     var wrap = document.createElement('div');
-    wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-    wrap.appendChild(mkBtn('更换背景', function () {
+    wrap.appendChild(row('更换背景', '[ SELECT ]', '01', function () {
       pickPending = true;
       fileInput.value = '';
       fileInput.click();
     }));
-    wrap.appendChild(mkBtn('恢复默认', function () {
+    wrap.appendChild(row('恢复默认', '[ RESET ]', '02', function () {
       var s = store();
       pending = null;
       close();
@@ -3560,7 +3572,17 @@
         });
       }
     }));
-    confirmBtn = mkBtn('确认保存', function () {
+    var actions = document.createElement('div');
+    actions.className = 'r4-bg-actions';
+    var back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '[ BACK ]';
+    back.addEventListener('click', function () { close(); });
+    confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'primary';
+    confirmBtn.textContent = '确认保存';
+    confirmBtn.addEventListener('click', function () {
       if (!pending) return;
       var data = pending;
       var s = store();
@@ -3577,14 +3599,19 @@
       });
     });
     confirmBtn.style.display = 'none';
-    confirmBtn.style.background = 'rgba(26,26,26,.88)';
-    confirmBtn.style.color = '#ffffff';
-    confirmBtn.style.borderColor = 'rgba(26,26,26,.88)';
-    wrap.appendChild(confirmBtn);
-    wrap.appendChild(mkBtn('取消', function () { close(); }));
+    actions.appendChild(back);
+    actions.appendChild(confirmBtn);
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'r4-bg-close';
+    closeBtn.textContent = '取消';
+    closeBtn.addEventListener('click', function () { close(); });
+    panel.appendChild(sys);
     panel.appendChild(title);
     panel.appendChild(previewEl);
     panel.appendChild(wrap);
+    panel.appendChild(actions);
+    panel.appendChild(closeBtn);
     overlay.appendChild(panel);
     overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
     panel.addEventListener('click', function (e) { e.stopPropagation(); });

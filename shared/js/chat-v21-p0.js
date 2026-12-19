@@ -2284,8 +2284,8 @@
         try { closeOverlay(); } catch (_) {}
         showOverlay('<div class="sysheader"><span>BACKGROUND</span><span>ARCHIVE</span></div>' +
           '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(state4.label) + '</p>' +
-          '<div class="setting-row" role="button" tabindex="0" onclick="window.v21R4BgPick()"><span>更换背景</span><span class="value">[ SELECT ]</span></div>' +
-          '<div class="setting-row" role="button" tabindex="0" onclick="window.v21R4BgReset()"><span>恢复默认</span><span class="value">[ RESET ]</span></div>' +
+          '<div class="setting-row" role="button" tabindex="0" data-i="01" onclick="window.v21R4BgPick()"><span>更换背景</span><span class="value">[ SELECT ]</span></div>' +
+          '<div class="setting-row" role="button" tabindex="0" data-i="02" onclick="window.v21R4BgReset()"><span>恢复默认</span><span class="value">[ RESET ]</span></div>' +
           '<button class="close" type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
           '<input id="r4BgFile" type="file" accept="image/*" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0" onchange="window.v21R4BgFile(this)">', true);
       }

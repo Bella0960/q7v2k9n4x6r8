@@ -1885,6 +1885,21 @@ html[data-shell="1"] .date-toast{
   .page{width:100vw!important;max-width:none!important}
   .story{padding-left:clamp(24px, 9vw, 112px)!important;padding-right:clamp(24px, 9vw, 112px)!important}
 }
+/* 第四轮背景更换浮层：对齐 R21 原稿操作菜单（中文宋体 / 英文 Courier New，左右两栏） */
+.r4-bg-overlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(247,247,247,.75);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:calc(24px + env(safe-area-inset-top)) 0 24px;overflow:auto}
+.r4-bg-overlay.is-open{display:flex}
+.r4-bg-panel{width:85%;max-width:350px;padding-bottom:25px;box-sizing:border-box;color:#111;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif}
+.r4-bg-sysheader{display:flex;justify-content:space-between;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
+.r4-bg-title{font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:15px;line-height:1.8;margin-bottom:10px;letter-spacing:1px}
+.r4-bg-preview{width:100%;height:170px;margin-bottom:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid #eaeaea;border-radius:2px}
+.r4-bg-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:45px;padding:14px 0 14px 22px;border-top:1px dashed #eee;border-left:0;border-right:0;border-bottom:0;position:relative;width:100%;background:none;cursor:pointer;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:13px;color:#444;text-align:left}
+.r4-bg-row:before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px 'Courier New',monospace;color:#aaa}
+.r4-bg-row .r4-bg-row-zh{letter-spacing:1.5px}
+.r4-bg-row .r4-bg-row-en{font:10px 'Courier New',monospace;color:#777;letter-spacing:.4px;text-align:right}
+.r4-bg-actions{display:flex;justify-content:space-between;gap:15px;margin-top:30px}
+.r4-bg-actions button{font:10px 'Courier New',monospace;letter-spacing:1px;min-height:38px;color:#555;background:none;border:0;cursor:pointer}
+.r4-bg-actions .primary{color:#111;font-weight:bold}
+.r4-bg-close{display:block;margin:32px auto 0;font:10px 'Courier New',monospace;letter-spacing:2px;color:#888;min-height:38px;background:none;border:0;cursor:pointer}
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css?v=20261216stage11"/>
 <style>
@@ -3187,38 +3202,50 @@ html[data-shell="1"] .date-toast{
             if (confirmBtn) confirmBtn.style.display = 'none';
             overlay.style.display = 'flex';
         }
-        function mkBtn(label, fn) {
+        function row(label, en, dataI, fn) {
             var b = document.createElement('button');
             b.type = 'button';
-            b.textContent = label;
-            b.style.cssText = 'width:100%;padding:11px 0;border-radius:12px;border:1px solid rgba(0,0,0,.10);background:rgba(255,255,255,.78);color:#1a1a1a;font-size:14px;letter-spacing:.06em;font-family:inherit;cursor:pointer;';
+            b.className = 'r4-bg-row';
+            b.dataset.i = dataI;
+            var zh = document.createElement('span');
+            zh.className = 'r4-bg-row-zh';
+            zh.textContent = label;
+            var enEl = document.createElement('span');
+            enEl.className = 'r4-bg-row-en';
+            enEl.textContent = en;
+            b.appendChild(zh);
+            b.appendChild(enEl);
             b.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
             return b;
         }
         function build() {
             overlay = document.createElement('div');
             overlay.id = 'r4DateBgOverlay';
+            overlay.className = 'r4-bg-overlay';
             overlay.setAttribute('role', 'dialog');
             overlay.setAttribute('aria-modal', 'true');
             overlay.setAttribute('aria-label', '更换背景');
-            overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(20,20,20,.30);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);';
             panel = document.createElement('div');
-            panel.style.cssText = 'width:min(300px,calc(100vw - 48px));padding:18px 16px 14px;border-radius:18px;background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.65);box-shadow:0 18px 48px rgba(0,0,0,.16);box-sizing:border-box;color:#1a1a1a;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;';
+            panel.className = 'r4-bg-panel';
+            var sys = document.createElement('div');
+            sys.className = 'r4-bg-sysheader';
+            var s1 = document.createElement('span'); s1.textContent = 'BACKGROUND';
+            var s2 = document.createElement('span'); s2.textContent = 'ARCHIVE';
+            sys.appendChild(s1); sys.appendChild(s2);
             var title = document.createElement('div');
-            title.textContent = '更换背景';
-            title.style.cssText = 'font-size:14px;letter-spacing:.12em;font-weight:600;text-align:center;margin-bottom:12px;';
+            title.className = 'r4-bg-title';
+            title.textContent = '赴约场景背景';
             previewEl = document.createElement('div');
             previewEl.id = 'r4DateBgPreview';
-            previewEl.style.cssText = 'width:100%;height:120px;border-radius:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid rgba(0,0,0,.06);margin-bottom:12px;';
+            previewEl.className = 'r4-bg-preview';
             var wrap = document.createElement('div');
-            wrap.style.cssText = 'display:flex;flex-direction:column;gap:8px;';
-            wrap.appendChild(mkBtn('更换背景', function () {
+            wrap.appendChild(row('更换背景', '[ SELECT ]', '01', function () {
                 if (!bgImageFile) return;
                 window.__r4DateBgPickPending = true;
                 bgImageFile.value = '';
                 bgImageFile.click();
             }));
-            wrap.appendChild(mkBtn('恢复默认', function () {
+            wrap.appendChild(row('恢复默认', '[ RESET ]', '02', function () {
                 pending = null;
                 close();
                 if (bgClearBtn) { bgClearBtn.click(); return; }
@@ -3228,7 +3255,13 @@ html[data-shell="1"] .date-toast{
                 applyReadingStyle();
                 saveWritingOpts();
             }));
-            confirmBtn = mkBtn('确认保存', function () {
+            var actions = document.createElement('div');
+            actions.className = 'r4-bg-actions';
+            confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'primary';
+            confirmBtn.textContent = '确认保存';
+            confirmBtn.addEventListener('click', function () {
                 if (!pending) return;
                 writingOpts.bgImage = pending;
                 applyReadingStyle();
@@ -3238,14 +3271,18 @@ html[data-shell="1"] .date-toast{
                 toast('背景已更新');
             });
             confirmBtn.style.display = 'none';
-            confirmBtn.style.background = 'rgba(26,26,26,.88)';
-            confirmBtn.style.color = '#ffffff';
-            confirmBtn.style.borderColor = 'rgba(26,26,26,.88)';
-            wrap.appendChild(confirmBtn);
-            wrap.appendChild(mkBtn('取消', function () { close(); }));
+            actions.appendChild(confirmBtn);
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'r4-bg-close';
+            closeBtn.textContent = '取消';
+            closeBtn.addEventListener('click', function () { close(); });
+            panel.appendChild(sys);
             panel.appendChild(title);
             panel.appendChild(previewEl);
             panel.appendChild(wrap);
+            panel.appendChild(actions);
+            panel.appendChild(closeBtn);
             overlay.appendChild(panel);
             overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
             panel.addEventListener('click', function (e) { e.stopPropagation(); });

@@ -2238,3 +2238,19 @@ body.maomao-home .ds-photowall > .pw-item {
   min-width: 0;
   min-height: 0;
 }
+
+/* 第四轮背景更换浮层：对齐 R21 原稿操作菜单（中文宋体 / 英文 Courier New，左右两栏） */
+.r4-bg-overlay{position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;background:rgba(247,247,247,.75);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:calc(24px + env(safe-area-inset-top)) 0 24px;overflow:auto}
+.r4-bg-overlay.is-open{display:flex}
+.r4-bg-panel{width:85%;max-width:350px;padding-bottom:25px;box-sizing:border-box;color:#111;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif}
+.r4-bg-sysheader{display:flex;justify-content:space-between;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
+.r4-bg-title{font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:15px;line-height:1.8;margin-bottom:10px;letter-spacing:1px}
+.r4-bg-preview{width:100%;height:170px;margin-bottom:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid #eaeaea;border-radius:2px}
+.r4-bg-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:45px;padding:14px 0 14px 22px;border-top:1px dashed #eee;border-left:0;border-right:0;border-bottom:0;position:relative;width:100%;background:none;cursor:pointer;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:13px;color:#444;text-align:left}
+.r4-bg-row:before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px 'Courier New',monospace;color:#aaa}
+.r4-bg-row .r4-bg-row-zh{letter-spacing:1.5px}
+.r4-bg-row .r4-bg-row-en{font:10px 'Courier New',monospace;color:#777;letter-spacing:.4px;text-align:right}
+.r4-bg-actions{display:flex;justify-content:space-between;gap:15px;margin-top:30px}
+.r4-bg-actions button{font:10px 'Courier New',monospace;letter-spacing:1px;min-height:38px;color:#555;background:none;border:0;cursor:pointer}
+.r4-bg-actions .primary{color:#111;font-weight:bold}
+.r4-bg-close{display:block;margin:32px auto 0;font:10px 'Courier New',monospace;letter-spacing:2px;color:#888;min-height:38px;background:none;border:0;cursor:pointer}
