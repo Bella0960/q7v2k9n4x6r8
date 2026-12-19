@@ -1101,7 +1101,45 @@
       var reason = error && error.message || 'GENERATION_FAILED';
       await markUserSendFailed(conversationId, userMessage.mid, reason);
       NS.refresh();
-      return { ok: false, persisted: true, code: reason };
+      return { ok: false, persisted: true, code: reason, retryMid: userMessage.mid };
+    }
+  };
+
+  // 重试一条已落库但生成失败的用户消息：不新增用户气泡/历史，直接基于现有
+  // 历史重新生成；成功追加助手回复后，再原子清除原失败标记。失败则保留/更新标记。
+  NS.retryMessage = async function (mid) {
+    if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    if (busy) return { ok: false, code: 'BUSY' };
+    if (mid == null || String(mid) === '') return { ok: false, code: 'RETRY_TARGET_REQUIRED' };
+
+    var conversationId = current.id;
+    var target = loadRaw(conversationId).find(function (message) {
+      return message && message.role === 'user' && String(message.mid) === String(mid);
+    });
+    if (!target) return { ok: false, code: 'RETRY_TARGET_NOT_FOUND' };
+    if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY', retryMid: String(mid) };
+
+    try {
+      var reply = await runGeneration({ text: target.text || '', retryMid: String(mid) });
+      // 助手回复已由 runGeneration 追加；这里基于最新历史清除失败标记，
+      // commitMutation 内部重新读取并做版本校验，不会覆盖刚追加的回复。
+      try {
+        await commitMutation(mid, function (message) {
+          if (message.sendFailed) {
+            delete message.sendFailed;
+            delete message.sendFailedReason;
+            return true;
+          }
+          return false;
+        });
+      } catch (_) { /* 标记清理失败不影响已确认的回复落库；消息仍可再次重试。 */ }
+      NS.refresh();
+      return { ok: true, retryMid: String(mid), reply: reply };
+    } catch (error) {
+      var reason = error && error.message || 'GENERATION_FAILED';
+      await markUserSendFailed(conversationId, mid, reason);
+      NS.refresh();
+      return { ok: false, code: reason, retryMid: String(mid) };
     }
   };
 

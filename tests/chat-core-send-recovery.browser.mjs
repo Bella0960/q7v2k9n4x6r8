@@ -252,6 +252,37 @@ async function main() {
       { timeout: 8000 }
     );
 
+    // 4) 失败重试：服务恢复后，从错误浮层点 RETRY；不新增用户消息，
+    //    产生新一轮助手回复，并清除原消息的失败标记。
+    const failedMid = await page.evaluate((text) => {
+      const history = JSON.parse(localStorage.getItem('chat_history_p0char') || '[]');
+      const user = [...history].reverse().find((m) => m.role === 'user' && String(m.text || '').includes(text));
+      return user ? String(user.mid) : null;
+    }, FAIL_TEXT);
+    assert.ok(failedMid, '应能定位已持久化的失败消息 mid');
+    assert.equal(
+      await page.evaluate(() => typeof window.retryFailedMessage),
+      'function',
+      '应暴露兼容旧失败入口的 retryFailedMessage'
+    );
+
+    mockStatus = 200;
+    const retryButton = page.locator('#overlay .actions button:has-text("RETRY")').first();
+    await retryButton.waitFor({ state: 'visible', timeout: 8000 });
+    await retryButton.click();
+
+    await page.waitForFunction((mid) => {
+      const history = JSON.parse(localStorage.getItem('chat_history_p0char') || '[]');
+      const target = history.find((m) => String(m.mid) === String(mid));
+      const turns = new Set(
+        history.filter((m) => m.role === 'assistant' && m.turnId).map((m) => m.turnId)
+      );
+      const duplicateUsers = history.filter(
+        (m) => m.role === 'user' && String(m.text || '').includes('这条会失败')
+      ).length;
+      return target && target.sendFailed !== true && turns.size >= 2 && duplicateUsers === 1;
+    }, failedMid, { timeout: 25000 });
+
     assert.deepEqual(pageErrors, [], '聊天主链路不应产生未捕获页面错误');
 
     console.log('P0_CHAT_CORE_BROWSER_PASS', JSON.stringify({
@@ -259,7 +290,8 @@ async function main() {
       messageCount: request.messageCount,
       messagesBeforeReload: beforeReload.count,
       restoredAfterReload: true,
-      failurePersisted: true
+      failurePersisted: true,
+      retryRecovered: true
     }));
   } catch (err) {
     const shot = path.join(os.tmpdir(), 'p0-chat-core-failure.png');

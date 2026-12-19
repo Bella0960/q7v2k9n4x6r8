@@ -343,16 +343,18 @@
     });
   }
 
-  function gapOverlay(title, message) {
+  function gapOverlay(title, message, actionsHTML) {
     if (typeof window.showOverlay !== 'function') {
       window.alert(title + '\n' + message);
       return;
     }
+    var actions = actionsHTML ||
+      '<button class="primary" onclick="closeOverlay()">[ 知道了 ]</button>';
     window.showOverlay(
       '<div class="sysheader"><span>' + title + '</span><span>PENDING API</span></div>' +
       '<p class="serif" style="font-size:14px;line-height:1.9">' + message + '</p>' +
       '<p class="sub">新版视觉已保留；当前没有用样机数据冒充正式写入。</p>' +
-      '<div class="actions"><button class="primary" onclick="closeOverlay()">[ 知道了 ]</button></div>'
+      '<div class="actions">' + actions + '</div>'
     );
   }
 
@@ -998,7 +1000,9 @@
       } catch (_) { return null; }
     }
 
-    function reportChatError(code) {
+    // 最近一次可重试的失败用户消息 mid，供错误浮层 RETRY 使用。
+    var pendingRetryMid = null;
+    function reportChatError(code, retryMid) {
       var messages = {
         MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
         CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
@@ -1011,8 +1015,52 @@
         TRANSLATION_SAVE_FAILED: '译文未能保存，请重试。',
         HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
       };
-      gapOverlay('CHAT SERVICE', Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] : '聊天服务暂时不可用，请稍后再试。');
+      var text = Object.prototype.hasOwnProperty.call(messages, code)
+        ? messages[code] : '聊天服务暂时不可用，请稍后再试。';
+
+      var canRetry = retryMid && runtime && typeof runtime.retryMessage === 'function' &&
+        code !== 'HISTORY_WRITE_FAILED' && code !== 'CHARACTER_NOT_FOUND' &&
+        code !== 'GROUP_NOT_FOUND' && code !== 'NO_AVAILABLE_GROUP_SPEAKER';
+      pendingRetryMid = canRetry ? String(retryMid) : null;
+      var actionsHTML;
+      if (canRetry) {
+        actionsHTML =
+          '<button class="primary" type="button" onclick="window.__maoRetryFromOverlay && window.__maoRetryFromOverlay()">' +
+          '[ RETRY ]</button>' +
+          '<button type="button" onclick="closeOverlay()">[ 稍后 ]</button>';
+      }
+      gapOverlay('CHAT SERVICE', text, actionsHTML);
     }
+
+    // 失败重试：错误浮层 RETRY 与旧版行内重试入口 window.retryFailedMessage 共用。
+    var sending = false;
+    var retryInFlight = false;
+    async function performRetry(mid) {
+      var targetMid = mid != null ? String(mid) : pendingRetryMid;
+      if (!targetMid || !runtime || typeof runtime.retryMessage !== 'function') return;
+      if (sending || retryInFlight || (runtime.isBusy && runtime.isBusy())) {
+        if (typeof window.toast === 'function') window.toast('TA 正在回复中，稍等一下');
+        return;
+      }
+      if (typeof window.closeOverlay === 'function') window.closeOverlay();
+      retryInFlight = true;
+      sending = true;
+      try {
+        var result = await runtime.retryMessage(targetMid);
+        if (!result || result.ok === false) {
+          reportChatError(result && result.code || 'SEND_FAILED', targetMid);
+        } else {
+          pendingRetryMid = null;
+        }
+      } catch (_) {
+        reportChatError('SEND_FAILED', targetMid);
+      } finally {
+        retryInFlight = false;
+        sending = false;
+      }
+    }
+    window.retryFailedMessage = function (mid) { return performRetry(mid); };
+    window.__maoRetryFromOverlay = function () { return performRetry(); };
 
     var sending = false;
     window.sendMsg = async function (event) {
@@ -1050,7 +1098,10 @@
           }
         }
         if (!result || !result.ok || result.code === 'MISSING_API_KEY') {
-          reportChatError(result && result.code || 'SEND_FAILED');
+          reportChatError(
+            result && result.code || 'SEND_FAILED',
+            result && result.retryMid
+          );
         }
       } catch (_) {
         reportChatError('SEND_FAILED');
