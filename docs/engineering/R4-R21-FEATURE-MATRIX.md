@@ -55,3 +55,5 @@
   - 背景隔离：`offline_scene_bg` → `offline_scene_bg_<roleId>`，`call_bg_voice` / `call_bg_video` → 按角色 `call_bg_voice_<roleId>` / `call_bg_video_<roleId>`；旧全局键保留作为未单独设置角色时的只读回退，恢复默认只写 `r4bg_scoped_reset_<key>` 抑制标记，不删除旧数据。群聊聊天背景 `chat_bg_<gid>` 与群设置封面 `group_cover_<gid>` 为不同键，未共用。
 - 本地验证：`r4-date-bg-picker.browser.mjs`、`r4-desktop-wallpaper.browser.mjs`、`r4-background-picker.browser.mjs`、`chat-light-surfaces-browser.mjs`、`chat-call-experience.test.mjs` 通过；`encounter-browser.mjs` 通过。
 - 下一窗口起点：第二批（聊天菜单与富消息：重玩、直播间、红包 `opened` 持久化、群投票/接龙/礼物/纪念日/旁白/音乐分享原稿组件等）。
+- 第二批首项（提交 `8de09a34`）：红包/转账 `opened` 领取状态原子写回 `chat_history`（`MaoV21Chat.markPacketOpened`），追加一条「[ 你已领取 X 的模拟红包 ]」系统提示；重复点击被 `opened` 拦截不重复领取；刷新后 `.packet.opened` 保持；`appendOutgoing` allowedFields 增加 `opened`。测试 `tests/r4-packet-opened.browser.mjs`；回归 `r4-background-picker`、`chat-light-surfaces`、`moments-publication` 通过。
+- 第二批其余仍待做：重玩、直播间接管；群投票/接龙/礼物/纪念日/旁白/音乐分享原稿专用消息结构（现仍为 `type:'text'`）；贴纸/引用/收藏/转发/待办/朋友圈分享/一起听歌逐项核对；统一消息契约验证。
