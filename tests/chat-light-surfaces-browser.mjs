@@ -120,10 +120,14 @@ try {
         const stagePadding = await page.locator('#chatStream').evaluate(e => parseFloat(getComputedStyle(e).paddingBottom));
         assert.ok(stagePadding < 48, 'stage must not keep the legacy 82px composer overlay gap');
 
-        // The header name is the real entry to the separate formal offline date app.
+        // The header name opens the signed chat-mode selector; its offline entry
+        // is the real path into the separate formal date app.
         assert.equal(await page.evaluate(() => typeof window.__MAO_CHAT_NAME_ACTION__), 'function');
         if (theme === 'default') {
           await page.locator('#chatName').click();
+          await page.locator('#chatModeSheet').waitFor({ state: 'visible', timeout: 5000 });
+          assert.equal(await page.locator('#chatModeSheet [data-chat-mode]').count(), 4, 'name menu keeps online/offline/profile/avatar choices');
+          await page.locator('#chatModeSheet [data-chat-mode="offline"]').click();
           await page.waitForURL(url => url.pathname.endsWith('/chat/date/date.html') && url.searchParams.get('id') === 'light-qa');
           await page.locator('body').filter({ hasText: '测试角色' }).waitFor();
           await page.goBack();
