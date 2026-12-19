@@ -21,11 +21,13 @@ try {
       localStorage.setItem('chat_history_A', JSON.stringify([{ mid: 'w1', role: 'user', from: 'me', type: 'text', text: '早上好', time: Date.now() - 2000 }, { mid: 'w2', role: 'assistant', type: 'text', text: '今天也慢慢来。', time: Date.now() - 1000 }]));
     });
     const page = await context.newPage();
+    const waitForEntry = () => page.waitForFunction(() => !document.documentElement.classList.contains('nf-enter'), null, { timeout: 5000 });
     const errors = [];
     page.on('pageerror', e => errors.push(String(e.message).slice(0, 160)));
 
     // 1. 桌面：容器满屏、无横向溢出
     await page.goto(server.origin + '/index.html', { waitUntil: 'domcontentloaded' });
+    await waitForEntry();
     await page.waitForTimeout(400);
     let m = await page.evaluate(() => {
       const ph = document.querySelector('.phone');
@@ -38,6 +40,7 @@ try {
 
     // 2. 情侣空间：左右与上下均满屏（含 768 平板）
     await page.goto(server.origin + '/couple/couple.html', { waitUntil: 'domcontentloaded' });
+    await waitForEntry();
     await page.waitForTimeout(500);
     m = await page.evaluate(() => {
       const ph = document.querySelector('.phone'); const r = ph.getBoundingClientRect();
@@ -49,6 +52,7 @@ try {
 
     // 2.5 日记：整页无上下多余滚动区域，主体满宽
     await page.goto(server.origin + '/diary/diary.html', { waitUntil: 'domcontentloaded' });
+    await waitForEntry();
     await page.waitForTimeout(500);
     m = await page.evaluate(() => {
       const main = document.querySelector('main'); const r = main ? main.getBoundingClientRect() : null;
@@ -61,6 +65,7 @@ try {
     // 3. R21 单聊：输入聚焦后不横向偏移，页面宽度满屏
     await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E8%A7%92%E8%89%B2%E7%94%B2&type=role', { waitUntil: 'domcontentloaded' });
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
+    await waitForEntry();
     await page.locator('#messageInput').click();
     await page.locator('#messageInput').fill('聚焦检查');
     m = await page.evaluate(() => {
@@ -73,6 +78,7 @@ try {
 
     // 4. 赴约：输入区完整可见，头像与输入区不越界
     await page.goto(server.origin + '/chat/date/date.html?id=A&from=chat', { waitUntil: 'domcontentloaded' });
+    await waitForEntry();
     await page.waitForTimeout(500);
     m = await page.evaluate(() => {
       const f = document.getElementById('dateForm')?.getBoundingClientRect();
@@ -108,6 +114,7 @@ try {
 
     // 5. 创建群聊浮层：顶部与底部按钮不被裁切
     await page.goto(server.origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
+    await waitForEntry();
     await page.waitForTimeout(500);
     await page.evaluate(() => window.newGroup && window.newGroup());
     await page.waitForSelector('#v21GroupCreator', { timeout: 5000 });
