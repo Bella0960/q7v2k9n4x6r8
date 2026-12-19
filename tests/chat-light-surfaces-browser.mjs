@@ -231,8 +231,9 @@ try {
           assert.ok(cloudFit.aligned&&cloudFit.fits&&cloudFit.scroll,'cloud time range fits the mobile screen');
           assert.equal(await page.locator('#consent textarea').count(),1);
           assert.equal(await page.locator('#disable,#subscribe,#unsubscribe,#sync').count(),4);
-          // profile.html now redirects to the signed R21 ME page.
-          await page.goto(new URL('profile/profile.html',base).href);
+          // ME 导航已恢复为维护版 profile/profile.html（见 a0234620），不再跳转；
+          // R21 ME 面板仍随 r21 包发布，这里直接进入以保留其文件夹/资料浮层契约。
+          await page.goto(new URL('chat/v21/r21.html?page=me',base).href);
           await page.waitForURL(url => url.pathname.endsWith('/chat/v21/r21.html') && url.searchParams.get('page') === 'me');
           await waitForEntry();
           await page.locator('#p-me.active').waitFor();
@@ -243,6 +244,23 @@ try {
           await page.locator('#overlay.active .profile-sheet').waitFor({ state: 'visible' });
           await page.keyboard.press('Escape');
           await page.locator('#overlay').waitFor({ state: 'hidden' });
+
+          // 恢复后的正式 ME 页 profile/profile.html：单列不溢出，头像入口进入编辑链。
+          await page.goto(new URL('profile/profile.html',base).href);
+          await waitForEntry();
+          const profileFit = await page.evaluate(() => ({
+            noOverflow: document.documentElement.scrollWidth <= innerWidth,
+            avatarEntry: !!document.querySelector('#profileAvatar'),
+            editTarget: document.querySelector('#profileAvatar')?.getAttribute('onclick') || ''
+          }));
+          assert.ok(profileFit.noOverflow && profileFit.avatarEntry &&
+            /edit-profile\.html/.test(profileFit.editTarget),
+            'restored archive ME keeps a single column and the edit-profile entry: ' +
+            JSON.stringify(profileFit));
+          await page.locator('#profileAvatar').click();
+          await page.waitForURL(url => url.pathname.endsWith('/profile/edit-profile.html'));
+          await waitForEntry();
+
           await page.goto(new URL('forum/post-create.html',base).href);
           await waitForEntry();
           await page.locator('#contentInput').fill('V19 mobile compose fixture');
