@@ -2886,7 +2886,8 @@
             }
           }
         }
-        if (t.id === 'p-chat') {
+        var chatStream = t.closest('#chatStream');
+        if (t.id === 'p-chat' || (chatStream && t === chatStream && chatStream.closest('.page.active'))) {
           e.preventDefault(); e.stopPropagation();
           openPicker('chat_bg_' + cid(), '单聊背景');
         }
