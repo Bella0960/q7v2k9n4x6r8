@@ -697,6 +697,10 @@
       '    height: 100vh !important; height: 100dvh !important; height: var(--mao-viewport-height, 100dvh) !important;',
       '    max-height: none !important; border-radius: 0 !important; box-shadow: none !important; }',
       '  .info-bar { bottom: calc(30px + max(0px, var(--mao-safe-bottom, 0px))) !important; }',
+      '}',
+      '@media (min-width: 768px) and (max-width: 1100px) {',
+      '  .phone { height: 100vh !important; height: 100dvh !important; height: var(--mao-viewport-height, 100dvh) !important;',
+      '    max-height: none !important; }',
       '}'
     ].join('\n');
     document.head.appendChild(style);
