@@ -444,6 +444,11 @@
         })();
 
         function loadProfile() {
+            var storage = window.PhoneStorage;
+            if (storage && typeof storage.getMyProfile === 'function') {
+                var persisted = storage.getMyProfile();
+                if (persisted && typeof persisted === 'object') return persisted;
+            }
             try {
                 var raw = localStorage.getItem(PROFILE_KEY);
                 if (raw) {
@@ -610,13 +615,31 @@
             // 3) 合并图片
             if (pendingAvatar) data.avatar = pendingAvatar;
             if (pendingCover) data.cover = pendingCover;
+
+            // 4) 身份字段别名同步：聊天本人身份、朋友圈发布者、运行时会按不同键读取本人资料，
+            //    这里统一落一份，避免某一侧读到空值。
+            var nickname = String(data.nickname || '').trim();
+            var sign = String(data.sign || '').trim();
+            if (nickname) data.name = nickname;
+            if (sign) { data.signature = sign; data.signatureText = sign; }
+            if (data.avatar) { data.avatarUrl = data.avatar; }
+            else { delete data.avatarUrl; delete data.portrait; }
             data.updatedAt = new Date().toISOString();
 
-            // 4) 写入（try-catch 捕获存储空间超限）
+            // 5) 写入正式数据层（PhoneStorage 优先，裸 localStorage 兜底），并回读校验关键字段
             try {
-                var serialized = JSON.stringify(data);
-                localStorage.setItem(PROFILE_KEY, serialized);
-                if (localStorage.getItem(PROFILE_KEY) !== serialized) throw new Error('profile write was not persisted');
+                var storage = window.PhoneStorage;
+                if (storage && typeof storage.saveMyProfile === 'function') {
+                    storage.saveMyProfile(data);
+                    var back = storage.getMyProfile() || {};
+                    if (String(back.nickname || '') !== nickname || String(back.sign || '') !== sign) {
+                        throw new Error('profile write was not persisted');
+                    }
+                } else {
+                    var serialized = JSON.stringify(data);
+                    localStorage.setItem(PROFILE_KEY, serialized);
+                    if (localStorage.getItem(PROFILE_KEY) !== serialized) throw new Error('profile write was not persisted');
+                }
             } catch (err) {
                 alert('资料保存失败，请检查存储空间后重试');
                 return;
