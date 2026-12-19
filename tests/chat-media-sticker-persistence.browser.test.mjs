@@ -185,7 +185,8 @@ try {
   raw = await rawA(page);
   const photoMsg = raw.find((m) => m.type === 'image' && m.photoAssetId);
   assert.match(photoMsg.photoAssetId, /^as_[A-Z2-7]{32}$/, '照片消息应保存正式媒体 assetId');
-  assert.equal(String(photoMsg.photo || ''), '', '新照片消息历史不应再保存 data URL/临时 blob URL');
+  assert.equal(String(photoMsg.photo || '').includes('blob:'), false, '新照片消息绝不保存临时 blob URL');
+  assert.ok(!photoMsg.photo || /^data:image\/jpeg;base64,/.test(photoMsg.photo), '小载荷可保留旧签收 data URL 镜像，否则只存 assetId');
   const photoDataUrl = await page.evaluate(async (id) => await window.MaoV21Chat.mediaDataUrl(id), photoMsg.photoAssetId);
   assert.match(String(photoDataUrl), /^data:image\/jpeg;base64,/, '照片应由 IndexedDB 媒体仓储还原');
   await page.waitForFunction(() => { const el = document.querySelector('#chatStream .paperpic .photo'); return !!(el && /data:image\/jpeg/.test(el.style.backgroundImage || '')); }, null, { timeout: 8000 });
@@ -201,7 +202,8 @@ try {
   raw = await rawA(page);
   const fileMsg = raw.find((m) => m.type === 'file' && m.file && m.file.assetId);
   assert.match(fileMsg.file.assetId, /^as_[A-Z2-7]{32}$/, '文件消息应保存正式媒体 assetId');
-  assert.equal(String(fileMsg.file.url || ''), '', '新文件消息历史不保存 data URL');
+  assert.equal(String(fileMsg.file.url || '').includes('blob:'), false, '新文件消息绝不保存临时 blob URL');
+  assert.ok(!fileMsg.file.url || /^data:text\/plain/i.test(fileMsg.file.url), '小文件可保留旧签收 data URL 镜像，否则只存 assetId');
   const fileDataUrl = await page.evaluate(async (id) => await window.MaoV21Chat.mediaDataUrl(id), fileMsg.file.assetId);
   assert.match(String(fileDataUrl), /^data:text\/plain/i, '文件应由媒体仓储还原并可用于下载');
   const restoredFileText = /;base64,/i.test(String(fileDataUrl))
@@ -219,7 +221,8 @@ try {
   raw = await rawA(page);
   const textFileMsg = raw.find((m) => m.type === 'file' && m.file && m.file.created === true && m.file.name === '手记.txt');
   assert.match(textFileMsg.file.assetId, /^as_[A-Z2-7]{32}$/, '新建文本文件也应写入正式媒体仓储');
-  assert.equal(String(textFileMsg.file.url || ''), '', '新建文本文件历史不保存 data URL');
+  assert.equal(String(textFileMsg.file.url || '').includes('blob:'), false, '新建文本文件历史绝不保存 blob URL');
+  assert.ok(!textFileMsg.file.url || /^data:text\/plain/i.test(textFileMsg.file.url), '新建文本文件小载荷兼容旧镜像，否则只存 assetId');
 
   // 刷新 + 同源新页面（模拟 PWA 关闭后重开）恢复图片与文件，并保持角色/账号隔离。
   const reopen = await context.newPage();

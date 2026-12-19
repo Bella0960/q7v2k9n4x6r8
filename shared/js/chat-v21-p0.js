@@ -1913,6 +1913,13 @@
         }).catch(reject);
       });
     }
+    // 兼容旧签收附件契约：小载荷在 assetId 之外保留原 data URL 镜像（绝不保存 blob URL）；
+    // 大媒体只存 assetId，由 IndexedDB 媒体仓储负责持久化，避免占满 localStorage。
+    var LEGACY_IMAGE_MIRROR_MAX = 64000;
+    var LEGACY_FILE_MIRROR_MAX = 180000;
+    function legacyMediaMirror(url, max) {
+      return typeof url === 'string' && url && url.length <= max ? url : '';
+    }
     window.pickChatPhoto = function (camera) {
       closeMatrix();
       var input = document.createElement('input');
@@ -1939,7 +1946,9 @@
               return runtime.appendOutgoing({ type: 'image', photo: dataUrl, text: '[图片]' });
             }
             return runtime.appendOutgoing({
-              type: 'image', mid: prepared.mid, photo: '', photoAssetId: prepared.assetId, text: '[图片]'
+              type: 'image', mid: prepared.mid,
+              photo: legacyMediaMirror(dataUrl, LEGACY_IMAGE_MIRROR_MAX),
+              photoAssetId: prepared.assetId, text: '[图片]'
             }).then(function (saved) {
               if (!saved || saved.ok === false) {
                 if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
@@ -1988,7 +1997,11 @@
         if (prepared && prepared.ok) {
           return runtime.appendOutgoing({
             type: 'file', mid: prepared.mid,
-            file: { name: name, size: text.length, kind: 'TXT', url: '', assetId: prepared.assetId, created: true, text: text }
+            file: {
+              name: name, size: text.length, kind: 'TXT',
+              url: legacyMediaMirror(dataUrl, LEGACY_FILE_MIRROR_MAX),
+              assetId: prepared.assetId, created: true, text: text
+            }
           }).then(function (saved) {
             if (!saved || saved.ok === false) {
               if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
@@ -2024,7 +2037,11 @@
             if (prepared && prepared.ok) {
               return runtime.appendOutgoing({
                 type: 'file', mid: prepared.mid,
-                file: { name: file.name, size: file.size, kind: kind, url: '', assetId: prepared.assetId, created: false }
+                file: {
+                  name: file.name, size: file.size, kind: kind,
+                  url: legacyMediaMirror(dataUrl, LEGACY_FILE_MIRROR_MAX),
+                  assetId: prepared.assetId, created: false
+                }
               }).then(function (saved) {
                 if (!saved || saved.ok === false) {
                   if (typeof runtime.releasePreparedMedia === 'function') runtime.releasePreparedMedia(prepared).catch(function () {});
