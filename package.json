@@ -11,6 +11,7 @@
     "test:date:p0:browser": "node tests/date-generation-persistence.browser.mjs",
     "test:chat:context:browser": "node tests/chat-context-injection.browser.mjs",
     "test:chat:ownership:browser": "node tests/chat-conversation-ownership.browser.mjs",
+    "test:chat:errors:browser": "node tests/chat-api-error-recovery.browser.mjs",
     "test:b03:model-matrix": "node --test tests/model-caller-inventory.test.mjs tests/context-consumer-contract.test.mjs tests/friendship-contract.r59.test.mjs",
     "test:worldbook:contracts": "node --test tests/worldbook-resolver.round25.test.mjs tests/worldbook-binding-scope.test.mjs tests/worldbook-live-path.r28.test.mjs tests/group-speaker-isolation.round25.test.mjs tests/worker-account-injection.r38.test.mjs tests/worldbook-account-scope.integration.r38.test.mjs",
     "test:worldbook:browser": "node --test tests/chat-worldbook-block.browser.mjs tests/group-speaker-page.browser.mjs tests/worldbook-bindings.browser.mjs tests/worldbook-storage-sync.browser.mjs tests/worldbook-storage-sync-account.r39.browser.mjs tests/pwa-shell-upgrade.r40.browser.mjs",

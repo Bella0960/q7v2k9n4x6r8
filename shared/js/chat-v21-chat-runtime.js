@@ -1083,7 +1083,14 @@
         fullText = global.AIResponseParser.chatText(fullText).trim();
       }
       if (!streamResult.ok || !fullText) {
-        throw new Error(streamResult.error && streamResult.error.kind || 'EMPTY_REPLY');
+        var streamError = streamResult.error || {};
+        // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
+        // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
+        var failureCode = streamError.kind === 'http' && streamError.status
+          ? 'HTTP_' + Number(streamError.status)
+          : (streamError.kind || 'EMPTY_REPLY');
+        if (streamResult.ok && !fullText) failureCode = 'EMPTY_REPLY';
+        throw new Error(failureCode);
       }
 
       var ownerStillActive = generationOwnerActive(conversation, generationAccountId);
