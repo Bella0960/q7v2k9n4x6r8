@@ -1,6 +1,6 @@
 // 第四轮九档移动端/平板几何回归：
 // 360×780, 375×812, 390×844, 393×852, 411×818, 412×915, 430×932, 600×960, 768×1024。
-// 覆盖聊天页输入聚焦、情侣空间满屏、赴约输入区、创建群聊浮层与桌面容器边界。
+// 覆盖聊天页输入聚焦、情侣空间满屏、日记满屏、赴约输入区与侧栏、创建群聊浮层与桌面容器边界。
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
@@ -46,6 +46,17 @@ try {
     assert.equal(m.docW, m.vw, `${width} 情侣空间横向溢出`);
     assert.ok(Math.abs(m.x) < 1 && Math.abs(m.w - m.vw) < 1, `${width} 情侣空间左右掉边`);
     assert.ok(m.y <= 1 && m.bottom >= m.vh - 1, `${width} 情侣空间上下掉边`);
+
+    // 2.5 日记：整页无上下多余滚动区域，主体满宽
+    await page.goto(server.origin + '/diary/diary.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(500);
+    m = await page.evaluate(() => {
+      const main = document.querySelector('main'); const r = main ? main.getBoundingClientRect() : null;
+      return { vw: innerWidth, vh: innerHeight, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight, main: r && { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width } };
+    });
+    assert.equal(m.docW, m.vw, `${width} 日记横向溢出`);
+    assert.ok(m.docH <= m.vh + 1, `${width} 日记上下多余区域`);
+    assert.ok(m.main && Math.abs(m.main.left) < 1 && Math.abs(m.main.width - m.vw) < 1 && m.main.top >= 0 && m.main.bottom <= m.vh + 1, `${width} 日记主体越界`);
 
     // 3. R21 单聊：输入聚焦后不横向偏移，页面宽度满屏
     await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E8%A7%92%E8%89%B2%E7%94%B2&type=role', { waitUntil: 'domcontentloaded' });
