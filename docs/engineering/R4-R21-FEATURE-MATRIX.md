@@ -81,3 +81,28 @@
 - 运行时已接通旁观模式、共享群聊历史（只读取公开记忆）、成员单聊记忆同步（仅当前发言者本人、不视作其他成员已知）、允许角色私聊（正文写角色单聊，群内只留 `group_private` 指针并由原稿按钮进入）、秘密身份（成员级/群级别名与隐藏资料，禁私聊）、管理员/禁言（含旧 `meta` 回退）、群管理隐藏动作经 `GroupGovernance.apply` 校验写回、自动轮转总回合≤3。
 - 新增 gate49 自动发现回归 `tests/group-settings-runtime.browser.test.mjs`；`npm run test:group:governance` 103/103，`group-settings-alignment`、`group-settings-home`、`chat-group-generation`、`chat-rich-messages`、`settings-r3-chat-background`（8/8）、`chat-api-error-recovery`（25/25）、`chat-core-send-recovery`、`r4-packet-opened` 通过。
 - 边界：本地自动化与构建通过不等于真机/PWA 验收；未做真机，未达到 95/100 视觉签收。P0-04 `c515bb5f` 与 P0-05 `8a1ac8ce` 已推送并发布唯一 QA 站（run `50485974038`，回执 SHA `8a1ac8cef3d29e42922d4d48b4d4bbbc16b68e59`；account release=`77e47e1b25889a06af23d00f`；SW=`phone-app-pwa-v322-77e47e1b25889a06af23d00f`）。
+
+## 第四轮完整性恢复收尾矩阵（2026-12-19，候选 `ff2b8f64`）
+
+> 本轮不改 P0-01～P0-05 已发布内容；只对具体缺陷做最小修复，并补永久回归。真机/PWA/系统键盘/系统文件选择器均标待用户验收，不虚报。
+
+| 项 | 状态 | 依据 | 缺口/说明 |
+|---|---|---|---|
+| 照片/本地文件/新建文本文件持久化 | 已完成（候选待 QA） | `92ca11ea`、`ff2b8f64`；`chat-media-sticker-persistence` PASS；`chat-image-reload` 1/1 | 存 `assetId` 到 `mao-assets` IndexedDB；小载荷兼容旧签收 data URL 镜像、大媒体仅 `assetId`，绝不存 `blob:`；刷新、新页面重开、角色隔离、删除清理、非法图片、`putBlob` 失败 fallback 已测；真机 PWA 完全关闭重开/系统选图待确认 |
+| 贴纸库/收藏/角色 tab/AI 专属表情 | 已完成（候选待 QA） | `92ca11ea`；同上 PASS | 导入写 `sticker_libraries` + `MAOMAOWallpaperStore`；AI marker 解析独立 sticker 消息且历史只存 `stickerId`；重玩不注入表情 |
+| 单聊背景空白点击 | 已修复（候选待 QA） | `fa22fc9c`；`r4-chat-journey` PASS | 点击 `#chatStream` 空白打开背景选择器；照片预览/保存/刷新/角色 B 隔离已测 |
+| `.phone` 输入聚焦横向偏移 | 已修复（候选待 QA） | `fa22fc9c`；九档测试与 journey `scrollLeft===0` | `.phone{overflow:hidden;overflow:clip}` 兼容锁，静态视觉不变 |
+| 情侣空间 768 平板高度 | 已修复（候选待 QA） | `0a3bcb3a`；九档测试 | 768–1100px `.phone` 全高，无底部 174px 空白；360/390/600 仍满屏 |
+| 语音/视频通话最小化→桌面→恢复→挂断 | 已完成（候选待 QA） | `1c15e3f0`；`chat-call-minimize-flow` PASS | 两分支覆盖 `mao_call_session`、历史 `type:'call'`、通话条清空；真机视觉/键盘待确认 |
+| 赴约左侧栏抽屉 | 已完成复核（候选待 QA） | `d82d297a`；九档测试与 360/390/768 探针 | 复用原稿 `.v5-scene .drawer`，`#sceneMeta` 打开、`#closeDrawer` 关闭、全高不越界；旧 `writing-pop` 保持隐藏 |
+| 日记满屏与上下多余区域 | 已完成复核（候选待 QA） | `711c0122`；九档测试；`diary-adapter` 17/17 | `diary/diary.html` 九档 `docW==vw`、`docH<=vh`；旧 `diary-v19-phase1.browser.mjs` 平板限宽断言为 12-18 全屏适配后历史漂移（非门禁） |
+| 单聊对话设置 01–07 | 界面已恢复；**运行时消费部分** | `3f0161c3`、`chat-v21-settings-identity` 7/7 | 多数原型项未接 runtime；`textSnow/chatAvatar` 仍原稿内存；本轮未扩大为新功能 |
+| 群聊设置 01–04 | 已完成（候选待 QA） | P0-05；`group-settings-runtime` PASS | 正式 `group.settings`/成员字段已消费；真机视觉待确认 |
+| 朋友圈真实角色 | 已完成（候选待 QA） | `moments-publication`、`r4-chat-journey` PASS | 无演示“静寂观测站”残留 |
+| V19-R21 聊天/通话原稿视觉 | 保留，未重绘 | 162 个原稿 id 全保留，+2 兼容 id；key token 保留 | 见 `R4-ROUND4-FINAL-20261219.md` 第 3 节 |
+| R3 设置 01–13 原稿视觉 | 保留，未重绘 | 提取 01–13 对照；差异仅作用域/02 密钥前缀/03 真实文案 | 见最终报告第 3 节；**V38 与新清单口径冲突待用户确认**（当前保持已否决 V38 后的 R3-02 原地折叠） |
+| 背景选择器预设缩略图网格 | **未完成** | 旧矩阵第 27 行 | 缺最终参考截图，不自行设计；本轮保留缺口 |
+| 停止生成 | **未实现** | 原稿/旧正式页均无入口 | 不新增未确认界面/功能，待用户确认 |
+| 九档宽度适配 | 自动几何通过（候选待 QA） | `1c15e3f0`/`d82d297a`/`711c0122`；九档测试 PASS | 360/375/390/393/411/412/430/600/768；实体 Android/iOS WebKit/系统键盘/PWA 待用户验收 |
+| 性能前后数据 | **未完成** | — | 不虚报指标 |
+| 完整 51 项发布门禁与 QA | 已完成（success） | 候选 `ff2b8f64` run `50497078740` 成功；线上回执 `sourceCommit=ff2b8f64d2b4e29efd485ab10a5c3a2e2cd92021`、account release=`ba9fa532c2cb131cdb6d38b6`、SW=`phone-app-pwa-v322-ba9fa532c2cb131cdb6d38b6`；前次 `711c0122` run `50494045867` 失败已由 `ff2b8f64` 修复 | 真机/PWA/键盘待用户验收 |
