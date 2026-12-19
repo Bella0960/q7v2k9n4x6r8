@@ -624,10 +624,14 @@
             // 4) 身份字段别名同步：聊天本人身份、朋友圈发布者、运行时会按不同键读取本人资料，
             //    这里统一落一份，避免某一侧读到空值。
             var nickname = String(data.nickname || '').trim();
-            var sign = String(data.sign || '').trim();
+            var signRaw = typeof data.sign === 'string' ? data.sign.trim() : null;
+            var sign = signRaw !== null ? signRaw : '';
             if (nickname) data.name = nickname;
-            if (sign) { data.signature = sign; data.signatureText = sign; data.bio = sign; }
-            else { data.signature = ''; data.signatureText = ''; data.bio = ''; }
+            if (signRaw !== null) {
+                data.sign = signRaw;
+                if (signRaw) { data.signature = signRaw; data.signatureText = signRaw; data.bio = signRaw; }
+                else { data.signature = ''; data.signatureText = ''; data.bio = ''; }
+            }
             if (data.avatar) { data.avatarUrl = data.avatar; }
             else { delete data.avatarUrl; delete data.portrait; }
             data.updatedAt = new Date().toISOString();

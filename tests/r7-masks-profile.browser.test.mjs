@@ -67,7 +67,8 @@ try {
   await page.evaluate(() => MaskSystem.applyMask('mask_a'));
 
   // 2. 已有入口 EDIT PROFILE：编辑并保存当前面具，清空本人设定后不被旧别名复活
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.goto(server.origin + '/profile/profile.html', { waitUntil: 'domcontentloaded' });
+  await page.locator('a[href="edit-profile.html"]').click();
   await page.waitForSelector('#f-about', { timeout: 5000 });
   assert.equal(await page.inputValue('#f-about'), 'USER_PERSONA_ALPHA');
   await page.fill('#f-about', 'USER_PERSONA_ALPHA_EDITED');
@@ -75,6 +76,7 @@ try {
   await page.fill('#f-sign', '甲签名改');
   await page.click('#btnSave');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('myProfile') || '{}').about === 'USER_PERSONA_ALPHA_EDITED');
+  await page.waitForURL(/\/profile\/profile\.html$/, { timeout: 5000 });
   let stored = await page.evaluate(() => ({ profile: JSON.parse(localStorage.getItem('myProfile')), masks: JSON.parse(localStorage.getItem('user_masks')) }));
   assert.equal(stored.profile.persona, 'USER_PERSONA_ALPHA_EDITED');
   assert.equal(stored.profile.signature, '甲签名改');
@@ -84,13 +86,16 @@ try {
   assert.equal(savedA.sign, '甲签名改');
   assert.equal(JSON.stringify(stored.masks.find(m => m.id === 'mask_b')).includes('ALPHA'), false, '编辑甲不得覆盖乙');
 
-  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('a[href="edit-profile.html"]').click();
   await page.waitForSelector('#f-about');
   assert.equal(await page.inputValue('#f-about'), 'USER_PERSONA_ALPHA_EDITED');
   await page.fill('#f-about', '');
   await page.fill('#f-sign', '');
   await page.click('#btnSave');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('myProfile') || '{}').about === '');
+  await page.waitForURL(/\/profile\/profile\.html$/, { timeout: 5000 });
+  await page.goto(server.origin + '/profile/edit-profile.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.MaskSystem && typeof MaskSystem.getEffectiveProfile === 'function');
   stored = await page.evaluate(() => ({ profile: JSON.parse(localStorage.getItem('myProfile')), masks: JSON.parse(localStorage.getItem('user_masks')), effective: MaskSystem.getEffectiveProfile() }));
   assert.equal(stored.profile.persona, '');
   assert.equal(stored.profile.signature, '');
