@@ -1,0 +1,57 @@
+# MAOMAO 第四轮 R21 聊天完整性 · 功能对照矩阵（截至候选 867d6f05）
+
+对照来源：A = 用户 R21 最终原稿 `V19-R21(2).html`；B = 仓库历史正式实现；C = 当前 QA 版本（https://preview.mao520.com/，回执 SHA 见文末）。
+状态说明：**已恢复**＝已实现并有自动化/本地证据，真机视觉待用户确认；**部分**＝已有接线但存在明确缺口；**未完成**＝本轮尚未施工。
+
+| 功能 | A 原稿位置 | B 历史实现 | C 当前状态 | 缺失原因 | 修复提交 | 验收结果 |
+|---|---|---|---|---|---|---|
+| 聊天首页 | `create('home')`、rootnav、会话列表 | `chat-v21/home.html` + bridge 会话列表 | 已恢复原稿对齐（头像右列、名称 15px serif、时间 8px 等）；封面支持点击换背景 | 曾用 R35 对齐块覆盖 R21 值；封面点击只循环预设图 | `3f0161c3`、`2c757c16` | `chat-light-surfaces-browser`（375/390/430/1280×6 主题）通过；`r4-background-picker.browser` 通过；真机待确认 |
+| 联系人 | `#p-contacts` | r21 内联 | 未改动，沿用原稿 | — | — | 未做专项回归 |
+| 单聊 | `create('chat')`、`renderChat` | r21 + `chat-v21-p0.js` / `chat-v21-chat-runtime.js` | 主体沿用；背景支持点击换图并持久化；Header B 在赴约页 | 原背景仅为内存 Map `r3Wallpapers` | `3f0161c3`、`2c757c16` | 会话渲染由 light-surfaces 覆盖；真机待确认 |
+| 群聊 | `#p-chat`（群会话分支） | r21 + runtime | 自动往返上限 3 轮保留；部分群设置未接入运行时读取 | 群设置只存 `v21_group_settings_<gid>` | — | 未做群自动轮转回归 |
+| 创建群聊 | `v21OpenGroupCreator` | `chat-v21-p0.js` | 已移除人设资料行、拉开间距、名称改回 serif 13px/400/1.5 字距 1px | 字体族被组件默认覆盖 | `3f0161c3` | 未截图验收，真机待确认 |
+| 单聊对话设置 | `create('chatSettings')`，编号 01–07 | 旧 `v21RenderChatSettings` 三板块 | 已恢复 00 设置目录 + 01–07 全部板块及子项（角色与记忆/消息偏好/归档/通话/基本设置/动态与主动互动/聊天工具），偏好写入 `v21_chat_settings_<roleId>` | 被简化为 01–03 三块 | `3f0161c3` | `chat-v21-settings-identity.browser.mjs` 7/7 通过；设置项与运行时联动仅接通事件 `mao:chat-setting-change`，多数尚未被 runtime 消费 |
+| 群聊对话设置 | `create('groupSettings')`，编号 01–04 | `renderGroupSettings` | 已恢复 01 群资料（7 项）/02 通知/03 归档/04 群聊玩法（机制、权限、成员资料、关系）+ 退出二次确认 | 被简化为少量条目 | `3f0161c3` | `group-settings-alignment`、`group-settings-home`、`group-governance` 通过；秘密身份/旁观/私聊权限/共享历史仅持久化，运行时未读取 |
+| 聊天功能菜单 | `matrix-grid` 10 项 + `extraMatrix` | p0 旧占位 `auditUnavailable` | 红包/转账走内部虚拟钱包并写消息；名片走角色库；位置为手动虚拟地点；照片/文件/语音/歌曲分享已接线；贴纸、引用、收藏、转发、待办、朋友圈分享、一起听歌未逐项恢复；重玩、直播间未接管 | 部分被占位替代并覆盖为简化实现 | `3f0161c3`、`5b5d2f96` | light-surfaces 校验 10 项矩阵可达、红包浮层显示虚拟余额；红包 `opened` 未持久化；投票/接龙/礼物/纪念日/旁白/音乐为文本消息非专用卡片 |
+| 长按消息菜单 | r21 内联（引用/复制/删除/转发等） | r21 + `extraMessageAction` | 沿用原稿 | — | — | 未做专项回归 |
+| 朋友圈 | `create('moments')`、compose、`composeRoleIndex` | `chat-v21-chat-runtime.js` `createMoment` | 发布者改为「本人 + 正式角色库」，即时重绘；本人发布 `moment_me_`，角色发布角色 id；封面支持点击换背景 | 硬编码 UNA/AKI/AMBER 且解析期先渲染 | `3f0161c3`、`5b5d2f96`、`2c757c16` | `moments-publication.browser.mjs` 375/390/430 通过；分组与通讯录分组联动未专项验证 |
+| 语音消息 | 菜单 6 / extra 3 | `b1RecordSheet` + runtime voice | 选择时长 + 文本生成语音消息，不调用麦克风 | — | `3f0161c3` | 菜单入口可达；消息展示由 runtime 渲染，未逐项真机确认 |
+| 语音通话 | 原稿 b3-call / callbar | `chat/call/call-shared.js`、`call-v2.css`、`call-mini-bar.js` | 最小化条改为原稿透明底（去白底卡片）；新增 `.moved` 头像位移逻辑：接通约 1.5s 缩到 80×100 到左上，恢复会话保持 `.moved`；通话背景支持点击换图 | 最小化条带白色底框；恢复时未恢复 `.moved` | `3f0161c3`、`867d6f05` | `chat:call:browser` 通过；连续交互（发起→位移→最小化→聊天→恢复）未在真机跑完 |
+| 视频通话 | 原稿视频分支 | 同上 | 保留自身结构，不套用语音头像位移动效；背景独立键 `call_bg_video` | — | `867d6f05` | 仅背景选择器本地验证通过；最小化恢复回归未做 |
+| 通话最小化与恢复 | 原稿 `.b3-callbar`、`b3RestoreCall()` | `call-mini-bar.js` + `restoreSession()` | 样式与状态逻辑已恢复 | 同上 | `3f0161c3` | 待真机确认 |
+| 消息持久化 | 正式消息模型 | `chat-v21-chat-runtime.js` `appendOutgoing` | 富消息经 `appendOutgoing` 入库；`allowedFields` 不含 `opened`，红包领取状态无法持久化 | 既有字段白名单限制 | — | 朋友圈/红包/名片本地验证部分覆盖；`opened` 为缺口 |
+| 角色身份及上下文 | 身份卡、`paintSelfCard` | 第三轮 `selfIdentity`/`v21SelfIdentity` | 保留第三轮修复：本人资料 `data-identity="self"`、会话专属身份、对方角色互不覆盖 | — | `3f0161c3` 保留 `cf24b735` | `chat-v21-settings-identity.browser.mjs` 7/7 通过 |
+| 背景图片点击更换与持久化（补充专项） | 各页已有背景区域 | `MAOMAOWallpaperStore`（IndexedDB）+ localStorage `chat_bg_<id>` | 首页封面/单聊背景/单聊设置顶部/群聊设置顶部/朋友圈封面/赴约场景/语音通话/视频通话已接入；赴约独立页 `chat/date/date.html` 背景、桌面壁纸未接入 | 原背景仅为内存/预设值，无点击入口 | `2c757c16`、`867d6f05` | `r4-background-picker.browser.mjs` 通过；通话背景 本地脚本验证（打开浮层→选图→保存→刷新恢复→恢复默认）；取消/失败分支部分覆盖 |
+| 赴约页 Header B | 用户附件《Header B — Independent Back Row》 | `chat/date/date.html` | 已移植新 style 块与 `.scene-header.header-b` 结构（独立返回行 + 头像行 + scene-meta） | 原 pro 样式块仍在，存在两套规则 | `3f0161c3` | 未做视觉截图比对，真机待确认 |
+
+## 原稿与历史依据位置
+
+- R21 最终原稿：`V19-R21(2).html`（`chatSettings` 模板、`groupSettings` 模板、`.b3-callbar` CSS、callbar JS、`create('chat')`、`create('home')`、`momentRoles`）。
+- 历史正式业务：`shared/js/chat-v21-p0.js`（设置、菜单、朋友圈发布者、背景选择器）、`shared/js/chat-v21-chat-runtime.js`（消息模型 `createMoment`/`appendOutgoing`）、`shared/js/chat-v21-bridge.js`（路由与持久化桥）、`chat/call/call-shared.js` + `chat/call/call-v2.css` + `shared/js/call-mini-bar.js`、`chat/date/date.html`、`chat/v21/home.html`。
+
+## 尚未完成的真实缺口（本矩阵如实记录，不宣称已验收）
+
+1. 赴约独立页背景、小手机桌面壁纸点击入口未接入统一选择器。
+2. 菜单缺口：重玩、直播间未接管；群投票/接龙/礼物/纪念日/旁白/音乐分享仅写文本富消息而非专用卡片；红包 `opened` 状态未持久化；贴纸/引用/收藏/转发/待办/朋友圈分享/一起听歌未逐项核对。
+3. 群聊运行时未读取全部群设置（秘密身份、旁观、允许角色私聊、共享历史、自动轮转等）。
+4. 尺寸矩阵（360/375/390/393/411/412/430/600/768）、Android/iOS WebKit/PWA 独立安装/键盘弹起、语音与视频通话完整连续交互回归均未执行。
+5. 每阶段独立提交未拆分；当前按批次提交为 `3f0161c3` → `5b5d2f96` → `2c757c16` → `867d6f05`。
+
+## QA 发布
+
+- 唯一 QA 站：https://preview.mao520.com/ ，回执：`https://preview.mao520.com/qa-build-receipt.json`。
+- 本轮已成功发布 SHA：`5b5d2f96`（run 50395146480）、`2c757c16`（run 50403516896）。
+- 本轮已成功发布 SHA：`5b5d2f96`（run 50395146480）、`2c757c16`（run 50403516896）、`867d6f05`（run 50406134891，线上回执 `sourceCommit` 已确认）。
+## 第四轮接管窗口（新会话）进展
+
+- `7df7f36f`：赴约独立页 `chat/date/date.html` Header B 第一行右上恢复原稿 `OFFLINE` 状态与点击中英切换（OFFLINE ↔ [ 离线 ]），赴约设置改由右侧场景信息 `#sceneMeta` 打开。本地 `chat-light-surfaces-browser.mjs`、`encounter-browser.mjs` 通过。
+- 未完成：date.html 背景点击浮层（复用 `#bgImageBtn/#bgClearBtn/#bgImageFile` 与 `writingOpts.bgImage`）、桌面壁纸点击入口核查、背景隔离复核（offline_scene_bg / call_bg_voice / call_bg_video 是否需按角色隔离）、第二至第七批全部内容。
+
+## 断点接管窗口（2026-12-19，39a5de40）
+
+- 第一批剩余项完成（提交 `39a5de40`）：
+  - 赴约独立页 `chat/date/date.html`：点击背景空白（`#story` / `.page` / `#sceneBg`）打开中置半透明浮层，提供 更换背景 / 恢复默认 / 取消（选图后出现 确认保存）；复用 `#bgImageFile`、`compressImage`、`writingOpts.bgImage`、`--story-bg-image`，取消不落盘；不新增可见入口。
+  - 小手机桌面 `index.html`：点击桌面空白（`#homeScreen` 内非 `[data-drag]`/`.dot`/控件）打开同款浮层，复用 `MAOMAOWallpaperStore` 的 `home_custom_wallpaper`；图标、小组件、长按（`isEmptyHomeArea` 长按菜单）、翻页不受影响。
+  - 背景隔离：`offline_scene_bg` → `offline_scene_bg_<roleId>`，`call_bg_voice` / `call_bg_video` → 按角色 `call_bg_voice_<roleId>` / `call_bg_video_<roleId>`；旧全局键保留作为未单独设置角色时的只读回退，恢复默认只写 `r4bg_scoped_reset_<key>` 抑制标记，不删除旧数据。群聊聊天背景 `chat_bg_<gid>` 与群设置封面 `group_cover_<gid>` 为不同键，未共用。
+- 本地验证：`r4-date-bg-picker.browser.mjs`、`r4-desktop-wallpaper.browser.mjs`、`r4-background-picker.browser.mjs`、`chat-light-surfaces-browser.mjs`、`chat-call-experience.test.mjs` 通过；`encounter-browser.mjs` 通过。
+- 下一窗口起点：第二批（聊天菜单与富消息：重玩、直播间、红包 `opened` 持久化、群投票/接龙/礼物/纪念日/旁白/音乐分享原稿组件等）。
