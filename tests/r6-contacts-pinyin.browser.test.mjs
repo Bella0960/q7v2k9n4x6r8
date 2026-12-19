@@ -88,7 +88,8 @@ try {
     await page.locator('#p-me.active').waitFor();
     await page.locator('#p-me .rootnav button[onclick="go(\'contacts\',true)"]').click();
     await page.locator('#p-contacts.active').waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('#p-contacts .contacts > .contact').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('#p-contacts .contacts > .contact').length === 6 &&
+        Array.from(document.querySelectorAll('#p-contacts .contacts > .contact .name')).some((n) => n.textContent.trim() === '白露'));
     const updated = await snapshot();
     assert.deepEqual(updated.map((g) => g.letter), ['A', 'B', 'S', 'Y', 'Z', '#']);
     const updatedMap = Object.fromEntries(updated.map((g) => [g.letter, g.names]));
@@ -101,7 +102,8 @@ try {
     // 刷新后排序保持一致。
     await page.reload();
     await page.locator('#p-contacts.active').waitFor();
-    await page.waitForFunction(() => document.querySelectorAll('#p-contacts .contacts > .contact').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('#p-contacts .contacts > .contact').length === 6 &&
+        Array.from(document.querySelectorAll('#p-contacts .contacts > .contact .name')).some((n) => n.textContent.trim() === '白露'));
     const reloaded = await snapshot();
     assert.deepEqual(reloaded, updated, '刷新后通讯录首字母分区一致');
     // 不允许新增侧边字母导航栏，不改变联系人条目结构。
