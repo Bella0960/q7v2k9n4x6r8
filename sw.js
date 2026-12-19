@@ -212,6 +212,7 @@ const APP_SHELL = [
   'shared/js/sound-system.js',
   'shared/js/memory.js',
   'shared/js/mask.js',
+  'shared/js/phone/qrcode-generator.js?v=r7qr1',
   'settings/js/settings.js',
   './settings/js/v9-real-bridge.js?v=20261214v9',
   'shared/js/phone/mcp-client.js?v=20261124restore1',

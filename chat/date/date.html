@@ -10,6 +10,7 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/mask.js"></script>
 <script src="../../shared/js/phone/chat-history-atomic.js?v=20261129atomic1"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
     <script src="../../shared/js/phone/phone_api.js?v=r54"></script><script src="../../shared/js/phone/phone_stream.js?v=20261121global2"></script>
@@ -3708,12 +3709,23 @@ html[data-shell="1"] .date-toast{
 
         // 关于用户
         try {
-            var myProfile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
+            var storedProfile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
+            var myProfile = storedProfile;
+            if (window.MaskSystem && typeof MaskSystem.getActiveIdentity === 'function') {
+                try {
+                    var identity = MaskSystem.getActiveIdentity(storedProfile);
+                    if (identity && identity.profile) myProfile = identity.profile;
+                } catch (_) {}
+            }
             var facts = [];
-            if (myProfile.nickname) facts.push('称呼：' + myProfile.nickname);
+            if (myProfile.nickname || myProfile.name) facts.push('称呼：' + (myProfile.nickname || myProfile.name));
             if (myProfile.age) facts.push('年龄：' + myProfile.age + '岁');
             if (myProfile.hobbies) facts.push('爱好：' + myProfile.hobbies);
-            if (myProfile.about || myProfile.sign) facts.push('简介：' + (myProfile.about || myProfile.sign));
+            if (myProfile.likes) facts.push('喜欢：' + myProfile.likes);
+            if (myProfile.dislikes) facts.push('讨厌：' + myProfile.dislikes);
+            var userPersona = String(myProfile.about || myProfile.persona || '').trim();
+            if (userPersona) facts.push('本人设定：' + userPersona);
+            if (myProfile.sign && myProfile.sign !== userPersona) facts.push('签名：' + myProfile.sign);
             parts.push('');
             parts.push('【对面这个人】');
             parts.push(facts.length ? capText(facts.join('\n'), 800) : '（暂无资料，像认识很久的人一样相处）');
@@ -3787,7 +3799,14 @@ html[data-shell="1"] .date-toast{
         }) || null;
         var savedUserName = '';
         try {
-            savedUserName = String(JSON.parse(localStorage.getItem('myProfile') || '{}').nickname || '');
+            var savedProfile = JSON.parse(localStorage.getItem('myProfile') || '{}') || {};
+            if (window.MaskSystem && typeof MaskSystem.getActiveIdentity === 'function') {
+                try {
+                    var savedIdentity = MaskSystem.getActiveIdentity(savedProfile);
+                    if (savedIdentity && savedIdentity.profile) savedProfile = savedIdentity.profile;
+                } catch (_) {}
+            }
+            savedUserName = String(savedProfile.nickname || savedProfile.name || '');
         } catch (_) {}
         const sourceResolver = window.MAOMAOChatRoleContext;
         // 统一上下文协调（赴约/线下写作）：账号与角色身份验证经 ContextAssembler，

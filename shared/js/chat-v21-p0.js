@@ -1289,14 +1289,63 @@
       return list.map(function (x) { return typeof x === 'string' ? x : (x && (x.name || x.title || x.id)) || ''; }).filter(Boolean);
     }
 
+    window.v21GroupQrPayload = function (idValue) {
+      // 仅携带本机群标识，不包含账号、令牌、聊天记录或角色资料。
+      return 'mao://group?id=' + encodeURIComponent(String(idValue == null ? '' : idValue));
+    };
+    function buildGroupQrSvg(idValue) {
+      if (typeof qrcode !== 'function') return '';
+      var qr = qrcode(0, 'M');
+      qr.addData(window.v21GroupQrPayload(idValue));
+      qr.make();
+      var n = qr.getModuleCount(), quiet = 4, size = n + quiet * 2, d = [];
+      for (var r = 0; r < n; r++) {
+        var c = 0;
+        while (c < n) {
+          if (!qr.isDark(r, c)) { c++; continue; }
+          var start = c;
+          while (c < n && qr.isDark(r, c)) c++;
+          d.push('M' + (start + quiet) + ' ' + (r + quiet) + 'h' + (c - start) + 'v1h-' + (c - start) + 'z');
+        }
+      }
+      return '<svg class="group-qr-symbol" viewBox="0 0 ' + size + ' ' + size + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="群聊二维码" shape-rendering="crispEdges">' +
+        '<rect width="' + size + '" height="' + size + '" fill="#f7f7f7"/><path fill="#886060" d="' + d.join(' ') + '"/></svg>';
+    }
     window.v21R4GroupQr = function () {
-      var group = activeGroup(); if (!group) return;
-      var id = groupId(group);
-      showOverlay('<div class="sysheader"><span>GROUP QR</span><span>LOCAL</span></div>' +
-        '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:10px">' + esc(groupName(group)) + '</p>' +
-        '<p class="sub" style="line-height:1.9;word-break:break-all">群标识：' + esc(id) + '</p>' +
-        '<p class="sub" style="line-height:1.9">群二维码仅用于本机识别该群聊，不包含任何真实个人信息。</p>' +
-        '<button class="close" onclick="closeOverlay()">[ CLOSE ]</button>');
+      var group = activeGroup(); if (!group) { toast('请先打开群聊'); return; }
+      var id = groupId(group), title = groupName(group);
+      if (typeof qrcode !== 'function') { toast('二维码组件未加载'); return; }
+      closeOverlay();
+      var host = document.getElementById('mao-group-qr-preview');
+      if (!host) {
+        host = document.createElement('div');
+        host.id = 'mao-group-qr-preview';
+        host.innerHTML = '<dialog id="qr-dialog" aria-labelledby="qr-title" aria-describedby="qr-name">' +
+          '<div class="sysheader"><span id="qr-title">GROUP QR</span><span>PREVIEW</span></div>' +
+          '<h1 class="qr-group-name" id="qr-name"></h1>' +
+          '<div id="qr-symbol-host"></div>' +
+          '<button class="close" type="button" id="qr-close" autofocus>[ CLOSE ]</button></dialog>';
+        document.body.appendChild(host);
+        var dlg = host.querySelector('#qr-dialog');
+        dlg.addEventListener('click', function (e) {
+          if (e.target !== dlg) return;
+          var rect = dlg.getBoundingClientRect();
+          if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dlg.close();
+        });
+        dlg.addEventListener('close', function () {
+          var target = host.__returnFocus;
+          host.__returnFocus = null;
+          if (target && target.isConnected && typeof target.focus === 'function') {
+            try { target.focus({ preventScroll: true }); } catch (_) {}
+          }
+        });
+        host.querySelector('#qr-close').addEventListener('click', function () { dlg.close(); });
+      }
+      var dialog = host.querySelector('#qr-dialog');
+      host.__returnFocus = document.activeElement && document.activeElement.focus ? document.activeElement : null;
+      host.querySelector('#qr-name').textContent = title;
+      host.querySelector('#qr-symbol-host').innerHTML = buildGroupQrSvg(id);
+      if (!dialog.open) dialog.showModal();
     };
 
     /* 原稿 04 群聊玩法 › 01 群聊机制 / 02 群主与权限 */
@@ -1516,7 +1565,7 @@
         '<div class="scroll">' +
         '<div class="moment-cover group-cover"><button id="groupCover" type="button" class="photo ' + cover + '" style="width:100%" onclick="window.v21CycleGroupCover()" aria-label="更换封面"></button></div>' +
         '<div class="group-profile"><button type="button" style="position:relative" onclick="window.v21GroupInfo()"><span class="index">G:' + esc(String(id).slice(-3).toUpperCase()) + '</span>' +
-        '<span class="photo sheet-photo photo-gray"' + photoStyle(group.avatar) + '></span></button>' +
+        '<div class="photo sheet-photo photo-gray"' + photoStyle(group.avatar) + '></div></button>' +
         '<div><div class="group-name">' + esc(name) + '</div>' +
         '<div class="group-meta">' + (handle ? '@' + esc(handle) + ' · ' : '') + '<button type="button" onclick="window.v21ToggleGroupMembers()">' + members.length + ' MEMBERS</button></div></div></div>' +
         '<div class="pad" style="padding-top:0">' +

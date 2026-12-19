@@ -93,6 +93,8 @@
       expanded = nameSeal + '\n\n' + expanded;
     }
     var parts = [expanded, '【本轮发言者的完整角色档案】\n' + source.persona];
+    var userPersona = str(input.userPersona);
+    if (userPersona) parts.push('[当前用户身份 / 本人设定]\n以下内容只描述用户本人，不是你的角色人设，也不得覆盖你的角色设定：\n' + userPersona);
     if (source.tone) parts.push('【已保存说话方式】\n' + source.tone);
     if (worldbook && source.protocol.indexOf('{{worldbook}}') === -1)
       parts.push('【本轮已激活世界书】\n' + worldbook);

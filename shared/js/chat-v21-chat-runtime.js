@@ -263,11 +263,25 @@
     } catch (_) {}
   }
 
-  function profile() {
+  function profile(group) {
     var p = readJSON('myProfile', {});
+    var identity = { profile: p, maskId: '', maskName: '', masked: false };
+    if (global.MaskSystem && typeof global.MaskSystem.getActiveIdentity === 'function') {
+      try {
+        var resolved = global.MaskSystem.getActiveIdentity(p);
+        if (resolved && resolved.profile) identity = resolved;
+      } catch (_) {}
+    }
+    var raw = identity.profile && typeof identity.profile === 'object' ? identity.profile : p;
+    var baseName = String(raw.nickname || raw.name || raw.wechatId || '我').trim() || '我';
+    var groupNick = group && group.preferences ? String(group.preferences.myNickname || '').trim() : '';
     return {
-      name: String(p.nickname || p.name || p.wechatId || '我').trim() || '我',
-      raw: p
+      name: groupNick || baseName,
+      baseName: baseName,
+      raw: raw,
+      maskId: String(identity.maskId || ''),
+      maskName: String(identity.maskName || ''),
+      groupNickname: groupNick
     };
   }
 
@@ -641,7 +655,7 @@
       speakerId: String(message.memberId || message.senderId || message.privateRoleId || ''),
       heartCleared: message.heartCleared === true,
       from: mine ? 'me' : 'them',
-      name: mine ? profile().name : String(message.name || message.authorName || fallbackName || ''),
+      name: mine ? String(message.userName || message.authorName || profile(current && current.type === 'group' ? (findGroup(current.id) || current.entity) : null).name) : String(message.name || message.authorName || fallbackName || ''),
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
@@ -1514,7 +1528,7 @@
   }
   function buildSystemPrompt(speaker, options) {
     options = options || {};
-    var user = profile();
+    var user = options.identity || profile(options.group || null);
     var depth=readJSON('system-terminal-role-depth-preview',null);
     if (depth?.version!==1 || !Array.isArray(depth.sources) || !(Number(depth.depth)>=1 && Number(depth.depth)<=8)) depth=null;
     var envelope = null;
@@ -1542,6 +1556,15 @@
     }
     var identityGuide = global.MAOMAOChatRoleContext.buildIdentityAnswerGuidance;
     if (typeof identityGuide === 'function') sections.push(identityGuide(speaker));
+    var userPersona = String(user.raw && (user.raw.about || user.raw.persona) || '').trim();
+    if (userPersona) {
+      sections.push('[当前用户身份 / 本人设定]\n' +
+        '用户当前显示名：' + user.baseName + '\n' +
+        '以下内容只描述用户本人，不是你的角色人设，也不得覆盖你的角色设定：\n' + userPersona);
+    }
+    if (user.groupNickname) {
+      sections.push('[用户在本群的昵称]\n' + user.groupNickname + '\n仅当前群聊使用这个称呼；不要当作其他会话里的用户身份。');
+    }
 
     // Balanced level four retains the existing 12-record limit. Never widen authorization.
     var limit=depth ? Number(depth.depth)*({compact:1,balanced:3,deep:4}[depth.mode]||3) : 12;
@@ -2061,10 +2084,12 @@
         speakerName = speaker.name || current.name;
       }
 
+      var identitySnapshot = profile(group);
       var context = buildSystemPrompt(speaker, {
         text: options.text || '',
         recent: promptHistory.slice(-Math.min(20,historyLimit(current && current.id))),
-        group: group
+        group: group,
+        identity: identitySnapshot
       });
       if (group) context.system += '\n\n' + groupPromptSections(group, speaker, speakerName).join('\n\n');
       if (group && options.groupFollowup === true && Number(options.groupAutoDepth) > 0) {
@@ -2473,11 +2498,14 @@
     var chainToken = ++groupChainToken;
 
     var quote = options && options.quote ? options.quote : null;
+    var senderIdentity = profile(current.type === 'group' ? (findGroup(current.id) || current.entity) : null);
     var userMessage = {
       mid: uid('mid_'),
       role: 'user',
       type: 'text',
       text: text,
+      userName: senderIdentity.name,
+      userMaskId: senderIdentity.maskId || '',
       time: Date.now()
     };
     if (quote && quote.mid) {
@@ -2681,6 +2709,7 @@
 
   var outgoingAllowedFields = [
     'type', 'text', 'duration', 'transcript', 'photo', 'photoAssetId', 'file', 'location', 'coord',
+    'userName', 'userMaskId',
     'amount', 'packetStatus', 'opened', 'card', 'cardId', 'cardName', 'title', 'address',
     'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
     'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
@@ -2698,6 +2727,9 @@
     var inputType = String(partial.type || 'text');
     var reservedMid = typeof partial.mid === 'string' && /^mid_[a-z0-9_-]{6,}$/i.test(partial.mid) ? partial.mid : '';
     var message = { mid: reservedMid || uid('mid_'), role: 'user', from: 'me', type: 'text', time: Date.now() };
+    var senderIdentity = profile(current && current.type === 'group' ? (findGroup(current.id) || current.entity) : null);
+    message.userName = senderIdentity.name;
+    if (senderIdentity.maskId) message.userMaskId = senderIdentity.maskId;
     outgoingAllowedFields.forEach(function (field) {
       if (partial[field] === undefined) return;
       var value = partial[field];

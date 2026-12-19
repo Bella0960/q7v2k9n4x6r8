@@ -467,10 +467,12 @@
     // and offline chat. If any source fails, scheduled messages fail closed.
     var scheduledSourcesPromise = null;
     function ensureScheduledSources() {
-        if (global.ChatScheduledRoleContext && typeof global.ChatScheduledRoleContext.build === 'function')
+        var maskReady = function () { return !!global.MaskSystem && typeof global.MaskSystem.getActiveIdentity === 'function'; };
+        if (maskReady() && global.ChatScheduledRoleContext && typeof global.ChatScheduledRoleContext.build === 'function')
             return Promise.resolve(true);
         if (scheduledSourcesPromise) return scheduledSourcesPromise;
         var required = [
+            ['shared/js/mask.js', maskReady],
             ['shared/js/phone/rp-default-protocol.js?v=20261118v1', function () { return !!global.MAOMAO_RP_DEFAULT_PROTOCOL; }],
             ['shared/js/phone/chat-context-policy.js?v=20261118historybudget1', function () { return !!global.ChatContextPolicy && typeof global.ChatContextPolicy.buildWorldbookInjectionText === 'function'; }],
             ['shared/js/phone/role-worldbook-bindings.js?v=20261119-qa1', function () { return !!global.RoleWorldbookBindings && typeof global.RoleWorldbookBindings.filterBooks === 'function'; }],
@@ -496,6 +498,13 @@
         var role = characters.find(function (item) { return item && String(item.id) === String(roleId); });
         if (!role || !global.ChatScheduledRoleContext) return { ok: false, code: 'missing-role' };
         var profile = safeJsonParse(safeGet('myProfile')) || {};
+        if (global.MaskSystem && typeof global.MaskSystem.getActiveIdentity === 'function') {
+            try {
+                var effective = global.MaskSystem.getActiveIdentity(profile);
+                if (effective && effective.profile) profile = effective.profile;
+            } catch (_) {}
+        }
+        var userPersona = String(profile.about || profile.persona || '').trim();
         var roleMemories = [];
         try {
             if (global.PhoneStorage && typeof global.PhoneStorage.getMemories === 'function')
@@ -505,6 +514,7 @@
         return global.ChatScheduledRoleContext.build({
             role: role, storage: localStorage, history: history,
             currentText: contextText, userName: String(profile.nickname || ''),
+            userPersona: userPersona,
             memories: roleMemories,
             groupId: isGroup ? String(conversation.id) : '',
             groupMembers: isGroup ? conversation.members : undefined,

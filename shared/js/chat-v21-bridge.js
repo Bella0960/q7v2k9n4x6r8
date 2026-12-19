@@ -731,7 +731,11 @@
           var current = readJSON('myProfile', {});
           current.sign = next;
           current.signature = next;
+          current.signatureText = next;
           writeJSON('myProfile', current);
+          if (window.MaskSystem && typeof window.MaskSystem.syncActiveFromProfile === 'function') {
+            window.MaskSystem.syncActiveFromProfile(current);
+          }
         } catch (_) {}
         return result;
       };
@@ -876,6 +880,9 @@
             current.avatar = state.avatar;
           }
           writeJSON('myProfile', current);
+          if (window.MaskSystem && typeof window.MaskSystem.syncActiveFromProfile === 'function') {
+            window.MaskSystem.syncActiveFromProfile(current);
+          }
           if (state && current.avatar && !/^(data:image\/|https?:\/\/|blob:)/i.test(String(state.avatar || ''))) {
             state.avatar = current.avatar;
             if (typeof window.renderDrawer === 'function') window.renderDrawer();

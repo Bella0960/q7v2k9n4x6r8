@@ -609,7 +609,12 @@
             var controls = document.querySelectorAll('#profileForm input[name], #profileForm textarea[name], #profileForm select[name]');
             controls.forEach(function (el) {
                 if (el.type === 'file') return;
-                data[el.name] = el.value.trim();
+                var value = el.value.trim();
+                data[el.name] = value;
+                // 清空语义：alias 必须同步为空，否则旧的 persona / signature 会在运行时回退复活。
+                if (el.name === 'about') { data.persona = value; }
+                if (el.name === 'persona') { data.about = value; }
+                if (el.name === 'sign') { data.signature = value; data.signatureText = value; data.bio = value; }
             });
 
             // 3) 合并图片
@@ -621,7 +626,8 @@
             var nickname = String(data.nickname || '').trim();
             var sign = String(data.sign || '').trim();
             if (nickname) data.name = nickname;
-            if (sign) { data.signature = sign; data.signatureText = sign; }
+            if (sign) { data.signature = sign; data.signatureText = sign; data.bio = sign; }
+            else { data.signature = ''; data.signatureText = ''; data.bio = ''; }
             if (data.avatar) { data.avatarUrl = data.avatar; }
             else { delete data.avatarUrl; delete data.portrait; }
             data.updatedAt = new Date().toISOString();
@@ -643,6 +649,12 @@
             } catch (err) {
                 alert('资料保存失败，请检查存储空间后重试');
                 return;
+            }
+
+            // 当前设定（面具）同步：已有「关于我 / 用户人设」等编辑入口保存后，
+            // 同步到当前激活面具，保证后续切换与 AI 请求读取最新本人设定。
+            if (window.MaskSystem && typeof MaskSystem.syncActiveFromProfile === 'function') {
+                try { MaskSystem.syncActiveFromProfile(data); } catch (_) {}
             }
 
             btn.disabled = true;
