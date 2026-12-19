@@ -2977,6 +2977,8 @@
       window.__R4_MOMENT_PUBLISHER__ = list[r4MomentPubIndex] || list[0];
     };
     window.chooseMomentRole = function (i) {
+      // P0-10：角色切换会使进行中的角色朋友圈生成结果失效，避免回填错角色。
+      window.__R6_MOMENT_ROLE_TOKEN__ = (window.__R6_MOMENT_ROLE_TOKEN__ || 0) + 1;
       var list = window.__R4_MOMENT_PUBLISHERS__();
       r4MomentPubIndex = (Number(i) >= 0 && Number(i) < list.length) ? Number(i) : 0;
       window.renderMomentRoles();

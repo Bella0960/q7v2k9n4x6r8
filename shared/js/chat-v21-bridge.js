@@ -2043,25 +2043,43 @@
       function momentComments(post) {
         var source = Array.isArray(post.commentList) ? post.commentList :
           (Array.isArray(post.comments) ? post.comments : []);
-        return source.map(function (comment) {
+        return source.map(function (comment, index) {
           if (typeof comment === 'string') {
             var split = comment.indexOf(':');
-            return split > 0 ? { name: comment.slice(0, split), text: comment.slice(split + 1).trim(), own: false } :
-              { name: '', text: comment, own: false };
+            return split > 0 ? { id: '', legacyIndex: index, name: comment.slice(0, split), text: comment.slice(split + 1).trim(), own: false } :
+              { id: '', legacyIndex: index, name: '', text: comment, own: false };
           }
           return {
+            id: comment.id ? String(comment.id) : '',
+            legacyIndex: index,
+            authorId: comment.authorId || '',
             name: comment.authorName || comment.name || '',
             text: comment.content || comment.text || '',
             image: comment.image || '',
-            own: comment.authorId === 'me' || comment.own === true
+            own: comment.authorId === 'me' || comment.own === true,
+            replyToId: comment.replyToId ? String(comment.replyToId) : '',
+            replyToName: comment.replyToName || ''
           };
         }).filter(function (comment) { return comment.text || comment.image; });
+      }
+
+      function momentLegacyImages(post) {
+        var raw = Array.isArray(post.images) && post.images.length ? post.images :
+          (post.image ? [post.image] : []);
+        // 旧数据中的 data/http 图片继续兼容；失效 blob: 不伪造恢复。
+        return raw.filter(function (image) {
+          return typeof image === 'string' && (/^(data:image\/|https?:)/.test(image) || !/^blob:/.test(image));
+        });
       }
 
       function mapMoment(post) {
         var contacts = runtime.listContacts();
         var role = contacts.roles.find(function (item) { return String(item.id) === String(post.authorId); });
         var name = post.author || post.authorName || (role && role.name) || '动态';
+        var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.filter(Boolean) : [];
+        var images = assetIds.length ? assetIds.map(function (assetId) {
+          return runtime.momentImageCached(assetId) || '';
+        }).filter(Boolean) : momentLegacyImages(post);
         return {
           formalId: String(post.id || ''),
           name: name,
@@ -2069,8 +2087,12 @@
           date: post.date || momentDate(post.time || post.createdAt),
           text: post.content || post.text || '',
           sub: post.sub || post.subtitle || '',
-          images: Array.isArray(post.images) && post.images.length ? post.images :
-            (post.image ? [post.image] : []),
+          images: images,
+          imageAssetIds: assetIds,
+          location: post.location || '',
+          visibility: post.visibility || null,
+          syncArchive: post.syncArchive,
+          authorRole: post.authorRole,
           comments: momentComments(post),
           liked: post.liked === true,
           likeCount: Number(post.likes != null ? post.likes : post.likeCount || 0),
@@ -2079,14 +2101,43 @@
         };
       }
 
+      var momentSyncSeq = 0;
       function syncMoments() {
         var state = window.__MAO_V21_R21_STATE__;
         if (!state || !Array.isArray(state.posts)) return;
+        var seq = ++momentSyncSeq;
         var posts = runtime.listMoments()
           .filter(function (post) { return post && post.deletedInV21 !== true; })
           .map(mapMoment);
         state.posts.splice(0, state.posts.length);
         posts.forEach(function (post) { state.posts.push(post); });
+        var pending = [];
+        posts.forEach(function (post) {
+          var ids = post.imageAssetIds || [];
+          if (!ids.length) return;
+          var job = runtime.resolveMomentImages(ids).then(function (urls) {
+            return { post: post, urls: Array.isArray(urls) ? urls : [] };
+          }).catch(function () { return { post: post, urls: [] }; });
+          pending.push(job);
+        });
+        if (!pending.length) return;
+        Promise.all(pending).then(function (results) {
+          if (seq !== momentSyncSeq) return;
+          var changed = false;
+          results.forEach(function (result) {
+            if (!result || !result.post || !state.posts.includes(result.post)) return;
+            if (result.urls.length && result.urls.some(Boolean)) {
+              result.post.images = result.urls.filter(Boolean);
+              changed = true;
+            }
+          });
+          if (!changed) return;
+          // 仅在仍停留朋友圈页面时重绘，避免迟到结果覆盖其他页面或新账号状态。
+          if (document.querySelector('#p-moments.active') && typeof window.renderPosts === 'function') {
+            try { window.renderPosts(); } catch (_) {}
+          }
+          try { paintMomentAvatars(); } catch (_) {}
+        });
       }
 
       function paintMomentAvatars() {
@@ -2160,25 +2211,55 @@
         };
       }
 
+      window.__MAO_V21_DELETE_COMMENT__ = function (postId, comment) {
+        if (!postId || !comment) return { ok: false, code: 'COMMENT_NOT_FOUND' };
+        try {
+          return runtime.deleteMomentComment(postId, comment.id);
+        } catch (_) { return { ok: false, code: 'COMMENT_DELETE_FAILED' }; }
+      };
+
       if (typeof window.addComment === 'function') {
         var originalAddComment = window.addComment;
         window.addComment = function (event, index) {
           var state = window.__MAO_V21_R21_STATE__;
-          var post = state && state.posts[index];
-          if (post && post.formalId) {
+          var post = state && state.posts ? state.posts[index] : null;
+          if (!post) return originalAddComment.apply(this, arguments);
+          if (post.formalId) {
             event.preventDefault();
             var text = event.target.querySelector('input').value.trim();
             if (post.commentImage) return window.toast('图片评论尚未接入，内容已保留。');
             if (!text) return;
+            var payload = { text: text };
+            if (post.replyToId) payload.replyToId = post.replyToId;
+            var saved;
             try {
-              var saved = runtime.addMomentComment(post.formalId, { text: text });
-              if (!saved.ok) throw new Error('COMMENT_FAILED');
-            } catch (_) {
+              saved = runtime.addMomentComment(post.formalId, payload);
+              if (!saved || !saved.ok) throw new Error((saved && saved.code) || 'COMMENT_FAILED');
+            } catch (error) {
+              if (error && error.message === 'REPLY_TARGET_NOT_FOUND') return window.toast('回复的评论已不存在，请重新选择。');
               return window.toast('评论未保存，请重试。');
             }
+            var record = saved.comment || {};
+            post.comments = Array.isArray(post.comments) ? post.comments : [];
+            post.comments.push({
+              id: record.id ? String(record.id) : '',
+              authorId: record.authorId || 'me',
+              name: record.authorName || '',
+              text: record.content || '',
+              image: record.image || '',
+              own: true,
+              replyToId: record.replyToId || '',
+              replyToName: record.replyToName || ''
+            });
+            delete post.commentImage;
+            delete post.commentText;
+            delete post.replyTo;
+            delete post.replyToId;
+            delete post.replyToName;
+            if (typeof window.renderPosts === 'function') window.renderPosts();
+            return;
           }
-          var result = originalAddComment.apply(this, arguments);
-          return result;
+          return originalAddComment.apply(this, arguments);
         };
       }
 
@@ -2187,29 +2268,73 @@
       var publishFailure = {};
       var publish = window.publishMoment;
       window.publishMoment = function () {
-        try { return publish.apply(this, arguments); }
-        catch (error) { if (error !== publishFailure) throw error; }
+        try {
+          var outcome = publish.apply(this, arguments);
+          if (outcome && typeof outcome.then === 'function') {
+            return outcome.catch(function (error) {
+              if (error === publishFailure) return false;
+              throw error;
+            });
+          }
+          return outcome;
+        } catch (error) { if (error !== publishFailure) throw error; }
       };
       window.__MAO_V21_PERSIST_MOMENT__ = function (post) {
-        if (!post || post.formalId) return post && post.formalId;
+        if (!post) return;
+        if (post.formalId) return post.formalId;
         var mode = post.visibility && post.visibility.mode;
         var supported = mode === 0 || mode === 1;
-        if (supported) {
-          try {
-            var saved = runtime.createMoment({
-              text: post.text, sub: post.sub, images: post.images,
-              visibility: mode === 1 ? 'private' : 'public'
-            });
-            if (saved.ok) {
-              post.formalId = saved.post.id;
-              post.date = momentDate(saved.post.time);
-              return saved.post.id;
-            }
-          } catch (_) {}
-        }
         var state = window.__MAO_V21_R21_STATE__;
-        if (state.posts[0] === post) state.posts.shift();
-        window.toast(supported ? '动态未保存，草稿已保留。' : '暂不能核对可见名单，未发布，草稿已保留。');
+        function removePreview() {
+          if (state && state.posts[0] === post) state.posts.shift();
+        }
+        if (!supported) {
+          removePreview();
+          window.toast('暂不能核对可见名单，未发布，草稿已保留。');
+          throw publishFailure;
+        }
+        var meta = window.__MAO_R6_MOMENT_META__ || {};
+        var pub = window.__R4_MOMENT_PUBLISHER__ || { id: 'me' };
+        var authorId = pub && pub.id ? String(pub.id) : 'me';
+        var payload = {
+          text: post.text, sub: post.sub,
+          images: Array.isArray(post.mediaSources) ? post.mediaSources : (post.images || []),
+          authorId: authorId,
+          author: pub && pub.name || '',
+          avatar: pub && pub.avatar || '',
+          visibility: mode === 1 ? 'private' : 'public',
+          location: meta.location || '',
+          syncArchive: meta.syncArchive,
+          audience: meta.audience || [],
+          authorRole: meta.authorRole
+        };
+        if (payload.images.length && typeof runtime.createMomentWithMedia === 'function') {
+          return runtime.createMomentWithMedia(payload).then(function (saved) {
+            if (!saved || !saved.ok) {
+              removePreview();
+              window.toast(saved && saved.code === 'MOMENT_MEDIA_SAVE_FAILED' ? '图片保存失败，动态未发布，草稿已保留。' : '动态未保存，草稿已保留。');
+              throw publishFailure;
+            }
+            post.formalId = saved.post.id;
+            post.date = momentDate(saved.post.time);
+            post.imageAssetIds = saved.imageAssetIds || [];
+            return saved.post.id;
+          }, function () {
+            removePreview();
+            window.toast('动态未保存，草稿已保留。');
+            throw publishFailure;
+          });
+        }
+        try {
+          var savedSync = runtime.createMoment(payload);
+          if (savedSync && savedSync.ok) {
+            post.formalId = savedSync.post.id;
+            post.date = momentDate(savedSync.post.time);
+            return savedSync.post.id;
+          }
+        } catch (_) {}
+        removePreview();
+        window.toast('动态未保存，草稿已保留。');
         throw publishFailure;
       };
 

@@ -136,6 +136,127 @@
     return job;
   };
 
+  // 朋友圈图片复用正式 MediaRepository（maomao-assets），持久化仅保存 assetId。
+  // 读取结果按 assetId 缓存；账号切换时页面整体重载/隔离存储，缓存不会串账号。
+  var momentMediaCache = new Map();
+  NS.momentImageCached = function (assetId) {
+    assetId = String(assetId || '');
+    return momentMediaCache.get(assetId) || '';
+  };
+  NS.resolveMomentImages = function (assetIds) {
+    var ids = Array.isArray(assetIds) ? assetIds.slice() : [];
+    return Promise.all(ids.map(function (assetId) {
+      assetId = String(assetId || '');
+      if (!/^as_[A-Z2-7]{32}$/.test(assetId)) return '';
+      if (momentMediaCache.has(assetId)) return momentMediaCache.get(assetId);
+      return NS.mediaDataUrl(assetId).then(function (url) {
+        if (url) momentMediaCache.set(assetId, url);
+        return url || '';
+      });
+    }));
+  };
+
+  function momentImageSource(input) {
+    if (input instanceof Blob) return Promise.resolve(input);
+    if (typeof input === 'string' && input.indexOf('blob:') === 0) {
+      return fetch(input).then(function (response) {
+        if (!response.ok) throw new Error('MOMENT_BLOB_READ_FAILED');
+        return response.blob();
+      });
+    }
+    if (typeof input === 'string' && input.indexOf('data:') === 0) return Promise.resolve(input);
+    return Promise.reject(new Error('UNSUPPORTED_MOMENT_IMAGE'));
+  }
+
+  function releaseMomentAsset(assetId, postId) {
+    var repo = mediaRepository();
+    if (!repo || !assetId) return Promise.resolve(false);
+    return Promise.resolve(repo.removeRef(assetId, 'moment-image', String(postId)))
+      .then(function () { return repo.removeAsset(assetId); })
+      .then(function (res) { return !!(res && res.ok); })
+      .catch(function () { return false; });
+  }
+
+  // 发布朋友圈图片：先把本地图片写入正式媒体仓储，再以 imageAssetIds 持久化动态。
+  // 不使用独立的朋友圈数据库，也不修改已正常工作的聊天媒体链路。
+  NS.createMomentWithMedia = async function (input) {
+    input = input || {};
+    var text = String(input.text || '').trim();
+    var sources = Array.isArray(input.images) ? input.images.filter(Boolean) : [];
+    if (!text && !sources.length) return { ok: false, code: 'EMPTY_MOMENT' };
+    var repo = mediaRepository();
+    if (!repo) return { ok: false, code: 'MEDIA_UNAVAILABLE' };
+    var raw = global.localStorage.getItem('moments');
+    var list;
+    try { list = raw === null ? [] : JSON.parse(raw); } catch (_) { return { ok: false, code: 'INVALID_MOMENTS' }; }
+    if (!Array.isArray(list)) return { ok: false, code: 'INVALID_MOMENTS' };
+    var now = Date.now();
+    var authorId = input.authorId != null && String(input.authorId).trim() ? String(input.authorId) : 'me';
+    var isSelf = authorId === 'me';
+    var postId = (isSelf ? 'moment_me_' : 'moment_role_') + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    var assetIds = [];
+    try {
+      for (var i = 0; i < sources.length; i += 1) {
+        var src = sources[i];
+        var blob = await momentImageSource(src);
+        var mime = blob && blob.type ? blob.type : 'image/jpeg';
+        var saved = await repo.putBlob(blob, {
+          type: 'image', mimeType: mime, ownerType: 'moment-image', ownerId: postId
+        });
+        if (!saved || saved.ok === false || !saved.value || !saved.value.assetId) {
+          throw new Error('MOMENT_MEDIA_SAVE_FAILED');
+        }
+        assetIds.push(saved.value.assetId);
+        var data = await repo.toDataUrl(saved.value.assetId);
+        if (data && data.ok && typeof data.value === 'string') {
+          momentMediaCache.set(saved.value.assetId, data.value);
+        }
+      }
+      var post = buildMomentPost(input, postId, authorId, isSelf, now, {
+        images: [], image: '', imageAssetIds: assetIds
+      });
+      try {
+        writeMoments([post].concat(list));
+      } catch (_) {
+        await Promise.all(assetIds.map(function (id) { return releaseMomentAsset(id, postId); }));
+        return { ok: false, code: 'MOMENT_SAVE_FAILED' };
+      }
+      return { ok: true, post: post, imageAssetIds: assetIds };
+    } catch (error) {
+      await Promise.all(assetIds.map(function (id) { return releaseMomentAsset(id, postId); }));
+      var code = error && error.message === 'MOMENT_MEDIA_SAVE_FAILED' ? 'MOMENT_MEDIA_SAVE_FAILED' : 'MOMENT_MEDIA_SAVE_FAILED';
+      return { ok: false, code: code };
+    }
+  };
+
+  function buildMomentPost(input, postId, authorId, isSelf, now, media) {
+    var post = {
+      id: postId,
+      authorId: authorId,
+      author: isSelf ? profile().name : String(input.author || '').trim() || authorId,
+      avatar: isSelf ? (profile().raw.avatar || profile().raw.avatarUrl || '') : String(input.avatar || ''),
+      content: String(input.text || '').trim(),
+      sub: String(input.sub || ''),
+      images: media && media.images ? media.images : [],
+      image: media && media.image ? media.image : '',
+      time: now,
+      likes: 0,
+      liked: false,
+      comments: 0,
+      commentList: [],
+      byAI: !isSelf,
+      visibility: input.visibility || 'public'
+    };
+    if (media && Array.isArray(media.imageAssetIds) && media.imageAssetIds.length) {
+      post.imageAssetIds = media.imageAssetIds.slice();
+    }
+    if (input.location != null && String(input.location).trim()) post.location = String(input.location).trim();
+    if (typeof input.syncArchive === 'boolean') post.syncArchive = input.syncArchive;
+    if (Array.isArray(input.audience)) post.audience = input.audience.slice();
+    if (input.authorRole != null) post.authorRole = input.authorRole;
+    return post;
+  }
+
   function toast(message) {
     try {
       if (typeof global.toast === 'function') global.toast(String(message || ''));
@@ -992,6 +1113,14 @@
     if (!Array.isArray(post.commentList)) {
       post.commentList = Array.isArray(post.comments) ? post.comments.slice() : [];
     }
+    var replyToId = comment && comment.replyToId != null ? String(comment.replyToId).trim() : '';
+    var target = null;
+    if (replyToId) {
+      target = post.commentList.find(function (item) {
+        return item && typeof item === 'object' && String(item.id || '') === replyToId;
+      }) || null;
+      if (!target) return { ok: false, code: 'REPLY_TARGET_NOT_FOUND' };
+    }
     var record = {
       id: 'comment_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
       authorId: 'me',
@@ -999,6 +1128,14 @@
       content: text,
       time: Date.now()
     };
+    if (target) {
+      record.replyToId = String(target.id || replyToId);
+      record.replyToName = String(target.authorName || target.name || (comment && comment.replyToName) || '');
+      record.replyToAuthorId = String(target.authorId || '');
+    }
+    if (comment && comment.image && typeof comment.image === 'string' && comment.image.indexOf('data:image/') === 0) {
+      record.image = comment.image;
+    }
     post.commentList.push(record);
     if (Array.isArray(post.comments)) post.comments.push(record);
     else post.comments = post.commentList.length;
@@ -1007,11 +1144,42 @@
     return { ok: true, comment: record };
   };
 
+  NS.deleteMomentComment = function (id, commentId) {
+    var list = NS.listMoments();
+    var post = list.find(function (item) { return item && String(item.id) === String(id); });
+    if (!post) return { ok: false, code: 'MOMENT_NOT_FOUND' };
+    if (!Array.isArray(post.commentList)) {
+      post.commentList = Array.isArray(post.comments) ? post.comments.slice() : [];
+    }
+    var targetId = String(commentId == null ? '' : commentId);
+    var index = post.commentList.findIndex(function (item) {
+      return item && typeof item === 'object' && String(item.id || '') === targetId;
+    });
+    if (index < 0) return { ok: false, code: 'COMMENT_NOT_FOUND' };
+    var comment = post.commentList[index];
+    // 只允许评论作者本人删除自己的评论；不能借删除评论删除整条动态。
+    if (!comment || comment.authorId !== 'me') return { ok: false, code: 'FORBIDDEN' };
+    post.commentList.splice(index, 1);
+    if (Array.isArray(post.comments)) {
+      var mirror = post.comments.findIndex(function (item) {
+        return item && typeof item === 'object' && String(item.id || '') === targetId;
+      });
+      if (mirror >= 0) post.comments.splice(mirror, 1);
+      else post.comments = post.commentList.slice();
+    } else {
+      post.comments = post.commentList.length;
+    }
+    post.commentsCount = post.commentList.length;
+    writeMoments(list);
+    return { ok: true, deletedId: targetId };
+  };
+
   NS.createMoment = function (input) {
     input = input || {};
     var text = String(input.text || '').trim();
     var images = Array.isArray(input.images) ? input.images.filter(Boolean) : [];
-    if (!text && !images.length) return { ok: false, code: 'EMPTY_MOMENT' };
+    var imageAssetIds = Array.isArray(input.imageAssetIds) ? input.imageAssetIds.filter(Boolean) : [];
+    if (!text && !images.length && !imageAssetIds.length) return { ok: false, code: 'EMPTY_MOMENT' };
     // A failed read must never replace existing moments with a one-item list.
     var raw = global.localStorage.getItem('moments');
     var list = raw === null ? [] : JSON.parse(raw);
@@ -1021,25 +1189,101 @@
     // authorId/author/avatar/byAI（来自当前账号正式角色库，绝不使用演示角色）。
     var authorId = input.authorId != null && String(input.authorId).trim() ? String(input.authorId) : 'me';
     var isSelf = authorId === 'me';
-    var post = {
-      id: (isSelf ? 'moment_me_' : 'moment_role_') + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8),
-      authorId: authorId,
-      author: isSelf ? profile().name : String(input.author || '').trim() || authorId,
-      avatar: isSelf ? (profile().raw.avatar || profile().raw.avatarUrl || '') : String(input.avatar || ''),
-      content: text,
-      sub: String(input.sub || ''),
-      images: images,
-      image: images[0] || '',
-      time: now,
-      likes: 0,
-      liked: false,
-      comments: 0,
-      commentList: [],
-      byAI: !isSelf,
-      visibility: input.visibility || 'public'
-    };
+    var postId = (isSelf ? 'moment_me_' : 'moment_role_') + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    // 新帖图片只存正式 assetId；旧 images 字段继续兼容历史动态。
+    var storedImages = imageAssetIds.length ? [] : images;
+    var post = buildMomentPost(input, postId, authorId, isSelf, now, {
+      images: storedImages, image: storedImages[0] || '', imageAssetIds: imageAssetIds
+    });
     writeMoments([post].concat(list));
     return { ok: true, post: post };
+  };
+
+  // P0-10：角色生成朋友圈使用现有正式 API 请求引擎、当前有效配置与角色上下文。
+  // 不调用聊天发送流程，也不写入聊天历史；只返回生成文本供 COMPOSE 编辑区预览/编辑。
+  NS.generateRoleMoment = async function (input) {
+    input = input || {};
+    var roleId = String(input.roleId == null ? '' : input.roleId).trim();
+    if (!roleId || roleId === 'me') return { ok: false, code: 'ROLE_REQUIRED' };
+    var role = findCharacter(roleId);
+    if (!role) return { ok: false, code: 'ROLE_NOT_FOUND' };
+    var config = aiConfig();
+    if (!config.apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    var topic = String(input.topic || '').trim().slice(0, 200);
+    var previous = current;
+    var speakerName = String(role.name || role.nickname || role.remark || roleId).trim() || roleId;
+    var tempCurrent = {
+      id: String(role.id), type: 'role', name: speakerName, entity: role, openedAt: Date.now()
+    };
+    var context = null;
+    var fields = null;
+    try {
+      current = tempCurrent;
+      context = buildSystemPrompt(role, { text: topic, recent: [], group: null });
+      fields = requestFields(config.model, config, role.id);
+    } catch (error) {
+      var contextCode = error && error.message ? error.message : 'ROLE_CONTEXT_UNAVAILABLE';
+      return { ok: false, code: contextCode };
+    } finally {
+      current = previous;
+    }
+    if (!context || !context.system) return { ok: false, code: 'ROLE_CONTEXT_UNAVAILABLE' };
+    var instruction = '[朋友圈生成任务]\n' +
+      '现在以你本人的身份写一条朋友圈动态。这条内容会发布在你的个人时间轴，面向你的朋友。\n' +
+      '请只输出一条可以直接发布的朋友圈正文：用你自然的口吻，结合你的性格、经历、记忆与近况；不要写标题、引号、解释、系统说明、Markdown 列表或角色心声标记。不要冒充用户发言。\n' +
+      '正文长度约 20 到 120 字，最多 280 字。\n' +
+      (topic ? ('本次主题：' + topic) : '本次没有指定主题，请结合你最近的生活状态、记忆或兴趣自然记录一件事。');
+    var apiMessages = [
+      { role: 'system', content: context.system + '\n\n' + instruction },
+      { role: 'user', content: topic ? ('请围绕“' + topic + '”写一条朋友圈。') : '请结合你最近的生活写一条朋友圈。' }
+    ];
+    if (global.PhoneContext && typeof global.PhoneContext.fitChatMessages === 'function') {
+      try {
+        var fit = global.PhoneContext.fitChatMessages(apiMessages, fields, [context.memories || '']);
+        if (!fit || fit.ok === false) return { ok: false, code: (fit && fit.code) || 'CONTEXT_BUDGET' };
+      } catch (_) { return { ok: false, code: 'CONTEXT_BUDGET' }; }
+    }
+    var service = global.MAOMAOChatService;
+    if (!service || typeof service.sendTurnStream !== 'function') return { ok: false, code: 'CHAT_SERVICE_UNAVAILABLE' };
+    var send = fields.stream ? service.sendTurnStream : service.sendTurn;
+    if (typeof send !== 'function') return { ok: false, code: 'CHAT_SERVICE_UNAVAILABLE' };
+    var result;
+    try {
+      result = await send({
+        apiMessages: apiMessages,
+        requestFields: fields,
+        apiConfig: config,
+        connectMs: 60000
+      });
+    } catch (error) {
+      return { ok: false, code: 'CHAT_SERVICE_DENIED' };
+    }
+    if (!result || result.ok === false) return { ok: false, code: (result && result.code) || 'CHAT_SERVICE_DENIED' };
+    var streamResult = result.streamResult || {};
+    if (!streamResult.ok) {
+      var err = streamResult.error || {};
+      var code = err.kind === 'http' && err.status ? 'HTTP_' + Number(err.status) : (err.kind || 'EMPTY_REPLY');
+      if (!code || /empty/i.test(String(code)) || String(code).toLowerCase() === 'empty') code = 'EMPTY_REPLY';
+      return { ok: false, code: code };
+    }
+    var text = String(streamResult.fullText || '').trim();
+    if (global.AIResponseParser && typeof global.AIResponseParser.chatText === 'function') {
+      try { text = global.AIResponseParser.chatText(text).trim(); } catch (_) {}
+    }
+    text = text.replace(/\[心声[:：][^\]]*\]/g, '').trim();
+    // 只清理模型偶发的代码围栏和首尾整体引号，不改变生成正文内容。
+    text = text.replace(/^```[a-zA-Z0-9_-]*\s*\n?/, '').replace(/\n?```$/, '').trim();
+    if ((text.charAt(0) === '“' && text.charAt(text.length - 1) === '”') ||
+        (text.charAt(0) === '"' && text.charAt(text.length - 1) === '"')) {
+      text = text.slice(1, -1).trim();
+    }
+    if (!text) return { ok: false, code: 'EMPTY_REPLY' };
+    return {
+      ok: true,
+      text: text.slice(0, 1000),
+      role: { id: String(role.id), name: speakerName },
+      model: config.model
+    };
   };
 
   NS.listFavorites = function () {
