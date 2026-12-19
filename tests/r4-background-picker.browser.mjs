@@ -1,11 +1,10 @@
-// 第四轮补充专项：背景图片点击更换与持久化（R21 页面内）
+// 第六轮 P0-01：聊天首页封面使用原稿简洁背景选择浮层（BACKGROUND / SELECT 01–03）+ 正式持久化
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const server = await startPwaBuiltServer({ root: 'dist' });
-const base = server.origin + '/';
 let browser;
 try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -20,52 +19,59 @@ try {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.goto(base + 'chat/v21/r21.html?id=A');
-  await page.locator('#p-home.active, #p-chat.active').first().waitFor({ timeout: 15000 });
-  if (!(await page.locator('#p-home.active').count())) await page.evaluate(() => window.changeRoute('home'));
-  await page.locator('#p-home.active').waitFor({ timeout: 8000 });
-  await page.locator('#homeCover').waitFor();
+  await page.goto(server.origin + '/chat/v21/home.html', { waitUntil: 'domcontentloaded' });
+  await page.locator('#homeCover').waitFor({ timeout: 15000 });
 
-  // 1. 点击首页封面 → 中置浮层（更换背景 / 恢复默认 / 取消）
-  await page.locator('#homeCover').click();
+  // 1. 点击首页封面 → 原稿简洁浮层（BACKGROUND / SELECT 01–03 / 三张预设 / 选择本地图片 / CLOSE）
+  await page.locator('.homebanner').click();
   await page.locator('#overlay.active').waitFor();
   const overlayText = await page.locator('#overlayContent').innerText();
-  assert.match(overlayText, /更换背景/);
-  assert.match(overlayText, /恢复默认/);
-  assert.match(overlayText, /CANCEL/);
+  assert.match(overlayText, /BACKGROUND/);
+  assert.match(overlayText, /SELECT 01–03/);
+  assert.match(overlayText, /选择本地图片/);
+  assert.match(overlayText, /CLOSE/);
+  assert.equal(await page.locator('#overlayContent .cover-opt').count(), 3);
+  for (const bad of ['SELECT ARCHIVE IMAGE', '更换背景', '恢复默认', 'r4BgPreview', 'r4BgGrid', 'SAVE']) {
+    assert.equal(overlayText.includes(bad), false, '简洁选择器不应出现 ' + bad);
+  }
+  assert.equal(await page.locator('#overlayContent #r4BgFile').count(), 0);
 
-  // 2. 取消不改动背景
+  // 2. 关闭不修改当前封面 / 不落盘
+  const beforeClose = await page.locator('#homeCover').evaluate(e => e.style.backgroundImage);
   await page.locator('#overlayContent button.close').click();
   await page.locator('#overlay').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#homeCover').evaluate(e => e.style.backgroundImage), '');
+  assert.equal(await page.evaluate(() => localStorage.getItem('chat_list_cover_v1')), null);
+  assert.equal(await page.locator('#homeCover').evaluate(e => e.style.backgroundImage), beforeClose);
 
-  // 3. 更换背景 → 选图 → 预览 → 保存
-  await page.locator('#homeCover').click();
+  // 3. 选择预设 → 立即更新并持久化到正式 chat_list_cover_v1
+  await page.locator('.homebanner').click();
   await page.locator('#overlay.active').waitFor();
-  await page.setInputFiles('#r4BgFile', { name: 'bg.png', mimeType: 'image/png', buffer: PNG });
-  await page.locator('#r4BgPreview').waitFor();
-  await page.locator('#overlayContent button.primary').click();
+  await page.locator('#overlayContent .cover-opt[data-k="forest"]').click();
   await page.locator('#overlay').waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => /data:image\//.test(document.getElementById('homeCover').style.backgroundImage));
-  const stored = await page.evaluate(() => window.MAOMAOWallpaperStore.getByKey('home_cover_bg'));
-  assert.match(String(stored), /^data:image\//);
+  assert.equal(await page.evaluate(() => localStorage.getItem('chat_list_cover_v1')), 'forest');
+  assert.match(await page.locator('#homeCover').evaluate(e => e.style.backgroundImage), /--forest/);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#homeCover').waitFor({ timeout: 15000 });
+  assert.match(await page.locator('#homeCover').evaluate(e => e.style.backgroundImage), /--forest/);
 
-  // 4. 刷新后恢复
-  await page.reload();
-  await page.locator('#p-home.active, #p-chat.active').first().waitFor({ timeout: 15000 });
-  if (!(await page.locator('#p-home.active').count())) await page.evaluate(() => window.changeRoute('home'));
-  await page.locator('#p-home.active').waitFor({ timeout: 8000 });
-  await page.waitForFunction(() => /data:image\//.test(document.getElementById('homeCover').style.backgroundImage));
-
-  // 5. 恢复默认
-  await page.locator('#homeCover').click();
+  // 4. 选择本地图片 → 保存 → 刷新保持
+  await page.locator('.homebanner').click();
   await page.locator('#overlay.active').waitFor();
-  await page.locator('#overlayContent .setting-row', { hasText: '恢复默认' }).click();
-  await page.locator('#overlay').waitFor({ state: 'hidden' });
-  await page.waitForFunction(() => !/data:image\//.test(document.getElementById('homeCover').style.backgroundImage));
-  assert.ok(!(await page.evaluate(() => window.MAOMAOWallpaperStore.getByKey('home_cover_bg'))), 'restore default clears stored image');
+  await page.setInputFiles('#coverFile', { name: 'bg.png', mimeType: 'image/png', buffer: PNG });
+  await page.waitForFunction(() => /data:image\//.test(document.getElementById('homeCover').style.backgroundImage));
+  const saved = await page.evaluate(() => localStorage.getItem('chat_list_cover_v1') || '');
+  assert.match(saved, /^data:image\//);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.locator('#homeCover').waitFor({ timeout: 15000 });
+  await page.waitForFunction((prefix) => (document.getElementById('homeCover').style.backgroundImage || '').includes(prefix), saved.slice(0, 80));
+
+  // 5. 只有首页顶部封面区域触发入口：点击首页非封面区域不弹出选择器
+  const box = await page.locator('#conversationList').boundingBox();
+  if (box) await page.mouse.click(box.x + 8, box.y + Math.min(30, box.height - 4));
+  await page.waitForTimeout(120);
+  assert.equal(await page.locator('#overlay.active').count(), 0, '非封面区域不得触发背景选择器');
   assert.deepEqual(errors, []);
-  console.log('PASS R4 background picker @ 390px');
+  console.log('PASS R6 home simple cover picker @ 390px');
 } finally {
   await browser?.close();
   await server.close();

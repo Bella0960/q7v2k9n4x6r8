@@ -529,6 +529,25 @@
         return result;
       };
     }
+
+    // 兼容第四轮曾保存到 MAOMAOWallpaperStore 的首页封面：仅迁移一次到正式 chat_list_cover_v1。
+    if (!savedCover && window.MAOMAOWallpaperStore && typeof window.MAOMAOWallpaperStore.getByKey === 'function') {
+      Promise.resolve().then(function () {
+        return window.MAOMAOWallpaperStore.getByKey('home_cover_bg');
+      }).then(function (legacy) {
+        if (!legacy || !/^data:image\//i.test(String(legacy))) return;
+        var existing = '';
+        try { existing = localStorage.getItem('chat_list_cover_v1') || ''; } catch (_) {}
+        if (existing) return;
+        try {
+          localStorage.setItem('chat_list_cover_v1', String(legacy));
+          localStorage.setItem('chat_list_cover_migrated_v1', '1');
+        } catch (_) { return; }
+        var current = window.__MAO_V21_STATE__;
+        if (current) current.cover = String(legacy);
+        if (typeof window.applyHomeCover === 'function') window.applyHomeCover();
+      }).catch(function () {});
+    }
   }
 
   function installR34MemoSync() {

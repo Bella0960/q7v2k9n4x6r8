@@ -1886,20 +1886,6 @@ html[data-shell="1"] .date-toast{
   .story{padding-left:clamp(24px, 9vw, 112px)!important;padding-right:clamp(24px, 9vw, 112px)!important}
 }
 /* 第四轮背景更换浮层：对齐 R21 原稿操作菜单（中文宋体 / 英文 Courier New，左右两栏） */
-.r4-bg-overlay{position:fixed;inset:0;z-index:9999;display:none;align-items:center;justify-content:center;background:rgba(247,247,247,.75);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);padding:calc(24px + env(safe-area-inset-top)) 0 24px;overflow:auto}
-.r4-bg-overlay.is-open{display:flex}
-.r4-bg-panel{width:85%;max-width:350px;padding-bottom:25px;box-sizing:border-box;color:#111;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif}
-.r4-bg-sysheader{display:flex;justify-content:space-between;font:8px 'Courier New',monospace;letter-spacing:1.6px;color:#888;border-bottom:1px dashed #d0d0d0;padding-bottom:10px;margin-bottom:20px}
-.r4-bg-title{font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:15px;line-height:1.8;margin-bottom:10px;letter-spacing:1px}
-.r4-bg-preview{width:100%;height:170px;margin-bottom:12px;background:#f2f2f2 center/cover no-repeat;border:1px solid #eaeaea;border-radius:2px}
-.r4-bg-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-height:45px;padding:14px 0 14px 22px;border-top:1px dashed #eee;border-left:0;border-right:0;border-bottom:0;position:relative;width:100%;background:none;cursor:pointer;font-family:'Songti SC','STSong','Noto Serif SC','Noto Serif CJK SC','SimSun',serif;font-size:13px;color:#444;text-align:left}
-.r4-bg-row:before{content:attr(data-i);position:absolute;left:0;top:17px;font:7px 'Courier New',monospace;color:#aaa}
-.r4-bg-row .r4-bg-row-zh{letter-spacing:1.5px}
-.r4-bg-row .r4-bg-row-en{font:10px 'Courier New',monospace;color:#777;letter-spacing:.4px;text-align:right}
-.r4-bg-actions{display:flex;justify-content:space-between;gap:15px;margin-top:30px}
-.r4-bg-actions button{font:10px 'Courier New',monospace;letter-spacing:1px;min-height:38px;color:#555;background:none;border:0;cursor:pointer}
-.r4-bg-actions .primary{color:#111;font-weight:bold}
-.r4-bg-close{display:block;margin:32px auto 0;font:10px 'Courier New',monospace;letter-spacing:2px;color:#888;min-height:38px;background:none;border:0;cursor:pointer}
 </style>
 <link rel="stylesheet" href="../../shared/css/mobile-fit.css?v=20261216stage11"/>
 <style>
@@ -3155,8 +3141,6 @@ html[data-shell="1"] .date-toast{
         bgImageFile.addEventListener('change', function () {
             var file = bgImageFile.files && bgImageFile.files[0];
             if (!file) return;
-            // 第四轮：浮层“更换背景”选择的图片走预览→确认保存，不在此直接落盘
-            if (window.__r4DateBgPickPending) return;
             compressImage(file, function (dataUrl) {
                 if (!dataUrl) { toast('图片读取失败'); return; }
                 writingOpts.bgImage = dataUrl;
@@ -3178,146 +3162,6 @@ html[data-shell="1"] .date-toast{
             toast('已恢复默认背景');
         });
     }
-    /* 第四轮：赴约页背景点击更换 —— 点击背景空白区域弹出中置半透明浮层；复用 bgImageFile / compressImage / writingOpts.bgImage，不新增存储键、不增加可见入口。 */
-    (function installDateBgPicker() {
-        var pageEl = document.querySelector('.page.sys-root');
-        var storyMain = document.getElementById('story');
-        if (!pageEl || !storyMain) return;
-        var overlay = null, panel = null, previewEl = null, confirmBtn = null, pending = null;
-        function paint() {
-            if (!previewEl) return;
-            var img = pending || writingOpts.bgImage || '';
-            previewEl.style.backgroundImage = img ? 'url("' + img + '")' : 'none';
-        }
-        function close() {
-            if (!overlay) return;
-            overlay.style.display = 'none';
-            pending = null;
-            window.__r4DateBgPickPending = false;
-        }
-        function open() {
-            if (!overlay) build();
-            pending = null;
-            paint();
-            if (confirmBtn) confirmBtn.style.display = 'none';
-            overlay.style.display = 'flex';
-        }
-        function row(label, en, dataI, fn) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.className = 'r4-bg-row';
-            b.dataset.i = dataI;
-            var zh = document.createElement('span');
-            zh.className = 'r4-bg-row-zh';
-            zh.textContent = label;
-            var enEl = document.createElement('span');
-            enEl.className = 'r4-bg-row-en';
-            enEl.textContent = en;
-            b.appendChild(zh);
-            b.appendChild(enEl);
-            b.addEventListener('click', function (e) { e.stopPropagation(); fn(e); });
-            return b;
-        }
-        function build() {
-            overlay = document.createElement('div');
-            overlay.id = 'r4DateBgOverlay';
-            overlay.className = 'r4-bg-overlay';
-            overlay.setAttribute('role', 'dialog');
-            overlay.setAttribute('aria-modal', 'true');
-            overlay.setAttribute('aria-label', '更换背景');
-            panel = document.createElement('div');
-            panel.className = 'r4-bg-panel';
-            var sys = document.createElement('div');
-            sys.className = 'r4-bg-sysheader';
-            var s1 = document.createElement('span'); s1.textContent = 'BACKGROUND';
-            var s2 = document.createElement('span'); s2.textContent = 'ARCHIVE';
-            sys.appendChild(s1); sys.appendChild(s2);
-            var title = document.createElement('div');
-            title.className = 'r4-bg-title';
-            title.textContent = '赴约场景背景';
-            previewEl = document.createElement('div');
-            previewEl.id = 'r4DateBgPreview';
-            previewEl.className = 'r4-bg-preview';
-            var wrap = document.createElement('div');
-            wrap.appendChild(row('更换背景', '[ SELECT ]', '01', function () {
-                if (!bgImageFile) return;
-                window.__r4DateBgPickPending = true;
-                bgImageFile.value = '';
-                bgImageFile.click();
-            }));
-            wrap.appendChild(row('恢复默认', '[ RESET ]', '02', function () {
-                pending = null;
-                close();
-                if (bgClearBtn) { bgClearBtn.click(); return; }
-                writingOpts.bgImage = '';
-                writingOpts.bgColor = '#FFFFFF';
-                if (bgColorInput) bgColorInput.value = '#FFFFFF';
-                applyReadingStyle();
-                saveWritingOpts();
-            }));
-            var actions = document.createElement('div');
-            actions.className = 'r4-bg-actions';
-            confirmBtn = document.createElement('button');
-            confirmBtn.type = 'button';
-            confirmBtn.className = 'primary';
-            confirmBtn.textContent = '确认保存';
-            confirmBtn.addEventListener('click', function () {
-                if (!pending) return;
-                writingOpts.bgImage = pending;
-                applyReadingStyle();
-                saveWritingOpts();
-                pending = null;
-                close();
-                toast('背景已更新');
-            });
-            confirmBtn.style.display = 'none';
-            actions.appendChild(confirmBtn);
-            var closeBtn = document.createElement('button');
-            closeBtn.type = 'button';
-            closeBtn.className = 'r4-bg-close';
-            closeBtn.textContent = '取消';
-            closeBtn.addEventListener('click', function () { close(); });
-            panel.appendChild(sys);
-            panel.appendChild(title);
-            panel.appendChild(previewEl);
-            panel.appendChild(wrap);
-            panel.appendChild(actions);
-            panel.appendChild(closeBtn);
-            overlay.appendChild(panel);
-            overlay.addEventListener('click', function (e) { if (e.target === overlay) close(); });
-            panel.addEventListener('click', function (e) { e.stopPropagation(); });
-            document.body.appendChild(overlay);
-            if (bgImageBtn) bgImageBtn.addEventListener('click', function () { window.__r4DateBgPickPending = false; });
-            if (bgImageFile) {
-                bgImageFile.addEventListener('change', function () {
-                    var fromOverlay = !!window.__r4DateBgPickPending;
-                    window.__r4DateBgPickPending = false;
-                    if (!fromOverlay) return;
-                    var file = bgImageFile.files && bgImageFile.files[0];
-                    if (!file) return;
-                    compressImage(file, function (dataUrl) {
-                        if (!dataUrl) { toast('图片读取失败'); bgImageFile.value = ''; return; }
-                        pending = dataUrl;
-                        paint();
-                        if (confirmBtn) confirmBtn.style.display = '';
-                        bgImageFile.value = '';
-                    });
-                });
-            }
-        }
-        document.addEventListener('click', function (e) {
-            if (overlay && overlay.style.display === 'flex') return;
-            var t = e.target;
-            if (t !== storyMain && t !== pageEl && t !== document.getElementById('sceneBg')) return;
-            var sel = '';
-            try { sel = String(window.getSelection ? window.getSelection() : ''); } catch (_) {}
-            if (sel) return;
-            open();
-        });
-        document.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape' && overlay && overlay.style.display === 'flex') close();
-        });
-    })();
     function compressImage(file, cb) {
         var reader = new FileReader();
         reader.onload = function (ev) {

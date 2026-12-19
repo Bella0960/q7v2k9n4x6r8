@@ -3047,19 +3047,15 @@
         try { var c = activeConversation() || {}; return String(c.id || c.contactId || 'me'); } catch (_) { return 'me'; }
       }
       function currentKeyFor(surface) {
-        if (surface === 'home') return 'home_cover_bg';
         if (surface === 'moments') return 'moments_cover_bg';
         if (surface === 'offline') return 'offline_scene_bg_' + cid();
-        if (surface === 'chatSettings') return 'chat_settings_hero_' + cid();
         if (surface === 'groupSettings') return 'group_cover_' + cid();
         if (surface === 'chat') return 'chat_bg_' + cid();
         return '';
       }
       function elFor(key) {
-        if (key === 'home_cover_bg') return document.getElementById('homeCover');
         if (key === 'moments_cover_bg') return document.querySelector('#p-moments .moment-cover > .photo');
         if (key.indexOf('offline_scene_bg') === 0) return document.querySelector('#p-offline .scene-bg');
-        if (key.indexOf('chat_settings_hero_') === 0) return document.querySelector('#p-chatSettings .hero > .photo');
         if (key.indexOf('group_cover_') === 0) return document.getElementById('groupCover');
         return null;
       }
@@ -3116,9 +3112,8 @@
       }
       function preload() {
         var c = cid();
-        ['home_cover_bg', 'moments_cover_bg', 'offline_scene_bg_' + c].forEach(loadInto);
+        ['moments_cover_bg', 'offline_scene_bg_' + c].forEach(loadInto);
         loadInto('chat_bg_' + c);
-        if (document.querySelector('#p-chatSettings .hero > .photo')) loadInto('chat_settings_hero_' + c);
         if (document.getElementById('groupCover')) loadInto('group_cover_' + c);
       }
 
@@ -3271,11 +3266,8 @@
       window.v21R4BgReset = resetKey;
 
       var SURFACES = [
-        ['.homebanner', 'home', '聊天首页封面'],
         ['.group-cover', 'groupSettings', '群聊设置顶部背景'],
-        ['#p-chatSettings .hero', 'chatSettings', '单聊对话设置顶部背景'],
-        ['#p-moments .moment-cover', 'moments', '朋友圈封面'],
-        ['#p-offline .scene-bg', 'offline', '赴约场景背景']
+        ['#p-moments .moment-cover', 'moments', '朋友圈封面']
       ];
       function onCaptureClick(e) {
         var t = e.target;
@@ -3291,11 +3283,6 @@
             }
           }
         }
-        var chatStream = t.closest('#chatStream');
-        if (t.id === 'p-chat' || (chatStream && t === chatStream && chatStream.closest('.page.active'))) {
-          e.preventDefault(); e.stopPropagation();
-          openPicker('chat_bg_' + cid(), '单聊背景');
-        }
       }
       document.addEventListener('click', onCaptureClick, true);
       document.addEventListener('keydown', function (e) {
@@ -3309,7 +3296,7 @@
         window.renderRoute = function (id) {
           var r = prevRoute4.apply(this, arguments);
           try {
-            if (id === 'home' || id === 'moments' || id === 'offline' || id === 'chatSettings' || id === 'groupSettings' || id === 'chat') loadInto(currentKeyFor(id));
+            if (id === 'moments' || id === 'offline' || id === 'groupSettings' || id === 'chat') loadInto(currentKeyFor(id));
           } catch (_) {}
           return r;
         };

@@ -1,0 +1,88 @@
+// 第六轮 P0-02 / P0-04 / P0-05：单聊与赴约背景空白点击隔离；首页自定义封面切栏不闪烁
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
+
+const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const CUSTOM_COVER = 'data:image/png;base64,' + PNG_B64;
+const server = await startPwaBuiltServer({ root: 'dist' });
+let browser;
+try {
+  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
+  await context.addInitScript((seed) => {
+    if (!localStorage.getItem('__r6_bg_seed')) {
+      localStorage.setItem('__r6_bg_seed', '1');
+      localStorage.setItem('ai_custom_characters', JSON.stringify([{ id: 'A', name: '角色A', persona: 'A' }, { id: 'B', name: '角色B', persona: 'B' }]));
+      localStorage.setItem('myProfile', JSON.stringify({ nickname: '本人' }));
+      localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'local-test-only', model: 'mock' }));
+    }
+    localStorage.setItem('chat_list_cover_v1', seed);
+    window.__r6CoverSeen = [];
+    document.addEventListener('DOMContentLoaded', () => {
+      const el = document.getElementById('homeCover');
+      if (!el) return;
+      const record = () => { window.__r6CoverSeen.push(el.style.backgroundImage || ''); };
+      record();
+      new MutationObserver(record).observe(el, { attributes: true, attributeFilter: ['style', 'class'] });
+    });
+  }, CUSTOM_COVER);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+
+  const home = server.origin + '/chat/v21/home.html';
+  async function openHomeAndCheck(label) {
+    await page.locator('#homeCover').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(180);
+    const seen = await page.evaluate(() => window.__r6CoverSeen || []);
+    assert.ok(seen.length >= 1, label + ' 应记录到封面样式');
+    for (const v of seen) assert.ok(v.includes('data:image/'), label + ' 期间出现默认/空封面: ' + v.slice(0, 60));
+    const now = await page.locator('#homeCover').evaluate(el => el.style.backgroundImage);
+    assert.ok(now.includes('data:image/'), label + ' 当前必须显示自定义封面');
+  }
+
+  // P0-05：连续 20 次 CHATS → CONTACTS → CHATS，无默认封面闪现/灰色占位
+  await page.goto(home, { waitUntil: 'domcontentloaded' });
+  await openHomeAndCheck('首次进入');
+  for (let i = 0; i < 20; i++) {
+    await page.evaluate(() => window.go('contacts'));
+    await page.waitForURL(/r21\.html\?page=contacts/, { timeout: 10000 });
+    await page.evaluate(() => window.go('home'));
+    await page.waitForURL(/\/chat\/v21\/home\.html/, { timeout: 10000 });
+    await openHomeAndCheck('第' + (i + 1) + '次切回 CHATS');
+  }
+  // 额外验证 MOMENTS / ME 返回
+  for (const pageName of ['moments', 'me']) {
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate((p) => window.go(p), pageName);
+      await page.waitForURL(new RegExp('r21\\.html\\?page=' + pageName), { timeout: 10000 });
+      await page.evaluate(() => window.go('home'));
+      await page.waitForURL(/\/chat\/v21\/home\.html/, { timeout: 10000 });
+      await openHomeAndCheck(pageName + ' 第' + (i + 1) + '次切回');
+    }
+  }
+
+  // P0-02：单聊空白背景/容器 20 次点击不弹窗；设置 hero 点击不弹窗；原 #p-wallpaper 入口保留
+  await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E8%A7%92%E8%89%B2A&type=role', { waitUntil: 'domcontentloaded' });
+  await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
+  await page.waitForTimeout(400);
+  const streamBox = await page.locator('#chatStream').boundingBox();
+  for (let i = 0; i < 20; i++) {
+    await page.mouse.click(streamBox.x + 4, streamBox.y + Math.min(streamBox.height - 20, 40 + (i % 5) * 30));
+    assert.equal(await page.locator('#overlay.active').count(), 0, '单聊空白点击第 ' + (i + 1) + ' 次不得弹层');
+  }
+  await page.locator('#p-chat').click({ position: { x: 3, y: 3 } });
+  assert.equal(await page.locator('#overlay.active').count(), 0, '单聊容器点击不得弹层');
+  await page.evaluate(() => window.go('chatSettings'));
+  await page.locator('#p-chatSettings.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-chatSettings .hero').click({ position: { x: 20, y: 20 } });
+  assert.equal(await page.locator('#overlay.active').count(), 0, '单聊设置顶部点击不得弹背景选择器');
+  assert.equal(await page.locator('#p-chatSettings button[onclick*="wallpaper"]').count() >= 1, true, '原设置背景入口必须保留');
+  assert.deepEqual(errors, []);
+  console.log('PASS R6 background scope + 20x cover switch no flash');
+} finally {
+  await browser?.close();
+  await server.close();
+}

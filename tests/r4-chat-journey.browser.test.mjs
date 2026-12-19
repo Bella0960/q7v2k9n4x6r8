@@ -120,26 +120,30 @@ try {
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.role === 'assistant' && /收到，已经记下了/.test(m.text || '')), null, { timeout: 10000 });
   assert.ok(requests.length >= 1);
 
-  // 6. 点击聊天背景空白处更换并保存；角色 B 不串联；刷新后恢复
+  // 6. 单聊空白点击不弹背景选择器；原设置入口 #p-wallpaper 更换保存；角色 B 不串联；刷新后恢复
   const streamBox = await page.locator('#chatStream').boundingBox();
-  await page.mouse.click(streamBox.x + 4, streamBox.y + streamBox.height - 30);
-  await page.locator('#overlay.active').waitFor({ timeout: 5000 });
-  await page.setInputFiles('#r4BgFile', { name: 'bg.png', mimeType: 'image/png', buffer: PNG });
-  await page.locator('#r4BgPreview').waitFor({ timeout: 5000 });
-  await page.locator('#overlayContent button.primary').click();
-  await page.locator('#overlay').waitFor({ state: 'hidden', timeout: 5000 });
-  await page.waitForFunction(() => /data:image\//.test(document.getElementById('p-chat').style.backgroundImage));
-  const storedA = await page.evaluate(() => window.MAOMAOWallpaperStore.getByKey('chat_bg_A'));
-  assert.match(String(storedA), /^data:image\//);
+  for (let i = 0; i < 4; i++) {
+    await page.mouse.click(streamBox.x + 4, streamBox.y + streamBox.height - 30);
+    assert.equal(await page.locator('#overlay.active').count(), 0, '单聊空白点击不得打开背景选择器');
+  }
+  await page.locator('#p-chat header button', { hasText: 'MENU' }).click();
+  await page.locator('#p-chatSettings.active').waitFor({ timeout: 5000 });
+  await page.evaluate(() => document.querySelector('#p-chatSettings button[onclick*="wallpaper"]')?.click());
+  await page.locator('#p-wallpaper.active').waitFor({ timeout: 5000 });
+  await page.locator('#p-wallpaper #wpGrid .photo').nth(1).click();
+  await page.locator('#p-wallpaper button', { hasText: '[ SAVE ]' }).click();
+  await page.waitForFunction(() => !document.querySelector('#p-wallpaper')?.classList.contains('active'));
+  await page.waitForFunction(() => /r21-forest\.jpg/.test(document.getElementById('p-chat').style.backgroundImage));
+  const storedA = await page.evaluate(() => window.v21R4LoadBgValue ? window.v21R4LoadBgValue('chat_bg_A') : window.MAOMAOWallpaperStore.getByKey('chat_bg_A'));
+  assert.match(String(storedA), /r21-forest\.jpg$/);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
-  await page.waitForFunction(() => /data:image\//.test(document.getElementById('p-chat').style.backgroundImage));
+  await page.waitForFunction(() => /r21-forest\.jpg/.test(document.getElementById('p-chat').style.backgroundImage));
   await page.goto(server.origin + '/chat/v21/r21.html?chat=B&name=%E5%91%A8%E9%81%A5&type=role', { waitUntil: 'domcontentloaded' });
   await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
   await page.waitForTimeout(500);
   const bgB = await page.locator('#p-chat').evaluate(el => el.style.backgroundImage);
-  assert.equal(/data:image\//.test(bgB), false, 'B 角色不应串用 A 聊天背景');
-  assert.ok(!(await page.evaluate(() => window.MAOMAOWallpaperStore.getByKey('chat_bg_B'))), 'B 不应写入 A 的背景键');
+  assert.equal(/r21-forest\.jpg/.test(bgB), false, 'B 角色不应串用 A 聊天背景');
 
   // 7. 单聊 -> 线下赴约 -> 返回原单聊
   await page.goto(server.origin + '/chat/v21/r21.html?chat=A&name=%E6%9E%97%E6%B7%B1&type=role', { waitUntil: 'domcontentloaded' });
