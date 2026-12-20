@@ -353,6 +353,7 @@
       return fallback;
     }
     var settings = {};
+    settings.textSnow = bool(value('textSnow'), true);
     settings.scheduleEnabled = bool(value('scheduleEnabled'), false);
     settings.memorySharing = bool(value('memorySharing', 'syncPrivateMemory'), false);
     settings.spectatorMode = bool(value('spectatorMode'), false);

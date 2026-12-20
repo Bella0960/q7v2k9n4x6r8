@@ -727,7 +727,7 @@ function r5FormalChatSettingRead(id){try{const raw=JSON.parse(localStorage.getIt
 function r5FormalChatSettingWrite(id,patch){try{const key='v21_chat_settings_'+String(id),raw=r5FormalChatSettingRead(id);Object.assign(raw,patch||{});localStorage.setItem(key,JSON.stringify(raw));return raw}catch(_){return {}}}
 function chatAvatarPrefs(){const raw=r5FormalChatSettingRead(r5ChatId());if(raw.chatPortraits&&typeof raw.chatPortraits==='object')return {role:!!raw.chatPortraits.role,self:!!raw.chatPortraits.self};const on=raw.chatAvatar===true;return {role:on,self:on}}
 // V18: preserve the original offline snow default; scope the switch to each conversation.
-function chatSnowEnabled(){const raw=r5FormalChatSettingRead(r5ChatId());return raw.textSnow!==false}
+function chatSnowEnabled(){const active=window.MaoV21Chat?.current?.();if(active?.type==='group')return window.MaoV21Chat.groupSettings(active.entity).textSnow;const raw=r5FormalChatSettingRead(r5ChatId());return raw.textSnow!==false}
 function toggleChatSnow(btn){const next=!chatSnowEnabled();r5FormalChatSettingWrite(r5ChatId(),{textSnow:next});if(btn&&btn.querySelector){btn.querySelector('.value').textContent=next?'[ ON ]':'[ OFF ]';btn.setAttribute('aria-pressed',String(next))}syncChatSettings();try{syncSnow()}catch(_){}try{window.dispatchEvent(new CustomEvent('mao:chat-setting-change',{detail:{id:r5ChatId(),key:'textSnow',value:next}}))}catch(_){}}
 function chatAvatarStatus(){const a=chatAvatarPrefs();return a.role&&a.self?'[ ON ]':a.role||a.self?'[ 01 / 02 ]':'[ OFF ]'}
 function chatAvatarEnabled(m){const a=chatAvatarPrefs();return m.from==='me'?a.self:a.role}

@@ -655,7 +655,7 @@
       else saved[key] = value;
       writeJSON(settingStorageKey(id), saved);
       var openFolders = [];
-      document.querySelectorAll('#p-chatSettings .folder.open .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
+      document.querySelectorAll('#p-chatSettings .folder.open > .folder-head > .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
       v21RenderChatSettings();
       document.querySelectorAll('#p-chatSettings .folder').forEach(function (folder) {
         var title = folder.querySelector('.folder-title');
@@ -729,7 +729,7 @@
      * 每项持久化到 v21_chat_settings_<roleId>（沿用既有存储键，不新建重复存储）。 */
     function rerenderChatSettings() {
       var openFolders = [];
-      document.querySelectorAll('#p-chatSettings .folder.open .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
+      document.querySelectorAll('#p-chatSettings .folder.open > .folder-head > .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
       window.v21RenderChatSettings();
       document.querySelectorAll('#p-chatSettings .folder').forEach(function (folder) {
         var title = folder.querySelector('.folder-title');
@@ -792,10 +792,19 @@
       try { if (runtime.refresh) runtime.refresh(); } catch (_) {}
       try { window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: key, value: value } })); } catch (_) {}
     }
+    function syncSnowRow(page, id, value) {
+      var row = document.querySelector(page + ' .setting-row[onclick*="textSnow"]');
+      if (row) {
+        row.querySelector('.value').textContent = value ? '[ ON ]' : '[ OFF ]';
+        row.setAttribute('aria-pressed', String(value));
+      }
+      window.dispatchEvent(new CustomEvent('mao:chat-setting-change', { detail: { id: id, key: 'textSnow', value: value } }));
+    }
     window.v21R4Toggle = function (id, key, def) {
       var saved = r4SettingsRaw(id);
       saved[key] = !r4Bool(saved, key, def);
-      writeJSON(settingStorageKey(id), saved);
+      if (!writeJSON(settingStorageKey(id), saved)) { toast('设置保存失败'); return; }
+      if (key === 'textSnow') return syncSnowRow('#p-chatSettings', id, saved[key]);
       rerenderChatSettings();
       r4EmitChange(id, key, saved[key]);
     };
@@ -1152,6 +1161,15 @@
       }
     }
     function r4GroupToggle(id, key, def) {
+      if (key === 'textSnow') {
+        var owner = activeGroup();
+        if (!owner || groupId(owner) !== String(id)) return;
+        var enabled = !r4CanonicalSettings(owner).textSnow;
+        var changed = r4ApplyGroupSetting(id, key, enabled);
+        if (!changed) { toast('群聊设置保存失败'); return; }
+        refreshRuntimeGroup(changed);
+        return syncSnowRow('#p-groupSettings', id, enabled);
+      }
       if (R4_CANONICAL_GROUP_KEYS[key]) {
         var group = groupById(id);
         if (!group) { toast('群聊不存在或已删除'); return; }
