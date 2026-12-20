@@ -44,7 +44,7 @@ await withChatExt({ responses, defaultTextSnow: false }, async ({ page, send }) 
 
   // 动作执行失败：不得卡死；显示克制失败提示，不生成卡片；GEN/SEND/输入框恢复
   await sendReady('说个秘密');
-  await page.waitForFunction(() => JSON.parse(localStorage.chat_history_A).some(m => String(m.text || '').includes('转账未执行：')));
+  await page.waitForFunction(() => JSON.parse(localStorage.chat_history_A).some(m => String(m.text || '').includes('转账未执行：参数无效')));
   assert.equal(await countHistory('transfer'), 2);
   assert.equal(await page.locator('#messageInput').inputValue(), '');
   assert.equal(await page.locator('#p-chat .composer button.send').isDisabled(), false);
