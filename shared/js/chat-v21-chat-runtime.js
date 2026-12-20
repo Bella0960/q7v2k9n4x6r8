@@ -1676,6 +1676,11 @@
     rawHistory.slice(-historyLimit(current && current.id)).forEach(function (m) {
       if (!m || m.hiddenInV21 === true || m.type === 'recalled' || m.type === 'group_private') return;
       var text = messagePlainText(m);
+      if (m.paymentId && (m.type === 'packet' || m.type === 'transfer')) {
+        text = '[' + (m.type === 'packet' ? '虚拟红包' : '虚拟转账') + ' ¥' + m.amount +
+          (m.opened ? ' 已领取' : ' 待领取') + '] ' + text;
+      }
+      if (m.type === 'momentShare' && m.postId) text = '[朋友圈已发布] ' + text;
       if (!text) return;
       if (m.type === 'date' || m.type === 'system') return;
       if (m.role === 'user') {
@@ -2091,13 +2096,18 @@
   }
 
   // Read only a complete, new model response. Never scan prose, history or stream fragments.
+  function canSendGroupPacket(group, id) {
+    var member = groupMemberList(group).find(function (m) { return String(m.id) === String(id); });
+    return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
+  }
+
   function incomingPayment(raw) {
     var card;
     try { card = JSON.parse(raw); } catch (_) { return null; }
     if (!card || !['transfer', 'packet', 'redpacket'].includes(card.type)) return null;
     if (Object.keys(card).some(function (k) { return !['type','amount','text','innerVoice'].includes(k); }) ||
         !['string','number'].includes(typeof card.amount) ||
-        !/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(String(card.amount)) || Number(card.amount) <= 0 ||
+        !/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(String(card.amount)) || Number(card.amount) <= 0 || Number(card.amount) > 99999 ||
         (card.text != null && (typeof card.text !== 'string' || card.text.length > 80))) {
       throw Error('INVALID_PAYMENT');
     }
@@ -2172,6 +2182,9 @@
       }
       if (!group && !regenTarget) {
         context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
+      }
+      if (group && !regenTarget && !options.groupFollowup && canSendGroupPacket(group, speaker.id)) {
+        context.system += '\n发送虚拟群红包时仅输出 JSON 对象，type 为 packet，amount 为正数，text 为祝福语。不得代替用户领取或转账。';
       }
       context.system += '\n普通聊天中仅外语气泡可在同一段末尾附 [中译:中文译文]，中文原文不要附译文。';
       var actionSource = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
@@ -2296,7 +2309,9 @@
             global.localStorage.getItem('call_dnd') === 'true') throw Error('CALL_UNAVAILABLE');
         fullText = '[通话邀请]';
       }
-      var payment = streamResult.ok && !group ? incomingPayment(fullText) : null;
+      var payment = streamResult.ok ? incomingPayment(fullText) : null;
+      if (payment && group && (payment.type !== 'packet' || options.groupFollowup ||
+          !canSendGroupPacket(findGroup(generationCid), speaker.id))) throw Error('GROUP_ACTION_DENIED');
       if (payment && regenTarget) throw Error('INVALID_REPLAY_TARGET');
       var parsedHeartMarkers = { text: fullText, hearts: [] };
       try {
@@ -2421,13 +2436,14 @@
         replies = [{ mid: uid('mid_'), role: 'assistant', type: 'momentShare', postId: post.id,
           text: post.content, excerpt: post.content, author: post.author, time: post.time, turnId: turnId }];
       } else if (payment) {
-        var source = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
+        var source = actionSource;
+        if (!group && (NS.chatSettings(generationCid).blocked || !findCharacter(generationCid))) throw Error('ROLE_BLOCKED');
         if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) {
           throw Error('PAYMENT_OWNER_CHANGED');
         }
         var paymentId = 'chat_' + JSON.stringify([generationCid, source.mid]);
         if (history.some(function (m) { return m && m.paymentId === paymentId; })) throw Error('DUPLICATE_PAYMENT');
-        replies = [Object.assign({}, payment, { mid: uid('mid_'), paymentId: paymentId,
+        replies = [Object.assign({}, group ? { memberId: String(speaker.id), name: speakerName } : {}, payment, { mid: uid('mid_'), paymentId: paymentId,
           role: 'assistant', turnId: turnId, time: replyMeta.time, packetStatus: '待领取', opened: false })];
       } else if (!fullText && parsedRoleSticker.stickers.length && !regenTarget) {
         replies = [];
@@ -3005,13 +3021,15 @@
   // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
   NS.receivePayment = async function (mid) {
     var owner = current, account = accountIdNow();
-    if (!owner || owner.type !== 'role' || !global.navigator.locks || !global.WalletLedger) return false;
+    if (!owner || !['role','group'].includes(owner.type) || !global.navigator.locks || !global.WalletLedger) return false;
     return global.navigator.locks.request('maomao-wallet-workData-v1', async function () {
       if (current !== owner || accountIdNow() !== account) return false;
       var list = loadRaw(owner.id);
       var card = list.find(function (m) { return m && m.mid === mid; });
       if (!card || !card.paymentId || card.opened || card.role !== 'assistant' ||
           !['packet','transfer'].includes(card.type)) return false;
+      if (owner.type === 'group' && (card.type !== 'packet' || !card.memberId ||
+          !groupMemberList(findGroup(owner.id)).some(function (member) { return String(member.id) === card.memberId; }))) return false;
       var receipt = global.WalletLedger.receiveUnderLock(global.localStorage, {
         paymentId: card.paymentId, conversationId: String(owner.id), role: card.role,
         kind: card.type === 'packet' ? 'redpacket' : 'transfer',
@@ -3022,7 +3040,7 @@
       var next = list.slice();
       next[next.indexOf(card)] = Object.assign({}, card, { opened: true, packetStatus: '已领取' });
       next.push({ mid: uid('mid_'), role: 'system', type: 'sys', time: Date.now(),
-        text: '[ 你已领取 ' + owner.name + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
+        text: '[ 你已领取 ' + (card.name || owner.name) + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
       var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, list, next);
       if (current === owner && accountIdNow() === account) NS.refresh();
       return !!(saved && saved.ok);
