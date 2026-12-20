@@ -16,6 +16,7 @@ import { createStore } from './worker/lib/store.js';
 import { applyMigrations, runtimeMigrations } from './worker/lib/migrations.js';
 import { executeCloudTick } from './worker/lib/cloud-role-executor.js';
 import { createSchedulerGate } from './worker/lib/scheduler-gate.js';
+import { serveQaAndroidAppLinks } from './worker/lib/qa-android-app-links.js';
 
 const INSTANCE_NAME = 'maomao-global';
 
@@ -319,6 +320,9 @@ export default {
       }
       const stub = env.CLOUD_DB.get(env.CLOUD_DB.idFromName(INSTANCE_NAME));
       return stub.fetch(request);
+    }
+    if (url.pathname === '/.well-known/assetlinks.json') {
+      return serveQaAndroidAppLinks(request, env, url);
     }
     if (request.method === 'GET' && url.pathname === '/pwa-release.json' && env.ASSETS) {
       const release = await getAssetRelease(env, url.origin);
