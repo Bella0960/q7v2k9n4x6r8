@@ -109,7 +109,7 @@ try {
       snowHidden: document.querySelector('#snowCanvas').hidden,
     }));
     assert.equal(visual.categories, 11, `${width}: 分类数量不是 11`);
-    assert.equal(visual.entries, 63, `${width}: 内容数量不是 63`);
+    assert.equal(visual.entries, 65, `${width}: 内容数量不是 65`);
     assert.equal(visual.footer, 'GUIDE / 11');
     assert.equal(visual.title, '保姆级生存指南');
     assert.equal(visual.snowPressed, 'false');

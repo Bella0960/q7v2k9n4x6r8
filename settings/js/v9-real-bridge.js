@@ -1391,6 +1391,10 @@
     var cfg = getJSON('minimax_tts_config', null);
     return cfg && typeof cfg === 'object' && !Array.isArray(cfg) ? cfg : {};
   }
+  function ttsModelName(model) {
+    return global.MaomaoTTS && typeof global.MaomaoTTS.normalizeModel === 'function'
+      ? global.MaomaoTTS.normalizeModel(model) : String(model || 'speech-01');
+  }
   function hydrate03(root) {
     var cfg = ttsConfig();
     if (cfg.enabled) {
@@ -1405,17 +1409,24 @@
         regions[i].classList.toggle('active', regions[i].dataset.region === 'global');
       }
     }
-    if (cfg.model) {
-      var picks = root.querySelectorAll('.model-pick');
-      for (var j = 0; j < picks.length; j++) {
-        picks[j].classList.toggle('selected', picks[j].dataset.model === cfg.model);
-      }
-      var modelStatus = root.getElementById('modelStatus');
-      if (modelStatus) modelStatus.textContent = String(cfg.model).toUpperCase();
+    var model = ttsModelName(cfg.model);
+    var picks = root.querySelectorAll('.model-pick');
+    var modelStatus = root.getElementById('modelStatus');
+    for (var j = 0; j < picks.length; j++) {
+      var modelLabel = picks[j].querySelector('strong');
+      if (modelLabel) modelLabel.textContent = ttsModelName(picks[j].dataset.model);
+      picks[j].classList.toggle('selected', ttsModelName(picks[j].dataset.model) === model);
     }
+    if (modelStatus) modelStatus.textContent = model.toUpperCase();
+    var groupLabel = root.querySelector('label[for="groupId"]');
+    if (groupLabel) groupLabel.textContent = 'Group ID（旧账号可选）';
+    var groupField = root.getElementById('groupId');
+    if (groupField) groupField.placeholder = '仅在你的账户需要 Group ID 时填写';
+    var serviceAction = root.getElementById('serviceActionText');
+    if (serviceAction) serviceAction.textContent = cfg.apiKey ? '管理 API Key 与服务地区' : '先填写 API Key';
     if (cfg.apiKey) setInput(root, 'apiKey', cfg.apiKey);
     if (cfg.groupId) setInput(root, 'groupId', cfg.groupId);
-    if (cfg.apiKey && cfg.groupId) {
+    if (cfg.apiKey) {
       var serviceStatus = root.getElementById('serviceStatus');
       if (serviceStatus) { serviceStatus.textContent = 'CONFIGURED'; serviceStatus.classList.add('ready'); }
       var engineState = root.getElementById('engineState');
@@ -1424,10 +1435,16 @@
   }
   function bindVoice(root, controls) {
     var cfg = ttsConfig(), state = controls.state;
-    state.credentialsSaved = !!(cfg.apiKey && cfg.groupId);
+    state.credentialsSaved = !!cfg.apiKey;
     state.enabled = cfg.enabled === true;
     state.model = cfg.model || state.model;
     state.region = cfg.version || state.region;
+    root.querySelectorAll('.model-pick').forEach(function (pick) {
+      pick.addEventListener('click', function () {
+        var status = root.getElementById('modelStatus');
+        if (status) status.textContent = ttsModelName(pick.dataset.model).toUpperCase();
+      });
+    });
     root.getElementById('powerToggle').setAttribute('aria-pressed',String(state.enabled));
     root.getElementById('soundMark').classList.toggle('active',state.enabled);
     var list = root.getElementById('bindingsList'), template = list.querySelector('.bind-item');
@@ -1472,20 +1489,29 @@
       if (btn.id === 'previewButton') {
         var text = inputValue(root,'previewText').trim();
         if (!text || !global.MaomaoTTS) return toast(root,text ? '语音服务不可用' : '请输入试听文字');
-        if (!global.MaomaoTTS.isConfigured(selected)) return toast(root,'请先保存服务凭据并开启语音合成');
+        if (!global.MaomaoTTS.isConfigured(selected)) return toast(root,'请先保存 MiniMax API Key 并开启语音合成');
         btn.disabled = true;
-        global.MaomaoTTS.speak(text,{roleId:selected}).catch(function () {
-          toast(root,'试听失败，请检查服务配置与网络');
-        }).finally(function () { btn.disabled = false; });
+        var shown = false;
+        function previewFailed(error) {
+          if (shown) return;
+          shown = true;
+          toast(root,'试听失败：' + (error && error.message || '请检查服务配置与网络'));
+        }
+        global.MaomaoTTS.speak(text, { roleId: selected, onState: function (status, detail) {
+          if (status === 'error') previewFailed(detail);
+          else if (status === 'playing') toast(root,'正在播放试听');
+        }}).catch(previewFailed).finally(function () { btn.disabled = false; });
         return;
       }
-      if (btn.id === 'saveService' && (!inputValue(root,'apiKey').trim() || !inputValue(root,'groupId').trim())) return toast(root,'请填写 API Key 和 Group ID');
+      if (btn.id === 'saveService' && !inputValue(root,'apiKey').trim()) return toast(root,'请填写 API Key');
       if (!sync03(root)) return;
-      state.credentialsSaved = !!(ttsConfig().apiKey && ttsConfig().groupId);
+      state.credentialsSaved = !!ttsConfig().apiKey;
       if (btn.id === 'saveService') {
         controls.closePage('servicePage');
         root.getElementById('serviceStatus').textContent = 'CONFIGURED';
         root.getElementById('serviceStatus').classList.add('ready');
+        var action = root.getElementById('serviceActionText');
+        if (action) action.textContent = '管理 API Key 与服务地区';
       }
       toast(root,'语音设置已保存');
     },true);
@@ -1507,18 +1533,18 @@
     var region = 'cn';
     var active = root.querySelector('.region.active');
     if (active && active.dataset.region) region = active.dataset.region;
-    var model = 'speech-01';
+    var previous = ttsConfig();
+    var model = previous.model || 'speech-01';
     var pick = root.querySelector('.model-pick.selected');
-    if (pick && pick.dataset.model) model = pick.dataset.model;
+    if (pick && pick.dataset.model && ttsModelName(pick.dataset.model) !== ttsModelName(model)) model = pick.dataset.model;
     var power = root.getElementById('powerToggle');
     var enabled = !!(power && (power.classList.contains('on') || power.getAttribute('aria-pressed') === 'true'));
     var apiKey = inputValue(root, 'apiKey').trim();
     var groupId = inputValue(root, 'groupId').trim();
-    var next = Object.assign({}, ttsConfig(), {
-      enabled: enabled, version: region, model: model
+    var next = Object.assign({}, previous, {
+      enabled: enabled, version: region, model: model, groupId: groupId
     });
     if (apiKey) next.apiKey = apiKey;
-    if (groupId) next.groupId = groupId;
     var saved = setJSON('minimax_tts_config',next);
     if (!saved) toast(root,'TTS SETTINGS NOT SAVED · STORAGE UNAVAILABLE');
     return saved;

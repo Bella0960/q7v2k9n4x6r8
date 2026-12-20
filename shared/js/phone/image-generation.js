@@ -88,6 +88,28 @@
         return message || '图片生成失败，请检查设置与网络后重试。';
     }
 
+    function stageFailure(label, error) {
+        var code = error && error.code;
+        var message = safeFailure(error);
+        // Scene description is a text request, but a provider limit on that
+        // earlier step must still produce actionable image feedback.
+        if (!code && error) {
+            if (error.category === 'quota' || error.status === 402) {
+                code = 'IMAGE_PROVIDER_QUOTA_EXHAUSTED';
+                message = '服务额度不足，请检查服务商余额或切换预设';
+            } else if (error.category === 'rate_limit') {
+                code = 'IMAGE_PROVIDER_RATE_LIMITED';
+                message = '请求太频繁，请稍后再试';
+            } else if (error.status === 429) {
+                code = 'IMAGE_PROVIDER_LIMIT_UNKNOWN';
+                message = '服务返回 429，未说明是限流还是额度不足，请先查看服务商用量';
+            }
+        }
+        var failure = new Error(label + '：' + message);
+        if (code) failure.code = code;
+        return failure;
+    }
+
     NS.generate = async function (options) {
         options = options || {};
         if (!global.PhoneStorage || !global.PhoneAPI ||
@@ -116,7 +138,7 @@
                 timeoutMs: 30000
             });
         } catch (error) {
-            throw new Error('场景描述生成失败：' + safeFailure(error));
+            throw stageFailure('场景描述生成失败', error);
         }
         sceneText = cleanText(sceneText, 1800);
         if (!sceneText) throw new Error('场景描述模型没有返回有效内容，请重试。');
@@ -129,11 +151,13 @@
                 size: cleanText(config.imageSize || '1024x1024', 24)
             });
         } catch (error) {
-            throw new Error('图片生成失败：' + safeFailure(error));
+            throw stageFailure('图片生成失败', error);
         }
         if (!generated || !generated.blob || !generated.blob.size ||
             String(generated.mimeType || generated.blob.type || '').toLowerCase().indexOf('image/') !== 0) {
-            throw new Error('图片生成服务返回了无效文件，图片没有保存。');
+            var invalid = new Error('图片生成服务返回了无效文件，图片没有保存。');
+            invalid.code = 'IMAGE_INVALID_DATA';
+            throw invalid;
         }
 
         var imageId = makeId();

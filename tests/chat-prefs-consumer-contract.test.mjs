@@ -88,7 +88,7 @@ test('TTS 模块按角色音色与配置组装真实请求（无凭据时拒绝�
   }
   const sandbox = load('shared/js/chat-tts.js', {
     localStorage: storage, console, URL, Blob, Date, String, JSON, RegExp, Array, Object,
-    Audio: FakeAudio,
+    Audio: FakeAudio, setTimeout, clearTimeout,
     fetch: async (url, init) => {
       sandbox.__lastTtsRequest = { url: String(url), body: JSON.parse(init.body), auth: init.headers.Authorization };
       return { ok: true, text: async () => JSON.stringify({ data: { audio: Buffer.from('fake-mp3').toString('hex') }, base_resp: { status_code: 0 } }) };
@@ -102,7 +102,8 @@ test('TTS 模块按角色音色与配置组装真实请求（无凭据时拒绝�
   const request = sandbox.__lastTtsRequest;
   assert.match(request.url, /GroupId=g-42$/);
   assert.equal(request.auth, 'Bearer k-test');
-  assert.equal(request.body.model, 'speech-01');
+  assert.equal(request.body.model, 'speech-01-turbo');
+  assert.equal(request.body.output_format, 'hex');
   assert.equal(request.body.voice_setting.voice_id, 'female-shaonv');
   assert.equal(request.body.text, '你好');
 

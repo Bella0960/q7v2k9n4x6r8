@@ -69,10 +69,12 @@ function loadService(options = {}) {
     const api = {
         async complete(request) {
             calls.complete.push(request);
+            if (options.completeFailure) throw options.completeFailure;
             return options.sceneResult || 'A quiet cafe by the window at dusk, warm reflections on the table, candid portrait framing.';
         },
         async generateImage(request) {
             calls.generate.push(request);
+            if (options.generateFailure) throw options.generateFailure;
             return { blob, mimeType: 'image/png' };
         }
     };
@@ -131,6 +133,23 @@ test('generation stops before either API call when a role has no stable appearan
     assert.equal(calls.complete.length, 0);
     assert.equal(calls.generate.length, 0);
     assert.equal(calls.putBlob.length, 0);
+});
+
+test('validated failures never write image bytes, gallery metadata or a chat reference', async () => {
+    for (const code of ['IMAGE_INVALID_DATA','IMAGE_PROVIDER_QUOTA_EXHAUSTED','IMAGE_PROVIDER_RATE_LIMITED','IMAGE_PROVIDER_LIMIT_UNKNOWN']) {
+        const generateFailure = Object.assign(new Error('Fixed local failure'), {code});
+        const {service, calls, recordStore} = loadService({generateFailure});
+        await assert.rejects(service.generate({characterId:'character_01', chatMessageId:'m1'}), err => err.code === code);
+        assert.deepEqual([calls.putBlob.length, calls.saveRecord.length, calls.addRef.length, recordStore.length], [0,0,0,0]);
+    }
+});
+
+test('scene model quota is normalized before a second paid request or writes', async () => {
+    const completeFailure = Object.assign(new Error('raw mock response'), {status:429, category:'quota'});
+    const {service, calls, recordStore} = loadService({completeFailure});
+    await assert.rejects(service.generate({characterId:'character_01'}), err =>
+        err.code === 'IMAGE_PROVIDER_QUOTA_EXHAUSTED' && !/raw mock response/.test(err.message));
+    assert.deepEqual([calls.generate.length, calls.putBlob.length, calls.saveRecord.length, recordStore.length], [0,0,0,0]);
 });
 
 test('if the image metadata write fails, the media asset reference is cleaned up', async () => {

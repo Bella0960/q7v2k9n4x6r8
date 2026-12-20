@@ -128,6 +128,26 @@
         } catch { /* Storage and diagnostics are optional. */ }
     }
 
+    // Same structured-code policy as PhoneStream. A bare 429 is ambiguous;
+    // never infer the cause from arbitrary provider text or retain that text.
+    function classifyProviderLimit(status, body) {
+        if (![402, 403, 429].includes(status)) return '';
+        try {
+            var error = JSON.parse(body)?.error;
+            if (!error || typeof error !== 'object') return '';
+            var codes = [error.code, error.type].filter(function (v) { return typeof v === 'string'; })
+                .map(function (v) { return v.trim().toLowerCase(); });
+            if (codes.some(function (v) {
+                return ['insufficient_quota', 'quota_exceeded', 'quota_exhausted', 'billing_hard_limit_reached',
+                    'insufficient_balance', 'credit_balance_too_low'].includes(v);
+            })) return 'quota';
+            if (status === 429 && codes.some(function (v) {
+                return ['rate_limit_exceeded', 'rate_limited', 'rate_limit_error', 'too_many_requests'].includes(v);
+            })) return 'rate_limit';
+        } catch (_) {}
+        return '';
+    }
+
     /* ========== 单次 completion ========== */
 
     NS.complete = function (opts) {
@@ -227,6 +247,8 @@
         function httpError(detail) {
             var error = new Error('HTTP ' + httpStatus + (opts.onDiagnostic || !detail ? '' : ' ' + String(detail).slice(0, 200)));
             error.status = httpStatus;
+            var category = classifyProviderLimit(httpStatus, detail);
+            if (category) error.category = category;
             return error;
         }
         var canListen = externalSignal && typeof externalSignal.addEventListener === 'function';
@@ -341,6 +363,75 @@
 
 
     /* ========== 图片生成（OpenAI-compatible Images API） ========== */
+    var IMAGE_ERRORS = {
+        IMAGE_INVALID_DATA: '图片服务返回的图片损坏或无法打开，未保存',
+        IMAGE_DECODE_UNAVAILABLE: '当前浏览器无法校验图片，未保存',
+        IMAGE_PROVIDER_QUOTA_EXHAUSTED: '生图服务额度不足，请检查服务商余额或切换预设',
+        IMAGE_PROVIDER_RATE_LIMITED: '生图请求太频繁，请稍后再试',
+        IMAGE_PROVIDER_LIMIT_UNKNOWN: '生图服务返回 429，未说明是限流还是额度不足，请先查看服务商用量',
+        IMAGE_DOWNLOAD_FAILED: '图片已生成，但浏览器无法下载结果；请检查图片服务的跨域设置，或改用 Base64 响应'
+    };
+    function imageError(code, status, category) {
+        var error = new Error(IMAGE_ERRORS[code] || '图片生成接口 HTTP ' + status);
+        error.code = code;
+        if (status) error.status = status;
+        if (category) error.category = category;
+        return error;
+    }
+    function imageHttpError(status, detail) {
+        var category = classifyProviderLimit(status, detail);
+        var code = category === 'quota' || status === 402 ? 'IMAGE_PROVIDER_QUOTA_EXHAUSTED'
+            : category === 'rate_limit' ? 'IMAGE_PROVIDER_RATE_LIMITED'
+            : status === 429 ? 'IMAGE_PROVIDER_LIMIT_UNKNOWN' : 'IMAGE_PROVIDER_HTTP_ERROR';
+        return imageError(code, status, category);
+    }
+    // A declared MIME and valid Base64 are not evidence of a displayable
+    // image. Wait for the browser decoder before returning bytes to any
+    // caller, and release the temporary URL on success, failure, or abort.
+    function verifyGeneratedImage(blob, signal) {
+        if (!blob || !blob.size || !/^image\//i.test(blob.type || '')) {
+            return Promise.reject(imageError('IMAGE_INVALID_DATA'));
+        }
+        if (typeof global.Image !== 'function' || typeof global.URL?.createObjectURL !== 'function' ||
+            typeof global.URL?.revokeObjectURL !== 'function') {
+            return Promise.reject(imageError('IMAGE_DECODE_UNAVAILABLE'));
+        }
+        return new Promise(function (resolve, reject) {
+            var image = new global.Image();
+            var url = '';
+            var done = false;
+            function finish(error) {
+                if (done) return;
+                done = true;
+                image.onload = image.onerror = null;
+                signal.removeEventListener('abort', abort);
+                if (url) global.URL.revokeObjectURL(url);
+                if (error) reject(error);
+                else resolve(blob);
+            }
+            function abort() {
+                var error = new Error('已中断图片校验');
+                error.name = 'AbortError';
+                finish(error);
+                image.removeAttribute('src');
+            }
+            function invalid() { finish(imageError('IMAGE_INVALID_DATA')); }
+            function decoded() {
+                if (image.naturalWidth > 0 && image.naturalHeight > 0) finish();
+                else invalid();
+            }
+            try {
+                if (signal.aborted) { abort(); return; }
+                url = global.URL.createObjectURL(blob);
+                signal.addEventListener('abort', abort, { once: true });
+                image.onerror = invalid;
+                if (typeof image.decode !== 'function') image.onload = decoded;
+                image.src = url;
+                if (!done && typeof image.decode === 'function') image.decode().then(decoded, invalid);
+            } catch (_) { invalid(); }
+        });
+    }
+
     // 图片模型单独配置；未配置时拒绝请求，避免聊天模型误触发计费。
     NS.generateImage = function (opts) {
         opts = opts || {};
@@ -405,7 +496,7 @@
                 if (encodedText.charCodeAt(j) > 32) cleanEncoded += encodedText.charAt(j);
             }
             try { binary = global.atob(cleanEncoded); }
-            catch (error) { throw new Error('图片生成服务返回了无效的 Base64 图片数据'); }
+            catch (error) { throw imageError('IMAGE_INVALID_DATA'); }
             var bytes = new Uint8Array(binary.length);
             for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
             return new Blob([bytes], { type: mimeType || 'image/png' });
@@ -427,9 +518,10 @@
         }).then(function (response) {
             if (!response.ok) {
                 httpStatus = response.status;
-                return response.text().then(function (txt) {
-                    throw new Error('图片生成接口 HTTP ' + response.status + ' ' + txt.slice(0, 220));
-                });
+                return response.text().catch(function (error) {
+                    if (error?.name === 'AbortError') throw error;
+                    return '';
+                }).then(function (txt) { throw imageHttpError(response.status, txt); });
             }
             return response.json();
         }).then(function (payload) {
@@ -450,24 +542,23 @@
                     return imageResponse.blob();
                 }).then(function (blob) {
                     var type = blob && blob.type ? blob.type.toLowerCase() : '';
-                    if (type && type.indexOf('image/') !== 0) {
-                        throw new Error('图片生成服务返回的链接不是图片文件');
+                    if (type && type !== 'application/octet-stream' && type.indexOf('image/') !== 0) {
+                        throw imageError('IMAGE_INVALID_DATA');
                     }
-                    if (!blob || !blob.size) throw new Error('生成图片为空');
-                    if (!type) blob = new Blob([blob], { type: item.mime_type || 'image/png' });
+                    if (!blob || !blob.size) throw imageError('IMAGE_INVALID_DATA');
+                    if (!type || type === 'application/octet-stream') blob = new Blob([blob], { type: item.mime_type || 'image/png' });
                     return blob;
                 }).catch(function (downloadError) {
-                    if (downloadError && downloadError.name === 'AbortError') throw downloadError;
-                    throw new Error('图片已生成，但浏览器无法下载结果；请检查图片服务的跨域设置，或改用 Base64 响应：' +
-                        String(downloadError && downloadError.message || downloadError).slice(0, 120));
+                    if (downloadError?.name === 'AbortError' || downloadError?.code === 'IMAGE_INVALID_DATA') throw downloadError;
+                    throw imageError('IMAGE_DOWNLOAD_FAILED', httpStatus);
                 });
             }
             throw new Error('图片生成服务返回格式不受支持（需要 data[0].b64_json 或 data[0].url）');
         }).then(function (blob) {
             verifyScope();
-            if (!blob || !blob.size || String(blob.type || '').toLowerCase().indexOf('image/') !== 0) {
-                throw new Error('图片生成服务返回了无效图片文件');
-            }
+            return verifyGeneratedImage(blob, controller.signal);
+        }).then(function (blob) {
+            verifyScope();
             clearTimeout(timer);
             log('success', model, start);
             observe?.('', null, usage);

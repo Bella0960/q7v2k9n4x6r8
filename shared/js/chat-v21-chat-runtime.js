@@ -2709,6 +2709,13 @@
       CALL_ROLE_ONLY: '仅支持单聊角色', GROUP_PACKET_ROLE_ONLY: '请进入群聊发送', DISABLED_BY_SETTING: '当前设置未开启',
       INSUFFICIENT_BALANCE: '虚拟余额不足', PHOTO_SERVICE_UNAVAILABLE: '生图服务未配置或角色缺少外貌描述',
       PHOTO_FAILED: '图片生成失败', ACTION_TIMEOUT: '执行超时', MOMENT_SAVE_FAILED: '动态保存失败',
+      IMAGE_INVALID_DATA: '生图服务返回的图片损坏或无法打开，未保存',
+      IMAGE_DECODE_UNAVAILABLE: '当前浏览器无法校验图片，未保存',
+      IMAGE_PROVIDER_QUOTA_EXHAUSTED: '额度不足，请检查服务商余额或切换预设',
+      IMAGE_PROVIDER_RATE_LIMITED: '生图请求太频繁，请稍后再试',
+      IMAGE_PROVIDER_LIMIT_UNKNOWN: '生图服务返回 429，未说明是限流还是额度不足，请先查看服务商用量',
+      IMAGE_PROVIDER_HTTP_ERROR: '生图服务请求失败，请检查图片模型与接口设置',
+      IMAGE_DOWNLOAD_FAILED: '无法下载生成图片，请检查跨域设置或使用 Base64 响应',
       SPECIAL_ACTION_DENIED: '权限校验未通过', CALL_UNAVAILABLE: '来电服务不可用', DUPLICATE_ACTION: '已执行过'
     };
     return '[ ' + label + '未执行：' + (reasons[code] || '请稍后重试') + ' ]';
@@ -2782,7 +2789,10 @@
       if (!result || !result.assetId) throw Error('PHOTO_FAILED');
       return result.assetId;
     } catch (error) {
-      var code = error && error.message;
+      var code = error && (error.code || error.message);
+      if (['IMAGE_INVALID_DATA', 'IMAGE_DECODE_UNAVAILABLE', 'IMAGE_PROVIDER_QUOTA_EXHAUSTED',
+        'IMAGE_PROVIDER_RATE_LIMITED', 'IMAGE_PROVIDER_LIMIT_UNKNOWN', 'IMAGE_PROVIDER_HTTP_ERROR',
+        'IMAGE_DOWNLOAD_FAILED'].indexOf(code) >= 0) throw Error(code);
       if (code === 'PHOTO_SERVICE_UNAVAILABLE' || code === 'PHOTO_FAILED') throw error;
       throw Error('PHOTO_FAILED');
     }
@@ -3204,6 +3214,7 @@
       var currentProfileName = String((profile(group || null) || {}).name || '我');
       var hadActionSuccess = false;
       var hadActionFailure = false;
+      var hadPhotoFailure = false;
       for (var ai = 0; ai < actionSelections.length; ai++) {
         var sel = actionSelections[ai];
         var failType = sel.type || 'unknown';
@@ -3211,6 +3222,7 @@
         actionJournal(generationCid, { actionId: actionId, type: failType, status: 'waiting_validation' });
         var pushActionFailure = function (type, code) {
           hadActionFailure = true;
+          if (type === 'photo') hadPhotoFailure = true;
           actionJournal(generationCid, { actionId: actionId, type: type, status: 'failed', code: code });
           replies.push({ mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
             time: replyMeta.time + ai + 1, turnId: turnId });
@@ -3362,7 +3374,14 @@
       if (hadActionFailure && fullText) {
         // 动作未执行时，不允许模型文字继续冒充“已发出/已拨通/已发布”。
         var successClaim = /(?:已经|已|刚|刚刚|这就|马上)?(?:给你|帮你|替你)?(?:发|转|打|拨|分享|发布|生成|拍)(?:给|你|过去|出去|了|好啦|好了|好|完|一张|一个|一条|个|条)|快(?:收|领|接)|查收|发出去了|转过去了|打过去了|朋友圈.*(?:发了|发布了)|图片.*(?:发了|生成好了)|给你发了/;
-        if (successClaim.test(fullText)) fullText = '';
+        if (hadPhotoFailure) {
+          var photoDone = /(?:照片|图片|自拍).{0,12}(?:已经|已)(?:发送|发出|生成|拍好)|(?:已经|已)(?:发送|发出|生成|拍好).{0,12}(?:照片|图片|自拍)/;
+          // Keep ordinary replies in the failed turn, but never keep the AI's
+          // claims that a missing/corrupt photo was generated or attached.
+          fullText = String(fullText).split(/(?<=[。！？!?\n])/).filter(function (part) {
+            return !successClaim.test(part) && !photoDone.test(part);
+          }).join('').trim();
+        } else if (successClaim.test(fullText)) fullText = '';
       }
       if (fullText && !group && parsedRoleSticker.stickers.length && !regenTarget) {
         if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
