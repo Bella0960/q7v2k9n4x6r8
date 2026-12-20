@@ -165,8 +165,6 @@ test('QA account entry changes script URL so existing mobile PWA caches cannot s
   assert.notEqual(jsMatch[1], '20261116-qa1', 'login JS version must have moved past the old QA bootstrap');
   assert.notEqual(jsMatch[1], '20261121-login-recovery1', 'login JS version must have moved past the old recovery tag');
   const release = readFileSync(new URL('../scripts/qa-direct-release.mjs', import.meta.url), 'utf8');
-  // QA smoke checks the account.js version via dynamic extraction, not a hardcoded string.
-  assert.ok(release.includes("'/account/account.js?v=20261205-qa-enrollment'") ||
-            release.includes("account/account.js?v=20261205-qa-enrollment"),
-    'QA smoke must reference the current login script version');
+  assert.ok(release.includes("'/account/account.js?v=" + jsMatch[1] + "'"),
+    'QA smoke must pin the same version as the login page');
 });

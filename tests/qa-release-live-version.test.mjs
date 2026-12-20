@@ -171,11 +171,12 @@ function runHttpSmoke(coreInitialized, {
         // Smoke source hardcodes release-baseline versions; dynamic lookups
         // use whatever the fixture HTML declares. Accept both.
         [`/account/account.js?v=${jsVersion}`]: loginJs,
-        '/account/account.js?v=20261205-qa-enrollment': loginJs,
+        '/account/account.js?v=20261220-ivory-auth': loginJs,
         '/account/account.js?v=20261121-login-recovery1': loginJs,
         [`/account/account.css?v=${cssVersion}`]: accountCss,
-        '/account/account.css?v=20261129-verify1': accountCss,
+        '/account/account.css?v=20261220-ivory-auth': accountCss,
         '/account/account.css?v=20261121-login-recovery1': accountCss,
+        '/account/ivory-entry.css?v=20261220-ivory-auth': readFileSync(new URL('../account/ivory-entry.css', import.meta.url), 'utf8'),
         '/account/bootstrap.html': bootstrapHtml,
         '/account/bootstrap.js?v=20261116-qa1': bootstrapJs,
         ...linkedCss
@@ -203,8 +204,8 @@ test('original QA URL smoke accepts first-run setup and a ready disabled setup',
     const expected = [
       origin + '/api/admin/bootstrap/status',
       origin + '/account/index.html',
-      origin + '/account/account.js?v=20261205-qa-enrollment',
-      origin + '/account/account.css?v=20261129-verify1',
+      origin + '/account/account.js?v=20261220-ivory-auth',
+      origin + '/account/account.css?v=20261220-ivory-auth',
       origin + '/account/bootstrap.html',
       origin + '/account/bootstrap.js?v=20261116-qa1',
       // Dynamic stylesheet fetches from HTML (may duplicate paths above).
@@ -238,17 +239,17 @@ test('QA URL smoke blocks a disconnected core, inconsistent setup, or missing lo
     loginCss: '.lead { display: block; }'.repeat(8)
   }).promise, /source stylesheet/);
   await assert.rejects(runHttpSmoke(false, {
-    html: '<form id="loginForm"></form><script src="/account/account.js?v=obsolete"></script><link rel="stylesheet" href="/account/account.css?v=20261129-verify1">'
+    html: '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment"></script><link rel="stylesheet" href="/account/account.css?v=20261220-ivory-auth">'
   }).promise, /cached older JavaScript/);
   await assert.rejects(runHttpSmoke(false, { bootstrapHtml: 'stale setup HTML' }).promise);
   await assert.rejects(runHttpSmoke(false, { bootstrapJs: 'stale setup script' }).promise);
   await assert.rejects(runHttpSmoke(false, {
-    html: '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment"></script><link rel="stylesheet" href="https://external.example.test/css.css">'
+    html: '<form id="loginForm"></form><script src="/account/account.js?v=20261220-ivory-auth"></script><link rel="stylesheet" href="https://external.example.test/css.css">'
   }).promise);
 });
 
 test('accepts build-fingerprinted login assets with the exact version and QA warning', async () => {
-  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261205-qa-enrollment&mao_rev=build-fingerprint"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
+  const html = '<form id="loginForm"></form><script src="/account/account.js?v=20261220-ivory-auth&mao_rev=build-fingerprint"></script><link rel="stylesheet" crossorigin href="./assets/qa-abcdef.css">';
   const href = '/account/assets/qa-abcdef.css';
   const probe = runHttpSmoke(false, {
     html,
