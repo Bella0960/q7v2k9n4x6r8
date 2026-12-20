@@ -9,3 +9,7 @@ Codex 单线接管｜候选 integration/qa-mobile-candidate-1218，起点 a5efe5
 |R11|P1-01 至 06 依次为摇一摇、钱包、读者档案及作者链接核查、直播、统计、同步，分别跟踪 R7-GAP-06 至 11|待 R10|
 
 括号为 R7-GAP 编号。保留 R7 原矩阵及未验记录。冻结视觉，不合并 main，不动生产。
+
+## 批次一 · P0-01 至 04 部分
+R21 的 runGeneration 原先把模型结果交给 chatText 和拆泡，openPacket 只修改已领取标志。本批在完整响应上读取单聊 transfer / packet（兼容 redpacket）、amount、text。用户沿用加号入口，角色仅创建待领取卡片，禁止重生成该卡。原 r21.html 的 button.packet 和 chat-v21-p0.js 点击桥接到 WalletLedger.receiveUnderLock，用账号存储内会话和用户消息标识去重，再原子写回已领取状态。未改 CSS。旧消息不自动入账。
+本地 vite build 和 Chromium 模拟请求 r8-payments（411×818）、r6-inner-voice、r7-ai-context 三项通过。尚欠群红包、用户主动发送回归、异常恢复及跨角色专项、备注展示核查、真实服务和真机。未发布。

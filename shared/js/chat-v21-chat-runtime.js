@@ -822,6 +822,7 @@
     if ((message.type === 'packet' || message.type === 'transfer') && (message.amount != null)) {
       view.type = message.type;
       view.amount = message.amount;
+      if (message.paymentId) view.paymentId = message.paymentId;
       view.opened = !!message.opened;
       view.packetStatus = message.packetStatus;
     }
@@ -2035,6 +2036,21 @@
     return applied;
   }
 
+  // Read only a complete, new model response. Never scan prose, history or stream fragments.
+  function incomingPayment(raw) {
+    var card;
+    try { card = JSON.parse(raw); } catch (_) { return null; }
+    if (!card || !['transfer', 'packet', 'redpacket'].includes(card.type)) return null;
+    if (Object.keys(card).some(function (k) { return !['type','amount','text','innerVoice'].includes(k); }) ||
+        !['string','number'].includes(typeof card.amount) ||
+        !/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(String(card.amount)) || Number(card.amount) <= 0 ||
+        (card.text != null && (typeof card.text !== 'string' || card.text.length > 80))) {
+      throw Error('INVALID_PAYMENT');
+    }
+    return { type: card.type === 'transfer' ? 'transfer' : 'packet',
+      amount: Number(card.amount), text: String(card.text || '').trim() };
+  }
+
   async function runGeneration(options) {
     if (!current) throw new Error('NO_ACTIVE_CONVERSATION');
     var conversation = current;
@@ -2053,6 +2069,7 @@
         });
         if (regenIndex < 0) throw new Error('REPLAY_TARGET_NOT_FOUND');
         regenTarget = history[regenIndex];
+        if (regenTarget.paymentId) throw Error('INVALID_REPLAY_TARGET');
         if (!regenTarget || (regenTarget.role !== 'assistant' && regenTarget.role !== 'received' && regenTarget.role !== 'ai')) {
           throw new Error('INVALID_REPLAY_TARGET');
         }
@@ -2098,6 +2115,9 @@
           '当前发言者应当与上一位发言者不同，只输出你自己的 1-3 句群聊消息。' +
           '如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。' +
           '禁止把“继续”当成用户实际说的话。';
+      }
+      if (!group && !regenTarget) {
+        context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
       }
       var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
       if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
@@ -2200,6 +2220,8 @@
       }
       var streamResult = result.streamResult || {};
       var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      var payment = streamResult.ok && !group ? incomingPayment(fullText) : null;
+      if (payment && regenTarget) throw Error('INVALID_REPLAY_TARGET');
       var parsedHeartMarkers = { text: fullText, hearts: [] };
       try {
         // 先读取原始返回（包括 JSON 里的 innerVoice 等兼容字段和正文末尾标记），
@@ -2230,6 +2252,7 @@
           parsedHeartMarkers.text = String(replyForParser || '').trim();
         }
       } catch (_) { parsedHeartMarkers = { text: fullText, hearts: [] }; }
+      if (payment) parsedHeartMarkers.text = payment.type === 'transfer' ? '[转账]' : '[红包]';
       fullText = String(parsedHeartMarkers.text || '').trim();
       if (!streamResult.ok || !fullText) {
         var streamError = streamResult.error || {};
@@ -2302,7 +2325,16 @@
         replyMeta.memberId = String(speaker.id);
       }
       var replies;
-      if (!fullText && parsedRoleSticker.stickers.length && !regenTarget) {
+      if (payment) {
+        var source = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
+        if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) {
+          throw Error('PAYMENT_OWNER_CHANGED');
+        }
+        var paymentId = 'chat_' + JSON.stringify([generationCid, source.mid]);
+        if (history.some(function (m) { return m && m.paymentId === paymentId; })) throw Error('DUPLICATE_PAYMENT');
+        replies = [Object.assign({}, payment, { mid: uid('mid_'), paymentId: paymentId,
+          role: 'assistant', turnId: turnId, time: replyMeta.time, packetStatus: '待领取', opened: false })];
+      } else if (!fullText && parsedRoleSticker.stickers.length && !regenTarget) {
         replies = [];
       } else if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
         replies = global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta);
@@ -2368,7 +2400,10 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        await appendMessages(generationCid, replies);
+        if (payment) {
+          var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
+          if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
+        } else await appendMessages(generationCid, replies);
       }
       if (groupDirective) {
         if (groupDirective.privateMessage) {
@@ -2860,12 +2895,38 @@
   };
 
   // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
+  NS.receivePayment = async function (mid) {
+    var owner = current, account = accountIdNow();
+    if (!owner || owner.type !== 'role' || !global.navigator.locks || !global.WalletLedger) return false;
+    return global.navigator.locks.request('maomao-wallet-workData-v1', async function () {
+      if (current !== owner || accountIdNow() !== account) return false;
+      var list = loadRaw(owner.id);
+      var card = list.find(function (m) { return m && m.mid === mid; });
+      if (!card || !card.paymentId || card.opened || card.role !== 'assistant' ||
+          !['packet','transfer'].includes(card.type)) return false;
+      var receipt = global.WalletLedger.receiveUnderLock(global.localStorage, {
+        paymentId: card.paymentId, conversationId: String(owner.id), role: card.role,
+        kind: card.type === 'packet' ? 'redpacket' : 'transfer',
+        amount: card.amount, note: card.text, now: Date.now()
+      });
+      if (!receipt.ok) return false;
+      // The ledger deduplicates retries if the history compare-and-swap fails.
+      var next = list.slice();
+      next[next.indexOf(card)] = Object.assign({}, card, { opened: true, packetStatus: '已领取' });
+      next.push({ mid: uid('mid_'), role: 'system', type: 'sys', time: Date.now(),
+        text: '[ 你已领取 ' + owner.name + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
+      var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, list, next);
+      if (current === owner && accountIdNow() === account) NS.refresh();
+      return !!(saved && saved.ok);
+    });
+  };
+
   NS.markPacketOpened = async function (mid) {
     if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
     var name = current.name;
     var result = await commitMutation(mid, function (message) {
       if (!message || (message.type !== 'packet' && message.type !== 'transfer')) return false;
-      if (message.opened) return false;
+      if (message.opened || message.paymentId) return false;
       message.opened = true;
       if (message.packetStatus === '待领取' || !message.packetStatus) message.packetStatus = '已领取';
       return true;

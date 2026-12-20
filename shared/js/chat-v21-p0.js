@@ -470,6 +470,13 @@
           var m = st && st.messages && st.messages[st.contact] && st.messages[st.contact][i];
           if (m && m.mid && (m.type === 'packet' || m.type === 'transfer') && m.from === 'them' && !m.opened && !m.opening) persistMid = m.mid;
         } catch (_) {}
+        if (persistMid && m.paymentId) {
+          m.opening = true;
+          return runtime.receivePayment(persistMid).catch(function () { return false; }).then(function (ok) {
+            delete m.opening;
+            if (!ok) toast('收款状态未确认，请核对钱包后重试');
+          });
+        }
         var ret = r4OrigOpenPacket.apply(this, arguments);
         if (persistMid) {
           try { Promise.resolve(runtime.markPacketOpened(persistMid)).catch(function () {}); } catch (_) {}
