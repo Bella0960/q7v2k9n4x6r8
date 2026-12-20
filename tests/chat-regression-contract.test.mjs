@@ -1203,15 +1203,16 @@ test('inspect phone generates a fictional storyline by character and local date 
   assert.match(inspectFeature, /function html/);
 });
 
-test('forum creates a fallback for every role and upgrades it with persona-based AI content', () => {
+test('forum only publishes AI role posts when the saved role has a stable identity and persona', () => {
   assert.match(forumPage, /phone_api\.js/);
-  assert.match(forumPage, /function forumRoleBio/);
   assert.match(forumPage, /function ensureRolePosts/);
   assert.match(forumPage, /function generateRolePosts/);
   assert.match(forumPage, /PhoneAPI\.completeJSON/);
-  assert.match(forumPage, /post\.generatedBy\s*!==\s*'ai'/);
-  assert.match(forumPage, /post\.generatedBy='ai'/);
-  assert.match(forumPage, /roleId:id/);
+  assert.match(forumPage, /candidates=\[role\.persona,role\.prompt\]/);
+  assert.match(forumPage, /if\(!roleId\|\|!persona/);
+  assert.match(forumPage, /roleId:request\.roleId/);
+  assert.match(forumPage, /generatedBy:'ai',rolePersonaVersion:ROLE_POST_PERSONA_VERSION/);
+  assert.doesNotMatch(forumPage, /function forumFallbackPost/);
 });
 
 test('footprint follows the local current date and keeps week, calendar and generated data role-scoped', () => {
