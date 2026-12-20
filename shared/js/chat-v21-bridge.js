@@ -2329,6 +2329,38 @@
             delete post.replyToId;
             delete post.replyToName;
             if (typeof window.renderPosts === 'function') window.renderPosts();
+            var formalId = post.formalId;
+            var commentAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
+            if (record.id && typeof runtime.replyToMomentComment === 'function') {
+              Promise.resolve(runtime.replyToMomentComment(formalId, record.id)).then(function (reply) {
+                if ((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId !== commentAccount || state.page !== 'moments') return;
+                var live = state.posts.find(function (item) { return item.formalId === formalId; });
+                if (!live) return;
+                if (reply && reply.comment) {
+                  var added = reply.comment;
+                  if (!live.comments.some(function (item) { return item.id === String(added.id); })) {
+                    live.comments.push({ id: String(added.id), authorId: added.authorId, name: added.authorName,
+                      text: added.content, own: false, replyToId: added.replyToId, replyToName: added.replyToName });
+                  }
+                  // Insert one comment in place; never replace a live comment editor or steal its focus.
+                  var item = document.getElementById('postList')?.children[state.posts.indexOf(live)];
+                  var commentBlock = item && item.querySelector('.comments');
+                  var marker = commentBlock && commentBlock.querySelector('.comment-draft');
+                  var index = live.comments.findIndex(function (entry) { return entry.id === String(added.id); });
+                  if (marker && index >= 0 && typeof window.commentHTML === 'function' &&
+                      !commentBlock.querySelector('[data-comment-index="' + index + '"]')) {
+                    commentBlock.querySelector('.b2-hint')?.remove();
+                    marker.insertAdjacentHTML('beforebegin', window.commentHTML(live.comments[index], index));
+                  }
+                } else if (reply && reply.ok === false) window.toast(
+                  reply.code === 'PROVIDER_QUOTA_EXHAUSTED' ? '评论已保存；模型额度用完，角色未回复。' :
+                  reply.code === 'MISSING_API_KEY' ? '评论已保存；未配置模型，角色未回复。' :
+                  '评论已保存，角色暂时没能回复。');
+              }).catch(function () {
+                if ((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId === commentAccount && state.page === 'moments')
+                  window.toast('评论已保存，角色暂时没能回复。');
+              });
+            }
             return;
           }
           return originalAddComment.apply(this, arguments);
@@ -2494,13 +2526,15 @@
 
     installDirectoryBridges();
 
-    function decorateGroupSenders() {
+    function decorateGroupSenders(from) {
       if (!runtime || !runtime.current || runtime.current()?.type !== 'group') return;
       var viewState = window.__MAO_V21_R21_STATE__;
       var list = viewState && viewState.messages ? viewState.messages[viewState.contact] : null;
       if (!Array.isArray(list)) return;
       document.querySelectorAll('#chatStream .msg.them[data-archive-message]').forEach(function (node) {
-        var message = list[Number(node.dataset.archiveMessage)];
+        var index = Number(node.dataset.archiveMessage);
+        if (Number.isInteger(from) && index < from) return;
+        var message = list[index];
         if (!message || !message.senderName || node.querySelector('.r8-sender')) return;
         var label = document.createElement('span');
         label.className = 'r8-sender';
@@ -2512,7 +2546,7 @@
     if (typeof originalRenderChat === 'function') {
       window.renderChat = function () {
         var result = originalRenderChat.apply(this, arguments);
-        decorateGroupSenders();
+        decorateGroupSenders(arguments[0] && arguments[0].from);
         return result;
       };
     }

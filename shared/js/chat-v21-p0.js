@@ -2038,9 +2038,16 @@
       var moment = document.querySelector('#p-moments .profile-head');
       if (moment) {
         var mn = moment.querySelector('.name'); if (mn) mn.textContent = profileName();
-        var mh = moment.querySelector('.mono.muted'); if (mh) mh.textContent = p.wechatId || p.account || '@local';
-        var ma = moment.querySelector('.profile-head .sheet-photo');
-        if (ma) { var src = safeAvatar(p.avatar || p.avatarUrl); if (src) ma.style.backgroundImage = 'url("' + src.replace(/"/g, '\\"') + '")'; }
+        var mh = moment.querySelector('[data-moment-handle]');
+        var handle = String(p.wechatId || p.wechat_id || '').trim().replace(/^@+/, '');
+        if (mh) { mh.textContent = handle ? '@' + handle : ''; mh.hidden = !handle; }
+        var ma = moment.querySelector('.sheet-photo');
+        if (ma) {
+          var src = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
+          ma.style.backgroundImage = src ? 'url(' + JSON.stringify(src) + ')' : '';
+        }
+        var friends = moment.querySelector('[data-moment-friends]');
+        if (friends) friends.textContent = String(roles().length).padStart(2, '0');
       }
       var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileName();
       var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
@@ -2115,8 +2122,10 @@
     var prevRenderChat = window.renderChat;
     window.renderChat = function () {
       var result = prevRenderChat ? prevRenderChat.apply(this, arguments) : undefined;
-      updateChatChrome();
-      restoreChatReturnState();
+      if (!(arguments[0] && Number.isInteger(arguments[0].from))) {
+        updateChatChrome();
+        restoreChatReturnState();
+      }
       return result;
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
@@ -2597,7 +2606,7 @@
       for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
       return String(h);
     }
-    function r5RunAutoTranslation() {
+    function r5RunAutoTranslation(from) {
       if (!runtime || typeof runtime.translateText !== 'function') return;
       var state = window.__MAO_V21_R21_STATE__ || window.state;
       if (!state || state.page !== 'chat' || !state.contact) return;
@@ -2608,7 +2617,7 @@
       r5LoadAttempts();
       var cid = String(active.id);
       var acct = r5AccountScope();
-      list.forEach(function (message) {
+      (Number.isInteger(from) ? list.slice(from) : list).forEach(function (message) {
         if (!message || message.from !== 'them' || !message.mid) return;
         var type = message.type || 'text';
         if (type !== 'text' && type !== 'post' && type !== '') return;
@@ -2699,10 +2708,17 @@
         copiedToast('已转发给 ' + targetName);
       }).catch(function () { auditUnavailable('转发', '转发未保存，请稍后重试。'); });
     };
+    if (window.V19MessageRewriteBridge && typeof runtime.previewMessageRewrite === 'function') {
+      window.V19MessageRewriteBridge.setAdapter(function (request) {
+        var message = currentViewMessage(request.messageIndex);
+        if (!message || !message.mid) return Promise.reject(new Error('MESSAGE_CHANGED'));
+        return runtime.previewMessageRewrite(message.mid, request.text);
+      });
+    }
     var prevExtraMessageAction = window.extraMessageAction;
     window.extraMessageAction = function (index, action) {
       if (action === 4) { if (typeof closeOverlay === 'function') closeOverlay(); forwardFormal(index); return; }
-      if (action === 5) { auditUnavailable('改写消息', '消息改写尚未接入本地聊天，原消息不会被修改。'); return; }
+      if (action === 5 && typeof window.messageAction === 'function') return window.messageAction(index, action);
       if (action === 9) { if (typeof closeOverlay === 'function') closeOverlay(); window.showInnerVoice(index); return; }
       return prevExtraMessageAction ? prevExtraMessageAction.apply(this, arguments) : undefined;
     };
@@ -3180,7 +3196,7 @@
       var r5PrevRenderChat = window.renderChat;
       window.renderChat = function () {
         var out = r5PrevRenderChat.apply(this, arguments);
-        try { r5RunAutoTranslation(); } catch (_) {}
+        try { r5RunAutoTranslation(arguments[0] && arguments[0].from); } catch (_) {}
         return out;
       };
       window.renderChat.__r5AutoWrapped = true;
@@ -3193,6 +3209,8 @@
       if (window.__r4BgPickerInstalled) return;
       window.__r4BgPickerInstalled = true;
       var CACHE = {};
+      var backgroundRevisions = Object.create(null);
+      function nextBackgroundRevision(key) { return backgroundRevisions[key] = (backgroundRevisions[key] || 0) + 1; }
       var state4 = { key: '', label: '', draft: '' };
 
       function store() { return window.MAOMAOWallpaperStore || null; }
@@ -3205,6 +3223,7 @@
           .then(function (v) { return v || fallback; }).catch(function () { return fallback; });
       }
       function writeKey(key, dataUrl) {
+        nextBackgroundRevision(key);
         var s = store();
         var p = (s && typeof s.saveByKey === 'function')
           ? Promise.resolve().then(function () { return s.saveByKey(key, dataUrl); }).then(function () { return true; }).catch(function () { return false; })
@@ -3215,6 +3234,7 @@
         });
       }
       function removeKey(key) {
+        nextBackgroundRevision(key);
         var s = store();
         try { localStorage.removeItem('r4bg_' + key); } catch (_) {}
         if (s && typeof s.removeByKey === 'function') { try { Promise.resolve(s.removeByKey(key)).catch(function () {}); } catch (_) {} }
@@ -3244,6 +3264,7 @@
       }
       function applyKey(key, data) {
         if (key.indexOf('chat_bg_') === 0) {
+          if (key !== 'chat_bg_' + cid()) return;
           var page = document.getElementById('p-chat');
           if (!page) return;
           if (data) {
@@ -3275,6 +3296,9 @@
       }
       function loadInto(key) {
         if (!key) return Promise.resolve('');
+        var revision = nextBackgroundRevision(key);
+        var account = String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '');
+        var owner = cid();
         return readKey(key).then(function (data) {
           if (data) return data;
           var legacy = legacyOf(key);
@@ -3284,6 +3308,8 @@
           if (suppressed) return '';
           return readKey(legacy); // 兼容旧版全局 offline_scene_bg，不删除旧数据
         }).then(function (data) {
+          if (revision !== backgroundRevisions[key] || account !== String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') ||
+              (key !== 'moments_cover_bg' && owner !== cid())) return '';
           CACHE[key] = data || '';
           applyKey(key, data || '');
           return data || '';
@@ -3435,7 +3461,7 @@
       window.v21R4LoadBgValue = function (key) { return readKey(key).then(function (v) { return v || ''; }); };
       window.v21R4SaveBgValue = function (key, data) { return writeKey(key, data); };
       window.v21R4RemoveBgValue = function (key) { return removeKey(key).then(function () { return true; }); };
-      window.v21R4ApplyBgValue = function (key, data) { CACHE[key] = data || ''; applyKey(key, data || ''); };
+      window.v21R4ApplyBgValue = function (key, data) { nextBackgroundRevision(key); CACHE[key] = data || ''; applyKey(key, data || ''); };
       window.v21R4BgOpen = function (key, label) {
         var surface = key || '';
         if (!surface) surface = currentKeyFor(surface);

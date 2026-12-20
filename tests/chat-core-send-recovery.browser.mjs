@@ -246,8 +246,10 @@ async function main() {
     }, FAIL_TEXT, { timeout: 20000 });
 
     await page.waitForFunction(
-      () => (document.body.innerText || '').includes('聊天服务暂时不可用') ||
-            (document.body.innerText || '').includes('请稍后再试'),
+      () => {
+        const overlay = document.querySelector('#overlay.active');
+        return overlay && /聊天服务暂时不可用|请稍后再试|模型暂时无法接收请求/.test(overlay.innerText);
+      },
       null,
       { timeout: 8000 }
     );

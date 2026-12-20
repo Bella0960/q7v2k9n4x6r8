@@ -56,12 +56,26 @@ try {
     await page.locator('#chatStream .msg').first().waitFor();
     assert.equal(await page.locator('#chatStream .msg').count(), 321);
     await page.evaluate(() => {
-      window.__perf = { renderChat: 0, renderChatMs: 0, streamingUpdates: 0, longTasks: [], maxFrameMs: 0 };
+      window.__perf = { renderChat: 0, renderChatMs: 0, appendRenders: 0, fullRenders: 0, streamingUpdates: 0, longTasks: [], maxFrameMs: 0 };
+      const stream = document.getElementById('chatStream');
+      window.__oldNodes = [...stream.querySelectorAll('.msg')];
+      window.__sendTiming = { clickedAt: 0, userBubbleAt: 0 };
+      document.querySelector('#p-chat .composer button.send').addEventListener('click', () => {
+        window.__sendTiming.clickedAt = performance.now();
+      }, {capture: true, once: true});
+      const firstBubble = new MutationObserver(() => {
+        if ([...stream.querySelectorAll('.msg.me')].some(node => node.textContent.includes('讲一个很慢很慢的睡前故事'))) {
+          window.__sendTiming.userBubbleAt = performance.now();
+          firstBubble.disconnect();
+        }
+      });
+      firstBubble.observe(stream, {childList: true});
       const origRender = window.renderChat;
       window.renderChat = function () {
         const t = performance.now();
         const r = origRender.apply(this, arguments);
         window.__perf.renderChat++;
+        window.__perf[Number.isInteger(arguments[0]?.from) ? 'appendRenders' : 'fullRenders']++;
         window.__perf.renderChatMs += performance.now() - t;
         return r;
       };
@@ -101,15 +115,27 @@ try {
     });
     await page.waitForTimeout(250);
     const stillStreaming = await page.evaluate(() => ({ render: window.__perf.renderChat, updates: window.__perf.streamingUpdates, nodes: document.querySelectorAll('#chatStream .msg').length }));
+    assert.ok(await page.evaluate(() => { const nodes = document.querySelectorAll('#chatStream .msg'); return window.__oldNodes.every((node,i)=>nodes[i] === node); }),
+      'sending or streaming must not replace older bubbles');
     assert.equal(stillStreaming.render, during.renderBefore, '流式期间不应调用全量 renderChat');
     assert.ok(stillStreaming.updates >= 3);
     assert.equal(stillStreaming.nodes, baseNodes + 2, '流式期间只增加用户消息与一个临时气泡，不复制历史消息');
     assert.equal(await page.locator('#messageInput').inputValue(), '正在输入的新草稿', '流式期间用户新输入不被清空');
+    await page.evaluate(() => { document.getElementById('chatStream').scrollTop = 0; });
     await page.waitForFunction(() => JSON.parse(localStorage.chat_history_A || '[]').some(m => m.role === 'assistant' && String(m.text || '').includes('雪落在窗沿上')), null, { timeout: 8000 });
-    await page.waitForFunction(() => window.__perf && !window.__perf.renderChatMs || true);
-    const perf = await page.evaluate(() => ({ ...window.__perf, nodes: document.querySelectorAll('#chatStream .msg').length }));
+    await page.waitForFunction(() => !window.MaoV21Chat.isBusy('A'));
+    const perf = await page.evaluate(() => ({
+      ...window.__perf, nodes: document.querySelectorAll('#chatStream .msg').length,
+      clickToBubble: Math.round(window.__sendTiming.userBubbleAt - window.__sendTiming.clickedAt),
+      oldNodesKept: (() => { const nodes = document.querySelectorAll('#chatStream .msg'); return window.__oldNodes.every((node,i)=>nodes[i] === node); })()
+    }));
     console.log('PERF', JSON.stringify(perf));
-    assert.ok(perf.renderChat >= 1, '落库完成后才正式刷新一次');
+    assert.equal(perf.fullRenders, 0, '承接发出与正式回复时不重建历史节点');
+    assert.equal(perf.appendRenders, 2, '只追加用户消息和正式回复，忙碌状态独立更新');
+    assert.ok(perf.oldNodesKept);
+    assert.ok(await page.evaluate(() => document.getElementById('chatStream').scrollTop < 20),
+      'new incoming reply should not pull a reader away from earlier history');
+    assert.ok(perf.clickToBubble >= 0);
     assert.ok(perf.renderChat <= 6, '整个流式过程全量渲染次数应保持极低');
     assert.ok(perf.streamingUpdates >= 3);
     const added = await page.evaluate(() => JSON.parse(localStorage.chat_history_A || '[]').slice(321));

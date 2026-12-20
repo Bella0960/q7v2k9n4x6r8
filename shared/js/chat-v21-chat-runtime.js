@@ -221,7 +221,14 @@
       });
       if (!isSelf && input.actionId) post.actionId = input.actionId;
       try {
-        writeMoments([post].concat(list));
+        if (typeof input.canCommit === 'function' && !input.canCommit()) {
+          await Promise.all(assetIds.map(function (id) { return releaseMomentAsset(id, postId); }));
+          return { ok: false, code: 'DISABLED_BY_SETTING' };
+        }
+        var latestRaw = global.localStorage.getItem('moments');
+        var latest = latestRaw === null ? [] : JSON.parse(latestRaw);
+        if (!Array.isArray(latest)) throw Error('INVALID_MOMENTS');
+        writeMoments([post].concat(latest));
       } catch (_) {
         await Promise.all(assetIds.map(function (id) { return releaseMomentAsset(id, postId); }));
         return { ok: false, code: 'MOMENT_SAVE_FAILED' };
@@ -600,8 +607,8 @@
     }
     return job;
   };
-  function resolveStickers(views) {
-    var pending=views.filter(function (view) { return view.stickerId && !view.photo; });
+  function resolveStickers(views, candidates) {
+    var pending=(candidates || views).filter(function (view) { return view.stickerId && !view.photo; });
     if (!pending.length) return;
     var libraries=readJSON('sticker_libraries',[]);
     if (!Array.isArray(libraries)) return;
@@ -622,8 +629,8 @@
     });
   }
 
-  function resolveChatMedia(views) {
-    var pending = views.filter(function (view) {
+  function resolveChatMedia(views, candidates) {
+    var pending = (candidates || views).filter(function (view) {
       if (!view) return false;
       if (view.type === 'image' && view.photoAssetId && !view.photo) return true;
       return view.type === 'file' && view.file && view.file.assetId && !view.file.url;
@@ -858,39 +865,65 @@
     return view;
   }
 
-  function renderViews(rawList, streaming) {
+  var renderedChatTail = null;
+  function renderViews(rawList, streaming, options) {
     if (!current) return;
     var state = global.__MAO_V21_R21_STATE__;
     if (!state) return;
-    var views = rawList.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
-    // 同一轮生成可能拆成多条气泡：心声只绑定到该轮 turnId，不虚构逐条心声，也不跨轮读取最新记录。
-    var turnHearts = Object.create(null);
-    rawList.forEach(function (message) {
+    var previous = renderedChatTail;
+    var canAppend = options && options.append && !streaming && previous && previous.owner === current &&
+      previous.account === accountIdNow() && state.page === 'chat' && state.messages[current.name] === previous.views &&
+      previous.views.length === previous.length && previous.raw.length <= rawList.length &&
+      typeof global.canAppendChatRows === 'function' && global.canAppendChatRows() &&
+      previous.rawText === JSON.stringify(rawList.slice(0, previous.raw.length));
+    var slice = canAppend ? rawList.slice(previous.raw.length) : rawList;
+    var additions = slice.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
+    var turnHearts = canAppend ? previous.hearts : Object.create(null);
+    slice.forEach(function (message) {
       if (!message || message.hiddenInV21 === true || message.heartCleared === true) return;
       var turnId = String(message.turnId || '');
       var heart = typeof message.innerVoice === 'string' ? message.innerVoice.trim().slice(0, 200) : '';
       if (turnId && heart && !turnHearts[turnId]) turnHearts[turnId] = heart;
     });
-    views.forEach(function (view) {
+    additions.forEach(function (view) {
       if (view && view.from === 'them' && !view.heartCleared && !view.innerVoice && view.turnId && turnHearts[view.turnId]) {
         view.innerVoice = turnHearts[view.turnId];
       }
     });
-    if (streaming) {
-      views.push({ from: 'them', name: streaming.name || current.name, text: streaming.text, _streaming: true });
-    }
+    if (streaming) additions.push({ from: 'them', name: streaming.name || current.name, text: streaming.text, _streaming: true });
+    var views = canAppend ? previous.views : additions;
+    var from = canAppend ? views.length : 0;
+    if (canAppend) additions.forEach(function (item) { views.push(item); });
     state.messages[current.name] = views;
-    if (!streaming) { resolveStickers(views); resolveChatMedia(views); }
+    renderedChatTail = streaming || state.page !== 'chat' ? null : {
+      owner: current, account: accountIdNow(), raw: rawList, rawText: JSON.stringify(rawList),
+      views: views, length: views.length, hearts: turnHearts
+    };
+    if (!streaming) { resolveStickers(views, additions); resolveChatMedia(views, additions); }
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
-      global.renderChat();
-      if (typeof global.scrollChat === 'function') global.scrollChat();
+      if (canAppend) global.renderChat({ from: from, follow: options.follow === true });
+      else {
+        global.renderChat();
+        if (typeof global.scrollChat === 'function') global.scrollChat();
+      }
     }
   }
 
-  NS.refresh = function () {
+  NS.refresh = function (options) {
     if (!current) return;
-    renderViews(loadRaw(current.id));
+    renderViews(options && options.raw || loadRaw(current.id), null, options);
   };
+
+  function letNewBubblePaint(conversation) {
+    if (!generationOwnerActive(conversation, accountIdNow()) || !viewingConversation(conversation.id) ||
+        global.document.visibilityState === 'hidden' || typeof global.requestAnimationFrame !== 'function') return Promise.resolve();
+    return new Promise(function (resolve) {
+      var timeout = global.setTimeout(resolve, 60);
+      global.requestAnimationFrame(function () {
+        global.requestAnimationFrame(function () { global.clearTimeout(timeout); resolve(); });
+      });
+    });
+  }
 
   async function commitMutation(mid, mutator) {
     if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
@@ -1230,6 +1263,114 @@
     post.commentsCount = post.commentList.length;
     writeMoments(list);
     return { ok: true, comment: record };
+  };
+
+  function readMomentForReply(postId, commentId) {
+    var list = NS.listMoments();
+    var post = list.find(function (m) { return m && !m.deletedInV21 && String(m.id) === String(postId); });
+    var comments = post && (Array.isArray(post.commentList) ? post.commentList : Array.isArray(post.comments) ? post.comments : []);
+    var comment = comments && comments.find(function (c) {
+      return c && c.authorId === 'me' && String(c.id) === String(commentId);
+    });
+    var author = post && post.authorId && post.authorId !== 'me' ? findCharacter(post.authorId) : null;
+    if (!post || !author || !comment || (comment.replyToAuthorId && String(comment.replyToAuthorId) !== String(author.id))) return null;
+    return { list: list, post: post, comments: comments, comment: comment, author: author };
+  }
+
+  async function completeShortText(system, user, maxTokens) {
+    var config = aiConfig();
+    if (!config.apiKey) throw Error('MISSING_API_KEY');
+    var controller = new global.AbortController();
+    var stop = global.setTimeout(function () { controller.abort(); }, 15000);
+    try {
+      var fields = { model: config.model, stream: false, max_tokens: maxTokens, temperature: 0.65 };
+      var messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+      if (global.PhoneContext && global.PhoneContext.fitChatMessages &&
+          !global.PhoneContext.fitChatMessages(messages, fields, []).ok) throw Error('CONTEXT_BUDGET');
+      var result = await global.MAOMAOChatService.sendTurn({ apiMessages: messages, requestFields: fields,
+        apiConfig: Object.assign({}, config, { maxTokens: maxTokens, temperature: 0.65 }), signal: controller.signal });
+      var response = result && result.streamResult;
+      if (!response || !response.ok) {
+        if (response && response.error && response.error.category === 'quota') throw Error('PROVIDER_QUOTA_EXHAUSTED');
+        throw Error('MODEL_REPLY_FAILED');
+      }
+      var text = global.AIResponseParser.chatText(String(response.fullText || '')).trim();
+      if (!text) throw Error('EMPTY_REPLY');
+      return text;
+    } finally { global.clearTimeout(stop); }
+  }
+
+  NS.replyToMomentComment = async function (postId, commentId) {
+    var account = accountIdNow();
+    var initial = readMomentForReply(postId, commentId);
+    if (!initial || NS.chatSettings(initial.author.id).blocked) return { ok: true, skipped: true };
+    var authorId = String(initial.author.id);
+    function already(state) {
+      return state.comments.some(function (c) { return c && c.authorId === authorId && String(c.replyToId) === String(commentId); });
+    }
+    var lock = 'maomao-moment-reply:' + JSON.stringify([account, String(postId), String(commentId)]);
+    if (!global.navigator.locks) return { ok: false, code: 'LOCK_UNAVAILABLE' };
+    return global.navigator.locks.request(lock, { ifAvailable: true }, async function (held) {
+      if (!held) return { ok: true, skipped: true };
+      var state = readMomentForReply(postId, commentId);
+      if (accountIdNow() !== account || !state || String(state.author.id) !== authorId || already(state) ||
+          NS.chatSettings(authorId).blocked) return { ok: true, skipped: true };
+      var text = String(state.comment.content || state.comment.text || '').trim().slice(0, 400);
+      if (!text) return { ok: true, skipped: true };
+      var role = state.author;
+      var original = String(state.post.content || state.post.text || '[图片动态]');
+      var reply;
+      try {
+        reply = await completeShortText('以角色「' + role.name + '」本人身份回复他自己动态下的评论。' +
+          '角色人设：' + String(role.persona || role.prompt || role.description || '').slice(0, 2500) +
+          '；语气：' + String(role.tone || '').slice(0, 200) +
+          '。接住对方的问题或话题。只输出一条自然、简短的评论正文，不输出动作，不代替用户说话。',
+          JSON.stringify({ 动态正文: original.slice(0, 800), 评论者: state.comment.authorName || '我', 评论原文: text }), 192);
+      } catch (error) { return { ok: false, code: error.message }; }
+      var latest = readMomentForReply(postId, commentId);
+      if (accountIdNow() !== account || !latest || String(latest.author.id) !== authorId ||
+          NS.chatSettings(authorId).blocked || already(latest) ||
+          String(latest.post.content || latest.post.text || '[图片动态]') !== original ||
+          String(latest.comment.content || latest.comment.text || '').trim().slice(0, 400) !== text) return { ok: true, skipped: true };
+      var record = { id: uid('comment_'), authorId: authorId, authorName: latest.author.name || '角色',
+        avatar: latest.author.avatar || latest.author.avatarUrl || '', content: reply.slice(0, 300),
+        time: Date.now(), replyToId: String(commentId), replyToName: latest.comment.authorName || '我', replyToAuthorId: 'me' };
+      latest.post.commentList = latest.comments.concat(record);
+      latest.post.comments = Array.isArray(latest.post.comments) ? latest.post.commentList.slice() : latest.post.commentList.length;
+      latest.post.commentsCount = latest.post.commentList.length;
+      try { writeMoments(latest.list); } catch (_) { return { ok: false, code: 'COMMENT_REPLY_SAVE_FAILED' }; }
+      return { ok: true, comment: record };
+    });
+  };
+
+  function rewriteSource(message) {
+    if (!message || message.hiddenInV21 === true || message.actionId || message.paymentId || message.inviteId) return '';
+    return String(message.type === 'voice' ? (message.transcript || '') :
+      (!message.type || message.type === 'text') ? (message.text || '') : '').trim();
+  }
+  NS.previewMessageRewrite = async function (mid, original) {
+    original = String(original || '').trim();
+    var owner = current, account = accountIdNow();
+    if (!owner || !original || String(original).length > 10000 ||
+        rewriteSource(loadRaw(owner.id).find(function (m) { return String(m.mid) === String(mid); })) !== original) throw Error('MESSAGE_CHANGED');
+    var text = await completeShortText('改写用户选择的这一条消息。保留原意、事实、语气、语言和人称；不补写情节，不输出说明或动作，只输出改写后的消息。',
+      original, 512);
+    if (accountIdNow() !== account || current !== owner ||
+        rewriteSource(loadRaw(owner.id).find(function (m) { return String(m.mid) === String(mid); })) !== original) throw Error('MESSAGE_CHANGED');
+    return { text: text.slice(0, 2000) };
+  };
+  NS.applyMessageRewrite = function (mid, expected, text) {
+    expected = String(expected || '').trim();
+    text = String(text || '').trim();
+    if (!text || text.length > 2000) return Promise.resolve({ ok: false, code: 'INVALID_REWRITE' });
+    return commitMutation(mid, function (message) {
+      if (rewriteSource(message) !== expected || !expected) return false;
+      if (message.type === 'voice') message.transcript = text;
+      else message.text = text;
+      ['translation','translationLanguage','translationAt','sampleTranslation','translationHidden','innerVoice'].forEach(function (key) { delete message[key]; });
+      message.heartCleared = true;
+      return true;
+    });
   };
 
   NS.deleteMomentComment = function (id, commentId) {
@@ -2640,7 +2781,12 @@
     }
   }
 
-  async function executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, text, imageDataUrls) {
+  function canAutoPostMoment(id) {
+    var raw = NS.chatSettings(id).raw;
+    if (raw.moments === '关闭' || raw.moments === false) return false;
+    return typeof raw.autoPost === 'boolean' ? raw.autoPost : readJSON('chat_auto_moment_' + id, false) === true;
+  }
+  async function executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, text, imageDataUrls, explicit) {
     if (!global.navigator.locks) throw Error('MOMENT_LOCK_UNAVAILABLE');
     var publication = await withLockTimeout('maomao-moments-publish', function () {
       var author = findCharacter(generationCid);
@@ -2649,9 +2795,15 @@
           NS.chatSettings(generationCid).blocked || JSON.stringify(latest) !== JSON.stringify(history)) {
         throw Error('MOMENT_OWNER_CHANGED');
       }
+      var canCommit = function () {
+        return current === conversation && accountIdNow() === generationAccountId &&
+          !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid) &&
+          (explicit || canAutoPostMoment(generationCid));
+      };
+      if (!canCommit()) throw Error('DISABLED_BY_SETTING');
       return NS.createMomentWithMedia({ actionId: actionId, text: text, authorId: generationCid,
         author: author.name || current.name, avatar: author.avatar || author.avatarUrl || '',
-        images: Array.isArray(imageDataUrls) ? imageDataUrls : [] });
+        images: Array.isArray(imageDataUrls) ? imageDataUrls : [], canCommit: canCommit });
     }, 15000, 'ACTION_TIMEOUT');
     return publication;
   }
@@ -2664,7 +2816,9 @@
     if (conversation.type === 'role' && NS.chatSettings(conversation.id).blocked) throw new Error('ROLE_BLOCKED');
     if (isConversationBusy(generationCid)) throw new Error('CHAT_BUSY');
     busyCountByConversation[generationCid] = (busyCountByConversation[generationCid] || 0) + 1;
-    if (viewingConversation(generationCid)) { try { NS.refresh(); } catch (_) {} }
+    if (viewingConversation(generationCid) && typeof global.syncChatTyping === 'function') {
+      try { global.syncChatTyping(); } catch (_) {}
+    }
     try {
       var history = loadRaw(conversation.id);
       var regenTarget = null;
@@ -2736,7 +2890,8 @@
         JSON.stringify(conversation.type === 'group' && options.groupFollowup
           ? [generationCid, actionSource.mid, 'group', String(speaker.id), Number(options.groupAutoDepth) || 0]
           : [generationCid, actionSource.mid]) : null;
-      var mayPost = actionKey && !group && /^(?:请|麻烦|帮我|你|能不能|可以|现在|给我|再|来|\s)*(?:去)?(?:发|发布)(?:个|一条|条|一个|一下)?(?:朋友圈|动态)/.test(String(actionSource ? actionSource.text || '' : '').trim());
+      var explicitMoment = !!(explicitPlan && !explicitPlan.invalid && explicitPlan.type === 'moment');
+      var mayPost = !!(actionKey && !group && (explicitMoment || canAutoPostMoment(generationCid)));
       var allowProactiveCall = !regenTarget && global.localStorage.getItem('call_ai_initiate') === 'true' &&
         global.localStorage.getItem('call_dnd') !== 'true';
       var allowExplicitCall = explicitPlan && explicitPlan.type === 'call' && !explicitPlan.invalid &&
@@ -2750,7 +2905,8 @@
             : '\n- transfer: 虚拟转账 {"type":"transfer","amount":正数(最多两位小数),"text":"简短备注"}' +
               '\n- packet: 虚拟红包 {"type":"packet","amount":正数(最多两位小数),"text":"简短祝福"}' +
               '\n- call: 应用内语音/视频来电 {"type":"call","call":{"type":"voice"}}，视频用 video（语音消息不是来电）' +
-              '\n- moment: 发布应用内朋友圈 {"type":"moment","text":"动态正文(最多280字)","image":false}；用户要求带图时 image 为 true，由系统复用正式图片能力，失败则只发真实文字' +
+              (mayPost ? '\n- moment: 发布应用内朋友圈 {"type":"moment","text":"动态正文(最多280字)","image":false}；用户要求带图时 image 为 true，由系统复用正式图片能力，失败则只发真实文字' :
+                '\n当前不能主动发朋友圈，不要输出发布动作或声称已经发布。') +
               '\n- photo: 向用户发送角色照片 {"type":"photo","text":"照片场景"}（由正式生图服务生成，未配置时不得声称已发送）' +
               '\n- special: 特殊消息 {"type":"location","text":"地点","address":"场景"} / {"type":"gift","text":"礼物"} / {"type":"family","text":"2,000.00"}（仅应用内虚拟亲属卡额度，不涉及真实支付） / {"type":"anniversary","text":"纪念","date":"YYYY-MM-DD"} / {"type":"music","text":"曲名","artist":"作者"} / {"type":"narration","text":"旁白"}') +
           '\n执行规则：用户用普通自然语言明确提出请求（如“给我转账520”“给我发个红包”“给我打电话”“给我打视频”“去发一条朋友圈”“发张照片给我”“给我发个位置”）时，必须在回复中输出对应结构化动作；不得只写“已经发了/已转账/正在呼叫”。用户只是在讨论、引用、否定、询问或回顾历史时，不要输出动作。' +
@@ -2822,6 +2978,16 @@
       var privacyVerify = privacy ? function () { privacy.verify(); } : null;
       var service = global.MAOMAOChatService;
       var send = fields.stream ? service.sendTurnStream : service.sendTurn;
+      if (options.prioritizePaint) {
+        // Let the committed user bubble and input clear paint before any network work.
+        // The payload already belongs to the originating conversation, even if the user switches while waiting.
+        await letNewBubblePaint(conversation);
+        if (accountIdNow() !== generationAccountId) {
+          var stale = new Error('ACCOUNT_CHANGED');
+          stale.ownershipStale = true;
+          throw stale;
+        }
+      }
       var result = await send({
         apiMessages: apiMessages,
         requestFields: fields,
@@ -3102,6 +3268,7 @@
             if (regenTarget) throw Error('INVALID_REPLAY_TARGET');
             if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId ||
                 NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('MOMENT_OWNER_CHANGED');
+            if (!mayPost || (!explicitMoment && !canAutoPostMoment(generationCid))) throw Error('DISABLED_BY_SETTING');
             var momentText = String(act.text || '').trim();
             if (!momentText) {
               momentText = String(fullText || '').trim();
@@ -3122,8 +3289,8 @@
               }
             }
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
-            var publication = await executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, momentText, momentImages);
-            if (!publication || !publication.ok || accountIdNow() !== generationAccountId) throw Error('MOMENT_SAVE_FAILED');
+            var publication = await executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, momentText, momentImages, explicitMoment);
+            if (!publication || !publication.ok || accountIdNow() !== generationAccountId) throw Error((publication && publication.code) || 'MOMENT_SAVE_FAILED');
             var post = publication.post;
             if (history.some(function (m) { return m && m.postId === post.id; })) throw Error('DUPLICATE_MOMENT');
             replies.push({ mid: uid('mid_'), role: 'assistant', type: 'momentShare', postId: post.id,
@@ -3312,7 +3479,7 @@
         }, { explicit: inviteJob.explicit === true });
       });
       feedback('receive');
-      clearPaint(conversation, true);
+      clearPaint(conversation, false);
       return lastReply;
     } finally {
       busyCountByConversation[generationCid] = Math.max(0, (busyCountByConversation[generationCid] || 1) - 1);
@@ -3322,7 +3489,7 @@
         paintTimerByConversation[generationCid] = 0;
       }
       delete paintTextByConversation[generationCid];
-      if (viewingConversation(generationCid)) { try { NS.refresh(); } catch (_) {} }
+      if (generationOwnerActive(conversation, generationAccountId) && viewingConversation(generationCid)) { try { NS.refresh({ append: true }); } catch (_) {} }
     }
   }
 
@@ -3403,7 +3570,8 @@
   NS.sendText = async function (text, options) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     text = String(text || '').trim();
-    var conversationId = String(current.id);
+    var conversation = current, account = accountIdNow();
+    var conversationId = String(conversation.id);
     if (!text || isConversationBusy(conversationId)) {
       return { ok: false, code: isConversationBusy(conversationId) ? 'BUSY' : 'EMPTY' };
     }
@@ -3430,13 +3598,13 @@
     }
 
     try {
-      await appendMessages(conversationId, [userMessage]);
+      var afterSend = await appendMessages(conversationId, [userMessage]);
       if (options && typeof options.onUserPersisted === 'function') {
         try { options.onUserPersisted({ conversationId: conversationId, mid: userMessage.mid }); } catch (_) {}
       }
-      if (viewingConversation(conversationId)) {
+      if (current === conversation && accountIdNow() === account && viewingConversation(conversationId)) {
         feedback('send');
-        NS.refresh();
+        NS.refresh({ append: true, follow: true, raw: afterSend });
       }
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
@@ -3448,7 +3616,8 @@
     }
 
     try {
-      var reply = await runGeneration({ text: text });
+      if (current !== conversation || accountIdNow() !== account) return { ok: true, persisted: true, backgrounded: true };
+      var reply = await runGeneration({ text: text, prioritizePaint: true });
       // 用户已切到别的会话：回复已在 runGeneration 内写回原会话，不再驱动群自动连锁或当前 UI。
       if (reply && reply.backgrounded) {
         return { ok: true, persisted: true, backgrounded: true, conversationId: conversationId, reply: reply };

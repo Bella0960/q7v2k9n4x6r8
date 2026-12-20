@@ -6,6 +6,7 @@ const characters = [{ id: 'A', name: '林深', persona: 'PERSONA_PROACTIVE_MOMEN
 await withChatExt({
   characters,
   defaultTextSnow: false,
+  extraSeed: { v21_chat_settings_A: { autoPost: true, moments: "开启" } },
   responses: [JSON.stringify({ type: 'moment', text: '山里的光落在肩上。', image: false })]
 }, async ({ page, send, requests }) => {
   await send('今天山里光线真好');
