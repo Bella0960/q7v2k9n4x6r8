@@ -82,6 +82,11 @@ export async function withChatExt(options, run) {
     await page.locator('#p-chat.active').waitFor({ timeout: 10000 });
     page.setDefaultTimeout(opts.timeout || 8000);
     async function send(text) {
+      // 上一次回复写入 localStorage 后仍可能尚未释放会话生成锁；等运行时就绪再发送，避免点击被 BUSY 门禁忽略。
+      await page.waitForFunction(id => {
+        const runtime = window.MaoV21Chat;
+        return !runtime || typeof runtime.isBusy !== 'function' || !runtime.isBusy(id);
+      }, chatId);
       await page.locator('#messageInput').fill(text);
       await page.locator('#p-chat .composer button.send').click();
     }
