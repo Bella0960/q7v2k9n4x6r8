@@ -4,6 +4,7 @@
   const panels = ['welcomePanel', 'registerPanel', 'loginPanel', 'invitePanel', 'authorizedPanel', 'blockedPanel'];
   const byId = id => document.getElementById(id);
   let currentAccount = null;
+  let pendingQaId = null;
   let busy = false;
   const isKnownQaHost = window.location.hostname === 'preview.mao520.com' ||
     window.location.hostname === 'maomao-aw-qa-20261114.miamor520000.workers.dev';
@@ -55,13 +56,80 @@
   let sendCooldownTimer = null;
   let sendCooldown = 0;
 
+  function entryPanel() {
+    const adminReturn = new URLSearchParams(window.location.search).get('admin') === '1';
+    return adminReturn || (delegatedIdentity && !canUseQaEnrollment()) ? 'loginPanel' : 'welcomePanel';
+  }
+
+  function syncQaInviteLayout() {
+    const details = byId('qaEnrollment');
+    const slot = byId('qaInviteSlot');
+    const home = byId('qaEnrollmentHome');
+    if (pendingQaId) {
+      slot.append(details);
+      slot.hidden = false;
+      details.open = true;
+    } else if (details.parentElement === slot) {
+      const qaForm = byId('qaEnrollmentForm');
+      qaForm.reset();
+      setError('qaEnrollmentStatus');
+      details.open = false;
+      slot.hidden = true;
+      home.insertBefore(details, home.firstChild);
+    }
+    byId('inviteForm').hidden = Boolean(pendingQaId);
+    byId('logoutPending').hidden = Boolean(pendingQaId);
+    byId('inviteBack').hidden = !pendingQaId;
+  }
+
+  function showQaInvitation(account) {
+    pendingQaId = account.id;
+    byId('pendingAccountId').textContent = account.id;
+    byId('copyAccountId').textContent = '复制';
+    byId('qaEnrollmentForm').reset();
+    byId('qaEnrollmentIdentifier').value = account.id;
+    setError('qaEnrollmentStatus');
+    setPanel('invitePanel');
+  }
+
   function setPanel(id) {
     viewRevision += 1;
+    if (id !== 'invitePanel') pendingQaId = null;
+    syncQaInviteLayout();
     for (const panelId of panels) {
       const panel = byId(panelId);
       if (panel) panel.hidden = panelId !== id;
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Appearance only. All authentication and invitation logic continues below.
+    const viewMap = {
+      welcomePanel: ['welcome', 'welcome.html', 'PRIVATE SPACE', '给日常留一处属于自己的空间。', 'a place of your own · vol. 01'],
+      registerPanel: ['signup', 'create.html', 'NEW BEGINNING', '为自己的小小空间，写下第一行。', ''],
+      loginPanel: ['login', 'login.html', 'WELCOME BACK', '属于你的故事，继续从这里开始。', ''],
+      invitePanel: ['invite', 'invitation.html', 'PRIVATE INVITATION', '每个小空间，都有一把自己的钥匙。', ''],
+      authorizedPanel: ['authorized', 'welcome.html', 'YOUR SPACE', '你的空间已经准备好了。', ''],
+      blockedPanel: ['blocked', 'account.html', 'ACCOUNT NOTICE', '当前账号暂时无法进入。', '']
+    };
+    const visual = viewMap[id] || viewMap.welcomePanel;
+    const shell = byId('ivoryApp');
+    if (shell) shell.dataset.view = visual[0];
+    if (byId('ivoryWindowTitle')) byId('ivoryWindowTitle').textContent = visual[1] + ' — private space';
+    if (byId('ivoryKicker')) byId('ivoryKicker').textContent = visual[2];
+    if (byId('ivoryHeading')) {
+      byId('ivoryHeading').innerHTML = ({
+        welcomePanel: '欢迎来到 <span class="latin">MAO</span>',
+        registerPanel: '开启新的篇章',
+        loginPanel: '欢迎回来',
+        invitePanel: '只属于你的邀请',
+        authorizedPanel: '欢迎进入 <span class="latin">MAO</span>',
+        blockedPanel: '账号状态通知'
+      })[id] || '欢迎来到 <span class="latin">MAO</span>';
+    }
+    if (byId('ivorySubtitle')) byId('ivorySubtitle').textContent = visual[3];
+    if (byId('ivoryMeta')) {
+      byId('ivoryMeta').textContent = visual[4];
+      byId('ivoryMeta').hidden = !visual[4];
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 
   function setError(id, message = '') {
@@ -202,10 +270,10 @@
     document.addEventListener('visibilitychange', retryQaIdentityOnForeground);
   }
 
-  function presentAccount(account) {
+  function presentAccount(account, { showAuthorization = false } = {}) {
     currentAccount = account || null;
     if (!account) {
-      setPanel(delegatedIdentity ? 'loginPanel' : 'welcomePanel');
+      setPanel(entryPanel());
       return;
     }
     if (account.status === 'disabled' || account.status === 'revoked') {
@@ -213,6 +281,8 @@
       return;
     }
     if (account.status === 'pending_invite') {
+      pendingQaId = null;
+      byId('copyAccountId').textContent = '复制';
       byId('pendingAccountId').textContent = account.id || '—';
       setPanel('invitePanel');
       return;
@@ -220,7 +290,7 @@
     if (account.status === 'active') {
       byId('authorizedAccountId').textContent = account.id || '—';
       setPanel('authorizedPanel');
-      window.location.assign('/index.html');
+      if (!showAuthorization) window.location.assign('/index.html');
       return;
     }
     setPanel('welcomePanel');
@@ -255,6 +325,36 @@
       setPanel(button.dataset.panel);
     });
   });
+
+  document.querySelectorAll('[data-legal]').forEach(button => {
+    button.addEventListener('click', () => {
+      const dialog = byId('legalDialog');
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    });
+  });
+  byId('closeLegal').addEventListener('click', () => byId('legalDialog').close());
+  byId('confirmLegal').addEventListener('click', () => byId('legalDialog').close());
+
+  document.querySelectorAll('[data-password-toggle]').forEach(button => {
+    button.addEventListener('click', () => {
+      const input = byId(button.dataset.target || '');
+      if (!input) return;
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      button.setAttribute('aria-label', visible ? '隐藏密码' : '显示密码');
+      button.title = visible ? '隐藏密码' : '显示密码';
+    });
+  });
+
+  const creatorContactDialog = byId('creatorContactDialog');
+  byId('creatorContactButton').addEventListener('click', () => {
+    if (typeof creatorContactDialog.showModal === 'function') creatorContactDialog.showModal();
+    else creatorContactDialog.setAttribute('open', '');
+  });
+  byId('closeCreatorContact').addEventListener('click', () => creatorContactDialog.close());
+  byId('confirmCreatorContact').addEventListener('click', () => creatorContactDialog.close());
 
   byId('sendEmailCodeButton').addEventListener('click', async () => {
     if (!registrationAvailable() || busy || sendCooldown > 0) return;
@@ -322,25 +422,29 @@
       const qaEnrollment = canUseQaEnrollment();
       const created = await api(qaEnrollment ? '/api/accounts/enrollment/register' : '/api/accounts/register', 'POST', body);
       submittedForm.reset();
+      if (created.account?.status !== 'pending_invite' || !created.account.id) {
+        throw new Error('账号创建结果无法确认，请先尝试登录，不要重复注册。');
+      }
       if (qaEnrollment) {
-        setPanel('loginPanel');
-        byId('qaEnrollment').open = true;
-        byId('qaEnrollmentIdentifier').value = created.account.id;
-        setError('qaEnrollmentStatus', '账号已创建。MAO 永久 ID：' + created.account.id + '。收到邀请码后在这里验证。');
+        showQaInvitation(created.account);
         return;
       }
-      let login;
+      // Ordinary redemption requires a server-issued pending-account session.
+      // A bare registration response is not a login or permission to redeem.
       try {
-        login = await api('/api/accounts/login', 'POST', {
+        const login = await api('/api/accounts/login', 'POST', {
           identifier: body.username,
           password: body.password
         });
+        if (login.account?.id !== created.account.id || login.account.status !== 'pending_invite') {
+          throw new Error('待授权会话未确认');
+        }
+        presentAccount(login.account);
       } catch {
+        byId('loginIdentifier').value = created.account.id;
         setPanel('loginPanel');
-        setError('loginError', '账号已创建，MAO 永久 ID：' + created.account.id + '。自动登录暂未完成，请使用刚设置的用户名和密码登录。');
-        return;
+        setError('loginError', '账号已创建，MAO 永久 ID：' + created.account.id + '。请登录后继续验证邀请码，无需重新注册。');
       }
-      presentAccount(login.account || created.account);
     } catch (error) {
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
       else setError('registerError', error.message || '注册未成功，请稍后再试。');
@@ -383,12 +487,23 @@
     if (busy || !canUseQaEnrollment()) return;
     const form = event.currentTarget;
     const body = Object.fromEntries(new FormData(form));
+    for (const name of ['identifier', 'inviteCode']) body[name] = String(body[name] || '').trim();
+    if (pendingQaId) body.identifier = pendingQaId;
+    setError('qaEnrollmentStatus');
     setBusy(true);
     try {
-      await api('/api/accounts/enrollment/activate', 'POST', body);
-      byId('loginIdentifier').value = body.identifier;
+      const result = await api('/api/accounts/enrollment/activate', 'POST', body);
+      const account = result.account;
+      if (result.authorized !== true || result.loginRequired !== true ||
+          account?.status !== 'active' || !account.id || (pendingQaId && account.id !== pendingQaId)) {
+        throw new Error('账号授权结果未确认，请先尝试登录，不要重复验证。');
+      }
       form.reset();
       byId('qaEnrollment').open = false;
+      byId('loginIdentifier').value = account.id;
+      // Activation deliberately does not create a session. The same login
+      // endpoint as existing accounts must succeed before offering the desktop.
+      setPanel('loginPanel');
       setError('loginError', '邀请码已验证，请登录。');
     } catch (error) {
       setError('qaEnrollmentStatus', error.message || '邀请码验证未成功。');
@@ -411,7 +526,10 @@
     setBusy(true);
     try {
       const result = await api('/api/accounts/invites/redeem', 'POST', { inviteCode }, currentAccount.id);
-      presentAccount(result.account);
+      if (result.account?.status !== 'active' || result.account.id !== currentAccount.id) {
+        throw new Error('账号授权结果未确认，请重新登录核对。');
+      }
+      presentAccount(result.account, { showAuthorization: true });
     } catch (error) {
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
       else setError('inviteError', error.message || '邀请码验证未成功。');
@@ -468,7 +586,7 @@
     } catch (error) {
       if (revision !== viewRevision) return;
       if (error.code === 'ACCOUNT_DISABLED') setPanel('blockedPanel');
-      else setPanel(delegatedIdentity ? 'loginPanel' : 'welcomePanel');
+      else setPanel(entryPanel());
     }
   })();
 })();

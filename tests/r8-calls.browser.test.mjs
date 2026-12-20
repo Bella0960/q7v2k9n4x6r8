@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { withChat } from './helpers/r8-chat.mjs';
 for (const kind of ['voice','video']) {
-  await withChat([JSON.stringify({type:'call',call:{type:kind}}),'听到了。'], async ({page,requests,send}) => {
+  await withChat(['听到了。'], async ({page,requests,send}) => {
     const speech = [];
     await page.route('**/v1/t2a_v2?*', route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
@@ -17,14 +17,15 @@ for (const kind of ['voice','video']) {
     },kind);
     await send(kind==='voice'?'给我打语音电话':'给我打视频电话');
     await page.waitForURL('**/'+kind+'-call.html?**',{timeout:12000});
+    assert.equal(requests.length,0, '明确来电不依赖模型请求');
     await page.locator('#incomingAccept').click();
     await page.locator('#callInput').fill('听得到吗');
     await page.locator('#callInput').press('Enter');
     await page.locator('#callMsgs p.them').waitFor({timeout:8000});
     assert.equal(await page.locator('#callMsgs p.them').innerText(),'听到了。');
-    assert.match(requests[1].raw,/CHARACTER_PERSONA_ALPHA/);
-    assert.match(requests[1].raw,/USER_PERSONA_ALPHA_UNIQUE/);
-    assert.match(requests[1].raw,/听得到吗/);
+    assert.match(requests[0].raw,/CHARACTER_PERSONA_ALPHA/);
+    assert.match(requests[0].raw,/USER_PERSONA_ALPHA_UNIQUE/);
+    assert.match(requests[0].raw,/听得到吗/);
     await page.getByText('语音播放失败，已保留文字',{exact:true}).waitFor();
     assert.equal(speech.length,1);
     assert.equal(speech[0].text,'听到了。');

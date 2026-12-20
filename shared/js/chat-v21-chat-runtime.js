@@ -660,6 +660,9 @@
 
   function toViewMessage(message, fallbackName) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
+    // Keep the persisted invitation ID for replay/dedup; the call receipt is the visible record.
+    if (message.type === 'text' && message.role === 'assistant' &&
+        message.inviteId && message.text === '[通话邀请]') return null;
     if (message.type === 'recalled') {
       return {
         type: 'sys',
@@ -668,7 +671,11 @@
     }
     if (message.type === 'date') return { type: 'date', text: message.text || '' };
     if (message.type === 'system' || message.type === 'sys') {
-      return { type: 'sys', text: message.text || '' };
+      var systemText = String(message.text || '');
+      if (message.role === 'system') {
+        systemText = systemText.replace(/^\[\s*你已领取\s+(.+?)\s+的(?:模拟|虚拟)(红包|转账)\s*\]$/, '我领取了$1的$2');
+      }
+      return { type: 'sys', text: systemText };
     }
     var mine = message.role === 'user' || message.from === 'me';
     var view = {
@@ -3125,9 +3132,10 @@
         var streamError = streamResult.error || {};
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
         // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
-        var failureCode = streamError.kind === 'http' && streamError.status
-          ? 'HTTP_' + Number(streamError.status)
-          : (streamError.kind || 'EMPTY_REPLY');
+        var failureCode = streamError.category === 'quota' ? 'PROVIDER_QUOTA_EXHAUSTED' :
+          streamError.category === 'rate_limit' ? 'PROVIDER_RATE_LIMITED' :
+          streamError.kind === 'http' && streamError.status ? 'HTTP_' + Number(streamError.status) :
+          (streamError.kind || 'EMPTY_REPLY');
         throw new Error(failureCode);
       }
       if (!fullText && !actionSelections.length) throw new Error('EMPTY_REPLY');
@@ -3567,6 +3575,43 @@
     return generated;
   }
 
+  function explicitRoleCall(conversation, text) {
+    if (!conversation || conversation.type !== 'role') return null;
+    var plan = planExplicitAction(text, { group: false });
+    return plan && plan.type === 'call' && !plan.invalid ? plan : null;
+  }
+
+  // A direct request is an in-app command; the model isn't needed to ring.
+  async function ringRequestedRole(conversation, account, message, plan) {
+    var cid = String(conversation.id);
+    function owns() {
+      return current === conversation && accountIdNow() === account &&
+        !NS.chatSettings(cid).blocked && !!findCharacter(cid);
+    }
+    if (!owns() || !NS.inviteCall) throw new Error('CALL_UNAVAILABLE');
+    if (global.localStorage.getItem('call_dnd') === 'true') {
+      toast('已开启通话免打扰，未发起来电');
+      return null;
+    }
+    if (global.localStorage.getItem('mao_call_session')) {
+      toast('当前已有通话，请先结束');
+      return null;
+    }
+    var id = JSON.stringify([cid, message.mid]) + ':call';
+    var history = loadRaw(cid);
+    if (!history.some(function (m) { return m.mid === message.mid && m.role === 'user'; })) throw new Error('CALL_UNAVAILABLE');
+    if (history.some(function (m) { return m.inviteId === id || m.actionId === id; })) return null;
+    var reply = { mid: uid('mid_'), role: 'assistant', type: 'text', text: '[通话邀请]',
+      time: Date.now(), actionId: id, inviteId: id, senderName: conversation.name };
+    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(cid, history, history.concat(reply));
+    if (!saved || !saved.ok) throw new Error('HISTORY_WRITE_FAILED');
+    if (owns()) {
+      NS.refresh();
+      NS.inviteCall(conversation, plan.callType, owns, function () { return Promise.resolve(); }, { explicit: true });
+    }
+    return reply;
+  }
+
   NS.sendText = async function (text, options) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     text = String(text || '').trim();
@@ -3608,6 +3653,17 @@
       }
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
+    }
+
+    var localCall = explicitRoleCall(conversation, text);
+    if (localCall) {
+      if (current !== conversation || accountIdNow() !== account) return { ok: true, persisted: true, backgrounded: true };
+      try {
+        return { ok: true, persisted: true, reply: await ringRequestedRole(conversation, account, userMessage, localCall) };
+      } catch (error) {
+        await markUserSendFailed(conversationId, userMessage.mid, error.message);
+        return { ok: false, persisted: true, retryMid: userMessage.mid, code: error.message };
+      }
     }
 
     if (!aiConfig().apiKey) {
@@ -3668,6 +3724,17 @@
       return message && message.role === 'user' && String(message.mid) === String(mid);
     });
     if (!target) return { ok: false, code: 'RETRY_TARGET_NOT_FOUND' };
+    var localCall = explicitRoleCall(current, target.text);
+    if (localCall) {
+      try {
+        var callReply = await ringRequestedRole(current, accountIdNow(), target, localCall);
+        await clearUserSendFailed(conversationId, mid);
+        if (viewingConversation(conversationId)) NS.refresh();
+        return { ok: true, retryMid: String(mid), reply: callReply };
+      } catch (error) {
+        return { ok: false, retryMid: String(mid), code: error.message };
+      }
+    }
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY', retryMid: String(mid) };
 
     try {
@@ -3944,6 +4011,7 @@
 
   NS.appendOutgoing = async function (partial) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    var owner = current, account = accountIdNow();
     partial = partial && typeof partial === 'object' ? partial : {};
     var normalized = normalizeOutgoingMessage(partial);
     if (!normalized.ok) return normalized;
@@ -3952,13 +4020,48 @@
       message.text = String(message.duration || message.voiceDuration || 0) + ' SEC';
     }
     try {
-      await appendMessages(current.id, [message]);
+      await appendMessages(owner.id, [message]);
       NS.refresh();
+      if (owner.type === 'role' && message.type === 'packet') {
+        global.setTimeout(function () { claimRolePacket(owner, account, message.mid).catch(function () {}); }, 900);
+      }
       return { ok: true, message: message };
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
   };
+
+  // Single-role outgoing packet: only its actual recipient may claim it,
+  // and claiming never credits the sender or touches the wallet a second time.
+  async function claimRolePacket(owner, account, mid) {
+    function owns() {
+      return current === owner && owner.type === 'role' && accountIdNow() === account &&
+        !NS.chatSettings(owner.id).blocked && !!findCharacter(owner.id);
+    }
+    if (!owns()) return null;
+    var history = loadRaw(owner.id);
+    var index = mid ? history.findIndex(function (m) { return m.mid === mid; }) : history.length - 1;
+    var card = history[index];
+    if (!card || card.role !== 'user' || card.type !== 'packet' || !card.paymentId ||
+        card.senderId !== 'user' || card.opened || card.remainingShares !== 1 ||
+        (Array.isArray(card.claims) && card.claims.length)) return null;
+    var amount = Number(card.amount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 99999) return null;
+    var role = findCharacter(owner.id);
+    var name = String(role.name || owner.name);
+    var updated = Object.assign({}, card, { opened: true, packetStatus: '已领取',
+      remainingShares: 0, remainingAmount: 0, claims: [{ memberId: String(owner.id),
+        name: name, isUser: false, amount: amount, at: Date.now(), claimId: card.paymentId + ':recipient' }] });
+    var next = history.slice();
+    next[index] = updated;
+    var receipt = { mid: uid('mid_'), role: 'system', type: 'sys',
+      text: name + '领取了我的红包', time: Date.now() };
+    next.push(receipt);
+    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, history, next);
+    if (!saved || !saved.ok) return null;
+    if (owns()) NS.refresh();
+    return receipt;
+  }
 
   // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
   function normalizeGroupPacketState(card) {
@@ -4082,7 +4185,7 @@
         var singleNext = list.slice();
         singleNext[singleNext.indexOf(card)] = Object.assign({}, card, { opened: true, packetStatus: '已领取' });
         singleNext.push({ mid: uid('mid_'), role: 'system', type: 'sys', time: Date.now(),
-          text: '[ 你已领取 ' + (card.senderName || card.name || owner.name) + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
+          text: '我领取了' + (card.senderName || card.name || owner.name) + '的' + (card.type === 'packet' ? '红包' : '转账') });
         var singleSaved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, list, singleNext);
         if (current === owner && accountIdNow() === account) NS.refresh();
         return !!(singleSaved && singleSaved.ok);
@@ -4127,17 +4230,20 @@
 
   NS.markPacketOpened = async function (mid) {
     if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
-    var name = current.name;
+    var owner = current;
+    var name = owner.name, kind = '红包';
     var result = await commitMutation(mid, function (message) {
       if (!message || (message.type !== 'packet' && message.type !== 'transfer')) return false;
       if (message.opened || message.paymentId) return false;
+      kind = message.type === 'transfer' ? '转账' : '红包';
+      name = message.senderName || message.name || name;
       message.opened = true;
       if (message.packetStatus === '待领取' || !message.packetStatus) message.packetStatus = '已领取';
       return true;
     });
     if (result && result.ok) {
       try {
-        await appendMessages(current.id, [{ mid: uid('mid_'), role: 'system', type: 'sys', text: '[ 你已领取 ' + name + ' 的模拟红包 ]', time: Date.now() }]);
+        await appendMessages(owner.id, [{ mid: uid('mid_'), role: 'system', type: 'sys', text: '我领取了' + name + '的' + kind, time: Date.now() }]);
         NS.refresh();
       } catch (_) {}
     }
@@ -4293,6 +4399,10 @@
 
   NS.generate = async function () {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
+    try {
+      var claim = await claimRolePacket(current, accountIdNow());
+      if (claim) return { ok: true, reply: claim };
+    } catch (_) { /* Fall back to the normal generation path if no local claim committed. */ }
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
     try {
       var reply = await runGeneration({ text: '' });

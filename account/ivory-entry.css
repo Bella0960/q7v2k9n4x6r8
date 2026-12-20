@@ -167,3 +167,119 @@ body:before{content:none}
 .ivory-entry #loginForm .password-field{display:flex;width:100%;min-width:0;box-sizing:border-box}
 .ivory-entry #loginForm .password-field input{min-width:0;width:0;flex:1 1 0}
 .ivory-entry #loginForm .password-field .password-toggle{flex:0 0 43px}
+
+
+/* Component base rules ported from the original ivory account stylesheet. */
+.ivory-entry .back-button {
+  width: auto;
+  min-width: 54px;
+  height: 34px;
+  padding: 0 12px;
+  margin: 0 0 24px;
+  border: 1px solid #e2e3e6;
+  border-radius: 10px;
+  color: #686b72;
+  background: rgba(255,255,255,.8);
+  font-size: 11px;
+  transition: background .2s ease, border-color .2s ease;
+}
+.ivory-entry .back-button:active { background: #fff; border-color: #cfd1d6; }
+.ivory-entry .password-toggle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #9a9da4;
+}
+.ivory-entry .password-toggle svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ivory-entry .password-toggle .eye-slash { display: block; }
+.ivory-entry .password-toggle[aria-pressed="true"] .eye-slash { display: none; }
+.ivory-entry .notice-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 13px;
+  color: #b63b42;
+  background: #fbf5f5;
+  border: 1px solid #eedfe0;
+  border-radius: 12px;
+  font-size: 10px;
+  line-height: 1.7;
+}
+.ivory-entry .red-mark {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--danger);
+  font-size: 11px;
+  font-weight: 700;
+}
+.ivory-entry .notice-link { border: 0; padding: 0; white-space: nowrap; background: transparent; color: #a83239; text-decoration: underline; font-size: 10px; }
+.ivory-entry .quiet-note { margin: 16px 0 0; color: #92959c; font-size: 11px; line-height: 1.7; text-align: center; }
+.ivory-entry .creator-contact-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c94b50;
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+.ivory-entry .state-icon {
+  width: 62px;
+  height: 62px;
+  margin: 0 auto 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 19px;
+  font-size: 25px;
+  font-weight: 500;
+}
+.ivory-entry .success-icon { color: #fff; background: #41444b; }
+.ivory-entry .blocked-icon { color: var(--danger); background: #fff0f0; border: 1px solid #f5d7d9; }
+.ivory-entry .blocked-label { color: var(--danger); font-size: 12px; font-weight: 650; margin-bottom: 10px; }
+body:has(#ivoryApp) .legal-dialog {
+  width: min(calc(100% - 36px), 430px);
+  padding: 25px;
+  border: 1px solid #e4e5e8;
+  border-radius: 19px;
+  color: var(--ink);
+  background: rgba(255,255,255,.98);
+  box-shadow: 0 20px 70px rgba(20,22,28,.16);
+}
+body:has(#ivoryApp) .legal-dialog h2 { margin: 0 0 15px; font-size: 21px; }
+body:has(#ivoryApp) .legal-dialog p { color: #62656e; font-size: 12px; line-height: 1.85; }
+body:has(#ivoryApp) .dialog-close { float: right; width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f1f2f4; font-size: 20px; }
+body:has(#ivoryApp) .legal-dialog::backdrop { background: rgba(18,20,25,.34); }
+.ivory-entry .form .password-field input { min-width:0; width:0; flex:1 1 0; }
+.ivory-entry .form .password-field .password-toggle { flex:0 0 43px; }
+.ivory-entry .notice-line { flex-wrap:wrap; border-color:#e9ddd5; background:#fffaf8a8; color:#887f79; }
+.ivory-entry .code-row { min-width:0; }
+.ivory-entry .code-row input { flex:1 1 0; width:0; padding-inline:12px; }
+.ivory-entry .code-row .button-code { flex:0 0 auto; max-width:45%; white-space:normal; }
+.ivory-entry #qaEnrollment > summary { cursor:pointer; color:var(--muted); margin:16px 0; }
+.ivory-entry #qaInviteSlot #qaEnrollment > summary { display:none; }
+body:has(#ivoryApp) .dialog-close { min-width:44px; min-height:44px; }
+@media (min-width:561px) {
+  body:has(#ivoryApp) { flex-direction:column; align-items:center; justify-content:flex-start; }
+  body:has(#ivoryApp) > .page-footer { margin-top:0; }
+}

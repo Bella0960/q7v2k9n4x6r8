@@ -266,6 +266,50 @@ var MaskSystem = {
         return this.getActiveIdentity(baseProfile).profile;
     },
 
+    _writeCheckedIdentity: function (entries) {
+        var previous = [];
+        try {
+            for (var i = 0; i < entries.length; i++) {
+                var entry = entries[i];
+                previous.push([entry[0], localStorage.getItem(entry[0])]);
+                localStorage.setItem(entry[0], entry[1]);
+                if (localStorage.getItem(entry[0]) !== entry[1]) throw new Error('identity write failed');
+            }
+            return true;
+        } catch (_) {
+            previous.reverse().forEach(function (entry) {
+                try {
+                    if (localStorage.getItem(entry[0]) === entry[1]) return;
+                    if (entry[1] === null) localStorage.removeItem(entry[0]);
+                    else localStorage.setItem(entry[0], entry[1]);
+                } catch (_) {}
+            });
+            return false;
+        }
+    },
+
+    // Edit only persona aliases for the identity that opened the editor.
+    // This keeps other masks, photos and profile fields intact, including empty persona.
+    saveActivePersona: function (text, expectedId, expectedPersona) {
+        var next = typeof text === 'string' ? text.trim() : '';
+        if (typeof text !== 'string' || next.length > 3000) return false;
+        var profile = this._readProfile();
+        var identity = this.getActiveIdentity(profile);
+        if (String(expectedId || '') !== identity.maskId ||
+            String(expectedPersona || '') !== this._profileIdentity(identity.profile).persona) return false;
+        var masks = this.getMasks();
+        var changes = [];
+        if (identity.maskId) {
+            var index = masks.findIndex(function (m) { return m && String(m.id) === identity.maskId; });
+            if (index < 0) return false;
+            masks[index] = Object.assign({}, masks[index], { persona: next, about: next, updatedAt: Date.now() });
+            changes.push([this.MASKS_KEY, JSON.stringify(masks)]);
+        }
+        profile = Object.assign({}, profile, { about: next, persona: next, updatedAt: new Date().toISOString() });
+        changes.push(['myProfile', JSON.stringify(profile)]);
+        return this._writeCheckedIdentity(changes);
+    },
+
     // 切换：把目标面具的完整身份资料写入 myProfile，并清理上一面具遗留字段
     applyMask: function (id) {
         var masks = this.getMasks();
@@ -274,12 +318,10 @@ var MaskSystem = {
             if (String(masks[i].id) === String(id)) { target = masks[i]; break; }
         }
         if (!target) return false;
-        try { localStorage.setItem(this.ACTIVE_KEY, target.id); } catch (e) {}
         var profile = this._readProfile();
         this._writeIdentityToProfile(profile, this._maskIdentity(target));
         profile.updatedAt = new Date().toISOString();
-        try { localStorage.setItem('myProfile', JSON.stringify(profile)); } catch (e) {}
-        return true;
+        return this._writeCheckedIdentity([['myProfile', JSON.stringify(profile)], [this.ACTIVE_KEY, String(target.id)]]);
     },
 
     // 现有编辑入口保存 myProfile 后，同步到当前激活面具，避免旧面具人设覆盖新设定。

@@ -126,8 +126,30 @@
         }
     }
 
+    // Translate recognized provider codes to fixed local categories only.
+    // Never surface provider text, keys, prompts, account identifiers, or raw response bodies.
+    function classifyProviderLimit(status, body) {
+        if (![402, 403, 429].includes(status)) return '';
+        try {
+            var data = JSON.parse(body);
+            var err = data && data.error;
+            if (!err || typeof err !== 'object') return '';
+            var codes = [err.code, err.type].filter(function (v) { return typeof v === 'string'; })
+                .map(function (v) { return v.trim().toLowerCase(); });
+            if (codes.some(function (v) {
+                return ['insufficient_quota', 'quota_exceeded', 'quota_exhausted',
+                    'billing_hard_limit_reached', 'insufficient_balance', 'credit_balance_too_low'].includes(v);
+            })) return 'quota';
+            if (status === 429 && codes.some(function (v) {
+                return ['rate_limit_exceeded', 'rate_limited', 'rate_limit_error', 'too_many_requests'].includes(v);
+            })) return 'rate_limit';
+        } catch (_) {}
+        return '';
+    }
+
     function isAccessError(error) {
-        return error?.kind === 'http' && [401, 403, 429].includes(error.status);
+        return error?.category === 'quota' || error?.category === 'rate_limit' ||
+            (error?.kind === 'http' && [401, 403, 429].includes(error.status));
     }
 
     function isCapacityError(result) {
@@ -344,7 +366,7 @@
                             detail = (parsed.error && parsed.error.message) || bodyText;
                         } catch (e) { detail = bodyText; }
                         clearAllTimers();
-                        finish({ kind: 'http', status: response.status, detail: detail || response.statusText });
+                        finish({ kind: 'http', status: response.status, category: classifyProviderLimit(response.status, bodyText), detail: detail || response.statusText });
                     });
                 }
 
@@ -387,6 +409,7 @@
                     if (json.error) {
                         var se = new Error((json.error && json.error.message) || JSON.stringify(json.error));
                         se.__streamError = true;   // 标记为流内错误，供 catch 分类
+                        se.__providerCategory = classifyProviderLimit(429, payload);
                         throw se;
                     }
 
@@ -475,7 +498,7 @@
                 } else if (err && err.__emptyReply) {
                     e = { kind: 'empty', detail: err.message };
                 } else if (err && err.__streamError) {
-                    e = { kind: 'stream', detail: err.message || '流式响应异常' };
+                    e = { kind: 'stream', category: err.__providerCategory, detail: err.message || '流式响应异常' };
                 } else {
                     e = { kind: 'network', detail: (err && err.message) || '' };
                 }
@@ -512,9 +535,10 @@
                 signal: opts.signal
             });
             if (!response.ok) {
-                var detail = '';
-                try { detail = String(await response.text() || '').slice(0, 200); } catch (textError) {}
-                return { ok: false, fullText: '', error: { kind: 'http', status: response.status, detail: detail } };
+                var bodyText = '';
+                try { bodyText = String(await response.text() || ''); } catch (textError) {}
+                return { ok: false, fullText: '', error: { kind: 'http', status: response.status,
+                    category: classifyProviderLimit(response.status, bodyText), detail: bodyText.slice(0, 200) } };
             }
             var data = await response.json();
             var choice = data && data.choices && data.choices[0];

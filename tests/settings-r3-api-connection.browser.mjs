@@ -253,6 +253,42 @@ try {
   const finalStatus = await waitStatus(page, 'NOT FOUND|404');
   assert.doesNotMatch(finalStatus, /\/ 24ms|CONNECTED \/ 24/);
 
+  // Touch-visible add entry on a narrow phone; cancel leaves both prior rows intact.
+  await page.setViewportSize({ width: 360, height: 640 });
+  const beforeCreate = await page.evaluate(() => ({
+    rows: JSON.parse(localStorage.api_profiles_v1), active: localStorage.api_active_profile
+  }));
+  await h.locator('#providerTrigger').tap();
+  await h.getByRole('button', { name: /新增预设/ }).tap();
+  await h.locator('#profileAddName').fill('取消时不保存');
+  await h.locator('#profileAddForm [data-add-cancel]').tap();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1)), beforeCreate.rows);
+
+  await h.locator('#providerTrigger').tap();
+  await h.getByRole('button', { name: /新增预设/ }).tap();
+  assert.equal(await h.locator('#profileAddKey').inputValue(), '');
+  await h.locator('#profileAddName').fill('真机备用预设');
+  await h.locator('#profileAddUrl').fill('https://api.mao-test.local/v1');
+  await h.locator('#profileAddKey').fill('synthetic-new-profile');
+  await h.locator('#profileAddModel').fill('model-backup-new');
+  await h.getByRole('button', { name: /保存并切换/ }).tap();
+  const created = await page.evaluate(() => ({
+    rows: JSON.parse(localStorage.api_profiles_v1), active: localStorage.api_active_profile,
+    mirror: JSON.parse(localStorage.api_settings)
+  }));
+  assert.deepEqual(created.rows.slice(0, -1), beforeCreate.rows);
+  assert.equal(created.rows.at(-1).id, created.active);
+  assert.equal(created.mirror.model, 'model-backup-new');
+  assert.equal(await h.locator('#modelName').inputValue(), 'model-backup-new');
+  await enter02(page);
+  await h.locator('#providerTrigger').tap();
+  await h.locator('.holo-option').filter({hasText:'主方案'}).tap();
+  assert.equal(await page.evaluate(() => localStorage.api_active_profile), 'p1');
+  await h.locator('#providerTrigger').tap();
+  await h.locator('.holo-option').filter({hasText:'真机备用预设'}).tap();
+  assert.equal(await h.locator('#apiSecret').inputValue(), 'synthetic-new-profile');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1).length), beforeCreate.rows.length + 1);
+
   const overflow = await page.evaluate(() => {
     const host = document.querySelector('[data-v9-page="02"]');
     return {

@@ -251,6 +251,17 @@
 .holo[inert]{pointer-events:none!important}
 .holo-rename{display:none;position:absolute;bottom:calc(94px + env(safe-area-inset-bottom));color:var(--wine);font:8px var(--mono);letter-spacing:2px;min-height:34px;padding:8px 15px}
 .holo.rename-armed .holo-rename{display:block}
+.holo .holo-list{max-height:min(56dvh,520px);overflow:auto}
+.profile-add-action{position:absolute;top:calc(56px + env(safe-area-inset-top));color:var(--wine);font:10px var(--mono);letter-spacing:1px;min-height:38px;padding:8px 15px}
+#profileAddGlass{padding:12px 24px;z-index:31;max-height:var(--add-viewport,100dvh)}
+#profileAddGlass .glass-panel{max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;transform:none;transition:none}
+#profileAddGlass .glass-title{margin:10px 0 9px}
+#profileAddForm{gap:5px}
+#profileAddForm .field{min-height:31px;padding:4px 0}
+#profileAddForm .form-actions{padding-top:4px}
+:host(.profile-add-open){overflow:hidden!important}
+
+
 `;
   function rewriteProfileName(root, targetId, nextName) {
     var rows = getJSON('api_profiles_v1', null);
@@ -336,6 +347,67 @@
       '<div class="form-actions"><button type="button" data-cancel>[ CANCEL ]</button><button type="submit">[ SAVE ]</button></div>' +
       '</form></div></div>';
     root.append(glass);
+    var addAction = document.createElement('button');
+    addAction.type = 'button';
+    addAction.id = 'profileAddAction';
+    addAction.className = 'profile-add-action';
+    addAction.textContent = '[ ＋ 新增预设 ]';
+    holo.insertBefore(addAction, closeBtn || null);
+    var addGlass = document.createElement('div');
+    addGlass.id = 'profileAddGlass';
+    addGlass.className = 'glass';
+    addGlass.setAttribute('role', 'dialog');
+    addGlass.setAttribute('aria-modal', 'true');
+    addGlass.setAttribute('aria-hidden', 'true');
+    addGlass.setAttribute('aria-labelledby', 'profileAddTitle');
+    addGlass.innerHTML = '<button class="glass-backdrop" type="button" data-add-cancel aria-label="关闭新增预设"></button>' +
+      '<div class="glass-panel"><div class="glass-head"><span>API / PROFILE</span><button type="button" data-add-cancel>[ CLOSE ]</button></div>' +
+      '<h2 class="glass-title" id="profileAddTitle">新增预设</h2>' +
+      '<form class="form" id="profileAddForm" autocomplete="off" novalidate>' +
+      '<label for="profileAddName">预设名称</label><input class="field" id="profileAddName" maxlength="40" required>' +
+      '<label for="profileAddUrl">API 地址</label><input class="field" id="profileAddUrl" type="url" inputmode="url" placeholder="https://…/v1" required>' +
+      '<label for="profileAddKey">API Key</label><input class="field" id="profileAddKey" type="password" autocomplete="new-password" required>' +
+      '<label for="profileAddModel">模型 ID</label><input class="field" id="profileAddModel" autocapitalize="off" required>' +
+      '<p class="form-error" role="alert"></p>' +
+      '<div class="form-actions"><button type="button" data-add-cancel>[ CANCEL ]</button><button type="submit">[ 保存并切换 ]</button></div>' +
+      '</form></div>';
+    root.append(addGlass);
+    var addForm = addGlass.querySelector('form');
+    var addError = addGlass.querySelector('.form-error');
+    var addBaseline = null;
+    function closeAdd() {
+      if (!addGlass.classList.contains('open')) return;
+      addGlass.classList.remove('open');
+      addGlass.setAttribute('aria-hidden', 'true');
+      addGlass.inert = true;
+      profileHost.classList.remove('profile-add-open');
+      addForm.reset();
+      addError.textContent = '';
+      addBaseline = null;
+      try { trigger.focus({ preventScroll: true }); } catch (_) {}
+    }
+    addGlass.inert = true;
+    function fitAddToViewport() {
+      if (!addGlass.classList.contains('open')) return;
+      var viewport = global.visualViewport;
+      if (viewport && viewport.height > 0) addGlass.style.setProperty('--add-viewport', Math.floor(viewport.height) + 'px');
+      stabilizeScroll();
+    }
+    if (global.visualViewport) global.visualViewport.addEventListener('resize', fitAddToViewport);
+    function openAdd() {
+      addForm.reset();
+      addError.textContent = '';
+      addBaseline = [getItem('api_profiles_v1'), getItem('api_active_profile')];
+      stableClose(false);
+      addGlass.inert = false;
+      addGlass.setAttribute('aria-hidden', 'false');
+      addGlass.classList.add('open');
+      profileHost.classList.add('profile-add-open');
+      fitAddToViewport();
+      if (!global.matchMedia || !global.matchMedia('(pointer: coarse)').matches) {
+        try { root.getElementById('profileAddName').focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
     var input = glass.querySelector('#profileRenameInput');
     var error = glass.querySelector('.form-error');
     var form = glass.querySelector('#profileRenameForm');
@@ -349,7 +421,7 @@
     var hostScroll = { top: 0, left: 0 };
     function stabilizeScroll() {
       // 仅在浮层打开期间锁定滚动位置；关闭后必须允许页面正常滚动（否则会打断保存按钮等普通点击的滚动定位）。
-      var locked = isOpen || glass.classList.contains('open');
+      var locked = isOpen || glass.classList.contains('open') || addGlass.classList.contains('open');
       if (!locked) return;
       try {
         var phone = profileHost.closest ? profileHost.closest('.phone') : null;
@@ -473,6 +545,16 @@
     root.addEventListener('click', function (event) {
       var target = event.target;
       if (!target || !target.closest) return;
+      if (target.closest('#profileAddAction')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (isOpen) openAdd();
+        return;
+      }
+      if (target.closest('#profileAddGlass [data-add-cancel]')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        closeAdd();
+        return;
+      }
       if (target.closest('#profileRenameAction')) {
         event.preventDefault(); event.stopImmediatePropagation();
         if (!isOpen) return;
@@ -507,6 +589,42 @@
     }, true);
 
     root.addEventListener('submit', function (event) {
+      if (event.target === addForm) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        if (!addBaseline || !addGlass.classList.contains('open')) return;
+        var name = inputValue(root, 'profileAddName').trim();
+        var base = inputValue(root, 'profileAddUrl').trim();
+        var key = inputValue(root, 'profileAddKey').trim();
+        var model = inputValue(root, 'profileAddModel').trim();
+        var destination = null;
+        try { destination = new URL(base); } catch (_) {}
+        if (!name || !key || !model || !destination || !['https:', 'http:'].includes(destination.protocol) ||
+            destination.username || destination.password) {
+          addError.textContent = '请填写预设名称、有效的 API 地址、API Key 和模型 ID。';
+          return;
+        }
+        var rows = getJSON('api_profiles_v1', null);
+        if (!Array.isArray(rows) || getItem('api_profiles_v1') !== addBaseline[0] ||
+            getItem('api_active_profile') !== addBaseline[1]) {
+          addError.textContent = '预设列表已变化。请关闭后重新打开新增预设。';
+          return;
+        }
+        var id = 'p-' + (global.crypto && typeof global.crypto.randomUUID === 'function'
+          ? global.crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+        var added = { id: id, name: name, provider: 'custom', baseUrl: base, apiKey: key,
+          model: model, temperature: 0.7, maxTokens: 4096 };
+        if (!writeSelection([['api_profiles_v1', JSON.stringify(rows.concat(added))],
+          ['api_settings', JSON.stringify(added)], ['api_active_profile', id]])) {
+          addError.textContent = '新增失败，原有预设未修改。请检查本机存储。';
+          return;
+        }
+        closeAdd();
+        hydrate02(root, controls);
+        root.getElementById('pingStatus').textContent = 'AWAITING TEST';
+        root.getElementById('pingStatus').className = 'ping-status';
+        toast(root, '已新增并启用预设，原预设已保留');
+        return;
+      }
       if (!event.target || event.target.id !== 'profileRenameForm') return;
       event.preventDefault(); event.stopImmediatePropagation();
       var name = String(input.value || '').trim();
@@ -519,6 +637,7 @@
       }
       closeGlass();
       stableClose();
+      bindProfiles(root, controls);
       toast(root, 'PROFILE RENAMED');
     }, true);
 
@@ -562,6 +681,7 @@
     root.addEventListener('keydown', function (event) {
       var target = event.target;
       if (event.key === 'Escape') {
+        if (addGlass.classList.contains('open')) { event.preventDefault(); event.stopImmediatePropagation(); closeAdd(); return; }
         if (glass.classList.contains('open')) { event.preventDefault(); event.stopImmediatePropagation(); closeGlass(); return; }
         if (isOpen) { event.preventDefault(); event.stopImmediatePropagation(); stableClose(); return; }
       }
@@ -577,7 +697,7 @@
     var screen = root.host && root.host.closest ? root.host.closest('[data-integrated-page]') : null;
     if (screen) {
       var obs = new MutationObserver(function () {
-        if (screen.inert) { clearLongPress(); closeGlass(); stableClose(false); }
+        if (screen.inert) { clearLongPress(); closeAdd(); closeGlass(); stableClose(false); }
       });
       obs.observe(screen, { attributes: true, attributeFilter: ['inert'] });
     }

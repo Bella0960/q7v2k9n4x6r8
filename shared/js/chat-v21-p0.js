@@ -995,10 +995,76 @@
       }).filter(function (s) { return s.length > 2; }).join('\n') : '当前对话还没有足迹记录。';
       v21ChatSettingInfo('足迹', text);
     };
-    window.v21R4Mask = function (id) {
-      var masks = readJSON('chat_masks_' + id, []);
-      var text = Array.isArray(masks) && masks.length ? masks.map(function (m) { return '· ' + (m && (m.name || m.title) || ''); }).join('\n') : '当前对话还没有面具设定。面具用于角色在特定场景下的身份与称呼切换。';
-      v21ChatSettingInfo('面具', text);
+    var maskEditor = null;
+    function maskEditorError(message) {
+      var error = document.getElementById('r21MaskError');
+      if (error) error.textContent = message;
+    }
+    window.v21R4Mask = function () {
+      var active = activeConversation(), system = window.MaskSystem;
+      if (!active || active.type !== 'role' || !system || typeof system.saveActivePersona !== 'function') return;
+      var identity = system.getActiveIdentity(), profile = identity.profile || {};
+      var persona = String(profile.about != null ? profile.about : (profile.persona || '')).trim();
+      maskEditor = { conversation: active, maskId: identity.maskId, persona: persona };
+      var masks = system.getMasks().filter(function (m) { return m && m.id != null && String(m.id); });
+      var options = masks.map(function (mask, index) {
+        var selected = String(mask.id) === identity.maskId;
+        return '<button type="button" class="setting-row" data-mask-index="' + index + '" aria-pressed="' + selected +
+          '" onclick="window.v21R21SwitchMask(this.dataset.maskIndex)"><span>' + esc(mask.name || mask.nickname || '面具') +
+          '</span><span class="value">' + (selected ? '[ 使用中 ]' : '[ 切换 ]') + '</span></button>';
+      }).join('');
+      maskEditor.ids = masks.map(function (mask) { return String(mask.id); });
+      showOverlay('<div id="r21MaskEditor"><div class="sysheader"><span>IDENTITY / PERSONA</span><span>面具</span></div>' +
+        '<p class="serif" style="margin:12px 0">当前身份：' + esc(identity.maskName || profile.nickname || profile.name || '本人') + '</p>' +
+        '<label class="archive-field" for="r21SelfPersona">我的人设<textarea id="r21SelfPersona" rows="4" maxlength="3000" placeholder="写下我的性格、背景和说话习惯…">' +
+        esc(persona) + '</textarea></label>' +
+        '<p class="sub">只保存到当前身份。切换面具会切换小手机的当前身份，只影响之后的聊天。</p>' +
+        '<p class="sub" id="r21MaskError" role="status"></p>' +
+        '<div class="actions"><button type="button" onclick="closeOverlay()">[ CLOSE ]</button>' +
+        '<button type="button" class="primary" onclick="window.v21R21SavePersona()">[ 保存人设 ]</button></div>' +
+        '<div style="max-height:24vh;overflow:auto">' + (options || '<p class="sub">当前使用本人资料，还没有可切换的面具。</p>') + '</div>' +
+        '<button type="button" class="close" onclick="window.v21R21ManageMasks()">[ 管理面具 ]</button></div>', true);
+    };
+    function maskAction(requireClean) {
+      var active = activeConversation(), field = document.getElementById('r21SelfPersona'), system = window.MaskSystem;
+      if (!maskEditor || !field || !active || active !== maskEditor.conversation || !system) return null;
+      if (runtime.isBusy && runtime.isBusy(active.id)) { maskEditorError('角色正在回复，请等这条回复结束。'); return null; }
+      var currentIdentity = system.getActiveIdentity();
+      var currentProfile = currentIdentity.profile || {};
+      var old = String(currentProfile.about != null ? currentProfile.about : (currentProfile.persona || '')).trim();
+      if (currentIdentity.maskId !== maskEditor.maskId || old !== maskEditor.persona) {
+        maskEditorError('当前身份或人设已变化。请关闭后重新打开面具。'); return null;
+      }
+      if (requireClean && field.value.trim() !== maskEditor.persona) {
+        maskEditorError('先保存这份人设，或关闭放弃未保存的修改。'); return null;
+      }
+      return { system: system, text: field.value };
+    }
+    function refreshMaskIdentity() {
+      rerenderChatSettings();
+      try { runtime.refresh(); } catch (_) {}
+    }
+    window.v21R21SavePersona = function () {
+      var action = maskAction(false); if (!action) return;
+      if (!action.system.saveActivePersona(action.text, maskEditor.maskId, maskEditor.persona)) {
+        maskEditorError('人设没保存成功。请确认当前身份后重试。'); return;
+      }
+      refreshMaskIdentity();
+      window.v21R4Mask();
+      maskEditorError('人设已保存。');
+    };
+    window.v21R21SwitchMask = function (index) {
+      var action = maskAction(true); if (!action) return;
+      var id = maskEditor.ids[Number(index)];
+      if (!id || id === maskEditor.maskId) return;
+      if (!action.system.applyMask(id)) { maskEditorError('面具未切换，请检查本地保存状态。'); return; }
+      refreshMaskIdentity();
+      window.v21R4Mask();
+      maskEditorError('已切换面具。');
+    };
+    window.v21R21ManageMasks = function () {
+      if (!maskAction(true)) return;
+      location.href = '../../worldbook/mask/mask.html';
     };
 
     window.v21RenderChatSettings = function () {
@@ -1076,7 +1142,7 @@
         pk('moments', '开启', '07', '时刻', ['开启', '关闭']));
       var f07 = folderHtml('07', '聊天工具', 'TOOLS',
         rowHtml('01', '足迹', '[ VIEW ]', 'window.v21R4Footprints(\'' + idJs + '\')') +
-        rowHtml('02', '面具', '[ VIEW ]', 'window.v21R4Mask(\'' + idJs + '\')') +
+        rowHtml('02', '面具', '[ 人设 / 切换 ]', 'window.v21R4Mask()') +
         rowHtml('03', '导出聊天记录', '[ TXT ]', 'window.v21R4ExportChat()'));
       var danger = '<div class="danger-zone"><button type="button" class="danger" onclick="window.v21R4Danger()">[ MANAGE ]</button></div>';
       var html = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Chat Settings</span><span></span></header>' +

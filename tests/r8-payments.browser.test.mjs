@@ -12,6 +12,7 @@ await withChat(['讨论转账和红包', JSON.stringify({type:'transfer',amount:
     await card.waitFor();
     await card.dblclick();
     await page.waitForFunction(n => JSON.parse(localStorage.chat_history_A).filter(m=>m.opened).length===n,index+1);
+    await page.getByText(index ? '我领取了林深的红包' : '我领取了林深的转账', { exact: true }).waitFor();
     await page.reload();
     await card.waitFor();
     assert.match(await card.getAttribute('class'),/opened/);

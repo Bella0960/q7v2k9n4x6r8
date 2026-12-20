@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+const browser = await chromium.launch({ headless: true, executablePath, args: ['--no-sandbox'] });
+const assets = new Map([
+  ['/account/index.html', 'text/html'], ['/account/account.css', 'text/css'],
+  ['/account/ivory-entry.css', 'text/css'], ['/account/account.js', 'application/javascript'],
+  ...['hero', 'ornament', 'leafshadow'].map(name => ['/assets/ivory-mao/' + name + '.webp', 'image/webp']),
+]);
+const pending = { id: 'MAO-TESTTESTTEST0001', username: 'ivory-tester', role: 'user', status: 'pending_invite' };
+const active = { ...pending, status: 'active' };
+const password = 'synthetic-local-sample';
+const invite = 'exampleSyntheticBoundInvite_000001';
+let passed = 0;
+
+async function fixture({ qa, enabled = true, width = 390, failFirstLogin = false, existing = false, admin = false }) {
+  const base = qa ? 'https://preview.mao520.com' : 'https://account-fixture.invalid';
+  const context = await browser.newContext({ viewport: { width, height: 818 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const calls = [];
+  const problems = [];
+  let staged = existing;
+  let session = null;
+  let redeemed = existing;
+  let loginAttempts = 0;
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) {
+      problems.push('unexpected network request: ' + url.origin);
+      return route.abort();
+    }
+    const pathname = url.pathname;
+    if (assets.has(pathname)) return route.fulfill({
+      contentType: assets.get(pathname), body: await readFile(new URL('..' + pathname, import.meta.url)),
+    });
+    if (pathname === '/favicon.ico') return route.fulfill({ status: 204 });
+    if (pathname === '/index.html') {
+      if (session?.status !== 'active') problems.push('desktop visited without an active session');
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Fixture desktop</h1>' });
+    }
+
+    const body = route.request().postDataJSON();
+    if (!pathname.startsWith('/api/')) {
+      problems.push('unexpected path: ' + pathname);
+      return route.fulfill({ status: 404, body: '' });
+    }
+    calls.push(pathname);
+    const success = (json, status = 200) => route.fulfill({ json: { ok: true, ...json }, status });
+    const failure = (code, message, status) => route.fulfill({ json: { ok: false, error: { code, message } }, status });
+    if (pathname === '/api/admin/bootstrap/status') return success({
+      identityMode: qa ? 'delegated' : 'local', qaIdentityCore: qa, signInReady: true,
+      initialized: true, qaEnrollmentReady: qa && enabled,
+    });
+    if (pathname === '/api/accounts/me') return session ? success({ account: session }) : failure('AUTH_REQUIRED', '请登录', 401);
+    const enrollment = qa ? '/api/accounts/enrollment' : '/api/accounts';
+    if (pathname === enrollment + '/email-verification/send' && body.qqEmail === '123456@qq.com') {
+      return success({ sent: true, retryAfter: 60 });
+    }
+    if (pathname === enrollment + '/register' && body.emailCode === '123456' && body.password === password) {
+      staged = true;
+      return success({ account: pending }, 201);
+    }
+    if (pathname === '/api/accounts/login' && body.password === password && staged) {
+      loginAttempts += 1;
+      if (failFirstLogin && loginAttempts === 1) return failure('LOGIN_FAILED', '模拟登录失败', 401);
+      if (qa && !redeemed) problems.push('QA attempted login before activation');
+      session = redeemed ? active : pending;
+      return success({ account: session });
+    }
+    if (pathname === '/api/accounts/enrollment/activate' || pathname === '/api/accounts/invites/redeem') {
+      if (qa ? (session || body.identifier !== pending.id || body.password !== password) :
+        (session?.id !== pending.id || route.request().headers()['x-mao-account-context'] !== pending.id)) {
+        problems.push('wrong identity context during invitation');
+        return failure('AUTH_REQUIRED', '账号未确认', 403);
+      }
+      if (body.inviteCode !== invite) return failure('INVITE_NOT_VALID_FOR_ACCOUNT', '邀请码无效或不属于当前账号', 403);
+      redeemed = true;
+      if (!qa) session = active;
+      return success({ account: active, authorized: true, loginRequired: qa });
+    }
+    problems.push('unexpected API: ' + pathname);
+    return failure('NOT_FOUND', 'fixture route not found', 404);
+  });
+  await page.goto(base + '/account/index.html' + (admin ? '?admin=1' : ''));
+  return { page, context, calls, errors, problems };
+}
+
+async function button(page, selector) { await page.locator(selector).click(); }
+async function screen(page, id, width) {
+  await page.locator('#' + id).waitFor({ state: 'visible' });
+  const dims = await page.evaluate(() => {
+    const activePanel = document.querySelector('.ivory-entry .panel:not([hidden])');
+    return { inner: innerWidth, scroll: document.documentElement.scrollWidth, visible: activePanel.id,
+      hero: document.querySelector('.hero-image').naturalWidth };
+  });
+  assert.equal(dims.visible, id);
+  assert.ok(dims.scroll <= width && dims.inner === width, JSON.stringify(dims));
+  assert.ok(dims.hero > 0, 'original hero must load locally');
+}
+async function register(page) {
+  await button(page, '#welcomePanel [data-panel="registerPanel"]');
+  await page.locator('#registerForm [name="username"]').fill(pending.username);
+  await page.locator('#registerEmail').fill('123456@qq.com');
+  await button(page, '#sendEmailCodeButton');
+  await page.locator('#emailCodeHint').filter({ hasText: /已发送|验证码/ }).waitFor();
+  assert.equal(await page.locator('#sendEmailCodeButton').isDisabled(), true);
+  await page.locator('#registerEmailCode').fill('123456');
+  await page.locator('#registerPassword').fill(password);
+  await page.locator('#registerConfirmPassword').fill(password);
+  await button(page, '#registerForm button[type="submit"]');
+}
+async function checkFixture(f) {
+  assert.deepEqual(f.errors, []);
+  assert.deepEqual(f.problems, []);
+  await f.context.close();
+  passed += 1;
+}
+
+try {
+  for (const width of [360, 375, 390, 393, 412, 430, 600, 768]) {
+    const f = await fixture({ qa: true, width });
+    const { page, calls } = f;
+    await screen(page, 'welcomePanel', width);
+    await register(page);
+    await screen(page, 'invitePanel', width);
+    assert.equal(await page.locator('#pendingAccountId').textContent(), pending.id);
+    assert.equal(await page.locator('#qaInviteSlot #qaEnrollmentIdentifier').inputValue(), pending.id);
+    assert.equal(await page.locator('#inviteForm').isVisible(), false);
+    assert.ok(!calls.includes('/api/accounts/login'));
+    await page.locator('#qaEnrollmentPassword').fill(password);
+    await page.locator('#qaEnrollmentInvite').fill('syntheticWrongInvite000000000000000');
+    await button(page, '#qaEnrollmentForm button[type="submit"]');
+    await page.locator('#qaEnrollmentStatus').filter({ hasText: '邀请码无效' }).waitFor();
+    assert.equal(await page.locator('#qaEnrollmentPassword').inputValue(), '');
+    await page.locator('#qaEnrollmentPassword').fill(password);
+    await page.locator('#qaEnrollmentInvite').fill(invite);
+    await button(page, '#qaEnrollmentForm button[type="submit"]');
+    await screen(page, 'loginPanel', width);
+    await page.locator('#loginError').filter({ hasText: '邀请码已验证' }).waitFor();
+    assert.equal(await page.locator('#loginIdentifier').inputValue(), pending.id);
+    await page.locator('#loginPassword').fill(password);
+    await button(page, '#loginForm button[type="submit"]');
+    await page.getByText('Fixture desktop').waitFor();
+    await checkFixture(f);
+  }
+  for (const failFirstLogin of [false, true]) {
+    const f = await fixture({ qa: false, failFirstLogin });
+    const { page } = f;
+    await register(page);
+    if (failFirstLogin) {
+      await screen(page, 'loginPanel', 390);
+      await page.locator('#loginError').filter({ hasText: '无需重新注册' }).waitFor();
+      await page.locator('#loginPassword').fill(password);
+      await button(page, '#loginForm button[type="submit"]');
+    }
+    await screen(page, 'invitePanel', 390);
+    assert.equal(await page.locator('#qaInviteSlot').isVisible(), false);
+    await page.locator('#inviteCode').fill(invite);
+    await button(page, '#inviteForm button[type="submit"]');
+    await screen(page, 'authorizedPanel', 390);
+    await button(page, '#enterMao');
+    await page.getByText('Fixture desktop').waitFor();
+    await checkFixture(f);
+  }
+  const existing = await fixture({ qa: true, enabled: true, existing: true, admin: true });
+  await screen(existing.page, 'loginPanel', 390);
+  await existing.page.locator('#loginIdentifier').fill(pending.username);
+  await existing.page.locator('#loginPassword').fill(password);
+  await button(existing.page, '#loginForm button[type="submit"]');
+  await existing.page.getByText('Fixture desktop').waitFor();
+  assert.ok(!existing.calls.some(path => path.includes('/enrollment/')));
+  await checkFixture(existing);
+
+  const closed = await fixture({ qa: true, enabled: false });
+  await screen(closed.page, 'loginPanel', 390);
+  assert.equal(await closed.page.locator('#qaEnrollment').isVisible(), false);
+  assert.equal(await closed.page.locator('#loginPanel [data-panel="registerPanel"]').isVisible(), false);
+  assert.ok(!closed.calls.some(path => path.includes('/enrollment/')));
+  await checkFixture(closed);
+  console.log('IVORY_ONBOARDING_BROWSER_PASS ' + passed + ' scenarios');
+} finally {
+  await browser.close();
+}

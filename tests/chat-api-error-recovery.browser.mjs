@@ -158,7 +158,9 @@ async function main() {
       check('401 不自动重试（仅 1 次请求）', requests.length === 1, 'count=' + requests.length);
       check('首次请求使用旧密钥', /bad-secret-key-OLD/.test(requests[0].authorization), requests[0].authorization);
 
+      await page.waitForFunction(() => /身份验证.*401/.test(document.querySelector('#overlay')?.innerText || ''));
       const overlayText1 = await page.evaluate(() => document.querySelector('#overlay')?.innerText || '');
+      check('R21 错误浮层显示 401 和身份验证', /身份验证.*401/.test(overlayText1), overlayText1);
       check('错误浮层不泄露完整密钥', !overlayText1.includes(OLD_KEY), '');
       const stored1 = await page.evaluate((cid) => localStorage.getItem('chat_history_' + cid) || '', CID);
       check('失败记录不写入密钥', !stored1.includes(OLD_KEY), '');
@@ -204,8 +206,15 @@ async function main() {
     // 2) 错误码矩阵：404 / 429 / 402 / 空响应，均失败落库且不自动连发。
     const matrix = [
       { name: '模型不存在 404', expect: /404/, handle: jsonError(404, 'model_not_found', 'no model') },
-      { name: '限流 429', expect: /429/, handle: jsonError(429, 'rate_limit_exceeded', 'slow down') },
-      { name: '额度不足 402', expect: /402/, handle: jsonError(402, 'insufficient_quota', 'quota') },
+      { name: '限流 429', expect: /PROVIDER_RATE_LIMITED/, handle: jsonError(429, 'rate_limit_exceeded', 'slow down') },
+      { name: '额度不足 402', expect: /PROVIDER_QUOTA_EXHAUSTED/, handle: jsonError(402, 'insufficient_quota', 'quota') },
+      { name: '额度不足 429', expect: /PROVIDER_QUOTA_EXHAUSTED/, handle: jsonError(429, 'insufficient_quota', 'provider-private-sentinel') },
+      { name: '非流式额度不足 429', nonStream: true, expect: /PROVIDER_QUOTA_EXHAUSTED/, handle: jsonError(429, 'insufficient_quota', 'provider-private-sentinel') },
+      { name: '流内额度不足', expect: /PROVIDER_QUOTA_EXHAUSTED/, handle: route => route.fulfill({
+        status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' },
+        body: 'data: {"error":{"code":"insufficient_quota","message":"provider-private-sentinel"}}\n\n'
+      }) },
+      { name: '未知 429', expect: /HTTP_429/, handle: jsonError(429, 'other', 'provider-private-sentinel') },
       {
         name: '空响应', expect: /empty|EMPTY_REPLY/i,
         handle: (route) => route.fulfill({
@@ -217,10 +226,17 @@ async function main() {
     ];
     for (const item of matrix) {
       const { ctx, page, requests } = await openPage(browser, port, item.handle);
+      if (item.nonStream) await page.evaluate(cid => localStorage.setItem('chat_stream_' + cid, '0'), CID);
       await send(page, '矩阵-' + item.name);
       const failed = await waitUserFailed(page);
       await page.waitForTimeout(800);
       check(item.name + ' 错误码正确', item.expect.test(failed.reason || ''), JSON.stringify(failed));
+      const expectedLabel = ({'模型不存在 404':'404', '限流 429':'请求太频繁', '额度不足 402':'额度已用完', '额度不足 429':'额度已用完', '非流式额度不足 429':'额度已用完', '流内额度不足':'额度已用完', '未知 429':'没说明是频率限制还是额度不足', '空响应':'没有返回有效文本'})[item.name];
+      await page.waitForFunction(text => (document.querySelector('#overlay')?.innerText || '').includes(text), expectedLabel);
+      const overlay = await page.locator('#overlay').innerText();
+      check(item.name + ' 浮层说明可见', overlay.includes(expectedLabel), overlay);
+      const stored = await page.evaluate(cid => localStorage.getItem('chat_history_' + cid) || '', CID);
+      check(item.name + ' 不泄露服务商详情', !overlay.includes('provider-private-sentinel') && !stored.includes('provider-private-sentinel'), '');
       check(item.name + ' 仅 1 条用户消息', failed.userCount === 1, 'users=' + failed.userCount);
       check(item.name + ' 不自动无限重试（请求<=2）', requests.length <= 2, 'count=' + requests.length);
       await ctx.close();
@@ -231,6 +247,8 @@ async function main() {
       const { ctx, page } = await openPage(browser, port, (route) => route.abort('failed'));
       await send(page, '断网');
       const failed = await waitUserFailed(page);
+      await page.waitForFunction(() => /没连上模型服务/.test(document.querySelector('#overlay')?.innerText || ''));
+      check('断网时浮层说明可见', /没连上模型服务/.test(await page.locator('#overlay').innerText()), '');
       check('断网被标记失败且有网络类错误码', /network|abort|CHAT_SERVICE|Failed/i.test(failed.reason || ''), JSON.stringify(failed));
       await ctx.close();
     }

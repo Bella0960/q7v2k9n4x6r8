@@ -1,135 +1,180 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f7f7f9">
-  <meta name="description" content="MAO 私人空间账号入口">
-  <title>MAO · 私人空间</title>
-  <link rel="stylesheet" href="/account/account.css?v=20261129-verify1">
-  <script src="/account/account.js?v=20261205-qa-enrollment" defer></script>
+  <meta name="theme-color" content="#f9f6f3">
+  <meta name="description" content="MAO 独立账号入口 · 象牙花笺">
+  <title>MAO · 象牙花笺</title>
+  <link rel="stylesheet" href="/account/account.css">
+  <link rel="stylesheet" href="/account/ivory-entry.css?v=20261220-ivory-auth">
+  <script src="/account/account.js?v=20261220-ivory-auth" defer></script>
 </head>
 <body>
-  <main class="account-shell">
-    <header class="masthead">
-      <span class="brand-mark">Mao.</span>
-      <span class="masthead-note">私人空间 · 账号入口</span>
-    </header>
-
-    <section class="panel welcome-panel" id="welcomePanel">
-      <p class="eyebrow">欢迎来到 MAO</p>
-      <h1>给日常留一处<br>属于自己的空间。</h1>
-      <p class="lead">使用专属账号进入你的小手机。新账号需要完成邮箱验证，并使用专属邀请码开启空间。</p>
-      <div class="actions">
-        <button class="button button-primary" type="button" data-panel="registerPanel">创建账号</button>
-        <button class="button button-secondary" type="button" data-panel="loginPanel">已有账号 · 登录</button>
+  <main id="ivoryApp" class="account-shell app ivory-entry" data-view="welcome">
+    <div class="frame-stroke" aria-hidden="true"></div>
+    <div class="floral-shadow" aria-hidden="true"></div>
+    <div class="ornamental-frame" aria-hidden="true"></div>
+    <div class="content">
+      <header class="titlebar" aria-label="MAO 私人空间">
+        <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+        <span class="titlebar-title" id="ivoryWindowTitle">welcome.html — private space</span>
+      </header>
+      <div class="hero">
+        <img class="hero-image" src="/assets/ivory-mao/hero.webp"
+          alt="圆脸小白兔探出信笺，周围环绕浅粉百合、珍珠相框与薄纱" width="771" height="579" decoding="async" fetchpriority="high">
       </div>
-      <p class="footnote">每个账号拥有独立的 MAO 永久 ID。</p>
-    </section>
-
-    <section class="panel form-panel" id="registerPanel" hidden>
-      <button class="back-button" type="button" data-panel="welcomePanel">← 返回</button>
-      <p class="eyebrow">创建新的空间</p>
+      <div class="hairline" aria-hidden="true"></div>
+      <div class="story" aria-live="polite">
+        <div class="kicker" aria-hidden="true"><span class="kicker-star">✧</span><span id="ivoryKicker">PRIVATE SPACE</span><span class="kicker-star">✧</span></div>
+        <h1 id="ivoryHeading">欢迎来到 <span class="latin">MAO</span></h1>
+        <svg class="swash" viewBox="0 0 170 18" aria-hidden="true"><path d="M7 13C36 .5 54 6 72 8c15 2 16 10 29 7 13-3 20-12 45-9 8 1 14 4 17 7" stroke="#b6a69d" stroke-width=".95" stroke-linecap="round" fill="none"/><path d="M82 5c-4 3-4 7 0 10" stroke="#b6a69d" stroke-width=".7" fill="none"/></svg>
+        <p id="ivorySubtitle" class="subtitle">给日常留一处属于自己的空间。</p>
+        <p id="ivoryMeta" class="top-meta" aria-label="Mao.">a place of your own · vol. 01</p>
+      </div>
+      <div class="actions">
+        <section class="panel welcome-panel view" id="welcomePanel">
+  <button class="primary-button" type="button" data-panel="registerPanel" hidden>创建新账号 <span aria-hidden="true" class="ivory-arrow">→</span></button>
+  <button class="text-button" type="button" data-panel="loginPanel">已有账号 · 登录</button>
+  <div class="ivory-welcome-admin"><span aria-hidden="true">✳</span><span>同一入口 · 独立账号</span></div>
+</section>
+        <section class="panel form-panel view" id="registerPanel" hidden>
+      <button class="back-button" type="button" data-panel="welcomePanel" aria-label="返回">返回</button>
+      <div class="eyebrow">CREATE ACCOUNT · 02</div>
       <h1>创建账号</h1>
-      <p class="lead">先确认邮箱归属，再建立永久身份。</p>
-      <form id="registerForm" novalidate>
-        <label for="registerUsername">用户名</label>
-        <input id="registerUsername" name="username" autocomplete="username" minlength="2" maxlength="24" required placeholder="2–24 位字母、数字或符号">
-
-        <label for="registerEmail">QQ 邮箱</label>
-        <input id="registerEmail" name="qqEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="请输入 QQ 邮箱地址">
-        <p class="field-note">验证码将发送到这个邮箱。请填写 QQ 邮箱地址，不是 QQ 数字账号。</p>
-
+      <p class="lead">先建立你的永久身份，再完成邀请码验证。</p>
+      <form id="registerForm" class="form" novalidate>
+        <label>用户名<input name="username" autocomplete="username" minlength="2" maxlength="24" required placeholder="设置用户名"></label>
+        <label>登录密码
+          <span class="password-field">
+            <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="至少 10 位">
+            <button class="password-toggle" type="button" data-password-toggle data-target="registerPassword" aria-label="显示密码" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3 21 21"/></svg>
+            </button>
+          </span>
+        </label>
+        <label>确认密码
+          <span class="password-field">
+            <input id="registerConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="再次输入密码">
+            <button class="password-toggle" type="button" data-password-toggle data-target="registerConfirmPassword" aria-label="显示密码" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3 21 21"/></svg>
+            </button>
+          </span>
+        </label>
+        <label>QQ 邮箱<input id="registerEmail" name="qqEmail" type="email" inputmode="email" autocomplete="email" maxlength="254" required placeholder="请输入 QQ 邮箱地址"></label>
         <label for="registerEmailCode">邮箱验证码</label>
         <div class="code-row">
           <input id="registerEmailCode" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="6 位验证码">
           <button class="button button-code" id="sendEmailCodeButton" type="button">获取验证码</button>
         </div>
         <p class="field-note" id="emailCodeHint" role="status" aria-live="polite">验证码 5 分钟内有效。</p>
-
-        <label for="registerPassword">登录密码</label>
-        <input id="registerPassword" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="至少 10 位">
-
-        <label for="registerConfirmPassword">确认密码</label>
-        <input id="registerConfirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="10" maxlength="128" required placeholder="再次输入密码">
-
-        <div class="notice">
-          <span class="notice-mark" aria-hidden="true">i</span>
-          <p>邮箱验证只用于确认身份。账号创建后，还需要管理员发放的一人一码邀请码才能进入 MAO。</p>
+        <div class="notice-line">
+          <span class="red-mark">!</span>
+          <span>注册后会生成永久 ID；完成专属邀请码验证后才能进入 MAO。</span>
+          <button class="notice-link" type="button" data-legal>授权说明</button>
         </div>
-        <button class="button button-primary submit-button" type="submit">创建并继续</button>
+        <button class="primary-button" type="submit">创建并继续</button>
         <p class="form-error" id="registerError" role="alert" aria-live="polite"></p>
       </form>
-      <button class="text-button" type="button" data-panel="loginPanel">已有账号？直接登录</button>
     </section>
-
-    <section class="panel form-panel" id="loginPanel" hidden>
-      <button class="back-button" type="button" data-panel="welcomePanel">← 返回</button>
-      <p class="eyebrow">欢迎回来</p>
-      <h1>继续你的空间。</h1>
+        <section class="panel form-panel view" id="loginPanel" hidden>
+      <button class="back-button" type="button" data-panel="welcomePanel" aria-label="返回">返回</button>
+      <div class="eyebrow">SIGN IN</div>
+      <h1>欢迎回来。</h1>
       <p class="lead">使用用户名、MAO 永久 ID 或已验证邮箱登录。</p>
-      <form id="loginForm" novalidate>
-        <label for="loginIdentifier">账号</label>
-        <input id="loginIdentifier" name="identifier" autocomplete="username" required placeholder="用户名 / MAO ID / QQ 邮箱">
-        <label for="loginPassword">登录密码</label>
-        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="请输入登录密码">
-        <button class="button button-primary submit-button" type="submit">登录</button>
+      <form id="loginForm" class="form" novalidate>
+        <label>用户名 / MAO 永久 ID<input id="loginIdentifier" name="identifier" autocomplete="username" required placeholder="用户名 / MAO ID / QQ 邮箱"></label>
+        <label>登录密码
+          <span class="password-field">
+            <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="请输入登录密码">
+            <button class="password-toggle" type="button" data-password-toggle data-target="loginPassword" aria-label="显示密码" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3 21 21"/></svg>
+            </button>
+          </span>
+        </label>
+        <button class="primary-button" type="submit">登录</button>
         <p class="form-error" id="loginError" role="alert" aria-live="polite"></p>
       </form>
-      <button class="text-button" type="button" data-panel="registerPanel">还没有账号？创建账号</button>
+      <button class="text-button" type="button" data-panel="registerPanel" hidden>还没有账号？创建账号</button>
+      <div id="qaEnrollmentHome">
       <details id="qaEnrollment" hidden>
         <summary>验证测试邀请码</summary>
-        <form id="qaEnrollmentForm">
+        <form id="qaEnrollmentForm" class="form">
           <label for="qaEnrollmentIdentifier">账号</label>
           <input id="qaEnrollmentIdentifier" name="identifier" autocomplete="username" required>
           <label for="qaEnrollmentPassword">登录密码</label>
           <input id="qaEnrollmentPassword" name="password" type="password" autocomplete="current-password" required>
           <label for="qaEnrollmentInvite">邀请码</label>
-          <input id="qaEnrollmentInvite" name="inviteCode" required>
-          <button class="button button-primary submit-button" type="submit">验证邀请码</button>
+          <input id="qaEnrollmentInvite" name="inviteCode" autocomplete="one-time-code" maxlength="128" required>
+          <button class="primary-button" type="submit">验证邀请码</button>
           <p class="form-error" id="qaEnrollmentStatus" role="status"></p>
         </form>
       </details>
       <a class="text-button" id="creatorBootstrapLink" href="/account/bootstrap.html" hidden>设置 QA 独立账号密码</a>
-    </section>
-
-    <section class="panel state-panel" id="invitePanel" hidden>
-      <p class="eyebrow">身份已建立</p>
-      <h1>你的空间正在等待邀请。</h1>
-      <p class="lead">永久 MAO ID 已生成。请妥善保存，并输入管理员为你发放的专属邀请码。</p>
-      <div class="identity-card">
-        <span>你的 MAO 永久 ID</span>
-        <strong id="pendingAccountId">—</strong>
-        <button class="copy-button" id="copyAccountId" type="button">复制</button>
       </div>
-      <form id="inviteForm" novalidate>
-        <label for="inviteCode">专属邀请码</label>
-        <input id="inviteCode" name="inviteCode" autocomplete="off" required placeholder="粘贴管理员发放的邀请码">
-        <button class="button button-primary submit-button" type="submit">验证并进入</button>
+    </section>
+        <section class="panel form-panel view" id="invitePanel" hidden>
+      <button class="back-button" id="inviteBack" type="button" data-panel="loginPanel" aria-label="返回" hidden>返回</button>
+      <div class="eyebrow">INVITATION · 04</div>
+      <h1>邀请码验证</h1>
+      <p class="lead">你的永久 ID 已创建。请使用管理员发放给你的专属邀请码完成授权。</p>
+      <div class="identity-card">
+        <span>MAO 永久 ID</span>
+        <strong id="pendingAccountId">—</strong>
+        <button type="button" class="copy-button" id="copyAccountId">复制</button>
+      </div>
+      <form id="inviteForm" class="form" novalidate>
+        <label>专属邀请码<input id="inviteCode" name="inviteCode" autocomplete="one-time-code" required maxlength="128" placeholder="输入管理员发放的随机邀请码"></label>
+        <div class="notice-line">
+          <span class="red-mark">!</span>
+          <span>邀请码由管理员发放，并绑定指定账号。不得转售或转让。</span>
+          <button class="notice-link" type="button" data-legal>授权说明</button>
+        </div>
+        <button class="primary-button" type="submit">验证并获得授权</button>
         <p class="form-error" id="inviteError" role="alert" aria-live="polite"></p>
       </form>
+      <div id="qaInviteSlot" hidden></div>
       <button class="text-button" id="logoutPending" type="button">退出当前账号</button>
+      <p class="quiet-note">还没有邀请码？ <button class="creator-contact-link" id="creatorContactButton" type="button">请联系创作者</button></p>
     </section>
-
-    <section class="panel state-panel" id="authorizedPanel" hidden>
-      <p class="eyebrow">邀请验证完成</p>
-      <h1>欢迎进入 MAO。</h1>
-      <p class="lead">你的专属空间已经准备好了。</p>
+        <section class="panel state-panel view" id="authorizedPanel" hidden>
+      <div class="state-icon success-icon" aria-hidden="true">✓</div>
+      <div class="eyebrow">AUTHORIZED</div>
+      <h1>授权成功</h1>
+      <p class="lead">你的 MAO 账号已获得使用资格。</p>
       <div class="identity-card">
-        <span>你的 MAO 永久 ID</span>
+        <span>MAO 永久 ID</span>
         <strong id="authorizedAccountId">—</strong>
       </div>
-      <button class="button button-primary" id="enterMao" type="button">进入小手机</button>
+      <button class="primary-button" type="button" id="enterMao">进入 MAO</button>
     </section>
-
-    <section class="panel state-panel" id="blockedPanel" hidden>
-      <p class="eyebrow">账号状态</p>
-      <h1>当前账号暂不可用。</h1>
-      <p class="lead">账号权限可能已被暂停或撤销。如需协助，请联系 MAO 管理员。</p>
-      <button class="button button-secondary" type="button" data-panel="loginPanel">返回登录</button>
+        <section class="panel state-panel view" id="blockedPanel" hidden>
+      <div class="state-icon blocked-icon" aria-hidden="true">—</div>
+      <div class="blocked-label">已被禁用</div>
+      <h1>您的账号已被禁用</h1>
+      <p class="lead">当前账号无法继续使用 MAO。</p>
+      <button class="text-button" type="button" data-panel="loginPanel">返回登录</button>
     </section>
-
-    <footer class="page-footer">MAO <span>·</span> 私人空间</footer>
+      </div>
+      <footer class="footer" aria-label="花笺装饰"><div class="footer-divider" aria-hidden="true">✳</div></footer>
+    </div>
   </main>
+  <dialog id="legalDialog" class="legal-dialog">
+    <button class="dialog-close" type="button" id="closeLegal" aria-label="关闭">×</button>
+    <div class="eyebrow">MAO · ACCESS POLICY</div>
+    <h2>授权说明</h2>
+    <p>MAO 使用资格仅由创作者本人授权。创建账号不代表获得使用资格，必须通过绑定该账号的专属邀请码验证。</p>
+    <p>禁止对 MAO 使用资格进行二次转售、出租、转让或以其他方式向未获授权者提供。</p>
+    <p>未经授权购买资格的用户，请联系创作者本人核实处理。邀请码不得转交给绑定对象以外的账号使用。</p>
+    <button class="primary-button" type="button" id="confirmLegal">我已了解</button>
+  </dialog>
+  <dialog id="creatorContactDialog" class="legal-dialog" aria-labelledby="creatorContactTitle">
+    <button class="dialog-close" type="button" id="closeCreatorContact" aria-label="关闭">×</button>
+    <div class="eyebrow">CONTACT CREATOR</div>
+    <h2 id="creatorContactTitle">联系创作者</h2>
+    <p>小红书作者：<strong>如果我有两颗心脏</strong>。在小红书搜索 ID <strong>5549576442</strong>，认准这个昵称。</p>
+    <button class="primary-button" type="button" id="confirmCreatorContact">我知道了</button>
+  </dialog>
+  <footer class="page-footer">MAO <span>·</span> PRIVATE ACCOUNT ACCESS</footer>
 </body>
 </html>

@@ -1046,6 +1046,22 @@
     var pendingRetryMid = null;
     function reportChatError(code, retryMid) {
       var messages = {
+        HTTP_401: '服务商未通过身份验证（401）。请在「AI 与连接」核对当前预设的 API Key。',
+        HTTP_403: '服务商拒绝访问（403）。请检查当前预设的账号或模型权限。',
+        HTTP_402: '服务商返回付款或额度错误（402）。请检查该服务商账户的余额或额度。',
+        HTTP_404: '找不到服务地址或模型（404）。请核对当前预设的 API 地址和模型。',
+        PROVIDER_QUOTA_EXHAUSTED: '当前模型服务的额度已用完。你的消息已保存；补充额度或换到有额度的预设后，再重试这条。',
+        PROVIDER_RATE_LIMITED: '模型服务请求太频繁（429）。你的消息已保存，等一会儿再重试这条。',
+        HTTP_429: '模型服务返回 429，但没说明是频率限制还是额度不足。请先查看服务商用量，不用反复重试。',
+        HTTP_400: '服务商拒绝了请求（400）。请用「测试生成」检查当前预设是否兼容。',
+        network: '手机没连上模型服务。请先用当前预设的「测试生成」确认连接。',
+        abort: '生成请求中断或超时。你的消息没有重复发送，可以稍后重试。',
+        stream: '模型的流式回复未能读取。可以先在当前预设试一次「测试生成」。',
+        config: '本次生成未通过配置或页面授权检查。请重新打开聊天页后检查当前预设。',
+        capacity: '模型暂时无法接收请求。请等一会儿再试。',
+        FINAL_PAYLOAD_BUDGET: '聊天内容超过模型请求上限。请减少挂载的内容后重试。',
+        PRE_DISPATCH_DENIED: '发送前校验未通过，本次没有把聊天请求发给模型。',
+        empty: '模型没有返回有效文本，本轮回复未写入。',
         MISSING_API_KEY: '还没有配置可用的 API Key。你的消息已经保存，配置后可继续生成回复。',
         CHARACTER_NOT_FOUND: '没有找到当前角色档案，已停止生成；消息保存未受影响。',
         GROUP_NOT_FOUND: '没有找到当前群资料，已停止生成；消息保存未受影响。',
@@ -1057,8 +1073,9 @@
         TRANSLATION_SAVE_FAILED: '译文未能保存，请重试。',
         HISTORY_WRITE_FAILED: '聊天记录没有通过安全写入校验，输入内容已保留。'
       };
-      var text = Object.prototype.hasOwnProperty.call(messages, code)
-        ? messages[code] : '聊天服务暂时不可用，请稍后再试。';
+      var text = Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] :
+        /^HTTP_5\d\d$/.test(String(code)) ? '模型服务商暂时异常（' + String(code).slice(5) + '），请稍后再试。' :
+        '聊天服务暂时不可用，请稍后再试。';
 
       var canRetry = retryMid && runtime && typeof runtime.retryMessage === 'function' &&
         code !== 'HISTORY_WRITE_FAILED' && code !== 'CHARACTER_NOT_FOUND' &&
