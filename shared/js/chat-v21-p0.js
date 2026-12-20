@@ -1090,6 +1090,7 @@
       page.innerHTML = html;
       var card = page.querySelector('#p-chatSettings .profile-sheet, .profile-sheet');
       if (card) card.dataset.identity = 'self';
+      if (window.v21LoadSettingsCover) window.v21LoadSettingsCover();
       var drawer = page.querySelector('.folder.settings-index-root > .drawer');
       if (drawer) { drawer.inert = false; drawer.setAttribute('aria-hidden', 'false'); }
     };
@@ -3130,6 +3131,7 @@
       function currentKeyFor(surface) {
         if (surface === 'moments') return 'moments_cover_bg';
         if (surface === 'offline') return 'offline_scene_bg_' + cid();
+        if (surface === 'chatSettings') return 'role_cover_' + cid();
         if (surface === 'groupSettings') return 'group_cover_' + cid();
         if (surface === 'chat') return 'chat_bg_' + cid();
         return '';
@@ -3137,7 +3139,8 @@
       function elFor(key) {
         if (key === 'moments_cover_bg') return document.querySelector('#p-moments .moment-cover > .photo');
         if (key.indexOf('offline_scene_bg') === 0) return document.querySelector('#p-offline .scene-bg');
-        if (key.indexOf('group_cover_') === 0) return document.getElementById('groupCover');
+        if (key === 'role_cover_' + cid()) return document.querySelector('#p-chatSettings .hero > .photo');
+        if (key === 'group_cover_' + cid()) return document.getElementById('groupCover');
         return null;
       }
       function rememberOrig(el) {
@@ -3191,6 +3194,7 @@
           return data || '';
         });
       }
+      window.v21LoadSettingsCover = function () { return loadInto('role_cover_' + cid()); };
       function preload() {
         var c = cid();
         ['moments_cover_bg', 'offline_scene_bg_' + c].forEach(loadInto);
@@ -3276,7 +3280,7 @@
         var input = document.getElementById('r4BgFile');
         if (input) { input.value = ''; input.click(); }
       }
-      function readAndPreview(file) {
+      function readAndPreview(file, onCover) {
         if (!file) return;
         if (!/^image\//i.test(file.type || '')) { try { toast('请选择图片文件'); } catch (_) {} return; }
         var reader = new FileReader();
@@ -3294,6 +3298,7 @@
               canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
               out = canvas.toDataURL('image/jpeg', 0.86);
             } catch (_) { out = String(reader.result || ''); }
+            if (onCover) { onCover(out); return; }
             state4.draft = out;
             state4.selected = '';
             state4.touched = true;
@@ -3346,7 +3351,29 @@
       window.v21R4BgSave = saveDraft;
       window.v21R4BgReset = resetKey;
 
+      // Covers use the existing image reader without opening the wallpaper editor.
+      function chooseCover(key) {
+        var owner = r5CoverOwner();
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.onchange = function () {
+          readAndPreview(input.files[0], async function (data) {
+            if (owner !== r5CoverOwner()) return;
+            var ok = await writeKey(key, data);
+            if (owner !== r5CoverOwner()) return;
+            if (!ok) { toast('封面保存失败'); return; }
+            CACHE[key] = data;
+            applyKey(key, data);
+          });
+        };
+        input.click();
+      }
+      function r5CoverOwner() {
+        return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || '') + ':' + cid();
+      }
       var SURFACES = [
+        ['#p-chatSettings .hero', 'chatSettings', '对话设置封面'],
         ['.group-cover', 'groupSettings', '群聊设置顶部背景'],
         ['#p-moments .moment-cover', 'moments', '朋友圈封面']
       ];
@@ -3359,7 +3386,7 @@
             var page = el.closest('.page');
             if (page.classList.contains('active') && !el.closest('#overlay')) {
               e.preventDefault(); e.stopPropagation();
-              openPicker(currentKeyFor(SURFACES[i][1]), SURFACES[i][2]);
+              chooseCover(currentKeyFor(SURFACES[i][1]));
               return;
             }
           }
