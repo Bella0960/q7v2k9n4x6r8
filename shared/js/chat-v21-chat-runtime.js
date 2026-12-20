@@ -2096,7 +2096,51 @@
     return applied;
   }
 
+  NS.anniversaryDays = function (dateStr) {
+    if (!dateStr) return '';
+    var target = new Date(dateStr + 'T00:00:00');
+    if (isNaN(target.getTime())) return '';
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    var diff = Math.round((target - today) / 86400000);
+    if (diff > 0) return '还有 ' + diff + ' 天';
+    if (diff < 0) return '已过去 ' + Math.abs(diff) + ' 天';
+    return '就是今天';
+  };
+
   // Read only a complete, new model response. Never scan prose, history or stream fragments.
+  function specialReply(wire) {
+    if (!wire || !['location','gift','anniversary','narration','music'].includes(wire.type)) return null;
+    var type = wire.type;
+    var extra = {location:'address', anniversary:'date', music:'artist'}[type];
+    if (Object.keys(wire).some(function (k) { return k !== 'type' && k !== 'text' && k !== extra; }) ||
+        typeof wire.text !== 'string' || !wire.text.trim() || wire.text.length > 160 ||
+        (extra && wire[extra] != null && (typeof wire[extra] !== 'string' || wire[extra].length > 160))) {
+      throw Error('INVALID_SPECIAL_MESSAGE');
+    }
+    var text = wire.text.trim(), partial = {type:type, text:text};
+    if (type === 'location') {
+      partial.address = partial.coord = wire.address || text;
+      partial.location = {virtual:true, name:text, description:wire.address || ''};
+    } else if (type === 'anniversary') {
+      var date = new Date(wire.date + 'T00:00:00Z');
+      if (!/^\d{4}-\d\d-\d\d$/.test(wire.date) || !Number.isFinite(date.getTime()) ||
+          date.toISOString().slice(0,10) !== wire.date) throw Error('INVALID_ANNIVERSARY');
+      partial.date = wire.date;
+      partial.daysText = NS.anniversaryDays(wire.date);
+    } else if (type === 'music') {
+      partial.trackName = text;
+      partial.artist = wire.artist || '';
+    }
+    var normalized = normalizeOutgoingMessage(partial);
+    if (!normalized.ok) throw Error(normalized.code);
+    var message = normalized.message;
+    delete message.userName;
+    delete message.userMaskId;
+    message.from = 'them';
+    message.role = 'assistant';
+    return message;
+  }
+
   function canSendGroupPacket(group, id) {
     var member = groupMemberList(group).find(function (m) { return String(m.id) === String(id); });
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
@@ -2134,7 +2178,7 @@
         });
         if (regenIndex < 0) throw new Error('REPLAY_TARGET_NOT_FOUND');
         regenTarget = history[regenIndex];
-        if (regenTarget.paymentId || regenTarget.postId || regenTarget.inviteId) throw Error('INVALID_REPLAY_TARGET');
+        if (regenTarget.actionId || regenTarget.paymentId || regenTarget.postId || regenTarget.inviteId) throw Error('INVALID_REPLAY_TARGET');
         if (!regenTarget || (regenTarget.role !== 'assistant' && regenTarget.role !== 'received' && regenTarget.role !== 'ai')) {
           throw new Error('INVALID_REPLAY_TARGET');
         }
@@ -2184,6 +2228,7 @@
       if (!group && !regenTarget) {
         context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
       }
+      if (!group && !regenTarget) context.system += '\n需要发送特殊消息时仅输出单个 JSON 对象，字段 type 和 text。type 可用 location（虚拟地点，可附 address）、gift（虚拟礼物）、anniversary（须附 date，YYYY-MM-DD）、music（可附 artist）、narration（旁白）。不能冒充系统通知。';
       if (group && !regenTarget && !options.groupFollowup && canSendGroupPacket(group, speaker.id)) {
         context.system += '\n发送虚拟群红包时仅输出 JSON 对象，type 为 packet，amount 为正数，text 为祝福语。不得代替用户领取或转账。';
       }
@@ -2298,6 +2343,13 @@
       var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
       var wire;
       try { wire = JSON.parse(fullText); } catch (_) { wire = null; }
+      var special = specialReply(wire);
+      if (special) {
+        if (!actionKey || current !== conversation || accountIdNow() !== generationAccountId ||
+            NS.chatSettings(generationCid).blocked || !findCharacter(generationCid) ||
+            history.some(function (m) { return m && m.actionId === actionKey; })) throw Error('SPECIAL_ACTION_DENIED');
+        fullText = special.text;
+      }
       var moment = wire && wire.type === 'moment';
       if (moment) {
         if (!mayPost || typeof wire.text !== 'string' || !wire.text.trim() || wire.text.length > 280 ||
@@ -2364,7 +2416,7 @@
         clearPaint(conversation, false);
         return null;
       }
-      var invite = allowInvite && (requestedCall || /\[发起语音通话\]\s*$/.test(fullText));
+      var invite = !special && allowInvite && (requestedCall || /\[发起语音通话\]\s*$/.test(fullText));
       if (invite && (current !== conversation || accountIdNow() !== generationAccountId ||
           history.some(function (m) { return m && m.inviteId === actionKey; }))) throw Error('CALL_UNAVAILABLE');
       fullText = fullText.replace(/\[发起语音通话\]/g,'').trim();
@@ -2419,7 +2471,11 @@
         replyMeta.memberId = String(speaker.id);
       }
       var replies;
-      if (moment) {
+      if (special) {
+        special.turnId = turnId;
+        special.actionId = actionKey;
+        replies = [special];
+      } else if (moment) {
         if (!global.navigator.locks) throw Error('MOMENT_LOCK_UNAVAILABLE');
         var publication = await global.navigator.locks.request('maomao-moments-publish', function () {
           var author = findCharacter(generationCid);
@@ -2517,7 +2573,7 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        if (payment || invite || moment) {
+        if (payment || invite || moment || special) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);

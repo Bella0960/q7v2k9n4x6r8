@@ -2762,21 +2762,12 @@
       }
       auditUnavailable('功能', '该入口暂无对应本地业务。');
     };
-    function r4AnniversaryDays(dateStr) {
-      if (!dateStr) return '';
-      var target = new Date(dateStr + 'T00:00:00');
-      if (isNaN(target.getTime())) return '';
-      var today = new Date(); today.setHours(0, 0, 0, 0);
-      var diff = Math.round((target - today) / 86400000);
-      if (diff > 0) return '还有 ' + diff + ' 天';
-      if (diff < 0) return '已过去 ' + Math.abs(diff) + ' 天';
-      return '就是今天';
-    }
+
     window.v21R4SendAnni = function () {
       var nameEl = document.getElementById('r4AnniName'), dateEl = document.getElementById('r4AnniDate'), errEl = document.getElementById('r4AnniError');
       var name = nameEl ? nameEl.value.trim() : '', date = dateEl ? dateEl.value : '';
       if (!name || !date) { if (errEl) errEl.textContent = '请填写纪念日名称与日期。'; return; }
-      runtime.appendOutgoing({ type: 'anniversary', text: name, anniversary: { name: name, date: date, daysText: r4AnniversaryDays(date) } }).then(function (saved) {
+      runtime.appendOutgoing({ type: 'anniversary', text: name, anniversary: { name: name, date: date, daysText: runtime.anniversaryDays(date) } }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '未保存，请重试。'; return; }
         closeOverlay(); toast('纪念日已发送');
       }).catch(function () { if (errEl) errEl.textContent = '未保存，请重试。'; });

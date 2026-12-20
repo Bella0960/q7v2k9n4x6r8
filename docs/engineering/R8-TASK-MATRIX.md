@@ -39,3 +39,6 @@ R4 8de09a34 的同一 packet 消息在群聊中保留成员身份。只有群允
 
 ## P0-13 授权补充
 用户已授权通知末尾复用原“04 文字积雪”，覆盖上述待授权记录。chat-v21-p0.js 复用 gt 行，仅追加这一行。页面 class 和 NS.open 存在先后差，r21.html 在两个时点均同步已有雪花层，不增动画。r8-group-snow 检查四栏、三次切换滚动和折叠、G/H/A/G 独立及单实例通过。R7 群设置布局二维码、R8 单聊专项通过。
+
+## P0-14 已归档组件
+R21 specialMessageHTML、specialDetail、acceptGift、normalizeOutgoingMessage 原有组件和交互复用，日期算法从 p0 移至同一 runtime 供双方调用。r8-special 模拟正式聊天发虚拟地点、纪念日、礼物、音乐及旁白并刷新通过。位置不获取设备定位。未开放系统分隔、用户权限或亲属额度。R6/R7 交接、候选历史、feat/chat-call-live-ui、fix/CALL-UI-ROUTE、两个 archive-v19、v19-mobile、qa/v19-comparison 六条远端历史分支未找到独立 Special Messages / ACTION CENTER 完整 HTML，缺件仅阻塞未归档部分。
