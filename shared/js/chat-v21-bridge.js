@@ -966,15 +966,29 @@
       })).catch(function (error) { callClient=null;throw error; });
       return callClient;
     }
-    runtime.inviteCall = async function (conversation) {
+    var invitePending = false;
+    runtime.inviteCall = async function (conversation, requested, owns, decline) {
+      if (invitePending) return;
+      invitePending = true;
+      function allowed() {
+        return runtime.current() === conversation && conversation.type === 'role' && owns() &&
+          localStorage.call_ai_initiate === 'true' && localStorage.call_dnd !== 'true';
+      }
       try {
-        await loadCallClient();
-        if (runtime.current()!==conversation || conversation.type!=='role' ||
-            localStorage.call_ai_initiate!=='true' || localStorage.call_dnd==='true') return;
-        window.MAOMAOCallExperience.invite(conversation.entity,function (kind) {
-          if (runtime.current()===conversation) window.startCall(kind);
+        if (requested && window.v21StartCall) {
+          await new Promise(function (resolve) { setTimeout(resolve, 2400); });
+          if (allowed() && !localStorage.getItem('mao_call_session')) window.v21StartCall(requested, { incoming: true });
+          return;
+        }
+        await Promise.all([loadCallClient(), new Promise(function (resolve) { setTimeout(resolve, 2400); })]);
+        if (!allowed()) return;
+        window.MAOMAOCallExperience.invite(conversation.entity, function (kind) {
+          if (allowed()) window.v21StartCall(kind, { accepted: true });
+        }, function (kind) {
+          if (allowed()) decline(kind).catch(function () { window.toast('通话记录保存失败'); });
         });
       } catch (_) { if (window.toast) window.toast('来电服务暂不可用'); }
+      finally { invitePending = false; }
     };
     var originalStartCall = window.startCall;
     window.startCall = function (kind) {

@@ -452,6 +452,8 @@
     var params = new URLSearchParams({
       id: String(active.id), name: name, type: kind === 'video' ? 'video' : 'voice'
     });
+    if (options && options.incoming) params.set('mode', 'incoming');
+    if (options && options.accepted) params.set('accepted', '1');
     closeMatrix(); closeOverlay();
     location.href = '../call/' + (kind === 'video' ? 'video-call.html' : 'voice-call.html') + '?' + params.toString();
   };

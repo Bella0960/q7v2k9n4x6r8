@@ -1,7 +1,7 @@
 /* 语音 / 视频通话 —— 交互逻辑移植自用户签收原稿 V19-R21(2).html
  * 原稿函数：startCall(type) / endCall() / callSend(e) / 输入框 focus→.typing
  * 保留的业务接线（不改视觉）：角色昵称头像读取、接通计时、取消/挂断、通话记录写入、返回原聊天。
- * 不伪造 AI 回复、不伪装真实音视频连接：本机没有实时通话通道时只记录用户发出的文字。
+ * 不伪造 AI 回复、不伪装真实音视频连接：文字请求走正式聊天服务，音频使用现有 TTS。
  */
 (function () {
   'use strict';
@@ -110,6 +110,41 @@
     var inm = $('#incomingName'); if (inm) inm.textContent = name;
   }
 
+    function toastCall(text) {
+      var old = document.querySelector('.r4-call-toast'); if (old) old.remove();
+      var el = document.createElement('div');
+      el.className = 'r4-call-toast'; el.textContent = text;
+      el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(17,17,17,.82);color:#f7f7f7;padding:8px 14px;font:11px "Songti SC","STSong",serif;letter-spacing:1px;z-index:1001;pointer-events:none';
+      document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1600);
+    }
+  var replyController = null;
+  function stopReply() {
+    if (replyController) replyController.abort();
+    replyController = null;
+    if (window.MaomaoTTS) window.MaomaoTTS.stop();
+  }
+  async function reply() {
+    var controller = replyController = new AbortController();
+    try {
+      var text = await window.MaoV21Chat.callReply(roleId, type, snapshotMessages(), controller.signal);
+      if (ended || controller.signal.aborted) return;
+      var host = $('#callMsgs'), line = document.createElement('p');
+      line.className = 'them';
+      line.textContent = text;
+      host.appendChild(line);
+      host.scrollTop = host.scrollHeight;
+      var tts = window.MaomaoTTS;
+      if (!tts || !tts.isConfigured(roleId)) toastCall('语音未配置或已关闭，已显示文字');
+      else {
+        var failed = function () { if (!ended && !controller.signal.aborted) toastCall('语音播放失败，已保留文字'); };
+        tts.speak(text, { roleId: roleId, onState: function (status) { if (status === 'error') failed(); } }).catch(failed);
+      }
+    } catch (error) {
+      if (!ended && !controller.signal.aborted) toastCall(error.message === 'MISSING_API_KEY' ? '请先配置聊天 API' : '通话回复失败，请重试');
+    } finally {
+      if (replyController === controller) replyController = null;
+    }
+  }
   function renderStatus() {
     var s = $('#callStatus');
     if (s) s.textContent = state === 'CALLING' ? 'CALLING' : (state === 'ONGOING' ? 'ONGOING' : 'ENDED');
@@ -160,6 +195,7 @@
   function endCall(byUser) {
     if (ended) return;
     ended = true;
+    stopReply();
     clearSession();
     clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
     var wasConnected = state === 'ONGOING' && connectedAt > 0;
@@ -202,19 +238,23 @@
   function minimizeCall() {
     if (ended || state === 'ENDED') return;
     var input = $('#callInput'); if (input) input.blur();
+    stopReply();
     saveSession(snapshotMessages());
     var query = new URLSearchParams({ chat: roleId, name: name, type: 'role', minCall: '1' });
     location.href = '../v21/r21.html?' + query.toString();
   }
   window.__MAO_MINIMIZE_CALL__ = minimizeCall;
 
-  /* ---------- 原稿 callSend(e)：只本地追加、滚动到底，不伪造对方回复 ---------- */
+  /* ---------- 原稿 callSend(e)：保留原稿输入与滚动，接通后请求角色回复 ---------- */
   window.callSend = function (event) {
     if (event && event.preventDefault) event.preventDefault();
     var input = $('#callInput');
     var value = input ? input.value.trim() : '';
     if (!value) return;
-    if (state === 'ENDED') return;
+    if (state !== 'ONGOING' || replyController) {
+      toastCall(replyController ? '正在回复，请稍候' : '请等待接通');
+      return;
+    }
     var host = $('#callMsgs');
     if (host) {
       var p = document.createElement('p');
@@ -224,6 +264,7 @@
       host.scrollTop = host.scrollHeight;
     }
     if (input) input.value = '';
+    reply();
   };
 
   /* ---------- 原稿：输入框 focus 给 #callScreen 加 .typing ---------- */
@@ -338,11 +379,13 @@
       box.classList.add('active');
     } else if (!restored) {
       startCall();
+      if (params.get('accepted') === '1') { clearTimeout(connectTimer); connect(); }
     }
 
     try { history.pushState({ call: true }, '', location.href); } catch (_) {}
     window.addEventListener('popstate', function () { if (!ended) endCall(false); });
     window.addEventListener('pagehide', function () {
+      stopReply();
       clearTimeout(connectTimer); clearTimeout(moveTimer); clearInterval(tickTimer);
     });
     document.addEventListener('DOMContentLoaded', syncKeyboard);
@@ -369,13 +412,6 @@
     function apply(data) {
       if (data) { bg.style.backgroundImage = 'url("' + data + '")'; bg.dataset.r4BgApplied = '1'; }
       else { bg.style.backgroundImage = ''; delete bg.dataset.r4BgApplied; }
-    }
-    function toastCall(text) {
-      var old = document.querySelector('.r4-call-toast'); if (old) old.remove();
-      var el = document.createElement('div');
-      el.className = 'r4-call-toast'; el.textContent = text;
-      el.style.cssText = 'position:fixed;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(17,17,17,.82);color:#f7f7f7;padding:8px 14px;font:11px "Songti SC","STSong",serif;letter-spacing:1px;z-index:1001;pointer-events:none';
-      document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1600);
     }
     function readStore(k) {
       var store = window.MAOMAOWallpaperStore;

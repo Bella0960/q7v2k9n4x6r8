@@ -1234,6 +1234,41 @@
 
   // P0-10：角色生成朋友圈使用现有正式 API 请求引擎、当前有效配置与角色上下文。
   // 不调用聊天发送流程，也不写入聊天历史；只返回生成文本供 COMPOSE 编辑区预览/编辑。
+  // Call pages share chat configuration, persona, mask, world book and transport.
+  // Keep the transcript local to the call. Only the final receipt belongs in chat history.
+  NS.callReply = async function (id, kind, transcript, signal) {
+    var character = findCharacter(id), account = accountIdNow(), config = aiConfig();
+    if (!character || NS.chatSettings(id).blocked) throw Error('ROLE_UNAVAILABLE');
+    if (!config.apiKey) throw Error('MISSING_API_KEY');
+    var previous = current, fields, messages;
+    try {
+      current = { id: id, type: 'role', entity: character, name: character.name };
+      var turns = transcript.slice(-20).map(function (item) {
+        return { role: item.from === 'me' ? 'user' : 'assistant', type: 'text', text: item.text };
+      });
+      var recent = loadRaw(id).slice(-12).concat(turns);
+      var context = buildSystemPrompt(character, {
+        recent: recent, text: turns[turns.length - 1].text, group: null, identity: profile(null)
+      });
+      messages = buildApiMessages(recent, context.system + '\n正在进行应用内模拟' +
+        (kind === 'video' ? '视频' : '语音') + '通话。仅回复本轮自然口语，不输出动作、心声或标记，不声称收到真实音视频流。', character);
+      fields = requestFields(config.model, config, id);
+      if (global.PhoneContext && global.PhoneContext.fitChatMessages &&
+          !global.PhoneContext.fitChatMessages(messages, fields, [context.memories || '']).ok) throw Error('CONTEXT_BUDGET');
+    } finally { current = previous; }
+    var service = global.MAOMAOChatService;
+    var result = await (fields.stream ? service.sendTurnStream : service.sendTurn)({
+      apiMessages: messages, requestFields: fields, apiConfig: config, signal: signal, connectMs: 60000
+    });
+    if (signal.aborted || accountIdNow() !== account || !findCharacter(id) || NS.chatSettings(id).blocked) throw Error('OWNER_CHANGED');
+    var stream = result && result.streamResult;
+    if (!stream || !stream.ok) throw Error('CALL_REPLY_FAILED');
+    var text = global.AIResponseParser.chatText(stream.fullText || '');
+    text = global.ChatHeartPolicy.extractMarkers(text).text.trim();
+    if (!text) throw Error('EMPTY_REPLY');
+    return text;
+  };
+
   NS.generateRoleMoment = async function (input) {
     input = input || {};
     var roleId = String(input.roleId == null ? '' : input.roleId).trim();
@@ -2119,8 +2154,13 @@
       if (!group && !regenTarget) {
         context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
       }
-      var allowInvite = !group && global.localStorage.getItem('call_ai_initiate') === 'true';
-      if (allowInvite) context.system += '\n如角色希望发起通话，可在回复末尾附加 [发起语音通话]。';
+      var actionSource = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
+      var actionKey = !group && !regenTarget && actionSource && actionSource.mid &&
+        JSON.stringify([generationCid, actionSource.mid]);
+      var allowInvite = actionKey && global.localStorage.getItem('call_ai_initiate') === 'true';
+      if (allowInvite && global.localStorage.getItem('call_dnd') !== 'true') {
+        context.system += '\n实际来电请整条仅输出 {"type":"call","call":{"type":"voice"}}，视频来电用 video。语音消息不是来电。不得只描述正在呼叫。';
+      }
       if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
         context.system += '\n\n' + global.ChatHeartPolicy.buildPrompt({ isGroupChat: !!group });
       } else {
@@ -2220,6 +2260,14 @@
       }
       var streamResult = result.streamResult || {};
       var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      var wire;
+      try { wire = JSON.parse(fullText); } catch (_) { wire = null; }
+      var requestedCall = wire && wire.type === 'call' && wire.call && wire.call.type;
+      if (requestedCall) {
+        if (!allowInvite || !['voice','video'].includes(requestedCall) ||
+            global.localStorage.getItem('call_dnd') === 'true') throw Error('CALL_UNAVAILABLE');
+        fullText = '[通话邀请]';
+      }
       var payment = streamResult.ok && !group ? incomingPayment(fullText) : null;
       if (payment && regenTarget) throw Error('INVALID_REPLAY_TARGET');
       var parsedHeartMarkers = { text: fullText, hearts: [] };
@@ -2272,7 +2320,9 @@
         clearPaint(conversation, false);
         return null;
       }
-      var invite = allowInvite && /\[发起语音通话\]\s*$/.test(fullText);
+      var invite = allowInvite && (requestedCall || /\[发起语音通话\]\s*$/.test(fullText));
+      if (invite && (current !== conversation || accountIdNow() !== generationAccountId ||
+          history.some(function (m) { return m && m.inviteId === actionKey; }))) throw Error('CALL_UNAVAILABLE');
       fullText = fullText.replace(/\[发起语音通话\]/g,'').trim();
       if (!fullText && invite) fullText = '[通话邀请]';
       if (!fullText) throw Error('EMPTY_REPLY');
@@ -2377,6 +2427,7 @@
           });
         });
       }
+      if (invite) replies[0].inviteId = actionKey;
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
       if (regenTarget) {
         // 重玩：保留旧回复直到新回复成功；在同一历史版本上移除旧回复并写入新回复。
@@ -2400,7 +2451,7 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        if (payment) {
+        if (payment || invite) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);
@@ -2433,7 +2484,15 @@
         lastReply.backgrounded = true;
         return lastReply;
       }
-      if (invite && NS.inviteCall && global.localStorage.getItem('call_dnd') !== 'true') NS.inviteCall(conversation);
+      if (invite && NS.inviteCall && global.localStorage.getItem('call_dnd') !== 'true') NS.inviteCall(conversation, requestedCall, function () {
+        return current === conversation && accountIdNow() === generationAccountId &&
+          !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
+      }, function (kind) {
+        return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
+          call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
+          if (current === conversation) NS.refresh();
+        });
+      });
       feedback('receive');
       clearPaint(conversation, true);
       return lastReply;

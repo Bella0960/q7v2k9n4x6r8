@@ -708,6 +708,7 @@
     if (!character || !character.id || activeSession) return false;
     var roleId = String(character.id);
     var inviteType = defaultCallType();
+    var onDecline = arguments[2];
     if (activeInvitation) {
       if (activeInvitation.roleId === roleId) return true;
       activeInvitation.close();
@@ -747,6 +748,7 @@
       if (!button || !panel.contains(button)) return;
       var action = button.getAttribute('data-invite-action');
       dismiss();
+      if (action === 'decline' && onDecline) onDecline(inviteType);
       if (action === 'accept' && typeof onAccept === 'function') {
         onAccept(inviteType);
         return;
