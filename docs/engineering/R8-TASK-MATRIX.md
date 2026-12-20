@@ -18,3 +18,6 @@ R21 的 runGeneration 原先把模型结果交给 chatText 和拆泡，openPacke
 原稿证据 d30b7d9c（V19-R21(2).html）、549632aa（最小化）。chat-v21-p0.js 覆盖桥接层的旧入口。chat/call/call-shared.js 的 callSend 只写本地。299329cc 引入的 call-overlay.js 是另一个历史聊天入口，保留其默认类型和输入框。
 单聊 type=call、call.type=voice/video 经 chat-v21-chat-runtime.js 完整响应、权限和会话检查并落库，chat-v21-bridge.js 延时 2400ms，经 v21StartCall 转入 voice-call.html / video-call.html 的 #incoming。接通后原 callInput 走同一角色上下文、正式请求服务和 MaomaoTTS，不启动摄像头麦克风。结束和最小化取消请求、停止播放。原稿 DOM/CSS 未改，仅加载依赖。
 本地 Chromium r8-calls 语音 SSE、视频非流式模拟请求，接听、文字往返、面具与角色、挂断记录通过。chat-call-minimize-flow、settings-r3-consumption、r8-payments 通过，chat-call-experience 8/8。待实测真实 TTS、设备权限、跨页竞态和延时边界。未发布。
+
+## 批次三 · P0-09
+chat-v21-chat-runtime.js 仅向匹配明确中文发圈请求的单聊提供 moment + text 动作。发布走 R6 createMomentWithMedia，绕开只应服务 COMPOSE 的发布者选择，按当前角色、会话和来源消息校验及去重，返回 momentShare。仅文本动态，未授权任意外部媒体。r8-moment 从聊天发送到 MOMENTS 刷新回读及 R6 图片、评论和角色生成浏览器回归通过。服务端为模拟，失败与切换待专项。

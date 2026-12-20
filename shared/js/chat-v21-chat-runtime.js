@@ -194,6 +194,10 @@
     var authorId = input.authorId != null && String(input.authorId).trim() ? String(input.authorId) : 'me';
     var isSelf = authorId === 'me';
     var postId = (isSelf ? 'moment_me_' : 'moment_role_') + now.toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    if (!isSelf && input.actionId) {
+      var existing = list.find(function (row) { return row && row.actionId === input.actionId && row.authorId === authorId; });
+      if (existing) return { ok: true, post: existing, duplicate: true };
+    }
     var assetIds = [];
     try {
       for (var i = 0; i < sources.length; i += 1) {
@@ -215,6 +219,7 @@
       var post = buildMomentPost(input, postId, authorId, isSelf, now, {
         images: [], image: '', imageAssetIds: assetIds
       });
+      if (!isSelf && input.actionId) post.actionId = input.actionId;
       try {
         writeMoments([post].concat(list));
       } catch (_) {
@@ -2104,7 +2109,7 @@
         });
         if (regenIndex < 0) throw new Error('REPLAY_TARGET_NOT_FOUND');
         regenTarget = history[regenIndex];
-        if (regenTarget.paymentId) throw Error('INVALID_REPLAY_TARGET');
+        if (regenTarget.paymentId || regenTarget.postId || regenTarget.inviteId) throw Error('INVALID_REPLAY_TARGET');
         if (!regenTarget || (regenTarget.role !== 'assistant' && regenTarget.role !== 'received' && regenTarget.role !== 'ai')) {
           throw new Error('INVALID_REPLAY_TARGET');
         }
@@ -2157,6 +2162,8 @@
       var actionSource = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
       var actionKey = !group && !regenTarget && actionSource && actionSource.mid &&
         JSON.stringify([generationCid, actionSource.mid]);
+      var mayPost = actionKey && /^(?:请|麻烦|帮我|你|能不能|可以|现在|给我|再|来|\s)*(?:发|发布)(?:个|一条|条|一个|一下)?朋友圈/.test(String(actionSource.text || '').trim());
+      if (mayPost) context.system += '\n若同意发布应用内朋友圈，整条仅输出 {"type":"moment","text":"动态正文"}，最多280字。由系统确认发布结果。';
       var allowInvite = actionKey && global.localStorage.getItem('call_ai_initiate') === 'true';
       if (allowInvite && global.localStorage.getItem('call_dnd') !== 'true') {
         context.system += '\n实际来电请整条仅输出 {"type":"call","call":{"type":"voice"}}，视频来电用 video。语音消息不是来电。不得只描述正在呼叫。';
@@ -2262,6 +2269,12 @@
       var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
       var wire;
       try { wire = JSON.parse(fullText); } catch (_) { wire = null; }
+      var moment = wire && wire.type === 'moment';
+      if (moment) {
+        if (!mayPost || typeof wire.text !== 'string' || !wire.text.trim() || wire.text.length > 280 ||
+            Object.keys(wire).some(function (key) { return !['type','text'].includes(key); })) throw Error('INVALID_MOMENT');
+        fullText = '[朋友圈分享]';
+      }
       var requestedCall = wire && wire.type === 'call' && wire.call && wire.call.type;
       if (requestedCall) {
         if (!allowInvite || !['voice','video'].includes(requestedCall) ||
@@ -2375,7 +2388,24 @@
         replyMeta.memberId = String(speaker.id);
       }
       var replies;
-      if (payment) {
+      if (moment) {
+        if (!global.navigator.locks) throw Error('MOMENT_LOCK_UNAVAILABLE');
+        var publication = await global.navigator.locks.request('maomao-moments-publish', function () {
+          var author = findCharacter(generationCid);
+          var latest = loadRaw(generationCid);
+          if (!author || current !== conversation || accountIdNow() !== generationAccountId ||
+              NS.chatSettings(generationCid).blocked || JSON.stringify(latest) !== JSON.stringify(history)) {
+            throw Error('MOMENT_OWNER_CHANGED');
+          }
+          return NS.createMomentWithMedia({ actionId: actionKey, text: wire.text.trim(), authorId: generationCid,
+            author: author.name || speakerName, avatar: author.avatar || author.avatarUrl || '' });
+        });
+        if (!publication.ok || accountIdNow() !== generationAccountId) throw Error('MOMENT_SAVE_FAILED');
+        var post = publication.post;
+        if (history.some(function (m) { return m && m.postId === post.id; })) throw Error('DUPLICATE_MOMENT');
+        replies = [{ mid: uid('mid_'), role: 'assistant', type: 'momentShare', postId: post.id,
+          text: post.content, excerpt: post.content, author: post.author, time: post.time, turnId: turnId }];
+      } else if (payment) {
         var source = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
         if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) {
           throw Error('PAYMENT_OWNER_CHANGED');
@@ -2451,7 +2481,7 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        if (payment || invite) {
+        if (payment || invite || moment) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);
