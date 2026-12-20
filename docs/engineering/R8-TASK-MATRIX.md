@@ -42,3 +42,6 @@ R4 8de09a34 的同一 packet 消息在群聊中保留成员身份。只有群允
 
 ## P0-14 已归档组件
 R21 specialMessageHTML、specialDetail、acceptGift、normalizeOutgoingMessage 原有组件和交互复用，日期算法从 p0 移至同一 runtime 供双方调用。r8-special 模拟正式聊天发虚拟地点、纪念日、礼物、音乐及旁白并刷新通过。位置不获取设备定位。未开放系统分隔、用户权限或亲属额度。R6/R7 交接、候选历史、feat/chat-call-live-ui、fix/CALL-UI-ROUTE、两个 archive-v19、v19-mobile、qa/v19-comparison 六条远端历史分支未找到独立 Special Messages / ACTION CENTER 完整 HTML，缺件仅阻塞未归档部分。
+
+## 中断恢复 · 门禁 49
+运行 50560904491 失败，仅披露 tests/r8-snow.browser.test.mjs。通过在展开动画中提前滚动复现了测试本身的竞态：视口底线 818，行顶 827，驱动点击前滚动 0 → 284。待抽屉完成并确认行可点击才取滚动基线；原有断言保留，增加三次逐次状态和保存值校验。单、群两项复跑通过。未改产品文件。远端具体失败断言未公开。
