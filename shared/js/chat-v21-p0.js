@@ -1168,7 +1168,7 @@
         var enabled = !r4CanonicalSettings(owner).textSnow;
         var changed = r4ApplyGroupSetting(id, key, enabled);
         if (!changed) { toast('群聊设置保存失败'); return; }
-        refreshRuntimeGroup(changed);
+        activeConversation().entity = changed;
         return syncSnowRow('#p-groupSettings', id, enabled);
       }
       if (R4_CANONICAL_GROUP_KEYS[key]) {
@@ -1566,6 +1566,7 @@
       var noticeCount = (Array.isArray(group.notices) ? group.notices.length : 0) + (group.notice ? 1 : 0);
       var cover = group.cover && /^(snow|forest|ridge)$/.test(group.cover) ? group.cover : 'snow';
       var saved = r4GroupRaw(id);
+      saved.textSnow = r4CanonicalSettings(group).textSnow;
       var myNick = String((group.preferences && group.preferences.myNickname) || saved.myNickname || '').trim();
       var handle = String(group.handle || group.wechatId || '').trim();
       var memberHtml = members.length ? members.map(function (member, i) {
@@ -1613,7 +1614,8 @@
         folder('02', '通知', 'NOTIFY',
           gt('pinned', false, '01', '置顶聊天') +
           gt('mute', false, '02', '消息免打扰') +
-          gp('sound', 'CHIME', '03', '消息提示音', ['CHIME', '跟随全局默认', '静音'])) +
+          gp('sound', 'CHIME', '03', '消息提示音', ['CHIME', '跟随全局默认', '静音']) +
+          gt('textSnow', true, '04', '文字积雪')) +
         folder('03', '归档', 'ARCHIVE',
           row('01', '查找聊天记录', '[ SEARCH ]', "go('search')") +
           row('02', '共享文件', '[ FILES ]', "go('files')") +

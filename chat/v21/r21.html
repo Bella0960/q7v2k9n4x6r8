@@ -1152,6 +1152,8 @@ function r3LibraryDetail(i){const f=r3Library[i];if(!f)return;showOverlay(`<div 
  function setTyping(name){typing.textContent=name?'正在输入：'+name:'';typing.hidden=!name;normal.hidden=!!name;}
  function cancel(){if(job){clearTimeout(job.timer);job=null}setTyping('')}
  function syncSnowOnline(){const enabled=state.page==='chat'&&chatSnowEnabled()&&!document.hidden&&!reduced.matches;snow.hidden=!enabled;snow.style.setProperty('--r7-fall',(page.clientHeight+12)+'px')}
+ new MutationObserver(syncSnowOnline).observe(page,{attributes:true,attributeFilter:['class']});
+ window.addEventListener('mao:conversation-open',syncSnowOnline);
  function mark(b,value){b.querySelector('.value').textContent=value?'[ ON ]':'[ OFF ]';b.setAttribute('aria-pressed',String(!!value))}
  function findRow(root,name){return [...root.querySelectorAll('.setting-row')].find(b=>b.firstElementChild?.textContent.trim()===name)}
  // R18: resolve the self card from the existing sample identity record, never the chat peer.

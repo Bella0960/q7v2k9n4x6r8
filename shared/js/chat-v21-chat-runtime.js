@@ -456,6 +456,7 @@
       entity: entity,
       openedAt: Date.now()
     };
+    if (global.dispatchEvent && global.CustomEvent) global.dispatchEvent(new global.CustomEvent("mao:conversation-open"));
     return current;
   };
 
