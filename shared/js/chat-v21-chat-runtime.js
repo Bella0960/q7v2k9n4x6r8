@@ -679,7 +679,8 @@
       view.senderName = senderLabel;
       view.name = senderLabel;
     }
-    if (message.translation) {
+    if (message.translation && (mine || (message.translationLanguage && message.translationLanguage !== 'ZH') ||
+        (NS.needsChineseTranslation(view.text) && message.translation.trim() !== view.text.trim()))) {
       view.translation = message.translation;
       view.translationLanguage = message.translationLanguage;
       view.translationHidden = !!message.translationHidden;
@@ -958,8 +959,20 @@
     });
   };
 
-  NS.saveTranslation = function (mid, translation, language) {
+  NS.needsChineseTranslation = function (raw) {
+    var text = String(raw || '').replace(/https?:\/\/\S+|<[^>]*>/gi, ' ').trim();
+    if (!text || /^\[[^\]]+\]$/.test(text)) return false;
+    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return true;
+    var hasHan = /\p{Script=Han}/u.test(text);
+    var words = text.replace(/\p{Script=Han}/gu, ' ').match(/\p{L}+/gu) || [];
+    if (!hasHan) return words.length > 0;
+    // Do not translate Chinese sentences just because they contain API, AI or TTS.
+    return words.some(function (word) { return !/^[A-Z]{1,6}$/.test(word) && word.length > 1; });
+  };
+
+  NS.saveTranslation = function (mid, translation, language, expectedText) {
     return commitMutation(mid, function (message) {
+      if (expectedText !== undefined && (message.translation || messagePlainText(message) !== expectedText)) return false;
       message.translation = String(translation || '');
       message.translationLanguage = String(language || '');
       message.translationAt = Date.now();
@@ -2159,6 +2172,7 @@
       if (!group && !regenTarget) {
         context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
       }
+      context.system += '\n普通聊天中仅外语气泡可在同一段末尾附 [中译:中文译文]，中文原文不要附译文。';
       var actionSource = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
       var actionKey = !group && !regenTarget && actionSource && actionSource.mid &&
         JSON.stringify([generationCid, actionSource.mid]);
@@ -2457,6 +2471,10 @@
           });
         });
       }
+      replies.forEach(function (item) {
+        if (item.translation && (!NS.needsChineseTranslation(item.text) ||
+            item.translation.trim() === String(item.text).trim())) delete item.translation;
+      });
       if (invite) replies[0].inviteId = actionKey;
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
       if (regenTarget) {

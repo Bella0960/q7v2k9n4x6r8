@@ -2451,22 +2451,10 @@
         var meta = document.querySelector('meta[name="mao-account-id"]');
         if (meta && meta.content) return String(meta.content);
       } catch (_) {}
-      try { if (window.__MAO_ACCOUNT_SCOPE__) return String(window.__MAO_ACCOUNT_SCOPE__); } catch (_) {}
+      try { if (window.__MAO_ACCOUNT_SCOPE__) return String(window.__MAO_ACCOUNT_SCOPE__.accountId || 'default'); } catch (_) {}
       return 'default';
     }
-    function r5LooksForeign(raw) {
-      var text = String(raw || '').trim();
-      if (!text) return false;
-      if (/^\[[^\]]+\]$/.test(text)) return false;
-      var probe = text.replace(/https?:\/\/\S+/gi, ' ').replace(/<[^>]*>/g, ' ');
-      if (/[\u3040-\u30ff]/.test(probe)) return true;
-      if (/[\uac00-\ud7af\u1100-\u11ff]/.test(probe)) return true;
-      var hasHan = /[\u3400-\u4dbf\u4e00-\u9fff]/.test(probe);
-      var latinWords = probe.match(/[A-Za-z]{2,}/g) || [];
-      if (latinWords.length) return true;
-      var latinSingle = (probe.match(/[A-Za-z]/g) || []).length;
-      return !hasHan && latinSingle > 0;
-    }
+    var translationWrites = Promise.resolve();
     var r5AutoAttempts = Object.create(null);
     var r5AutoPending = Object.create(null);
     var r5AutoLastAccount = '';
@@ -2508,7 +2496,7 @@
         if (type !== 'text' && type !== 'post' && type !== '') return;
         if (typeof message.text !== 'string' || !message.text.trim()) return;
         if (message.translation) return;
-        if (!r5LooksForeign(message.text)) return;
+        if (!runtime.needsChineseTranslation(message.text)) return;
         var attemptKey = acct + ':' + cid + ':' + String(message.mid) + ':' + r5MessageHash(message.text);
         if (r5AutoPending[attemptKey]) return;
         var previous = r5AutoAttempts[attemptKey];
@@ -2519,22 +2507,27 @@
         var mid = String(message.mid);
         var sourceText = message.text;
         var accountAtStart = acct;
-        Promise.resolve(runtime.translateText(sourceText, 'ZH')).then(function (result) {
-          delete r5AutoPending[attemptKey];
-          if (!result || result.ok === false || !result.text) return;
+        function stillHere() {
           var now = activeConversation();
-          if (!now || String(now.id) !== cid || r5AccountScope() !== accountAtStart) return;
-          var liveState = window.__MAO_V21_R21_STATE__ || window.state;
-          var liveList = liveState && liveState.messages && liveState.messages[liveState.contact];
-          var live = Array.isArray(liveList) ? liveList.filter(function (x) { return x && String(x.mid) === mid && x.text === sourceText; })[0] : null;
-          if (!live || live.translation) return;
-          if (typeof runtime.saveTranslation === 'function') {
-            runtime.saveTranslation(mid, result.text, 'ZH').then(function (saved) {
-              if (!saved || saved.ok === false) return;
-              try { runtime.refresh(); } catch (_) {}
-            }).catch(function () {});
-          }
-        }).catch(function () { delete r5AutoPending[attemptKey]; });
+          return now && String(now.id) === cid && r5AccountScope() === accountAtStart;
+        }
+        function failed() {
+          if (!stillHere()) return;
+          r5AutoAttempts[attemptKey].failed = true;
+          r5SaveAttempts();
+          toast('翻译失败，长按原文可重试');
+        }
+        Promise.resolve(runtime.translateText(sourceText, 'ZH')).then(function (result) {
+          // Parallel requests may finish together. Serialize only history writes so
+          // two translations cannot compare and replace the same snapshot.
+          translationWrites = translationWrites.catch(function () {}).then(async function () {
+            if (!stillHere()) return;
+            if (!result || !result.ok || !result.text || result.text.trim() === sourceText.trim()) return failed();
+            var saved = await runtime.saveTranslation(mid, result.text, 'ZH', sourceText);
+            if (!saved || (!saved.ok && saved.code !== 'MUTATION_REJECTED')) failed();
+          });
+          return translationWrites;
+        }).catch(failed).finally(function () { delete r5AutoPending[attemptKey]; });
       });
     }
     window.__maoAutoTranslateScan = r5RunAutoTranslation;

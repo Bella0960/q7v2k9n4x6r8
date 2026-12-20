@@ -21,3 +21,6 @@ R21 的 runGeneration 原先把模型结果交给 chatText 和拆泡，openPacke
 
 ## 批次三 · P0-09
 chat-v21-chat-runtime.js 仅向匹配明确中文发圈请求的单聊提供 moment + text 动作。发布走 R6 createMomentWithMedia，绕开只应服务 COMPOSE 的发布者选择，按当前角色、会话和来源消息校验及去重，返回 momentShare。仅文本动态，未授权任意外部媒体。r8-moment 从聊天发送到 MOMENTS 刷新回读及 R6 图片、评论和角色生成浏览器回归通过。服务端为模拟，失败与切换待专项。
+
+## P0-10/11 翻译
+chat-v21-chat-runtime.js 对历史视图和新生成气泡分开处理，中文带 API 等缩写不触发重复中译，保留外语历史。chat-v21-p0.js 原先多个翻译请求同时替换同一历史版本会冲突。现在并行请求、串行按来源正文及 mid 校验写回，失败写入原 attempts 并用现有提示和长按重试。r8-language.browser 模拟中文冗余标记、三气泡的内联及独立翻译、刷新不重复通过。混合语种仍依赖启发式判断，未发现 R7 独立自动翻译开关。
