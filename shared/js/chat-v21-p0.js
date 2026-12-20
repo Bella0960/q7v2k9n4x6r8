@@ -450,7 +450,8 @@
     var role = active.entity;
     var name = roleName(role);
     var params = new URLSearchParams({
-      id: String(active.id), name: name, type: kind === 'video' ? 'video' : 'voice'
+      id: String(active.id), name: name, type: kind === 'video' ? 'video' : 'voice',
+      callId: (options && options.callId) || ('call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8))
     });
     if (options && options.incoming) params.set('mode', 'incoming');
     if (options && options.accepted) params.set('accepted', '1');
@@ -1593,7 +1594,7 @@
       page.innerHTML = '<header class="nav float"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Group Settings</span><span></span></header>' +
         '<div class="scroll">' +
         '<div class="moment-cover group-cover"><button id="groupCover" type="button" class="photo ' + cover + '" style="width:100%" onclick="window.v21CycleGroupCover()" aria-label="更换封面"></button></div>' +
-        '<div class="group-profile"><button type="button" style="position:relative" onclick="window.v21GroupInfo()"><span class="index">G:' + esc(String(id).slice(-3).toUpperCase()) + '</span>' +
+        '<div class="group-profile"><button type="button" style="position:relative" onclick="window.v21PickGroupAvatar()" aria-label="更换群头像"><span class="index">G:' + esc(String(id).slice(-3).toUpperCase()) + '</span>' +
         '<div class="photo sheet-photo photo-gray"' + photoStyle(group.avatar) + '></div></button>' +
         '<div><div class="group-name">' + esc(name) + '</div>' +
         '<div class="group-meta">' + (handle ? '@' + esc(handle) + ' · ' : '') + '<button type="button" onclick="window.v21ToggleGroupMembers()">' + members.length + ' MEMBERS</button></div></div></div>' +
@@ -1633,6 +1634,93 @@
         '<div style="height:40px"></div></div></div>';
     }
     window.v21RenderGroupSettings = renderGroupSettings;
+    /* 群头像：点击顶部方形头像直接打开系统本地选图，不再弹出 GROUP INFO / LOCAL。
+       只更新当前群的 group.avatar，复用群组正式存储；封面与聊天背景仍走各自独立链路。 */
+    function readGroupAvatarFile(file) {
+      return new Promise(function (resolve, reject) {
+        if (!file) return resolve('');
+        if (!/^image\//i.test(file.type || '')) return reject(new Error('INVALID_IMAGE'));
+        if (Number(file.size || 0) > 12 * 1024 * 1024) return reject(new Error('IMAGE_TOO_LARGE'));
+        var reader = new FileReader();
+        reader.onerror = function () { reject(new Error('READ_FAILED')); };
+        reader.onload = function () {
+          var img = new Image();
+          img.onerror = function () { reject(new Error('DECODE_FAILED')); };
+          img.onload = function () {
+            try {
+              var maxSide = 720;
+              var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+              var scale = Math.min(1, maxSide / Math.max(w, h || 1));
+              var canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(w * scale));
+              canvas.height = Math.max(1, Math.round(h * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', 0.86));
+            } catch (_) { resolve(String(reader.result || '')); }
+          };
+          img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+    function syncGroupAvatarViews(group, dataUrl) {
+      var id = groupId(group);
+      var avatar = String(dataUrl || group.avatar || '');
+      try {
+        var meta = window.__MAO_V21_META__ && window.__MAO_V21_META__[id];
+        if (meta) meta.avatar = avatar;
+        var rows = window.__MAO_V21_CONVERSATIONS__ || [];
+        var row = rows.find(function (item) { return item && String(item[5]) === id; });
+        if (row) row[3] = avatar ? 'v21-avatar:' + id : '';
+        var avatars = window.__MAO_V21_AVATARS__;
+        if (avatars && typeof avatars.set === 'function' && avatar) avatars.set('v21-avatar:' + id, avatar);
+      } catch (_) {}
+      try { if (typeof window.renderHome === 'function') window.renderHome(); } catch (_) {}
+      try { if (typeof window.__MAO_V21_SYNC_DIRECTORY__ === 'function') window.__MAO_V21_SYNC_DIRECTORY__(); } catch (_) {}
+    }
+    window.v21PickGroupAvatar = function () {
+      var group = activeGroup();
+      if (!group) { toast('请先打开群聊'); return; }
+      var targetId = groupId(group);
+      var input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.style.position = 'fixed';
+      input.style.left = '-9999px';
+      input.style.top = '-9999px';
+      input.style.width = '1px';
+      input.style.height = '1px';
+      input.style.opacity = '0';
+      document.body.appendChild(input);
+      function cleanup() { try { input.remove(); } catch (_) {} }
+      input.addEventListener('cancel', cleanup);
+      input.onchange = function () {
+        var file = input.files && input.files[0];
+        if (!file) { cleanup(); return; } // 取消选择：保留原头像
+        readGroupAvatarFile(file).then(function (dataUrl) {
+          cleanup();
+          if (!dataUrl) return;
+          var active = activeGroup();
+          if (!active || groupId(active) !== targetId) return;
+          var updated = updateGroup(targetId, function (g) { g.avatar = dataUrl; });
+          if (!updated) { toast('群头像保存失败，请重试'); return; }
+          var btn = document.querySelector('#p-groupSettings .group-profile .sheet-photo');
+          if (btn) btn.style.backgroundImage = 'url("' + dataUrl.replace(/"/g, '\\"') + '")';
+          refreshRuntimeGroup(updated);
+          syncGroupAvatarViews(updated, dataUrl);
+          toast('群头像已更新');
+        }).catch(function () { cleanup(); toast('图片读取失败，请重试'); });
+      };
+      input.click();
+    };
+    window.v21SetGroupAvatarForTest = function (dataUrl) {
+      var group = activeGroup(); if (!group) return false;
+      var updated = updateGroup(groupId(group), function (g) { g.avatar = String(dataUrl || ''); });
+      if (!updated) return false;
+      refreshRuntimeGroup(updated);
+      syncGroupAvatarViews(updated, dataUrl);
+      return true;
+    };
     window.v21ToggleGroupMembers = function () {
       var e = document.getElementById('memberWindow'), v = e && e.classList.toggle('expanded');
       var mt = document.getElementById('memberToggle'); if (mt) { mt.classList.toggle('expanded', !!v); mt.setAttribute('aria-expanded', String(!!v)); }
@@ -2440,11 +2528,20 @@
         return;
       }
       if (!runtime || typeof runtime.translateText !== 'function') { auditUnavailable('翻译', '翻译服务尚未接入当前项目。'); return; }
+      if (typeof runtime.needsChineseTranslation === 'function' && !runtime.needsChineseTranslation(message.text, 'ZH')) {
+        if (typeof runtime.noteTranslationSkipped === 'function') runtime.noteTranslationSkipped(message.text, 'ZH');
+        copiedToast('原文已是中文，无需翻译');
+        return;
+      }
       copiedToast('正在翻译…');
       var activeAtStart = activeConversation();
       var cidAtStart = activeAtStart ? String(activeAtStart.id) : '';
       var accountAtStart = r5AccountScope();
       runtime.translateText(message.text, 'ZH').then(function (result) {
+        if (result && result.skipped && result.code === 'SAME_LANGUAGE') {
+          copiedToast('原文已是中文，无需翻译');
+          return;
+        }
         if (!result || result.ok === false || !result.text) {
           if (result && result.code === 'MISSING_API_KEY') auditUnavailable('翻译服务', '还没有配置可用的 API Key，无法生成译文。原文已保留。');
           else auditUnavailable('翻译服务', '翻译失败，原文未修改，请稍后重试。');
@@ -2543,6 +2640,7 @@
           // two translations cannot compare and replace the same snapshot.
           translationWrites = translationWrites.catch(function () {}).then(async function () {
             if (!stillHere()) return;
+            if (result && result.skipped && result.code === 'SAME_LANGUAGE') return;
             if (!result || !result.ok || !result.text || result.text.trim() === sourceText.trim()) return failed();
             var saved = await runtime.saveTranslation(mid, result.text, 'ZH', sourceText);
             if (!saved || (!saved.ok && saved.code !== 'MUTATION_REJECTED')) failed();
@@ -2681,6 +2779,10 @@
         packetStatus: '待领取', text: note || (kind === 'transfer' ? '转账' : '红包')
       }).then(function (saved) {
         if (!saved || saved.ok === false) { if (errEl) errEl.textContent = '消息未保存，请重试。'; return; }
+        var activeConv = activeConversation();
+        if (kind === 'packet' && activeConv && activeConv.type === 'group' && runtime.scheduleGroupPacketClaims && saved.message) {
+          try { runtime.scheduleGroupPacketClaims(activeConv.id, saved.message.mid); } catch (_) {}
+        }
         closeOverlay(); toast(kind === 'transfer' ? '转账已发送' : '红包已发送');
       }).catch(function () { if (errEl) errEl.textContent = '消息未保存，请重试。'; });
     };

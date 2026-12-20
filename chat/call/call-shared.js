@@ -67,10 +67,11 @@
   var savedSession = null;
   try { savedSession = readJSON(SESSION_KEY, null); } catch (_) { savedSession = null; }
   var restored = !!(savedSession && savedSession.roleId === roleId && savedSession.type === type);
+  var callId = String(params.get('callId') || (restored && savedSession.callId) || ('call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8)));
 
   function saveSession(messages) {
     var snapshot = {
-      roleId: roleId, name: name, type: type,
+      roleId: roleId, name: name, type: type, callId: callId,
       startedAt: startedAt, connectedAt: connectedAt, state: state,
       messages: messages || [], savedAt: Date.now(), version: 1
     };
@@ -203,7 +204,7 @@
     state = 'ENDED';
     renderStatus();
     var label = wasConnected ? '通话时长 ' + formatTime(duration) : '已取消';
-    var record = { type: type, connected: wasConnected, duration: duration, text: label, endedAt: Date.now() };
+    var record = { type: type, callId: callId, sessionId: callId, connected: wasConnected, duration: duration, text: label, endedAt: Date.now() };
     appendCallRecord(record).then(function () {
       var query = new URLSearchParams({ chat: roleId, name: name, type: 'role' });
       location.replace('../v21/r21.html?' + query.toString() + '&callReturn=1');
@@ -212,21 +213,34 @@
 
   function appendCallRecord(record) {
     var message = {
-      mid: 'mid_call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7),
-      role: 'user', from: 'me', type: 'call', time: Date.now(), call: record
+      mid: 'mid_call_' + encodeURIComponent(callId),
+      callId: callId,
+      role: 'user', from: 'me', type: 'call', time: Date.now(), call: Object.assign({ callId: callId, sessionId: callId }, record)
     };
+    function hasExisting(list) {
+      return Array.isArray(list) && list.some(function (m) {
+        return m && (String(m.callId || '') === callId || String(m.mid || '') === message.mid ||
+          (m.call && (String(m.call.callId || '') === callId || String(m.call.sessionId || '') === callId)));
+      });
+    }
     function fallback() {
       try {
         var list = readJSON('chat_history_' + roleId, []);
         if (!Array.isArray(list)) list = [];
+        if (hasExisting(list)) return true;
         list.push(message);
         localStorage.setItem('chat_history_' + roleId, JSON.stringify(list));
         return true;
       } catch (_) { return false; }
     }
     if (window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf === 'function') {
-      return window.ChatHistoryAtomic.appendManyIf(roleId, [message], null, []).then(function (result) {
-        return result && result.ok ? true : fallback();
+      return window.ChatHistoryAtomic.appendManyIf(roleId, [message], function (latest) {
+        return !hasExisting(latest);
+      }, []).then(function (result) {
+        if (result && result.ok) return true;
+        // STALE_CONTEXT means the same call session record already exists in another tab/tick.
+        if (result && ((result.error && result.error.code === 'STALE_CONTEXT') || result.code === 'STALE_CONTEXT')) return true;
+        return fallback();
       }).catch(fallback);
     }
     return Promise.resolve(fallback());

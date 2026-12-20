@@ -63,7 +63,10 @@
     function preference(t,force){
       const k=currentKey(role);
       if(force||k!==preferenceKey||t-lastPreferenceCheck>=100){
-        preferenceKey=k;lastPreferenceCheck=t;preferenceOn=read(root.localStorage,k);
+        preferenceKey=k;lastPreferenceCheck=t;
+        if(typeof opts.enabled==='function'){
+          try{preferenceOn=!!opts.enabled();}catch(_){preferenceOn=read(root.localStorage,k);}
+        }else preferenceOn=read(root.localStorage,k);
       }
       return preferenceOn;
     }
@@ -193,6 +196,7 @@
     area.addEventListener('scroll',()=>{rectTime=0;},{passive:true});
     root.addEventListener('resize',()=>{rectTime=0;sync();});
     root.addEventListener('storage',e=>{if(!e.key||e.key.includes('archive_v19_text_snow:'))sync();});
+    root.addEventListener('mao:chat-setting-change',()=>{rectTime=0;sync();});
     root.addEventListener('pagehide',()=>{suspended=true;stop();});
     root.addEventListener('pageshow',()=>{suspended=false;sync();});
     doc.addEventListener('visibilitychange',sync);

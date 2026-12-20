@@ -10,6 +10,7 @@
   var started = null;
   var record = null;
   var saving = false;
+  var callId = String(query.get('callId') || ('call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8)));
   function elapsed() {
     return started === null ? 0 : Math.max(0, Math.floor((Date.now() - started) / 1000));
   }
@@ -27,10 +28,12 @@
         if (!record) {
           var duration = elapsed();
           record = {
+            callId: callId,
             role: 'user', type: 'call', time: Date.now(),
-            mid: 'call_' + crypto.randomUUID(),
+            mid: 'call_' + callId,
             call: {
-              type: type, connected: started !== null, duration: duration,
+              type: type, callId: callId, sessionId: callId,
+              connected: started !== null, duration: duration,
               text: started === null ? '已取消' : '通话时长 ' + pad(Math.floor(duration / 60)) + ':' + pad(duration % 60)
             }
           };
@@ -39,8 +42,15 @@
         if (!id || !Array.isArray(roles) || !roles.some(function (r) { return r && String(r.id) === id; })) {
           throw new Error('ROLE_UNAVAILABLE');
         }
-        var saved = await global.ChatHistoryAtomic.appendIf(id, record);
-        if (!saved || !saved.ok) throw new Error('SAVE_FAILED');
+        var duplicate = false;
+        var saved = await global.ChatHistoryAtomic.appendManyIf(id, [record], function (latest) {
+          duplicate = Array.isArray(latest) && latest.some(function (m) {
+            return m && (String(m.callId || '') === callId || String(m.mid || '') === record.mid ||
+              (m.call && (String(m.call.callId || '') === callId || String(m.call.sessionId || '') === callId)));
+          });
+          return !duplicate;
+        }, []);
+        if (!saved || (!saved.ok && !duplicate)) throw new Error('SAVE_FAILED');
         location.replace('../v21/r21.html?' + new URLSearchParams({chat: id, type: 'role'}));
         return true;
       } catch (_) {

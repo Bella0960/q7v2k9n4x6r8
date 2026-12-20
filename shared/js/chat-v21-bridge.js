@@ -967,12 +967,13 @@
       return callClient;
     }
     var invitePending = false;
-    runtime.inviteCall = async function (conversation, requested, owns, decline) {
+    runtime.inviteCall = async function (conversation, requested, owns, decline, options) {
       if (invitePending) return;
       invitePending = true;
+      var explicit = !!(options && options.explicit === true);
       function allowed() {
         return runtime.current() === conversation && conversation.type === 'role' && owns() &&
-          localStorage.call_ai_initiate === 'true' && localStorage.call_dnd !== 'true';
+          (explicit || localStorage.call_ai_initiate === 'true') && localStorage.call_dnd !== 'true';
       }
       try {
         if (requested && window.v21StartCall) {
@@ -998,7 +999,7 @@
         return originalStartCall.apply(this, arguments);
       }
       var path = kind === 'video' ? 'call.html' : 'call-ui.html';
-      var query = new URLSearchParams({ id: active.id, source: 'v19', type: kind });
+      var query = new URLSearchParams({ id: active.id, source: 'v19', type: kind, callId: 'call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8) });
       location.replace('../call/' + path + '?' + query.toString());
     };
 
@@ -1189,18 +1190,32 @@
       var quote = quoteSnapshot();
       var draft = input.value;
       var changed = false;
+      var clearedAfterPersist = false;
       function markChanged() { changed = true; }
+      function clearDraftAfterPersist() {
+        if (clearedAfterPersist) return;
+        if (activeConversationId() !== convId) return;
+        if (changed || input.value !== draft) return;
+        clearedAfterPersist = true;
+        input.value = '';
+        input.style.height = 'auto';
+        try {
+          var saved = JSON.parse(sessionStorage.getItem('v21_chat_return_state') || 'null');
+          if (saved && String(saved.id) === String(convId)) {
+            saved.draft = '';
+            sessionStorage.setItem('v21_chat_return_state', JSON.stringify(saved));
+          }
+        } catch (_) {}
+      }
       if (convId) sendingByConversation[convId] = true;
       input.addEventListener('input', markChanged);
       try {
-        var result = await runtime.sendText(text, { quote: quote });
+        var result = await runtime.sendText(text, { quote: quote, onUserPersisted: clearDraftAfterPersist });
         var stillOnSame = activeConversationId() === convId;
+        // 兼容未调用 onUserPersisted 的旧运行时：成功落库后仍清空已发送草稿。
+        if (stillOnSame && result && result.persisted && !result.backgrounded) clearDraftAfterPersist();
         // 后台完成（用户已切走）时不清空当前输入、不清当前引用、不弹当前会话浮层。
         if (stillOnSame && result && result.persisted && !result.backgrounded) {
-          if (!changed && input.value === draft) {
-            input.value = '';
-            input.style.height = 'auto';
-          }
           var activeQuote = quoteSnapshot();
           if (quote && activeQuote && quote.mid === activeQuote.mid &&
               quote.text === activeQuote.text && typeof window.clearChatQuote === 'function') {
@@ -2119,6 +2134,8 @@
         var contacts = runtime.listContacts();
         var role = contacts.roles.find(function (item) { return String(item.id) === String(post.authorId); });
         var name = post.author || post.authorName || (role && role.name) || '动态';
+        var avatar = safeImage(post.avatar || (role && role.avatar) || '');
+        var avatarKey = avatar ? 'v21-avatar:' + String(post.authorId || '') : name;
         var assetIds = Array.isArray(post.imageAssetIds) ? post.imageAssetIds.filter(Boolean) : [];
         var images = assetIds.length ? assetIds.map(function (assetId) {
           return runtime.momentImageCached(assetId) || '';
@@ -2126,7 +2143,8 @@
         return {
           formalId: String(post.id || ''),
           name: name,
-          avatar: safeImage(post.avatar || (role && role.avatar) || ''),
+          pic: avatarKey,
+          avatar: avatar,
           date: post.date || momentDate(post.time || post.createdAt),
           text: post.content || post.text || '',
           sub: post.sub || post.subtitle || '',
@@ -2190,7 +2208,12 @@
           var post = state.posts[index];
           var avatar = post && safeImage(post.avatar);
           var avatarNode = node.querySelector('.author .photo');
-          if (avatar && avatarNode) avatarNode.style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
+          if (avatar && avatarNode) {
+            avatarNode.style.backgroundImage = 'url("' + avatar.replace(/"/g, '\\"') + '")';
+          } else if (avatarNode) {
+            var key = window.__MAO_V21_AVATARS__ && window.__MAO_V21_AVATARS__.get(String(post && post.pic || ''));
+            if (key) avatarNode.style.backgroundImage = 'url("' + String(key).replace(/"/g, '\\"') + '")';
+          }
           (post && post.images || []).forEach(function (image, imageIndex) {
             var url = safeImage(image);
             var imageNode = node.querySelectorAll('.paperpic .photo')[imageIndex];
@@ -2215,6 +2238,12 @@
           var saved = runtime.setMomentLike(momentId, nextLiked);
           if (!saved.ok) throw new Error('LIKE_FAILED');
           postAtClick.likeCount = saved.post.likes;
+          // 样机点赞按钮会在捕获后同步重绘列表；下一拍只恢复正式头像引用，不重建动态数据。
+          setTimeout(function () {
+            if (document.querySelector('#p-moments.active')) {
+              try { paintMomentAvatars(); } catch (_) {}
+            }
+          }, 0);
         } catch (_) {
           event.preventDefault();
           event.stopImmediatePropagation();

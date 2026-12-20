@@ -457,6 +457,14 @@
       openedAt: Date.now()
     };
     if (global.dispatchEvent && global.CustomEvent) global.dispatchEvent(new global.CustomEvent("mao:conversation-open"));
+    if (type === 'group' && typeof NS.processPendingGroupPackets === 'function') {
+      var openedId = String(selection.id);
+      global.setTimeout(function () {
+        if (current && String(current.id) === openedId && NS.processPendingGroupPackets) {
+          try { NS.processPendingGroupPackets(openedId); } catch (_) {}
+        }
+      }, 1200);
+    }
     return current;
   };
 
@@ -666,6 +674,8 @@
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
+    if (message.senderName) view.senderName = String(message.senderName);
+    if (message.recipientName) view.recipientName = String(message.recipientName);
     if (!mine && current && current.type === 'group') {
       var senderLabel = String(message.name || message.authorName || fallbackName || '');
       var activeGroup = findGroup(current.id) || current.entity;
@@ -833,6 +843,10 @@
       if (message.paymentId) view.paymentId = message.paymentId;
       view.opened = !!message.opened;
       view.packetStatus = message.packetStatus;
+      if (message.shares != null) view.shares = Number(message.shares);
+      if (message.remainingShares != null) view.remainingShares = Number(message.remainingShares);
+      if (message.remainingAmount != null) view.remainingAmount = Number(message.remainingAmount);
+      if (Array.isArray(message.claims)) view.claims = message.claims.map(function (c) { return Object.assign({}, c); });
     }
     if (message.type === 'group_private') {
       view.type = 'group_private';
@@ -961,15 +975,36 @@
     });
   };
 
-  NS.needsChineseTranslation = function (raw) {
+  function chineseTextStats(raw, targetLanguage) {
     var text = String(raw || '').replace(/https?:\/\/\S+|<[^>]*>/gi, ' ').trim();
-    if (!text || /^\[[^\]]+\]$/.test(text)) return false;
-    if (/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text)) return true;
-    var hasHan = /\p{Script=Han}/u.test(text);
-    var words = text.replace(/\p{Script=Han}/gu, ' ').match(/\p{L}+/gu) || [];
-    if (!hasHan) return words.length > 0;
-    // Do not translate Chinese sentences just because they contain API, AI or TTS.
-    return words.some(function (word) { return !/^[A-Z]{1,6}$/.test(word) && word.length > 1; });
+    if (!text || /^\[[^\]]+\]$/.test(text)) return { empty: true, han: 0, foreignLetters: 0, kanaHangul: false, foreignWords: 0 };
+    var hanMatches = text.match(/\p{Script=Han}/gu) || [];
+    var kanaHangul = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(text);
+    var foreign = text.replace(/\p{Script=Han}/gu, ' ').match(/\p{L}+/gu) || [];
+    var foreignLetters = foreign.join('').length;
+    return { empty: false, han: hanMatches.length, foreignLetters: foreignLetters, kanaHangul: kanaHangul, foreignWords: foreign.length, target: String(targetLanguage || 'ZH').toUpperCase() };
+  }
+
+  // A Chinese reply containing a brand / Latin abbreviation / role name is still Chinese.
+  // Only predominantly foreign text (or Japanese/Korean script) should enter translation.
+  NS.isChineseText = function (raw) {
+    var stat = chineseTextStats(raw, 'ZH');
+    if (stat.empty) return false;
+    if (stat.kanaHangul) return false;
+    if (!stat.han) return false;
+    if (stat.han >= 2) return true;
+    // 单个汉字仅与很短的缩写/品牌混排时才视为中文，避免把真正的外语句子误判。
+    return stat.foreignLetters <= 6 && stat.foreignWords <= 1;
+  };
+
+  NS.needsChineseTranslation = function (raw, targetLanguage) {
+    var stat = chineseTextStats(raw, targetLanguage);
+    if (stat.empty) return false;
+    if (stat.kanaHangul) return true;
+    if (!stat.han) return stat.foreignWords > 0;
+    if (String(targetLanguage || 'ZH').toUpperCase() === 'ZH' && NS.isChineseText(raw)) return false;
+    // Mixed script with a meaningful foreign portion is still a foreign message.
+    return stat.han < stat.foreignLetters * 0.6 && stat.foreignWords > 0;
   };
 
   NS.saveTranslation = function (mid, translation, language, expectedText) {
@@ -1009,7 +1044,7 @@
           type: 'group',
           name: String(item.groupName || item.name || item.title || item.id),
           handle: String(item.groupNumber || item.wechatId || ''),
-          avatar: String(item.avatar || item.cover || ''),
+          avatar: String(item.avatar || ''),
           signature: String(item.notice || item.description || '')
         };
       })
@@ -1427,11 +1462,40 @@
     return records.sort(function (a, b) { return b.favoritedAt - a.favoritedAt; });
   };
 
+  function translationDiagnostic(entry) {
+    try {
+      var key = 'v21_translation_diag_v1';
+      var list = readJSON(key, []);
+      if (!Array.isArray(list)) list = [];
+      list.push(Object.assign({ time: Date.now() }, entry || {}));
+      if (list.length > 50) list = list.slice(-50);
+      global.localStorage.setItem(key, JSON.stringify(list));
+    } catch (_) {}
+  }
+  NS.translationDiagnostics = function () {
+    var list = readJSON('v21_translation_diag_v1', []);
+    return Array.isArray(list) ? list : [];
+  };
+
+  NS.noteTranslationSkipped = function (raw, targetLanguage) {
+    var text = String(raw || '').trim();
+    translationDiagnostic({ requested: false, code: 'SAME_LANGUAGE', target: String(targetLanguage || 'ZH').toUpperCase(), chars: text.length });
+    return true;
+  };
+
   NS.translateText = async function (text, targetLanguage) {
     text = String(text || '').trim();
     if (!text) return { ok: false, code: 'EMPTY_TEXT' };
+    var target = String(targetLanguage || 'ZH').toUpperCase();
+    if (target === 'ZH' && NS.isChineseText(text)) {
+      translationDiagnostic({ requested: false, code: 'SAME_LANGUAGE', target: target, chars: text.length });
+      return { ok: true, skipped: true, code: 'SAME_LANGUAGE', text: '' };
+    }
     var config = aiConfig();
-    if (!config.apiKey) return { ok: false, code: 'MISSING_API_KEY' };
+    if (!config.apiKey) {
+      translationDiagnostic({ requested: false, code: 'MISSING_API_KEY', target: target, chars: text.length });
+      return { ok: false, code: 'MISSING_API_KEY' };
+    }
     if (!global.MAOMAOChatService || typeof global.MAOMAOChatService.sendTurn !== 'function') {
       return { ok: false, code: 'CHAT_SERVICE_UNAVAILABLE' };
     }
@@ -1444,6 +1508,7 @@
     var system = '[任务]\n你是翻译引擎，只做翻译，不解释、不回答原文。\n' +
       '目标语言：' + language + '。\n' +
       '保留人名、地名、数字、URL、消息标记和换行；只输出译文。';
+    translationDiagnostic({ requested: true, target: target, chars: text.length });
     var result = await global.MAOMAOChatService.sendTurnStream({
       apiMessages: [
         { role: 'system', content: system },
@@ -1741,17 +1806,38 @@
     return fields;
   }
 
+  function streamingPreviewText(raw) {
+    var text = String(raw || '');
+    // 流式草稿只展示用户可见正文：动作 JSON、心声标记、群动作标记在落库解析前不闪现。
+    text = text.replace(/```(?:json)?[\s\S]*?(?:```|$)/gi, '');
+    text = text.replace(/[\[【［\(（]\s*(?:心声|心聲)\s*[:：][\s\S]*$/, '');
+    text = text.replace(/\[群动作[:：][^\]]*\]?/g, '');
+    text = text.replace(/\[发起语音通话\]/g, '');
+    var jsonStart = text.search(/\{\s*["']?(?:type|action|amount|innerVoice)["']?\s*[:：]/);
+    if (jsonStart >= 0) text = text.slice(0, jsonStart);
+    return text.replace(/```(?:json)?$/i, '').trim();
+  }
+
   function paint(conversation, accountId, text, speakerName) {
     if (!conversation || !generationOwnerActive(conversation, accountId)) return;
     var cid = String(conversation.id);
     paintTextByConversation[cid] = String(text || '');
-    if (paintTimerByConversation[cid]) return;
+    // 后台或非聊天页不重建 UI；只保留最新流式文本供结束时一次落库。
+    if (!viewingConversation(cid) || paintTimerByConversation[cid]) return;
     paintTimerByConversation[cid] = global.setTimeout(function () {
       paintTimerByConversation[cid] = 0;
-      if (!generationOwnerActive(conversation, accountId)) return;
+      if (!generationOwnerActive(conversation, accountId) || !viewingConversation(cid)) return;
+      var state = global.__MAO_V21_R21_STATE__;
+      if (state && state.page !== 'chat') return;
+      var preview = streamingPreviewText(paintTextByConversation[cid] || '');
+      if (typeof global.updateStreamingBubble === 'function') {
+        global.updateStreamingBubble(preview, speakerName);
+        return;
+      }
+      // 兼容没有轻量流式入口的宿主页面：仍走正式视图刷新。
       var raw = loadRaw(cid);
-      renderViews(raw, { text: paintTextByConversation[cid] || '', name: speakerName });
-    }, 60);
+      renderViews(raw, { text: preview, name: speakerName });
+    }, 80);
   }
 
   function clearPaint(conversation, refresh) {
@@ -2109,7 +2195,7 @@
 
   // Read only a complete, new model response. Never scan prose, history or stream fragments.
   function specialReply(wire) {
-    if (!wire || !['location','gift','anniversary','narration','music'].includes(wire.type)) return null;
+    if (!wire || !['location','gift','family','anniversary','narration','music'].includes(wire.type)) return null;
     var type = wire.type;
     var extra = {location:'address', anniversary:'date', music:'artist'}[type];
     if (Object.keys(wire).some(function (k) { return k !== 'type' && k !== 'text' && k !== extra; }) ||
@@ -2146,18 +2232,428 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo'];
+
+  function actionJournal(conversationId, entry) {
+    try {
+      var key = 'v21_chat_action_journal_v1';
+      var list = readJSON(key, []);
+      if (!Array.isArray(list)) list = [];
+      list.push({
+        time: Date.now(), conversationId: String(conversationId || ''),
+        actionId: String(entry && entry.actionId || ''),
+        type: String(entry && entry.type || ''),
+        status: String(entry && entry.status || ''),
+        code: String(entry && entry.code || '')
+      });
+      if (list.length > 200) list = list.slice(-200);
+      global.localStorage.setItem(key, JSON.stringify(list));
+    } catch (_) {}
+  }
+  NS.listActionJournal = function () {
+    var list = readJSON('v21_chat_action_journal_v1', []);
+    return Array.isArray(list) ? list : [];
+  };
+
+  function withTimeout(promise, ms, code) {
+    var timer = 0;
+    return Promise.race([
+      Promise.resolve(promise),
+      new Promise(function (_, reject) {
+        timer = global.setTimeout(function () { reject(new Error(code || 'ACTION_TIMEOUT')); }, ms);
+      })
+    ]).finally(function () { if (timer) global.clearTimeout(timer); });
+  }
+
+  function withLockTimeout(name, fn, ms, timeoutCode) {
+    if (!global.navigator || !global.navigator.locks || typeof global.navigator.locks.request !== 'function') {
+      return Promise.reject(new Error('LOCK_UNAVAILABLE'));
+    }
+    var controller = typeof global.AbortController === 'function' ? new global.AbortController() : null;
+    var timer = 0;
+    var request = controller
+      ? global.navigator.locks.request(name, { signal: controller.signal }, function () { return fn(); })
+      : global.navigator.locks.request(name, function () { return fn(); });
+    var timeout = new Promise(function (_, reject) {
+      timer = global.setTimeout(function () {
+        try { controller && controller.abort(); } catch (_) {}
+        reject(new Error(timeoutCode || 'ACTION_TIMEOUT'));
+      }, ms || 15000);
+    });
+    return Promise.race([Promise.resolve(request), timeout]).finally(function () { if (timer) global.clearTimeout(timer); });
+  }
+
+  function parseActionAmount(value) {
+    var raw = String(value == null ? '' : value).trim().replace(/[¥￥,，\s]/g, '').replace(/(?:块钱|元|块)/g, '');
+    if (!/^(?:0|[1-9]\d{0,5})(?:\.\d{1,2})?$/.test(raw)) return null;
+    var n = Number(raw);
+    if (!isFinite(n) || n <= 0 || n > 99999 || Math.abs(n * 100 - Math.round(n * 100)) > 1e-7) return null;
+    return Number(n.toFixed(2));
+  }
+
+  /* Deterministic intent planning is intentionally sentence-level, not a loose
+     keyword matcher: it requires an imperative construction, rejects negation /
+     quotation / historical discussion, validates parameters, and only runs the
+     formal executor for an allowed action. */
+  function planExplicitAction(raw, options) {
+    var text = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!text || text.length > 180) return null;
+    if (/^[「『“"'《]/.test(text)) return null;
+    if (/(?:不要|不用|别给|别发|别打|别转|别再|不许|禁止|不想让|没让你|不需要|甭|勿)/.test(text)) return null;
+    if (/(?:如果|假如|要是|假设|是否|有没有|会不会|能不能不|可不可以不|怎么|如何|为什么|教程|什么叫|什么是|说过|上次|以前|之前|刚才|提到过|讨论过|发过|发了吗|了吗|了没|什么意思|含义|区别)/.test(text)) return null;
+    var strict = text.replace(/[。！!？?～~]+$/g, '').trim();
+    var lower = strict.toLowerCase();
+    var group = !!(options && options.group);
+    // Location
+    if (/^(?:请|麻烦|帮我|你|现在|快|马上|\s)*(?:给我)?(?:发|共享|分享)(?:个|一个|一下)?(?:位置|定位)(?:给我|吧|呗|呀|吗)?$/.test(strict)) {
+      return { type: 'location', text: '当前位置', address: '应用内虚拟位置', explicit: true };
+    }
+    // Virtual relative card (formal special message; internal virtual quota only)
+    var familyMatch = strict.match(/^(?:(?:请|麻烦|帮我|给我|你|现在|马上|快|再|可以|能不能|能|可不可以)\s*)*(?:给我)?(?:发|送|给|开通|办)(?:我)?(?:个|一张|一个)?(?:¥|￥|RMB|人民币)?\s*(\d+(?:\.\d{1,2})?)?\s*(?:元|块钱|块)?\s*(?:的)?亲属卡(?:给我|吧|呗|呀|吗)?$/);
+    if (familyMatch) {
+      var familyValue = familyMatch[1] ? Number(familyMatch[1]) : 2000;
+      if (!Number.isFinite(familyValue) || familyValue <= 0 || familyValue > 200000) {
+        return { type: 'family', code: 'INVALID_AMOUNT', explicit: true, invalid: true };
+      }
+      return { type: 'family', text: familyValue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), explicit: true };
+    }
+    // Photo (do not confuse with Moments-with-photo requests)
+    if (!/朋友圈|动态/.test(strict) &&
+        (/^(?:请|麻烦|帮我|你|现在|快|\s)*(?:给我)?(?:发|拍)(?:张|一张|个|一个)?(?:照片|自拍|图片)(?:给我|吧|呗|呀|吗)?$/.test(strict) ||
+         /^(?:我想看|想看看|看看)你的?(?:照片|自拍|图片)(?:吧|呗)?$/.test(strict))) {
+      return { type: 'photo', text: (/自拍/.test(strict) ? '自拍' : '日常照片'), explicit: true };
+    }
+    // Moment
+    if (/^(?:请|麻烦|帮我|你|去|现在|快|马上|\s)*(?:去)?(?:发|发布|写|更新|晒|分享)(?:一)?(?:张|条|个|篇)?(?:[，,]?\s*(?:带|配|加上?|附|用)(?:张|一张|个)?(?:照片|图片|图))?(?:的)?(?:朋友圈|动态)(?:吧|呗|呀|啊|吗)?$/.test(strict)) {
+      if (group) return { type: 'moment', code: 'MOMENT_ROLE_ONLY', explicit: true, invalid: true };
+      var wantsImage = /(?:带|配|加上?|附|用)(?:张|一张|个)?(?:照片|图片|图)/.test(strict);
+      return { type: 'moment', text: '', image: wantsImage, explicit: true };
+    }
+    // Video call (before voice)
+    var strippedCall = strict.replace(/^(?:(?:请|麻烦|帮我|你|现在|马上|立刻|快|可以|能不能|能|可不可以|我想|我要|去|就)\s*)+/, '');
+    if (!/语音消息|发语音/.test(strippedCall) &&
+        (/^(?:给我|跟我|和我)?(?:打|拨|发|来)(?:个|一通|一个)?(?:视频通话|视频电话|视频)(?:给我|吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^打(?:个|一通|一个)?(?:视频通话|视频电话|视频)给我(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^(?:我想)?(?:跟你|和你|跟我)?视频(?:通话)?(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^现在打(?:视频)?给我(?:吧|呗|吗)?$/.test(strippedCall) && /视频/.test(strippedCall) ||
+         /^(?:打|拨)(?:个|一通|一个)?视频(?:电话|通话)?(?:给我)?(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^给我打(?:个)?视频(?:电话|通话)?(?:吧|呗|呀|吗)?$/.test(strippedCall))) {
+      return group ? { type: 'call', callType: 'video', code: 'CALL_ROLE_ONLY', explicit: true, invalid: true }
+        : { type: 'call', callType: 'video', explicit: true };
+    }
+    if (!/语音消息|发语音/.test(strippedCall) &&
+        (/^(?:打|拨)(?:个|一通|一个)?电话(?:给我)?(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^(?:打|拨)(?:个|一通|一个)?语音(?:电话|通话)?(?:给我)?(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^给我打(?:个|一通|一个)?电话(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^打(?:个|一通|一个)?电话给我(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^打给我(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^(?:现在|马上|快|立刻)?打给我(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^给我(?:打|拨)(?:个|一通|一个)?(?:语音通话|语音电话|语音)(?:吧|呗|呀|吗)?$/.test(strippedCall) ||
+         /^(?:打|拨)(?:个|一通|一个)?语音通话给我(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^给我(?:打|拨|来)(?:个|一通|一个)?电话(?:吧|呗|吗)?$/.test(strippedCall) ||
+         /^语音通话(?:给我|吧|呗|呀|吗)?$/.test(strippedCall))) {
+      return group ? { type: 'call', callType: 'voice', code: 'CALL_ROLE_ONLY', explicit: true, invalid: true }
+        : { type: 'call', callType: 'voice', explicit: true };
+    }
+    // Transfer (requires explicit amount; no amount never executes a transaction)
+    var transferMatch = strict.match(/^(?:(?:请|麻烦|帮我|给我|你|现在|立刻|马上|快|再|先|可以|能不能|能|可不可以)\s*)*(?:给我|帮我|向我)?(?:转账|转给我|转我|转)(?:给?我)?\s*(?:¥|￥|RMB|人民币)?\s*(\d+(?:\.\d{1,2})?)\s*(?:元|块钱|块)?(?:给我|吧|呗|呀|啊|吗)?$/);
+    if (!transferMatch && /^(?:(?:请|麻烦|帮我|你)\s*)*(?:给我)?(?:转账|转钱)(?:给我)?(?:吧|呗|呀)?$/.test(strict)) {
+      return { type: 'transfer', code: 'AMOUNT_REQUIRED', explicit: true, invalid: true };
+    }
+    if (transferMatch) {
+      var transferAmount = parseActionAmount(transferMatch[1]);
+      if (transferAmount == null) return { type: 'transfer', code: 'INVALID_AMOUNT', explicit: true, invalid: true };
+      return { type: 'transfer', amount: transferAmount, text: '给你转账', explicit: true };
+    }
+    // Red packet (default amount only when the user explicitly asks for a red packet without specifying one)
+    var packetStrict = strict;
+    var groupPacket = false;
+    if (/^(?:在?群里?|到群里?)\s*/.test(packetStrict)) { groupPacket = true; packetStrict = packetStrict.replace(/^(?:在?群里?|到群里?)\s*/, ''); }
+    var packetMatch = packetStrict.match(/^(?:(?:请|麻烦|帮我|给我|你|现在|立刻|马上|快|再|先|可以|能不能|能|可不可以|在群里|发|包|塞|给)\s*)*(?:给我|帮我|向我|发我)?(?:发|包|塞|给)?(?:个|一个|一份|一点)?(?:(\d+(?:\.\d{1,2})?)\s*(?:元|块钱|块)?\s*(?:的)?)?(群|群聊)?红包(?:发?给我|给我|吧|呗|呀|啊|吗)?$/);
+    if (packetMatch) {
+      if (packetMatch[2]) groupPacket = true;
+      if (groupPacket && !group) return { type: 'packet', code: 'GROUP_PACKET_ROLE_ONLY', explicit: true, invalid: true };
+      var packetAmount = packetMatch[1] ? parseActionAmount(packetMatch[1]) : 66.00;
+      if (packetAmount == null) return { type: 'packet', code: 'INVALID_AMOUNT', explicit: true, invalid: true };
+      return { type: 'packet', amount: packetAmount, text: '红包', group: groupPacket, explicit: true };
+    }
+    if (/红包/.test(strict) && /(?:发|包|塞|给)/.test(strict)) {
+      // Recognized as a possible request without a valid amount/pattern: never fall back to keyword execution.
+      var amountOnly = strict.match(/(\d+(?:\.\d{1,2})?)\s*(?:元|块|块钱)?/);
+      if (amountOnly && parseActionAmount(amountOnly[1]) == null && /^(?:请|麻烦|帮我|给我|发|包|塞)/.test(strict)) {
+        return { type: 'packet', code: 'INVALID_AMOUNT', explicit: true, invalid: true };
+      }
+    }
+    return null;
+  }
+
+  function looseActionFromBlock(block, typeHint) {
+    var cleaned = String(block || '').replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/,\s*([}\]])/g, '$1');
+    try {
+      var parsed = JSON.parse(cleaned);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (_) {}
+    var typeMatch = cleaned.match(/["']?type["']?\s*[:：]\s*["']?([a-zA-Z_]+)/i);
+    var type = String((typeHint || (typeMatch && typeMatch[1]) || '')).toLowerCase();
+    if (!type || ACTION_WIRE_TYPES.indexOf(type) < 0) return null;
+    function strField(name) {
+      var m = cleaned.match(new RegExp('["\']?' + name + '["\']?\\s*[:：]\\s*(["\'])([\\s\\S]*?)\\1', 'i'));
+      return m ? m[2] : undefined;
+    }
+    function primitiveField(name) {
+      var m = cleaned.match(new RegExp('["\']?' + name + '["\']?\\s*[:：]\\s*([^,}\\r\\n]+)', 'i'));
+      if (!m) return undefined;
+      var raw = m[1].trim().replace(/^["']|["']$/g, '');
+      if (raw === 'true') return true;
+      if (raw === 'false') return false;
+      if (/^-?\d+(?:\.\d+)?$/.test(raw)) return Number(raw);
+      return raw;
+    }
+    var object = { type: type };
+    var amount = primitiveField('amount');
+    if (amount !== undefined) object.amount = amount;
+    var shares = primitiveField('shares');
+    if (shares !== undefined) object.shares = shares;
+    var text = strField('text');
+    if (text === undefined) text = primitiveField('text');
+    if (text !== undefined) object.text = text;
+    var address = strField('address'); if (address !== undefined) object.address = address;
+    var date = strField('date'); if (date !== undefined) object.date = date;
+    var artist = strField('artist'); if (artist !== undefined) object.artist = artist;
+    var innerVoice = strField('innerVoice'); if (innerVoice !== undefined) object.innerVoice = innerVoice;
+    var image = primitiveField('image'); if (image !== undefined) object.image = image === true || image === 'true';
+    if (type === 'call') {
+      var callBlock = cleaned.match(/["']?call["']?\s*[:：]\s*\{([\s\S]*?)\}/i);
+      var nested = (callBlock ? callBlock[1] : cleaned).match(/["']?type["']?\s*[:：]\s*["']?([a-zA-Z_]+)/i);
+      object.call = { type: String(nested ? nested[1] : '') };
+    }
+    return object;
+  }
+
+  function extractActionWires(raw) {
+    var source = String(raw || '');
+    var ranges = [];
+    var wires = [];
+    function consider(block, start, end) {
+      var trimmed = String(block || '').trim().replace(/^```(?:json|javascript|js)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      if (!trimmed) return false;
+      var hintMatch = trimmed.match(/["']?type["']?\s*[:：]\s*["']?([a-zA-Z_]+)/i);
+      var hint = hintMatch ? String(hintMatch[1]).toLowerCase() : '';
+      if (ACTION_WIRE_TYPES.indexOf(hint) < 0) return false;
+      var obj = looseActionFromBlock(trimmed, hint);
+      if (!obj) return false;
+      wires.push({ wire: obj, raw: trimmed });
+      ranges.push({ start: start, end: end });
+      return true;
+    }
+    // Fenced blocks first.
+    var fence = /```(?:json|javascript|js)?\s*([\s\S]*?)```/gi, match;
+    while ((match = fence.exec(source)) !== null) {
+      consider(match[1], match.index, match.index + match[0].length);
+    }
+    function inRange(index, endIndex) {
+      return ranges.some(function (r) { return index >= r.start && endIndex <= r.end; });
+    }
+    // Balanced JSON objects anywhere in the text (supports mixed prose + JSON).
+    for (var i = 0; i < source.length; i++) {
+      if (source[i] !== '{') continue;
+      var depth = 0, inString = false, escaped = false, end = -1;
+      for (var j = i; j < source.length; j++) {
+        var ch = source[j];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (ch === '\\') escaped = true;
+          else if (ch === '"') inString = false;
+          continue;
+        }
+        if (ch === '"') { inString = true; continue; }
+        if (ch === '{') depth++;
+        else if (ch === '}') { depth--; if (depth === 0) { end = j + 1; break; } }
+      }
+      if (end < 0) continue;
+      if (inRange(i, end)) { i = end - 1; continue; }
+      var block = source.slice(i, end);
+      // Quick pre-check so plain prose braces are not parsed into actions.
+      if (!/["']?type["']?\s*[:：]/i.test(block)) continue;
+      if (consider(block, i, end)) { i = end - 1; continue; }
+    }
+    // Remove accepted action blocks from prose without touching the rest.
+    var prose = source;
+    ranges.sort(function (a, b) { return b.start - a.start; });
+    ranges.forEach(function (range) {
+      prose = prose.slice(0, range.start) + '\n' + prose.slice(range.end);
+    });
+    prose = prose.replace(/```(?:json|javascript|js)?\s*```/gi, '').replace(/\n{3,}/g, '\n\n').trim();
+    return { text: prose, actions: wires };
+  }
+
+  function validateActionWire(wire) {
+    if (!wire || typeof wire !== 'object' || Array.isArray(wire)) return { ok: false, code: 'INVALID_ACTION', type: 'unknown' };
+    var type = String(wire.type || '').toLowerCase();
+    if (type === 'redpacket') type = 'packet';
+    if (type === 'transfer' || type === 'packet') {
+      var allowed = ['type', 'amount', 'text', 'innerVoice'];
+      if (type === 'packet') allowed.push('shares');
+      if (Object.keys(wire).some(function (k) { return allowed.indexOf(k) < 0; })) return { ok: false, code: 'INVALID_PAYMENT', type: type };
+      var amount = parseActionAmount(wire.amount);
+      if (amount == null) return { ok: false, code: 'INVALID_PAYMENT', type: type };
+      if (wire.text != null && (typeof wire.text !== 'string' || wire.text.length > 80)) return { ok: false, code: 'INVALID_PAYMENT', type: type };
+      if (wire.innerVoice != null && typeof wire.innerVoice !== 'string') return { ok: false, code: 'INVALID_PAYMENT', type: type };
+      var shares = null;
+      if (type === 'packet' && wire.shares != null) {
+        shares = Number(wire.shares);
+        if (!Number.isInteger(shares) || shares < 1 || shares > 100) return { ok: false, code: 'INVALID_PACKET_SHARES', type: type };
+      }
+      return { ok: true, action: { kind: 'payment', type: type, amount: amount, text: String(wire.text || '').trim(),
+        innerVoice: String(wire.innerVoice || '').trim().slice(0, 200), shares: shares } };
+    }
+    if (type === 'call') {
+      if (Object.keys(wire).some(function (k) { return ['type', 'call'].indexOf(k) < 0; })) return { ok: false, code: 'INVALID_CALL', type: type };
+      var callType = wire.call && typeof wire.call === 'object' ? String(wire.call.type || '') : '';
+      if (!['voice', 'video'].includes(callType)) return { ok: false, code: 'INVALID_CALL', type: type };
+      return { ok: true, action: { kind: 'call', callType: callType } };
+    }
+    if (type === 'moment') {
+      if (Object.keys(wire).some(function (k) { return ['type', 'text', 'image'].indexOf(k) < 0; })) return { ok: false, code: 'INVALID_MOMENT', type: type };
+      if (typeof wire.text !== 'string' || !wire.text.trim() || wire.text.length > 280) return { ok: false, code: 'INVALID_MOMENT', type: type };
+      if (wire.image != null && typeof wire.image !== 'boolean') return { ok: false, code: 'INVALID_MOMENT', type: type };
+      return { ok: true, action: { kind: 'moment', text: wire.text.trim(), image: wire.image === true } };
+    }
+    if (type === 'photo') {
+      if (Object.keys(wire).some(function (k) { return ['type', 'text'].indexOf(k) < 0; })) return { ok: false, code: 'INVALID_PHOTO', type: type };
+      if (wire.text != null && (typeof wire.text !== 'string' || wire.text.length > 80)) return { ok: false, code: 'INVALID_PHOTO', type: type };
+      return { ok: true, action: { kind: 'photo', text: String(wire.text || '日常照片').trim() || '日常照片' } };
+    }
+    if (['location', 'gift', 'family', 'anniversary', 'music', 'narration'].includes(type)) {
+      try {
+        var special = specialReply(wire);
+        return { ok: true, action: { kind: 'special', type: type, message: special } };
+      } catch (error) { return { ok: false, code: error.message || 'INVALID_SPECIAL_MESSAGE', type: type }; }
+    }
+    return { ok: false, code: 'UNSUPPORTED_ACTION', type: type || 'unknown' };
+  }
+
+  function validatedFromPlan(plan, speakerName) {
+    if (!plan) return null;
+    if (plan.invalid) return { ok: false, code: plan.code || 'INVALID_ACTION', type: plan.type || 'unknown' };
+    if (plan.type === 'transfer' || plan.type === 'packet') {
+      return { ok: true, action: { kind: 'payment', type: plan.type, amount: plan.amount,
+        text: String(plan.text || '').trim(), innerVoice: '', shares: null, groupHint: plan.group === true, explicit: true } };
+    }
+    if (plan.type === 'call') return { ok: true, action: { kind: 'call', callType: plan.callType, explicit: true } };
+    if (plan.type === 'moment') return { ok: true, action: { kind: 'moment', text: '', image: plan.image === true, explicit: true, needsText: true } };
+    if (plan.type === 'photo') return { ok: true, action: { kind: 'photo', text: plan.text || '日常照片', explicit: true } };
+    if (plan.type === 'location') {
+      return validateActionWire({ type: 'location', text: plan.text || '当前位置', address: plan.address || '' });
+    }
+    if (plan.type === 'family') {
+      return validateActionWire({ type: 'family', text: plan.text || '2,000.00' });
+    }
+    return { ok: false, code: 'UNSUPPORTED_ACTION', type: plan.type || 'unknown' };
+  }
+
+  function failureNote(code, type) {
+    var labels = { transfer: '转账', packet: '红包', call: '通话', moment: '朋友圈', photo: '图片', location: '位置', gift: '礼物', family: '亲属卡', anniversary: '纪念日', music: '音乐', narration: '旁白' };
+    var label = labels[type] || '动作';
+    var reasons = {
+      INVALID_AMOUNT: '金额无效', AMOUNT_REQUIRED: '缺少金额', INVALID_PAYMENT: '参数无效', INVALID_PACKET_SHARES: '份数无效',
+      INVALID_CALL: '通话类型无效', INVALID_MOMENT: '动态内容无效', INVALID_PHOTO: '图片请求无效', MOMENT_ROLE_ONLY: '仅支持单聊角色',
+      CALL_ROLE_ONLY: '仅支持单聊角色', GROUP_PACKET_ROLE_ONLY: '请进入群聊发送', DISABLED_BY_SETTING: '当前设置未开启',
+      INSUFFICIENT_BALANCE: '虚拟余额不足', PHOTO_SERVICE_UNAVAILABLE: '生图服务未配置或角色缺少外貌描述',
+      PHOTO_FAILED: '图片生成失败', ACTION_TIMEOUT: '执行超时', MOMENT_SAVE_FAILED: '动态保存失败',
+      SPECIAL_ACTION_DENIED: '权限校验未通过', CALL_UNAVAILABLE: '来电服务不可用', DUPLICATE_ACTION: '已执行过'
+    };
+    return '[ ' + label + '未执行：' + (reasons[code] || '请稍后重试') + ' ]';
+  }
+
   function incomingPayment(raw) {
     var card;
-    try { card = JSON.parse(raw); } catch (_) { return null; }
-    if (!card || !['transfer', 'packet', 'redpacket'].includes(card.type)) return null;
-    if (Object.keys(card).some(function (k) { return !['type','amount','text','innerVoice'].includes(k); }) ||
-        !['string','number'].includes(typeof card.amount) ||
-        !/^(?:0|[1-9]\d{0,7})(?:\.\d{1,2})?$/.test(String(card.amount)) || Number(card.amount) <= 0 || Number(card.amount) > 99999 ||
-        (card.text != null && (typeof card.text !== 'string' || card.text.length > 80))) {
-      throw Error('INVALID_PAYMENT');
+    if (raw && typeof raw === 'object') card = raw;
+    else { try { card = JSON.parse(raw); } catch (_) { return null; } }
+    var validated = validateActionWire(card);
+    if (!validated.ok) {
+      if (card && ['transfer', 'packet', 'redpacket'].includes(String(card.type || ''))) throw Error(validated.code || 'INVALID_PAYMENT');
+      return null;
     }
-    return { type: card.type === 'transfer' ? 'transfer' : 'packet',
-      amount: Number(card.amount), text: String(card.text || '').trim() };
+    if (validated.action.kind !== 'payment') return null;
+    return { type: validated.action.type, amount: validated.action.amount,
+      text: validated.action.text, innerVoice: validated.action.innerVoice, shares: validated.action.shares };
+  }
+
+  var groupPacketClaimTimers = Object.create(null);
+  function groupPacketEligible(group, senderId) {
+    var out = [];
+    var roles = groupMemberList(group);
+    var senderIsRole = roles.some(function (m) { return String(m.id) === String(senderId); });
+    roles.forEach(function (member) {
+      if (String(member.id) === String(senderId)) return;
+      out.push({ memberId: String(member.id), name: String(member.name || member.displayName || '成员'), isUser: false });
+    });
+    if (senderIsRole) out.push({ memberId: 'user', name: profile().name || '我', isUser: true });
+    return out;
+  }
+  NS.defaultGroupPacketShares = function (group) {
+    if (!group) return 1;
+    // AI 发送时：其余 AI 成员 + 用户；用户发送时：全部 AI 成员，数量都等于群内 AI 成员数。
+    return Math.max(1, Math.min(100, groupMemberList(group).length || 1));
+  };
+  function deterministicShareCents(paymentId, memberId, remainingCents, remainingShares) {
+    if (remainingShares <= 1) return remainingCents;
+    var maxShare = remainingCents - (remainingShares - 1);
+    if (maxShare < 1) return 0;
+    // Keep a moderate random-looking distribution while always leaving 1 cent per remaining share.
+    var softCap = Math.max(1, Math.floor((remainingCents * 2) / remainingShares));
+    maxShare = Math.min(maxShare, softCap);
+    var seed = String(paymentId || '') + '|' + String(memberId || '') + '|' + remainingShares + '|' + remainingCents;
+    var hash = 2166136261;
+    for (var i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    var frac = ((hash >>> 0) % 100000) / 100000;
+    var cents = 1 + Math.floor(frac * Math.max(1, maxShare - 1));
+    return Math.max(1, Math.min(maxShare, cents));
+  }
+
+  async function generateRolePhotoAsset(characterId, sceneHint, conversationContext) {
+    if (!global.PhoneImageGeneration || typeof global.PhoneImageGeneration.generate !== 'function') {
+      throw Error('PHOTO_SERVICE_UNAVAILABLE');
+    }
+    var config = global.PhoneStorage && typeof global.PhoneStorage.getApiConfig === 'function'
+      ? global.PhoneStorage.getApiConfig() : {};
+    if (!config || !String(config.apiKey || '').trim() || !String(config.imageModel || '').trim()) {
+      throw Error('PHOTO_SERVICE_UNAVAILABLE');
+    }
+    var character = findCharacter(characterId);
+    if (!character || !String(character.appearanceDescription || '').trim()) throw Error('PHOTO_SERVICE_UNAVAILABLE');
+    try {
+      var result = await withTimeout(global.PhoneImageGeneration.generate({
+        characterId: String(characterId), conversationContext: conversationContext,
+        sceneHint: sceneHint, isPrivate: false
+      }), 60000, 'PHOTO_FAILED');
+      if (!result || !result.assetId) throw Error('PHOTO_FAILED');
+      return result.assetId;
+    } catch (error) {
+      var code = error && error.message;
+      if (code === 'PHOTO_SERVICE_UNAVAILABLE' || code === 'PHOTO_FAILED') throw error;
+      throw Error('PHOTO_FAILED');
+    }
+  }
+
+  async function executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, text, imageDataUrls) {
+    if (!global.navigator.locks) throw Error('MOMENT_LOCK_UNAVAILABLE');
+    var publication = await withLockTimeout('maomao-moments-publish', function () {
+      var author = findCharacter(generationCid);
+      var latest = loadRaw(generationCid);
+      if (!author || current !== conversation || accountIdNow() !== generationAccountId ||
+          NS.chatSettings(generationCid).blocked || JSON.stringify(latest) !== JSON.stringify(history)) {
+        throw Error('MOMENT_OWNER_CHANGED');
+      }
+      return NS.createMomentWithMedia({ actionId: actionId, text: text, authorId: generationCid,
+        author: author.name || current.name, avatar: author.avatar || author.avatarUrl || '',
+        images: Array.isArray(imageDataUrls) ? imageDataUrls : [] });
+    }, 15000, 'ACTION_TIMEOUT');
+    return publication;
   }
 
   async function runGeneration(options) {
@@ -2225,23 +2721,43 @@
           '如果话题已经自然结束、没有值得补充的内容，请只输出隐藏标记 [群聊结束]，不必硬聊。' +
           '禁止把“继续”当成用户实际说的话。';
       }
-      if (!group && !regenTarget) {
-        context.system += '\n要实际发送虚拟转账或红包时，整条回复仅输出一个 JSON 对象，type 为 transfer 或 packet，amount 为正数（最多两位小数），text 为简短备注。讨论交易时只用普通文字。卡片待用户领取，不得声称已到账。';
+      var lastHistoryMessage = history[history.length - 1];
+      var actionSource = !regenTarget && lastHistoryMessage && lastHistoryMessage.role === 'user' ? lastHistoryMessage : null;
+      if (!actionSource && !regenTarget && group && options.groupFollowup === true) {
+        // 群自主接话角色可主动发虚拟群红包：沿用最近真实用户消息作为会话归属，
+        // 幂等键额外包含接话深度与发言者，避免同一用户消息重复触发时重复扣款。
+        for (var hi = history.length - 1; hi >= 0; hi--) {
+          if (history[hi] && history[hi].role === 'user' && history[hi].mid) { actionSource = history[hi]; break; }
+        }
       }
-      if (!group && !regenTarget) context.system += '\n需要发送特殊消息时仅输出单个 JSON 对象，字段 type 和 text。type 可用 location（虚拟地点，可附 address）、gift（虚拟礼物）、anniversary（须附 date，YYYY-MM-DD）、music（可附 artist）、narration（旁白）。不能冒充系统通知。';
-      if (group && !regenTarget && !options.groupFollowup && canSendGroupPacket(group, speaker.id)) {
-        context.system += '\n发送虚拟群红包时仅输出 JSON 对象，type 为 packet，amount 为正数，text 为祝福语。不得代替用户领取或转账。';
+      var explicitPlan = actionSource && !options.groupFollowup
+        ? planExplicitAction(actionSource.text || '', { group: conversation.type === 'group' }) : null;
+      var actionKey = !regenTarget && actionSource && actionSource.mid ?
+        JSON.stringify(conversation.type === 'group' && options.groupFollowup
+          ? [generationCid, actionSource.mid, 'group', String(speaker.id), Number(options.groupAutoDepth) || 0]
+          : [generationCid, actionSource.mid]) : null;
+      var mayPost = actionKey && !group && /^(?:请|麻烦|帮我|你|能不能|可以|现在|给我|再|来|\s)*(?:去)?(?:发|发布)(?:个|一条|条|一个|一下)?(?:朋友圈|动态)/.test(String(actionSource ? actionSource.text || '' : '').trim());
+      var allowProactiveCall = !regenTarget && global.localStorage.getItem('call_ai_initiate') === 'true' &&
+        global.localStorage.getItem('call_dnd') !== 'true';
+      var allowExplicitCall = explicitPlan && explicitPlan.type === 'call' && !explicitPlan.invalid &&
+        global.localStorage.getItem('call_dnd') !== 'true';
+      if (!regenTarget) {
+        context.system += '\n\n[应用内动作协议 v2]' +
+          '\n你可以按角色人设与当前语境自然使用应用内功能。执行动作时，在回复的最后另起一行输出一个独立 JSON 对象；也可以只输出该 JSON 对象。JSON 只表达动作，最终是否执行、参数与权限由正式运行时校验。' +
+          '\n可用能力：' +
+          (group
+            ? '\n- packet: 发送虚拟群红包 {"type":"packet","amount":正数(最多两位小数),"shares":份数,"text":"祝福语"}（仅当前允许发群红包的群成员可用；每份金额由系统拆分，不能代替用户领取）'
+            : '\n- transfer: 虚拟转账 {"type":"transfer","amount":正数(最多两位小数),"text":"简短备注"}' +
+              '\n- packet: 虚拟红包 {"type":"packet","amount":正数(最多两位小数),"text":"简短祝福"}' +
+              '\n- call: 应用内语音/视频来电 {"type":"call","call":{"type":"voice"}}，视频用 video（语音消息不是来电）' +
+              '\n- moment: 发布应用内朋友圈 {"type":"moment","text":"动态正文(最多280字)","image":false}；用户要求带图时 image 为 true，由系统复用正式图片能力，失败则只发真实文字' +
+              '\n- photo: 向用户发送角色照片 {"type":"photo","text":"照片场景"}（由正式生图服务生成，未配置时不得声称已发送）' +
+              '\n- special: 特殊消息 {"type":"location","text":"地点","address":"场景"} / {"type":"gift","text":"礼物"} / {"type":"family","text":"2,000.00"}（仅应用内虚拟亲属卡额度，不涉及真实支付） / {"type":"anniversary","text":"纪念","date":"YYYY-MM-DD"} / {"type":"music","text":"曲名","artist":"作者"} / {"type":"narration","text":"旁白"}') +
+          '\n执行规则：用户用普通自然语言明确提出请求（如“给我转账520”“给我发个红包”“给我打电话”“给我打视频”“去发一条朋友圈”“发张照片给我”“给我发个位置”）时，必须在回复中输出对应结构化动作；不得只写“已经发了/已转账/正在呼叫”。用户只是在讨论、引用、否定、询问或回顾历史时，不要输出动作。' +
+          '\n卡片类虚拟转账/红包由系统创建为待领取卡片，不得声称已到账；动作失败时系统会给出克制提示，不得假装成功。用户明确要求的来电不受“角色主动来电”开关限制，但必须遵守免打扰、拒接与权限校验。';
       }
       context.system += '\n普通聊天中仅外语气泡可在同一段末尾附 [中译:中文译文]，中文原文不要附译文。';
-      var actionSource = history.slice().reverse().find(function (m) { return m && m.role === 'user'; });
-      var actionKey = !group && !regenTarget && actionSource && actionSource.mid &&
-        JSON.stringify([generationCid, actionSource.mid]);
-      var mayPost = actionKey && /^(?:请|麻烦|帮我|你|能不能|可以|现在|给我|再|来|\s)*(?:发|发布)(?:个|一条|条|一个|一下)?朋友圈/.test(String(actionSource.text || '').trim());
-      if (mayPost) context.system += '\n若同意发布应用内朋友圈，整条仅输出 {"type":"moment","text":"动态正文"}，最多280字。由系统确认发布结果。';
-      var allowInvite = actionKey && global.localStorage.getItem('call_ai_initiate') === 'true';
-      if (allowInvite && global.localStorage.getItem('call_dnd') !== 'true') {
-        context.system += '\n实际来电请整条仅输出 {"type":"call","call":{"type":"voice"}}，视频来电用 video。语音消息不是来电。不得只描述正在呼叫。';
-      }
+      var allowInvite = allowExplicitCall || allowProactiveCall;
       if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.buildPrompt === 'function') {
         context.system += '\n\n' + global.ChatHeartPolicy.buildPrompt({ isGroupChat: !!group });
       } else {
@@ -2340,36 +2856,78 @@
         throw new Error(result && result.code || 'CHAT_SERVICE_DENIED');
       }
       var streamResult = result.streamResult || {};
-      var fullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
-      var wire;
-      try { wire = JSON.parse(fullText); } catch (_) { wire = null; }
-      var special = specialReply(wire);
-      if (special) {
-        if (!actionKey || current !== conversation || accountIdNow() !== generationAccountId ||
-            NS.chatSettings(generationCid).blocked || !findCharacter(generationCid) ||
-            history.some(function (m) { return m && m.actionId === actionKey; })) throw Error('SPECIAL_ACTION_DENIED');
-        fullText = special.text;
+      var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      var extraction = extractActionWires(rawFullText);
+      var wireResults = extraction.actions.map(function (item) {
+        var validated = validateActionWire(item.wire);
+        var type = validated.action ? (validated.action.type || validated.action.kind) : String(item.wire && item.wire.type || 'unknown').toLowerCase();
+        if (type === 'redpacket') type = 'packet';
+        return { type: type, ok: validated.ok, action: validated.action, code: validated.code, wire: item.wire };
+      });
+      var actionSelections = [];
+      var sameWireType = function (planType, wr) {
+        if (!wr.ok || !wr.action) return false;
+        if (planType === 'transfer' || planType === 'packet') return wr.action.kind === 'payment' && wr.action.type === planType;
+        if (planType === 'call') return wr.action.kind === 'call' && wr.action.callType === explicitPlan.callType;
+        if (planType === 'moment') return wr.action.kind === 'moment';
+        if (planType === 'photo') return wr.action.kind === 'photo';
+        if (planType === 'location' || planType === 'family') return wr.action.kind === 'special' && wr.action.type === planType;
+        return false;
+      };
+      if (explicitPlan) {
+        var planValidated = validatedFromPlan(explicitPlan, speakerName);
+        var modelMatch = wireResults.find(function (item) { return sameWireType(explicitPlan.type, item); });
+        if (explicitPlan.invalid) {
+          if (explicitPlan.code === 'AMOUNT_REQUIRED' && modelMatch) planValidated = { ok: true, action: modelMatch.action };
+          else planValidated = { ok: false, code: explicitPlan.code || 'INVALID_ACTION', type: explicitPlan.type };
+        }
+        if (planValidated.ok && modelMatch && modelMatch.action) {
+          var merged = Object.assign({}, planValidated.action);
+          if (merged.kind === 'payment') {
+            merged.amount = modelMatch.action.amount;
+            if (modelMatch.action.text) merged.text = modelMatch.action.text;
+            if (modelMatch.action.innerVoice) merged.innerVoice = modelMatch.action.innerVoice;
+            if (modelMatch.action.shares != null) merged.shares = modelMatch.action.shares;
+            if (explicitPlan.group) merged.groupHint = true;
+          } else if (merged.kind === 'moment') {
+            if (modelMatch.action.text) { merged.text = modelMatch.action.text; merged.needsText = false; }
+            merged.image = explicitPlan.image === true || modelMatch.action.image === true;
+          } else if (merged.kind === 'photo' && modelMatch.action.text) {
+            merged.text = modelMatch.action.text;
+          } else if (merged.kind === 'special') {
+            merged.message = modelMatch.action.message;
+          }
+          planValidated = { ok: true, action: merged };
+        }
+        actionSelections.push(planValidated.ok
+          ? { type: explicitPlan.type, ok: true, action: planValidated.action, source: 'explicit' }
+          : { type: explicitPlan.type || 'unknown', ok: false, code: planValidated.code || 'INVALID_ACTION', source: 'explicit' });
+      } else {
+        var seenActionKeys = Object.create(null);
+        wireResults.forEach(function (item) {
+          var key = item.ok
+            ? (item.action.kind + ':' + (item.action.type || item.action.callType || ''))
+            : ('invalid:' + item.type);
+          if (seenActionKeys[key]) {
+            actionSelections.push({ type: item.type, ok: false, code: 'DUPLICATE_ACTION', source: 'model' });
+            return;
+          }
+          seenActionKeys[key] = true;
+          actionSelections.push({ type: item.type, ok: item.ok, action: item.action, code: item.code, source: 'model' });
+        });
       }
-      var moment = wire && wire.type === 'moment';
-      if (moment) {
-        if (!mayPost || typeof wire.text !== 'string' || !wire.text.trim() || wire.text.length > 280 ||
-            Object.keys(wire).some(function (key) { return !['type','text'].includes(key); })) throw Error('INVALID_MOMENT');
-        fullText = '[朋友圈分享]';
+      var fullText = String(extraction.text || '');
+      var legacyInviteRequested = allowInvite && /\[发起语音通话\]\s*$/.test(fullText) &&
+        !actionSelections.some(function (sel) { return sel.ok && sel.action && sel.action.kind === 'call'; });
+      if (legacyInviteRequested) {
+        fullText = fullText.replace(/\[发起语音通话\]/g, '').trim();
+        actionSelections.push({ type: 'call', ok: true, action: { kind: 'call', callType: 'voice' }, source: 'legacy' });
       }
-      var requestedCall = wire && wire.type === 'call' && wire.call && wire.call.type;
-      if (requestedCall) {
-        if (!allowInvite || !['voice','video'].includes(requestedCall) ||
-            global.localStorage.getItem('call_dnd') === 'true') throw Error('CALL_UNAVAILABLE');
-        fullText = '[通话邀请]';
-      }
-      var payment = streamResult.ok ? incomingPayment(fullText) : null;
-      if (payment && group && (payment.type !== 'packet' || options.groupFollowup ||
-          !canSendGroupPacket(findGroup(generationCid), speaker.id))) throw Error('GROUP_ACTION_DENIED');
-      if (payment && regenTarget) throw Error('INVALID_REPLAY_TARGET');
+      // 心声提取只作用于普通正文；结构化动作的 innerVoice 在动作执行时单独保存。
       var parsedHeartMarkers = { text: fullText, hearts: [] };
       try {
-        // 先读取原始返回（包括 JSON 里的 innerVoice 等兼容字段和正文末尾标记），
-        // 再让统一解析器提取正文，避免结构化返回的心声在 chatText 阶段被丢弃。
+        // 先读取原始返回（包括正文末尾标记），再让统一解析器提取正文，
+        // 结构化动作已从正文剥离，不会误把 JSON 字段当普通消息保存。
         if (global.ChatHeartPolicy && typeof global.ChatHeartPolicy.extractMarkers === 'function') {
           parsedHeartMarkers = global.ChatHeartPolicy.extractMarkers(fullText);
         } else {
@@ -2396,41 +2954,34 @@
           parsedHeartMarkers.text = String(replyForParser || '').trim();
         }
       } catch (_) { parsedHeartMarkers = { text: fullText, hearts: [] }; }
-      if (payment) parsedHeartMarkers.text = payment.type === 'transfer' ? '[转账]' : '[红包]';
       fullText = String(parsedHeartMarkers.text || '').trim();
-      if (!streamResult.ok || !fullText) {
+      if (!streamResult.ok) {
         var streamError = streamResult.error || {};
         // 保留 HTTP 状态以便区分 401 改钥 / 404 模型不存在 / 429 限流或额度；
         // 只落错误码，不保存服务商响应体，避免把敏感细节或密钥写进聊天记录。
         var failureCode = streamError.kind === 'http' && streamError.status
           ? 'HTTP_' + Number(streamError.status)
           : (streamError.kind || 'EMPTY_REPLY');
-        if (streamResult.ok && !fullText) failureCode = 'EMPTY_REPLY';
         throw new Error(failureCode);
       }
+      if (!fullText && !actionSelections.length) throw new Error('EMPTY_REPLY');
 
       var ownerStillActive = generationOwnerActive(conversation, generationAccountId);
       // 群自动接话时模型可用 [群聊结束] 收尾：控制标记不作为可见消息落库。
-      if (group && options.groupFollowup === true &&
+      if (group && options.groupFollowup === true && !actionSelections.length &&
           !String(fullText).replace(/\[群聊结束\]/g, '').trim()) {
         clearPaint(conversation, false);
         return null;
       }
-      var invite = !special && allowInvite && (requestedCall || /\[发起语音通话\]\s*$/.test(fullText));
-      if (invite && (current !== conversation || accountIdNow() !== generationAccountId ||
-          history.some(function (m) { return m && m.inviteId === actionKey; }))) throw Error('CALL_UNAVAILABLE');
-      fullText = fullText.replace(/\[发起语音通话\]/g,'').trim();
-      if (!fullText && invite) fullText = '[通话邀请]';
-      if (!fullText) throw Error('EMPTY_REPLY');
-      if (global.ChatRegexPolicy) {
+      if (global.ChatRegexPolicy && fullText) {
         fullText=global.ChatRegexPolicy.applySaved(fullText,global.localStorage).trim();
-        if (!fullText) throw Error('EMPTY_REPLY');
+        if (!fullText && !actionSelections.length) throw Error('EMPTY_REPLY');
       }
       var groupDirective = null;
-      if (conversation.type === 'group' && group) {
+      if (conversation.type === 'group' && group && fullText) {
         groupDirective = parseGroupReplyDirectives(fullText, group, speaker);
         fullText = groupDirective.text;
-        if (!fullText) {
+        if (!fullText && !actionSelections.length) {
           if (groupDirective.privateMessage) {
             await saveGroupPrivateMessage(group, speaker, groupDirective.privateMessage);
           }
@@ -2449,7 +3000,7 @@
         }
       }
       var parsedRoleSticker = { text: fullText, stickers: [] };
-      if (!group && !regenTarget && roleStickerCatalog.length && global.RoleStickerLibrary &&
+      if (fullText && !group && !regenTarget && roleStickerCatalog.length && global.RoleStickerLibrary &&
           typeof global.RoleStickerLibrary.parseReply === 'function') {
         parsedRoleSticker = global.RoleStickerLibrary.parseReply(fullText, roleStickerCatalog, 1);
         fullText = parsedRoleSticker.text;
@@ -2470,57 +3021,196 @@
         replyMeta.name = speakerName;
         replyMeta.memberId = String(speaker.id);
       }
-      var replies;
-      if (special) {
-        special.turnId = turnId;
-        special.actionId = actionKey;
-        replies = [special];
-      } else if (moment) {
-        if (!global.navigator.locks) throw Error('MOMENT_LOCK_UNAVAILABLE');
-        var publication = await global.navigator.locks.request('maomao-moments-publish', function () {
-          var author = findCharacter(generationCid);
-          var latest = loadRaw(generationCid);
-          if (!author || current !== conversation || accountIdNow() !== generationAccountId ||
-              NS.chatSettings(generationCid).blocked || JSON.stringify(latest) !== JSON.stringify(history)) {
-            throw Error('MOMENT_OWNER_CHANGED');
+      var replies = [];
+      var pendingInvites = [];
+      var scheduledGroupClaims = [];
+      var transactional = actionSelections.length > 0;
+      var actionBaseId = actionKey || ('turn_' + turnId);
+      var source = actionSource;
+      var currentProfileName = String((profile(group || null) || {}).name || '我');
+      var hadActionSuccess = false;
+      var hadActionFailure = false;
+      for (var ai = 0; ai < actionSelections.length; ai++) {
+        var sel = actionSelections[ai];
+        var failType = sel.type || 'unknown';
+        var actionId = actionSelections.length === 1 ? actionBaseId : actionBaseId + ':' + ai + ':' + failType;
+        actionJournal(generationCid, { actionId: actionId, type: failType, status: 'waiting_validation' });
+        var pushActionFailure = function (type, code) {
+          hadActionFailure = true;
+          actionJournal(generationCid, { actionId: actionId, type: type, status: 'failed', code: code });
+          replies.push({ mid: uid('mid_'), role: 'system', type: 'sys', text: failureNote(code, type),
+            time: replyMeta.time + ai + 1, turnId: turnId });
+        };
+        if (!sel.ok) { pushActionFailure(failType, sel.code || 'INVALID_ACTION'); continue; }
+        var act = sel.action;
+        try {
+          actionJournal(generationCid, { actionId: actionId, type: failType, status: 'validated' });
+          if (act.kind === 'payment') {
+            if (regenTarget) throw Error('INVALID_REPLAY_TARGET');
+            if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) throw Error('PAYMENT_OWNER_CHANGED');
+            if (group) {
+              if (act.type !== 'packet' || !canSendGroupPacket(findGroup(generationCid), speaker.id)) throw Error('GROUP_ACTION_DENIED');
+            } else if (NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) {
+              throw Error('ROLE_BLOCKED');
+            }
+            var paymentId = 'chat_' + (group && options.groupFollowup === true && actionKey
+              ? actionKey
+              : JSON.stringify(group
+                ? [generationCid, source.mid, 'group', String(speaker.id)]
+                : [generationCid, source.mid]));
+            if (history.some(function (m) { return m && (m.paymentId === paymentId || m.actionId === actionId); })) throw Error('DUPLICATE_PAYMENT');
+            var paymentMsg = Object.assign({},
+              group ? { memberId: String(speaker.id), senderId: String(speaker.id), name: speakerName } : { senderId: String((speaker && speaker.id) || generationCid) },
+              { type: act.type, amount: act.amount, text: act.text || (act.type === 'transfer' ? '转账' : '红包'),
+                mid: uid('mid_'), paymentId: paymentId, role: 'assistant', turnId: turnId, time: replyMeta.time + ai,
+                packetStatus: '待领取', opened: false, senderName: speakerName, recipientName: currentProfileName,
+                actionId: actionId });
+            if (act.innerVoice) paymentMsg.innerVoice = String(act.innerVoice).slice(0, 200);
+            if (group) {
+              var eligible = groupPacketEligible(findGroup(generationCid), speaker.id);
+              var requestedShares = Number.isInteger(act.shares) ? act.shares : Math.max(1, eligible.length);
+              var maxShares = Math.max(1, Math.min(100, eligible.length, Math.max(1, Math.round(Number(act.amount) * 100))));
+              var shares = Math.max(1, Math.min(requestedShares, maxShares));
+              paymentMsg.shares = shares;
+              paymentMsg.remainingShares = shares;
+              paymentMsg.totalAmount = act.amount;
+              paymentMsg.remainingAmount = act.amount;
+              paymentMsg.claims = [];
+              scheduledGroupClaims.push({ conversationId: generationCid, mid: paymentMsg.mid });
+            }
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
+            replies.push(paymentMsg);
+            hadActionSuccess = true;
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'call') {
+            if (group) throw Error('CALL_ROLE_ONLY');
+            if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) throw Error('CALL_UNAVAILABLE');
+            if (global.localStorage.getItem('call_dnd') === 'true') throw Error('DISABLED_BY_SETTING');
+            if (!allowInvite && !allowExplicitCall) throw Error('CALL_UNAVAILABLE');
+            if (regenTarget || NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('CALL_UNAVAILABLE');
+            if (history.some(function (m) { return m && (m.inviteId === actionId || m.actionId === actionId); })) throw Error('DUPLICATE_ACTION');
+            var callMsg = { mid: uid('mid_'), role: 'assistant', type: 'text', text: '[通话邀请]', name: speakerName,
+              time: replyMeta.time + ai, turnId: turnId, inviteId: actionId, actionId: actionId, senderName: speakerName };
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
+            replies.push(callMsg);
+            hadActionSuccess = true;
+            pendingInvites.push({ conversation: conversation, callType: act.callType, actionId: actionId,
+              explicit: !!(sel.source === 'explicit' || allowExplicitCall) });
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'moment') {
+            if (group) throw Error('MOMENT_ROLE_ONLY');
+            if (regenTarget) throw Error('INVALID_REPLAY_TARGET');
+            if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId ||
+                NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('MOMENT_OWNER_CHANGED');
+            var momentText = String(act.text || '').trim();
+            if (!momentText) {
+              momentText = String(fullText || '').trim();
+              if (momentText) fullText = '';
+            }
+            if (!momentText) momentText = '今天想记下一件小事。';
+            momentText = momentText.slice(0, 280);
+            var momentImages = [];
+            if (act.image === true) {
+              try {
+                var imageAsset = await generateRolePhotoAsset(generationCid, '朋友圈配图：' + momentText,
+                  [String(source.text || ''), momentText].filter(Boolean).join('\n').slice(0, 4000));
+                var imageUrl = await NS.mediaDataUrl(imageAsset);
+                if (imageUrl) momentImages.push(imageUrl);
+              } catch (imageError) {
+                // 图片不可用或失败时只发布真实文字动态，不伪造附件，也不阻塞发布。
+                actionJournal(generationCid, { actionId: actionId, type: failType, status: 'image_skipped', code: imageError.message || 'PHOTO_FAILED' });
+              }
+            }
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
+            var publication = await executeMomentWithTimeout(conversation, generationCid, generationAccountId, history, actionId, momentText, momentImages);
+            if (!publication || !publication.ok || accountIdNow() !== generationAccountId) throw Error('MOMENT_SAVE_FAILED');
+            var post = publication.post;
+            if (history.some(function (m) { return m && m.postId === post.id; })) throw Error('DUPLICATE_MOMENT');
+            replies.push({ mid: uid('mid_'), role: 'assistant', type: 'momentShare', postId: post.id,
+              text: post.content, excerpt: post.content, author: post.author, time: post.time, turnId: turnId,
+              actionId: actionId, senderName: speakerName });
+            hadActionSuccess = true;
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'special') {
+            if (group || regenTarget || !source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId ||
+                NS.chatSettings(generationCid).blocked || !findCharacter(generationCid) ||
+                history.some(function (m) { return m && m.actionId === actionId; })) throw Error('SPECIAL_ACTION_DENIED');
+            var specialMessage = Object.assign({}, act.message, { mid: uid('mid_'), actionId: actionId, turnId: turnId,
+              time: replyMeta.time + ai, senderName: speakerName, name: speakerName });
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
+            replies.push(specialMessage);
+            hadActionSuccess = true;
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'photo') {
+            if (group || regenTarget || !source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId ||
+                NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('ROLE_BLOCKED');
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'executing' });
+            var photoAssetId = await generateRolePhotoAsset(generationCid, act.text || '日常照片',
+              [String(source.text || ''), String(fullText || '')].filter(Boolean).join('\n').slice(0, 4000));
+            replies.push({ mid: uid('mid_'), role: 'assistant', type: 'image', photoAssetId: photoAssetId,
+              text: '[图片]', senderName: speakerName, name: speakerName, time: replyMeta.time + ai,
+              turnId: turnId, actionId: actionId });
+            hadActionSuccess = true;
+            actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else {
+            throw Error('UNSUPPORTED_ACTION');
           }
-          return NS.createMomentWithMedia({ actionId: actionKey, text: wire.text.trim(), authorId: generationCid,
-            author: author.name || speakerName, avatar: author.avatar || author.avatarUrl || '' });
-        });
-        if (!publication.ok || accountIdNow() !== generationAccountId) throw Error('MOMENT_SAVE_FAILED');
-        var post = publication.post;
-        if (history.some(function (m) { return m && m.postId === post.id; })) throw Error('DUPLICATE_MOMENT');
-        replies = [{ mid: uid('mid_'), role: 'assistant', type: 'momentShare', postId: post.id,
-          text: post.content, excerpt: post.content, author: post.author, time: post.time, turnId: turnId }];
-      } else if (payment) {
-        var source = actionSource;
-        if (!group && (NS.chatSettings(generationCid).blocked || !findCharacter(generationCid))) throw Error('ROLE_BLOCKED');
-        if (!source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId) {
-          throw Error('PAYMENT_OWNER_CHANGED');
+        } catch (error) {
+          var failureText = String(error && (error.message || error.code) || 'ACTION_FAILED');
+          if (failureText === 'ACCOUNT_CHANGED' || failureText === 'PAYMENT_OWNER_CHANGED' || failureText === 'MOMENT_OWNER_CHANGED') {
+            if (accountIdNow() !== generationAccountId) throw error;
+            pushActionFailure(failType, failureText);
+          } else {
+            var codeMap = {
+              ROLE_BLOCKED: 'SPECIAL_ACTION_DENIED', GROUP_ACTION_DENIED: 'SPECIAL_ACTION_DENIED',
+              MOMENT_SAVE_FAILED: 'MOMENT_SAVE_FAILED', ACTION_TIMEOUT: 'ACTION_TIMEOUT',
+              DISABLED_BY_SETTING: 'DISABLED_BY_SETTING', CALL_UNAVAILABLE: 'CALL_UNAVAILABLE',
+              DUPLICATE_PAYMENT: 'DUPLICATE_ACTION', DUPLICATE_MOMENT: 'DUPLICATE_ACTION', DUPLICATE_ACTION: 'DUPLICATE_ACTION',
+              PHOTO_SERVICE_UNAVAILABLE: 'PHOTO_SERVICE_UNAVAILABLE', PHOTO_FAILED: 'PHOTO_FAILED'
+            };
+            pushActionFailure(failType, codeMap[failureText] || failureText);
+          }
         }
-        var paymentId = 'chat_' + JSON.stringify([generationCid, source.mid]);
-        if (history.some(function (m) { return m && m.paymentId === paymentId; })) throw Error('DUPLICATE_PAYMENT');
-        replies = [Object.assign({}, group ? { memberId: String(speaker.id), name: speakerName } : {}, payment, { mid: uid('mid_'), paymentId: paymentId,
-          role: 'assistant', turnId: turnId, time: replyMeta.time, packetStatus: '待领取', opened: false })];
-      } else if (!fullText && parsedRoleSticker.stickers.length && !regenTarget) {
+      }
+      actionSelections.forEach(function (sel) {
+        if (sel.ok && sel.action && sel.action.kind === 'payment' && !actionKey) {
+          actionJournal(generationCid, { actionId: '', type: sel.type, status: 'failed', code: 'PAYMENT_OWNER_CHANGED' });
+        }
+      });
+      if (hadActionSuccess && fullText) {
+        // 动作已真实执行时，去掉与事实冲突的“没发出去/打不了/失败”句子；保留其余自然回复。
+        var failureClaim = /(?:没有|没|未)(?:发出去|发出|转出|转账|打过去|拨打|发送成功)|发不出去|打不了|无法(?:发送|拨打|转账|发布|生成|拍)/;
+        if (failureClaim.test(fullText)) {
+          fullText = String(fullText).split(/(?<=[。！？!?\n])/).filter(function (part) { return !failureClaim.test(part); }).join('').trim();
+        }
+      }
+      if (hadActionFailure && fullText) {
+        // 动作未执行时，不允许模型文字继续冒充“已发出/已拨通/已发布”。
+        var successClaim = /(?:已经|已|刚|刚刚|这就|马上)?(?:给你|帮你|替你)?(?:发|转|打|拨|分享|发布|生成|拍)(?:给|你|过去|出去|了|好啦|好了|好|完|一张|一个|一条|个|条)|快(?:收|领|接)|查收|发出去了|转过去了|打过去了|朋友圈.*(?:发了|发布了)|图片.*(?:发了|生成好了)|给你发了/;
+        if (successClaim.test(fullText)) fullText = '';
+      }
+      if (fullText && !group && parsedRoleSticker.stickers.length && !regenTarget) {
+        if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
+          replies = replies.concat(global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta));
+        } else {
+          replies.push({ mid: uid('mid_'), turnId: turnId, bubbleIndex: 0, bubbleCount: 1, role: 'assistant',
+            type: 'text', text: fullText, time: replyMeta.time });
+        }
+      } else if (fullText) {
+        if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
+          replies = replies.concat(global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta));
+        } else {
+          replies.push({ mid: uid('mid_'), turnId: turnId, bubbleIndex: 0, bubbleCount: 1, role: 'assistant',
+            type: 'text', text: fullText, time: replyMeta.time, senderName: speakerName });
+          if (conversation.type === 'group') {
+            replies[replies.length - 1].name = speakerName;
+            replies[replies.length - 1].memberId = String(speaker.id);
+          }
+        }
+      } else if (!transactional && parsedRoleSticker.stickers.length && !regenTarget) {
         replies = [];
-      } else if (global.ChatMessagePolicy && typeof global.ChatMessagePolicy.buildReplyMessages === 'function') {
-        replies = global.ChatMessagePolicy.buildReplyMessages(fullText, bubbleMode, replyMeta);
-      } else {
-        replies = [{
-          mid: uid('mid_'),
-          turnId: turnId,
-          bubbleIndex: 0,
-          bubbleCount: 1,
-          role: 'assistant',
-          type: 'text',
-          text: fullText,
-          time: replyMeta.time
-        }];
-        if (conversation.type === 'group') {
-          replies[0].name = speakerName;
-          replies[0].memberId = String(speaker.id);
-        }
+      } else if (!transactional) {
+        throw Error('EMPTY_REPLY');
       }
       if (parsedHeartMarkers.hearts.length) {
         var heartText = parsedHeartMarkers.hearts.join('\n').slice(0, 200);
@@ -2546,10 +3236,9 @@
         });
       }
       replies.forEach(function (item) {
-        if (item.translation && (!NS.needsChineseTranslation(item.text) ||
+        if (item && item.translation && item.text && (!NS.needsChineseTranslation(item.text) ||
             item.translation.trim() === String(item.text).trim())) delete item.translation;
       });
-      if (invite) replies[0].inviteId = actionKey;
       // 无论用户是否仍停留在本会话，成功响应都归属写回发起会话；不写当前新会话。
       if (regenTarget) {
         // 重玩：保留旧回复直到新回复成功；在同一历史版本上移除旧回复并写入新回复。
@@ -2573,7 +3262,7 @@
           throw new Error(replaced && replaced.error && replaced.error.code || 'HISTORY_WRITE_FAILED');
         }
       } else {
-        if (payment || invite || moment || special) {
+        if (transactional) {
           var savedCard = await global.ChatHistoryAtomic.replaceIfUnchanged(generationCid, history, history.concat(replies));
           if (!savedCard || !savedCard.ok) throw Error('HISTORY_WRITE_FAILED');
         } else await appendMessages(generationCid, replies);
@@ -2606,14 +3295,21 @@
         lastReply.backgrounded = true;
         return lastReply;
       }
-      if (invite && NS.inviteCall && global.localStorage.getItem('call_dnd') !== 'true') NS.inviteCall(conversation, requestedCall, function () {
-        return current === conversation && accountIdNow() === generationAccountId &&
-          !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
-      }, function (kind) {
-        return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
-          call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
-          if (current === conversation) NS.refresh();
-        });
+      scheduledGroupClaims.forEach(function (job) {
+        try { NS.scheduleGroupPacketClaims(job.conversationId, job.mid); } catch (_) {}
+      });
+      pendingInvites.forEach(function (inviteJob) {
+        if (!NS.inviteCall || global.localStorage.getItem('call_dnd') === 'true') return;
+        NS.inviteCall(conversation, inviteJob.callType, function () {
+          return current === conversation && accountIdNow() === generationAccountId &&
+            !NS.chatSettings(generationCid).blocked && !!findCharacter(generationCid);
+        }, function (kind) {
+          return appendMessages(generationCid, [{ mid: uid('mid_'), role: 'assistant', type: 'call', time: Date.now(),
+            callId: 'invite_' + String(inviteJob.actionId || ''), inviteId: String(inviteJob.actionId || ''),
+            call: { type: kind, connected: false, duration: 0, text: '已拒绝' } }]).then(function () {
+            if (current === conversation) NS.refresh();
+          });
+        }, { explicit: inviteJob.explicit === true });
       });
       feedback('receive');
       clearPaint(conversation, true);
@@ -2735,6 +3431,9 @@
 
     try {
       await appendMessages(conversationId, [userMessage]);
+      if (options && typeof options.onUserPersisted === 'function') {
+        try { options.onUserPersisted({ conversationId: conversationId, mid: userMessage.mid }); } catch (_) {}
+      }
       if (viewingConversation(conversationId)) {
         feedback('send');
         NS.refresh();
@@ -2930,7 +3629,9 @@
     'lat', 'lng', 'name', 'memberId', 'quote', 'stickerId', 'voiceDuration', 'call',
     'options', 'entries', 'vote', 'closed', 'poll', 'chain', 'gift', 'anniversary',
     'accepted', 'date', 'daysText', 'due', 'note', 'done', 'author', 'excerpt', 'outcome',
-    'music', 'trackName', 'artist', 'inviteId', 'status'
+    'music', 'trackName', 'artist', 'inviteId', 'status',
+    'shares', 'remainingShares', 'remainingAmount', 'totalAmount', 'claims',
+    'senderName', 'senderId', 'recipientName'
   ];
 
   function clonePlainData(value) {
@@ -2944,7 +3645,11 @@
     var reservedMid = typeof partial.mid === 'string' && /^mid_[a-z0-9_-]{6,}$/i.test(partial.mid) ? partial.mid : '';
     var message = { mid: reservedMid || uid('mid_'), role: 'user', from: 'me', type: 'text', time: Date.now() };
     var senderIdentity = profile(current && current.type === 'group' ? (findGroup(current.id) || current.entity) : null);
+    var recipientIdentity = current && current.type === 'group' ? null : (current && (current.entity || findCharacter(current.id)));
     message.userName = senderIdentity.name;
+    message.senderName = senderIdentity.name;
+    message.senderId = 'user';
+    message.recipientName = String((recipientIdentity && recipientIdentity.name) || (current && current.name) || '');
     if (senderIdentity.maskId) message.userMaskId = senderIdentity.maskId;
     outgoingAllowedFields.forEach(function (field) {
       if (partial[field] === undefined) return;
@@ -3054,6 +3759,17 @@
       return { ok: true, message: message };
     }
     message.type = inputType === 'musicShare' ? 'music' : inputType;
+    if (message.type === 'packet') {
+      var groupForPacket = current && current.type === 'group' ? (findGroup(current.id) || current.entity) : null;
+      var defaultShares = groupForPacket ? Math.max(1, groupMemberList(groupForPacket).length || 1) : 1;
+      var packetShares = Number.isInteger(Number(message.shares)) && Number(message.shares) > 0 ? Math.min(100, Number(message.shares)) : defaultShares;
+      message.shares = packetShares;
+      message.remainingShares = Number.isInteger(Number(message.remainingShares)) ? Number(message.remainingShares) : packetShares;
+      message.totalAmount = Number(message.amount || 0);
+      message.remainingAmount = message.remainingAmount != null ? Number(message.remainingAmount) : Number(message.amount || 0);
+      if (!Array.isArray(message.claims)) message.claims = [];
+      if (!message.paymentId) message.paymentId = 'outgoing_' + String(message.mid);
+    }
     return { ok: true, message: message };
   }
 
@@ -3076,6 +3792,108 @@
   };
 
   // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
+  function normalizeGroupPacketState(card) {
+    var state = Object.assign({}, card);
+    var total = Number(state.amount || 0);
+    var claims = Array.isArray(state.claims) ? state.claims.filter(function (c) { return c && c.memberId; }) : [];
+    var shares = Number.isInteger(state.shares) && state.shares > 0 ? state.shares : (state.remainingShares != null ? Number(state.remainingShares) : 1);
+    var remShares = Number.isInteger(state.remainingShares) ? state.remainingShares : Math.max(0, shares - claims.length);
+    var remaining = state.remainingAmount != null ? Number(state.remainingAmount) :
+      Math.max(0, Number((total - claims.reduce(function (sum, c) { return sum + Number(c.amount || 0); }, 0)).toFixed(2)));
+    state.shares = Math.max(1, shares);
+    state.remainingShares = Math.max(0, Math.min(state.shares, remShares));
+    state.totalAmount = total;
+    state.remainingAmount = Number(Math.max(0, remaining).toFixed(2));
+    state.claims = claims;
+    return state;
+  }
+
+  NS.scheduleGroupPacketClaims = function (conversationId, mid) {
+    var cid = String(conversationId || '');
+    var group = findGroup(cid);
+    if (!group || !mid || typeof global.setTimeout !== 'function') return;
+    var list = loadRaw(cid);
+    var rawCard = list.find(function (m) { return m && String(m.mid) === String(mid); });
+    if (!rawCard || rawCard.type !== 'packet' || !Array.isArray(rawCard.claims)) return;
+    var card = normalizeGroupPacketState(rawCard);
+    if (card.remainingShares <= 0) return;
+    if (card.role !== 'assistant' && card.role !== 'user') return;
+    var eligibleRoles = groupPacketEligible(group, card.role === 'assistant' ? card.memberId : '').filter(function (m) { return !m.isUser; });
+    var delayIndex = 0;
+    eligibleRoles.forEach(function (role) {
+      if (card.claims.some(function (c) { return String(c.memberId) === String(role.memberId); })) return;
+      var key = cid + '|' + String(mid) + '|' + role.memberId;
+      if (groupPacketClaimTimers[key]) return;
+      var delay = 800 + delayIndex * 700;
+      delayIndex++;
+      groupPacketClaimTimers[key] = global.setTimeout(function () {
+        delete groupPacketClaimTimers[key];
+        NS.claimGroupPacket(cid, mid, role.memberId).catch(function () {});
+      }, delay);
+    });
+  };
+
+  NS.processPendingGroupPackets = function (conversationId) {
+    var cid = String(conversationId || '');
+    var group = findGroup(cid);
+    if (!group) return;
+    loadRaw(cid).forEach(function (card) {
+      if (card && card.type === 'packet' && (card.role === 'assistant' || card.role === 'user') && Array.isArray(card.claims) &&
+          Number(card.remainingShares) > 0) {
+        try { NS.scheduleGroupPacketClaims(cid, card.mid); } catch (_) {}
+      }
+    });
+  };
+
+  NS.claimGroupPacket = async function (conversationId, mid, memberId) {
+    var cid = String(conversationId || '');
+    var group = findGroup(cid);
+    if (!group || !global.navigator.locks) return { ok: false, code: 'GROUP_UNAVAILABLE' };
+    var member = groupMemberList(group).find(function (m) { return String(m.id) === String(memberId); });
+    if (!member) return { ok: false, code: 'MEMBER_NOT_FOUND' };
+    var account = accountIdNow();
+    return global.navigator.locks.request('maomao-wallet-workData-v1', async function () {
+      if (accountIdNow() !== account) return { ok: false, code: 'ACCOUNT_CHANGED' };
+      var list = loadRaw(cid);
+      var index = list.findIndex(function (m) { return m && String(m.mid) === String(mid); });
+      if (index < 0) return { ok: false, code: 'PACKET_NOT_FOUND' };
+      var rawCard = list[index];
+      if (!rawCard || rawCard.type !== 'packet' || !['assistant', 'user'].includes(rawCard.role) || !rawCard.paymentId) {
+        return { ok: false, code: 'INVALID_PACKET' };
+      }
+      var card = normalizeGroupPacketState(rawCard);
+      if (rawCard.role === 'assistant' && String(card.memberId) === String(memberId)) return { ok: false, code: 'SELF_CLAIM' };
+      if (card.remainingShares <= 0) return { ok: false, code: 'EMPTY_PACKET' };
+      if (card.claims.some(function (c) { return String(c.memberId) === String(memberId) || (c.isUser === true && String(memberId) === 'user'); })) {
+        return { ok: false, code: 'ALREADY_CLAIMED' };
+      }
+      var remainingCents = Math.round(Number(card.remainingAmount || 0) * 100);
+      var claimCents = deterministicShareCents(card.paymentId, 'member:' + memberId, remainingCents, card.remainingShares);
+      if (claimCents <= 0) return { ok: false, code: 'EMPTY_PACKET' };
+      var claimAmount = Number((claimCents / 100).toFixed(2));
+      var claim = {
+        memberId: String(memberId), name: String(member.name || member.displayName || '成员'),
+        isUser: false, amount: claimAmount, at: Date.now(), claimId: String(card.paymentId) + ':m:' + String(memberId)
+      };
+      var nextCard = Object.assign({}, card, {
+        claims: card.claims.concat([claim]),
+        remainingShares: card.remainingShares - 1,
+        remainingAmount: Number(((remainingCents - claimCents) / 100).toFixed(2)),
+        packetStatus: card.remainingShares - 1 <= 0 ? '已领完' : '待领取'
+      });
+      var next = list.slice();
+      next[index] = nextCard;
+      var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(cid, list, next);
+      if (!saved || !saved.ok) return { ok: false, code: 'HISTORY_WRITE_FAILED' };
+      if (current && String(current.id) === cid) {
+        try { NS.refresh(); } catch (_) {}
+      }
+      return { ok: true, claim: claim, card: nextCard };
+    });
+  };
+
+  // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
+  // 群红包按份拆分：每个群成员（含用户）仅可领取一次，金额总和不超过红包总金额。
   NS.receivePayment = async function (mid) {
     var owner = current, account = accountIdNow();
     if (!owner || !['role','group'].includes(owner.type) || !global.navigator.locks || !global.WalletLedger) return false;
@@ -3085,21 +3903,55 @@
       var card = list.find(function (m) { return m && m.mid === mid; });
       if (!card || !card.paymentId || card.opened || card.role !== 'assistant' ||
           !['packet','transfer'].includes(card.type)) return false;
-      if (owner.type === 'group' && (card.type !== 'packet' || !card.memberId ||
-          !groupMemberList(findGroup(owner.id)).some(function (member) { return String(member.id) === card.memberId; }))) return false;
+      if (owner.type === 'role') {
+        var singleReceipt = global.WalletLedger.receiveUnderLock(global.localStorage, {
+          paymentId: card.paymentId, conversationId: String(owner.id), role: card.role,
+          kind: card.type === 'packet' ? 'redpacket' : 'transfer',
+          amount: card.amount, note: card.text, now: Date.now()
+        });
+        if (!singleReceipt.ok) return false;
+        var singleNext = list.slice();
+        singleNext[singleNext.indexOf(card)] = Object.assign({}, card, { opened: true, packetStatus: '已领取' });
+        singleNext.push({ mid: uid('mid_'), role: 'system', type: 'sys', time: Date.now(),
+          text: '[ 你已领取 ' + (card.senderName || card.name || owner.name) + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
+        var singleSaved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, list, singleNext);
+        if (current === owner && accountIdNow() === account) NS.refresh();
+        return !!(singleSaved && singleSaved.ok);
+      }
+      // 群红包：必须由有发送资格的 AI 成员发出，且存在可领取份额。
+      if (card.type !== 'packet' || !card.memberId ||
+          !groupMemberList(findGroup(owner.id)).some(function (member) { return String(member.id) === card.memberId; })) return false;
+      var cardState = normalizeGroupPacketState(card);
+      if (cardState.remainingShares <= 0) return false;
+      if (cardState.claims.some(function (c) { return c.memberId === 'user' || c.isUser === true; })) return false;
+      var remainingCents = Math.round(Number(cardState.remainingAmount || 0) * 100);
+      var claimCents = deterministicShareCents(cardState.paymentId, 'user', remainingCents, cardState.remainingShares);
+      if (claimCents <= 0) return false;
+      var claimAmount = Number((claimCents / 100).toFixed(2));
+      var ledgerId = String(cardState.paymentId) + ':user';
       var receipt = global.WalletLedger.receiveUnderLock(global.localStorage, {
-        paymentId: card.paymentId, conversationId: String(owner.id), role: card.role,
-        kind: card.type === 'packet' ? 'redpacket' : 'transfer',
-        amount: card.amount, note: card.text, now: Date.now()
+        paymentId: ledgerId, conversationId: String(owner.id), role: card.role,
+        kind: 'redpacket', amount: claimAmount, note: card.text, now: Date.now()
       });
       if (!receipt.ok) return false;
-      // The ledger deduplicates retries if the history compare-and-swap fails.
+      var userClaim = { memberId: 'user', name: (profile() || {}).name || '我', isUser: true,
+        amount: claimAmount, at: Date.now(), claimId: ledgerId };
+      var nextCard = Object.assign({}, cardState, {
+        claims: cardState.claims.concat([userClaim]),
+        remainingShares: cardState.remainingShares - 1,
+        remainingAmount: Number(((remainingCents - claimCents) / 100).toFixed(2)),
+        opened: true,
+        packetStatus: cardState.remainingShares - 1 <= 0 ? '已领完' : '待领取'
+      });
       var next = list.slice();
-      next[next.indexOf(card)] = Object.assign({}, card, { opened: true, packetStatus: '已领取' });
+      next[next.indexOf(card)] = nextCard;
       next.push({ mid: uid('mid_'), role: 'system', type: 'sys', time: Date.now(),
-        text: '[ 你已领取 ' + (card.name || owner.name) + ' 的模拟' + (card.type === 'packet' ? '红包' : '转账') + ' ]' });
+        text: '[ 你已领取 ' + (card.senderName || card.name || owner.name) + ' 的群红包 ¥' + claimAmount.toFixed(2) + ' ]' });
       var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, list, next);
       if (current === owner && accountIdNow() === account) NS.refresh();
+      if (saved && saved.ok) {
+        try { NS.scheduleGroupPacketClaims(owner.id, card.mid); } catch (_) {}
+      }
       return !!(saved && saved.ok);
     });
   };
