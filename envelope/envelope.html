@@ -10,7 +10,7 @@
 <script src="../shared/js/native-feel.js?v=20261026-statusbar2"></script>
 <script src="../shared/js/phone/phone_storage.js?v=20261031-envelope1"></script>
 <script src="../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script><script src="../shared/js/phone/phone_api.js?v=20261031-envelope1"></script>
-<script src="../shared/js/phone/role-worldbook-bindings.js?v=r54"></script><script src="../shared/js/phone/phone_context.js?v=20261102npc1"></script>
+<script src="../shared/js/phone/role-worldbook-bindings.js?v=r54"></script><script src="../shared/js/phone/phone_context.js?v=letter-sources-v1"></script>
 <style>
 :root{
   --bg:#F7F6F2;--paper:#FCFBF7;--ink:#292825;--muted:#898781;--line:#E5E1D8;
@@ -533,6 +533,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 /* ===== 三折信纸改用 CSS Grid：每折按 min-content 自然生长 ===== */
 #detailView.paper-opened #detailMain .letter-stage{
   --top-fold-height:180px;
+  --top-fold-offset:var(--top-fold-height);
   position:relative !important;
   left:auto !important;
   top:auto !important;
@@ -551,6 +552,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   height:auto !important;
   min-height:0 !important;
   max-height:none !important;
+  padding:0 !important;
   overflow:visible !important;
 }
 #detailView.paper-opened #detailMain .fold-wrapper{
@@ -563,7 +565,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   grid-template-columns:minmax(0,1fr);
   grid-template-rows:min-content min-content min-content;
   align-items:start;
-  transform:translateY(calc(-1 * var(--top-fold-height))) !important;
+  transform:translateY(calc(-1 * var(--top-fold-offset))) !important;
   transform-style:preserve-3d;
   transition:transform .9s cubic-bezier(.16,1,.3,1);
 }
@@ -624,8 +626,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 }
 #detailView.paper-opened #panelTop .panel-back{
   position:absolute !important;
-  inset:0 !important;
-  min-height:100%;
+  inset:auto 0 0 !important;
+  height:var(--top-fold-height);
+  min-height:0;
   box-sizing:border-box;
 }
 #detailView.paper-opened #panelBottom .signoff{
@@ -917,6 +920,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   var currentUserAvatar = '';
   var currentData = {version:1,letters:[],drafts:[]};
   var currentFilter = 'all';
+  var navigationRevision = 0;
   var activeLetterId = null;
   var editingLetterId = null;
   var editingDraftId = null;
@@ -1018,6 +1022,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     return 'letter_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,7);
   }
   function setView(name){
+    navigationRevision++;
     ['homeView','composeView','detailView'].forEach(function(id){$(id).classList.toggle('active',id===name);});
     window.scrollTo(0,0);
   }
@@ -1094,6 +1099,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     });
   }
   function openRolePicker(){
+    navigationRevision++;
     renderRoleOptions();
     $('rolePickerPanel').classList.add('show');
   }
@@ -1289,53 +1295,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     ];
   }
   function paperElementHeight(element){
-    if(!element) return 0;
     var style=window.getComputedStyle(element);
-    return element.getBoundingClientRect().height+
-      (parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
+    return element.offsetHeight+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0);
   }
   function fitPaperToContent(){
-    var stage=$('letterStage');
-    var wrapper=stage && stage.querySelector('.fold-wrapper');
-    var face=document.querySelector('#panelTop .panel-back');
-    if(!stage || !wrapper || !face) return;
-
-    // Grid 第一行需要同时容纳 V7 收件人正面；第二、三行由正文自然撑开。
-    var faceStyle=window.getComputedStyle(face);
-    var facePadding=(parseFloat(faceStyle.paddingTop)||0)+(parseFloat(faceStyle.paddingBottom)||0);
-    var faceContent=
-      paperElementHeight(face.querySelector('.recipient-top'))+
-      paperElementHeight(face.querySelector('.recipient-main'))+
-      paperElementHeight(face.querySelector('.recipient-bottom'))+
-      facePadding+8;
-    var frontContent=paperElementHeight(document.querySelector('#panelTop .content-inner'))+24;
-    var firstRowHeight=Math.ceil(Math.max(faceContent,frontContent,150));
-    stage.style.setProperty('--top-fold-height',firstRowHeight+'px');
-    void wrapper.offsetHeight;
-
-    // Grid 自己根据 min-content 计算中、下两行；这里只记录真实总高度供动画/滚动使用。
-    var rows=Array.prototype.slice.call(wrapper.children).filter(function(el){
-      return el.classList && el.classList.contains('panel');
-    });
-    var total=rows.reduce(function(sum,row){return sum+row.getBoundingClientRect().height;},0);
-    stage.style.setProperty('--grid-paper-height',Math.ceil(total)+'px');
-  }
-  function requestPaperFit(){
-    var images=Array.prototype.slice.call(document.querySelectorAll('#paperImages img'));
-    var pending=images.filter(function(img){return !img.complete;});
-    var apply=function(){
-      requestAnimationFrame(function(){requestAnimationFrame(fitPaperToContent);});
-    };
-    if(!pending.length){apply();return;}
-    Promise.all(pending.map(function(img){
-      return new Promise(function(resolve){
-        var done=false;
-        var finish=function(){if(done)return;done=true;resolve();};
-        img.addEventListener('load',finish,{once:true});
-        img.addEventListener('error',finish,{once:true});
-        setTimeout(finish,4000);       /* 图片一直不触发 load/error 时不要让排版卡住 */
-      });
-    })).then(apply);
+    // The compact envelope uses fixed, clipped panels. Measure only after the
+    // real reading layout is active, and ignore temporary 3D transforms.
+    if(!$('detailView').classList.contains('paper-opened')) return;
+    var stage=$('letterStage'),top=$('panelTop');
+    var face=top.querySelector('.panel-back');
+    var style=window.getComputedStyle(face);
+    var chrome=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce(function(total,key){
+      return total+(parseFloat(style[key])||0);
+    },0);
+    var faceHeight=['.recipient-top','.recipient-main','.recipient-bottom'].reduce(function(total,part){
+      return total+paperElementHeight(face.querySelector(part));
+    },chrome+8);
+    stage.style.setProperty('--top-fold-height',Math.ceil(Math.max(faceHeight,150))+'px');
+    // The unfolded first row may be taller than the cover on long letters.
+    stage.style.setProperty('--top-fold-offset',top.offsetHeight+'px');
   }
   function resetPaperFold(){
     $('letterStage').classList.remove('unfolded');
@@ -1391,9 +1369,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     $('askReplyButton').style.display=letter.direction==='received'?'none':'';
     // 每次打开新信件先重置旧信件尺寸，待正文和图片完成排版后重新计算。
     var letterStage=$('letterStage');
-    if(letterStage) letterStage.style.setProperty('--fold-height','130px');
+    if(letterStage){
+      letterStage.style.removeProperty('--top-fold-height');
+      letterStage.style.removeProperty('--top-fold-offset');
+    }
     setView('detailView');
-    requestPaperFit();
   }
   function wait(ms){return new Promise(function(resolve){setTimeout(resolve,ms);});}
   function animatePaperTransform(element,startAngle,endAngle,duration,onUpdate,token){
@@ -1471,6 +1451,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 
       main.classList.add('paper-opened');
       $('detailView').classList.add('paper-opened');
+      fitPaperToContent();
       await unfoldPaper(token);
     }finally{
       /* 任何中断或异常都必须解锁，否则这封信就再也打不开了 */
@@ -1514,31 +1495,43 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     var identity=document.querySelector('meta[name="mao-account-id"]')?.content;
     return scope?.ready === true && identity && scope.accountId === identity ? identity : null;
   }
+  function presentIncomingLetter(incoming,revision,origin,message){
+    // 来信归档与用户当前正在做什么是两件事：即使离开后返回同一页，也不再抢占。
+    var mayOpen=revision===navigationRevision && $(origin).classList.contains('active');
+    if(mayOpen){currentFilter='received';updateFilterButtons();}
+    renderLetters();
+    toast(mayOpen ? message : message+'，已存入信箱');
+    if(mayOpen) openLetter(incoming.id);
+  }
+  function prepareLetterPrompt(roleId,required,user,topic){
+    try {
+      var prompt=PhoneContext.prepareAppPrompt(roleId,'letters',required,{userText:user,currentText:topic});
+      if(!prompt.ok){toast('信件或角色资料太长，未发送请求');return null;}
+      return prompt;
+    } catch (_) {
+      toast('角色资料暂不可用，未发送请求');
+      return null;
+    }
+  }
   function askCharacterToReply(){
     var letter=currentData.letters.find(function(l){return l.id===activeLetterId;});
     if(!letter || !currentRole) return;
     if(!window.PhoneAPI || !window.PhoneContext){toast('信件回信服务暂不可用');return;}
     var button=$('askReplyButton');
-    var context;
-    try {
-      context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
-      if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
-    } catch (_) {
-      toast('角色资料暂不可用，未发送请求');
-      return;
-    }
-    button.disabled=true;button.textContent='正在等一封回信…';
-    var system=context+
+    var author=getRoleById(currentContactId);
+    if(!author){toast('角色资料暂不可用，未发送请求');return;}
+    var authorName=author.name || author.nickname || '角色';
+    var required=
       '\n【当前任务：写一封私人回信】\n'+
       '你现在就是角色本人，请按照你的人设、记忆、与你的对方的关系和说话习惯，亲自写一封私人信件。'+
       '这不是聊天消息，不要写成即时对话，不要使用项目符号，不要解释你正在生成内容。'+
       '可以自然地回应来信中的细节，也可以写自己的近况与想说的话；不要凭空编造重大共同经历。'+
       '只输出信件正文，不要输出标题、发件人标签或任何系统说明。';
     var user='【这封信的来信信息】\n发信人：'+(letter.sender||currentUserName)+
-      '\n收件人：'+(letter.recipient||currentRole.name)+
+      '\n收件人：'+(letter.recipient||authorName)+
       '\n标题：'+(letter.title||'未命名信件')+
       '\n正文：\n'+(letter.content||'（来信附有图片）')+
-      '\n\n请以'+(currentRole.name||'角色本人')+'的身份，写一封自然、完整、有私人信件感觉的回信。';
+      '\n\n请以'+authorName+'的身份，写一封自然、完整、有私人信件感觉的回信。';
     var originalAccount=verifiedLetterAccount();
     var originalRole=currentContactId;
     var originalData=currentData;
@@ -1546,28 +1539,30 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     var originalStored=JSON.stringify(storedMailbox);
     var originalLetter=JSON.stringify(letter);
     if (!originalAccount || JSON.stringify(storedMailbox?.letters?.find(item => item.id === letter.id)) !== originalLetter) {
-      button.disabled=false;button.textContent='请 TA 回信';
       toast('信件或账号已变化，请重新打开信件');
       return;
     }
-    PhoneAPI.complete({system:system,user:user,temperature:0.85,timeoutMs:30000}).then(function(text){
+    var prompt=prepareLetterPrompt(originalRole,required,user,[letter.title,letter.content].filter(Boolean).join('\n'));
+    if(!prompt) return;
+    button.disabled=true;button.textContent='正在等一封回信…';
+    var requestViewRevision=navigationRevision;
+    PhoneAPI.complete({system:prompt.text,user:user,temperature:0.85,timeoutMs:30000,verifyDispatch:prompt.verify}).then(function(text){
       if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
           currentContactId !== originalRole || currentData !== originalData ||
           JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
       if (JSON.stringify(currentData.letters.find(item => item.id === letter.id)) !== originalLetter) return;
+      try {prompt.verify();} catch (_) {toast('角色资料或权限已变化，本次来信未保存');return;}
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的回信内容');
       var incoming={
         id:makeId(),title:letter.title ? 'Re: '+letter.title : '一封回信',
-        sender:currentRole.name||'角色',recipient:letter.sender||currentUserName,
+        sender:authorName,recipient:letter.sender||currentUserName,
         content:content,images:[],envelopeColor:letterColor(letter),
         direction:'received',replyTo:letter.id,generated:true,createdAt:Date.now(),updatedAt:Date.now()
       };
       if(!mutateAndPersist(function(){currentData.letters.unshift(incoming);}))
         throw new Error('回信没有保存成功，请检查本机储存空间');
-      toast('收到一封新回信');
-      setView('homeView');currentFilter='received';updateFilterButtons();renderLetters();
-      openLetter(incoming.id);
+      presentIncomingLetter(incoming,requestViewRevision,'detailView','收到一封新回信');
     }).catch(function(err){
       toast('回信失败：'+(err && err.message ? err.message : '请检查 API 设置'));
     }).finally(function(){
@@ -1579,35 +1574,34 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     if(!window.PhoneAPI || !window.PhoneContext){toast('信件回信服务暂不可用');return;}
     var button=$('homeNew');
     var originalText=button.textContent;
-    var context;
-    try {
-      context=PhoneContext.buildPhoneRoleContext(currentContactId,'letters');
-      if(typeof context!=='string' || !context.trim()) throw new Error('missing context');
-    } catch (_) {
-      toast('角色资料暂不可用，未发送请求');
-      return;
-    }
-    button.disabled=true;button.textContent='等一封来信…';
-    var system=context+
+    var author=getRoleById(currentContactId);
+    if(!author){toast('角色资料暂不可用，未发送请求');return;}
+    var authorName=author.name || author.nickname || '角色';
+    var required=
       '\n【当前任务：主动写一封私人信件】\n'+
       '你现在就是角色本人，请按照你的人设、记忆、与你的对方的关系和说话习惯，主动写一封信给对方。'+
       '这是一封独立的私人信件，不需要回复某一条具体消息。可以写近况、惦念、想分享的事或一直想说的话。'+
       '不要编造重大共同经历，不要写成即时聊天，不要使用项目符号，不要解释生成过程。只输出信件正文。';
-    var user='请以'+(currentRole.name||'角色本人')+'的身份，给'+currentUserName+'写一封自然、真诚、有私人信件感觉的信。'+
-      '请结合你们已有的聊天、记忆与关系，不要使用固定模板。';
+    var user='请以'+authorName+'的身份，给'+currentUserName+'写一封自然、真诚、有私人信件感觉的信。'+
+      '只使用本次提供的角色资料和背景，不要使用固定模板。';
     var originalAccount=verifiedLetterAccount();
     var originalRole=currentContactId;
     var originalData=currentData;
     var originalStored=JSON.stringify(Storage.getData(originalRole,'letters'));
-    PhoneAPI.complete({system:system,user:user,temperature:0.88,timeoutMs:30000}).then(function(text){
+    var prompt=prepareLetterPrompt(originalRole,required,user,'');
+    if(!prompt) return;
+    button.disabled=true;button.textContent='等一封来信…';
+    var requestViewRevision=navigationRevision;
+    PhoneAPI.complete({system:prompt.text,user:user,temperature:0.88,timeoutMs:30000,verifyDispatch:prompt.verify}).then(function(text){
       if (!originalAccount || verifiedLetterAccount() !== originalAccount ||
           currentContactId !== originalRole || currentData !== originalData ||
           JSON.stringify(Storage.getData(originalRole,'letters')) !== originalStored) return;
+      try {prompt.verify();} catch (_) {toast('角色资料或权限已变化，本次来信未保存');return;}
       var content=String(text||'').trim();
       if(!content) throw new Error('没有收到有效的信件内容');
       var incoming={
-        id:makeId(),title:'来自'+(currentRole.name||'TA')+'的一封信',
-        sender:currentRole.name||'角色',recipient:currentUserName,
+        id:makeId(),title:'来自'+authorName+'的一封信',
+        sender:authorName,recipient:currentUserName,
         content:content,images:[],envelopeColor:currentData.preferredEnvelopeColor || '#F0EADF',
         direction:'received',generated:true,createdAt:Date.now(),updatedAt:Date.now()
       };
@@ -1616,8 +1610,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
         currentData.letters=currentData.letters.filter(function(l){return l.id!==incoming.id;});
         throw new Error('信件没有保存成功，请检查本机储存空间');
       }
-      toast('收到一封新来信');
-      currentFilter='received';updateFilterButtons();renderLetters();openLetter(incoming.id);
+      presentIncomingLetter(incoming,requestViewRevision,'homeView','收到一封新来信');
     }).catch(function(err){
       toast('来信失败：'+(err && err.message ? err.message : '请检查 API 设置'));
     }).finally(function(){
@@ -1698,7 +1691,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     setView('homeView');
   });
   window.addEventListener('resize',function(){
-    if($('detailView').classList.contains('active')) requestPaperFit();
+    if($('detailView').classList.contains('active')) fitPaperToContent();
   });
   $('homeNew').addEventListener('click',askCharacterForNewLetter);
   $('writeButton').addEventListener('click',function(){openComposer(null,null);});
@@ -1714,7 +1707,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     loadRoleData();currentFilter='all';updateFilterButtons();closeRolePicker();setView('homeView');renderLetters();
   });
   document.querySelectorAll('[data-filter]').forEach(function(btn){
-    btn.addEventListener('click',function(){currentFilter=btn.getAttribute('data-filter');updateFilterButtons();renderLetters();});
+    btn.addEventListener('click',function(){navigationRevision++;currentFilter=btn.getAttribute('data-filter');updateFilterButtons();renderLetters();});
   });
   $('colorPalette').addEventListener('click',function(e){
     var btn=e.target.closest('[data-color]');

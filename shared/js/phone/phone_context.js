@@ -261,7 +261,11 @@
     NS.prepareAppPrompt = function (roleId, appId, required, options) {
         options = options || {};
         roleId = String(roleId);
-        var roleContext = NS.buildPhoneRoleContext(roleId, appId, true);
+        function readRoleContext(snapshotOnly) {
+            return appId === 'letters' ? buildLetterRoleContext(roleId, options.currentText, snapshotOnly) :
+                NS.buildPhoneRoleContext(roleId, appId, true);
+        }
+        var roleContext = readRoleContext();
         var originalSources = roleContext.source;
         var account = currentAccount();
         var wallet = options.includeWallet === true ? walletContext(roleId) : [];
@@ -270,10 +274,11 @@
             wallet.length ? section('经授权的钱包活动类型', wallet.join('、')) : '',
             moments ? moments + '\n\n' : '',
             ...roleContext.optional
-        ], 'system'.length + 'user'.length);
+        ], 'system'.length + 'user'.length +
+            (appId === 'letters' ? Array.from(options.userText || '').length : 0));
         if (prompt.ok) prompt.verify = function () {
             if (currentAccount() !== account) throw new Error('CONTEXT_ACCOUNT_CHANGED');
-            if (NS.buildPhoneRoleContext(roleId, appId, true).source !== originalSources) {
+            if (readRoleContext(true).source !== originalSources) {
                 throw new Error('CONTEXT_SOURCES_CHANGED');
             }
             if (options.includeWallet === true &&
@@ -488,6 +493,85 @@
             var owner = memory.sourceRoleId;
             return owner != null ? String(owner) === String(contactId) : roleScoped;
         });
+    }
+
+    // Letters use the saved role, explicit mounts and reviewed memory space.
+    // They don't send chat archives or read pending context from other apps.
+    function buildLetterRoleContext(roleId, letterTopic, snapshotOnly) {
+        var account = currentAccount();
+        if (!Storage || !account) throw new Error('LETTER_SCOPE_UNVERIFIED');
+        function owned(record) {
+            return [record.accountId, record.ownerAccountId].every(function (id) {
+                return id == null || String(id) === account;
+            });
+        }
+        function usable(record) {
+            return record && typeof record === 'object' && owned(record) &&
+                !isPrivateGroupRecord(record) && !record.deleted && !record.quarantined &&
+                record.enabled !== false && record.revoked !== true &&
+                !['private', 'role_only', 'hidden'].includes(record.visibility);
+        }
+        var matches = Storage.getCharacters().filter(function (role) {
+            return role && String(role.id) === roleId;
+        });
+        if (matches.length !== 1 || !owned(matches[0])) throw new Error('LETTER_ROLE_UNAVAILABLE');
+        var role = matches[0];
+        var depth = JSON.parse(global.localStorage.getItem('system-terminal-role-depth-preview'));
+        if (depth !== null && (!Array.isArray(depth.sources) || (depth.version != null && depth.version !== 1))) {
+            throw new Error('LETTER_SOURCES_UNAVAILABLE');
+        }
+        function enabled(source) { return depth === null || depth.sources.includes(source); }
+        var name = String(role.name || role.nickname || '').trim();
+        if (!name) throw new Error('LETTER_ROLE_UNAVAILABLE');
+        var persona = [['姓名', name]];
+        if (enabled('persona')) persona.push(
+            ['年龄', role.age], ['性别', role.gender], ['人设', role.persona],
+            ['系统提示', role.prompt], ['语气风格', role.tone || role.speechStyle || role.speech]
+        );
+        var identity = section('角色人设', persona.filter(function (field) {
+            return field[1] != null && String(field[1]).trim();
+        }).map(function (field) { return field[0] + '：' + field[1]; }).join('\n'));
+
+        var optional = [];
+        var memories = enabled('memory') ? readRoleMemories(roleId).filter(function (memory) {
+            return usable(memory) && [memory.sourceRoleId, memory.roleId, memory.characterId].every(function (id) {
+                return id == null || String(id) === roleId;
+            }) && (memory.status == null || memory.status === 'fixed' || memory.status === 'confirmed') &&
+                typeof (memory.content ?? memory.text) === 'string' && (memory.content ?? memory.text).trim();
+        }) : [];
+        function memoryRank(memory) {
+            return (memory.status === 'fixed' ? 20 : 0) +
+                (['key', 'anniversary'].includes(memory.category) ? 10 : 0) +
+                Math.max(0, Math.min(5, Number(memory.importance) || 0));
+        }
+        memories = memories.sort(function (a, b) { return memoryRank(b) - memoryRank(a); })
+            .slice(0, 12).map(function (memory) {
+                return Array.from((memory.content ?? memory.text).trim()).slice(0, 600).join('');
+            });
+        if (memories.length) optional.push(section('记忆空间 · 本角色已保存的记忆',
+            memories.map(function (text) { return '· ' + text; }).join('\n') +
+            '\n只作为已发生的背景参考，与你这封信相关时才自然提及。'));
+
+        var books = [];
+        if (enabled('worldbook')) {
+            var read = Storage.result?.getWorldbooks?.();
+            if (!read || (!read.ok && read.error?.code !== 'NOT_FOUND')) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
+            var selection = global.RoleWorldbookBindings?.filterBooks(roleId, read.ok ? read.value : [], role);
+            if (!selection?.ok) throw new Error('WORLD_BOOK_BINDINGS_UNAVAILABLE');
+            books = selection.books.filter(usable).map(function (book) {
+                // If an explicit list exists, filtered entries must not fall
+                // back to the old whole-book body on the legacy rendering path.
+                if (!Array.isArray(book.entries) || !book.entries.length) return book;
+                return {...book, entries:book.entries.filter(usable), content:'', text:''};
+            });
+            var lore = !snapshotOnly && NS.buildWorldbookInjectionText(books, {currentText:letterTopic, maxEntries:32, maxChars:8000});
+            if (lore) optional.push(section('世界书 · 当前已触发',
+                lore + '\n只使用角色有理由知道的设定，不要逐条复述。'));
+        }
+        optional.push(section('当前设备时间', nowLabel()));
+        // Compare the authorized sources, not the clock or probability rolls.
+        return {identity:identity, optional:optional,
+            source:JSON.stringify([identity, enabled('memory'), memories, enabled('worldbook'), books])};
     }
 
     NS.buildPhoneRoleContext = function (contactId, currentAppId, splitForBudget) {

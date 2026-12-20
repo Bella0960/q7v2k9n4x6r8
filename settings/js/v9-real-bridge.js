@@ -2634,15 +2634,55 @@
       id: id, name: name.replace(/\.[^.]+$/, ''), type: 'file',
       format: format, createdAt: Date.now(), blob: file, fileName: name
     };
-    fontDbPut(record).then(function () {
+    var validation = new Promise(function (resolve, reject) {
+      if (typeof global.FontFace !== 'function' || !global.document) {
+        reject(new Error('FONT_VALIDATION_UNAVAILABLE'));
+        return;
+      }
+      var url = '';
+      try { url = global.URL.createObjectURL(file); } catch (e) {
+        reject(new Error('FONT_READ_FAILED'));
+        return;
+      }
+      var face;
+      try {
+        face = new global.FontFace('__MAOMAOFontValidation__',
+          'url("' + String(url).replace(/["'\\\r\n]/g, '') + '") format("' + format + '")');
+      } catch (e) {
+        try { global.URL.revokeObjectURL(url); } catch (ignore) {}
+        reject(new Error('FONT_FORMAT_INVALID'));
+        return;
+      }
+      face.load().then(function (loaded) {
+        if (!loaded || loaded.status !== 'loaded') throw new Error('FONT_DECODE_FAILED');
+        resolve(true);
+      }).catch(function () {
+        reject(new Error('FONT_DECODE_FAILED'));
+      }).then(function () {
+        try { global.URL.revokeObjectURL(url); } catch (ignore) {}
+      });
+    });
+    var fontInput = root.getElementById('fontFile');
+    if (fontInput) fontInput.disabled = true;
+    toast(root, '正在检查字体文件 · 未通过前不会覆盖当前字体');
+    validation.then(function () {
+      return fontDbPut(record);
+    }).then(function () {
       if (!setItem('active_font_preset_id', id)) {
         toast(root, 'FONT NOT APPLIED · STORAGE UNAVAILABLE');
         return;
       }
       removeItem('custom_font_url');
       toast(root, '自定义字体已启用 · ' + record.name);
-    }).catch(function () {
-      toast(root, 'FONT SAVE FAILED · INDEXEDDB UNAVAILABLE');
+    }).catch(function (error) {
+      var code = error && error.message ? String(error.message) : '';
+      toast(root, code === 'FONT_VALIDATION_UNAVAILABLE'
+        ? 'FONT NOT SAVED · 当前浏览器无法验证字体'
+        : /^FONT_(?:READ_FAILED|FORMAT_INVALID|DECODE_FAILED)$/.test(code)
+          ? 'FONT NOT SAVED · 字体文件无法解析'
+          : 'FONT SAVE FAILED · INDEXEDDB UNAVAILABLE');
+    }).then(function () {
+      if (fontInput) fontInput.disabled = false;
     });
   }
 
@@ -3481,6 +3521,20 @@
       }
       var fontInput = root.getElementById('fontFile');
       if (fontInput) {
+        // The signed page also has a preview-only change listener. Reject
+        // impossible files in capture phase so its async FontFace failure
+        // cannot overwrite the actionable size/type message below.
+        fontInput.addEventListener('change', function (event) {
+          var file = event.target && event.target.files && event.target.files[0];
+          if (!file) return;
+          var name = String(file.name || '');
+          if (/\.(ttf|otf|woff2?)$/i.test(name) && file.size <= 30 * 1024 * 1024) return;
+          event.stopImmediatePropagation();
+          fontInput.value = '';
+          toast(root, /\.(ttf|otf|woff2?)$/i.test(name)
+            ? 'FONT TOO LARGE · MAX 30 MB'
+            : 'UNSUPPORTED FONT · TTF / OTF / WOFF ONLY');
+        }, true);
         fontInput.addEventListener('change', function (event) {
           var file = event.target && event.target.files && event.target.files[0];
           if (!file) return;
