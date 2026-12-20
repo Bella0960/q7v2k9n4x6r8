@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { withChat } from './helpers/r8-chat.mjs';
 for (const kind of ['voice','video']) {
   await withChat([JSON.stringify({type:'call',call:{type:kind}}),'听到了。'], async ({page,requests,send}) => {
+    const speech = [];
+    await page.route('**/v1/t2a_v2?*', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
+      speech.push(route.request().postDataJSON());
+      return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'},json:{}});
+    });
     await page.evaluate(kind=>{
+      localStorage.minimax_tts_config=JSON.stringify({enabled:true,apiKey:'synthetic',groupId:'mock'});
+      localStorage.chat_voice_id_A='voice_A';
       localStorage.call_ai_initiate='true';
       localStorage.call_dnd='false';
       if(kind==='video') localStorage.chat_stream_A='0';
@@ -17,6 +25,10 @@ for (const kind of ['voice','video']) {
     assert.match(requests[1].raw,/CHARACTER_PERSONA_ALPHA/);
     assert.match(requests[1].raw,/USER_PERSONA_ALPHA_UNIQUE/);
     assert.match(requests[1].raw,/听得到吗/);
+    await page.getByText('语音播放失败，已保留文字',{exact:true}).waitFor();
+    assert.equal(speech.length,1);
+    assert.equal(speech[0].text,'听到了。');
+    assert.equal(speech[0].voice_setting.voice_id,'voice_A');
     await page.locator('#callHangup').click();
     await page.waitForURL('**/r21.html?**');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.chat_history_A).at(-1).call.connected),true);

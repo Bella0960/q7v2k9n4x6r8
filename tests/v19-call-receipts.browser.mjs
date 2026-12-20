@@ -57,10 +57,14 @@ async function verify(width) {
         for(const option of ['语音通话','视频通话'])assert.equal(await sheet.getByText(option,{exact:true}).count(),1);
         if(!connected)await shot('choices');
         await sheet.getByText(label,{exact:true}).tap();
-        await page.waitForURL(type==='voice'?'**/call-ui.html?**':'**/call.html?**');
-        await page.waitForFunction(()=>!!window.MaoCallReceipt);
-        if(connected)await page.waitForFunction(()=>window.MaoCallReceipt.elapsed()>=1,null,{timeout:10000});
-        const end=type==='voice'?(connected?'#btnFullHangup':'#btnCardHangup'):'#btnHangup';
+        // d30b7d9c moved V19-R21(2) to the dedicated pages and call-shared.js.
+        await page.waitForURL(type==='voice'?'**/voice-call.html?**':'**/video-call.html?**');
+        await page.waitForFunction(kind=>window.__MAO_CALL_STATE__?.().type===kind,type);
+        if(connected)await page.waitForFunction(()=>{
+          const call=window.__MAO_CALL_STATE__();
+          return call.state==='ONGOING' && Date.now()-call.connectedAt>=1000;
+        },null,{timeout:10000});
+        const end='#callHangup';
         await shot(type+(connected?'-active':'-ring'));
         const ended=Date.now();
         await page.locator(end).tap();
