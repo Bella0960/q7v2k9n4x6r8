@@ -220,6 +220,10 @@
     document.getElementById('gossipAutoContinue').checked=cfg.gossipAutoContinue!==false;
     document.getElementById('worldAutoContinue').checked=cfg.worldAutoContinue!==false;
     theme = cfg.theme || 'reality';
+    renderThemeChoices();
+  }
+
+  function renderThemeChoices() {
     document.getElementById('gossipOptions').hidden=theme!=='bagua';
     document.getElementById('forumWorldOptions').hidden=theme==='bagua';
     // 在加号前插入自定义主题 chips
@@ -269,7 +273,8 @@
     theme=t.id;
     nameInput.value = ''; topicsInput.value = ''; worldInput.value = ''; hint.textContent = '';
     document.getElementById('customThemeRow').style.display = 'none';
-    render();
+    // Updating the theme choices must not reload unrelated unsaved form fields.
+    renderThemeChoices();
   }
 
   document.getElementById('addThemeBtn').onclick = () => {

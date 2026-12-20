@@ -24,7 +24,11 @@
     ]}
   };
   const trim=(x,n)=>String(x==null?'':x).trim().slice(0,n||500);
-  const normalize=x=>trim(x,2000).toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
+  // Avoid a whole-script parse error on WebViews without Unicode property escapes.
+  var storyPunctuation;
+  try { storyPunctuation=new RegExp('[\\s\\p{P}\\p{S}]','gu'); }
+  catch (_) { storyPunctuation=/[\s!-/:-@\[-`{-~\u2000-\u206F\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/g; }
+  const normalize=x=>trim(x,2000).toLowerCase().replace(storyPunctuation,'');
   function getWorld(theme){
     if(!theme||!theme.id||theme.id==='bagua')return null;
     if(WORLDS[theme.id])return WORLDS[theme.id];

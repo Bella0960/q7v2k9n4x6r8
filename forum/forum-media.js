@@ -191,6 +191,7 @@
   global.ForumMedia = {
     maxFiles: MAX_FILES,
     maxFileBytes: MAX_FILE_BYTES,
+    validateFiles: normalizeFiles,
     upload: upload,
     release: release,
     markup: markup,

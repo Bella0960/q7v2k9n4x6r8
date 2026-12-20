@@ -135,7 +135,7 @@ test('forum list and detail load the repository before the shared image adapter'
 });
 
 test('forum posts and comments store asset IDs and render attachments without putting Data URLs in forum_posts', () => {
-  assert.match(forumHome, /ForumMedia\.upload\(draftImageFiles,'forum-post',id\)/);
+  assert.match(forumHome, /ForumMedia\.upload\(files,'forum-post',id\)/);
   assert.match(forumHome, /mediaAssetIds:assetIds/);
   assert.match(forumHome, /ForumMedia\.markup\(p\.mediaAssetIds/);
   assert.match(forumDetail, /ForumMedia\.upload\(files,'forum-comment',commentId\)/);
@@ -166,7 +166,7 @@ test('forum inline scripts parse without syntax errors', () => {
   }
 });
 
-test('AI role posts can request optional generated images and persist them through ForumMedia', () => {
+test('AI images are opt-in reply attachments, never generated automatically by the home feed', () => {
   // V9 R3 签收后，真实 API 配置表单继续由 backup-center.html + settings.js 承担；
   // settings.html 的“角色生图”子页只是预览样机，不写 api_settings，不能作为生产配置来源。
   const settingsHtml = read('settings/backup-center.html');
@@ -178,14 +178,12 @@ test('AI role posts can request optional generated images and persist them throu
   assert.match(settingsJs, /imageModel:/);
   assert.match(settingsJs, /imageEndpoint:/);
   assert.match(phoneApi, /NS\.generateImage\s*=/);
-  assert.match(forumHome, /imagePrompt/);
-  assert.match(forumHome, /PhoneAPI\.generateImage/);
-  assert.match(forumHome, /ForumMedia\.upload\(\[file\],'forum-post'/);
-  assert.match(forumHome, /slice\(0,3\)/);
-  assert.match(forumHome, /data-generate-image/);
-  assert.match(forumHome, /generatedBy:p\.generatedBy/);
+  assert.doesNotMatch(forumHome, /\bgenerateImage\s*\(|data-generate-image/);
+  assert.match(forumHome, /generatedBy:'ai'/);
   assert.match(forumHome, /ForumMedia\.markup\(featured\.mediaAssetIds/);
-  assert.match(forumHome, /post\.imageGenerationStatus==='generating'/);
-  assert.match(forumHome, /post\.imageGenerationStatus='failed'/);
-  assert.match(forumHome, /页面刷新时生成中断，请重试/);
+  assert.match(forumDetail, /forumAIImageForm\.addEventListener\('submit',generateForumCommentImage\)/);
+  assert.match(forumDetail, /api\.generateImage\(\{prompt:prompt/);
+  assert.match(forumDetail, /generatedCommentFiles\.add\(file\)/);
+  assert.match(forumDetail, /ForumMedia\.upload\(files,'forum-comment',commentId\)/);
+
 });

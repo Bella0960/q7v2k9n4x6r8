@@ -109,9 +109,9 @@ test('existing mobile forum actually uses world arcs, selected settings and role
   assert.match(home,/ForumWorldEvents\.fromOpening\(item,eventPlan,theme\)/);
   assert.match(home,/usedEventPlans\.size!==eventPlans\.length/);
   assert.match(home,/function visibleInCurrentTheme\(p\)/);
-  assert.match(home,/const postId='role_'\+activeTheme\.id\+'_'\+roleId/);
-  assert.match(home,/postId:String\(post\.id\)/);
-  assert.match(home,/themeId:getForumTheme\(\)\.id/);
+  assert.match(home,/const canonical='role_'\+theme\.id\+'_'\+request\.roleId/);
+  assert.match(home,/id:p\.id,name:p\.name,title:p\.title/);
+  assert.match(home,/themeId:themeId/);
   assert.match(detail,/id="forumWorldContinue"/);
   assert.match(detail,/async function generateForumWorldContinuation\(target,readerText\)/);
   assert.match(detail,/post\.worldEvent=previousStory/);
@@ -141,7 +141,7 @@ test('AI refresh publishes two complete campus event openings and preserves old-
   const helperEnd=home.indexOf('let forumRefreshBusy=false',helperStart);
   assert.ok(helperStart>=0&&helperEnd>helperStart);
   const source=home.slice(helperStart,helperEnd)+'\n'+home.slice(home.indexOf('async function refreshFeed(){'),
-    home.indexOf('\n}\n\n// 自动为角色生成',home.indexOf('async function refreshFeed(){'))+2);
+    home.indexOf('\n}\n\n// Every role post comes',home.indexOf('async function refreshFeed(){'))+2);
   const current={id:'academy',name:'校园',roleTopics:['社团日常','宿舍见闻','课业求助']};
   const selected=Array.from(W.plans(current,[],2));
   const old={id:'old-city',themeId:'reality',title:'原来的城市帖',body:'那间小店',comments:[],created:1};
@@ -160,7 +160,7 @@ test('AI refresh publishes two complete campus event openings and preserves old-
     PhoneAPI:{completeJSON:async()=>({ok:true,data:{posts:fakePosts,activity:[]}})},
     PhoneStorage:{getApiConfig:()=>({apiKey:'dummy'})},
     ForumWorldEvents:W,forumRefreshBusy:false,posts:[old],getForumTheme:()=>current,
-    visibleInCurrentTheme:p=>!p.themeId||p.themeId===current.id,forumWorldbook:()=>'', 
+    isForumRolePost:p=>p.owner==='role',visibleInCurrentTheme:p=>!p.themeId||p.themeId===current.id,forumWorldbook:()=>'',
     FORUM_RESIDENTS:[{id:'resident_latewind',name:'晚风',style:'细心'},
       {id:'resident_orange',name:'小唐',style:'爽快'}],
     forumResident:(id)=>({id:id||'resident_orange',name:id||'小唐'}),
@@ -252,31 +252,45 @@ test('forum list rejects silently ignored localStorage writes',()=>{
 });
 
 
-test('switching a role between two worlds never rewrites old comments or duplicates its own posts',()=>{
-  const start=home.indexOf('function forumFallbackPost(role,index)');
-  const end=home.indexOf('\nlet roleImageQueueBusy=',start);
+test('switching a role between two worlds never rewrites old comments or duplicates its own posts',async()=>{
+  const start=home.indexOf('function forumRoleList()');
+  const end=home.indexOf('\nensureRolePosts();',start);
   assert.ok(start>=0&&end>start);
-  const role={id:'role-1',name:'虚构角色甲'};
+  const role={id:'role-1',name:'虚构角色甲',persona:'喜欢描绘校园独处时光的学生'};
   let active={id:'academy',name:'校园',roleTopics:['社团日常']};
-  let saves=0;
-  const ctx={posts:[],Date,forumRoleList:()=>[role],forumRoleId:x=>String(x.id),
-    forumRoleBio:()=>'人物基础设定',getForumTheme:()=>active,
-    save:()=>{saves++;return true},generateRolePosts:()=>{}};
-  const api=runInNewContext(home.slice(start,end)+'\n({ensureRolePosts,getPosts:()=>posts})',ctx);
-  api.ensureRolePosts();
+  let saves=0,requests=0,disk='[]';
+  const storage={getItem:()=>disk,setItem:(_,value)=>{disk=value;saves++;}};
+  const phoneStorage={getApiConfig:()=>({apiKey:'mock'}),getCharacters:()=>[role]};
+  const phoneAPI={completeJSON:async({user})=>{
+    requests++;
+    assert.ok(user.includes(role.persona));
+    assert.ok(user.includes(active.name));
+    return {ok:true,data:{title:active.name+'里的独处',body:'暂坐一刻，等走廊安静。',topic:active.roleTopics[0]}};
+  }};
+  const ctx={posts:[],Date,PhoneStorage:phoneStorage,PhoneAPI:phoneAPI,
+    window:{PhoneStorage:phoneStorage,PhoneAPI:phoneAPI},localStorage:storage,STORE:'forum_posts',
+    isForumRolePost:p=>p.owner==='role',isForumRolePlaceholder:p=>p.generatedBy==='fallback',
+    getForumTheme:()=>active,render:()=>{}};
+  const wrap=String.raw`let job;
+    const generate=generateRolePosts;
+    generateRolePosts=(...args)=>job=generate(...args);
+    ({enter:async()=>{job=null;forumRolePostsStarted=false;ensureRolePosts();await job},getPosts:()=>posts})`;
+  const api=runInNewContext(home.slice(start,end)+'\n'+wrap,ctx);
+  await api.enter();
   const campus=api.getPosts()[0];
   assert.equal(campus.id,'role_academy_role-1');
-  campus.comments.push({text:'校园中的旧评论'});
-  campus.likes=9;
+  campus.comments.push({text:'校园中的旧评论'});campus.likes=9;
+  disk=JSON.stringify(api.getPosts());
   const original=JSON.stringify(campus);
   active={id:'xiuxian',name:'修仙界',roleTopics:['宗门八卦']};
-  api.ensureRolePosts();
+  await api.enter();
   assert.equal(api.getPosts().length,2);
-  assert.equal(JSON.stringify(campus),original);
+  assert.equal(JSON.stringify(api.getPosts().find(p=>p.id===campus.id)),original);
   assert.ok(api.getPosts().some(p=>p.id==='role_xiuxian_role-1'));
   active={id:'academy',name:'校园',roleTopics:['社团日常']};
-  api.ensureRolePosts();
+  await api.enter();
   assert.equal(api.getPosts().length,2);
-  assert.equal(JSON.stringify(campus),original);
+  assert.equal(JSON.stringify(api.getPosts().find(p=>p.id===campus.id)),original);
   assert.equal(saves,2);
+  assert.equal(requests,2);
 });

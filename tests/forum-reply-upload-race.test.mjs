@@ -45,6 +45,7 @@ function setup({ selectedIndex = 1, allowSave = true } = {}) {
   };
   const controller = vm.runInNewContext(`
     let replyToIdx = ${selectedIndex};
+    let commentDraftVersion = 0;
     function cancelReply() { replyToIdx = -1; }
     ${sendSource}
     ({

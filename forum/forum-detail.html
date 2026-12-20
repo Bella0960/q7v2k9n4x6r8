@@ -225,10 +225,19 @@
     box-shadow:0 4px 16px rgba(0,0,0,.045);text-align:left;
   }
   .forum-more-panel[hidden] { display:none !important; }
+  .forum-more-panel .forum-more-image:disabled { color:#999; cursor:default; }
   .forum-more-panel .forum-more-image {
     display:block;width:100%;padding:10px 3px;border:0;border-bottom:1px solid #ebebeb;
     background:transparent;color:#333;text-align:left;font:600 11px var(--sans);cursor:pointer;
   }
+  .forum-ai-image-form[hidden]{display:none}
+  .forum-ai-image-form{padding:8px 3px 5px;border-bottom:1px solid #ebebeb}
+  .forum-ai-image-form label,.forum-ai-image-status{display:block;color:#666;font:11px/1.5 var(--sans)}
+  .forum-ai-image-form textarea{display:block;box-sizing:border-box;width:100%;min-height:52px;max-height:100px;margin:5px 0;padding:4px 2px;border:0;border-bottom:1px solid #bdbdbd;background:transparent;color:var(--ink);font:16px/1.35 var(--sans);resize:vertical}
+  .forum-ai-image-actions{display:flex;justify-content:space-between;gap:8px}
+  .forum-ai-image-actions button,.forum-ai-image-remove{min-height:36px;padding:4px 1px;border:0;background:transparent;color:#555;font:11px var(--sans);text-decoration:underline;text-underline-offset:3px}
+  .forum-ai-image-actions button:disabled{opacity:.55}
+  .forum-ai-image-remove{flex:0 0 auto;align-self:center;padding:4px 7px}
   .forum-more-panel .gossip-reader-tools { margin:7px 0 10px; }
   .forum-more-panel .gossip-continue,.forum-more-panel .gossip-series { margin:7px 0; }
   .forum-more-panel .world-thread-tools { margin:9px 0 4px; }
@@ -324,6 +333,17 @@
   <div class="comment-bar">
     <section id="forumMorePanel" class="forum-more-panel" aria-label="帖子更多操作" hidden>
       <button type="button" id="forumMoreAddImage" class="forum-more-image">添加图片</button>
+      <button type="button" id="forumMoreAIReply" class="forum-more-image">请网友回帖</button>
+      <button type="button" id="forumMoreAIImage" class="forum-more-image" aria-expanded="false" aria-controls="forumAIImageForm">AI 生图</button>
+      <form id="forumAIImageForm" class="forum-ai-image-form" hidden>
+        <label for="forumAIImagePrompt">描述你想生成的图片</label>
+        <textarea id="forumAIImagePrompt" rows="2" maxlength="900" required></textarea>
+        <div class="forum-ai-image-actions">
+          <button type="button" id="forumAIImageBack">收起</button>
+          <button type="submit" id="forumAIImageSubmit">生成并预览</button>
+        </div>
+        <p id="forumAIImageStatus" class="forum-ai-image-status" role="status"></p>
+      </form>
     <div id="gossipReaderTools" class="gossip-reader-tools" hidden>
       <div class="gossip-reader-top"><span id="gossipReaderProgress" class="gossip-reader-progress">连载 · 正在开篇</span></div>
       <div class="gossip-reader-actions">
@@ -690,6 +710,8 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
 
   let post = null;
   let commentImageFiles=[];
+  const generatedCommentFiles=new Set();
+  let commentDraftVersion=0, commentImageGenerationBusy=false;
   let gossipReplyBusy=false;
   let gossipSeriesRunning=false;
   let gossipSeriesStopRequested=false;
@@ -758,7 +780,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
   function loadPost() {
     const id = getPostId();
     const posts = loadPosts();
-    post = posts.find(p => p.id === id);
+    post = posts.find(p => p.id === id && !(p.generatedBy==='fallback'&&(p.owner==='role'||p.tag==='role'||p.roleId!=null)));
     if (!post) {
       const head = document.querySelector('.p-head');
       const actions = document.querySelector('.p-actions');
@@ -897,7 +919,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     const authorOnly=window.ForumGossip&&ForumGossip.isGossipPost(post)&&gossipView==='author';
     const visible=post.comments.map((c,i)=>({c,i})).filter(({c})=>!authorOnly||c.source==='gossip-author');
     if(!visible.length){
-      list.innerHTML='<div style="color:#a4a4a4;font-size:11px;padding:20px 0;text-align:center;">'+(authorOnly?'楼主暂时还没有后续，点上面的按钮可以催更':'还没有回应——做第一个说点什么的人')+'</div>';
+      list.innerHTML='<div style="color:#a4a4a4;font-size:11px;padding:20px 0;text-align:center;">'+(authorOnly?'楼主暂时还没有后续，可从回复框旁的 ＋ 催更':'还没有回应——做第一个说点什么的人')+'</div>';
       return;
     }
     list.innerHTML = visible.map(({c,i}) => `
@@ -968,6 +990,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
 
   let replyToIdx = -1;
   function replyTo(idx) {
+    if(replyToIdx!==idx)commentDraftVersion++;
     replyToIdx = idx;
     document.getElementById('replyTargetName').textContent = '@' + (post.comments[idx].name || '匿名');
     document.getElementById('replyHint').style.display = 'flex';
@@ -976,6 +999,7 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     input.focus();
   }
   function cancelReply() {
+    if(replyToIdx!==-1)commentDraftVersion++;
     replyToIdx = -1;
     document.getElementById('replyHint').style.display = 'none';
     document.getElementById('commentInput').placeholder = '给这段表达留一句回应…';
@@ -1291,21 +1315,42 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
       if(status)status.textContent=((post.mediaAssetIds||[]).length||(target.mediaAssetIds||[]).length||(submittedImageIds||[]).length)?'评论和图片已经保存；当前 API 或模型可能不支持看图，暂时无法生成图片回复':'暂时没有新的回应，稍后再看看';
     }
   }
+  function renderCommentImagePreview(){
+    const preview=document.getElementById('commentImagePreview');
+    if(!preview||!window.ForumMedia)return;
+    ForumMedia.preview(commentImageFiles,preview);
+    const items=Array.from(preview.querySelectorAll('.forum-preview-item'));
+    commentImageFiles.forEach(function(file,i){
+      if(!generatedCommentFiles.has(file)||!items[i])return;
+      const remove=document.createElement('button');
+      remove.type='button';remove.className='forum-ai-image-remove';remove.textContent='移除配图';
+      remove.setAttribute('aria-label','移除第 '+(i+1)+' 张 AI 配图');
+      remove.addEventListener('click',function(){
+        generatedCommentFiles.delete(file);
+        commentImageFiles=commentImageFiles.filter(item=>item!==file);
+        renderCommentImagePreview();
+      });
+      items[i].after(remove);
+    });
+    const bar=document.querySelector('.comment-bar');
+    if(bar)bar.classList.toggle('has-images',commentImageFiles.length>0);
+  }
   function clearCommentImages(){
     commentImageFiles=[];
+    generatedCommentFiles.clear();
     const input=document.getElementById('commentImages');
     if(input)input.value='';
-    if(window.ForumMedia)ForumMedia.clearPreview(document.getElementById('commentImagePreview'));
-    const bar=document.querySelector('.comment-bar');
-    if(bar)bar.classList.remove('has-images');
+    if(window.ForumMedia)renderCommentImagePreview();
   }
   async function sendComment() {
+    if(!post)return;
     const input=document.getElementById('commentInput'),draftAtSend=input.value,text=draftAtSend.trim();
     const files=commentImageFiles.slice();
     if(!text&&!files.length){toast('写一句话或添加一张图片吧');input.focus();return}
     const button=document.querySelector('.comment-bar .send-btn');
     if(button&&button.disabled)return;
     if(button)button.disabled=true;
+    commentDraftVersion++;
     const replying=replyToIdx;
     // Never persist an upload to a different post if the active post changes
     // while its media is being saved.
@@ -1439,25 +1484,157 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
     renderComments();
   }
 
+  // This delayed action only appends its own reply to the current saved thread.
+  // Never restore a deleted post or replace newer comments/likes with its old snapshot.
+  function appendManualForumReply(source,entry){
+    const posts=JSON.parse(localStorage.getItem('forum_posts')||'null');
+    if(!Array.isArray(posts))throw new Error('无法读取帖子');
+    const index=posts.findIndex(item=>item&&item.id===source.id);
+    if(index<0)throw new Error('帖子已删除，本次没有回帖');
+    const latest=posts[index];
+    const previous=Array.isArray(source.comments)?source.comments:[];
+    const incoming=Array.isArray(latest.comments)?latest.comments:[];
+    const priorByContent=new Map();
+    previous.forEach(item=>{
+      const key=JSON.stringify(item);
+      if(!priorByContent.has(key))priorByContent.set(key,[]);
+      priorByContent.get(key).push(item);
+    });
+    const reconciled=incoming.map(item=>{
+      const matches=priorByContent.get(JSON.stringify(item));
+      return matches&&matches.length?matches.pop():item;
+    });
+    reconciled.push(entry);
+    const selected=replyToIdx<0?null:previous[replyToIdx];
+    posts[index]={...latest,comments:reconciled};
+    const serialized=JSON.stringify(posts);
+    localStorage.setItem('forum_posts',serialized);
+    if(localStorage.getItem('forum_posts')!==serialized)throw new Error('回帖未保存，请重试');
+    Object.assign(source,posts[index]);
+    if(selected){
+      const newIndex=reconciled.findIndex(item=>item===selected||(selected.id!=null&&item&&item.id===selected.id));
+      if(newIndex<0)cancelReply();
+      else if(newIndex!==replyToIdx){replyToIdx=newIndex;commentDraftVersion++;}
+    }
+  }
+
+  let manualForumReplyBusy=false;
   async function aiReply() {
+    if(!post||manualForumReplyBusy)return;
+    const originalPost=post;
+    const scope=window.__MAO_ACCOUNT_SCOPE__;
+    const menuAction=document.getElementById('forumMoreAIReply');
+    manualForumReplyBusy=true;
+    if(menuAction){menuAction.disabled=true;menuAction.textContent='网友正在回帖…';}
     const residents=DETAIL_RESIDENTS.map(r=>({id:r.id,name:r.name,style:r.style}));
     try{
       const prompt='你是一个固定社区成员，请读完这条帖子后写一条自然的网友评论。只返回 JSON。\n路人资料：'+JSON.stringify(residents)+'\n帖子：'+JSON.stringify({title:postTitle(),body:postBody(),topic:post.topic||''})+'\n要求：选择一位路人，评论 12-60 字，回应具体细节，不要泛泛夸赞，也不要说自己是 AI。格式：{"residentId":"路人id","text":"评论"}';
-      const result=await forumAIJSON(prompt,0.93,post.mediaAssetIds);
+      const result=await forumAIJSON(prompt,0.93,originalPost.mediaAssetIds);
+      if(post!==originalPost||worldPageHidden||scope!==window.__MAO_ACCOUNT_SCOPE__)return;
       if(!result||!result.ok||!result.data)throw new Error('评论生成失败');
       const c=makeDetailAIComment(result.data,post.comments.length);
       if(c){
-        post.comments.push(c);
-        if(!saveNow()){post.comments.pop();renderComments();renderPost();return}
+        appendManualForumReply(originalPost,c);
         renderComments();renderPost();toast('一位网友加入了讨论');
       }
-    }catch(error){console.warn('[Forum] 手动生成评论失败',error);toast((post.mediaAssetIds||[]).length?'图片已保留；当前 API 或模型可能不支持看图':'暂时没能生成回复')}
+    }catch(error){
+      if(post===originalPost&&!worldPageHidden&&scope===window.__MAO_ACCOUNT_SCOPE__){
+        console.warn('[Forum] 手动生成评论失败',error);
+        toast((originalPost.mediaAssetIds||[]).length?'图片已保留；当前 API 或模型可能不支持看图':'暂时没能生成回复');
+      }
+    }finally{
+      manualForumReplyBusy=false;
+      if(menuAction){menuAction.disabled=false;menuAction.textContent='请网友回帖';}
+    }
   }
 
   const commentImageButton=document.getElementById('commentImageButton');
   const commentImagesInput=document.getElementById('commentImages');
   const forumMorePanel=document.getElementById('forumMorePanel');
   const forumMoreAddImage=document.getElementById('forumMoreAddImage');
+  const forumMoreAIReply=document.getElementById('forumMoreAIReply');
+  const forumMoreAIImage=document.getElementById('forumMoreAIImage');
+  const forumAIImageForm=document.getElementById('forumAIImageForm');
+  const forumAIImagePrompt=document.getElementById('forumAIImagePrompt');
+  const forumAIImageSubmit=document.getElementById('forumAIImageSubmit');
+  const forumAIImageStatus=document.getElementById('forumAIImageStatus');
+  function setForumAIImageForm(open){
+    forumAIImageForm.hidden=!open;
+    forumMoreAIImage.setAttribute('aria-expanded',String(open));
+    if(open&&!commentImageGenerationBusy)forumAIImagePrompt.focus();
+  }
+  function showForumImageError(error){
+    const message=String(error&&error.message||'');
+    if(error&&error.code==='IMAGE_INVALID_DATA')return '模型没有返回可用的图片，请重试';
+    if(/HTTP\s*(?:402|429)\b|额度/.test(message))return '生图请求受限，请检查额度或稍后重试';
+    if(/HTTP\s*(?:401|403)\b/.test(message))return '图片接口未授权，请检查 API 设置';
+    if(/超时/.test(message))return '生图没有及时回应，请稍后重试';
+    return '没能生成图片，请检查图片接口后重试';
+  }
+  async function generateForumCommentImage(event){
+    event.preventDefault();
+    if(commentImageGenerationBusy)return;
+    if(!post){forumAIImageStatus.textContent='这条帖子暂不可用';return;}
+    const prompt=forumAIImagePrompt.value.trim();
+    if(!prompt){forumAIImageStatus.textContent='先写一句图片描述';return;}
+    const api=window.PhoneAPI,media=window.ForumMedia;
+    const cfg=window.PhoneStorage&&PhoneStorage.getApiConfig?PhoneStorage.getApiConfig():{};
+    if(!api||typeof api.generateImage!=='function'||!media||typeof media.validateFiles!=='function'){
+      forumAIImageStatus.textContent='生图组件未加载，请刷新后重试';return;
+    }
+    if(!cfg||!String(cfg.apiKey||'').trim()||!String(cfg.imageModel||'').trim()){
+      forumAIImageStatus.textContent='请先在 API 设置中配置密钥和图片模型';return;
+    }
+    if(commentImageFiles.length>=media.maxFiles){
+      forumAIImageStatus.textContent='一条评论最多 4 张图片，请先移除一张';return;
+    }
+    const sourcePost=post,version=commentDraftVersion,scope=window.__MAO_ACCOUNT_SCOPE__;
+    const target=replyToIdx>=0?post.comments[replyToIdx]:null;
+    const owns=()=>!worldPageHidden&&post===sourcePost&&
+      window.__MAO_ACCOUNT_SCOPE__===scope&&(!scope||scope.ready)&&
+      commentDraftVersion===version&&(replyToIdx>=0?post.comments[replyToIdx]:null)===target;
+    if(!owns())return;
+    commentImageGenerationBusy=true;
+    forumAIImageSubmit.disabled=true;
+    forumAIImageStatus.textContent='正在生成一张配图…';
+    try{
+      // Send only the description the user entered, not the post, reply or other files.
+      const result=await api.generateImage({prompt:prompt,timeoutMs:90000});
+      if(!owns()){
+        if(!worldPageHidden&&window.__MAO_ACCOUNT_SCOPE__===scope)forumAIImageStatus.textContent='回复已切换，这张图没有加入草稿';
+        return;
+      }
+      const blob=result&&result.blob;
+      if(!blob||!blob.size)throw Error('图片数据为空');
+      const type=String(blob.type||result.mimeType||'').toLowerCase().split(';')[0];
+      const ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','image/gif':'gif','image/avif':'avif','image/heic':'heic','image/heif':'heif'}[type];
+      if(!ext)throw Error('图片格式不支持');
+      const file=new File([blob],'forum-image-'+Date.now()+'.'+ext,{type:type});
+      let next;
+      try{next=media.validateFiles(commentImageFiles.concat(file));}
+      catch(validation){forumAIImageStatus.textContent=validation.message;return;}
+      generatedCommentFiles.add(file);
+      commentImageFiles=next;
+      renderCommentImagePreview();
+      if(forumAIImagePrompt.value.trim()===prompt)forumAIImagePrompt.value='';
+      forumAIImageStatus.textContent='配图已加入预览，点发送才会发出';
+      setForumAIImageForm(false);
+      closeForumMore(false);
+      toast('配图已加到回复预览，还没发送');
+    }catch(error){
+      if(owns())forumAIImageStatus.textContent=showForumImageError(error);
+    }finally{
+      commentImageGenerationBusy=false;
+      forumAIImageSubmit.disabled=false;
+    }
+  }
+  if(forumMoreAIImage&&forumAIImageForm){
+    forumMoreAIImage.addEventListener('click',function(){setForumAIImageForm(forumAIImageForm.hidden);});
+    document.getElementById('forumAIImageBack').addEventListener('click',function(){
+      setForumAIImageForm(false);forumMoreAIImage.focus();
+    });
+    forumAIImageForm.addEventListener('submit',generateForumCommentImage);
+  }
   function closeForumMore(restoreFocus){
     if(!forumMorePanel||forumMorePanel.hidden)return;
     forumMorePanel.hidden=true;
@@ -1485,6 +1662,12 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
       if(['gossipResume','gossipJumpLatest','gossipViewAll','gossipViewAuthor','gossipContinue','forumWorldContinue'].includes(action.id))closeForumMore(false);
     });
   }
+  if(forumMoreAIReply){
+    forumMoreAIReply.addEventListener('click',function(){
+      closeForumMore(false);
+      aiReply();
+    });
+  }
   if(forumMoreAddImage&&commentImagesInput){
     forumMoreAddImage.addEventListener('click',function(){
       closeForumMore(false);
@@ -1493,16 +1676,23 @@ function mergeForumPosts(stored,seedPosts,previousSeedSets){
   }
   if(commentImagesInput){
     commentImagesInput.addEventListener('change',function(){
-      commentImageFiles=Array.from(this.files||[]);
-      ForumMedia.preview(commentImageFiles,document.getElementById('commentImagePreview'));
-      document.querySelector('.comment-bar').classList.toggle('has-images',commentImageFiles.length>0);
+      const files=Array.from(this.files||[]);
+      if(!files.length)return;
+      try{
+        const generated=commentImageFiles.filter(file=>generatedCommentFiles.has(file));
+        commentImageFiles=ForumMedia.validateFiles(generated.concat(files));
+        renderCommentImagePreview();
+      }catch(error){toast(error.message||'无法添加这张图片');}
+      this.value='';
     });
   }
   window.addEventListener('pagehide',function(){
+    commentDraftVersion++;
     gossipSeriesStopRequested=true;
     worldPageHidden=true;
     if(gossipReadObserver){gossipReadObserver.disconnect();gossipReadObserver=null}
   });
+  window.addEventListener('pageshow',function(event){if(event.persisted)worldPageHidden=false;});
   document.addEventListener('visibilitychange',function(){if(document.hidden)gossipSeriesStopRequested=true});
   loadPost();
 </script>

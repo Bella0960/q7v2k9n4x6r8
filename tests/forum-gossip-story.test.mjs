@@ -145,7 +145,7 @@ test('AI comments and user deletions roll back when local persistence fails',()=
   assert.match(detail,/target\.replies=previousReplies/);
   assert.match(detail,/post\.comments\.splice\(i,0,removed\)/);
   assert.match(detail,/c\.replies\.splice\(j,0,removed\)/);
-  assert.match(detail,/if\(!saveNow\(\)\)\{post\.comments\.pop\(\)/);
+  assert.match(detail,/appendManualForumReply\(originalPost,c\)/);
 });
 
 test('auto-continuation setting explains that casual comments keep normal replies',()=>{

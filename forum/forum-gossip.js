@@ -26,7 +26,11 @@
       facts:rawFacts.map(function(x){return clean(x,160)}).filter(Boolean).slice(0,8),
       chapter:0,maxChapters:4+(index%2),finished:false,updatedAt:Date.now()};
   }
-  function normalized(text){return clean(text,5000).toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')}
+  // Avoid a whole-script parse error on WebViews without Unicode property escapes.
+  var storyPunctuation;
+  try { storyPunctuation=new RegExp('[\\s\\p{P}\\p{S}]','gu'); }
+  catch (_) { storyPunctuation=/[\s!-/:-@\[-`{-~\u2000-\u206F\u3000-\u303F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/g; }
+  function normalized(text){return clean(text,5000).toLowerCase().replace(storyPunctuation,'')}
   function isRepeat(text,earlier){
     var s=normalized(text);
     if(s.length<25)return false;
