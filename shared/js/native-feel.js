@@ -31,6 +31,18 @@
     var MAOMAO_THEME_KEY = 'maomao_theme';
     var maomaoThemeRoot = document.documentElement;
     var maomaoThemeLink = null;
+    var desktopThemeWaiters = [];
+    var desktopThemeTimer = null;
+    var desktopThemeNoticeTimer = null;
+    var nativeFeelScript = document.currentScript;
+    var isThemeDesktop = false;
+    try {
+        var appBase = new URL('../../', nativeFeelScript.src).pathname;
+        isThemeDesktop = location.pathname === appBase || location.pathname === appBase + 'index.html';
+    } catch (_) {}
+    // These archived Classic screens have no glass/customization UI. Their
+    // opt-in Liquid Glass path still installs the full stylesheet immediately.
+    var classicWithoutGlassControls = /\/(?:forum\/forum|profile\/profile)\.html$/.test(location.pathname);
     function normalizeMaoMaoTheme(value) {
         return value === 'liquid-glass' ? 'liquid-glass' : 'classic';
     }
@@ -38,7 +50,7 @@
         try { return normalizeMaoMaoTheme(window.localStorage.getItem(MAOMAO_THEME_KEY)); }
         catch (err) { return 'classic'; }
     }
-    function ensureMaoMaoThemeStylesheet() {
+    function ensureMaoMaoThemeStylesheet(loadOffCriticalPath) {
         maomaoThemeLink = document.getElementById('maomao-liquid-glass-theme');
         if (!maomaoThemeLink) {
             var current = document.currentScript ||
@@ -53,7 +65,13 @@
                 var themeRelease = new URL(current.src).searchParams.get('mao_rev');
                 if (/^[a-f0-9]{24}$/.test(themeRelease || '')) themeCssUrl.searchParams.set('mao_rev', themeRelease);
                 maomaoThemeLink.href = themeCssUrl.href;
-                maomaoThemeLink.media = 'all';
+                var link = maomaoThemeLink;
+                link.media = loadOffCriticalPath ? 'not all' : 'all';
+                if (loadOffCriticalPath) {
+                    link.setAttribute('data-mao-theme-loading', '');
+                    link.addEventListener('load', function () { settleDesktopTheme(link, true); }, { once: true });
+                    link.addEventListener('error', function () { settleDesktopTheme(link, false); }, { once: true });
+                }
             } catch (err) {
                 maomaoThemeLink = null;
                 return null;
@@ -69,8 +87,43 @@
         }
         return maomaoThemeLink;
     }
-    maomaoThemeRoot.setAttribute('data-theme', readMaoMaoTheme());
-    ensureMaoMaoThemeStylesheet();
+    var themeLoadingMessage = '正在加载自定义样式…';
+    function desktopThemeNotice(message, duration) {
+        var toast = document.getElementById('toast');
+        if (!toast || document.hidden) return;
+        if (desktopThemeNoticeTimer !== null) window.clearTimeout(desktopThemeNoticeTimer);
+        desktopThemeNoticeTimer = null;
+        toast.textContent = message;
+        toast.classList.add('show');
+        if (duration) desktopThemeNoticeTimer = window.setTimeout(function () {
+            if (toast.textContent === message) toast.classList.remove('show');
+            desktopThemeNoticeTimer = null;
+        }, duration);
+    }
+    function settleDesktopTheme(link, loaded) {
+        if (link !== maomaoThemeLink || !link.hasAttribute('data-mao-theme-loading')) return;
+        if (desktopThemeTimer !== null) window.clearTimeout(desktopThemeTimer);
+        desktopThemeTimer = null;
+        var waiters = desktopThemeWaiters.splice(0);
+        link.removeAttribute('data-mao-theme-loading');
+        var toast = document.getElementById('toast');
+        if (toast && toast.textContent === themeLoadingMessage) toast.classList.remove('show');
+        if (loaded) {
+            link.media = 'all';
+            if (!document.hidden) waiters.forEach(function (open) { open(); });
+            return;
+        }
+        // Do not show the controls with missing styles. A later request can
+        // retry the same versioned asset; normal navigation is never gated.
+        link.remove();
+        maomaoThemeLink = null;
+        if (waiters.length) desktopThemeNotice('自定义样式暂未加载，请再试一次', 2200);
+    }
+    var initialTheme = readMaoMaoTheme();
+    maomaoThemeRoot.setAttribute('data-theme', initialTheme);
+    if (initialTheme === 'liquid-glass' || !classicWithoutGlassControls) {
+        ensureMaoMaoThemeStylesheet(initialTheme === 'classic' && isThemeDesktop);
+    }
     /* The parser adds page styles after this early script; move glass CSS to the end once parsing is done. */
     document.addEventListener('DOMContentLoaded', function () {
         if (readMaoMaoTheme() === 'liquid-glass') ensureMaoMaoThemeStylesheet();
@@ -78,11 +131,25 @@
     window.MAOMAOTheme = {
         key: MAOMAO_THEME_KEY,
         get: readMaoMaoTheme,
+        deferDesktopControls: function (open) {
+            if (!isThemeDesktop) return false;
+            var link = maomaoThemeLink || ensureMaoMaoThemeStylesheet(true);
+            if (!link || !link.hasAttribute('data-mao-theme-loading')) return false;
+            desktopThemeWaiters.push(open);
+            if (desktopThemeTimer === null) {
+                desktopThemeNotice(themeLoadingMessage);
+                desktopThemeTimer = window.setTimeout(function () { settleDesktopTheme(link, false); }, 2500);
+            }
+            return true;
+        },
         set: function (value) {
             var theme = normalizeMaoMaoTheme(value);
             try { window.localStorage.setItem(MAOMAO_THEME_KEY, theme); } catch (err) {}
             maomaoThemeRoot.setAttribute('data-theme', theme);
-            ensureMaoMaoThemeStylesheet();
+            if (theme === 'liquid-glass' || !classicWithoutGlassControls) {
+                var link = ensureMaoMaoThemeStylesheet();
+                if (link && theme === 'liquid-glass') link.media = 'all';
+            }
             try {
                 window.dispatchEvent(new CustomEvent('maomao:themechange', { detail: { theme: theme } }));
             } catch (err) {}
@@ -205,6 +272,11 @@
     /* 安卓返回键/前进从缓存(bfcache)恢复页面时：强制立即显示，并播放"滑回"入场 */
     window.addEventListener('pageshow', function (e) {
         if (e.persisted) {
+            // A cached source document can retain the outbound click lock.
+            // Re-entry should be tappable before the old cleanup timer runs.
+            if (hideTimer) clearTimeout(hideTimer);
+            hideTimer = null;
+            navigating = false;
             showPage();
             playEnter('pop');
         }

@@ -1250,6 +1250,7 @@
       }
 
       /* iOS-like long-press action menu. It is separate from the icon editor sheet. */
+      var homeActionRequest = 0;
       function showHomeActionMenu() {
         closeHomeActionMenu();
         document.body.classList.add('home-action-open');
@@ -1319,6 +1320,7 @@
       }
 
       function closeHomeActionMenu() {
+        homeActionRequest += 1;
         var menu = document.getElementById('homeActionMenu');
         if (menu) menu.remove();
         document.body.classList.remove('home-action-open');
@@ -2077,8 +2079,14 @@
         emptyPressTimer = setTimeout(function () {
           emptyPressTimer = null;
           if (editing) return;
-          enterEdit();
-          showHomeActionMenu();
+          var request = ++homeActionRequest;
+          var open = function () {
+            if (request !== homeActionRequest || editing || isDragging) return;
+            enterEdit();
+            showHomeActionMenu();
+          };
+          if (!window.MAOMAOTheme || !window.MAOMAOTheme.deferDesktopControls ||
+              !window.MAOMAOTheme.deferDesktopControls(open)) open();
           swallowEmptyPressClick = true;
         }, EMPTY_PRESS_MS);
       }
@@ -2135,7 +2143,7 @@
             return;
           }
         }
-        if (!editing) return;
+        if (!editing) { homeActionRequest += 1; return; }
 
         // 点击红叉删除组件或应用
         if (e.target.classList.contains('ds-del')) {
