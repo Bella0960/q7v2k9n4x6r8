@@ -37,6 +37,24 @@ try {
   await page.locator('#p-me.active').waitFor({ timeout: 15000 });
   await page.waitForTimeout(400);
   assert.equal(await page.locator('#p-me .me-portrait .name').innerText(), '旧昵称');
+  // The real archive keeps the Chinese labels and both visual indices on one row center at phone/tablet widths.
+  for (const width of [360, 390, 412, 600, 768]) {
+    await page.setViewportSize({ width, height: 844 });
+    const rows = await page.locator('#p-me .timeline > .archive-link, #p-me .timeline > .folder > .folder-head').evaluateAll(items => items.map(el => {
+      const group = el.matches('.folder-head');
+      const label = el.querySelector(group ? '.folder-title' : '.label');
+      const english = el.querySelector(group ? '.folder-title small:last-child' : 'span:first-child > .mono');
+      const number = el.querySelector(group ? '.folder-title small:first-child' : ':scope > .mono');
+      const mid = node => node.getBoundingClientRect().top + node.getBoundingClientRect().height / 2;
+      const dot = getComputedStyle(group ? el.parentElement : el, '::before');
+      const dotMid = el.getBoundingClientRect().top + parseFloat(dot.top) + parseFloat(dot.height) / 2;
+      return [mid(label), mid(english), mid(number), dotMid];
+    }));
+    assert.equal(rows.length, 5);
+    for (const row of rows) assert.ok(Math.max(...row) - Math.min(...row) <= 2, `unaligned archive row at ${width}: ${row}`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#p-me button', { hasText: '[ EDIT ]' }).tap();
   await page.locator('#p-editRecord.active').waitFor({ timeout: 5000 });
   assert.equal(await page.locator('#record-name').inputValue(), '旧昵称');
@@ -89,6 +107,25 @@ try {
   await page.locator('#record-bio').fill('日常新简介');
   await page.locator('#record-sex').fill('女');
   await page.locator('#record-dob').fill('2004-08-01');
+  const personaEntry = page.locator('#recordPersonaEntry');
+  const personaField = page.locator('#recordPersonaField');
+  const before = await page.locator('#recordCover').boundingBox();
+  await personaEntry.tap();
+  await personaField.waitFor();
+  await page.waitForFunction(() => document.activeElement?.id === 'recordPersonaField', null, { timeout: 2000 });
+  const during = await page.locator('#recordCover').boundingBox();
+  assert.equal(during.height, before.height, 'persona editor must not resize the existing cover or accordion');
+  assert.equal(await personaField.inputValue(), '人设一');
+  await personaField.fill('不保存的人设');
+  await page.locator('#recordPersonaForm button', { hasText: 'CANCEL' }).tap();
+  await page.locator('#overlay').waitFor({ state: 'hidden' });
+  assert.equal((await json('myProfile')).about, '人设一');
+  await personaEntry.tap();
+  assert.equal(await personaField.inputValue(), '人设一');
+  await personaField.fill('日常新设定');
+  await page.locator('#recordPersonaForm button', { hasText: 'SAVE' }).tap();
+  await page.locator('#overlay').waitFor({ state: 'hidden' });
+  assert.equal((await json('myProfile')).about, '人设一', 'saving overlay must not save the EDIT RECORD draft early');
   const [avatarChooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#recordPortrait').tap()]);
   await avatarChooser.setFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForFunction(() => /^url\("?data:image\/jpeg/.test(document.getElementById('recordPortrait').style.backgroundImage), null, { timeout: 5000 });
@@ -112,7 +149,8 @@ try {
   assert.equal(p1.sex, '女');
   assert.equal(p1.birthday, '2004-08-01');
   assert.equal(p1.dob, '2004-08-01');
-  assert.equal(p1.about, '人设一');
+  assert.equal(p1.about, '日常新设定');
+  assert.equal(p1.persona, '日常新设定');
   assert.equal(p1.wechatId, '@old_me');
   assert.equal(p1.age, '25');
   assert.match(p1.avatar, /^data:image\/jpeg/);
@@ -125,7 +163,7 @@ try {
   assert.equal(masks1[0].birthday, '2004-08-01');
   assert.equal(masks1[0].avatar, p1.avatar);
   assert.equal(masks1[0].cover, p1.cover);
-  assert.equal(masks1[0].persona, '人设一');
+  assert.equal(masks1[0].persona, '日常新设定');
   assert.deepEqual(masks1[1], MASK2, '保存当前面具不得改写其他面具');
   assert.equal(await page.evaluate(() => localStorage.getItem('active_mask_id')), 'm1');
   assert.deepEqual(await json('ai_custom_characters'), [{ id: 'A', name: '角色A', persona: '角色人设', avatar: 'role-avatar.png' }], '不得误写聊天角色数据');
@@ -146,10 +184,16 @@ try {
   assert.match(await portraitBg(), /^url\("?data:image\/jpeg/);
   assert.match(await coverBg(), /^url\("?data:image\/jpeg/);
 
+  await personaEntry.tap();
+  assert.equal(await personaField.inputValue(), '日常新设定', 'persona must survive reload');
+  await page.locator('#recordPersonaForm button', { hasText: 'CANCEL' }).tap();
+  await page.locator('#overlay').waitFor({ state: 'hidden' });
   // 切换到第二个面具并保存：只更新第二个面具及当前正式资料，第一个保持不变
   await page.locator('#p-editRecord button.record-mask', { hasText: 'SWITCH MASK' }).tap();
   await page.locator('#overlay.active').waitFor({ timeout: 5000 });
-  await page.locator('#overlayContent .setting-row', { hasText: '工作设定' }).tap();
+  assert.equal(await page.locator('#overlayContent .close').innerText(), '[ CLOSE ]');
+  assert.equal(await page.locator('#overlayContent .setting-row', { hasText: '日常设定' }).locator('.value').innerText(), '[ CURRENT ]');
+  await page.getByRole('button', { name: '切换到下一张面具' }).tap();
   await page.locator('#overlay').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#record-name').inputValue(), '工作昵称');
   assert.equal(await page.locator('#record-bio').inputValue(), '工作简介');
