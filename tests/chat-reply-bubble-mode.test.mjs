@@ -454,8 +454,11 @@ test('未读按 turn 去重：一轮 3 气泡算 1 条未读；老记录仍逐�
   const notifierSource = read('shared/js/chat-notifier.js');
   const safeGet = extractFunction(notifierSource, 'function safeGet(key)', '\n    }');
   const safeJsonParse = extractFunction(notifierSource, 'function safeJsonParse(s)', '\n    }');
-  const readHistory = extractFunction(notifierSource, 'function readHistory(roleId)', '\n    }');
-  const unreadOf = extractFunction(notifierSource, 'function unreadOf(contact)', '\n    }');
+  // Keep the private unread state and summary together, as in the real notifier.
+  const unreadStart = notifierSource.indexOf('var unreadCache = new Map()');
+  const unreadEnd = notifierSource.indexOf('function isMuted(contact)', unreadStart);
+  assert.ok(unreadStart >= 0 && unreadEnd > unreadStart);
+  const unreadRuntime = notifierSource.slice(unreadStart, unreadEnd);
   const storage = makeLocalStorage({
     'chat_lastread_role_1': '100',
     'chat_history_role_1': JSON.stringify([
@@ -466,14 +469,17 @@ test('未读按 turn 去重：一轮 3 气泡算 1 条未读；老记录仍逐�
       { role: 'assistant', text: '老记录二', time: 105 }
     ])
   });
-  const context = { localStorage: storage, JSON, Object, Array, Number };
+  const context = { global: { __MAO_ACCOUNT_SCOPE__: { accountId: 'fixture', ready: true } },
+    localStorage: storage, JSON, Object, Array, Number };
   runInNewContext(
-    `${safeGet}\n${safeJsonParse}\n${readHistory}\n${unreadOf}\nglobalThis.__unread = unreadOf;`,
+    `${safeGet}\n${safeJsonParse}\n${unreadRuntime}\nsyncUnreadCacheScope(); globalThis.__unread = unreadOf;`,
     context
   );
-  const result = context.__unread({ id: 'role_1' });
-  assert.equal(result.count, 3, '一轮 3 气泡算 1 条 + 2 条老记录');
-  assert.equal(result.newest.text, '老记录二');
+  for (let i = 0; i < 2; i++) {
+    const result = context.__unread({ id: 'role_1' });
+    assert.equal(result.count, 3, '一轮 3 气泡算 1 条 + 2 条老记录');
+    assert.equal(result.newest.text, '老记录二');
+  }
 });
 
 test('上下文拼接：同 turnId 合并回一条 assistant；老记录不受影响', () => {
