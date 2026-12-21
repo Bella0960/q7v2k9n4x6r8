@@ -58,6 +58,8 @@ const verifiedInteractionNotes1222 = [
   ['发朋友圈后的角色回评','想让某个角色自动回评，可到该角色单聊的对话设置 → 动态与主动互动 → 自动评论我的动态。你发帖后，打开了这个选项且能看见帖子的角色才会按人设回应；关闭的角色不会自动评。需配置可用聊天 API。','beta-moments-role-reply'],
 ];
 sections[0][5].unshift(...verifiedInteractionNotes1222);
+sections[0][5].unshift(
+  ['单聊红包与转账的领取状态','聊天 → 单聊 → ＋ → 红包／转账。发出后先显示「未领取」。点 GEN 或继续聊天，角色会按人设和当前对话决定是否领取。只有实际领到，卡片下才出现领取回执。新发的单聊卡片 24 小时未领会显示「已过期」；都是虚拟交易。','beta-role-payment-receipt']);
 
 const guideTopics = [
   ['apps','日记','diary','../diary/diary-v19-hidden-functions-v4.html',
