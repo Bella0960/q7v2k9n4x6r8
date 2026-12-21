@@ -457,7 +457,9 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
       let response;
       try {
         response = await env.MAO_IDENTITY_AUTHORITY.fetch(new Request('https://mao520.com' + path, {
-          method:'POST', headers, body:JSON.stringify(body), redirect:'error'
+          // The deployed Workers runtime rejects 'error' when constructing Request.
+          // Manual mode never follows a redirect; reject the returned 3xx below.
+          method:'POST', headers, body:JSON.stringify(body), redirect:'manual'
         }));
       } catch {
         throw new ApiError(503,'QA_ENROLLMENT_UNCONFIRMED','账号操作结果尚未确认，请先核对，不要重复注册');
