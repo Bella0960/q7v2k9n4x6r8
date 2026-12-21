@@ -2185,8 +2185,10 @@ class CloudStore {
    * Conflicting local registrations / another founder are not adopted.
    */
   importMaoDelegatedAccount(identity) {
+    const qaNicknameOnly = identity?.qaNicknameOnly === true && identity.role === 'user';
+    const usernamePattern = qaNicknameOnly ? /^[\p{L}\p{N}_-]{1,24}$/u : /^[\p{L}\p{N}_-]{2,24}$/u;
     if (!/^MAO-[A-Z0-9]{12,24}$/.test(identity?.id || '') ||
-        !/^[\p{L}\p{N}_-]{2,24}$/u.test(identity?.username || '') ||
+        !usernamePattern.test(identity?.username || '') ||
         !['user', 'super_admin'].includes(identity?.role) ||
         !Number.isSafeInteger(identity?.now) || identity.now <= 0 ||
         typeof identity.passwordSalt !== 'string' ||
@@ -2199,14 +2201,15 @@ class CloudStore {
         // Fail closed on a stale or unrelated identity; never rewrite role.
         if (found.username !== identity.username ||
             found.role !== identity.role ||
+            (qaNicknameOnly && found.username_key !== 'qa-nickname:' + identity.id) ||
             found.status !== 'active') return null;
         return found;
       }
-      const owner = this.getMaoAccountByIdentifier(identity.username);
+      const owner = qaNicknameOnly ? null : this.getMaoAccountByIdentifier(identity.username);
       if (owner || (identity.role === 'super_admin' && this.hasMaoSuperAdminAccount())) return null;
       this.exec(
         "INSERT INTO mao_accounts (id, username, username_key, password_salt, password_hash, role, status, created_at, updated_at, authorized_at) VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)",
-        identity.id, identity.username, identity.username.toLocaleLowerCase('en-US'),
+        identity.id, identity.username, qaNicknameOnly ? 'qa-nickname:' + identity.id : identity.username.toLocaleLowerCase('en-US'),
         identity.passwordSalt, identity.passwordHash, identity.role,
         identity.now, identity.now, identity.now
       );
@@ -2465,7 +2468,7 @@ class CloudStore {
 
   getMaoAccountSession(tokenHash) {
     return this.exec(
-      "SELECT s.id AS session_id, s.account_id, s.expires_at, s.revoked_at AS session_revoked_at, a.id, a.username, a.role, a.status, a.qq_email, a.qq_email_verified_at, a.authorized_at, a.disabled_at, a.revoked_at FROM mao_account_sessions s INNER JOIN mao_accounts a ON a.id = s.account_id WHERE s.token_hash = ? LIMIT 1",
+      "SELECT s.id AS session_id, s.account_id, s.expires_at, s.revoked_at AS session_revoked_at, a.id, a.username, a.username_key, a.role, a.status, a.qq_email, a.qq_email_verified_at, a.authorized_at, a.disabled_at, a.revoked_at FROM mao_account_sessions s INNER JOIN mao_accounts a ON a.id = s.account_id WHERE s.token_hash = ? LIMIT 1",
       tokenHash
     )[0] || null;
   }

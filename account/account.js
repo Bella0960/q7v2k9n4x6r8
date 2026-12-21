@@ -51,8 +51,28 @@
       node.hidden = !registrationAvailable();
     });
     const enrollment = byId('qaEnrollment');
-    if (enrollment) enrollment.hidden = !canUseQaEnrollment();
+    const qa = canUseQaEnrollment();
+    if (enrollment) enrollment.hidden = !qa;
+    const name = byId('registerName');
+    if (name) {
+      byId('registerNameLabel').textContent = qa ? '昵称' : '用户名';
+      name.minLength = qa ? 1 : 2;
+      name.placeholder = qa ? '设置昵称' : '设置用户名';
+      byId('registerEmailLabel').textContent = qa ? 'QQ 邮箱（可选填）' : 'QQ 邮箱';
+      byId('registerEmail').required = !qa;
+      syncRegistrationEmailVerification();
+    }
   }
+  function syncRegistrationEmailVerification() {
+    const email = byId('registerEmail');
+    const code = byId('registerEmailCode');
+    const hidden = canUseQaEnrollment() && !email.value.trim();
+    code.required = !hidden;
+    code.disabled = hidden;
+    if (hidden) code.value = '';
+    ['registerCodeLabel','registerCodeRow','emailCodeHint'].forEach(id => { byId(id).hidden = hidden; });
+  }
+  byId('registerEmail').addEventListener('input', syncRegistrationEmailVerification);
   let sendCooldownTimer = null;
   let sendCooldown = 0;
 
@@ -394,6 +414,7 @@
     }
     if (busy) return;
     setError('registerError');
+    const qaEnrollment = canUseQaEnrollment();
     const form = new FormData(event.currentTarget);
     const body = {
       username: String(form.get('username') || '').trim(),
@@ -402,16 +423,16 @@
       password: String(form.get('password') || ''),
       confirmPassword: String(form.get('confirmPassword') || '')
     };
-    if (!/^[\p{L}\p{N}_-]{2,24}$/u.test(body.username)) {
-      setError('registerError', '用户名需要为 2–24 位字母、数字、下划线或连字符。');
+    if (!(qaEnrollment ? /^[\p{L}\p{N}_-]{1,24}$/u : /^[\p{L}\p{N}_-]{2,24}$/u).test(body.username)) {
+      setError('registerError', qaEnrollment ? '昵称需要为 1–24 位字母、数字、下划线或连字符。' : '用户名需要为 2–24 位字母、数字、下划线或连字符。');
       return;
     }
-    if (!/^[^\s@]+@(?:qq\.com|vip\.qq\.com|foxmail\.com)$/i.test(body.qqEmail) || body.qqEmail.length > 254) {
+    if ((!qaEnrollment || body.qqEmail) && (!/^[^\s@]+@(?:qq\.com|vip\.qq\.com|foxmail\.com)$/i.test(body.qqEmail) || body.qqEmail.length > 254)) {
       setError('registerError', '请输入有效的 QQ 邮箱地址。');
       return;
     }
-    if (!/^\d{6}$/.test(body.emailCode)) {
-      setError('registerError', '请输入邮箱收到的 6 位验证码。');
+    if ((!qaEnrollment || body.qqEmail) && !/^\d{6}$/.test(body.emailCode)) {
+      setError('registerError', qaEnrollment ? '填写 QQ 邮箱时请验证 6 位验证码，或将邮箱留空。' : '请输入邮箱收到的 6 位验证码。');
       return;
     }
     if (body.password.length < 10 || body.password.length > 128) {
@@ -425,9 +446,10 @@
     const submittedForm = event.currentTarget;
     setBusy(true);
     try {
-      const qaEnrollment = canUseQaEnrollment();
+      if (qaEnrollment && !body.qqEmail) delete body.emailCode;
       const created = await api(qaEnrollment ? '/api/accounts/enrollment/register' : '/api/accounts/register', 'POST', body);
       submittedForm.reset();
+      syncRegistrationEmailVerification();
       if (created.account?.status !== 'pending_invite' || !created.account.id) {
         throw new Error('账号创建结果无法确认，请先尝试登录，不要重复注册。');
       }

@@ -20,6 +20,9 @@ const EMAIL_VERIFICATION_TTL_MS = 5 * 60 * 1000;
 const EMAIL_VERIFICATION_WINDOW_MS = 15 * 60 * 1000;
 const PASSWORD_ITERATIONS = 210000;
 const USERNAME_RE = /^[\p{L}\p{N}_-]{2,24}$/u;
+const QA_NICKNAME_RE = /^[\p{L}\p{N}_-]{1,24}$/u;
+const qaNicknameKey = id => 'qa-nickname:' + id;
+
 const ACCOUNT_ID_RE = /^MAO-[A-Z0-9]{12,24}$/;
 const INVITE_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -153,6 +156,7 @@ function publicAccount(account) {
   return {
     id: account.id,
     username: account.username,
+    ...(account.role === 'user' && account.username_key === qaNicknameKey(account.id) ? { qaNicknameOnly: true } : {}),
     role: account.role,
     ...(account.role === 'super_admin' ? { founderNumber: '001' } : {}),
     status: account.status,
@@ -417,7 +421,6 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!founderId) return false;
     const founder = store.getMaoAccountById(founderId);
     return founder?.role === 'super_admin' && founder.status === 'active' &&
-      Boolean(selectVerificationEmailDelivery(env)) &&
       String(env.MAO_SUPER_ADMIN_BOOTSTRAP_SECRET || '').length >= 32 &&
       String(env.DEVICE_SECRET_PEPPER || '').length >= 32;
   }
@@ -489,7 +492,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
         return ok({ sent: true, retryAfter: 60 });
       }
       const a = payload.account;
-      if (!a || !ACCOUNT_ID_RE.test(String(a.id || '')) || !USERNAME_RE.test(String(a.username || '')) ||
+      if (!a || !ACCOUNT_ID_RE.test(String(a.id || '')) || !QA_NICKNAME_RE.test(String(a.username || '')) ||
           a.role !== 'user' || a.founderNumber != null || a.id === env.MAO_EXPECTED_FOUNDER_ID ||
           a.status !== (registering ? 'pending_invite' : 'active') ||
           response.status !== (registering ? 201 : 200)) {
@@ -502,11 +505,15 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (!qaCoreEnrollmentReady()) {
       throw new ApiError(403,'QA_ENROLLMENT_DISABLED','独立测试账号注册未就绪');
     }
+    if (registering && !normalizedEmail(body.qqEmail)) return registerQaNickname(request, body);
+    if (registering && !/^\d{6}$/.test(String(body.emailCode || '').trim())) {
+      throw new ApiError(400, 'EMAIL_VERIFICATION_REQUIRED', 'QQ 邮箱选填；如果填写，请验证 6 位验证码，或留空继续');
+    }
     if (sending || registering) {
       const validatedRequest = new Request(request.url, {
         method: 'POST', headers: request.headers, body: JSON.stringify(body)
       });
-      return sending ? sendEmailVerification(validatedRequest) : register(validatedRequest);
+      return sending ? sendEmailVerification(validatedRequest) : register(validatedRequest, { qaNickname: true });
     }
     const inviteCode = String(body.inviteCode || '').trim();
     if (!INVITE_RE.test(inviteCode)) throw new ApiError(400,'INVALID_INVITE_CODE','邀请码格式不正确');
@@ -514,7 +521,8 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     if (account.role !== 'user' || account.status !== 'pending_invite') {
       throw new ApiError(409,'ACCOUNT_NOT_PENDING','当前账号不需要邀请码授权');
     }
-    if (!normalizedEmail(account.qq_email) || !account.qq_email_verified_at) {
+    if (account.username_key !== qaNicknameKey(account.id) &&
+        (!normalizedEmail(account.qq_email) || !account.qq_email_verified_at)) {
       throw new ApiError(403, 'EMAIL_VERIFICATION_REQUIRED_FOR_ACTIVATION', '需先验证 QQ 邮箱才能激活测试账号');
     }
     // A short-lived internal session satisfies the existing transactional
@@ -626,12 +634,55 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     return ok({ sent: true, expiresIn: EMAIL_VERIFICATION_TTL_MS / 1000, retryAfter: 60 });
   }
 
-  async function register(request) {
+  // The dedicated isolated QA authority alone creates these rows. Keep the
+  // visible nickname separate from login identity, which is the permanent ID.
+  function qaNickname(value) {
+    const username = String(value || '').trim();
+    if (!QA_NICKNAME_RE.test(username)) {
+      throw new ApiError(400, 'INVALID_USERNAME', '昵称需要为 1–24 位汉字、字母、数字、下划线或连字符');
+    }
+    return username;
+  }
+  async function registerQaNickname(request, body) {
+    const username = qaNickname(body.username);
+    const password = String(body.password || '');
+    if (password.length < 10 || password.length > 128) {
+      throw new ApiError(400, 'INVALID_PASSWORD', '密码长度需要为 10–128 位');
+    }
+    if (body.confirmPassword !== password) throw new ApiError(400, 'PASSWORD_MISMATCH', '两次输入的密码不一致');
+    const timestamp = now();
+    const pepper = String(env.DEVICE_SECRET_PEPPER || '');
+    const ip = String(request.headers.get('cf-connecting-ip') || 'unavailable');
+    const registrationIpHash = await sha256Hex('mao-register|' + pepper + '|' + ip);
+    if (store.countMaoAccountsByRegistrationIp(registrationIpHash, timestamp - 3600000) >= 8) {
+      throw new ApiError(429, 'ACCOUNT_REGISTRATION_RATE_LIMITED', '当前网络注册次数过多，请稍后再试');
+    }
+    const id = 'MAO-' + randomToken(12).replace(/[-_]/g, 'X').toUpperCase();
+    const passwordSalt = randomToken(16);
+    const passwordHash = await passwordDigest(password, passwordSalt);
+    const created = store.createMaoAccount({
+      id, username, usernameKey: qaNicknameKey(id), passwordSalt, passwordHash,
+      qqEmail: null, registrationIpHash, now: timestamp
+    });
+    if (!created) {
+      throw new ApiError(429, 'ACCOUNT_REGISTRATION_RATE_LIMITED', '当前网络注册次数过多，请稍后再试');
+    }
+    const persisted = store.getMaoAccountById(id);
+    if (!persisted || persisted.id !== id || persisted.role !== 'user' ||
+        persisted.status !== 'pending_invite' || persisted.username_key !== qaNicknameKey(id) ||
+        persisted.qq_email_verified_at != null) {
+      throw new ApiError(500, 'ACCOUNT_SAVE_UNVERIFIED', '账号保存结果无法确认，请先尝试登录，不要重复注册');
+    }
+    return json({ ok: true, account: publicAccount(persisted), nextStep: 'invite_required' }, 201);
+  }
+
+  async function register(request, options = {}) {
     if (delegated) {
       throw new ApiError(403, 'DELEGATED_REGISTRATION_DISABLED', '测试版与统一账号共用身份，请使用原账号登录，不需要重新注册');
     }
     const body = await readJsonBody(request);
-    const identity = normalizedUsername(body.username);
+    const id = 'MAO-' + randomToken(12).replace(/[-_]/g, 'X').toUpperCase();
+    const identity = options.qaNickname ? { username: qaNickname(body.username), usernameKey: qaNicknameKey(id) } : normalizedUsername(body.username);
     const email = normalizedEmail(body.qqEmail);
     if (!email) throw new ApiError(400, 'EMAIL_REQUIRED', '注册 MAO 账号必须绑定 QQ 邮箱');
     const emailCode = String(body.emailCode || '').trim();
@@ -678,7 +729,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     const salt = randomToken(16);
     const passwordHash = await passwordDigest(password, salt);
     const account = {
-      id: 'MAO-' + randomToken(12).replace(/[-_]/g, 'X').toUpperCase(),
+      id,
       username: identity.username,
       usernameKey: identity.usernameKey,
       passwordSalt: salt,
@@ -867,6 +918,7 @@ export function createAccountAuth({ store, env = {}, now = () => Date.now() }) {
     // Return only the identity fields needed for exact mirror comparison.
     return ok({ active: true, account: {
       id: session.account_id, username: session.username, role: session.role, status: 'active',
+      ...(session.role === 'user' && session.username_key === qaNicknameKey(session.account_id) ? { qaNicknameOnly: true } : {}),
       ...(session.role === 'super_admin' ? { founderNumber: '001' } : {})
     } });
   }

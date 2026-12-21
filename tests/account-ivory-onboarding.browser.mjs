@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
-const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
-const browser = await chromium.launch({ headless: true, executablePath, args: ['--no-sandbox'] });
+const isWebKit = process.env.ACCOUNT_BROWSER === 'webkit';
+const executablePath = isWebKit ? process.env.PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH : process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+const browser = await (isWebKit ? webkit : chromium).launch({ headless: true, executablePath,
+  ...(isWebKit ? {} : { args: ['--no-sandbox'] }) });
 const assets = new Map([
   ['/account/index.html', 'text/html'], ['/account/account.css', 'text/css'],
   ['/account/ivory-entry.css', 'text/css'], ['/account/account.js', 'application/javascript'],
@@ -17,7 +19,7 @@ let passed = 0;
 
 async function fixture({ qa, enabled = true, width = 390, failFirstLogin = false, existing = false, admin = false }) {
   const base = qa ? 'https://preview.mao520.com' : 'https://account-fixture.invalid';
-  const context = await browser.newContext({ viewport: { width, height: 818 }, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: { width, height: 818 }, hasTouch: true, isMobile: width < 480, reducedMotion: 'reduce' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -60,7 +62,9 @@ async function fixture({ qa, enabled = true, width = 390, failFirstLogin = false
     if (pathname === enrollment + '/email-verification/send' && body.qqEmail === '123456@qq.com') {
       return success({ sent: true, retryAfter: 60 });
     }
-    if (pathname === enrollment + '/register' && body.emailCode === '123456' && body.password === password) {
+    if (pathname === enrollment + '/register' && body.password === password &&
+        (qa ? body.username === '猫' && (body.qqEmail === '' && !Object.hasOwn(body, 'emailCode') ||
+          body.qqEmail === '123456@qq.com' && body.emailCode === '123456') : body.emailCode === '123456')) {
       staged = true;
       return success({ account: pending }, 201);
     }
@@ -137,16 +141,8 @@ async function checkFriendlyEntry(page, width) {
   assert.doesNotMatch(await register.innerText(), /[→➜➝➞›»]/);
   assert.equal(await register.locator('.ivory-arrow').count(), 0);
 
-  const contact = welcome.locator('#welcomeCreatorContact');
-  assert.equal((await contact.innerText()).trim(), '联系作者');
-  assert.doesNotMatch(await contact.evaluate(el => getComputedStyle(el).color), /^rgb\(0, (?:0, 238|122, 255)\)$/);
-  await contact.click();
-  const contactDialog = page.locator('#creatorContactDialog');
-  await contactDialog.waitFor({ state: 'visible' });
-  assert.match(await contactDialog.innerText(), /如果我有两颗心脏/);
-  assert.match(await contactDialog.innerText(), /\b5549576442\b/);
-  await assertQuietDialogClose(page, '#closeCreatorContact');
-  await contactDialog.waitFor({ state: 'hidden' });
+  assert.equal(await welcome.locator('#welcomeCreatorContact').count(), 0);
+  assert.doesNotMatch(await welcome.innerText(), /5549576442/);
 
   await welcome.locator('[data-panel="loginPanel"]').click();
   await screen(page, 'loginPanel', width);
@@ -173,14 +169,21 @@ async function checkFriendlyEntry(page, width) {
   await screen(page, 'welcomePanel', width);
 }
 
-async function register(page) {
+async function register(page, qa = false) {
   await button(page, '#welcomePanel [data-panel="registerPanel"]');
-  await page.locator('#registerForm [name="username"]').fill(pending.username);
+  await page.locator('#registerForm [name="username"]').fill(qa ? '猫' : pending.username);
+  if (qa) {
+    assert.match(await page.locator('#registerEmailLabel').textContent(), /可选填/);
+    assert.equal(await page.locator('#registerEmail').inputValue(), '');
+    assert.equal(await page.locator('#registerEmail').getAttribute('required'), null);
+    assert.equal(await page.locator('#registerEmailCode').isVisible(), false);
+  } else {
   await page.locator('#registerEmail').fill('123456@qq.com');
   await button(page, '#sendEmailCodeButton');
   await page.locator('#emailCodeHint').filter({ hasText: /已发送|验证码/ }).waitFor();
   assert.equal(await page.locator('#sendEmailCodeButton').isDisabled(), true);
   await page.locator('#registerEmailCode').fill('123456');
+  }
   await page.locator('#registerPassword').fill(password);
   await page.locator('#registerConfirmPassword').fill(password);
   await button(page, '#registerForm button[type="submit"]');
@@ -200,9 +203,17 @@ try {
     assert.equal(await page.locator('.footer-divider').textContent(), '');
     assert.equal(await page.locator('.footer-divider svg, .footer-divider img').count(), 0);
     if ([375, 430, 768].includes(width)) await checkFriendlyEntry(page, width);
-    await register(page);
+    await register(page, true);
+    assert.ok(!calls.some(path => path.includes('email-verification')));
     await screen(page, 'invitePanel', width);
     assert.equal(await page.locator('#pendingAccountId').textContent(), pending.id);
+    if (width === 393) {
+      await button(page, '#creatorContactButton');
+      const info = page.locator('#creatorContactDialog');
+      await info.waitFor({ state: 'visible' });
+      assert.match(await info.innerText(), /5549576442/);
+      await assertQuietDialogClose(page, '#closeCreatorContact');
+    }
     assert.equal(await page.locator('#qaInviteSlot #qaEnrollmentIdentifier').inputValue(), pending.id);
     assert.equal(await page.locator('#inviteForm').isVisible(), false);
     assert.ok(!calls.includes('/api/accounts/login'));
@@ -220,6 +231,25 @@ try {
     await page.locator('#loginPassword').fill(password);
     await button(page, '#loginForm button[type="submit"]');
     await page.getByText('Fixture desktop').waitFor();
+    await checkFixture(f);
+  }
+  {
+    const f = await fixture({ qa:true });
+    const { page, calls } = f;
+    await button(page, '#welcomePanel [data-panel="registerPanel"]');
+    await page.locator('#registerName').fill('猫');
+    await page.locator('#registerPassword').fill(password);
+    await page.locator('#registerConfirmPassword').fill(password);
+    await page.locator('#registerEmail').fill('123456@qq.com');
+    assert.equal(await page.locator('#registerEmailCode').isVisible(), true);
+    await button(page, '#registerForm button[type="submit"]');
+    assert.match(await page.locator('#registerError').textContent(), /留空/);
+    assert.ok(!calls.includes('/api/accounts/enrollment/register'));
+    await button(page, '#sendEmailCodeButton');
+    await page.locator('#registerEmailCode').fill('123456');
+    await button(page, '#registerForm button[type="submit"]');
+    await screen(page, 'invitePanel', 390);
+    assert.ok(calls.includes('/api/accounts/enrollment/email-verification/send'));
     await checkFixture(f);
   }
   for (const failFirstLogin of [false, true]) {

@@ -43,17 +43,20 @@ export function assertTrustedIdentityIssuerRequest(request, env = {}) {
   });
 }
 
-export function validateAuthorityAccount(raw) {
+export function validateAuthorityAccount(raw, env = {}) {
+  const qaNicknameOnly = raw?.qaNicknameOnly === true && raw.role === 'user' && usesExistingAccountAuthority(env) &&
+    env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core';
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) ||
       typeof raw.id !== 'string' || !ACCOUNT_ID.test(raw.id) ||
-      typeof raw.username !== 'string' || !USERNAME.test(raw.username) ||
+      typeof raw.username !== 'string' || (raw.qaNicknameOnly === true && !qaNicknameOnly) ||
+      !(qaNicknameOnly ? /^[\p{L}\p{N}_-]{1,24}$/u : USERNAME).test(raw.username) ||
       !['user', 'super_admin'].includes(raw.role) ||
       raw.status !== 'active' ||
       (raw.role === 'super_admin' && raw.founderNumber !== '001') ||
       (raw.role !== 'super_admin' && raw.founderNumber != null)) {
     throw new ApiError(503, 'IDENTITY_AUTHORITY_INVALID', '统一账号服务返回的身份状态无效');
   }
-  return { id: raw.id, username: raw.username, role: raw.role, status: 'active' };
+  return { id: raw.id, username: raw.username, role: raw.role, status: 'active', ...(qaNicknameOnly ? {qaNicknameOnly:true} : {}) };
 }
 
 /**
@@ -164,7 +167,7 @@ async function callExistingAccountWorker(env, operation, body) {
     }
     return { loggedOut: true };
   }
-  const account = validateAuthorityAccount(payload.account);
+  const account = validateAuthorityAccount(payload.account, env);
   if (operation === 'status') {
     if (account.id !== body?.accountId) {
       throw new ApiError(403, 'IDENTITY_AUTHORITY_CHANGED', '唯一账号身份已改变');
@@ -215,7 +218,7 @@ export async function callIdentityAuthority(env, operation, body) {
     }
     throw new ApiError(503, 'IDENTITY_AUTHORITY_UNAVAILABLE', '统一账号验证失败，请勿重新注册');
   }
-  return validateAuthorityAccount(payload.account);
+  return validateAuthorityAccount(payload.account, env);
 }
 
 /**
@@ -343,7 +346,7 @@ export async function verifyBackgroundAccountDeviceSession({ store, env = {}, ac
     throw new ApiError(503, 'BACKGROUND_IDENTITY_UNAVAILABLE', '后台身份权威未确认会话');
   }
   if (!data.active) return false;
-  const account = validateAuthorityAccount(data.account);
+  const account = validateAuthorityAccount(data.account, env);
   const current = local();
   const expectedFounder = String(env.MAO_EXPECTED_FOUNDER_ID || '');
   if (env.MAO_QA_AUTHORITY_WORKER === 'maomao-identity-core' &&
