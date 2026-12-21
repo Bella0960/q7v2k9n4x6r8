@@ -150,6 +150,11 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .screen[data-integrated-page]:not([data-integrated-page="01"]){transform:translateZ(0);overflow:hidden;padding:0}
 .screen[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{transform:none;animation:none}
 .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:contentIn .65s cubic-bezier(.2,.7,.3,1) both}
+/* Apple: keep the scrolling slot stable while its existing content layer
+   plays the same arrival animation. Never fade out the whole page surface. */
+#deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
+#deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{animation:contentIn .65s cubic-bezier(.2,.7,.3,1) both}
+
 .phone:has(#deck:not([inert]) [data-integrated-page]:not([data-integrated-page="01"]):not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important}
 #launchpad .lp-foot{display:none!important}
 .screen.{padding:0!important;overflow:hidden!important;}
@@ -606,6 +611,9 @@ function toast(){return undefined;}
     const root = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
     style.textContent = ':host{display:block;position:absolute;top:0;right:0;bottom:0;left:0;inset:0;overflow:hidden} :host(.hide){display:none}' + (key === '01' ? p.css.replace(':root', ':host').replace('html,body{', ':host{').replace(/\bbody(?=\{|::)/g, ':host') : scopeDocumentStyles(p.css));
+    // Apple: suppress only the background guide in 02 AI & Connection.
+    // Keep the approved template, input borders and all controls intact.
+    if (iosDeck && key === '02') style.textContent += '\n.rail{visibility:hidden}';
     root.append(style);
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;
@@ -699,9 +707,11 @@ function toast(){return undefined;}
     mounted.set(key, root);
     if (prepared) host.inert = false;
   }
+  let iosArrivalEpoch = 0;
   const orig = window.setActive;
   if (typeof setActive === 'function') {
     window.setActive = function(idx, animate) {
+      const previous = currentIdx;
       orig(idx, animate);
       if (!Number.isInteger(idx) || idx < 0 || idx >= PAGE_COUNT) return;
       mountPage(PAGE_LABELS[idx]);
@@ -710,6 +720,18 @@ function toast(){return undefined;}
         // Prepaint nearby original markup, but bind its controls only on entry.
         prepaintIosPage(idx - 1);
         prepaintIosPage(idx + 1);
+        if (idx !== previous) {
+          const arrival = ++iosArrivalEpoch, screen = screens[idx];
+          if (animate && !reduced() && screen.classList.contains('anim')) {
+            // If WebKit drops the first paint or stalls the animation,
+            // reveal the already-mounted original page after its .65s window.
+            setTimeout(() => {
+              if (currentIdx === idx && arrival === iosArrivalEpoch && opened) {
+                screen.classList.remove('anim');
+              }
+            }, 740);
+          }
+        }
       }
     };
   }
@@ -725,6 +747,7 @@ function toast(){return undefined;}
     // can move its scrolling layer without a timely JS scroll event. Move the
     // prepared slots with the finger and explicitly activate the settled page.
     // Vertical scroll, controls, sliders and dialogs keep their own gestures.
+    deck.setAttribute('data-mao-apple-paint', '');
     deck.style.touchAction = 'pan-y';
     screens.forEach(screen => { screen.style.touchAction = 'pan-y'; });
     let swipe = null;
