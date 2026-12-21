@@ -2487,6 +2487,33 @@
       });
     });
   }
+  // The upload row is rendered again on entry and never retains the native
+  // file input across refreshes. Restore its label from the durable account preset.
+  function paintSavedFont(root, record) {
+    var row = root.getElementById('fontFileName');
+    if (row) row.textContent = record ? String(record.fileName || record.name || '已上传') : '尚未上传';
+    if (!record) return;
+    ['fontPreviewCn', 'fontPreviewEn', 'specimenGlyph'].forEach(function (id) {
+      var sample = root.getElementById(id);
+      if (sample) sample.style.fontFamily = '"MAOMAOUserFont", serif';
+    });
+  }
+  function hydrateSavedFont(root) {
+    var id = getItem('active_font_preset_id');
+    if (!id || !root.getElementById('fontFileName')) return;
+    fontDbOpen().then(function (db) {
+      var tx;
+      try {
+        tx = db.transaction('presets', 'readonly');
+        var request = tx.objectStore('presets').get(id);
+        request.onsuccess = function () {
+          if (getItem('active_font_preset_id') === id) paintSavedFont(root, request.result);
+        };
+        tx.oncomplete = tx.onabort = tx.onerror = function () { try { db.close(); } catch (e) {} };
+      } catch (e) { try { db.close(); } catch (ignore) {} }
+    }).catch(function () {});
+  }
+
   function paintWallSlot(root, slot, dataUrl, savedLabel) {
     var el = root.querySelector('[data-slot="' + slot + '"]');
     if (!el) return;
@@ -2578,6 +2605,7 @@
       if (specimen) specimen.textContent = 'SONGTI · ' + String(size) + ' PT';
     }
     paintFontChoices(root);
+    hydrateSavedFont(root);
     paintFontWeight(root);
     paintDesktop(root);
     var store = mediaStore();
@@ -2690,7 +2718,23 @@
     var fontInput = root.getElementById('fontFile');
     if (fontInput) fontInput.disabled = true;
     toast(root, '正在检查字体文件 · 未通过前不会覆盖当前字体');
+    // WebKit can preview a picker-backed File but reject persisting that
+    // temporary file handle to IndexedDB. Store a byte-owned Blob instead.
     validation.then(function () {
+      return new Promise(function (resolve, reject) {
+        try {
+          var reader = new FileReader();
+          reader.onerror = reader.onabort = function () { reject(new Error('FONT_READ_FAILED')); };
+          reader.onload = function () {
+            try { resolve(new Blob([reader.result], { type: file.type || 'application/octet-stream' })); }
+            catch (e) { reject(new Error('FONT_READ_FAILED')); }
+          };
+          reader.readAsArrayBuffer(file);
+        } catch (e) { reject(new Error('FONT_READ_FAILED')); }
+      });
+    }).then(function (blob) {
+      record.blob = blob;
+    }).then(function () {
       return fontDbPut(record);
     }).then(function () {
       if (!setItem('active_font_preset_id', id)) {
@@ -2698,8 +2742,24 @@
         return;
       }
       removeItem('custom_font_url');
+      // Storage events notify other tabs, not the settings document that saved it.
+      var runtime = global.MAOMAOFontRuntime;
+      var installed = false;
+      try {
+        if (runtime) {
+          Promise.resolve(runtime.applyBlob(record.blob, record.format)).catch(function () {});
+          installed = !!global.document.getElementById('maomao-global-custom-font-style');
+        }
+        paintSavedFont(root, record);
+      } catch (ignore) {}
+      if (!installed) {
+        toast(root, '字体已保存 · 本页暂未应用，重新进入即可重试');
+        return;
+      }
       toast(root, '自定义字体已启用 · ' + record.name);
     }).catch(function (error) {
+      paintSavedFont(root, null);
+      hydrateSavedFont(root);
       var code = error && error.message ? String(error.message) : '';
       toast(root, code === 'FONT_VALIDATION_UNAVAILABLE'
         ? 'FONT NOT SAVED · 当前浏览器无法验证字体'
@@ -3345,9 +3405,33 @@
     st.textContent = css;
     root.appendChild(st);
   }
+  function bindScopedUploadedFont(root) {
+    var host = root && root.host;
+    if (!host || root.querySelector('style[data-mao-uploaded-font-style]')) return;
+    var style = document.createElement('style');
+    style.setAttribute('data-mao-uploaded-font-style', '1');
+    var textSelectors = ['h1', 'h2', 'h3', 'p', 'button', 'a', 'label', 'summary', 'li',
+      'strong', 'span', 'small', 'em', 'td', 'th', 'input[type="text"]', 'textarea', 'select',
+      '.row-label', '.scr-title', '.nav-title', '.section-title', '.field-label'];
+    style.textContent = textSelectors.map(function (selector) {
+      return ':host([data-mao-uploaded-font]) ' + selector +
+        ':not([class*="icon"]):not([class*="Icon"]):not([aria-hidden="true"])';
+    }).join(',') + '{font-family:"MAOMAOUserFont",var(--serif,serif)!important}';
+    root.appendChild(style);
+    function syncScopedFont() {
+      if (document.documentElement.hasAttribute('data-mao-uploaded-font')) {
+        host.setAttribute('data-mao-uploaded-font', '1');
+      } else {
+        host.removeAttribute('data-mao-uploaded-font');
+      }
+    }
+    global.addEventListener('mao:uploaded-font', syncScopedFont);
+    syncScopedFont();
+  }
   function bind(key, root) {
     ensureShellHeaderClearance(key, root);
     if (accountPreview(key)) return;
+    bindScopedUploadedFont(root);
     if (key === '08') {
       bind08(root);
     }

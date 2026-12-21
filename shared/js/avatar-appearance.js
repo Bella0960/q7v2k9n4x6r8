@@ -19,6 +19,13 @@
     'html[data-mao-own-avatar-color] #p-chatSettings .profile-sheet[data-identity="self"] .photo,' +
     'html[data-mao-own-avatar-color] #p-me .me-portrait .photo,' +
     'html[data-mao-own-avatar-color] #p-moments .profile-head .sheet-photo{filter:none}';
+  // The mask editor and archive are separate R21 surfaces with their own
+  // grayscale rules. Remove the presentation effect only from the self side.
+  style.textContent +=
+    'html[data-mao-own-avatar-color] #p-editRecord #recordPortrait[data-mao-own-avatar],' +
+    'html[data-mao-own-avatar-color] #p-avatarArchive #imgRight,' +
+    'html[data-mao-own-avatar-color] #overlayContent .profile-sheet[data-identity="self"] .photo,' +
+    'html[data-mao-own-avatar-color] #p-settings .profile-sheet .photo{filter:none}';
   document.head.appendChild(style);
   global.MaoAvatarAppearance = {
     isEnabled: isEnabled,

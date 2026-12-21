@@ -631,6 +631,8 @@
           '<span class="mono muted">' + esc(p.wechatId || p.account || '本地账号') + '</span></div></div>' +
           '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(p.sign || p.signature || p.signatureText || '尚未设置个性签名。') + '</p>' +
           '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+        var ownSheet = document.querySelector('#overlayContent .profile-sheet');
+        if (ownSheet) ownSheet.setAttribute('data-identity', 'self');
         return;
       }
       var persona = String(role.persona || role.description || role.signature || '').trim();
