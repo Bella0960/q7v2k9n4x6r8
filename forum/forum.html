@@ -7,6 +7,7 @@
 <title>FORUM — 讨论档案</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
+<script defer src="forum-route-back.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/storage/repository.js"></script>
 <script src="../shared/js/phone/storage/media-repository.js"></script>
@@ -484,7 +485,7 @@ window.addEventListener('pageshow',function(event){
  render();
  scroll.scrollTop=y;
 });
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.page;if(p==='notice'){location.href='forum-notifications.html';return}if(p==='me'){location.href='forum-profile.html';return}page=p;render();scroll.scrollTop=0}));$('composeTop').addEventListener('click',openCompose);$('closeCompose').addEventListener('click',closeCompose);$('composeOverlay').addEventListener('click',e=>{if(e.target===$('composeOverlay'))closeCompose()});$('submitPost').addEventListener('click',submitPost);$('draftImageButton').addEventListener('click',()=>$('draftImages').click());$('draftImages').addEventListener('change',function(){draftImageFiles=Array.from(this.files||[]);ForumMedia.preview(draftImageFiles,$('draftImagePreview'));$('draftImageCount').textContent=draftImageFiles.length+' 张已选 · 最多 4 张';});$('searchToggle').addEventListener('click',()=>{if(page!=='home')page='home';searchOpen=!searchOpen;render();scroll.scrollTop=0});$('backButton').addEventListener('click',()=>{if(history.length>1)history.back();else toast('这是独立页面预览')});
+document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{const p=b.dataset.page;if(p==='notice'){location.href='forum-notifications.html';return}if(p==='me'){location.href='forum-profile.html';return}page=p;render();scroll.scrollTop=0}));$('composeTop').addEventListener('click',openCompose);$('closeCompose').addEventListener('click',closeCompose);$('composeOverlay').addEventListener('click',e=>{if(e.target===$('composeOverlay'))closeCompose()});$('submitPost').addEventListener('click',submitPost);$('draftImageButton').addEventListener('click',()=>$('draftImages').click());$('draftImages').addEventListener('change',function(){draftImageFiles=Array.from(this.files||[]);ForumMedia.preview(draftImageFiles,$('draftImagePreview'));$('draftImageCount').textContent=draftImageFiles.length+' 张已选 · 最多 4 张';});$('searchToggle').addEventListener('click',()=>{if(page!=='home')page='home';searchOpen=!searchOpen;render();scroll.scrollTop=0});$('backButton').addEventListener('click',()=>{if(window.MaoForumRouteBack)window.MaoForumRouteBack.toDesktop();else location.replace('../index.html')});
 /* ===== 下拉刷新：适配内部滚动容器 ===== */
 let prStartY=0,prPulling=false,prReady=false;
 const prEl=()=>document.getElementById('pullRefresh');

@@ -323,7 +323,13 @@
     });
   }
 
+  var panelRequest = 0;
   function openPanel() {
+    var request = ++panelRequest;
+    if (window.MAOMAOTheme && window.MAOMAOTheme.deferDesktopControls &&
+        window.MAOMAOTheme.deferDesktopControls(function () {
+          if (request === panelRequest) openPanel();
+        })) return;
     if (!document.getElementById('liquidGlassControls')) buildPanel();
     activateGlassTheme();
     var panel = document.getElementById('liquidGlassControls');
@@ -337,6 +343,7 @@
   }
 
   function closePanel() {
+    panelRequest += 1;
     var panel = document.getElementById('liquidGlassControls');
     if (!panel) return;
     panel.classList.remove('open');

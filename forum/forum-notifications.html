@@ -6,6 +6,7 @@
 <title>消息通知</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
+<script defer src="forum-route-back.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
 <style>
@@ -83,7 +84,7 @@
 
   <div class="topbar">
     <div class="brand">
-      <button class="back-btn" onclick="location.href='forum.html'">
+      <button class="back-btn" onclick="if(window.MaoForumRouteBack)window.MaoForumRouteBack.toForum();else location.replace('forum.html')">
         <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
       </button>
       <div class="brand-rule"></div>
