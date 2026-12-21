@@ -1,0 +1,45 @@
+/* Account-scoped presentation only: never read, convert or replace an image. */
+(function (global) {
+  'use strict';
+  var key = 'mao_own_avatar_grayscale';
+  var root = document.documentElement;
+  function isEnabled() {
+    try { return global.localStorage.getItem(key) !== '0'; } catch (_) { return true; }
+  }
+  function sync() {
+    var enabled = isEnabled();
+    if (enabled) root.removeAttribute('data-mao-own-avatar-color');
+    else root.setAttribute('data-mao-own-avatar-color', '');
+    return enabled;
+  }
+  var style = document.createElement('style');
+  style.textContent =
+    'html[data-mao-own-avatar-color] #profileAvatar.archive-me-photo,' +
+    'html[data-mao-own-avatar-color] #p-chat .msg.me .chat-avatar-mini .photo,' +
+    'html[data-mao-own-avatar-color] #p-chatSettings .profile-sheet[data-identity="self"] .photo,' +
+    'html[data-mao-own-avatar-color] #p-me .me-portrait .photo,' +
+    'html[data-mao-own-avatar-color] #p-moments .profile-head .sheet-photo{filter:none}';
+  document.head.appendChild(style);
+  global.MaoAvatarAppearance = {
+    isEnabled: isEnabled,
+    setEnabled: function (enabled) {
+      try {
+        var value = enabled ? '1' : '0';
+        global.localStorage.setItem(key, value);
+        if (global.localStorage.getItem(key) !== value) return false;
+        sync();
+        global.dispatchEvent(new Event('mao:avatar-appearance'));
+        return true;
+      } catch (_) { return false; }
+    }
+  };
+  sync();
+  global.addEventListener('pageshow', sync);
+  global.addEventListener('focus', sync);
+  // The runtime reads the current account namespace, never event.newValue
+  // from a different profile or account.
+  global.addEventListener('storage', function () {
+    sync();
+    global.dispatchEvent(new Event('mao:avatar-appearance'));
+  });
+})(window);
