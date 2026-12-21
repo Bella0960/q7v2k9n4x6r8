@@ -286,7 +286,10 @@ function itemPosition(item){const r=item.getBoundingClientRect(),p=phone.getBoun
 function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
  deck.scrollLeft=idx*deck.clientWidth;currentIdx=-1;setActive(idx,true);
  delay(180,()=>{deck.inert=false;deckUi.inert=false;launchpad.inert=true;deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');deck.scrollLeft=idx*deck.clientWidth});
+ if (!window.__MAO_APPLE_SETTINGS_ENTRY__)
  delay(480,()=>{liquid.style.transition='opacity .42s ease';liquid.style.opacity='0'});
+ if (window.__MAO_APPLE_SETTINGS_ENTRY__) window.__MAO_APPLE_SETTINGS_ENTRY__(idx,num);
+ else
  delay(980,()=>{liquid.style.transition='none';liquid.style.opacity='0';num.classList.remove('warp');isAnimating=false;setActive(Math.round(deck.scrollLeft/deck.clientWidth))})}
 function backToIndex(){if(isAnimating||!opened||modal||innerPage)return;isAnimating=true;accountClose();const idx=Math.max(0,currentIdx),item=lpList.querySelectorAll('.lp-item')[idx];if(isKeyVisible)toggleKey();const [x,y]=itemPosition(item);if(!reduced()){resetLiquid(phone.clientWidth/2,phone.clientHeight/2,liquidMaxSize());liquid.style.borderRadius='0%';requestAnimationFrame(()=>{Object.assign(liquid.style,{transition:'width .68s cubic-bezier(.62,0,.2,1),height .68s cubic-bezier(.62,0,.2,1),left .68s cubic-bezier(.62,0,.2,1),top .68s cubic-bezier(.62,0,.2,1),border-radius .5s cubic-bezier(.62,0,.2,1),opacity .35s .32s',left:x+'px',top:y+'px',width:'18px',height:'18px',borderRadius:'50%',opacity:'0'})})}
  delay(150,()=>{opened=false;deck.classList.remove('active');deckUi.classList.remove('active');deck.inert=true;deckUi.inert=true;launchpad.classList.remove('hide');launchpad.inert=false;screens.forEach(s=>s.classList.remove('anim'))});delay(920,()=>{liquid.style.transition='none';liquid.style.opacity='0';currentIdx=-1;isAnimating=false;item.focus({preventScroll:true})})}
@@ -709,6 +712,22 @@ function toast(){return undefined;}
     if (prepared) host.inert = false;
   }
   let iosArrivalEpoch = 0;
+  function startAppleArrival(idx) {
+    const screen = screens[idx], arrival = ++iosArrivalEpoch;
+    if (!screen || reduced()) return;
+    screen.classList.remove('anim');
+    // Wait until the settled slot and its Shadow contents are mounted. WebKit
+    // can consume the whole CSS timeline during synchronous hydration.
+    requestAnimationFrame(() => {
+      if (!opened || deck.inert || idx !== currentIdx || arrival !== iosArrivalEpoch || reduced()) return;
+      warp(backNum);
+      screen.classList.add('anim');
+      // Do not leave an invisible panel if the compositor pauses this effect.
+      setTimeout(() => {
+        if (idx === currentIdx && arrival === iosArrivalEpoch && opened) screen.classList.remove('anim');
+      }, 740);
+    });
+  }
   const orig = window.setActive;
   if (typeof setActive === 'function') {
     window.setActive = function(idx, animate) {
@@ -722,6 +741,10 @@ function toast(){return undefined;}
         prepaintIosPage(idx - 1);
         prepaintIosPage(idx + 1);
         if (idx !== previous) {
+          if (animate && !reduced() && !deck.inert) {
+            startAppleArrival(idx);
+            return;
+          }
           const arrival = ++iosArrivalEpoch, screen = screens[idx];
           if (animate && !reduced() && screen.classList.contains('anim')) {
             // If WebKit drops the first paint or stalls the animation,
@@ -753,6 +776,54 @@ function toast(){return undefined;}
     screens.forEach(screen => { screen.style.touchAction = 'pan-y'; });
     let swipe = null;
     let dragFrame = null;
+    // On Apple the directory starts the CSS effect while the deck is hidden,
+    // and the old 980 ms directory lock then ignores the first real swipe.
+    // Keep the same content/number/liquid effects, but start content on reveal.
+    let appleEntryEpoch = 0;
+    const cancelAppleEntry = () => { ++appleEntryEpoch; };
+    const backControl = document.getElementById('backBtn');
+    backControl?.addEventListener('click', () => {
+      if (opened && !isAnimating && !modal && !innerPage) cancelAppleEntry();
+    }, true);
+    const legacyAppleBack = window.backToIndex;
+    window.backToIndex = function () {
+      if (opened && !isAnimating && !modal && !innerPage) cancelAppleEntry();
+      return legacyAppleBack.apply(this, arguments);
+    };
+    window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num) => {
+      const epoch = ++appleEntryEpoch;
+      const screen = screens[idx];
+      if (!reduced()) screen.classList.remove('anim');
+      const stillEntering = () => epoch === appleEntryEpoch && opened && deck.classList.contains('active');
+      // Registered after the existing reveal callback, so this can't make a
+      // hidden deck interactive. The visual tail never owns the gesture lock.
+      delay(180, () => {
+        if (!stillEntering() || currentIdx !== idx) return;
+        isAnimating = false;
+        if (reduced()) return;
+        requestAnimationFrame(() => {
+          if (!stillEntering() || currentIdx !== idx || swipe || isAnimating) return;
+          warp(backNum);
+          screen.classList.add('anim');
+          const arrival = ++iosArrivalEpoch;
+          setTimeout(() => {
+            if (currentIdx === idx && arrival === iosArrivalEpoch && stillEntering()) screen.classList.remove('anim');
+          }, 740);
+        });
+      });
+      delay(480, () => {
+        if (!stillEntering()) return;
+        liquid.style.transition = 'opacity .42s ease';
+        liquid.style.opacity = '0';
+      });
+      delay(980, () => {
+        if (epoch !== appleEntryEpoch) return;
+        num?.classList.remove('warp');
+        if (!stillEntering()) return;
+        liquid.style.transition = 'none';
+        liquid.style.opacity = '0';
+      });
+    };
     const writeDrag = state => { if (!deck.inert) deck.scrollLeft = state.left; };
     const capture = { capture: true, passive: true };
     const lockedUI = root => root?.querySelector(

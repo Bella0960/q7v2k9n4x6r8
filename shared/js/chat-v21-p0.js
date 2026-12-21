@@ -631,6 +631,8 @@
           '<span class="mono muted">' + esc(p.wechatId || p.account || '本地账号') + '</span></div></div>' +
           '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(p.sign || p.signature || p.signatureText || '尚未设置个性签名。') + '</p>' +
           '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button></div>');
+        var ownSheet = document.querySelector('#overlayContent .profile-sheet');
+        if (ownSheet) ownSheet.setAttribute('data-identity', 'self');
         return;
       }
       var persona = String(role.persona || role.description || role.signature || '').trim();
@@ -2127,6 +2129,26 @@
       }
       var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileName();
       var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
+      var ownPhoto = document.querySelector('#p-me .me-portrait .sheet-photo');
+      if (ownPhoto) {
+        var ownSource = safeAvatar(p.avatar || p.avatarUrl || p.portrait);
+        ownPhoto.style.backgroundImage = ownSource ? 'url(' + JSON.stringify(ownSource) + ')' : 'none';
+        var ownPhotoOpening = ownPhoto.closest('button');
+        if (ownPhotoOpening && !ownPhotoOpening.hasAttribute('data-mao-own-photo-opening')) {
+          ownPhotoOpening.setAttribute('data-mao-own-photo-opening', '');
+          ownPhotoOpening.addEventListener('click', function (event) {
+            var current = profileRaw();
+            var src = safeAvatar(current.avatar || current.avatarUrl || current.portrait);
+            if (!src || typeof window.imageOverlay !== 'function') return;
+            event.stopImmediatePropagation();
+            window.imageOverlay('una');
+            var photoPreview = document.querySelector('#overlayContent .fullphoto');
+            if (!photoPreview) return;
+            photoPreview.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
+            photoPreview.setAttribute('data-mao-own-avatar', '');
+          }, true);
+        }
+      }
     }
     // Formal profile photos override only the existing avatar surface. Pair B
     // is a per-conversation asset, not the user's global profile photo.
@@ -2303,6 +2325,7 @@
       if (page === 'notices') window.v21RenderNotices();
       if (page === 'settings') window.v21RenderFormalSettings();
       if (page === 'moments') syncProfileHeaders();
+      if (page === 'me') syncProfileHeaders();
       if (page === 'chat') updateChatChrome();
       try { result = prevRoute ? prevRoute.apply(this, arguments) : undefined; } catch (error) { console.warn('[V21 formal route]', page, error && error.message); }
       // 原稿渲染可能覆盖 chatSettings；再写一次正式内容。

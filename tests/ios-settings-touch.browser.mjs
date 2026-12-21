@@ -196,6 +196,14 @@ try{
  }else{
  await waitIndex(1).catch(async e=>{console.log('after first horizontal gesture',await state());throw e;});
  const expected=process.env.MOTION==='reduce'?'none':'contentIn';
+ // Apple starts the same effect on the first visible frame after hydration,
+ // not while the settling gesture still owns the scrolling layer.
+ if(!android && expected==='contentIn'){
+  await page.waitForFunction(()=>{
+   const screen=screens[currentIdx],host=screen?.querySelector('.v9-shadow-host');
+   return screen && [screen,host].filter(Boolean).some(el=>getComputedStyle(el).animationName==='contentIn');
+  },null,{timeout:3500});
+ }
  if(!android)assert.equal((await state()).animation,expected,'swipe must keep original arrival animation');
  for(let i=2;i<13;i++){await gesture(-242,1);await waitIndex(i).catch(async e=>{console.log('forward expected',i,await state());throw e;});const s=await state();assert.ok(s.children>2&&Math.abs(s.left-i*s.scrollWidth)<2,JSON.stringify(s));}
  for(let i=11;i>=0;i--){await gesture(242,1);await waitIndex(i).catch(async e=>{console.log('back expected',i,await state());throw e;});}
