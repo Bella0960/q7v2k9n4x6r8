@@ -382,6 +382,10 @@ function chatRowHTML(m,i){if(m.type==='date')return `<div class="date-divider">$
 function safeR21StickerSource(value){
   const src=String(value||'').trim();
   if(/^data:image\/(?:webp|png|gif|jpe?g);base64,[a-z0-9+/=]+$/i.test(src))return src;
+  // Legacy chat history can contain an encoded SVG sticker. It is only used
+  // as the src property of an image, never embedded as document markup.
+  if(/^data:image\/svg\+xml(?:;charset=utf-8)?,%3c(?:%[0-9a-f]{2}|[a-z0-9.!~*'()_-])+$/i.test(src)||
+     /^data:image\/svg\+xml(?:;charset=utf-8)?;base64,[a-z0-9+/=]+$/i.test(src))return src;
   if(!/^https?:\/\/\S+$/i.test(src)||/[<>"\\]/.test(src))return '';
   try{const url=new URL(src);return url.hostname&&!url.username&&!url.password?url.href:''}catch(_){return ''}
 }

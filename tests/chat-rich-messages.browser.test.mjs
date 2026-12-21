@@ -131,6 +131,17 @@ try {
   assert.match(await page.locator('#chatStream .music-ticket').innerText(), /旧歌/, '旧版一起听歌邀请应渲染为音乐卡片');
   assert.match(await page.locator('#chatStream .music-ticket').innerText(), /LISTEN TOGETHER/);
   assert.equal(await page.locator('#chatStream .sticker-photo, #chatStream img[src^="data:image"]').count() >= 1, true, '种子贴纸应显示图片');
+  const legacySticker=page.locator('#chatStream [data-r21-sticker-preview]').first();
+  const legacyStickerImage=legacySticker.locator('img');
+  assert.equal(await legacySticker.getAttribute('onclick'),null,'历史贴纸不得将图片地址写入内联动作');
+  assert.equal(await legacyStickerImage.getAttribute('src'),STICKER,'历史 SVG 图片地址应原样保留');
+  await page.waitForFunction(()=>document.querySelector('#chatStream [data-r21-sticker-preview] img')?.naturalWidth===20);
+  await legacySticker.click();
+  const legacyLarge=page.locator('#overlayContent img.fullphoto');
+  await legacyLarge.waitFor();
+  assert.equal(await legacyLarge.getAttribute('src'),STICKER);
+  await page.waitForFunction(()=>document.querySelector('#overlayContent img.fullphoto')?.naturalWidth===20);
+  await page.locator('#overlayContent button.close').click();
 
   // 收到的礼物：原稿 GIFT VOUCHER 签收浮层，签收状态写回正式历史。
   const receivedGiftTicket = page.locator('#chatStream .ticket').filter({ hasText: '一枝枯梅' }).first();
