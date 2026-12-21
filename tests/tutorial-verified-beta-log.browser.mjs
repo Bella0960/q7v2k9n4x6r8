@@ -16,7 +16,11 @@ const topics = [
   ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/],
   ['设置可连续调整', 'beta-chat-drawer', /不会自动折叠/],
   ['切换偏好保留', 'beta-chat-mask', /我的面具.*仍然显示/],
-  ['查看完整角色资料', 'beta-chat-role-profile-scroll', /上下滑到最后/]
+  ['查看完整角色资料', 'beta-chat-role-profile-scroll', /上下滑到最后/],
+  ['文字互动', 'beta-call-persona', /主动挂断后回到同一聊天/],
+  ['DOCX', 'beta-role-docx', /本机读取正文/],
+  ['不因互动重载', 'beta-moments-stable-avatar', /保留原来的头像和评论输入/],
+  ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/]
 ];
 try {
   const context = await browser.newContext({
@@ -40,11 +44,11 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /不会自动折叠/);
+  assert.match(await activeText.textContent(), /主动挂断后回到同一聊天/);
   const logRows = page.locator('#view-log .acc-item');
-  assert.equal(await logRows.count(), 11, 'three current changes, six earlier verified notes and two original guides');
+  assert.equal(await logRows.count(), 15, 'four current changes, nine earlier verified notes and two original guides');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
-  const notes = (await logRows.allTextContents()).slice(0, 9).join(' ');
+  const notes = (await logRows.allTextContents()).slice(0, 4).join(' ');
   assert.doesNotMatch(notes, /iPhone.*设置|通话优化|正式版已发布/);
   for (const [query, topic, expected] of topics) {
     await page.locator('#searchBtn').tap();

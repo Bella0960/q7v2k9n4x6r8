@@ -64,21 +64,33 @@
    * startedAt 时间戳连续；RESUME 回到通话页恢复，HANG UP / END 才写记录并清理。 */
   var SESSION_KEY = 'mao_call_session';
   var hangupRequested = params.get('hangup') === '1';
+  var resumeRequested = params.get('resume') === '1';
+  var requestedCallId = String(params.get('callId') || '');
+  var callOwner = window.MaoV21Chat?.callAccountId?.() || '';
   var savedSession = null;
   try { savedSession = readJSON(SESSION_KEY, null); } catch (_) { savedSession = null; }
-  var restored = !!(savedSession && savedSession.roleId === roleId && savedSession.type === type);
+  var restored = !!(savedSession && savedSession.roleId === roleId && savedSession.type === type &&
+    (requestedCallId ? savedSession.callId === requestedCallId : resumeRequested || hangupRequested) &&
+    (!savedSession.accountId || savedSession.accountId === callOwner));
+  var originatedHere = !incomingFirst && params.get('accepted') !== '1' &&
+    (restored ? savedSession.userInitiated === true : params.get('origin') === 'user');
+  var openingAttempted = !!(restored && (savedSession.openingAttempted || savedSession.connectedAt));
   var callId = String(params.get('callId') || (restored && savedSession.callId) || ('call_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8)));
 
   function saveSession(messages) {
     var snapshot = {
       roleId: roleId, name: name, type: type, callId: callId,
       startedAt: startedAt, connectedAt: connectedAt, state: state,
-      messages: messages || [], savedAt: Date.now(), version: 1
+      messages: messages || [], savedAt: Date.now(), version: 1,
+      accountId: callOwner, userInitiated: originatedHere, openingAttempted: openingAttempted
     };
     try { localStorage.setItem(SESSION_KEY, JSON.stringify(snapshot)); } catch (_) {}
   }
-  function clearSession() {
-    try { localStorage.removeItem(SESSION_KEY); } catch (_) {}
+  function clearSession(expectedCallId) {
+    try {
+      var saved = readJSON(SESSION_KEY, null);
+      if (saved && saved.callId === (expectedCallId || callId) && (!saved.accountId || saved.accountId === callOwner)) localStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
   }
   function snapshotMessages() {
     var host = $('#callMsgs');
@@ -119,31 +131,38 @@
       document.body.appendChild(el); setTimeout(function () { el.remove(); }, 1600);
     }
   var replyController = null;
+  var replyPhase = '';
   function stopReply() {
     if (replyController) replyController.abort();
     replyController = null;
+    replyPhase = '';
     if (window.MaomaoTTS) window.MaomaoTTS.stop();
   }
-  async function reply() {
+  async function reply(phase) {
+    if (phase && (!callOwner || window.MaoV21Chat?.callAccountId?.() !== callOwner)) return;
     var controller = replyController = new AbortController();
+    replyPhase = phase;
     try {
-      var text = await window.MaoV21Chat.callReply(roleId, type, snapshotMessages(), controller.signal);
-      if (ended || controller.signal.aborted) return;
+      var text = await window.MaoV21Chat.callReply(roleId, type, snapshotMessages(), controller.signal, phase);
+      if (ended || controller.signal.aborted || replyController !== controller) return;
       var host = $('#callMsgs'), line = document.createElement('p');
       line.className = 'them';
       line.textContent = text;
       host.appendChild(line);
       host.scrollTop = host.scrollHeight;
+      // The formal simulated call remains text-only. Preserve the legacy audio branch.
+      if (!phase) {
       var tts = window.MaomaoTTS;
       if (!tts || !tts.isConfigured(roleId)) toastCall('语音未配置或已关闭，已显示文字');
       else {
         var failed = function () { if (!ended && !controller.signal.aborted) toastCall('语音播放失败，已保留文字'); };
         tts.speak(text, { roleId: roleId, onState: function (status) { if (status === 'error') failed(); } }).catch(failed);
       }
+      }
     } catch (error) {
-      if (!ended && !controller.signal.aborted) toastCall(error.message === 'MISSING_API_KEY' ? '请先配置聊天 API' : '通话回复失败，请重试');
+      if (phase !== 'opening' && !ended && !controller.signal.aborted) toastCall(error.message === 'MISSING_API_KEY' ? '请先配置聊天 API' : '通话回复失败，请重试');
     } finally {
-      if (replyController === controller) replyController = null;
+      if (replyController === controller) { replyController = null; replyPhase = ''; }
     }
   }
   function renderStatus() {
@@ -162,7 +181,7 @@
   function startCall() {
     if (ended || state === 'ONGOING') return;
     // 新通话与旧快照角色/类型不一致时，先清掉过期会话，避免跨角色串状态。
-    if (savedSession && !(savedSession.roleId === roleId && savedSession.type === type)) clearSession();
+    if (savedSession && !(savedSession.roleId === roleId && savedSession.type === type)) clearSession(savedSession.callId);
     startedAt = startedAt || Date.now();
     state = 'CALLING';
     // 原稿：新通话先复位头像，再在 1.5s 后加上 .moved 执行缩小位移动效。
@@ -190,6 +209,10 @@
     state = 'ONGOING';
     connectedAt = connectedAt || Date.now();
     renderStatus();
+    if (originatedHere && roleId && callOwner && !openingAttempted && window.MaoV21Chat?.claimCallOpening?.(callOwner, callId)) {
+      openingAttempted = true;
+      reply('opening');
+    }
   }
 
   /* ---------- 原稿 endCall()：挂断才结束会话、写记录、清理状态 ---------- */
@@ -205,7 +228,9 @@
     renderStatus();
     var label = wasConnected ? '通话时长 ' + formatTime(duration) : '已取消';
     var record = { type: type, callId: callId, sessionId: callId, connected: wasConnected, duration: duration, text: label, endedAt: Date.now() };
-    appendCallRecord(record).then(function () {
+    var transcript = byUser && wasConnected && originatedHere && callOwner ? snapshotMessages() : null;
+    appendCallRecord(record).then(function (saved) {
+      if (saved && transcript) window.MaoV21Chat?.queueEndedCall?.(callOwner, roleId, record, transcript);
       var query = new URLSearchParams({ chat: roleId, name: name, type: 'role' });
       location.replace('../v21/r21.html?' + query.toString() + '&callReturn=1');
     });
@@ -223,7 +248,9 @@
           (m.call && (String(m.call.callId || '') === callId || String(m.call.sessionId || '') === callId)));
       });
     }
+    function ownerStillSame() { return !callOwner || window.MaoV21Chat?.callAccountId?.() === callOwner; }
     function fallback() {
+      if (!ownerStillSame()) return false;
       try {
         var list = readJSON('chat_history_' + roleId, []);
         if (!Array.isArray(list)) list = [];
@@ -235,7 +262,7 @@
     }
     if (window.ChatHistoryAtomic && typeof window.ChatHistoryAtomic.appendManyIf === 'function') {
       return window.ChatHistoryAtomic.appendManyIf(roleId, [message], function (latest) {
-        return !hasExisting(latest);
+        return ownerStillSame() && !hasExisting(latest);
       }, []).then(function (result) {
         if (result && result.ok) return true;
         // STALE_CONTEXT means the same call session record already exists in another tab/tick.
@@ -265,6 +292,7 @@
     var input = $('#callInput');
     var value = input ? input.value.trim() : '';
     if (!value) return;
+    if (state === 'ONGOING' && replyPhase === 'opening') stopReply();
     if (state !== 'ONGOING' || replyController) {
       toastCall(replyController ? '正在回复，请稍候' : '请等待接通');
       return;
@@ -278,7 +306,7 @@
       host.scrollTop = host.scrollHeight;
     }
     if (input) input.value = '';
-    reply();
+    reply('typed');
   };
 
   /* ---------- 原稿：输入框 focus 给 #callScreen 加 .typing ---------- */
