@@ -674,23 +674,25 @@
   // paint the desktop before its later scripts have finished downloading.
   const maoDesktopTileNavigation = (function () {
     'use strict';
-    function navigateDesktopTile(event) {
-      var target = event.target;
-      if (!target || !target.closest) return;
-      var tile = target.closest('.app-tile[data-href]');
-      if (!tile) return;
-      if (document.body.classList.contains('home-editing')) return;
-      if (target.closest('.ds-del')) return;
-      var href = tile.getAttribute('data-href');
-      if (!href) return;
-      var destination;
-      try { destination = new URL(href, document.baseURI); } catch (error) { return; }
-      if (destination.origin !== window.location.origin) return;
-      event.preventDefault();
-      window.location.assign(destination.href);
-    }
+    var registered = false;
     function register() {
-      document.addEventListener('click', navigateDesktopTile, true);
+      if (registered) return;
+      registered = true;
+      document.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var tile = target.closest('.app-tile[data-href]');
+        if (!tile) return;
+        if (document.body.classList.contains('home-editing')) return;
+        if (target.closest('.ds-del')) return;
+        var href = tile.getAttribute('data-href');
+        if (!href) return;
+        var destination;
+        try { destination = new URL(href, document.baseURI); } catch (error) { return; }
+        if (destination.origin !== window.location.origin) return;
+        event.preventDefault();
+        window.location.assign(destination.href);
+      }, true);
     }
     if (/iP(?:hone|od|ad)/.test(navigator.userAgent) ||
         (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) register();
@@ -3481,7 +3483,7 @@
 </script>
 <script>
   // Non-Apple browsers retain the original registration order. On Apple,
-  // re-adding the same listener with the same capture flag is a no-op.
+  // register() skips a second installation.
   maoDesktopTileNavigation();
 </script>
 
