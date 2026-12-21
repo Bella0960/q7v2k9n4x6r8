@@ -203,6 +203,16 @@
     margin-top: -20px;
   }
 
+  /* On phones the shared 100% minimum can resolve against an auto-height
+     root and leave the canvas below the ledger unpainted. Keep the outer
+     page scrollable and retain the existing safe-area padding in the sheet. */
+  @media (max-width: 480px), (any-pointer: coarse) {
+    html > body { min-height: 100vh !important; min-height: 100dvh !important; }
+  }
+  @media (max-width: 480px) {
+    :root { background: #F7F7F9 !important; }
+  }
+
   /* 记账弹窗 */
   .modal-backdrop {
     position: fixed; top: 0; bottom: 0;
