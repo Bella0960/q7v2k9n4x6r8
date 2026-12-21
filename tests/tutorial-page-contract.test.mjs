@@ -292,3 +292,23 @@ test('role profile encounter history is numbered 06 and matches the existing edi
   assert.doesNotMatch(profilePage, /eco-profile-history summary::before|eco-profile-history\[open\] summary::before/);
   assert.match(profilePage, /\.eco-profile-history-body\s*\{\s*padding:\s*10px 0 14px 46px/);
 });
+
+test('active tutorial has searchable preset steps with a direct path to AI settings', () => {
+  const liveGuide = read('tutorial/tutorial-v19-guide-v4.html');
+  const rawSections = liveGuide.match(/const sections=(\[[\s\S]*?\n\]);/)?.[1];
+  assert.ok(rawSections);
+  const api = JSON.parse(rawSections).find(([id]) => id === 'api');
+  assert.ok(api);
+  for (const [id, title, step] of [
+    ['api-profile-add', 'API 设置', '保存并切换'],
+    ['api-profile-switch', '切换预设', '当前方案名称'],
+    ['api-profile-rename', '长按重命名', '[ RENAME ]'],
+    ['api-profile-quota', '额度不足', '请求太频繁']
+  ]) {
+    const row = api[5].find((row) => row[2] === id);
+    assert.ok(row, id);
+    assert.ok(row[0].includes(title), id);
+    assert.ok(row[1].includes(step), id);
+    assert.equal(row[3], '../settings/settings.html?page=02');
+  }
+});
