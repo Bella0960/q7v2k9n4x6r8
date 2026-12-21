@@ -86,6 +86,32 @@ async function serveVersionedAsset(request, env, url) {
   return new Response(response.body,{status:response.status,headers:out});
 }
 
+// These version-owned files are plain, account-neutral HTML shipped in ASSETS.
+// Start their internal read alongside session verification. This is not a
+// browser prefetch, a cache, or permission to return a protected response.
+const MOBILE_NAV_DOCUMENTS = new Set(['/index.html', '/chat/v21/home.html', '/settings/settings.html', '/profile/profile.html']);
+function warmMobileNavigationDocument(request, env, url) {
+  const path = url.pathname === '/' ? '/index.html' : url.pathname;
+  if (!env.ASSETS || request.method !== 'GET' || url.search ||
+      request.headers.get('sec-fetch-dest') !== 'document' ||
+      !/(?:^|;\s*)MAO_SESSION=[^;\s]+/.test(request.headers.get('cookie') || '') ||
+      !MOBILE_NAV_DOCUMENTS.has(path)) return null;
+  return Promise.resolve().then(async () => {
+    // No cookie, custom header, conditional request or partial response can
+    // travel to the asset binding through this independent static request.
+    const res = await env.ASSETS.fetch(new Request(new URL(path, url.origin), { redirect: 'manual' }));
+    const type = res.headers.get('content-type') || '';
+    if (res.status !== 200 || res.redirected || !/^text\/html(?:;|\s|$)/i.test(type)) {
+      if (res.body) await res.body.cancel().catch(() => undefined);
+      return null;
+    }
+    // Consume a known built document, leaving no open stream on denied auth.
+    // Scope injection and verified identity are still required before serving.
+    const html = await res.text();
+    return { html, headers: res.headers, status: res.status, statusText: res.statusText };
+  }).catch(() => null);
+}
+
 // Redirect only when the account store or central authority explicitly confirms
 // a missing/revoked session. Never cache this redirect as an app route response.
 function redirectToVerifiedLogin(url, reason = '') {
@@ -350,6 +376,7 @@ export default {
       });
     }
     let authorizedAccount = null;
+    let earlyMobileDocument = null;
     if (isProtectedDocument) {
       if (!env.CLOUD_DB) {
         return accountAuthenticationUnavailable();
@@ -360,6 +387,7 @@ export default {
           method: 'GET',
           headers: { cookie: request.headers.get('cookie') || '' }
         });
+        earlyMobileDocument = warmMobileNavigationDocument(request, env, url);
         const authResponse = await stub.fetch(authRequest);
         const authPayload = await authResponse.json().catch(() => ({}));
         if (!authResponse.ok) {
@@ -396,6 +424,17 @@ export default {
       } catch {
         return accountAuthenticationUnavailable();
       }
+    }
+
+    if (authorizedAccount && earlyMobileDocument) {
+      const preparedDocument = await earlyMobileDocument;
+      if (preparedDocument) {
+        const response = new Response(preparedDocument.html, {
+          status: preparedDocument.status, statusText: preparedDocument.statusText, headers: preparedDocument.headers
+        });
+        return await injectAccountScope(response, authorizedAccount, env, url);
+      }
+      // Any failed or unexpected speculative result uses the original path.
     }
 
     if (env.ASSETS) {
