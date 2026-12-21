@@ -2676,6 +2676,342 @@
       toast(root, '图标保存失败 · ' + String((error && error.message) || 'UNKNOWN'));
     });
   }
+  function bindDesktopIconArchive(root) {
+    var panel = root.getElementById('iconsPage');
+    var list = root.getElementById('desktopIconList');
+    if (!panel || !list || panel.hasAttribute('data-desktop-icon-bound')) return;
+    panel.setAttribute('data-desktop-icon-bound', '');
+
+    // Keep the signed list rows and their existing single-image picker.
+    var doc = global.document;
+    var apps = Object.keys(ICON_ROW_MAP).map(function (name) {
+      return { id: ICON_ROW_MAP[name], name: name };
+    });
+    var controls = Object.create(null);
+    var revision = 0;
+    var loading = null;
+    var loaded = false;
+    var busy = false;
+    var pending = [];
+    var previewUrls = [];
+    // Catalog I/O can finish after a repick or cancel. Only the latest picker
+    // generation may populate a preview or report its failure.
+    var selectionGeneration = 0;
+    var style = doc.createElement('style');
+    style.textContent = '#iconsPage [hidden]{display:none!important}' +
+      '#iconsPage .mao-icon-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0 2px;flex-shrink:0}' +
+      '#iconsPage .mao-icon-action{min-height:44px;color:var(--wine);font:11px var(--sans);white-space:nowrap;text-align:center;padding:0 5px}' +
+      '#iconsPage .mao-icon-action:disabled{opacity:.5}' +
+      '#iconsPage .mao-icon-line{display:flex;align-items:center;gap:4px;min-width:0;border-bottom:1px dashed rgba(17,17,17,.1)}' +
+      '#iconsPage .mao-icon-line>.icon-row{flex:1;min-width:0;border-bottom:0}' +
+      ':host(.theme-dark) #iconsPage .mao-icon-line{border-color:rgba(225,233,235,.14)}' +
+      '#iconsPage .mao-icon-line>.mao-icon-action{flex:none;min-width:44px;font-size:9px}' +
+      '#iconsPage .mao-icon-feedback{min-height:1em;overflow-wrap:anywhere;margin:2px 0 8px;flex-shrink:0}' +
+      '#iconsPage .mao-icon-review{flex-shrink:0;margin:4px 0 14px}' +
+      '#iconsPage .mao-icon-review-row{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(84px,32%);gap:9px;align-items:center;min-height:44px;border-bottom:1px dashed var(--pale)}' +
+      '#iconsPage .mao-icon-review-row img{width:30px;height:30px;object-fit:contain}' +
+      '#iconsPage .mao-icon-review-row span{font:11px var(--sans);color:var(--body);overflow-wrap:anywhere}' +
+      '#iconsPage .mao-icon-review-row select{min-width:0;width:100%;min-height:42px;color:var(--ink);background:transparent;border:0;font:11px var(--sans)}';
+    root.appendChild(style);
+
+    function node(tag, classes, textValue) {
+      var el = doc.createElement(tag);
+      if (classes) el.className = classes;
+      if (textValue) el.textContent = textValue;
+      return el;
+    }
+    function action(textValue) {
+      var el = node('button', 'mao-icon-action', textValue);
+      el.type = 'button';
+      return el;
+    }
+    var toolbar = node('div', 'mao-icon-tools');
+    var help = node('span', 'row-note', '按应用名匹配，确认后才替换。');
+    var choose = action('批量上传');
+    choose.setAttribute('data-mao-icon-choose', '');
+    toolbar.append(help, choose);
+    var fileInput = node('input');
+    fileInput.type = 'file';
+    fileInput.accept = 'image/*';
+    fileInput.multiple = true;
+    fileInput.hidden = true;
+    fileInput.setAttribute('data-mao-icon-files', '');
+    var feedback = node('p', 'row-note mao-icon-feedback');
+    feedback.setAttribute('role', 'status');
+    feedback.setAttribute('aria-live', 'polite');
+    feedback.dataset.maoIconFeedback = '';
+    var review = node('section', 'mao-icon-review');
+    review.hidden = true;
+    var reviewHead = node('div', 'subsection-head');
+    reviewHead.append(node('span', '', '批量预览'), node('span', '', '选择要替换的入口'));
+    var staged = node('div');
+    var reviewActions = node('div', 'mao-icon-tools');
+    var dismiss = action('取消');
+    var apply = action('应用图标');
+    apply.setAttribute('data-mao-icon-apply', '');
+    reviewActions.append(dismiss, apply);
+    review.append(reviewHead, staged, reviewActions);
+    list.before(toolbar, fileInput, feedback, review);
+
+    function say(message) { feedback.textContent = message; }
+    function syncPreset() {
+      if (!getItem(ICON_PRESET_ACTIVE_KEY)) return true;
+      removeItem(ICON_PRESET_ACTIVE_KEY);
+      return !getItem(ICON_PRESET_ACTIVE_KEY);
+    }
+    function updateEntry(app, custom) {
+      paintIconRow(root, app.name, custom);
+      var control = controls[app.id];
+      if (control) control.hidden = !custom;
+    }
+    function refreshEntries() {
+      var store = mediaStore();
+      if (!store) return Promise.resolve();
+      var now = ++revision;
+      return Promise.all(apps.map(function (app) {
+        return store.getByKey(ICON_IMAGE_PREFIX + app.id).then(function (image) {
+          if (now === revision) updateEntry(app, !!image);
+        }).catch(function () {});
+      }));
+    }
+    function restore(app, control) {
+      var store = mediaStore(), key = ICON_IMAGE_PREFIX + app.id;
+      if (!store || busy || control.disabled) return;
+      control.disabled = true;
+      ++revision;
+      store.removeByKey(key).then(function () {
+        return store.getByKey(key);
+      }).then(function (image) {
+        if (image) throw new Error('ICON_STILL_PRESENT');
+        var presetOk = syncPreset();
+        updateEntry(app, false);
+        say(presetOk ? '「' + app.name + '」已恢复默认图标。' : '图标已恢复，套装状态未能更新。');
+        toast(root, feedback.textContent);
+      }).catch(function () {
+        say('恢复没有完成，请稍后重试。');
+        toast(root, feedback.textContent);
+      }).then(function () { control.disabled = false; });
+    }
+    function attachRestore(app) {
+      var row = Array.from(list.querySelectorAll('[data-icon-item]')).find(function (item) {
+        return item.dataset.iconItem === app.name;
+      });
+      if (!row || controls[app.id]) return;
+      var line = node('div', 'mao-icon-line');
+      row.before(line);
+      line.appendChild(row);
+      var control = action('恢复默认');
+      control.hidden = true;
+      control.setAttribute('aria-label', '恢复' + app.name + '默认图标');
+      control.addEventListener('click', function () { restore(app, control); });
+      line.appendChild(control);
+      controls[app.id] = control;
+    }
+    function fillCatalog() {
+      if (loading || loaded) return loading || Promise.resolve();
+      var desktop = new URL('../index.html', global.location.href);
+      loading = global.fetch(desktop.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (res) {
+        if (!res.ok) throw new Error('DESKTOP_CATALOG_UNAVAILABLE');
+        return res.text();
+      }).then(function (html) {
+        var parsed = new DOMParser().parseFromString(html, 'text/html');
+        var seen = Object.create(null);
+        var owner = doc.querySelector('meta[name="mao-account-role"][content="super_admin"]');
+        var items = Array.from(parsed.querySelectorAll('.app-tile[data-drag^="app_"]')).filter(function (tile) {
+          var id = tile.dataset.drag;
+          if (!/^app_[a-z0-9_-]+$/.test(id) || seen[id] || (id === 'app_admin_center' && !owner)) return false;
+          if (!tile.querySelector('.app-icon svg')) return false;
+          seen[id] = true;
+          return true;
+        });
+        if (!items.length) throw new Error('EMPTY_DESKTOP_CATALOG');
+        items.forEach(function (tile) {
+          var id = tile.dataset.drag;
+          var label = tile.querySelector('.app-name');
+          var name = (label && label.textContent.trim()) || tile.dataset.name;
+          if (!name) return;
+          var existing = apps.find(function (app) { return app.id === id; });
+          if (existing) { existing.desktopName = name; return; }
+          if (Object.prototype.hasOwnProperty.call(ICON_ROW_MAP, name)) return;
+          ICON_ROW_MAP[name] = id;
+          var app = { id: id, name: name };
+          apps.push(app);
+          var row = node('button', 'icon-row');
+          row.type = 'button';
+          row.dataset.iconItem = name;
+          row.append(node('span', 'icon-index', String(list.querySelectorAll('[data-icon-item]').length + 1)),
+            node('strong', '', name), node('small', '', '当前图标'), node('em', '', '[ REPLACE ]'));
+          row.addEventListener('click', function () {
+            var picker = root.getElementById('iconItemFile');
+            if (picker) picker.click();
+          });
+          list.appendChild(row);
+          attachRestore(app);
+        });
+        var count = panel.querySelector('.icon-inventory-head strong');
+        if (count) count.textContent = String(apps.length);
+        var inventoryLabel = panel.querySelector('.icon-inventory-head span');
+        if (inventoryLabel) inventoryLabel.textContent = '可更换图标';
+        var note = list.nextElementSibling;
+        if (note) note.textContent = '列表只允许更换真实桌面图标，不会改变页面内部图标。';
+        loaded = true;
+        return refreshEntries();
+      }).catch(function () {
+        if (!feedback.textContent && panel.classList.contains('active')) {
+          say('暂未读到完整桌面清单，可先管理当前可用的入口。');
+        }
+      }).then(function () { loading = null; });
+      return loading;
+    }
+    function normalized(value) {
+      return String(value || '').trim().toLowerCase().normalize('NFKC').replace(/[\s_-]+/g, '');
+    }
+    function match(file) {
+      var name = normalized(file.name.replace(/\.[^.]+$/, ''));
+      var found = apps.filter(function (app) {
+        return [app.id, app.id.slice(4), app.name, app.desktopName].some(function (value) {
+          return value && normalized(value) === name;
+        });
+      });
+      return found.length === 1 ? found[0].id : '';
+    }
+    function discard(keepPicker) {
+      ++selectionGeneration;
+      previewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+      previewUrls = [];
+      pending = [];
+      staged.textContent = '';
+      review.hidden = true;
+      // WebKit picker files can lose their backing data when the input is reset.
+      if (!keepPicker) fileInput.value = '';
+    }
+    function refreshReview() {
+      var count = Object.create(null);
+      var chosen = 0;
+      pending.forEach(function (entry) {
+        if (entry.select.value) {
+          chosen++;
+          count[entry.select.value] = (count[entry.select.value] || 0) + 1;
+        }
+      });
+      var duplicate = Object.keys(count).some(function (id) { return count[id] > 1; });
+      apply.disabled = busy || !chosen || duplicate;
+      apply.textContent = chosen ? '应用 ' + chosen + ' 项' : '应用图标';
+      say(duplicate ? '有图片选中了同一入口，请将它们分别指派。' :
+        '已选 ' + chosen + ' 项' + (pending.length > chosen ? '；其余 ' + (pending.length - chosen) + ' 张不会替换。' : '。'));
+    }
+    apps.forEach(attachRestore);
+    refreshEntries();
+    // Even an existing single-file change must refresh the restore affordance.
+    var singlePicker = root.getElementById('iconItemFile');
+    if (singlePicker) {
+      var observeRows = new MutationObserver(function () {
+        apps.forEach(function (app) {
+          var control = controls[app.id];
+          var row = control && control.parentElement.querySelector('small');
+          if (row) control.hidden = row.textContent !== '已自定义';
+        });
+      });
+      observeRows.observe(list, { childList: true, subtree: true, characterData: true });
+    }
+    var open = root.querySelector('[data-open="iconsPage"]');
+    if (open) open.addEventListener('click', fillCatalog);
+    function pickBatch() {
+      if (!busy) {
+        discard();
+        say('');
+        fillCatalog();
+        fileInput.click();
+      }
+    }
+    choose.addEventListener('click', pickBatch);
+    function cancelIconSelection() {
+      if (!busy) { discard(); say('批量预览已取消，图标未改动。'); }
+    }
+    dismiss.addEventListener('click', cancelIconSelection);
+    fileInput.addEventListener('cancel', cancelIconSelection);
+    var back = panel.querySelector('[data-close]');
+    if (back) back.addEventListener('click', function () { if (!busy) discard(); });
+    fileInput.addEventListener('change', function () {
+      var picked = Array.from(fileInput.files || []);
+      if (busy) return;
+      if (!picked.length) { cancelIconSelection(); return; }
+      discard(true);
+      var generation = selectionGeneration;
+      if (picked.length > 80) { say('每批最多 80 张，请重新选取。'); return; }
+      (loading || fillCatalog()).then(function () {
+        if (generation !== selectionGeneration) return;
+        var imageFiles = picked.filter(function (file) { return /^image\//.test(file.type); });
+        if (!imageFiles.length) { say('没有可预览的图片。'); return; }
+        var proposed = imageFiles.map(match);
+        imageFiles.forEach(function (file, i) {
+          var line = node('div', 'mao-icon-review-row');
+          var image = node('img');
+          image.alt = '';
+          var url = URL.createObjectURL(file);
+          previewUrls.push(url);
+          image.src = url;
+          var name = node('span', '', file.name);
+          var select = node('select');
+          select.setAttribute('aria-label', file.name + ' 对应的应用');
+          select.add(new Option('不替换', ''));
+          apps.forEach(function (app) {
+            select.add(new Option(app.desktopName || app.name, app.id));
+          });
+          // Multiple images with the same match remain unassigned to avoid guessing.
+          if (proposed[i] && proposed.indexOf(proposed[i]) === proposed.lastIndexOf(proposed[i])) select.value = proposed[i];
+          select.addEventListener('change', refreshReview);
+          line.append(image, name, select);
+          staged.appendChild(line);
+          pending.push({ file: file, select: select });
+        });
+        review.hidden = false;
+        refreshReview();
+      }).catch(function () {
+        if (generation === selectionGeneration) say('图片预览未完成，请重新选取。');
+      });
+    });
+    apply.addEventListener('click', function () {
+      var store = mediaStore();
+      if (busy || apply.disabled) return;
+      if (!store || typeof store.saveDesktopIconBatch !== 'function') { say('图标存储暂不可用。'); return; }
+      var selected = pending.filter(function (entry) { return entry.select.value; }).map(function (entry) {
+        return { key: ICON_IMAGE_PREFIX + entry.select.value, file: entry.file };
+      });
+      busy = true;
+      choose.disabled = dismiss.disabled = apply.disabled = true;
+      pending.forEach(function (entry) { entry.select.disabled = true; });
+      say('正在保存 ' + selected.length + ' 项…');
+      // Sequential decoding avoids allocating dozens of full-resolution images.
+      var entries = [];
+      selected.reduce(function (last, entry) {
+        return last.then(function () {
+          return compressImage(entry.file, 256, 0.82).then(function (dataUrl) {
+            entries.push({ key: entry.key, dataUrl: dataUrl });
+          });
+        });
+      }, Promise.resolve()).then(function () {
+        return store.saveDesktopIconBatch(entries);
+      }).then(function () {
+        var presetOk = syncPreset();
+        discard();
+        return refreshEntries().then(function () {
+          say(presetOk ? '已应用 ' + entries.length + ' 项。未选中的图标没有改动。' :
+            '图标已保存，但套装状态未能更新。');
+        });
+      }).catch(function (error) {
+        var invalid = /^(?:NOT_IMAGE|READ_FAILED|INVALID_SIZE|CANVAS_UNAVAILABLE|ENCODE_FAILED|DECODE_FAILED)$/.test(String(error && error.message || ''));
+        say(invalid ? '有图片无法读取，原有图标未替换。请换一张再试。' :
+          '批量保存未完成，原有图标未替换。请检查本机存储空间。');
+      }).then(function () {
+        busy = false;
+        choose.disabled = dismiss.disabled = false;
+        pending.forEach(function (entry) { entry.select.disabled = false; });
+        apply.disabled = false;
+      });
+    });
+  }
+
   function saveCustomFont(root, file) {
     if (!file) return;
     var name = String(file.name || '');
@@ -3636,10 +3972,15 @@
           } catch (e) {}
         }, 0);
       }, false);
+      bindDesktopIconArchive(root);
       var selectedIcon = '';
       root.addEventListener('click', function (event) {
         var target = event.target;
         if (!target || !target.closest) return;
+        // The existing + has always been a preview-only material picker.
+        // Keep its listener and picker untouched, but do not carry a previous
+        // row's real-write target into this unrelated action.
+        if (target.closest('#iconImportButton')) { selectedIcon = ''; return; }
         var iconRow = target.closest('[data-icon-item]');
         if (iconRow) { selectedIcon = String(iconRow.dataset.iconItem || ''); return; }
         var clearWall = target.closest('[data-reset-wall]');

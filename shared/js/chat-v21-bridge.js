@@ -1551,6 +1551,7 @@
       if (preview && runtime && typeof runtime.stickerImage === 'function') {
         runtime.stickerImage(sticker).then(function (src) {
           if (!src || !preview.isConnected) { if (preview && preview.isConnected) preview.alt = '图片不可用'; return; }
+          preview.referrerPolicy = 'no-referrer';
           preview.src = src;
         }).catch(function () { if (preview && preview.isConnected) preview.alt = '图片不可用'; });
       }

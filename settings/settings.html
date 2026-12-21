@@ -6,6 +6,7 @@
 <meta content="width=device-width, initial-scale=1.0, viewport-fit=cover" name="viewport"/>
 <script src="../shared/js/avatar-appearance.js"></script>
 <title>System Terminal</title>
+<script src="js/sticker-url-bulk.js"></script>
 <style>
 :root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--accent:#886060;--serif:'Songti SC','SimSun','STSong',serif;--mono:'Courier New',monospace}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -657,6 +658,12 @@ function toast(){return undefined;}
         let source = key === '04' ? code + '\nreturn { push, contact };' : code;
         if (key === '02') source += '\nreturn {closeHolo, setTemperature, setTokens(value){tokens=value;}};';
         if (key === '03') source += '\nreturn {state,closePage};';
+        // Page 11 keeps its original script; give the bulk adapter its existing private library handles at runtime.
+        if (key === '11' && window.MaoStickerBulk) {
+          source = source.replace(/\}\)\(\);\s*$/, function (end) {
+            return 'window.MaoStickerBulk.mount(document.getElementById("page").getRootNode(), {openOverlay,closeOverlay,getCurrentLibrary,getLibraries,saveLibraries,currentLibraryId:()=>currentLibId,render,makeId});\n' + end;
+          });
+        }
         if (key === '06') {
           // R3 uses the live rule store. Keep the signed template intact and
           // roll the list back on failure, leaving the active dialog open.

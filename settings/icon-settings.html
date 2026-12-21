@@ -141,10 +141,12 @@
           var elements = desktopDoc.querySelectorAll('button[data-drag^="app_"]');
           var seen = Object.create(null);
           var apps = [];
+          var creator = document.querySelector('meta[name="mao-account-role"][content="super_admin"]');
 
           elements.forEach(function (element) {
             var id = String(element.getAttribute('data-drag') || '').trim();
             if (!/^app_[a-z0-9_-]+$/i.test(id) || seen[id]) return;
+            if (id === 'app_admin_center' && !creator) return;
 
             var nameNode = element.querySelector('.app-name');
             var name = nameNode ? nameNode.textContent.trim() : '';

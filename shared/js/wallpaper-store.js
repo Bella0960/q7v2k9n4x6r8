@@ -254,6 +254,47 @@
     });
   }
 
+  // An explicitly confirmed desktop-icon batch is one account-local transaction.
+  // Reuse the established icon keys and record format; never fall back to base64
+  // images in localStorage when IndexedDB rejects a batch.
+  function saveDesktopIconBatch(entries) {
+    var seen = Object.create(null);
+    if (!Array.isArray(entries) || !entries.length || entries.length > 80 ||
+        entries.some(function (entry) {
+          if (!entry || typeof entry.key !== 'string' || !/^home_icon_img_app_[a-z0-9_-]+$/.test(entry.key) ||
+              typeof entry.dataUrl !== 'string' ||
+              !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(entry.dataUrl) ||
+              seen[entry.key]) return true;
+          seen[entry.key] = true;
+          return false;
+        })) return Promise.reject(new Error('Invalid desktop icon set'));
+    return openDB().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(STORE_NAME, 'readwrite');
+        try {
+          var images = tx.objectStore(STORE_NAME);
+          entries.forEach(function (entry) {
+            images.put({ dataUrl: entry.dataUrl, updatedAt: Date.now() }, entry.key);
+          });
+        } catch (error) {
+          try { tx.abort(); } catch (ignored) {}
+          reject(error);
+          return;
+        }
+        tx.oncomplete = function () {
+          entries.forEach(function (entry) {
+            removeLegacyQuietly(entry.key);
+            clearDeleted(entry.key);
+          });
+          resolve(true);
+        };
+        tx.onabort = tx.onerror = function () {
+          reject(tx.error || new Error('Could not save the desktop icon set'));
+        };
+      });
+    });
+  }
+
   function getWallpaper() { return getByKey(WALLPAPER_KEY); }
   function saveWallpaper(dataUrl) { return saveByKey(WALLPAPER_KEY, dataUrl); }
   function clearWallpaper() { return removeByKey(WALLPAPER_KEY); }
@@ -339,6 +380,7 @@
         return true;
       });
     },
+    saveDesktopIconBatch: saveDesktopIconBatch,
     saveByKey: saveByKey,
     removeByKey: removeByKey
   };

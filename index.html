@@ -3392,6 +3392,10 @@
       window.MAOMAORefreshCustomIcons = refreshAll;
 
       // Focus and visibility normally arrive together. Do not start two full reads.
+      // Browser Back may revive the desktop from BFCache without focus.
+      window.addEventListener('pageshow', function (event) {
+        if (event.persisted) scheduleIconRefresh();
+      });
       window.addEventListener('focus', scheduleIconRefresh);
       document.addEventListener('visibilitychange', function () {
         if (!document.hidden) scheduleIconRefresh();
