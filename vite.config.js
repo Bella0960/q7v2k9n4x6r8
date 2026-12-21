@@ -8,6 +8,8 @@ import { transpileChrome61 } from './scripts/transpile-chrome61.mjs';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 let resolvedBase = './';
+const accountEntry = resolve(__dirname, 'account/index.html');
+const isAccountEntry = filename => resolve(filename) === accountEntry;
 
 // vite preview 只负责静态文件，不会像生产 Worker 一样为带 mao_rev 的构建资源
 // 注入 X-Mao-Release。SW 对已盖章资源采用 fail-closed：缺少该头会返回 409，
@@ -82,6 +84,8 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'head-prepend',
       handler(html, ctx) {
+        // This isolated entry keeps only the compatibility helper it actually uses.
+        if (isAccountEntry(ctx.filename)) return;
         const rel = pathFromRoot(ctx.filename);
         return [{
           tag: 'script',
@@ -95,6 +99,8 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'head',
       handler(html, { filename }) {
+        // Credential entry does not call the AI APIs monitored by this UI.
+        if (isAccountEntry(filename)) return;
         // Compute a relative prefix from the consuming HTML page back to root.
         const rel = pathFromRoot(filename);
         return [

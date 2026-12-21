@@ -407,6 +407,32 @@ async function fetchProtectedNavigation(req) {
   throw lastError;
 }
 
+// Only public sign-in navigation may fall back to its anonymous UI shell.
+const PUBLIC_ACCOUNT_NAVIGATION_TIMEOUT_MS = 8000;
+async function fetchPublicAccountNavigation(req) {
+  const source = req.signal;
+  if (source && source.aborted) throw new Error('Navigation cancelled');
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let abort;
+  let timeout;
+  const deadline = new Promise((_, reject) => {
+    abort = () => {
+      if (controller) controller.abort();
+      reject(new Error('Public account navigation did not respond'));
+    };
+    timeout = setTimeout(abort, PUBLIC_ACCOUNT_NAVIGATION_TIMEOUT_MS);
+  });
+  if (source) source.addEventListener('abort', abort, { once: true });
+  const options = { cache: 'no-store' };
+  if (controller) options.signal = controller.signal;
+  try {
+    return await Promise.race([fetch(req, options), deadline]);
+  } finally {
+    clearTimeout(timeout);
+    if (source) source.removeEventListener('abort', abort);
+  }
+}
+
 // Bounded in-memory cooldown for public static assets. The versioned cache
 // still rotates on release; revalidation never serves account HTML or APIs.
 const staticRevalidations = new Map();
@@ -623,7 +649,7 @@ self.addEventListener('fetch', event => {
   if (req.mode === 'navigate' && isPublicAccountPage) {
     event.respondWith((async function () {
       var cacheWritePromise = null;
-      var networkPromise = fetch(req, { cache: 'no-store' }).then(function (response) {
+      var networkPromise = fetchPublicAccountNavigation(req).then(function (response) {
         if (cacheablePublicNavigationHtml(response)) {
           var copy = response.clone();
           cacheWritePromise = caches.open(CACHE_NAME)

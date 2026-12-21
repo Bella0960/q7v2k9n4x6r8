@@ -6,11 +6,59 @@
   <meta name="theme-color" content="#f9f6f3">
   <meta name="description" content="MAO 独立账号入口 · 象牙花笺">
   <title>MAO · 象牙花笺</title>
-  <link rel="stylesheet" href="/account/account.css?v=20261220-ivory-auth">
-  <link rel="stylesheet" href="/account/ivory-entry.css?v=20261221-ivory-qa-visual">
-  <script src="/account/account.js?v=20261221-ivory-qa-visual" defer></script>
+  <style id="accountFirstPaint">
+    /* Functional first paint even if the decorative styles or hero image are still downloading. */
+    *,*::before,*::after{box-sizing:border-box}
+    [hidden],dialog:not([open]){display:none!important}
+    html{min-height:100%;background:#f9f6f3}
+    body{margin:0;color:#504944;background:#f9f6f3;font:16px -apple-system,BlinkMacSystemFont,sans-serif}
+    .app{width:100%;max-width:472px;margin:auto}
+    .content{padding:26px 28px}
+    .titlebar,.story,.actions,.page-footer{text-align:center}
+    .titlebar{color:#796e66;font-size:13px}
+    .hero{height:clamp(130px,34vh,255px);display:grid;place-items:center}
+    .hero-image{display:block;max-width:100%;max-height:100%;width:100%;height:100%;object-fit:contain}
+    .app:not([data-view="welcome"]) .hero{height:clamp(115px,32vw,165px)}
+    .story h1{margin:0;font:normal clamp(28px,7vw,40px) Georgia,serif}
+    .swash{display:block;width:45%;height:17px;margin:auto}
+    .actions form{display:grid;gap:10px;text-align:left}
+    .form label,.form label>input{display:block}
+    .form input{min-width:0;max-width:100%;padding:8px;font:inherit}
+    .actions button{min-height:44px;font:inherit;color:#504944}
+    .password-toggle svg{width:18px;height:18px}
+  </style>
+  <script>
+    function settleAccountStyle(link, ready) {
+      if (link.hasAttribute('data-settled')) return;
+      link.setAttribute('data-settled', ready ? 'ready' : 'failed');
+      var base = document.getElementById('accountBaseStyle');
+      var ivory = document.getElementById('accountIvoryStyle');
+      if (!base || !ivory || !base.hasAttribute('data-settled') || !ivory.hasAttribute('data-settled')) return;
+      if (base.getAttribute('data-settled') === 'ready') base.media = 'all';
+      if (ivory.getAttribute('data-settled') === 'ready') ivory.media = 'all';
+      if (base.media === 'all' && ivory.media === 'all') {
+        var fallback = document.getElementById('accountFirstPaint');
+        if (fallback) fallback.remove();
+      }
+    }
+
+    // This entry does not need the full compatibility bundle to turn a FormData into a record.
+    if (!Object.fromEntries) Object.fromEntries = function (entries) {
+      var record = {};
+      Array.from(entries).forEach(function (entry) {
+        Object.defineProperty(record, entry[0], {
+          value: entry[1], writable: true, enumerable: true, configurable: true
+        });
+      });
+      return record;
+    };
+  </script>
+  <link id="accountBaseStyle" rel="stylesheet" href="/account/account.css?v=20261220-ivory-auth" media="print" onload="settleAccountStyle(this,true)" onerror="settleAccountStyle(this,false)">
+  <link id="accountIvoryStyle" rel="stylesheet" href="/account/ivory-entry.css?v=20261221-ivory-qa-visual" media="print" onload="settleAccountStyle(this,true)" onerror="settleAccountStyle(this,false)">
+  <script src="/account/account.js?v=20261221-ivory-qa-visual" fetchpriority="high" defer></script>
 </head>
 <body>
+  <noscript><p>请启用 JavaScript 后重新打开，才能使用账号登录。</p></noscript>
   <main id="ivoryApp" class="account-shell app ivory-entry" data-view="welcome">
     <div class="frame-stroke" aria-hidden="true"></div>
     <div class="floral-shadow" aria-hidden="true"></div>
@@ -22,7 +70,7 @@
       </header>
       <div class="hero">
         <img class="hero-image" src="/assets/ivory-mao/hero.webp"
-          alt="圆脸小白兔探出信笺，周围环绕浅粉百合、珍珠相框与薄纱" width="771" height="579" decoding="async" fetchpriority="high">
+          alt="圆脸小白兔探出信笺，周围环绕浅粉百合、珍珠相框与薄纱" width="771" height="579" decoding="async" fetchpriority="low">
       </div>
       <div class="hairline" aria-hidden="true"></div>
       <div class="story" aria-live="polite">

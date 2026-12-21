@@ -50,7 +50,7 @@ function trackState(promise) {
   return state;
 }
 
-function createHarness({ cachedResponse = null, fetchImpl, putImpl, matchImpl } = {}) {
+function createHarness({ cachedResponse = null, fetchImpl, putImpl, matchImpl, timers = {}, abortController } = {}) {
   const listeners = {};
   const fetchCalls = [];
   const putCalls = [];
@@ -76,9 +76,9 @@ function createHarness({ cachedResponse = null, fetchImpl, putImpl, matchImpl } 
     delete: async () => true
   };
 
-  const fetchMock = request => {
+  const fetchMock = (request, options) => {
     fetchCalls.push(request);
-    return fetchImpl(request);
+    return fetchImpl(request, options);
   };
 
   const selfMock = {
@@ -101,8 +101,9 @@ function createHarness({ cachedResponse = null, fetchImpl, putImpl, matchImpl } 
     URL,
     URLSearchParams,
     console,
-    setTimeout,
-    clearTimeout,
+    setTimeout: timers.setTimeout || setTimeout,
+    clearTimeout: timers.clearTimeout || clearTimeout,
+    AbortController: abortController,
     Promise
   });
   runInContext(SW_SOURCE, context, { filename: 'sw.js' });
@@ -360,6 +361,43 @@ test('partial and no-store public assets are returned without a shared cache wri
     const event = harness.dispatch(new Request(ORIGIN + '/asset.png'));
     assert.equal(await event.responsePromise, response);
     await Promise.all(event.lifecycle);
+    assert.equal(harness.putCalls.length, 0);
+  }
+});
+
+test('公开登录导航 8 秒无响应：只回退公开页面，迟到的响应不写入缓存', async () => {
+  for (const [cache, controller, expected] of [
+    [htmlResponse('public sign-in fallback'), AbortController, 200],
+    [null, undefined, 503],
+    [new Response('private', { headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-store' } }), AbortController, 503]
+  ]) {
+    let fire;
+    let cancelled = false;
+    let networkSignal;
+    const network = deferred();
+    const harness = createHarness({
+      cachedResponse: cache, abortController: controller,
+      fetchImpl: (_, options) => { networkSignal = options.signal; return network.promise; },
+      timers: {
+        setTimeout(cb, ms) { assert.equal(ms, 8000); fire = cb; return 1; },
+        clearTimeout(id) { assert.equal(id, 1); cancelled = true; }
+      }
+    });
+    const event = harness.dispatchNavigation();
+    const state = trackState(event.responsePromise);
+    await flushAsync();
+    assert.equal(state.value, 'pending');
+    assert.equal(harness.openCalls.length, 0);
+    fire();
+    const response = await event.responsePromise;
+    assert.equal(response.status, expected);
+    if (expected === 200) assert.equal(await response.text(), 'public sign-in fallback');
+    else assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(cancelled, true);
+    if (controller) assert.equal(networkSignal.aborted, true);
+    await Promise.all(event.lifecycle);
+    network.resolve(htmlResponse('too late'));
+    await flushAsync();
     assert.equal(harness.putCalls.length, 0);
   }
 });
