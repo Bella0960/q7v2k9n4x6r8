@@ -155,7 +155,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
    plays the same arrival animation. Never fade out the whole page surface. */
 #deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
-#deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{animation:contentIn .65s cubic-bezier(.2,.7,.3,1) both}
+/* A transformed scroll host makes fixed subpages follow scrollTop.
+   Move both insets equally so fixed children stay anchored to the slot. */
+@keyframes appleContentIn{from{opacity:var(--arrival-alpha);top:14px;bottom:-14px}to{opacity:1;top:0;bottom:0}}
+#deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{animation:appleContentIn .65s cubic-bezier(.2,.7,.3,1) both}
 
 .phone:has(#deck:not([inert]) [data-integrated-page]:not([data-integrated-page="01"]):not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important}
 #launchpad .lp-foot{display:none!important}
@@ -624,6 +627,8 @@ function toast(){return undefined;}
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;
     root.append(wrap);
+    // Keep the same scroll owner and header inset from preview through binding.
+    if (iosDeck) window.MAOMAO_V9_BRIDGE?.ensureShellHeaderClearance?.(key, root);
     return { root, wrap };
   }
   function prepaintIosPage(idx) {
@@ -791,6 +796,12 @@ function toast(){return undefined;}
     // prepared slots with the finger and explicitly activate the settled page.
     // Vertical scroll, controls, sliders and dialogs keep their own gestures.
     deck.setAttribute('data-mao-apple-paint', '');
+    // The liquid layer extends beyond the frame. Focus reveal must scroll
+    // the page, never shift the entire settings deck to the side.
+    const frame = document.getElementById('phone');
+    frame.addEventListener('scroll', () => {
+      if (frame.scrollLeft) frame.scrollLeft = 0;
+    }, { passive: true });
     deck.style.touchAction = 'pan-y';
     screens.forEach(screen => { screen.style.touchAction = 'pan-y'; });
     let swipe = null;
@@ -904,7 +915,8 @@ function toast(){return undefined;}
     }, { capture: true, passive: false });
     const finishSwipe = event => {
       const state = swipe;
-      if (!state || (event.type === 'touchend' && !Array.from(event.changedTouches).some(t => t.identifier === state.id))) return;
+      if (!state || (event.type === 'touchend' && event.touches?.length !== 0 &&
+          !Array.from(event.changedTouches || []).some(t => t.identifier === state.id))) return;
       swipe = null;
       if (!state.horizontal) return;
       if (dragFrame !== null) {

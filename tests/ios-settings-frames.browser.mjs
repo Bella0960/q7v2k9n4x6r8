@@ -262,7 +262,7 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   function frame(t){
    if(opened&&currentIdx>=0&&!deck.inert&&framesSeen.length<250){
     const h=screens[currentIdx].firstElementChild;
-    const a=h.getAnimations().find(x=>x.animationName==='contentIn');
+    const a=h.getAnimations().find(x=>['contentIn','appleContentIn'].includes(x.animationName));
     framesSeen.push([Math.round(t),currentIdx,deck.scrollLeft,Number(getComputedStyle(h).opacity),a?.currentTime??null,Number(getComputedStyle(deck).opacity),getComputedStyle(h).transform]);
    }
    requestAnimationFrame(frame);

@@ -63,14 +63,14 @@ try{
     for(const {target} of records){
      if(!target.classList.contains('anim')||!target.matches('.screen'))continue;
      const layer=target.querySelector('.v9-shadow-host');
-     const motion=layer?.getAnimations().find(a=>a.animationName==='contentIn');
+     const motion=layer?.getAnimations().find(a=>a.animationName==='appleContentIn');
      if(!motion||measured.has(motion))continue;
      measured.add(motion);
      motion.pause();
      const position=ms=>{
       motion.currentTime=ms;
       const css=getComputedStyle(layer);
-      return {alpha:Number(css.opacity), transform:css.transform};
+      return {alpha:Number(css.opacity), top:layer.getBoundingClientRect().top};
      };
      const early=position(100), late=position(480);
      motion.currentTime=0;
@@ -101,7 +101,7 @@ try{
  await page.waitForFunction(()=>deck.classList.contains('active')&&window.__V9_MOUNT__?.mounted.includes('04'));
  const entry=await page.evaluate(()=>{
    const h=screens[currentIdx].firstElementChild;
-   const a=h.getAnimations().find(x=>x.animationName==='contentIn');
+   const a=h.getAnimations().find(x=>x.animationName==='appleContentIn');
    return {elapsed:a?.currentTime??null,outerAlpha:getComputedStyle(deck).opacity,lock:isAnimating,host:h.className,css:getComputedStyle(h).animationName};
  });
  const forward=await input(-213);
@@ -118,7 +118,7 @@ try{
   await page.waitForFunction(()=>window.__testArrivalFrames.some(x=>x.idx===4));
   const effect=await page.evaluate(()=>window.__testArrivalFrames.find(x=>x.idx===4));
   assert.ok(effect.early.alpha>0&&effect.early.alpha<effect.late.alpha&&effect.late.alpha<=1,JSON.stringify(effect));
-  assert.notEqual(effect.early.transform,effect.late.transform,'actual content must visually interpolate in WebKit');
+  assert.notEqual(effect.early.top,effect.late.top,'actual content must visually interpolate in WebKit');
   console.log('visible interpolation',effect);
   const back=await input(213);
    assert.ok(back.moveBeforeRelease<=-60);
@@ -130,7 +130,7 @@ try{
    await page.waitForFunction(()=>window.__testArrivalFrames.some(x=>x.idx===8));
    const reentry=await page.evaluate(()=>window.__testArrivalFrames.find(x=>x.idx===8));
    assert.ok(reentry.early.alpha>0&&reentry.early.alpha<reentry.late.alpha);
-   assert.notEqual(reentry.early.transform,reentry.late.transform);
+   assert.notEqual(reentry.early.top,reentry.late.top);
    assert.deepEqual(err,[]);
    console.log('PASS: rapid Apple directory → 04 → 05 → 04 with real drag and visible content');
  }
