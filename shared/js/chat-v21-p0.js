@@ -463,6 +463,7 @@
     });
     if (options && options.incoming) params.set('mode', 'incoming');
     if (options && options.accepted) params.set('accepted', '1');
+    if (options && options.userInitiated && !options.incoming && !options.accepted) params.set('origin', 'user');
     closeMatrix(); closeOverlay();
     location.href = '../call/' + (kind === 'video' ? 'video-call.html' : 'voice-call.html') + '?' + params.toString();
   };
@@ -591,7 +592,7 @@
         } catch (_) {}
       }
       if (kind !== 'video') kind = 'voice';
-      window.v21StartCall(kind);
+      window.v21StartCall(kind, { userInitiated: true });
     };
 
     // Group-aware mode sheet (name click enters date for roles, menu for groups).

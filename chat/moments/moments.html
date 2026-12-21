@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="zh"><head>
-    <script>location.replace('../v21/r21.html?page=moments');</script>
+    <script>(function () {
+        window.__MAO_MOMENTS_REDIRECTING__ = true;
+        var params = new URLSearchParams({ page: 'moments' });
+        var publishedPostId = new URLSearchParams(location.search).get('publishedPostId');
+        if (publishedPostId) params.set('publishedPostId', publishedPostId);
+        location.replace('../v21/r21.html?' + params.toString());
+    })();</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>空间 · 小手机</title>
@@ -1714,6 +1720,9 @@ body.r91-v11-moments #roleSelect:focus{outline:none;border-bottom-color:var(--ar
         });
 
         (function processPublishedPostReplies() {
+            // The formal timeline handles the forwarded handoff. Do not start
+            // legacy tasks while the browser is still committing the redirect.
+            if (window.__MAO_MOMENTS_REDIRECTING__) return;
             try {
                 var params = new URLSearchParams(window.location.search);
                 var publishedPostId = params.get('publishedPostId');
