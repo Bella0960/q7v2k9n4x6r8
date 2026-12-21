@@ -239,7 +239,7 @@
         syncRegistrationAvailability();
         syncLoginAvailability();
         statusRetryFailures += 1;
-        setError('loginError', '登录暂时不可用，正在重新连接。请稍候。');
+        setError('loginError', '登录暂时不可用，正在重新连接。请勿提交密码。');
       }
     } finally {
       statusCheckInFlight = false;

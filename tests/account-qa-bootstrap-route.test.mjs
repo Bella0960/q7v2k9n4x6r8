@@ -199,8 +199,8 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
     identityMode: 'delegated', qaIdentityCore: true, initialized: true,
     bootstrapAllowed: false, signInReady: true
   });
-  assert.match(qa.subtitle.textContent, /QA.*专用密码|QA.*单独设置的密码/);
-  assert.match(qa.subtitle.textContent, /不要输入正式版密码/);
+  assert.match(qa.subtitle.textContent, /测试版。请使用测试账号登录，不要使用正式版密码/);
+  assert.match(qa.subtitle.textContent, /不要使用正式版密码/);
   assert.equal(qa.subtitle.classList.contains('qa-login-hint'), true,
     'the isolated QA warning must opt into visible styling');
   assert.ok(qa.fields.every(field => field.disabled === false));
@@ -212,15 +212,15 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
     identityAuthorityConnected: true, configured: true, signInReady: false
   });
   assert.equal(fresh.link.hidden, false, 'empty and ready QA must expose setup entry');
-  assert.equal(fresh.link.textContent, '设置 QA 独立账号密码');
+  assert.equal(fresh.link.textContent, '设置测试账号密码');
   assert.ok(fresh.fields.every(field => field.disabled === true));
-  assert.match(fresh.errors[0]?.message || '', /先点击「设置 QA 独立账号密码」/);
+  assert.match(fresh.errors[0]?.message || '', /请先设置测试账号密码/);
   const unavailable = await mount({
     identityMode: 'delegated', qaIdentityCore: true, initialized: false,
     bootstrapAllowed: true, signInReady: false
   });
   assert.ok(unavailable.fields.every(field => field.disabled === true));
-  assert.match(unavailable.errors[0]?.message || '', /QA 独立身份服务尚未就绪/);
+  assert.match(unavailable.errors[0]?.message || '', /登录暂时不可用.*不要输入正式版密码/);
   assert.equal(unavailable.link.hidden, true, 'not-ready QA must not expose setup');
   for (const denied of [
     { qaIdentityCore: false }, { qaSetupAllowed: false },
@@ -242,12 +242,12 @@ test('QA login page uses QA-only password hint without changing legacy gateway U
   assert.equal(wrongQaIdentity.link.hidden, true);
   assert.ok(wrongQaIdentity.fields.every(field => field.disabled));
   assert.ok(wrongQaIdentity.register.every(button => button.hidden));
-  assert.match(wrongQaIdentity.errors[0]?.message || '', /QA 身份状态异常/);
+  assert.match(wrongQaIdentity.errors[0]?.message || '', /登录暂时不可用.*不要输入正式版密码/);
   const unreachableQa = await mount({ __qaHost: true, __offline: true });
   assert.equal(unreachableQa.link.hidden, true);
   assert.ok(unreachableQa.fields.every(field => field.disabled));
   assert.ok(unreachableQa.register.every(button => button.hidden));
-  assert.match(unreachableQa.errors[0]?.message || '', /QA 身份服务连接失败/);
+  assert.match(unreachableQa.errors[0]?.message || '', /登录暂时不可用.*正在重新连接/);
   assert.match(loginSource, /let delegatedIdentity = isKnownQaHost/);
   assert.match(loginSource, /let delegatedSignInReady = !isKnownQaHost/);
   assert.match(loginSource, /syncLoginAvailability\(\);\s+syncRegistrationAvailability\(\);/,
@@ -372,6 +372,6 @@ test('QA stale signup form never sends password or invokes FormData', async () =
     assert.equal(result.prevented, 1);
     assert.equal(result.formReads, 0, 'QA password must not be read from register form');
     assert.equal(result.requests, 0, 'QA register must never reach account API');
-    assert.match(result.message, /QA 测试版不允许重复注册/);
+    assert.match(result.message, /暂时无法创建账号.*已有账号.*直接登录/);
   }
 });

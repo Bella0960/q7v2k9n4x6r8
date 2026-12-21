@@ -105,7 +105,7 @@ test('a transient status request failure keeps login closed, then automatically 
   await settle();
   assert.equal(h.attempts, 1);
   assert.equal(h.button.disabled, true);
-  assert.match(h.error, /QA 身份服务连接失败.*自动重试/);
+  assert.match(h.error, /登录暂时不可用.*正在重新连接/);
   h.fireRetry();
   await settle();
   assert.equal(h.attempts, 2);
@@ -131,7 +131,7 @@ test('a responding but unready identity authority cannot enable login', async ()
   const h = harness(async attempt => ({ ...healthy, signInReady: attempt >= 2 }));
   await settle();
   assert.equal(h.button.disabled, true);
-  assert.match(h.error, /身份服务尚未就绪/);
+  assert.match(h.error, /登录暂时不可用.*不要输入正式版密码/);
   h.fireRetry();
   await settle();
   assert.equal(h.attempts, 2);
@@ -154,7 +154,7 @@ test('a wrong identity mode fails closed even when signInReady is true', async (
   const h = harness(async () => ({ ...healthy, identityMode: 'local' }));
   await settle();
   assert.equal(h.button.disabled, true);
-  assert.match(h.error, /身份状态异常/);
+  assert.match(h.error, /登录暂时不可用.*不要输入正式版密码/);
 });
 
 test('QA account entry changes script URL so existing mobile PWA caches cannot serve the old login code', () => {
