@@ -601,6 +601,13 @@ musicTimer=setInterval(tickMusic,100);setTimeout(()=>{if(state.lyricOn)spawnCurr
 spawnLyric = function(text) {
   const layer = $('#lyricFloat');
   if (!layer || !state.lyricOn || document.hidden) return;
+  const iosLyrics = /iP(?:hone|od|ad)/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  // With motion reduced on iOS, all floating lines share one static position.
+  // Replace the previous line instead of stacking it in that position.
+  if (iosLyrics && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    layer.textContent = '';
+  }
   if(state.lyricEffect==='fade'){
     const el=document.createElement('div');el.className='lyric-rise r32-fade';el.textContent=text;el.setAttribute('aria-hidden','true');
     layer.append(el);while(layer.children.length>3)layer.firstElementChild.remove();
