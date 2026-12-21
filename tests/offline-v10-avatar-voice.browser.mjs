@@ -101,7 +101,9 @@ try {
   await p.waitForFunction(()=>!document.querySelector('#replyOptionsBtn').disabled);
   assert.match(modelCalls[0],/平静地说简短句子。/);
   assert.doesNotMatch(modelCalls[0],/乙自己的角色设定/);
-  await p.locator('#closeReplyOptions').click();
+  await p.keyboard.press('Escape');
+  await p.waitForFunction(()=>document.querySelector('#replyOptionsBtn')?.getAttribute('aria-expanded')==='false');
+  assert.equal(modelCalls.length,1,'close does not invoke another generation or send');
   await p.locator('#dateInput').fill('我坐回来。“你刚刚说什么？”');
   await p.locator('#dateSend').click();
   await p.getByText('“我听着。”',{exact:true}).waitFor();

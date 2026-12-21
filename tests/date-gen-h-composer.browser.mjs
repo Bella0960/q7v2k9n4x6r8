@@ -1,0 +1,74 @@
+// h-aligned GEN layout while keeping formal candidate generation/explicit send.
+import assert from 'node:assert/strict';
+import { chromium, webkit, devices } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
+const apple=process.env.ENGINE==='webkit';
+const server=await startPwaBuiltServer({root:'dist'});
+const browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
+try {
+ const context=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block',reducedMotion:'reduce'});
+ const state={gen:0,send:0,held:null,holdNext:true,requests:[]};
+ const model='https://mock-maomao.test/v1';
+ await context.route(model+'/**',async route=>{
+  if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
+  const body=route.request().postDataJSON(), gen=body.messages.some(m=>String(m.content).includes('用户回复建议器'));
+  const n=gen?++state.gen:++state.send;
+  state.requests.push({gen,body});
+  if(gen&&state.holdNext){state.holdNext=false;await new Promise(r=>{state.held=r});state.held=null;}
+  const content=gen?JSON.stringify({options:[{style:'临时测试文风',text:'候选 '+n+' 第一行\n第二行的本地验证'}]}):'仅用于本地的角色正式回复。';
+  return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'text/event-stream'},body:'data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n'}).catch(()=>{});
+ });
+ await context.route('**/api/accounts/me',r=>r.fulfill({json:{ok:true,account:{id:'MAO-TESTTESTTEST0001',role:'user',status:'active'}}}));
+ await context.addInitScript(({model})=>{
+  if(localStorage.getItem('__date_gen_h_seed'))return;
+  localStorage.setItem('__date_gen_h_seed','1');
+  localStorage.setItem('ai_custom_characters',JSON.stringify([{id:'role_a',name:'测试甲',persona:'合成角色甲'},{id:'role_b',name:'测试乙',persona:'合成角色乙'}]));
+  localStorage.setItem('api_profiles_v1',JSON.stringify([{id:'mock',name:'mock',provider:'custom',baseUrl:model,apiKey:'synthetic-gen-key',model:'mock'}]));
+  localStorage.setItem('api_active_profile','mock');
+  localStorage.setItem('api_settings',JSON.stringify({apiKey:'synthetic-gen-key',model:'mock',baseUrl:model}));
+  localStorage.setItem('date_writing_opts',JSON.stringify({replyStyles:[{id:'voice_a',name:'临时测试文风',prompt:'本地合成文风约束',selected:true}]}));
+ },{model});
+ const page=await context.newPage();page.setDefaultTimeout(11000);
+ const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+ const sleep=t=>new Promise(r=>setTimeout(r,t));
+ const wait=async predicate=>{for(let i=0;i<100&&!predicate();i++)await sleep(40);assert.ok(predicate());};
+ const go=async id=>{await page.goto(server.origin+'/chat/date/date.html?id='+id);await page.locator('#dateInput').waitFor();await page.waitForFunction(()=>document.querySelector('#story').textContent.trim().length>0);};
+ const gen=page.locator('#replyOptionsBtn'),panel=page.locator('#replySuggestionsPanel'),input=page.locator('#dateInput'),regen=page.locator('#refreshReplyOptions');
+ const card=panel.locator('.reply-suggestion-card').first();
+ const draft='正在写的草稿，不可自动丢掉';
+ await go('role_a');await input.fill(draft);
+ await gen.tap();await panel.waitFor({state:'visible'});await wait(()=>!!state.held);
+ assert.equal(await gen.getAttribute('aria-expanded'),'true');
+ await gen.tap();await panel.waitFor({state:'hidden'});assert.equal(await input.inputValue(),draft);
+ await gen.tap();await panel.waitFor({state:'visible'});assert.equal(state.gen,1);
+ state.held();await card.waitFor();assert.equal(await input.inputValue(),draft);assert.equal(state.send,0);
+ assert.ok(await panel.evaluate(el=>el.nextElementSibling.matches('.composer-tip')&&el.nextElementSibling.nextElementSibling.id==='dateForm'));
+ const metrics=await card.evaluate(el=>({border:getComputedStyle(el).borderTopStyle, radius:getComputedStyle(el).borderRadius,
+  white:getComputedStyle(el.querySelector('.reply-suggestion-text')).whiteSpace,gap:getComputedStyle(el.closest('#replySuggestionsPanel')).marginBottom}));
+ assert.deepEqual(metrics,{border:'dashed',radius:'2px',white:'pre-wrap',gap:'2px'});
+ assert.equal(await regen.textContent(),'[ REGEN ]');
+ assert.equal(await panel.locator('#closeReplyOptions,.reply-suggestions-head').count(),0);
+ await input.focus();await input.press('Escape');await panel.waitFor({state:'hidden'});assert.equal(await input.inputValue(),draft);
+ await gen.tap();await card.waitFor();assert.equal(state.gen,1);
+ await page.locator('.composer-tip span').evaluate(el=>{
+   const fire=(type,x)=>el.dispatchEvent(new PointerEvent(type,{bubbles:true,isPrimary:true,button:0,pointerId:7,clientX:x,clientY:3}));
+   fire('pointerdown',2);fire('pointermove',22);fire('pointerup',22);el.click();
+ });
+ assert.equal(await panel.isVisible(),true,'a drag or text selection must not dismiss GEN');
+ await page.locator('.composer-tip span').tap();await panel.waitFor({state:'hidden'});assert.equal(state.gen,1);assert.equal(await input.inputValue(),draft);
+ await gen.tap();await regen.tap();await wait(()=>state.gen===2);
+ await page.waitForFunction(() => document.querySelector('#replySuggestionsList .reply-suggestion-text')?.textContent.includes('候选 2 第一行'));
+ await card.getByRole('button',{name:'放入输入框'}).tap();await panel.waitFor({state:'hidden'});
+ assert.match(await input.inputValue(),/^候选 2 第一行\n/);assert.equal(state.send,0);
+ await gen.tap();await card.waitFor();await card.getByRole('button',{name:'选用并发送'}).tap();
+ await wait(()=>state.send===1);await panel.waitFor({state:'hidden'});
+ assert.ok(state.requests.find(r=>!r.gen).body.messages.some(m=>String(m.content).includes('候选 2 第一行')));
+ await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+ state.holdNext=true;await gen.tap();await wait(()=>state.gen===3&&!!state.held);
+ await go('role_b');await input.fill('乙的独立草稿');state.held?.();await sleep(150);
+ assert.equal(await panel.isVisible(),false);assert.equal(await input.inputValue(),'乙的独立草稿');
+ await gen.tap();await wait(()=>state.gen===4);await card.waitFor();
+ assert.match(await card.innerText(),/候选 4/);assert.equal(state.send,1);
+ assert.deepEqual(errors,[]);
+ console.log('PASS h layout, draft, single/scoped GEN, REGEN, Escape/blank, explicit send and cross-role navigation '+(apple?'WebKit':'Chromium'));
+}finally {await browser.close();await server.close();}

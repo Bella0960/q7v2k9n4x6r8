@@ -1823,6 +1823,39 @@ html[data-shell="1"] .date-toast{
 .v5-scene .scene-composer textarea{font:13px/1.6 var(--serif);border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;outline:none;resize:none}
 .v5-scene .scene-composer textarea:focus{border-bottom-color:#666;box-shadow:none}
 .v5-scene .scene-gen-label,.v5-scene .send-btn{font:9px var(--mono);letter-spacing:1.2px}
+/* h.html: candidates share the input area; no standalone glass panel. */
+.date-composer-area{display:contents}
+.date-composer-area > *{position:relative;z-index:1}
+#replySuggestionsPanel:not([hidden]){
+  display:flex;flex-direction:column;gap:12px;flex:0 1 auto;min-height:0;
+  max-height:min(240px,40dvh);overflow:auto;margin:0 0 2px!important;
+  padding:0 var(--sys-gutter,25px)!important;border:0!important;
+  background:none!important;box-shadow:none!important;backdrop-filter:none!important;
+  -webkit-backdrop-filter:none!important
+}
+#replySuggestionsList{gap:12px!important}
+#replySuggestionsList .reply-suggestion-card{
+  border:1px dashed var(--sys-rule,var(--line))!important;border-radius:2px!important;
+  padding:10px 12px!important;box-shadow:none!important;background:rgba(255,255,255,.6)!important
+}
+#replySuggestionsList .reply-suggestion-text{
+  margin:0!important;font:13px/1.6 var(--serif)!important;letter-spacing:1px;
+  white-space:pre-wrap;overflow-wrap:anywhere
+}
+#replySuggestionsList .reply-suggestion-actions{flex-wrap:wrap}
+#replySuggestionsPanel .reply-suggestions-tools{justify-content:flex-end;gap:0;margin-top:-8px;flex-shrink:0}
+#refreshReplyOptions{
+  min-width:44px;min-height:44px;border:0!important;background:none!important;
+  font:9px var(--mono)!important;padding:0!important;letter-spacing:1.2px!important
+}
+#refreshReplyOptions:active{color:var(--accent)!important}
+#replySuggestionsStatus:not(.is-error){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+#replySuggestionsStatus.is-error{order:-1;flex:1;min-width:0;margin:0 8px 0 0;color:var(--accent)!important}
+html[data-shell="1"][data-mao-color-mode="dark"] #replySuggestionsList .reply-suggestion-card{background:rgba(32,32,32,.6)!important}
+@media(prefers-color-scheme:dark){
+  html[data-shell="1"][data-mao-color-mode="system"] #replySuggestionsList .reply-suggestion-card{background:rgba(32,32,32,.6)!important}
+}
+
 .scene-quote-slot{display:none}
 
 
@@ -2018,9 +2051,11 @@ html[data-shell="1"] .date-toast{
   display: flex; flex-direction: column; gap: 5px; text-align: right;
   background: rgba(247, 247, 247, .6); padding: 6px; border-radius: 2px;
   border: 0 !important; cursor: pointer; flex-shrink: 0; align-items: flex-end;
+  max-width: 48%; overflow-wrap: anywhere;
 }
 .v5-scene .scene-header.header-b .scene-meta span {
   border-bottom: 1px dashed transparent; transition: .3s; white-space: nowrap;
+  max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .v5-scene .scene-header.header-b .scene-meta span:active { border-bottom-color: var(--accent); }
 @media (max-width: 360px) {
@@ -2087,11 +2122,28 @@ html[data-shell="1"] #story .v10-dialogue{
   padding:0!important;border-left:0;margin-bottom:var(--story-paragraph-gap,18px)!important;
 }
 html[data-shell="1"] #story .v10-dialogue > .text{
-  font-family:var(--serif)!important;
-  color:var(--story-text-color,var(--ink));line-height:var(--story-line-height,2.1);
-  letter-spacing:var(--story-letter-spacing,1.5px);text-align:var(--story-text-align,justify);
+  font-family:var(--story-font-family,var(--serif))!important;
+  font-weight:var(--story-font-weight,400)!important;
+  font-size:var(--story-size)!important;
+  color:var(--v10-char-color,var(--ink));line-height:var(--v10-line-height,2.1);
+  letter-spacing:var(--v10-letter-spacing,1.5px);text-align:var(--story-text-align,justify);
 }
+html[data-shell="1"] #story .v10-dialogue.me > .text{color:var(--v10-user-color,#333);text-align:right}
 html[data-shell="1"] #story .v10-narration > .narration {color:var(--v10-narration-color,var(--muted))}
+html[data-shell="1"] #story[data-break="line"] .msg-block + .msg-block{border-top:0;padding-top:0}
+html[data-shell="1"] #story[data-break="line"] .msg-block .text-block + .text-block,
+html[data-shell="1"] #story[data-break="line"] .msg-block + .msg-block > .text-block:first-child {
+  border-top:1px solid #e4e4e4;padding-top:10px!important;
+}
+html[data-shell="1"] #story[data-break="space"] .msg-block .text-block{
+  margin-bottom:calc(var(--story-paragraph-gap,18px) + 10px)!important;
+}
+html[data-shell="1"] #story[data-date-density="compact"] .msg-block .text-block{
+  margin-bottom:max(12px,calc(var(--story-paragraph-gap,18px) * .6))!important;
+}
+html[data-shell="1"] #story[data-date-density="compact"][data-break="space"] .msg-block .text-block{
+  margin-bottom:calc(max(12px,calc(var(--story-paragraph-gap,18px) * .6)) + 10px)!important;
+}
 html[data-shell="1"] .v5-scene #dateForm > .v10-actions button{
   display:inline-flex;align-items:center;justify-content:center;min-height:44px;
   padding-inline:4px!important;min-width:0!important;
@@ -2127,17 +2179,6 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
   <div class="scene-quote-slot" id="byline"><div class="card-quote scene-quote" id="cardQuote">"The soul never dies."</div></div>
 <main class="story sys-scroll scene-scroll" id="story" tabindex="0" aria-label="线下场景"></main>
 
-  <section class="reply-suggestions reply-options" id="replySuggestionsPanel" aria-label="AI 自动回复选项" hidden>
-    <div class="reply-suggestions-head">
-      <div><span class="reply-suggestions-kicker">替你回应</span><strong>选一条接话</strong></div>
-      <div class="reply-suggestions-tools">
-        <button type="button" id="refreshReplyOptions" aria-label="重新生成三种回复">换一组</button>
-        <button type="button" id="closeReplyOptions" aria-label="收起回复选项">×</button>
-      </div>
-    </div>
-    <p class="reply-suggestions-status" id="replySuggestionsStatus" aria-live="polite">根据当前剧情与已勾选的预设生成回复。</p>
-    <div class="reply-suggestions-list" id="replySuggestionsList"></div>
-  </section>
 <button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button><aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert><header class="drawer-head"><div><div class="index-label">SCENE / INDEX</div><h1 class="drawer-title">赴约</h1></div><button id="closeDrawer" class="drawer-close">[ CLOSE ]</button></header><div class="drawer-body"><details class="major"><summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary><div class="panel"><button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button><div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div></div></details><details class="major"><summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>生成预设</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">回复预设</div><div class="choice-row"><button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button><button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button><button type="button" class="choice" data-setting="preset" data-option="克制">克制</button><button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button></div></div></div></details><details class="minor"><summary><span>回复长度</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">生成篇幅</div><div class="choice-row" id="lengthChoices"><button class="choice" data-length="200">短篇</button><button class="choice" data-length="600">标准</button><button class="choice" data-length="1200">长篇</button></div></div><div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div><output id="wordRange" class="small-value"></output></div></details><details class="minor"><summary><span>叙述方式</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">我方叙述人称</div><div class="choice-row" id="perspective"><button class="choice" data-value="第一人称">第一人称</button><button class="choice" data-value="第二人称">第二人称</button><button class="choice" data-value="第三人称">第三人称</button></div></div><div><div class="setting-row">角色叙述人称</div><div class="choice-row"><button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button></div></div><div><div class="setting-row">对话主动方</div><div class="choice-row"><button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button><button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button><button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>我的回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div><div id="myPresets"></div><button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button></div></details><details class="minor"><summary><span>角色回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于角色生成内容，不替换角色人设。</div><div id="charPresets"></div><button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button></div></details></div></details><details class="major"><summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>字体与字号</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div><div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div></div><div><div class="setting-row">字体</div><div class="choice-row"><button type="button" class="choice" data-setting="family" data-option="serif">宋体</button><button type="button" class="choice" data-setting="family" data-option="sans">黑体</button><button type="button" class="choice" data-setting="family" data-option="kai">楷体</button><button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button><button type="button" class="choice" data-setting="family" data-option="mono">等宽</button></div></div><div><div class="setting-row">粗细</div><div class="choice-row"><button type="button" class="choice" data-setting="weight" data-option="400">常规</button><button type="button" class="choice" data-setting="weight" data-option="500">中等</button><button type="button" class="choice" data-setting="weight" data-option="600">略粗</button></div></div></div></details><details class="minor"><summary><span>文字颜色</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div><div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div><div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div></div></details><details class="minor"><summary><span>行距与留白</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div><div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div></div><div><div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div><div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div></div><div><div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div><div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div></div></div></details><details class="minor"><summary><span>正文对齐与分隔</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">正文对齐</div><div class="choice-row"><button type="button" class="choice" data-setting="align" data-option="justify">原稿</button><button type="button" class="choice" data-setting="align" data-option="left">左对齐</button><button type="button" class="choice" data-setting="align" data-option="center">居中</button></div></div><div><div class="setting-row">段落分隔</div><div class="choice-row"><button type="button" class="choice" data-setting="breakMode" data-option="none">无</button><button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button><button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button></div></div><div><div class="setting-row">排版密度</div><div class="choice-row"><button type="button" class="choice" data-setting="density" data-option="original">原稿</button><button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary><div class="panel"><div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div><details class="minor"><summary><span>背景美化</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div><div><div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div><div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div></div><button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button><input type="file" id="bgFile" accept="image/*" hidden><button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button></div></details><details class="minor"><summary><span>地点与天气</span><span class="mark"></span></summary><div class="sub-panel"><div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div><div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div><div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div><div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div></div></details></div></details><details class="major"><summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>顶部头像与名字</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">头像显示</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button><button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button></div></div><div><div class="setting-row">头像形状</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button><button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button></div></div><div><div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div><div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div></div><div><div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div><div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div></div><div><div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div><div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div></div><div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div><div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div></div></details><button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button></div></details></div><footer class="drawer-foot"><span>OFFLINE / 10</span><button id="resetBtn">[ RESET ]</button></footer></aside>
 <dialog id="presetEdit" aria-label="文风预设">
   <form class="edit-content" id="presetForm">
@@ -2153,18 +2194,25 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
   </form>
 </dialog>
 
-  <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
+  <div class="date-composer-area">
+    <section class="reply-suggestions reply-options" id="replySuggestionsPanel" aria-label="AI 回复候选" hidden>
+      <div class="reply-suggestions-list" id="replySuggestionsList"></div>
+        <button type="button" id="refreshReplyOptions" aria-label="重新生成候选回复">[ REGEN ]</button>
+        <span class="reply-suggestions-status" id="replySuggestionsStatus" role="status" aria-live="polite"></span>
+    </section>
+    <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
     <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
     <div class="v10-actions"><span aria-hidden="true">[</span>
-    <button type="button" class="reply-options-trigger scene-gen action-btn" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
+    <button type="button" class="reply-options-trigger scene-gen action-btn" id="replyOptionsBtn" aria-controls="replySuggestionsPanel" aria-expanded="false" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
       <span class="scene-gen-label">GEN</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8-1.8 5.5-1.8-5.5-5.5-1.8L10.2 9 12 3.5Z"/><path d="m19 15 .9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z"/></svg>
     </button>
       <span aria-hidden="true">|</span>
     <button class="send-btn scene-send action-btn" id="dateSend" type="submit">SEND</button>
       <span aria-hidden="true">]</span></div>
-  </form>
+    </form>
+  </div>
 
     <!-- V19 中置半透明浮层：挂在 .page 下，避免被顶栏 backdrop-filter 建立包含块而失去全屏遮罩 -->
     <div class="writing-backdrop" id="writingBackdrop"></div>
@@ -2515,11 +2563,11 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         var d = {
             preset: 'default', wordBase: 600,
             userPersona: '你', charPersona: '他',
-            initiator: 'char', fontSize: 13.5,
+            initiator: 'char', fontSize: 14,
             fontFamily: 'serif', fontWeight: 400,
-            charTextColor: '#292927', userTextColor: '#555550',
-            lineHeight: 1.95, paragraphGap: 0.9, letterSpacing: 0,
-            textAlign: 'left', backgroundWash: 0.24,
+            charTextColor: '#111111', userTextColor: '#333333',
+            lineHeight: 2.1, paragraphGap: 0.9, letterSpacing: 0.075,
+            textAlign: 'justify', backgroundWash: 0.24,
             replyStyles: [
                 { id: 'reply-natural', name: '自然接话', prompt: '像真实聊天一样自然回应，接住对方最后的话，语气松弛，不刻意煽情。', selected: true },
                 { id: 'reply-empathy', name: '细腻共情', prompt: '更细腻、温柔，能回应情绪和细节，但不过度解释，不替用户做重大决定。', selected: false },
@@ -2548,7 +2596,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             if (wb >= 100 && wb <= 5000) d.wordBase = wb;
             if (v.userPersona && PERSONAS.indexOf(v.userPersona) >= 0) d.userPersona = v.userPersona;
             if (v.charPersona && PERSONAS.indexOf(v.charPersona) >= 0) d.charPersona = v.charPersona;
-            if (v.initiator === 'me' || v.initiator === 'char') d.initiator = v.initiator;
+            if (v.initiator === 'self') d.initiator = 'me'; // Recover the older drawer key.
+            else if (['char','me','both'].indexOf(v.initiator) >= 0) d.initiator = v.initiator;
             var fs = parseFloat(v.fontSize);
             if (fs >= 11 && fs <= 20) d.fontSize = fs;
             if (['serif','sans','kai','book','mono'].indexOf(v.fontFamily) >= 0) d.fontFamily = v.fontFamily;
@@ -2562,7 +2611,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             if (pg >= 0 && pg <= 2) d.paragraphGap = pg;
             var ls = parseFloat(v.letterSpacing);
             if (ls >= -0.02 && ls <= 0.08) d.letterSpacing = ls;
-            if (v.textAlign === 'left' || v.textAlign === 'justify') d.textAlign = v.textAlign;
+            if (['left','justify','center'].indexOf(v.textAlign) >= 0) d.textAlign = v.textAlign;
+            if (['novel','plain','justify','center'].indexOf(v.layoutMode) >= 0) d.layoutMode = v.layoutMode;
             var wash = parseFloat(v.backgroundWash);
             if (wash >= 0 && wash <= 0.75) d.backgroundWash = wash;
             if (Array.isArray(v.replyStyles)) {
@@ -2903,7 +2953,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         renderChips(charPersonaChips, personaItems, writingOpts.charPersona, function (k) { writingOpts.charPersona = k; });
         renderChips(initiatorChips, [
             { key: 'char', label: '角色主动' },
-            { key: 'me', label: '我主动' }
+            { key: 'me', label: '我主动' },
+            { key: 'both', label: '双方主动' }
         ], writingOpts.initiator, function (k) { writingOpts.initiator = k; });
         renderChips(breakChips, [
             { key: 'none', label: '无缝' },
@@ -3109,11 +3160,11 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     function applyReadingStyle() {
         var root = document.documentElement;
         var families = {
-            serif: '"Noto Serif SC","Songti SC","STSong",Georgia,serif',
-            sans: '-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif',
-            kai: '"Kaiti SC","STKaiti","KaiTi","Songti SC",serif',
-            book: 'Georgia,"Songti SC","Noto Serif SC",serif',
-            mono: 'ui-monospace,SFMono-Regular,Consolas,monospace'
+            serif: '"Songti SC","SimSun",serif',
+            sans: 'sans-serif',
+            kai: 'KaiTi,STKaiti,serif',
+            book: 'Georgia,"Songti SC",serif',
+            mono: '"Courier New",monospace'
         };
         root.style.setProperty('--story-font-family', families[writingOpts.fontFamily] || families.serif);
         root.style.setProperty('--story-font-size', (writingOpts.fontSize || 13.5) + 'px');
@@ -3153,7 +3204,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         root.style.setProperty('--profile-card-name-size', clampNumber(writingOpts.profileCardNameSize, 14, 32, 20) + 'px');
         root.style.setProperty('--profile-card-quote-size', clampNumber(writingOpts.profileCardQuoteSize, 10, 20, 13) + 'px');
         root.style.setProperty('--profile-card-info-gap', clampNumber(writingOpts.profileCardInfoGap, 0, 28, 12) + 'px');
-        if (storyEl) storyEl.setAttribute('data-break', writingOpts.breakMode || 'none');
+        if (storyEl) {
+            storyEl.setAttribute('data-break', writingOpts.breakMode || 'none');
+            storyEl.dataset.dateDensity = layoutMode === 'plain' ? 'compact' : 'original';
+        }
     }
     if (wordBase) {
         wordBase.addEventListener('input', function () {
@@ -3667,8 +3721,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             dialogue(m[1] ?? m[2] ?? m[3] ?? m[4]);
             last = re.lastIndex;
         }
-        if (!found && isMe && !/^[*（(]/.test(source)) dialogue(source);
-        else narration(source.slice(last));
+        if (!found && isMe) {
+            if (/^[*（(]/.test(source)) narration(source.replace(/^[*（(]\s*/,''));
+            else dialogue(source);
+        } else narration(source.slice(last));
         storyEl.append(block);
     }
     function appendYou(text, idx) { appendMessageBlock(text, idx, true); }
@@ -3776,7 +3832,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         parts.push('3. 文风预设「' + preset.name + '」——' + preset.style);
         parts.push('4. 主动方：' + (wo.initiator === 'me'
             ? '本轮由用户主动推进，你更多回应、接住话题，不要自己另开新的分支。'
-            : '本轮由角色主动推进，你可以先开口、抛出话题或提出邀约，把剧情往前带。'));
+            : wo.initiator === 'both'
+                ? '双方都可以主动推动剧情：承接用户已经写出的行动或话题，角色也可以自然提出下一步；不要代写用户的台词、决定或心理。'
+                : '本轮由角色主动推进，你可以先开口、抛出话题或提出邀约，把剧情往前带。'));
         parts.push('5. 剧情推进：给出具体的事件、对话或细微转折，结尾以角色的动作或提问收束，留出对方回应的空间。不要一次写完整个约会。');
         parts.push('6. 严禁输出 <think>、<narratage> 等标记；严禁 [红包][转账][发起语音通话] 等线上功能标记——线下场景中这些不存在。');
         parts.push('7. 保持人设的性格与说话方式。长篇以约四轮互相衔接的叙事与对话为宜，避免拆成十几小段或一口气写成千字独白；短篇宁可少写轮次。不能代替用户决定心理、行动或说话。');
@@ -4132,20 +4190,44 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     var replySuggestionsStatus = document.getElementById('replySuggestionsStatus');
     var replySuggestionsList = document.getElementById('replySuggestionsList');
     var refreshReplyOptions = document.getElementById('refreshReplyOptions');
-    var closeReplyOptions = document.getElementById('closeReplyOptions');
     var generatingReplyOptions = false;
     var latestReplyOptions = [];
+    var latestReplyKey = '';
+    var activeReplyKey = '';
+    var replyPageHidden = false;
+    var replyRequestEpoch = 0;
 
     function setReplyOptionsStatus(text, isError) {
         if (!replySuggestionsStatus) return;
         replySuggestionsStatus.textContent = text;
         replySuggestionsStatus.classList.toggle('is-error', !!isError);
     }
-    function closeReplyOptionsPanel() {
-        if (replySuggestionsPanel) replySuggestionsPanel.hidden = true;
+    function closeReplyOptionsPanel(restoreFocus) {
+        if (replySuggestionsPanel) {
+            var focusWasInside = replySuggestionsPanel.contains(document.activeElement);
+            replySuggestionsPanel.hidden = true;
+            if (replyOptionsBtn) replyOptionsBtn.setAttribute('aria-expanded','false');
+            if (restoreFocus && focusWasInside) replyOptionsBtn?.focus({preventScroll:true});
+        }
     }
     function showReplyOptionsPanel() {
         if (replySuggestionsPanel) replySuggestionsPanel.hidden = false;
+        if (replyOptionsBtn) replyOptionsBtn.setAttribute('aria-expanded','true');
+    }
+    function replyOptionKey() {
+        var mask = window.MaskSystem?.getActiveId?.() || '';
+        var cfg = resolveApiConfig();
+        return JSON.stringify([roleId,mask,cfg.baseUrl,cfg.model,selectedReplyStyles(),
+            history.length,history.slice(-10).map(function(item){return [item.mid,item.time,item.text||item.content];})]);
+    }
+    function replyOwnerIsCurrent() {
+        return !replyPageHidden && window.__MAO_ACCOUNT_SCOPE__ === sceneAccountScope &&
+            (!sceneAccountScope || sceneAccountScope.ready) &&
+            (isPreview || characterExists(roleId)) &&
+            new URLSearchParams(location.search).get('id') === params.get('id');
+    }
+    function replyOptionIsCurrent(key) {
+        return replyOwnerIsCurrent() && key === replyOptionKey();
     }
     function parseReplyOptions(rawText, expectedStyles) {
         if (window.AIResponseParser && typeof window.AIResponseParser.replyOptions === 'function') {
@@ -4159,19 +4241,13 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 '模型未返回可用文本，请重试。'
         }];
     }
-    function renderReplyOptions(options) {
+    function renderReplyOptions(options, key) {
         if (!replySuggestionsList) return;
         replySuggestionsList.innerHTML = '';
         options.forEach(function (option, index) {
             var card = document.createElement('article');
             card.className = 'reply-suggestion-card';
-            var head = document.createElement('div');
-            head.className = 'reply-suggestion-card-head';
-            var name = document.createElement('strong');
-            name.textContent = String(index + 1).padStart(2, '0') + ' / ' + option.style;
-            var note = document.createElement('small');
-            note.textContent = '风格提案';
-            head.append(name, note);
+            card.setAttribute('aria-label', '候选 ' + (index + 1) + ' / ' + option.style);
             var body = document.createElement('p');
             body.className = 'reply-suggestion-text';
             body.textContent = option.text;
@@ -4181,6 +4257,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             editButton.type = 'button';
             editButton.textContent = '放入输入框';
             editButton.addEventListener('click', function () {
+                if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
                 if (input) {
                     input.value = option.text;
                     input.style.height = 'auto';
@@ -4195,7 +4272,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             sendButton.textContent = '选用并发送';
             sendButton.disabled = sending;
             sendButton.addEventListener('click', function () {
-                if (sending || generatingReplyOptions || !input) return;
+                if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
+                if (sending || generatingReplyOptions || !historyReady || historyMutationPending || !input) return;
                 input.value = option.text;
                 input.style.height = 'auto';
                 input.style.height = Math.min(input.scrollHeight, 110) + 'px';
@@ -4203,7 +4281,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 send();
             });
             actions.append(editButton, sendButton);
-            card.append(head, body, actions);
+            card.append(body, actions);
             replySuggestionsList.appendChild(card);
         });
     }
@@ -4235,10 +4313,16 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         });
         return messages;
     }
-    function generateReplyOptions() {
-        if (generatingReplyOptions || sending) return;
-        var cfg = resolveApiConfig();
+    function generateReplyOptions(force) {
+        if (!historyReady || historyMutationPending || sending || !replyOwnerIsCurrent()) return;
+        var key = replyOptionKey();
+        if (generatingReplyOptions) {
+            if (key === activeReplyKey) showReplyOptionsPanel();
+            return;
+        }
         showReplyOptionsPanel();
+        if (!force && latestReplyKey === key && latestReplyOptions.length) return;
+        var cfg = resolveApiConfig();
         if (!(cfg.apiKey || '').trim()) {
             setReplyOptionsStatus('还没有配置 API Key。请先在小手机的 API 设置中完成配置，再使用 AI 自动回复。', true);
             if (replySuggestionsList) replySuggestionsList.innerHTML = '';
@@ -4262,7 +4346,11 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             return;
         }
         generatingReplyOptions = true;
-        if (replyOptionsBtn) { replyOptionsBtn.disabled = true; replyOptionsBtn.classList.add('is-loading'); }
+        activeReplyKey = key;
+        var requestEpoch = ++replyRequestEpoch;
+        latestReplyKey = '';
+        latestReplyOptions = [];
+        if (replyOptionsBtn) { replyOptionsBtn.setAttribute('aria-busy','true'); replyOptionsBtn.classList.add('is-loading'); }
         if (refreshReplyOptions) refreshReplyOptions.disabled = true;
         if (replySuggestionsList) replySuggestionsList.innerHTML = '';
         setReplyOptionsStatus('正在结合最近剧情，生成 ' + styles.length + ' 套选中预设的回复……', false);
@@ -4272,36 +4360,98 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             apiKey: cfg.apiKey,
             model: cfg.model || 'gpt-3.5-turbo',
             messages: buildReplyOptionMessages(styles),
+            verifyDispatch: function () {
+                if (requestEpoch !== replyRequestEpoch || !replyOptionIsCurrent(key)) throw new Error('REPLY_OPTION_OWNER_CHANGED');
+            },
             temperature: cfg.temperature != null ? cfg.temperature : 0.85,
             maxTokens: configuredMax > 0 ? Math.min(configuredMax, 1800) : 1500,
             topP: cfg.topP
         };
         window.PhoneStream.chat(request).then(function (result) {
+            if (requestEpoch !== replyRequestEpoch) return;
+            if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
             if (!result || !result.ok) {
                 var error = result && result.error || {};
                 var message = error.kind === 'http'
                     ? 'API 连接失败（HTTP ' + error.status + '）' + (error.detail ? '：' + error.detail : '')
                     : error.detail || '生成失败，请检查网络与 API 设置后重试。';
                 setReplyOptionsStatus(message, true);
-                toast('自动回复生成失败');
+                if (!replySuggestionsPanel?.hidden) toast('自动回复生成失败');
                 return;
             }
             latestReplyOptions = parseReplyOptions(result.fullText, styles);
-            renderReplyOptions(latestReplyOptions);
+            latestReplyKey = key;
+            renderReplyOptions(latestReplyOptions, key);
             setReplyOptionsStatus('已生成 ' + latestReplyOptions.length + ' 条回复。可编辑后发送，也可以直接选用。', false);
         }).catch(function (error) {
+            if (requestEpoch !== replyRequestEpoch) return;
+            if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
             setReplyOptionsStatus('生成失败：' + (error && error.message ? error.message : '未知错误'), true);
-            toast('自动回复生成失败');
+            if (!replySuggestionsPanel?.hidden) toast('自动回复生成失败');
         }).finally(function () {
+            if (requestEpoch !== replyRequestEpoch) return;
             generatingReplyOptions = false;
-            if (replyOptionsBtn) { replyOptionsBtn.disabled = false; replyOptionsBtn.classList.remove('is-loading'); }
+            activeReplyKey = '';
+            if (replyOptionsBtn) { replyOptionsBtn.setAttribute('aria-busy','false'); replyOptionsBtn.classList.remove('is-loading'); }
             if (refreshReplyOptions) refreshReplyOptions.disabled = false;
         });
     }
 
-    if (replyOptionsBtn) replyOptionsBtn.addEventListener('click', generateReplyOptions);
-    if (refreshReplyOptions) refreshReplyOptions.addEventListener('click', generateReplyOptions);
-    if (closeReplyOptions) closeReplyOptions.addEventListener('click', closeReplyOptionsPanel);
+    if (replyOptionsBtn) replyOptionsBtn.addEventListener('click', function () {
+        if (!replySuggestionsPanel?.hidden) closeReplyOptionsPanel();
+        else generateReplyOptions(false);
+    });
+    if (refreshReplyOptions) refreshReplyOptions.addEventListener('click', function () { generateReplyOptions(true); });
+    window.addEventListener('pagehide', function () {
+        replyPageHidden = true;
+        ++replyRequestEpoch;
+        generatingReplyOptions = false;
+        activeReplyKey = '';
+        if (replyOptionsBtn) { replyOptionsBtn.setAttribute('aria-busy','false'); replyOptionsBtn.classList.remove('is-loading'); }
+        if (refreshReplyOptions) refreshReplyOptions.disabled = false;
+        latestReplyKey = '';
+        latestReplyOptions = [];
+        if (replySuggestionsList) replySuggestionsList.textContent = '';
+        closeReplyOptionsPanel();
+    });
+    window.addEventListener('pageshow', function () { replyPageHidden = false; });
+    function canDismissReplyOptions() {
+        return !replySuggestionsPanel?.hidden && !storyEl.closest('.drawer-open') &&
+            !writingPop?.classList.contains('show') &&
+            !document.querySelector('#dateRolePicker,#dateProfileSheet,dialog[open],.edit-box');
+    }
+    function isReplyBlank(target) {
+        return target === storyEl || target === replySuggestionsPanel?.parentElement ||
+            target?.matches?.('.composer-tip,.composer-tip span');
+    }
+    var blankPress = null, blankReleased = null;
+    var dateShell = storyEl.closest('.v5-scene');
+    dateShell?.addEventListener('pointerdown', function (e) {
+        blankReleased = null;
+        blankPress = e.isPrimary && e.button === 0 && isReplyBlank(e.target) && canDismissReplyOptions() ?
+            {id:e.pointerId,x:e.clientX,y:e.clientY,scroll:storyEl.scrollTop} : null;
+    }, true);
+    dateShell?.addEventListener('pointermove', function (e) {
+        if (blankPress && e.pointerId === blankPress.id &&
+            Math.hypot(e.clientX-blankPress.x,e.clientY-blankPress.y)>8) blankPress = null;
+    }, {capture:true,passive:true});
+    dateShell?.addEventListener('pointerup', function (e) {
+        if (blankPress && e.pointerId === blankPress.id && isReplyBlank(e.target) &&
+            Math.hypot(e.clientX-blankPress.x,e.clientY-blankPress.y)<=8 &&
+            Math.abs(storyEl.scrollTop-blankPress.scroll)<2) blankReleased = performance.now();
+        blankPress = null;
+    }, true);
+    dateShell?.addEventListener('pointercancel', function () { blankPress = blankReleased = null; }, true);
+    dateShell?.addEventListener('click', function (e) {
+        if (blankReleased !== null && performance.now()-blankReleased<400 && isReplyBlank(e.target) &&
+            canDismissReplyOptions() && !window.getSelection()?.toString()) closeReplyOptionsPanel();
+        blankReleased = null;
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !canDismissReplyOptions()) return;
+        e.preventDefault();
+        closeReplyOptionsPanel(true);
+    });
 
     async function send() {
         var text = (input.value || '').trim();
@@ -4607,7 +4757,7 @@ window.__dateRoleSnow = (function(){
   var drawer = $('drawer'), scrim = $('scrim');
   var page = document.querySelector('.page.sys-root');
   if (!drawer || !page) return;
-  var D = { snow: true, haptic: true, bg: true, placeEn: 'SAPPORO / CAFE', placeZh: '札幌 / 咖啡馆', weatherEn: '-2°C / SNOW', weatherZh: '-2℃ / 雪', paperColor: '#f7f7f7', wash: 92, charColor: '#292927', userColor: '#555550', narrationColor: '#444444', lineHeight: 2.1, letterSpacing: 1.5, avatarVisible: 'yes', avatarShape: 'square', avatarSize: 36, nameSize: 13, infoGap: 12, nameColor: '#111111', frameColor: '#c0c0c0', metaZh: false, codeZh: false };
+  var D = { snow: true, haptic: true, bg: true, placeEn: 'SAPPORO / CAFE', placeZh: '札幌 / 咖啡馆', weatherEn: '-2°C / SNOW', weatherZh: '-2℃ / 雪', paperColor: '#f7f7f7', wash: 92, charColor: '#111111', userColor: '#333333', narrationColor: '#999999', lineHeight: 2.1, letterSpacing: 1.5, avatarVisible: 'yes', avatarShape: 'square', avatarSize: 36, nameSize: 13, infoGap: 12, nameColor: '#111111', frameColor: '#c0c0c0', metaZh: false, codeZh: false };
   var V5KEY = 'date_v5_scene_opts';
   function load() { try { return Object.assign({}, D, JSON.parse(localStorage.getItem(V5KEY) || '{}')); } catch (e) { return Object.assign({}, D); } }
   function save() { try { localStorage.setItem(V5KEY, JSON.stringify(S)); } catch (e) {} }
@@ -4628,7 +4778,10 @@ window.__dateRoleSnow = (function(){
     if (bm) bm.textContent = S.metaZh ? ('[ ' + S.placeZh + ' ]') : S.placeEn;
     if (wd) wd.textContent = S.metaZh ? ('[ ' + S.weatherZh + ' ]') : S.weatherEn;
     if (mb) mb.textContent = S.codeZh ? (mb.dataset.zh || '[ 离线 ]') : (mb.dataset.en || 'OFFLINE');
-    var sm = $('sceneMeta'); if (sm) sm.setAttribute('aria-pressed', String(!!S.metaZh));
+    var sm = $('sceneMeta'); if (sm) {
+      sm.setAttribute('aria-pressed', String(!!S.metaZh));
+      sm.setAttribute('aria-label', '切换地点与天气语言：' + (S.metaZh ? S.placeZh + '；' + S.weatherZh : S.placeEn + '; ' + S.weatherEn));
+    }
     if (mb) mb.setAttribute('aria-pressed', String(!!S.codeZh));
   }
   function paintSnowToggle() {
@@ -4640,10 +4793,12 @@ window.__dateRoleSnow = (function(){
     if (bg) { bg.style.display = S.bg ? '' : 'none'; bg.style.backgroundColor = S.paperColor; }
     var root = document.documentElement;
     try {
-      root.style.setProperty('--story-text-color', S.charColor || D.charColor);
-      root.style.setProperty('--story-user-color', S.userColor || D.userColor);
-      root.style.setProperty('--story-line-height', String(S.lineHeight || D.lineHeight));
-      root.style.setProperty('--story-letter-spacing', String(S.letterSpacing == null ? D.letterSpacing : S.letterSpacing) + 'px');
+      ['char','user','narration'].forEach(function (type) {
+        var field = type + 'Color', raw = S[field];
+        root.style.setProperty('--v10-' + type + '-color', /^#[0-9a-f]{6}$/i.test(raw) ? raw : D[field]);
+      });
+      root.style.setProperty('--v10-line-height', String(S.lineHeight || D.lineHeight));
+      root.style.setProperty('--v10-letter-spacing', String(S.letterSpacing == null ? D.letterSpacing : S.letterSpacing) + 'px');
       root.style.setProperty('--story-overlay-opacity', String(Math.max(0, Math.min(1, Number(S.wash == null ? D.wash : S.wash) / 100))));
       root.style.setProperty('--story-bg', S.paperColor || D.paperColor);
     } catch (_) {}
@@ -4707,7 +4862,7 @@ window.__dateRoleSnow = (function(){
   if (rc) setInterval(function () { var st = $('story'); if (st) rc.textContent = String(st.children.length).padStart(2, '0'); }, 2000);
   var presetMap = { '均衡': 'default', '细腻': 'literary', '克制': 'concise', '戏剧': 'dramatic' };
   var persMap = { '第一人称': '我', '第二人称': '你', '第三人称': '他' };
-  var initMap = { '角色': 'char', '我方': 'self', '双方': 'both' };
+  var initMap = { '角色': 'char', '我方': 'me', '双方': 'both' };
   function syncGroup(btn) { btn.parentElement.querySelectorAll('.choice').forEach(function (x) { x.setAttribute('aria-pressed', String(x === btn)); }); }
   document.querySelectorAll('.v5-scene [data-setting="preset"]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('preset', presetMap[b.dataset.option] || 'default'); syncGroup(b); }; });
   document.querySelectorAll('.v5-scene [data-value]').forEach(function (b) { b.onclick = function () { if (bridge) bridge.set('userPersona', persMap[b.dataset.value] || b.dataset.value); syncGroup(b); }; });
@@ -4775,9 +4930,10 @@ window.__dateRoleSnow = (function(){
       });
     }
     setGroup('preset', { default: '均衡', literary: '细腻', concise: '克制', dramatic: '戏剧' }[w.preset] || '均衡');
+    setGroup('initiator', { char: '角色', me: '我方', both: '双方' }[w.initiator] || '角色');
     setGroup('family', w.fontFamily || 'serif');
     setGroup('weight', String(w.fontWeight || 400));
-    setGroup('align', w.textAlign || 'left');
+    setGroup('align', w.textAlign || 'justify');
     setGroup('breakMode', w.breakMode || 'none');
     setGroup('density', w.layoutMode === 'plain' ? 'compact' : 'original');
     var fsEl = $('fontSize'); if (fsEl && w.fontSize != null) { fsEl.value = w.fontSize; var fv = $('fontValue'); if (fv) fv.textContent = Number(w.fontSize) + ' px'; }
@@ -4899,6 +5055,8 @@ window.__dateRoleSnow = (function(){
     return null;
   }
   page.addEventListener('touchstart', function (e) {
+    // A new gesture is not the compatibility click generated by the last swipe.
+    suppressClickUntil = 0;
     if (!e.touches || e.touches.length !== 1 || swipeBlocked(e.target)) { swipeStart = null; return; }
     var t = e.touches[0];
     swipeStart = { x: t.clientX, y: t.clientY, id: t.identifier, axis: null };
@@ -4929,13 +5087,16 @@ window.__dateRoleSnow = (function(){
   page.addEventListener('touchend', function (e) { endSwipe(e, false); }, { passive: true });
   page.addEventListener('touchcancel', function (e) { endSwipe(e, true); }, { passive: true });
   page.addEventListener('click', function (e) {
-    if (performance.now() < suppressClickUntil) {
+    // Preserve synthetic keyboard activation and real taps started after a swipe.
+    if (e.detail > 0 && performance.now() < suppressClickUntil) {
       e.preventDefault(); e.stopPropagation(); suppressClickUntil = 0;
     }
   }, true);
   // 桌面鼠标/触控笔兼容（触摸由上面的 touch 事件独占，避免 pointercancel 误中断）。
   page.addEventListener('pointerdown', function (e) {
-    if (e.pointerType === 'touch' || e.button !== 0 || swipeBlocked(e.target)) return;
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    suppressClickUntil = 0;
+    if (swipeBlocked(e.target)) return;
     swipeStart = { x: e.clientX, y: e.clientY, id: e.pointerId, axis: 'x' };
   });
   page.addEventListener('pointerup', function (e) {
