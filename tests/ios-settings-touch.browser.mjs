@@ -1,0 +1,95 @@
+// Settings touch regression using the real Worker request handler on loopback,
+// a synthetic account, and the built app with an active Service Worker.
+// Build first: npm run build
+// Run: node tests/ios-settings-touch.browser.mjs
+// WebKit receives DOM touch sequences without a compositor-driven scroll to
+// check the JS gesture fallback. ENGINE=chromium runs trusted touch input via
+// CDP under an Apple device profile (not an iOS device).
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import {webkit,chromium,devices} from 'playwright';
+import worker from '../worker.js';
+const engine=process.env.ENGINE||'webkit';
+const android=process.env.DEVICE==='android';
+const folder=process.env.DIST||'dist';
+const fixture={id:'MAO-TESTTESTTEST0001',username:'QA Synthetic',role:'user',status:'active'};
+const assets={async fetch(request){
+ const u=new URL(request.url);const name=u.pathname.replace(/^\//,'')||'index.html';
+ if(name.includes('..'))return new Response(null,{status:400});
+ const types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2'};
+ const type=types[name.split('.').at(-1)]||'application/octet-stream';
+ try{return new Response(await fs.readFile(folder+'/'+name),{headers:{'content-type':type,'access-control-allow-origin':'*'}})}
+ catch{return new Response(null,{status:404})}
+}};
+const env={ASSETS:assets,CLOUD_DB:{idFromName:()=>1,get:()=>({fetch:async r=>{
+ if(new URL(r.url).pathname==='/api/accounts/me')return r.headers.get('cookie')?.includes('mao_synthetic=1')?Response.json({ok:true,account:fixture}):Response.json({error:{code:'LOGIN_REQUIRED'}},{status:401});
+ return Response.json({ok:false},{status:404});
+ }})}};
+const server=http.createServer(async(req,res)=>{
+ try{const r=await worker.fetch(new Request('http://'+req.headers.host+req.url,{headers:req.headers,method:req.method}),env);
+ res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));}
+ catch(e){console.error(e);res.writeHead(500).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const browser=await (engine==='webkit'?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
+const ctx=await browser.newContext({...devices[android?'Pixel 7':process.env.DEVICE||'iPhone 13'],serviceWorkers:'allow',reducedMotion:process.env.MOTION||'no-preference'});
+try{
+ await ctx.addCookies([{name:'mao_synthetic',value:'1',url:origin}]);
+ await ctx.route(/^https?:\/\/(?!127\.0\.0\.1:)/,r=>r.abort());
+ const page=await ctx.newPage();page.setDefaultTimeout(6500);const err=[];
+ page.on('pageerror',e=>err.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&/V9 page/.test(m.text()))err.push(m.text());});
+ await page.goto(origin+'/index.html',{waitUntil:'load'});await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:18000});
+ await page.locator('[data-drag="app_settings"]').tap();
+ await page.waitForURL('**/settings/settings.html');
+ assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
+ await page.locator('.lp-item[data-idx="0"]').tap();
+ const waitIndex=async i=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes(PAGE_LABELS[i]),i);
+ await waitIndex(0);
+ const cdp=engine==='chromium'?await ctx.newCDPSession(page):null;
+ async function gesture(dx,dy,end='touchend',selector=null){
+   const rect=await page.locator('#deck').boundingBox();
+   let x=Math.round(rect.width*(dx<0?0.82:0.18)),y=76;
+   if(selector){const b=await page.locator(selector).boundingBox();x=Math.round(b.x+b.width/2);y=Math.round(b.y+b.height/2);}
+   if(cdp){
+    const send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:/End|Cancel/.test(type)?[]:[{x,y}]});
+    await send('touchStart',x,y);
+    for(let i=1;i<=8;i++){await send('touchMove',Math.round(x+dx*i/8),Math.round(y+dy*i/8));await page.waitForTimeout(17);}
+    await send(end==='touchcancel'?'touchCancel':'touchEnd',x+dx,y+dy);
+   }else{
+    await page.evaluate(async({x,y,dx,dy,end,selector})=>{
+      const deck=document.querySelector('#deck');
+      const el=selector?document.querySelector(selector):deck;
+      const fire=(type,a,b)=>{const t={identifier:21,target:el,clientX:a,clientY:b};const e=new Event(type,{bubbles:true,cancelable:true,composed:true});Object.defineProperties(e,{touches:{value:/end|cancel/.test(type)?[]:[t]},changedTouches:{value:[t]},targetTouches:{value:/end|cancel/.test(type)?[]:[t]}});el.dispatchEvent(e);};
+      fire('touchstart',x,y);
+      for(let i=1;i<=8;i++){fire('touchmove',x+dx*i/8,y+dy*i/8);await new Promise(r=>requestAnimationFrame(r));}
+      fire(end,x+dx,y+dy);
+    },{x,y,dx,dy,end,selector});
+   }
+ }
+ const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
+ await gesture(-242,1);
+ await waitIndex(1).catch(async e=>{console.log('after first horizontal gesture',await state());throw e;});
+ const expected=process.env.MOTION==='reduce'?'none':'contentIn';
+ if(!android)assert.equal((await state()).animation,expected,'swipe must keep original arrival animation');
+ for(let i=2;i<13;i++){await gesture(-242,1);await waitIndex(i).catch(async e=>{console.log('forward expected',i,await state());throw e;});const s=await state();assert.ok(s.children>2&&Math.abs(s.left-i*s.scrollWidth)<2,JSON.stringify(s));}
+ for(let i=11;i>=0;i--){await gesture(242,1);await waitIndex(i).catch(async e=>{console.log('back expected',i,await state());throw e;});}
+ await gesture(-34,140); assert.equal((await state()).idx,0,'vertical swipe must stay on current page');
+ await gesture(-170,0,'touchcancel');await waitIndex(0);
+ await page.locator('[data-v9-page="01"] #nameTrigger').tap();
+ await page.locator('[data-v9-page="01"] #glass[aria-hidden=false]').waitFor();
+ // Verify an open modal survives an attempted horizontal swipe and is
+ // still tappable without a test-driver scrollIntoView moving the deck.
+ await gesture(-192,0);
+ await waitIndex(0);
+ const close=page.locator('[data-v9-page="01"] #glassClose');
+ await close.waitFor({state:'visible'});
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('[data-v9-page="01"]').shadowRoot.getElementById('glass')).opacity==='1');
+ const box=await close.boundingBox();
+ assert.ok(box&&box.x>=0&&box.x+box.width<=await page.evaluate(()=>innerWidth));
+ await page.touchscreen.tap(box.x+box.width/2,box.y+box.height/2);
+ await page.locator('[data-v9-page="01"] #glass[aria-hidden=true]').waitFor({state:'hidden'});
+ assert.deepEqual(err,[]);
+ console.log('PASS Worker verified browser + installed SW + settings slots 01–13 both directions + vertical/cancel + active controls',engine,process.env.MOTION||'normal',await state());
+}finally{await browser.close();await new Promise(r=>server.close(r));}

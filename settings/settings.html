@@ -273,7 +273,7 @@ const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const delay=(ms,fn)=>setTimeout(fn,reduced()?0:ms);
 function warp(el){if(!el)return;el.classList.remove('warp');void el.offsetWidth;el.classList.add('warp')}
 function setActive(idx,animate=false){if(idx<0||idx>=PAGE_COUNT||idx===currentIdx)return;if(currentIdx===0&&idx!==0)accountClose();currentIdx=idx;backNum.textContent=PAGE_LABELS[idx];warp(backNum);screens.forEach((s,i)=>{s.classList.remove('anim');s.inert=i!==idx;if(i===idx&&animate&&!reduced())s.classList.add('anim')});if(idx!==1&&isKeyVisible)toggleKey()}
-deck.addEventListener('scroll',()=>{if(ticking||!opened||isAnimating)return;ticking=true;requestAnimationFrame(()=>{ticking=false;if(opened&&!isAnimating&&deck.clientWidth)setActive(Math.round(deck.scrollLeft/deck.clientWidth))})},{passive:true});
+deck.addEventListener('scroll',()=>{if(ticking||!opened||isAnimating)return;ticking=true;requestAnimationFrame(()=>{ticking=false;if(opened&&!isAnimating&&deck.clientWidth)setActive(Math.round(deck.scrollLeft/deck.clientWidth), deck.style.touchAction === 'pan-y')})},{passive:true});
 function resetLiquid(x,y,size){Object.assign(liquid.style,{transition:'none',left:x+'px',top:y+'px',width:size+'px',height:size+'px',borderRadius:'46% 54% 50% 50% / 52% 48% 54% 46%',opacity:'1'});void liquid.offsetWidth}
 function liquidMaxSize(){return Math.hypot(phone.clientWidth,phone.clientHeight)*2.4}
 function itemPosition(item){const r=item.getBoundingClientRect(),p=phone.getBoundingClientRect();return [r.left-p.left+32,Math.min(phone.clientHeight-20,Math.max(20,r.top-p.top+r.height/2))]}
@@ -724,36 +724,83 @@ function toast(){return undefined;}
     // of waiting for another scroll event that may never come.
     if (opened && currentIdx >= 0) window.setActive(currentIdx);
 
-    let touchStart = null, settleTimer = 0;
-    const passive = { passive: true, capture: true };
+    // Own only the horizontal deck gesture on Apple touch devices. WebKit
+    // can move its scrolling layer without a timely JS scroll event. Move the
+    // prepared slots with the finger and explicitly activate the settled page.
+    // Vertical scroll, controls, sliders and dialogs keep their own gestures.
+    deck.style.touchAction = 'pan-y';
+    let swipe = null;
+    const capture = { capture: true, passive: true };
+    const lockedUI = root => root?.querySelector(
+      '[aria-modal="true"][aria-hidden="false"], .subpage.active, .overlay.active, .glass.active, .holo.active, .confirm-overlay.active'
+    );
+    // A focus request inside a fixed shadow dialog can scroll the outer deck
+    // in WebKit-compatible touch paths. Do not treat that as a page swipe.
+    deck.addEventListener('scroll', () => {
+      if (isAnimating || !opened || deck.inert || !lockedUI(mounted.get(PAGE_LABELS[currentIdx]))) return;
+      const left = currentIdx * deck.clientWidth;
+      if (Math.abs(deck.scrollLeft - left) > 1) deck.scrollLeft = left;
+    }, capture);
+    const clampIndex = idx => Math.max(0, Math.min(PAGE_COUNT - 1, idx));
     deck.addEventListener('touchstart', event => {
-      clearTimeout(settleTimer);
+      if (event.touches.length !== 1) { if (swipe) swipe.cancelled = true; return; }
+      if (!opened || deck.inert || isAnimating || currentIdx < 0 || lockedUI(mounted.get(PAGE_LABELS[currentIdx]))) return;
+      const control = event.composedPath().some(el => {
+        if (!(el instanceof Element) || el === deck) return false;
+        if (el.matches('input, textarea, select, [contenteditable], [role="slider"], .range-track')) return true;
+        if (el.scrollWidth <= el.clientWidth + 1) return false;
+        return /^(auto|scroll)$/.test(getComputedStyle(el).overflowX);
+      });
+      if (control) return;
+      const touch = event.touches[0], width = deck.clientWidth;
+      if (width) swipe = { x: touch.clientX, y: touch.clientY, id: touch.identifier, idx: currentIdx,
+        width, origin: currentIdx * width, dx: 0, started: performance.now(), horizontal: false };
+    }, capture);
+    deck.addEventListener('touchmove', event => {
+      const state = swipe;
+      if (!state || state.cancelled || deck.inert || event.touches.length !== 1) return;
       const touch = event.touches[0];
-      touchStart = opened && !deck.inert && event.touches.length === 1 && touch
-        ? { x: touch.clientX, y: touch.clientY, left: deck.scrollLeft } : null;
-    }, passive);
-    const settleIosSwipe = event => {
-      const start = touchStart;
-      touchStart = null;
-      if (!start || !opened || deck.inert) return;
-      const touch = event.changedTouches[0];
-      const dx = touch ? Math.abs(touch.clientX - start.x) : 0;
-      const dy = touch ? Math.abs(touch.clientY - start.y) : 0;
-      if (event.type !== 'touchcancel' && !(dx > 18 && dx > dy) && Math.abs(deck.scrollLeft - start.left) < 2) return;
-      clearTimeout(settleTimer);
-      const until = performance.now() + 1200;
-      const sync = () => {
-        if (!opened || deck.inert) return;
-        if (!isAnimating && deck.clientWidth) {
-          const idx = Math.max(0, Math.min(PAGE_COUNT - 1, Math.round(deck.scrollLeft / deck.clientWidth)));
-          if (idx !== currentIdx) window.setActive(idx);
-        }
-        if (performance.now() < until) settleTimer = setTimeout(sync, 70);
+      if (touch.identifier !== state.id) return;
+      const dx = touch.clientX - state.x, dy = touch.clientY - state.y;
+      if (!state.horizontal) {
+        if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) { swipe = null; return; }
+        if (Math.abs(dx) < 9 || Math.abs(dx) <= Math.abs(dy)) return;
+        // A gesture already owned by the browser cannot be taken over.
+        if (!event.cancelable) { swipe = null; return; }
+        state.horizontal = true;
+        isAnimating = true;
+        deck.style.scrollSnapType = 'none';
+      }
+      if (event.cancelable) event.preventDefault();
+      state.dx = dx;
+      const destination = clampIndex(state.idx + (dx < 0 ? 1 : -1)) * state.width;
+      deck.scrollLeft = Math.min(Math.max(state.origin - dx, Math.min(destination, state.origin)), Math.max(destination, state.origin));
+    }, { capture: true, passive: false });
+    const finishSwipe = event => {
+      const state = swipe;
+      if (!state || (event.type === 'touchend' && !Array.from(event.changedTouches).some(t => t.identifier === state.id))) return;
+      swipe = null;
+      if (!state.horizontal) return;
+      const distance = Math.abs(state.dx);
+      const quick = distance >= 28 && distance / Math.max(1, performance.now() - state.started) > 0.42;
+      const change = !state.cancelled && event.type === 'touchend' && (distance >= state.width * .18 || quick);
+      const next = change ? clampIndex(state.idx + (state.dx < 0 ? 1 : -1)) : state.idx;
+      const from = deck.scrollLeft, started = performance.now();
+      const duration = reduced() ? 0 : 230;
+      const settle = now => {
+        const to = next * deck.clientWidth;
+        const t = duration ? Math.max(0, Math.min(1, (now - started) / duration)) : 1;
+        deck.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
+        if (t < 1 && opened && !deck.inert) { requestAnimationFrame(settle); return; }
+        // Activate and hydrate explicitly, even if Safari never emits scroll.
+        if (opened && !deck.inert) { deck.scrollLeft = to; window.setActive(next, change); }
+        deck.style.scrollSnapType = '';
+        isAnimating = false;
       };
-      sync();
+      settle(started);
     };
-    deck.addEventListener('touchend', settleIosSwipe, passive);
-    deck.addEventListener('touchcancel', settleIosSwipe, passive);
+    deck.addEventListener('touchend', finishSwipe, capture);
+    deck.addEventListener('touchcancel', finishSwipe, capture);
   }
   const meta = document.querySelector('meta[name="mao-account-id"]');
   window.__V9_ACCOUNT__ = { accountId: (meta && meta.content) || (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '' };

@@ -288,6 +288,25 @@ var MaskSystem = {
         }
     },
 
+    // Add an independent identity without switching the active mask. Preserve
+    // the visible single-mask profile before multi-mask precedence takes effect.
+    addMask: function (label) {
+        var name = this._str(label);
+        if (!name || name.length > 20) return null;
+        this.ensureDefault();
+        var masks = this.getMasks();
+        if (!masks.length) return null;
+        if (masks.length === 1) {
+            var effective = this.getActiveIdentity().profile;
+            this._writeIdentityToMask(masks[0], this._profileIdentity(effective));
+        }
+        var now = Date.now();
+        var id = 'mask_' + now, suffix = 0;
+        while (masks.some(function (m) { return String(m.id) === id; })) id = 'mask_' + now + '_' + (++suffix);
+        masks.push({id: id, name: name, nickname: name, persona: '', about: '', avatar: '', cover: '', updatedAt: now});
+        return this._writeCheckedIdentity([[this.MASKS_KEY, JSON.stringify(masks)]]) ? id : null;
+    },
+
     // Edit only persona aliases for the identity that opened the editor.
     // This keeps other masks, photos and profile fields intact, including empty persona.
     saveActivePersona: function (text, expectedId, expectedPersona) {
