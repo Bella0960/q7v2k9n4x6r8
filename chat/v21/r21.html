@@ -4,6 +4,7 @@
 <script src="../../shared/js/safe-area.js?v=20261218b"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script src="../../shared/js/phone/storage/media-repository.js"></script>
+<script src="../../shared/js/phone/role-avatar-library.js?v=20261117v1"></script>
 <script src="../../shared/js/phone/role-sticker-library.js"></script>
 <script src="../../shared/js/phone/ai-response-parser.js?v=20261120parser1"></script>
 <script src="../../shared/js/phone/phone_api.js"></script>
@@ -661,6 +662,15 @@ function importAvatarLibrary(){localImage(u=>{avatarRecord().library.push(`url('
 function chooseLibraryPortrait(i){confirmAction('设为当前头像？','仅影响当前样机角色。',()=>{avatarRecord().current=avatarRecord().library[i];renderAvatarArchive()})}
 function togglePairLink(){const a=avatarRecord();if(!a.paired){a.paired=true;renderAvatarArchive();return}confirmAction('解除情头配对？','只解除关联，原照片保留。',()=>{a.paired=false;renderAvatarArchive()})}
 function toggleAvatarAuto(b){const a=avatarRecord();a.auto=!a.auto;b.querySelector('.value').textContent=a.auto?'[ ON ]':'[ OFF ]'}
+// Keep the existing avatar archive and feed a successful local photograph
+// choice into the current conversation's real portrait display.
+const v21OriginalPairReplace=doPairReplace;
+window.doPairReplace=function(i){
+  const side=v13Side,src=side&&avatarRecord().library[i];
+  const result=v21OriginalPairReplace.apply(this,arguments);
+  if(src&&typeof window.v21SaveChatPortraitChoice==='function')window.v21SaveChatPortraitChoice(side,src);
+  return result;
+};
 const editRecords={};let editDraft=null;let recordMaskChoices=[];
 const originalRenderProfile=renderProfile;renderProfile=function(){originalRenderProfile();const d=editRecords[profileName];if(!d)return;$('#profileBody .profile-sheet .serif').textContent=d.name;$('#profileBody .profile-sheet .photo').style.backgroundImage=d.portrait;$('#profileBody .quote .sub').textContent=d.bio};
 function recordIsSelf(){return typeof window.MaoV21Chat==='object'&&(!profileName||String(profileName)==='Una');}
