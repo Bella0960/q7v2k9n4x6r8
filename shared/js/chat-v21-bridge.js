@@ -2240,6 +2240,67 @@
         });
       }
 
+      function liveMomentCommentBlock(state, index) {
+        var post = state && state.posts && state.posts[index];
+        var list = document.getElementById('postList');
+        var item = list && list.children[index];
+        var block = post && post.formalId && item && item.querySelector('.comments');
+        var draft = block && block.querySelector('.comment-draft');
+        var editor = block && block.querySelector('form.comment-form input');
+        return draft && editor ? { post: post, item: item, block: block, draft: draft, editor: editor } : null;
+      }
+      function clearMomentReplyChip(block) {
+        var chip = block.querySelector('.b3-reply-draft');
+        if (chip) chip.remove();
+      }
+      function paintMomentOwnComment(state, index) {
+        var live = liveMomentCommentBlock(state, index);
+        if (!live || typeof window.commentHTML !== 'function') return false;
+        var i = live.post.comments.length - 1;
+        if (i < 0) return false;
+        var hint = live.block.querySelector('.b2-hint');
+        if (hint) hint.remove();
+        live.draft.insertAdjacentHTML('beforebegin', window.commentHTML(live.post.comments[i], i));
+        live.draft.replaceChildren();
+        live.editor.value = '';
+        clearMomentReplyChip(live.block);
+        return true;
+      }
+      if (typeof window.b3Reply === 'function' && typeof window.b3CancelReply === 'function') {
+        var originalMomentReply = window.b3Reply, originalMomentCancelReply = window.b3CancelReply;
+        window.b3Reply = function (index, commentIndex) {
+          var live = liveMomentCommentBlock(window.__MAO_V21_R21_STATE__, index);
+          var comment = live && live.post.comments && live.post.comments[commentIndex];
+          if (!comment) return originalMomentReply.apply(this, arguments);
+          var post = live.post;
+          var name = typeof comment === 'string' ? comment.split(':')[0] : comment.name;
+          post.replyTo = post.replyToName = name || '评论';
+          post.replyToId = typeof comment === 'object' && comment.id ? String(comment.id) : '';
+          post.open = true;
+          live.item.classList.add('open');
+          if (typeof window.syncDrawer === 'function') window.syncDrawer(live.item);
+          clearMomentReplyChip(live.block);
+          var chip = document.createElement('div'), text = document.createElement('span'), button = document.createElement('button');
+          chip.className = 'b3-reply-draft';
+          text.textContent = '回复 ' + post.replyToName;
+          button.type = 'button';
+          button.className = 'mono';
+          button.textContent = '[ CANCEL ]';
+          button.addEventListener('click', function () { window.b3CancelReply(index); });
+          chip.append(text, button);
+          live.draft.before(chip);
+          live.editor.focus({ preventScroll: true });
+        };
+        window.b3CancelReply = function (index) {
+          var live = liveMomentCommentBlock(window.__MAO_V21_R21_STATE__, index);
+          if (!live) return originalMomentCancelReply.apply(this, arguments);
+          delete live.post.replyTo;
+          delete live.post.replyToId;
+          delete live.post.replyToName;
+          clearMomentReplyChip(live.block);
+        };
+      }
+
       document.addEventListener('click', function (event) {
         var button = event.target.closest && event.target.closest('#postList .momentbar button');
         if (!button || !/赞|LIKE/i.test(button.textContent || '')) return;
@@ -2256,6 +2317,14 @@
           var saved = runtime.setMomentLike(momentId, nextLiked);
           if (!saved.ok) throw new Error('LIKE_FAILED');
           postAtClick.likeCount = saved.post.likes;
+          // This is the formal button: prevent the prototype handler from rebuilding every card.
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          postAtClick.liked = nextLiked;
+          button.classList.toggle('liked', nextLiked);
+          button.setAttribute('aria-pressed', String(nextLiked));
+          button.textContent = '[ ' + (nextLiked ? '已赞' : '赞') + ' ]';
+          if (button.isConnected) return;
           // 样机点赞按钮会在捕获后同步重绘列表；下一拍只恢复正式头像引用，不重建动态数据。
           setTimeout(function () {
             if (document.querySelector('#p-moments.active')) {
@@ -2346,6 +2415,7 @@
             delete post.replyTo;
             delete post.replyToId;
             delete post.replyToName;
+            if (!paintMomentOwnComment(state, index))
             if (typeof window.renderPosts === 'function') window.renderPosts();
             var formalId = post.formalId;
             var commentAccount = (window.__MAO_ACCOUNT_SCOPE__ || {}).accountId;
@@ -2401,6 +2471,41 @@
           return outcome;
         } catch (error) { if (error !== publishFailure) throw error; }
       };
+      function requestOwnerMomentReplies(postId) {
+        var action = window.MomentsChatAction;
+        if (!action || !action.replyToOwnerPublication) return;
+        var account = window.__MAO_ACCOUNT_SCOPE__;
+        function hasCurrentFeed() {
+          return window.__MAO_ACCOUNT_SCOPE__ === account && account?.ready === true &&
+            document.querySelector('#p-moments.active');
+        }
+        Promise.resolve(action.replyToOwnerPublication(postId)).then(function (result) {
+          if (!hasCurrentFeed()) return;
+          var state = window.__MAO_V21_R21_STATE__;
+          var live = state && state.posts.find(function (item) { return item.formalId === postId; });
+          if (live && result.comments.length) {
+            if (!Array.isArray(live.comments)) live.comments = [];
+            var item = document.getElementById('postList')?.children[state.posts.indexOf(live)];
+            var block = item && item.querySelector('.comments');
+            var marker = block && block.querySelector('.comment-draft');
+            result.comments.forEach(function (comment) {
+              if (live.comments.some(function (entry) { return entry.id === comment.id; })) return;
+              var index = live.comments.length;
+              live.comments.push({ id: comment.id, authorId: comment.authorId, name: comment.authorName,
+                text: comment.content, own: false, replyToName: comment.replyToName });
+              if (marker && typeof window.commentHTML === 'function') {
+                block.querySelector('.b2-hint')?.remove();
+                marker.insertAdjacentHTML('beforebegin', window.commentHTML(live.comments[index], index));
+              }
+            });
+            if (!marker && typeof window.renderPosts === 'function') window.renderPosts();
+          }
+          var notice = action.ownerReplyFailureText(result);
+          if (notice) window.toast(notice);
+        }).catch(function () {
+          if (hasCurrentFeed()) window.toast('动态已发布；角色暂未回评。');
+        });
+      }
       window.__MAO_V21_PERSIST_MOMENT__ = function (post) {
         if (!post) return;
         if (post.formalId) return post.formalId;
@@ -2440,6 +2545,7 @@
             post.formalId = saved.post.id;
             post.date = momentDate(saved.post.time);
             post.imageAssetIds = saved.imageAssetIds || [];
+            if (authorId === 'me') requestOwnerMomentReplies(saved.post.id);
             return saved.post.id;
           }, function () {
             removePreview();
@@ -2452,6 +2558,7 @@
           if (savedSync && savedSync.ok) {
             post.formalId = savedSync.post.id;
             post.date = momentDate(savedSync.post.time);
+            if (authorId === 'me') requestOwnerMomentReplies(savedSync.post.id);
             return savedSync.post.id;
           }
         } catch (_) {}
@@ -2461,6 +2568,16 @@
       };
 
       window.__MAO_V21_SYNC_MOMENTS__ = syncMoments;
+
+      // Legacy composer returns via the original Moments alias, which now
+      // forwards just its publication ID into this formal timeline.
+      var momentReturn = new URL(window.location.href);
+      var publishedPostId = momentReturn.searchParams.get('publishedPostId');
+      if (momentReturn.searchParams.get('page') === 'moments' && publishedPostId) {
+        momentReturn.searchParams.delete('publishedPostId');
+        try { window.history.replaceState(window.history.state, '', momentReturn.href); } catch (_) {}
+        requestOwnerMomentReplies(publishedPostId);
+      }
 
       window.v21OpenConversation = function (id, type, name) {
         if (!id || !name) return;
