@@ -1482,7 +1482,7 @@ html[data-shell="1"] .page{max-width:560px;overflow:hidden}
   background:radial-gradient(125% 78% at 50% -6%,rgba(255,255,255,.94),rgba(249,249,249,.93) 42%,rgba(238,238,238,.96) 100%);
 }
 .page > *{position:relative;z-index:1}
-.page > .scene-bg{z-index:0}
+.page > .scene-bg{position:absolute;z-index:0}
 /* Stage 11: the snow canvas is a background layer, not a flow child.
    Without this rule it pushed header/story/composer one full viewport
    down, leaving the whole offline page blank. */
@@ -1558,7 +1558,8 @@ html[data-shell="1"] #byline .scene-quote{display:none!important}
 
 /* ---- 场景滚动区 ---- */
 html[data-shell="1"] #story.scene-scroll{
-  padding:20px var(--sys-gutter) calc(24px + var(--sys-keyboard-inset,0px))!important;
+  /* The shell has already subtracted the visual keyboard height. */
+  padding:20px var(--sys-gutter) 24px!important;
   background:transparent!important;background-image:none!important;
 }
 html[data-shell="1"] #story .msg-block{background:none!important;margin:0 0 20px!important}
@@ -1950,8 +1951,11 @@ html[data-shell="1"] .date-toast{
 /* Header B — Independent Back Row: 数值来自用户最终原稿（.scene-header/.nav-row/.back-btn/.nav-code/
    .id-row/.top-avatar-wrap/.avatar-frame(::before 01 / ::after L角标)/.top-avatar/.top-name/.scene-meta）。 */
 .v5-scene .scene-header.header-b {
-  position: absolute !important;
-  top: 0; left: 0; right: 0; z-index: 20;
+  /* Keep signed Header B fixed above the independent story scroll area.
+     Its real flow height includes safe area, current avatar size and both rows. */
+  position: relative !important;
+  flex: 0 0 auto;
+  z-index: 20;
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-start !important;
@@ -2048,6 +2052,21 @@ html[data-shell="1"] #dateForm > .v10-actions > button{background:transparent;bo
 html[data-shell="1"] #dateForm > .v10-actions > button:active{color:var(--accent)}
 /* Preserve live typography, palette and scroll controls rather than preview defaults. */
 html[data-shell="1"] #story {--story-size:var(--story-font-size,14px)}
+body.offline-v10-page {
+  /* Lower the app-owned 84×4 bar by 9px, but never into the native safe area. */
+  --mao-home-bar-bottom:calc(-6px + env(safe-area-inset-bottom,0px));
+  --mao-home-bar-hit-bottom:calc(7px + env(safe-area-inset-bottom,0px));
+}
+html[data-shell="1"] .v5-scene #dateForm {
+  padding-bottom:calc(12px + max(var(--sys-safe-bottom,0px),var(--mao-safe-bottom,0px)))!important;
+}
+html[data-shell="1"][data-shell-keyboard="open"] body.offline-v10-page :is(.maomao-global-home-indicator,.maomao-global-home-indicator-hit-target) {
+  display:none!important;
+}
+html[data-shell="1"][data-shell-keyboard="open"] .v5-scene #dateForm {padding-bottom:10px!important}
+html[data-shell="1"][data-shell-keyboard="open"] .v5-scene > :is(.scene-bg,.snow-canvas) {
+  height:max(100%,var(--mao-viewport-height,100dvh));
+}
 html[data-shell="1"] #story .v10-dialogue{
   padding:0!important;border-left:0;margin-bottom:var(--story-paragraph-gap,18px)!important;
 }
@@ -2066,7 +2085,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
 </style>
 </head>
-<body>
+<body class="offline-v10-page">
 <div class="page sys-root v5-scene">
   <div class="scene-bg" id="sceneBg" aria-hidden="true"></div>
   <canvas class="snow-canvas" id="snowCanvas" aria-hidden="true"></canvas>

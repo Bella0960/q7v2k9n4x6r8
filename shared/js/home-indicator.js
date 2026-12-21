@@ -36,7 +36,7 @@
     style.id = STYLE_ID;
     style.textContent = '.maomao-global-home-indicator {' +
       'appearance:none!important;-webkit-appearance:none!important;position:fixed!important;' +
-      'left:50%!important;bottom:calc(3px + env(safe-area-inset-bottom,0px))!important;' +
+      'left:50%!important;bottom:var(--mao-home-bar-bottom,calc(3px + env(safe-area-inset-bottom,0px)))!important;' +
       'transform:translateX(-50%)!important;display:flex;align-items:center!important;' +
       'justify-content:center!important;width:140px!important;min-width:140px!important;' +
       'max-width:140px!important;height:30px!important;min-height:30px!important;margin:0!important;' +
@@ -140,7 +140,7 @@
     hitButton.setAttribute('aria-label', '点击返回桌面');
     hitButton.setAttribute('title', '点击返回桌面');
     hitButton.style.cssText = 'appearance:none!important;-webkit-appearance:none!important;' +
-      'position:fixed!important;left:50%!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;' +
+      'position:fixed!important;left:50%!important;bottom:var(--mao-home-bar-hit-bottom,calc(16px + env(safe-area-inset-bottom,0px)))!important;' +
       'transform:translateX(-50%)!important;width:84px!important;min-width:84px!important;max-width:84px!important;' +
       'height:4px!important;min-height:4px!important;max-height:4px!important;padding:0!important;margin:0!important;' +
       'border:0!important;border-radius:999px!important;background:transparent!important;box-shadow:none!important;' +

@@ -692,7 +692,8 @@ function v15LabelText(text){const key=text.trim().replace(/^\[\s*|\s*\]$/g,'');l
  if(key==='THE QUIET BEFORE EVERYTHING.\n[ ARCHIVED BY UNA ]')return '万物之前的寂静 · 由 Una 归档';
  return labelZh(key);
 }
-function enableLabelTranslations(root=document){root.querySelectorAll('.ticket-title,.ticket-foot>span:first-child,.nav-title,.section-label>span,.sysheader>span,.matrix-grid .group,.stat small,.hero-title small,.folder-title small,.archive-link .mono,.home-index-head>span:first-child,.packet .ptop>span,.packet .pfoot>span:first-child,.file-type,.file-footer>span:first-child,.search-result>span:last-child,.role-label,.add-option .mono:not(.idx),.sheet-row>.mono:first-child,.notice-footer>span:first-child,.coverstamp,.me-hero .topline>span,.homebanner .caption .mono>span,.home-index .quiet-links small,.msg-meta,.momenttext .sub,.quote .sub,.read-head>.mono,.month,#p-moments .pad>div.mono,.packet .ptop>span:last-child,.notice-footer>span>span,.wallpaper-preview>.mono,.profile-sheet .sub,#p-home .conversation .time,#p-home .conversation .portrait>.mono,.portrait-idx,#p-offline .avatar-frame .portrait-idx,.date-divider,.notice-meta>span,.pair-label>span,.status-typing,#wordCount,.read-body .sub,.momenthead .author+.mono,.index,.swipe-badge,.packet-code,.avatar-frame .portrait-idx,.letter,.sub,.coverstamp,.meta .time,.loc-coord,.anni-date,.record-label,.sheet-row>.mono,.folder-title small:last-child,.mono.muted,.diary-note-label').forEach(el=>{
+const v15LabelSelector='.ticket-title,.ticket-foot>span:first-child,.nav-title,.section-label>span,.sysheader>span,.matrix-grid .group,.stat small,.hero-title small,.folder-title small,.archive-link .mono,.home-index-head>span:first-child,.packet .ptop>span,.packet .pfoot>span:first-child,.file-type,.file-footer>span:first-child,.search-result>span:last-child,.role-label,.add-option .mono:not(.idx),.sheet-row>.mono:first-child,.notice-footer>span:first-child,.coverstamp,.me-hero .topline>span,.homebanner .caption .mono>span,.home-index .quiet-links small,.msg-meta,.momenttext .sub,.quote .sub,.read-head>.mono,.month,#p-moments .pad>div.mono,.packet .ptop>span:last-child,.notice-footer>span>span,.wallpaper-preview>.mono,.profile-sheet .sub,#p-home .conversation .time,#p-home .conversation .portrait>.mono,.portrait-idx,#p-offline .avatar-frame .portrait-idx,.date-divider,.notice-meta>span,.pair-label>span,.status-typing,#wordCount,.read-body .sub,.momenthead .author+.mono,.index,.swipe-badge,.packet-code,.avatar-frame .portrait-idx,.letter,.sub,.coverstamp,.meta .time,.loc-coord,.anni-date,.record-label,.sheet-row>.mono,.folder-title small:last-child,.mono.muted,.diary-note-label';
+function enableLabelTranslations(root=document){const entries=Array.from(root.querySelectorAll(v15LabelSelector));if(root.matches?.(v15LabelSelector))entries.unshift(root);entries.forEach(el=>{
  if(el.children.length||el.matches('button,input,textarea,select,option,[onclick]')||el.closest('[data-en]'))return;
  if(el.closest('.scene-meta'))return;
  const value=el.textContent.trim(),previous=v15LabelState.get(el);
@@ -704,8 +705,31 @@ function enableLabelTranslations(root=document){root.querySelectorAll('.ticket-t
  const f=e=>{const current=v15LabelState.get(el);if(!current)return;e.stopPropagation();flip(el,current.en,current.zh)};el.addEventListener('click',f);if(!parentButton)el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f(e)}});
  })}
 Object.assign(labelTranslations,{'SECURE_LINE_01':'安全线路 01','SYS.04':'系统编号 04','PLAYING':'播放中','COLLECTION':'收藏','CURRENT':'当前','PAIRED':'配对','Archive Phone X':'档案设备 X','ARCHIVE / CHAT':'对话档案','PERSONA':'人设','REQUESTS':'好友申请','GROUPS':'分组','TIMELINE':'时间轴','RECORD':'记录','CHANNEL':'通道','SECURE CHANNEL / INPUT':'输入通道','INPUT':'输入','TYPE':'类型','DATE':'日期','LOCATION':'位置','GIFT':'礼物','ANNIVERSARY':'纪念日','INTIMATE PAY':'虚拟亲密付','GEN':'提词','UNPAIR':'解除配对','TAP TO REPLACE':'点击替换','SELECT NEW PORTRAIT':'选择新底片','VISUAL PREVIEW':'视觉预览','STATUS':'状态','OPTIONS':'选项','PRIVATE':'私密','PUBLIC':'公开','EXCLUDE':'不给谁看','PARTIAL':'部分可见','SYNC':'同步','RECORD_01':'记录 01','CH-01':'通道 01','YOUR_ACTION':'你的动作','NOT SET':'未设置','NARRATION':'旁白','OFFLINE':'线下','ONLINE':'线上','SCENE':'场景','LOG OUT ARCHIVE':'退出档案','SYSTEM & SETTINGS':'系统与设置','KEEP YOUR SPIRIT FREE.':'保持精神自由'});
-const syncAllDrawers=()=>$$('.folder,.home-index,.contact,.timeline-item').forEach(syncDrawer);
-const translateObserver=new MutationObserver(()=>{enableLabelTranslations();syncAllDrawers()});translateObserver.observe(document.getElementById('phone'),{childList:true,subtree:true});enableLabelTranslations();syncAllDrawers();
+const v15DrawerSelector='.folder,.home-index,.contact,.timeline-item';
+const syncAllDrawers=(root=document)=>{
+ if(root.matches?.(v15DrawerSelector))syncDrawer(root);
+ root.querySelectorAll(v15DrawerSelector).forEach(syncDrawer);
+};
+const translateObserver=new MutationObserver(records=>{
+ const stream=$('#chatStream');
+ // Keep the original whole-page behavior when another surface mutates.
+ if(!stream||records.some(record=>!stream.contains(record.target))){enableLabelTranslations();syncAllDrawers();return;}
+ // For chat-only updates, keep sibling-dependent selectors inside their
+ // message row and avoid re-reading every unrelated settings/archive drawer.
+ const roots=new Set();
+ for(const {target,addedNodes,removedNodes} of records){
+  if(target===stream){
+   const added=Array.from(addedNodes);
+   if(!removedNodes.length&&added.every(node=>node.matches?.('.msg,.date-divider,.sysnote,.status-typing'))){
+    for(const row of added)roots.add(row);
+    continue;
+   }
+   roots.clear();roots.add(stream);break;
+  }
+  roots.add(target.closest('[data-archive-message]')||target);
+ }
+ for(const root of roots){if(!root.isConnected)continue;enableLabelTranslations(root);syncAllDrawers(root);}
+});translateObserver.observe(document.getElementById('phone'),{childList:true,subtree:true});enableLabelTranslations();syncAllDrawers();
 // Existing actionable English entries keep their actions; translated static headings do not consume other actions.
 const plusObserver=new MutationObserver(()=>{const b=document.getElementById('plusBtn');if(!b)return;const open=b.classList.contains('on');b.setAttribute('aria-expanded',String(open))});plusObserver.observe(document.getElementById('plusBtn'),{attributes:true,attributeFilter:['class']});
 
