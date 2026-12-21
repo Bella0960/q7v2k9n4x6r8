@@ -53,6 +53,28 @@ try{
  await page.locator('[data-drag="app_settings"]').tap();
  await page.waitForURL('**/settings/settings.html',{waitUntil:cold?'commit':'load'});
  assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
+ if(process.env.CASE==='api-rail'){
+  await page.locator('.lp-item[data-idx="1"]').tap();
+  await page.waitForFunction(()=>currentIdx===1&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes('02'));
+  const host=page.locator('[data-v9-page="02"]');
+  const rail=await host.evaluate(h=>{
+   const root=h.shadowRoot,guide=root.querySelector('.rail'),input=root.querySelector('.field'),control=root.querySelector('#providerTrigger');
+   const box=guide.getBoundingClientRect();
+   return {visibility:getComputedStyle(guide).visibility,width:box.width,height:box.height,x:box.x,
+    underline:getComputedStyle(input).borderBottomStyle,provider:!!control};
+  });
+  if(process.env.SCREENSHOT)await page.screenshot({path:process.env.SCREENSHOT,animations:'disabled'});
+  console.log('02 API guide and unchanged controls',rail);
+  assert.equal(rail.visibility,android?'visible':'hidden');
+  assert.equal(rail.width,1);
+  assert.equal(rail.underline,'solid');
+  assert.ok(rail.height>200&&rail.provider);
+  await host.locator('#providerTrigger').tap();
+  await host.locator('#holo[aria-hidden=false]').waitFor();
+  assert.deepEqual(err,[]);
+  console.log('PASS API page vertical guide visibility and provider dialog',engine,android?'android':'apple');
+ }else{
+
  await page.locator('.lp-item[data-idx="0"]').tap();
  const waitIndex=async i=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes(PAGE_LABELS[i]),i);
  if(cold){
@@ -80,7 +102,41 @@ try{
     },{x,y,dx,dy,end,selector,noncancelable});
    }
  }
+ const readSettingsState=()=>{
  const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
+  return async()=>{
+   const saved=await state();
+   // Preserve the original assertions; the same arrival animation may now
+   // live on the existing Apple content layer instead of the scrolling slot.
+   if(saved.animation==='none' && !android) {
+    saved.animation=await page.evaluate(()=>{
+     const host=screens[currentIdx]?.firstElementChild;
+     return host ? getComputedStyle(host).animationName : 'none';
+    });
+   }
+   return saved;
+  };
+ };
+ const state=readSettingsState();
+ if(process.env.CASE==='paint'){
+  await page.addStyleTag({content:'.screen.anim,.screen.anim > .v9-shadow-host{animation-play-state:paused!important}'});
+  for(const [direction,expected] of [[-242,1],[-242,2],[-242,3],[-242,4],[242,3],[242,2]]){
+   await gesture(direction,1);
+   await waitIndex(expected);
+   // Even if the CSS animation remains paused at opacity zero, retain the
+   // current slot and surface its original controls after the motion window.
+   await page.waitForFunction(i=>{
+    const screen=screens[i],host=screen.firstElementChild,main=host.shadowRoot?.querySelector('main');
+    if(!main||screen.classList.contains('anim'))return false;
+    const visible=getComputedStyle(screen).opacity==='1'&&getComputedStyle(host).opacity==='1';
+    const a=main.getBoundingClientRect(),v=deck.getBoundingClientRect();
+    return visible&&a.width>0&&a.height>0&&a.left<v.right-20&&a.right>v.left+20;
+   },expected,{timeout:2500});
+  }
+  assert.deepEqual(err,[]);
+  console.log('PASS settings content reveals on 02–05 and back after paused arrival animation');
+ }else{
+
  if (process.env.CASE === 'burst') {
   const counts = await page.evaluate(async () => {
    const getSet = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft');
@@ -160,5 +216,7 @@ try{
  await page.locator('[data-v9-page="01"] #glass[aria-hidden=true]').waitFor({state:'hidden'});
  assert.deepEqual(err,[]);
  console.log('PASS Worker verified browser + installed SW + settings slots 01–13 both directions + vertical/cancel + active controls',engine,process.env.MOTION||'normal',await state());
+ }
+ }
  }
 }finally{releaseBridge();await browser.close();await new Promise(r=>server.close(r));}

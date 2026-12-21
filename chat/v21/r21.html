@@ -385,6 +385,21 @@ function syncChatTyping(){
     if(!typing)stream.insertAdjacentHTML('beforeend','<span class="status-typing" role="status">正在输入</span>');
   }else if(typing)typing.remove();
 }
+function markSameTextReplyRows(nodes){
+  if((window.MaoV21Chat?.current?.()?.type||state.contactType)!=='role')return;
+  const messages=state.messages[state.contact]||[];
+  const ordinary=m=>m?.from==='them'&&(!m.type||m.type==='text')&&!m.quote&&!m.translation&&!m._streaming&&!!m.text?.trim();
+  for(const node of nodes){
+    if(!node.matches('.msg.them[data-archive-message]'))continue;
+    const i=Number(node.dataset.archiveMessage),m=messages[i],prior=messages[i-1];
+    if(ordinary(m)&&ordinary(prior)&&m.turnId&&m.turnId===prior.turnId){
+      const previousRow=node.previousElementSibling;
+      if(previousRow?.matches('.msg.them[data-archive-message]')&&Number(previousRow.dataset.archiveMessage)===i-1){
+        node.dataset.sameTextTurn='1';
+      }
+    }
+  }
+}
 function renderChat(options){
   const stream=$('#chatStream');
   if(!state.contact){$('#chatName').textContent='';stream.innerHTML='<p class="list-empty">请选择一个对话。</p>';return}
@@ -398,6 +413,7 @@ function renderChat(options){
     const added=list.slice(start);
     if(added.length)stream.insertAdjacentHTML('beforeend',added.map((m,i)=>chatRowHTML(m,start+i)).join(''));
     bindArchiveMessages(Array.from(stream.children).slice(before).filter(el=>el.hasAttribute('data-archive-message')));
+    markSameTextReplyRows(Array.from(stream.children).slice(before));
     syncChatTyping();
     if(follow)scrollChat();
     return;
@@ -405,6 +421,7 @@ function renderChat(options){
   $('#chatName').textContent=state.contact;
   stream.innerHTML=list.map(chatRowHTML).join('');
   syncChatTyping();bindArchiveMessages();renderQuoteDraft();
+  markSameTextReplyRows(stream.children);
 }
 function scrollChat(){let s=$('#chatStream');s.scrollTop=s.scrollHeight}
 window.canAppendChatRows=function(){return selectedMessages===null};
@@ -1124,6 +1141,10 @@ window.v19GenerateReply=function(){
 
 <style>
 /* R03 / preserve the approved paper layout; only exceptional content wraps. */
+/* A single reply may be split into several text bubbles. Keep the approved
+   gaps at turn boundaries and tighten only siblings from that same reply. */
+#p-chat #chatStream:not([style*="gap:"]) > .msg.them[data-same-text-turn="1"]{margin-top:-12px}
+
 #p-chat .msg,#p-chat .msg-body,#p-chat .file-ticket,#p-chat .ticket-main,#p-chat .quoted-message{min-width:0;overflow-wrap:anywhere}
 #p-chat .quoted-message{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 #p-chat .archive-selection{gap:8px;flex-wrap:wrap}
