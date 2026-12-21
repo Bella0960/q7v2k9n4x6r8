@@ -429,6 +429,22 @@ function syncChatTyping(){
     if(!typing)stream.insertAdjacentHTML('beforeend','<span class="status-typing" role="status">正在输入</span>');
   }else if(typing)typing.remove();
 }
+// Some old import paths carried the original formal MID and time but not
+// turnId. Recover the spacing only when the formal formatter's encoded
+// turn, base time and consecutive bubble positions all agree. Do not modify
+// stored messages or infer that independent messages belong together.
+function r21SameOrdinaryTextTurn(message,prior){
+  if(message.turnId||prior.turnId)return !!message.turnId&&message.turnId===prior.turnId;
+  const parse=item=>{
+    if(typeof item.mid!=='string')return null;
+    const match=/^m([1-9]\d{12})-(turn_[a-z0-9]+_[a-z0-9]{1,6})-(0|[1-9]\d{0,2})$/.exec(item.mid);
+    if(!match)return null;
+    const index=Number(match[3]);
+    return Number(item.time)===Number(match[1])+index?{base:match[1],turn:match[2],index}:null;
+  };
+  const current=parse(message),previous=parse(prior);
+  return !!(current&&previous&&current.base===previous.base&&current.turn===previous.turn&&current.index===previous.index+1);
+}
 function markSameTextReplyRows(nodes){
   if((window.MaoV21Chat?.current?.()?.type||state.contactType)!=='role')return;
   const messages=state.messages[state.contact]||[];
@@ -436,7 +452,7 @@ function markSameTextReplyRows(nodes){
   for(const node of nodes){
     if(!node.matches('.msg.them[data-archive-message]'))continue;
     const i=Number(node.dataset.archiveMessage),m=messages[i],prior=messages[i-1];
-    if(ordinary(m)&&ordinary(prior)&&m.turnId&&m.turnId===prior.turnId){
+    if(ordinary(m)&&ordinary(prior)&&r21SameOrdinaryTextTurn(m,prior)){
       const previousRow=node.previousElementSibling;
       if(previousRow?.matches('.msg.them[data-archive-message]')&&Number(previousRow.dataset.archiveMessage)===i-1){
         node.dataset.sameTextTurn='1';
