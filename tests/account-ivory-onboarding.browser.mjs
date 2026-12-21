@@ -101,6 +101,78 @@ async function screen(page, id, width) {
   assert.ok(dims.scroll <= width && dims.inner === width, JSON.stringify(dims));
   assert.ok(dims.hero > 0, 'original hero must load locally');
 }
+async function assertQuietDialogClose(page, selector) {
+  const close = page.locator(selector);
+  assert.equal(await close.getAttribute('aria-label'), '关闭');
+  const styles = await close.evaluate(button => {
+    // Check chrome in the resting state; a keyboard focus ring is separate.
+    button.blur();
+    const css = getComputedStyle(button);
+    const box = button.getBoundingClientRect();
+    const glyph = button.querySelector('svg');
+    const glyphBox = glyph?.getBoundingClientRect();
+    return {
+      width: box.width, height: box.height, borderWidth: css.borderTopWidth,
+      borderColor: css.borderTopColor, background: css.backgroundColor,
+      outlineWidth: css.outlineWidth, outlineColor: css.outlineColor, outlineStyle: css.outlineStyle, color: css.color,
+      glyphWidth: glyphBox?.width, glyphHeight: glyphBox?.height,
+      glyphBox: glyph?.getAttribute('viewBox'), text: button.textContent.trim()
+    };
+  });
+  assert.ok(styles.width >= 44 && styles.height >= 44, JSON.stringify(styles));
+  assert.equal(styles.background, 'rgba(0, 0, 0, 0)');
+  assert.ok(styles.borderWidth === '0px' || styles.borderColor === 'rgba(0, 0, 0, 0)', JSON.stringify(styles));
+  assert.ok(styles.outlineStyle === 'none' || styles.outlineWidth === '0px' || styles.outlineColor === 'rgba(0, 0, 0, 0)', JSON.stringify(styles));
+  assert.doesNotMatch(styles.color, /^rgb\(0, (?:0, 238|122, 255)\)$/);
+  assert.equal(styles.glyphBox, '0 0 16 16');
+  assert.ok(styles.glyphWidth > 0 && styles.glyphWidth <= 16 && styles.glyphHeight > 0 && styles.glyphHeight <= 16);
+  assert.equal(styles.text, '');
+  await close.click();
+}
+
+async function checkFriendlyEntry(page, width) {
+  const welcome = page.locator('#welcomePanel');
+  assert.doesNotMatch(await welcome.innerText(), /同一入口|独立账号/);
+  const register = welcome.locator('[data-panel="registerPanel"]');
+  assert.doesNotMatch(await register.innerText(), /[→➜➝➞›»]/);
+  assert.equal(await register.locator('.ivory-arrow').count(), 0);
+
+  const contact = welcome.locator('#welcomeCreatorContact');
+  assert.equal((await contact.innerText()).trim(), '联系作者');
+  assert.doesNotMatch(await contact.evaluate(el => getComputedStyle(el).color), /^rgb\(0, (?:0, 238|122, 255)\)$/);
+  await contact.click();
+  const contactDialog = page.locator('#creatorContactDialog');
+  await contactDialog.waitFor({ state: 'visible' });
+  assert.match(await contactDialog.innerText(), /如果我有两颗心脏/);
+  assert.match(await contactDialog.innerText(), /\b5549576442\b/);
+  await assertQuietDialogClose(page, '#closeCreatorContact');
+  await contactDialog.waitFor({ state: 'hidden' });
+
+  await welcome.locator('[data-panel="loginPanel"]').click();
+  await screen(page, 'loginPanel', width);
+  const login = page.locator('#loginPanel');
+  assert.match(await login.innerText(), /测试版。请使用测试账号登录，不要使用正式版密码。/);
+  // Hidden owner bootstrap markup can remain in the DOM; normal users never see it.
+  assert.doesNotMatch(await login.innerText(), /\bQA\b|原管理员/);
+  await login.locator('[data-panel="welcomePanel"]').click();
+  await screen(page, 'welcomePanel', width);
+
+  await register.click();
+  await screen(page, 'registerPanel', width);
+  await page.locator('#registerPanel [data-legal]').click();
+  const legal = page.locator('#legalDialog');
+  await legal.waitFor({ state: 'visible' });
+  const author = legal.locator('.legal-creator');
+  assert.match(await author.innerText(), /小红书/);
+  assert.match(await author.innerText(), /如果我有两颗心脏/);
+  assert.match(await author.innerText(), /\b5549576442\b/);
+  assert.match(await legal.innerText(), /专属邀请码/);
+  await assertQuietDialogClose(page, '#closeLegal');
+  await legal.waitFor({ state: 'hidden' });
+  await page.locator('#registerPanel [data-panel="welcomePanel"]').click();
+  await screen(page, 'welcomePanel', width);
+}
+
 async function register(page) {
   await button(page, '#welcomePanel [data-panel="registerPanel"]');
   await page.locator('#registerForm [name="username"]').fill(pending.username);
@@ -125,6 +197,9 @@ try {
     const f = await fixture({ qa: true, width });
     const { page, calls } = f;
     await screen(page, 'welcomePanel', width);
+    assert.equal(await page.locator('.footer-divider').textContent(), '');
+    assert.equal(await page.locator('.footer-divider svg, .footer-divider img').count(), 0);
+    if ([375, 430, 768].includes(width)) await checkFriendlyEntry(page, width);
     await register(page);
     await screen(page, 'invitePanel', width);
     assert.equal(await page.locator('#pendingAccountId').textContent(), pending.id);

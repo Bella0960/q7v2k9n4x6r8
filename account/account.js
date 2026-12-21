@@ -208,7 +208,7 @@
         status.initialized === false;
       if (link) {
         link.hidden = !canQaSetup;
-        link.textContent = '设置 QA 独立账号密码';
+        link.textContent = '设置测试账号密码';
       }
       syncRegistrationAvailability();
       syncLoginAvailability();
@@ -216,19 +216,19 @@
       if (subtitle && delegatedIdentity) {
         const isolated = reportedDelegated && status.qaIdentityCore === true;
         subtitle.textContent = isolated
-          ? 'QA 测试版：使用原管理员用户名或永久 ID，以及为 QA 单独设置的密码。不要输入正式版密码。'
+          ? '测试版。请使用测试账号登录，不要使用正式版密码。'
           : '用你原来的 MAO 账号登录，不需要重复注册。';
         subtitle.classList.toggle('qa-login-hint', isolated);
       }
       if (delegatedIdentity && !delegatedSignInReady) {
         setError('loginError', isKnownQaHost && !reportedDelegated
-          ? 'QA 身份状态异常，已暂停登录。不要输入正式版密码或重新注册。'
+          ? '登录暂时不可用，请稍后再试。不要输入正式版密码。'
           : canQaSetup
-            ? 'QA 独立身份服务已就绪。请先点击「设置 QA 独立账号密码」，不要使用正式版密码。'
-            : 'QA 独立身份服务尚未就绪，登录暂时暂停，请勿输入正式版密码。');
+            ? '请先设置测试账号密码，不要使用正式版密码。'
+            : '登录暂时不可用，请稍后再试。不要输入正式版密码。');
       } else if (isKnownQaHost) {
         const errorText = String(byId('loginError')?.textContent || '');
-        if (/^QA (身份服务连接失败|独立身份服务|身份状态异常)/.test(errorText)) setError('loginError');
+        if (/^(登录暂时不可用|请先设置测试账号密码)/.test(errorText)) setError('loginError');
       }
     } catch {
       if (epoch !== statusEpoch) return;
@@ -239,7 +239,7 @@
         syncRegistrationAvailability();
         syncLoginAvailability();
         statusRetryFailures += 1;
-        setError('loginError', 'QA 身份服务连接失败，正在自动重试。登录暂时暂停，请勿提交密码。');
+        setError('loginError', '登录暂时不可用，正在重新连接。请稍候。');
       }
     } finally {
       statusCheckInFlight = false;
@@ -261,7 +261,7 @@
       const link = byId('creatorBootstrapLink');
       if (link) link.hidden = true;
       syncLoginAvailability();
-      setError('loginError', 'QA 身份服务连接失败，登录暂时暂停，请勿提交密码。');
+      setError('loginError', '登录暂时不可用，请稍后再试。');
       scheduleStatusRetry();
     });
     window.addEventListener('online', retryQaIdentityOnForeground);
@@ -333,8 +333,12 @@
       else dialog.setAttribute('open', '');
     });
   });
-  byId('closeLegal').addEventListener('click', () => byId('legalDialog').close());
-  byId('confirmLegal').addEventListener('click', () => byId('legalDialog').close());
+  function closeDialog(dialog) {
+    if (typeof dialog.close === 'function') dialog.close();
+    else dialog.removeAttribute('open');
+  }
+  byId('closeLegal').addEventListener('click', () => closeDialog(byId('legalDialog')));
+  byId('confirmLegal').addEventListener('click', () => closeDialog(byId('legalDialog')));
 
   document.querySelectorAll('[data-password-toggle]').forEach(button => {
     button.addEventListener('click', () => {
@@ -349,12 +353,14 @@
   });
 
   const creatorContactDialog = byId('creatorContactDialog');
-  byId('creatorContactButton').addEventListener('click', () => {
+  function openCreatorContact() {
     if (typeof creatorContactDialog.showModal === 'function') creatorContactDialog.showModal();
     else creatorContactDialog.setAttribute('open', '');
-  });
-  byId('closeCreatorContact').addEventListener('click', () => creatorContactDialog.close());
-  byId('confirmCreatorContact').addEventListener('click', () => creatorContactDialog.close());
+  }
+  byId('creatorContactButton').addEventListener('click', openCreatorContact);
+  byId('welcomeCreatorContact').addEventListener('click', openCreatorContact);
+  byId('closeCreatorContact').addEventListener('click', () => closeDialog(creatorContactDialog));
+  byId('confirmCreatorContact').addEventListener('click', () => closeDialog(creatorContactDialog));
 
   byId('sendEmailCodeButton').addEventListener('click', async () => {
     if (!registrationAvailable() || busy || sendCooldown > 0) return;
@@ -383,7 +389,7 @@
   byId('registerForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (!registrationAvailable()) {
-      setError('registerError', 'QA 测试版不允许重复注册，请使用原账号登录。');
+      setError('registerError', '暂时无法创建账号。如果已有账号，请直接登录。');
       return;
     }
     if (busy) return;
@@ -456,7 +462,7 @@
   byId('loginForm').addEventListener('submit', async event => {
     event.preventDefault();
     if (delegatedIdentity && !delegatedSignInReady) {
-      setError('loginError', 'QA 身份服务尚未就绪，请勿提交密码。');
+      setError('loginError', '登录暂时不可用，请稍后再试。');
       return;
     }
     if (busy) return;

@@ -7,8 +7,8 @@
   <meta name="description" content="MAO 独立账号入口 · 象牙花笺">
   <title>MAO · 象牙花笺</title>
   <link rel="stylesheet" href="/account/account.css?v=20261220-ivory-auth">
-  <link rel="stylesheet" href="/account/ivory-entry.css?v=20261220-ivory-auth">
-  <script src="/account/account.js?v=20261220-ivory-auth" defer></script>
+  <link rel="stylesheet" href="/account/ivory-entry.css?v=20261221-ivory-qa-visual">
+  <script src="/account/account.js?v=20261221-ivory-qa-visual" defer></script>
 </head>
 <body>
   <main id="ivoryApp" class="account-shell app ivory-entry" data-view="welcome">
@@ -34,9 +34,9 @@
       </div>
       <div class="actions">
         <section class="panel welcome-panel view" id="welcomePanel">
-  <button class="primary-button" type="button" data-panel="registerPanel" hidden>创建新账号 <span aria-hidden="true" class="ivory-arrow">→</span></button>
+  <button class="primary-button" type="button" data-panel="registerPanel" hidden>创建新账号</button>
   <button class="text-button" type="button" data-panel="loginPanel">已有账号 · 登录</button>
-  <div class="ivory-welcome-admin"><span aria-hidden="true">✳</span><span>同一入口 · 独立账号</span></div>
+  <button class="creator-contact-link welcome-creator-contact" type="button" id="welcomeCreatorContact">联系作者</button>
 </section>
         <section class="panel form-panel view" id="registerPanel" hidden>
       <button class="back-button" type="button" data-panel="welcomePanel" aria-label="返回">返回</button>
@@ -110,7 +110,7 @@
           <p class="form-error" id="qaEnrollmentStatus" role="status"></p>
         </form>
       </details>
-      <a class="text-button" id="creatorBootstrapLink" href="/account/bootstrap.html" hidden>设置 QA 独立账号密码</a>
+      <a class="text-button" id="creatorBootstrapLink" href="/account/bootstrap.html" hidden>设置测试账号密码</a>
       </div>
     </section>
         <section class="panel form-panel view" id="invitePanel" hidden>
@@ -156,22 +156,23 @@
       <button class="text-button" type="button" data-panel="loginPanel">返回登录</button>
     </section>
       </div>
-      <footer class="footer" aria-label="花笺装饰"><div class="footer-divider" aria-hidden="true">✳</div></footer>
+      <footer class="footer" aria-label="花笺装饰"><div class="footer-divider" aria-hidden="true"></div></footer>
     </div>
   </main>
-  <dialog id="legalDialog" class="legal-dialog">
-    <button class="dialog-close" type="button" id="closeLegal" aria-label="关闭">×</button>
+  <dialog id="legalDialog" class="legal-dialog" aria-labelledby="legalTitle">
+    <button class="dialog-close" type="button" id="closeLegal" aria-label="关闭"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9m0-9-9 9"/></svg></button>
     <div class="eyebrow">MAO · ACCESS POLICY</div>
-    <h2>授权说明</h2>
+    <h2 id="legalTitle">授权说明</h2>
     <p>MAO 使用资格仅由创作者本人授权。创建账号不代表获得使用资格，必须通过绑定该账号的专属邀请码验证。</p>
     <p>禁止对 MAO 使用资格进行二次转售、出租、转让或以其他方式向未获授权者提供。</p>
-    <p>未经授权购买资格的用户，请联系创作者本人核实处理。邀请码不得转交给绑定对象以外的账号使用。</p>
+    <p>如需核实授权，请联系创作者。邀请码仅限绑定账号使用，不得转交。</p>
+    <p class="legal-creator">小红书：<strong>如果我有两颗心脏</strong><br>小红书 ID：<strong>5549576442</strong></p>
     <button class="primary-button" type="button" id="confirmLegal">我已了解</button>
   </dialog>
   <dialog id="creatorContactDialog" class="legal-dialog" aria-labelledby="creatorContactTitle">
-    <button class="dialog-close" type="button" id="closeCreatorContact" aria-label="关闭">×</button>
+    <button class="dialog-close" type="button" id="closeCreatorContact" aria-label="关闭"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9m0-9-9 9"/></svg></button>
     <div class="eyebrow">CONTACT CREATOR</div>
-    <h2 id="creatorContactTitle">联系创作者</h2>
+    <h2 id="creatorContactTitle">联系作者</h2>
     <p>小红书作者：<strong>如果我有两颗心脏</strong>。在小红书搜索 ID <strong>5549576442</strong>，认准这个昵称。</p>
     <button class="primary-button" type="button" id="confirmCreatorContact">我知道了</button>
   </dialog>
