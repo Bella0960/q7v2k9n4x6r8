@@ -27,7 +27,8 @@ const topics = [
   ['记忆空间显示成段回忆', 'beta-memory-episodes', /原聊天记录仍在 INDEX.*确认后才会使用.*整理结果先待确认/],
   ['赴约的叙事与对白', 'beta-offline-v10-story', /中文引号独立显示.*灰色斜体旁白.*向右滑打开左侧设置/],
   ['赴约正文不再压住顶栏', 'beta-offline-clearance', /正文和空白提示从顶栏下方显示.*不改手机系统手势条/],
-  ['聊天标签刷新减少整页重扫', 'beta-chat-label-scope', /不再反复检查整个页面.*点按切换语言/]
+  ['聊天标签刷新减少整页重扫', 'beta-chat-label-scope', /不再反复检查整个页面.*点按切换语言/],
+  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/]
 ];
 try {
   const context = await browser.newContext({
@@ -51,7 +52,7 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /应用自己的底部返回横条下移/);
+  assert.match(await activeText.textContent(), /未绑定.*上传我的照片.*不改全站头像/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

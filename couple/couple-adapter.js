@@ -3,12 +3,12 @@
  * 真原稿：our-space-enhanced-preview-v2.html（2026-12-18 最终增强原稿）
  * 本文件只做三件事：
  *   1. 把原稿展示接到正式角色 / 正式存储键（沿用上一版情侣空间的角色隔离键，不覆盖历史档案）
- *   2. 把原稿的编辑资料、共同心愿、双人同频邀请接到正式业务与聊天历史原子写入
+ *   2. 保留个人资料、心愿和邀请入口；没有可验证的正式邀请服务时，不虚报发送或绑定。
  *   3. 补齐返回真实桌面、写失败提示与旧内置头像过滤
  *
  * 正式存储键（与旧版保持完全一致）：
  *   maoer_couple_profile_<roleId> / _bucket_ / _moments_ / _msgs_ / _checkin_ / _mood_
- * 原稿自带的预览键 maoer_our_space_profile_v1 / _wishes_v1 / _invite_v1 仅由原稿代码触碰，
+ * 原稿自带的预览键 maoer_our_space_profile_v1 / _wishes_v1 不作为正式邀请凭证，
  * 本适配层不把正式资料写入全局预览键，避免不同角色串档。
  */
 (function () {
@@ -164,8 +164,10 @@
     return sharedRoles().filter(function (r) { return String(r.id) === String(id); })[0] || null;
   }
 
-  var partnerId = validatedRoleId(profileRaw.partnerId) || roleId || '';
-  var partnerRole = roleById(partnerId);
+  // The active role selects only the local archive and a possible invitation
+  // addressee, not a partner. This build has no authenticated couple service;
+  // a legacy partnerId, preview key or chat message is not a decision receipt.
+  var recipientRole = roleById(roleId);
 
   /* ---------------- 头像：只认安全协议，剔除旧内置动物头像 ---------------- */
   function isRetiredBuiltinAvatar(src) {
@@ -198,15 +200,14 @@
   function avatarOf(which) {
     var me = myProfile();
     if (which === 'me') return safeAvatar(profileRaw.myAvatar || me.avatar || me.avatarUrl || me.photo || '');
-    var roleAvatar = partnerRole ? (partnerRole.avatar || partnerRole.avatarUrl || partnerRole.photo || '') : '';
-    return safeAvatar(profileRaw.taAvatar || roleAvatar);
+    return safeAvatar(recipientRole && (recipientRole.avatar || recipientRole.avatarUrl || recipientRole.photo));
   }
 
   function displayNames() {
     var me = myProfile();
     var myName = String(me.nickname || me.name || '我').trim() || '我';
-    var roleName = partnerRole
-      ? (String(partnerRole.nickname || partnerRole.name || partnerRole.displayName || 'TA').trim() || 'TA')
+    var roleName = recipientRole
+      ? (String(recipientRole.nickname || recipientRole.name || recipientRole.displayName || 'TA').trim() || 'TA')
       : 'TA';
     return {
       meName: myName,
@@ -264,11 +265,82 @@
   var portraitAEl = document.querySelector('.p-aki .portrait');
   var portraitBEl = document.querySelector('.p-una .portrait');
   var togetherStrong = document.querySelector('.days-left strong');
+  var editionLabel = document.querySelector('.top-deco span');
   var progressEl = document.querySelector('.progress-fill');
   var nextTargetEl = document.querySelector('.info-text > div:last-child');
 
+  // Private personal portrait: no profile, role, invitation or chat write.
+  var ownPortrait = '';
+  var ownPortraitAccount = '';
+  var ownPortraitBusy = false;
+  var ownPortraitPickerRevision = 0;
+  function activePortraitAccount() {
+    var scope = window.__MAO_ACCOUNT_SCOPE__;
+    return scope && scope.ready && /^MAO-[A-Z0-9]{12,24}$/.test(scope.accountId || '')
+      ? scope.accountId : '';
+  }
+  function portraitDbOpen() {
+    return new Promise(function (resolve, reject) {
+      var request = indexedDB.open('mao-couple-personal-portrait', 1);
+      request.onupgradeneeded = function () { request.result.createObjectStore('personal'); };
+      request.onsuccess = function () { resolve(request.result); };
+      request.onerror = request.onblocked = reject;
+    });
+  }
+  function portraitDisk(account, next) {
+    return portraitDbOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        try {
+          if (!account || activePortraitAccount() !== account) { db.close(); reject(); return; }
+          var saving = typeof next === 'string';
+          var tx = db.transaction('personal', saving ? 'readwrite' : 'readonly');
+          var store = tx.objectStore('personal');
+          var request = saving ? store.put(next, account) : store.get(account);
+          tx.onabort = tx.onerror = function () { db.close(); reject(); };
+          tx.oncomplete = function () { db.close(); resolve(request.result); };
+        } catch (error) { db.close(); reject(error); }
+      });
+    });
+  }
+  function isOwnPortrait(value) {
+    return typeof value === 'string' && value.length <= 546160 &&
+      /^data:image\/jpeg;base64,[a-z0-9+/=]+$/i.test(value);
+  }
+  function makeOwnPortrait(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\/(?:jpeg|png|webp)$/i.test(file.type) || file.size > 12*1024*1024) { reject(); return; }
+      var image = new Image(), reader = new FileReader();
+      image.onerror = function () { reject(); };
+      image.onload = function () {
+        try {
+          var w = image.naturalWidth, h = image.naturalHeight;
+          if (!w || !h || w*h > 32000000) throw Error();
+          var canvas = document.createElement('canvas');
+          var scale = Math.min(1, 768/Math.max(w,h));
+          canvas.width = Math.max(1, Math.round(w*scale)); canvas.height = Math.max(1, Math.round(h*scale));
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#dedede'; ctx.fillRect(0,0,canvas.width,canvas.height);
+          ctx.drawImage(image,0,0,canvas.width,canvas.height);
+          for (var quality = 0.9; quality >= 0.49; quality -= 0.1) {
+            var result = canvas.toDataURL('image/jpeg',quality);
+            if (isOwnPortrait(result)) { resolve(result); return; }
+          }
+          reject();
+        } catch (error) { reject(error); }
+      };
+      // FileReader gives WebKit a stable snapshot of the picker file; no
+      // temporary object URL or native file handle survives the decode.
+      reader.onerror = reader.onabort = function () { reject(); };
+      reader.onload = function () {
+        if (typeof reader.result !== 'string') { reject(); return; }
+        image.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function renderPortraits() {
-    [[portraitAEl, avatarOf('me')], [portraitBEl, avatarOf('partner')]].forEach(function (pair) {
+    [[portraitAEl, avatarOf('me')], [portraitBEl, '']].forEach(function (pair) {
       var el = pair[0];
       if (!el) return;
       if (pair[1]) {
@@ -279,37 +351,29 @@
         el.style.backgroundColor = '#dedede';
       }
     });
+    if (portraitAEl && activePortraitAccount() === ownPortraitAccount && isOwnPortrait(ownPortrait)) {
+      portraitAEl.style.backgroundImage = 'url("' + ownPortrait + '")';
+    }
   }
 
   function renderDisplay() {
     var names = displayNames();
     if (nameAEl) nameAEl.textContent = names.a;
-    if (nameBEl) nameBEl.textContent = names.b;
-    if (metaAEl) metaAEl.textContent = String(profileRaw.nickA || names.a).toUpperCase() + ' / ' + (profileRaw.startDate ? String(profileRaw.startDate).slice(0, 4) : 'OUR STORY');
-    if (metaBEl) metaBEl.textContent = String(profileRaw.nickB || names.b).toUpperCase() + ' / ' + (profileRaw.startDate ? String(profileRaw.startDate).slice(0, 4) : 'OUR STORY');
-
-    var days = daysTogether();
-    if (togetherStrong) {
-      togetherStrong.innerHTML = String(days) + ' <span style="font-size:10px;font-weight:400;color:var(--muted)">DAYS</span>';
-    }
-    if (progressEl) progressEl.style.width = Math.min(100, (days / 520) * 100) + '%';
+    if (nameBEl) nameBEl.textContent = '未绑定';
+    if (metaAEl) metaAEl.textContent = String(profileRaw.nickA || names.a).toUpperCase() + ' / MY PROFILE';
+    if (metaBEl) metaBEl.textContent = 'NOT CONNECTED';
+    if (editionLabel) editionLabel.textContent = 'LOVE LOG / UNBOUND';
+    if (togetherStrong) togetherStrong.textContent = '—';
+    if (progressEl) progressEl.style.width = '0%';
     if (nextTargetEl) {
       var spans = nextTargetEl.querySelectorAll('span');
       if (spans.length > 1) {
-        spans[0].textContent = 'NEXT TARGET';
-        if (profileRaw.anniversary) {
-          var n = daysToAnniversary();
-          spans[1].textContent = n === 0 ? 'ANNIVERSARY TODAY' : (n == null ? '520 DAYS' : 'ANNIVERSARY · ' + n + ' DAYS');
-        } else {
-          spans[1].textContent = '520 DAYS';
-        }
+        spans[0].textContent = 'STATUS';
+        spans[1].textContent = '未绑定';
       }
     }
     var quote = $('typingQuote');
-    if (quote) {
-      if (profileRaw.nickA || profileRaw.nickB) quote.setAttribute('aria-label', [profileRaw.nickA, profileRaw.nickB].filter(Boolean).join(' × '));
-      else quote.removeAttribute('aria-label');
-    }
+    if (quote) { quote.style.visibility = 'hidden'; quote.setAttribute('aria-hidden', 'true'); }
     renderPortraits();
   }
 
@@ -321,6 +385,48 @@
 
   /* ---------------- 双人资料编辑：接到角色隔离正式档 ---------------- */
   var editOverlay = $('editOverlay');
+
+  function mountOwnPortraitPicker() {
+    var account = activePortraitAccount();
+    var close = $('editClose');
+    if (!account || !close || !editOverlay) return;
+    var actions = document.createElement('div');
+    var upload = document.createElement('button');
+    upload.type = 'button'; upload.className = 'edit-close';
+    upload.textContent = '[ 上传我的照片 ]';
+    upload.setAttribute('aria-label','上传我的照片，仅此浏览器的情侣空间可见');
+    var picker = document.createElement('input');
+    picker.type = 'file'; picker.accept = 'image/jpeg,image/png,image/webp'; picker.hidden = true;
+    close.parentNode.insertBefore(actions,close);
+    actions.appendChild(upload); actions.appendChild(close); actions.appendChild(picker);
+    function cancelPending() { ++ownPortraitPickerRevision; }
+    close.addEventListener('click',cancelPending);
+    editOverlay.addEventListener('click',function(event){if(event.target===editOverlay)cancelPending();});
+    upload.addEventListener('click',function(){if (!ownPortraitBusy && activePortraitAccount() === account) picker.click();});
+    picker.addEventListener('change',function(){
+      var file = picker.files && picker.files[0]; picker.value = '';
+      if (!file || ownPortraitBusy || activePortraitAccount() !== account) return;
+      var revision = ++ownPortraitPickerRevision;
+      ownPortraitBusy = true; upload.disabled = true;
+      makeOwnPortrait(file).then(function(next){
+        if (revision !== ownPortraitPickerRevision || !editOverlay.classList.contains('active') ||
+            activePortraitAccount() !== account) return;
+        return portraitDisk(account,next).then(function(){
+          if (activePortraitAccount() !== account) return;
+          ownPortraitAccount = account; ownPortrait = next; renderPortraits();
+          toast('照片已保存 · 仅此浏览器可见');
+        },function(){toast('照片未保存 · 请检查本机存储空间');});
+      },function(){toast('照片无法读取 · 请选择 12 MB 以内的 JPG、PNG 或 WebP');})
+        .then(function(){ownPortraitBusy=false; upload.disabled=false;},function(){ownPortraitBusy=false; upload.disabled=false;});
+    });
+    var initialRevision = ownPortraitPickerRevision;
+    portraitDisk(account).then(function(value){
+      if (ownPortraitPickerRevision === initialRevision && activePortraitAccount() === account && isOwnPortrait(value)) {
+        ownPortraitAccount = account; ownPortrait = value; renderPortraits();
+      }
+    }).catch(function(){});
+  }
+  mountOwnPortraitPicker();
 
   function fillEditor() {
     var names = displayNames();
@@ -359,9 +465,9 @@
         nickB: String($('profileNickB').value || '').trim(),
         bioB: String($('profileBioB').value || '').trim(),
         startDate: $('profileStartDate').value || '',
-        anniversary: $('profileAnniversary').value || '',
-        partnerId: validatedRoleId(profileRaw.partnerId) || roleId
+        anniversary: $('profileAnniversary').value || ''
       });
+      if (!Object.prototype.hasOwnProperty.call(storedProfile, 'partnerId')) delete next.partnerId;
       if (isRetiredBuiltinAvatar(next.myAvatar)) next.myAvatar = '';
       if (isRetiredBuiltinAvatar(next.taAvatar)) next.taAvatar = '';
       if (next.startDate && next.startDate > todayISO()) {
@@ -370,8 +476,6 @@
       }
       if (!write(K.profile, next)) return;
       profileRaw = next;
-      partnerId = validatedRoleId(profileRaw.partnerId) || roleId;
-      partnerRole = roleById(partnerId);
       renderDisplay();
       renderArchive();
       renderInviteIdentity();
@@ -539,12 +643,7 @@
     });
 
     var rows = [];
-    if (canStore && partnerRole) {
-      var pname = profileRaw.nickB || partnerRole.nickname || partnerRole.name || 'TA';
-      rows.push(makeLogRow('双人同频状态', '已绑定 · ' + pname, true));
-    } else {
-      rows.push(makeLogRow('双人同频状态', '未绑定', true));
-    }
+    rows.push(makeLogRow('双人同频状态', '未绑定', false));
 
     var momentList = moments.filter(function (x) { return x && typeof x === 'object' && String(x.text || '').trim(); })
       .slice().sort(function (a, b) { return String(b.created || '').localeCompare(String(a.created || '')); });
@@ -572,7 +671,7 @@
     rows.forEach(function (row) { drawerContent.appendChild(row); });
   }
 
-  /* ---------------- 双人同频邀请：留在原稿请柬里，发送走正式聊天原子写入 ---------------- */
+  /* ---------------- 双人同频邀请：保留草稿与入口，不走预览或普通聊天伪装发送 ---------------- */
   function paintInviteAvatar(el, name, avatar, fallback) {
     if (!el) return;
     el.textContent = '';
@@ -588,7 +687,7 @@
   function renderInviteIdentity() {
     var names = displayNames();
     var myName = String(profileRaw.nickA || names.a).trim() || '我';
-    var partnerName = String(profileRaw.nickB || names.b).trim() || 'TA';
+    var partnerName = recipientRole ? names.roleName : '未选定接收方';
     var meAvatar = avatarOf('me');
     var partnerAvatar = avatarOf('partner');
     if ($('inviteNameMe')) $('inviteNameMe').textContent = myName.toUpperCase();
@@ -598,58 +697,12 @@
     return { me: { name: myName, avatar: meAvatar }, partner: { name: partnerName, avatar: partnerAvatar } };
   }
 
-  function chatHistoryUnsafe(partner) {
-    try {
-      var direct = localStorage.getItem('chat_history_' + partner);
-      if (direct != null) {
-        var parsed = JSON.parse(direct);
-        if (!Array.isArray(parsed)) return true;
-      }
-    } catch (e) { return true; }
-    return false;
-  }
-
-  window.maomaoSendChatMessage = function () {
-    return new Promise(function (resolve) {
-      if (!canStore || !partnerId) { resolve(false); return; }
-      var partner = partnerId;
-      var atomic = window.ChatHistoryAtomic;
-      var precheck;
-      if (atomic && typeof atomic.chatHistorySafe === 'function') {
-        try { precheck = Promise.resolve(atomic.chatHistorySafe(partner, null, [])); }
-        catch (e) { precheck = Promise.resolve(false); }
-      } else {
-        precheck = Promise.resolve(true);
-      }
-      precheck.then(function (atomicSafe) {
-        if (chatHistoryUnsafe(partner) || !atomicSafe) {
-          console.warn('[Couple] partner chat history corrupted or unavailable; skipping invitation write');
-          resolve(false);
-          return;
-        }
-        if (!atomic || typeof atomic.appendIf !== 'function') { resolve(false); return; }
-        var message = {
-          role: 'user',
-          text: '♡ 邀请你绑定我们的情侣空间，从此以后，我们的纪念日、回忆、心愿清单，都存在这里啦。',
-          time: Date.now(),
-          type: 'text'
-        };
-        atomic.appendIf(partner, message, null, []).then(function (saved) {
-          resolve(!!(saved && saved.ok));
-        }).catch(function (error) {
-          console.error('[Couple] partner invitation history persistence failed:', error);
-          resolve(false);
-        });
-      }).catch(function () { resolve(false); });
-    });
-  };
-
   var previousOpenInvite = window.openInvite;
   if (typeof previousOpenInvite === 'function') {
     window.openInvite = function () {
       var result = previousOpenInvite.apply(this, arguments);
       renderInviteIdentity();
-      if ($('inviteStatus')) $('inviteStatus').textContent = 'INVITATION READY · WAITING TO SEND';
+      if ($('inviteStatus')) $('inviteStatus').textContent = '邀请草稿 · 未发送';
       var btn = $('transmitBtn');
       if (btn) {
         btn.textContent = '[ SEAL & SEND ]';
@@ -661,14 +714,15 @@
     };
   }
 
-  var previousTransmitInvite = window.transmitInvite;
-  if (typeof previousTransmitInvite === 'function') {
-    window.transmitInvite = function () {
-      var result = previousTransmitInvite.apply(this, arguments);
-      renderInviteIdentity();
-      return result;
-    };
-  }
+  // Do not call either the signed prototype's auto-binding timer or its
+  // preview/live bridge wrapper. Neither can verify a deliverable invitation.
+  window.transmitInvite = function (btn) {
+    if ($('inviteStatus')) $('inviteStatus').textContent = '邀请暂不可用，未发送';
+    if (btn) {
+      btn.textContent = '[ RETRY ]';
+      btn.classList.remove('waiting');
+    }
+  };
 
   /* ---------------- 启动 ---------------- */
   renderDisplay();

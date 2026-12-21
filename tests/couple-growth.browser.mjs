@@ -18,7 +18,7 @@ try {
     await new Promise(resolve => setTimeout(resolve, 180));
   }
   assert.equal(ready, true);
-  browser = await chromium.launch(process.env.EDGE_TEST ? { channel: 'msedge' } : { headless: true, args: ['--no-sandbox'] });
+  browser = await chromium.launch(process.env.EDGE_TEST ? { channel: 'msedge' } : { headless: true, executablePath:process.env.CHROMIUM_PATH||undefined,args: ['--no-sandbox'] });
   for (const width of [375, 390, 430]) {
     const ctx = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     let stage = 'route';
@@ -91,7 +91,7 @@ try {
       await page.locator('.log-item', { hasText: '发送双人同频邀请' }).click();
       await page.waitForFunction(() => document.getElementById('inviteOverlay').classList.contains('active'));
       await page.locator('#transmitBtn').click();
-      await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === 'NOT SENT · CHAT DELIVERY FAILED');
+      await page.waitForFunction(() => document.getElementById('inviteStatus').textContent === '邀请暂不可用，未发送');
       assert.equal(await page.locator('#transmitBtn').textContent(), '[ RETRY ]');
       assert.equal(await page.evaluate(() => localStorage.getItem('chat_history_qa-B')), '{corrupt-chat',
         'corrupt chat history must never be replaced by an empty synthetic list');
