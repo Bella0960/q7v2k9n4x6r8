@@ -1,0 +1,79 @@
+/* Account-local presentation only. Media, themes and the independent own
+   avatar preference remain the source of truth and are never rewritten. */
+(function (global) {
+  'use strict';
+  var key = 'mao_chat_ui_grayscale';
+  var screen = document.currentScript && document.currentScript.getAttribute('data-mao-chat-surface');
+  var phone = document.getElementById('phone');
+  if (!phone || (screen !== 'r21' && screen !== 'home')) return;
+  var button = null;
+  phone.setAttribute('data-mao-chat-gray-surface', screen);
+
+  function preference() {
+    try {
+      var value = global.localStorage.getItem(key);
+      return value === '0' || value === '1' ? value : '';
+    } catch (_) { return ''; }
+  }
+  function paint() {
+    var value = preference();
+    var state = global.__MAO_V21_R21_STATE__;
+    var isChat = screen === 'home' || !!state && (state.page === 'home' || state.page === 'chat');
+    // An unset preference preserves the current UI, including legacy baked
+    // colors. An explicit off removes those ordinary-media appearance filters.
+    if (isChat && value) phone.setAttribute('data-mao-chat-gray-active', value);
+    else phone.removeAttribute('data-mao-chat-gray-active');
+    if (!button) return;
+    button.setAttribute('aria-checked', value === '1' ? 'true' : 'false');
+    button.querySelector('.value').textContent = value === '1' ? '[ ON ]' : '[ OFF ]';
+  }
+  function mountPersonalRow() {
+    if (screen !== 'r21') return;
+    var next = phone.querySelector('#p-me .timeline .setting-row[data-i="03"]');
+    if (!next || !next.firstElementChild || next.firstElementChild.textContent.trim() !== '摇一摇') return;
+    var previous = next.previousElementSibling;
+    if (!previous || previous.getAttribute('data-i') !== '01') return;
+    button = next.cloneNode(true);
+    button.removeAttribute('onclick');
+    button.setAttribute('data-i', '02');
+    button.setAttribute('role', 'switch');
+    button.setAttribute('aria-label', '灰度滤镜');
+    button.firstElementChild.textContent = '灰度滤镜';
+    button.addEventListener('click', function () {
+      var value = preference() === '1' ? '0' : '1';
+      try {
+        global.localStorage.setItem(key, value);
+        if (preference() !== value) throw new Error('STORAGE_UNAVAILABLE');
+        paint();
+      } catch (_) {
+        if (typeof global.toast === 'function') global.toast('灰度滤镜未能保存，请重试');
+      }
+    });
+    next.parentNode.insertBefore(button, next);
+    var drawerRows = next.parentNode;
+    drawerRows.setAttribute('data-mao-chat-gray-personal', '');
+    [previous, button, next].forEach(function (row) {
+      // Text, not an absolutely-positioned pseudo-element, so every label
+      // and its index can participate in the same typographic baseline.
+      var index = document.createElement('span');
+      index.className = 'mao-chat-gray-index';
+      index.setAttribute('aria-hidden', 'true');
+      index.textContent = row.getAttribute('data-i');
+      row.insertBefore(index, row.firstElementChild);
+    });
+  }
+  mountPersonalRow();
+  if (screen === 'r21') {
+    // Same-document routes keep all view DOM mounted; watch only the real
+    // Chat and Home visibility attributes, not message-list mutations.
+    var observer = new MutationObserver(paint);
+    ['p-chat', 'p-home'].forEach(function (id) {
+      var page = document.getElementById(id);
+      if (page) observer.observe(page, {attributes: true, attributeFilter: ['aria-hidden']});
+    });
+  }
+  paint();
+  global.addEventListener('pageshow', paint);
+  global.addEventListener('focus', paint);
+  global.addEventListener('storage', paint);
+})(window);

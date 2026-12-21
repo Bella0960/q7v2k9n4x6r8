@@ -63,13 +63,51 @@ try{
     await tap(page.locator('#deckUi > #backBtn'));
     await page.waitForFunction(()=>!opened&&!isAnimating);
    }
+   // Inspect the actual animation on its owning layer. A busy WebKit process
+   // can skip a whole frame window, so sample fixed points then resume playback.
+   await page.evaluate(idx=>{
+    window.entrySamples=[];
+    const section=screens[idx], apple=deck.hasAttribute('data-mao-apple-paint');
+    const layer=apple||idx===0?section.firstElementChild:section;
+    if(reduced())return;
+    const observer=new MutationObserver(()=>{
+     if(!section.classList.contains('anim')||(apple&&deck.inert))return;
+     const motion=layer.getAnimations().find(a=>a.animationName==='contentIn');
+     if(!motion)return;
+     observer.disconnect();
+     motion.pause();
+     for(const t of [0,100,480,650]){
+      motion.currentTime=t;
+      const css=getComputedStyle(layer);
+      entrySamples.push([css.animationName,Number(css.opacity),css.transform]);
+     }
+     motion.currentTime=0;
+     motion.play();
+    });
+    observer.observe(section,{attributes:true,attributeFilter:['class']});
+   },i);
    await tap(page.locator('.lp-item[data-idx="'+i+'"]'));
    await waitIndex(i);
    const host=page.locator('.screen[data-integrated-page="'+key+'"] .v9-shadow-host');
    const m=await host.evaluate(h=>{const r=h.getBoundingClientRect(); const section=h.closest('.screen');
     return {w:r.width,h:r.height,buttons:h.shadowRoot?.querySelectorAll('button').length,inert:section.inert,animation:getComputedStyle(section).animationName};});
    assert.ok(m.w>50&&m.h>100&&m.buttons>2&&!m.inert, JSON.stringify(m));
-   if(i>0) assert.equal(m.animation,reduced?'none':'contentIn');
+   if(reduced){
+    assert.equal(m.animation,'none');
+    assert.equal(await host.evaluate(h=>getComputedStyle(h).animationName),'none');
+   }else{
+    await page.waitForFunction(()=>entrySamples.length===4);
+    const frames=await page.evaluate(()=>entrySamples);
+    console.log(key,'timeline',JSON.stringify(frames));
+    assert.ok(frames.every(f=>f[0]==='contentIn'));
+    assert.ok(frames[0][1]<frames[1][1]&&frames[1][1]<frames[2][1]&&frames[2][1]<frames[3][1]);
+    if(!android)assert.ok(frames[0][1]>=.7);
+    // 01's signed header clearance pins :host transform:none!important.
+    if(i===0)assert.ok(frames.every(f=>f[2]==='none'));
+    else assert.notEqual(frames[1][2],frames[2][2]);
+    assert.equal(frames[3][1],1);
+    m.animation=frames[0][0];
+   }
    const button=host.locator(action);
    if(panel) {
     await tap(button);

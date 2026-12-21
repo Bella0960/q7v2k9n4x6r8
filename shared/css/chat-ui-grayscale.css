@@ -1,0 +1,53 @@
+/* Paint the existing chat surfaces rather than filtering #phone or the
+   full route compositor. The composer and dialogs keep their containing blocks. */
+#phone[data-mao-chat-gray-active="1"] #p-chat > *,
+#phone[data-mao-chat-gray-active="1"] #p-home > *,
+#phone[data-mao-chat-gray-active="1"] > #overlay > .overlay-content,
+#phone[data-mao-chat-gray-active="1"] > #matrix > .overlay-content,
+#phone[data-mao-chat-gray-active="1"] > #drawer > .drawer-scroll,
+#phone[data-mao-chat-gray-active="1"] > #lyricSheet > * {
+  filter: grayscale(1);
+}
+#phone[data-mao-chat-gray-active="1"] #p-chat.r3-wallpaper-active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: inherit;
+  background-position: inherit;
+  background-size: inherit;
+  background-repeat: inherit;
+  filter: grayscale(1);
+}
+
+/* An explicit off restores ordinary media colors inside chat only. Keep the
+   pre-existing avatar selectors and their separate account preference. */
+#phone[data-mao-chat-gray-active="0"] #p-chat .paperpic > .photo,
+#phone[data-mao-chat-gray-active="0"] #p-chat .sticker-image,
+#phone[data-mao-chat-gray-active="0"] #overlayContent .chat-sticker-grid img,
+#phone[data-mao-chat-gray-active="0"] #overlayContent .b1-sticker-preview,
+#phone[data-mao-chat-gray-active="0"] #overlayContent .fullphoto:not([data-mao-own-avatar]),
+#phone[data-mao-chat-gray-active="0"] #p-home .homebanner .photo,
+#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .homebanner .photo,
+#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .dw-photo,
+#phone[data-mao-chat-gray-active="0"][data-mao-chat-gray-surface="home"] .cover-opt {
+  filter: none;
+}
+
+/* Only Personal Functions: reproduce the existing 22px index column, right
+   alignment, borders and height; place digits on the same real text baseline. */
+#p-me [data-mao-chat-gray-personal] > .setting-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) max-content;
+  align-items: baseline;
+  column-gap: 0;
+  padding-left: 0;
+}
+#p-me [data-mao-chat-gray-personal] > .setting-row::before {
+  content: none;
+}
+#p-me [data-mao-chat-gray-personal] .mao-chat-gray-index {
+  color: #aaa;
+  font: 7px var(--mono);
+}
