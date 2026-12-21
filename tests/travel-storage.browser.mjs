@@ -13,6 +13,10 @@ try {
   browser = await chromium.launch();
   for (const width of [375, 390, 430]) {
     const page = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+    // This gate verifies local persistence, not the availability of the
+    // third-party artwork renderer. A stalled image can hold navigation's
+    // load event and abort the gate before any storage assertion runs.
+    await page.route('https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?**', route => route.abort());
     await page.addInitScript(() => {
       const write = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
@@ -30,6 +34,8 @@ try {
     await page.evaluate(() => { window.ignoreTravelWrites = false; });
     await favorite.tap();
     assert.equal(await favorite.innerText(), '★');
+    const savedFavorites = await page.evaluate(() => JSON.parse(localStorage.getItem('maomao_dream_travel_v1')).favorites);
+    assert.equal(savedFavorites.length, 1, 'successful tap must write exactly one favorite');
     await page.reload();
     await page.locator('button[data-detail]:visible').first().tap();
     assert.equal(await favorite.innerText(), '★');
