@@ -3471,6 +3471,32 @@
       bind04(root);
     }
     if (key === '05') {
+      var avatarRuntime = window.MaoAvatarAppearance;
+      var motionRow = root.getElementById('motionSwitch')?.closest('.row');
+      if (avatarRuntime && motionRow && !root.getElementById('ownAvatarGraySwitch')) {
+        motionRow.insertAdjacentHTML('afterend',
+          '<div class="row"><div class="row-head"><span class="row-name">我的头像灰滤镜</span>' +
+          '<div class="switch-wrap"><span class="switch-state" id="ownAvatarGrayState" aria-hidden="true"></span>' +
+          '<button class="switch" id="ownAvatarGraySwitch" type="button" role="switch" aria-label="我的头像灰滤镜" aria-describedby="ownAvatarGrayHint"></button>' +
+          '</div></div><span class="row-note" id="ownAvatarGrayHint">关闭后，本人及当前面具头像显示原色；不改头像文件。</span></div>');
+        var avatarToggle = root.getElementById('ownAvatarGraySwitch');
+        var avatarState = root.getElementById('ownAvatarGrayState');
+        var paintAvatarSwitch = function () {
+          var enabled = avatarRuntime.isEnabled();
+          avatarToggle.classList.toggle('on', enabled);
+          avatarToggle.setAttribute('aria-checked', String(enabled));
+          avatarState.textContent = enabled ? 'ON' : 'OFF';
+        };
+        avatarToggle.addEventListener('click', function () {
+          if (!avatarRuntime.setEnabled(!avatarRuntime.isEnabled())) {
+            toast(root, '头像滤镜未保存，请重试');
+          }
+          paintAvatarSwitch();
+        });
+        window.addEventListener('mao:avatar-appearance', paintAvatarSwitch);
+        window.addEventListener('pageshow', paintAvatarSwitch);
+        paintAvatarSwitch();
+      }
       // 字体预设保存：中文家族 + 英文数字家族 + 字重 → 全局运行时消费
       var fontsSave = root.querySelector('#fontsPage [data-save-close]');
       if (fontsSave) fontsSave.addEventListener('click', function () {

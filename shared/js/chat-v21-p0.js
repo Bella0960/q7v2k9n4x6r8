@@ -2128,6 +2128,120 @@
       var me = document.querySelector('#p-me .me-hero .name'); if (me) me.textContent = profileName();
       var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
     }
+    // Formal profile photos override only the existing avatar surface. Pair B
+    // is a per-conversation asset, not the user's global profile photo.
+    var chatPortraitPaint = null;
+    function resolvedPortrait(sources) {
+      return safeAvatar(sources && (sources.avatar || sources.avatarUrl || sources.avatar_url || sources.portrait));
+    }
+    function applyPaintedPortrait(node, src) {
+      var photo = node.querySelector('.photo');
+      if (!photo) return;
+      if (src) {
+        photo.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
+        photo.setAttribute('data-mao-formal-portrait', '');
+      } else if (photo.hasAttribute('data-mao-formal-portrait')) {
+        photo.style.removeProperty('background-image');
+        photo.removeAttribute('data-mao-formal-portrait');
+      }
+    }
+    function portraitOverrides(roleId) {
+      var saved = readJSON(settingStorageKey(roleId), {});
+      return (saved && saved.chatPortraitImages) || {};
+    }
+    function appliedPortraitPairKey(roleId) {
+      try {
+        var pair = window.RoleAvatarLibrary && window.RoleAvatarLibrary.getChatPairDisplayedUserSelection(roleId);
+        return pair && pair.assetId && pair.pairId ? pair.pairId + ':' + pair.assetId : '';
+      } catch (_) { return ''; }
+    }
+    window.v21SaveChatPortraitChoice = function (side, cssImage) {
+      var active = activeConversation();
+      if (!active || active.type !== 'role' || ['left','right','current'].indexOf(side) < 0) return;
+      // The existing photo picker supplies a local Blob URL; never load
+      // remote CSS or a preset as an uploaded chat portrait.
+      var match = /^url\(['"]?(blob:[^'")]+|data:image\/[^'")]+)['"]?\)$/i.exec(String(cssImage || ''));
+      if (!match) return;
+      var roleId = String(active.id), pairAtPick = appliedPortraitPairKey(roleId);
+      var img = new Image();
+      img.onload = function () {
+        var current = activeConversation();
+        if (!current || current.type !== 'role' || String(current.id) !== roleId ||
+            appliedPortraitPairKey(roleId) !== pairAtPick) return;
+        try {
+          var canvas = document.createElement('canvas');
+          var scale = Math.min(1, 256 / Math.max(img.naturalWidth, img.naturalHeight));
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          var saved = readJSON(settingStorageKey(roleId), {});
+          if (!saved || typeof saved !== 'object' || Array.isArray(saved)) saved = {};
+          var choices = Object.assign({}, portraitOverrides(roleId));
+          choices[side === 'right' ? 'self' : 'role'] = { url: canvas.toDataURL('image/jpeg', .86), pair: pairAtPick };
+          saved.chatPortraitImages = choices;
+          if (!writeJSON(settingStorageKey(roleId), saved)) throw new Error('storage');
+          refreshVisibleChatPortraits();
+          toast('聊天头像已保存，仅用于这段对话');
+        } catch (_) { toast('聊天头像未保存，请重试'); }
+      };
+      img.onerror = function () { toast('头像图片未能打开'); };
+      img.src = match[1];
+    };
+
+    function getChatPortraitDisplay(active, from) {
+      var roleId = String(active.id);
+      var cached = chatPortraitPaint;
+      if (cached && cached.roleId === roleId && Number.isInteger(from)) return cached;
+      if (!cached || cached.roleId !== roleId) {
+        cached = {roleId: roleId, key: '', pair: '', self: '', role: ''};
+        chatPortraitPaint = cached;
+      }
+      var base = selfProfile(), effective = base;
+      try {
+        if (window.MaskSystem && typeof window.MaskSystem.getEffectiveProfile === 'function') {
+          effective = window.MaskSystem.getEffectiveProfile(base);
+        }
+      } catch (_) {}
+      cached.self = resolvedPortrait(effective);
+      cached.role = resolvedPortrait(roleById(roleId) || active.entity);
+      var library = window.RoleAvatarLibrary;
+      var selection = function () {
+        try { return library && library.getChatPairDisplayedUserSelection(roleId); }
+        catch (_) { return null; }
+      };
+      var selected = selection();
+      var key = selected && selected.assetId && selected.pairId ? selected.pairId + ':' + selected.assetId : '';
+      var overrides = portraitOverrides(roleId);
+      cached.ownPick = overrides.self && overrides.self.pair === key ? safeAvatar(overrides.self.url) : '';
+      cached.rolePick = overrides.role && overrides.role.pair === key ? safeAvatar(overrides.role.url) : '';
+      if (key !== cached.key) {
+        cached.key = key;
+        cached.pair = '';
+        if (key && typeof library.toDataUrl === 'function') {
+          var ticket = {};
+          cached.ticket = ticket;
+          Promise.resolve().then(function () { return library.toDataUrl(selected.assetId); }).then(function (r) {
+            var current = activeConversation(), latest = selection();
+            if (chatPortraitPaint !== cached || cached.ticket !== ticket ||
+                !current || current.type !== 'role' || String(current.id) !== roleId ||
+                !latest || latest.assetId !== selected.assetId || latest.pairId !== selected.pairId) return;
+            cached.pair = r && r.ok && /^data:image\//i.test(r.value || '') ? safeAvatar(r.value) : '';
+            document.querySelectorAll('#chatStream .msg.me .chat-avatar-mini').forEach(function (portrait) {
+              applyPaintedPortrait(portrait, cached.pair || cached.self);
+              if (cached.ownPick) applyPaintedPortrait(portrait, cached.ownPick);
+            });
+          }).catch(function () {});
+        }
+      }
+      return cached;
+    }
+    function refreshVisibleChatPortraits() {
+      if (document.querySelector('#p-chat.active')) updateChatChrome();
+    }
+    window.addEventListener('pageshow', refreshVisibleChatPortraits);
+    window.addEventListener('focus', refreshVisibleChatPortraits);
+    window.addEventListener('storage', function () { refreshVisibleChatPortraits(); });
+
     // formal chat chrome
     function updateChatChrome(from) {
       var active = activeConversation();
@@ -2137,8 +2251,12 @@
       var displayName = (alias && alias.roleAlias) || active.name;
       if (nameEl && nameEl.textContent !== displayName) nameEl.textContent = displayName;
       if (alias) {
+        var images = getChatPortraitDisplay(active, from);
         var paintPortrait = function (portrait, row) {
           var mine = row.classList.contains('me');
+          applyPaintedPortrait(portrait, mine ? images.pair || images.self : images.role);
+          var chosen = mine ? images.ownPick : images.rolePick;
+          if (chosen) applyPaintedPortrait(portrait, chosen);
           var remark = mine ? alias.myAlias : alias.roleAlias;
           var base = mine ? '我的头像' : '角色头像';
           portrait.setAttribute('aria-label', remark ? base + '：' + remark : base);
