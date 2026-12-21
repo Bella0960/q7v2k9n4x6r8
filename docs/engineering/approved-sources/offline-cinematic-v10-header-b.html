@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Offline Cinematic V10 · Scene Index · Header B</title>
+<style>
+:root{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--faint:#C0C0C0;--line:#EAEAEA;--accent:#886060;--serif:'Songti SC','SimSun',serif;--mono:'Courier New',monospace;--story-size:14px;--story-gap:35px}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{background:#E0E0E0;display:flex;justify-content:center;font-family:sans-serif}
+button,input,textarea{font:inherit}
+button{color:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible{outline:1px solid #777;outline-offset:3px}
+input,textarea{outline:none;box-shadow:none}
+input:focus,textarea:focus{border-bottom-color:#333!important}
+.phone{width:100%;max-width:400px;height:100vh;height:100dvh;max-height:850px;background:var(--paper);position:relative;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 50px rgba(0,0,0,.1)}
+.scene-bg{position:absolute;inset:0;background-image:url('https://images.unsplash.com/photo-1478719059408-592965723cbc?q=80&w=800');background-size:cover;background-position:center;filter:grayscale(100%) contrast(1.1) opacity(.08);z-index:0;pointer-events:none}
+#snowCanvas{position:absolute;inset:0;z-index:50;pointer-events:none}
+.page-content{position:relative;z-index:20;display:flex;flex-direction:column;height:100%;min-height:0}
+
+/* ===== 顶部：方案 B ===== */
+.scene-header{position:absolute;top:0;left:0;right:0;padding:calc(20px + env(safe-area-inset-top)) 25px 15px;display:flex;flex-direction:column;gap:14px;z-index:60;pointer-events:none}
+.scene-header>*{pointer-events:auto}
+.nav-row{display:flex;justify-content:space-between;align-items:center;min-height:24px}
+.back-btn{font:9px var(--mono);letter-spacing:1px;color:var(--muted);background:none;border:0;padding:0;min-height:32px;cursor:pointer;text-align:left;white-space:nowrap;transition:color .25s}
+.back-btn:active{color:var(--accent)}
+.nav-code{font:8px var(--mono);letter-spacing:1.4px;color:var(--faint);background:none;border:0;padding:0;min-height:24px;white-space:nowrap;cursor:pointer;transition:color .25s}
+.nav-code:active{color:var(--accent)}
+.id-row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top-avatar-wrap{min-width:0;display:flex;align-items:center;gap:12px;cursor:pointer;background:none;border:0;text-align:left}
+.avatar-frame{flex-shrink:0;position:relative;width:36px;height:36px;padding:2px;border:1px solid var(--faint)}
+.avatar-frame:before{content:'01';position:absolute;top:-10px;left:0;font:6px var(--mono);color:var(--faint);letter-spacing:1px}
+.avatar-frame:after{content:'';position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-top:1px solid var(--faint);border-right:1px solid var(--faint)}
+.top-avatar{width:100%;height:100%;background:#d5d5d5 url('https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=100') center/cover;filter:grayscale(100%) contrast(1.1)}
+.top-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:13px var(--serif);color:var(--ink);letter-spacing:1px;text-shadow:0 1px 2px var(--paper)}
+.scene-meta{flex-shrink:0;max-width:48%;overflow-wrap:anywhere;font:8px var(--mono);color:var(--accent);letter-spacing:1px;display:flex;flex-direction:column;gap:5px;text-align:right;cursor:pointer;background:rgba(247,247,247,.6);padding:6px;border-radius:2px;border:0}
+.scene-meta span{border-bottom:1px dashed transparent;white-space:nowrap}
+.scene-meta:active span{border-bottom-color:var(--accent)}
+
+.scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:132px 25px 180px;display:flex;flex-direction:column;gap:var(--story-gap);scrollbar-width:none;touch-action:pan-y}
+.scroll::-webkit-scrollbar{display:none}
+
+/* 旁白 / 动作融合块：保留原灰斜体与左细线 */
+.narration-wrap{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.narration-idx{font:7px var(--mono);color:var(--faint);letter-spacing:1px}
+.narration{font:italic calc(var(--story-size) - 3px)/2 var(--mono);color:var(--muted);letter-spacing:.5px;padding-left:10px;border-left:1px solid var(--faint);cursor:pointer;text-align:justify;overflow-wrap:anywhere;white-space:pre-wrap}
+.narration:active{color:var(--accent)}
+
+/* 角色对话：保留宋体正文，文本带引号 */
+.dialogue{display:flex;flex-direction:column;gap:6px;max-width:85%;cursor:pointer;transition:transform .2s;flex-shrink:0}
+.dialogue:active{transform:translateX(4px)}
+.dialogue.me{align-self:flex-end;align-items:flex-end}
+.dialogue.me:active{transform:translateX(-4px)}
+.meta{display:flex;align-items:baseline;gap:10px;font:7px var(--mono);color:var(--faint)}
+.meta .name{color:var(--ink);font-weight:600;letter-spacing:1px;font-size:8px}
+.meta .channel{color:var(--faint);font-size:6px}
+.meta .time{color:var(--faint);font-size:6px}
+.text{font:var(--story-size)/2.1 var(--serif);color:var(--ink);letter-spacing:1.5px;text-align:justify;white-space:pre-wrap;overflow-wrap:anywhere}
+.dialogue.me .text{text-align:right;color:var(--body)}
+
+.composer-area{position:absolute;bottom:0;left:0;right:0;padding:10px 25px calc(20px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;gap:10px;background:linear-gradient(to top,var(--paper) 80%,transparent)}
+.reply-options{display:flex;flex-direction:column;gap:12px;max-height:0;overflow:hidden;opacity:0;visibility:hidden;transition:max-height .4s cubic-bezier(.34,1.56,.64,1),opacity .3s,margin .3s}
+.reply-options.open{max-height:240px;opacity:1;visibility:visible;margin-bottom:10px;overflow:auto}
+.option-item{font:13px/1.6 var(--serif);color:var(--body);letter-spacing:1px;padding:10px 12px;border:1px dashed var(--line);border-radius:2px;cursor:pointer;background:rgba(255,255,255,.6);text-align:left}
+.option-item:active{color:var(--accent);background:transparent}
+.composer-tip{font:7px var(--mono);color:var(--faint);letter-spacing:2px;display:flex;justify-content:space-between}
+.composer{display:flex;align-items:center;gap:15px}
+.composer input{flex:1;min-width:0;border:none;background:transparent;border-bottom:1px solid var(--faint);font:13.5px var(--serif);color:var(--ink);padding:6px 0;letter-spacing:1px}
+.composer input:focus{border-bottom-color:var(--ink)}
+.action-group{display:flex;align-items:center;gap:8px;font:10px var(--mono);color:var(--ink);letter-spacing:1px}
+.action-group span{color:var(--muted)}
+.action-btn{background:transparent;border:none;font:10px var(--mono);letter-spacing:1px;padding:0;min-height:30px}
+.action-btn:active{color:var(--accent)}
+
+/* 左侧隐藏目录 */
+.scrim{position:absolute;inset:0;background:rgba(40,40,40,.09);z-index:79;opacity:0;visibility:hidden;transition:opacity .32s,visibility .32s;border:0}
+.drawer{position:absolute;inset:0 auto 0 0;width:79%;max-width:316px;z-index:80;background:rgba(247,247,247,.96);backdrop-filter:blur(16px);border-right:1px solid #dedede;transform:translateX(-101%);visibility:hidden;transition:transform .34s cubic-bezier(.22,.8,.3,1),visibility .34s;display:flex;flex-direction:column;color:var(--ink);touch-action:pan-y}
+.phone.drawer-open .drawer{transform:translateX(0);visibility:visible}
+.phone.drawer-open .scrim{opacity:1;visibility:visible}
+.drawer-head{padding:calc(28px + env(safe-area-inset-top)) 25px 27px;display:flex;justify-content:space-between;align-items:flex-start}
+.index-label{font:8px var(--mono);letter-spacing:2px;color:var(--muted);margin-bottom:12px}
+.drawer-title{font:22px var(--serif);font-weight:400;letter-spacing:3px}
+.drawer-close{border:0;background:none;color:var(--muted);font:9px var(--mono);letter-spacing:1px;min-height:32px}
+.drawer-body{min-height:0;flex:1;overflow:auto;scrollbar-width:none;padding:0 25px 24px}
+.drawer-body details{border-top:1px solid #e4e4e4}
+.drawer-body details:last-child{border-bottom:1px solid #e4e4e4}
+.drawer summary{list-style:none;cursor:pointer;min-height:68px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:9px;align-items:center}
+.drawer summary::-webkit-details-marker{display:none}
+.idx{font:9px var(--mono);color:#aaa;align-self:center;letter-spacing:1px}
+.section-label{font:14px var(--serif);letter-spacing:1.5px}
+.section-label small{display:block;font:7px var(--mono);color:#999;letter-spacing:1.3px;margin-top:7px}
+.mark{font:9px var(--mono);color:#888}
+.mark:after{content:'[ + ]'}
+details[open]>.mark:after,details[open]>summary .mark:after{content:'[ − ]'}
+.panel{padding:0 0 20px 29px;display:flex;flex-direction:column;gap:19px}
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font:12px var(--serif);letter-spacing:.6px;min-height:30px}
+.setting-row label{min-width:0}
+.small-value{font:10px var(--mono);color:#555;white-space:nowrap}
+.choice-row{display:flex;gap:8px;justify-content:flex-start;flex-wrap:wrap}
+.choice{border:0;background:none;padding:8px 1px;font:11px var(--serif);color:#888;letter-spacing:.5px}
+.choice[aria-pressed=true]{color:#111;border-bottom:1px solid #888}
+.line-input{min-width:0;width:100%;background:none;border:0;border-bottom:1px solid #c0c0c0;padding:6px 0;color:#333;font:12px/1.7 var(--serif)}
+.number-input{width:64px;text-align:right;font:12px var(--mono)}
+.range-line{display:flex;align-items:center;gap:12px}
+.range-line input{min-width:0;flex:1;appearance:none;background:none;height:24px}
+.range-line input::-webkit-slider-runnable-track{height:1px;background:#c0c0c0}
+.range-line input::-webkit-slider-thumb{appearance:none;width:8px;height:8px;margin-top:-3.5px;background:#666;border-radius:50%}
+.range-line input::-moz-range-track{height:1px;background:#c0c0c0}
+.range-line input::-moz-range-thumb{width:8px;height:8px;background:#666;border:0;border-radius:50%}
+.state-btn,.plain-btn{border:0;background:none;font:10px var(--mono);letter-spacing:1px;color:#777;padding:9px 0;white-space:nowrap}
+.state-btn[aria-pressed=true]{color:#111}
+.drawer-foot{padding:16px 25px calc(20px + env(safe-area-inset-bottom));font:9px var(--mono);color:#aaa;letter-spacing:1.5px;display:flex;justify-content:space-between;align-items:center}
+.drawer-foot button{background:none;border:0;font:9px var(--mono);color:#888;letter-spacing:1px;min-height:30px}
+.hint{font:9px/1.6 var(--serif);color:#888;letter-spacing:.4px}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important}}
+
+.drawer-body .major{border-top:1px solid #e4e4e4}
+.drawer-body .major:last-child{border-bottom:1px solid #e4e4e4}
+.drawer-body .minor{border:0;border-top:1px solid #e9e9e9}
+.drawer-body .minor:last-child{border-bottom:0}
+.drawer .minor>summary{min-height:40px;display:flex;justify-content:space-between;font:12px var(--serif);letter-spacing:.5px;gap:8px}
+.drawer .major>.panel{gap:10px}
+.sub-panel{display:flex;flex-direction:column;gap:13px;padding:3px 0 12px}
+.drawer input[type=color]{appearance:none;background:none;border:0;width:24px;height:24px;padding:3px;cursor:pointer}
+.drawer input[type=color]::-webkit-color-swatch-wrapper{padding:0}
+.drawer input[type=color]::-webkit-color-swatch{border:1px solid #c6c6c6;border-radius:0}
+.action-link{display:flex;justify-content:space-between;align-items:center;width:100%;font:12px var(--serif);color:#333;text-align:left}
+.action-link span{font:9px var(--mono);color:#888}
+.preset-item{border-bottom:1px solid #e4e4e4;padding:9px 0;display:flex;gap:6px;align-items:center}
+.preset-item button{border:0;background:none;font:11px var(--serif);color:#777;padding:5px}
+.preset-item .preset-name{flex:1;text-align:left;overflow-wrap:anywhere}
+.preset-item .preset-name[aria-pressed=true]{color:#111;text-decoration:underline;text-underline-offset:4px}
+.edit-dialog{position:absolute;inset:0;z-index:110;display:grid;place-items:center;background:rgba(247,247,247,.5);backdrop-filter:blur(9px)}
+.edit-dialog[hidden]{display:none}
+.edit-content{width:78%;max-height:85%;overflow:auto;background:rgba(247,247,247,.94);border:1px solid #ddd;padding:22px;display:flex;flex-direction:column;gap:14px;font:12px var(--serif)}
+.edit-content textarea{resize:vertical;min-height:90px}
+.edit-actions{display:flex;justify-content:space-between;gap:9px}
+.gen-tools{display:flex;justify-content:flex-end;gap:14px}
+.preview-notice{position:absolute;z-index:120;bottom:90px;left:25px;right:25px;padding:12px;color:#555;background:rgba(247,247,247,.96);border:1px solid #ddd;font:12px/1.7 var(--serif);text-align:center}
+.preview-notice[hidden]{display:none}
+.drawer input:focus-visible{outline:none;box-shadow:none}
+.drawer input[type=range]:focus-visible{outline:1px solid #999;outline-offset:2px}
+.scroll[data-break=line] .text-block+.text-block{border-top:1px solid #e4e4e4;padding-top:10px}
+.scroll[data-break=space]{gap:calc(var(--story-gap) + 10px)}
+
+.reply-options.open{margin-bottom:2px}
+.gen-tools{margin-top:-8px;flex-shrink:0;align-items:center;gap:0}
+#refreshGen{font:8px var(--mono);letter-spacing:1px;color:#888;min-height:34px;padding:0;background:transparent;border:0}
+#refreshGen,.action-btn,.option-item{transition:color .2s ease}
+#refreshGen:active,#refreshGen.tap-accent,.action-btn:active,.action-btn.tap-accent,.option-item:active,.option-item.tap-accent{color:#886060}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(prefers-reduced-motion:reduce){#refreshGen,.action-btn,.option-item{transition:none}}
+
+@media(max-width:360px){
+  .scene-header{padding-inline:18px}
+  .scroll{padding:126px 18px 180px}
+  .back-btn{font-size:8px}
+  .nav-code{font-size:7px;letter-spacing:1px}
+}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="scene-bg" id="sceneBg"></div>
+  <canvas id="snowCanvas"></canvas>
+
+  <main class="page-content" id="main">
+    <header class="scene-header">
+      <div class="nav-row">
+        <button type="button" class="back-btn" id="backBtn">[ BACK ]</button>
+        <button type="button" class="nav-code" id="navCode">OFFLINE</button>
+      </div>
+
+      <div class="id-row">
+        <button class="top-avatar-wrap" id="profileBtn">
+          <span class="avatar-frame"><span class="top-avatar" style="display:block"></span></span>
+          <span class="top-name">Aki</span>
+        </button>
+        <button class="scene-meta" id="sceneMeta">
+          <span id="placeDisplay">SAPPORO / CAFE</span>
+          <span id="weatherDisplay">-2°C / SNOW</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 故事流：旁白/动作融合块 + 带引号角色对话 -->
+    <div class="scroll" id="scrollArea"></div>
+
+    <div class="composer-area">
+      <div class="reply-options" id="replyOptions">
+        <button class="option-item" data-action="我接过杯子，望向窗外的雪。" data-dialogue="其实我也才刚到，雪景很美。">我接过杯子，望向窗外的雪。<br>“其实我也才刚到，雪景很美。”</button>
+        <button class="option-item" data-action="沉默地接过拿铁，轻轻吹了吹热气。" data-dialogue="">沉默地接过拿铁，轻轻吹了吹热气。</button>
+        <button class="option-item" data-action="" data-dialogue="谢谢你的热拿铁。">“谢谢你的热拿铁。”</button>
+        <div class="gen-tools">
+          <button type="button" class="plain-btn" id="refreshGen" aria-label="换一组候选回复">[ REGEN ]</button>
+          <span id="regenStatus" class="sr-only" role="status"></span>
+        </div>
+      </div>
+      <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
+      <form class="composer" id="composer">
+        <input type="text" id="chatInput" aria-label="输入动作或对话" autocomplete="off">
+        <div class="action-group">
+          <span>[</span>
+          <button type="button" class="action-btn" id="genBtn" aria-expanded="false">GEN</button>
+          <span>|</span>
+          <button class="action-btn" type="submit">SEND</button>
+          <span>]</span>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button>
+
+  <aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert>
+    <header class="drawer-head">
+      <div>
+        <div class="index-label">SCENE / INDEX</div>
+        <h1 class="drawer-title">赴约</h1>
+      </div>
+      <button id="closeDrawer" class="drawer-close">[ CLOSE ]</button>
+    </header>
+
+    <div class="drawer-body">
+      <details class="major">
+        <summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button>
+          <button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button>
+          <button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button>
+          <div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div>
+        </div>
+      </details>
+
+      <details class="major">
+        <summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <details class="minor">
+            <summary><span>生成预设</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row">回复预设</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button>
+                  <button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button>
+                  <button type="button" class="choice" data-setting="preset" data-option="克制">克制</button>
+                  <button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>回复长度</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row">生成篇幅</div>
+                <div class="choice-row" id="lengthChoices">
+                  <button class="choice" data-length="200">短篇</button>
+                  <button class="choice" data-length="600">标准</button>
+                  <button class="choice" data-length="1200">长篇</button>
+                </div>
+              </div>
+              <div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div>
+              <output id="wordRange" class="small-value"></output>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>叙述方式</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row">我方叙述人称</div>
+                <div class="choice-row" id="perspective">
+                  <button class="choice" data-value="第一人称">第一人称</button>
+                  <button class="choice" data-value="第二人称">第二人称</button>
+                  <button class="choice" data-value="第三人称">第三人称</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">角色叙述人称</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button>
+                  <button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button>
+                  <button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">对话主动方</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button>
+                  <button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button>
+                  <button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details class="major">
+        <summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <details class="minor">
+            <summary><span>我的回复文风</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div>
+              <div id="myPresets"></div>
+              <button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button>
+            </div>
+          </details>
+          <details class="minor">
+            <summary><span>角色回复文风</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div class="hint">用于角色生成内容，不替换角色人设。</div>
+              <div id="charPresets"></div>
+              <button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details class="major">
+        <summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <details class="minor">
+            <summary><span>字体与字号</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div>
+                <div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div>
+              </div>
+              <div>
+                <div class="setting-row">字体</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="family" data-option="serif">宋体</button>
+                  <button type="button" class="choice" data-setting="family" data-option="sans">黑体</button>
+                  <button type="button" class="choice" data-setting="family" data-option="kai">楷体</button>
+                  <button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button>
+                  <button type="button" class="choice" data-setting="family" data-option="mono">等宽</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">粗细</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="weight" data-option="400">常规</button>
+                  <button type="button" class="choice" data-setting="weight" data-option="500">中等</button>
+                  <button type="button" class="choice" data-setting="weight" data-option="600">略粗</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>文字颜色</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div>
+              <div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div>
+              <div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>行距与留白</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div>
+                <div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div>
+              </div>
+              <div>
+                <div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div>
+                <div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div>
+              </div>
+              <div>
+                <div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div>
+                <div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div>
+              </div>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>正文对齐与分隔</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row">正文对齐</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="align" data-option="justify">原稿</button>
+                  <button type="button" class="choice" data-setting="align" data-option="left">左对齐</button>
+                  <button type="button" class="choice" data-setting="align" data-option="center">居中</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">段落分隔</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="breakMode" data-option="none">无</button>
+                  <button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button>
+                  <button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">排版密度</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="density" data-option="original">原稿</button>
+                  <button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button>
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details class="major">
+        <summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div>
+          <div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div>
+
+          <details class="minor">
+            <summary><span>背景美化</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div>
+              <div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div>
+              <div>
+                <div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div>
+                <div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div>
+              </div>
+              <button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button>
+              <input type="file" id="bgFile" accept="image/*" hidden>
+              <button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button>
+            </div>
+          </details>
+
+          <details class="minor">
+            <summary><span>地点与天气</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div>
+              <div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div>
+              <div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div>
+              <div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div>
+            </div>
+          </details>
+        </div>
+      </details>
+
+      <details class="major">
+        <summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary>
+        <div class="panel">
+          <details class="minor">
+            <summary><span>顶部头像与名字</span><span class="mark"></span></summary>
+            <div class="sub-panel">
+              <div>
+                <div class="setting-row">头像显示</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button>
+                  <button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row">头像形状</div>
+                <div class="choice-row">
+                  <button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button>
+                  <button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button>
+                </div>
+              </div>
+              <div>
+                <div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div>
+                <div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div>
+              </div>
+              <div>
+                <div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div>
+                <div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div>
+              </div>
+              <div>
+                <div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div>
+                <div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div>
+              </div>
+              <div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div>
+              <div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div>
+            </div>
+          </details>
+          <button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button>
+        </div>
+      </details>
+    </div>
+
+    <footer class="drawer-foot">
+      <span>OFFLINE / 10</span>
+      <button id="resetBtn">[ RESET ]</button>
+    </footer>
+  </aside>
+</div>
+
+<div class="edit-dialog" id="presetEdit" hidden>
+  <div class="edit-content" role="dialog" aria-modal="true" aria-label="文风预设">
+    <div class="index-label">VOICE / PRESET</div>
+    <label for="presetName">名称</label><input id="presetName" class="line-input" maxlength="50">
+    <label for="presetPrompt">生成要求</label><textarea id="presetPrompt" class="line-input" maxlength="3000"></textarea>
+    <div class="edit-actions">
+      <button class="plain-btn" id="cancelPreset">[ 取消 ]</button>
+      <button class="plain-btn" id="deletePreset">[ 删除 ]</button>
+      <button class="plain-btn" id="savePreset">[ 保存 ]</button>
+    </div>
+  </div>
+</div>
+
+<div class="preview-notice" id="previewNotice" hidden role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id), phone=$('phone'), main=$('main'), drawer=$('drawer'), scroll=$('scrollArea');
+const defaults={haptic:true,words:600,perspective:'第三人称',font:14,gap:35,snow:true,bg:true,placeEn:'SAPPORO / CAFE',placeZh:'札幌 / 咖啡馆',weatherEn:'-2°C / SNOW',weatherZh:'-2℃ / 雪'};
+let settings={...defaults}, zh=false;
+try{settings={...defaults,...JSON.parse(localStorage.getItem('offline-v10-preview-settings')||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem('offline-v10-preview-settings',JSON.stringify(settings))}catch{}};
+
+function node(tag,cls,text){const e=document.createElement(tag);e.className=cls;if(text!==undefined)e.textContent=text;return e}
+
+/* ===== 三类内容严格区分 =====
+   旁白：环境/心理/氛围/感官，融合进 narration 块
+   动作：可见可听的物理行为，也自然融合在 narration 块内，避免碎段
+   对话：角色说的话，全部带引号，放在 .dialogue .text
+   不再出现 12 个碎块；长篇以 4 轮“氛围动作 + 正常长度对话”撑起字数
+*/
+const storySets={
+  short:[
+    {
+      type:'narration',
+      idx:'[ RECORD_01 ]',
+      zh:'* 咖啡馆里的暖气开得很足，玻璃窗上凝着一层薄薄的水雾。街灯从雪幕里透出暗黄的光，风声被门缝切开又被暖气吞没。他抬了抬手，指尖轻轻敲了两下杯沿，视线落在窗外被雪压弯的路灯上。',
+      en:'* The cafe is warm, frost gathering on the glass. Streetlamps glow dull yellow through the snow. He lifts his hand and taps the rim of the cup twice, watching the streetlamp bowed by snow.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-01 ]',name:'AKI',time:'21:15',
+      text:'“你今天来得有点晚。外面的路，很难走吗？”'
+    }
+  ],
+
+  medium:[
+    {
+      type:'narration',
+      idx:'[ RECORD_01 ]',
+      zh:'* 玻璃窗上凝着一层薄薄的水雾，暖气把街上的寒意隔在外面。窗外的雪被风斜推着撞上玻璃，很快化开；街灯的光晕在雪幕里散开，听不见路人的脚步。他抬手把你的杯子往桌心推了推，杯底在木桌上擦出一声轻响，水珠顺着杯壁拖出一道浅浅的湿痕。',
+      en:'* Frost gathers on the glass; warm air keeps the cold outside. Snow is pushed diagonally against the window and melts; the streetlamp scatters a dim halo. He pushes your cup toward the middle of the table, its base scraping lightly on the wood, water tracing a faint wet line.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-01 ]',name:'AKI',time:'21:15',
+      text:'“你今天来得有点晚。外面的路，很难走吗？”'
+    },
+    {
+      type:'narration',
+      idx:'[ RECORD_02 ]',
+      zh:'* 见你没有立刻接话，他收回手，把桌上的糖包拨到一边，低头看了一眼腕表。店里的爵士乐压得很低，勺柄碰在瓷碟上，发出一声轻响；炭火味的暖气混着咖啡苦香，缓慢地漫过靠窗的阴影。他没有催你，只是把杯子又往你手边靠近了一点。',
+      en:'* Seeing you hesitate, he withdraws his hand, moves the sugar packet aside, and glances at his watch. Jazz plays low; a spoon touches the saucer with a soft click; the warm, coal-scented air mingles with bitter coffee. He does not rush you, only nudges the cup closer.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-02 ]',name:'AKI',time:'21:16',
+      text:'“不用急着回答。拿铁刚端上来时太烫，我替你放了一会儿，先喝口热的吧。”'
+    }
+  ],
+
+  long:[
+    {
+      type:'narration',
+      idx:'[ RECORD_01 ]',
+      zh:'* 咖啡馆里的暖气开得很足，玻璃窗上凝着一层细白的水雾。雪粒被风斜推着撞上玻璃，很快化开；街灯从雪幕里透出暗黄的光。他坐在靠窗的阴影里，抬手把拿铁往你那边推了推，杯底在木桌上擦出一声轻响，指尖在杯沿停了一瞬。',
+      en:'* The cafe is warm; fine white mist gathers on the glass. Snow hits the window sideways and dissolves; streetlamps shine dull yellow. In the window shadow he pushes the latte toward you, the base scraping softly on the wood, fingertips pausing at the rim.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-01 ]',name:'AKI',time:'21:15',
+      text:'“你今天来得有点晚。外面的路，很难走吗？”'
+    },
+    {
+      type:'narration',
+      idx:'[ RECORD_02 ]',
+      zh:'* 他并没有催你，只是收回手，用指节轻轻敲了两下桌面。门外有人收伞，雪水顺着伞骨滴在台阶上；风声被门缝切开，又被暖气吞没。他偏头望了一眼窗外白掉的坡道，镜片上映出一点模糊的灯影，店里的爵士乐压得很低，能听见墙上挂钟走针。',
+      en:'* He does not urge you. He withdraws his hand and taps the table twice with his knuckles. Outside someone furls an umbrella; snow water drips down the ribs onto the step; wind slips through the door crack and is swallowed by warm air. He turns to the whitened slope, lamp glow blurred on his lenses; low jazz, the wall clock ticking.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-02 ]',name:'AKI',time:'21:16',
+      text:'“这家店我偶尔会来，平时坐在靠里的位置。今天特意选了窗边——想着你如果晚到，至少能看见外面的灯。”'
+    },
+    {
+      type:'narration',
+      idx:'[ RECORD_03 ]',
+      zh:'* 他低头抿了一口咖啡，把围巾从椅背拿下来，搭在膝上。杯里的热气已经淡了，窗外最后一班电车缓缓驶过，铁轨发出细小的震动；店里安静得只剩勺柄碰碟的轻响。暖黄的灯落在他半边脸上，另外半边藏在窗影里，雪光映着玻璃，像一层极薄的旧纸。',
+      en:'* He sips his coffee and takes the scarf from the chairback onto his lap. Steam has thinned; the last tram slides past the window, rails humming faintly; the room is quiet but for a spoon on a saucer. Warm light on half his face, the rest in window shadow; snowlight on the glass like thin old paper.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-03 ]',name:'AKI',time:'21:20',
+      text:'“不用为迟到觉得抱歉，雪天的路本来就不讲道理。等会儿如果不赶时间，可以多坐一会儿，我送你回去。”'
+    },
+    {
+      type:'narration',
+      idx:'[ RECORD_04 ]',
+      zh:'* 说完，他抬手招来店员，低声交代了两句，又把桌上的糖包摆正。风把窗缝吹出一线极细的哨音，很快又停了；他把手放回桌面，指节松开，像是终于把悬着的那口气轻轻放下。',
+      en:'* Then he lifts a hand to call the waiter, murmurs two words, and straightens the sugar packet. Wind whistles faintly through the window seam and stops; he rests his hand on the table, knuckles loosening, as if finally letting a held breath go.'
+    },
+    {
+      type:'dialogue',
+      channel:'[ CH-04 ]',name:'AKI',time:'21:22',
+      text:'“要是累了，就先喝口热的。什么都可以慢慢说，不急着回答。”'
+    }
+  ]
+};
+
+function storyKeyByWords(w){
+  if(w<=350)return 'short';
+  if(w<=900)return 'medium';
+  return 'long';
+}
+
+function renderStory(){
+  const key=storyKeyByWords(Number(settings.words)||600);
+  const blocks=storySets[key];
+  scroll.replaceChildren();
+
+  blocks.forEach(b=>{
+    if(b.type==='narration'){
+      const wrap=node('div','narration-wrap text-block');
+      const idx=node('span','narration-idx',b.idx);
+      const narr=node('div','narration',b.zh);
+      if(b.en){
+        narr.dataset.en=b.en;
+        narr.dataset.zh=b.zh;
+        narr.onclick=function(){
+          this.textContent=(this.textContent===this.dataset.en)?this.dataset.zh:this.dataset.en;
+        };
+      }
+      wrap.append(idx,narr);
+      scroll.append(wrap);
+    }else{
+      const d=node('div','dialogue text-block');
+      const meta=node('div','meta');
+      meta.append(node('span','channel',b.channel),node('span','name',b.name),node('span','time',b.time));
+      d.append(meta,node('div','text',b.text));
+      d.onclick=function(){const t=this.querySelector('.text');if(t)t.style.color='#886060'};
+      scroll.append(d);
+    }
+  });
+
+  const rc=$('recordCount');
+  if(rc)rc.textContent=String(scroll.querySelectorAll('.text-block').length).padStart(2,'0');
+  scheduleRects();
+}
+
+function apply(){
+  document.documentElement.style.setProperty('--story-size',settings.font+'px');
+  document.documentElement.style.setProperty('--story-gap',settings.gap+'px');
+  $('wordCount').value=settings.words;
+  $('fontSize').value=settings.font;
+  $('spacing').value=settings.gap;
+  $('fontValue').textContent=settings.font+' px';
+  $('gapValue').textContent=settings.gap+' px';
+  document.querySelectorAll('[data-length]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.length===settings.words)));
+  document.querySelectorAll('[data-value]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===settings.perspective)));
+  for(const [id,key] of [['snowToggle','snow'],['bgToggle','bg'],['hapticToggle','haptic']]){
+    const b=$(id);b.setAttribute('aria-pressed',String(settings[key]));b.textContent=settings[key]?'[ ON ]':'[ OFF ]'
+  }
+  $('sceneBg').style.display=settings.bg?'':'none';
+  for(const id of ['placeEn','placeZh','weatherEn','weatherZh'])$(id).value=settings[id];
+  renderMeta();syncSnow();scheduleRects()
+}
+
+function renderMeta(){
+  $('placeDisplay').textContent=zh?'[ '+settings.placeZh+' ]':settings.placeEn;
+  $('weatherDisplay').textContent=zh?'[ '+settings.weatherZh+' ]':settings.weatherEn
+}
+function change(key,value){settings[key]=value;save();apply()}
+$('sceneMeta').onclick=()=>{zh=!zh;renderMeta()};
+
+/* 篇幅切换只在抽屉内 */
+document.querySelectorAll('[data-length]').forEach(b=>b.onclick=()=>{
+  const w=+b.dataset.length;
+  change('words',w);
+  renderStory();
+});
+document.querySelectorAll('[data-value]').forEach(b=>b.onclick=()=>change('perspective',b.dataset.value));
+$('wordCount').onchange=e=>{
+  const w=Math.max(100,Math.min(5000,+e.target.value||600));
+  change('words',w);
+  renderStory();
+};
+$('fontSize').oninput=e=>change('font',+e.target.value);
+$('spacing').oninput=e=>change('gap',+e.target.value);
+$('snowToggle').onclick=()=>change('snow',!settings.snow);
+$('hapticToggle').onclick=()=>change('haptic',!settings.haptic);
+$('bgToggle').onclick=()=>change('bg',!settings.bg);
+for(const id of ['placeEn','placeZh','weatherEn','weatherZh'])$(id).onchange=e=>change(id,e.target.value.trim()||defaults[id]);
+$('resetBtn').onclick=()=>{if(confirm('恢复样机默认设置？')){settings={...defaults};save();apply();renderStory();renderVoices()}};
+
+let opened=false;
+function setDrawer(on){
+  if(opened===on)return;opened=on;
+  phone.classList.toggle('drawer-open',on);
+  drawer.inert=!on;drawer.setAttribute('aria-hidden',String(!on));main.inert=on;
+  $('scrim').tabIndex=on?0:-1;
+  if(on){lightHaptic();$('chatInput').blur();$('closeDrawer').focus({preventScroll:true})}
+  else{$('profileBtn').focus({preventScroll:true});$('profileBtn').blur()}
+  syncSnow()
+}
+$('closeDrawer').onclick=$('scrim').onclick=()=>setDrawer(false);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(opened)setDrawer(false);else if(!$('presetEdit').hidden)closeEditor()}
+  if(e.altKey&&e.key==='ArrowRight')setDrawer(true)
+});
+let start=null;
+phone.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.target.closest('input,textarea,button,summary,[contenteditable]'))return;
+  start={x:e.clientX,y:e.clientY,id:e.pointerId}
+});
+phone.addEventListener('pointerup',e=>{
+  if(!start||start.id!==e.pointerId)return;
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;start=null;
+  if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5){if(dx>0&&!opened)setDrawer(true);if(dx<0&&opened)setDrawer(false)}
+});
+phone.addEventListener('pointercancel',()=>start=null);
+
+$('profileBtn').onclick=()=>notice('角色档案入口：独立样机未连接角色库。');
+
+let offlineZh=false;
+const navCodeEl=$('navCode');
+if(navCodeEl){
+  navCodeEl.onclick=()=>{
+    offlineZh=!offlineZh;
+    navCodeEl.textContent=offlineZh?'[ 离线 ]':'OFFLINE';
+    lightHaptic();
+  };
+}
+const backBtnEl=$('backBtn');
+if(backBtnEl){
+  backBtnEl.onclick=()=>{
+    lightHaptic();
+    if(opened){setDrawer(false);return;}
+    const ev=new CustomEvent('mao:offline-back',{cancelable:true});
+    const notCanceled=window.dispatchEvent(ev);
+    if(notCanceled)notice('[ BACK ] · 返回上一级');
+  };
+}
+
+function toggleOptions(on){$('replyOptions').classList.toggle('open',on);$('genBtn').setAttribute('aria-expanded',String(on));scheduleRects()}
+$('genBtn').onclick=()=>toggleOptions(!$('replyOptions').classList.contains('open'));
+function appendMessage(action,dialogue){
+  if(action){const d=node('div','narration-wrap text-block');d.append(node('span','narration-idx','[ YOUR_ACTION ]'),node('div','narration',action));scroll.append(d)}
+  if(dialogue){const d=node('div','dialogue me text-block'),m=node('div','meta');m.append(node('span','name','YOU'));d.append(m,node('div','text','“'+dialogue.replace(/^[“"]|[”"]$/g,'')+'”'));scroll.append(d)}
+  $('recordCount').textContent=String(scroll.querySelectorAll('.text-block').length).padStart(2,'0');
+  scroll.scrollTop=scroll.scrollHeight;scheduleRects()
+}
+document.querySelectorAll('.option-item').forEach(b=>b.onclick=()=>{appendMessage(b.dataset.action,b.dataset.dialogue);toggleOptions(false)});
+$('composer').onsubmit=e=>{
+  e.preventDefault();const v=$('chatInput').value.trim();if(!v)return;
+  const re=/“([^”]*)”|"([^"]*)"/g;let last=0,m,found=false;
+  while((m=re.exec(v))){found=true;appendMessage(v.slice(last,m.index).trim(),m[1]??m[2]);last=re.lastIndex}
+  if(found){if(v.slice(last).trim())appendMessage(v.slice(last).trim(),'')}
+  else if(/^[*（(]/.test(v))appendMessage(v.replace(/^[*（(]\s*/,''),'');
+  else appendMessage('',v);
+  $('chatInput').value=''
+};
+scroll.addEventListener('click',e=>{const d=e.target.closest('.dialogue');if(d)d.querySelector('.text').style.color='#886060'});
+$('exportBtn').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([scroll.innerText],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='offline-scene.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+
+/* ===== Canvas 落雪 ===== */
+const canvas=$('snowCanvas'),ctx=canvas.getContext('2d');
+const MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000;
+let width=0,height=0,flakes=[],piles=[],rects=[],rectMap=new Map(),mouse=null,raf=0,rectRaf=0;
+let lastDraw=0,nextDraw=0,lastMeasure=0,dirty=true,phoneRect=null,frameInterval=1000/30,slowFrames=0,fastFrames=0,spawnCarry=0;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+function snowActive(){return !!ctx&&settings.snow&&!document.hidden&&!motion.matches&&!opened&&$('presetEdit').hidden&&width>0&&height>0}
+function measure(){
+  rectRaf=0;if(!snowActive())return;dirty=false;lastMeasure=performance.now();
+  const p=phone.getBoundingClientRect(),viewport=scroll.getBoundingClientRect(),composer=$('composer').getBoundingClientRect();phoneRect=p;
+  const loY=Math.max(p.top,viewport.top),hiY=Math.min(p.bottom,viewport.bottom,composer.top);
+  const items=scroll.children;let lo=0,hi=items.length;rects=[];rectMap.clear();
+  while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid].getBoundingClientRect().top<loY)lo=mid+1;else hi=mid}
+  for(let i=lo;i<items.length&&rects.length<MAX_RECTS-1;i++){
+    const el=items[i],r=el.getBoundingClientRect();if(r.top>hiY)break;if(!el.classList.contains('text-block'))continue;
+    const record={el,top:r.top-p.top,left:Math.max(0,r.left-p.left),right:Math.min(width,r.right-p.left)};rects.push(record);rectMap.set(el,record);
+  }
+  if(composer.top>=p.top&&composer.top<=p.bottom){const r={el:$('composer'),top:composer.top-p.top,left:0,right:width};rects.push(r);rectMap.set(r.el,r)}
+}
+function scheduleRects(){dirty=true;if(snowActive()&&!rectRaf&&performance.now()-lastMeasure>=32)rectRaf=requestAnimationFrame(measure)}
+function resize(){const w=phone.clientWidth,h=phone.clientHeight;if(w!==width||h!==height){width=canvas.width=w;height=canvas.height=h;flakes=[];piles=[];phoneRect=null;}scheduleRects();syncSnow()}
+function snowFrame(now){
+  raf=0;if(!snowActive())return;
+  if(now+1<nextDraw){raf=requestAnimationFrame(snowFrame);return}
+  const started=performance.now(),elapsed=lastDraw?now-lastDraw:1000/30,dt=Math.min(50,elapsed)/(1000/60);lastDraw=now;nextDraw=now+frameInterval;
+  if(dirty&&now-lastMeasure>=32){if(rectRaf)cancelAnimationFrame(rectRaf);measure()}
+  ctx.clearRect(0,0,width,height);ctx.fillStyle='#fff';
+  spawnCarry=Math.min(3,spawnCarry+dt);while(spawnCarry>=1&&flakes.length<MAX_FLAKES){spawnCarry--;flakes.push({x:Math.random()*width,y:-10,z:Math.random()*.8+.2,s:Math.random()*.8+.5,r:Math.random()*1.5+.8,o:Math.random()*.6+.4,phase:Math.random()*6.28})}
+  function near(x,y){if(!mouse)return false;const dx=x-mouse.x,dy=y-mouse.y;return dx*dx+dy*dy<2500}
+  function draw(x,y,r,o,pile){ctx.globalAlpha=o;ctx.beginPath();ctx.arc(x,y,r,pile?Math.PI:0,Math.PI*2);ctx.fill()}
+  let kept=0;for(let i=0;i<piles.length;i++){const p=piles[i],r=rectMap.get(p.el);if(!r||now-p.born>PILE_LIFE)continue;const x=r.left+p.dx,y=r.top-2;if(x>r.right||near(x,y))continue;draw(x,y,p.r,p.o*Math.min(1,(PILE_LIFE-(now-p.born))/5000),true);piles[kept++]=p}piles.length=kept;
+  for(let i=flakes.length-1;i>=0;i--){const f=flakes[i],old=f.y;f.y+=f.s*f.z*dt;f.x+=Math.sin(now*.0012+f.phase)*f.z*dt;let hit=null;
+    for(const r of rects){if(r.top>f.y)break;if(old<r.top&&f.x>r.left&&f.x<r.right){hit=r;break}}
+    if(hit&&piles.length<MAX_PILES)piles.push({el:hit.el,dx:f.x-hit.left,r:f.r*f.z*1.2,o:f.o*f.z,born:now});
+    if(hit||f.y>height||near(f.x,f.y)){flakes[i]=flakes[flakes.length-1];flakes.pop()}else draw(f.x,f.y,f.r*f.z,f.o*f.z,false)
+  }
+  ctx.globalAlpha=1;
+  const cost=performance.now()-started;if(cost>9||elapsed>65){slowFrames++;fastFrames=0}else{fastFrames++;slowFrames=Math.max(0,slowFrames-1)}
+  if(slowFrames>=4){frameInterval=50;slowFrames=0}else if(fastFrames>=90){frameInterval=1000/30;fastFrames=0}
+  raf=requestAnimationFrame(snowFrame)
+}
+function syncSnow(){
+  if(!snowActive()){
+    if(raf)cancelAnimationFrame(raf);if(rectRaf)cancelAnimationFrame(rectRaf);raf=rectRaf=0;
+    lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;if(ctx)ctx.clearRect(0,0,width,height);
+    if(!settings.snow){flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0}
+  }else if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame)}
+}
+phone.addEventListener('pointermove',e=>{if(!snowActive()||!phoneRect)return;mouse={x:e.clientX-phoneRect.left,y:e.clientY-phoneRect.top}},{passive:true});
+for(const ev of ['pointerleave','pointerup','pointercancel'])phone.addEventListener(ev,()=>mouse=null);
+scroll.addEventListener('scroll',scheduleRects,{passive:true});
+new ResizeObserver(resize).observe(phone);
+const geometryObserver=new ResizeObserver(scheduleRects);geometryObserver.observe($('composer'));geometryObserver.observe(document.querySelector('.composer-area'));
+new MutationObserver(scheduleRects).observe(scroll,{childList:true,subtree:true,characterData:true});
+new MutationObserver(syncSnow).observe($('presetEdit'),{attributes:true,attributeFilter:['hidden']});
+document.addEventListener('visibilitychange',syncSnow);motion.addEventListener('change',syncSnow);
+window.addEventListener('pagehide',()=>{if(raf)cancelAnimationFrame(raf);if(rectRaf)cancelAnimationFrame(rectRaf);raf=rectRaf=0});
+window.addEventListener('pageshow',syncSnow);
+resize();apply();
+
+/* ===== 设置、文风与头像 ===== */
+const avatarDefaults={avatarVisible:'yes',avatarShape:'square',avatarSize:36,nameSize:13,infoGap:12,nameColor:'#111111',frameColor:'#c0c0c0'};
+const voiceDefaults={my:[{name:'自然接话',prompt:'自然回应，保持表达清楚。'},{name:'细腻共情',prompt:'重视细节与情绪，克制表达。'},{name:'轻松俏皮',prompt:'简洁轻松，适当幽默。'}],char:[{name:'贴合角色人设',prompt:'保持角色性格、经历及语言习惯。'},{name:'细腻沉浸式',prompt:'注重环境与动作细节。'},{name:'对话优先',prompt:'以自然对话推动情节。'}]};
+Object.assign(defaults,{preset:'均衡',charPerspective:'第三人称',initiator:'角色',family:'serif',weight:'400',charColor:'#111111',userColor:'#333333',narrationColor:'#999999',lineHeight:2.1,letterSpacing:1.5,align:'justify',breakMode:'none',density:'original',paperColor:'#f7f7f7',wash:92,bgImage:'',bgCleared:false,...avatarDefaults,myVoices:voiceDefaults.my,charVoices:voiceDefaults.char,mySelected:0,charSelected:0});
+settings=Object.assign(structuredClone(defaults),Object.fromEntries(Object.entries(settings).filter(([key])=>Object.hasOwn(defaults,key))));
+for(const [key,min,max] of [['avatarSize',22,60],['nameSize',12,20],['infoGap',0,20]])settings[key]=Math.max(min,Math.min(max,Number.isFinite(Number(settings[key]))?Number(settings[key]):defaults[key]));
+const originalApply=apply;
+apply=function(){
+  originalApply();const q=settings;const root=document.documentElement;
+  root.style.setProperty('--paper',q.paperColor);
+  const fonts={serif:"'Songti SC','SimSun',serif",sans:'sans-serif',kai:"KaiTi,STKaiti,serif",book:"Georgia,'Songti SC',serif",mono:"'Courier New',monospace"};
+  root.style.setProperty('--story-family',fonts[q.family]||fonts.serif);
+  root.style.setProperty('--story-weight',q.weight);
+  root.style.setProperty('--story-lh',q.lineHeight);
+  root.style.setProperty('--story-letter',q.letterSpacing+'px');
+  root.style.setProperty('--char-color',q.charColor);
+  root.style.setProperty('--user-color',q.userColor);
+  root.style.setProperty('--narration-color',q.narrationColor);
+  root.style.setProperty('--story-align',q.align);
+  if(q.density==='compact')root.style.setProperty('--story-gap',Math.max(12,q.gap*.6)+'px');
+  scroll.dataset.break=q.breakMode;
+  $('wordRange').textContent=Math.round(q.words*.8)+'–'+Math.round(q.words*1.2)+' 字';
+  document.querySelectorAll('[data-setting]').forEach(b=>b.setAttribute('aria-pressed',String(String(q[b.dataset.setting])===b.dataset.option)));
+  document.querySelectorAll('[data-field]').forEach(e=>{if(document.activeElement!==e)e.value=q[e.dataset.field]});
+  document.querySelectorAll('[data-read]').forEach(e=>e.textContent=q[e.dataset.read]+e.dataset.unit);
+  const bg=$('sceneBg');
+  bg.style.filter=`grayscale(100%) contrast(1.1) opacity(${(100-q.wash)/100})`;
+  bg.style.backgroundImage=q.bgCleared?'none':q.bgImage?`url(${JSON.stringify(q.bgImage)})`:'';
+  const avatar=document.querySelector('.avatar-frame'),name=document.querySelector('.top-name');
+  avatar.style.display=q.avatarVisible==='yes'?'':'none';
+  avatar.style.width=avatar.style.height=q.avatarSize+'px';
+  avatar.style.borderRadius=q.avatarShape==='round'?'50%':'';
+  avatar.style.setProperty('--faint',q.frameColor);
+  document.querySelector('.top-avatar').style.borderRadius=q.avatarShape==='round'?'50%':'';
+  name.style.fontSize=q.nameSize+'px';
+  name.style.color=q.nameColor;
+  document.querySelector('.top-avatar-wrap').style.gap=q.infoGap+'px';
+  scheduleRects();
+};
+const extra=document.createElement('style');
+extra.textContent='.text{font-family:var(--story-family);font-weight:var(--story-weight);line-height:var(--story-lh);letter-spacing:var(--story-letter);color:var(--char-color);text-align:var(--story-align)}.dialogue.me .text{color:var(--user-color);text-align:right}.narration{color:var(--narration-color)}';
+document.head.append(extra);
+
+let noticeTimer;
+function notice(t){$('previewNotice').textContent=t;$('previewNotice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('previewNotice').hidden=true,2800)}
+
+document.querySelectorAll('[data-setting]').forEach(b=>b.onclick=()=>{const k=b.dataset.setting,v=b.dataset.option;change(k,v)});
+document.querySelectorAll('[data-field]').forEach(e=>e.oninput=()=>change(e.dataset.field,e.type==='range'?Number(e.value):e.value));
+$('uploadBg').onclick=()=>$('bgFile').click();
+$('bgFile').onchange=()=>{const f=$('bgFile').files[0];if(!f)return;if(f.size>3*1024*1024){notice('请选择 3 MB 以内的图片。');return}const r=new FileReader();r.onload=()=>{settings.bgImage=r.result;settings.bgCleared=false;settings.bg=true;save();apply()};r.readAsDataURL(f)};
+$('clearBg').onclick=()=>{settings.bgImage='';settings.bgCleared=true;save();apply()};
+$('continueBtn').onclick=$('rerollBtn').onclick=()=>notice('独立样机：未连接剧情生成接口。');
+$('resetAvatar').onclick=()=>{Object.assign(settings,avatarDefaults);save();apply()};
+
+let editing=null;
+function showEditor(kind,i){editing={kind,i};const item=settings[kind+'Voices'][i];$('presetName').value=item?.name||'';$('presetPrompt').value=item?.prompt||'';$('deletePreset').hidden=i<0;$('presetEdit').hidden=false;drawer.inert=true;$('presetName').focus()}
+function closeEditor(){$('presetEdit').hidden=true;drawer.inert=!opened;editing=null}
+function renderVoices(){for(const kind of ['my','char']){const list=$(kind==='my'?'myPresets':'charPresets');list.replaceChildren();settings[kind+'Voices'].forEach((p,i)=>{const item=node('div','preset-item'),name=node('button','preset-name',p.name),edit=node('button','','[ EDIT ]');name.setAttribute('aria-pressed',String(settings[kind+'Selected']===i));name.onclick=()=>{settings[kind+'Selected']=i;save();renderVoices()};edit.onclick=()=>showEditor(kind,i);item.append(name,edit);list.append(item)})}}
+for(const [id,kind] of [['addMy','my'],['addChar','char']])$(id).onclick=()=>{if(settings[kind+'Voices'].length>=30){notice('已达到 30 套上限。');return}showEditor(kind,-1)};
+$('cancelPreset').onclick=closeEditor;
+$('savePreset').onclick=()=>{if(!editing)return;const name=$('presetName').value.trim(),prompt=$('presetPrompt').value.trim();if(!name||!prompt){notice('请填写名称和生成要求。');return}const {kind,i}=editing,arr=settings[kind+'Voices'];if(i<0){arr.push({name,prompt});settings[kind+'Selected']=arr.length-1}else arr[i]={name,prompt};save();closeEditor();renderVoices()};
+$('deletePreset').onclick=()=>{if(!editing||editing.i<0)return;const {kind,i}=editing,arr=settings[kind+'Voices'];if(arr.length<=1){notice('至少保留一套预设。');return}if(!confirm('删除此文风预设？'))return;arr.splice(i,1);settings[kind+'Selected']=Math.min(settings[kind+'Selected'],arr.length-1);save();closeEditor();renderVoices()};
+
+for(const d of document.querySelectorAll('.drawer details'))d.addEventListener('toggle',()=>{if(d.open){for(const sibling of d.parentElement.children)if(sibling!==d&&sibling.tagName==='DETAILS')sibling.open=false}});
+
+if($('refreshGen')){let alternate=false;$('refreshGen').onclick=()=>{alternate=!alternate;const examples=alternate?[['我看向窗外。','雪下得越来越大了。'],['轻轻放下杯子。',''],['','这里很安静。']]:[['我接过杯子，望向窗外的雪。','其实我也才刚到，雪景很美。'],['沉默地接过拿铁，轻轻吹了吹热气。',''],['','谢谢你的热拿铁。']];document.querySelectorAll('.option-item').forEach((b,i)=>{const [a,d]=examples[i];b.dataset.action=a;b.dataset.dialogue=d;b.textContent=[a,d?'“'+d+'”':''].filter(Boolean).join('\n')});$('regenStatus').textContent=alternate?'已切换本地示例候选 B，未调用 AI。':'已切换本地示例候选 A，未调用 AI。'}}
+
+function lightHaptic(){if(!settings.haptic||document.hidden||motion.matches||typeof navigator.vibrate!=='function')return;try{navigator.vibrate(8)}catch{}}
+const feedbackTimers=new WeakMap();
+function accentTap(el){clearTimeout(feedbackTimers.get(el));el.classList.add('tap-accent');feedbackTimers.set(el,setTimeout(()=>{el.classList.remove('tap-accent');feedbackTimers.delete(el)},150))}
+phone.addEventListener('click',e=>{const b=e.target.closest('#genBtn,#refreshGen,.option-item,#composer button[type="submit"]');if(!b||b.disabled)return;if(b.matches('[type="submit"]')&&!$('chatInput').value.trim())return;accentTap(b);lightHaptic()},true);
+
+let blankTap=null,blankRelease=null;
+const isBlank=t=>t===scroll||t===main||t.matches('.composer-area,.composer-tip,.composer-tip span');
+main.addEventListener('pointerdown',e=>{blankRelease=null;blankTap=e.isPrimary&&e.button===0&&isBlank(e.target)&&$('replyOptions').classList.contains('open')?{id:e.pointerId,x:e.clientX,y:e.clientY,scroll:scroll.scrollTop}:null},true);
+main.addEventListener('pointermove',e=>{if(blankTap&&e.pointerId===blankTap.id&&Math.hypot(e.clientX-blankTap.x,e.clientY-blankTap.y)>8)blankTap=null},{passive:true,capture:true});
+main.addEventListener('pointercancel',()=>{blankTap=null;blankRelease=null},true);
+main.addEventListener('pointerup',e=>{if(blankTap&&e.pointerId===blankTap.id&&isBlank(e.target)&&Math.hypot(e.clientX-blankTap.x,e.clientY-blankTap.y)<=8&&Math.abs(scroll.scrollTop-blankTap.scroll)<2)blankRelease=performance.now();blankTap=null},true);
+main.addEventListener('click',e=>{if(blankRelease!==null&&performance.now()-blankRelease<400&&isBlank(e.target)&&!opened&&!window.getSelection()?.toString())toggleOptions(false);blankRelease=null});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!opened&&$('presetEdit').hidden&&$('replyOptions').classList.contains('open'))toggleOptions(false)});
+
+renderVoices();apply();renderStory();
+</script>
+</body>
+</html>

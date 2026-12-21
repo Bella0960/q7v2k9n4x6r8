@@ -2031,6 +2031,40 @@ html[data-shell="1"] .date-toast{
   .v5-scene .scene-header.header-b .scene-meta span { transition: none !important; animation: none !important; }
 }
 </style>
+<style id="offline-v10-story">
+/* Approved Header B V10 rules: scene story and [ GEN | SEND ]. */
+html[data-shell="1"] #story .v10-narration{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+html[data-shell="1"] #story .v10-narration .narration-idx{font:7px var(--mono);color:var(--faint);letter-spacing:1px}
+html[data-shell="1"] #story .v10-narration > .narration{font:italic calc(var(--story-size) - 3px)/2 var(--mono);color:var(--muted);letter-spacing:.5px;padding-left:10px;border-left:1px solid var(--faint);cursor:pointer;text-align:justify;overflow-wrap:anywhere;white-space:pre-wrap}
+html[data-shell="1"] #story .v10-narration > .narration:active{color:var(--accent)}
+html[data-shell="1"] #story .v10-dialogue{display:flex;flex-direction:column;gap:6px;max-width:85%;cursor:pointer;transition:transform .2s;flex-shrink:0}
+html[data-shell="1"] #story .v10-dialogue:active{transform:translateX(4px)}
+html[data-shell="1"] #story .v10-dialogue .meta{display:flex;align-items:baseline;gap:10px;font:7px var(--mono);color:var(--faint)}
+html[data-shell="1"] #story .v10-dialogue .meta .name{color:var(--ink);font-weight:600;letter-spacing:1px;font-size:8px}
+html[data-shell="1"] #story .v10-dialogue > .text{font:var(--story-size)/2.1 var(--serif);color:var(--ink);letter-spacing:1.5px;text-align:justify;white-space:pre-wrap;overflow-wrap:anywhere}
+html[data-shell="1"] #dateForm > .v10-actions{display:flex;align-items:center;gap:8px;font:10px var(--mono);color:var(--ink);letter-spacing:1px}
+html[data-shell="1"] #dateForm > .v10-actions > span{color:var(--muted)}
+html[data-shell="1"] #dateForm > .v10-actions > button{background:transparent;border:none;font:10px var(--mono);letter-spacing:1px;padding:0;min-height:30px}
+html[data-shell="1"] #dateForm > .v10-actions > button:active{color:var(--accent)}
+/* Preserve live typography, palette and scroll controls rather than preview defaults. */
+html[data-shell="1"] #story {--story-size:var(--story-font-size,14px)}
+html[data-shell="1"] #story .v10-dialogue{
+  padding:0!important;border-left:0;margin-bottom:var(--story-paragraph-gap,18px)!important;
+}
+html[data-shell="1"] #story .v10-dialogue > .text{
+  font-family:var(--serif)!important;
+  color:var(--story-text-color,var(--ink));line-height:var(--story-line-height,2.1);
+  letter-spacing:var(--story-letter-spacing,1.5px);text-align:var(--story-text-align,justify);
+}
+html[data-shell="1"] #story .v10-narration > .narration {color:var(--v10-narration-color,var(--muted))}
+html[data-shell="1"] .v5-scene #dateForm > .v10-actions button{
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  padding-inline:4px!important;min-width:0!important;
+}
+html[data-shell="1"] .v5-scene #dateForm > .v10-actions .scene-gen-label{color:inherit!important}
+html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
+
+</style>
 </head>
 <body>
 <div class="page sys-root v5-scene">
@@ -2048,7 +2082,7 @@ html[data-shell="1"] .date-toast{
         <span class="avatar-frame"><span class="character-portrait top-avatar archive-gray-avatar" id="characterPortrait" aria-hidden="true"><span id="characterInitial"></span></span></span>
         <span class="top-name" id="byName">TA</span>
       </button>
-      <button class="scene-meta" id="sceneMeta" type="button" aria-label="赴约设置" title="赴约设置">
+      <button class="scene-meta" id="sceneMeta" type="button" aria-label="切换地点与天气语言" title="切换地点与天气语言">
         <span class="place" id="byMeta">SAPPORO / CAFE</span>
         <span class="weather" id="weatherDisplay">面对面</span>
       </button>
@@ -2073,11 +2107,14 @@ html[data-shell="1"] .date-toast{
   <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
     <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
-    <button type="button" class="reply-options-trigger scene-gen" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
+    <div class="v10-actions"><span aria-hidden="true">[</span>
+    <button type="button" class="reply-options-trigger scene-gen action-btn" id="replyOptionsBtn" aria-label="根据当前剧情与已选文风生成回复候选" title="帮我回复">
       <span class="scene-gen-label">GEN</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8-1.8 5.5-1.8-5.5-5.5-1.8L10.2 9 12 3.5Z"/><path d="m19 15 .9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15Z"/></svg>
     </button>
-    <button class="send-btn scene-send" id="dateSend" type="submit">SEND</button>
+      <span aria-hidden="true">|</span>
+    <button class="send-btn scene-send action-btn" id="dateSend" type="submit">SEND</button>
+      <span aria-hidden="true">]</span></div>
   </form>
 
     <!-- V19 中置半透明浮层：挂在 .page 下，避免被顶栏 backdrop-filter 建立包含块而失去全屏遮罩 -->
@@ -2427,7 +2464,7 @@ html[data-shell="1"] .date-toast{
     }
     function loadWritingOpts() {
         var d = {
-            preset: 'default', wordBase: 1000,
+            preset: 'default', wordBase: 600,
             userPersona: '你', charPersona: '他',
             initiator: 'char', fontSize: 13.5,
             fontFamily: 'serif', fontWeight: 400,
@@ -3514,47 +3551,53 @@ html[data-shell="1"] .date-toast{
 
     /* 渲染一条消息：V19 线下场景按叙事 / 对白 / 我的动作分区，共用同一滚动区。
        结构对齐原稿：narration、dialogue、reply/action 各自独立 DOM，不再塞回普通气泡。 */
-    var DIALOGUE_LEAD = /^[\s]*[“"「『]/;
     function sceneSpeakerName() {
         var n = (byName && byName.textContent) ? String(byName.textContent).trim() : '';
         return (n && n !== 'TA') ? n : 'CHARACTER';
     }
+    // Render only: keep the original message, id, and generated text unchanged in storage.
+    // This is the signed V10 story block layout. Actual speech/narration replaces preview examples.
     function appendMessageBlock(text, idx, isMe) {
         var block = document.createElement('div');
         block.className = 'msg-block ' + (isMe ? 'p-you' : 'p-ai');
         if (idx != null) block.setAttribute('data-idx', idx);
-
-        String(text || '').replace(/\n{3,}/g, '\n\n').split(/\n\n+/).forEach(function (seg) {
-            var s = seg.trim();
-            if (!s) return;
-            if (isMe) {
-                var action = document.createElement('div');
-                action.className = 'scene-block scene-action action-group';
-                var actionLabel = document.createElement('span');
-                actionLabel.className = 'scene-block-label';
-                actionLabel.textContent = 'YOU';
-                action.appendChild(actionLabel);
-                action.appendChild(buildRichParagraph(s));
-                block.appendChild(action);
-                return;
-            }
-            var isDialogue = DIALOGUE_LEAD.test(s);
-            var wrap = document.createElement('div');
-            wrap.className = 'scene-block ' + (isDialogue ? 'scene-dialogue dialogue' : 'scene-narration narration-wrap');
-            if (isDialogue) {
-                var label = document.createElement('span');
-                label.className = 'scene-block-label';
-                label.textContent = sceneSpeakerName();
-                wrap.appendChild(label);
-            }
-            var para = buildRichParagraph(s);
-            // 原稿命名：叙事段落实体为 .narration（本身由 .narration-wrap 承载排版）
-            if (!isDialogue) para.className = 'narration';
-            wrap.appendChild(para);
-            block.appendChild(wrap);
-        });
-
-        storyEl.appendChild(block);
+        function storyNode(tag, className, value) {
+            var node = document.createElement(tag);
+            node.className = className;
+            if (value != null) node.textContent = value;
+            return node;
+        }
+        function narration(value) {
+            if (!value.trim()) return;
+            var wrap = storyNode('div','scene-block scene-narration narration-wrap text-block v10-narration');
+            var idx = storyNode('span','narration-idx',isMe ? '[ YOUR_ACTION ]' : '[ NARRATION ]');
+            var narr = storyNode('div','narration',value.trim());
+            wrap.append(idx,narr);
+            block.append(wrap);
+        }
+        function dialogue(value) {
+            if (!value.trim()) return;
+            var row = storyNode('div','scene-block scene-dialogue dialogue text-block v10-dialogue' + (isMe ? ' me' : ''));
+            var meta = storyNode('div','meta');
+            meta.append(storyNode('span','name scene-block-label',isMe ? 'YOU' : sceneSpeakerName()));
+            row.append(meta,storyNode('div','text','“' + value.trim() + '”'));
+            block.append(row);
+        }
+        // The V10 sample submit uses paired curly/straight quotes. Legacy corner
+        // quotes remain readable; single in-line names/terms do not become dialogue
+        // when the quote is unpaired. Keep paragraph text before/after each utterance.
+        var source = String(text || '').trim();
+        var re = /“([^”]*)”|"([^"]*)"|「([^」]*)」|『([^』]*)』/g;
+        var last = 0, m, found = false;
+        while ((m = re.exec(source))) {
+            found = true;
+            narration(source.slice(last,m.index));
+            dialogue(m[1] ?? m[2] ?? m[3] ?? m[4]);
+            last = re.lastIndex;
+        }
+        if (!found && isMe && !/^[*（(]/.test(source)) dialogue(source);
+        else narration(source.slice(last));
+        storyEl.append(block);
     }
     function appendYou(text, idx) { appendMessageBlock(text, idx, true); }
     function appendAiParagraphs(text, idx) { appendMessageBlock(text, idx, false); }
@@ -3652,19 +3695,19 @@ html[data-shell="1"] .date-toast{
         parts.push('当前场景：' + (sceneName || '未指定') + '。面对面相处，按小说叙事推进。');
         parts.push('写作要求：');
         var wo = writingOpts;
-        var wb = wo.wordBase || 1000;
+        var wb = wo.wordBase || 600;
         var wbLo = Math.round(wb * 0.8), wbHi = Math.round(wb * 1.2);
         var preset = PRESETS[wo.preset] || PRESETS['default'];
 
         parts.push('1. 字数控制：单次回复约 ' + wbLo + '–' + wbHi + ' 字（基准 ' + wb + ' 字，允许上下浮动约 20%）。');
-        parts.push('2. 叙述人称：描写对方（用户）时使用' + personaDesc(wo.userPersona) + '「' + wo.userPersona + '」；你自己以' + personaDesc(wo.charPersona) + '「' + wo.charPersona + '」思考、说话与行动。台词自然融入叙事，不要写成对话列表。');
+        parts.push('2. 叙述人称：描写对方（用户）时使用' + personaDesc(wo.userPersona) + '「' + wo.userPersona + '」；你自己以' + personaDesc(wo.charPersona) + '「' + wo.charPersona + '」思考、说话与行动。角色实际说出的台词统一用中文双引号“……”并单独成段，不用说话人标签。动作、环境和心理自然融进同一段旁白，不加引号或单列标签。');
         parts.push('3. 文风预设「' + preset.name + '」——' + preset.style);
         parts.push('4. 主动方：' + (wo.initiator === 'me'
             ? '本轮由用户主动推进，你更多回应、接住话题，不要自己另开新的分支。'
             : '本轮由角色主动推进，你可以先开口、抛出话题或提出邀约，把剧情往前带。'));
         parts.push('5. 剧情推进：给出具体的事件、对话或细微转折，结尾以角色的动作或提问收束，留出对方回应的空间。不要一次写完整个约会。');
         parts.push('6. 严禁输出 <think>、<narratage> 等标记；严禁 [红包][转账][发起语音通话] 等线上功能标记——线下场景中这些不存在。');
-        parts.push('7. 保持人设的性格与说话方式；叙事可以文学化，但角色的台词要符合人设。');
+        parts.push('7. 保持人设的性格与说话方式。长篇以约四轮互相衔接的叙事与对话为宜，避免拆成十几小段或一口气写成千字独白；短篇宁可少写轮次。不能代替用户决定心理、行动或说话。');
 
         parts.push('');
         parts.push('【你的人设】');
@@ -4675,11 +4718,28 @@ html[data-shell="1"] .date-toast{
     if (opened === on) return; opened = on;
     page.classList.toggle('drawer-open', on);
     drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
-    if (scrim) scrim.inert = !on;
+    if (scrim) { scrim.inert = !on; scrim.tabIndex = on ? 0 : -1; }
+    if (on) {
+      var input = $('dateInput'), close = $('closeDrawer');
+      if (input) input.blur();
+      if (close) {
+        var moveFocus = function () {
+          if (opened && !drawer.contains(document.activeElement)) close.focus({preventScroll:true});
+        };
+        // Visibility transitions are not resolved until after this event.
+        requestAnimationFrame(function () { requestAnimationFrame(moveFocus); });
+        setTimeout(moveFocus, 360);
+      }
+    }
   }
   // Header B 原稿交互：OFFLINE 与场景信息点击在英文 / 中文翻译间切换（原稿 flipCode / flipMeta）。
   var mb = $('writingBtn'); if (mb) mb.onclick = function () { S.codeZh = !S.codeZh; save(); renderMeta(); };
   var sm = document.getElementById('sceneMeta'); if (sm) sm.onclick = function () { S.metaZh = !S.metaZh; save(); renderMeta(); };
+  // Signed V10 shade and color feedback only; don't rewrite persisted text.
+  $('story')?.addEventListener('click', function(e) {
+    var text = e.target.closest?.('.v10-dialogue')?.querySelector('.text');
+    if (text) text.style.color = '#886060';
+  });
   var cd = $('closeDrawer'); if (cd) cd.onclick = function () { setDrawer(false); };
   if (scrim) scrim.onclick = function () { setDrawer(false); };
   // 赴约侧栏原稿入口：右滑打开 / 左滑关闭（真实触摸事件 + 方向锁定；纵向滚动不拦截）。
@@ -4687,7 +4747,7 @@ html[data-shell="1"] .date-toast{
   var suppressClickUntil = 0;
   function swipeBlocked(target) {
     if (!target || !target.closest) return false;
-    if (target.closest('.scrim')) return false;
+    if (target.closest('.scrim, #sceneMeta')) return false;
     return !!target.closest('input,textarea,button,summary,a,[contenteditable],.msg-ops,.writing-pop,.writing-backdrop');
   }
   function findTouch(list, id) {
