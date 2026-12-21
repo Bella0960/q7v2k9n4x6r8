@@ -118,6 +118,29 @@ export default defineConfig({
       }
     }
   }, {
+    name: 'mao-global-uploaded-font',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { filename }) {
+        const page = filename.replaceAll('\\', '/').slice(__dirname.replaceAll('\\', '/').length);
+        // Do not re-style login, administrator tools, design originals, or
+        // shared HTML fragments. Only formal phone app documents opt in.
+        if (/^(?:admin|design|shared)\//.test(page) ||
+            /^(?:account\/(?:index|bootstrap))\.html$/.test(page)) return;
+        const hasFontLoader = /<script\b[^>]*\bsrc\s*=\s*["'][^"']*\/shared\/js\/font-loader\.js(?:[?#][^"']*)?["']/i;
+        if (hasFontLoader.test(html) ||
+            /<script\b[^>]*\bsrc\s*=\s*["']shared\/js\/font-loader\.js(?:[?#][^"']*)?["']/i.test(html)) return;
+        return [{
+          tag: 'script',
+          injectTo: 'head-prepend',
+          attrs: {
+            src: pathFromRoot(filename) + 'shared/js/font-loader.js',
+            'data-mao-font-only': ''
+          }
+        }];
+      }
+    }
+  }, {
     name: 'mao-root-manifest-link',
     apply: 'build',
     enforce: 'post',
