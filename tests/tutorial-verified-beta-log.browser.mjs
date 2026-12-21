@@ -22,7 +22,8 @@ const topics = [
   ['不因互动重载', 'beta-moments-stable-avatar', /保留原来的头像和评论输入/],
   ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/],
   ['单聊红包与转账', 'beta-role-payment-receipt', /未领取.*领取回执.*24 小时未领.*已过期/],
-  ['进入聊天减少重复加载', 'beta-chat-entry-loading', /聊天记录、头像设置和原有操作都保留/]
+  ['进入聊天减少重复加载', 'beta-chat-entry-loading', /聊天记录、头像设置和原有操作都保留/],
+  ['设置翻页与原版动效', 'beta-ios-settings-motion', /左右跟手翻页.*原版编号.*持续白屏还在核对/]
 ];
 try {
   const context = await browser.newContext({
@@ -46,12 +47,12 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /聊天记录、头像设置和原有操作都保留/);
+  assert.match(await activeText.textContent(), /持续白屏还在核对/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
   const notes = (await logRows.allTextContents()).slice(0, 4).join(' ');
-  assert.doesNotMatch(notes, /iPhone.*设置|通话优化|正式版已发布/);
+  assert.doesNotMatch(notes, /iPhone.*白屏已修复|通话优化|正式版已发布/);
   for (const [query, topic, expected] of topics) {
     await page.locator('#searchBtn').tap();
     await page.locator('#query').fill(query === '旧外语' ? '已收到的外语' : query);

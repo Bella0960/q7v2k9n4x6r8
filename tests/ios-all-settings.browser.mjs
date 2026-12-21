@@ -53,10 +53,10 @@ try{
  // Exercise adjacent navigation separately from the per-page index/control test.
  await tap(page.locator('.lp-item[data-idx="0"]'));
  await waitIndex(0);
- const scroll=async n=>{await page.locator('#deck').evaluate((el,i)=>el.scrollTo({left:el.clientWidth*i,behavior:'instant'}),n);await waitIndex(n);};
+ const scroll=async n=>{await page.locator('#deck').evaluate((el,i)=>window.__MAO_APPLE_VIEWPORT__?window.__MAO_APPLE_VIEWPORT__.select(i):el.scrollTo({left:el.clientWidth*i,behavior:'instant'}),n);await waitIndex(n);};
  for(let i=1;i<13;i++) await scroll(i);
  for(let i=11;i>=0;i--) await scroll(i);
- console.log('ALL 01–13 ADJACENT SLOTS BOTH DIRECTIONS: programmatic browser scrolling, native Safari swipe not claimed');
+ console.log('ALL 01–13 ADJACENT SLOTS BOTH DIRECTIONS: programmatic slot selection, native Safari swipe not claimed');
  for(const [i,[key,action,panel,close]] of cases.entries()){
   try{
    if(await page.locator('#deck').evaluate(el=>el.classList.contains('active'))){
@@ -72,7 +72,7 @@ try{
     const layer=apple&&idx!==0?host.shadowRoot.querySelector('[part~=mao-apple-arrival]'):idx===0?host:section;
     if(reduced())return;
     const observer=new MutationObserver(()=>{
-     if(!section.classList.contains('anim')||(apple&&deck.inert))return;
+     if(!section.classList.contains('anim')||(apple&&deck.inert&&!deck.hasAttribute('data-directory-entry')))return;
      const motion=layer.getAnimations().find(a=>a.animationName===(apple&&idx!==0?'appleForegroundIn':'contentIn'));
      if(!motion)return;
      observer.disconnect();
@@ -102,7 +102,11 @@ try{
     console.log(key,'timeline',JSON.stringify(frames));
     assert.ok(frames.every(f=>f[0]===(!android&&i!==0?'appleForegroundIn':'contentIn')));
     assert.ok(frames[0][1]<frames[1][1]&&frames[1][1]<frames[2][1]&&frames[2][1]<frames[3][1]);
-    if(!android)assert.ok(frames[0][1]>=.7);
+    if(!android){
+     const live=await page.locator('#deck').getAttribute('data-mao-apple-viewport')==='live';
+     if(live)assert.equal(frames[0][1],0);
+     else assert.ok(frames[0][1]>=.7);
+    }
     // 01's signed header clearance pins :host transform:none!important.
     if(i===0)assert.ok(frames.every(f=>f[2]==='none'));
     else if(android)assert.notEqual(frames[1][2],frames[2][2]);

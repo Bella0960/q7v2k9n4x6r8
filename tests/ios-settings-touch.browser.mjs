@@ -103,7 +103,7 @@ try{
    }
  }
  const readSettingsState=()=>{
- const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx].firstElementChild.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
+ const state=()=>page.evaluate(()=>({idx:currentIdx,left:deckPosition(),scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx].firstElementChild.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
   return async()=>{
    const saved=await state();
    // Preserve the original assertions; the same arrival animation may now
@@ -146,7 +146,9 @@ try{
     get() { return getSet.get.call(this); },
     set(value) { writes++; getSet.set.call(this, value); }
    });
-   const initial = deck.scrollLeft;
+   const initial = deckPosition();
+   const original = window.placeDeck;
+   if(window.__MAO_APPLE_VIEWPORT__)window.placeDeck=value=>{writes++;original(value);};
    const start = Math.round(deck.clientWidth * .82);
    const fire = (type, x) => {
     const touch = {identifier: 55, clientX: x, clientY: 76, target: deck};
@@ -162,11 +164,12 @@ try{
    const beforePaint = writes;
    await frame();
    const afterPaint = writes;
-   const following = deck.scrollLeft - initial;
+   const following = deckPosition() - initial;
    // End before RAF of the second burst; the last position must still land.
    for (let i = 1; i <= 12; i++) fire('touchmove', start - i * 16);
    fire('touchend', start - 192);
-   const atRelease = deck.scrollLeft - initial;
+   const atRelease = deckPosition() - initial;
+   window.placeDeck=original;
    delete deck.scrollLeft;
    return {beforePaint, afterPaint, following, atRelease};
   });

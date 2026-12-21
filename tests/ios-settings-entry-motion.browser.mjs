@@ -90,12 +90,12 @@ try{
      Object.defineProperties(ev,{touches:{value:type==='touchend'?[]:[t]},changedTouches:{value:[t]}});
      target.dispatchEvent(ev);
    };
-   const start=deck.scrollLeft;
+   const start=deckPosition();
    emit('touchstart',x);
    for(const n of [.25,.55,.8,1]){emit('touchmove',x+dx*n);await new Promise(r=>requestAnimationFrame(r));}
-   moveBeforeRelease=deck.scrollLeft-start;
+   moveBeforeRelease=deckPosition()-start;
    emit('touchend',x+dx);
-   return {moveBeforeRelease,start,atRelease:deck.scrollLeft};
+   return {moveBeforeRelease,start,atRelease:deckPosition()};
  },dx);
  await page.locator('.lp-item[data-idx="3"]').tap();
  await page.waitForFunction(()=>deck.classList.contains('active')&&window.__V9_MOUNT__?.mounted.includes('04'));

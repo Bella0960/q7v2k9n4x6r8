@@ -58,6 +58,13 @@ try{
  await page.locator('[data-drag="app_settings"]').tap();
  await page.waitForURL('**/settings/settings.html',{waitUntil:cold?'commit':'load'});
  assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
+ const live=process.env.VIEWPORT==='3'||(!android&&!process.env.VIEWPORT);
+ if(process.env.VIEWPORT==='3'){
+  await page.evaluate(()=>location.replace('/settings/settings.html?qaSettingsViewport=3'));
+  await page.waitForURL('**/settings/settings.html?qaSettingsViewport=3');
+  assert.equal(await page.locator('#deck').getAttribute('data-mao-apple-viewport'),android?null:'live');
+ }
+ if(live&&!android)assert.equal(await page.locator('#deck').getAttribute('data-mao-apple-viewport'),'live');
 const cases=[
  ['01','#nameTrigger','#glass','#glassClose'],
  ['02','#providerTrigger','#holo','#holoClose'],
@@ -255,6 +262,23 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   await page.locator('.lp-item[data-idx="12"]').tap();
   await waitIndex(12);
  }else{
+ const audit=async(key,stage)=>{
+  const metrics=await page.evaluate(()=>{
+   const slot=screens[currentIdx],host=slot?.firstElementChild;
+   const layer=host?.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||host;
+   return {ms:Math.round(performance.now()-window.lastTap),idx:currentIdx,num:backNum.textContent,
+    liquid:liquid.offsetWidth,liquidAlpha:getComputedStyle(liquid).opacity,deckAlpha:getComputedStyle(deck).opacity,
+    launch:getComputedStyle(launchpad).opacity,warp:getComputedStyle(backNum).animationName,
+    pages:screens.filter(s=>s.getClientRects().length).length,
+    top:layer?.getBoundingClientRect().top,alpha:layer&&getComputedStyle(layer).opacity};
+  });
+  const image=await shot(key+'-'+stage);
+  const [ink]=await countInk(image);
+  console.log('AUDIT',JSON.stringify({key,stage,ink,...metrics}));
+  if(stage==='settled'||stage==='directory')assert.ok(ink>100,key+' '+stage);
+  if(stage==='settled'&&!android)assert.equal(metrics.pages,1);
+ };
+ if(live)await page.evaluate(()=>document.addEventListener('click',()=>window.lastTap=performance.now(),true));
  const reset=()=>page.evaluate(()=>{
   window.framesSeen=[];
   if(window.sampling)return;
@@ -262,9 +286,9 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   function frame(t){
    if(opened&&currentIdx>=0&&!deck.inert&&framesSeen.length<250){
     const h=screens[currentIdx].firstElementChild;
-    const layer=h.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||h;
+    const layer=!deck.hasAttribute('data-mao-apple-paint')&&currentIdx!==0?screens[currentIdx]:h.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||h;
     const a=layer.getAnimations().find(x=>['contentIn','appleForegroundIn'].includes(x.animationName));
-    framesSeen.push([Math.round(t),currentIdx,deck.scrollLeft,Number(getComputedStyle(layer).opacity),a?.currentTime??null,Number(getComputedStyle(deck).opacity),getComputedStyle(h).transform]);
+    framesSeen.push([Math.round(t),currentIdx,deckPosition(),Number(getComputedStyle(layer).opacity),a?.currentTime??null,Number(getComputedStyle(deck).opacity),getComputedStyle(h).transform]);
    }
    requestAnimationFrame(frame);
   }
@@ -273,16 +297,42 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
  const shot=name=>page.screenshot({path:out+'/'+name+'.png',scale:'css'});
  async function record(key){
   const first=await shot(key+'-start');
-  await page.waitForFunction(()=>!screens[currentIdx].classList.contains('anim')&&Number(getComputedStyle(deck).opacity)===1);
+  // Android retains .anim with a finished, filled animation.
+  await page.waitForFunction(android=>{
+   const slot=screens[currentIdx];
+   const done=android?slot.getAnimations({subtree:true}).filter(a=>a.animationName==='contentIn').every(a=>a.playState==='finished'):!slot.classList.contains('anim');
+   return done&&Number(getComputedStyle(deck).opacity)===1;
+  },android);
+  // Keep the early sample. At 740ms the foreground may have finished while
+  // the original 65% liquid veil is still fading until 900–980ms.
+  const veil=await page.evaluate(()=>({alpha:+getComputedStyle(liquid).opacity,width:liquid.offsetWidth,ms:Math.round(performance.now()-window.lastTap)}));
   const last=await shot(key+'-end');
   const pixels=await countInk(first,last);
   console.log('PIXELS',key,...pixels);
-  assert.ok(pixels[1]>100);
+  if(live&&!android&&/^\d{2}$/.test(key)){
+   console.log('EARLY',key,veil,pixels);
+   if(pixels[1]<=100){
+    assert.ok(veil.alpha>0&&veil.width>0,'Blank without a visible liquid veil '+key);
+    const contrast=await page.evaluate(async data=>{
+     const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+     const c=document.createElement('canvas');c.width=image.width;c.height=image.height;
+     const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+     const pixels=ctx.getImageData(16,84,c.width-32,275).data;
+     let count=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]<645)count++;
+     return count;
+    },last.toString('base64'));
+    console.log('VEILED',key,contrast);
+    assert.ok(contrast>100,'No visible text underneath liquid '+key);
+   }
+   await page.waitForFunction(()=>liquid.hidden&&liquid.offsetWidth===0&&Number(getComputedStyle(liquid).opacity)===0,null,{timeout:1400});
+   // audit('settled') below separately checks the original dark threshold.
+  }else assert.ok(pixels[1]>100);
   if(key.startsWith('to-'))assert.ok(pixels[0]>100,'Blank arrival '+key);
   const f=await page.evaluate(()=>framesSeen);
   await fs.writeFile(out+'/'+key+'.json',JSON.stringify(f));
   console.log(key,f.length,Math.min(...f.map(x=>x[3])),f.filter(x=>x[3]>0&&x[3]<1).length,f.at(-1));
  }
+ if(!process.env.DIRECTORY){
  await page.locator('.lp-item[data-idx="0"]').tap();
  await waitIndex(0);
  await reset();
@@ -300,15 +350,18 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   await record('to-'+from+'-'+i);
   if(i===5)await page.setViewportSize({width:390,height:from===4?730:844});
  }
+ }
  for(const [i,[key,action,panel,close]] of cases.entries()){
    if(await page.locator('#deck').evaluate(el=>el.classList.contains('active'))){
     await tap(page.locator('#deckUi > #backBtn'));
     await page.waitForFunction(()=>!opened&&!isAnimating);
    }
    await reset(); await tap(page.locator('.lp-item[data-idx="'+i+'"]'));
+   if(live)await audit(key,'enter');
    await waitIndex(i);
    const host=page.locator('.screen[data-integrated-page="'+key+'"] .v9-shadow-host');
    await record(key);
+   if(live){await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');await audit(key,'settled');}
    const button=host.locator(action);
    if(panel) {
     await tap(button);
@@ -322,7 +375,15 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
      assert.equal(await page.evaluate(()=>currentIdx),i);
      assert.equal(await overlay.getAttribute('aria-hidden'),'false');
     }
-    await tap(overlay.locator(close).filter({visible:true}).first());
+    if(live)await audit(key,'panel');
+    const closeButton=overlay.locator(close).filter({visible:true}).first();
+    if(android && key==='01'){
+     // Avoid Playwright's automatic scrollIntoView in the native snap deck.
+     await page.waitForFunction(()=>getComputedStyle(screens[0].firstElementChild.shadowRoot.getElementById('glass')).opacity==='1');
+     const b=await closeButton.boundingBox();
+     assert.ok(b&&b.x>=0&&b.x+b.width<=page.viewportSize().width,JSON.stringify(b));
+     await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);
+    }else await tap(closeButton);
     await page.waitForFunction(([k,p])=>document.querySelector('[data-v9-page="'+k+'"]').shadowRoot.querySelector(p)?.getAttribute('aria-hidden')==='true',[key,panel]);
    }else{
     const orig=await button.getAttribute('aria-pressed');
@@ -338,6 +399,12 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
     console.log(key,'modal lock and release OK');
    }
    console.log(key,'tap OK');
+   if(live){
+    await tap(page.locator('#deckUi > #backBtn'));
+    await audit(key,'return');
+    await page.waitForFunction(()=>!opened&&!isAnimating);
+    await audit(key,'directory');
+   }
   }
  }
  await page.goBack({waitUntil:'load'});

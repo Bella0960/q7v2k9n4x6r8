@@ -170,6 +170,18 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #deck[data-mao-apple-viewport]>.screen[data-integrated-page]:not([data-integrated-page="01"]){transform:none;contain:layout}
 #deck[data-mao-apple-viewport="flow"]>.screen[data-integrated-page]:not([data-integrated-page="01"]){contain:none}
 #deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
+/* Apple QA 3. Keep the live sheets in the same grid cell. Only a drag
+   needs two local containing blocks for the signed fixed backgrounds. */
+#deck[data-mao-apple-viewport="live"]{display:grid;grid-template:100% / 100%;overflow:visible}
+#deck[data-mao-apple-viewport="live"][data-mao-apple-paint]>.screen[data-integrated-page]{
+  display:none;grid-area:1/1;position:relative;top:auto;visibility:visible;
+  min-height:0;overflow:visible;contain:none;transform:none
+}
+#deck[data-mao-apple-viewport="live"][data-mao-apple-paint]>.screen[data-mao-slot-visible]{display:block}
+#deck[data-mao-apple-viewport="live"][data-tracking]>.screen[data-integrated-page]{contain:layout;overflow:hidden}
+/* Use the signed entrance range behind the directory liquid. A page
+   already revealed under the finger must stay readable during settling. */
+#deck[data-mao-apple-viewport="live"][data-directory-entry] .v9-shadow-host{--arrival-alpha:0}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
 /* A transformed scroll host makes fixed subpages follow scrollTop.
    Move both insets equally so fixed children stay anchored to the slot. */
@@ -177,7 +189,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{animation:appleContentIn .65s cubic-bezier(.2,.7,.3,1) both}
 /* Keep both scrolling layers and the fixed backdrop fully painted. Only
    the signed foreground moves/fades, with the existing duration and curve. */
-@keyframes appleForegroundIn{from{opacity:.72;top:14px}to{opacity:1;top:0}}
+@keyframes appleForegroundIn{from{opacity:var(--arrival-alpha,.72);top:14px}to{opacity:1;top:0}}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host[data-mao-foreground-arrival]{animation:none}
 #deck[data-mao-apple-paint] .screen.anim>.v9-shadow-host[data-mao-foreground-arrival]::part(mao-apple-arrival){animation:appleForegroundIn .65s cubic-bezier(.2,.7,.3,1)}
 
@@ -791,6 +803,7 @@ function toast(){return undefined;}
         prepaintIosPage(idx - 1);
         prepaintIosPage(idx + 1);
         if (idx !== previous) {
+          deck.removeAttribute('data-directory-entry');
           if (animate && !reduced() && !deck.inert) {
             startAppleArrival(idx);
             return;
@@ -829,8 +842,13 @@ function toast(){return undefined;}
     deck.setAttribute('data-mao-apple-paint', '');
     const viewportMode = new URLSearchParams(location.search).get('qaSettingsViewport');
     const singleFlow = viewportMode === '2';
-    if (viewportMode === '1' || singleFlow) {
-      deck.setAttribute('data-mao-apple-viewport', singleFlow ? 'flow' : '');
+    // Older Safari lacks inert or layout containment for the fixed backgrounds.
+    // Keep its previous path and leave explicit QA overrides untouched.
+    const liveSheets = viewportMode === '3' || (viewportMode === null &&
+      /iPhone/.test(navigator.userAgent) && 'inert' in HTMLElement.prototype &&
+      CSS.supports('display', 'grid') && CSS.supports('contain', 'layout'));
+    if (viewportMode === '1' || singleFlow || liveSheets) {
+      deck.setAttribute('data-mao-apple-viewport', singleFlow ? 'flow' : liveSheets ? 'live' : '');
       let position = 0;
       let visible = [];
       const set = left => {
@@ -844,6 +862,7 @@ function toast(){return undefined;}
         // only the final page boundary, without staging a second paint layer.
         if (singleFlow && primary !== adjacent) return;
         const next = primary === adjacent ? [primary] : [primary, adjacent];
+        if (liveSheets) deck.toggleAttribute('data-tracking', next.length > 1);
         for (const n of visible) {
           if (!next.includes(n)) screens[n].removeAttribute('data-mao-slot-visible');
         }
@@ -878,7 +897,7 @@ function toast(){return undefined;}
       document.body.append(traceOutput);
       const version = document.querySelector('meta[name="mao-build-release"]')?.content || '-';
       traceOutput.textContent = '本机诊断（不上传） ' + version.slice(0,12) +
-        ' · ' + (singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
+        ' · ' + (liveSheets ? '跟手分页' : singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
         ' · 等待一次横滑';
     }
     function readSettingsTrace(label, target) {
@@ -896,7 +915,7 @@ function toast(){return undefined;}
         '  O ' + (style ? Math.round(Number(style.opacity)*100) : '—') +
         '  V ' + (style?.visibility === 'visible' ? '1' : '0'));
       traceOutput.textContent = '本机诊断（不上传） ' + marker.slice(0,12) +
-        '  ' + (singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
+        '  ' + (liveSheets ? '跟手分页' : singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
         '  减少动态 ' + (reduced() ? '开' : '关') + '\n' + traceLines.join('\n');
     }
     // The liquid layer extends beyond the frame. Focus reveal must scroll
@@ -914,7 +933,10 @@ function toast(){return undefined;}
     // and the old 980 ms directory lock then ignores the first real swipe.
     // Keep the same content/number/liquid effects, but start content on reveal.
     let appleEntryEpoch = 0;
-    const cancelAppleEntry = () => { ++appleEntryEpoch; };
+    const cancelAppleEntry = () => {
+      ++appleEntryEpoch;
+      if (liveSheets) liquid.hidden = false;
+    };
     const backControl = document.getElementById('backBtn');
     backControl?.addEventListener('click', () => {
       if (opened && !isAnimating && !modal && !innerPage) cancelAppleEntry();
@@ -926,15 +948,18 @@ function toast(){return undefined;}
     };
     window.__MAO_APPLE_SETTINGS_ENTRY__ = (idx, num) => {
       const epoch = ++appleEntryEpoch;
+      if (liveSheets) deck.setAttribute('data-directory-entry','');
       const screen = screens[idx];
-      if (!reduced()) screen.classList.remove('anim');
+      // Live sheets follow the original directory timeline. setActive
+      // already started the 650ms effect under the expanding liquid.
+      if (!liveSheets && !reduced()) screen.classList.remove('anim');
       const stillEntering = () => epoch === appleEntryEpoch && opened && deck.classList.contains('active');
       // Registered after the existing reveal callback, so this can't make a
       // hidden deck interactive. The visual tail never owns the gesture lock.
       delay(180, () => {
         if (!stillEntering() || currentIdx !== idx) return;
         isAnimating = false;
-        if (reduced()) return;
+        if (reduced() || liveSheets) return;
         requestAnimationFrame(() => {
           if (!stillEntering() || currentIdx !== idx || swipe || isAnimating) return;
           warp(backNum);
@@ -956,6 +981,8 @@ function toast(){return undefined;}
         if (!stillEntering()) return;
         liquid.style.transition = 'none';
         liquid.style.opacity = '0';
+        // Retire the oversized translucent backdrop after it has faded.
+        if (liveSheets) liquid.hidden = true;
       });
     };
     const writeDrag = state => { if (!deck.inert && !singleFlow) placeDeck(state.left); };
