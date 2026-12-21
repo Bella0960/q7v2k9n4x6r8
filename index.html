@@ -30,6 +30,35 @@
         } catch (e) {}
       })();
     </script>
+    <script>
+      // Limit the viewport lock to the iPhone/iPad desktop document.
+      if (/iPad|iPhone|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+        document.documentElement.setAttribute('data-mao-apple-home', '');
+      }
+    </script>
+    <style>
+      @media (max-width: 480px) {
+        /* Anchor the desktop and dock to the viewport, not to the document's
+           100vh minimum. Keep the horizontal pager and real inner scrolling. */
+        html[data-mao-apple-home],
+        html[data-mao-apple-home] > body.maomao-home {
+          height: 100%;
+          min-height: 0 !important;
+          overflow: hidden !important;
+          overscroll-behavior-y: none;
+        }
+        html[data-mao-apple-home] body.maomao-home > .simulator-stage {
+          position: fixed;
+          inset: 0;
+          min-height: 0;
+        }
+        html[data-mao-apple-home] #homeScreen,
+        html[data-mao-apple-home] #homeScreen > .home-page {
+          overscroll-behavior-y: none;
+        }
+      }
+    </style>
     <title>MAo</title>
     <meta name="description" content="MAo · 私人互动小手机，支持聊天、论坛、音乐、记忆、世界书等完整手机功能" />
     <meta property="og:title" content="MAo" />
