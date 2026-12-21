@@ -8,7 +8,7 @@ const client = readFileSync(new URL('../shared/js/phone/character-card-client.js
 const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
 test('character editor exposes no internal project name in buttons, studio or draft-recovery UI', () => {
-  assert.match(html, /id="btnImportRole"[^>]*>导入角色档案（JSON \/ TXT）<\/button>/);
+  assert.match(html, /id="btnImportRole"[^>]*>导入角色档案（JSON \/ TXT）或人设正文（DOCX）<\/button>/);
   assert.match(html, /class="studio-topline"><span>头像编辑<\/span>/);
   assert.match(html, /class="recovery-kicker">草稿恢复<\/div>/);
   const visibleHtml = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<!--[\s\S]*?-->/g, '');

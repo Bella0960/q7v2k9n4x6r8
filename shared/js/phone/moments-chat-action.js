@@ -106,5 +106,115 @@
         }
         return text;
     }
-    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked };
+    // Both signed composers call this only after the owner's post has been saved.
+    // Older browsers must not spend a model request when the result cannot be safely recorded.
+    async function replyToOwnerPublication(postId) {
+        var scope = root.__MAO_ACCOUNT_SCOPE__;
+        var storage = root.localStorage, phone = root.PhoneStorage, locks = root.navigator && root.navigator.locks;
+        var empty = { comments: [], failures: [] };
+        if (!postId || !scope || scope.ready !== true || !scope.accountId || !phone || !storage) return empty;
+        postId = String(postId);
+        var accountId = String(scope.accountId);
+        function read() {
+            var meta = root.document && root.document.querySelector('meta[name="mao-account-id"]');
+            if (root.__MAO_ACCOUNT_SCOPE__ !== scope || scope.ready !== true ||
+                String(scope.accountId) !== accountId || (meta && meta.content !== accountId)) return null;
+            var list = JSON.parse(storage.getItem('moments') || '[]');
+            if (!Array.isArray(list)) return null;
+            var post = list.find(function (p) { return p && String(p.id) === postId; });
+            var me = phone.getMyProfile() || {};
+            if (!post || !post.authorId || !['me', String(me.id || 'me')].includes(String(post.authorId)) ||
+                post.byAI === true || post.draft === true || post.isDraft === true || post.deletedInV21 ||
+                ['draft', 'deleted', 'pending'].includes(post.status) ||
+                !['public', 'friends', 'custom'].includes(post.visibility || 'public')) return null;
+            var entries = Array.isArray(post.commentList) ? post.commentList :
+                Array.isArray(post.comments) ? post.comments : [];
+            return { list: list, post: post, comments: entries, name: me.nickname || '我' };
+        }
+        function allowed(state, id) {
+            var post = state.post, v = post.visibility || 'public';
+            // The existing composer treats local AI contacts as friends. A
+            // custom audience is restricted to its stored formal role IDs.
+            if (v === 'custom' && !(Array.isArray(post.visibleTo) && post.visibleTo.some(function (x) {
+                return String(x) === id;
+            }))) return false;
+            var raw = JSON.parse(storage.getItem('v21_chat_settings_' + id) || '{}') || {};
+            if (raw.blocked === true) return false;
+            var mentioned = Array.isArray(post.mentions) && post.mentions.some(function (x) { return String(x) === id; });
+            var setting = typeof raw.autoCommentMoments === 'boolean' ? raw.autoCommentMoments :
+                storage.getItem('chat_auto_comment_' + id) === 'true';
+            return mentioned || setting;
+        }
+        function already(state, id) {
+            return state.comments.some(function (c) {
+                return c && !c.replyToId && !c.replyToCommentId && String(c.roleId || c.authorId || '') === id;
+            });
+        }
+        function body(state) {
+            return String(state.post.content || state.post.text || '[图片动态]');
+        }
+        var initial = read();
+        if (!initial) return empty;
+        var ids = new Set();
+        phone.getCharacters().forEach(function (role) {
+            var id = String(role && role.id || '');
+            if (id && allowed(initial, id) && !already(initial, id)) ids.add(id);
+        });
+        if (!ids.size) return empty;
+        var config = phone.getApiConfig() || {};
+        if (!String(config.apiKey || '').trim()) return { comments: [], failures: ['MISSING_API_KEY'] };
+        if (!locks || typeof locks.request !== 'function' || !root.PhoneAPI) return { comments: [], failures: ['UNAVAILABLE'] };
+        return locks.request('maomao:owner-moment-reply:' + JSON.stringify([accountId, postId]),
+            { ifAvailable: true }, async function (lease) {
+                if (!lease) return empty;
+                for (var id of ids) {
+                    var state = read();
+                    if (!state || !allowed(state, id) || already(state, id)) continue;
+                    var role = resolveRole(phone.getCharacters(), id);
+                    if (!role) continue;
+                    var content = body(state);
+                    var persona = String(role.persona || role.prompt || role.description || '').trim().slice(0, 2500);
+                    var tone = String(role.tone || '').trim().slice(0, 200);
+                    try {
+                        var reply = await root.PhoneAPI.complete({
+                            apiConfig: config, timeoutMs: 15000,
+                            system: '以角色「' + (role.name || '角色') + '」本人的身份，根据现有人设和原本说话方式评论这条动态。' +
+                                (persona ? '\n角色人设：' + persona : '') + (tone ? '\n说话语气：' + tone : '') +
+                                '\n只输出一条贴合动态的简短自然评论，不输出动作，不代替用户说话。',
+                            user: '动态正文：' + content.slice(0, 800)
+                        });
+                        reply = String(reply || '').trim().replace(/^[“”"「」]+|[“”"「」]+$/g, '').slice(0, 160);
+                        if (!reply) throw new Error('EMPTY_REPLY');
+                        await locks.request('maomao-moments-ai-publish-v1', function () {
+                            var latest = read(), currentRole = latest && resolveRole(phone.getCharacters(), id);
+                            if (!latest || !currentRole || !allowed(latest, id) || already(latest, id) || body(latest) !== content) return;
+                            var record = {
+                                id: 'owner_moment_reply_' + encodeURIComponent(postId) + '_' + encodeURIComponent(id),
+                                authorId: id, roleId: id,
+                                authorName: currentRole.name || '角色', name: currentRole.name || '角色', author: currentRole.name || '角色',
+                                avatar: currentRole.avatar || currentRole.avatarUrl || '', content: reply, text: reply,
+                                time: Date.now(), byAI: true, replyToName: latest.name
+                            };
+                            latest.post.commentList = latest.comments.concat(record);
+                            latest.post.comments = Array.isArray(latest.post.comments) ? latest.post.commentList.slice() : latest.post.commentList.length;
+                            latest.post.commentsCount = latest.post.commentList.length;
+                            storage.setItem('moments', JSON.stringify(latest.list));
+                            var committed = read();
+                            if (!committed || !committed.comments.some(function (c) { return c && c.id === record.id; })) throw new Error('SAVE_FAILED');
+                            empty.comments.push(record);
+                        });
+                    } catch (error) {
+                        if (read()) empty.failures.push(error && error.code === 'PROVIDER_QUOTA_EXHAUSTED' ?
+                            'PROVIDER_QUOTA_EXHAUSTED' : 'ROLE_REPLY_FAILED');
+                    }
+                }
+                return empty;
+            });
+    }
+    function ownerReplyFailureText(result) {
+        if (!result || !result.failures || !result.failures.length) return '';
+        if (result.failures.includes('MISSING_API_KEY')) return '动态已发布；未配置聊天模型，角色暂未回评。';
+        return result.comments.length ? '动态已发布；部分角色暂未回评。' : '动态已发布；角色暂未回评，请检查模型连接。';
+    }
+    root.MomentsChatAction = { requestsPost: requestsPost, resolveRole: resolveRole, postPrompt: postPrompt, parsePost: parsePost, parseNoPost: parseNoPost, autoEligible: autoEligible, autoPrompt: autoPrompt, extractAuto: extractAuto, stripAuto: stripAuto, publish: publish, publishLocked: publishLocked, replyToOwnerPublication: replyToOwnerPublication, ownerReplyFailureText: ownerReplyFailureText };
 })(typeof window !== 'undefined' ? window : globalThis);

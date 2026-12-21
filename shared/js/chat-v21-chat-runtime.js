@@ -472,6 +472,10 @@
         }
       }, 1200);
     }
+    if (type === 'role' && global.location && new URLSearchParams(global.location.search).get('callReturn') === '1') {
+      var returnedFromCall = current;
+      global.setTimeout(function () { if (current === returnedFromCall) consumeEndedCall(returnedFromCall); }, 0);
+    }
     return current;
   };
 
@@ -1472,22 +1476,29 @@
   // 不调用聊天发送流程，也不写入聊天历史；只返回生成文本供 COMPOSE 编辑区预览/编辑。
   // Call pages share chat configuration, persona, mask, world book and transport.
   // Keep the transcript local to the call. Only the final receipt belongs in chat history.
-  NS.callReply = async function (id, kind, transcript, signal) {
+  NS.callReply = async function (id, kind, transcript, signal, phase) {
     var character = findCharacter(id), account = accountIdNow(), config = aiConfig();
+    if (phase && (!callAccountId() || signal.aborted)) throw Error('OWNER_CHANGED');
     if (!character || NS.chatSettings(id).blocked) throw Error('ROLE_UNAVAILABLE');
     if (!config.apiKey) throw Error('MISSING_API_KEY');
     var previous = current, fields, messages;
     try {
       current = { id: id, type: 'role', entity: character, name: character.name };
-      var turns = transcript.slice(-20).map(function (item) {
+      var turns = callTranscript(transcript).map(function (item) {
         return { role: item.from === 'me' ? 'user' : 'assistant', type: 'text', text: item.text };
       });
       var recent = loadRaw(id).slice(-12).concat(turns);
+      var kindLabel = kind === 'video' ? '视频' : '语音';
+      var phaseText = phase === 'opening' ? '用户刚主动拨来这次文字' + kindLabel + '通话，现已接通。先按人设和当前关系自然说一句，不用固定问候。' :
+        phase === 'ended' ? '用户刚主动挂断这次文字' + kindLabel + '通话。通话已结束，请在原聊天里按人设发一条自然反应，不要拨回，不用固定台词。' : '';
       var context = buildSystemPrompt(character, {
-        recent: recent, text: turns[turns.length - 1].text, group: null, identity: profile(null)
+        recent: recent, text: turns.length ? turns[turns.length - 1].text : phaseText, group: null, identity: profile(null)
       });
-      messages = buildApiMessages(recent, context.system + '\n正在进行应用内模拟' +
-        (kind === 'video' ? '视频' : '语音') + '通话。仅回复本轮自然口语，不输出动作、心声或标记，不声称收到真实音视频流。', character);
+      var historyForCall = phaseText ? recent.concat([{ role: 'user', type: 'text', text: phaseText }]) : recent;
+      var introduction = phase === 'ended' ? '应用内模拟通话已经结束。' : '正在进行应用内模拟' + kindLabel + '通话。';
+      messages = buildApiMessages(historyForCall, context.system + '\n' + introduction +
+        '仅回复一条自然口语，不输出动作、心声或标记，不声称收到真实音视频流。' +
+        (phase === 'typed' ? '直接回应用户在通话里刚刚打下的话。' : ''), character);
       fields = requestFields(config.model, config, id);
       if (global.PhoneContext && global.PhoneContext.fitChatMessages &&
           !global.PhoneContext.fitChatMessages(messages, fields, [context.memories || '']).ok) throw Error('CONTEXT_BUDGET');
@@ -1496,14 +1507,95 @@
     var result = await (fields.stream ? service.sendTurnStream : service.sendTurn)({
       apiMessages: messages, requestFields: fields, apiConfig: config, signal: signal, connectMs: 60000
     });
-    if (signal.aborted || accountIdNow() !== account || !findCharacter(id) || NS.chatSettings(id).blocked) throw Error('OWNER_CHANGED');
+    if (signal.aborted || accountIdNow() !== account || (phase && callAccountId() !== account) || !findCharacter(id) || NS.chatSettings(id).blocked) throw Error('OWNER_CHANGED');
     var stream = result && result.streamResult;
     if (!stream || !stream.ok) throw Error('CALL_REPLY_FAILED');
     var text = global.AIResponseParser.chatText(stream.fullText || '');
     text = global.ChatHeartPolicy.extractMarkers(text).text.trim();
     if (!text) throw Error('EMPTY_REPLY');
-    return text;
+    return phase ? text.slice(0, 500) : text;
   };
+
+  function callAccountId() {
+    var account = accountIdNow(), scoped = global.__MAO_ACCOUNT_SCOPE__;
+    return account && scoped && scoped.ready === true && scoped.accountId === account ? account : '';
+  }
+  NS.callAccountId = callAccountId;
+
+  function callTranscript(transcript) {
+    return (Array.isArray(transcript) ? transcript : []).slice(-12).filter(function (item) {
+      return item && (item.from === 'me' || item.from === 'them') && typeof item.text === 'string';
+    }).map(function (item) { return {from:item.from, text:item.text.slice(0, 500)}; });
+  }
+  NS.claimCallOpening = function (account, callId) {
+    if (callAccountId() !== account || !account || !callId) return false;
+    var key = 'mao_call_opening_v1', now = Date.now();
+    try {
+      var seen = JSON.parse(global.sessionStorage.getItem(key) || '[]');
+      if (!Array.isArray(seen)) seen = [];
+      seen = seen.filter(function (entry) { return entry && entry.account === account && now - entry.at < 3600000; }).slice(-15);
+      if (seen.some(function (entry) { return entry.callId === callId; })) return false;
+      seen.push({account:account, callId:callId, at:now});
+      global.sessionStorage.setItem(key, JSON.stringify(seen));
+      return true;
+    } catch (_) { return false; }
+  };
+
+  var endedCallJobKey = 'mao_call_ended_job_v1';
+  NS.queueEndedCall = function (account, roleId, record, transcript) {
+    if (!account || callAccountId() !== account || !record || record.connected !== true ||
+        !record.callId || !roleId || !findCharacter(roleId) || NS.chatSettings(roleId).blocked) return false;
+    try {
+      global.sessionStorage.setItem(endedCallJobKey, JSON.stringify({
+        account:account, roleId:roleId, callId:record.callId, kind:record.type,
+        transcript:callTranscript(transcript), at:Date.now()
+      }));
+      return true;
+    } catch (_) { return false; }
+  };
+
+  async function consumeEndedCall(owner) {
+    var account = callAccountId();
+    if (!account || current !== owner || owner.type !== 'role') return;
+    try {
+      var job = JSON.parse(global.sessionStorage.getItem(endedCallJobKey) || 'null');
+      if (!job) return;
+      var stale = job.account !== account || Date.now() - job.at > 120000;
+      if (!stale && job.roleId !== owner.id) return;
+      global.sessionStorage.removeItem(endedCallJobKey);
+      if (stale || !job.callId || !global.navigator?.locks?.request ||
+          !global.ChatHistoryAtomic?.replaceIfUnchanged) return;
+      var callPart = encodeURIComponent(job.callId);
+      var receiptId = 'mid_call_' + callPart, replyId = 'mid_call_reaction_' + callPart;
+      var stillAllowed = function () {
+        return callAccountId() === account && !!findCharacter(owner.id) && !NS.chatSettings(owner.id).blocked;
+      };
+      var canAppendReply = function (latest) {
+        return stillAllowed() && latest.some(function (m) { return m.mid === receiptId && m.call?.connected === true; }) &&
+          !latest.some(function (m) { return m.mid === replyId; });
+      };
+      var key = 'mao:call-reaction:' + encodeURIComponent(JSON.stringify([account, owner.id, job.callId]));
+      await global.navigator.locks.request(key, { ifAvailable: true }, async function (lock) {
+        if (!lock || current !== owner || !canAppendReply(loadRaw(owner.id))) return;
+        var controller = new AbortController(), timer = global.setTimeout(function () { controller.abort(); }, 15000);
+        try {
+          var response = await NS.callReply(owner.id, job.kind, job.transcript, controller.signal, 'ended');
+          var message = { mid:replyId, relatedCallId:job.callId, role:'assistant', type:'text', text:response, time:Date.now() };
+          for (var attempt = 0; attempt < 3 && !controller.signal.aborted; attempt++) {
+            var latest = loadRaw(owner.id);
+            if (!canAppendReply(latest)) return;
+            var written = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, latest, latest.concat([message]), undefined,
+              function () { return !controller.signal.aborted && stillAllowed(); });
+            if (written?.ok) {
+              if (current === owner && stillAllowed()) NS.refresh({ append:true });
+              return;
+            }
+            if (written?.error?.code !== 'CONFLICT') return;
+          }
+        } finally { global.clearTimeout(timer); }
+      });
+    } catch (_) { /* 无法生成时保留通话回执，不重复发送或编造回复。 */ }
+  }
 
   NS.generateRoleMoment = async function (input) {
     input = input || {};

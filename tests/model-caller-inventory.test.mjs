@@ -72,6 +72,7 @@ const EXPECTED_CALLERS = [
   'shared/js/chat-notifier.js',
   'shared/js/mao-notebook.js',
   'shared/js/phone/image-generation.js',
+  'shared/js/phone/moments-chat-action.js', // Owner/audience/role checked; PhoneAPI remains the guarded transport.
   'shared/js/phone/npc-social.js',
   'wallet/finance.html',
   'worldbook/characters/js/character-ai-drafts.js',
