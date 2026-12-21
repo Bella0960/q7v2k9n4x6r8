@@ -72,7 +72,7 @@
     if (hidden) code.value = '';
     ['registerCodeLabel','registerCodeRow','emailCodeHint'].forEach(id => { byId(id).hidden = hidden; });
   }
-  byId('registerEmail').addEventListener('input', syncRegistrationEmailVerification);
+  byId('registerEmail')?.addEventListener?.('input', syncRegistrationEmailVerification);
   let sendCooldownTimer = null;
   let sendCooldown = 0;
 
