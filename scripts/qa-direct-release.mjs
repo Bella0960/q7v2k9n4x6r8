@@ -20,7 +20,14 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { evaluateQaSnapshot } from './qa-snapshot-policy.mjs';
 import { assertPostUploadQaHttpReady } from './qa-postupload-readiness.mjs';
 import { spawnSync } from 'node:child_process';
+import { performance } from 'node:perf_hooks';
+import {
+  createExpectedQaOwnerProof, verifyOwnerQaSnapshot, assertQaPostUploadStatus,
+  QaPostUploadReadbackError, settleQaReadbackProbes, pollQaPostUpload
+} from './qa-owner-origin-readback.mjs';
 import { getReleasePlan } from './qa-release-plan.mjs';
+import { canOverlapQaReadonlyGates, qaGateElapsed, runReadonlyQaGatePair } from './qa-readonly-gates.mjs';
+import { createQaBrowserProvisioner } from './qa-browser-provisioning.mjs';
 
 const QA = 'maomao-aw-qa-20261114';
 const CORE = 'maomao-identity-core';
@@ -209,6 +216,13 @@ async function readCurrentQaSource() {
 }
 
 async function verifyOwnerQaOrigin(expectedCommit) {
+  const proof = arguments[1];
+  if (proof) {
+    assert.equal(proof.expected?.source,expectedCommit,'Missing exact local owner-origin proof');
+    return verifyOwnerQaSnapshot(proof.expected,proof.prior,{
+      signal:proof.signal,nonce:proof.nonce
+    });
+  }
   // Unlike workers.dev-only smoke tests, this validates the actual phone URL.
   // The query makes each release check cache-distinct without touching user data.
   const url = 'https://preview.mao520.com/qa-build-receipt.json?commit=' + expectedCommit;
@@ -310,6 +324,28 @@ async function readOnlyFetch(url, options = {}, consume = response => response) 
       JSON.parse(init.body).queries.every(q => /^SELECT\s/i.test(q.sql) && !/[;]/.test(q.sql)))) {
     throw new Error('Retry helper accepts read-only requests only');
   }
+  // Adaptive post-upload HTTP uses one bounded read per round, not nested
+  // per-asset retries. Legacy/preflight reads retain their original behavior.
+  if (init.postUploadSignal) {
+    const {postUploadSignal,...strictInit} = init;
+    const timeout = AbortSignal.timeout(Math.min(timeoutMs,9000));
+    try {
+      const response = await fetch(url,{...strictInit,credentials:'omit',
+        signal:AbortSignal.any([postUploadSignal,timeout])});
+      if (response.status !== 200) response.body?.cancel().catch(()=>{});
+      assertQaPostUploadStatus(response.status);
+      return await consume(response);
+    } catch(error) {
+      if (postUploadSignal.aborted) throw postUploadSignal.reason;
+      if (error instanceof QaPostUploadReadbackError) throw error;
+      if (timeout.aborted || error?.name === 'TimeoutError' || error?.name === 'AbortError' ||
+          /fetch failed|terminated|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|UND_ERR_(CONNECT_TIMEOUT|SOCKET|BODY_TIMEOUT)/i.test(
+            String(error?.message)+' '+String(error?.cause?.code))) {
+        throw new QaPostUploadReadbackError('temporarily-unavailable');
+      }
+      throw new QaPostUploadReadbackError('malformed');
+    }
+  }
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {...init, signal: AbortSignal.timeout(timeoutMs)});
@@ -367,6 +403,8 @@ async function liveWorkerVersion(name) {
 }
 
 async function qaHttpSmoke(coreInitialized) {
+  const postUploadSignal = arguments[1];
+  const runSmoke = async (readOnlyFetch, Promise) => {
   // Check the exact URL used by the owner, not merely Cloudflare metadata.
   // These requests are anonymous, read-only, and never transmit credentials.
   const origin = 'https://maomao-aw-qa-20261114.miamor520000.workers.dev';
@@ -459,6 +497,22 @@ async function qaHttpSmoke(coreInitialized) {
   assert.ok(bootstrapJs.includes('usernameField.maxLength = qaSetup ? 28 : 24'),
     'QA setup cannot accept the existing founder permanent ID');
   console.log('Original QA login/setup HTML, scripts, CSS and identity status verified.');
+  };
+  if (postUploadSignal) {
+    return runSmoke((url,options)=>readOnlyFetch(url,{...options,postUploadSignal}),
+      {all:settleQaReadbackProbes}).catch(error=>{
+      if (postUploadSignal.aborted) throw postUploadSignal.reason;
+      if (error instanceof QaPostUploadReadbackError) throw error;
+      // An old login bundle or an interrupted body read can be transient;
+      // account readiness/config/binding contradictions are never retried.
+      if (error?.name === 'AbortError' || error?.name === 'TimeoutError' ||
+          /^(?:QA login HTML is still referencing cached older JavaScript|QA login source stylesheet is stale or missing|QA login HTML does not actually load the password warning style|QA-only password warning JavaScript is stale or missing|QA founder setup form or versioned script is stale or missing)$/.test(String(error?.message))) {
+        throw new QaPostUploadReadbackError('temporarily-unavailable');
+      }
+      throw error;
+    });
+  }
+  return runSmoke(readOnlyFetch,Promise);
 }
 
 function verifiedAccountCounts(item, name) {
@@ -792,10 +846,33 @@ async function main() {
   const collectGates = !deploy && releasePlan.mode === 'standard' &&
     process.env.SEALED_VERIFY_COLLECT_GATES === '1';
   const failedGates = [];
+  const provisionBrowser = createQaBrowserProvisioner({ adaptive, deploy, qaOnly, mode: releasePlan.mode });
   let gateNumber = 0;
+  let pairedResult = null;
   for (const [command, args] of selected) {
     gateNumber++;
+    const started = performance.now();
+    let durationMs = null;
     try {
+      let handledByPair = false;
+      if (pairedResult) {
+        const result = pairedResult;
+        pairedResult = null;
+        handledByPair = true;
+        durationMs = result.durationMs;
+        if (result.error) throw result.error;
+      } else {
+        const current = [command, args];
+        const next = selected[gateNumber];
+        if (canOverlapQaReadonlyGates(current, next, releasePlan)) {
+          const [result, after] = await runReadonlyQaGatePair(current, next);
+          pairedResult = after;
+          handledByPair = true;
+          durationMs = result.durationMs;
+          if (result.error) throw result.error;
+        }
+      }
+      if (!handledByPair && !provisionBrowser(command, args, run))
       run(command, args);
       if (releasePlan.mode === 'standard' && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
         run('node', ['tests/moments-publication.browser.mjs']);
@@ -806,6 +883,10 @@ async function main() {
       // Raw subprocess output stays in the sealed runner. A failed gate
       // is never converted into success or permission to deploy.
       console.error('QA diagnostic gate ' + gateNumber + ' failed: ' + error.message);
+    } finally {
+      // This line is numeric only. Public progress must independently validate
+      // these fields instead of forwarding the private subprocess log.
+      console.log('QA_GATE_TIMING:' + gateNumber + ':' + (durationMs ?? qaGateElapsed(started)));
     }
   }
   if (failedGates.length) {
@@ -870,8 +951,15 @@ async function main() {
     'QA identity authority changed after preflight; refusing unsafe QA deployment');
   if (baselineSource) assert.equal(await readCurrentQaSource(), baselineSource,
     'QA source changed before upload; refusing to replace a newer candidate');
+  const strictOwnerReadback = adaptive && qaOnly;
+  const expectedOwnerProof = strictOwnerReadback
+    ? createExpectedQaOwnerProof(run('git',['rev-parse','HEAD'],true),
+      JSON.parse(readFileSync('dist/pwa-release.json','utf8')),readFileSync('dist/sw.js'))
+    : null;
+  if (strictOwnerReadback) console.log('QA_POSTUPLOAD_STATE:upload-started');
   const testedCommit = stampQaBuildReceipt();
   run('npx', ['--yes', 'wrangler@4', 'deploy', '--config', 'wrangler.qa.jsonc']);
+  if (strictOwnerReadback) console.log('QA_POSTUPLOAD_STATE:upload-command-returned');
   const qaVersion = await liveWorkerVersion(QA);
   // A music-only release must not advance any identity-core deployment.
   const coreAfter = await liveWorkerVersion(CORE);
@@ -900,12 +988,40 @@ async function main() {
   // Only these two read-only HTTP checks may retry during edge propagation.
   // All critical identity/DB/binding/Worker version proofs above stay strict.
   // Every attempt must validate BOTH login readiness and exact owner-domain SHA.
+  if (strictOwnerReadback) {
+    console.log('QA_POSTUPLOAD_STATE:readback-started');
+    const controller = new AbortController();
+    const elapsedStart = performance.now();
+    const deadline = setTimeout(()=>controller.abort(new QaPostUploadReadbackError('deadline')),55000);
+    let modernReady;
+    try {
+      modernReady = await pollQaPostUpload(async round=>{
+        await verifyOwnerQaOrigin(testedCommit,{
+          expected:expectedOwnerProof,prior:baselineSource,signal:controller.signal,
+          nonce:Date.now().toString(36)+'-'+round.toString(36)
+        });
+        await qaHttpSmoke(coreInitialized,controller.signal);
+      },{signal:controller.signal});
+    } catch(error) {
+      const reason = error instanceof QaPostUploadReadbackError ? error.reason : 'login-or-identity-guard';
+      console.log('QA_POSTUPLOAD_READBACK:'+reason);
+      if (error instanceof QaPostUploadReadbackError) throw error;
+      throw new Error('Post-upload QA login or identity guard did not pass');
+    } finally {clearTimeout(deadline);}
+    const [qaVerified,coreVerified] = await Promise.all([liveWorkerVersion(QA),liveWorkerVersion(CORE)]);
+    assert.equal(qaVerified.versionId,qaVersion.versionId,'QA Worker changed while verifying original QA origin');
+    assert.equal(coreVerified.versionId,coreVersion.versionId,'QA identity authority changed while verifying original QA origin');
+    console.log('QA_POSTUPLOAD_STATE:verified');
+    console.log('Post-deployment QA HTTP readiness verified in ' + modernReady.attempts +
+      ' bounded attempt(s), ' + Math.round(performance.now()-elapsedStart) + ' ms.');
+  } else {
   const ready = await assertPostUploadQaHttpReady(async () => {
     await qaHttpSmoke(coreInitialized);
     await verifyOwnerQaOrigin(testedCommit);
   });
   console.log('Post-deployment QA HTTP readiness verified in ' +
     ready.attempts + ' bounded attempt(s).');
+  }
   console.log('Cloudflare active QA identity core version: ' + coreVersion.versionId);
   console.log('Cloudflare active QA Worker version: ' + qaVersion.versionId);
   console.log('QA published tested git SHA: ' + run('git', ['rev-parse', 'HEAD'], true));
