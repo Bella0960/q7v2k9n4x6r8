@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { chromium, webkit, devices } from 'playwright';
+import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
+
+const apple = process.env.ENGINE === 'webkit';
+const browser = await (apple ? webkit.launch() : chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined
+}));
+const server = await startPwaBuiltServer();
+const topics = [
+  ['旧外语', 'beta-auto-translation', /旧外语|已收到的外语/],
+  ['手打换行', 'beta-reply-spacing', /手打换行.*自定义间距/],
+  ['恢复默认', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
+  ['URL 一键导入', 'beta-sticker-url-batch', /表情包描述：URL/],
+  ['底栏恢复', 'beta-forum-return', /消息、热门或设置/],
+  ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/],
+  ['设置可连续调整', 'beta-chat-drawer', /不会自动折叠/],
+  ['切换偏好保留', 'beta-chat-mask', /我的面具.*仍然显示/],
+  ['查看完整角色资料', 'beta-chat-role-profile-scroll', /上下滑到最后/]
+];
+try {
+  const context = await browser.newContext({
+    ...devices[apple ? 'iPhone 13' : 'Pixel 7'], serviceWorkers: 'block', reducedMotion: 'reduce'
+  });
+  await context.route(/^https?:\/\//, route => route.request().url().startsWith(server.origin + '/') ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(14000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(server.origin + '/index.html');
+  const tile = page.locator('[data-drag="app_tutorial"]');
+  assert.equal(await tile.getAttribute('data-href'), 'tutorial/tutorial-v19-guide-v4.html');
+  if (!await tile.isVisible() || !await tile.evaluate(el => el.getBoundingClientRect().left >= 0 && el.getBoundingClientRect().right <= innerWidth)) {
+    const pageIndex = await tile.evaluate(el => Number(el.closest('.home-page')?.dataset.page || el.closest('.home-page')?.id.match(/\d+/)?.[0] || 0));
+    const dot = page.locator('#dots .dot, .page-dots .dot, .page-dot').nth(pageIndex);
+    if (await dot.count()) await dot.tap();
+  }
+  await tile.tap();
+  await page.waitForURL('**/tutorial/tutorial-v19-guide-v4.html');
+  await page.locator('[data-target="log"]').tap();
+  await page.locator('#view-log.active').waitFor();
+  const activeText = page.locator('#view-log .acc-item.active .step-text');
+  assert.match(await activeText.textContent(), /不会自动折叠/);
+  const logRows = page.locator('#view-log .acc-item');
+  assert.equal(await logRows.count(), 11, 'three current changes, six earlier verified notes and two original guides');
+  assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
+  const notes = (await logRows.allTextContents()).slice(0, 9).join(' ');
+  assert.doesNotMatch(notes, /iPhone.*设置|通话优化|正式版已发布/);
+  for (const [query, topic, expected] of topics) {
+    await page.locator('#searchBtn').tap();
+    await page.locator('#query').fill(query === '旧外语' ? '已收到的外语' : query);
+    const result = page.locator('#searchResults .search-result').filter({ hasText: 'LOG' }).first();
+    await result.tap();
+    assert.match(await activeText.textContent(), expected, topic);
+    assert.equal(await page.locator('#searchPanel').evaluate(panel => panel.hidden), true);
+  }
+  await page.locator('#searchBtn').tap();
+  await page.locator('#query').fill('401');
+  await page.locator('#searchResults .search-result').filter({ hasText: 'Unauthorized' }).tap();
+  await page.locator('#view-api.active .acc-item.active').filter({ hasText: '401 / Unauthorized' }).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS desktop tutorial, current and previous QA notes, every search result, original 401 search; ' + (apple ? 'WebKit' : 'Chromium'));
+} finally {
+  await browser.close();
+  await server.close();
+}

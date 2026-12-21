@@ -640,12 +640,47 @@
         '<div class="profile-sheet"><span class="photo small-avatar photo-gray"' + photoStyle(role.avatar || role.avatarUrl || role.portrait) + '></span>' +
         '<div><div class="serif" style="font-size:22px;letter-spacing:2px;margin-bottom:6px">' + esc(roleName(role)) + '</div>' +
         '<span class="mono muted">' + esc(role.wechatId || role.account || ('ID ' + role.id)) + '</span></div></div>' +
-        '<p class="quote" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(persona.slice(0, 160) || '尚未填写人设简介。') + '</p>' +
+        '<p class="quote r21-role-profile-intro" tabindex="0" aria-label="角色简介" style="font-size:13px;line-height:1.9;border-color:#d0d0d0">' + esc(persona || '尚未填写人设简介。') + '</p>' +
         '<div class="actions"><button onclick="closeOverlay()">[ CLOSE ]</button>' +
         (active && active.type === 'role' && String(active.id) === String(role.id) ? '<button class="primary" onclick="closeOverlay();window.openRoleDate(\'chat\')">[ 赴约 ]</button>' : '') +
         '</div>');
     };
 
+    // Keep drawer state only while rebuilding this mounted settings page for the same conversation.
+    // Numbered headings belong to the signed templates and do not depend on labels or saved values.
+    var settingsPageOwner = new WeakMap();
+    function settingsOwnerKey(type, id) { return type + ':' + String(id); }
+    function hasVisibleSettingsOwner(page, owner) {
+      // changeRoute calls the renderer before activating a newly opened page.
+      // An inactive page is a real re-entry and retains signed defaults.
+      return !!page && !page.inert && page.classList.contains('active') && settingsPageOwner.get(page) === owner;
+    }
+    function settingsFolderKey(folder) {
+      var number = folder.querySelector(':scope > .folder-head > .folder-title > small:first-child');
+      return number ? number.textContent.trim() : '';
+    }
+    function snapshotSettingsDrawers(page, type, id) {
+      var owner = settingsOwnerKey(type, id);
+      if (!hasVisibleSettingsOwner(page, owner)) return { owner: owner };
+      var folds = new Map();
+      page.querySelectorAll('.folder').forEach(function (folder) {
+        var key = settingsFolderKey(folder);
+        if (key) folds.set(key, folder.classList.contains('open'));
+      });
+      var scroll = page.querySelector('.scroll');
+      return { owner: owner, folds: folds, top: scroll ? scroll.scrollTop : 0 };
+    }
+    function restoreSettingsDrawers(page, prior) {
+      settingsPageOwner.set(page, prior.owner);
+      if (!prior.folds) return;
+      page.querySelectorAll('.folder').forEach(function (folder) {
+        var key = settingsFolderKey(folder);
+        if (prior.folds.has(key)) folder.classList.toggle('open', prior.folds.get(key));
+        if (typeof window.syncDrawer === 'function') window.syncDrawer(folder);
+      });
+      var scroll = page.querySelector('.scroll');
+      if (scroll) scroll.scrollTop = prior.top;
+    }
     function settingStorageKey(id) { return 'v21_chat_settings_' + String(id); }
     function chatSettingsState(id) {
       var saved = readJSON(settingStorageKey(id), {});
@@ -666,6 +701,8 @@
       else saved[key] = value;
       writeJSON(settingStorageKey(id), saved);
       var openFolders = [];
+      var active = activeConversation();
+      if (active && active.type === 'role' && hasVisibleSettingsOwner(document.getElementById('p-chatSettings'), settingsOwnerKey('role', active.id)))
       document.querySelectorAll('#p-chatSettings .folder.open > .folder-head > .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
       v21RenderChatSettings();
       document.querySelectorAll('#p-chatSettings .folder').forEach(function (folder) {
@@ -740,6 +777,8 @@
      * 每项持久化到 v21_chat_settings_<roleId>（沿用既有存储键，不新建重复存储）。 */
     function rerenderChatSettings() {
       var openFolders = [];
+      var active = activeConversation();
+      if (active && active.type === 'role' && hasVisibleSettingsOwner(document.getElementById('p-chatSettings'), settingsOwnerKey('role', active.id)))
       document.querySelectorAll('#p-chatSettings .folder.open > .folder-head > .folder-title').forEach(function (el) { openFolders.push(el.textContent); });
       window.v21RenderChatSettings();
       document.querySelectorAll('#p-chatSettings .folder').forEach(function (folder) {
@@ -1084,12 +1123,14 @@
       if (!page) return;
       var active = activeConversation();
       if (!active || active.type !== 'role') {
+        settingsPageOwner.delete(page);
         page.innerHTML = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Chat Settings</span><span></span></header>' +
           '<div class="scroll pad"><p class="list-empty">请选择一个角色对话。</p></div>';
         return;
       }
       var role = active.entity || roleById(active.id) || {};
       var name = roleName(role) || active.name;
+      var priorDrawers = snapshotSettingsDrawers(page, 'role', active.id);
       // 身份区属于「我」：读本人在当前会话的身份（会话专属备注优先，其次 myProfile），不再写聊天对象资料。
       var self = selfIdentity(active.id);
       var st = chatSettingsState(active.id);
@@ -1172,6 +1213,7 @@
       if (window.v21LoadSettingsCover) window.v21LoadSettingsCover();
       var drawer = page.querySelector('.folder.settings-index-root > .drawer');
       if (drawer) { drawer.inert = false; drawer.setAttribute('aria-hidden', 'false'); }
+      restoreSettingsDrawers(page, priorDrawers);
     };
 
     function formalFolder(title, en, inner, open) {
@@ -1636,11 +1678,13 @@
       var active = activeConversation();
       var group = active && active.type === 'group' ? (groupById(active.id) || active.entity) : null;
       if (!group) {
+        settingsPageOwner.delete(page);
         page.innerHTML = '<header class="nav"><button onclick="backPage()">[ BACK ]</button><span class="nav-title">Group Settings</span><span></span></header>' +
           '<div class="scroll pad"><p class="list-empty">请选择一个群聊。</p></div>';
         return;
       }
       var id = groupId(group), name = groupName(group), idJs = String(id).replace(/'/g, "\\'");
+      var priorDrawers = snapshotSettingsDrawers(page, 'group', id);
       var members = groupDisplayMembers(group);
       var noticeCount = (Array.isArray(group.notices) ? group.notices.length : 0) + (group.notice ? 1 : 0);
       var cover = group.cover && /^(snow|forest|ridge)$/.test(group.cover) ? group.cover : 'snow';
@@ -1710,6 +1754,7 @@
         '<div style="height:24px"></div>' +
         '<button class="danger" onclick="window.v21LeaveGroup()">DELETE AND LEAVE</button>' +
         '<div style="height:40px"></div></div></div>';
+      restoreSettingsDrawers(page, priorDrawers);
     }
     window.v21RenderGroupSettings = renderGroupSettings;
     /* 群头像：点击顶部方形头像直接打开系统本地选图，不再弹出 GROUP INFO / LOCAL。
@@ -2362,6 +2407,16 @@
       };
       window.syncChatSettings.__maoFormalSelf = true;
     }
+    // These R21 change listeners also call their private demo sync directly.
+    // Repaint the existing formal identity after that synchronous dispatch.
+    window.addEventListener('mao:chat-setting-change', function (event) {
+      var detail = event && event.detail;
+      var active = activeConversation();
+      if (!detail || !active || active.type !== 'role' || String(active.id) !== String(detail.id) ||
+          ['autoChat', 'multiBubble', 'chatAvatar'].indexOf(detail.key) < 0 ||
+          !document.querySelector('#p-chatSettings.active')) return;
+      paintSelfCard();
+    });
     var prevRenderChat = window.renderChat;
     window.renderChat = function () {
       var result = prevRenderChat ? prevRenderChat.apply(this, arguments) : undefined;

@@ -1179,6 +1179,8 @@ refreshContacts();refreshBlock();refreshPrivacy();syncLocation();
 #overlay.active:not(.matrix){padding-top:24px;padding-bottom:24px;align-items:center}
 #overlay.active:not(.matrix) #overlayContent{max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;min-width:0}
 #overlay.active:not(.matrix) #overlayContent::-webkit-scrollbar{display:none}
+/* Bound just the single-role introduction so the existing header and actions stay in view. */
+#overlayContent .r21-role-profile-intro{max-height:42vh;max-height:42dvh;overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-height:440px){#overlay.active:not(.matrix){padding-top:10px;padding-bottom:10px}}
 </style>
 <script>
