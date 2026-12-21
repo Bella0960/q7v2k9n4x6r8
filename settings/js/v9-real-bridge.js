@@ -4099,6 +4099,7 @@
     return copy;
   }
   global.MAOMAO_V9_BRIDGE = {
+    ensureShellHeaderClearance: ensureShellHeaderClearance,
     prepare: prepare,
     after: after,
     bind: bind,

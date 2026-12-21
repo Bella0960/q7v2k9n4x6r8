@@ -1,0 +1,170 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import {webkit,chromium,devices} from 'playwright';
+import worker from '../worker.js';
+const engine=process.env.ENGINE||'webkit';
+const folder=process.env.DIST||'dist';
+const fixture={id:'MAO-TESTTESTTEST0001',username:'QA Synthetic',role:'user',status:'active'};
+const assets={async fetch(request){
+ const u=new URL(request.url);const name=u.pathname.replace(/^\//,'')||'index.html';
+ if(name.includes('..'))return new Response(null,{status:400});
+ const types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2'};
+ const type=types[name.split('.').at(-1)]||'application/octet-stream';
+ try{return new Response(await fs.readFile(folder+'/'+name),{headers:{'content-type':type,'access-control-allow-origin':'*'}})}
+ catch{return new Response(null,{status:404})}
+}};
+const env={ASSETS:assets,CLOUD_DB:{idFromName:()=>1,get:()=>({fetch:async r=>{
+ if(new URL(r.url).pathname==='/api/accounts/me')return r.headers.get('cookie')?.includes('mao_synthetic=1')?Response.json({ok:true,account:fixture}):Response.json({error:{code:'LOGIN_REQUIRED'}},{status:401});
+ return Response.json({ok:false},{status:404});
+ }})}};
+const server=http.createServer(async(req,res)=>{
+ try{const r=await worker.fetch(new Request('http://'+req.headers.host+req.url,{headers:req.headers,method:req.method}),env);
+ res.writeHead(r.status,Object.fromEntries(r.headers));res.end(Buffer.from(await r.arrayBuffer()));}
+ catch(e){console.error(e);res.writeHead(500).end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin='http://127.0.0.1:'+server.address().port;
+const device=devices[process.env.MODEL||'iPhone 13'];
+const out=process.env.OUT||'test-results/ios-settings';
+await fs.mkdir(out,{recursive:true});
+const ctx=await (engine==='webkit'?webkit:chromium).launchPersistentContext('',{...device,serviceWorkers:'allow',reducedMotion:process.env.MOTION||'no-preference',...(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}:{})});
+try{
+ await ctx.addCookies([{name:'mao_synthetic',value:'1',url:origin}]);
+ await ctx.route(/^https?:\/\/(?!127\.0\.0\.1:)/,r=>r.abort());
+ const page=ctx.pages()[0]||await ctx.newPage();page.setDefaultTimeout(18000);const err=[];
+ page.on('pageerror',e=>err.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&/V9 page/.test(m.text()))err.push(m.text());});
+ await page.goto(origin+'/index.html',{waitUntil:'load'});await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:18000});
+ await page.locator('[data-drag="app_settings"]').tap();
+ await page.waitForURL('**/settings/settings.html',{waitUntil:'load'});
+ assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
+const cases=[
+ ['01','#nameTrigger','#glass','#glassClose'],
+ ['02','#providerTrigger','#holo','#holoClose'],
+ ['03','#openService','#servicePage','button[data-back="servicePage"]'],
+ ['04','#openPermissions','#permissionsPage','button[data-close-sub]'],
+];
+const tap=async el=>el.tap();
+const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes(PAGE_LABELS[i]),idx);
+ const cdp=engine==='chromium'?await ctx.newCDPSession(page):null;
+ const countInk=(...shots)=>page.evaluate(async shots=>Promise.all(shots.map(async data=>{
+   const img=new Image();img.src='data:image/png;base64,'+data;await img.decode();
+   const canvas=document.createElement('canvas');canvas.width=img.width;canvas.height=img.height;
+   const c=canvas.getContext('2d');c.drawImage(img,0,0);
+   const bytes=c.getImageData(16,84,img.width-32,275).data;
+   let dark=0;for(let j=0;j<bytes.length;j+=4)if(bytes[j]+bytes[j+1]+bytes[j+2]<495)dark++;
+   return dark;
+  })),shots.map(b=>b.toString('base64')));
+ const sleep=ms=>new Promise(r=>setTimeout(r,Math.max(0,ms)));
+ const route=process.env.RUN||'normal';
+ await tap(page.locator('.lp-item[data-idx="1"]'));await waitIndex(1);
+ await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');
+ await page.evaluate(()=>{
+  window.logTouch=[];
+  for(const k of ['touchstart','touchend','touchcancel'])document.addEventListener(k,e=>logTouch.push([k,e.isTrusted,e.touches.length,e.changedTouches.length]),true);
+ });
+ const snap=async (name,t0=Date.now())=>{
+  const meta=await page.evaluate(()=>{
+   const h=screens[currentIdx].firstElementChild;
+   const css=getComputedStyle(h),ss=getComputedStyle(screens[currentIdx]);
+   const hit=document.elementFromPoint(innerWidth/2,184),host=hit?.closest('[data-v9-page]');
+   const n=screens[2].firstElementChild,root=n.shadowRoot;
+   const shell=root?.querySelector('.shell'),back=root?.querySelector('.backdrop');
+   return {voice:[getComputedStyle(n).overflowY,shell&&getComputedStyle(shell).paddingTop,back?.getBoundingClientRect().top,n.scrollTop],phone:[phone.scrollLeft,phone.scrollTop,phone.scrollWidth,phone.scrollHeight],deckBox:[deck.getBoundingClientRect().left,deck.getBoundingClientRect().top],root:[scrollX,scrollY,document.body.scrollLeft],slotScroll:[screens[currentIdx].scrollLeft,screens[currentIdx].scrollTop],deckTop:deck.scrollTop,host:[h.scrollLeft,h.scrollTop],i:currentIdx,num:backNum.textContent,lock:isAnimating,left:deck.scrollLeft,w:deck.clientWidth,vv:[visualViewport.width,visualViewport.height,visualViewport.offsetLeft],box:Math.round(h.getBoundingClientRect().left),slot:ss.transform,contain:ss.contain,layer:css.transform,alpha:css.opacity,inert:[deck.inert,screens[currentIdx].inert,h.inert],snap:getComputedStyle(deck).scrollSnapType,hit:host?.dataset.v9Page||hit?.id,child:host?.shadowRoot.elementFromPoint(innerWidth/2,184)?.tagName,touch:logTouch.at(-1)};
+  });
+  const start=Date.now()-t0;
+  const bytes=await page.screenshot({scale:'css',path:out+'/'+name+'.png'});
+  const result={name,start,end:Date.now()-t0,...meta};
+  result.ink=(await countInk(bytes))[0];
+  console.log(JSON.stringify(result));return result;
+ };
+ const gesture=async(name,dir,terminal='end',resize=false)=>{
+  const width=await page.evaluate(()=>deck.clientWidth);
+  const x=dir>0?width-14:14,y=184;
+  await page.evaluate(()=>window.seq=(window.seq||0)+1);
+  async function fire(type,n){
+   const pos=Math.round(x-dir*width*.74*n/12);
+   if(cdp)return cdp.send('Input.dispatchTouchEvent',{type:'touch'+type[0].toUpperCase()+type.slice(1),touchPoints:['cancel','end'].includes(type)?[]:[{x:pos,y}]});
+   return page.evaluate(({type,pos,y})=>{
+    if(type==='start'){
+     const hit=document.elementFromPoint(pos,y);
+     window.targetNode=hit.shadowRoot?.elementFromPoint(pos,y)||hit;
+    }
+    const t={identifier:window.seq,clientX:pos,clientY:y,target:targetNode},ev=new Event('touch'+(type==='empty'?'end':type),{bubbles:true,cancelable:false,composed:true});
+    Object.defineProperties(ev,{touches:{value:['start','move'].includes(type)?[t]:[]},changedTouches:{value:type==='empty'?[]:[t]}});
+    targetNode.dispatchEvent(ev);
+   },{type,pos,y});
+  }
+  await fire('start',0);
+  for(let n=1;n<=12;n++){
+   await fire('move',n);await sleep(42);
+   if(resize&&n===6)await page.setViewportSize({width,height:575});
+  }
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+  const preview=await snap(name+'-drag');
+  if(name==='forward'||name==='empty')assert.deepEqual(preview.voice.slice(0,2),['auto','84px']);
+  assert.ok(preview.ink>100,name+' preview');
+  const t=Date.now();await fire(terminal,12);
+
+  let r;
+  for(const ms of [100,500,900,2000,3000]){
+   await sleep(t+ms-Date.now());
+   r=await snap(name+'-'+ms,t);
+   assert.ok(r.ink>100,r.name+' blank');
+   // Fault injection only. Check recovery without moving the deck itself.
+   if(ms===500&&route==='offset'&&name==='forward')await page.evaluate(()=>{phone.scrollLeft=deck.clientWidth});
+  }
+  return r;
+ };
+ async function clickPanel(i){
+  const [key,action,panel,close]=cases[i],host=page.locator('[data-v9-page="'+key+'"]');
+  const press=async el=>{
+   if(process.env.AUTO)return el.tap({timeout:5000});
+   await el.waitFor({state:'visible',timeout:5000});
+   if((await el.boundingBox()).y+22>page.viewportSize().height)await el.evaluate(e=>e.scrollIntoView({block:'nearest',inline:'nearest'}));
+   const b=await el.boundingBox();
+   assert.ok(b&&b.x+b.width/2>0&&b.x+b.width/2<page.viewportSize().width&&b.y+b.height/2<page.viewportSize().height,JSON.stringify(b));
+   await page.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);
+  };
+  await press(host.locator(action));
+  const modal=host.locator(panel+'[aria-hidden=false]');
+  await modal.waitFor({timeout:5000});
+  if(!process.env.AUTO)await modal.evaluate(async el=>{await Promise.all(el.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished.catch(()=>{})))});
+  if(!process.env.AUTO)await snap('opened-'+key);
+  await press(modal.locator(close).filter({visible:true}).first());
+  await modal.waitFor({state:'hidden',timeout:5000});
+  await snap('closed-'+key);
+  console.log('TAP',key,action,'OK');
+ }
+ await snap('start');
+ let bad=false;
+ // WPE WebKit exposes taps but no trusted drag API. Chromium runs CDP
+ // touch events with the iPhone profile. Only WebKit injects missing IDs.
+ assert.ok(!cdp || route!=='empty');
+ for(const [label,dir,end,i,resize] of route==='empty'?[['empty',1,'empty',2],['again',1,'end',3]]:
+    [['forward',1,'end',2,route==='resize'],['next',1,'end',3],['reverse',-1,'end',2],['cancel',-1,'cancel',2],['back',-1,'end',1]]){
+  const r=await gesture(label,dir,end,resize);
+  const ok=r.i===i&&r.num===cases[i][0]&&!r.lock&&Math.abs(r.box)<2&&r.ink>100&&!r.inert.some(Boolean)&&r.hit===r.num;
+  if(!ok)bad=true;
+  else if(!process.env.SWIPEONLY&&route!=='scroll')await clickPanel(i);
+  if(label==='forward'&&route==='scroll'){
+   await page.evaluate(()=>{screens[2].firstElementChild.scrollTop=220;});
+  }
+  if(label==='reverse'&&route==='scroll'){
+   assert.equal(r.voice[3],220);
+   const bounds=await page.evaluate(()=>{
+    const a=screens[2],h=a.firstElementChild,b=h.shadowRoot.querySelector('.backdrop'),s=h.shadowRoot.querySelector('#servicePage');
+    const sample=()=>[h.getBoundingClientRect().top,b.getBoundingClientRect().top,s.getBoundingClientRect().top];
+    const result=[sample()];a.classList.add('anim');const m=h.getAnimations()[0];m.pause();
+    for(const n of [0,140,320,630]){m.currentTime=n;result.push(sample())}
+    a.classList.remove('anim');return result;
+   });
+   console.log('fixed bounds',bounds);
+   for(const f of bounds)assert.deepEqual(f.slice(1),bounds[0].slice(1));
+   assert.equal(bounds[1][0]-bounds[0][0],14);break;
+  }
+  if(process.env.SHORT&&label==='next')break;
+  if(resize)await page.setViewportSize({width:390,height:844});
+ }
+ console.log('END',route,engine,bad,err);assert.ok(!bad);assert.deepEqual(err,[]);
+}finally{await ctx.close();server.closeAllConnections();server.close();}

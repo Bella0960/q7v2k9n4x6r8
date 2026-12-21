@@ -195,13 +195,13 @@ try{
   console.log('PASS: no blank slot or lost horizontal gesture with real bridge withheld; current slot hydrates after release');
  }else{
  await waitIndex(1).catch(async e=>{console.log('after first horizontal gesture',await state());throw e;});
- const expected=process.env.MOTION==='reduce'?'none':'contentIn';
+ const expected=process.env.MOTION==='reduce'?'none':'appleContentIn';
  // Apple starts the same effect on the first visible frame after hydration,
  // not while the settling gesture still owns the scrolling layer.
- if(!android && expected==='contentIn'){
+ if(!android && expected==='appleContentIn'){
   await page.waitForFunction(()=>{
    const screen=screens[currentIdx],host=screen?.querySelector('.v9-shadow-host');
-   return screen && [screen,host].filter(Boolean).some(el=>getComputedStyle(el).animationName==='contentIn');
+   return screen && [screen,host].filter(Boolean).some(el=>getComputedStyle(el).animationName==='appleContentIn');
   },null,{timeout:3500});
  }
  if(!android)assert.equal((await state()).animation,expected,'swipe must keep original arrival animation');
