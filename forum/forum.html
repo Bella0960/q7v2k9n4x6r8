@@ -67,7 +67,60 @@ button:disabled{opacity:.45;cursor:default}
 .rank-no{font:15px var(--serif);color:#c1c1c1}
 .rank-main{font-size:15px;font-weight:650;letter-spacing:-.025em;color:var(--ink);min-width:0}
 .rank-main small{display:block;font-size:8px;color:#aaa;letter-spacing:.04em;margin-top:3px;font-weight:400}
+/* Keep the original four-tab bar inside the handset's visible viewport.
+   A 620px desktop minimum used to push it below short browser viewports. */
+@media (max-width:480px), (pointer:coarse) {
+  body > .forum-app {
+    height:100vh!important;
+    height:var(--forum-viewport-height,100vh)!important;
+    min-height:0!important;
+  }
+  @supports (height:100dvh) {
+    body > .forum-app {height:var(--forum-viewport-height,100dvh)!important}
+  }
+  html[data-forum-ime] .forum-app > .bottom-nav {visibility:hidden}
+}
 </style>
+<script id="forum-viewport-adapter">
+(function () {
+  // Browser UI can reduce the visual viewport without changing layout height.
+  // Do not treat a pinch or soft keyboard as the forum's normal height.
+  var root = document.documentElement;
+  var mobile = window.matchMedia('(max-width:480px), (pointer:coarse)');
+  var viewport = window.visualViewport;
+  var normalHeight = 0;
+  var normalWidth = 0;
+  function syncForumViewport() {
+    if (!mobile.matches || !viewport || (viewport.scale && Math.abs(viewport.scale - 1) > .02)) return;
+    var height = viewport.height;
+    var width = root.clientWidth || window.innerWidth;
+    if (!(height > 0)) return;
+    if (Math.abs(width - normalWidth) > 12) {
+      normalWidth = width;
+      normalHeight = 0;
+    }
+    var input = document.activeElement;
+    var editing = input && (input.isContentEditable ||
+      /^(TEXTAREA|INPUT)$/.test(input.tagName) &&
+      !/^(button|checkbox|color|file|hidden|radio|range|reset|submit)$/i.test(input.type));
+    // Compare to this browser's last unobstructed height, not the layout
+    // viewport: the toolbar can already account for a large difference.
+    var keyboard = editing && normalHeight - height >= 120;
+    if (keyboard) {
+      root.setAttribute('data-forum-ime','');
+      return;
+    }
+    root.removeAttribute('data-forum-ime');
+    normalHeight = height;
+    root.style.setProperty('--forum-viewport-height', Math.floor(height) + 'px');
+  }
+  syncForumViewport();
+  window.addEventListener('resize', syncForumViewport);
+  window.addEventListener('pageshow', syncForumViewport);
+  document.addEventListener('focusout', function () { requestAnimationFrame(syncForumViewport); });
+  if (viewport) viewport.addEventListener('resize',syncForumViewport);
+})();
+</script>
 </head>
 <body>
 <div class="forum-app">
