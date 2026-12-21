@@ -192,10 +192,18 @@
     if (!p || typeof p !== 'object') p = profileRaw();
     return p && typeof p === 'object' ? p : {};
   }
+  function chatAliases(roleId) {
+    var raw = readJSON('chat_alias_' + String(roleId), {});
+    var data = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    var roleAlias = Object.prototype.hasOwnProperty.call(data, 'roleAlias') ? data.roleAlias : data.otherAlias;
+    return {
+      myAlias: typeof data.myAlias === 'string' ? data.myAlias.trim() : '',
+      roleAlias: typeof roleAlias === 'string' ? roleAlias.trim() : ''
+    };
+  }
   function selfIdentity(roleId) {
     var p = selfProfile();
-    var alias = readJSON('chat_alias_' + String(roleId == null ? '' : roleId), {});
-    var myAlias = alias && typeof alias === 'object' && typeof alias.myAlias === 'string' ? alias.myAlias.trim() : '';
+    var myAlias = chatAliases(roleId).myAlias;
     var baseName = String(p.nickname || p.name || '').trim();
     var handle = String(p.wechatId || p.account || '').trim();
     return {
@@ -832,24 +840,26 @@
     };
     /* 01 双方备注：正式读写既有 chat_alias_<roleId>（{myAlias, roleAlias}） */
     window.v21R4Alias = function (id) {
-      var alias = readJSON('chat_alias_' + id, {}) || {};
+      var alias = chatAliases(id);
       showOverlay('<div class="sysheader"><span>ALIAS</span><span>SELECT</span></div>' +
         '<p class="serif" style="font-size:15px;line-height:1.8;margin-bottom:15px">双方备注</p>' +
         '<label class="archive-field">我的备注<input id="aliasMine" placeholder="…" value="' + esc(alias.myAlias || '') + '"></label>' +
-        '<label class="archive-field">对方备注<input id="aliasOther" placeholder="…" value="' + esc(alias.roleAlias || alias.otherAlias || '') + '"></label>' +
+        '<label class="archive-field">对方备注<input id="aliasOther" placeholder="…" value="' + esc(alias.roleAlias) + '"></label>' +
         '<div class="actions"><button type="button" onclick="closeOverlay()">[ CANCEL ]</button>' +
         '<button type="button" class="primary" onclick="window.v21R4SaveAlias(\'' + esc(id) + '\')">[ SAVE ]</button></div>');
     };
     window.v21R4SaveAlias = function (id) {
       var mine = (document.getElementById('aliasMine') || {}).value || '';
       var other = (document.getElementById('aliasOther') || {}).value || '';
-      var alias = readJSON('chat_alias_' + id, {}) || {};
-      alias.myAlias = mine.trim();
-      alias.roleAlias = other.trim();
-      writeJSON('chat_alias_' + id, alias);
+      var active = activeConversation();
+      if (!active || active.type !== 'role' || String(active.id) !== String(id)) return;
+      var previous = readJSON('chat_alias_' + id, {});
+      var alias = Object.assign({}, previous && typeof previous === 'object' && !Array.isArray(previous) ? previous : {},
+        { myAlias: mine.trim(), roleAlias: other.trim() });
+      if (!writeJSON('chat_alias_' + id, alias)) return toast('备注未保存，请重试');
+      updateChatChrome();
       closeOverlay();
       rerenderChatSettings();
-      try { if (typeof window.syncChatTitle === 'function') window.syncChatTitle(); } catch (_) {}
       r4EmitChange(id, 'alias', alias);
       toast('备注已保存');
     };
@@ -1082,8 +1092,8 @@
       var self = selfIdentity(active.id);
       var st = chatSettingsState(active.id);
       var saved = r4SettingsRaw(active.id);
-      var alias = readJSON('chat_alias_' + active.id, {}) || {};
-      var hasAlias = !!(String(alias.myAlias || '').trim() || String(alias.roleAlias || alias.otherAlias || '').trim());
+      var alias = chatAliases(active.id);
+      var hasAlias = !!(alias.myAlias || alias.roleAlias);
       var idJs = String(active.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       var rowHtml = function (i, label, value, onclick) {
         return '<button class="setting-row" data-i="' + i + '" onclick="' + esc(onclick).replace(/"/g, '&quot;') + '"><span>' + esc(label) + '</span><span class="value">' + esc(value) + '</span></button>';
@@ -2119,11 +2129,37 @@
       var mh2 = document.querySelector('#p-me .me-hero .mono.muted'); if (mh2 && p.wechatId) mh2.textContent = p.wechatId;
     }
     // formal chat chrome
-    function updateChatChrome() {
+    function updateChatChrome(from) {
       var active = activeConversation();
-      if (!active) return;
+      if (!active || (Number.isInteger(from) && active.type !== 'role')) return;
+      var alias = active.type === 'role' ? chatAliases(active.id) : null;
       var nameEl = document.getElementById('chatName');
-      if (nameEl) nameEl.textContent = active.name;
+      var displayName = (alias && alias.roleAlias) || active.name;
+      if (nameEl && nameEl.textContent !== displayName) nameEl.textContent = displayName;
+      if (alias) {
+        var paintPortrait = function (portrait, row) {
+          var mine = row.classList.contains('me');
+          var remark = mine ? alias.myAlias : alias.roleAlias;
+          var base = mine ? '我的头像' : '角色头像';
+          portrait.setAttribute('aria-label', remark ? base + '：' + remark : base);
+          if (remark) portrait.title = remark;
+          else portrait.removeAttribute('title');
+        };
+        var stream = document.getElementById('chatStream');
+        if (stream && Number.isInteger(from)) {
+          // Keep append-only rendering cheap: walk back over only new rows.
+          for (var row = stream.lastElementChild; row; row = row.previousElementSibling) {
+            if (!row.hasAttribute('data-archive-message')) continue;
+            if (Number(row.dataset.archiveMessage) < from) break;
+            var portrait = row.querySelector('.chat-avatar-mini');
+            if (portrait) paintPortrait(portrait, row);
+          }
+        } else if (stream) {
+          stream.querySelectorAll('[data-archive-message] .chat-avatar-mini').forEach(function (portrait) {
+            paintPortrait(portrait, portrait.closest('[data-archive-message]'));
+          });
+        }
+      }
       var statusEl = document.querySelector('#p-chat .chat-head .status');
       if (statusEl && active.type === 'group') {
         var group = groupById(active.id) || active.entity;
@@ -2188,10 +2224,9 @@
     var prevRenderChat = window.renderChat;
     window.renderChat = function () {
       var result = prevRenderChat ? prevRenderChat.apply(this, arguments) : undefined;
-      if (!(arguments[0] && Number.isInteger(arguments[0].from))) {
-        updateChatChrome();
-        restoreChatReturnState();
-      }
+      var from = arguments[0] && arguments[0].from;
+      updateChatChrome(from);
+      if (!Number.isInteger(from)) restoreChatReturnState();
       return result;
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
