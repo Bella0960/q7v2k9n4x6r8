@@ -432,8 +432,8 @@
     return !!(member.meta && member.meta.admin === true);
   }
 
-  function isGroupMemberSecret(group, member) {
-    if (group && resolveGroupSettings(group).secretIdentity === true) return true;
+  function isGroupMemberSecret(group, member, resolvedSecretSetting) {
+    if (group && (resolvedSecretSetting ?? resolveGroupSettings(group).secretIdentity) === true) return true;
     if (!member || typeof member !== 'object') return false;
     if (member.secretIdentity === true) return true;
     return !!(member.meta && member.meta.secretIdentity === true);
@@ -664,7 +664,7 @@
     });
   }
 
-  function toViewMessage(message, fallbackName) {
+  function toViewMessage(message, fallbackName, renderIdentity) {
     if (!message || typeof message !== 'object' || message.hiddenInV21 === true || message.mode === 'date') return null;
     // Keep the persisted invitation ID for replay/dedup; the call receipt is the visible record.
     if (message.type === 'text' && message.role === 'assistant' &&
@@ -690,7 +690,7 @@
       speakerId: String(message.memberId || message.senderId || message.privateRoleId || ''),
       heartCleared: message.heartCleared === true,
       from: mine ? 'me' : 'them',
-      name: mine ? String(message.userName || message.authorName || profile(current && current.type === 'group' ? (findGroup(current.id) || current.entity) : null).name) : String(message.name || message.authorName || fallbackName || ''),
+      name: mine ? String(message.userName || message.authorName || (renderIdentity.selfName ?? (renderIdentity.selfName = profile(renderIdentity.group).name))) : String(message.name || message.authorName || fallbackName || ''),
       text: messagePlainText(message),
       time: message.time || Date.now()
     };
@@ -698,14 +698,21 @@
     if (message.recipientName) view.recipientName = String(message.recipientName);
     if (!mine && current && current.type === 'group') {
       var senderLabel = String(message.name || message.authorName || fallbackName || '');
-      var activeGroup = findGroup(current.id) || current.entity;
+      var activeGroup = renderIdentity.group;
       if (activeGroup) {
         var senderId = message.memberId || message.senderId || message.privateRoleId;
         var senderMember = senderId != null ? findGroupMember(activeGroup, senderId)
           : findGroupMember(activeGroup, senderLabel);
         if (!senderMember && senderLabel) senderMember = findGroupMember(activeGroup, senderLabel);
-        if (senderMember && isGroupMemberSecret(activeGroup, senderMember)) {
-          senderLabel = groupMemberAlias(activeGroup, senderMember);
+        if (senderMember) {
+          if (!renderIdentity.aliases.has(senderMember)) {
+            if (renderIdentity.secretAll === undefined) {
+              renderIdentity.secretAll = resolveGroupSettings(activeGroup).secretIdentity === true;
+            }
+            var secret = isGroupMemberSecret(activeGroup, senderMember, renderIdentity.secretAll);
+            renderIdentity.aliases.set(senderMember, secret ? groupMemberAlias(activeGroup, senderMember) : null);
+          }
+          senderLabel = renderIdentity.aliases.get(senderMember) || senderLabel;
         }
       }
       view.senderName = senderLabel;
@@ -895,7 +902,13 @@
       typeof global.canAppendChatRows === 'function' && global.canAppendChatRows() &&
       previous.rawText === JSON.stringify(rawList.slice(0, previous.raw.length));
     var slice = canAppend ? rawList.slice(previous.raw.length) : rawList;
-    var additions = slice.map(function (m) { return toViewMessage(m, current.name); }).filter(Boolean);
+    // One synchronous render shares its own fresh group and mask snapshot.
+    // Nothing is cached across renders, accounts or conversation switches.
+    var renderIdentity = {
+      group: current.type === 'group' ? findGroup(current.id) || current.entity : null,
+      selfName: undefined, secretAll: undefined, aliases: new Map()
+    };
+    var additions = slice.map(function (m) { return toViewMessage(m, current.name, renderIdentity); }).filter(Boolean);
     var turnHearts = canAppend ? previous.hearts : Object.create(null);
     slice.forEach(function (message) {
       if (!message || message.hiddenInV21 === true || message.heartCleared === true) return;

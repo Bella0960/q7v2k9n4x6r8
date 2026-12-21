@@ -2689,7 +2689,16 @@
     if (chatId && chatName) {
       window.setTimeout(function () {
         if (runtime) runtime.open({ id: chatId, name: chatName, type: chatType });
-        if (typeof window.openChat === 'function') window.openChat(chatName);
+        // Direct entry already painted this exact conversation in R21's
+        // DOMContentLoaded handler. The formal refresh below still paints
+        // the full history; don't repaint the bootstrap rows in between.
+        var entry = window.__MAO_V21_R21_STATE__;
+        var painted = entry && entry.bootstrappedConversation;
+        var bootstrapped = runtime && painted && painted.id === String(chatId) &&
+          painted.name === chatName && painted.type === chatType && entry.page === 'chat' &&
+          entry.contact === chatName && String(entry.contactId) === String(chatId) &&
+          entry.contactType === chatType && !runtime.chatSettings(chatId).blocked;
+        if (!bootstrapped && typeof window.openChat === 'function') window.openChat(chatName);
         if (params.get('page') === 'chatSettings') window.go('chatSettings');
         if (runtime) {
           runtime.refresh();
