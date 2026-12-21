@@ -32,6 +32,7 @@
 
   function callUrl(s, action) {
     var q = new URLSearchParams({ id: s.roleId, name: s.name || '' });
+    if (s.callId) q.set('callId', s.callId);
     if (action === 'resume') q.set('resume', '1');
     if (action === 'end') q.set('hangup', '1');
     var file = s.type === 'video' ? 'video-call.html' : 'voice-call.html';
