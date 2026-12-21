@@ -37,7 +37,13 @@ async function setup() {
     MAO_QA_ENROLLMENT_ENABLED:'true',MAO_DELEGATED_SOCIAL_ENABLED:'true',
     MAO_SOCIAL_ENABLED:'true',MAO_SOCIAL_E2EE_ENABLED:'true',MAO_SOCIAL_CHAT_ENABLED:'false',
     MAO_DELEGATED_ADMIN_MANAGEMENT_ENABLED:'true',MAO_QA_IDENTITY_SETUP:'disabled',
-    MAO_IDENTITY_AUTHORITY:{fetch(request){calls.push({path:new URL(request.url).pathname,hasCookie:request.headers.has('cookie')});return core.handleApi(request);}}
+    MAO_IDENTITY_AUTHORITY:{fetch(request){
+      const path=new URL(request.url).pathname;
+      calls.push({path,hasCookie:request.headers.has('cookie')});
+      if (path.startsWith('/api/accounts/enrollment/')) assert.equal(request.redirect,'manual',
+        'Workers must accept the Request and never follow an enrollment redirect');
+      return core.handleApi(request);
+    }}
   });
   const gateway=createHarness({env});
   return {core,gateway,session,calls};
@@ -182,4 +188,24 @@ test('QA no-email signup supports duplicate one-character nicknames and target-b
     assert.equal(legacy.json.account.id,F);
     assert.ok(calls.every(x=>!x.hasCookie));
   }finally{core.db.close();gateway.db.close();}
+});
+
+test('a redirected QA enrollment remains unconfirmed and is not replayed', async () => {
+  const {core,gateway}=await setup();
+  try {
+    const authority=gateway.env.MAO_IDENTITY_AUTHORITY;
+    let writes=0;
+    gateway.env.MAO_IDENTITY_AUTHORITY={fetch(request){
+      if (new URL(request.url).pathname !== paths.register) return authority.fetch(request);
+      assert.equal(request.redirect,'manual');
+      writes++;
+      return new Response(null,{status:307,headers:{location:'https://unexpected.example/'}});
+    }};
+    const n=count(core,'mao_accounts');
+    const response=await gateway.call(paths.register,post(registerBody('猫')));
+    assert.equal(response.status,503);
+    assert.equal(response.json.error.code,'QA_ENROLLMENT_UNCONFIRMED');
+    assert.equal(writes,1);
+    assert.equal(count(core,'mao_accounts'),n);
+  } finally { core.db.close(); gateway.db.close(); }
 });
