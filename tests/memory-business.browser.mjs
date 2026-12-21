@@ -64,6 +64,12 @@ try {
  await click('[data-role=b]');assert.match(await page.innerText('#library'),/secret-b/);
  await click('[data-role=a]');await click('.mao-index-trigger');await click('#phoneTheme>.top-nav .nav-text:last-child');
  const section=async id=>page.locator('#'+id).evaluate(e=>e.closest('details').open=true);
+ await section('turnMemory');
+ assert.equal(await page.getAttribute('#turnMemory','aria-pressed'),'false');
+ await click('#turnMemory');await click('#cancel');assert.equal(await page.getAttribute('#turnMemory','aria-pressed'),'false');
+ await click('#turnMemory');await click('#confirm');assert.equal(await page.getAttribute('#turnMemory','aria-pressed'),'true');
+ assert.equal(await page.evaluate(()=>localStorage.getItem('chat_turn_memory_optin_v1_b')),null);
+ await click('#turnMemory');assert.equal(await page.getAttribute('#turnMemory','aria-pressed'),'false');
  await section('batchBtn');await click('#batchBtn');await click('#cancel');assert.equal(calls.length,0);
  invalidEvidence=true;
  await click('#batchBtn');await click('#confirm');

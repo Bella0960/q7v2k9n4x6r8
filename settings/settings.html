@@ -169,7 +169,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 
 #deck[data-mao-apple-viewport]>.screen[data-integrated-page]:not([data-integrated-page="01"]){transform:none;contain:layout}
 #deck[data-mao-apple-viewport="flow"]>.screen[data-integrated-page]:not([data-integrated-page="01"]){contain:none}
-#deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
+#deck[data-mao-apple-paint] .screen-inner{--arrival-alpha:.72}
 /* Apple QA 3. Keep the live sheets in the same grid cell. Only a drag
    needs two local containing blocks for the signed fixed backgrounds. */
 #deck[data-mao-apple-viewport="live"]{display:grid;grid-template:100% / 100%;overflow:visible}
@@ -179,9 +179,10 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 }
 #deck[data-mao-apple-viewport="live"][data-mao-apple-paint]>.screen[data-mao-slot-visible]{display:block}
 #deck[data-mao-apple-viewport="live"][data-tracking]>.screen[data-integrated-page]{contain:layout;overflow:hidden}
-/* Use the signed entrance range behind the directory liquid. A page
-   already revealed under the finger must stay readable during settling. */
-#deck[data-mao-apple-viewport="live"][data-directory-entry] .v9-shadow-host{--arrival-alpha:0}
+/* Foreground stays readable even if Safari pauses a transition. */
+#phone[data-apple-app-reduce-motion] *,
+#phone[data-apple-app-reduce-motion] *::before,
+#phone[data-apple-app-reduce-motion] *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
 /* A transformed scroll host makes fixed subpages follow scrollTop.
    Move both insets equally so fixed children stay anchored to the slot. */
@@ -312,11 +313,26 @@ const $=id=>document.getElementById(id);
 const phone=$('phone'),launchpad=$('launchpad'),lpList=$('lpList'),deck=$('deck'),screens=[...document.querySelectorAll('.screen')],deckUi=$('deckUi'),backNum=$('backNum'),liquid=$('liquid');
 const PAGE_COUNT=screens.length,PAGE_LABELS=screens.map((_,i)=>String(i+1).padStart(2,'0'));
 let currentIdx=-1,isAnimating=false,opened=false,ticking=false,modal=null,modalFocus=null,innerPage=null;
-const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduced=()=>{
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+  if (!deck.hasAttribute('data-mao-apple-paint')) return false;
+  try { return JSON.parse(localStorage.getItem('appearance_settings') || 'null')?.motion === false; }
+  catch (_) { return false; }
+};
+function syncAppleMotion() {
+  if (!deck.hasAttribute('data-mao-apple-paint')) return;
+  const suppress = reduced();
+  phone.toggleAttribute('data-apple-app-reduce-motion', suppress);
+  if (suppress) {
+    screens.forEach(screen => screen.classList.remove('anim'));
+    phone.querySelectorAll('.warp').forEach(num => num.classList.remove('warp'));
+    liquid.style.opacity = '0';
+  }
+}
 const delay=(ms,fn)=>setTimeout(fn,reduced()?0:ms);
 function deckPosition(){return window.__MAO_APPLE_VIEWPORT__?.get() ?? deck.scrollLeft}
 function placeDeck(left){if(window.__MAO_APPLE_VIEWPORT__)window.__MAO_APPLE_VIEWPORT__.set(left);else deck.scrollLeft=left}
-function warp(el){if(!el)return;el.classList.remove('warp');void el.offsetWidth;el.classList.add('warp')}
+function warp(el){if(!el||(deck.hasAttribute('data-mao-apple-paint')&&reduced()))return;el.classList.remove('warp');void el.offsetWidth;el.classList.add('warp')}
 function setActive(idx,animate=false){if(idx<0||idx>=PAGE_COUNT||idx===currentIdx)return;if(currentIdx===0&&idx!==0)accountClose();currentIdx=idx;backNum.textContent=PAGE_LABELS[idx];warp(backNum);screens.forEach((s,i)=>{s.classList.remove('anim');s.inert=i!==idx;if(i===idx&&animate&&!reduced())s.classList.add('anim')});if(idx!==1&&isKeyVisible)toggleKey()}
 deck.addEventListener('scroll',()=>{if(window.__MAO_APPLE_VIEWPORT__||ticking||!opened||isAnimating)return;ticking=true;requestAnimationFrame(()=>{ticking=false;if(opened&&!isAnimating&&deck.clientWidth)setActive(Math.round(deck.scrollLeft/deck.clientWidth), deck.style.touchAction === 'pan-y')})},{passive:true});
 function resetLiquid(x,y,size){Object.assign(liquid.style,{transition:'none',left:x+'px',top:y+'px',width:size+'px',height:size+'px',borderRadius:'46% 54% 50% 50% / 52% 48% 54% 46%',opacity:'1'});void liquid.offsetWidth}
@@ -746,6 +762,7 @@ function toast(){return undefined;}
         const saveBtn = root.getElementById('saveSettings');
         if (saveBtn) saveBtn.addEventListener('click', () => {
           try {
+            syncAppleMotion();
             const st = JSON.parse(localStorage.getItem('appearance_settings') || 'null');
             if (!st || !st.fontSize) return;
             const size = String(st.fontSize);
@@ -840,6 +857,13 @@ function toast(){return undefined;}
     // prepared slots with the finger and explicitly activate the settled page.
     // Vertical scroll, controls, sliders and dialogs keep their own gestures.
     deck.setAttribute('data-mao-apple-paint', '');
+    syncAppleMotion();
+    const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+    if (motionMedia.addEventListener) motionMedia.addEventListener('change', syncAppleMotion);
+    else if (motionMedia.addListener) motionMedia.addListener(syncAppleMotion);
+    window.addEventListener('storage', event => {
+      if (event.key === null || event.key.endsWith('appearance_settings')) syncAppleMotion();
+    });
     const viewportMode = new URLSearchParams(location.search).get('qaSettingsViewport');
     const singleFlow = viewportMode === '2';
     // Older Safari lacks inert or layout containment for the fixed backgrounds.
@@ -950,24 +974,17 @@ function toast(){return undefined;}
       const epoch = ++appleEntryEpoch;
       if (liveSheets) deck.setAttribute('data-directory-entry','');
       const screen = screens[idx];
-      // Live sheets follow the original directory timeline. setActive
-      // already started the 650ms effect under the expanding liquid.
-      if (!liveSheets && !reduced()) screen.classList.remove('anim');
+      // Hold signed motion until the sheet is actually in the visible deck.
+      if (!reduced()) screen.classList.remove('anim');
       const stillEntering = () => epoch === appleEntryEpoch && opened && deck.classList.contains('active');
       // Registered after the existing reveal callback, so this can't make a
       // hidden deck interactive. The visual tail never owns the gesture lock.
       delay(180, () => {
         if (!stillEntering() || currentIdx !== idx) return;
         isAnimating = false;
-        if (reduced() || liveSheets) return;
         requestAnimationFrame(() => {
-          if (!stillEntering() || currentIdx !== idx || swipe || isAnimating) return;
-          warp(backNum);
-          screen.classList.add('anim');
-          const arrival = ++iosArrivalEpoch;
-          setTimeout(() => {
-            if (currentIdx === idx && arrival === iosArrivalEpoch && stillEntering()) screen.classList.remove('anim');
-          }, 740);
+          if (!stillEntering() || currentIdx !== idx || swipe || isAnimating || reduced()) return;
+          startAppleArrival(idx);
         });
       });
       delay(480, () => {

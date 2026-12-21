@@ -3283,19 +3283,14 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             return Array.isArray(list) ? list : [];
         } catch (e) { return []; }
     }
-    function characterExists(id) {
-        var roles = readRoles();
-        for (var i = 0; i < roles.length; i++) {
-            if (String(roles[i].id) === String(id)) return true;
-        }
-        return false;
-    }
+    var dateRoles = readRoles().filter(function (r) { return r && r.id != null; });
+    var dateRolesById = new Map(dateRoles.map(function (r) { return [String(r.id), r]; }));
 
     function resolveRoleId() {
         /* ① 全局当前角色 */
         try {
             var cur = localStorage.getItem('phone_current_contact');
-            if (cur && characterExists(cur) && cur.charAt(0) !== 'g') return cur;
+            if (cur && dateRolesById.has(cur) && cur.charAt(0) !== 'g') return cur;
         } catch (e) {}
         /* ② 遍历 chat_history_<id>：记录条数最多的角色 */
         var best = '', bestLen = -1;
@@ -3304,7 +3299,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 var m = /^chat_history_(.+)$/.exec(k);
                 if (!m) return;
                 var id = m[1];
-                if (!characterExists(id) || id.charAt(0) === 'g') return;
+                if (!dateRolesById.has(id) || id.charAt(0) === 'g') return;
                 var len = 0;
                 try {
                     var a = JSON.parse(localStorage.getItem(k));
@@ -3315,39 +3310,37 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         } catch (e) {}
         if (best) return best;
         /* ③ 随机一个现有角色 */
-        var ids = readRoles()
+        var ids = dateRoles
             .filter(function (r) { return r && r.id != null && String(r.id).charAt(0) !== 'g'; })
             .map(function (r) { return String(r.id); });
         if (ids.length) return ids[Math.floor(Math.random() * ids.length)];
         return '';
     }
 
-    if (!roleId) roleId = resolveRoleId();
+    var hasExplicitRole = params.has('id');
+    if (!hasExplicitRole && !roleId) roleId = resolveRoleId();
 
-    /* ---------- 守卫：一个角色都没有（预览模式跳过） ---------- */
+    /* A removed explicit role must never become another person's session. */
     var composer = document.getElementById('dateForm');
     if (isPreview) roleId = 'preview';
-    if (!roleId) {
-        storyEl.innerHTML = '<p class="story-hint">还没有可以约见的人。<br>先去<a href="../../worldbook/characters/characters.html">角色库</a>创建一位，再回来续写你们的故事。</p>';
-        if (composer) composer.style.display = 'none';
-        if (quickBar) quickBar.style.display = 'none';
-        return;
+    var character = isPreview ? { id: roleId, name: 'TA' } : dateRolesById.get(roleId);
+    var sceneUnavailable = '';
+    if (!isPreview && roleId.charAt(0) === 'g') {
+        sceneUnavailable = '线下剧情模式暂不支持群聊。';
+    } else if (!character) {
+        sceneUnavailable = hasExplicitRole ? '这位角色已不存在或不可用。' : '还没有可以约见的人。';
     }
-    if (roleId.charAt(0) === 'g') {
-        storyEl.innerHTML = '<p class="story-hint">线下剧情模式暂不支持群聊。</p>';
-        if (composer) composer.style.display = 'none';
+    if (sceneUnavailable) {
+        storyEl.innerHTML = '<p class="story-hint">' + sceneUnavailable + (hasExplicitRole ? '' :
+            '<br>先去<a href="../../worldbook/characters/characters.html">角色库</a>创建一位，再回来续写你们的故事。') + '</p>';
+        if (composer) composer.hidden = true;
+        if (composer) composer.style.setProperty('display', 'none', 'important');
         if (quickBar) quickBar.style.display = 'none';
         return;
     }
 
-    var character = { id: roleId, name: 'TA' };
-    try {
-        var roles = readRoles();
-        for (var i = 0; i < roles.length; i++) {
-            if (String(roles[i].id) === String(roleId)) { character = roles[i]; break; }
-        }
-    } catch (e) {}
-    var charName = character.name || 'TA';
+    if (!isPreview) document.documentElement.dataset.dateRoleId = roleId;
+    var charName = String(character.name || character.nickname || character.title || 'TA');
     if (!isPreview && roleId) {
         try {
             localStorage.setItem('chat_mode_' + roleId, 'offline-long');
@@ -4530,7 +4523,22 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 </script>
 <script src="../../shared/js/safe-area.js?v=20261218a"></script>
 <script src="../../shared/shell/shell.js?v=arch003-2"></script>
-<script src="../../shared/js/archive-v19-text-snow.js"></script><script>window.ArchiveV19Snow.mount({area:'#story',text:'.msg-block'});</script>
+
+<script src="../../shared/js/archive-v19-text-snow.js"></script>
+<script>
+/* Retain the shared per-account/per-role snow preference without a second canvas. */
+window.__dateRoleSnow = (function(){
+  function key(){
+    var account=window.__MAO_ACCOUNT_SCOPE__?.accountId||document.querySelector('meta[name="mao-account-id"]')?.content;
+    return window.ArchiveV19Snow?.key(document.documentElement.dataset.dateRoleId,account)||'';
+  }
+  return {
+    key:key,
+    get:function(fallback){var k=key();try{var v=k?localStorage.getItem(k):null;return v===null?fallback:v!=='off'}catch(_){return fallback}},
+    set:function(on){var k=key();if(k)window.ArchiveV19Snow.write(localStorage,k,on)}
+  }
+})();
+</script>
 
 <script>
 /* ===== V19-V5 赴约设置抽屉：按签收原件 offline-cinematic-v10-sidebar-v5 1:1 落地 ===== */
@@ -4563,6 +4571,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     var sm = $('sceneMeta'); if (sm) sm.setAttribute('aria-pressed', String(!!S.metaZh));
     if (mb) mb.setAttribute('aria-pressed', String(!!S.codeZh));
   }
+  function paintSnowToggle() {
+    var b=$('snowToggle'),on=window.__dateRoleSnow.get(S.snow);
+    if(b){b.setAttribute('aria-pressed',String(on));b.textContent=on?'[ ON ]':'[ OFF ]'}
+  }
   function applyScene() {
     var bg = $('sceneBg');
     if (bg) { bg.style.display = S.bg ? '' : 'none'; bg.style.backgroundColor = S.paperColor; }
@@ -4577,7 +4589,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     } catch (_) {}
     renderMeta();
     ['placeEn', 'placeZh', 'weatherEn', 'weatherZh'].forEach(function (id) { var el = $(id); if (el) el.value = S[id]; });
-    [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) { b.setAttribute('aria-pressed', String(S[p[1]])); b.textContent = S[p[1]] ? '[ ON ]' : '[ OFF ]'; } });
+    paintSnowToggle();
+    [['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) { b.setAttribute('aria-pressed', String(S[p[1]])); b.textContent = S[p[1]] ? '[ ON ]' : '[ OFF ]'; } });
     var av = $('characterPortrait'), fw = av ? av.closest('.avatar-frame') : null, wrap = $('profileBtn');
     if (fw) {
       fw.style.display = S.avatarVisible === 'yes' ? '' : 'none';
@@ -4603,7 +4616,12 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     });
   }
   function change(k, v) { S[k] = v; save(); applyScene(); }
-  [['snowToggle', 'snow'], ['hapticToggle', 'haptic'], ['bgToggle', 'bg']].forEach(function (p) { var b = $(p[0]); if (b) b.onclick = function () { change(p[1], !S[p[1]]); if (p[1] === 'snow' && window.__dateSnow) window.__dateSnow.reload(); }; });
+  var snowToggle=$('snowToggle');
+  if(snowToggle)snowToggle.onclick=function(){
+    var on=!window.__dateRoleSnow.get(S.snow);
+    window.__dateRoleSnow.set(on);change('snow',on);if(window.__dateSnow)window.__dateSnow.reload();
+  };
+  [['hapticToggle','haptic'],['bgToggle','bg']].forEach(function(p){var b=$(p[0]);if(b)b.onclick=function(){change(p[1],!S[p[1]])}});
   ['placeEn', 'placeZh', 'weatherEn', 'weatherZh'].forEach(function (id) { var el = $(id); if (el) el.onchange = function () { change(id, el.value.trim() || D[id]); }; });
   var FIELD_TO_WOPT = { charColor: 'charTextColor', userColor: 'userTextColor', lineHeight: 'lineHeight', letterSpacing: '__em', paperColor: 'bgColor', wash: '__wash' };
   document.querySelectorAll('.v5-scene [data-field]').forEach(function (el) { el.oninput = function () {
@@ -4724,7 +4742,8 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
   var addChar = $('addChar'); if (addChar) addChar.onclick = function () { if (bridge) { bridge.addList('characterStyles'); renderAll(); } };
   clickIf('uploadBg', 'bgImageBtn'); clickIf('clearBg', 'bgClearBtn');
   var rb = $('resetBtn'); if (rb) rb.onclick = function () { if (confirm('恢复默认设置？')) {
-    S = Object.assign({}, D); save(); applyScene(); renderAll();
+    S = Object.assign({}, D); window.__dateRoleSnow.set(S.snow); save(); applyScene(); renderAll();
+    if(window.__dateSnow)window.__dateSnow.reload();
     if (bridge && bridge.set) {
       bridge.set('charTextColor', D.charColor); bridge.set('userTextColor', D.userColor);
       bridge.set('lineHeight', D.lineHeight); bridge.set('letterSpacing', D.letterSpacing / 20);
@@ -4739,6 +4758,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     drawer.inert = !on; drawer.setAttribute('aria-hidden', String(!on));
     if (scrim) { scrim.inert = !on; scrim.tabIndex = on ? 0 : -1; }
     if (on) {
+      paintSnowToggle();
       var input = $('dateInput'), close = $('closeDrawer');
       if (input) input.blur();
       if (close) {
@@ -4841,36 +4861,53 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
   var storyEl = document.getElementById('story');
   var storyComposer = document.getElementById('dateForm');
   if (!page || !storyEl) return;
-  function loadS() { try { return Object.assign({ snow: true }, JSON.parse(localStorage.getItem('date_v5_scene_opts') || '{}')); } catch (e) { return { snow: true }; } }
+  function loadS() {
+    var snow=true;
+    try{snow=JSON.parse(localStorage.getItem('date_v5_scene_opts')||'{}')?.snow!==false}catch(_){}
+    return {snow:window.__dateRoleSnow.get(snow)};
+  }
   var S = loadS();
   window.__dateV5ReloadS = function () { S = loadS(); };
   var opened = function () { return page.classList.contains('drawer-open'); };
   const canvas=document.getElementById('snowCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');
 const MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000;
-let width=0,height=0,flakes=[],piles=[],rects=[],rectMap=new Map(),mouse=null,raf=0,rectRaf=0;
-let lastDraw=0,nextDraw=0,lastMeasure=0,dirty=true,phoneRect=null,frameInterval=1000/30,slowFrames=0,fastFrames=0,spawnCarry=0;
+let width=0,height=0,flakes=[],piles=[],rects=[],rectMap=new Map(),mouse=null,raf=0;
+let lastDraw=0,nextDraw=0,lastMeasure=0,dirty=true,phoneRect=null,frameInterval=1000/30,slowFrames=0,fastFrames=0,spawnCarry=0,suspended=false;
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-function snowActive(){return !!ctx&&S.snow&&!document.hidden&&!motion.matches&&!page.classList.contains('drawer-open')&&true&&width>0&&height>0}
+function snowActive(){return !!ctx&&S.snow&&!document.hidden&&!suspended&&!motion.matches&&!opened()&&width>0&&height>0}
 function measure(){
-  rectRaf=0;if(!snowActive())return;dirty=false;lastMeasure=performance.now();
-  const p=page.getBoundingClientRect(),viewport=p,composer=({top:1e5,bottom:1e5,left:0,right:0});phoneRect=p;
-  const loY=Math.max(p.top,viewport.top),hiY=Math.min(p.bottom,viewport.bottom,composer.top);
+  if(!snowActive())return;dirty=false;lastMeasure=performance.now();
+  const p=page.getBoundingClientRect(),viewport=storyEl.getBoundingClientRect();
+  const composer=storyComposer&&storyComposer.getBoundingClientRect();phoneRect=p;
+  const loY=Math.max(p.top,viewport.top),hiY=Math.min(p.bottom,viewport.bottom,composer&&composer.height>0?composer.top:p.bottom);
   const items=storyEl.children;let lo=0,hi=items.length;rects=[];rectMap.clear();
-  // Story blocks are vertically ordered, non-overlapping flex children.
-  while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid].getBoundingClientRect().top<loY)lo=mid+1;else hi=mid}
+  // Formal story nests V10 dialogue/narration inside each persisted message.
+  // Binary-search visible message groups, then read only their visible rows.
+  while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid].getBoundingClientRect().bottom<loY)lo=mid+1;else hi=mid}
   for(let i=lo;i<items.length&&rects.length<MAX_RECTS-1;i++){
-    const el=items[i],r=el.getBoundingClientRect();if(r.top>hiY)break;if(!el.classList.contains('text-block'))continue;
-    const record={el,top:r.top-p.top,left:Math.max(0,r.left-p.left),right:Math.min(width,r.right-p.left)};rects.push(record);rectMap.set(el,record);
+    const host=items[i],bounds=host.getBoundingClientRect();if(bounds.top>hiY)break;
+    const rows=host.classList.contains('text-block')?[host]:host.children;
+    // A historical message can itself contain a long run of paragraphs.
+    let first=0,last=rows.length;
+    while(first<last){const mid=(first+last)>>>1;if(rows[mid].getBoundingClientRect().top<loY)first=mid+1;else last=mid}
+    for(let j=first;j<rows.length&&rects.length<MAX_RECTS-1;j++){
+      const el=rows[j];if(!el.classList.contains('text-block'))continue;
+      const r=el.getBoundingClientRect();if(r.top>hiY)break;
+      if(r.width<=0||r.height<=0)continue;
+      const record={el,top:r.top-p.top,left:Math.max(0,r.left-p.left),right:Math.min(width,r.right-p.left)};rects.push(record);rectMap.set(el,record);
+    }
   }
-  if(composer.top>=p.top&&composer.top<=p.bottom){const r={el:({getBoundingClientRect:function(){return{top:1e5,bottom:1e5,left:0,right:0}}}),top:composer.top-p.top,left:0,right:width};rects.push(r);rectMap.set(r.el,r)}
+  if(composer&&composer.height>0&&composer.top>=p.top&&composer.top<=p.bottom){
+    const r={el:storyComposer,top:composer.top-p.top,left:0,right:width};rects.push(r);rectMap.set(r.el,r);
+  }
 }
-function scheduleRects(){dirty=true;if(snowActive()&&!rectRaf&&performance.now()-lastMeasure>=32)rectRaf=requestAnimationFrame(measure)}
+function scheduleRects(){dirty=true}
 function resize(){const w=page.clientWidth,h=page.clientHeight;if(w!==width||h!==height){width=canvas.width=w;height=canvas.height=h;flakes=[];piles=[];phoneRect=null;}scheduleRects();syncSnow()}
 function snowFrame(now){
   raf=0;if(!snowActive())return;
   if(now+1<nextDraw){raf=requestAnimationFrame(snowFrame);return}
   const started=performance.now(),elapsed=lastDraw?now-lastDraw:1000/30,dt=Math.min(50,elapsed)/ (1000/60);lastDraw=now;nextDraw=now+frameInterval;
-  if(dirty&&now-lastMeasure>=32){if(rectRaf)cancelAnimationFrame(rectRaf);measure()}
+  if(dirty&&performance.now()-lastMeasure>=32)measure()
   ctx.clearRect(0,0,width,height);ctx.fillStyle='#fff';
   spawnCarry=Math.min(3,spawnCarry+dt);while(spawnCarry>=1&&flakes.length<MAX_FLAKES){spawnCarry--;flakes.push({x:Math.random()*width,y:-10,z:Math.random()*.8+.2,s:Math.random()*.8+.5,r:Math.random()*1.5+.8,o:Math.random()*.6+.4,phase:Math.random()*6.28})}
   function near(x,y){if(!mouse)return false;const dx=x-mouse.x,dy=y-mouse.y;return dx*dx+dy*dy<2500}
@@ -4887,15 +4924,27 @@ function snowFrame(now){
   if(slowFrames>=4){frameInterval=50;slowFrames=0}else if(fastFrames>=90){frameInterval=1000/30;fastFrames=0}
   raf=requestAnimationFrame(snowFrame)
 }
-function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRaf)cancelAnimationFrame(rectRaf);raf=rectRaf=0;lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;if(ctx)ctx.clearRect(0,0,width,height);if(!S.snow){flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0}}else if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame)}}
+function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);raf=0;lastDraw=nextDraw=lastMeasure=0;dirty=true;mouse=null;if(ctx)ctx.clearRect(0,0,width,height);if(!S.snow){flakes=[];piles=[];rects=[];rectMap.clear();spawnCarry=0}}else if(!raf){dirty=true;lastDraw=nextDraw=0;raf=requestAnimationFrame(snowFrame)}}
   window.addEventListener('resize', function () { S = loadS(); resize(); });
   document.addEventListener('visibilitychange', function () { S = loadS(); scheduleRects(); syncSnow(); });
-  window.addEventListener('pageshow', function () { S = loadS(); resize(); });
+  window.addEventListener('pagehide',function(){suspended=true;syncSnow()});
+  window.addEventListener('pageshow',function(){suspended=false;S=loadS();resize()});
+  if (motion.addEventListener) motion.addEventListener('change',syncSnow);
+  else if (motion.addListener) motion.addListener(syncSnow);
+  // Restore the signed snow response without a second animation loop.
+  page.addEventListener('pointermove',function(e){if(snowActive()&&phoneRect)mouse={x:e.clientX-phoneRect.left,y:e.clientY-phoneRect.top}},{passive:true});
+  page.addEventListener('pointerleave',function(){mouse=null},{passive:true});
+  storyEl.addEventListener('scroll',scheduleRects,{passive:true});
+  new MutationObserver(scheduleRects).observe(storyEl,{childList:true,subtree:true,characterData:true});
+  if (typeof ResizeObserver==='function') {
+    const geometry=new ResizeObserver(scheduleRects);
+    geometry.observe(storyEl);
+    if(storyComposer)geometry.observe(storyComposer);
+  }
   // 抽屉开合联动（V5 原件行为：抽屉打开时落雪暂停）
   new MutationObserver(function () { S = loadS(); scheduleRects(); syncSnow(); }).observe(page, { attributes: true, attributeFilter: ['class'] });
   // 免打扰/其他页面改动设置时同步
-  window.addEventListener('storage', function (e) { if (!e || !e.key || e.key === 'date_v5_scene_opts') { S = loadS(); scheduleRects(); syncSnow(); } });
-  window.addEventListener('pageshow', function () { S = loadS(); syncSnow(); });
+  window.addEventListener('storage', function (e) { if (!e || !e.key || e.key === 'date_v5_scene_opts' || e.key === window.__dateRoleSnow.key()) { S = loadS(); scheduleRects(); syncSnow(); } });
   resize();
   window.__dateSnow = { syncSnow: syncSnow, reload: function () { S = loadS(); syncSnow(); scheduleRects(); } };
 })();
@@ -4906,15 +4955,10 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
 (function () {
   var qs = new URLSearchParams(location.search);
   var from = qs.get('from') || '';
-  var requestedId = qs.get('id') || '';
-  var roleId = requestedId || localStorage.getItem('phone_current_contact') || '';
-  if (roleId.charAt(0) === 'g') roleId = '';
-  if (!requestedId) {
-    try {
-      var saved = JSON.parse(localStorage.getItem('date_last_role') || '""');
-      if (!roleId && saved) roleId = String(saved);
-    } catch (e) {}
-  }
+  // Header, navigation and persisted story all share the runtime's exact ID.
+  // Do not resolve again by global contact, previous visit or display name.
+  var roleId = document.documentElement.dataset.dateRoleId || '';
+  var returnToRole = !!roleId && (from === 'chat' || from === 'settings');
   var roles = [];
   try {
     roles = window.PhoneStorage && typeof PhoneStorage.getCharacters === 'function'
@@ -4927,13 +4971,6 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
   function roleById(id) {
     for (var i = 0; i < roles.length; i++) if (String(roles[i].id) === String(id)) return roles[i];
     return null;
-  }
-  // 当前实际角色：优先 URL 显式 id，其次 localStorage 当前角色，再次页面已经解析出的角色。
-  if (!roleId) {
-    var byName = document.getElementById('byName');
-    if (byName && byName.textContent && byName.textContent !== 'TA') {
-      for (var i = 0; i < roles.length; i++) if (roleName(roles[i]) === byName.textContent) { roleId = String(roles[i].id); break; }
-    }
   }
   if (roleId && roleById(roleId)) {
     try { localStorage.setItem('date_last_role', JSON.stringify(String(roleId))); } catch (e) {}
@@ -4948,7 +4985,7 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
     return '../v21/r21.html?' + p.toString();
   }
   if (backLink) {
-    if (from === 'chat' || from === 'settings') {
+    if (returnToRole) {
       backLink.href = chatUrl(from === 'settings' ? 'chatSettings' : '');
       backLink.setAttribute('aria-label', '返回原角色聊天');
     } else {
@@ -4956,7 +4993,7 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
       backLink.setAttribute('aria-label', '返回桌面');
     }
     backLink.addEventListener('click', function (e) {
-      if (from === 'chat' || from === 'settings') {
+      if (returnToRole) {
         try { sessionStorage.setItem('v21_return_to_chat', JSON.stringify({ id: String(roleId), from: from })); } catch (err) {}
       }
     });
@@ -5285,7 +5322,7 @@ function syncSnow(){if(!snowActive()){if(raf)cancelAnimationFrame(raf);if(rectRa
   }
   // 返回原对话时保留此标记，R21 据此恢复草稿与滚动位置。
   window.addEventListener('pageshow', function () {
-    if (backLink && (from === 'chat' || from === 'settings')) {
+    if (backLink && returnToRole) {
       backLink.href = chatUrl(from === 'settings' ? 'chatSettings' : '');
     }
   });

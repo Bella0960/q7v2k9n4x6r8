@@ -70,6 +70,7 @@ const EXPECTED_CALLERS = [
   'novel/js/novel-ai.js',
   'settings/js/settings.js',
   'shared/js/chat-notifier.js',
+  'shared/js/chat-v21-chat-runtime.js', // Guarded, explicitly enabled per-turn memory calls.
   'shared/js/mao-notebook.js',
   'shared/js/phone/image-generation.js',
   'shared/js/phone/moments-chat-action.js', // Owner/audience/role checked; PhoneAPI remains the guarded transport.

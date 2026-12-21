@@ -106,7 +106,8 @@
   function apply(runtime) {
     var stream = document.getElementById('chatStream');
     if (!stream) return false;
-    stream.querySelectorAll('[data-r3-beauty-props], .msg, .msg-body, .chat-avatar-mini').forEach(clear);
+    // Only nodes marked by set() can have inline properties to remove.
+    stream.querySelectorAll('[' + APPLIED + ']').forEach(clear);
     stream.style.removeProperty('gap');
     if (!global.ChatBeauty || typeof global.ChatBeauty.resolve !== 'function') return false;
     var active = runtime && typeof runtime.current === 'function' ? runtime.current() : null;
@@ -118,6 +119,9 @@
         if (ownVars[key] !== null && ownVars[key] !== '') explicit[key] = ownVars[key];
       });
     }
+    // No saved field means the signed stylesheet already owns every row.
+    // The cleanup above still handles a user reverting to the original style.
+    if (!Object.keys(explicit).some(function (key) { return own(explicit, key); })) return true;
     var resolved = global.ChatBeauty.resolve(roleId);
     stream.querySelectorAll('.msg-body').forEach(function (node) {
       var row = node.closest('.msg');

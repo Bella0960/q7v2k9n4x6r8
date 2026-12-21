@@ -97,7 +97,39 @@ try{
    emit('touchend',x+dx);
    return {moveBeforeRelease,start,atRelease:deckPosition()};
  },dx);
- await page.locator('.lp-item[data-idx="3"]').tap();
+ if(process.env.APP_POOL==='1'){
+  const directory=()=>page.waitForFunction(()=>!opened&&!isAnimating);
+  const open=async id=>{await page.locator('.lp-item[data-idx="'+id+'"]').tap();
+   await page.waitForFunction(i=>currentIdx===i&&!isAnimating&&deck.classList.contains('active')&&window.__V9_MOUNT__?.mounted.includes(PAGE_LABELS[i]),id);
+  };
+  const appearance=page.locator('[data-v9-page="05"]');
+  const switchMotion=appearance.locator('#motionSwitch');
+  const saveMotion=appearance.locator('#saveSettings');
+  const motionPref=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('appearance_settings')||'null')?.motion);
+  const isReduced=()=>page.evaluate(()=>document.querySelector('#phone').hasAttribute('data-apple-app-reduce-motion'));
+  const back=async()=>{await page.locator('#backBtn').tap();await directory();};
+  await open(4);
+  const osReduced=process.env.MOTION==='reduce';
+  assert.equal(await isReduced(),osReduced);
+  assert.equal(await switchMotion.getAttribute('aria-pressed'),'true');
+  await switchMotion.evaluate(el=>el.click());
+  await saveMotion.evaluate(el=>el.click());
+  assert.equal(await motionPref(),false);
+  assert.equal(await isReduced(),true);
+  await back();
+  await page.reload({waitUntil:'load'});
+  assert.equal(await motionPref(),false);
+  assert.equal(await isReduced(),true);
+  await open(4);
+  assert.equal(await switchMotion.getAttribute('aria-pressed'),'false');
+  await switchMotion.evaluate(el=>el.click());
+  await saveMotion.evaluate(el=>el.click());
+  assert.equal(await motionPref(),true);
+  assert.equal(await isReduced(),osReduced);
+  await back();
+  assert.deepEqual(err,[]);
+  console.log('PASS Apple signed settings save and reload false; restoring true respects OS reduce '+osReduced);
+ } else { await page.locator('.lp-item[data-idx="3"]').tap();
  await page.waitForFunction(()=>deck.classList.contains('active')&&window.__V9_MOUNT__?.mounted.includes('04'));
  const entry=await page.evaluate(()=>{
    const h=screens[currentIdx].firstElementChild;
@@ -129,11 +161,13 @@ try{
    await page.waitForFunction(()=>!opened&&!isAnimating);
    await page.locator('.lp-item[data-idx="8"]').tap();
    await page.waitForFunction(()=>window.__testArrivalFrames.some(x=>x.idx===8));
+   assert.ok(await page.evaluate(()=>{const f=window.__testArrivalFrames.find(x=>x.idx===8); return f?.early.alpha>=.72;}), 'entry never paints an invisible foreground');
    const reentry=await page.evaluate(()=>window.__testArrivalFrames.find(x=>x.idx===8));
    assert.ok(reentry.early.alpha>0&&reentry.early.alpha<reentry.late.alpha);
    assert.notEqual(reentry.early.top,reentry.late.top);
    assert.deepEqual(err,[]);
    console.log('PASS: rapid Apple directory → 04 → 05 → 04 with real drag and visible content');
+ }
  }
 }finally{
  await browser.close();await new Promise(r=>{server.close(r);server.closeAllConnections?.()});

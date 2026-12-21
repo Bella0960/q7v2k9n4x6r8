@@ -10,7 +10,7 @@ const server = await startPwaBuiltServer();
 const topics = [
   ['旧外语', 'beta-auto-translation', /旧外语|已收到的外语/],
   ['手打换行', 'beta-reply-spacing', /手打换行.*自定义间距/],
-  ['恢复默认', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
+  ['批量上传', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
   ['URL 一键导入', 'beta-sticker-url-batch', /表情包描述：URL/],
   ['底栏恢复', 'beta-forum-return', /消息、热门或设置/],
   ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/],
@@ -27,7 +27,11 @@ const topics = [
   ['记忆空间显示成段回忆', 'beta-memory-episodes', /原聊天记录仍在 INDEX.*确认后才会使用.*整理结果先待确认/],
   ['赴约的叙事与对白', 'beta-offline-v10-story', /中文引号独立显示.*灰色斜体旁白.*向右滑打开左侧设置/],
   ['赴约正文不再压住顶栏', 'beta-offline-clearance', /正文和空白提示从顶栏下方显示.*不改手机系统手势条/],
-  ['聊天标签刷新减少整页重扫', 'beta-chat-label-scope', /不再反复检查整个页面.*点按切换语言/]
+  ['聊天标签刷新减少整页重扫', 'beta-chat-label-scope', /不再反复检查整个页面.*点按切换语言/],
+  ['赴约跟随当前角色', 'beta-offline-role-snow', /切换篇幅不清聊天.*只运行一层.*旧积雪会回收/],
+  ['聊天默认样式减少重复处理', 'beta-chat-default-style', /旧消息重新处理.*自定义样式及恢复默认/],
+  ['正文入场动效', 'beta-ios-settings-foreground', /正文显示后播放.*减少动态效果.*液态转场已修复/],
+  ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*记忆库待确认/]
 ];
 try {
   const context = await browser.newContext({
@@ -51,7 +55,7 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /应用自己的底部返回横条下移/);
+  assert.match(await activeText.textContent(), /姓名、头像和剧情跟随当前聊天.*只运行一层/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

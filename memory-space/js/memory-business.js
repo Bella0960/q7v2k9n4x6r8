@@ -218,11 +218,32 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         block.querySelector('.m-controls').prepend(b);list.append(block);
       });
     };
+    const automatic=$('turnMemory');
+    const autoKey=r=>'chat_turn_memory_optin_v1_'+r.id;
+    function syncAutomatic(){
+      const r=role();
+      const on=!!r&&localStorage.getItem(autoKey(r))==='1';
+      automatic.disabled=!r;
+      automatic.textContent=on?'[ ON ]':'[ OFF ]';
+      automatic.setAttribute('aria-pressed',String(on));
+    }
+    automatic.onclick=()=>{
+      const r=role();if(!r)return;
+      const set=on=>{
+        if(r!==role())return;
+        try {scope.role(r.id);localStorage.setItem(autoKey(r),on?'1':'0');syncAutomatic();}
+        catch (_) {say('无法保存偏好');}
+      };
+      if(localStorage.getItem(autoKey(r))==='1')set(false);
+      else ask('开启每轮自动提取？','仅限此角色。单聊回复成功后，会把本轮双方消息及少量已有记忆发给配置的聊天 API，可能额外消耗额度。草稿在记忆库待确认。可随时关闭。',()=>set(true));
+    };
     function show(id){
       data.roles[id]=load(id);selectRole(id);
       for(const a of strip.children)a.classList.toggle('active',a.dataset.role===id);
       refreshEpisodes();
+      syncAutomatic();
     }
+    syncAutomatic();
     for(const [i,r] of Object.values(data.roles).entries()){
       const a=avatar.cloneNode(true);a.dataset.role=r.id;a.onclick=()=>show(r.id);
       a.querySelector('.strip-name').textContent=String(i+1).padStart(2,'0')+' / '+r.name.toUpperCase();
