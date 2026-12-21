@@ -35,6 +35,17 @@ const sections=[
   ["glossary","英文界面词汇字典","GLOSSARY","人话字典","按用途查询界面中的英文。",[["导航与操作","BACK：返回。CLOSE：关闭。SEARCH：搜索。MENU：菜单。MORE：更多。ADD / NEW：新增。SAVE：保存。EDIT：编辑。SEND：发送。GEN：生成。"],["聊天与档案","CHATS：聊天。CONTACTS：联系人。MOMENTS：朋友圈。ME：我的。ARCHIVE：档案。CHAT MODE：对话模式。MEMORY：记忆。"],["小说工坊","LIBRARY：书架。STUDIO：创作。READERS：读者回音。AUTHOR：作者档案。SET_BG：设置背景。"],["状态与系统","ON / OFF：开启 / 关闭。SYNCED：已同步（范围以实际系统为准）。DRAFT：草稿。ACTIVE：活跃。API：应用程序接口。"],["版本日志","LOG：日志。ADD：新增。FIX：修复。OPT：优化。NEW：新内容（仅真实发布后显示）。"]]]
 ];
 
+// Keep verified beta changes in the existing searchable log, separate from formal releases.
+const verifiedBetaUpdates1222 = [
+  ['12 月 22 日内测更新 · 单聊旧消息翻译','开启自动翻译后，重新进入单聊会优先翻译当前屏幕上已收到的外语消息，不用重新发送。中文不自动翻译；仍可长按消息手动翻译。','beta-auto-translation'],
+  ['单聊同一轮回复的间距','能确认属于同一轮生成的连续回复会排得更紧凑，也适用于能识别轮次的旧记录。原文里的手打换行和你设置的自定义间距不变。','beta-reply-spacing'],
+  ['批量上传桌面图标与恢复默认','桌面 → 设置 → 外观与显示 → 图标管理。点「批量上传」，一次选择多张图，按应用名匹配，也可手动指派；确认后只替换选中的入口。想换回原图标，在对应应用旁点「恢复默认」。','beta-desktop-icon-batch','../settings/settings.html?page=05&sub=icon-manager'],
+  ['表情包 URL 一键导入','桌面 → 设置 → 贴纸管理 → 上传 → URL 一键导入。每行填「表情包描述：URL」，点「批量导入」。图片保存到当前贴纸集，重复地址会跳过。','beta-sticker-url-batch','../settings/settings.html?page=11'],
+  ['论坛返回桌面与底栏恢复','从论坛的消息、热门或设置返回论坛时，底部导航会重新显示。再点返回可离开论坛回桌面，不会在论坛子页里打转。','beta-forum-return','../forum/forum.html'],
+  ['桌面图标的「普通」样式','长按桌面空白处，点「自定义」→「普通」，就能使用不加玻璃效果的图标样式。切换样式不删除你换过的图标，也不改变图标大小。','beta-desktop-icon-ordinary','../index.html']
+];
+sections[0][5].unshift(...verifiedBetaUpdates1222);
+
 const guideTopics = [
   ['apps','日记','diary','../diary/diary-v19-hidden-functions-v4.html',
    '点 WRITE 写日记，点右侧的 + 选择人物记录。打开已有日记，展开 NOTES，点 CHAR / NOTES，选角色后生成、编辑或删除角色留言。选择角色会切换留言列表。\n人物记录里可开启自动写作。再次打开日记时，当前聊天角色有对话才会自动写，两次至少相隔六小时。若还想让它阅读某篇日记，请在该篇留言中单独授权一次。生成会把相关文字发送至配置的 AI 服务。\n点首页引文下方小字，再点 TOOLS 导出或导入含照片的 JSON。已有编号会跳过，请妥善保管备份。长按首页引文可回到本说明。'],
