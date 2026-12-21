@@ -202,7 +202,7 @@
 
     // All operations use the same per-conversation lock. The entire
     // read/check/write/readback sequence runs inside the lock callback.
-    async function withLatest(contactId, operation, initial) {
+    async function withLatest(contactId, operation, initial, liveGuard) {
         var id = String(contactId == null ? '' : contactId);
         if (!id) return fail('VALIDATION_FAILED');
         var lockManager = global.navigator && global.navigator.locks;
@@ -281,6 +281,10 @@
                 function snapshotFailure() {
                     var failure = boundaryFailure();
                     if (failure) return failure;
+                    if (liveGuard) {
+                        try { if (liveGuard() !== true) return fail('STALE_CONTEXT'); }
+                        catch (_) { return fail('GUARD_FAILED'); }
+                    }
                     try {
                         if (global.localStorage.getItem(key) !== raw ||
                             (initializing && global.localStorage.getItem('phone_data_v2') !== legacyRaw)) {
@@ -464,9 +468,10 @@
         // For edits, removals or regenerated replies: reject changes when
         // any other tab has modified this conversation since it was read.
         // Do not silently merge destructive operations with newer messages.
-        replaceIfUnchanged: async function (contactId, expected, replacement, initial) {
+        replaceIfUnchanged: async function (contactId, expected, replacement, initial, liveGuard) {
             if (!Array.isArray(expected) || !Array.isArray(replacement) ||
-                (initial !== undefined && !Array.isArray(initial))) {
+                (initial !== undefined && !Array.isArray(initial)) ||
+                (liveGuard != null && typeof liveGuard !== 'function')) {
                 return fail('VALIDATION_FAILED');
             }
             return withLatest(contactId, function (latest) {
@@ -476,7 +481,7 @@
                 return { ok: true, value: replacement, output: {
                     replaced: true
                 } };
-            }, initial);
+            }, initial, liveGuard);
         }
     };
 

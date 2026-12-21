@@ -910,8 +910,34 @@
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
       if (canAppend) global.renderChat({ from: from, follow: options.follow === true });
       else {
+        var stream = options && options.preserveScroll && document.getElementById('chatStream');
+        var top = stream && stream.scrollTop;
+        var follow = !stream || stream.scrollHeight - top - stream.clientHeight < 35;
+        var anchor = null;
+        if (!follow && previous && previous.owner === current && previous.account === accountIdNow()) {
+          var viewportTop = stream.getBoundingClientRect().top, children = stream.children;
+          var lo = 0, hi = children.length;
+          while (lo < hi) {
+            var center = Math.floor((lo + hi) / 2);
+            if (children[center].getBoundingClientRect().bottom <= viewportTop) lo = center + 1;
+            else hi = center;
+          }
+          for (var child = lo; child < children.length && child < lo + 12; child++) {
+            var row = children[child];
+            if (!row.hasAttribute('data-archive-message')) continue;
+            var view = previous.views[Number(row.dataset.archiveMessage)];
+            if (!view || view.mid == null) continue;
+            anchor = { mid: String(view.mid), offset: row.getBoundingClientRect().top - viewportTop };
+            break;
+          }
+        }
         global.renderChat();
-        if (typeof global.scrollChat === 'function') global.scrollChat();
+        if (!follow) {
+          var index = anchor ? views.findIndex(function (view) { return String(view.mid) === anchor.mid; }) : -1;
+          var next = index < 0 ? null : stream.querySelector('[data-archive-message="' + index + '"]');
+          if (next) stream.scrollTop += next.getBoundingClientRect().top - stream.getBoundingClientRect().top - anchor.offset;
+          else stream.scrollTop = top;
+        } else if (typeof global.scrollChat === 'function') global.scrollChat();
       }
     }
   }
@@ -932,7 +958,7 @@
     });
   }
 
-  async function commitMutation(mid, mutator) {
+  async function commitMutation(mid, mutator, refreshOptions) {
     if (!current || mid == null) return { ok: false, code: 'NO_TARGET_MESSAGE' };
     if (!global.ChatHistoryAtomic || typeof global.ChatHistoryAtomic.replaceIfUnchanged !== 'function') {
       return { ok: false, code: 'ATOMIC_HISTORY_UNAVAILABLE' };
@@ -945,11 +971,12 @@
     var next = JSON.parse(JSON.stringify(expected));
     var changed = mutator(next[index], index, next);
     if (changed === false) return { ok: false, code: 'MUTATION_REJECTED' };
-    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(current.id, expected, next);
+    var routeGuard = refreshOptions && refreshOptions.routeGuard;
+    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(current.id, expected, next, undefined, routeGuard);
     if (!saved || saved.ok === false) {
       return { ok: false, code: saved && saved.error && saved.error.code || 'HISTORY_REPLACE_FAILED' };
     }
-    NS.refresh();
+    if (!routeGuard || routeGuard()) NS.refresh(refreshOptions);
     return { ok: true };
   }
 
@@ -1047,14 +1074,20 @@
     return stat.han < stat.foreignLetters * 0.6 && stat.foreignWords > 0;
   };
 
-  NS.saveTranslation = function (mid, translation, language, expectedText) {
+  NS.autoTranslationTarget = function (mid, expectedText) {
+    if (!current) return 'missing';
+    var message = loadRaw(current.id).find(function (item) { return String(item.mid) === String(mid); });
+    if (!message || messagePlainText(message) !== expectedText) return 'missing';
+    return message.translation ? 'translated' : 'ready';
+  };
+  NS.saveTranslation = function (mid, translation, language, expectedText, refreshOptions) {
     return commitMutation(mid, function (message) {
       if (expectedText !== undefined && (message.translation || messagePlainText(message) !== expectedText)) return false;
       message.translation = String(translation || '');
       message.translationLanguage = String(language || '');
       message.translationAt = Date.now();
       message.translationHidden = false;
-    });
+    }, refreshOptions);
   };
 
   NS.setTranslationHidden = function (mid, hidden) {

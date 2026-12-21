@@ -2824,42 +2824,111 @@
       return 'default';
     }
     var translationWrites = Promise.resolve();
-    var r5AutoAttempts = Object.create(null);
-    var r5AutoPending = Object.create(null);
-    var r5AutoLastAccount = '';
+    var r5AutoPending = new Set();
+    var r5AutoTransient = new Map();
+    var r5AutoForced = new Set();
+    var r5AutoSkipped = new Set();
+    var r5AutoOwner = null;
+    var r5AutoOwnerAccount = '';
+    var r5AutoTimer = 0;
+    var r5AutoStream = null;
+    var r5AutoLastNotice = 0;
+    var r5AutoLeaving = false;
     function r5AttemptsKey() { return 'v21_auto_translation_attempts_' + r5AccountScope(); }
-    function r5LoadAttempts() {
-      var acct = r5AccountScope();
-      if (r5AutoLastAccount !== acct) {
-        r5AutoLastAccount = acct;
-        r5AutoAttempts = readJSON(r5AttemptsKey(), {}) || {};
-        r5AutoPending = Object.create(null);
-      }
+    function r5AutoCooldown(attempt) {
+      return attempt && attempt.failed === true && Date.now() - Number(attempt.at || 0) < 5 * 60 * 1000;
     }
-    function r5SaveAttempts() {
+    function r5SaveAttempts(attemptKey, cid, mid) {
       try {
-        var keys = Object.keys(r5AutoAttempts);
-        if (keys.length > 120) keys.slice(0, keys.length - 120).forEach(function (k) { delete r5AutoAttempts[k]; });
-        writeJSON(r5AttemptsKey(), r5AutoAttempts);
+        // Merge failures from other tabs. An in-flight request is not a
+        // failure and must never create a persistent cooldown.
+        var attempts = readJSON(r5AttemptsKey(), {}) || {};
+        attempts[attemptKey] = { at: Date.now(), cid: cid, mid: mid, failed: true };
+        var keys = Object.keys(attempts);
+        if (keys.length > 120) keys.sort(function (a, b) {
+          return Number(attempts[a]?.at || 0) - Number(attempts[b]?.at || 0);
+        }).slice(0, keys.length - 120).forEach(function (key) { delete attempts[key]; });
+        writeJSON(r5AttemptsKey(), attempts);
       } catch (_) {}
     }
+    function r5VisibleAutoRows() {
+      var indices = [];
+      if (!r5AutoStream || !r5AutoStream.children.length) return indices;
+      var area = r5AutoStream.getBoundingClientRect();
+      if (area.height <= 0) return indices;
+      var children = r5AutoStream.children, low = 0, high = children.length;
+      while (low < high) {
+        var mid = Math.floor((low + high) / 2);
+        if (children[mid].getBoundingClientRect().bottom <= area.top) low = mid + 1;
+        else high = mid;
+      }
+      for (var i = low; i < children.length && i < low + 28; i++) {
+        var row = children[i];
+        if (row.getBoundingClientRect().top >= area.bottom) break;
+        if (row.hasAttribute('data-archive-message')) indices.push(Number(row.dataset.archiveMessage));
+      }
+      return indices;
+    }
+    function r5ScheduleAutoTranslation(delay) {
+      if (r5AutoTimer) return;
+      r5AutoTimer = window.setTimeout(function () {
+        r5AutoTimer = 0;
+        if (!document.hidden && r5AutoPending.size < 2) r5RunAutoTranslation(undefined, r5VisibleAutoRows());
+      }, typeof delay === 'number' ? delay : 80);
+    }
+    document.addEventListener('visibilitychange', r5ScheduleAutoTranslation);
+    window.addEventListener('pagehide', function () { r5AutoLeaving = true; });
+    window.addEventListener('pageshow', function () {
+      r5AutoLeaving = false;
+      r5ScheduleAutoTranslation();
+    });
     function r5MessageHash(text) {
       var s = String(text || ''), h = 0;
       for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
       return String(h);
     }
-    function r5RunAutoTranslation(from) {
+    function r5RunAutoTranslation(from, visibleRows) {
       if (!runtime || typeof runtime.translateText !== 'function') return;
+      // The authoritative history refuses writes without Web Locks. Do not
+      // spend automatic provider requests for translations we cannot save.
+      if (typeof window.navigator?.locks?.request !== 'function') return;
       var state = window.__MAO_V21_R21_STATE__ || window.state;
       if (!state || state.page !== 'chat' || !state.contact) return;
       var active = activeConversation();
       if (!active || !active.id) return;
       var list = state.messages && state.messages[state.contact];
       if (!Array.isArray(list)) return;
-      r5LoadAttempts();
       var cid = String(active.id);
       var acct = r5AccountScope();
-      (Number.isInteger(from) ? list.slice(from) : list).forEach(function (message) {
+      if (!Array.isArray(visibleRows)) {
+        if (r5AutoOwner !== active || r5AutoOwnerAccount !== acct) {
+          r5AutoOwner = active;
+          r5AutoOwnerAccount = acct;
+          r5AutoForced.clear();
+          r5AutoSkipped.clear();
+          r5AutoLastNotice = 0;
+        }
+        if (!r5AutoStream) {
+          r5AutoStream = document.getElementById('chatStream');
+          if (r5AutoStream) r5AutoStream.addEventListener('scroll', r5ScheduleAutoTranslation, { passive: true });
+        }
+        if (Number.isInteger(from)) list.slice(from).forEach(function (item) {
+          if (item && item.from === 'them' && item.mid && !item.translation) r5AutoForced.add(String(item.mid));
+        });
+        r5ScheduleAutoTranslation();
+        return;
+      }
+      if (r5AutoPending.size >= 2 || active !== r5AutoOwner || acct !== r5AutoOwnerAccount) return;
+      var attempts = readJSON(r5AttemptsKey(), {}) || {};
+      // Appended incoming rows get priority even while the user reads old messages.
+      var candidates = new Set();
+      if (r5AutoForced.size) list.forEach(function (message) {
+        if (message && r5AutoForced.has(String(message.mid))) candidates.add(message);
+      });
+      visibleRows.forEach(function (index) { if (list[index]) candidates.add(list[index]); });
+      candidates.forEach(function (message) {
+        if (r5AutoPending.size >= 2) return;
+        var wasForced = message.mid && r5AutoForced.delete(String(message.mid));
         if (!message || message.from !== 'them' || !message.mid) return;
         var type = message.type || 'text';
         if (type !== 'text' && type !== 'post' && type !== '') return;
@@ -2867,37 +2936,81 @@
         if (message.translation) return;
         if (!runtime.needsChineseTranslation(message.text)) return;
         var attemptKey = acct + ':' + cid + ':' + String(message.mid) + ':' + r5MessageHash(message.text);
-        if (r5AutoPending[attemptKey]) return;
-        var previous = r5AutoAttempts[attemptKey];
-        if (previous && Date.now() - Number(previous.at || 0) < 5 * 60 * 1000) return;
-        r5AutoPending[attemptKey] = true;
-        r5AutoAttempts[attemptKey] = { at: Date.now(), cid: cid, mid: String(message.mid) };
-        r5SaveAttempts();
+        if (r5AutoPending.has(attemptKey) || r5AutoSkipped.has(attemptKey) || r5AutoCooldown(attempts[attemptKey]) || r5AutoCooldown(r5AutoTransient.get(attemptKey))) return;
+        r5AutoPending.add(attemptKey);
+        var retryDelay = 80;
         var mid = String(message.mid);
         var sourceText = message.text;
         var accountAtStart = acct;
         function stillHere() {
           var now = activeConversation();
-          return now && String(now.id) === cid && r5AccountScope() === accountAtStart;
+          return !r5AutoLeaving && now && now.type === active.type && String(now.id) === cid && r5AccountScope() === accountAtStart;
         }
-        function failed() {
-          if (!stillHere()) return;
-          r5AutoAttempts[attemptKey].failed = true;
-          r5SaveAttempts();
+        function failed(result) {
+          if (!stillHere() || document.hidden) return;
+          // Browsers can report a navigation abort as a network failure
+          // before pagehide. Throttle transport errors in this document only.
+          if (result && (result.code === 'network' || result.code === 'abort')) {
+            r5AutoTransient.set(attemptKey, { at: Date.now(), failed: true });
+            if (r5AutoTransient.size > 120) r5AutoTransient.delete(r5AutoTransient.keys().next().value);
+          } else r5SaveAttempts(attemptKey, cid, mid);
+          if (state.page !== 'chat' || Date.now() - r5AutoLastNotice < 3000) return;
+          r5AutoLastNotice = Date.now();
           toast('翻译失败，长按原文可重试');
         }
-        Promise.resolve(runtime.translateText(sourceText, 'ZH')).then(function (result) {
-          // Parallel requests may finish together. Serialize only history writes so
-          // two translations cannot compare and replace the same snapshot.
-          translationWrites = translationWrites.catch(function () {}).then(async function () {
-            if (!stillHere()) return;
-            if (result && result.skipped && result.code === 'SAME_LANGUAGE') return;
-            if (!result || !result.ok || !result.text || result.text.trim() === sourceText.trim()) return failed();
-            var saved = await runtime.saveTranslation(mid, result.text, 'ZH', sourceText);
-            if (!saved || (!saved.ok && saved.code !== 'MUTATION_REJECTED')) failed();
+        function translateCurrent() {
+          if (!stillHere()) return;
+          // Recheck after acquiring the same-account cross-tab lease. Another
+          // tab may have saved or genuinely failed while this page was waiting.
+          var latest = runtime.autoTranslationTarget(mid, sourceText);
+          if (latest !== 'ready') {
+            r5AutoSkipped.add(attemptKey);
+            if (latest === 'translated') runtime.refresh({ preserveScroll: true });
+            return;
+          }
+          if (r5AutoCooldown((readJSON(r5AttemptsKey(), {}) || {})[attemptKey])) return;
+          return Promise.resolve().then(function () { return runtime.translateText(sourceText, 'ZH'); }).then(function (result) {
+            // Parallel requests may finish together. Serialize only history
+            // writes so two translations cannot compare the same snapshot.
+            translationWrites = translationWrites.catch(function () {}).then(async function () {
+              if (!stillHere()) return;
+              if (result && result.skipped && result.code === 'SAME_LANGUAGE') return;
+              if (!result || !result.ok || !result.text || result.text.trim() === sourceText.trim()) return failed(result);
+              var saved = await runtime.saveTranslation(mid, result.text, 'ZH', sourceText,
+                { preserveScroll: true, routeGuard: stillHere });
+              if (!saved || (!saved.ok && saved.code !== 'MUTATION_REJECTED' && saved.code !== 'STALE_CONTEXT')) failed();
+            });
+            return translationWrites;
+          }).catch(function (error) {
+            return failed({ code: error && error.name === 'AbortError' ? 'abort' : 'network' });
           });
-          return translationWrites;
-        }).catch(failed).finally(function () { delete r5AutoPending[attemptKey]; });
+        }
+        Promise.resolve().then(async function () {
+          var locks = window.navigator && window.navigator.locks;
+          var digest = window.crypto && window.crypto.subtle;
+          if (!locks || typeof locks.request !== 'function') return;
+          if (!digest || typeof digest.digest !== 'function') return translateCurrent();
+          var key = JSON.stringify([acct, active.type, cid, mid, sourceText]);
+          var bytes = await digest.digest('SHA-256', new TextEncoder().encode(key));
+          // Lock names are visible to scripts in other tabs of this origin.
+          // Don't place account, role, message IDs or message text in a name.
+          var opaqueKey = Array.from(new Uint8Array(bytes), function (value) { return value.toString(16).padStart(2, '0'); }).join('');
+          return locks.request('maomao:auto-translation:' + opaqueKey, { ifAvailable: true }, function (lock) {
+            if (!lock) {
+              retryDelay = 400;
+              if (wasForced && stillHere() && r5AutoOwner === active) r5AutoForced.add(mid);
+              return;
+            }
+            // Keep the per-message translation lease until the guarded write
+            // settles. The browser releases it when the document disappears.
+            return translateCurrent();
+          });
+        }).catch(function () {
+          if (stillHere()) r5AutoSkipped.add(attemptKey);
+        }).finally(function () {
+          r5AutoPending.delete(attemptKey);
+          r5ScheduleAutoTranslation(retryDelay);
+        });
       });
     }
     window.__maoAutoTranslateScan = r5RunAutoTranslation;
@@ -3442,6 +3555,8 @@
         return out;
       };
       window.renderChat.__r5AutoWrapped = true;
+      // A warm hard reload can open the role before this adapter attaches.
+      try { r5RunAutoTranslation(); } catch (_) {}
     }
   }
 
