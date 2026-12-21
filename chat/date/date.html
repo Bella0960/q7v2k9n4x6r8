@@ -3286,6 +3286,15 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     var dateRoles = readRoles().filter(function (r) { return r && r.id != null; });
     var dateRolesById = new Map(dateRoles.map(function (r) { return [String(r.id), r]; }));
 
+    // The startup index is intentionally one snapshot. Before dispatch or
+    // committing a reply, re-read the role list so deleting a role invalidates
+    // the in-flight reply rather than binding it to a stale character.
+    function characterExists(id) {
+        return readRoles().some(function (role) {
+            return role && role.id != null && String(role.id) === String(id);
+        });
+    }
+
     function resolveRoleId() {
         /* ① 全局当前角色 */
         try {

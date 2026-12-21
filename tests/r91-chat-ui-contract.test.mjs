@@ -341,7 +341,14 @@ test('Archive V19 snow preference uses one scoped switch across online and offli
   assert.match(read('chat/chat/chat-settings.html'),/id="archiveSnowToggle"[\s\S]*?文字积雪/);
   assert.match(read('chat/chat/chat-settings.html'),/ArchiveV19Snow\.bindToggle/);
   assert.match(read('chat/chat/chat-detail.html'),/ArchiveV19Snow\.mount\(\{area:'#chat-messages'/);
-  assert.match(read('chat/date/date.html'),/ArchiveV19Snow\.mount\(\{area:'#story'/);
+  // Formal V10 Offline uses its signed single canvas, not the duplicate archive painter.
+  const date = read('chat/date/date.html');
+  assert.equal((date.match(/<canvas\b[^>]*id="snowCanvas"/g) || []).length, 1);
+  assert.doesNotMatch(date, /ArchiveV19Snow\.mount\(\{area:'#story'/);
+  assert.match(date, /MAX_FLAKES=120, MAX_PILES=450, MAX_RECTS=48, PILE_LIFE=90000/);
+  assert.match(date, /window\.__dateRoleSnow\.set\(on\)/);
+  assert.match(date, /!document\.hidden&&!suspended&&!motion\.matches&&!opened\(\)/);
+  assert.match(date, /if\(raf\)cancelAnimationFrame\(raf\)/);
   assert.match(read('chat/date/journey.html'),/watch:'#travelView',active:function/);
 });
 test('Archive V19 chat roots use only the top text navigation and preserve live routes and notifier', () => {
