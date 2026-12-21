@@ -71,7 +71,7 @@ async function geometry(page) {
   });
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath:process.env.CHROMIUM_PATH||undefined });
 const errors = [];
 try {
   await waitReady();
@@ -86,6 +86,9 @@ try {
       localStorage.ai_custom_characters=JSON.stringify([{id:'aki',name:'Aki'},{id:'amber',name:'Amber'}]);
       localStorage.chat_history_aki=JSON.stringify([{text:'first'},{text:'second'}]);
       localStorage.chat_history_amber=JSON.stringify([{text:'third',time:'2026-09-15T12:00:00'}]);
+      const episode=(content,episodeAt)=>({content,episode:true,episodeAt,category:'detail',status:'pending'});
+      localStorage.chat_memories_aki=JSON.stringify([episode('我们聊了新书，计划周日去图书馆。','2026-09-13T12:00:00'),episode('我们聊到工作，还约了明天一起吃午饭。','2026-09-14T12:00:00')]);
+      localStorage.chat_memories_amber=JSON.stringify([episode('今天我们聊了猫，彼此分享了照料心得。','2026-09-15T12:00:00')]);
     });
     await page.goto(PAGE_URL, { waitUntil: 'networkidle' });
     await page.waitForSelector('#phoneTheme .avatar-strip .strip-item', { timeout: 10000 });
@@ -146,7 +149,7 @@ try {
       await page.locator('.strip-item').nth(1).click();
       await page.waitForFunction(() => {
         return document.querySelector('.strip-item.active').dataset.role==='amber' &&
-          document.querySelector('#memList .m-text').textContent==='third';
+          document.querySelector('#memList .m-text').textContent==='今天我们聊了猫，彼此分享了照料心得。';
       });
       assert.match(await page.locator('#memList .m-date').first().innerText(), /09\.15/);
 
