@@ -253,13 +253,9 @@
 .holo.rename-armed .holo-rename{display:block}
 .holo .holo-list{max-height:min(56dvh,520px);overflow:auto}
 .profile-add-action{position:absolute;top:calc(56px + env(safe-area-inset-top));color:var(--wine);font:10px var(--mono);letter-spacing:1px;min-height:38px;padding:8px 15px}
-#profileAddGlass{padding:12px 24px;z-index:31;max-height:var(--add-viewport,100dvh)}
-#profileAddGlass .glass-panel{max-height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;transform:none;transition:none}
-#profileAddGlass .glass-title{margin:10px 0 9px}
-#profileAddForm{gap:5px}
-#profileAddForm .field{min-height:31px;padding:4px 0}
-#profileAddForm .form-actions{padding-top:4px}
-:host(.profile-add-open){overflow:hidden!important}
+#profileDraftRow[hidden]{display:none!important}
+#profileDraftRow .row-head{justify-content:space-between}
+#profileDraftCancel{background:none;border:0;color:var(--wine);font:inherit;min-height:36px;cursor:pointer}
 
 
 `;
@@ -353,60 +349,21 @@
     addAction.className = 'profile-add-action';
     addAction.textContent = '[ ＋ 新增预设 ]';
     holo.insertBefore(addAction, closeBtn || null);
-    var addGlass = document.createElement('div');
-    addGlass.id = 'profileAddGlass';
-    addGlass.className = 'glass';
-    addGlass.setAttribute('role', 'dialog');
-    addGlass.setAttribute('aria-modal', 'true');
-    addGlass.setAttribute('aria-hidden', 'true');
-    addGlass.setAttribute('aria-labelledby', 'profileAddTitle');
-    addGlass.innerHTML = '<button class="glass-backdrop" type="button" data-add-cancel aria-label="关闭新增预设"></button>' +
-      '<div class="glass-panel"><div class="glass-head"><span>API / PROFILE</span><button type="button" data-add-cancel>[ CLOSE ]</button></div>' +
-      '<h2 class="glass-title" id="profileAddTitle">新增预设</h2>' +
-      '<form class="form" id="profileAddForm" autocomplete="off" novalidate>' +
-      '<label for="profileAddName">预设名称</label><input class="field" id="profileAddName" maxlength="40" required>' +
-      '<label for="profileAddUrl">API 地址</label><input class="field" id="profileAddUrl" type="url" inputmode="url" placeholder="https://…/v1" required>' +
-      '<label for="profileAddKey">API Key</label><input class="field" id="profileAddKey" type="password" autocomplete="new-password" required>' +
-      '<label for="profileAddModel">模型 ID</label><input class="field" id="profileAddModel" autocapitalize="off" required>' +
-      '<p class="form-error" role="alert"></p>' +
-      '<div class="form-actions"><button type="button" data-add-cancel>[ CANCEL ]</button><button type="submit">[ 保存并切换 ]</button></div>' +
-      '</form></div>';
-    root.append(addGlass);
-    var addForm = addGlass.querySelector('form');
-    var addError = addGlass.querySelector('.form-error');
-    var addBaseline = null;
-    function closeAdd() {
-      if (!addGlass.classList.contains('open')) return;
-      addGlass.classList.remove('open');
-      addGlass.setAttribute('aria-hidden', 'true');
-      addGlass.inert = true;
-      profileHost.classList.remove('profile-add-open');
-      addForm.reset();
-      addError.textContent = '';
-      addBaseline = null;
+    var draftRow = document.createElement('div');
+    draftRow.className = 'row';
+    draftRow.id = 'profileDraftRow';
+    draftRow.hidden = true;
+    draftRow.innerHTML = '<div class="row-head"><label class="row-name" for="profileDraftName">预设名称</label>' +
+      '<button type="button" class="row-meta" id="profileDraftCancel">取消新增</button></div>' +
+      '<input class="field" id="profileDraftName" maxlength="40" autocomplete="off" placeholder="输入预设名称">';
+    root.getElementById('baseUrl').closest('.row').before(draftRow);
+    draftRow.querySelector('#profileDraftCancel').addEventListener('click', function () {
+      hydrate02(root, controls);
       try { trigger.focus({ preventScroll: true }); } catch (_) {}
-    }
-    addGlass.inert = true;
-    function fitAddToViewport() {
-      if (!addGlass.classList.contains('open')) return;
-      var viewport = global.visualViewport;
-      if (viewport && viewport.height > 0) addGlass.style.setProperty('--add-viewport', Math.floor(viewport.height) + 'px');
-      stabilizeScroll();
-    }
-    if (global.visualViewport) global.visualViewport.addEventListener('resize', fitAddToViewport);
+    });
     function openAdd() {
-      addForm.reset();
-      addError.textContent = '';
-      addBaseline = [getItem('api_profiles_v1'), getItem('api_active_profile')];
       stableClose(false);
-      addGlass.inert = false;
-      addGlass.setAttribute('aria-hidden', 'false');
-      addGlass.classList.add('open');
-      profileHost.classList.add('profile-add-open');
-      fitAddToViewport();
-      if (!global.matchMedia || !global.matchMedia('(pointer: coarse)').matches) {
-        try { root.getElementById('profileAddName').focus({ preventScroll: true }); } catch (_) {}
-      }
+      beginProfileDraft(root);
     }
     var input = glass.querySelector('#profileRenameInput');
     var error = glass.querySelector('.form-error');
@@ -421,7 +378,7 @@
     var hostScroll = { top: 0, left: 0 };
     function stabilizeScroll() {
       // 仅在浮层打开期间锁定滚动位置；关闭后必须允许页面正常滚动（否则会打断保存按钮等普通点击的滚动定位）。
-      var locked = isOpen || glass.classList.contains('open') || addGlass.classList.contains('open');
+      var locked = isOpen || glass.classList.contains('open');
       if (!locked) return;
       try {
         var phone = profileHost.closest ? profileHost.closest('.phone') : null;
@@ -550,11 +507,6 @@
         if (isOpen) openAdd();
         return;
       }
-      if (target.closest('#profileAddGlass [data-add-cancel]')) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        closeAdd();
-        return;
-      }
       if (target.closest('#profileRenameAction')) {
         event.preventDefault(); event.stopImmediatePropagation();
         if (!isOpen) return;
@@ -589,42 +541,6 @@
     }, true);
 
     root.addEventListener('submit', function (event) {
-      if (event.target === addForm) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        if (!addBaseline || !addGlass.classList.contains('open')) return;
-        var name = inputValue(root, 'profileAddName').trim();
-        var base = inputValue(root, 'profileAddUrl').trim();
-        var key = inputValue(root, 'profileAddKey').trim();
-        var model = inputValue(root, 'profileAddModel').trim();
-        var destination = null;
-        try { destination = new URL(base); } catch (_) {}
-        if (!name || !key || !model || !destination || !['https:', 'http:'].includes(destination.protocol) ||
-            destination.username || destination.password) {
-          addError.textContent = '请填写预设名称、有效的 API 地址、API Key 和模型 ID。';
-          return;
-        }
-        var rows = getJSON('api_profiles_v1', null);
-        if (!Array.isArray(rows) || getItem('api_profiles_v1') !== addBaseline[0] ||
-            getItem('api_active_profile') !== addBaseline[1]) {
-          addError.textContent = '预设列表已变化。请关闭后重新打开新增预设。';
-          return;
-        }
-        var id = 'p-' + (global.crypto && typeof global.crypto.randomUUID === 'function'
-          ? global.crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
-        var added = { id: id, name: name, provider: 'custom', baseUrl: base, apiKey: key,
-          model: model, temperature: 0.7, maxTokens: 4096 };
-        if (!writeSelection([['api_profiles_v1', JSON.stringify(rows.concat(added))],
-          ['api_settings', JSON.stringify(added)], ['api_active_profile', id]])) {
-          addError.textContent = '新增失败，原有预设未修改。请检查本机存储。';
-          return;
-        }
-        closeAdd();
-        hydrate02(root, controls);
-        root.getElementById('pingStatus').textContent = 'AWAITING TEST';
-        root.getElementById('pingStatus').className = 'ping-status';
-        toast(root, '已新增并启用预设，原预设已保留');
-        return;
-      }
       if (!event.target || event.target.id !== 'profileRenameForm') return;
       event.preventDefault(); event.stopImmediatePropagation();
       var name = String(input.value || '').trim();
@@ -681,9 +597,9 @@
     root.addEventListener('keydown', function (event) {
       var target = event.target;
       if (event.key === 'Escape') {
-        if (addGlass.classList.contains('open')) { event.preventDefault(); event.stopImmediatePropagation(); closeAdd(); return; }
         if (glass.classList.contains('open')) { event.preventDefault(); event.stopImmediatePropagation(); closeGlass(); return; }
         if (isOpen) { event.preventDefault(); event.stopImmediatePropagation(); stableClose(); return; }
+        if (profileDrafts.has(root)) { event.preventDefault(); event.stopImmediatePropagation(); hydrate02(root, controls); }
       }
       if (target === trigger && event.shiftKey && event.key === 'Enter') {
         event.preventDefault(); event.stopImmediatePropagation();
@@ -697,9 +613,19 @@
     var screen = root.host && root.host.closest ? root.host.closest('[data-integrated-page]') : null;
     if (screen) {
       var obs = new MutationObserver(function () {
-        if (screen.inert) { clearLongPress(); closeAdd(); closeGlass(); stableClose(false); }
+        if (screen.inert) { clearLongPress(); closeGlass(); stableClose(false); if (profileDrafts.has(root)) hydrate02(root, controls); }
       });
       obs.observe(screen, { attributes: true, attributeFilter: ['inert'] });
+      var deck = screen.closest('#deck');
+      if (deck) {
+        var deckObserver = new MutationObserver(function () {
+          if (deck.inert && profileDrafts.has(root)) hydrate02(root, controls);
+        });
+        deckObserver.observe(deck, { attributes: true, attributeFilter: ['inert'] });
+      }
+      global.addEventListener('pagehide', function () {
+        if (profileDrafts.has(root)) hydrate02(root, controls);
+      });
     }
     controls.closeHolo = stableClose;
     controls.openHolo = stableOpen;
@@ -708,28 +634,72 @@
   }
 
   var endpointControls = new WeakMap();
+  var profileDrafts = new WeakMap();
+  var requests02 = new WeakMap();
+  function requestTicket02(root, lane, cfg) {
+    var requests = requests02.get(root);
+    if (!requests) { requests = {}; requests02.set(root, requests); }
+    var ticket = {};
+    requests[lane] = ticket;
+    return function () {
+      var current = apiConfig02(root);
+      return requests02.get(root) === requests && requests[lane] === ticket &&
+        displayedProfiles.get(root) === profileIdentity() &&
+        cfg.baseUrl === current.baseUrl && cfg.apiKey === current.apiKey && cfg.model === current.model;
+    };
+  }
+  function resetProbe02(root) {
+    requests02.delete(root);
+    setPingState(root, 'AWAITING TEST', '');
+  }
+  function setMasked02(root) {
+    var key = root.getElementById('apiSecret');
+    var toggle = root.getElementById('secureToggle');
+    if (toggle) { toggle.textContent = '[ SECURED ]'; toggle.classList.remove('exposed'); }
+    if (key) key.type = 'password';
+  }
+  function beginProfileDraft(root) {
+    if (profileDrafts.has(root)) { root.getElementById('profileDraftName').focus(); return; }
+    if (!profileStillCurrent(root)) return;
+    profileDrafts.set(root, [getItem('api_profiles_v1'), getItem('api_active_profile')]);
+    var controls = endpointControls.get(root);
+    root.getElementById('baseUrl').value = '';
+    root.getElementById('apiSecret').value = '';
+    root.getElementById('modelName').value = '';
+    setMasked02(root);
+    controls.setTokens(4096);
+    root.getElementById('tokenValue').textContent = '4096 TOKENS';
+    controls.setTemperature(0.7);
+    root.getElementById('providerName').textContent = '新增预设';
+    root.getElementById('profileNumber').textContent = '';
+    root.getElementById('profileDraftRow').hidden = false;
+    root.getElementById('profileDraftName').value = '';
+    resetModelFold(root);
+    resetProbe02(root);
+    (root.host || root).scrollTop = 0;
+  }
+
   function hydrate02(root, controls) {
     endpointControls.set(root,controls);
+    profileDrafts.delete(root);
+    var draftRow = root.getElementById('profileDraftRow');
+    if (draftRow) { draftRow.hidden = true; root.getElementById('profileDraftName').value = ''; }
     ensureProfiles02();
     bindProfiles(root,controls);
     displayedProfiles.set(root, profileIdentity());
     var mirror = currentApiMirror();
-    if (mirror.baseUrl) setInput(root, 'baseUrl', mirror.baseUrl);
+    setInput(root, 'baseUrl', mirror.baseUrl || '');
     // The full key is one independent editable field; always reflect stored
     // bytes, including empty, and reset masking when switching profiles.
     var keyInput = root.getElementById('apiSecret');
     if (keyInput) keyInput.value = mirror.apiKey || '';
     var modelInput = root.getElementById('modelName');
     if (modelInput) modelInput.value = mirror.model || '';
-    var secureButton = root.getElementById('secureToggle');
-    if (secureButton) {
-      secureButton.textContent = '[ SECURED ]';
-      secureButton.classList.remove('exposed');
-      if (keyInput) keyInput.type = 'password';
-    }
+    setMasked02(root);
     enhance02(root);
     // 进入页面或切换 API 方案时，模型折叠保持收起并清掉上一方案的临时搜索/列表。
     resetModelFold(root);
+    resetProbe02(root);
     if (controls) {
       controls.setTokens(Number(mirror.maxTokens) || 4096);
       controls.setTemperature(num(mirror.temperature,0.7));
@@ -768,6 +738,35 @@
     var temperature = num(root.getElementById('temperatureTrack') && root.getElementById('temperatureTrack').getAttribute('aria-valuenow'), 0.7);
     var tokens = parseInt(String(text(root, 'tokenValue')).replace(/[^\d]/g, ''), 10) || 4096;
 
+    var draft = profileDrafts.get(root);
+    if (draft) {
+      var name = inputValue(root, 'profileDraftName').trim();
+      var destination = null;
+      try { destination = new URL(baseUrl); } catch (_) {}
+      if (!name || !apiKey || !destination || !['https:', 'http:'].includes(destination.protocol) ||
+          destination.username || destination.password) {
+        toast(root, '请填写预设名称、有效的 API 地址、API Key 和模型');
+        return false;
+      }
+      var rows = getJSON('api_profiles_v1', null);
+      if (!Array.isArray(rows) || getItem('api_profiles_v1') !== draft[0] ||
+          getItem('api_active_profile') !== draft[1]) {
+        toast(root, '预设列表已变化，请取消新增后重试');
+        return false;
+      }
+      var id = 'p-' + (global.crypto && typeof global.crypto.randomUUID === 'function'
+        ? global.crypto.randomUUID() : Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+      var added = { id: id, name: name, provider: 'custom', baseUrl: baseUrl, apiKey: apiKey,
+        model: model, temperature: temperature, maxTokens: tokens, updatedAt: new Date().toISOString() };
+      if (!writeSelection([['api_profiles_v1', JSON.stringify(rows.concat(added))],
+        ['api_settings', JSON.stringify(added)], ['api_active_profile', id]])) {
+        toast(root, '新增失败，原有预设未修改。请检查本机存储。');
+        return false;
+      }
+      hydrate02(root, endpointControls.get(root));
+      toast(root, '已新增并启用预设，原预设已保留');
+      return true;
+    }
     var beforeSettings = getItem('api_settings');
     var beforeProfiles = getItem('api_profiles_v1');
     if (beforeProfiles !== null && !Array.isArray(getJSON('api_profiles_v1',null))) { toast(root,'方案数据异常，未保存'); return; }
@@ -827,6 +826,8 @@
       status.className = 'ping-status' + (state ? ' ' + state : '');
     }
     if (button) { button.textContent = '[ PING ]'; button.disabled = false; }
+    var gen = root.getElementById('genTestButton');
+    if (gen) { gen.textContent = '[ TEST GENERATION ]'; gen.disabled = false; }
   }
 
   function errorLabel(error) {
@@ -872,9 +873,13 @@
       return;
     }
     var button = root.getElementById('pingButton');
-    if (button) { button.disabled = true; button.textContent = '[ TESTING ]'; }
+    var isCurrent = requestTicket02(root, 'probe', cfg);
     setPingState(root, 'CHECKING /MODELS…', 'routing');
+    if (button) { button.disabled = true; button.textContent = '[ TESTING ]'; }
+    var gen = root.getElementById('genTestButton');
+    if (gen) gen.disabled = true;
     var result = await Api.fetchModelIds(cfg);
+    if (!isCurrent()) return;
     if (!result.ok) {
       var error = result.error || {};
       setPingState(root, errorLabel(error), error.stage === 'endpoint' ? 'caution' : 'failed');
@@ -908,7 +913,8 @@
       toast(root, '生成探测模块未加载');
       return;
     }
-    if (Api) cfg.baseUrl = Api.normalizeBaseUrl(cfg.baseUrl);
+    var isCurrent = requestTicket02(root, 'probe', cfg);
+    if (Api) cfg = Object.assign({}, cfg, { baseUrl: Api.normalizeBaseUrl(cfg.baseUrl) });
     if (!cfg.baseUrl || !/^https?:\/\//i.test(cfg.baseUrl)) {
       setPingState(root, 'INVALID ENDPOINT', 'failed');
       toast(root, '请先填写有效的服务地址');
@@ -924,8 +930,10 @@
       toast(root, '请先选择或手动填写模型');
       return;
     }
-    if (genButton) { genButton.disabled = true; genButton.textContent = '[ TESTING… ]'; }
     setPingState(root, 'REQUESTING GENERATION…', 'routing');
+    if (genButton) { genButton.disabled = true; genButton.textContent = '[ TESTING… ]'; }
+    var pingButton = root.getElementById('pingButton');
+    if (pingButton) pingButton.disabled = true;
 
     var classified = null;
     try {
@@ -933,6 +941,7 @@
         apiConfig: { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model },
         timeoutMs: 20000
       });
+      if (!isCurrent()) return;
       if (typeof reply === 'string' && reply.trim()) {
         setPingState(root, 'GENERATION OK · REAL REPLY RECEIVED', 'connected');
         toast(root, '鉴权、模型与生成均可用');
@@ -953,9 +962,9 @@
         classified = { code: 'GENERATION_FAILED', zh: message || '生成测试失败' };
       }
     } finally {
-      if (genButton) { genButton.disabled = false; genButton.textContent = '[ TEST GENERATION ]'; }
+      if (genButton && isCurrent()) { genButton.disabled = false; genButton.textContent = '[ TEST GENERATION ]'; }
     }
-    if (classified) {
+    if (classified && isCurrent()) {
       setPingState(root, errorLabel(classified), 'failed');
       toast(root, classified.zh || '生成测试失败');
     }
@@ -1044,7 +1053,7 @@
     try { modelInput.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) {}
     try { modelInput.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) {}
     closeModelPicker(root);
-    save02(root);
+    if (!profileDrafts.has(root)) save02(root);
   }
 
   function renderModelList(root, ids) {
@@ -1085,6 +1094,7 @@
   }
 
   async function loadModels(root) {
+    if (!profileStillCurrent(root)) return;
     var Api = global.MaomaoApiConnection;
     var status = root.getElementById('maoModelStatus');
     var list = root.getElementById('maoModelList');
@@ -1100,9 +1110,10 @@
       status.classList.add('retrying');
       status.textContent = '正在拉取模型列表…';
     }
+    var isCurrent = requestTicket02(root, 'models', cfg);
     var result = await Api.fetchModelIds(cfg);
-    // 请求返回时折叠区可能已被收起或随方案切换重建；节点不存在则丢弃本次结果。
-    if (!root.getElementById('maoModelFold')) return;
+    var fold = root.getElementById('maoModelFold');
+    if (!isCurrent() || !fold || !fold.classList.contains('open')) return;
     if (status) status.classList.remove('retrying');
     if (!result.ok) {
       var error = result.error || {};
@@ -1156,6 +1167,8 @@
     closeModelPicker(root);
     var search = root.getElementById('maoModelSearch');
     if (search) search.value = '';
+    var manual = root.getElementById('maoModelManual');
+    if (manual) { manual.value = ''; syncManualUse(root); }
     var list = root.getElementById('maoModelList');
     if (list) list.replaceChildren();
     var status = root.getElementById('maoModelStatus');
@@ -1172,6 +1185,18 @@
     if (!modelRow) return;
     enhanced02.add(root);
     injectEnhanceStyle(root);
+    ['baseUrl', 'apiSecret'].forEach(function (id) {
+      root.getElementById(id).addEventListener('input', function () {
+        resetProbe02(root);
+        resetModelFold(root);
+      });
+    });
+    modelInput.addEventListener('input', function () { resetProbe02(root); });
+    // The signed slider handles its keys locally; Shadow DOM retargeting
+    // would otherwise also send Left/Right to the outer settings deck.
+    root.getElementById('temperatureTrack').addEventListener('keydown', function (event) {
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) event.stopPropagation();
+    });
 
     var genRow = document.createElement('div');
     genRow.className = 'mao-gen-row';

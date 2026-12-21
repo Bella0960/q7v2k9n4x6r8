@@ -32,7 +32,7 @@ function initStorage() {
   };
   const p2 = {
     id: 'p2', name: '备用方案', provider: 'custom',
-    baseUrl: 'https://api.mao-test.local/v1',
+    baseUrl: 'https://backup.mao-test.local/v1',
     apiKey: 'plain-key-bbb', model: 'model-b', temperature: 0.5, maxTokens: 2048
   };
   localStorage.clear();
@@ -81,10 +81,16 @@ try {
   let modelsStatus = 200;
   let modelsIds = ['model-a', 'model-x'];
   let genStatus = 200;
+  const modelRequests = [], chatRequests = [];
+  let pauseNextModel;
 
-  await context.route('**/*', route => {
+  await context.route('**/*', async route => {
     const url = route.request().url();
     if (url.includes('/v1/models')) {
+      modelRequests.push({ url, authorization: route.request().headers().authorization });
+      const pause = pauseNextModel;
+      pauseNextModel = null;
+      if (pause) await pause;
       if (modelsStatus !== 200) {
         return route.fulfill({
           status: modelsStatus, headers: CORS,
@@ -97,6 +103,8 @@ try {
       });
     }
     if (url.includes('/v1/chat/completions')) {
+      chatRequests.push({ url, authorization: route.request().headers().authorization,
+        body: route.request().postDataJSON() });
       if (genStatus !== 200) {
         return route.fulfill({
           status: genStatus, headers: CORS,
@@ -253,41 +261,115 @@ try {
   const finalStatus = await waitStatus(page, 'NOT FOUND|404');
   assert.doesNotMatch(finalStatus, /\/ 24ms|CONNECTED \/ 24/);
 
-  // Touch-visible add entry on a narrow phone; cancel leaves both prior rows intact.
+  // Add is an inline unsaved draft at the original settings entry, never a form dialog.
   await page.setViewportSize({ width: 360, height: 640 });
-  const beforeCreate = await page.evaluate(() => ({
-    rows: JSON.parse(localStorage.api_profiles_v1), active: localStorage.api_active_profile
-  }));
-  await h.locator('#providerTrigger').tap();
-  await h.getByRole('button', { name: /新增预设/ }).tap();
-  await h.locator('#profileAddName').fill('取消时不保存');
-  await h.locator('#profileAddForm [data-add-cancel]').tap();
-  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1)), beforeCreate.rows);
-
-  await h.locator('#providerTrigger').tap();
-  await h.getByRole('button', { name: /新增预设/ }).tap();
-  assert.equal(await h.locator('#profileAddKey').inputValue(), '');
-  await h.locator('#profileAddName').fill('真机备用预设');
-  await h.locator('#profileAddUrl').fill('https://api.mao-test.local/v1');
-  await h.locator('#profileAddKey').fill('synthetic-new-profile');
-  await h.locator('#profileAddModel').fill('model-backup-new');
-  await h.getByRole('button', { name: /保存并切换/ }).tap();
-  const created = await page.evaluate(() => ({
+  const snapshot = () => page.evaluate(() => ({
     rows: JSON.parse(localStorage.api_profiles_v1), active: localStorage.api_active_profile,
     mirror: JSON.parse(localStorage.api_settings)
   }));
+  const startDraft = async () => {
+    await h.locator('#providerTrigger').tap();
+    await h.getByRole('button', { name: /新增预设/ }).tap();
+    assert.equal(await h.locator('#holo').getAttribute('aria-hidden'), 'true');
+    assert.equal(await h.locator('#profileAddGlass, #profileAddForm').count(), 0);
+    assert.equal(await h.locator('#profileDraftName').isVisible(), true);
+    for (const id of ['#profileDraftName', '#baseUrl', '#apiSecret', '#modelName', '#maoModelManual']) {
+      assert.equal(await h.locator(id).inputValue(), '', id + ' starts fresh');
+    }
+    assert.equal(await h.locator('#apiSecret').getAttribute('type'), 'password');
+    assert.match(await h.locator('#tokenValue').textContent(), /4096/);
+    assert.equal(await h.locator('#temperatureTrack').getAttribute('aria-valuenow'), '0.7');
+  };
+  const beforeCreate = await snapshot();
+  await startDraft();
+  await h.locator('#profileDraftName').fill('取消时不保存');
+  await h.locator('#baseUrl').fill('https://cancelled.mao-test.local/v1');
+  await h.locator('#profileDraftCancel').tap();
+  assert.deepEqual(await snapshot(), beforeCreate);
+  assert.equal(await h.locator('#profileDraftName').isVisible(), false);
+  assert.equal(await h.locator('#baseUrl').inputValue(), beforeCreate.mirror.baseUrl);
+
+  await startDraft();
+  await h.locator('#profileDraftName').fill('离开时不保存');
+  await page.locator('#backBtn').tap();
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.lp-item[data-idx="1"]'));
+  await page.locator('.lp-item[data-idx="1"]').tap();
+  await page.waitForFunction(() => !document.getElementById('deck').inert);
+  assert.deepEqual(await snapshot(), beforeCreate);
+  assert.equal(await h.locator('#profileDraftName').isVisible(), false);
+
+  await startDraft();
+  await h.locator('#profileDraftName').fill('真机备用预设');
+  await h.locator('#baseUrl').fill('https://draft.mao-test.local/v1');
+  await h.locator('#apiSecret').fill('synthetic-new-profile');
+  modelsStatus = 200;
+  modelsIds = ['model-backup-new'];
+  await h.locator('#modelFetchTrigger').tap();
+  await h.locator('.mao-model-option', { hasText: 'model-backup-new' }).tap();
+  assert.deepEqual(await snapshot(), beforeCreate, 'model choice does not auto-save a draft');
+  await h.locator('#pingButton').tap();
+  await waitStatus(page, 'AUTH [+] MODEL AVAILABLE');
+  assert.ok(modelRequests.slice(-2).every(req => req.url === 'https://draft.mao-test.local/v1/models' &&
+    req.authorization === 'Bearer synthetic-new-profile'), 'model lookup and PING both use the draft credentials');
+  await h.locator('#temperatureTrack').focus();
+  await page.keyboard.press('ArrowLeft');
+  const draftTemperature = Number(await h.locator('#temperatureTrack').getAttribute('aria-valuenow'));
+  assert.equal(draftTemperature, 0.6);
+  assert.equal(await h.locator('#profileDraftName').isVisible(), true);
+  await h.locator('#saveConfig').tap();
+  const created = await snapshot();
   assert.deepEqual(created.rows.slice(0, -1), beforeCreate.rows);
   assert.equal(created.rows.at(-1).id, created.active);
   assert.equal(created.mirror.model, 'model-backup-new');
+  assert.equal(created.mirror.temperature, draftTemperature);
   assert.equal(await h.locator('#modelName').inputValue(), 'model-backup-new');
-  await enter02(page);
-  await h.locator('#providerTrigger').tap();
-  await h.locator('.holo-option').filter({hasText:'主方案'}).tap();
-  assert.equal(await page.evaluate(() => localStorage.api_active_profile), 'p1');
-  await h.locator('#providerTrigger').tap();
-  await h.locator('.holo-option').filter({hasText:'真机备用预设'}).tap();
+  h = await enter02(page);
   assert.equal(await h.locator('#apiSecret').inputValue(), 'synthetic-new-profile');
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.api_profiles_v1).length), beforeCreate.rows.length + 1);
+  assert.equal(await h.locator('#baseUrl').inputValue(), 'https://draft.mao-test.local/v1');
+
+  genStatus = 200;
+  const switchTo = async (name, expected) => {
+    await h.locator('#providerTrigger').tap();
+    await h.locator('.holo-option strong', { hasText: name }).tap();
+    const { active, mirror } = await snapshot();
+    assert.equal(active, expected.id);
+    assert.deepEqual(mirror, expected);
+    assert.equal(await h.locator('#baseUrl').inputValue(), expected.baseUrl);
+    assert.equal(await h.locator('#apiSecret').inputValue(), expected.apiKey);
+    assert.equal(await h.locator('#apiSecret').getAttribute('type'), 'password');
+    assert.equal(await h.locator('#modelName').inputValue(), expected.model);
+    assert.equal(Number(await h.locator('#temperatureTrack').getAttribute('aria-valuenow')), expected.temperature);
+    assert.match(await h.locator('#tokenValue').textContent(), new RegExp(String(expected.maxTokens)));
+    assert.equal(await page.evaluate(() => window.PhoneAPI.complete({
+      messages: [{ role: 'user', content: 'synthetic chat after preset switch' }]
+    })), 'ok');
+    const request = chatRequests.at(-1);
+    assert.equal(request.url, expected.baseUrl + '/chat/completions');
+    assert.equal(request.authorization, 'Bearer ' + expected.apiKey);
+    assert.equal(request.body.model, expected.model);
+    assert.equal(request.body.temperature, expected.temperature);
+    assert.equal(request.body.max_tokens, expected.maxTokens);
+  };
+  await switchTo('备用方案', beforeCreate.rows[1]);
+  await switchTo('主方案', beforeCreate.rows[0]);
+  await switchTo('真机备用预设', created.rows.at(-1));
+
+  // A slow PING started against a draft cannot change the restored old form.
+  await startDraft();
+  await h.locator('#baseUrl').fill('https://draft.mao-test.local/v1');
+  await h.locator('#apiSecret').fill('synthetic-ignored');
+  let release;
+  pauseNextModel = new Promise(resolve => { release = resolve; });
+  const pending = page.waitForRequest('https://draft.mao-test.local/v1/models', { timeout: 5000 });
+  await h.locator('#pingButton').tap();
+  await pending;
+  await h.locator('#profileDraftCancel').tap();
+  const response = page.waitForResponse(resp => resp.url() === 'https://draft.mao-test.local/v1/models');
+  release();
+  await response;
+  await page.waitForTimeout(120);
+  assert.equal(await h.locator('#pingStatus').textContent(), 'AWAITING TEST');
+  assert.deepEqual(await snapshot(), created);
 
   const overflow = await page.evaluate(() => {
     const host = document.querySelector('[data-v9-page="02"]');

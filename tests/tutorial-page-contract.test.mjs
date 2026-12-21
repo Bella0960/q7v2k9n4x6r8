@@ -299,8 +299,10 @@ test('active tutorial has searchable preset steps with a direct path to AI setti
   assert.ok(rawSections);
   const api = JSON.parse(rawSections).find(([id]) => id === 'api');
   assert.ok(api);
+  assert.match(api[5].find((row) => row[2] === 'api-profile-add')[1], /原页面/);
+  assert.match(api[5].find((row) => row[2] === 'api-profile-switch')[1], /起的名字/);
   for (const [id, title, step] of [
-    ['api-profile-add', 'API 设置', '保存并切换'],
+    ['api-profile-add', 'API 设置', '[ SAVE CONFIG ]'],
     ['api-profile-switch', '切换预设', '当前方案名称'],
     ['api-profile-rename', '长按重命名', '[ RENAME ]'],
     ['api-profile-quota', '额度不足', '请求太频繁']
