@@ -131,6 +131,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 .text-action:after{content:"";position:absolute;left:0;bottom:2px;width:100%;height:1px;background:currentColor;transform:scaleX(.55);transform-origin:left;transition:transform .28s ease}
 .text-action:active:after{transform:scaleX(1)}
 
+/* The injected app pill and its 4px hit strip belong below the tab text,
+   but still above the native gesture area. Do not move the tab bar itself. */
+@media(max-width:500px){
+  body.library-page{
+    --mao-home-bar-bottom:calc(-10px + env(safe-area-inset-bottom,0px));
+    --mao-home-bar-hit-bottom:calc(3px + env(safe-area-inset-bottom,0px));
+  }
+}
 /* ===== 底部状态栏导航 ===== */
 .tabbar{position:absolute;left:0;right:0;bottom:0;z-index:20;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;padding:9px 0 8px;color:#b5b5b5;transition:color .22s ease}
@@ -346,7 +354,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent
 }
 </style>
 </head>
-<body>
+<body class="library-page">
 <div class="phone-mockup" id="phone">
 
   <!-- ==================== 页面 A：起始页 ==================== -->
