@@ -38,7 +38,7 @@ try{
  await page.locator('[data-drag="app_settings"]').tap();
  await page.waitForURL('**/settings/settings.html',{waitUntil:'load'});
  const variant = process.env.VIEWPORT;
- const standalone = variant === '1' || variant === '2', trace = process.env.TRACE==='1';
+ const standalone = ['1','2','3'].includes(variant), trace = process.env.TRACE==='1';
  const directEntry = process.env.DIRECT_ENTRY==='1';
  if (standalone || trace || directEntry) {
   const flags=new URLSearchParams();
@@ -131,6 +131,10 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   const preview=await snap(name+'-drag');
   if(name==='forward'||name==='empty')assert.deepEqual(preview.voice.slice(0,2),['auto','84px']);
   assert.ok(preview.ink>100,name+' preview');
+  if(variant==='3'){
+   assert.equal(preview.visible,2);
+   assert.ok(Math.abs(preview.box+dir*width*.74)<2,'Finger tracking '+preview.box);
+  }
   if((compareVoice&&name==='forward')||wholeDeck)assert.equal(preview.snap,'none');
   if(retarget&&name==='forward')await page.evaluate(()=>{
    window.__testRetargetEnd=true;
@@ -147,14 +151,18 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   }
 
   let r;
-  for(const ms of (wholeDeck?[900]:[100,500,900,2000,3000])){
+  for(const ms of (wholeDeck?(variant==='3'?[900,1750]:[900]):[100,500,900,2000,3000])){
    await sleep(t+ms-Date.now());
    r=await snap(name+'-'+ms,t);
    assert.ok(r.ink>100,r.name+' blank');
    if(standalone)assert.equal(r.left,0,'variant does not use the native horizontal scroll layer');
-   if(variant==='2'&&ms>=900) {
+   if((variant==='2'||variant==='3')&&ms>=900) {
     assert.equal(r.visible,1,'recovery keeps exactly one layout participant');
     assert.equal(r.contain,'none','the current page must not be layout-contained');
+    if(variant==='3'&&ms>=1500)assert.deepEqual(await page.evaluate(()=>{
+     const active=screens[currentIdx],css=getComputedStyle(active);
+     return [screens.filter(s=>s.getClientRects().length).length,css.visibility,css.overflow,css.transform,getComputedStyle(deck).overflow,liquid.offsetWidth];
+    }),[1,'visible','visible','none','visible',0]);
    }
    if(trace&&name==='forward'&&ms===3000){
     const line=await page.getByLabel('设置本机诊断').textContent();
@@ -212,7 +220,8 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   assert.deepEqual(err,[]);
   console.log('PASS all 13 pages traversed horizontally, in both directions');
  }else{
- await snap('start');
+ const startFrame=await snap('start');
+ if(variant==='3')assert.ok(startFrame.ink>100,'directory entrance must finish visible');
  let bad=false;
  // WPE WebKit exposes taps but no trusted drag API. Chromium runs CDP
  // touch events with the iPhone profile. Only WebKit injects missing IDs.
