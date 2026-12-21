@@ -57,6 +57,19 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   })),shots.map(b=>b.toString('base64')));
  const sleep=ms=>new Promise(r=>setTimeout(r,Math.max(0,ms)));
  const route=process.env.RUN||'normal';
+ const compareVoice=route==='direct-and-swipe';
+ const wholeDeck=route==='all-touch';
+ const retarget=route==='retarget';
+ let voiceDirect;
+ const inkAgreement=(a,b)=>page.evaluate(async imgs=>{
+   const images=await Promise.all(imgs.map(async src=>{const image=new Image();image.src='data:image/png;base64,'+src;await image.decode();return image;}));
+   const canvas=document.createElement('canvas');canvas.width=images[0].width;canvas.height=images[0].height;
+   const ctx=canvas.getContext('2d');
+   const samples=images.map(i=>{ctx.drawImage(i,0,0);return ctx.getImageData(16,92,canvas.width-32,265).data;});
+   let union=0,same=0;
+   for(let i=0;i<samples[0].length;i+=4){const flags=samples.map(p=>p[i]+p[i+1]+p[i+2]<495);if(flags.some(Boolean))union++;if(flags.every(Boolean))same++;}
+   return union?same/union:0;
+ },[a,b].map(x=>x.toString('base64')));
  await tap(page.locator('.lp-item[data-idx="1"]'));await waitIndex(1);
  await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');
  await page.evaluate(()=>{
@@ -74,6 +87,8 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   });
   const start=Date.now()-t0;
   const bytes=await page.screenshot({scale:'css',path:out+'/'+name+'.png'});
+  if(compareVoice&&name==='voice-direct')voiceDirect=bytes;
+  if(compareVoice&&name==='forward-2000'){const score=await inkAgreement(voiceDirect,bytes);assert.ok(score>.92,'Visible 03 must match direct entry: '+score);}
   const result={name,start,end:Date.now()-t0,...meta};
   result.ink=(await countInk(bytes))[0];
   console.log(JSON.stringify(result));return result;
@@ -92,25 +107,39 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
     }
     const t={identifier:window.seq,clientX:pos,clientY:y,target:targetNode},ev=new Event('touch'+(type==='empty'?'end':type),{bubbles:true,cancelable:false,composed:true});
     Object.defineProperties(ev,{touches:{value:['start','move'].includes(type)?[t]:[]},changedTouches:{value:type==='empty'?[]:[t]}});
-    targetNode.dispatchEvent(ev);
+    (type==='end'&&window.__testRetargetEnd?window:targetNode).dispatchEvent(ev);
    },{type,pos,y});
   }
   await fire('start',0);
   for(let n=1;n<=12;n++){
-   await fire('move',n);await sleep(42);
+   await fire('move',n);await sleep(compareVoice?7:42);
    if(resize&&n===6)await page.setViewportSize({width,height:575});
   }
   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
   const preview=await snap(name+'-drag');
   if(name==='forward'||name==='empty')assert.deepEqual(preview.voice.slice(0,2),['auto','84px']);
   assert.ok(preview.ink>100,name+' preview');
+  if((compareVoice&&name==='forward')||wholeDeck)assert.equal(preview.snap,'none');
+  if(retarget&&name==='forward')await page.evaluate(()=>{
+   window.__testRetargetEnd=true;
+   window.__testRequestFrame=window.requestAnimationFrame;
+   window.requestAnimationFrame=()=>-1;
+  });
   const t=Date.now();await fire(terminal,12);
+  if(retarget&&name==='forward'){
+   await page.waitForFunction(()=>currentIdx===2&&!isAnimating,null,{polling:40,timeout:1600});
+   await page.evaluate(()=>{
+    window.requestAnimationFrame=window.__testRequestFrame;
+    delete window.__testRequestFrame;delete window.__testRetargetEnd;
+   });
+  }
 
   let r;
-  for(const ms of [100,500,900,2000,3000]){
+  for(const ms of (wholeDeck?[900]:[100,500,900,2000,3000])){
    await sleep(t+ms-Date.now());
    r=await snap(name+'-'+ms,t);
    assert.ok(r.ink>100,r.name+' blank');
+   if(compareVoice||wholeDeck||retarget)assert.equal(r.snap,'none','Apple native snap must not resume after release');
    // Fault injection only. Check recovery without moving the deck itself.
    if(ms===500&&route==='offset'&&name==='forward')await page.evaluate(()=>{phone.scrollLeft=deck.clientWidth});
   }
@@ -136,11 +165,36 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   await snap('closed-'+key);
   console.log('TAP',key,action,'OK');
  }
+ if(compareVoice){
+  const index=async()=>{await tap(page.locator('#deckUi > #backBtn'));await page.waitForFunction(()=>!opened&&!isAnimating);};
+  await index();
+  await tap(page.locator('.lp-item[data-idx="2"]'));await waitIndex(2);
+  await page.waitForFunction(()=>!screens[2].classList.contains('anim')&&getComputedStyle(liquid).opacity==='0');
+  const direct=await snap('voice-direct');
+  assert.ok(direct.i===2&&direct.num==='03'&&Math.abs(direct.box)<2&&direct.ink>100&&direct.hit==='03');
+  await clickPanel(2);
+  await index();
+  await tap(page.locator('.lp-item[data-idx="1"]'));await waitIndex(1);
+  await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');
+ }
+ if(wholeDeck){
+  await tap(page.locator('#deckUi > #backBtn'));await page.waitForFunction(()=>!opened&&!isAnimating);
+  await tap(page.locator('.lp-item[data-idx="0"]'));await waitIndex(0);
+  await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');
+  const progress=[...Array.from({length:12},(_,i)=>[i+1,1]),...Array.from({length:12},(_,i)=>[11-i,-1])];
+  for(const [idx,dir] of progress){
+   const key=String(idx+1).padStart(2,'0');
+   const pic=await gesture((dir===1?'forward-':'reverse-')+key,dir);
+   assert.ok(pic.i===idx&&pic.num===key&&!pic.lock&&Math.abs(pic.box)<2&&!pic.inert.some(Boolean)&&pic.hit===key,key+' '+JSON.stringify(pic));
+  }
+  assert.deepEqual(err,[]);
+  console.log('PASS all 13 pages traversed horizontally, in both directions');
+ }else{
  await snap('start');
  let bad=false;
  // WPE WebKit exposes taps but no trusted drag API. Chromium runs CDP
  // touch events with the iPhone profile. Only WebKit injects missing IDs.
- assert.ok(!cdp || route!=='empty');
+ assert.ok(!cdp || (route!=='empty'&&!retarget));
  for(const [label,dir,end,i,resize] of route==='empty'?[['empty',1,'empty',2],['again',1,'end',3]]:
     [['forward',1,'end',2,route==='resize'],['next',1,'end',3],['reverse',-1,'end',2],['cancel',-1,'cancel',2],['back',-1,'end',1]]){
   const r=await gesture(label,dir,end,resize);
@@ -154,8 +208,9 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
    assert.equal(r.voice[3],220);
    const bounds=await page.evaluate(()=>{
     const a=screens[2],h=a.firstElementChild,b=h.shadowRoot.querySelector('.backdrop'),s=h.shadowRoot.querySelector('#servicePage');
-    const sample=()=>[h.getBoundingClientRect().top,b.getBoundingClientRect().top,s.getBoundingClientRect().top];
-    const result=[sample()];a.classList.add('anim');const m=h.getAnimations()[0];m.pause();
+    const main=h.shadowRoot.querySelector('[part~=mao-apple-arrival]');
+    const sample=()=>[main.getBoundingClientRect().top,h.getBoundingClientRect().top,b.getBoundingClientRect().top,s.getBoundingClientRect().top];
+    const result=[sample()];a.classList.add('anim');const m=main.getAnimations()[0];m.pause();
     for(const n of [0,140,320,630]){m.currentTime=n;result.push(sample())}
     a.classList.remove('anim');return result;
    });
@@ -167,4 +222,5 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
   if(resize)await page.setViewportSize({width:390,height:844});
  }
  console.log('END',route,engine,bad,err);assert.ok(!bad);assert.deepEqual(err,[]);
+ }
 }finally{await ctx.close();server.closeAllConnections();server.close();}

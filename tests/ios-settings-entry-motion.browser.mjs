@@ -62,8 +62,8 @@ try{
    new MutationObserver(records=>{
     for(const {target} of records){
      if(!target.classList.contains('anim')||!target.matches('.screen'))continue;
-     const layer=target.querySelector('.v9-shadow-host');
-     const motion=layer?.getAnimations().find(a=>a.animationName==='appleContentIn');
+     const layer=target.querySelector('.v9-shadow-host')?.shadowRoot?.querySelector('[part~=mao-apple-arrival]');
+     const motion=layer?.getAnimations().find(a=>a.animationName==='appleForegroundIn');
      if(!motion||measured.has(motion))continue;
      measured.add(motion);
      motion.pause();
@@ -101,8 +101,9 @@ try{
  await page.waitForFunction(()=>deck.classList.contains('active')&&window.__V9_MOUNT__?.mounted.includes('04'));
  const entry=await page.evaluate(()=>{
    const h=screens[currentIdx].firstElementChild;
-   const a=h.getAnimations().find(x=>x.animationName==='appleContentIn');
-   return {elapsed:a?.currentTime??null,outerAlpha:getComputedStyle(deck).opacity,lock:isAnimating,host:h.className,css:getComputedStyle(h).animationName};
+   const foreground=h.shadowRoot.querySelector('[part~=mao-apple-arrival]');
+   const a=foreground.getAnimations().find(x=>x.animationName==='appleForegroundIn');
+   return {elapsed:a?.currentTime??null,outerAlpha:getComputedStyle(deck).opacity,lock:isAnimating,host:h.className,css:getComputedStyle(foreground).animationName};
  });
  const forward=await input(-213);
  const baseline=process.env.BASELINE==='1';

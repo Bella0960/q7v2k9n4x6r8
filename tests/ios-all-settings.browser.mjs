@@ -68,18 +68,19 @@ try{
    await page.evaluate(idx=>{
     window.entrySamples=[];
     const section=screens[idx], apple=deck.hasAttribute('data-mao-apple-paint');
-    const layer=apple||idx===0?section.firstElementChild:section;
+    const host=section.firstElementChild;
+    const layer=apple&&idx!==0?host.shadowRoot.querySelector('[part~=mao-apple-arrival]'):idx===0?host:section;
     if(reduced())return;
     const observer=new MutationObserver(()=>{
      if(!section.classList.contains('anim')||(apple&&deck.inert))return;
-     const motion=layer.getAnimations().find(a=>a.animationName===(apple&&idx!==0?'appleContentIn':'contentIn'));
+     const motion=layer.getAnimations().find(a=>a.animationName===(apple&&idx!==0?'appleForegroundIn':'contentIn'));
      if(!motion)return;
      observer.disconnect();
      motion.pause();
      for(const t of [0,100,480,650]){
       motion.currentTime=t;
       const css=getComputedStyle(layer);
-      entrySamples.push([css.animationName,Number(css.opacity),css.transform,layer.getBoundingClientRect().top]);
+      entrySamples.push([css.animationName,Number(css.opacity),css.transform,layer.getBoundingClientRect().top, getComputedStyle(host).animationName, Number(getComputedStyle(host).opacity), host.getBoundingClientRect().top]);
      }
      motion.currentTime=0;
      motion.play();
@@ -99,7 +100,7 @@ try{
     await page.waitForFunction(()=>entrySamples.length===4);
     const frames=await page.evaluate(()=>entrySamples);
     console.log(key,'timeline',JSON.stringify(frames));
-    assert.ok(frames.every(f=>f[0]===(!android&&i!==0?'appleContentIn':'contentIn')));
+    assert.ok(frames.every(f=>f[0]===(!android&&i!==0?'appleForegroundIn':'contentIn')));
     assert.ok(frames[0][1]<frames[1][1]&&frames[1][1]<frames[2][1]&&frames[2][1]<frames[3][1]);
     if(!android)assert.ok(frames[0][1]>=.7);
     // 01's signed header clearance pins :host transform:none!important.
@@ -109,6 +110,7 @@ try{
      assert.ok(frames.every(f=>f[2]==='none'));
      assert.ok(frames[1][3]>frames[2][3]);
      assert.ok(Math.abs(frames[0][3]-frames[3][3]-14)<.1);
+     assert.ok(frames.every(f=>f[4]==='none'&&f[5]===1&&f[6]===frames[0][6]),'The Apple scrolling host must not animate');
     }
     assert.equal(frames[3][1],1);
     m.animation=frames[0][0];

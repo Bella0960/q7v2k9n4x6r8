@@ -153,12 +153,20 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:contentIn .65s cubic-bezier(.2,.7,.3,1) both}
 /* Apple: keep the scrolling slot stable while its existing content layer
    plays the same arrival animation. Never fade out the whole page surface. */
+/* The Apple touch controller already snaps precisely in JS. Toggling native
+   mandatory snap at release gives the same scrolling layer two owners. */
+#deck[data-mao-apple-paint]{scroll-snap-type:none}
 #deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
 /* A transformed scroll host makes fixed subpages follow scrollTop.
    Move both insets equally so fixed children stay anchored to the slot. */
 @keyframes appleContentIn{from{opacity:var(--arrival-alpha);top:14px;bottom:-14px}to{opacity:1;top:0;bottom:0}}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host{animation:appleContentIn .65s cubic-bezier(.2,.7,.3,1) both}
+/* Keep both scrolling layers and the fixed backdrop fully painted. Only
+   the signed foreground moves/fades, with the existing duration and curve. */
+@keyframes appleForegroundIn{from{opacity:.72;top:14px}to{opacity:1;top:0}}
+#deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host[data-mao-foreground-arrival]{animation:none}
+#deck[data-mao-apple-paint] .screen.anim>.v9-shadow-host[data-mao-foreground-arrival]::part(mao-apple-arrival){animation:appleForegroundIn .65s cubic-bezier(.2,.7,.3,1)}
 
 .phone:has(#deck:not([inert]) [data-integrated-page]:not([data-integrated-page="01"]):not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important}
 #launchpad .lp-foot{display:none!important}
@@ -627,6 +635,14 @@ function toast(){return undefined;}
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;
     root.append(wrap);
+    if (iosDeck && key !== '01') {
+      const foreground = wrap.querySelector(':scope > .page, :scope > .shell');
+      if (foreground) {
+        const parts = foreground.getAttribute('part');
+        foreground.setAttribute('part', parts ? parts + ' mao-apple-arrival' : 'mao-apple-arrival');
+        host.setAttribute('data-mao-foreground-arrival', '');
+      }
+    }
     // Keep the same scroll owner and header inset from preview through binding.
     if (iosDeck) window.MAOMAO_V9_BRIDGE?.ensureShellHeaderClearance?.(key, root);
     return { root, wrap };
@@ -933,6 +949,9 @@ function toast(){return undefined;}
       const duration = reduced() ? 0 : 230;
       const land = () => settle(started + duration);
       finishLanding = land;
+      // A queued animation frame can be dropped by an inactive scrolling
+      // layer. The same finalizer also releases the lock without that frame.
+      const landingTimeout = duration ? setTimeout(land, duration + 90) : null;
       const settle = now => {
         if (finishLanding !== land) return;
         const t = duration ? Math.max(0, Math.min(1, (now - started) / duration)) : 1;
@@ -942,6 +961,7 @@ function toast(){return undefined;}
           return;
         }
         finishLanding = null;
+        if (landingTimeout !== null) clearTimeout(landingTimeout);
         // Re-read width once at landing in case the phone rotated mid-swipe.
         // Activate and hydrate explicitly, even if Safari never emits scroll.
         if (opened && !deck.inert) { deck.scrollLeft = next * deck.clientWidth; window.setActive(next, change); }
@@ -952,6 +972,10 @@ function toast(){return undefined;}
     };
     deck.addEventListener('touchend', finishSwipe, capture);
     deck.addEventListener('touchcancel', finishSwipe, capture);
+    // Safari can finish a gesture outside its original scrolling element.
+    // finishSwipe clears its state once, so a normal bubbled event is safe.
+    window.addEventListener('touchend', finishSwipe, capture);
+    window.addEventListener('touchcancel', finishSwipe, capture);
   }
   const meta = document.querySelector('meta[name="mao-account-id"]');
   window.__V9_ACCOUNT__ = { accountId: (meta && meta.content) || (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '' };

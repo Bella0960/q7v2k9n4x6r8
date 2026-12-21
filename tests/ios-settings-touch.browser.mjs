@@ -103,7 +103,7 @@ try{
    }
  }
  const readSettingsState=()=>{
- const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
+ const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx].firstElementChild.shadowRoot?.querySelector('[part~=mao-apple-arrival]')||screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
   return async()=>{
    const saved=await state();
    // Preserve the original assertions; the same arrival animation may now
@@ -195,13 +195,13 @@ try{
   console.log('PASS: no blank slot or lost horizontal gesture with real bridge withheld; current slot hydrates after release');
  }else{
  await waitIndex(1).catch(async e=>{console.log('after first horizontal gesture',await state());throw e;});
- const expected=process.env.MOTION==='reduce'?'none':'appleContentIn';
+ const expected=process.env.MOTION==='reduce'?'none':'appleForegroundIn';
  // Apple starts the same effect on the first visible frame after hydration,
  // not while the settling gesture still owns the scrolling layer.
- if(!android && expected==='appleContentIn'){
+ if(!android && expected==='appleForegroundIn'){
   await page.waitForFunction(()=>{
    const screen=screens[currentIdx],host=screen?.querySelector('.v9-shadow-host');
-   return screen && [screen,host].filter(Boolean).some(el=>getComputedStyle(el).animationName==='appleContentIn');
+   return screen && [screen,host,host?.shadowRoot?.querySelector('[part~=mao-apple-arrival]')].filter(Boolean).some(el=>getComputedStyle(el).animationName==='appleForegroundIn');
   },null,{timeout:3500});
  }
  if(!android)assert.equal((await state()).animation,expected,'swipe must keep original arrival animation');
