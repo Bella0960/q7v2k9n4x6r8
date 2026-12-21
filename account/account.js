@@ -358,7 +358,7 @@
     else creatorContactDialog.setAttribute('open', '');
   }
   byId('creatorContactButton').addEventListener('click', openCreatorContact);
-  byId('welcomeCreatorContact').addEventListener('click', openCreatorContact);
+  byId('welcomeCreatorContact')?.addEventListener('click', openCreatorContact);
   byId('closeCreatorContact').addEventListener('click', () => closeDialog(creatorContactDialog));
   byId('confirmCreatorContact').addEventListener('click', () => closeDialog(creatorContactDialog));
 
