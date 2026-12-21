@@ -161,7 +161,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #deck[data-mao-apple-viewport]{display:block;overflow:hidden;overflow:clip;-webkit-overflow-scrolling:auto}
 #deck[data-mao-apple-viewport]>.screen{position:absolute;top:0;left:100%;visibility:hidden}
 #deck[data-mao-apple-viewport]>.screen[data-mao-slot-visible]{visibility:visible}
+/* QA comparison 2: only one sheet owns paint and its vertical scroller.
+   Keep the original foreground arrival; do not attach off-screen layers. */
+#deck[data-mao-apple-viewport="flow"]{overflow:visible}
+#deck[data-mao-apple-viewport="flow"]>.screen{display:none;position:relative;top:auto;left:auto!important;visibility:visible}
+#deck[data-mao-apple-viewport="flow"]>.screen[data-mao-slot-visible]{display:block}
+
 #deck[data-mao-apple-viewport]>.screen[data-integrated-page]:not([data-integrated-page="01"]){transform:none;contain:layout}
+#deck[data-mao-apple-viewport="flow"]>.screen[data-integrated-page]:not([data-integrated-page="01"]){contain:none}
 #deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
 /* A transformed scroll host makes fixed subpages follow scrollTop.
@@ -820,8 +827,10 @@ function toast(){return undefined;}
     // prepared slots with the finger and explicitly activate the settled page.
     // Vertical scroll, controls, sliders and dialogs keep their own gestures.
     deck.setAttribute('data-mao-apple-paint', '');
-    if (new URLSearchParams(location.search).get('qaSettingsViewport') === '1') {
-      deck.setAttribute('data-mao-apple-viewport', '');
+    const viewportMode = new URLSearchParams(location.search).get('qaSettingsViewport');
+    const singleFlow = viewportMode === '2';
+    if (viewportMode === '1' || singleFlow) {
+      deck.setAttribute('data-mao-apple-viewport', singleFlow ? 'flow' : '');
       let position = 0;
       let visible = [];
       const set = left => {
@@ -831,6 +840,9 @@ function toast(){return undefined;}
         const column = position / width;
         const primary = Math.floor(column + .0001);
         const adjacent = Math.ceil(column - .0001);
+        // While swiping in flow mode, keep the current sheet painted. Commit
+        // only the final page boundary, without staging a second paint layer.
+        if (singleFlow && primary !== adjacent) return;
         const next = primary === adjacent ? [primary] : [primary, adjacent];
         for (const n of visible) {
           if (!next.includes(n)) screens[n].removeAttribute('data-mao-slot-visible');
@@ -838,7 +850,7 @@ function toast(){return undefined;}
         for (const n of next) {
           const page = screens[n];
           const offset = n * width - position;
-          page.style.left = (Math.abs(offset)<.01 ? 0 : offset) + 'px';
+          if (!singleFlow) page.style.left = (Math.abs(offset)<.01 ? 0 : offset) + 'px';
           if (!visible.includes(n)) page.setAttribute('data-mao-slot-visible', '');
         }
         visible = next;
@@ -864,7 +876,10 @@ function toast(){return undefined;}
       traceOutput.setAttribute('aria-label', '设置本机诊断');
       traceOutput.style.cssText = 'position:fixed;z-index:2147483000;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));padding:8px;background:#fff;color:#000;border:1px solid #999;white-space:pre-wrap;font:10px monospace;pointer-events:none';
       document.body.append(traceOutput);
-      traceOutput.textContent = '本机诊断（不上传） · 等待一次横滑';
+      const version = document.querySelector('meta[name="mao-build-release"]')?.content || '-';
+      traceOutput.textContent = '本机诊断（不上传） ' + version.slice(0,12) +
+        ' · ' + (singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
+        ' · 等待一次横滑';
     }
     function readSettingsTrace(label, target) {
       if (!traceOutput) return;
@@ -881,7 +896,7 @@ function toast(){return undefined;}
         '  O ' + (style ? Math.round(Number(style.opacity)*100) : '—') +
         '  V ' + (style?.visibility === 'visible' ? '1' : '0'));
       traceOutput.textContent = '本机诊断（不上传） ' + marker.slice(0,12) +
-        '  ' + (window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
+        '  ' + (singleFlow ? '单页文档流' : window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
         '  减少动态 ' + (reduced() ? '开' : '关') + '\n' + traceLines.join('\n');
     }
     // The liquid layer extends beyond the frame. Focus reveal must scroll
@@ -943,7 +958,7 @@ function toast(){return undefined;}
         liquid.style.opacity = '0';
       });
     };
-    const writeDrag = state => { if (!deck.inert) placeDeck(state.left); };
+    const writeDrag = state => { if (!deck.inert && !singleFlow) placeDeck(state.left); };
     const capture = { capture: true, passive: true };
     const lockedUI = root => root?.querySelector(
       '[aria-modal="true"][aria-hidden="false"], .subpage.active, .overlay.active, .overlay.open[aria-hidden="false"], .glass.active, .holo.active, .confirm-overlay.active'
@@ -1032,7 +1047,7 @@ function toast(){return undefined;}
       }
       const from = deckPosition(), started = performance.now();
       const to = next * deck.clientWidth;
-      const duration = reduced() ? 0 : 230;
+      const duration = reduced() || singleFlow ? 0 : 230;
       const land = () => settle(started + duration);
       finishLanding = land;
       // A queued animation frame can be dropped by an inactive scrolling

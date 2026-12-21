@@ -37,10 +37,13 @@ try{
  await page.goto(origin+'/index.html',{waitUntil:'load'});await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:18000});
  await page.locator('[data-drag="app_settings"]').tap();
  await page.waitForURL('**/settings/settings.html',{waitUntil:'load'});
- const standalone = process.env.VIEWPORT==='1', trace = process.env.TRACE==='1';
- if (standalone || trace) {
+ const variant = process.env.VIEWPORT;
+ const standalone = variant === '1' || variant === '2', trace = process.env.TRACE==='1';
+ const directEntry = process.env.DIRECT_ENTRY==='1';
+ if (standalone || trace || directEntry) {
   const flags=new URLSearchParams();
-  if(standalone)flags.set('qaSettingsViewport','1');
+  if(directEntry)flags.set('page','02');
+  if(standalone)flags.set('qaSettingsViewport',variant);
   if(trace)flags.set('qaSettingsTrace','1');
   await page.goto(origin+'/settings/settings.html?'+flags);
  }
@@ -79,7 +82,7 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
    for(let i=0;i<samples[0].length;i+=4){const flags=samples.map(p=>p[i]+p[i+1]+p[i+2]<495);if(flags.some(Boolean))union++;if(flags.every(Boolean))same++;}
    return union?same/union:0;
  },[a,b].map(x=>x.toString('base64')));
- await tap(page.locator('.lp-item[data-idx="1"]'));await waitIndex(1);
+ if(!directEntry)await tap(page.locator('.lp-item[data-idx="1"]'));await waitIndex(1);
  await page.waitForFunction(()=>getComputedStyle(liquid).opacity==='0');
  await page.evaluate(()=>{
   window.logTouch=[];
@@ -149,6 +152,10 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
    r=await snap(name+'-'+ms,t);
    assert.ok(r.ink>100,r.name+' blank');
    if(standalone)assert.equal(r.left,0,'variant does not use the native horizontal scroll layer');
+   if(variant==='2'&&ms>=900) {
+    assert.equal(r.visible,1,'recovery keeps exactly one layout participant');
+    assert.equal(r.contain,'none','the current page must not be layout-contained');
+   }
    if(trace&&name==='forward'&&ms===3000){
     const line=await page.getByLabel('设置本机诊断').textContent();
     assert.match(line,/1500ms 03 \/ 03.*P 11/);
