@@ -719,6 +719,11 @@ function toast(){return undefined;}
     };
   }
   if (iosDeck) {
+    // A tap can open the deck while Safari is still fetching parser-blocking
+    // settings scripts. Attach the active page once the bridge is ready instead
+    // of waiting for another scroll event that may never come.
+    if (opened && currentIdx >= 0) window.setActive(currentIdx);
+
     let touchStart = null, settleTimer = 0;
     const passive = { passive: true, capture: true };
     deck.addEventListener('touchstart', event => {
