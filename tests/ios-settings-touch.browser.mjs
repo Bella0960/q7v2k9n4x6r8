@@ -3,7 +3,9 @@
 // Build first: npm run build
 // Run: node tests/ios-settings-touch.browser.mjs
 // WebKit receives DOM touch sequences without a compositor-driven scroll to
-// check the JS gesture fallback. ENGINE=chromium runs trusted touch input via
+// check the JS gesture fallback. CASE=cold withholds the real settings bridge;
+// CASE=noncancelable models a non-cancelable horizontal move.
+// ENGINE=chromium runs trusted touch input via
 // CDP under an Apple device profile (not an iOS device).
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -11,12 +13,17 @@ import http from 'node:http';
 import {webkit,chromium,devices} from 'playwright';
 import worker from '../worker.js';
 const engine=process.env.ENGINE||'webkit';
+const cold=process.env.CASE==='cold';
+const noncancelable=process.env.CASE==='noncancelable';
+let blockBridge=false, releaseBridge;
+const bridgeDelay=new Promise(resolve=>{releaseBridge=resolve;});
 const android=process.env.DEVICE==='android';
 const folder=process.env.DIST||'dist';
 const fixture={id:'MAO-TESTTESTTEST0001',username:'QA Synthetic',role:'user',status:'active'};
 const assets={async fetch(request){
  const u=new URL(request.url);const name=u.pathname.replace(/^\//,'')||'index.html';
  if(name.includes('..'))return new Response(null,{status:400});
+ if(blockBridge&&u.pathname==='/settings/js/v9-real-bridge.js')await bridgeDelay;
  const types={html:'text/html',js:'text/javascript',mjs:'text/javascript',css:'text/css',json:'application/json',png:'image/png',svg:'image/svg+xml',woff2:'font/woff2'};
  const type=types[name.split('.').at(-1)]||'application/octet-stream';
  try{return new Response(await fs.readFile(folder+'/'+name),{headers:{'content-type':type,'access-control-allow-origin':'*'}})}
@@ -41,12 +48,16 @@ try{
  const page=await ctx.newPage();page.setDefaultTimeout(6500);const err=[];
  page.on('pageerror',e=>err.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&/V9 page/.test(m.text()))err.push(m.text());});
  await page.goto(origin+'/index.html',{waitUntil:'load'});await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:18000});
+ blockBridge=cold;
  await page.locator('[data-drag="app_settings"]').tap();
- await page.waitForURL('**/settings/settings.html');
+ await page.waitForURL('**/settings/settings.html',{waitUntil:cold?'commit':'load'});
  assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
  await page.locator('.lp-item[data-idx="0"]').tap();
  const waitIndex=async i=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&&window.__V9_MOUNT__?.mounted.includes(PAGE_LABELS[i]),i);
- await waitIndex(0);
+ if(cold){
+  await page.waitForFunction(()=>currentIdx===0&&!isAnimating);
+  assert.ok(await page.evaluate(()=>!window.MAOMAO_V9_BRIDGE&&document.querySelector('[data-v9-page="01"]')?.shadowRoot?.querySelector('button')));
+ }else await waitIndex(0);
  const cdp=engine==='chromium'?await ctx.newCDPSession(page):null;
  async function gesture(dx,dy,end='touchend',selector=null){
    const rect=await page.locator('#deck').boundingBox();
@@ -58,18 +69,34 @@ try{
     for(let i=1;i<=8;i++){await send('touchMove',Math.round(x+dx*i/8),Math.round(y+dy*i/8));await page.waitForTimeout(17);}
     await send(end==='touchcancel'?'touchCancel':'touchEnd',x+dx,y+dy);
    }else{
-    await page.evaluate(async({x,y,dx,dy,end,selector})=>{
+    await page.evaluate(async({x,y,dx,dy,end,selector,noncancelable})=>{
       const deck=document.querySelector('#deck');
       const el=selector?document.querySelector(selector):deck;
-      const fire=(type,a,b)=>{const t={identifier:21,target:el,clientX:a,clientY:b};const e=new Event(type,{bubbles:true,cancelable:true,composed:true});Object.defineProperties(e,{touches:{value:/end|cancel/.test(type)?[]:[t]},changedTouches:{value:[t]},targetTouches:{value:/end|cancel/.test(type)?[]:[t]}});el.dispatchEvent(e);};
+      const fire=(type,a,b)=>{const t={identifier:21,target:el,clientX:a,clientY:b};const e=new Event(type,{bubbles:true,cancelable:!noncancelable||type!=='touchmove',composed:true});Object.defineProperties(e,{touches:{value:/end|cancel/.test(type)?[]:[t]},changedTouches:{value:[t]},targetTouches:{value:/end|cancel/.test(type)?[]:[t]}});el.dispatchEvent(e);};
       fire('touchstart',x,y);
       for(let i=1;i<=8;i++){fire('touchmove',x+dx*i/8,y+dy*i/8);await new Promise(r=>requestAnimationFrame(r));}
       fire(end,x+dx,y+dy);
-    },{x,y,dx,dy,end,selector});
+    },{x,y,dx,dy,end,selector,noncancelable});
    }
  }
  const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
  await gesture(-242,1);
+ if(cold){
+  await page.waitForFunction(()=>currentIdx===1&&!isAnimating);
+  const prepared=await page.evaluate(()=>{
+   const h=document.querySelector('[data-v9-page="02"]');
+   return {loading:!window.MAOMAO_V9_BRIDGE, visible:h.getBoundingClientRect().width>0,
+    controls:h.shadowRoot?.querySelectorAll('button').length??0, blocked:h.inert};
+  });
+  assert.ok(prepared.loading&&prepared.visible&&prepared.controls>2&&prepared.blocked,JSON.stringify(prepared));
+  releaseBridge();
+  await waitIndex(1);
+  assert.equal(await page.locator('[data-v9-page="02"]').evaluate(h=>h.inert),false);
+  await page.locator('[data-v9-page="02"] #providerTrigger').tap();
+  await page.locator('[data-v9-page="02"] #holo[aria-hidden=false]').waitFor();
+  assert.deepEqual(err,[]);
+  console.log('PASS: no blank slot or lost horizontal gesture with real bridge withheld; current slot hydrates after release');
+ }else{
  await waitIndex(1).catch(async e=>{console.log('after first horizontal gesture',await state());throw e;});
  const expected=process.env.MOTION==='reduce'?'none':'contentIn';
  if(!android)assert.equal((await state()).animation,expected,'swipe must keep original arrival animation');
@@ -92,4 +119,5 @@ try{
  await page.locator('[data-v9-page="01"] #glass[aria-hidden=true]').waitFor({state:'hidden'});
  assert.deepEqual(err,[]);
  console.log('PASS Worker verified browser + installed SW + settings slots 01–13 both directions + vertical/cancel + active controls',engine,process.env.MOTION||'normal',await state());
-}finally{await browser.close();await new Promise(r=>server.close(r));}
+ }
+}finally{releaseBridge();await browser.close();await new Promise(r=>server.close(r));}
