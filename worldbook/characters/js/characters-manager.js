@@ -820,7 +820,9 @@ function renderRoleList() {
     };
 }
 
+let personaDocumentEpoch = 0;
 function showAppView(viewId) {
+    personaDocumentEpoch++;
     if (viewId !== 'profileView') {
         avatarPairDraftIds = [];
         avatarPairDraftRoleId = '';
@@ -2494,6 +2496,30 @@ document.getElementById('roleImportFile').addEventListener('change', function(e)
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
     if (!file) return;
+    const importEpoch = ++personaDocumentEpoch;
+    if (/\.docx$/i.test(file.name)) {
+        const persona = document.getElementById('editRolePersona');
+        const roleId = document.getElementById('editRoleId').value;
+        const oldValue = persona.value;
+        const draftKey = currentDraftKey;
+        const scope = window.__MAO_ACCOUNT_SCOPE__?.accountId;
+        const alive = () => importEpoch === personaDocumentEpoch &&
+            !document.getElementById('editorView').classList.contains('hidden') &&
+            persona.value === oldValue && document.getElementById('editRoleId').value === roleId &&
+            currentDraftKey === draftKey && window.__MAO_ACCOUNT_SCOPE__?.accountId === scope;
+        setSaveStatus('正在本机读取 DOCX 正文…', 'info');
+        Promise.resolve().then(() => {
+            if (!window.MaoPersonaDocx) throw new Error('DOCX 读取模块未加载，请重新打开角色档案');
+            return window.MaoPersonaDocx.read(file);
+        }).then(text => {
+            if (!alive()) return;
+            persona.value = text;
+            setSaveStatus('已填入人设正文，请检查后保存', 'info');
+        }).catch(error => {
+            if (alive()) setSaveStatus('导入失败：' + error.message, 'error');
+        });
+        return;
+    }
     const isTxt = /\.txt$/i.test(file.name);
     if (file.size > 1024 * 1024) { setSaveStatus('文件超过 1 MB，请拆分或精简后再导入。', 'error'); return; }
     const reader = new FileReader();

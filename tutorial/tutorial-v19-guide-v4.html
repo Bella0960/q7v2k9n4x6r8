@@ -46,6 +46,17 @@ const verifiedBetaUpdates1222 = [
 ];
 sections[0][5].unshift(...verifiedBetaUpdates1222);
 
+const verifiedInteractionNotes1222 = [
+  ['语音和视频里的文字互动','聊天 → 单聊 → ＋ → 通话。由你拨出并接通后，角色可按人设先说一句；也可以直接打字，不必等开场。主动挂断后回到同一聊天看角色反应。需要正常可用的聊天 API；不调用真实音视频。','beta-call-persona'],
+  ['角色人设导入 DOCX','桌面 → 角色库 → 角色 → 基本资料与人设 → 导入。选 DOCX 会在本机读取正文，填到原人设栏。先检查再点「保存设定」；不覆盖其他资料，不上传文件。','beta-role-docx','../worldbook/characters/characters.html'],
+  ['朋友圈头像不因互动重载','聊天 → 朋友圈。点赞、取消点赞或发表评论时，保留原来的头像和评论输入，不必重新加载这一条动态。','beta-moments-stable-avatar'],
+  ['发朋友圈后的角色回评','想让某个角色自动回评，可到该角色单聊的对话设置 → 动态与主动互动 → 自动评论我的动态。你发帖后，打开了这个选项且能看见帖子的角色才会按人设回应；关闭的角色不会自动评。需配置可用聊天 API。','beta-moments-role-reply'],
+  ['单聊与群聊设置连续调整','在对话设置或群聊设置里，展开一个分类后可连续改多个选项，点分类标题才收起。切换自动聊天、多气泡或聊天头像时，原「我的面具」仍可查看和切换。','beta-chat-drawer-mask'],
+  ['查看完整角色资料','聊天 → 对话设置 → 角色与记忆 → 角色资料。长简介可以一直向下滑，原「关闭」和「赴约」仍在。','beta-chat-role-profile-scroll'],
+  ['iPhone 设置翻页与动效','Safari 打开小手机 → 设置。从目录进入任意一页，再按平常速度横滑查看相邻页。保留设置原有动效，不需要下载 App 或清理 Safari 数据。','beta-iphone-settings-motion']
+];
+sections[0][5].splice(verifiedBetaUpdates1222.length, 0, ...verifiedInteractionNotes1222);
+
 const guideTopics = [
   ['apps','日记','diary','../diary/diary-v19-hidden-functions-v4.html',
    '点 WRITE 写日记，点右侧的 + 选择人物记录。打开已有日记，展开 NOTES，点 CHAR / NOTES，选角色后生成、编辑或删除角色留言。选择角色会切换留言列表。\n人物记录里可开启自动写作。再次打开日记时，当前聊天角色有对话才会自动写，两次至少相隔六小时。若还想让它阅读某篇日记，请在该篇留言中单独授权一次。生成会把相关文字发送至配置的 AI 服务。\n点首页引文下方小字，再点 TOOLS 导出或导入含照片的 JSON。已有编号会跳过，请妥善保管备份。长按首页引文可回到本说明。'],

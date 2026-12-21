@@ -13,7 +13,14 @@ const topics = [
   ['恢复默认', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
   ['URL 一键导入', 'beta-sticker-url-batch', /表情包描述：URL/],
   ['底栏恢复', 'beta-forum-return', /消息、热门或设置/],
-  ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/]
+  ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/],
+  ['文字互动', 'beta-call-persona', /主动挂断后回到同一聊天/],
+  ['DOCX', 'beta-role-docx', /本机读取正文/],
+  ['不因互动重载', 'beta-moments-stable-avatar', /保留原来的头像和评论输入/],
+  ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/],
+  ['连续调整', 'beta-chat-drawer-mask', /点分类标题才收起/],
+  ['完整角色资料', 'beta-chat-role-profile-scroll', /长简介可以一直向下滑/],
+  ['设置翻页与动效', 'beta-iphone-settings-motion', /平常速度横滑/]
 ];
 try {
   const context = await browser.newContext({
@@ -39,7 +46,7 @@ try {
   const activeText = page.locator('#view-log .acc-item.active .step-text');
   assert.match(await activeText.textContent(), /当前屏幕上已收到的外语/);
   const logRows = page.locator('#view-log .acc-item');
-  assert.equal(await logRows.count(), 8, 'six verified notes plus two pre-existing guides');
+  assert.equal(await logRows.count(), 15, 'established guides and verified beta notes stay visible');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
   const notes = (await logRows.allTextContents()).slice(0, 6).join(' ');
   assert.doesNotMatch(notes, /iPhone.*设置|通话优化|正式版已发布/);
@@ -56,7 +63,7 @@ try {
   await page.locator('#searchResults .search-result').filter({ hasText: 'Unauthorized' }).tap();
   await page.locator('#view-api.active .acc-item.active').filter({ hasText: '401 / Unauthorized' }).waitFor();
   assert.deepEqual(errors, []);
-  console.log('PASS desktop tutorial, six verified beta notes, all six search results, original 401 search; ' + (apple ? 'WebKit' : 'Chromium'));
+  console.log('PASS desktop tutorial, six verified beta notes, each update search result, original 401 search; ' + (apple ? 'WebKit' : 'Chromium'));
 } finally {
   await browser.close();
   await server.close();
