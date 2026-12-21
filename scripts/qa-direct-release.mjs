@@ -373,7 +373,7 @@ async function qaHttpSmoke(coreInitialized) {
   const paths = [
     '/api/admin/bootstrap/status',
     '/account/index.html',
-    '/account/account.js?v=20261221-qa-nickname-enrollment',
+    '/account/account.js?v=20261221-qa-optional-email-label',
     '/account/account.css?v=20261220-ivory-auth',
     '/account/bootstrap.html',
     '/account/bootstrap.js?v=20261116-qa1'

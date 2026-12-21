@@ -173,7 +173,8 @@ async function register(page, qa = false) {
   await button(page, '#welcomePanel [data-panel="registerPanel"]');
   await page.locator('#registerForm [name="username"]').fill(qa ? '猫' : pending.username);
   if (qa) {
-    assert.match(await page.locator('#registerEmailLabel').textContent(), /可选填/);
+    assert.equal(await page.locator('#registerNameLabel').textContent(), '用户名');
+    assert.equal(await page.locator('#registerEmailLabel').textContent(), 'QQ 邮箱（选填）');
     assert.equal(await page.locator('#registerEmail').inputValue(), '');
     assert.equal(await page.locator('#registerEmail').getAttribute('required'), null);
     assert.equal(await page.locator('#registerEmailCode').isVisible(), false);

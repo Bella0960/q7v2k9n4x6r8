@@ -55,10 +55,10 @@
     if (enrollment) enrollment.hidden = !qa;
     const name = byId('registerName');
     if (name) {
-      byId('registerNameLabel').textContent = qa ? '昵称' : '用户名';
+      byId('registerNameLabel').textContent = '用户名';
       name.minLength = qa ? 1 : 2;
-      name.placeholder = qa ? '设置昵称' : '设置用户名';
-      byId('registerEmailLabel').textContent = qa ? 'QQ 邮箱（可选填）' : 'QQ 邮箱';
+      name.placeholder = '设置用户名';
+      byId('registerEmailLabel').textContent = qa ? 'QQ 邮箱（选填）' : 'QQ 邮箱';
       byId('registerEmail').required = !qa;
       syncRegistrationEmailVerification();
     }
