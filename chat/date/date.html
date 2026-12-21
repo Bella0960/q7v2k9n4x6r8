@@ -4429,7 +4429,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     dateShell?.addEventListener('pointerdown', function (e) {
         blankReleased = null;
         blankPress = e.isPrimary && e.button === 0 && isReplyBlank(e.target) && canDismissReplyOptions() ?
-            {id:e.pointerId,x:e.clientX,y:e.clientY,scroll:storyEl.scrollTop} : null;
+            {id:e.pointerId,x:e.clientX,y:e.clientY,scroll:storyEl.scrollTop,type:e.pointerType} : null;
     }, true);
     dateShell?.addEventListener('pointermove', function (e) {
         if (blankPress && e.pointerId === blankPress.id &&
@@ -4438,15 +4438,25 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     dateShell?.addEventListener('pointerup', function (e) {
         if (blankPress && e.pointerId === blankPress.id && isReplyBlank(e.target) &&
             Math.hypot(e.clientX-blankPress.x,e.clientY-blankPress.y)<=8 &&
-            Math.abs(storyEl.scrollTop-blankPress.scroll)<2) blankReleased = performance.now();
+            Math.abs(storyEl.scrollTop-blankPress.scroll)<2) blankReleased = {at:performance.now(),type:blankPress.type,x:e.clientX,y:e.clientY};
         blankPress = null;
     }, true);
     dateShell?.addEventListener('pointercancel', function () { blankPress = blankReleased = null; }, true);
     dateShell?.addEventListener('click', function (e) {
-        if (blankReleased !== null && performance.now()-blankReleased<400 && isReplyBlank(e.target) &&
-            canDismissReplyOptions() && !window.getSelection()?.toString()) closeReplyOptionsPanel();
+        var released = blankReleased;
         blankReleased = null;
-    });
+        if (!released || performance.now()-released.at>=400 || !canDismissReplyOptions() || window.getSelection()?.toString()) return;
+        // WebKit can snap a compatibility click to a nearby button even after
+        // a primary touch pressed and released on the original input hint.
+        var adjustedTouch = released.type === 'touch' && e.isTrusted && e.detail > 0 &&
+            Math.hypot(e.clientX-released.x,e.clientY-released.y)<=24;
+        if (!isReplyBlank(e.target) && !adjustedTouch) return;
+        if (!isReplyBlank(e.target)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+        closeReplyOptionsPanel();
+    }, true);
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !canDismissReplyOptions()) return;
         e.preventDefault();
