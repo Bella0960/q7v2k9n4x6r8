@@ -728,6 +728,8 @@ function toast(){return undefined;}
     deck.style.touchAction = 'pan-y';
     screens.forEach(screen => { screen.style.touchAction = 'pan-y'; });
     let swipe = null;
+    let dragFrame = null;
+    const writeDrag = state => { if (!deck.inert) deck.scrollLeft = state.left; };
     const capture = { capture: true, passive: true };
     const lockedUI = root => root?.querySelector(
       '[aria-modal="true"][aria-hidden="false"], .subpage.active, .overlay.active, .glass.active, .holo.active, .confirm-overlay.active'
@@ -774,26 +776,41 @@ function toast(){return undefined;}
       if (event.cancelable) event.preventDefault();
       state.dx = dx;
       const destination = clampIndex(state.idx + (dx < 0 ? 1 : -1)) * state.width;
-      deck.scrollLeft = Math.min(Math.max(state.origin - dx, Math.min(destination, state.origin)), Math.max(destination, state.origin));
+      state.left = Math.min(Math.max(state.origin - dx, Math.min(destination, state.origin)), Math.max(destination, state.origin));
+      // Apple can deliver multiple moves before the next paint. Update the
+      // real scroller once with the latest position, not once per event.
+      if (dragFrame === null) dragFrame = requestAnimationFrame(() => {
+        dragFrame = null;
+        if (swipe === state) writeDrag(state);
+      });
     }, { capture: true, passive: false });
     const finishSwipe = event => {
       const state = swipe;
       if (!state || (event.type === 'touchend' && !Array.from(event.changedTouches).some(t => t.identifier === state.id))) return;
       swipe = null;
       if (!state.horizontal) return;
+      if (dragFrame !== null) {
+        cancelAnimationFrame(dragFrame);
+        dragFrame = null;
+        writeDrag(state);
+      }
       const distance = Math.abs(state.dx);
       const quick = distance >= 28 && distance / Math.max(1, performance.now() - state.started) > 0.42;
       const change = !state.cancelled && event.type === 'touchend' && (distance >= state.width * .18 || quick);
       const next = change ? clampIndex(state.idx + (state.dx < 0 ? 1 : -1)) : state.idx;
       const from = deck.scrollLeft, started = performance.now();
+      const to = next * deck.clientWidth;
       const duration = reduced() ? 0 : 230;
       const settle = now => {
-        const to = next * deck.clientWidth;
         const t = duration ? Math.max(0, Math.min(1, (now - started) / duration)) : 1;
-        deck.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
-        if (t < 1 && opened && !deck.inert) { requestAnimationFrame(settle); return; }
+        if (t < 1 && opened && !deck.inert) {
+          deck.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
+          requestAnimationFrame(settle);
+          return;
+        }
+        // Re-read width once at landing in case the phone rotated mid-swipe.
         // Activate and hydrate explicitly, even if Safari never emits scroll.
-        if (opened && !deck.inert) { deck.scrollLeft = to; window.setActive(next, change); }
+        if (opened && !deck.inert) { deck.scrollLeft = next * deck.clientWidth; window.setActive(next, change); }
         deck.style.scrollSnapType = '';
         isAnimating = false;
       };

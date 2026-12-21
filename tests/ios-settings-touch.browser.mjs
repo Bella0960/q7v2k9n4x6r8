@@ -5,6 +5,7 @@
 // WebKit receives DOM touch sequences without a compositor-driven scroll to
 // check the JS gesture fallback. CASE=cold withholds the real settings bridge;
 // CASE=noncancelable models a non-cancelable horizontal move.
+// CASE=burst counts scroller writes when WebKit receives several moves per frame.
 // ENGINE=chromium runs trusted touch input via
 // CDP under an Apple device profile (not an iOS device).
 import assert from 'node:assert/strict';
@@ -80,7 +81,47 @@ try{
    }
  }
  const state=()=>page.evaluate(()=>({idx:currentIdx,left:deck.scrollLeft,scrollWidth:deck.clientWidth,mounted:window.__V9_MOUNT__.mounted,animation:getComputedStyle(screens[currentIdx]).animationName,children:screens[currentIdx].firstElementChild.shadowRoot?.querySelectorAll('button').length,controller:!!navigator.serviceWorker.controller}));
- await gesture(-242,1);
+ if (process.env.CASE === 'burst') {
+  const counts = await page.evaluate(async () => {
+   const getSet = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollLeft');
+   const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+   let writes = 0;
+   Object.defineProperty(deck, 'scrollLeft', { configurable: true,
+    get() { return getSet.get.call(this); },
+    set(value) { writes++; getSet.set.call(this, value); }
+   });
+   const initial = deck.scrollLeft;
+   const start = Math.round(deck.clientWidth * .82);
+   const fire = (type, x) => {
+    const touch = {identifier: 55, clientX: x, clientY: 76, target: deck};
+    const event = new Event(type, {bubbles: true, cancelable: type !== 'touchmove'});
+    Object.defineProperties(event, {
+     touches: {value: type === 'touchend' ? [] : [touch]},
+     changedTouches: {value: [touch]}
+    });
+    deck.dispatchEvent(event);
+   };
+   fire('touchstart', start);
+   for (let i = 1; i <= 24; i++) fire('touchmove', start - i * 6);
+   const beforePaint = writes;
+   await frame();
+   const afterPaint = writes;
+   const following = deck.scrollLeft - initial;
+   // End before RAF of the second burst; the last position must still land.
+   for (let i = 1; i <= 12; i++) fire('touchmove', start - i * 16);
+   fire('touchend', start - 192);
+   const atRelease = deck.scrollLeft - initial;
+   delete deck.scrollLeft;
+   return {beforePaint, afterPaint, following, atRelease};
+  });
+  console.log('WebKit dense input scroll writes:', counts);
+  assert.equal(counts.beforePaint, 0, 'no synchronous scrollLeft write per move');
+  assert.equal(counts.afterPaint, 1, 'a burst of 24 touch moves uses one write for this paint');
+  assert.ok(Math.abs(counts.following - 144) < 2, 'the deck must follow the newest move');
+  assert.ok(Math.abs(counts.atRelease - 192) < 2, 'the last pending move is applied before settling');
+ } else {
+  await gesture(-242,1);
+ }
  if(cold){
   await page.waitForFunction(()=>currentIdx===1&&!isAnimating);
   const prepared=await page.evaluate(()=>{
