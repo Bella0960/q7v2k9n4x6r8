@@ -156,6 +156,12 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 /* The Apple touch controller already snaps precisely in JS. Toggling native
    mandatory snap at release gives the same scrolling layer two owners. */
 #deck[data-mao-apple-paint]{scroll-snap-type:none}
+/* Opt-in on Apple QA: avoid a horizontal scrolling compositor entirely.
+   The original pages, vertical scrollers, paint and arrival timing stay in place. */
+#deck[data-mao-apple-viewport]{display:block;overflow:hidden;overflow:clip;-webkit-overflow-scrolling:auto}
+#deck[data-mao-apple-viewport]>.screen{position:absolute;top:0;left:100%;visibility:hidden}
+#deck[data-mao-apple-viewport]>.screen[data-mao-slot-visible]{visibility:visible}
+#deck[data-mao-apple-viewport]>.screen[data-integrated-page]:not([data-integrated-page="01"]){transform:none;contain:layout}
 #deck[data-mao-apple-paint] .screen-inner.v9-shadow-host{--arrival-alpha:.72}
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"]){animation:none}
 /* A transformed scroll host makes fixed subpages follow scrollTop.
@@ -289,15 +295,17 @@ const PAGE_COUNT=screens.length,PAGE_LABELS=screens.map((_,i)=>String(i+1).padSt
 let currentIdx=-1,isAnimating=false,opened=false,ticking=false,modal=null,modalFocus=null,innerPage=null;
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const delay=(ms,fn)=>setTimeout(fn,reduced()?0:ms);
+function deckPosition(){return window.__MAO_APPLE_VIEWPORT__?.get() ?? deck.scrollLeft}
+function placeDeck(left){if(window.__MAO_APPLE_VIEWPORT__)window.__MAO_APPLE_VIEWPORT__.set(left);else deck.scrollLeft=left}
 function warp(el){if(!el)return;el.classList.remove('warp');void el.offsetWidth;el.classList.add('warp')}
 function setActive(idx,animate=false){if(idx<0||idx>=PAGE_COUNT||idx===currentIdx)return;if(currentIdx===0&&idx!==0)accountClose();currentIdx=idx;backNum.textContent=PAGE_LABELS[idx];warp(backNum);screens.forEach((s,i)=>{s.classList.remove('anim');s.inert=i!==idx;if(i===idx&&animate&&!reduced())s.classList.add('anim')});if(idx!==1&&isKeyVisible)toggleKey()}
-deck.addEventListener('scroll',()=>{if(ticking||!opened||isAnimating)return;ticking=true;requestAnimationFrame(()=>{ticking=false;if(opened&&!isAnimating&&deck.clientWidth)setActive(Math.round(deck.scrollLeft/deck.clientWidth), deck.style.touchAction === 'pan-y')})},{passive:true});
+deck.addEventListener('scroll',()=>{if(window.__MAO_APPLE_VIEWPORT__||ticking||!opened||isAnimating)return;ticking=true;requestAnimationFrame(()=>{ticking=false;if(opened&&!isAnimating&&deck.clientWidth)setActive(Math.round(deck.scrollLeft/deck.clientWidth), deck.style.touchAction === 'pan-y')})},{passive:true});
 function resetLiquid(x,y,size){Object.assign(liquid.style,{transition:'none',left:x+'px',top:y+'px',width:size+'px',height:size+'px',borderRadius:'46% 54% 50% 50% / 52% 48% 54% 46%',opacity:'1'});void liquid.offsetWidth}
 function liquidMaxSize(){return Math.hypot(phone.clientWidth,phone.clientHeight)*2.4}
 function itemPosition(item){const r=item.getBoundingClientRect(),p=phone.getBoundingClientRect();return [r.left-p.left+32,Math.min(phone.clientHeight-20,Math.max(20,r.top-p.top+r.height/2))]}
 function enterPage(idx,item){if(isAnimating||opened||!screens[idx])return;isAnimating=true;opened=true;const num=item.querySelector('.lp-num');const [x,y]=itemPosition(item);warp(num);if(!reduced()){resetLiquid(x,y,12);requestAnimationFrame(()=>requestAnimationFrame(()=>{const size=liquidMaxSize();Object.assign(liquid.style,{transition:'width .72s cubic-bezier(.62,0,.2,1),height .72s cubic-bezier(.62,0,.2,1),border-radius .6s cubic-bezier(.62,0,.2,1),opacity .4s',width:size+'px',height:size+'px',borderRadius:'0%'})}))}
- deck.scrollLeft=idx*deck.clientWidth;currentIdx=-1;setActive(idx,true);
- delay(180,()=>{deck.inert=false;deckUi.inert=false;launchpad.inert=true;deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');deck.scrollLeft=idx*deck.clientWidth});
+ placeDeck(idx*deck.clientWidth);currentIdx=-1;setActive(idx,true);
+ delay(180,()=>{deck.inert=false;deckUi.inert=false;launchpad.inert=true;deck.classList.add('active');deckUi.classList.add('active');launchpad.classList.add('hide');placeDeck(idx*deck.clientWidth)});
  if (!window.__MAO_APPLE_SETTINGS_ENTRY__)
  delay(480,()=>{liquid.style.transition='opacity .42s ease';liquid.style.opacity='0'});
  if (window.__MAO_APPLE_SETTINGS_ENTRY__) window.__MAO_APPLE_SETTINGS_ENTRY__(idx,num);
@@ -481,8 +489,8 @@ function saveSubpageState(){const state={};document.querySelectorAll('.subpage i
 function restoreSubpageState(){try{const s=JSON.parse(localStorage.getItem('system-terminal-subpages-v1')||'{}');Object.keys(s).forEach(k=>{if(k.startsWith('toggle:')){const el=document.querySelector('[data-toggle="'+k.slice(7)+'"]');el?.classList.toggle('on',!!s[k]);return}const el=$(k);if(el&&el.type!=='file')el.type==='checkbox'?(el.checked=!!s[k]):(el.value=s[k])})}catch{}}
 restoreConfig();restoreSubpageState();
 
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal){e.preventDefault();modal===$('holoOverlay')?toggleHolo():closeCode();return}if(innerPage){e.preventDefault();closeSubPage();return}if($('confirmOverlay').classList.contains('active')){$('confirmOverlay').classList.remove('active');return}if(opened&&!isAnimating){if(currentIdx===0&&accountOpen){accountClose();return}backToIndex()}return}if(modal||innerPage||!opened||isAnimating||e.target.matches('input,textarea,[role="slider"]'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const next=Math.max(0,Math.min(PAGE_COUNT-1,currentIdx+(e.key==='ArrowRight'?1:-1)));deck.scrollTo({left:next*deck.clientWidth,behavior:reduced()?'auto':'smooth'})}});
-window.addEventListener('resize',()=>{if(opened&&currentIdx>=0)deck.scrollLeft=currentIdx*deck.clientWidth});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(modal){e.preventDefault();modal===$('holoOverlay')?toggleHolo():closeCode();return}if(innerPage){e.preventDefault();closeSubPage();return}if($('confirmOverlay').classList.contains('active')){$('confirmOverlay').classList.remove('active');return}if(opened&&!isAnimating){if(currentIdx===0&&accountOpen){accountClose();return}backToIndex()}return}if(modal||innerPage||!opened||isAnimating||e.target.matches('input,textarea,[role="slider"]'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();const next=Math.max(0,Math.min(PAGE_COUNT-1,currentIdx+(e.key==='ArrowRight'?1:-1)));if(window.__MAO_APPLE_VIEWPORT__){window.__MAO_APPLE_VIEWPORT__.select(next)}else deck.scrollTo({left:next*deck.clientWidth,behavior:reduced()?'auto':'smooth'})}});
+window.addEventListener('resize',()=>{if(opened&&currentIdx>=0)placeDeck(currentIdx*deck.clientWidth)});
 
 
 /* V9: 原生挂载接管旧母屏业务，以下置空避免 null DOM 抛错 */
@@ -812,6 +820,70 @@ function toast(){return undefined;}
     // prepared slots with the finger and explicitly activate the settled page.
     // Vertical scroll, controls, sliders and dialogs keep their own gestures.
     deck.setAttribute('data-mao-apple-paint', '');
+    if (new URLSearchParams(location.search).get('qaSettingsViewport') === '1') {
+      deck.setAttribute('data-mao-apple-viewport', '');
+      let position = 0;
+      let visible = [];
+      const set = left => {
+        const width = deck.clientWidth;
+        if (width <= 0) return;
+        position = Math.max(0, Math.min((PAGE_COUNT - 1) * width, left));
+        const column = position / width;
+        const primary = Math.floor(column + .0001);
+        const adjacent = Math.ceil(column - .0001);
+        const next = primary === adjacent ? [primary] : [primary, adjacent];
+        for (const n of visible) {
+          if (!next.includes(n)) screens[n].removeAttribute('data-mao-slot-visible');
+        }
+        for (const n of next) {
+          const page = screens[n];
+          const offset = n * width - position;
+          page.style.left = (Math.abs(offset)<.01 ? 0 : offset) + 'px';
+          if (!visible.includes(n)) page.setAttribute('data-mao-slot-visible', '');
+        }
+        visible = next;
+      };
+      window.__MAO_APPLE_VIEWPORT__ = Object.freeze({
+        get: () => position,
+        set,
+        select(idx) {
+          if (!opened || deck.inert || isAnimating || idx < 0 || idx >= PAGE_COUNT) return;
+          set(idx * deck.clientWidth);
+          window.setActive(idx, true);
+          set(idx * deck.clientWidth);
+        }
+      });
+      set(0);
+    }
+    // Diagnostics are explicit, local-only, and display no account or page content.
+    const traceEnabled = new URLSearchParams(location.search).get('qaSettingsTrace') === '1';
+    let traceEpoch = 0;
+    let traceLines = [];
+    const traceOutput = traceEnabled ? document.createElement('output') : null;
+    if (traceOutput) {
+      traceOutput.setAttribute('aria-label', '设置本机诊断');
+      traceOutput.style.cssText = 'position:fixed;z-index:2147483000;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));padding:8px;background:#fff;color:#000;border:1px solid #999;white-space:pre-wrap;font:10px monospace;pointer-events:none';
+      document.body.append(traceOutput);
+      traceOutput.textContent = '本机诊断（不上传） · 等待一次横滑';
+    }
+    function readSettingsTrace(label, target) {
+      if (!traceOutput) return;
+      const slot = screens[target];
+      const host = slot?.querySelector('.v9-shadow-host');
+      const content = host?.shadowRoot?.querySelector('[part~=mao-apple-arrival], main, .page, .shell');
+      const box = host?.getBoundingClientRect();
+      const frame = deck.getBoundingClientRect();
+      const marker = document.querySelector('meta[name="mao-build-release"]')?.content || '-';
+      const style = content && getComputedStyle(content);
+      traceLines.push(label + ' ' + PAGE_LABELS[target] + ' / ' + (PAGE_LABELS[currentIdx] || 'INDEX') +
+        '  X ' + (box ? Math.round(box.left - frame.left) : '—') + ' / ' + deck.clientWidth +
+        '  P ' + (host?.shadowRoot ? '1' : '0') + (content ? '1' : '0') +
+        '  O ' + (style ? Math.round(Number(style.opacity)*100) : '—') +
+        '  V ' + (style?.visibility === 'visible' ? '1' : '0'));
+      traceOutput.textContent = '本机诊断（不上传） ' + marker.slice(0,12) +
+        '  ' + (window.__MAO_APPLE_VIEWPORT__ ? '独立分页' : '原分页') +
+        '  减少动态 ' + (reduced() ? '开' : '关') + '\n' + traceLines.join('\n');
+    }
     // The liquid layer extends beyond the frame. Focus reveal must scroll
     // the page, never shift the entire settings deck to the side.
     const frame = document.getElementById('phone');
@@ -871,7 +943,7 @@ function toast(){return undefined;}
         liquid.style.opacity = '0';
       });
     };
-    const writeDrag = state => { if (!deck.inert) deck.scrollLeft = state.left; };
+    const writeDrag = state => { if (!deck.inert) placeDeck(state.left); };
     const capture = { capture: true, passive: true };
     const lockedUI = root => root?.querySelector(
       '[aria-modal="true"][aria-hidden="false"], .subpage.active, .overlay.active, .overlay.open[aria-hidden="false"], .glass.active, .holo.active, .confirm-overlay.active'
@@ -879,7 +951,7 @@ function toast(){return undefined;}
     // A focus request inside a fixed shadow dialog can scroll the outer deck
     // in WebKit-compatible touch paths. Do not treat that as a page swipe.
     deck.addEventListener('scroll', () => {
-      if (isAnimating || !opened || deck.inert || !lockedUI(mounted.get(PAGE_LABELS[currentIdx]))) return;
+      if (window.__MAO_APPLE_VIEWPORT__ || isAnimating || !opened || deck.inert || !lockedUI(mounted.get(PAGE_LABELS[currentIdx]))) return;
       const left = currentIdx * deck.clientWidth;
       if (Math.abs(deck.scrollLeft - left) > 1) deck.scrollLeft = left;
     }, capture);
@@ -922,6 +994,13 @@ function toast(){return undefined;}
       state.dx = dx;
       const destination = clampIndex(state.idx + (dx < 0 ? 1 : -1)) * state.width;
       state.left = Math.min(Math.max(state.origin - dx, Math.min(destination, state.origin)), Math.max(destination, state.origin));
+      if (traceOutput && !state.previewChecked && Math.abs(dx) > state.width * .45) {
+        state.previewChecked = true;
+        traceLines = [];
+        const generation = ++traceEpoch;
+        const idx = clampIndex(state.idx + (dx < 0 ? 1 : -1));
+        requestAnimationFrame(() => { if (swipe === state && generation === traceEpoch) readSettingsTrace('拖动', idx); });
+      }
       // Apple can deliver multiple moves before the next paint. Update the
       // real scroller once with the latest position, not once per event.
       if (dragFrame === null) dragFrame = requestAnimationFrame(() => {
@@ -944,7 +1023,14 @@ function toast(){return undefined;}
       const quick = distance >= 28 && distance / Math.max(1, performance.now() - state.started) > 0.42;
       const change = !state.cancelled && event.type === 'touchend' && (distance >= state.width * .18 || quick);
       const next = change ? clampIndex(state.idx + (state.dx < 0 ? 1 : -1)) : state.idx;
-      const from = deck.scrollLeft, started = performance.now();
+      if (traceOutput) {
+        if (!state.previewChecked) traceLines = [];
+        const generation = ++traceEpoch;
+        for (const ms of [300, 800, 1500]) setTimeout(() => {
+          if (generation === traceEpoch && opened) readSettingsTrace(ms + 'ms', next);
+        }, ms);
+      }
+      const from = deckPosition(), started = performance.now();
       const to = next * deck.clientWidth;
       const duration = reduced() ? 0 : 230;
       const land = () => settle(started + duration);
@@ -956,7 +1042,7 @@ function toast(){return undefined;}
         if (finishLanding !== land) return;
         const t = duration ? Math.max(0, Math.min(1, (now - started) / duration)) : 1;
         if (t < 1 && opened && !deck.inert) {
-          deck.scrollLeft = from + (to - from) * (1 - Math.pow(1 - t, 3));
+          placeDeck(from + (to - from) * (1 - Math.pow(1 - t, 3)));
           requestAnimationFrame(settle);
           return;
         }
@@ -964,7 +1050,7 @@ function toast(){return undefined;}
         if (landingTimeout !== null) clearTimeout(landingTimeout);
         // Re-read width once at landing in case the phone rotated mid-swipe.
         // Activate and hydrate explicitly, even if Safari never emits scroll.
-        if (opened && !deck.inert) { deck.scrollLeft = next * deck.clientWidth; window.setActive(next, change); }
+        if (opened && !deck.inert) { placeDeck(next * deck.clientWidth); window.setActive(next, change); if(window.__MAO_APPLE_VIEWPORT__)placeDeck(next*deck.clientWidth); }
         deck.style.scrollSnapType = '';
         isAnimating = false;
       };

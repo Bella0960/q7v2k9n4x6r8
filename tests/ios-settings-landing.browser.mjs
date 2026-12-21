@@ -37,7 +37,16 @@ try{
  await page.goto(origin+'/index.html',{waitUntil:'load'});await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:18000});
  await page.locator('[data-drag="app_settings"]').tap();
  await page.waitForURL('**/settings/settings.html',{waitUntil:'load'});
+ const standalone = process.env.VIEWPORT==='1', trace = process.env.TRACE==='1';
+ if (standalone || trace) {
+  const flags=new URLSearchParams();
+  if(standalone)flags.set('qaSettingsViewport','1');
+  if(trace)flags.set('qaSettingsTrace','1');
+  await page.goto(origin+'/settings/settings.html?'+flags);
+ }
  assert.equal(await page.getAttribute('meta[name=mao-account-id]','content'),fixture.id);
+ assert.equal(await page.evaluate(()=>!!window.__MAO_APPLE_VIEWPORT__),standalone);
+ assert.equal(await page.getByLabel('设置本机诊断').count(),trace?1:0);
 const cases=[
  ['01','#nameTrigger','#glass','#glassClose'],
  ['02','#providerTrigger','#holo','#holoClose'],
@@ -83,7 +92,7 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
    const hit=document.elementFromPoint(innerWidth/2,184),host=hit?.closest('[data-v9-page]');
    const n=screens[2].firstElementChild,root=n.shadowRoot;
    const shell=root?.querySelector('.shell'),back=root?.querySelector('.backdrop');
-   return {voice:[getComputedStyle(n).overflowY,shell&&getComputedStyle(shell).paddingTop,back?.getBoundingClientRect().top,n.scrollTop],phone:[phone.scrollLeft,phone.scrollTop,phone.scrollWidth,phone.scrollHeight],deckBox:[deck.getBoundingClientRect().left,deck.getBoundingClientRect().top],root:[scrollX,scrollY,document.body.scrollLeft],slotScroll:[screens[currentIdx].scrollLeft,screens[currentIdx].scrollTop],deckTop:deck.scrollTop,host:[h.scrollLeft,h.scrollTop],i:currentIdx,num:backNum.textContent,lock:isAnimating,left:deck.scrollLeft,w:deck.clientWidth,vv:[visualViewport.width,visualViewport.height,visualViewport.offsetLeft],box:Math.round(h.getBoundingClientRect().left),slot:ss.transform,contain:ss.contain,layer:css.transform,alpha:css.opacity,inert:[deck.inert,screens[currentIdx].inert,h.inert],snap:getComputedStyle(deck).scrollSnapType,hit:host?.dataset.v9Page||hit?.id,child:host?.shadowRoot.elementFromPoint(innerWidth/2,184)?.tagName,touch:logTouch.at(-1)};
+   return {voice:[getComputedStyle(n).overflowY,shell&&getComputedStyle(shell).paddingTop,back?.getBoundingClientRect().top,n.scrollTop],phone:[phone.scrollLeft,phone.scrollTop,phone.scrollWidth,phone.scrollHeight],deckBox:[deck.getBoundingClientRect().left,deck.getBoundingClientRect().top],root:[scrollX,scrollY,document.body.scrollLeft],slotScroll:[screens[currentIdx].scrollLeft,screens[currentIdx].scrollTop],deckTop:deck.scrollTop,host:[h.scrollLeft,h.scrollTop],i:currentIdx,num:backNum.textContent,lock:isAnimating,left:deck.scrollLeft,logical:deckPosition(),visible:deck.querySelectorAll("[data-mao-slot-visible]").length,w:deck.clientWidth,vv:[visualViewport.width,visualViewport.height,visualViewport.offsetLeft],box:Math.round(h.getBoundingClientRect().left),slot:ss.transform,contain:ss.contain,layer:css.transform,alpha:css.opacity,inert:[deck.inert,screens[currentIdx].inert,h.inert],snap:getComputedStyle(deck).scrollSnapType,hit:host?.dataset.v9Page||hit?.id,child:host?.shadowRoot.elementFromPoint(innerWidth/2,184)?.tagName,touch:logTouch.at(-1)};
   });
   const start=Date.now()-t0;
   const bytes=await page.screenshot({scale:'css',path:out+'/'+name+'.png'});
@@ -139,6 +148,12 @@ const waitIndex=async idx=>page.waitForFunction(i=>currentIdx===i&&!isAnimating&
    await sleep(t+ms-Date.now());
    r=await snap(name+'-'+ms,t);
    assert.ok(r.ink>100,r.name+' blank');
+   if(standalone)assert.equal(r.left,0,'variant does not use the native horizontal scroll layer');
+   if(trace&&name==='forward'&&ms===3000){
+    const line=await page.getByLabel('设置本机诊断').textContent();
+    assert.match(line,/1500ms 03 \/ 03.*P 11/);
+    assert.doesNotMatch(line,new RegExp(fixture.id));
+   }
    if(compareVoice||wholeDeck||retarget)assert.equal(r.snap,'none','Apple native snap must not resume after release');
    // Fault injection only. Check recovery without moving the deck itself.
    if(ms===500&&route==='offset'&&name==='forward')await page.evaluate(()=>{phone.scrollLeft=deck.clientWidth});
