@@ -1993,24 +1993,25 @@ html[data-shell="1"] .date-toast{
 .v5-scene .scene-header.header-b .avatar-frame {
   position: relative; width: 36px; height: 36px; padding: 2px;
   border: 1px solid var(--faint, #C0C0C0); border-radius: 0; flex-shrink: 0; overflow: visible;
-  background: transparent;
+  background: transparent; transition: width .2s,height .2s,border-radius .2s;
 }
 .v5-scene .scene-header.header-b .avatar-frame::before {
   content: '01'; position: absolute; top: -10px; left: 0;
-  font: 6px var(--mono); color: var(--faint, #C0C0C0); letter-spacing: 1px;
+  font: 6px var(--mono); color: var(--faint, #C0C0C0); letter-spacing: 1px; line-height: 1;
 }
 .v5-scene .scene-header.header-b .avatar-frame::after {
   content: ''; position: absolute; top: -3px; right: -3px; width: 6px; height: 6px;
-  border-top: 1px solid var(--faint, #C0C0C0); border-right: 1px solid var(--faint, #C0C0C0);
+  border-top: 1px solid var(--faint, #C0C0C0); border-right: 1px solid var(--faint, #C0C0C0); pointer-events: none;
 }
 .v5-scene .scene-header.header-b .top-avatar {
   display: block; width: 100%; height: 100%; border-radius: 0;
   background-size: cover; background-position: center;
-  filter: grayscale(100%) contrast(1.1);
+  filter: grayscale(100%) contrast(1.1); transition: border-radius .2s;
 }
 .v5-scene .scene-header.header-b .top-name {
   font: 13px var(--serif) !important; color: var(--ink) !important; letter-spacing: 1px !important;
   text-shadow: 0 1px 2px var(--paper); white-space: nowrap;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; transition: font-size .2s,color .2s;
 }
 .v5-scene .scene-header.header-b .scene-meta {
   font: 8px var(--mono) !important; color: var(--accent) !important; letter-spacing: 1px !important;
@@ -2030,12 +2031,27 @@ html[data-shell="1"] .date-toast{
 @media (prefers-reduced-motion: reduce) {
   .v5-scene .scene-header.header-b .back-btn,
   .v5-scene .scene-header.header-b .nav-code,
+  .v5-scene .scene-header.header-b .avatar-frame,
+  .v5-scene .scene-header.header-b .top-avatar,
+  .v5-scene .scene-header.header-b .top-name,
   .v5-scene .scene-header.header-b .avatar-frame::before,
   .v5-scene .scene-header.header-b .avatar-frame::after,
   .v5-scene .scene-header.header-b .scene-meta span { transition: none !important; animation: none !important; }
 }
 </style>
 <style id="offline-v10-story">
+.preset-item{border-bottom:1px solid #e4e4e4;padding:9px 0;display:flex;gap:6px;align-items:center}
+.preset-item button{border:0;background:none;font:11px var(--serif);color:#777;padding:5px}
+.preset-item .preset-name{flex:1;text-align:left;overflow-wrap:anywhere}
+.preset-item .preset-name[aria-pressed=true]{color:#111;text-decoration:underline;text-underline-offset:4px}
+
+#presetEdit{position:fixed;inset:0;margin:auto;width:min(78%,380px);max-height:85%;overflow:auto;background:rgba(247,247,247,.94);color:var(--ink);border:1px solid #ddd;padding:22px;font:12px var(--serif)}
+#presetEdit::backdrop{background:rgba(247,247,247,.5)}
+#presetEdit .edit-content{display:flex;flex-direction:column;gap:14px}
+#presetEdit .edit-actions{display:flex;justify-content:flex-end;gap:15px}
+#presetEdit .line-input{min-width:0;width:100%;background:none;border:0;border-bottom:1px solid #c0c0c0;padding:6px 0;color:#333;font:12px/1.7 var(--serif)}
+#presetEdit .plain-btn{border:0;background:none;font:10px var(--mono);letter-spacing:1px;color:#777;padding:9px 0;white-space:nowrap}
+
 /* Approved Header B V10 rules: scene story and [ GEN | SEND ]. */
 html[data-shell="1"] #story .v10-narration{display:flex;flex-direction:column;gap:6px;flex-shrink:0}
 html[data-shell="1"] #story .v10-narration .narration-idx{font:7px var(--mono);color:var(--faint);letter-spacing:1px}
@@ -2123,6 +2139,20 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     <div class="reply-suggestions-list" id="replySuggestionsList"></div>
   </section>
 <button class="scrim" id="scrim" aria-label="关闭侧栏" tabindex="-1"></button><aside class="drawer" id="drawer" aria-label="赴约设置" aria-hidden="true" inert><header class="drawer-head"><div><div class="index-label">SCENE / INDEX</div><h1 class="drawer-title">赴约</h1></div><button id="closeDrawer" class="drawer-close">[ CLOSE ]</button></header><div class="drawer-body"><details class="major"><summary><span class="idx">01</span><span class="section-label">剧情操作<small>STORY / ACTIONS</small></span><span class="mark"></span></summary><div class="panel"><button type="button" class="plain-btn action-link" id="continueBtn">继续剧情<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="rerollBtn">重写回复<span>[ + ]</span></button><button type="button" class="plain-btn action-link" id="exportBtn">保存文稿<span>[ + ]</span></button><div class="setting-row"><span>本页记录</span><output class="small-value" id="recordCount">02</output></div></div></details><details class="major"><summary><span class="idx">02</span><span class="section-label">生成与叙事<small>NARRATIVE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>生成预设</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">回复预设</div><div class="choice-row"><button type="button" class="choice" data-setting="preset" data-option="均衡">均衡</button><button type="button" class="choice" data-setting="preset" data-option="细腻">细腻</button><button type="button" class="choice" data-setting="preset" data-option="克制">克制</button><button type="button" class="choice" data-setting="preset" data-option="戏剧">戏剧</button></div></div></div></details><details class="minor"><summary><span>回复长度</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">生成篇幅</div><div class="choice-row" id="lengthChoices"><button class="choice" data-length="200">短篇</button><button class="choice" data-length="600">标准</button><button class="choice" data-length="1200">长篇</button></div></div><div class="setting-row"><span>字数基准</span><input id="wordCount" class="line-input number-input" type="number" min="100" max="5000" step="50" value="600"></div><output id="wordRange" class="small-value"></output></div></details><details class="minor"><summary><span>叙述方式</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">我方叙述人称</div><div class="choice-row" id="perspective"><button class="choice" data-value="第一人称">第一人称</button><button class="choice" data-value="第二人称">第二人称</button><button class="choice" data-value="第三人称">第三人称</button></div></div><div><div class="setting-row">角色叙述人称</div><div class="choice-row"><button type="button" class="choice" data-setting="charPerspective" data-option="第一人称">第一人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第二人称">第二人称</button><button type="button" class="choice" data-setting="charPerspective" data-option="第三人称">第三人称</button></div></div><div><div class="setting-row">对话主动方</div><div class="choice-row"><button type="button" class="choice" data-setting="initiator" data-option="角色">角色</button><button type="button" class="choice" data-setting="initiator" data-option="我方">我方</button><button type="button" class="choice" data-setting="initiator" data-option="双方">双方</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">03</span><span class="section-label">双方文风<small>MY VOICE / CHARACTER</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>我的回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于 GEN 候选回复。独立保存，最多 30 套。</div><div id="myPresets"></div><button type="button" class="plain-btn action-link" id="addMy">新建预设<span>[ + ]</span></button></div></details><details class="minor"><summary><span>角色回复文风</span><span class="mark"></span></summary><div class="sub-panel"><div class="hint">用于角色生成内容，不替换角色人设。</div><div id="charPresets"></div><button type="button" class="plain-btn action-link" id="addChar">新建预设<span>[ + ]</span></button></div></details></div></details><details class="major"><summary><span class="idx">04</span><span class="section-label">文字与排版<small>TYPOGRAPHY</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>字体与字号</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><span>正文字号</span><output class="small-value" id="fontValue">14 px</output></div><div class="range-line"><input id="fontSize" type="range" min="11" max="20" step=".5" value="14"></div></div><div><div class="setting-row">字体</div><div class="choice-row"><button type="button" class="choice" data-setting="family" data-option="serif">宋体</button><button type="button" class="choice" data-setting="family" data-option="sans">黑体</button><button type="button" class="choice" data-setting="family" data-option="kai">楷体</button><button type="button" class="choice" data-setting="family" data-option="book">文学衬线</button><button type="button" class="choice" data-setting="family" data-option="mono">等宽</button></div></div><div><div class="setting-row">粗细</div><div class="choice-row"><button type="button" class="choice" data-setting="weight" data-option="400">常规</button><button type="button" class="choice" data-setting="weight" data-option="500">中等</button><button type="button" class="choice" data-setting="weight" data-option="600">略粗</button></div></div></div></details><details class="minor"><summary><span>文字颜色</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>角色正文</span><input type="color" aria-label="角色正文" data-field="charColor" value="#111111"></div><div class="setting-row"><span>我的正文</span><input type="color" aria-label="我的正文" data-field="userColor" value="#333333"></div><div class="setting-row"><span>旁白</span><input type="color" aria-label="旁白" data-field="narrationColor" value="#999999"></div></div></details><details class="minor"><summary><span>行距与留白</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row"><label for="x-lineHeight">行距</label><output class="small-value" data-read="lineHeight" data-unit="">2.1</output></div><div class="range-line"><input id="x-lineHeight" data-field="lineHeight" type="range" min="1.4" max="2.5" step="0.05" value="2.1"></div></div><div><div class="setting-row"><label for="x-letterSpacing">字距</label><output class="small-value" data-read="letterSpacing" data-unit="px">1.5px</output></div><div class="range-line"><input id="x-letterSpacing" data-field="letterSpacing" type="range" min="0" max="2.5" step="0.1" value="1.5"></div></div><div><div class="setting-row"><span>段落间距</span><output class="small-value" id="gapValue">35 px</output></div><div class="range-line"><input id="spacing" type="range" min="12" max="70" step="1" value="35"></div></div></div></details><details class="minor"><summary><span>正文对齐与分隔</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">正文对齐</div><div class="choice-row"><button type="button" class="choice" data-setting="align" data-option="justify">原稿</button><button type="button" class="choice" data-setting="align" data-option="left">左对齐</button><button type="button" class="choice" data-setting="align" data-option="center">居中</button></div></div><div><div class="setting-row">段落分隔</div><div class="choice-row"><button type="button" class="choice" data-setting="breakMode" data-option="none">无</button><button type="button" class="choice" data-setting="breakMode" data-option="line">细线</button><button type="button" class="choice" data-setting="breakMode" data-option="space">留白</button></div></div><div><div class="setting-row">排版密度</div><div class="choice-row"><button type="button" class="choice" data-setting="density" data-option="original">原稿</button><button type="button" class="choice" data-setting="density" data-option="compact">紧凑</button></div></div></div></details></div></details><details class="major"><summary><span class="idx">05</span><span class="section-label">场景与背景<small>ATMOSPHERE</small></span><span class="mark"></span></summary><div class="panel"><div class="setting-row"><span>动态落雪</span><button class="state-btn" id="snowToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>轻触振动</span><button type="button" class="state-btn" id="hapticToggle" aria-pressed="true">[ ON ]</button></div><details class="minor"><summary><span>背景美化</span><span class="mark"></span></summary><div class="sub-panel"><div class="setting-row"><span>场景背景</span><button class="state-btn" id="bgToggle" aria-pressed="true">[ ON ]</button></div><div class="setting-row"><span>背景颜色</span><input type="color" aria-label="背景颜色" data-field="paperColor" value="#f7f7f7"></div><div><div class="setting-row"><label for="x-wash">背景柔化</label><output class="small-value" data-read="wash" data-unit="%">92%</output></div><div class="range-line"><input id="x-wash" data-field="wash" type="range" min="0" max="100" step="1" value="92"></div></div><button type="button" class="plain-btn action-link" id="uploadBg">上传图片<span>[ + ]</span></button><input type="file" id="bgFile" accept="image/*" hidden><button type="button" class="plain-btn action-link" id="clearBg">清除背景图<span>[ + ]</span></button></div></details><details class="minor"><summary><span>地点与天气</span><span class="mark"></span></summary><div class="sub-panel"><div><label class="setting-row" for="placeEn">地点 / EN</label><input class="line-input" id="placeEn" value="SAPPORO / CAFE"></div><div><label class="setting-row" for="placeZh">地点 / 中文</label><input class="line-input" id="placeZh" value="札幌 / 咖啡馆"></div><div><label class="setting-row" for="weatherEn">天气 / EN</label><input class="line-input" id="weatherEn" value="-2°C / SNOW"></div><div><label class="setting-row" for="weatherZh">天气 / 中文</label><input class="line-input" id="weatherZh" value="-2℃ / 雪"></div></div></details></div></details><details class="major"><summary><span class="idx">06</span><span class="section-label">角色与头像<small>CHARACTER / PROFILE</small></span><span class="mark"></span></summary><div class="panel"><details class="minor"><summary><span>顶部头像与名字</span><span class="mark"></span></summary><div class="sub-panel"><div><div class="setting-row">头像显示</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarVisible" data-option="yes">显示</button><button type="button" class="choice" data-setting="avatarVisible" data-option="no">隐藏</button></div></div><div><div class="setting-row">头像形状</div><div class="choice-row"><button type="button" class="choice" data-setting="avatarShape" data-option="square">方形</button><button type="button" class="choice" data-setting="avatarShape" data-option="round">圆形</button></div></div><div><div class="setting-row"><label for="x-avatarSize">头像尺寸</label><output class="small-value" data-read="avatarSize" data-unit="px">36px</output></div><div class="range-line"><input id="x-avatarSize" data-field="avatarSize" type="range" min="22" max="60" step="1" value="36"></div></div><div><div class="setting-row"><label for="x-nameSize">角色名字号</label><output class="small-value" data-read="nameSize" data-unit="px">13px</output></div><div class="range-line"><input id="x-nameSize" data-field="nameSize" type="range" min="12" max="20" step="1" value="13"></div></div><div><div class="setting-row"><label for="x-infoGap">信息间距</label><output class="small-value" data-read="infoGap" data-unit="px">12px</output></div><div class="range-line"><input id="x-infoGap" data-field="infoGap" type="range" min="0" max="20" step="1" value="12"></div></div><div class="setting-row"><span>角色名字颜色</span><input type="color" aria-label="角色名字颜色" data-field="nameColor" value="#111111"></div><div class="setting-row"><span>头像边框颜色</span><input type="color" aria-label="头像边框颜色" data-field="frameColor" value="#c0c0c0"></div></div></details><button type="button" class="plain-btn action-link" id="resetAvatar">恢复默认头像与名字<span>[ RESET ]</span></button></div></details></div><footer class="drawer-foot"><span>OFFLINE / 10</span><button id="resetBtn">[ RESET ]</button></footer></aside>
+<dialog id="presetEdit" aria-label="文风预设">
+  <form class="edit-content" id="presetForm">
+    <div class="index-label">VOICE / PRESET</div>
+    <label for="presetName">名称</label><input id="presetName" class="line-input" maxlength="30" required>
+    <label for="presetPrompt">生成要求</label><textarea id="presetPrompt" class="line-input" maxlength="600" required></textarea>
+    <output id="presetFeedback" role="status" hidden></output>
+    <div class="edit-actions">
+      <button class="plain-btn" type="button" id="cancelPreset">[ 取消 ]</button>
+      <button class="plain-btn" type="button" id="deletePreset">[ 删除 ]</button>
+      <button class="plain-btn" id="savePreset">[ 保存 ]</button>
+    </div>
+  </form>
+</dialog>
+
   <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
     <textarea id="dateInput" rows="1" placeholder="写下你的行动与台词……" aria-label="写下你的行动与台词"></textarea>
@@ -2625,12 +2655,33 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
     window.__dateWopts = {
         get: function () { return writingOpts; },
         set: function (k, v) { writingOpts[k] = v; saveWritingOpts(); if (typeof applyReadingStyle === 'function') applyReadingStyle(); },
-        setList: function (list, i, k, v) { if (writingOpts[list] && writingOpts[list][i]) { writingOpts[list][i][k] = v; saveWritingOpts(); } },
-        addList: function (list) {
-            var arr = writingOpts[list] || (writingOpts[list] = []);
-            var n = arr.length + 1;
-            arr.push({ id: list + '-n' + Date.now(), name: '预设 ' + n, prompt: '', selected: arr.every(function (x) { return !x.selected; }) });
-            saveWritingOpts();
+        voicePreset: function (list, id, action, values) {
+            if (list !== 'replyStyles' && list !== 'characterStyles') return false;
+            var scope = window.__MAO_ACCOUNT_SCOPE__;
+            if (scope !== sceneAccountScope || (scope && !scope.ready)) return false;
+            var previous = writingOpts[list];
+            var arr = previous.map(function(x){ return Object.assign({},x); });
+            var item = arr.find(function(x){ return x.id === id; });
+            if (action === 'save') {
+                var name = values.name.trim(), prompt = values.prompt.trim();
+                if (!name || !prompt || name.length > 30 || prompt.length > 600) return false;
+                if (id === null && arr.length < 30) {
+                    var nextId = list + '-n' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7);
+                    arr.forEach(function(x){ x.selected = false; });
+                    arr.push({id:nextId,name:name,prompt:prompt,selected:true});
+                } else if (item) { item.name = name; item.prompt = prompt; }
+                else return false;
+            } else if (action === 'select' && item) {
+                arr.forEach(function(x){ x.selected = x.id === id; });
+            } else if (action === 'delete' && item && arr.length > 1) {
+                arr = arr.filter(function(x){ return x.id !== id; });
+                if (item.selected) arr[0].selected = true;
+            } else return false;
+            writingOpts[list] = arr;
+            try { localStorage.setItem(WOPT_KEY, JSON.stringify(writingOpts)); }
+            catch (_) { writingOpts[list] = previous; return false; }
+            renderStylePresetList(list === 'replyStyles' ? 'user' : 'character');
+            return true;
         }
     };
     function wordRangeText(wb) {
@@ -4611,7 +4662,7 @@ window.__dateRoleSnow = (function(){
     if (wrap) {
       wrap.style.gap = S.infoGap + 'px';
       var nm = wrap.querySelector('.top-name');
-      if (nm) { nm.style.fontSize = S.nameSize + 'px'; nm.style.color = S.nameColor; }
+      if (nm) { nm.style.setProperty('font-size', S.nameSize + 'px', 'important'); nm.style.setProperty('color', S.nameColor, 'important'); }
     }
     document.querySelectorAll('.v5-scene [data-setting]').forEach(function (b) {
       var k = b.dataset.setting;
@@ -4733,22 +4784,62 @@ window.__dateRoleSnow = (function(){
     var spEl = $('spacing'); if (spEl && w.paragraphGap != null) { spEl.value = Math.round((Number(w.paragraphGap) / 0.9) * 35); var gv = $('gapValue'); if (gv) gv.textContent = spEl.value + ' px'; }
     var wcInit = $('wordCount'); if (wcInit && w.wordBase != null) syncWordLengthUI(w.wordBase);
   }
+  var presetEdit = $('presetEdit'), presetEditing = null, presetOpener = null;
+  function openPreset(list, item, trigger) {
+    if (!bridge || !presetEdit || presetEdit.open) return;
+    var count = bridge.get()[list].length;
+    if (!item && count >= 30) return;
+    $('presetFeedback').hidden = true;
+    presetEditing = {list:list,id:item ? item.id : null};
+    presetOpener = trigger;
+    $('presetName').value = item ? item.name : '';
+    $('presetPrompt').value = item ? item.prompt : '';
+    $('deletePreset').hidden = !item || count <= 1;
+    presetEdit.showModal();
+    $('presetName').focus();
+  }
+  presetEdit.addEventListener('close', function() {
+    var active = presetEditing, openedBy = presetOpener;
+    presetEditing = presetOpener = null;
+    if (openedBy && openedBy.isConnected) openedBy.focus({preventScroll:true});
+    else if (active) $(active.list === 'replyStyles' ? 'addMy' : 'addChar').focus({preventScroll:true});
+  });
+  $('cancelPreset').onclick = function(){ presetEdit.close(); };
+  function presetSaveFailed() {
+    var error=$('presetFeedback'); error.textContent='无法保存文风预设，请确认当前账号和储存空间后再试。'; error.hidden=false;
+  }
+  $('deletePreset').onclick = function() {
+    if (!presetEditing || !confirm('删除此文风预设？')) return;
+    if (bridge.voicePreset(presetEditing.list,presetEditing.id,'delete')) { renderAll(); presetEdit.close(); } else presetSaveFailed();
+  };
+  $('presetForm').onsubmit = function(e) {
+    e.preventDefault();
+    var name = $('presetName'), prompt = $('presetPrompt');
+    if (!name.value.trim()) { name.focus(); return; }
+    if (!prompt.value.trim()) { prompt.focus(); return; }
+    if (presetEditing && bridge.voicePreset(presetEditing.list,presetEditing.id,'save',{name:name.value,prompt:prompt.value})) {
+      renderAll(); presetEdit.close();
+    } else presetSaveFailed();
+  };
   function renderPresets(holderId, list) {
     var h = $(holderId); if (!h || !bridge) return;
-    var arr = bridge.get()[list] || []; h.innerHTML = '';
-    arr.forEach(function (it, i) {
-      var d = document.createElement('details'); d.className = 'minor';
-      d.innerHTML = '<summary><span>' + it.name + (it.selected ? ' ·' : '') + '</span><span class="mark"></span></summary><div class="sub-panel"><textarea class="line-input" rows="3"></textarea></div>';
-      var ta = d.querySelector('textarea'); ta.value = it.prompt;
-      ta.onchange = function () { bridge.setList(list, i, 'prompt', ta.value); };
-      var sm = d.querySelector('summary');
-      sm.onclick = function (e) { e.preventDefault(); bridge.setList(list, i, 'selected', true); renderAll(); };
-      h.appendChild(d);
+    var arr = bridge.get()[list] || []; h.replaceChildren();
+    var add=$(list==='replyStyles'?'addMy':'addChar'); add.disabled=arr.length>=30;
+    add.title=add.disabled?'已达到 30 套上限':'';
+    arr.forEach(function (it) {
+      var row=document.createElement('div'), name=document.createElement('button'), edit=document.createElement('button');
+      row.className='preset-item'; name.className='preset-name'; name.type=edit.type='button';
+      name.textContent=it.name; name.setAttribute('aria-pressed',String(it.selected));
+      name.onclick=function(){ if(bridge.voicePreset(list,it.id,'select')) {
+        h.querySelectorAll('.preset-name').forEach(function(b){ b.setAttribute('aria-pressed',String(b===name)); });
+      } };
+      edit.textContent='[ EDIT ]'; edit.setAttribute('aria-label','编辑文风预设 '+it.name);
+      edit.onclick=function(){openPreset(list,it,edit);};
+      row.append(name,edit);h.append(row);
     });
   }
   function renderAll() { renderPresets('myPresets', 'replyStyles'); renderPresets('charPresets', 'characterStyles'); }
-  var addMy = $('addMy'); if (addMy) addMy.onclick = function () { if (bridge) { bridge.addList('replyStyles'); renderAll(); } };
-  var addChar = $('addChar'); if (addChar) addChar.onclick = function () { if (bridge) { bridge.addList('characterStyles'); renderAll(); } };
+  ['addMy','addChar'].forEach(function(id){ $(id).onclick=function(){openPreset(id==='addMy'?'replyStyles':'characterStyles',null,this);}; });
   clickIf('uploadBg', 'bgImageBtn'); clickIf('clearBg', 'bgClearBtn');
   var rb = $('resetBtn'); if (rb) rb.onclick = function () { if (confirm('恢复默认设置？')) {
     S = Object.assign({}, D); window.__dateRoleSnow.set(S.snow); save(); applyScene(); renderAll();
@@ -4760,6 +4851,10 @@ window.__dateRoleSnow = (function(){
     }
     applyScene(); syncV5ChoicesFromBridge();
   } };
+  $('resetAvatar').onclick = function () {
+    ['avatarVisible','avatarShape','avatarSize','nameSize','infoGap','nameColor','frameColor'].forEach(function(k){ S[k] = D[k]; });
+    save(); applyScene();
+  };
   var opened = false;
   function setDrawer(on) {
     if (opened === on) return; opened = on;
