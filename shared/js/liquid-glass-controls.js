@@ -6,7 +6,7 @@
   var STORAGE_KEY = 'maomao_liquid_glass_settings';
   var DEFAULTS = { style: 'clear', hue: 180, tone: 9, appearance: 'light', blur: 24, iconSize: 'medium' };
   var STYLES = [
-    { key: 'default', label: '默认', note: 'Default' },
+    { key: 'default', label: '普通', note: 'Default' },
     { key: 'dark', label: '深色', note: 'Dark' },
     { key: 'clear', label: '透明', note: 'Clear' },
     { key: 'tinted', label: '色调', note: 'Tinted' }
@@ -28,7 +28,8 @@
       tone: Math.round(clamp(raw.tone == null ? DEFAULTS.tone : raw.tone, 0, 100)),
       appearance: appearance,
       blur: Math.round(clamp(raw.blur == null ? DEFAULTS.blur : raw.blur, 0, 40)),
-      iconSize: ['small', 'medium', 'large'].indexOf(raw.iconSize) >= 0 ? raw.iconSize : DEFAULTS.iconSize
+      iconSize: ['small', 'medium', 'large'].indexOf(raw.iconSize) >= 0 ? raw.iconSize : DEFAULTS.iconSize,
+      iconSizeCustom: raw.iconSizeCustom === true
     };
   }
 
@@ -66,8 +67,10 @@
   }
 
   function syncControls() {
+    var effectiveStyle = document.documentElement.getAttribute('data-theme') === 'liquid-glass'
+      ? state.style : 'default';
     document.querySelectorAll('[data-lg-style]').forEach(function (node) {
-      var active = node.getAttribute('data-lg-style') === state.style;
+      var active = node.getAttribute('data-lg-style') === effectiveStyle;
       node.classList.toggle('selected', active);
       node.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
@@ -195,6 +198,8 @@
     root.setAttribute('data-icon-style', state.style);
     root.setAttribute('data-icon-appearance', state.appearance);
     root.setAttribute('data-icon-size', state.iconSize);
+    if (state.iconSizeCustom) root.setAttribute('data-mao-icon-size-custom', '');
+    else root.removeAttribute('data-mao-icon-size-custom');
     root.setAttribute('data-icon-color', 'rgb(' + rgb + ')');
     root.style.setProperty('--lg-icon-glyph-color', 'rgb(' + rgb + ')');
     root.setAttribute('data-glass-tint', 'hue-' + state.hue);
@@ -297,12 +302,18 @@
       var styleButton = target.closest('[data-lg-style]');
       if (styleButton) {
         state.style = styleButton.getAttribute('data-lg-style');
-        applySettings(true);
+        if (state.style === 'default' || document.documentElement.getAttribute('data-theme') === 'liquid-glass') {
+          applySettings(true);
+        } else {
+          // Viewing this panel does not opt in; an explicit glass choice does.
+          activateGlassTheme();
+        }
         return;
       }
       var sizeButton = target.closest('[data-lg-size]');
       if (sizeButton) {
         state.iconSize = sizeButton.getAttribute('data-lg-size');
+        state.iconSizeCustom = true;
         applySettings(true);
         return;
       }
@@ -323,9 +334,14 @@
     });
   }
 
+  var panelRequest = 0;
   function openPanel() {
+    var request = ++panelRequest;
+    if (window.MAOMAOTheme && window.MAOMAOTheme.deferDesktopControls &&
+        window.MAOMAOTheme.deferDesktopControls(function () {
+          if (request === panelRequest) openPanel();
+        })) return;
     if (!document.getElementById('liquidGlassControls')) buildPanel();
-    activateGlassTheme();
     var panel = document.getElementById('liquidGlassControls');
     if (!panel) return;
     panel.style.display = 'flex';
@@ -337,6 +353,7 @@
   }
 
   function closePanel() {
+    panelRequest += 1;
     var panel = document.getElementById('liquidGlassControls');
     if (!panel) return;
     panel.classList.remove('open');
