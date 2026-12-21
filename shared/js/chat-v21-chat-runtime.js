@@ -8,6 +8,8 @@
 
   var NS = global.MaoV21Chat = { version: 1 };
   var current = null;
+  var ROLE_PAYMENT_TTL_MS = 24 * 60 * 60 * 1000;
+  var rolePaymentExpiryTimer = 0;
   // 生成锁与流式草稿按会话隔离：A 会话在途请求不阻塞 B 会话，也不把临时气泡画进 B。
   var busyCountByConversation = Object.create(null);
   var paintTimerByConversation = Object.create(null);
@@ -861,6 +863,11 @@
       if (message.paymentId) view.paymentId = message.paymentId;
       view.opened = !!message.opened;
       view.packetStatus = message.packetStatus;
+      if (current && current.type === 'role' && !view.opened && (message.recipientRoleId ||
+          (message.role === 'user' && message.senderId === 'user' && Number.isFinite(message.expiresAt)))) {
+        if (Number(message.expiresAt) <= Date.now()) view.packetStatus = 'expired';
+        else if (message.packetStatus === '待领取') view.packetStatus = '未领取';
+      }
       if (message.shares != null) view.shares = Number(message.shares);
       if (message.remainingShares != null) view.remainingShares = Number(message.remainingShares);
       if (message.remainingAmount != null) view.remainingAmount = Number(message.remainingAmount);
@@ -911,6 +918,8 @@
       views: views, length: views.length, hearts: turnHearts
     };
     if (!streaming) { resolveStickers(views, additions); resolveChatMedia(views, additions); }
+    if (state.page === 'chat' && current.type === 'role') scheduleRolePaymentExpiry(rawList, current);
+    else if (rolePaymentExpiryTimer) { global.clearTimeout(rolePaymentExpiryTimer); rolePaymentExpiryTimer = 0; }
     if (state.page === 'chat' && typeof global.renderChat === 'function') {
       if (canAppend) global.renderChat({ from: from, follow: options.follow === true });
       else {
@@ -2505,7 +2514,7 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
-  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo'];
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'receive_payment'];
 
   function actionJournal(conversationId, entry) {
     try {
@@ -2983,6 +2992,13 @@
           return String(message.mid || '') !== String(regenTarget.mid || '');
         });
       }
+      var receiptTarget = null;
+      if (!regenTarget && !options.autoChat && !options.retryMid && conversation.type === 'role') {
+        var mostRecentRoleCard = history.slice(-12).reverse().find(function (item) {
+          return item && item.recipientRoleId === generationCid && item.role === 'user';
+        });
+        if (pendingRolePayment(mostRecentRoleCard, generationCid, Date.now())) receiptTarget = mostRecentRoleCard;
+      }
       var group = null;
       var speaker = null;
       var speakerName = current.name;
@@ -2997,7 +3013,7 @@
         speaker = groupMemberProfile(group, member);
         speakerName = speaker.displayName || speaker.name || member.name || '群成员';
       } else {
-        speaker = current.entity || findCharacter(current.id);
+        speaker = receiptTarget ? findCharacter(current.id) : (current.entity || findCharacter(current.id));
         if (!speaker) throw new Error('CHARACTER_NOT_FOUND');
         speakerName = speaker.name || current.name;
       }
@@ -3028,6 +3044,16 @@
       }
       var explicitPlan = actionSource && !options.groupFollowup
         ? planExplicitAction(actionSource.text || '', { group: conversation.type === 'group' }) : null;
+      if (explicitPlan) receiptTarget = null;
+      if (receiptTarget) {
+        context.system += '\n\n[本轮唯一可处理的虚拟收款卡]' +
+          '\n这是用户发给你本人、尚未领取的应用内' + (receiptTarget.type === 'packet' ? '红包' : '转账') +
+          '，金额 ¥' + Number(receiptTarget.amount).toFixed(2) + '。请按真实角色人设、关系与当前话题自己决定，并非必须收。' +
+          '\n只有确定接收时，整个回复只输出这一个 JSON，不加正文、不加其他动作：' +
+          JSON.stringify({ type: 'receive_payment', targetMid: receiptTarget.mid, decision: 'accept' }) +
+          '\n确定拒绝可按角色口吻自然说明；若要正式标记拒绝，则只输出同一个 JSON，把 decision 改为 decline。' +
+          '不确定就正常聊天，不输出收款动作。不要在普通聊天中假装已领，也不要再领其他卡片。';
+      }
       var actionKey = !regenTarget && actionSource && actionSource.mid ?
         JSON.stringify(conversation.type === 'group' && options.groupFollowup
           ? [generationCid, actionSource.mid, 'group', String(speaker.id), Number(options.groupAutoDepth) || 0]
@@ -3165,8 +3191,27 @@
       }
       var streamResult = result.streamResult || {};
       var rawFullText = String(streamResult.fullText || paintTextByConversation[generationCid] || '').trim();
+      // Unlike sending actions, acceptance must be a single strict JSON result.
+      // Mixed prose (including a refusal), nested/loose JSON and other targets never commit.
+      var receiptDecision = streamResult.ok && receiptTarget && parseRolePaymentDecision(rawFullText, receiptTarget.mid);
+      if (receiptDecision) {
+        var roleReceipt = await settleRolePayment(conversation, generationAccountId, receiptTarget, receiptDecision);
+        clearPaint(conversation, false);
+        if (roleReceipt && roleReceipt.receipt) { feedback('receive'); return roleReceipt.receipt; }
+        return null;
+      }
       var extraction = extractActionWires(rawFullText);
-      var wireResults = extraction.actions.map(function (item) {
+      function isRoleReceiptWire(item) {
+        return String(item.wire && item.wire.type || '').toLowerCase() === 'receive_payment';
+      }
+      if (streamResult.ok && !extraction.text && extraction.actions.length &&
+          extraction.actions.every(isRoleReceiptWire)) {
+        clearPaint(conversation, false);
+        return null;
+      }
+      var wireResults = extraction.actions.filter(function (item) {
+        return !isRoleReceiptWire(item);
+      }).map(function (item) {
         var validated = validateActionWire(item.wire);
         var type = validated.action ? (validated.action.type || validated.action.kind) : String(item.wire && item.wire.type || 'unknown').toLowerCase();
         if (type === 'redpacket') type = 'packet';
@@ -4163,48 +4208,103 @@
     if (!message.text && message.type === 'voice') {
       message.text = String(message.duration || message.voiceDuration || 0) + ' SEC';
     }
+    if (owner.type === 'role' && (message.type === 'packet' || message.type === 'transfer')) {
+      var amount = parseActionAmount(message.amount);
+      if (amount == null) return { ok: false, code: 'INVALID_PAYMENT' };
+      message.amount = amount;
+      message.senderId = 'user';
+      message.recipientRoleId = String(owner.id);
+      message.paymentId = 'outgoing_' + String(message.mid);
+      message.expiresAt = message.time + ROLE_PAYMENT_TTL_MS;
+      message.packetStatus = '待领取';
+      message.opened = false;
+      message.claims = [];
+      if (message.type === 'packet') {
+        message.shares = message.remainingShares = 1;
+        message.totalAmount = message.remainingAmount = amount;
+      }
+    }
     try {
       await appendMessages(owner.id, [message]);
-      NS.refresh();
-      if (owner.type === 'role' && message.type === 'packet') {
-        global.setTimeout(function () { claimRolePacket(owner, account, message.mid).catch(function () {}); }, 900);
-      }
+      if (current === owner && accountIdNow() === account) NS.refresh();
       return { ok: true, message: message };
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
     }
   };
 
-  // Single-role outgoing packet: only its actual recipient may claim it,
-  // and claiming never credits the sender or touches the wallet a second time.
-  async function claimRolePacket(owner, account, mid) {
+  function pendingRolePayment(card, roleId, now) {
+    return !!card && card.role === 'user' && card.senderId === 'user' && card.recipientRoleId === roleId &&
+      (card.type === 'packet' || card.type === 'transfer') && typeof card.mid === 'string' &&
+      card.paymentId === 'outgoing_' + card.mid && !card.opened && card.packetStatus === '待领取' &&
+      !card.recipientDecision && Number.isFinite(card.expiresAt) && now < card.expiresAt &&
+      parseActionAmount(card.amount) !== null && Array.isArray(card.claims) && !card.claims.length &&
+      (card.type !== 'packet' || (card.shares === 1 && card.remainingShares === 1));
+  }
+
+  function scheduleRolePaymentExpiry(list, owner) {
+    if (rolePaymentExpiryTimer) { global.clearTimeout(rolePaymentExpiryTimer); rolePaymentExpiryTimer = 0; }
+    var now = Date.now(), next = Infinity;
+    list.forEach(function (item) {
+      if (item && item.role === 'user' && item.senderId === 'user' && (item.type === 'packet' || item.type === 'transfer') && !item.opened &&
+          Number.isFinite(item.expiresAt) && item.expiresAt > now) next = Math.min(next, item.expiresAt);
+    });
+    if (!Number.isFinite(next)) return;
+    var account = accountIdNow();
+    rolePaymentExpiryTimer = global.setTimeout(function () {
+      rolePaymentExpiryTimer = 0;
+      if (current === owner && accountIdNow() === account && viewingConversation(owner.id)) NS.refresh({ preserveScroll: true });
+    }, Math.min(2147483647, Math.max(1, next - now)));
+  }
+
+  function parseRolePaymentDecision(response, targetMid) {
+    if (typeof response !== 'string' || response.length > 400) return null;
+    var wire;
+    try { wire = JSON.parse(response); } catch (_) { return null; }
+    if (!wire || Array.isArray(wire) || typeof wire !== 'object' || Object.keys(wire).length !== 3 ||
+        wire.type !== 'receive_payment' || wire.targetMid !== targetMid ||
+        (wire.decision !== 'accept' && wire.decision !== 'decline')) return null;
+    // JSON.parse alone accepts repeated keys. An ambiguous decision is not authorization.
+    if ((response.match(/"(?:type|targetMid|decision)"\s*:/g) || []).length !== 3) return null;
+    return wire.decision;
+  }
+
+  async function settleRolePayment(owner, account, offered, decision) {
+    var id = String(owner.id), scope = global.__MAO_ACCOUNT_SCOPE__;
     function owns() {
       return current === owner && owner.type === 'role' && accountIdNow() === account &&
-        !NS.chatSettings(owner.id).blocked && !!findCharacter(owner.id);
+        (!scope || (global.__MAO_ACCOUNT_SCOPE__ === scope && scope.ready === true && String(scope.accountId) === account)) &&
+        !NS.chatSettings(id).blocked && !!findCharacter(id);
     }
-    if (!owns()) return null;
-    var history = loadRaw(owner.id);
-    var index = mid ? history.findIndex(function (m) { return m.mid === mid; }) : history.length - 1;
-    var card = history[index];
-    if (!card || card.role !== 'user' || card.type !== 'packet' || !card.paymentId ||
-        card.senderId !== 'user' || card.opened || card.remainingShares !== 1 ||
-        (Array.isArray(card.claims) && card.claims.length)) return null;
-    var amount = Number(card.amount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 99999) return null;
-    var role = findCharacter(owner.id);
-    var name = String(role.name || owner.name);
-    var updated = Object.assign({}, card, { opened: true, packetStatus: '已领取',
-      remainingShares: 0, remainingAmount: 0, claims: [{ memberId: String(owner.id),
-        name: name, isUser: false, amount: amount, at: Date.now(), claimId: card.paymentId + ':recipient' }] });
-    var next = history.slice();
-    next[index] = updated;
-    var receipt = { mid: uid('mid_'), role: 'system', type: 'sys',
-      text: name + '领取了我的红包', time: Date.now() };
-    next.push(receipt);
-    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(owner.id, history, next);
-    if (!saved || !saved.ok) return null;
-    if (owns()) NS.refresh();
-    return receipt;
+    function stillValid() { return owns() && Date.now() < offered.expiresAt; }
+    if (!stillValid() || !global.ChatHistoryAtomic || !global.ChatHistoryAtomic.replaceIfUnchanged) return null;
+    for (var retry = 0; retry < 2; retry++) {
+      if (!stillValid()) return null;
+      var history = loadRaw(id), index = history.findIndex(function (item) { return item && item.mid === offered.mid; });
+      var card = history[index];
+      if (!pendingRolePayment(card, id, Date.now()) || card.type !== offered.type || card.amount !== offered.amount ||
+          card.expiresAt !== offered.expiresAt || card.paymentId !== offered.paymentId) return null;
+      var receiptMid = 'mid_role_received_' + card.mid;
+      if (history.some(function (item) { return item && item.mid === receiptMid; })) return null;
+      var now = Date.now(), receipt = null, role = findCharacter(id);
+      if (!role) return null;
+      var name = String(role.name || owner.name);
+      var update = Object.assign({}, card, { recipientDecision: decision });
+      if (decision === 'accept') {
+        Object.assign(update, { opened: true, packetStatus: '已领取', remainingShares: 0, remainingAmount: 0,
+          claims: [{ memberId: id, name: name, isUser: false, amount: card.amount, at: now,
+            claimId: card.paymentId + ':recipient' }] });
+        receipt = { mid: receiptMid, role: 'system', type: 'sys', time: now,
+          rolePaymentReceiptFor: card.mid, text: name + '领取了我的' + (card.type === 'packet' ? '红包' : '转账') };
+      }
+      var next = history.slice();
+      next[index] = update;
+      if (receipt) next.splice(index + 1, 0, receipt);
+      var result = await global.ChatHistoryAtomic.replaceIfUnchanged(id, history, next, undefined, stillValid);
+      if (result && result.ok) return { receipt: receipt };
+      if (!result || !result.error || result.error.code !== 'CONFLICT') return null;
+    }
+    return null;
   }
 
   // 第四轮：红包/转账领取状态持久化（原子写回 chat_history，刷新/重进后保持一致；重复领取直接拒绝）
@@ -4508,7 +4608,11 @@
     var interactive = ['packet', 'transfer', 'groupInvite', 'group_poll', 'poll', 'group_chain', 'chain',
       'gift', 'family', 'gameResult', 'todo', 'privateHint'];
     var copy;
-    if (interactive.indexOf(source.type) >= 0) {
+    if (source.rolePaymentReceiptFor) {
+      // Forwarding preserves readable text, never presents a receipt as
+      // an authenticated system event in a different conversation.
+      copy = { type: 'text', text: messagePlainText(source) };
+    } else if (interactive.indexOf(source.type) >= 0) {
       var plain = '';
       if (source.type === 'packet') plain = '[ 红包 ] ' + String(source.text || '');
       else if (source.type === 'transfer') plain = '[ 转账 ] ' + String(source.text || '');
@@ -4526,7 +4630,7 @@
       ['hiddenInV21', 'favorite', 'favoritedAt', 'translation', 'translationLanguage', 'translationHidden',
         'translationAt', 'innerVoice', 'heartCleared', 'sendFailed', 'sendFailedReason', 'retriedAt', 'editedAt', 'recalledAt',
         'turnId', 'bubbleIndex', 'bubbleCount', 'senderName', 'senderId', 'sendState', 'delivery',
-        'packetStatus', 'opening', 'opened', 'memberId', 'meta'].forEach(function (key) { delete copy[key]; });
+        'packetStatus', 'opening', 'opened', 'memberId', 'meta', 'recipientRoleId', 'recipientDecision', 'expiresAt', 'rolePaymentReceiptFor'].forEach(function (key) { delete copy[key]; });
     }
     copy.mid = uid('mid_');
     copy.role = 'user';
@@ -4543,10 +4647,6 @@
 
   NS.generate = async function () {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
-    try {
-      var claim = await claimRolePacket(current, accountIdNow());
-      if (claim) return { ok: true, reply: claim };
-    } catch (_) { /* Fall back to the normal generation path if no local claim committed. */ }
     if (!aiConfig().apiKey) return { ok: false, code: 'MISSING_API_KEY' };
     try {
       var reply = await runGeneration({ text: '' });

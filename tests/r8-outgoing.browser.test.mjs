@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { withChat } from './helpers/r8-chat.mjs';
-await withChat([],async ({page})=>{
+const responses=[];
+await withChat(responses,async ({page,requests})=>{
   await page.locator('#plusBtn').tap();
   await page.locator('#matrixGrid [onclick="matrixAction(9)"]').tap();
   await page.locator('#moneyAmount').fill('12.34');
   await page.locator('#r4MoneyNote').fill('祝福');
   await page.locator('#overlay [onclick*="v21R4SendMoney"]').tap();
   await page.locator('#chatStream button.packet').waitFor();
+  await page.waitForTimeout(1100);
+  assert.equal(requests.length,0);
+  assert.equal(await page.getByText('林深领取了我的红包', { exact: true }).count(),0);
+  const savedBefore=await page.evaluate(()=>JSON.parse(localStorage.chat_history_A).find(m=>m.type==='packet'));
+  assert.equal(savedBefore.opened,false);
+  assert.equal(savedBefore.claims.length,0);
+  responses.push(JSON.stringify({type:'receive_payment',targetMid:savedBefore.mid,decision:'accept'}));
+  await page.getByRole('button',{name:'生成回复',exact:true}).tap();
   await page.getByText('林深领取了我的红包', { exact: true }).waitFor();
   await page.reload();
   await page.locator('#chatStream button.packet').waitFor();

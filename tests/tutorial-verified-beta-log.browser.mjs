@@ -20,7 +20,8 @@ const topics = [
   ['文字互动', 'beta-call-persona', /主动挂断后回到同一聊天/],
   ['DOCX', 'beta-role-docx', /本机读取正文/],
   ['不因互动重载', 'beta-moments-stable-avatar', /保留原来的头像和评论输入/],
-  ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/]
+  ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/],
+  ['单聊红包与转账', 'beta-role-payment-receipt', /未领取.*领取回执.*24 小时未领.*已过期/]
 ];
 try {
   const context = await browser.newContext({
@@ -44,9 +45,9 @@ try {
   await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /主动挂断后回到同一聊天/);
+  assert.match(await activeText.textContent(), /未领取.*领取回执/);
   const logRows = page.locator('#view-log .acc-item');
-  assert.equal(await logRows.count(), 15, 'four current changes, nine earlier verified notes and two original guides');
+  assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
   const notes = (await logRows.allTextContents()).slice(0, 4).join(' ');
   assert.doesNotMatch(notes, /iPhone.*设置|通话优化|正式版已发布/);
