@@ -131,12 +131,15 @@
     if (inviteRingTimer !== null) { clearInterval(inviteRingTimer); inviteRingTimer = null; }
   }
 
-  function start(mode, character) {
+  function start(mode, character, groupAdapter) {
     var isGroupCall = mode === 'group' || mode === 'group-video';
     var type = mode === 'video' || mode === 'group-video' ? 'video' : 'voice';
     if (!character || !character.id) return false;
-    var groupData = isGroupCall ? readGroupData(character.id) : null;
-    var groupParticipants = isGroupCall ? resolveGroupParticipants(groupData) : [];
+    var formalGroup=isGroupCall&&groupAdapter;
+    if(formalGroup&&!groupAdapter.valid())return false;
+    var groupData=isGroupCall&&!formalGroup?readGroupData(character.id):null;
+    var groupParticipants=formalGroup?groupAdapter.participants():(isGroupCall?resolveGroupParticipants(groupData):[]);
+    function historyForCall(){return formalGroup?groupAdapter.history():readHistory();}
 
     if (activeSession) {
       activeSession.open();
@@ -152,7 +155,7 @@
     var roleAvatar = character.avatar || character.avatarUrl || '';
     var myName = String(profile.nickname || '我');
     var myAvatar = profile.avatar || '';
-    var historyStart = readHistory().length;
+    var historyStart = historyForCall().length;
     var connected = false;
     var finished = false;
     var sending = false;
@@ -384,6 +387,14 @@
     createAvatar(layer.querySelector('[data-self-avatar]'), myAvatar, myName);
     if (isGroupCall) {
       layer.querySelector('.maomao-call-kicker').textContent = 'MAOMAO / GROUP CALL';
+      if(formalGroup){
+        var avatarTop=document.createElement('span');
+        avatarTop.className='maomao-call-group-header-avatar';
+        avatarTop.setAttribute('data-group-header-avatar','');
+        avatarTop.setAttribute('aria-hidden','true');
+        createAvatar(avatarTop,roleAvatar,displayName);
+        titleEl.parentNode.insertBefore(avatarTop,titleEl);
+      }
       groupView.hidden = false;
       groupCount.textContent = groupParticipants.length + ' 位角色';
       var roster = groupParticipants.concat([{ id: '__self__', name: myName, avatar: safeImageSource(myAvatar), title: '你' }]);
@@ -412,12 +423,29 @@
     }
 
     function currentMessages() {
-      return readHistory().slice(historyStart).filter(function (item) {
-        return item && !item.silent && item.type !== 'call';
+      return historyForCall().slice(historyStart).filter(function (item) {
+        return item && !item.silent && item.type !== 'call' && (!formalGroup ||
+          (!item.hiddenInV21 && !item.deleted && !item.recalled && !item.privateRoleId && item.mode !== 'date' && (!item.type || item.type==='text')));
       });
     }
 
     function renderTranscript() {
+      if(formalGroup&&!groupAdapter.valid()){finish(true);return;}
+      if(formalGroup){
+        groupParticipants=groupAdapter.participants();
+        Array.prototype.forEach.call(groupGrid.querySelectorAll('[data-participant-id]'),function(tile){
+          var id=tile.getAttribute('data-participant-id');
+          if(id==='__self__')return;
+          var m=groupParticipants.find(function(p){return p.id===id;});
+          if(!m){tile.remove();return;}
+          var name=tile.querySelector('.maomao-call-group-name');
+          var avatar=tile.querySelector('.maomao-call-group-avatar');
+          if(name.textContent!==m.name){name.textContent=m.name;}
+          if(avatar.dataset.callSource!==(m.avatar||'')){
+            createAvatar(avatar,m.avatar,m.name);avatar.dataset.callSource=m.avatar||'';
+          }
+        });
+      }
       var messages = currentMessages().slice(-36);
       transcriptEl.replaceChildren();
       if (!messages.length) {
@@ -435,16 +463,17 @@
         row.className = 'maomao-call-message' + (mine ? ' is-mine' : '') + (message.isError ? ' is-error' : '');
         var meta = document.createElement('span');
         meta.className = 'maomao-call-message-meta';
-        var speakerName = String(message.name || '');
-        if (isGroupCall && !mine && !message.isError && message.memberId != null) {
-          var matchedSpeaker = groupParticipants.find(function (participant) { return participant.id === String(message.memberId); });
+        var speakerName=formalGroup?'群成员':String(message.name||'');
+        var memberId=message.memberId!=null?message.memberId:(formalGroup?message.senderId:null);
+        if(isGroupCall&&!mine&&!message.isError&&memberId!=null){
+          var matchedSpeaker=groupParticipants.find(function(participant){return participant.id===String(memberId);});
           if (matchedSpeaker) speakerName = matchedSpeaker.name;
         }
         meta.textContent = message.isError ? '系统提示' : (mine ? '我' : (speakerName || displayName));
         var bubble = document.createElement('div');
         bubble.className = 'maomao-call-message-bubble';
         bubble.textContent = text || '暂时无法显示这条消息';
-        row.appendChild(meta);
+        if(!formalGroup||!mine) row.appendChild(meta);
         row.appendChild(bubble);
         transcriptEl.appendChild(row);
       });
@@ -459,12 +488,13 @@
           break;
         }
         var latestSpeakerId = latestSpeaker && latestSpeaker.memberId != null ? String(latestSpeaker.memberId) : '';
-        var latestSpeakerName = String(latestSpeaker && latestSpeaker.name || '');
+        var latestMember=formalGroup&&groupParticipants.find(function(p){return p.id===latestSpeakerId;});
+        var latestSpeakerName=formalGroup?(latestMember?.name||''):String(latestSpeaker&&latestSpeaker.name||'');
         Array.prototype.forEach.call(groupGrid.querySelectorAll('[data-participant-id]'), function (tile) {
           tile.classList.remove('is-speaking');
           var id = tile.getAttribute('data-participant-id');
           var match = groupParticipants.find(function (participant) { return participant.id === id; });
-          var isSpeaker = !!latestSpeaker && ((latestSpeakerId && id === latestSpeakerId) || (latestSpeakerName && match && match.name === latestSpeakerName));
+          var isSpeaker = !!latestSpeaker && ((latestSpeakerId && id === latestSpeakerId) || (!formalGroup && latestSpeakerName && match && match.name === latestSpeakerName));
           var role = tile.querySelector('.maomao-call-group-role');
           if (isSpeaker) {
             tile.classList.add('is-speaking');
@@ -494,6 +524,7 @@
     }
 
     function updateTimer() {
+      if(formalGroup&&!groupAdapter.valid()){finish(true);return;}
       if (connectedAt) duration = Math.max(0, Math.floor((Date.now() - connectedAt) / 1000));
       var shown = formatTime(duration);
       timerEl.textContent = shown;
@@ -536,6 +567,7 @@
         }
       };
       try {
+        if(formalGroup)return await groupAdapter.save(record);
         var history = readHistory();
         // Never mutate a potentially shared history array before persistence succeeds.
         var next = Array.isArray(history) ? history.concat([record]) : null;
@@ -559,18 +591,19 @@
       }
     }
 
-    function finish() {
+    function finish(stale) {
       if (finished) return;
       finished = true;
       if (connectTimer) global.clearTimeout(connectTimer);
       if (tickTimer) global.clearInterval(tickTimer);
       duration = connected ? Math.max(0, Math.floor((Date.now() - connectedAt) / 1000)) : 0;
-      addCallRecord().catch(function () {
+      if(!stale)addCallRecord().catch(function () {
         if (typeof showToast === 'function') showToast('通话记录保存失败');
       });
       layer.remove();
       mini.remove();
       global.document.removeEventListener('keydown', onKeydown);
+      if(formalGroup)global.removeEventListener('mao:conversation-open',verifyGroupCallOwner);
       activeSession = null;
     }
 
@@ -604,7 +637,8 @@
       event.preventDefault();
       var text = input.value.trim();
       if (!connected || !text || sending || finished) return;
-      if (typeof global.sendMsg !== 'function') {
+      if(formalGroup&&!groupAdapter.valid()){finish(true);return;}
+      if (!formalGroup && typeof global.sendMsg !== 'function') {
         stateEl.textContent = '聊天服务暂不可用';
         return;
       }
@@ -612,31 +646,32 @@
       sendButton.disabled = true;
       input.disabled = true;
       stateEl.textContent = '对方正在回复…';
-      var beforeSendCount = readHistory().length;
+      var beforeSendCount = historyForCall().length;
       var chatDraftInput = global.document.getElementById('chat-input');
       var savedChatDraft = chatDraftInput ? chatDraftInput.value : '';
       var request;
       try {
-        request = global.sendMsg({ text: text });
+        request=formalGroup?groupAdapter.send(text,function(){if(!finished)renderTranscript();}):global.sendMsg({text:text});
       } catch (error) {
         request = Promise.reject(error);
       }
       input.value = '';
       input.style.height = 'auto';
       var pending = request && typeof request.then === 'function' ? request : Promise.resolve();
-      pending.then(function () {
+      pending.then(function (result) {
         if (chatDraftInput && savedChatDraft && !chatDraftInput.value) {
           chatDraftInput.value = savedChatDraft;
           chatDraftInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
         if (finished) return;
-        var nextHistory = readHistory().slice(beforeSendCount);
+        if(formalGroup&&!groupAdapter.valid()){finish(true);return;}
+        var nextHistory = historyForCall().slice(beforeSendCount);
         var accepted = nextHistory.some(function (item) {
           return item && (item.role === 'user' || item.role === 'sent') && String(item.text || '').trim() === text;
         });
         var hasError = nextHistory.some(function (item) { return item && item.isError; });
         renderTranscript();
-        if (accepted) stateEl.textContent = '已连接 · 文字交流';
+        if (accepted || (formalGroup&&result?.persisted)) stateEl.textContent = '已连接 · 文字交流';
         else if (hasError) {
           stateEl.textContent = '聊天服务暂不可用，消息已保留';
           input.value = text;
@@ -681,6 +716,8 @@
       }
     });
 
+    function verifyGroupCallOwner(){if(formalGroup&&!groupAdapter.valid())finish(true);}
+    if(formalGroup)global.addEventListener('mao:conversation-open',verifyGroupCallOwner);
     global.document.addEventListener('keydown', onKeydown);
     activeSession = { open: open, minimize: minimize, finish: finish, element: layer };
 

@@ -23,6 +23,125 @@
     } catch (_) { return ''; }
   }
 
+  // Same account-scoped Music catalog; selection never calls a model or exports tracks.
+  function localRoleMusicCatalog() {
+    var rows = readJSON('music_local_tracks', []), seen = Object.create(null);
+    return (Array.isArray(rows) ? rows : []).filter(function (row) {
+      if (!row || !/^local_[A-Za-z0-9_-]{1,150}$/.test(row.id) || seen[row.id] ||
+          (row.source != null && row.source !== 'local') || typeof row.name !== 'string' || !row.name.trim()) return false;
+      seen[row.id] = true;
+      return true;
+    }).slice(0, 60).map(function (row) {
+      return { id: row.id, name: row.name.trim().slice(0, 120), artist: String(row.artist || '').slice(0, 80) };
+    });
+  }
+
+  function freshRoleMusicRequest(text) {
+    return /^(?:(?:那|好|好呀|好啊)[，,\s]*)?(?:(?:我们|咱们|跟我|陪我)\s*)?一起听(?:一首|会儿|一下)?歌(?:吧|呀|吗|好不好|可以吗)?[。！!？?~～]*$/.test(text);
+  }
+
+  var roleMusicPlay = null;
+  function stopRoleMusic() {
+    var old = roleMusicPlay;
+    roleMusicPlay = null;
+    if (old && old.observer) old.observer.disconnect();
+    if (old && old.audio) { old.audio.pause(); old.audio.removeAttribute('src'); }
+    if (old && old.url) global.URL.revokeObjectURL(old.url);
+  }
+  if (global.addEventListener) global.addEventListener('pagehide', stopRoleMusic);
+  if (global.document && global.document.addEventListener) global.document.addEventListener('visibilitychange', function () {
+    if (global.document.hidden) stopRoleMusic();
+  });
+  function readRoleMusicBlob(id) {
+    return new Promise(function (resolve, reject) {
+      // Open the existing storage at its current version; this path never creates a store.
+      var req = global.indexedDB.open('maomao-media-store');
+      req.onupgradeneeded = function () { req.transaction.abort(); };
+      req.onerror = function () { reject(req.error || new Error('MUSIC_STORE_UNAVAILABLE')); };
+      req.onblocked = function () { reject(new Error('MUSIC_STORE_BLOCKED')); };
+      req.onsuccess = function () {
+        var db = req.result;
+        try {
+          var tx = db.transaction('audio', 'readonly');
+          var get = tx.objectStore('audio').get(id);
+          get.onsuccess = function () { resolve(get.result && get.result.blob); };
+          get.onerror = function () { reject(get.error); };
+          tx.onabort = function () { db.close(); reject(tx.error); };
+          tx.oncomplete = function () { db.close(); };
+        } catch (e) { db.close(); reject(e); }
+      };
+    });
+  }
+  async function playRoleMusic(row, owner, account) {
+    stopRoleMusic();
+    var chatPage = global.document.querySelector('#p-chat');
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    var run = { id:row.mid, audio:null, url:'', belongs:null, observer:null, ready:false };
+    roleMusicPlay = run;
+    var belongs = function () {
+      return roleMusicPlay === run && current === owner && accountIdNow() === account &&
+        global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || scope.ready === true) &&
+        !!owner && owner.type === 'role' && !NS.chatSettings(owner.id).blocked &&
+        !global.document.hidden && !!chatPage && chatPage.getAttribute('aria-hidden') === 'false';
+    };
+    run.belongs = belongs;
+    if (chatPage && global.MutationObserver) {
+      run.observer = new global.MutationObserver(function () {
+        if (roleMusicPlay === run && !belongs()) stopRoleMusic();
+      });
+      run.observer.observe(chatPage,{attributes:true,attributeFilter:['aria-hidden']});
+    }
+    try {
+      if (!belongs()) { if (roleMusicPlay === run) stopRoleMusic(); return false; }
+      var trackId = row.music.trackId;
+      if (!localRoleMusicCatalog().some(function (track) { return track.id === trackId; })) throw Error('MUSIC_TRACK_GONE');
+      var blob = await readRoleMusicBlob(trackId);
+      if (!belongs()) { if (roleMusicPlay === run) stopRoleMusic(); return false; }
+      if (!localRoleMusicCatalog().some(function (track) { return track.id === trackId; }) ||
+          !(blob instanceof global.Blob) || !blob.size) throw Error('MUSIC_BLOB_MISSING');
+      run.url = global.URL.createObjectURL(blob);
+      run.audio = new global.Audio(run.url);
+      run.ready = true;
+      run.audio.addEventListener('ended', function () {
+        if (roleMusicPlay === run) { stopRoleMusic(); NS.refresh(); }
+      }, {once:true});
+      await run.audio.play();
+      if (!belongs()) { if (roleMusicPlay === run) stopRoleMusic(); return false; }
+      NS.refresh();
+      return true;
+    } catch (e) {
+      if (belongs()) {
+        if (e && e.name === 'NotAllowedError' && run.ready) {
+          // Keep the genuine stored audio ready so the user's next tap can
+          // invoke play synchronously in Safari's strict gesture window.
+          toast('浏览器需要你先点一下卡片上的播放');
+        } else {
+          stopRoleMusic();
+          toast('此歌曲暂时无法播放，请检查桌面音乐库');
+        }
+      } else if (roleMusicPlay === run) stopRoleMusic();
+      return false;
+    }
+  }
+  NS.isRoleMusicPlaying = function (mid) {
+    return !!(roleMusicPlay && roleMusicPlay.id === mid && roleMusicPlay.audio && !roleMusicPlay.audio.paused);
+  };
+  NS.toggleRoleMusic = function (mid) {
+    if (!current || current.type !== 'role') return;
+    if (roleMusicPlay && roleMusicPlay.id === mid && roleMusicPlay.ready && roleMusicPlay.belongs()) {
+      var run = roleMusicPlay;
+      if (NS.isRoleMusicPlaying(mid)) { run.audio.pause(); NS.refresh(); return; }
+      return run.audio.play().then(function () {
+        if (run.belongs()) NS.refresh();
+        else if (roleMusicPlay === run) stopRoleMusic();
+      }).catch(function () {
+        if (run.belongs()) toast('此歌曲未能播放，请再次点击或检查音乐库');
+      });
+    }
+    var row = loadRaw(current.id).find(function (m) { return m.mid === mid && m.role === 'assistant' && m.type === 'music_invite' && m.music && m.music.rolePicked === true; });
+    if (row) return playRoleMusic(row, current, accountIdNow());
+  };
+
   function isConversationBusy(id) {
     var key = String(id == null ? '' : id);
     return !!(key && (busyCountByConversation[key] || 0) > 0);
@@ -455,6 +574,7 @@
 
   NS.open = function (selection) {
     if (!selection || !selection.id) return null;
+    stopRoleMusic();
     var type = selection.type === 'group' ? 'group' : 'role';
     var entity = type === 'group' ? findGroup(selection.id) : findCharacter(selection.id);
     var name = String(selection.name || (entity && (entity.name || entity.groupName || entity.title)) || '聊天');
@@ -830,6 +950,8 @@
       view.text = String(musicData.trackName || musicData.name || message.trackName || message.text || '');
       view.artist = String(musicData.artist || message.artist || '');
       view.musicTrackId = String(musicData.trackId || '');
+      view.musicRolePicked = musicData.rolePicked === true && message.role === 'assistant';
+      view.musicPlaying = view.musicRolePicked && NS.isRoleMusicPlaying(message.mid);
       view.musicInvite = message.type === 'music_invite' || !!musicData.inviteId;
       view.inviteStatus = String(musicData.status || message.status || '');
     }
@@ -1540,6 +1662,9 @@
     if (!stream || !stream.ok) throw Error('CALL_REPLY_FAILED');
     var text = global.AIResponseParser.chatText(stream.fullText || '');
     text = global.ChatHeartPolicy.extractMarkers(text).text.trim();
+    // Role protocol emits memory metadata on its own final line. Calls do not
+    // consume it. Never strip inline/quoted dialogue or inspect user turns.
+    text = text.replace(/(?:^|\r?\n)[ \t]*(?:\[记住[:：][^\]\r\n]+\][ \t]*(?:\r?\n[ \t]*|$))+$/, '').trim();
     if (!text) throw Error('EMPTY_REPLY');
     return phase ? text.slice(0, 500) : text;
   };
@@ -2533,7 +2658,7 @@
     return !!member && !isGroupMemberMuted(member, Date.now()) && resolveGroupSettings(group).allowRoleActions;
   }
 
-  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'receive_payment'];
+  var ACTION_WIRE_TYPES = ['transfer', 'packet', 'redpacket', 'call', 'moment', 'location', 'gift', 'family', 'anniversary', 'music', 'narration', 'photo', 'voice', 'receive_payment'];
 
   function actionJournal(conversationId, entry) {
     try {
@@ -2756,7 +2881,15 @@
       var hintMatch = trimmed.match(/["']?type["']?\s*[:：]\s*["']?([a-zA-Z_]+)/i);
       var hint = hintMatch ? String(hintMatch[1]).toLowerCase() : '';
       if (ACTION_WIRE_TYPES.indexOf(hint) < 0) return false;
-      var obj = looseActionFromBlock(trimmed, hint);
+      // Simulated voice accepts only strict JSON on a standalone line, never quoted examples.
+      var obj;
+      if (hint === 'voice') {
+        var before = source.slice(source.lastIndexOf('\n', start - 1) + 1, start);
+        var nextLine = source.indexOf('\n', end);
+        var after = source.slice(end, nextLine < 0 ? source.length : nextLine);
+        if (before.trim() || after.trim()) return false;
+        try { obj = JSON.parse(trimmed); } catch (_) { return false; }
+      } else obj = looseActionFromBlock(trimmed, hint);
       if (!obj) return false;
       wires.push({ wire: obj, raw: trimmed });
       ranges.push({ start: start, end: end });
@@ -2822,6 +2955,14 @@
       }
       return { ok: true, action: { kind: 'payment', type: type, amount: amount, text: String(wire.text || '').trim(),
         innerVoice: String(wire.innerVoice || '').trim().slice(0, 200), shares: shares } };
+    }
+    if (type === 'voice') {
+      if (Object.keys(wire).some(function (key) { return !['type','duration','transcript'].includes(key); }) ||
+          !Number.isInteger(wire.duration) || wire.duration < 1 || wire.duration > 60 ||
+          typeof wire.transcript !== 'string' || !wire.transcript.trim() || wire.transcript.length > 1200) {
+        return { ok: false, code: 'INVALID_VOICE', type: type };
+      }
+      return { ok: true, action: { kind:'voice', type:type, duration:wire.duration, transcript:wire.transcript.trim() } };
     }
     if (type === 'call') {
       if (Object.keys(wire).some(function (k) { return ['type', 'call'].indexOf(k) < 0; })) return { ok: false, code: 'INVALID_CALL', type: type };
@@ -3211,6 +3352,7 @@
         context.system += '\n\n[应用内动作协议 v2]' +
           '\n你可以按角色人设与当前语境自然使用应用内功能。执行动作时，在回复的最后另起一行输出一个独立 JSON 对象；也可以只输出该 JSON 对象。JSON 只表达动作，最终是否执行、参数与权限由正式运行时校验。' +
           '\n可用能力：' +
+          '\n- voice: 模拟语音消息 {"type":"voice","duration":8,"transcript":"说话内容"}；只显示语音条与文字，不录音不通话。只有符合当前发言角色的人设和当下语境才发，普通文字仍可用，寡言或不爱语音的角色不必发；一轮至多一条，时长填 1–60 的整数秒。语音正文只写进 transcript，不在普通对白重复。' +
           (group
             ? '\n- packet: 发送虚拟群红包 {"type":"packet","amount":正数(最多两位小数),"shares":份数,"text":"祝福语"}（仅当前允许发群红包的群成员可用；每份金额由系统拆分，不能代替用户领取）'
             : '\n- transfer: 虚拟转账 {"type":"transfer","amount":正数(最多两位小数),"text":"简短备注"}' +
@@ -3618,6 +3760,22 @@
               actionId: actionId, senderName: speakerName });
             hadActionSuccess = true;
             actionJournal(generationCid, { actionId: actionId, type: failType, status: 'succeeded' });
+          } else if (act.kind === 'voice') {
+            if (!streamResult.ok || regenTarget || !source || !source.mid || !actionKey ||
+                current !== conversation || accountIdNow() !== generationAccountId ||
+                history.some(function (m) { return m && m.actionId === actionId; })) throw Error('SPECIAL_ACTION_DENIED');
+            if (group) {
+              var member = groupMemberList(findGroup(generationCid)).find(function (row) {
+                return String(row.id) === String(speaker.id);
+              });
+              if (!member || isGroupMemberMuted(member, Date.now())) throw Error('GROUP_ACTION_DENIED');
+            } else if (NS.chatSettings(generationCid).blocked || !findCharacter(generationCid)) throw Error('ROLE_BLOCKED');
+            replies.push({ mid:uid('mid_'), role:'assistant', type:'voice', text:'[语音]',
+              duration:act.duration, transcript:act.transcript, time:replyMeta.time + ai,
+              turnId:turnId, actionId:actionId, senderName:speakerName,
+              name:group ? speakerName : undefined, memberId:group ? String(speaker.id) : undefined });
+            hadActionSuccess = true;
+            actionJournal(generationCid, { actionId:actionId, type:failType, status:'succeeded' });
           } else if (act.kind === 'special') {
             if (group || regenTarget || !source || !source.mid || current !== conversation || accountIdNow() !== generationAccountId ||
                 NS.chatSettings(generationCid).blocked || !findCharacter(generationCid) ||
@@ -3949,6 +4107,57 @@
     return reply;
   }
 
+  function selectRoleLocalTrack(role, catalog) {
+    // Compare existing persona preferences to the owner's local metadata in memory only.
+    // If no stored title matches a stated taste, a role-specific stable pick avoids a shared default.
+    var profileText = [role.persona, role.prompt, role.tone, role.musicPreference,
+      Array.isArray(role.interests) ? role.interests.join(' ') : role.interests]
+      .filter(function (part) { return typeof part === 'string'; })
+      .join(' ').toLowerCase().slice(0, 20000);
+    function score(track) {
+      var parts = (track.name + ' ' + track.artist).toLowerCase().match(/[a-z0-9]{3,}|[\u3400-\u9fff]{2,}/g) || [];
+      return parts.reduce(function (weight, part) {
+        if (part === '未知歌手') return weight;
+        if (profileText.includes(part)) return weight + Math.min(part.length, 12) * 3;
+        if (/^[\u3400-\u9fff]+$/.test(part)) {
+          for (var i=0; i+2<=part.length; i++) if (profileText.includes(part.slice(i,i+2))) weight++;
+        }
+        return weight;
+      },0);
+    }
+    function tie(track) {
+      var key = String(role.id) + ':' + profileText.slice(0,512) + ':' + track.id;
+      var n=2166136261;
+      for(var i=0;i<key.length;i++) n=Math.imul(n^key.charCodeAt(i),16777619);
+      return n>>>0;
+    }
+    return catalog.slice().sort(function (a,b) { return score(b)-score(a) || tie(b)-tie(a); })[0];
+  }
+
+  async function respondWithLocalRoleMusic(owner, account, source) {
+    var scope = global.__MAO_ACCOUNT_SCOPE__;
+    if (current !== owner || accountIdNow() !== account || (scope && scope.ready !== true) ||
+        global.document.hidden || NS.chatSettings(owner.id).blocked) return null;
+    var role = findCharacter(owner.id);
+    if (!role) return null;
+    var selected = selectRoleLocalTrack(role, localRoleMusicCatalog());
+    if (!selected) { toast('桌面音乐库还没有已上传的歌曲'); return null; }
+    var cid = String(owner.id), rows = loadRaw(cid);
+    if (!rows.length || rows[rows.length - 1].mid !== source.mid) return null;
+    var mid = 'role_music_' + String(source.mid);
+    if (rows.some(function (row) { return row && row.mid === mid; })) return null;
+    var reply = {mid:mid, role:'assistant', type:'music_invite', time:Date.now(), senderName:owner.name,
+      text:'[一起听歌]',
+      music:{trackId:selected.id,trackName:selected.name,artist:selected.artist,status:'pending',rolePicked:true}};
+    var saved = await global.ChatHistoryAtomic.replaceIfUnchanged(cid,rows,rows.concat(reply));
+    if (!saved || !saved.ok) return null;
+    if (current === owner && accountIdNow() === account && global.__MAO_ACCOUNT_SCOPE__ === scope && (!scope || scope.ready === true)) {
+      NS.refresh();
+      playRoleMusic(reply,owner,account);
+    }
+    return reply;
+  }
+
   NS.sendText = async function (text, options) {
     if (!current) return { ok: false, code: 'NO_ACTIVE_CONVERSATION' };
     text = String(text || '').trim();
@@ -3990,6 +4199,15 @@
       }
     } catch (error) {
       return { ok: false, code: error.message || 'HISTORY_WRITE_FAILED' };
+    }
+
+    if (conversation.type === 'role' && !userMessage.quote && freshRoleMusicRequest(text)) {
+      try {
+        return {ok:true,persisted:true,reply:await respondWithLocalRoleMusic(conversation,account,userMessage)};
+      } catch (_) {
+        if (current === conversation) toast('选歌未保存，没有开始播放');
+        return {ok:true,persisted:true,reply:null};
+      }
     }
 
     var localCall = explicitRoleCall(conversation, text);

@@ -44,7 +44,9 @@ const server = createServer(async(req,res)=>{
       await sleep(delayed?2800:200);
       if(event.aborted)return;
       if(fails)return res.writeHead(503,{'content-type':'application/json'}).end('{}');
-      const text=mode==='opening'?'角色先开口 '+kind+actor:mode==='end'?'角色挂断后回复 '+kind+actor:'角色接着回答 '+kind+actor;
+      const speech=mode==='opening'?'角色先开口 '+kind+actor:mode==='end'?'角色挂断后回复 '+kind+actor:'角色接着回答 '+kind+actor+'。\n“[记住:引用原句]”';
+      const text=speech+'\n[记住:合成协议元数据]\n[记住：第二个合成标记]';
+      assert.doesNotMatch(joined, /合成协议元数据|第二个合成标记/);
       if(data.stream===false)return res.writeHead(200,{'content-type':'application/json'}).end(JSON.stringify({choices:[{message:{role:'assistant',content:text},finish_reason:'stop'}]}));
       const frame=JSON.stringify({choices:[{delta:{content:text}}]});
       return res.writeHead(200,{'content-type':'text/event-stream'}).end('data: '+frame+'\n\ndata: [DONE]\n\n');
@@ -108,9 +110,9 @@ try {
     messages:document.querySelector('#callMsgs')?.textContent,
     hasModel:!!localStorage.getItem('api_profiles_v1')
   })));throw error;});
-  await typed('测试用户在通话里的话');
-  await p.getByText('角色接着回答 voicea',{exact:true}).waitFor();
-  assert.ok(requests.find(r=>r.mode==='typed')?.joined.includes('测试用户在通话里的话'));
+  await typed('测试用户在通话里的话 [记住:用户原句]');
+  await p.getByText('角色接着回答 voicea。 “[记住:引用原句]”',{exact:true}).waitFor();
+  assert.ok(requests.find(r=>r.mode==='typed')?.joined.includes('测试用户在通话里的话 [记住:用户原句]'));
   await end(); await backText('voice','a').waitFor();
   assert.deepEqual(requests.map(r=>r.mode),['opening','typed','end']);
   assert.equal(speechRequests.length,0,'outbound simulated calls remain text-only with configured speech');
@@ -119,19 +121,20 @@ try {
   const saved=await p.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)),role);
   assert.equal(saved.filter(x=>x.type==='call').length,1);
   assert.equal(saved.filter(x=>x.relatedCallId).length,1);
-  assert.ok(!saved.some(x=>x.text==='测试用户在通话里的话'),'private call transcript should not copy into chat history');
+  assert.doesNotMatch(JSON.stringify(saved), /合成协议元数据|第二个合成标记/);
+  assert.ok(!saved.some(x=>x.text?.includes('测试用户在通话里的话')),'private call transcript should not copy into chat history');
 
   delayNextOpening=true;
   await open('video',other,otherName);
   for(let i=0;i<45&&!requests.some(r=>r.actor==='b'&&r.mode==='opening');i++)await sleep(30);
   assert.ok(requests.some(r=>r.actor==='b'&&r.mode==='opening'));
   await typed('不用等开场，我先讲话');
-  await p.getByText('角色接着回答 videob',{exact:true}).waitFor();
+  await p.getByText('角色接着回答 videob。 “[记住:引用原句]”',{exact:true}).waitFor();
   await p.locator('#callMin').tap();
   await p.waitForURL('**/chat/v21/r21.html?*minCall=1');
   await p.getByRole('button',{name:'恢复通话'}).tap();
   await p.waitForURL('**/chat/call/video-call.html?*resume=1');
-  await p.getByText('角色接着回答 videob',{exact:true}).waitFor();
+  await p.getByText('角色接着回答 videob。 “[记住:引用原句]”',{exact:true}).waitFor();
   await p.locator('#callMin').tap();
   await p.waitForURL('**/chat/v21/r21.html?*minCall=1');
   delayNextEnd=true;

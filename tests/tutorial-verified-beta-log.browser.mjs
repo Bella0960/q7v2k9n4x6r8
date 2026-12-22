@@ -13,7 +13,7 @@ const topics = [
   ['批量上传', 'beta-desktop-icon-batch', /批量上传.*恢复默认/],
   ['URL 一键导入', 'beta-sticker-url-batch', /表情包描述：URL/],
   ['底栏恢复', 'beta-forum-return', /消息、热门或设置/],
-  ['普通', 'beta-desktop-icon-ordinary', /自定义.*普通/],
+  ['桌面图标的「普通」样式', 'beta-desktop-icon-ordinary', /自定义.*普通/],
   ['设置可连续调整', 'beta-chat-drawer', /不会自动折叠/],
   ['切换偏好保留', 'beta-chat-mask', /我的面具.*仍然显示/],
   ['查看完整角色资料', 'beta-chat-role-profile-scroll', /上下滑到最后/],
@@ -45,7 +45,11 @@ const topics = [
   ['聊天「一起听」使用桌面音乐库','beta-chat-listen-local-library',/上传歌曲.*我的音乐.*原音乐播放器.*不支持跨设备同步/],
   ['角色档案可编辑显示 ID','beta-role-display-id',/点显示 ID.*简短默认编号.*原角色身份.*聊天记录和赴约入口不变/],
   ['给角色分配表情包','beta-role-sticker-packs',/打开贴纸集.*分配给角色.*自己的人设.*不会混进来/],
-  ['聊天设置里直接勾选世界书','beta-chat-worldbook-checked',/挂载世界书.*勾上就挂载.*不会删除世界书.*同一份挂载结果/]
+  ['聊天设置里直接勾选世界书','beta-chat-worldbook-checked',/挂载世界书.*勾上就挂载.*不会删除世界书.*同一份挂载结果/],
+  ['角色从本地音乐库选歌','beta-role-local-music-pick',/我们一起听歌吧.*上传的歌里挑.*拦住自动播放.*不上传歌曲/],
+  ['角色按人设发送模拟语音','beta-role-simulated-voice',/按人设选择发语音条或普通文字.*点开看文字内容.*不是来电.*不录音/],
+  ['通话文字不显示内部记忆标记','beta-call-memory-marker',/末尾的内部.*不会出现在对白中.*不会自动写入记忆.*已上传的通话背景不变/],
+  ['群通话显示群头像和发言人','beta-group-call-identities',/群组工具.*这个群的头像.*名字显示在消息上方.*单聊通话不变/]
 ];
 try {
   const context = await browser.newContext({
@@ -91,7 +95,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /挂载世界书.*勾上就挂载.*不会删除世界书.*同一份挂载结果/);
+  assert.match(await activeText.textContent(), /顶部显示这个群的头像.*名字显示在消息上方.*单聊通话不变/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
