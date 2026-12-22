@@ -25,13 +25,60 @@
       <p class="dialog-copy" id="urlBulkHelp">每行一张，格式：表情包描述：URL。图片保存到当前贴纸集，重复地址跳过。每批最多 100 条。</p>
       <div class="field"><label for="urlBulkInput">描述与图片地址</label><textarea id="urlBulkInput" rows="4" autocomplete="off" spellcheck="false" aria-describedby="urlBulkHelp" placeholder="开心： https://example.com/happy.png&#10;晚安: https://example.com/night.png"></textarea></div>
       <p class="dialog-copy" id="urlBulkResult" role="status" aria-live="polite"></p>
-      <div class="dialog-actions"><button type="button" id="urlBulkClose" data-close="urlBulkOverlay">[ 关闭 ]</button><button type="button" class="primary" id="urlBulkImport">[ 批量导入 ]</button></div>
+      <div class="dialog-actions"><button type="button" id="urlBulkClose" data-close="urlBulkOverlay">[ 关闭 ]</button><button type="button" id="urlBulkAssign" hidden>[ 分配给角色 ]</button><button type="button" class="primary" id="urlBulkImport">[ 批量导入 ]</button></div>
     </div>
   </section>
     `);
     $('urlBulkClose').addEventListener('click', () => closeOverlay('urlBulkOverlay'));
     $('urlBulkOverlay').addEventListener('click', event => {
       if (event.target === $('urlBulkOverlay')) closeOverlay('urlBulkOverlay');
+    });
+    method.querySelector('.choice-list').insertAdjacentHTML('beforeend',
+      '<button class="choice" type="button" id="chooseStickerRoles"><span><strong>分配给角色</strong><small>选择可使用当前贴纸集的角色</small></span><span class="mark">[ + ]</span></button>');
+    page.insertAdjacentHTML('beforeend',`
+<section class="overlay" id="stickerRolesOverlay" aria-hidden="true">
+<div class="dialog" role="dialog" aria-modal="true" aria-labelledby="stickerRolesTitle">
+<div class="dialog-head"><h2 class="dialog-title" id="stickerRolesTitle">分配给角色</h2><span class="dialog-index">04 / ROLES</span></div>
+<p id="stickerRolesPack" class="dialog-copy"></p><div id="stickerRolesList" class="choice-list" style="max-height:38vh;overflow:auto"></div>
+<p class="dialog-copy" id="stickerRolesStatus" role="status"></p>
+<div class="dialog-actions"><button type="button" id="stickerRolesClose">[ 关闭 ]</button><button type="button" class="primary" id="stickerRolesSave">[ 保存 ]</button></div>
+</div></section>`);
+    let assignment = null;
+    function currentRoleList() {
+      try {
+        const rows = JSON.parse(global.localStorage.getItem('ai_custom_characters') || '[]');
+        return Array.isArray(rows) ? rows.filter(role => role && role.id != null && String(role.id).trim()) : [];
+      } catch (_) { return []; }
+    }
+    function openRoleAssignment(sourceId) {
+      const pack = getCurrentLibrary(), roles = currentRoleList(), assignments = global.RoleStickerLibrary;
+      if (!pack || !assignments) return;
+      assignment = {id:String(pack.id), scope:global.__MAO_ACCOUNT_SCOPE__};
+      const list = $('stickerRolesList'), picks = new Set(assignments.assignedRoles(assignment.id) || []);
+      $('stickerRolesPack').textContent = String(pack.name || '当前贴纸集') + ' · 未勾选的角色不能使用此贴纸集。';
+      $('stickerRolesStatus').textContent = roles.length ? '' : '还没有可分配的角色。';
+      $('stickerRolesSave').disabled = !roles.length;
+      list.replaceChildren();
+      for (const role of roles) {
+        const label=document.createElement('label'), name=document.createElement('strong'), pick=document.createElement('input');
+        label.className='choice'; name.textContent=String(role.name || '角色');
+        pick.type='checkbox';pick.value=String(role.id);pick.checked=picks.has(pick.value);
+        label.append(name,pick);list.append(label);
+      }
+      closeOverlay(sourceId);openOverlay('stickerRolesOverlay');
+    }
+    $('chooseStickerRoles').addEventListener('click',()=>openRoleAssignment('methodOverlay'));
+    $('urlBulkAssign').addEventListener('click',()=>openRoleAssignment('urlBulkOverlay'));
+    $('stickerRolesClose').addEventListener('click',()=>closeOverlay('stickerRolesOverlay'));
+    $('stickerRolesOverlay').addEventListener('click',event=>{if(event.target===$('stickerRolesOverlay'))closeOverlay('stickerRolesOverlay');});
+    $('stickerRolesSave').addEventListener('click',()=>{
+      if (!assignment || assignment.scope !== global.__MAO_ACCOUNT_SCOPE__ || String(getCurrentLibrary()?.id) !== assignment.id) {
+        $('stickerRolesStatus').textContent='账号或贴纸集已切换，未保存。';return;
+      }
+      const valid = new Set(currentRoleList().map(role=>String(role.id)));
+      const selected = Array.from($('stickerRolesList').querySelectorAll('input:checked'), el=>el.value).filter(id=>valid.has(id));
+      $('stickerRolesStatus').textContent = global.RoleStickerLibrary.assignPack(assignment.id,selected)
+        ? '已保存给 '+selected.length+' 位角色。' : '保存未成功，请检查存储空间。';
     });
     function bulkStickerUrl(value) {
       if (!/^https?:\/\/[^\s]+$/i.test(value) || value.indexOf('\\') !== -1) return '';
@@ -64,7 +111,7 @@
     let bulkImport=0;
     $('chooseUrlBulk').addEventListener('click', () => {
       ++bulkImport; closeOverlay('methodOverlay');
-      $('urlBulkInput').value=''; $('urlBulkResult').textContent='';
+      $('urlBulkInput').value=''; $('urlBulkResult').textContent=''; $('urlBulkAssign').hidden=true;
       openOverlay('urlBulkOverlay');
     });
     $('urlBulkImport').addEventListener('click', async () => {
@@ -111,7 +158,7 @@
         if (additions.length) {
           lib.stickers=(lib.stickers||[]).concat(additions);
           if (!saveLibraries(libs)) { result.textContent='保存未成功，原输入保留，请检查本机存储空间。'; return; }
-          render();
+          render(); $('urlBulkAssign').hidden=false;
         }
         const rejected=rows.filter(row=>row.error), duplicates=rows.filter(row=>row.duplicate);
         const notes=rejected.map(row=>'第 '+row.line+' 行：'+row.error);

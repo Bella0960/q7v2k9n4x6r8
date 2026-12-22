@@ -1586,7 +1586,7 @@
           if (!st || !st.id) return;
           var key = formalStickerKey(library.id, st.id);
           if (mode === 'role') {
-            if (!roleId || !roleApi || !key || !roleApi.has(roleId, key)) return;
+            if (!roleId || !roleApi || !key || !roleApi.roleHasSticker(roleId, library.id, key)) return;
           }
           var btn = document.createElement('button'), img = document.createElement('img');
           btn.type = 'button';
