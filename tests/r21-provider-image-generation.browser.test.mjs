@@ -72,7 +72,22 @@ test('Settings and R21 accept decoded provider images, preserve text and never s
       return ['image/png','image/jpeg'].map(format=>canvas.toDataURL(format,1).split(',')[1]);
     });
     [png,jpeg]=pictures.map(x=>Buffer.from(x,'base64'));
-    await page.locator('.app-tile[data-name="设置"]').first().click();
+    // Settings lives on a different horizontal desktop page. Let the
+    // real page selector settle, then tap the visible app rather than rely
+    // on the browser's automatic scroll-into-view during scroll snap.
+    const settingsTile=page.locator('.app-tile[data-name="设置"]').first();
+    const settingsPage=await settingsTile.evaluate(el=>el.closest('.home-page')?.dataset.page);
+    assert.ok(settingsPage!=null,'settings belongs to a desktop page');
+    const settingsDot=page.locator('.page-dots .dot[data-page="'+settingsPage+'"]');
+    if(!(await settingsDot.getAttribute('class')).split(/\s+/).includes('active'))await settingsDot.tap();
+    await page.waitForFunction(()=>{
+      const el=document.querySelector('.app-tile[data-name="设置"]');
+      if(!el)return false;
+      const r=el.getBoundingClientRect();
+      return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&
+        el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    });
+    await settingsTile.tap();
     await page.waitForURL(/settings\/settings\.html$/);
     await page.locator('.lp-item[data-idx="1"]').press('Shift+Enter');
     await page.getByRole('button',{name:/角色生图与图库/}).click();
