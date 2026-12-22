@@ -9,7 +9,9 @@
 <script src="../../shared/js/safe-area.js?v=20261218b"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
 <script type="module" src="../../inspect-phone/life/life-memory.js"></script>
-<script src="../../shared/js/chat-v21-chat-runtime.js?v=life1218"></script>
+<script async id="r34-search-runtime" src="../../shared/js/chat-v21-chat-runtime.js?v=life1218"
+  onload="this.dataset.state='ready';window.refreshPendingArchiveSearch?.()"
+  onerror="this.dataset.state='failed';window.refreshPendingArchiveSearch?.()"></script>
 <script src="../../shared/js/chat-v21-bridge.js"></script>
 <script src="../../shared/js/chat-v21-p0.js"></script>
 <style>
@@ -474,8 +476,16 @@ html body .phone *,html body .phone *::before,html body .phone *::after{animatio
 const state={page:'home',contact:'',cover:'snow',messages:{},avatar:'',name:'我',handle:'',track:0,playing:true,progress:0,elapsed:0,lyricOn:true,lyricEffect:"dust"};
 window.__MAO_V21_STATE__=state;
 try{const v=localStorage.getItem("v19.lyric.effect");if(v==="fade"||v==="dust")state.lyricEffect=v}catch(e){}
-// P0-05：首屏同步读取已保存封面，避免首帧/栏目切换先渲染默认封面再异步替换造成闪烁。
-try{const savedCover=localStorage.getItem('chat_list_cover_v1');if(savedCover&&(/^data:image\//i.test(savedCover)||/^(snow|forest|ridge)$/.test(savedCover)))state.cover=savedCover}catch(e){}
+// Seed the account presentation before first paint; the formal bridge reconciles it on DOM ready.
+try{
+  const profile=JSON.parse(localStorage.getItem('myProfile')||'{}')||{};
+  state.name=profile.nickname||profile.name||state.name;
+  if(profile.wechatId||profile.account)state.handle='@'+String(profile.wechatId||profile.account).replace(/^@/,'');
+  state.avatar=profile.avatar||profile.avatarUrl||profile.portrait||state.avatar;
+  state.cover=profile.cover||state.cover;
+  const savedCover=localStorage.getItem('chat_list_cover_v1');
+  if(savedCover&&(/^data:image\//i.test(savedCover)||/^(snow|forest|ridge)$/.test(savedCover)))state.cover=savedCover;
+}catch(e){}
 const conversationFlags=window.__MAO_V21_FLAGS__||{},r10Drafts=new Map(),chatQuotes={};
 function go(page){if(page==='home'){closeOverlay();renderHome();return;}if(window.v21R34Go)return window.v21R34Go(page);}
 function openChat(id){if(window.v21R34OpenChat)return window.v21R34OpenChat(id);}
@@ -500,7 +510,21 @@ function coverImageValue(k){return (String(k).startsWith('data:')||String(k).sta
 function setCover(k){state.cover=k;applyHomeCover()}
 function openCoverPicker(){const opts=coverOptions.map(c=>`<button class="cover-opt ${state.cover===c.key?'on':''}" data-k="${c.key}" style="background-image:var(--${c.key})" aria-label="${c.name}"></button>`).join('');showOverlay(`<div class="sysheader"><span>BACKGROUND</span><span>SELECT 01–03</span></div><div class="cover-grid">${opts}</div><label class="cover-file">[ 选择本地图片 ]<input type="file" id="coverFile" accept="image/*"></label>${closeBtn}`);$$('#overlayContent .cover-opt').forEach(b=>b.onclick=()=>{setCover(b.dataset.k);closeOverlay();toast('背景已更换')});const file=$('#coverFile');if(file)file.onchange=()=>{const f=file.files&&file.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{setCover(r.result);closeOverlay();toast('背景已更换')};r.readAsDataURL(f)}}
 function searchOverlay(){showOverlay(`<div class="sysheader"><span>SEARCH</span><span>ARCHIVE INDEX</span></div><input id="overlaySearch" class="quiet-search" placeholder="输入搜索关键词…" oninput="updateOverlaySearch(this.value)"><div id="overlayResults" style="margin-top:20px"></div>${closeBtn}`,true)}
-function updateOverlaySearch(q){$('#overlayResults').innerHTML=q.trim()?searchMatches(q).map(x=>`<button class="search-result" onclick="${x.action}"><span>${esc(x.title)}</span><span>${x.type}</span></button>`).join('')||'<p class="list-empty">没有匹配的档案。</p>':''}
+function updateOverlaySearch(q){
+  const box=$('#overlayResults');if(!box)return;
+  if(!q.trim()){box.removeAttribute('aria-busy');box.replaceChildren();return}
+  if(typeof window.MaoV21Chat?.search!=='function'){
+    const status=$('#r34-search-runtime')?.dataset.state;
+    box.setAttribute('aria-busy',String(!status));
+    box.innerHTML=status?'<p class="list-empty">搜索服务暂不可用，请重新打开聊天首页。</p>':'<p class="list-empty">正在加载档案搜索…</p>';
+    return;
+  }
+  box.removeAttribute('aria-busy');
+$('#overlayResults').innerHTML=q.trim()?searchMatches(q).map(x=>`<button class="search-result" onclick="${x.action}"><span>${esc(x.title)}</span><span>${x.type}</span></button>`).join('')||'<p class="list-empty">没有匹配的档案。</p>':''}
+window.refreshPendingArchiveSearch=()=>{
+  const input=$('#overlay.active #overlaySearch');
+  if(input)window.updateOverlaySearch?.(input.value);
+};
 function searchMatches(q){const r=window.MaoV21Chat&&window.MaoV21Chat.search?window.MaoV21Chat.search(q):{contacts:[],messages:[]};return (r.contacts||[]).map(x=>({title:x.name,type:x.type==='group'?'GROUP':'CONTACT',action:"openChat('"+String(x.id).replace(/'/g,'')+"')"})).concat((r.messages||[]).map(x=>({title:x.conversationName+' · '+x.text,type:'MESSAGE',action:"openChat('"+String(x.id).replace(/'/g,'')+"')"})))}
 function addOverlay(){showOverlay(`<div class="sysheader"><span>ACTION</span><span>SELECT 01–03</span></div><button class="add-option" onclick="go('addContact')">新建联系人 <span class="mono">NEW CONTACT</span><span class="mono idx">01</span></button><button class="add-option" onclick="newGroup()">发起群聊 <span class="mono">NEW GROUP</span><span class="mono idx">02</span></button><button class="add-option" onclick="scanQR()">扫一扫 <span class="mono">SCAN QR</span><span class="mono idx">03</span></button>${closeBtn}`)}
 function swipeActions(name,unread){const f=conversationFlags[name]||{};return [[0,f.pinned?'UNPIN':'PIN'],[2,(f.unread??unread)?'READ':'UNREAD'],[3,'DELETE']].map(([i,label])=>`<button onclick="swipeAction(this,${i})">[ ${label} ]</button>`).join('')}
@@ -591,6 +615,7 @@ phone.addEventListener('click',e=>{
 },true);
 let drawerSwipe=null;$('#drawer').addEventListener('touchstart',e=>{if(phone.classList.contains('drawer-editing')||e.touches.length!==1)return;const t=e.touches[0];drawerSwipe={x:t.clientX,y:t.clientY}},{passive:true});$('#drawer').addEventListener('touchmove',e=>{if(!drawerSwipe||phone.classList.contains('drawer-editing'))return;const t=e.touches[0];const dx=t.clientX-drawerSwipe.x;const dy=Math.abs(t.clientY-drawerSwipe.y);if(dx<-10&&Math.abs(dx)>dy&&e.cancelable)e.preventDefault();if(dx<-45&&Math.abs(dx)>dy){closeDrawer();drawerSwipe=null}},{passive:false});window.addEventListener('touchend',()=>{drawerSwipe=null});window.addEventListener('touchcancel',()=>{drawerSwipe=null});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeOverlay();closeSwipeRows();closeAccountPopover();closeLyricSheet();closeDrawer()}});
+window.__MAO_V21_INSTALL_R34_AVATARS__?.();
 renderHome();renderDrawer();renderMusic();renderLyricSheet();applyHomeCover();activatePage($('#p-home'));
 musicTimer=setInterval(tickMusic,100);setTimeout(()=>{if(state.lyricOn)spawnCurrentLyric()},350);
 

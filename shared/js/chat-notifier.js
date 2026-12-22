@@ -280,10 +280,11 @@
         var badge = ensureBadgeEl();
         if (!badge) return;
         if (total > 0) {
-            badge.textContent = total > 99 ? '99+' : String(total);
-            badge.style.display = 'block';
+            var label = total > 99 ? '99+' : String(total);
+            if (badge.textContent !== label) badge.textContent = label;
+            if (badge.style.display !== 'block') badge.style.display = 'block';
         } else {
-            badge.style.display = 'none';
+            if (badge.style.display !== 'none') badge.style.display = 'none';
         }
     }
 
@@ -394,6 +395,7 @@
 
     /* ---------- 轮询：刷角标 + 发现新未读就弹窗 ---------- */
     function tick() {
+        if (document.visibilityState === 'hidden') return;
         syncUnreadCacheScope();
         var detailId = currentDetailRoleId();
         var contacts = buildContactIndex();
@@ -1185,6 +1187,7 @@
 
     /* ---------- 启动 ---------- */
     ChatNotifier.proactiveGlobalEnabled = proactiveGlobalEnabled;
+    var unreadPollingStarted = false;
     ChatNotifier.start = function () {
         // 聊天详情页不轮询未读角标/主动联系，但仍运行追问调度，
         // 新追问通过自定义事件回到当前聊天界面。
@@ -1192,10 +1195,18 @@
             startFollowUpScheduler();
             return;
         }
+        if (unreadPollingStarted) return;
+        unreadPollingStarted = true;
         tick();
         // A switched or parked page should not retain any cached old-account previews.
         global.addEventListener('pagehide', clearUnreadCache);
         setInterval(tick, POLL_MS);
+        global.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') tick();
+        });
+        global.addEventListener('pageshow', function (event) {
+            if (event.persisted && document.visibilityState === 'visible') tick();
+        });
         startProactiveScheduler();
         // 其它标签页/localStorage 变化时立刻响应
         global.addEventListener('storage', function (e) {

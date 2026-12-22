@@ -736,6 +736,26 @@ function toast(){return undefined;}
               'else window.document.getElementById("stickerBulkScript")?.addEventListener("load", attachBulk, {once:true});\n' + end;
           });
         }
+        if (key === '12') {
+          // Backup is a large, independent dependency. Its signed actions
+          // must still claim the event before preview handlers, even if its
+          // asynchronous download has not completed.
+          source = source.replace(
+            'const eng = window.MAOMAOBackupEngine;',
+            `const invoke = (method, ...args) => {
+              const engine = window.MAOMAOBackupEngine;
+              if (!engine || typeof engine[method] !== 'function') {
+                toast('备份组件未就绪，请稍后重试'); return;
+              }
+              return engine[method](...args);
+            };
+            const eng = {
+              exportAll:()=>invoke('exportAll'),
+              exportScope:scope=>invoke('exportScope',scope),
+              importFile:(file,scope)=>invoke('importFile',file,scope)
+            };`
+          );
+        }
         if (key === '06') {
           // R3 uses the live rule store. Keep the signed template intact and
           // roll the list back on failure, leaving the active dialog open.
@@ -1126,6 +1146,10 @@ function toast(){return undefined;}
   const meta = document.querySelector('meta[name="mao-account-id"]');
   window.__V9_ACCOUNT__ = { accountId: (meta && meta.content) || (window.__MAO_ACCOUNT_SCOPE__ && window.__MAO_ACCOUNT_SCOPE__.accountId) || '' };
   window.__V9_MOUNT__ = { mountPage, get mounted() { return Array.from(mounted.keys()); }, pages: PAGES.map(p => p.key) };
+  // A slow dependency may let Android's already-rendered directory receive
+  // a tap before the bridge is ready. Bind the current selection once the
+  // dependencies arrive; never require another tap to populate its page.
+  if (!iosDeck && opened && currentIdx >= 0) window.setActive(currentIdx);
   }
   if (iosDeck) initSettingsDeck();
   else window.__MAO_SETTINGS_DEPENDENCIES_READY__ = initSettingsDeck;
@@ -1133,7 +1157,7 @@ function toast(){return undefined;}
 </script>
 <script src="../shared/js/wallpaper-store.js"></script>
 <script src="js/backup-modules.js"></script>
-<script src="js/backup.js"></script>
+<script src="js/backup.js" async id="settingsBackupEngine"></script>
 <script src="../shared/js/chat-tts.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
 <script src="../shared/js/phone/phone_api.js"></script>

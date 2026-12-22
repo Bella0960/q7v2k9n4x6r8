@@ -8,6 +8,10 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['聊天列表不用等搜索下载','beta-chat-list-defer-search',/先显示保存的会话和头像.*加载后会继续你刚才的搜索/],
+  ['普通设置不等待备份组件','beta-settings-backup-independent',/不再等待数据备份组件下载.*未就绪不会执行导入或导出.*设置动效保留/],
+  ['群二维码按需加载','beta-group-qr-on-demand',/不预先加载二维码组件.*当前群的二维码.*原二维码样式不变/],
+  ['隐藏页面暂停未读轮询','beta-hidden-unread-polling',/隐藏页面暂停自己的未读角标轮询.*返回可见页面会重新检查.*原消息提醒/],
   ['世界书文本与正则注入','beta-worldbook-regex-trigger',/同一注入块内的排列.*选择正则＋按关键词.*最近八条消息.*无效或过复杂会提示/],
   ['世界书 DOCX 中文导入','beta-worldbook-docx-encoding',/中文、英文及多段文字.*乱码的条目不会自动覆盖.*重新导入原文档/],
   ['小说工坊雪景性能优化','beta-novel-snow-lifecycle',/书架、创作、读者和档案的雪景保留.*只有当前页面运行雪景.*后台暂停/],
@@ -39,7 +43,7 @@ const topics = [
   ['正文入场动效', 'beta-ios-settings-foreground', /正文显示后播放.*减少动态效果.*液态转场已修复/],
   ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*记忆库待确认/],
   ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/],
-  ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条/],
+  ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条.*实际可见高度.*书籍详情仍保持原来的全屏阅读/],
   ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
   ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/],
   ['仍在核对：苹果设置完整动效','beta-open-ios-motion-speed',/仍在复测.*没有把此次赴约改动当成两秒达标/],

@@ -132,15 +132,27 @@
       close();
     }catch{depthSave.textContent='[ RETRY ]'}
   },true);
-  const registry=window.MAOMAOBackupRegistry, engine=window.MAOMAOBackupEngine;
+  const registry=window.MAOMAOBackupRegistry;
+  // The archive engine is independent from the Settings directory. Look it
+  // up at action time, without queuing account-sensitive file operations.
+  const moduleExport=byId('moduleBackupExport'), moduleInput=byId('moduleRestoreInput');
+  const archiveNotice=byId('sub-module-backup').querySelector('.sub-intro');
+  const archiveDescription=archiveNotice.textContent;
+  function showArchiveUnavailable() {
+    archiveNotice.setAttribute('role','status');
+    archiveNotice.textContent='备份组件未就绪，请稍后重试。未执行导入或导出。';
+  }
+  const archiveScript=byId('settingsBackupEngine');
+  archiveScript?.addEventListener('load',()=>{archiveNotice.textContent=archiveDescription;},{once:true});
   const scope=byId('backupModuleSelect');
   scope.replaceChildren(...registry.list().map(entry=>new Option(entry.label,entry.id)));
-  intercept(byId('moduleBackupExport'),()=>engine.exportScope(scope.value));
-  byId('moduleRestoreInput').addEventListener('change',e=>{
+  intercept(moduleExport,()=>{const engine=window.MAOMAOBackupEngine;if(engine)engine.exportScope(scope.value);else showArchiveUnavailable();});
+  moduleInput.addEventListener('change',e=>{
     e.stopImmediatePropagation();
     const file=e.target.files[0];
     e.target.value='';
-    if (file && registry.get(scope.value)) engine.importFile(file,scope.value);
+    const engine=window.MAOMAOBackupEngine;
+    if (file && registry.get(scope.value)) {if(engine)engine.importFile(file,scope.value);else showArchiveUnavailable();}
   },true);
   byId('sub-backup-security').querySelector('.sub-intro').append(' 普通备份不含本地音乐音频。');
   function diagnostics(){

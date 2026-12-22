@@ -1574,10 +1574,37 @@
       return '<svg class="group-qr-symbol" viewBox="0 0 ' + size + ' ' + size + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="群聊二维码" shape-rendering="crispEdges">' +
         '<rect width="' + size + '" height="' + size + '" fill="#f7f7f7"/><path fill="#886060" d="' + d.join(' ') + '"/></svg>';
     }
-    window.v21R4GroupQr = function () {
+    var groupQrLoad = null;
+    function ensureGroupQrGenerator() {
+      if (typeof qrcode === 'function') return Promise.resolve(true);
+      if (!groupQrLoad) {
+        groupQrLoad = new Promise(function (resolve) {
+          var script = document.createElement('script');
+          var generatorUrl = new URL('../../shared/js/phone/qrcode-generator.js?v=r7qr1', document.baseURI);
+          var mainScript = document.querySelector('script[src*="chat-v21-p0.js"]');
+          var release = mainScript && new URL(mainScript.src).searchParams.get('mao_rev');
+          if (release) generatorUrl.searchParams.set('mao_rev', release);
+          script.src = generatorUrl.href;
+          script.onload = function () { resolve(typeof qrcode === 'function'); };
+          script.onerror = function () { script.remove(); resolve(false); };
+          document.head.appendChild(script);
+        }).then(function (ok) { if (!ok) groupQrLoad = null; return ok; });
+      }
+      return groupQrLoad;
+    }
+    var groupQrOpenRevision = 0;
+    window.v21R4GroupQr = async function () {
       var group = activeGroup(); if (!group) { toast('请先打开群聊'); return; }
-      var id = groupId(group), title = groupName(group);
-      if (typeof qrcode !== 'function') { toast('二维码组件未加载'); return; }
+      var id = groupId(group), owner = activeConversation(), revision = ++groupQrOpenRevision;
+      // Preserve the actual clicked group and page while the generator downloads.
+      if (!await ensureGroupQrGenerator()) {
+        if (revision === groupQrOpenRevision && activeConversation() === owner && document.querySelector('#p-groupSettings.active')) toast('二维码组件未加载');
+        return;
+      }
+      if (revision !== groupQrOpenRevision || activeConversation() !== owner || !document.querySelector('#p-groupSettings.active')) return;
+      group = activeGroup();
+      if (!group || groupId(group) !== id) return;
+      var title = groupName(group);
       closeOverlay();
       var host = document.getElementById('mao-group-qr-preview');
       if (!host) {

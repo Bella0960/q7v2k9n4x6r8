@@ -358,9 +358,17 @@
     );
   }
 
+  var r34AvatarReady = false;
+  // Called once just before the signed home draws its rows. The regular
+  // installer retries if an independently loaded copy didn't call the hook.
+  if (isR34) window.__MAO_V21_INSTALL_R34_AVATARS__ = function () {
+    if (!r34AvatarReady) r34AvatarReady = installAvatarBridge();
+    return r34AvatarReady;
+  };
+
   function installAvatarBridge() {
     var originalPic = window.pic;
-    if (typeof originalPic !== 'function') return;
+    if (typeof originalPic !== 'function') return false;
     window.pic = function (name, className) {
       var url = window.__MAO_V21_AVATARS__ && window.__MAO_V21_AVATARS__.get(String(name));
       if (url) {
@@ -369,6 +377,7 @@
       }
       return originalPic.apply(this, arguments);
     };
+    return true;
   }
 
   var R34_DIARY_KEY = 'maomao_diary_entries_v1';
@@ -694,8 +703,7 @@
   }
 
   function installR34() {
-    installAvatarBridge();
-    if (typeof window.renderHome === 'function') window.renderHome();
+    if (!r34AvatarReady && window.__MAO_V21_INSTALL_R34_AVATARS__() && typeof window.renderHome === 'function') window.renderHome();
     installR34MomentSync();
     installR34MemoSync();
     installR34MusicCommands();
@@ -823,16 +831,20 @@
       });
     }
 
-    var runtime = window.MaoV21Chat;
     window.updateOverlaySearch = function (query) {
       var box = document.getElementById('overlayResults');
       if (!box) return;
       var q = String(query || '').trim();
-      if (!q) { box.innerHTML = ''; return; }
+      if (!q) { box.removeAttribute('aria-busy'); box.innerHTML = ''; return; }
+      var runtime = window.MaoV21Chat;
       if (!runtime || typeof runtime.search !== 'function') {
-        box.innerHTML = '<p class="list-empty">搜索服务暂不可用。</p>';
+        var loadState = document.getElementById('r34-search-runtime')?.dataset.state;
+        box.setAttribute('aria-busy', String(!loadState));
+        box.innerHTML = loadState ? '<p class="list-empty">搜索服务暂不可用，请重新打开聊天首页。</p>' :
+          '<p class="list-empty">正在加载档案搜索…</p>';
         return;
       }
+      box.removeAttribute('aria-busy');
       var result;
       try { result = runtime.search(q); } catch (_) { result = { contacts: [], messages: [] }; }
       var html = '';

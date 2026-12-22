@@ -1,12 +1,12 @@
 // 第七轮 P0-01 / P0-02：群聊设置顶部无重叠，群二维码按群标识动态生成并与原稿视觉一致。
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { startPwaBuiltServer } from './helpers/pwa-built-server.mjs';
 
 const server = await startPwaBuiltServer({ root: 'dist' });
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
+  browser = process.env.ENGINE==='webkit' ? await webkit.launch() : await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   await context.route('**/api/accounts/me', route => route.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
   await context.addInitScript(() => {
@@ -25,6 +25,13 @@ try {
     localStorage.setItem('api_active_profile', 'p1');
     localStorage.setItem('api_settings', JSON.stringify({ apiKey: 'synthetic-key-r7', model: 'mock-model', baseUrl: 'https://mock-maomao.test/v1' }));
     localStorage.setItem('sticker_libraries', '[]');
+  });
+  let qrRequests = 0;
+  await context.route('**/qrcode-generator.js*', async route => {
+    qrRequests++;
+    // Exercise asynchronous loading, not just cached synchronous generation.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await route.continue();
   });
   const page = await context.newPage();
   const errors = [];
@@ -89,10 +96,12 @@ try {
 
   // 群二维码入口（使用现有群资料 04 入口，不新增按钮）
   const qrRow = page.locator('#p-groupSettings .setting-row').filter({ hasText: '群二维码' });
+  assert.equal(qrRequests, 0, 'R21 and group settings must not load QR until the existing QR entry is clicked');
   await qrRow.focus();
   await qrRow.click();
   const dialog = page.locator('#mao-group-qr-preview dialog');
   await page.waitForFunction(() => document.querySelector('#mao-group-qr-preview dialog')?.open === true, null, { timeout: 3000 });
+  assert.equal(qrRequests, 1, 'first QR click loads the existing generator once');
   assert.equal(await dialog.locator('.sysheader').innerText(), 'GROUP QR\nPREVIEW');
   assert.equal(await dialog.locator('.qr-group-name').textContent(), '测试群聊');
   const firstSvg = await dialog.locator('.group-qr-symbol').evaluate(el => ({ viewBox: el.getAttribute('viewBox'), d: el.querySelector('path')?.getAttribute('d') || '', fill: el.querySelector('path')?.getAttribute('fill') || '', rect: el.querySelector('rect')?.getAttribute('fill') || '', width: el.getBoundingClientRect().width }));

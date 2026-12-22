@@ -14,6 +14,8 @@ function fixture(storage) {
     const session = new Map();
     let current = storage;
     let reads = 0;
+    let storageReads = 0;
+    let visibility = 'visible';
     const window = {
         addEventListener: (type, callback) => (eventHandlers[type] ||= []).push(callback),
         __MAO_ACCOUNT_SCOPE__: { accountId: 'A', ready: true },
@@ -22,6 +24,7 @@ function fixture(storage) {
         window,
         document: {
             readyState: 'complete',
+            get visibilityState() { return visibility; },
             querySelector: selector => selector.includes('archive-v19-rootnav') ? nav : null,
             getElementById: id => id === 'navChatBadge' ? badge : null,
             createElement: () => ({ classList: { remove() {} }, addEventListener() {} }),
@@ -30,7 +33,7 @@ function fixture(storage) {
         },
         location: { pathname: '/chat/v21/home.html' },
         localStorage: {
-            getItem: key => current.get(key) ?? null,
+            getItem: key => { storageReads++; return current.get(key) ?? null; },
             setItem: (key, val) => current.set(key, val),
         },
         sessionStorage: { getItem: key => session.get(key), setItem: (key, val) => session.set(key, val) },
@@ -48,6 +51,10 @@ function fixture(storage) {
     return {
         window, badge, popups,
         reads: () => reads,
+        storageReads: () => storageReads,
+        visibility: state => { visibility = state; (eventHandlers.visibilitychange || []).forEach(fn => fn()); },
+        pageShow: persisted => (eventHandlers.pageshow || []).forEach(fn => fn({ persisted })),
+        intervalCount: () => intervals.length,
         switchStorage: data => { current = data; },
         tick: intervals[0],
         storageChange: key => eventHandlers.storage.forEach(fn => fn({ key })),
@@ -136,4 +143,33 @@ test('limits memoized histories, while work after the first poll drops on stable
         assert.ok(laterReads < 34 * 18 / 4, 'most stable histories should not be reparsed');
     }
     console.log(JSON.stringify({ baseline:process.env.BASELINE === '1', firstMs, avgPollMs, laterReads }));
+});
+
+test('hidden polling and storage events do not absorb a new notification; resume immediately and do not duplicate', () => {
+    const data = new Map();
+    set(data, 'ai_custom_characters', [{ id: 'r', name: '角色' }]);
+    set(data, 'chat_history_r', [msg(1)]);
+    const f = fixture(data);
+    f.window.ChatNotifier.start();
+    assert.equal(f.intervalCount(), 1, 'start must not duplicate unread polling');
+    f.visibility('hidden');
+    const reads = f.storageReads();
+    set(data, 'chat_history_r', [msg(1), msg(2, { time: Date.now() + 10, text: '后台新消息' })]);
+    f.storageChange('chat_history_r');
+    for (let i = 0; i < 10; i++) f.tick();
+    // The separate proactive/follow-up scheduler may read its own settings; history must not be scanned.
+    assert.equal(f.reads(), 1);
+    assert.equal(f.popups.length, 0);
+    const hiddenReads = f.storageReads();
+    f.tick();
+    assert.equal(f.storageReads(), hiddenReads);
+    console.log({ hiddenEventReads: hiddenReads - reads });
+    f.visibility('visible');
+    assert.equal(f.badge.textContent, '2');
+    assert.equal(f.popups.length, 1);
+    assert.match(f.popups[0], /后台新消息/);
+    f.pageShow(true);
+    assert.equal(f.popups.length, 1);
+    f.tick();
+    assert.equal(f.popups.length, 1);
 });
