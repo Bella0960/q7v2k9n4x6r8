@@ -67,7 +67,16 @@ test('WebCrypto supports nonexportable two-device ECDH/HKDF/AES-GCM and binds me
   assert.equal(await decryptText(envelope,b,data,subtle),'晚上好，小鱼！');
   await assert.rejects(decryptText(envelope,b,{...data,clientMessageId:'wrong'},subtle));
   await assert.rejects(decryptText(envelope,b,{...data,friendshipId:'new_approval'},subtle));
-  await assert.rejects(decryptText({...envelope,ct:envelope.ct.slice(0,-2)+'00'},b,data,subtle));
+  // Base64url's final character may include unused padding bits. Replacing its
+  // last characters with a constant can decode to the *original* random bytes.
+  // Flip actual ciphertext and authentication-tag bits instead, deterministically.
+  const originalBytes=Buffer.from(envelope.ct,'base64url');
+  for(const offset of [0,originalBytes.length-1]){
+    const tamperedBytes=Buffer.from(originalBytes);
+    tamperedBytes[offset]^=1;
+    assert.notDeepEqual(tamperedBytes,originalBytes);
+    await assert.rejects(decryptText({...envelope,ct:tamperedBytes.toString('base64url')},b,data,subtle));
+  }
 });
 
 test('service stores ciphertext only, enforces exact device identities and supports deduplicated retry',async t=>{
