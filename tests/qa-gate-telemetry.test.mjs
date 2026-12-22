@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+const source=readFileSync(new URL('../scripts/qa-direct-release.mjs',import.meta.url),'utf8');
+const a=source.indexOf('function gateTelemetry('),b=source.indexOf('function assertQaCandidate(',a);
+assert.ok(a>=0&&b>a);
+const helpers=source.slice(a,b);
+const childCode=`const {writeSync}=require('node:fs');const {spawnSync}=require('node:child_process');${helpers}\nconst nested=\"console.log('QA_GATE_PROGRESS:1:1:fail:123');if(process.env.SEALED_QA_GATE_FD)process.exit(4);try{require('node:fs').writeSync(3,'QA_GATE_PROGRESS:1:1:fail:55\\\\n');process.exit(5)}catch{}\";\ngateTelemetry(1,1,'start',0);run(process.execPath,['-e',nested]);if(run(process.execPath,['-p','42'],true)!=='42')process.exit(8);gateTelemetry(1,1,'pass',11);`;
+test('QA gate telemetry only reaches dedicated FD; real run preserves output/exit and strips child flag',async()=>{
+ const child=spawn(process.execPath,['-e',childCode],{env:{...process.env,SEALED_QA_GATE_FD:'3'},stdio:['ignore','pipe','pipe','pipe']});
+ const pipe=[],stdout=[];child.stdio[3].on('data',c=>pipe.push(c));child.stdout.on('data',c=>stdout.push(c));child.stderr.on('data',c=>stdout.push(c));
+ const status=await new Promise((resolve,reject)=>{child.once('close',resolve);child.once('error',reject)});assert.equal(status,0,Buffer.concat(stdout).toString());assert.match(Buffer.concat(stdout).toString(),/fail:123/);assert.equal(Buffer.concat(pipe).toString(),'QA_GATE_PROGRESS:1:1:start:0\nQA_GATE_PROGRESS:1:1:pass:11\n');
+});
+test('gate reports observe every selected gate without changing original fail-closed decisions',()=>{
+ assert.match(source,/for \(const \[command, args\] of selected\)\s*\{\s*gateNumber\+\+;\s*const gateStart = performance\.now\(\);\s*gateTelemetry\(gateNumber, selected\.length, 'start', 0\);\s*try \{\s*run\(command, args\);/);
+ assert.match(source,/gateTelemetry\(gateNumber, selected\.length, 'pass',[^;]+;\s*\} catch \(error\) \{\s*gateTelemetry\(gateNumber, selected\.length, 'fail',[^;]+;\s*if \(!collectGates\) throw error;/);
+});

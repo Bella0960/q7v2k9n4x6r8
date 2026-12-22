@@ -16,7 +16,7 @@
  * Never touches main, mao, mao-auth-preview, curly-dream-324c or app.mao520.com.
  */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, writeSync } from 'node:fs';
 import { evaluateQaSnapshot } from './qa-snapshot-policy.mjs';
 import { assertPostUploadQaHttpReady } from './qa-postupload-readiness.mjs';
 import { spawnSync } from 'node:child_process';
@@ -114,12 +114,23 @@ const TESTS = [
   ['npm', ['run', 'test:fanwai:browser:build']]
 ];
 
+// Optional numeric progress, only through the isolated runner's separate FD.
+// No command line, output, credentials or test data can leave here. Telemetry
+// is never evidence of validation or permission to publish.
+function gateTelemetry(number, total, status, elapsedMs) {
+  if (process.env.SEALED_QA_GATE_FD !== '3') return;
+  try { writeSync(3, 'QA_GATE_PROGRESS:'+number+':'+total+':'+status+':'+elapsedMs+'\n'); } catch (_) {}
+}
 function run(command, args, quiet = false) {
+  const env = {...process.env};
+  delete env.SEALED_QA_GATE_FD;
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
-    env: process.env,
+    env,
     encoding: 'utf8',
-    stdio: quiet ? 'pipe' : 'inherit',
+    // Subprocess stdout and stderr still go only to the sealed log; do not
+    // inherit the parent's separate progress channel or its flag.
+    stdio: quiet ? ['pipe','pipe','pipe','ignore'] : ['inherit','inherit','inherit','ignore'],
     shell: false
   });
   if (result.status !== 0 || result.error) {
@@ -795,12 +806,16 @@ async function main() {
   let gateNumber = 0;
   for (const [command, args] of selected) {
     gateNumber++;
+    const gateStart = performance.now();
+    gateTelemetry(gateNumber, selected.length, 'start', 0);
     try {
       run(command, args);
       if (releasePlan.mode === 'standard' && command === 'npx' && args.join(' ') === 'playwright install --with-deps chromium' && existsSync('tests/moments-publication.browser.mjs')) {
         run('node', ['tests/moments-publication.browser.mjs']);
       }
+      gateTelemetry(gateNumber, selected.length, 'pass', Math.round(performance.now()-gateStart));
     } catch (error) {
+      gateTelemetry(gateNumber, selected.length, 'fail', Math.round(performance.now()-gateStart));
       if (!collectGates) throw error;
       failedGates.push(gateNumber);
       // Raw subprocess output stays in the sealed runner. A failed gate
