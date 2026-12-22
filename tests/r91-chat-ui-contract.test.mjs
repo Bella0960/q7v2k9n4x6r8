@@ -71,7 +71,8 @@ test('unread and mute actions use existing read pointers and suppress muted popu
   assert.match(runtime, /chat_mute_['"]? \+ id/);
   assert.match(runtime, /targetGroup\.preferences\.muted = muted/);
   assert.match(notifier, /function isMuted\(contact\)/);
-  assert.match(notifier, /!isMuted\(contact\) && id !== detailId/);
+  assert.match(notifier, /muted:u\.count > 0 && isMuted\(contact\)/);
+  assert.match(notifier, /!u\.muted && id !== detailId && u\.newest/);
 });
 
 test('contacts removes the redundant tagline without adding a second group system', () => {
