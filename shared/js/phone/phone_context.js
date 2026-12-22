@@ -335,9 +335,10 @@
         options = options || {};
         var books = Array.isArray(worldbooks) ? worldbooks : [];
         var recent = Array.isArray(options.recentMessages) ? options.recentMessages : [];
-        var searchable = [String(options.currentText || '')].concat(recent.slice(-8).map(function (message) {
+        var contextParts = [String(options.currentText || '')].concat(recent.slice(-8).map(function (message) {
             return message && String(message.text != null ? message.text : (message.content || ''));
-        })).join('\n').toLocaleLowerCase();
+        }));
+        var searchable = contextParts.join('\n').toLocaleLowerCase();
         var maxEntries = Math.max(1, parseInt(options.maxEntries, 10) || 32);
         var maxChars = Math.max(1, parseInt(options.maxChars, 10) || 8000);
         var selected = [];
@@ -359,12 +360,17 @@
                 var mode = entry.injectMode === 'keyword' || entry.injectMode === 'probability'
                     ? entry.injectMode : 'always';
                 var keywords = Array.isArray(entry.keywords)
-                    ? entry.keywords.map(function (word) { return String(word || '').trim().toLocaleLowerCase(); }).filter(Boolean)
+                    ? entry.keywords.map(function (word) { return String(word || '').trim(); }).filter(Boolean)
                     : [];
                 if (!keywords.length && Array.isArray(book.keywords)) {
-                    keywords = book.keywords.map(function (word) { return String(word || '').trim().toLocaleLowerCase(); }).filter(Boolean);
+                    keywords = book.keywords.map(function (word) { return String(word || '').trim(); }).filter(Boolean);
                 }
-                if (mode === 'keyword' && !keywords.some(function (word) { return word && searchable.indexOf(word) !== -1; })) return;
+                if (mode === 'keyword' && !keywords.some(function (word) {
+                    if (!word) return false;
+                    if (entry.type === 'regex') return !!global.WorldbookTriggerPolicy &&
+                        global.WorldbookTriggerPolicy.matches(word, contextParts);
+                    return searchable.indexOf(word.toLocaleLowerCase()) !== -1;
+                })) return;
                 if (mode === 'probability') {
                     var probability = Number(entry.probability);
                     if (!isFinite(probability)) probability = 50;

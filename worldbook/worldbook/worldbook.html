@@ -7,6 +7,7 @@
 <script src="../../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../../shared/js/native-feel.js"></script>
 <script src="../../shared/js/phone/phone_storage.js"></script>
+<script src="../../shared/js/phone/worldbook-trigger-policy.js"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
@@ -1017,6 +1018,20 @@
 
   /* ================= DOCX 解析：手写 ZIP 中央目录 + DecompressionStream 解压 ================= */
   // 读取 ZIP 中央目录，定位 word/document.xml 并解压出 XML 文本
+  // Decode file bytes once, never treat individual UTF-8 bytes as characters.
+  function decodeImportedText(buf, unicodeOnly) {
+    var bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+    var encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    if (encoding !== 'utf-8' || (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf)) {
+      return new TextDecoder(encoding, {fatal:true}).decode(bytes);
+    }
+    try { return new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
+    catch (err) {
+      if (unicodeOnly) throw err;
+      return new TextDecoder('gb18030', {fatal:true}).decode(bytes);
+    }
+  }
   function extractDocxXml(buf) {
     return new Promise(function (resolve, reject) {
       try {
@@ -1056,9 +1071,7 @@
         var slice = u8.subarray(dataStart, dataStart + docEntry.compSize);
         if (docEntry.method === 0) {
           // 未压缩
-          var txt = '';
-          for (var q = 0; q < slice.length; q++) txt += String.fromCharCode(slice[q]);
-          resolve(txt);
+          resolve(decodeImportedText(slice, true));
           return;
         }
         if (docEntry.method !== 8 || typeof DecompressionStream === 'undefined') {
@@ -1068,27 +1081,35 @@
         var ds = new DecompressionStream('deflate-raw');
         var stream = new Blob([slice]).stream().pipeThrough(ds);
         new Response(stream).arrayBuffer().then(function (ab) {
-          var txt = '';
-          var bytes = new Uint8Array(ab);
-          for (var q2 = 0; q2 < bytes.length; q2++) txt += String.fromCharCode(bytes[q2]);
-          resolve(txt);
+          resolve(decodeImportedText(ab, true));
         }).catch(function () { reject(new Error('DOCX 解压失败')); });
       } catch (err) { reject(err); }
     });
   }
   // 从 document.xml 提取段落文本（<w:p> 为段落，<w:t> 为文本）
   function docxXmlToText(xml) {
+    // A DOCX must contain a valid WordprocessingML document. Do not import
+    // parser-error text or partial data from a malformed/non-Word archive.
+    if (/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet\b/i.test(xml)) throw new Error('正文 XML 无效');
     var doc = new DOMParser().parseFromString(xml, 'application/xml');
-    var paras = doc.getElementsByTagName('w:p');
+    var root = doc.documentElement;
+    var ns = root && root.namespaceURI;
+    if (!root || root.localName !== 'document' ||
+        (ns !== 'http://schemas.openxmlformats.org/wordprocessingml/2006/main' &&
+         ns !== 'http://purl.oclc.org/ooxml/wordprocessingml/main') ||
+        doc.getElementsByTagName('parsererror').length) throw new Error('正文 XML 无效');
+    var body = root.getElementsByTagNameNS(ns, 'body')[0];
+    if (!body) throw new Error('正文 XML 缺少文档体');
+    var paras = body.getElementsByTagNameNS(ns, 'p');
     var parts = [];
     for (var i = 0; i < paras.length; i++) {
-      var ts = paras[i].getElementsByTagName('w:t');
+      var ts = paras[i].getElementsByTagNameNS(ns, 't');
       var line = '';
       for (var j = 0; j < ts.length; j++) {
         line += ts[j].textContent || '';
       }
       // 保留表格单元格分隔为空格（简化阅读）
-      if (paras[i].getElementsByTagName('w:tab').length) line += '\t';
+      if (paras[i].getElementsByTagNameNS(ns, 'tab').length) line += '\t';
       parts.push(line);
     }
     return parts.join('\n');
@@ -1118,6 +1139,7 @@
   var edKeywordsField = document.getElementById('edKeywordsField');
   var edProbField = document.getElementById('edProbField');
   var edScopeField = document.getElementById('edFieldScope');
+  var edOriginalKeywords = [], edOriginalKeywordText = '', edOriginalType = 'text';
   var edType = 'text', edPos = 'middle', edMode = 'always', edScope = 'global';
 
   /* 触发关键词：字符串按中英文逗号分割 → 去空格 → 去空项 → 去重；空输入返回 [] */
@@ -1145,6 +1167,9 @@
   function updateModeFields() {
     edKeywordsField.style.display = (edMode === 'keyword') ? 'block' : 'none';
     edProbField.style.display = (edMode === 'probability') ? 'block' : 'none';
+    edKeywordsField.querySelector('label').textContent = edType === 'regex'
+      ? '正则表达式（或用 |；最多100字符，不支持复杂重复）' : '输入关键词（逗号分隔）';
+    edKeywordsInput.placeholder = edType === 'regex' ? '如：魔法.{1,3}学院' : '如：魔法,学院,战斗';
   }
 
   var drawerTitleEl = document.getElementById('drawerTitle');
@@ -1168,7 +1193,10 @@
       position: edPos,
       enabled: edEnabledBtn.classList.contains('on'),
       injectMode: edMode,
-      keywords: parseKeywords(edKeywordsInput.value),
+      keywords: edType === 'regex' ? (
+        edOriginalType === edType && edKeywordsInput.value === edOriginalKeywordText
+          ? edOriginalKeywords.slice() : (edKeywordsInput.value.trim() ? [edKeywordsInput.value.trim()] : [])
+      ) : parseKeywords(edKeywordsInput.value),
       probability: (function () { var p = parseInt(edProbInput.value, 10); return isNaN(p) ? 50 : p; })()
     };
   }
@@ -1177,6 +1205,7 @@
     edNameInput.value = '';
     edContentInput.value = '';
     edKeywordsInput.value = '';
+    edOriginalKeywords = []; edOriginalKeywordText = ''; edOriginalType = 'text';
     edProbInput.value = 50;
     edProbValEl.textContent = '50%';
     edEnabledBtn.classList.add('on');
@@ -1234,7 +1263,10 @@
       edType = e.type === 'regex' ? 'regex' : 'text';
       edPos = (e.position === 'front' || e.position === 'back') ? e.position : 'middle';
       edMode = (e.injectMode === 'keyword' || e.injectMode === 'probability') ? e.injectMode : 'always';
-      edKeywordsInput.value = Array.isArray(e.keywords) ? e.keywords.join(',') : '';
+      edOriginalKeywords = Array.isArray(e.keywords) ? e.keywords.slice() : [];
+      edOriginalType = edType;
+      edKeywordsInput.value = edOriginalKeywords.join(edType === 'regex' ? '|' : ',');
+      edOriginalKeywordText = edKeywordsInput.value;
       edProbInput.value = (typeof e.probability === 'number') ? e.probability : 50;
       edProbValEl.textContent = edProbInput.value + '%';
       edEnabledBtn.classList.toggle('on', e.enabled !== false);
@@ -1254,6 +1286,7 @@
     if (!btn) return;
     edType = btn.getAttribute('data-type');
     syncSeg('edTypeSeg', edType, 'data-type');
+    updateModeFields();
   });
   document.getElementById('edPosSeg').addEventListener('click', function (e) {
     var btn = e.target.closest ? e.target.closest('.wb-seg-btn') : null;
@@ -1286,6 +1319,11 @@
   document.getElementById('btnEditSave').addEventListener('click', function () {
     var form = collectEntryForm();
     if (!form.name) { showToast('请填写名称'); edNameInput.focus(); return; }
+    if (drawerMode !== 'edbook' && edType === 'regex' && edMode === 'keyword' &&
+        (!form.keywords.length || !window.WorldbookTriggerPolicy ||
+         form.keywords.some(function (p) { return !window.WorldbookTriggerPolicy.compile(p); }))) {
+      showToast('正则无效或过于复杂，请修改表达式'); edKeywordsInput.focus(); return;
+    }
     var list = loadBooks();
     if (drawerMode === 'edbook') {
       var bk = findBookById(list, drawerBookId);
@@ -1471,12 +1509,10 @@
       var text = '';
       var ext = (fileName.split('.').pop() || '').toLowerCase();
       var baseTitle = fileName.replace(/\.[^.]+$/, '').trim() || '导入的世界书';
-      // 先 UTF-8
-      try { text = new TextDecoder('utf-8', {fatal:false}).decode(buf); } catch (e) { text = ''; }
-      // 只要有乱码迹象（替换字符/连续高位字符）就试 GBK，不管扩展名
-      var looksGarbled = /\uFFFD/.test(text) || /[锟斤拷烫]/g.test(text) || /[\u00C0-\u00FF]{6,}/.test(text);
-      if (looksGarbled) {
-        try { text = new TextDecoder('gbk').decode(buf); } catch (e) {}
+      try { text = decodeImportedText(buf, false); }
+      catch (err) { showToast('导入失败：文件编码不支持'); importInput.value = ''; return; }
+      if (!text.trim() || /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(text)) {
+        showToast('导入失败：文件为空或不是可识别的文本'); importInput.value = ''; return;
       }
       var added = [];
       try {

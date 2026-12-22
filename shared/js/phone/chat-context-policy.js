@@ -373,17 +373,20 @@
         if (options.onlyAlways && mode !== 'always') return;
 
         var entryKeywords = Array.isArray(entry.keywords)
-          ? entry.keywords.map(function (word) { return String(word || '').trim().toLocaleLowerCase(); }).filter(Boolean)
+          ? entry.keywords.map(function (word) { return String(word || '').trim(); }).filter(Boolean)
           : [];
         if (!entryKeywords.length && Array.isArray(book.keywords)) {
           entryKeywords = book.keywords.map(function (word) {
-            return String(word || '').trim().toLocaleLowerCase();
+            return String(word || '').trim();
           }).filter(Boolean);
         }
 
         if (mode === 'keyword') {
           var matched = entryKeywords.some(function (keyword) {
-            return keyword && searchable.indexOf(keyword) !== -1;
+            if (!keyword) return false;
+            if (entry.type === 'regex') return !!global.WorldbookTriggerPolicy &&
+              global.WorldbookTriggerPolicy.matches(keyword, contextParts);
+            return searchable.indexOf(keyword.toLocaleLowerCase()) !== -1;
           });
           if (!matched) return;
         } else if (mode === 'probability') {

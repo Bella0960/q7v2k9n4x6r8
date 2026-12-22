@@ -9,7 +9,7 @@
  * 运行：node tests/chat-worldbook-e2e-injection.r34.test.mjs
  */
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -90,7 +90,7 @@ const SSE = [
   ''
 ].join('\n');
 
-async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = false, revokeWallet = false, ordinary = false }) {
+async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = false, revokeWallet = false, ordinary = false, waitForCapture = false }) {
   const accountId = ordinary ? 'MAO-AAAAAAAAAAAA' : 'MAO-FOUNDER000001';
   const accountRole = ordinary ? 'user' : 'super_admin';
   const prefix = ordinary ? '__mao_account_v1__' + accountId + '__' : '';
@@ -189,7 +189,8 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
   await page.dispatchEvent('#messageInput', 'input');
   await page.waitForTimeout(150);
   await page.locator('#p-chat .send-pair button.send').click();
-  await page.waitForTimeout(waitMs);
+  if (waitForCapture) { for (let i=0; i<150 && !captured.length; i++) await page.waitForTimeout(100); }
+  else await page.waitForTimeout(waitMs);
   const sawPost = await page.evaluate(() => window.r53SawPost === true);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('chat_history_role_a') || '[]'));
   await ctx.close();
@@ -201,7 +202,7 @@ async function sendAndCapture(browser, { url, extra, waitMs = 1200, revoke = fal
 
 async function main() {
   if (!BASE) await startLocalServer();
-  const browser = await chromium.launch({ headless: true });
+  const browser = await (process.env.ENGINE === 'webkit' ? webkit.launch({headless:true}) : chromium.launch({headless:true, executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']}));
   try {
     /* 1. 单聊：角色 A 挂载 la → 提示词只含 la，不含 lb/lc */
     {
@@ -216,6 +217,23 @@ async function main() {
       check('单聊：不注入停用书', !system.includes('停用内容FFF'), 'leak disabled');
     }
 
+    /* Regex and text use different trigger semantics in actual single and group HTTP requests. */
+    const entries = [
+      {name:'front',type:'regex',content:'REGEX_42',position:'front',injectMode:'keyword',keywords:['你.{1}']},
+      {name:'literal',type:'text',content:'LITERAL_42',injectMode:'keyword',keywords:['你.{1}']},
+      {name:'invalid',type:'regex',content:'INVALID_42',injectMode:'keyword',keywords:['[']},
+      {name:'middle',type:'text',content:'MIDDLE_42',position:'middle',injectMode:'always'},
+      {name:'back',type:'regex',content:'BACK_42',position:'back',injectMode:'probability',probability:100}
+    ];
+    for (const id of ['role_a','g1']) {
+      const {system} = await sendAndCapture(browser,{
+        url:'/chat/v21/r21.html?id='+id,
+        extra:{phone_worldbooks:JSON.stringify([{id:'rules',title:'Synthetic',scope:'local',entries}]),
+          ['chat_worldbooks_'+id]:'["rules"]'}, waitForCapture:true
+      });
+      check(id+' regex and order',/REGEX_42[\s\S]*MIDDLE_42[\s\S]*BACK_42/.test(system),system.slice(0,300));
+      check(id+' no literal or invalid regex',!system.includes('LITERAL_42')&&!system.includes('INVALID_42'),'unexpected match');
+    }
     /* 2. 单聊：显式清空 → 不得注入任何世界书 */
     {
       const { system } = await sendAndCapture(browser, {

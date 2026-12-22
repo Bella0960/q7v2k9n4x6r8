@@ -8,6 +8,8 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['世界书文本与正则注入','beta-worldbook-regex-trigger',/同一注入块内的排列.*选择正则＋按关键词.*最近八条消息.*无效或过复杂会提示/],
+  ['世界书 DOCX 中文导入','beta-worldbook-docx-encoding',/中文、英文及多段文字.*乱码的条目不会自动覆盖.*重新导入原文档/],
   ['小说工坊雪景性能优化','beta-novel-snow-lifecycle',/书架、创作、读者和档案的雪景保留.*只有当前页面运行雪景.*后台暂停/],
   ['赴约积雪两秒后渐融','beta-date-snow-melt',/先停约两秒.*五秒慢慢融化.*停止隐藏画布/],
   ['聊天灰度统一开关','beta-chat-gray-all-media',/双方头像、聊天图片、表情和背景一起变灰.*一起恢复原色/],
@@ -22,7 +24,7 @@ const topics = [
   ['切换偏好保留', 'beta-chat-mask', /我的面具.*仍然显示/],
   ['查看完整角色资料', 'beta-chat-role-profile-scroll', /上下滑到最后/],
   ['文字互动', 'beta-call-persona', /主动挂断后回到同一聊天/],
-  ['DOCX', 'beta-role-docx', /本机读取正文/],
+  ['角色人设导入 DOCX', 'beta-role-docx', /本机读取正文/],
   ['不因互动重载', 'beta-moments-stable-avatar', /保留原来的头像和评论输入/],
   ['自动评论我的动态', 'beta-moments-role-reply', /能看见帖子的角色/],
   ['单聊红包与转账', 'beta-role-payment-receipt', /未领取.*领取回执.*24 小时未领.*已过期/],
@@ -99,7 +101,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /书架、创作、读者和档案的雪景保留.*只有当前页面运行雪景.*后台暂停/);
+  assert.match(await activeText.textContent(), /同一注入块内的排列.*选择正则＋按关键词.*最近八条消息.*无效或过复杂会提示/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
@@ -114,6 +116,10 @@ try {
     assert.equal(await page.locator('#searchPanel').evaluate(panel => panel.hidden), true);
   }
   await page.locator('#searchBtn').tap();
+  await page.locator('#query').fill('DOCX');
+  const docxResults = page.locator('#searchResults .search-result').filter({hasText:'LOG'});
+  assert.equal(await docxResults.filter({hasText:'角色人设导入 DOCX'}).count(), 1);
+  assert.equal(await docxResults.filter({hasText:'世界书 DOCX 中文导入'}).count(), 1);
   await page.locator('#query').fill('401');
   await page.locator('#searchResults .search-result').filter({ hasText: 'Unauthorized' }).tap();
   await page.locator('#view-api.active .acc-item.active').filter({ hasText: '401 / Unauthorized' }).waitFor();
