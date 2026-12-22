@@ -35,7 +35,9 @@ const topics = [
   ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/],
   ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条/],
   ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
-  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/]
+  ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/],
+  ['仍在核对：苹果设置完整动效','beta-open-ios-motion-speed',/仍在复测.*没有把此次赴约改动当成两秒达标/],
+  ['赴约长篇四轮与 GEN','beta-date-native-four-round-gen',/四轮旁白与对白.*不另发翻译请求.*确认后按 SEND/]
 ];
 try {
   const context = await browser.newContext({
@@ -56,10 +58,22 @@ try {
   }
   await tile.tap();
   await page.waitForURL('**/tutorial/tutorial-v19-guide-v4.html');
-  await page.locator('[data-target="log"]').tap();
+  if (apple) {
+    // WPE's stable-box waiter can stall on an already tappable reveal. Require
+    // the painted button to own its center before issuing the trusted touch.
+    const point = await page.waitForFunction(() => {
+      const button = document.querySelector('[data-target="log"]');
+      if (!button) return null;
+      const r=button.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+      const hit=document.elementFromPoint(x,y);
+      return r.width>0&&r.height>0&&(hit===button||button.contains(hit)) ? {x,y} : null;
+    });
+    const {x,y}=await point.jsonValue();
+    await page.touchscreen.tap(x,y);
+  } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /未绑定.*上传我的照片.*不改全站头像/);
+  assert.match(await activeText.textContent(), /长篇按四轮旁白与对白展开.*点 GEN 生成候选/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);
