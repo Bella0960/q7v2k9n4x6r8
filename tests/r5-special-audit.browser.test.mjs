@@ -9,6 +9,12 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   await context.route('**/api/accounts/me', r => r.fulfill({ json: { ok: true, account: { id: 'MAO-FOUNDER000001', role: 'super_admin', status: 'active' } } }));
+  // Match the server-injected identity for this synthetic, loopback-only protected page.
+  await context.route(url=>url.origin===server.origin&&url.pathname==='/chat/v21/r21.html',async route=>{
+    const response=await route.fetch();
+    const html=(await response.text()).replace(/<head>/i,'$&<meta name="mao-account-id" content="MAO-FOUNDER000001"><meta name="mao-account-role" content="super_admin"><script src="/shared/js/mao-account-scope.js"><'+'/script>');
+    await route.fulfill({response,body:html});
+  });
   await context.addInitScript(() => {
     if (localStorage.getItem('__r5_special_seed')) return;
     localStorage.setItem('__r5_special_seed', '1');
@@ -19,6 +25,7 @@ try {
     localStorage.setItem('chat_history_A', JSON.stringify([
       { mid: 'loc_seed', role: 'assistant', type: 'location', text: '札幌钟楼', address: '大通西 1 丁目', coord: '43.0600, 141.3500', location: { virtual: true }, time: t },
       { mid: 'fam_seed', role: 'assistant', type: 'family', gift: { name: '2,000.00', tag: '亲属卡' }, text: '[亲属卡] 2,000.00', accepted: false, time: t + 1000 },
+      { mid: 'fam_live', role: 'assistant', senderName: '林深', type: 'family', actionId: 'r5-synthetic-linked', familyWallet: { id: 'rfc_r21:' + JSON.stringify(['A', 'r5-synthetic-linked']), amount: 1800 }, gift: { name: '1,800.00', tag: '亲属卡' }, text: '[亲属卡] 1,800.00', accepted: false, time: t + 1500 },
       { mid: 'anni_seed', role: 'assistant', type: 'anniversary', anniversary: { name: '相识纪念日', date: '2026-12-19' }, text: '[纪念日] 相识纪念日', time: t + 2000 }
     ]));
     try { Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition() { window.__r5GeoCalled = true; throw new Error('must not request real GPS'); } } }); } catch (_) {}
@@ -41,19 +48,32 @@ try {
   await page.locator('#overlay .close').tap();
   await page.waitForTimeout(200);
 
-  // 虚拟亲属卡原稿 .ticket：点击激活写回正式历史并持久化
-  const fam = page.locator('#chatStream .ticket.family').first();
-  assert.match(await fam.innerText(), /RELATIVE CARD/);
-  assert.match(await fam.innerText(), /2,000\.00/);
-  await fam.tap();
+  // Unlinked legacy history is still visible. It must not claim activation
+  // or create a wallet card just by toggling a chat flag.
+  const oldFamily = page.locator('#chatStream .ticket.family').filter({ hasText: '2,000.00' });
+  assert.match(await oldFamily.innerText(), /RELATIVE CARD/);
+  await oldFamily.tap();
   await page.locator('#overlay button', { hasText: '激活' }).tap();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.mid === 'fam_seed' && m.accepted === true), null, { timeout: 5000 });
-  assert.match(await page.locator('#chatStream .ticket.family').first().innerText(), /\[ 已激活 \]/);
+  await page.getByText('这张旧聊天卡未关联钱包，请让角色重新发卡',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_A')||'[]').find(m=>m.mid==='fam_seed').accepted),false);
+  assert.equal(await page.evaluate(()=>window.RoleFamilyCards.readAll().length),0);
+  await page.locator('#overlay button.close',{hasText:'[ CLOSE ]'}).tap();
+
+  // A linked role-issued card must activate in the real wallet and mirror
+  // into the chat, and remain active exactly once across refresh.
+  const family = page.locator('#chatStream .ticket.family').filter({ hasText: '1,800.00' });
+  await family.tap();
+  await page.locator('#overlay button', { hasText: '激活' }).tap();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('chat_history_A') || '[]').some(m => m.mid === 'fam_live' && m.accepted === true), null, { timeout: 5000 });
+  assert.match(await family.innerText(), /\[ 已激活 \]/);
+  const walletSnapshot=()=>page.evaluate(()=>window.RoleFamilyCards.readAll().map(c=>({roleId:c.roleId,status:c.status,amount:c.monthlyLimit})));
+  assert.deepEqual(await walletSnapshot(),[{roleId:'A',status:'active',amount:1800}]);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.locator('#p-home.active, #p-chat.active').first().waitFor({ timeout: 10000 });
   if (!(await page.locator('#p-chat.active').count())) { await page.evaluate(() => window.openChat('A')); await page.locator('#p-chat.active').waitFor({ timeout: 8000 }); }
-  await page.waitForTimeout(350);
-  assert.match(await page.locator('#chatStream .ticket.family').first().innerText(), /\[ 已激活 \]/);
+  await family.waitFor();
+  assert.match(await family.innerText(), /\[ 已激活 \]/);
+  assert.deepEqual(await walletSnapshot(),[{roleId:'A',status:'active',amount:1800}]);
 
   // 纪念日原稿 .anniversary
   assert.match(await page.locator('#chatStream .anniversary').first().innerText(), /12 \. 19/);

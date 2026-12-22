@@ -3,7 +3,20 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
 const code=fs.readFileSync(new URL('../shared/js/chat-v21-chat-runtime.js',import.meta.url),'utf8');
-assert.match(code,/else await appendMessages\(generationCid, replies\);[\s\S]{0,220}scheduleTurnMemory/);
+// The family-wallet sync may sit between commit and extraction. Protect the
+// ordering and opt-in turn guard, not an arbitrary source-character distance.
+const generationStart=code.indexOf('  async function runGeneration(');
+const generationEnd=code.indexOf('  var GROUP_AUTO_TOTAL_HARD_LIMIT',generationStart);
+assert.ok(generationStart>=0&&generationEnd>generationStart);
+const generation=code.slice(generationStart,generationEnd);
+const memoryScheduleGuard='if (!regenTarget && !options.autoChat && !options.groupFollowup && conversation.type === \'role\' && !group && !transactional && actionSource && !explicitPlan) {';
+const appendAt=generation.indexOf('else await appendMessages(generationCid, replies);');
+const guardAt=generation.indexOf(memoryScheduleGuard);
+const scheduleAt=generation.indexOf('scheduleTurnMemory(generationCid, generationAccountId, actionSource, replies);');
+const groupDirectiveAt=generation.indexOf('if (groupDirective)',guardAt);
+assert.ok(appendAt>=0&&appendAt<guardAt&&guardAt<scheduleAt&&scheduleAt<groupDirectiveAt);
+assert.match(generation.slice(guardAt+memoryScheduleGuard.length,scheduleAt),/^\s*$/);
+assert.equal((generation.match(/\bscheduleTurnMemory\(/g)||[]).length,1);
 const start=code.indexOf('  function scheduleTurnMemory(');
 const fn=code.slice(start,code.indexOf('  async function runGeneration(',start));
 const memory={type:'relationship',importance:'normal',content:'用户提议下次一起看电影，角色回应愿意同去。双方还没有选好影片或确定见面时间。'};
