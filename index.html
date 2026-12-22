@@ -2587,6 +2587,77 @@
       })();
     })();
 
+    // A single visible-only clock for the built-in date/time widgets.
+    // Clock labels change at minute boundaries; daily data changes at local midnight.
+    var desktopDateWidgets = (function () {
+      var jobs = [], timer = null, frame = 0, away = false, started = false, observer = null;
+      function stop() {
+        if (timer !== null) { clearTimeout(timer); timer = null; }
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      }
+      function visible(job) {
+        var el = job.el;
+        if (!el || el.isConnected === false || !document.documentElement.contains(el) || el.closest('#itemShelf,[hidden]')) return false;
+        if (getComputedStyle(el).visibility === 'hidden') return false;
+        var r = el.getBoundingClientRect(), clip = el.closest('#homeScreen');
+        var v = clip ? clip.getBoundingClientRect() : {left:0,top:0,right:innerWidth,bottom:innerHeight};
+        return r.width > 0 && r.height > 0 && r.right > Math.max(0,v.left) &&
+          r.left < Math.min(innerWidth,v.right) && r.bottom > Math.max(0,v.top) &&
+          r.top < Math.min(innerHeight,v.bottom);
+      }
+      function updateDesktopDateWidgets() {
+        stop();
+        if (away || document.hidden || !started) return;
+        var now = new Date(), active = jobs.filter(visible);
+        if (!active.length) return;
+        var dayKey = now.getFullYear() + '-' + now.getMonth() + '-' + now.getDate();
+        var minuteKey = dayKey + '-' + now.getHours() + ':' + now.getMinutes();
+        var minute = active.some(function (job) { return job.minute; });
+        active.forEach(function (job) {
+          var key = job.minute ? minuteKey : dayKey;
+          if (job.lastKey === key) return;
+          job.run(now); job.lastKey = key;
+        });
+        var ms = minute ? 60000 - now.getTime() % 60000 :
+          new Date(now.getFullYear(), now.getMonth(), now.getDate()+1).getTime() - now.getTime();
+        timer = setTimeout(updateDesktopDateWidgets, Math.max(20, ms + 20));
+      }
+      function later() {
+        if (away || document.hidden || frame) return;
+        frame = requestAnimationFrame(function () { frame = 0; updateDesktopDateWidgets(); });
+      }
+      function pause() { away = true; stop(); }
+      function resume() { away = false; updateDesktopDateWidgets(); }
+      function add(el, minute, run) {
+        if (!el) return;
+        jobs.push({el:el.closest('[data-drag]') || el,minute:minute,run:run,lastKey:null});
+      }
+      function start() {
+        if (started) return;
+        started = true;
+        if ('IntersectionObserver' in window) {
+          observer = new IntersectionObserver(later,{threshold:[0,.01]});
+          jobs.forEach(function (job) { observer.observe(job.el); });
+        } else {
+          var hs = document.getElementById('homeScreen');
+          if (hs) hs.addEventListener('scroll',later,{passive:true});
+          document.addEventListener('pointerup',later,{passive:true});
+          document.addEventListener('touchend',later,{passive:true});
+          document.addEventListener('click',later);
+          window.addEventListener('storage',later);
+        }
+        window.addEventListener('resize',later,{passive:true});
+        window.addEventListener('focus',later);
+        window.addEventListener('pagehide',pause);
+        window.addEventListener('pageshow',resume);
+        document.addEventListener('visibilitychange',function () {
+          if (document.hidden) stop(); else resume();
+        });
+        updateDesktopDateWidgets();
+      }
+      return {add:add,start:start};
+    })();
+
     // ===== 时钟组件：统一颜色控制（小/大时钟共用） =====
     (function () {
       var smallTime = document.getElementById('clTime');
@@ -2724,18 +2795,19 @@
       }
 
       function pad(n) { return (n < 10 ? '0' : '') + n; }
-      function tick() {
-        var d = new Date();
+      function tick(d, which) {
         var time = pad(d.getHours()) + ':' + pad(d.getMinutes());
-        if (smallTime && smallTime.textContent !== time) smallTime.textContent = time;
-        if (largeTime && largeTime.textContent !== time) largeTime.textContent = time;
-        var dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + week[d.getDay()];
-        if (dateEl && dateEl.textContent !== dateText) dateEl.textContent = dateText;
+        if (which === 'small' && smallTime && smallTime.textContent !== time) smallTime.textContent = time;
+        if (which === 'large') {
+          if (largeTime && largeTime.textContent !== time) largeTime.textContent = time;
+          var dateText = (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + week[d.getDay()];
+          if (dateEl && dateEl.textContent !== dateText) dateEl.textContent = dateText;
+        }
       }
 
       applyClockColor(savedColor, false);
-      tick();
-      if (smallTime || largeTime) window.setInterval(tick, 1000);
+      desktopDateWidgets.add(smallTime, true, function (d) { tick(d, 'small'); });
+      desktopDateWidgets.add(largeTime, true, function (d) { tick(d, 'large'); });
 
       [smallTime, largeTime].forEach(function (el) {
         if (el) el.addEventListener('click', function (e) { openPalette(el, e); });
@@ -3030,8 +3102,7 @@
           gridEl.appendChild(c);
         }
       }
-      render();
-      setInterval(render, 60000);
+      desktopDateWidgets.add(gridEl, false, render);
     })();
 
     // ===== 倒数日组件：剩余天数，可编辑名称与目标日期 =====
@@ -3086,9 +3157,10 @@
         fi.click();
       });
 
-      refresh();
-      setInterval(refresh, 60000);
+      desktopDateWidgets.add(daysEl, false, refresh);
     })();
+
+    desktopDateWidgets.start();
 
     // ===== 便签组件：随手写，localStorage 持久化 =====
     (function () {

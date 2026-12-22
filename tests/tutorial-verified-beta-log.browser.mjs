@@ -8,6 +8,7 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['桌面时钟日历减少后台唤醒','beta-desktop-datetime-lifecycle',/时钟按分钟刷新.*日历和倒数日只在日期改变.*停止定时器.*回来立即显示当前时间日期.*原布局不变/],
   ['聊天相关背景按需读取','beta-chat-cover-on-demand',/仅读取当前聊天背景.*不提前读取未打开的朋友圈、赴约或群设置封面.*角色归属与更换入口不变/],
   ['论坛评论框跟随可见高度','beta-forum-comment-viewport',/工具栏收放、键盘弹出时.*原评论输入和发送按钮.*可见区域.*回复提示跟随原评论栏.*草稿保留/],
   ['API 调用记录适配新版设置','beta-api-logs-layout',/高级工具.*细线列表.*失败原因、耗时和时间.*清空仍需确认.*原调用记录不迁移也不丢失/],
