@@ -4411,7 +4411,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         }
         // Preserve older providers' genuine single-text replies and existing parser adapters.
         if (parser && typeof parser.replyOptions === 'function') {
-            return parser.replyOptions(rawText, styles);
+            return window.AIResponseParser.replyOptions(rawText, expectedStyles);
         }
         // Fail visibly but without data loss if the optional shared asset is blocked.
         return [{
