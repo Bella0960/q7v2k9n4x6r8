@@ -669,6 +669,25 @@ function toast(){return undefined;}
       .replaceAll('body.theme-dark', ':host(.theme-dark)')
       .replace(/(^|[},\s])body(?=\{|::)/g, '$1:host');
   }
+  // Decorative loops stay mounted for the signed swipe animations, but only
+  // the currently visible slice may play. Never alter entry/exit transitions,
+  // audio playback, requests, or the layout.
+  const decorHosts = new Map(), decorVisible = new Map();
+  let decorSuspended = false;
+  function syncDecor() {
+    const active=deck.classList.contains('active')&&!document.hidden&&!decorSuspended;
+    for(const [screen,host] of decorHosts)host.toggleAttribute('data-mao-decor-visible',!!(active&&decorVisible.get(screen)));
+  }
+  const decorIO=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
+    for(const entry of entries)decorVisible.set(entry.target,entry.isIntersecting&&entry.intersectionRatio>0);
+    syncDecor();
+  },{root:deck,threshold:[0,.01]}):null;
+  if(decorIO){
+    new MutationObserver(syncDecor).observe(deck,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('visibilitychange',syncDecor);
+    window.addEventListener('pagehide',()=>{decorSuspended=true;syncDecor()});
+    window.addEventListener('pageshow',()=>{decorSuspended=false;syncDecor()});
+  }
   function createPageShell(key, p, host) {
     const root = host.attachShadow({ mode: 'open' });
     const style = document.createElement('style');
@@ -676,6 +695,11 @@ function toast(){return undefined;}
     // Apple: suppress only the background guide in 02 AI & Connection.
     // Keep the approved template, input borders and all controls intact.
     if (iosDeck && key === '02') style.textContent += '\n.rail{visibility:hidden}';
+    if(decorIO&&['02','03','04','10','12'].includes(key)){
+      style.textContent+='\n:host(:not([data-mao-decor-visible])) .snow i,:host(:not([data-mao-decor-visible])) .sound-mark.active i,:host(:not([data-mao-decor-visible])) .routing,:host(:not([data-mao-decor-visible])) .orbit .orbit-dash,:host(:not([data-mao-decor-visible])) .archive-glyph .dash{animation-play-state:paused!important}';
+      const screen=host.closest('.screen');
+      if(screen){decorHosts.set(screen,host);decorIO.observe(screen);syncDecor();}
+    }
     root.append(style);
     const wrap = document.createElement('div');
     wrap.innerHTML = p.body;

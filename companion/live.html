@@ -353,6 +353,8 @@ button{cursor:pointer;border:0;background:none}
 @media (max-width:768px) {
   .live-room { height:var(--mao-viewport-height,100dvh); }
 }
+
+html.live-suspended .stage-dust i,html.live-suspended .live-dot,html.live-suspended .host-halo{animation-play-state:paused;}
 </style>
 </head>
 <body>
@@ -676,12 +678,16 @@ function tickViewer(){
   viewerBase=Math.max(80,viewerBase+Math.round(rand(-3,3)));
   $('viewerNum').textContent=viewerBase;
 }
-setInterval(tickViewer,3500);
-
 /* ========== 路人自动发言调度 ========== */
-let passerbyTimer=null;
+// Only synthetic room visuals pause; real user interactions and replies retain
+// their existing lifecycle. One viewer interval and one passerby timeout maximum.
+let viewerTimer=null,passerbyTimer=null,roomPageHidden=false;
+function roomVisible(){return !roomPageHidden&&document.visibilityState!=='hidden';}
 function schedulePasserby(){
+  if(!roomVisible()||passerbyTimer!==null)return;
   passerbyTimer=setTimeout(()=>{
+    passerbyTimer=null;
+    if(!roomVisible())return;
     const r=Math.random();
     if(r<0.55)passerbyChat();
     else if(r<0.78)passerbyEnter();
@@ -689,7 +695,43 @@ function schedulePasserby(){
     schedulePasserby();
   },rand(2800,6500));
 }
-schedulePasserby();
+const roomIntro=[];
+function introLater(task,delay){
+  const item={task,remaining:delay,timer:null,due:0,done:false};
+  roomIntro.push(item);syncIntro(item);
+}
+function syncIntro(item){
+  if(item.done)return;
+  if(!roomVisible()){
+    if(item.timer!==null){clearTimeout(item.timer);item.timer=null;item.remaining=Math.max(0,item.due-performance.now());}
+    return;
+  }
+  if(item.timer!==null)return;
+  item.due=performance.now()+item.remaining;
+  item.timer=setTimeout(()=>{
+    item.timer=null;
+    if(!roomVisible()){item.remaining=0;return;}
+    item.done=true;item.task();
+  },item.remaining);
+}
+function syncRoomVisuals(){
+  const active=roomVisible();
+  document.documentElement.classList.toggle('live-suspended',!active);
+  if(active){
+    if(viewerTimer===null)viewerTimer=setInterval(()=>{if(roomVisible())tickViewer();},3500);
+    schedulePasserby();
+  }else{
+    if(viewerTimer!==null)clearInterval(viewerTimer);
+    viewerTimer=null;
+    if(passerbyTimer!==null)clearTimeout(passerbyTimer);
+    passerbyTimer=null;
+  }
+  roomIntro.forEach(syncIntro);
+}
+document.addEventListener('visibilitychange',syncRoomVisuals);
+window.addEventListener('pagehide',()=>{roomPageHidden=true;syncRoomVisuals();});
+window.addEventListener('pageshow',()=>{roomPageHidden=false;syncRoomVisuals();});
+syncRoomVisuals();
 
 /* ========== 漂浮微尘 ========== */
 (function(){
@@ -813,12 +855,12 @@ applyBg(readBg());
 
 /* ========== 开场 ========== */
 pushBubble({text:'欢迎来到 '+esc(me.name)+' 的直播间',type:'system'});
-setTimeout(()=>passerbyEnter(),400);
-setTimeout(()=>passerbyChat(),900);
-setTimeout(()=>passerbyChat(),1500);
-setTimeout(()=>pushBubble({text:'你 进入了直播间',type:'system'}),1900);
-setTimeout(()=>passerbyChat(),2600);
-setTimeout(()=>passerbyChat(),3400);
+introLater(()=>passerbyEnter(),400);
+introLater(()=>passerbyChat(),900);
+introLater(()=>passerbyChat(),1500);
+introLater(()=>pushBubble({text:'你 进入了直播间',type:'system'}),1900);
+introLater(()=>passerbyChat(),2600);
+introLater(()=>passerbyChat(),3400);
 })();
 </script>
 </body>

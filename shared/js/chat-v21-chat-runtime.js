@@ -733,6 +733,18 @@
     }
     return job;
   };
+  function repaintResolvedChatMedia(active, account, views, changed) {
+    var state=global.__MAO_V21_R21_STATE__;
+    if (current!==active || accountIdNow()!==account ||
+        state?.messages[active.name]!==views || state.page!=='chat' || !changed.length) return;
+    var stream=document.getElementById('chatStream'), top=stream?.scrollTop;
+    // Use one linear identity pass, not a search of all rows for every asset.
+    var wanted=new Set(changed), indices=[];
+    views.forEach(function (view, index) { if (wanted.has(view)) indices.push(index); });
+    if (!indices.length) return;
+    global.renderChat({ mediaRows: indices });
+    if (stream) stream.scrollTop=top;
+  }
   function resolveStickers(views, candidates) {
     var pending=(candidates || views).filter(function (view) { return view.stickerId && !view.photo; });
     if (!pending.length) return;
@@ -742,16 +754,12 @@
     libraries.forEach(function (lib) {
       if (Array.isArray(lib?.stickers)) lib.stickers.forEach(function (st) { if(st?.id){index.set(String(st.id),st);index.set(JSON.stringify([String(lib.id),String(st.id)]),st);} });
     });
-    var active=current;
+    var active=current, account=accountIdNow();
     Promise.allSettled(pending.map(async function (view) {
       var st=index.get(view.stickerLibraryId != null ? JSON.stringify([String(view.stickerLibraryId),String(view.stickerId)]) : String(view.stickerId));
       if (st) view.photo=await NS.stickerImage(st);
     })).then(function () {
-      var state=global.__MAO_V21_R21_STATE__;
-      if (current!==active || state?.messages[active.name]!==views || state.page!=='chat' || !pending.some(v=>v.photo)) return;
-      var stream=document.getElementById('chatStream'),top=stream?.scrollTop;
-      global.renderChat();
-      if (stream) stream.scrollTop=top;
+      repaintResolvedChatMedia(active, account, views, pending.filter(function (view) { return !!view.photo; }));
     });
   }
 
@@ -762,25 +770,23 @@
       return view.type === 'file' && view.file && view.file.assetId && !view.file.url;
     });
     if (!pending.length) return;
-    var active = current;
+    var active = current, account = accountIdNow(), changed=[];
     Promise.allSettled(pending.map(function (view) {
       var assetId = view.type === 'image' ? view.photoAssetId : (view.file && view.file.assetId);
       return NS.mediaDataUrl(assetId).then(function (url) {
         if (url) {
           if (view.type === 'image') view.photo = url;
           else view.file.url = url;
+          changed.push(view);
         } else if (view.type === 'image') {
           // 媒体仓储里找不到资源时退回可读文本，避免空白图片卡片。
           view.type = 'text';
           view.text = '[图片不可用]';
+          changed.push(view);
         }
       });
     })).then(function () {
-      var state = global.__MAO_V21_R21_STATE__;
-      if (current !== active || state?.messages[active.name] !== views || state.page !== 'chat') return;
-      var stream = document.getElementById('chatStream'), top = stream?.scrollTop;
-      global.renderChat();
-      if (stream) stream.scrollTop = top;
+      repaintResolvedChatMedia(active, account, views, changed);
     });
   }
 
@@ -1971,8 +1977,13 @@
       var list = result && result.ok ? result.value : [];
       if (!Array.isArray(list) || !list.length) return '';
       var score = global.MemoryRecall && global.MemoryRecall.memoryValue;
-      return list.slice()
-        .sort(function (a, b) {
+      var account = accountIdNow();
+      return list.filter(function (item) {
+        return !!item && ['confirmed','fixed'].includes(item.status || 'confirmed') &&
+          !item.hidden && !item.hiddenInV21 && !item.deleted && !item.recalled && !item.privateRoleId &&
+          [item.accountId,item.ownerAccountId].every(function (value) { return value == null || String(value) === account; }) &&
+          [item.characterId,item.sourceRoleId,item.roleId].every(function (value) { return value == null || String(value) === String(roleId); });
+      }).sort(function (a, b) {
           var sa = typeof score === 'function' ? score(a) : Number(a.importance || 3);
           var sb = typeof score === 'function' ? score(b) : Number(b.importance || 3);
           return sb - sa;
@@ -3227,14 +3238,19 @@
             })) return;
         var list = read(), known = new Set(list.filter(function (m) { return scoped(m) && typeof textOf(m) === 'string'; })
           .map(function (m) { return normalize(textOf(m)); }));
+        var copied = new Set([source].concat(replies).map(function (m) { return normalize(m.text); }));
+        copied.add(normalize(replies.map(function (m) { return m.text; }).join('')));
+        copied.add(normalize([source].concat(replies).map(function (m) { return m.text; }).join('')));
+        var episodeAt = source.time ?? source.timestamp ?? source.createdAt ?? null;
         var added = parsed.memories.filter(function (m) {
           var text = normalize(m.content);
-          if (!text || known.has(text)) return false;
+          if (!text || known.has(text) || copied.has(text)) return false;
           known.add(text);return true;
         }).map(function (m, i) {
           return {id:'turn-memory:' + JSON.stringify([turnKey,i]),source:'turn-extraction',
             sourceTurnId:turnKey,sourceMessageId:turnKey,sourceReplyIds:replies.map(function (r) {return r.mid;}),
             sourceRoleId:id,accountId:account,content:m.content.trim(),memoryType:m.type,
+            episode:true,episodeAt:episodeAt,
             category:m.type === 'relationship' ? 'plot' : 'detail', status:'pending',
             importance:{high:5,normal:3,low:1}[m.importance],createdAt:Date.now()};
         });

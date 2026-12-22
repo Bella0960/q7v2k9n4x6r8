@@ -8,6 +8,10 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['不可见时停止后台装饰动画','beta-hidden-visual-lifecycle',/设置原有落雪与旋转装饰仅在对应可见页面播放.*直播间后台停止模拟在线数.*真实音乐播放不受影响.*赴约记录数仅在内容变化时更新.*重新打开恢复原效果/],
+  ['赴约输入区识别真实键盘','beta-date-keyboard-viewport',/工具栏收放时.*原返回横条不误隐藏.*保持原场景背景尺寸.*恢复原布局和草稿.*原翻页、GEN、侧栏与落雪均保留/],
+  ['聊天撤回刷新后保持','beta-chat-recall-persist',/撤回状态写入正式聊天记录.*刷新后不会恢复.*原来的删除仍只隐藏当前列表的记录/],
+  ['长聊天图片和表情减少整页重绘','beta-chat-long-media-partial',/只更新对应消息行.*普通文字与完整历史保留.*群聊和多选仍使用原流程.*旧媒体回调不会刷新新角色的聊天/],
   ['小说工坊四栏可视高度适配','beta-novel-visible-viewport',/书架、创作、读者和档案.*实际可见高度.*保留原背景和外壳.*收起即恢复.*原雪景与所有功能保留/],
   ['查手机内部底部应用适配可视高度','inspect-visible-viewport',/角色手机内部聊天、浏览器及返回横条保持可触及.*原有外壳、解锁步骤、角色授权和数据隔离不变/],
   ['生活功能底栏适配浏览器可视高度','life-visible-viewport',/音乐、咖啡馆、直播、商店和外卖.*记账弹层.*实际可视范围.*不增加记账常驻底栏/],
@@ -44,7 +48,7 @@ const topics = [
   ['赴约跟随当前角色', 'beta-offline-role-snow', /切换篇幅不清聊天.*只运行一层.*旧积雪会回收/],
   ['聊天默认样式减少重复处理', 'beta-chat-default-style', /旧消息重新处理.*自定义样式及恢复默认/],
   ['正文入场动效', 'beta-ios-settings-foreground', /正文显示后播放.*减少动态效果.*液态转场已修复/],
-  ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*记忆库待确认/],
+  ['单聊可选逐轮提取记忆', 'beta-turn-memory-optin', /默认关闭.*可能额外消耗额度.*成段结果显示在该角色的记忆主页.*确认前不会作为记忆带入后续对话.*原聊天记录仍在 INDEX/],
   ['赴约新版逐项接入', 'beta-offline-v10-control-parity', /双方文风.*GEN 再点一次.*REGEN 换一组.*当前角色的正式剧情/],
   ['阅读底栏不再被黑条挡住', 'beta-reading-bottom-indicator', /返回横条下移.*书架和设置.*不改手机系统手势条.*实际可见高度.*书籍详情仍保持原来的全屏阅读/],
   ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
@@ -108,7 +112,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /书架、创作、读者和档案.*实际可见高度.*保留原背景和外壳.*收起即恢复.*原雪景与所有功能保留/);
+  assert.match(await activeText.textContent(), /设置原有落雪与旋转装饰仅在对应可见页面播放.*直播间后台停止模拟在线数.*真实音乐播放不受影响.*赴约记录数仅在内容变化时更新.*重新打开恢复原效果/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

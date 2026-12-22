@@ -29,18 +29,37 @@
 
   /* ---------- 1. viewport metrics ---------- */
   var vv = root.visualViewport;
-  var rafPending = false;
+  var rafPending = false, normalHeight = 0, normalWidth = 0, keyboardOpen = false;
+
+  function editingFocus() {
+    var el = doc.activeElement;
+    return !!(el && !el.disabled && !el.readOnly && el.getAttribute('inputmode') !== 'none' &&
+      (el.isContentEditable || el.tagName === 'TEXTAREA' ||
+        (el.tagName === 'INPUT' && /^(text|search|email|url|tel|password|number)$/i.test(el.type || 'text'))));
+  }
 
   function syncMetrics() {
     rafPending = false;
     var height = (vv && vv.height) || root.innerHeight || 0;
+    var width = (vv && vv.width) || root.innerWidth || 0;
     var offsetTop = (vv && vv.offsetTop) || 0;
-    var keyboard = Math.max(0, (root.innerHeight || height) - height - offsetTop);
-    if (height > 0) {
-      html.style.setProperty('--sys-shell-vh', Math.round(height) + 'px');
+    var edit = editingFocus(), scale = (vv && vv.scale) || 1;
+    // The visual viewport can also shrink from browser chrome or pinch zoom.
+    // Keep a non-keyboard height per orientation, including resize-content engines.
+    if (Math.abs(scale - 1) < .01) {
+      if (!normalHeight || Math.abs(width - normalWidth) > 8) {
+        normalWidth = width;
+        normalHeight = edit ? Math.max(height, root.innerHeight || height) : height;
+        keyboardOpen = false;
+      }
+      var delta = Math.max(0, normalHeight - height);
+      keyboardOpen = (edit || keyboardOpen) && delta >= (keyboardOpen ? 80 : 120);
+      if (!keyboardOpen) normalHeight = height;
     }
-    html.style.setProperty('--sys-keyboard-inset', Math.round(keyboard) + 'px');
-    html.setAttribute('data-shell-keyboard', keyboard > 80 ? 'open' : 'closed');
+    if (height > 0) html.style.setProperty('--sys-shell-vh', Math.round(height) + 'px');
+    html.style.setProperty('--sys-shell-normal-vh', Math.round(normalHeight || height) + 'px');
+    html.style.setProperty('--sys-keyboard-inset', Math.round(keyboardOpen ? Math.max(0, normalHeight - height - offsetTop) : 0) + 'px');
+    html.setAttribute('data-shell-keyboard', keyboardOpen ? 'open' : 'closed');
   }
 
   function scheduleMetrics() {
@@ -55,6 +74,8 @@
   }
   root.addEventListener('resize', scheduleMetrics, { passive: true });
   root.addEventListener('orientationchange', scheduleMetrics, { passive: true });
+  doc.addEventListener('focusin', scheduleMetrics);
+  doc.addEventListener('focusout', scheduleMetrics);
 
   /* ---------- 2. single scroll owner ---------- */
   function auditScrollOwners() {

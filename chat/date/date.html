@@ -2163,7 +2163,7 @@ html[data-shell="1"][data-shell-keyboard="open"] body.offline-v10-page :is(.maom
 }
 html[data-shell="1"][data-shell-keyboard="open"] .v5-scene #dateForm {padding-bottom:10px!important}
 html[data-shell="1"][data-shell-keyboard="open"] .v5-scene > :is(.scene-bg,.snow-canvas) {
-  height:max(100%,var(--mao-viewport-height,100dvh));
+  height:max(100%,var(--sys-shell-normal-vh,var(--mao-viewport-height,100dvh)));
 }
 html[data-shell="1"] #story .v10-dialogue{
   padding:0!important;border-left:0;margin-bottom:var(--story-paragraph-gap,18px)!important;
@@ -5140,8 +5140,29 @@ window.__dateRoleSnow = (function(){
   });
   function clickIf(id, target) { var a = $(id), b = $(target); if (a && b) a.onclick = function () { b.click(); }; }
   clickIf('continueBtn', 'actContinue'); clickIf('rerollBtn', 'actReroll'); clickIf('exportBtn', 'actSave');
-  var rc = $('recordCount');
-  if (rc) setInterval(function () { var st = $('story'); if (st) rc.textContent = String(st.children.length).padStart(2, '0'); }, 2000);
+  var rc = $('recordCount'), recordStory = $('story');
+  if (rc && recordStory) {
+    // Count changes, not clock ticks. The fixed story root is retained through
+    // rerendering; it does not require polling while hidden or unchanged.
+    var countSuspended = false;
+    function syncCount() {
+      if (document.hidden || countSuspended) return;
+      var text = String(recordStory.children.length).padStart(2, '0');
+      if (rc.textContent !== text) rc.textContent = text;
+    }
+    var countObserver = new MutationObserver(syncCount);
+    function resumeCount() {
+      countObserver.disconnect();
+      if (!document.hidden && !countSuspended) {
+        countObserver.observe(recordStory, {childList:true});
+        syncCount();
+      }
+    }
+    document.addEventListener('visibilitychange', resumeCount);
+    window.addEventListener('pagehide', function(){countSuspended=true;resumeCount();});
+    window.addEventListener('pageshow', function(){countSuspended=false;resumeCount();});
+    resumeCount();
+  }
   var presetMap = { '均衡': 'default', '细腻': 'literary', '克制': 'concise', '戏剧': 'dramatic' };
   var persMap = { '第一人称': '我', '第二人称': '你', '第三人称': '他' };
   var initMap = { '角色': 'char', '我方': 'me', '双方': 'both' };

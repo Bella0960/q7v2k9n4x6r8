@@ -551,7 +551,21 @@ const accounts=[];
 const avatarOptions=[];
 const coverOptions=[{key:'snow',name:'雪景'},{key:'forest',name:'森林'},{key:'ridge',name:'山脊'}];
 const tracks=[{name:'雪の降る夜',showTime:'01:24',dur:12.6,lrc:['雪落在没有名字的街','路灯把影子拉得很长','我数着呼吸等天亮']},{name:'SAPPORO COFFEE',showTime:'02:07',dur:12.6,lrc:['窗边第二张桌子','咖啡凉了第三次','你还没来']},{name:'静寂观测',showTime:'03:12',dur:12.6,lrc:['凌晨四点的信号','穿过三百公里的雪','抵达你']}];
-let musicTimer=null,lastSpawned=-1;
+let musicTimer=null,lastSpawned=-1,homeMusicSuspended=false,homeMusicWasVisible=!document.hidden;
+function homeMusicVisible(){return !document.hidden&&!homeMusicSuspended;}
+function syncHomeMusicTimer(){
+  if(!homeMusicVisible()||!state.playing){if(musicTimer!==null){clearInterval(musicTimer);musicTimer=null;}return;}
+  if(musicTimer===null)musicTimer=setInterval(tickMusic,100);
+}
+function syncHomeMusicVisuals(){
+  const visible=homeMusicVisible(),becameVisible=visible&&!homeMusicWasVisible;
+  homeMusicWasVisible=visible;syncHomeMusicTimer();
+  if(!visible){const layer=$('#lyricFloat');if(layer)layer.innerHTML='';}
+  else if(becameVisible&&state.playing&&state.lyricOn){lastSpawned=-1;spawnCurrentLyric();}
+}
+document.addEventListener('visibilitychange',syncHomeMusicVisuals);
+window.addEventListener('pagehide',()=>{homeMusicSuspended=true;syncHomeMusicVisuals()});
+window.addEventListener('pageshow',()=>{homeMusicSuspended=false;syncHomeMusicVisuals()});
 function parseTime(str){const [m,s]=String(str).split(':').map(Number);return (m||0)*60+(s||0)}
 function fmtTime(sec){sec=Math.max(0,Math.floor(sec||0));return String(Math.floor(sec/60)).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')}
 function openDrawer(){closeSwipeRows();closeOverlay();closeAccountPopover();phone.classList.add('drawer-open');$('#drawer').setAttribute('aria-hidden','false');renderDrawer();renderMusic()}
@@ -572,9 +586,9 @@ function scanQR(){closeOverlay();toast('独立首页样机 · 扫一扫')}
 function addFriend(){closeOverlay();toast('独立首页样机 · 添加好友')}
 function spawnLyric(text){const layer=$('#lyricFloat');if(!layer||!state.lyricOn)return;const el=document.createElement('div');el.className='lyric-rise';el.textContent=text;el.style.setProperty('--dx',(Math.random()*16-8).toFixed(1)+'px');layer.append(el);el.addEventListener('animationend',()=>el.remove());while(layer.children.length>3)layer.firstElementChild.remove()}
 function currentLineIdx(){const t=tracks[state.track];return Math.min(t.lrc.length-1,Math.floor(state.elapsed/(t.dur/t.lrc.length)))}
-function spawnCurrentLyric(){if(!state.lyricOn)return;const t=tracks[state.track];const i=currentLineIdx();lastSpawned=i;spawnLyric(t.lrc[i])}
-function toggleMusic(){state.playing=!state.playing;if(state.playing){if(!musicTimer)musicTimer=setInterval(tickMusic,100);if(state.lyricOn){lastSpawned=-1;spawnCurrentLyric()}}else{clearInterval(musicTimer);musicTimer=null}renderMusic();renderDrawer();renderLyricSheet()}
-function tickMusic(){state.elapsed+=0.1;const t=tracks[state.track];if(state.elapsed>=t.dur){state.elapsed=0;state.track=(state.track+1)%tracks.length;lastSpawned=-1;if(state.lyricOn)spawnCurrentLyric()}const nt=tracks[state.track];state.progress=state.elapsed/nt.dur*100;if(state.lyricOn&&state.playing){const i=currentLineIdx();if(i!==lastSpawned){lastSpawned=i;spawnLyric(nt.lrc[i])}}renderMusic();if(phone.classList.contains('drawer-open'))renderDrawer();if(phone.classList.contains('lyric-open'))renderLyricSheet()}
+function spawnCurrentLyric(){if(!state.lyricOn||!homeMusicVisible())return;const t=tracks[state.track];const i=currentLineIdx();lastSpawned=i;spawnLyric(t.lrc[i])}
+function toggleMusic(){state.playing=!state.playing;syncHomeMusicTimer();if(state.playing&&state.lyricOn){lastSpawned=-1;spawnCurrentLyric()}renderMusic();renderDrawer();renderLyricSheet()}
+function tickMusic(){if(!homeMusicVisible()||!state.playing)return;state.elapsed+=0.1;const t=tracks[state.track];if(state.elapsed>=t.dur){state.elapsed=0;state.track=(state.track+1)%tracks.length;lastSpawned=-1;if(state.lyricOn)spawnCurrentLyric()}const nt=tracks[state.track];state.progress=state.elapsed/nt.dur*100;if(state.lyricOn&&state.playing){const i=currentLineIdx();if(i!==lastSpawned){lastSpawned=i;spawnLyric(nt.lrc[i])}}renderMusic();if(phone.classList.contains('drawer-open'))renderDrawer();if(phone.classList.contains('lyric-open'))renderLyricSheet()}
 function toggleLyricFloat(){state.lyricOn=!state.lyricOn;if(!state.lyricOn){const l=$('#lyricFloat');if(l)l.innerHTML='';lastSpawned=-1}else if(state.playing){lastSpawned=-1;spawnCurrentLyric()}renderMusic();renderDrawer();renderLyricSheet()}
 function nextTrack(){state.track=(state.track+1)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
 function prevTrack(){state.track=(state.track-1+tracks.length)%tracks.length;state.elapsed=0;state.progress=0;lastSpawned=-1;renderMusic();renderDrawer();renderLyricSheet();if(state.playing&&state.lyricOn)spawnCurrentLyric()}
@@ -617,7 +631,7 @@ let drawerSwipe=null;$('#drawer').addEventListener('touchstart',e=>{if(phone.cla
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeOverlay();closeSwipeRows();closeAccountPopover();closeLyricSheet();closeDrawer()}});
 window.__MAO_V21_INSTALL_R34_AVATARS__?.();
 renderHome();renderDrawer();renderMusic();renderLyricSheet();applyHomeCover();activatePage($('#p-home'));
-musicTimer=setInterval(tickMusic,100);setTimeout(()=>{if(state.lyricOn)spawnCurrentLyric()},350);
+syncHomeMusicTimer();setTimeout(()=>{if(state.lyricOn&&homeMusicVisible())spawnCurrentLyric()},350);
 
 
 </script>
@@ -842,7 +856,7 @@ drawSignature();drawMemo();
 </style>
 <script id="r32-script">
 function syncLyricEffect(){document.querySelectorAll('.ls-effect [data-effect]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.effect===state.lyricEffect)))}
-function setLyricEffect(mode){if(mode!=='dust'&&mode!=='fade')return;state.lyricEffect=mode;try{localStorage.setItem('v19.lyric.effect',mode)}catch(e){}syncLyricEffect();const layer=$('#lyricFloat');if(layer)layer.replaceChildren();lastSpawned=-1;if(state.lyricOn&&state.playing)spawnCurrentLyric()}
+function setLyricEffect(mode){if(mode!=='dust'&&mode!=='fade')return;state.lyricEffect=mode;try{localStorage.setItem('v19.lyric.effect',mode)}catch(e){}syncLyricEffect();const layer=$('#lyricFloat');if(layer)layer.innerHTML='';lastSpawned=-1;if(state.lyricOn&&state.playing)spawnCurrentLyric()}
 syncLyricEffect();
 </script>
 

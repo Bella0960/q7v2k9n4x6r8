@@ -468,6 +468,37 @@ function renderChat(options){
   const list=state.messages[state.contact]??=[];
   const portraitSnapshot={prefs:chatAvatarPrefs()};
   const start=options?.from;
+  // Resolved media affects only those existing message rows. Preserve the
+  // complete original history DOM, and let the normal wrappers decorate the
+  // changed rows (selection and groups retain their established full path).
+  if(Array.isArray(options?.mediaRows)&&selectedMessages===null&&state.contactType==='role'){
+    const indices=new Set(options.mediaRows);
+    const originals=new Map();
+    for(const row of stream.children){
+      if(!row.hasAttribute('data-archive-message'))continue;
+      const index=Number(row.dataset.archiveMessage);
+      if(indices.has(index))originals.set(index,row);
+    }
+    if(indices.size&&originals.size===indices.size&&[...indices].every(i=>Number.isInteger(i)&&i>=0&&i<list.length)){
+      const template=document.createElement('template');
+      template.innerHTML=[...indices].map(i=>chatRowHTML(list[i],i,portraitSnapshot)).join('');
+      const replacements=Array.from(template.content.children);
+      if(replacements.length===indices.size&&replacements.every(row=>originals.has(Number(row.dataset.archiveMessage)))){
+        const affected=new Set();
+        for(const row of replacements){
+          const old=originals.get(Number(row.dataset.archiveMessage));
+          old.replaceWith(row);
+          affected.add(row);
+          if(row.nextElementSibling)affected.add(row.nextElementSibling);
+        }
+        paintR21StickerRows(replacements,list);
+        bindArchiveMessages(replacements);
+        markSameTextReplyRows(affected);
+        syncChatTyping();renderQuoteDraft();
+        return;
+      }
+    }
+  }
   const tail=Number.isInteger(start)&&start>=0&&start<=list.length&&selectedMessages===null;
   if(tail){
     const follow=options.follow===true||stream.scrollHeight-stream.scrollTop-stream.clientHeight<90;
@@ -475,9 +506,11 @@ function renderChat(options){
     const before=stream.children.length;
     const added=list.slice(start);
     if(added.length)stream.insertAdjacentHTML('beforeend',added.map((m,i)=>chatRowHTML(m,start+i,portraitSnapshot)).join(''));
-    paintR21StickerRows(Array.from(stream.children).slice(before),list);
-    bindArchiveMessages(Array.from(stream.children).slice(before).filter(el=>el.hasAttribute('data-archive-message')));
-    markSameTextReplyRows(Array.from(stream.children).slice(before));
+    const rows=[];
+    for(let row=stream.children[before];row;row=row.nextElementSibling)rows.push(row);
+    paintR21StickerRows(rows,list);
+    bindArchiveMessages(rows.filter(el=>el.hasAttribute('data-archive-message')));
+    markSameTextReplyRows(rows);
     syncChatTyping();
     if(follow)scrollChat();
     return;

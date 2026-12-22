@@ -1336,9 +1336,27 @@
       }
       return originalMenu.apply(this,arguments);
     };
+    // The formal recall action must be reached from both menu entry paths.
+    // The older in-page messageAction can otherwise replace only its sample
+    // view with a system row without persisting the recall to canonical history.
+    function recallFormalViewMessage(message) {
+      if (typeof window.closeOverlay === 'function') window.closeOverlay();
+      if (typeof window.confirmAction !== 'function') return;
+      window.confirmAction('撤回这条消息？', '撤回状态会写入正式聊天记录。', async function () {
+        var result = await runtime.recallMessage(message.mid);
+        if (!result || result.ok === false) {
+          reportChatError(result && result.code || 'MESSAGE_RECALL_FAILED');
+          return;
+        }
+        runtime.refresh();
+      });
+    }
     var originalMessageAction = window.messageAction;
     window.messageAction = function (index, action) {
       var message = activeViewMessage(index);
+      if (Number(action) === 6 && message && message.mid && runtime) {
+        return recallFormalViewMessage(message);
+      }
       if (action === 3 && message && message.mid && runtime) {
         if (typeof window.confirmAction !== 'function') return;
         window.confirmAction('从当前列表隐藏这条消息？', '原始聊天记录仍会保留，不会物理删除。', async function () {
@@ -1368,18 +1386,8 @@
     var originalExtraMessageAction = window.extraMessageAction;
     window.extraMessageAction = function (index, action) {
       var message = activeViewMessage(index);
-      if (action === 6 && message && message.mid && runtime) {
-        if (typeof window.closeOverlay === 'function') window.closeOverlay();
-        if (typeof window.confirmAction !== 'function') return;
-        window.confirmAction('撤回这条消息？', '撤回状态会写入正式聊天记录。', async function () {
-          var result = await runtime.recallMessage(message.mid);
-          if (!result || result.ok === false) {
-            reportChatError(result && result.code || 'MESSAGE_RECALL_FAILED');
-            return;
-          }
-          runtime.refresh();
-        });
-        return;
+      if (Number(action) === 6 && message && message.mid && runtime) {
+        return recallFormalViewMessage(message);
       }
       return originalExtraMessageAction.apply(this, arguments);
     };

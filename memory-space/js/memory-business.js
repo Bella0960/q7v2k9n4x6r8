@@ -13,18 +13,27 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     const d=new Date(value);
     return isNaN(d)?'—':String(d.getMonth()+1).padStart(2,'0')+'.'+String(d.getDate()).padStart(2,'0');
   };
+  const visible=m=>!!m&&!m.hidden&&!m.hiddenInV21&&!m.deleted&&!m.recalled&&!m.privateRoleId&&m.status!=='deleted';
+  const canReadMem=(m,id)=>visible(m)&&scope.scoped(m,id)&&typeof (m.content??m.text)==='string';
+  const isExtracted=m=>m.source==='turn-extraction'&&typeof m.sourceTurnId==='string'&&!!m.sourceTurnId&&
+    Array.isArray(m.sourceReplyIds)&&m.sourceReplyIds.some(Boolean);
   function load(id) {
     const r=scope.role(id);
     const original=PhoneStorage.getMemories(id);
-    const history=scope.history(id).map((m,i)=>({id:String(m.mid??m.id??i),time:date(m.timestamp??m.time??m.createdAt),at:m.timestamp??m.time??m.createdAt??null,
+    const history=scope.history(id).filter(visible).map((m,i)=>({id:String(m.mid??m.id??i),time:date(m.timestamp??m.time??m.createdAt),at:m.timestamp??m.time??m.createdAt??null,
       speaker:m.role==='user'||m.isMe===true||m.from==='me'?'我':
         m.role==='assistant'||m.role==='char'||m.role==='character'||m.from==='them'?r.name:'未标明发言者',
       text:m.text}));
     const mem=[];
     original.forEach((m,i)=>{
-      if (!scope.scoped(m,id) || typeof (m.content??m.text)!=='string') return;
+      if (!canReadMem(m,id)) return;
+      // Older per-turn drafts have provenance but no episode flag. Read them
+      // as episodes without rewriting records or changing their pending status.
+      const extracted=isExtracted(m);
       mem.push({id:'existing-'+i,index:i,text:m.content??m.text,cat:cats[codes.indexOf(m.category)]||cats[2],
-        importance:Number(m.importance)||3,status:m.status||'confirmed',source:m.sourceMessageId,episode:m.episode===true,episodeAt:m.episodeAt,origin:m.source,createdAt:m.createdAt});
+        importance:Number(m.importance)||3,status:m.status||'confirmed',source:m.sourceMessageId,
+        episode:m.episode===true||extracted,episodeAt:m.episodeAt??(extracted?m.createdAt:undefined),
+        origin:m.source,createdAt:m.createdAt});
     });
     return {...r,original,mem,history,remind:localStorage.getItem('chat_summary_auto_'+id)!=='0',
       interval:Number(localStorage.getItem('chat_summary_interval_'+id))||20,
@@ -47,7 +56,8 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
     data.roles=Object.create(null);
     for(const r of scope.roles()) data.roles[r.id]={id:r.id,name:r.name};
     const current=String(PhoneStorage.getCurrentContactId()||'');
-    data.active=data.roles[current]?current:Object.keys(data.roles)[0]||'';
+    const requested=new URLSearchParams(location.search).get('id')||'';
+    data.active=data.roles[requested]?requested:data.roles[current]?current:Object.keys(data.roles)[0]||'';
     if(data.active) data.roles[data.active]=load(data.active);
   }
   function persist(kind) {
@@ -67,7 +77,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         if(JSON.stringify(PhoneStorage.getMemories(id))!==JSON.stringify(r.original)) throw Error();
         const next=[];
         r.original.forEach((m,index)=>{
-          if(!scope.scoped(m,id)||typeof (m.content??m.text)!=='string'){next.push(m);return}
+          if(!canReadMem(m,id)){next.push(m);return}
           const item=r.mem.find(x=>x.index===index);
           if(!item) return;
           const copy={...m};
@@ -199,9 +209,11 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
       const r=role();
       if(!r){list.textContent='暂无角色';return}
       const sourceText=new Set(r.history.map(x=>x.text.trim()));
-      const entries=r.mem.filter(x=>x.episode||
-        (['auto-summary','manual-summary','ai-merge'].includes(x.origin)&&!x.source&&
-         x.text.trim().length>=12&&!sourceText.has(x.text.trim()))).slice(-40).reverse();
+      const entries=r.mem.filter(x=>{
+        const text=x.text.trim();
+        if(x.origin==='turn-extraction')return x.episode&&!sourceText.has(text);
+        return x.episode||(['auto-summary','manual-summary','ai-merge'].includes(x.origin)&&!x.source&&text.length>=12&&!sourceText.has(text));
+      }).slice(-40).reverse();
       if(!entries.length)list.textContent='还没有整理成段的回忆。打开右上角编辑入口，选择近期总结或批量整理；原聊天记录仍在 INDEX。';
       entries.forEach((m,i)=>{
         const block=template.cloneNode(true),key='entry'+i;
@@ -235,7 +247,7 @@ window.MaoMemorySpace = function ({data,cats,say,ask,render,selectRole,menuFor})
         catch (_) {say('无法保存偏好');}
       };
       if(localStorage.getItem(autoKey(r))==='1')set(false);
-      else ask('开启每轮自动提取？','仅限此角色。单聊回复成功后，会把本轮双方消息及少量已有记忆发给配置的聊天 API，可能额外消耗额度。草稿在记忆库待确认。可随时关闭。',()=>set(true));
+      else ask('开启每轮自动提取？','仅限此角色。单聊回复成功后，会把本轮双方消息及少量已有记忆发给配置的聊天 API，可能额外消耗额度。生成的回忆会出现在主页，仍需在记忆库确认后才可用于后续对话。可随时关闭。',()=>set(true));
     };
     function show(id){
       data.roles[id]=load(id);selectRole(id);
