@@ -410,9 +410,10 @@
     if (page === 'addContact') { location.href = 'r21.html?page=contacts'; return; }
     location.href = 'r21.html?page=' + encodeURIComponent(page);
   };
-  window.v21R34OpenChat = function (id) {
+  window.v21R34OpenChat = function (id, mid) {
     var meta = (window.__MAO_V21_META__ || {})[id] || {};
     var query = new URLSearchParams({ chat: String(id), name: meta.name || id, type: meta.type || 'role' });
+    if(mid!=null&&mid!=='')query.set('mid',String(mid));
     location.href = 'r21.html?' + query.toString();
   };
 
@@ -499,37 +500,46 @@
     }
     var RETURN_KEY = 'v21_chat_return_state';
     var restoredStateId = '';
+    function chatReturnAccount() { return String((window.__MAO_ACCOUNT_SCOPE__ || {}).accountId || ''); }
+    function chatReturnOwner(active) { return JSON.stringify([chatReturnAccount(),active.type,String(active.id)]); }
     function saveChatReturnState() {
       var active = activeConversation(); if (!active) return;
       var input = document.getElementById('messageInput');
       var stream = document.getElementById('chatStream');
       try {
         sessionStorage.setItem(RETURN_KEY, JSON.stringify({
-          id: String(active.id), name: active.name,
-          draft: input ? input.value : '',
-          scroll: stream ? stream.scrollTop : 0
+          id:String(active.id), name:active.name, type:active.type, account:chatReturnAccount(),
+          draft:input ? input.value : '',
+          scroll:stream ? stream.scrollTop : 0,
+          anchor:window.currentChatHistoryAnchor?.() || null
         }));
       } catch (_) {}
     }
     function restoreChatReturnState() {
-      var active = activeConversation(); if (!active || restoredStateId === String(active.id)) return;
-      var raw = null;
-      try { raw = JSON.parse(sessionStorage.getItem(RETURN_KEY) || 'null'); } catch (_) {}
-      if (!raw || String(raw.id) !== String(active.id)) return;
-      restoredStateId = String(active.id);
-      var input = document.getElementById('messageInput');
-      if (input && !input.value && raw.draft) input.value = raw.draft;
-      var stream = document.getElementById('chatStream');
+      var active = activeConversation(); if (!active) return;
+      var owner=chatReturnOwner(active);
+      if(restoredStateId===owner)return;
+      var raw=null,stored=null;
+      try { stored=sessionStorage.getItem(RETURN_KEY);raw=JSON.parse(stored||'null'); } catch (_) {}
+      if (!raw || String(raw.id)!==String(active.id) ||
+          (raw.type!=null&&raw.type!==active.type) ||
+          (raw.account!=null&&raw.account!==chatReturnAccount())) return;
+      var range=window.chatLoadedRange?.();
+      // The 28-row bootstrap does not contain persisted MIDs. Restore only
+      // after the bound runtime has provided the complete indexed views.
+      if(raw.anchor?.mid&&(!range||!range.list?.some(function(view){return view?.mid!=null;})))return;
+      restoredStateId=owner;
+      var input=document.getElementById('messageInput');
+      if(input&&!input.value&&raw.draft)input.value=raw.draft;
       setTimeout(function () {
-        if (stream && typeof raw.scroll === 'number' && raw.scroll > 0) stream.scrollTop = raw.scroll;
-      }, 120);
-      setTimeout(function () {
-        try {
-          if (raw && String(raw.id) === String(active.id)) sessionStorage.removeItem(RETURN_KEY);
-        } catch (_) {}
-      }, 1200);
+        var current=activeConversation(),st=window.__MAO_V21_R21_STATE__;
+        if(!current||chatReturnOwner(current)!==owner||st?.page!=='chat')return;
+        var restored=raw.anchor?.mid&&window.scrollToHistoryMid?.(raw.anchor.mid,raw.anchor.offset);
+        if(!restored&&typeof raw.scroll==='number'&&raw.scroll>0)window.restoreChatHistoryScroll?.(raw.scroll);
+        try { if(sessionStorage.getItem(RETURN_KEY)===stored)sessionStorage.removeItem(RETURN_KEY); } catch (_) {}
+      },120);
     }
-    window.v21SaveChatReturnState = saveChatReturnState;
+    window.v21SaveChatReturnState=saveChatReturnState;
 
     // Track current id when chat header/name is clicked.
     var originalOpenChat = window.openChat;
@@ -2563,19 +2573,14 @@
       var result = prevRenderChat ? prevRenderChat.apply(this, arguments) : undefined;
       var from = arguments[0] && arguments[0].from;
       updateChatChrome(from);
-      if (!Number.isInteger(from)) restoreChatReturnState();
+      if (!Number.isInteger(from) && !arguments[0]?.older && !arguments[0]?.mediaRows && !arguments[0]?.anchorMid) restoreChatReturnState();
       return result;
     };
     // 离开聊天页前保存当前草稿，返回桌面或进入其它页面后再次打开仍可恢复。
     var msgInput = document.getElementById('messageInput');
     if (msgInput) msgInput.addEventListener('input', function () {
       var active = activeConversation(); if (!active) return;
-      try {
-        var saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) || 'null') || {};
-        saved.id = String(active.id); saved.name = active.name; saved.draft = msgInput.value;
-        saved.scroll = (document.getElementById('chatStream') || {}).scrollTop || 0;
-        sessionStorage.setItem(RETURN_KEY, JSON.stringify(saved));
-      } catch (_) {}
+      saveChatReturnState();
     });
 
     // 从赴约/刷新直接落在对话设置时，退回应回到原角色聊天，不误回首页。
@@ -4221,7 +4226,7 @@
     try { installR4BackgroundPicker(); } catch (e) { window.__r4BgInstallErr = String(e && e.stack || e); }
     if (isR34) {
       window.v21R34OpenChat.__wrapped = true;
-      window.openChat = function (id) { return window.v21R34OpenChat(id); };
+      window.openChat = function (id, mid) { return window.v21R34OpenChat(id, mid); };
     }
     if (isR21) {
       if (window.MaoV21Chat) { try { installR21(); } catch (e) { window.__r4InstallErr = String(e && e.stack || e); } return; }
