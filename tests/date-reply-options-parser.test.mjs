@@ -54,3 +54,24 @@ test('offline reply-options parser preserves legacy text length limit', () => {
     const result = parse(JSON.stringify({ text: '甲'.repeat(2000) }), styles);
     assert.equal(result[0].text.length, 1400);
 });
+
+test('reference three styles of content: action + Chinese-quoted speech, action, speech', () => {
+    const result = parse(JSON.stringify({options:[
+        {action:'我向窗边挪了半步。',dialogue:'“这里是不是更暖一些？”'},
+        {action:'伸手拢了拢衣袖。',dialogue:''},
+        {action:'',dialogue:'谢谢。'}
+    ]}),[styles[0]]);
+    assert.equal(result.length,3);
+    assert.equal(result[0].style,'平静');
+    assert.equal(result[0].text,'我向窗边挪了半步。\n“这里是不是更暖一些？”');
+    assert.equal(result[1].text,'伸手拢了拢衣袖。');
+    assert.equal(result[1].draft,'* 伸手拢了拢衣袖。');
+    assert.equal(result[2].text,'“谢谢。”');
+});
+
+test('a malformed structured response never creates placeholder suggestions', () => {
+    assert.equal(parse('{"options":[{"action":"唯一一项","dialogue":""}]}',styles).length,0);
+    assert.equal(parse(JSON.stringify({options:[
+        {action:'错',dialogue:''}, {action:'次序',dialogue:'也错'}, {action:'',dialogue:'第三条'}
+    ]}),styles).length,0);
+});

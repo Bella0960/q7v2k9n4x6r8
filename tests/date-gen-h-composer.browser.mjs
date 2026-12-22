@@ -15,7 +15,11 @@ try {
   const n=gen?++state.gen:++state.send;
   state.requests.push({gen,body});
   if(gen&&state.holdNext){state.holdNext=false;await new Promise(r=>{state.held=r});state.held=null;}
-  const content=gen?JSON.stringify({options:[{style:'临时测试文风',text:'候选 '+n+' 第一行\n第二行的本地验证'}]}):'仅用于本地的角色正式回复。';
+  const content=gen?(n===4?JSON.stringify({options:[{style:'临时测试文风',text:'候选 '+n+' 旧格式'}]}):JSON.stringify({options:[
+   {action:'候选 '+n+' 第一行',dialogue:'第二行的本地验证'},
+   {action:'候选 '+n+' 只做动作',dialogue:''},
+   {action:'',dialogue:'候选 '+n+' 只说台词'}
+  ]})):'仅用于本地的角色正式回复。';
   return route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'text/event-stream'},body:'data: '+JSON.stringify({choices:[{delta:{content},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n'}).catch(()=>{});
  });
  await context.route('**/api/accounts/me',r=>r.fulfill({json:{ok:true,account:{id:'MAO-TESTTESTTEST0001',role:'user',status:'active'}}}));
@@ -34,7 +38,7 @@ try {
  const wait=async predicate=>{for(let i=0;i<100&&!predicate();i++)await sleep(40);assert.ok(predicate());};
  const go=async id=>{await page.goto(server.origin+'/chat/date/date.html?id='+id);await page.locator('#dateInput').waitFor();await page.waitForFunction(()=>document.querySelector('#story').textContent.trim().length>0);};
  const gen=page.locator('#replyOptionsBtn'),panel=page.locator('#replySuggestionsPanel'),input=page.locator('#dateInput'),regen=page.locator('#refreshReplyOptions');
- const card=panel.locator('.reply-suggestion-card').first();
+ const cards=panel.locator('button.reply-suggestion-card'); const card=cards.first();
  const draft='正在写的草稿，不可自动丢掉';
  await go('role_a');await input.fill(draft);
  await gen.tap();await panel.waitFor({state:'visible'});await wait(()=>!!state.held);
@@ -42,11 +46,18 @@ try {
  await gen.tap();await panel.waitFor({state:'hidden'});assert.equal(await input.inputValue(),draft);
  await gen.tap();await panel.waitFor({state:'visible'});assert.equal(state.gen,1);
  state.held();await card.waitFor();assert.equal(await input.inputValue(),draft);assert.equal(state.send,0);
+ assert.equal(await cards.count(),3);
+ assert.equal(await cards.nth(0).locator('.reply-suggestion-text').textContent(),'候选 1 第一行\n“第二行的本地验证”');
+ assert.equal(await cards.nth(1).locator('.reply-suggestion-text').textContent(),'候选 1 只做动作');
+ assert.equal(await cards.nth(2).locator('.reply-suggestion-text').textContent(),'“候选 1 只说台词”');
+ assert.ok(state.requests[0].body.messages.some(m=>m.content.includes('本地合成文风约束')&&m.content.includes('第一项动作和台词')));
+ assert.equal(await panel.locator('.reply-suggestion-actions').count(),0);
  assert.ok(await panel.evaluate(el=>el.nextElementSibling.matches('.composer-tip')&&el.nextElementSibling.nextElementSibling.id==='dateForm'));
  const metrics=await card.evaluate(el=>({border:getComputedStyle(el).borderTopStyle, radius:getComputedStyle(el).borderRadius,
   white:getComputedStyle(el.querySelector('.reply-suggestion-text')).whiteSpace,gap:getComputedStyle(el.closest('#replySuggestionsPanel')).marginBottom}));
  assert.deepEqual(metrics,{border:'dashed',radius:'2px',white:'pre-wrap',gap:'2px'});
  assert.equal(await regen.textContent(),'[ REGEN ]');
+ assert.equal(await regen.evaluate(el=>getComputedStyle(el).alignSelf),'flex-end');
  assert.equal(await panel.locator('#closeReplyOptions,.reply-suggestions-head').count(),0);
  await input.focus();await input.press('Escape');await panel.waitFor({state:'hidden'});assert.equal(await input.inputValue(),draft);
  await gen.tap();await card.waitFor();assert.equal(state.gen,1);
@@ -58,17 +69,26 @@ try {
  await page.locator('.composer-tip span').tap();await panel.waitFor({state:'hidden'});assert.equal(state.gen,1);assert.equal(await input.inputValue(),draft);
  await gen.tap();await regen.tap();await wait(()=>state.gen===2);
  await page.waitForFunction(() => document.querySelector('#replySuggestionsList .reply-suggestion-text')?.textContent.includes('候选 2 第一行'));
- await card.getByRole('button',{name:'放入输入框'}).tap();await panel.waitFor({state:'hidden'});
- assert.match(await input.inputValue(),/^候选 2 第一行\n/);assert.equal(state.send,0);
- await gen.tap();await card.waitFor();await card.getByRole('button',{name:'选用并发送'}).tap();
- await wait(()=>state.send===1);await panel.waitFor({state:'hidden'});
- assert.ok(state.requests.find(r=>!r.gen).body.messages.some(m=>String(m.content).includes('候选 2 第一行')));
+ await card.tap();await panel.waitFor({state:'hidden'});
+ assert.equal(await input.inputValue(),'候选 2 第一行\n“第二行的本地验证”');assert.equal(state.send,0);
+ await gen.tap();await cards.nth(1).tap();await panel.waitFor({state:'hidden'});
+ assert.equal(await input.inputValue(),'* 候选 2 只做动作');assert.equal(state.send,0);
+ assert.equal(state.gen,2);
+ await page.locator('#dateSend').tap();
+ await wait(()=>state.send===1);
+ assert.ok(state.requests.find(r=>!r.gen).body.messages.some(m=>String(m.content).includes('候选 2 只做动作')));
  await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
- state.holdNext=true;await gen.tap();await wait(()=>state.gen===3&&!!state.held);
+ await gen.tap();await wait(()=>state.gen===3);await cards.nth(2).waitFor();
+ assert.equal(await cards.nth(2).getAttribute('aria-keyshortcuts'),'Shift+Enter');
+ await cards.nth(2).press('Shift+Enter');
+ await wait(()=>state.send===2);await panel.waitFor({state:'hidden'});
+ assert.ok(state.requests.filter(r=>!r.gen).at(-1).body.messages.some(m=>String(m.content).includes('“候选 3 只说台词”')));
+ await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+ state.holdNext=true;await gen.tap();await wait(()=>state.gen===4&&!!state.held);
  await go('role_b');await input.fill('乙的独立草稿');state.held?.();await sleep(150);
  assert.equal(await panel.isVisible(),false);assert.equal(await input.inputValue(),'乙的独立草稿');
- await gen.tap();await wait(()=>state.gen===4);await card.waitFor();
- assert.match(await card.innerText(),/候选 4/);assert.equal(state.send,1);
+ await gen.tap();await wait(()=>state.gen===5);await card.waitFor();
+ assert.match(await card.innerText(),/候选 5/);assert.equal(state.send,2);
  assert.deepEqual(errors,[]);
  console.log('PASS h layout, draft, single/scoped GEN, REGEN, Escape/blank, explicit send and cross-role navigation '+(apple?'WebKit':'Chromium'));
 }finally {await browser.close();await server.close();}
