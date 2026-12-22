@@ -776,15 +776,21 @@ test('群通话：PhoneStorage 写入失败时明确提示，不把失败当成�
   assert.match(sandbox.window.location.href, /chat-detail\.html\?id=groupA/);
 });
 
-test('情侣绑定：邀请消息持久化结果与资料保存提示保持区分', () => {
-  assert.match(coupleAdapterSource, /if \(!atomic \|\| typeof atomic\.appendIf !== 'function'\) \{ resolve\(false\); return; \}/);
-  assert.match(coupleAdapterSource, /if \(chatHistoryUnsafe\(partner\) \|\| !atomicSafe\) \{/);
-  assert.match(coupleAdapterSource, /atomic\.appendIf\(partner, message, null, \[\]\)\.then\(function \(saved\) \{\s*resolve\(!!\(saved && saved\.ok\)\);/);
-  assert.match(coupleAdapterSource, /\.catch\(function \(error\) \{\s*console\.error\('\[Couple\] partner invitation history persistence failed:', error\);\s*resolve\(false\);/);
+test('情侣绑定：正式版没有可信邀请通道时不写聊天，独立资料可保存', () => {
+  // Keep the signed prototype contract intact, but it is not an authorized
+  // invitation transport. The production adapter overrides that entry.
   assert.match(couplePageSource, /maomaoSendChatMessage\(payload\)/);
   assert.match(couplePageSource, /SENT TO CHAT · WAITING FOR ACCEPTANCE/);
   assert.match(couplePageSource, /NOT SENT · CHAT DELIVERY FAILED/);
   assert.match(couplePageSource, /btn\.textContent='\[ RETRY \]'/);
+  const start = coupleAdapterSource.indexOf('window.transmitInvite = function (btn) {');
+  assert.ok(start >= 0, 'production adapter supplies the effective send action');
+  const end = coupleAdapterSource.indexOf('\n  };', start);
+  assert.ok(end > start);
+  const handler = coupleAdapterSource.slice(start, end + '\n  };'.length);
+  assert.match(handler, /邀请暂不可用，未发送/);
+  assert.match(handler, /btn\.textContent = '\[ RETRY \]'/);
+  assert.doesNotMatch(handler, /ChatHistoryAtomic|appendIf\(|localStorage|maomaoSendChatMessage|dispatchEvent|setTimeout|SENT TO CHAT|已绑定/);
   assert.match(coupleAdapterSource, /if \(!write\(K\.profile, next\)\) return;/);
   assert.match(coupleAdapterSource, /toast\('资料已保存'\)/);
   assert.ok(!coupleAdapterSource.includes('资料已保存，但邀请消息'), '邀请失败不得复用资料保存成功提示');
