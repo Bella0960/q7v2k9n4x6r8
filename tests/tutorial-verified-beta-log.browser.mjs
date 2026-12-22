@@ -8,6 +8,9 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['聊天相关背景按需读取','beta-chat-cover-on-demand',/仅读取当前聊天背景.*不提前读取未打开的朋友圈、赴约或群设置封面.*角色归属与更换入口不变/],
+  ['论坛评论框跟随可见高度','beta-forum-comment-viewport',/工具栏收放、键盘弹出时.*原评论输入和发送按钮.*可见区域.*回复提示跟随原评论栏.*草稿保留/],
+  ['API 调用记录适配新版设置','beta-api-logs-layout',/高级工具.*细线列表.*失败原因、耗时和时间.*清空仍需确认.*原调用记录不迁移也不丢失/],
   ['不可见时停止后台装饰动画','beta-hidden-visual-lifecycle',/设置原有落雪与旋转装饰仅在对应可见页面播放.*直播间后台停止模拟在线数.*真实音乐播放不受影响.*赴约记录数仅在内容变化时更新.*重新打开恢复原效果/],
   ['赴约输入区识别真实键盘','beta-date-keyboard-viewport',/工具栏收放时.*原返回横条不误隐藏.*保持原场景背景尺寸.*恢复原布局和草稿.*原翻页、GEN、侧栏与落雪均保留/],
   ['聊天撤回刷新后保持','beta-chat-recall-persist',/撤回状态写入正式聊天记录.*刷新后不会恢复.*原来的删除仍只隐藏当前列表的记录/],

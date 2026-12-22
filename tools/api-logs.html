@@ -1,12 +1,13 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="api-log-root">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>API 调用记录 · 小手机</title>
 <script src="../shared/js/font-loader.js?v=20261022v1"></script>
 <script src="../shared/js/native-feel.js"></script>
 <script src="../shared/js/phone/phone_storage.js"></script>
+<script src="../shared/js/safe-area.js?v=20261218b"></script>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
@@ -194,28 +195,56 @@
   .al-clear-btn:active { opacity: 0.85; }
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css">
+<style>
+/* Match the existing Settings subpage visual and viewport contract.
+   Scope to API logs; preserve the original data/rendering and all actions. */
+html.api-log-root,html.api-log-root body.api-log-page{width:100%;height:100%;margin:0;overflow:hidden;background:#F7F7F7!important}
+body.api-log-page{--paper:#F7F7F7;--ink:#111;--body:#333;--muted:#999;--line:#EAEAEA;--accent:#886060;--serif:'Songti SC','STSong','SimSun',serif;--mono:'Courier New',monospace;min-height:0!important;align-items:flex-start;font-family:var(--serif);color:var(--ink)}
+body.api-log-page .phone-mockup{display:flex!important;flex-direction:column!important;width:100%!important;max-width:none!important;height:100vh!important;height:var(--mao-viewport-height,100dvh)!important;max-height:none!important;min-height:0;overflow:hidden;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:var(--paper)}
+.api-log-page .status-bar{display:none!important}
+.api-log-page .al-topbar{flex:0 0 auto;display:grid!important;grid-template-columns:54px minmax(0,1fr) 54px;align-items:center!important;margin:0;padding:calc(22px + max(var(--mao-safe-top,0px),env(safe-area-inset-top,0px))) 25px 15px;border-bottom:1px solid var(--line)}
+.api-log-page .al-top-left,.api-log-page .al-top-right{width:auto;height:auto;min-width:0}
+.api-log-page .al-circle-btn{width:auto;height:auto;min-height:28px;border:0;background:none;color:var(--muted);font:9px var(--mono);letter-spacing:1px;white-space:nowrap}
+.api-log-page .al-title{font:400 19px var(--serif);letter-spacing:1px;color:var(--ink);text-align:center}
+.api-log-page .al-stage{min-height:0;flex:1 1 0;overflow-y:auto;padding:22px 26px 16px;background:transparent;overscroll-behavior:contain}
+.api-log-page .al-list{margin:0;gap:0;padding:0}
+.api-log-page .al-log-card{background:transparent;border-radius:0;border-bottom:1px dashed var(--line);padding:14px 0;gap:10px;align-items:flex-start}
+.api-log-page .al-log-icon{width:18px;height:18px;background:transparent;border-radius:0}
+.api-log-page .al-log-icon svg{width:13px;height:13px}
+.api-log-page .al-log-icon svg[stroke="#FF453A"]{stroke:var(--accent)}
+.api-log-page .al-log-title{font:13px/1.65 var(--serif);color:var(--body);white-space:normal;overflow-wrap:anywhere}
+.api-log-page .al-log-sub{font:11px/1.7 var(--serif);color:#777;white-space:pre-wrap;overflow-wrap:anywhere}
+.api-log-page .al-log-meta{max-width:35%;overflow-wrap:anywhere}
+.api-log-page .al-log-dur,.api-log-page .al-log-time{font:10px/1.7 var(--mono);color:var(--body)}
+.api-log-page .al-log-time{color:#777}
+.api-log-page .al-empty{font:12px/1.8 var(--serif);color:#777;padding:32px 0}
+.api-log-page .al-footer{flex:0 0 auto;background:var(--paper);padding:8px 26px max(20px,var(--mao-safe-bottom,0px),env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);text-align:center}
+.api-log-page .al-clear-btn{min-height:44px;width:auto;padding:0 12px;border:0;border-radius:0;background:none;color:var(--accent);font:13px var(--serif);letter-spacing:1px}
+.api-log-page button:focus-visible{outline:1px solid #999;outline-offset:2px}
+.api-log-page button:active{opacity:.7}
+@media(max-width:350px){.api-log-page .al-stage{padding-inline:20px}.api-log-page .al-topbar{padding-inline:19px}.api-log-page .al-title{font-size:17px}}
+</style>
 </head>
-<body>
+<body class="api-log-page">
 
   <div class="phone-mockup">
 
     <!-- 状态栏 -->
     <div class="status-bar"><span>4:41</span></div>
 
-    <main class="al-stage">
-
       <!-- 顶部导航：返回键固定跳回设置页（file:// 协议下 history.back() 不可靠） -->
       <div class="al-topbar">
         <div class="al-top-left">
           <button class="al-circle-btn" type="button" aria-label="返回" onclick="location.href='../settings/settings.html'">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            [ BACK ]
           </button>
         </div>
-        <span class="al-title">API LOGS</span>
+        <h2 class="al-title">API 调用记录</h2>
         <div class="al-top-right"></div>
       </div>
 
-      <!-- 日志列表（本步骨架，渲染逻辑下一步实现） -->
+    <main class="al-stage">
+      <!-- 日志列表 -->
       <div class="al-list" id="logList">
         <div class="al-empty">暂无调用记录</div>
       </div>

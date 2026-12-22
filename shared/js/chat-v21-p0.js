@@ -3985,12 +3985,21 @@
           return data || '';
         });
       }
-      window.v21LoadSettingsCover = function () { return loadInto('role_cover_' + cid()); };
-      function preload() {
-        var c = cid();
-        ['moments_cover_bg', 'offline_scene_bg_' + c].forEach(loadInto);
-        loadInto('chat_bg_' + c);
-        if (document.getElementById('groupCover')) loadInto('group_cover_' + c);
+      function visibleBackgroundSurface() {
+        var r21 = window.__MAO_V21_R21_STATE__;
+        if (r21 && r21.page) return r21.page;
+        var page = document.querySelector('.page.active');
+        return page ? page.id.replace(/^p-/, '') : '';
+      }
+      window.v21LoadSettingsCover = function () {
+        if (document.hidden || visibleBackgroundSurface() !== 'chatSettings') return Promise.resolve('');
+        return loadInto('role_cover_' + cid());
+      };
+      function loadVisibleBackground() {
+        if (document.hidden) return;
+        var surface = visibleBackgroundSurface();
+        var key = currentKeyFor(surface);
+        if (key) loadInto(key);
       }
 
       var R5_BG_PRESETS = ['snow', 'forest', 'ridge'];
@@ -4195,12 +4204,16 @@
         window.renderRoute = function (id) {
           var r = prevRoute4.apply(this, arguments);
           try {
-            if (id === 'moments' || id === 'offline' || id === 'groupSettings' || id === 'chat') loadInto(currentKeyFor(id));
+            if (!document.hidden && (id === 'moments' || id === 'offline' || id === 'groupSettings' || id === 'chat')) loadInto(currentKeyFor(id));
           } catch (_) {}
           return r;
         };
       }
-      setTimeout(preload, 0);
+      // Only restore the currently displayed background; other surfaces load on entry.
+      setTimeout(loadVisibleBackground, 0);
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) loadVisibleBackground();
+      });
   }
 
   function install() {

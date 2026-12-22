@@ -200,6 +200,11 @@
       max-width: none;
     }
   }
+  /* Only compensate the part of the real viewport the browser has not
+     already accounted for. Keep the original zero-bottom and safe padding. */
+  body[data-mao-forum-visual-offset] .comment-bar {
+    bottom: var(--mao-forum-visual-offset) !important;
+  }
   .comment-bar input {
     flex: 1; height: auto; background: transparent;
     border: 0; border-bottom: 1px solid #ddd;
@@ -383,9 +388,19 @@
   var pending = false;
   function sync() {
     pending = false;
-    var size = composer.getBoundingClientRect().height;
+    var rect = composer.getBoundingClientRect();
+    var vv = window.visualViewport;
+    var size = rect.height;
     var offset = parseFloat(window.getComputedStyle(composer).bottom);
     if (!Number.isFinite(offset)) offset = 0;
+    if (vv && Math.abs((vv.scale || 1) - 1) < .02) {
+      // Recover the fixed layer's actual unshifted edge; Safari may already
+      // relocate it for the keyboard, so do not subtract the same inset twice.
+      var inset = Math.max(0, Math.round(rect.bottom + offset - (vv.offsetTop + vv.height)));
+      document.body.style.setProperty('--mao-forum-visual-offset', inset + 'px');
+      document.body.toggleAttribute('data-mao-forum-visual-offset', inset > 0);
+      offset = inset;
+    }
     hint.style.bottom = Math.ceil(size + offset + 8) + 'px';
     // Fixed reply prompts and image previews must not cover the last comment
     // when the reader scrolls to the end of this page.
@@ -405,6 +420,10 @@
     observer.observe(hint);
   }
   window.addEventListener('resize', schedule);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', schedule, {passive:true});
+    window.visualViewport.addEventListener('scroll', schedule, {passive:true});
+  }
   window.addEventListener('pageshow', schedule);
   window.addEventListener('maomao:home-indicator-change', schedule);
   window.addEventListener('storage', function (event) {
