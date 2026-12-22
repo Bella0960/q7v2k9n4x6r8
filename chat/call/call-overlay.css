@@ -748,3 +748,12 @@
   outline: 2px solid #77777E;
   outline-offset: 2px;
 }
+
+/* Group-only identity in the original call header. */
+.maomao-call-group-header-avatar {
+  display:inline-grid;place-items:center;width:26px;height:26px;
+  border:1px solid currentColor;border-radius:50%;overflow:hidden;vertical-align:middle;
+  margin-inline-end:6px;font-size:11px;opacity:.9;
+}
+.maomao-call-group-header-avatar img {display:block;width:100%;height:100%;object-fit:cover;}
+.maomao-call-heading:has(.maomao-call-group-header-avatar) .maomao-call-title {display:inline;vertical-align:middle;}

@@ -187,10 +187,12 @@ async function main() {
     }
     if (requests.at(-1)?.lastUser.includes('撤销试验')) await staleResponse;
     const tag = speaker.includes('甲') ? '甲' : speaker.includes('乙') ? '乙' : '群';
+    const voice = speaker==='阿甲' || requests.at(-1).lastUser.includes('语音验收');
+    const voiceLine = voice ? '\n'+JSON.stringify({type:'voice',duration:8,transcript:'我先说一句。'}) : '';
     return route.fulfill({
       status: 200,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/event-stream' },
-      body: sseFor(`${tag}第${callIndex}轮：我在。\n[[MAOMAO_STICKER:1]]`)
+      body: sseFor(`${tag}第${callIndex}轮：我在。\n[[MAOMAO_STICKER:1]]${voiceLine}`)
     });
   });
 
@@ -216,6 +218,7 @@ async function main() {
       name: 'P0测试群',
       groupName: 'P0测试群',
       type: 'group',
+      avatar: 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2220%22%20height=%2220%22%3E%3Ccircle%20cx=%2210%22%20cy=%2210%22%20r=%228%22%20fill=%22gray%22/%3E%3C/svg%3E',
       members: [
         { id: 'cA', name: '阿甲', type: 'character' },
         { id: 'cB', name: '阿乙', type: 'character' }
@@ -256,6 +259,57 @@ async function main() {
     await page.waitForSelector('#messageInput', { timeout: 15000 });
     await page.waitForFunction(() => typeof window.sendMsg === 'function', null, { timeout: 15000 });
 
+    if(process.env.GROUP_CALL_ONLY==='1'){
+      step='actual-group-call';
+      async function tap(selector){
+        const h=await page.waitForFunction(s=>{
+          const el=document.querySelector(s);
+          if(!el||el.disabled)return null;
+          const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+          const h=document.elementFromPoint(x,y);
+          return r.width>0&&r.height>0&&(h===el||el.contains(h))?{x,y}:null;
+        },selector,{timeout:15000});
+        const p=await h.jsonValue();
+        await page.touchscreen.tap(p.x,p.y);
+      }
+      await tap('#plusBtn');
+      const groupButton=page.locator('#matrixExtra [data-extra="13"]');
+      await groupButton.waitFor({state:'attached'});
+      if(!await groupButton.isVisible())await tap('#matrixExtra .folder:nth-child(2) > .folder-head');
+      await groupButton.scrollIntoViewIfNeeded();
+      await tap('#matrixExtra [data-extra="13"]');
+      await page.locator('.maomao-call-layer.is-group.is-connected').waitFor();
+      const avatar=await page.locator('[data-group-header-avatar] img').getAttribute('src');
+      assert.equal(avatar, await page.evaluate(()=>JSON.parse(localStorage.getItem('phone_groups'))[0].avatar));
+      await page.locator('[data-call-input]').fill('群通话文字验收');
+      await tap('[data-call-send]');
+      await page.waitForFunction(()=>{
+        const names=[...document.querySelectorAll('.maomao-call-message:not(.is-mine) .maomao-call-message-meta')].map(x=>x.textContent);
+        return names.includes('阿甲')&&names.includes('阿乙');
+      },null,{timeout:30000});
+      assert.equal(await page.locator('.maomao-call-message.is-mine .maomao-call-message-meta').count(),0);
+      assert.equal(await page.locator('.maomao-call-message.is-mine .maomao-call-message-bubble').textContent(),'群通话文字验收');
+      await tap('.maomao-call-layer [data-call-action="end"]');
+      await page.locator('.maomao-call-layer').waitFor({state:'detached'});
+      await page.waitForFunction(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.type==='call'&&m.call?.group).length===1,GROUP_ID);
+      const record=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').find(m=>m.type==='call'&&m.call?.group),GROUP_ID);
+      assert.ok(record.callId===record.mid&&record.call.participantCount===3);
+      await tap('#plusBtn');
+      await tap('#matrixGrid button[onclick="matrixAction(6)"]');
+      await page.locator('.maomao-call-layer.is-group').waitFor();
+      await page.evaluate(()=>window.MaoV21Chat.open({type:'role',id:'cA'}));
+      await page.locator('.maomao-call-layer').waitFor({state:'detached'});
+      assert.equal(await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.type==='call'&&m.call?.group).length,GROUP_ID),1);
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('chat_history_cA')||'[]').filter(m=>m.type==='call').length),0);
+
+      await page.goto(origin+'/chat/v21/r21.html?id=cA&type=role&name='+encodeURIComponent('阿甲'),{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.MaoV21Chat?.current()?.id==='cA');
+      await page.evaluate(()=>window.v21StartCall('voice'));
+      await page.waitForURL('**/chat/call/voice-call.html?**');
+      console.log('PASS formal group call real owner avatar, two role labels, unlabelled local message, one receipt; private call unchanged',apple?'WebKit':'Chromium');
+      return;
+    }
+
     // 1) 用户首发 -> 首次回应 + 2 次自动接话，共 3 个角色回合。
     step = 'auto-chain-three';
     await sendText(page, USER_TEXT_1);
@@ -270,6 +324,9 @@ async function main() {
     const groupStickers=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.role==='assistant'&&m.type==='sticker'), GROUP_ID);
     assert.equal(groupStickers.length, turns.filter(turn=>turn.memberId==='cA').length);
     assert.ok(groupStickers.every(st=>st.memberId==='cA'&&st.stickerLibraryId==='only-a'&&st.stickerId==='first'));
+    const voices=await page.evaluate(gid=>JSON.parse(localStorage.getItem('chat_history_'+gid)||'[]').filter(m=>m.role==='assistant'&&m.type==='voice'), GROUP_ID);
+    assert.equal(voices.length, turns.filter(turn=>turn.memberId==='cA').length);
+    assert.ok(voices.every(st=>st.memberId==='cA'&&st.name==='阿甲'&&st.duration===8&&st.transcript==='我先说一句。'));
     assert.ok(completionRequests.every(req=>req.hasPrivateA === (req.speaker==='阿甲')));
     assert.ok(turns.every(turn=>!turn.text.includes('MAOMAO_STICKER')));
 
@@ -379,9 +436,15 @@ async function main() {
     const waitAfter=(id,count)=>page.waitForFunction(({id,count})=>
       JSON.parse(localStorage.getItem('chat_history_'+id)||'[]').filter(m=>m.role==='assistant'&&(!m.type||m.type==='text')).length>=count,{id,count});
     await openRole('cA');
-    await sendText(page,'给我一个笑脸');
+    await sendText(page,'给我一个笑脸，语音验收');
     await waitAfter('cA',1);
     let single=await readChat('cA');
+    assert.equal(single.filter(m=>m.role==='assistant'&&m.type==='voice'&&m.duration===8&&m.transcript==='我先说一句。').length,1);
+    const transcript=page.locator('#chatStream .r11-voice-transcript').last();
+    assert.equal(await transcript.isVisible(),false);
+    await page.locator('#chatStream button:has(+ .r11-voice-transcript)').last().tap();
+    await transcript.waitFor({state:'visible'});
+    assert.match(await transcript.innerText(),/我先说一句。/);
     assert.equal(single.filter(m=>m.role==='assistant'&&m.type==='sticker'&&m.stickerLibraryId==='only-a').length,1);
     assert.equal(requests.at(-1).hasPrivateA,true);
     await page.reload();

@@ -79,7 +79,7 @@ test('initial call title matches voice/video mode before any connect or switch e
 
 test('call completion does not display an unsaved record or mutate previous history', async () => {
   const start = overlay.indexOf('    async function addCallRecord() {');
-  const end = overlay.indexOf('\n    function finish() {', start);
+  const end = overlay.indexOf('\n    function finish(', start);
   assert.ok(start >= 0 && end > start, 'call completion persistence helper exists');
 
   const history = [{ mid: 'previous', text: '已保存的消息' }];
@@ -91,6 +91,7 @@ test('call completion does not display an unsaved record or mutate previous hist
     currentMessages: () => [{ role: 'user', text: '你好' }],
     callType: 'voice',
     isGroupCall: false,
+    formalGroup: false,
     groupParticipants: [],
     connected: true,
     duration: 4,
@@ -122,4 +123,21 @@ test('call completion does not display an unsaved record or mutate previous hist
   sandbox.appendChatSafely = async () => { throw new Error('quota exceeded'); };
   assert.equal(await sandbox.finishCallRecord(), false);
   assert.equal(rendered.length, 1, 'exceptions must not display phantom records');
+
+  sandbox.formalGroup = true;
+  sandbox.isGroupCall = true;
+  sandbox.groupParticipants = [{name:'角色甲'}];
+  const groupRecords=[];
+  let saveGroup=false;
+  sandbox.groupAdapter={save:async record=>{groupRecords.push(record);return saveGroup;}};
+  assert.equal(await sandbox.finishCallRecord(), false);
+  assert.equal(rendered.length, 1, 'failed formal group writes never render in the private thread');
+  saveGroup=true;
+  assert.equal(await sandbox.finishCallRecord(), true);
+  assert.equal(groupRecords.length,2);
+  assert.equal(groupRecords[1].call.group,true);
+  assert.equal(groupRecords[1].call.participantCount,2);
+  assert.equal(groupRecords[1].call.participants[0],'角色甲');
+  assert.equal(attempts.length,2,'formal group writes must never fall back to the private history path');
+
 });

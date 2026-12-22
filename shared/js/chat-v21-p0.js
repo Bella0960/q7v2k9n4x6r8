@@ -3448,7 +3448,7 @@
       if (i === 3) { window.v21R4MusicShare(); return; }
       if (i === 4) { if (typeof window.go === 'function') window.go('favorites'); return; }
       if (i === 5) { if (typeof window.b1RecordSheet === 'function') window.b1RecordSheet(); return; }
-      if (i === 6) { if (typeof window.b1CallMenu === 'function') window.b1CallMenu(); return; }
+      if (i === 6) { var owner=activeConversation(); if(owner?.type==='group')return startFormalGroupCall(owner); if(typeof window.b1CallMenu==='function')window.b1CallMenu();return; }
       if (i === 7) { window.v21R4Location(); return; }
       if (i === 8) { window.b2Card(); return; }
       if (i === 9) { window.v21R4Money('packet'); return; }
@@ -3465,6 +3465,7 @@
     }
     window.v21R4ListenTrack = function (index) {
       var m = currentViewMessage(index);
+      if (m && m.musicRolePicked) { window.MaoV21Chat.toggleRoleMusic(m.mid); return; }
       var track = m && localMusicCatalog().find(function(row) { return row.id === m.musicTrackId; });
       if (!track) { toast('这首歌不在本机音乐库'); return; }
       location.href = '../../music/music.html?listenTrack=' + encodeURIComponent(track.id);
@@ -3683,6 +3684,61 @@
       if (typeof prevChatQuoteText === 'function') return prevChatQuoteText.call(this, m);
       return String(m.text || '[ 消息 ]');
     };
+    // The established Stage11 group overlay is loaded only on an explicit group call.
+    var groupCallAssetPromise;
+    function loadGroupCallOverlay() {
+      if (groupCallAssetPromise) return groupCallAssetPromise;
+      var assets=[];
+      function load(node){
+        assets.push(node);
+        return new Promise(function(resolve,reject){
+          node.addEventListener('load',resolve,{once:true});
+          node.addEventListener('error',reject,{once:true});
+          document.head.append(node);
+        });
+      }
+      var css=document.createElement('link');css.rel='stylesheet';css.href='../call/call-overlay.css';
+      var js=document.createElement('script');js.src='../call/call-overlay.js';
+      groupCallAssetPromise=Promise.all([load(css),load(js)]).then(function(){
+        if(!window.MAOMAOCallExperience?.start)throw Error('GROUP_CALL_UNAVAILABLE');
+        return window.MAOMAOCallExperience;
+      }).catch(function(e){assets.forEach(function(n){n.remove();});groupCallAssetPromise=null;throw e;});
+      return groupCallAssetPromise;
+    }
+    async function startFormalGroupCall(owner) {
+      var cid=String(owner?.id||''),account=runtime.callAccountId?.(),scope=window.__MAO_ACCOUNT_SCOPE__;
+      function ownsAccount(){return !!account&&window.__MAO_ACCOUNT_SCOPE__===scope&&runtime.callAccountId?.()===account;}
+      function groupNow(){return ownsAccount()&&runtime.current?.()===owner&&owner.type==='group'?groupById(cid):null;}
+      if(!cid||!groupNow()){toast('当前群通话暂不可用');return;}
+      try {
+        var experience=await loadGroupCallOverlay(), group=groupNow();
+        if(!group)return;
+        var mid='group_call_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+        var adapter={
+          valid:function(){return !!groupNow();},
+          participants:function(){
+            var g=groupNow();
+            return g?groupDisplayMembers(g).filter(function(m){return !m.isSelf&&!m.missing;}).map(function(m){
+              return {id:m.id,name:m.displayName,avatar:m.secret?'':m.avatar,title:m.roleLabel};
+            }):[];
+          },
+          history:function(){
+            if(!groupNow())return [];
+            var rows=readJSON('chat_history_'+cid,[]);
+            return Array.isArray(rows)?rows:[];
+          },
+          send:function(text,onSaved){return groupNow()?runtime.sendText(text,{onUserPersisted:onSaved}):{ok:false};},
+          save:function(receipt){
+            if(!ownsAccount()||!groupById(cid)||!window.ChatHistoryAtomic?.appendManyIf)return Promise.resolve(false);
+            var row=Object.assign({},receipt,{mid:mid,callId:mid});
+            return window.ChatHistoryAtomic.appendManyIf(cid,[row],function(){return ownsAccount()&&!!groupById(cid);},[])
+              .then(function(result){if(result?.ok&&groupNow())runtime.refresh?.();return !!result?.ok;});
+          }
+        };
+        closeOverlay();
+        if(!experience.start('group',{id:cid,name:groupName(group),avatar:safeAvatar(group.avatar)},adapter))toast('群通话暂不可用');
+      } catch(_){if(groupNow())toast('群通话没有打开，请重试');}
+    }
     window.extraMatrixAction = function (i) {
       closeMatrix();
       if (i === 0) { window.v21R4Money('transfer'); return; }
@@ -3721,7 +3777,7 @@
         else auditUnavailable('群接龙', '群接龙仅支持群聊。');
         return;
       }
-      if (i === 13 && active && active.type === 'group') { window.startCall('voice'); return; }
+      if (i === 13 && active && active.type === 'group') { return startFormalGroupCall(active); }
       if (prevExtraMatrix) return prevExtraMatrix.apply(this, arguments);
     };
     window.v21R4SendPoll = function () { return window.v21R4SendGroupInteraction('poll'); };
