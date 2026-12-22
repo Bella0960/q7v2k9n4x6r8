@@ -9,6 +9,9 @@ function fixture(storage) {
     const badge = { style: {} };
     const nav = {};
     const intervals = [];
+    const intervalArgs = new Map();
+    let nextTimer = 1;
+    let visible = true;
     const eventHandlers = {};
     const popups = [];
     const session = new Map();
@@ -22,6 +25,7 @@ function fixture(storage) {
         window,
         document: {
             readyState: 'complete',
+            get visibilityState() { return visible ? 'visible' : 'hidden'; },
             querySelector: selector => selector.includes('archive-v19-rootnav') ? nav : null,
             getElementById: id => id === 'navChatBadge' ? badge : null,
             createElement: () => ({ classList: { remove() {} }, addEventListener() {} }),
@@ -34,7 +38,13 @@ function fixture(storage) {
             setItem: (key, val) => current.set(key, val),
         },
         sessionStorage: { getItem: key => session.get(key), setItem: (key, val) => session.set(key, val) },
-        setInterval: (fn, ms) => { if (ms === 1500) intervals.push(fn); },
+        setInterval: (fn, ms) => {
+            const timer = nextTimer++;
+            intervalArgs.set(timer, ms);
+            if (ms === 1500) intervals.push(fn);
+            return timer;
+        },
+        clearInterval: timer => intervalArgs.delete(timer),
         setTimeout: () => 1,
         clearTimeout() {},
         requestAnimationFrame() {},
@@ -52,6 +62,9 @@ function fixture(storage) {
         tick: intervals[0],
         storageChange: key => eventHandlers.storage.forEach(fn => fn({ key })),
         pageHide: () => (eventHandlers.pagehide || []).forEach(fn => fn()),
+        pageShow: () => (eventHandlers.pageshow || []).forEach(fn => fn()),
+        setVisible: value => { visible = value; (eventHandlers.visibilitychange || []).forEach(fn => fn()); },
+        activePolls: () => [...intervalArgs.values()].filter(ms => ms === 1500).length,
     };
 }
 
@@ -136,4 +149,30 @@ test('limits memoized histories, while work after the first poll drops on stable
         assert.ok(laterReads < 34 * 18 / 4, 'most stable histories should not be reparsed');
     }
     console.log(JSON.stringify({ baseline:process.env.BASELINE === '1', firstMs, avgPollMs, laterReads }));
+});
+
+test('hidden unread scan performs no history work and resumes account-scoped badges once', { skip: process.env.BASELINE === '1' }, () => {
+    const data = new Map();
+    set(data, 'ai_custom_characters', [{ id: 'a' }]);
+    set(data, 'chat_history_a', [msg(1)]);
+    const f = fixture(data);
+    assert.equal(f.badge.textContent, '1');
+    f.setVisible(false);
+    assert.equal(f.activePolls(), 0);
+    const reads = f.reads();
+    set(data, 'chat_history_a', [msg(1), msg(2)]);
+    f.storageChange('chat_history_a');
+    f.tick(); // any already-queued callback must still no-op
+    assert.equal(f.reads(), reads);
+    assert.equal(f.badge.textContent, '1');
+    f.setVisible(true);
+    assert.equal(f.activePolls(), 1);
+    assert.equal(f.badge.textContent, '2');
+    f.pageShow();
+    f.window.ChatNotifier.start();
+    assert.equal(f.activePolls(), 1);
+    f.pageHide();
+    assert.equal(f.activePolls(), 0);
+    f.pageShow();
+    assert.equal(f.activePolls(), 1);
 });

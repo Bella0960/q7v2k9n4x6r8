@@ -699,8 +699,8 @@
     </div>
 
 <script>
-  // Register the same tile navigation early on Apple mobile only. Safari can
-  // paint the desktop before its later scripts have finished downloading.
+  // A painted desktop tile should already respond on every browser, even
+  // while separate desktop/status-bar scripts are still downloading.
   const maoDesktopTileNavigation = (function () {
     'use strict';
     var registered = false;
@@ -723,8 +723,7 @@
         window.location.assign(destination.href);
       }, true);
     }
-    if (/iP(?:hone|od|ad)/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) register();
+    register();
     return register;
   })();
 </script>
@@ -3523,8 +3522,7 @@
 })();
 </script>
 <script>
-  // Non-Apple browsers retain the original registration order. On Apple,
-  // register() skips a second installation.
+  // Idempotent: keep the existing late startup path without adding a handler.
   maoDesktopTileNavigation();
 </script>
 

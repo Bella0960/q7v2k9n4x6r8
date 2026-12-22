@@ -394,6 +394,8 @@
 
     /* ---------- 轮询：刷角标 + 发现新未读就弹窗 ---------- */
     function tick() {
+        // This only prepares in-page badges/popups; system push is handled by the worker.
+        if (document.visibilityState === 'hidden') return;
         syncUnreadCacheScope();
         var detailId = currentDetailRoleId();
         var contacts = buildContactIndex();
@@ -1181,20 +1183,46 @@
     }
 
     var bootTs = Date.now();
+    var unreadPollTimer = null;
+    var notifierStarted = false;
+
+    function stopUnreadPoll() {
+        if (unreadPollTimer === null) return;
+        clearInterval(unreadPollTimer);
+        unreadPollTimer = null;
+    }
+
+    function syncUnreadPoll() {
+        if (document.visibilityState === 'hidden') {
+            stopUnreadPoll();
+            clearUnreadCache();
+            return;
+        }
+        if (unreadPollTimer !== null) return;
+        // Re-read current account and read pointers immediately when the app returns.
+        tick();
+        unreadPollTimer = setInterval(tick, POLL_MS);
+    }
 
     /* ---------- 启动 ---------- */
     ChatNotifier.proactiveGlobalEnabled = proactiveGlobalEnabled;
     ChatNotifier.start = function () {
+        if (notifierStarted) return;
+        notifierStarted = true;
         // 聊天详情页不轮询未读角标/主动联系，但仍运行追问调度，
         // 新追问通过自定义事件回到当前聊天界面。
         if (currentDetailRoleId()) {
             startFollowUpScheduler();
             return;
         }
-        tick();
-        // A switched or parked page should not retain any cached old-account previews.
-        global.addEventListener('pagehide', clearUnreadCache);
-        setInterval(tick, POLL_MS);
+        global.addEventListener('visibilitychange', syncUnreadPoll);
+        global.addEventListener('pageshow', syncUnreadPoll);
+        global.addEventListener('pagehide', function () {
+            stopUnreadPoll();
+            // A switched or parked page should not retain any cached old-account previews.
+            clearUnreadCache();
+        });
+        syncUnreadPoll();
         startProactiveScheduler();
         // 其它标签页/localStorage 变化时立刻响应
         global.addEventListener('storage', function (e) {
