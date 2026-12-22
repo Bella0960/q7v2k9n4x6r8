@@ -299,6 +299,15 @@
     letter-spacing: 0.1em;
   }
 </style>
+<!-- Keep original bottom actions inside the actual visible browser viewport. -->
+<script src="../shared/js/safe-area.js"></script>
+<style>
+@media (max-width:768px) {
+  .buy-bar { bottom:max(0px,calc(100dvh - var(--mao-viewport-height,100dvh))); }
+  .cart-bar { bottom:calc(20px + max(0px,calc(100dvh - var(--mao-viewport-height,100dvh)))); }
+  .toast { bottom:calc(120px + max(0px,calc(100dvh - var(--mao-viewport-height,100dvh)))); }
+}
+</style>
 </head>
 <body class="shop-page">
 

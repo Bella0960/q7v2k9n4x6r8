@@ -618,6 +618,14 @@
     .np-main { justify-content: flex-start; padding: 12px 0 16px; }
   }
 </style>
+<!-- Keep original bottom actions inside the actual visible browser viewport. -->
+<script src="../shared/js/safe-area.js"></script>
+<style>
+@media (max-width:768px) {
+  body.shell-page { min-height:var(--mao-viewport-height,100dvh); padding:0!important; align-items:flex-start!important; }
+  .phone { height:var(--mao-viewport-height,100dvh)!important; }
+}
+</style>
 </head>
 <body class="shell-page">
 

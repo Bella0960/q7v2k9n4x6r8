@@ -179,6 +179,20 @@ html[data-maomao-statusbar-hidden] #phone{grid-template-rows:minmax(0,1fr)}
 .inspect-transaction>strong{font-size:13px;font-weight:500;white-space:nowrap}
 @media(max-width:480px){.app-body{padding-bottom:calc(30px + env(safe-area-inset-bottom,0px))}.grid{gap:16px 6px}.dock{margin-bottom:calc(14px + env(safe-area-inset-bottom,0px))}}
 </style>
+<!-- Keep the original simulated device inside the visible browser viewport. -->
+<script src="../shared/js/safe-area.js"></script>
+<style>
+@media (max-width:768px) {
+  body { height:var(--mao-viewport-height,100dvh); min-height:var(--mao-viewport-height,100dvh); }
+  .device { height:min(844px,calc(var(--mao-viewport-height,100dvh) - 24px)); }
+}
+@media (max-width:480px) {
+  .device {
+    height:calc(var(--mao-viewport-height,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;
+    width:calc(100vw - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px))!important;
+  }
+}
+</style>
 </head>
 <body>
 <main class="device">

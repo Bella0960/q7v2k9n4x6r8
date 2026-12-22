@@ -54,6 +54,7 @@ const APP_SHELL = [
   './forum/forum-world-events.js?v=20261111v1',
   './inspect-phone/select.html',
   './inspect-phone/phone.html',
+  './shared/js/safe-area.js',
   './shared/js/phone/ai-response-parser.js?v=20261120parser1',
   './shared/js/phone/inspect_account_guard.js?v=1218v3',
   './shared/js/phone/inspect_interaction_bridge.js?v=1218v6',

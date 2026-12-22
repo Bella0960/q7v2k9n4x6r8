@@ -291,6 +291,14 @@ main{margin-top:10px}main>section[hidden]{display:none!important}
 .ed-hint{font-size:10px;color:#a6a6a6;line-height:1.6;margin:10px 0 0}
 .ed-report-link{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;color:#666;font:italic 13px/1 var(--cafe-serif);padding:14px 0 0;cursor:pointer;border-top:1px solid #e5e5e5;margin-top:14px}
 </style>
+<!-- Keep original bottom actions inside the actual visible browser viewport. -->
+<script src="../shared/js/safe-area.js"></script>
+<style>
+@media (max-width:768px) {
+  .cafe-nav { bottom:max(0px,calc(100dvh - var(--mao-viewport-height,100dvh))); }
+  .cafe-drawer { bottom:max(0px,calc(100dvh - var(--mao-viewport-height,100dvh))); }
+}
+</style>
 </head>
 <body>
 <div class="shell">

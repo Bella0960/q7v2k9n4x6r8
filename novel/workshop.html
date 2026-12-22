@@ -678,7 +678,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#E0E0E0;-we
 </style>
 <style>
 /* Keep the artwork on the layout viewport. Only the editor and dialogs follow the keyboard. */
-@media(max-width:768px){.novel-app{max-width:100%;height:100%;max-height:none}}
+@media(max-width:768px){.novel-app{max-width:100%;height:100vh;height:var(--novel-visible-height,100dvh);max-height:none}}
+@media(min-width:769px) and (max-width:1100px){.novel-app{height:min(900px,var(--novel-visible-height,100dvh))}}
 .novel-app[data-keyboard] .page-studio .console-area{bottom:var(--ime)!important}
 .novel-app[data-keyboard] .page-studio #scrollArea{padding-bottom:calc(175px + var(--ime))!important}
 .novel-app[data-keyboard] .novel-modal-shade{bottom:var(--ime);overflow:auto}
@@ -2164,17 +2165,28 @@ $$('.global-nav button').forEach(btn=>btn.addEventListener('click',()=>{
 (()=>{
  const viewport=window.visualViewport,root=document.getElementById('novelApp');
  if(!viewport||!root)return;
+ let lastVisible=0,lastWidth=innerWidth,scrollFrame=0;
  function sync(){
    const active=document.activeElement;
-   const keyboard=active?.matches('input,textarea,[contenteditable="true"]') &&
-     Math.max(0,innerHeight-viewport.height-viewport.offsetTop);
-   root.toggleAttribute('data-keyboard',keyboard>90);
-   root.style.setProperty('--ime',(keyboard||0)+'px');
-   if(keyboard>90)requestAnimationFrame(()=>active.scrollIntoView({block:'nearest'}));
+   const visible=Math.round(viewport.height),layout=Math.round(innerHeight);
+   if(!(visible>0&&layout>0)||Math.abs((viewport.scale||1)-1)>.02)return;
+   const focused=!!active?.matches('input,textarea,[contenteditable="true"]')&&!active?.matches('input[type=checkbox],input[type=radio],input[type=file],input[type=range],input[type=button]');
+   const orientationChanged=lastWidth!==innerWidth;lastWidth=innerWidth;
+   const validToolbarHeight=visible>=layout*.74;
+   if(!lastVisible||orientationChanged){lastVisible=validToolbarHeight?visible:layout;root.style.setProperty('--novel-visible-height',lastVisible+'px')}
+   const oldInset=Math.max(0,lastVisible-visible-viewport.offsetTop);
+   const keyboard=focused&&(oldInset>90||!validToolbarHeight);
+   if(!keyboard&&validToolbarHeight&&Math.abs(visible-lastVisible)>=2){lastVisible=visible;root.style.setProperty('--novel-visible-height',visible+'px')}
+   const ime=keyboard?Math.max(0,root.getBoundingClientRect().bottom-viewport.height-viewport.offsetTop):0;
+   root.toggleAttribute('data-keyboard',ime>90);
+   root.style.setProperty('--ime',ime+'px');
+   if(scrollFrame){cancelAnimationFrame(scrollFrame);scrollFrame=0}
+   if(ime>90)scrollFrame=requestAnimationFrame(()=>{scrollFrame=0;if(document.activeElement===active)active.scrollIntoView({block:'nearest'})});
  }
  viewport.addEventListener('resize',sync);
  viewport.addEventListener('scroll',sync);
  document.addEventListener('focusin',sync);
  document.addEventListener('focusout',()=>requestAnimationFrame(sync));
+ sync();
 })();
 </script></body></html>

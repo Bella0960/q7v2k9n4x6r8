@@ -8,8 +8,11 @@ const browser = await (apple ? webkit.launch() : chromium.launch({
 }));
 const server = await startPwaBuiltServer();
 const topics = [
+  ['小说工坊四栏可视高度适配','beta-novel-visible-viewport',/书架、创作、读者和档案.*实际可见高度.*保留原背景和外壳.*收起即恢复.*原雪景与所有功能保留/],
+  ['查手机内部底部应用适配可视高度','inspect-visible-viewport',/角色手机内部聊天、浏览器及返回横条保持可触及.*原有外壳、解锁步骤、角色授权和数据隔离不变/],
+  ['生活功能底栏适配浏览器可视高度','life-visible-viewport',/音乐、咖啡馆、直播、商店和外卖.*记账弹层.*实际可视范围.*不增加记账常驻底栏/],
   ['聊天列表不用等搜索下载','beta-chat-list-defer-search',/先显示保存的会话和头像.*加载后会继续你刚才的搜索/],
-  ['普通设置不等待备份组件','beta-settings-backup-independent',/不再等待数据备份组件下载.*未就绪不会执行导入或导出.*设置动效保留/],
+  ['普通设置不等待备份组件','beta-settings-backup-independent',/不再等待数据备份组件下载.*未就绪不会执行导入或导出.*设置动效保留.*使用实际可见高度.*翻页与正文动效/],
   ['群二维码按需加载','beta-group-qr-on-demand',/不预先加载二维码组件.*当前群的二维码.*原二维码样式不变/],
   ['隐藏页面暂停未读轮询','beta-hidden-unread-polling',/隐藏页面暂停自己的未读角标轮询.*返回可见页面会重新检查.*原消息提醒/],
   ['世界书文本与正则注入','beta-worldbook-regex-trigger',/同一注入块内的排列.*选择正则＋按关键词.*最近八条消息.*无效或过复杂会提示/],
@@ -105,7 +108,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /同一注入块内的排列.*选择正则＋按关键词.*最近八条消息.*无效或过复杂会提示/);
+  assert.match(await activeText.textContent(), /书架、创作、读者和档案.*实际可见高度.*保留原背景和外壳.*收起即恢复.*原雪景与所有功能保留/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

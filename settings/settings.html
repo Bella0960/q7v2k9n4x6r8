@@ -195,7 +195,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 #deck[data-mao-apple-paint] .screen.anim[data-integrated-page]:not([data-integrated-page="01"])>.v9-shadow-host[data-mao-foreground-arrival]{animation:none}
 #deck[data-mao-apple-paint] .screen.anim>.v9-shadow-host[data-mao-foreground-arrival]::part(mao-apple-arrival){animation:appleForegroundIn .65s cubic-bezier(.2,.7,.3,1)}
 
-.phone:has(#deck:not([inert]) [data-integrated-page]:not([data-integrated-page="01"]):not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important}
+.phone:has(#deck:not([inert]) [data-integrated-page]:not([data-integrated-page="01"]):not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:var(--mao-viewport-height,100dvh)!important;max-height:none!important;margin:0!important}
 #launchpad .lp-foot{display:none!important}
 .screen.{padding:0!important;overflow:hidden!important;}
 .screen.>.screen-inner{display:none!important;}
@@ -207,13 +207,14 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 <style>
 @media (min-width:600px) and (max-width:1024px), (min-width:1025px) and (max-width:1366px) and (pointer: coarse){
   body{background:#fff!important}
-  .phone{width:100vw!important;max-width:none!important;height:100dvh!important;max-height:none!important}
+  .phone{width:100vw!important;max-width:none!important;height:var(--mao-viewport-height,100dvh)!important;max-height:none!important}
 }
 </style>
 <link rel="stylesheet" href="../shared/css/mobile-fit.css?v=20261216stage11"/>
 <style id="r3-account-frame">
-.phone:has(#deck:not([inert]) [data-integrated-page="01"]:not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important}
-</style></head>
+.phone:has(#deck:not([inert]) [data-integrated-page="01"]:not([inert])){width:100%!important;max-width:none!important;height:100vh!important;height:var(--mao-viewport-height,100dvh)!important;max-height:none!important;margin:0!important}
+</style><script src="../shared/js/safe-area.js?v=20261218b"></script>
+</head>
 <body>
 <div class="phone" id="phone">
 <div class="launchpad" id="launchpad">

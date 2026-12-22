@@ -347,6 +347,13 @@ button{cursor:pointer;border:0;background:none}
 <script src="../shared/js/phone/role-worldbook-bindings.js"></script>
 <script src="../shared/js/phone/worldbook-trigger-policy.js"></script>
 <script src="../shared/js/phone/phone_context.js"></script>
+<!-- Keep original bottom actions inside the actual visible browser viewport. -->
+<script src="../shared/js/safe-area.js"></script>
+<style>
+@media (max-width:768px) {
+  .live-room { height:var(--mao-viewport-height,100dvh); }
+}
+</style>
 </head>
 <body>
 <main class="live-room">
