@@ -37,7 +37,8 @@ const topics = [
   ['减少后台重复读取聊天记录', 'beta-chat-background-cost', /未读统计.*消息提醒照常.*不提前格式化日志/],
   ['情侣空间未绑定状态与我的照片','beta-couple-unbound-portrait',/未绑定.*不会写入聊天.*上传我的照片.*不改全站头像/],
   ['仍在核对：苹果设置完整动效','beta-open-ios-motion-speed',/仍在复测.*没有把此次赴约改动当成两秒达标/],
-  ['赴约长篇四轮与 GEN','beta-date-native-four-round-gen',/四轮旁白与对白.*不另发翻译请求.*确认后按 SEND/]
+  ['赴约长篇四轮与 GEN','beta-date-native-four-round-gen',/四轮旁白与对白.*不另发翻译请求.*点候选立即发送.*手写内容仍按 SEND/],
+  ['赴约对齐与提示修正','beta-date-source-alignment',/RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景.*点原段切换.*生成失败会区分/]
 ];
 try {
   const context = await browser.newContext({
@@ -73,7 +74,7 @@ try {
   } else await page.locator('[data-target="log"]').tap();
   await page.locator('#view-log.active').waitFor();
   const activeText = page.locator('#view-log .acc-item.active .step-text');
-  assert.match(await activeText.textContent(), /长篇按四轮旁白与对白展开.*点 GEN 生成候选/);
+  assert.match(await activeText.textContent(), /RECORD 与旁白左侧细线同轴.*我方对白靠右.*底部发送区透出场景/);
   const logRows = page.locator('#view-log .acc-item');
   assert.equal(await logRows.count(), topics.length + 2, 'all announcements and two original guides stay in place');
   assert.equal(await page.getByText('MiniMax 语音试听：先用一句话测试').count(), 1);

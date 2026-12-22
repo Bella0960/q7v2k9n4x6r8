@@ -61,7 +61,45 @@ try{
  await page.waitForURL('**/chat/date/date.html?id='+ROLE+'&from=chat');
  await page.locator('#story .v10-dialogue .text').first().waitFor();
  await page.locator('#story').evaluate(e=>{e.scrollTop=0;});
+ await page.evaluate(role=>{
+   const key='chat_history_'+role, rows=JSON.parse(localStorage.getItem(key));
+   rows.push({mid:'my-layout-1032',role:'user',mode:'date',time:1700000000001,
+     text:'我端起温水，望向窗边。\n\n“我知道你明天要起早，那我就把这杯温水带回去，等你方便的时候再聊一会儿，好吗？”'});
+   localStorage.setItem(key,JSON.stringify(rows));
+ },ROLE);
+ await page.reload();
+ await page.locator('#story .p-you > .v10-dialogue.me').waitFor();
  const closed=await assertLayout(page,ENG+' populated via role name');
+ const signed=await page.evaluate(()=>{
+   const story=document.querySelector('#story');
+   const turn=story.querySelector('.p-you');
+   const row=turn.querySelector('.v10-dialogue.me');
+   const label=row.querySelector('.name');
+   const said=row.querySelector('.text');
+   const record=story.querySelector('.p-ai .narration-idx');
+   const rule=story.querySelector('.p-ai .v10-narration > .narration');
+   const form=document.querySelector('#dateForm');
+   const bg=getComputedStyle(document.querySelector('#sceneBg'));
+   const rect=e=>e.getBoundingClientRect();
+   return {turnRight:rect(turn).right, speechRight:rect(said).right, nameRight:rect(label).right,
+     rowLeft:rect(row).left,turnLeft:rect(turn).left, rowWidth:rect(row).width, turnWidth:rect(turn).width,
+     recordLeft:rect(record).left,ruleLeft:rect(rule).left,recordIndent:getComputedStyle(record).textIndent,
+     lineHeight:parseFloat(getComputedStyle(said).lineHeight),saidHeight:rect(said).height,
+     formColor:getComputedStyle(form).backgroundColor,formImage:getComputedStyle(form).backgroundImage,
+     formTopRule:getComputedStyle(form).borderTopWidth, bgOpacity:Number(bg.opacity), bgImage:bg.backgroundImage, sayAlign:getComputedStyle(said).textAlign};
+ });
+ const near=(a,b)=>Math.abs(a-b)<1;
+ assert.ok(near(signed.speechRight,signed.turnRight)&&near(signed.nameRight,signed.turnRight)
+   &&signed.rowLeft>signed.turnLeft && signed.rowWidth<signed.turnWidth * .86
+   &&signed.saidHeight>1.5*signed.lineHeight&&signed.sayAlign==='right', JSON.stringify(signed));
+ assert.ok(near(signed.recordLeft,signed.ruleLeft)&&signed.recordIndent==='0px',JSON.stringify(signed));
+ assert.equal(signed.formColor,'rgba(0, 0, 0, 0)');
+ assert.equal(signed.formImage,'none');
+ assert.equal(signed.formTopRule,'0px');
+ assert.match(signed.bgImage,/r21-snow/);
+ assert.ok(Math.abs(signed.bgOpacity-.08) < .001, JSON.stringify(signed));
+ if(process.env.LAYOUT_SCREENSHOT){await page.screenshot({path:process.env.LAYOUT_SCREENSHOT});}
+
  // The browser engine supplies the editing focus; emulate a keyboard's resize
  // event and visual-vs-layout viewport difference (not a native device keyboard).
  await page.locator('#dateInput').focus();
@@ -81,8 +119,8 @@ try{
  });
  await page.waitForFunction(()=>document.documentElement.dataset.shellKeyboard==='closed');
  await assertLayout(page,ENG+' after keyboard');
- assert.deepEqual(await page.locator('#story .v10-dialogue > .text').allTextContents(),['“你想去看电影吗？”','“不急，先喝口热的。”']);
- assert.deepEqual(await page.locator('#story .v10-narration > .narration').allTextContents(),['他将热奶茶放在桌边。','窗外的雪渐密，他等着你答复。']);
+ assert.deepEqual(await page.locator('#story .p-ai .v10-dialogue > .text').allTextContents(),['“你想去看电影吗？”','“不急，先喝口热的。”']);
+ assert.deepEqual(await page.locator('#story .p-ai .v10-narration > .narration').allTextContents(),['他将热奶茶放在桌边。','窗外的雪渐密，他等着你答复。']);
  assert.match(await page.locator('#story .v10-dialogue > .text').first().evaluate(e=>getComputedStyle(e).fontFamily),/Songti|SimSun/);
  assert.equal(await page.locator('#story .v10-narration > .narration').first().evaluate(e=>getComputedStyle(e).fontStyle),'italic');
  assert.equal(await page.locator('#story').getByText('不应串到赴约').count(),0);

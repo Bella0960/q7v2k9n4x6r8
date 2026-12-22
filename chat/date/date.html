@@ -2107,6 +2107,46 @@ html[data-shell="1"] #dateForm > .v10-actions{display:flex;align-items:center;ga
 html[data-shell="1"] #dateForm > .v10-actions > span{color:var(--muted)}
 html[data-shell="1"] #dateForm > .v10-actions > button{background:transparent;border:none;font:10px var(--mono);letter-spacing:1px;padding:0;min-height:30px}
 html[data-shell="1"] #dateForm > .v10-actions > button:active{color:var(--accent)}
+/* h.html V10: RECORD starts at the narration rule; my dialogue is a
+   right-anchored column. The formal DOM wraps each stored message, so apply
+   the source alignment to its inner blocks instead of changing history. */
+html[data-shell="1"] #story .v10-narration > .narration-idx{
+  align-self:flex-start;margin:0;padding:0;text-indent:0!important;text-align:left;
+}
+html[data-shell="1"] #story:not([data-date-layout-mode="novel"]):not([data-date-layout-mode="justify"]) .v10-narration{
+  text-indent:0!important;
+}
+html[data-shell="1"] #story .p-you > .v10-dialogue.me{
+  margin-inline-start:auto!important;align-items:flex-end;
+}
+html[data-shell="1"] #story .p-you > .v10-dialogue.me:active{
+  transform:translateX(-4px);
+}
+html[data-shell="1"] #story .p-you > .v10-dialogue.me > .text{
+  max-width:100%;min-width:0;
+}
+/* Signed offline default uses the existing first-party snow forest.
+   The role's own selected image/color and "clear" take precedence. */
+html[data-shell="1"] .v5-scene .scene-bg[data-v10-reference-bg]{
+  background-image:url(../chat/assets/r21-snow.jpg);
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  opacity:var(--v10-reference-bg-opacity,.08);
+}
+/* Keep the preview's bottom controls over the scene, not a flat white bar. */
+html[data-shell="1"] .v5-scene .composer-tip{
+  display:flex;justify-content:space-between;
+  font:7px var(--mono);letter-spacing:2px;color:var(--faint,#c0c0c0);
+  text-align:start;padding-inline:var(--date-v10-gutter);
+}
+html[data-shell="1"] .v5-scene #dateForm{
+  background:transparent!important;border-top:0!important;
+  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  align-items:center!important;padding-inline:var(--date-v10-gutter)!important;
+}
+html[data-shell="1"] .v5-scene{--date-v10-gutter:25px}
+@media(max-width:360px){html[data-shell="1"] .v5-scene{--date-v10-gutter:18px}}
+html[data-shell="1"] #story.scene-scroll{padding-inline:var(--date-v10-gutter,25px)!important}
+html[data-shell="1"] #replySuggestionsPanel:not([hidden]){padding-inline:var(--date-v10-gutter,25px)!important}
 /* Preserve live typography, palette and scroll controls rather than preview defaults. */
 html[data-shell="1"] #story {--story-size:var(--story-font-size,14px)}
 body.offline-v10-page {
@@ -2205,7 +2245,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
       <div class="reply-suggestions-list" id="replySuggestionsList"></div>
         <button type="button" id="refreshReplyOptions" aria-label="重新生成候选回复">[ REGEN ]</button>
         <span class="reply-suggestions-status" id="replySuggestionsStatus" role="status" aria-live="polite"></span>
-        <span id="replySuggestionsHelp">选择后先放进输入框，可用 SEND 发送。使用实体键盘时，在候选上按 Shift 和 Enter 可直接发送。</span>
+        <span id="replySuggestionsHelp">选中候选即发送；输入框里原来的草稿不会改动。手写内容仍用 SEND 发送。</span>
     </section>
     <div class="composer-tip"><span>[ SECURE CHANNEL / INPUT ]</span></div>
   <form class="composer sys-composer scene-composer" id="dateForm">
@@ -2585,7 +2625,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 { id: 'character-literary', name: '细腻沉浸式', prompt: '使用有画面感但不堆砌的环境、动作与心理描写，节奏舒展、情绪藏在细节里；每段描写都要推进关系或剧情。', selected: false },
                 { id: 'character-dialogue', name: '对话优先', prompt: '主要通过自然、有辨识度的台词和少量必要动作推动故事，减少冗长环境描写，不使用机械重复的动作模板。', selected: false }
             ],
-            bgColor: '#FFFFFF', bgImage: '',
+            bgColor: '#FFFFFF', bgImage: '', bgCleared: false,
             profileCardPreset: 'transparent',
             profileCardColor: '#FFFFFF', profileCardOpacity: 0,
             profileCardTextColor: '#111111', profileCardMutedTextColor: '#777777',
@@ -2670,6 +2710,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             }
             if (v.bgColor && /^#[0-9a-fA-F]{6}$/.test(v.bgColor)) d.bgColor = v.bgColor;
             if (v.bgImage && /^data:image\//.test(v.bgImage)) d.bgImage = v.bgImage;
+            d.bgCleared = v.bgCleared === true;
             if (['white','transparent','black','custom'].indexOf(v.profileCardPreset) >= 0) d.profileCardPreset = v.profileCardPreset;
             ['profileCardColor','profileCardTextColor','profileCardMutedTextColor','profileCardBorderColor'].forEach(function (key) {
                 if (v[key] && /^#[0-9a-fA-F]{6}$/.test(v[key])) d[key] = v[key];
@@ -3189,6 +3230,10 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         root.style.setProperty('--story-overlay-opacity', String(writingOpts.backgroundWash == null ? 0.24 : writingOpts.backgroundWash));
         root.style.setProperty('--story-bg', writingOpts.bgColor || '#FFFFFF');
         root.style.setProperty('--story-bg-image', writingOpts.bgImage ? 'url("' + writingOpts.bgImage + '")' : 'none');
+        var referenceBg=document.getElementById('sceneBg');
+        if(referenceBg)referenceBg.toggleAttribute('data-v10-reference-bg',
+            !writingOpts.bgImage && !writingOpts.bgCleared &&
+            (!writingOpts.bgColor || writingOpts.bgColor.toLowerCase() === '#ffffff'));
         root.style.setProperty('--profile-card-background', profileHexToRgba(writingOpts.profileCardColor, writingOpts.profileCardOpacity));
         root.style.setProperty('--profile-card-border', profileHexToRgba(writingOpts.profileCardBorderColor, writingOpts.profileCardBorderOpacity));
         root.style.setProperty('--profile-card-text-color', writingOpts.profileCardTextColor || '#111111');
@@ -3214,6 +3259,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         if (storyEl) {
             storyEl.setAttribute('data-break', writingOpts.breakMode || 'none');
             storyEl.dataset.dateDensity = layoutMode === 'plain' ? 'compact' : 'original';
+            storyEl.dataset.dateLayoutMode = writingOpts.layoutMode || '';
         }
     }
     if (wordBase) {
@@ -3315,6 +3361,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             compressImage(file, function (dataUrl) {
                 if (!dataUrl) { toast('图片读取失败'); return; }
                 writingOpts.bgImage = dataUrl;
+                writingOpts.bgCleared = false;
                 applyReadingStyle();
                 saveWritingOpts();
                 toast('背景已更新');
@@ -3326,11 +3373,12 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         bgClearBtn.addEventListener('click', function (e) {
             e.stopPropagation();
             writingOpts.bgImage = '';
+            writingOpts.bgCleared = true;
             writingOpts.bgColor = '#FFFFFF';
             if (bgColorInput) bgColorInput.value = '#FFFFFF';
             applyReadingStyle();
             saveWritingOpts();
-            toast('已恢复默认背景');
+            toast('已清除背景图');
         });
     }
     function compressImage(file, cb) {
@@ -3972,7 +4020,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         parts.push('6. 严禁输出 <think>、<narratage> 等标记；严禁 [红包][转账][发起语音通话] 等线上功能标记——线下场景中这些不存在。');
         parts.push('7. 保持人设的性格与说话方式。每一轮先给一段自然融合动作、环境或心理的旁白，再给角色一句或几句自然衔接的台词。不要拆成十几小段、长独白或替用户说话。');
         parts.push('8. 只输出 JSON 对象 {"dateRounds":[{"narration":"旁白","dialogue":"角色台词"}]}，不用代码围栏。dateRounds 恰好 ' + sceneFormat.rounds + ' 轮；每轮的两个字段都不可空。每段台词不超过 ' + sceneFormat.lineLimit + ' 字，dialogue 字段不要再套引号，界面会统一包中文引号。旁白是连贯一段，必要时才写心理与环境，不要把它们拆开。');
-        if (sceneFormat.bilingual) parts.push('有足够输出余量时可以加可选字段 narrationEn，把本轮 narration 忠实翻成英文；不翻 dialogue，不把译文加进原文。绝不为译文缩短中文剧情；输出余量不足就省略 narrationEn。');
+        if (sceneFormat.bilingual) parts.push('本轮 JSON 的每一个 dateRounds 条目默认都要提供同一段旁白的英文译文，字段顺序为 {"narration":"中文旁白","dialogue":"中文台词","narrationEn":"该段旁白的英文译文"}。narrationEn 逐段忠实翻译相同行动与环境，不翻 dialogue，不换段、不把译文写入中文原文。绝不为译文缩短中文剧情；只有输出余量不足、否则就无法写完所有中文轮次时，才跳过 narrationEn。');
 
         parts.push('');
         parts.push('【你的人设】');
@@ -4072,7 +4120,13 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
 
     /* ---------- 流式请求（send / continue / reroll 共用） ----------
      * opts.nudge：瞬态指令（如「(请继续)」）——只进 AI 上下文，不写入聊天记录 */
-    async function requestReply(nudge, rewriteIndex) {
+    function latestSavedCandidateMatches(candidate, records) {
+        var last = (records || loadHistory()).at(-1);
+        return !!(candidate && last && last.role === 'user' && last.mode === 'date' &&
+            last.dateGenCandidate === true && candidate.mid && last.mid === candidate.mid &&
+            last.time === candidate.time && last.text === candidate.text);
+    }
+    async function requestReply(nudge, rewriteIndex, selectedCandidate) {
         var cfg = resolveApiConfig();
         if (isPreview && !String(cfg.apiKey || '').trim()) {
             localReplySim(rewriteIndex);
@@ -4083,25 +4137,64 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 toast('尚未配置聊天 API，本轮没有生成角色回复');
                 return;
             }
-            await generateSceneReply(cfg, nudge, rewriteIndex);
+            await generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate);
         } catch (error) {
             removeStreaming();
             toast('剧情生成中断，请稍后重试');
         } finally {
             setSending(false);
+            if (selectedCandidate && replyOwnerIsCurrent() && latestSavedCandidateMatches(selectedCandidate)) {
+                appendSys('候选已发送，角色还没回复。到「剧情操作 → 继续剧情」可重试，不会重复发送。');
+                scrollBottom();
+            }
         }
     }
 
-    function generateSceneReply(cfg, nudge, rewriteIndex) {
+    function describeSceneFailure(error) {
+        var e = error || {};
+        var status = Number(e.status);
+        if (e.category === 'quota') return '当前 API 服务商报告额度不足，请检查这个 API 方案的余额。';
+        if (e.category === 'rate_limit') return 'API 请求过于频繁，稍等后可继续剧情。';
+        if (e.kind === 'capacity') return '当前 API 服务暂时无法接收生成请求，可以稍后继续剧情。';
+        if (e.kind === 'config') return '当前 API 方案或页面状态不可用，请检查设置后再试。';
+        if (e.kind === 'http') {
+            if (status === 401 || status === 403) return 'API 未通过验证（HTTP ' + status + '），请检查当前方案的密钥和权限。';
+            if (status === 404) return '找不到 API 接口或模型（HTTP 404），请检查地址和模型名称。';
+            if (status === 429) return 'API 暂时拒绝请求（HTTP 429），可能是频率或额度限制，请查看服务商状态。';
+            if (status >= 500 && status <= 599) return 'API 服务商暂时出错（HTTP ' + status + '），可以稍后继续剧情。';
+            if (status >= 400 && status <= 499) return 'API 拒绝了这次请求（HTTP ' + status + '），请检查当前模型和请求设置。';
+            return 'API 未接受本轮请求，可以查看当前方案后再试。';
+        }
+        if (e.kind === 'abort') {
+            if (e.reason === 'caller') return '这次生成已取消。';
+            if (e.reason === 'connect') return '连接 API 超时，未能开始生成。';
+            if (e.reason === 'total') return '生成达到等待时限，API 没有完整返回本轮剧情。';
+            return '等待 API 返回时超时，本轮剧情未完整返回。';
+        }
+        if (e.kind === 'empty') return 'API 已连接，但没有返回可用的剧情正文。';
+        if (e.kind === 'stream') {
+            if (e.detail === '回复超过 API 生成上限，未完整返回') return '回复达到 API 生成上限，未完整返回。可尝试缩短篇幅或调高当前方案的生成上限。';
+            if (e.detail === '回复被服务商过滤，未完整返回') return '这次回复被 API 服务商过滤，未完整返回。';
+            return 'API 回复中途停止或格式异常，本轮剧情未完整返回。';
+        }
+        if (e.kind === 'network') return navigator.onLine === false
+            ? '当前设备离线，恢复连接后可以继续剧情。'
+            : '设备没有收到 API 响应。请检查当前 API 地址或网络连接。';
+        return '本轮生成未完成，可以稍后继续剧情。';
+    }
+
+    function generateSceneReply(cfg, nudge, rewriteIndex, selectedCandidate) {
         var rewriting = rewriteIndex != null;
         var rejected = false;
         function stillCurrent() {
             if (window.__MAO_ACCOUNT_SCOPE__ !== sceneAccountScope ||
-                (sceneAccountScope && !sceneAccountScope.ready) || !characterExists(roleId)) rejected = true;
+                (sceneAccountScope && !sceneAccountScope.ready) || !characterExists(roleId) ||
+                (selectedCandidate && (replyPageHidden || new URLSearchParams(location.search).get('id') !== params.get('id')))) rejected = true;
             return !rejected;
         }
         // Keep the original on disk until a complete replacement passes validation.
         var promptHistory = rewriting ? history.slice(0, rewriteIndex) : loadHistory();
+        if (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate, promptHistory)) return;
         const currentRole = readRoles().find(function(item) {
             return item && String(item.id) === String(roleId);
         }) || null;
@@ -4187,8 +4280,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             temperature: cfg.temperature != null ? cfg.temperature : 0.8,
             maxTokens: cfg.maxTokens,
             topP: cfg.topP,
+            reportPrimaryCapacityError: true,
             verifyDispatch: function () {
-                if (!stillCurrent()) throw new Error('SCENE_OWNER_CHANGED');
+                if (!stillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) throw new Error('SCENE_OWNER_CHANGED');
             },
             onPaint: function (text) {
                 if (!stillCurrent()) return;
@@ -4198,9 +4292,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                 paintStream(text);
             }
         }).then(async function (result) {
-            if (!stillCurrent()) {
+            if (!stillCurrent() || (selectedCandidate && !latestSavedCandidateMatches(selectedCandidate))) {
                 removeStreaming();
-                toast('账号或角色已切换，迟到的回复未保存');
+                toast('账号、角色或对话已更新，迟到的回复未保存');
                 return;
             }
             var ind = document.getElementById('dateIndicator');
@@ -4218,14 +4312,9 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             }
 
             if (!result.ok) {
-                var e = result.error || {};
-                var msg = e.kind === 'http'
-                    ? '连接失败（HTTP ' + e.status + '）' + (e.detail ? '：' + e.detail : '')
-                    : e.kind === 'abort'
-                        ? (e.reason === 'total' ? '剧情较长已截断（120 秒上限）' : '连接中断了，稍后再续写这一幕')
-                        : '网络断开了，剧情停在这里等你回来';
-                if (rewriting) removeStreaming();
-                if (fullText && !rewriting && !envelope && sceneFormat.rounds !== 4) {
+                var msg = describeSceneFailure(result.error);
+                if (rewriting || selectedCandidate || envelope || sceneFormat.rounds === 4 || !fullText) removeStreaming();
+                if (fullText && !rewriting && !selectedCandidate && !envelope && sceneFormat.rounds !== 4) {
                     appendSys('连接中断，以上为已写出的内容');
                     var aiPartial = { role: 'assistant', text: fullText, time: Date.now(), mode: 'date', scene: sceneName || undefined };
                     var previousHistory = history.slice();
@@ -4239,7 +4328,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
                     appendAiParagraphs(fullText, history.length - 1);
                 }
                 appendSys(msg);
-                toast('续写失败，请检查网络或 API 设置');
+                toast('本轮未完整生成，已保存的剧情没有丢失');
                 scrollBottom();
                 return;
             }
@@ -4427,29 +4516,17 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             var card = document.createElement('button');
             card.type = 'button';
             card.className = 'reply-suggestion-card';
-            card.setAttribute('aria-label', '候选 ' + (index + 1) + '，' + option.style + '：' + option.text + '。放入输入框');
+            card.setAttribute('aria-label', '候选 ' + (index + 1) + '，' + option.style + '：' + option.text + '。发送这条候选');
             card.setAttribute('aria-describedby','replySuggestionsHelp');
-            card.setAttribute('aria-keyshortcuts','Shift+Enter');
             var body = document.createElement('span');
             body.className = 'reply-suggestion-text';
             body.textContent = option.text;
             card.append(body);
-            function useCandidate(sendNow) {
+            // A native button click (including keyboard activation) is an
+            // explicit send, but never reads or writes the composer's draft.
+            card.addEventListener('click', function () {
                 if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
-                if (!input || (sendNow && (sending || generatingReplyOptions || !historyReady || historyMutationPending))) return;
-                input.value = option.draft || option.text;
-                input.style.height = 'auto';
-                input.style.height = Math.min(input.scrollHeight, 110) + 'px';
-                closeReplyOptionsPanel();
-                if (sendNow) send(); else input.focus();
-            }
-            card.addEventListener('click', function () { useCandidate(false); });
-            // Pointer activation only drafts. A modified keyboard shortcut
-            // preserves the separate, explicit send action without extra rows.
-            card.addEventListener('keydown', function (e) {
-                if (e.key !== 'Enter' || !e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-                e.preventDefault();
-                if (!e.repeat) useCandidate(true);
+                send({text:option.draft || option.text,key:key});
             });
             replySuggestionsList.appendChild(card);
         });
@@ -4556,7 +4633,7 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
             }
             latestReplyKey = key;
             renderReplyOptions(latestReplyOptions, key);
-            setReplyOptionsStatus('已生成 ' + latestReplyOptions.length + ' 条回复。选一条放入输入框，确认后发送。', false);
+            setReplyOptionsStatus('已生成 ' + latestReplyOptions.length + ' 条回复。点一条立即发送，保留原草稿。', false);
         }).catch(function (error) {
             if (requestEpoch !== replyRequestEpoch) return;
             if (!replyOptionIsCurrent(key)) { closeReplyOptionsPanel(true); return; }
@@ -4637,33 +4714,49 @@ html[data-shell="1"] .v5-scene #dateForm > .v10-actions button svg{display:none}
         closeReplyOptionsPanel(true);
     });
 
-    async function send() {
-        var text = (input.value || '').trim();
-        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions) return;
+    async function send(candidate) {
+        var text = String(candidate ? candidate.text : (input.value || '')).trim();
+        if (!historyReady || historyMutationPending || !text || sending || generatingReplyOptions ||
+            (candidate && !replyOptionIsCurrent(candidate.key))) return;
         closeReplyOptionsPanel();
         setSending(true);
 
         var userMsg = { role: 'user', text: text, time: Date.now(), mode: 'date', scene: sceneName || undefined };
+        if (candidate) {
+            userMsg.mid = 'date-gen-' + (window.crypto?.randomUUID?.() || Date.now().toString(36) + '-' + Math.random().toString(36).slice(2));
+            userMsg.dateGenCandidate = true;
+        }
         var previousHistory = history.slice();
         history.push(userMsg);
         if (!await saveHistory(history, previousHistory)) {
             setSending(false);
             renderAll();
+            if (candidate && replyOptionIsCurrent(candidate.key)) showReplyOptionsPanel();
+            return;
+        }
+        if (candidate && !replyOwnerIsCurrent()) {
+            setSending(false);
             return;
         }
         appendMessage(userMsg, history.length - 1);
-        input.value = '';
-        input.style.height = 'auto';
-
-        requestReply(null);
+        if (!candidate) {
+            input.value = '';
+            input.style.height = 'auto';
+        }
+        requestReply(null, undefined, candidate ? userMsg : null);
     }
 
     /* ---------- 三颗行动钮 ---------- */
     // 让 TA 继续：不发用户新消息，以瞬态指令「(请继续)」让角色接着写
     function actContinue() {
-        if (!historyReady || historyMutationPending || sending) return;
+        if (!historyReady || historyMutationPending || sending || generatingReplyOptions) return;
+        // A failed candidate turn is already saved as the latest user line.
+        // Retry only its reply, not another user line or a different role.
+        var persisted = loadHistory();
+        var last = persisted.at(-1);
+        var retryCandidate = replyOwnerIsCurrent() && latestSavedCandidateMatches(last, persisted) ? last : null;
         setSending(true);
-        requestReply('(请继续当前剧情，自然地往下写)');
+        requestReply(retryCandidate ? null : '(请继续当前剧情，自然地往下写)', undefined, retryCandidate);
     }
     // The shared history can end with an online reply that this page never displayed.
     function actReroll() {
@@ -4956,7 +5049,8 @@ window.__dateRoleSnow = (function(){
     if (savedRaw.lineHeight == null && woInit.lineHeight) S.lineHeight = woInit.lineHeight;
     if (savedRaw.letterSpacing == null && typeof woInit.letterSpacing === 'number') S.letterSpacing = Math.round(woInit.letterSpacing * 20 * 10) / 10;
     if (savedRaw.paperColor == null && woInit.bgColor) S.paperColor = woInit.bgColor;
-    if (savedRaw.wash == null && typeof woInit.backgroundWash === 'number') S.wash = Math.round(woInit.backgroundWash * 100);
+    if (savedRaw.wash == null && woInit.bgImage && typeof woInit.backgroundWash === 'number') S.wash = Math.round(woInit.backgroundWash * 100);
+    if (!woInit.bgImage) S.wash = typeof S.referenceWash === 'number' ? S.referenceWash : D.wash;
   }
   function renderMeta() {
     var bm = $('byMeta'), wd = $('weatherDisplay'), mb = $('writingBtn');
@@ -4982,6 +5076,7 @@ window.__dateRoleSnow = (function(){
         var field = type + 'Color', raw = S[field];
         root.style.setProperty('--v10-' + type + '-color', /^#[0-9a-f]{6}$/i.test(raw) ? raw : D[field]);
       });
+      root.style.setProperty('--v10-reference-bg-opacity',String(1-Math.max(0,Math.min(1,Number(S.referenceWash == null ? D.wash : S.referenceWash)/100))));
       root.style.setProperty('--v10-line-height', String(S.lineHeight || D.lineHeight));
       root.style.setProperty('--v10-letter-spacing', String(S.letterSpacing == null ? D.letterSpacing : S.letterSpacing) + 'px');
       root.style.setProperty('--story-overlay-opacity', String(Math.max(0, Math.min(1, Number(S.wash == null ? D.wash : S.wash) / 100))));
@@ -5026,6 +5121,7 @@ window.__dateRoleSnow = (function(){
   var FIELD_TO_WOPT = { charColor: 'charTextColor', userColor: 'userTextColor', lineHeight: 'lineHeight', letterSpacing: '__em', paperColor: 'bgColor', wash: '__wash' };
   document.querySelectorAll('.v5-scene [data-field]').forEach(function (el) { el.oninput = function () {
     var field = el.dataset.field, val = el.type === 'range' ? +el.value : el.value;
+    if(field==='wash') S.referenceWash=val;
     change(field, val);
     if (bridge && bridge.set && Object.prototype.hasOwnProperty.call(FIELD_TO_WOPT, field)) {
       var mapped = FIELD_TO_WOPT[field];

@@ -93,6 +93,7 @@
             var result = await attempt({ ...opts, messages: messages,
                 totalMs: Math.max(0, deadline - Date.now()) });
             if (!isCapacityError(result)) return result;
+            if (opts.reportPrimaryCapacityError === true && models.length === 1) return result;
 
             // Once a response has started, never splice a different model into it.
             if (result.fullText) return result;

@@ -85,6 +85,7 @@ try{
     await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
     assert.equal(calls.length,index,'one synthetic model request per explicit action');
   };
+  assert.equal(calls.length,0,"loading existing narration makes no generation request");
   await act('#continueBtn',1);
   await page.getByText('“下回想坐哪边？”',{exact:true}).last().waitFor();
   await expectBlocks();
@@ -101,6 +102,24 @@ try{
   assert.equal(last.dateNarrationPairs[1].en,rounds[1].narrationEn);
   assert.doesNotMatch(last.text,/dateRounds|He set down|The wind outside/);
   assert.match(last.text,/“看见那个‘预留’牌子了吗？我们可以慢慢坐。”/);
+  assert.match(calls[0].messages[0].content,/每一个 dateRounds 条目默认都要提供同一段旁白的英文译文/);
+  const narration=row().locator('.v10-narration > .narration');
+  const toggle=async i=>{
+    const target=narration.nth(i);
+    await target.evaluate(el=>el.scrollIntoView({block:'center'}));
+    await target.tap();
+  };
+  assert.equal(await narration.nth(0).textContent(),last.dateNarrationPairs[0].zh);
+  await toggle(0);
+  assert.equal(await narration.nth(0).textContent(),rounds[0].narrationEn);
+  assert.equal(await narration.nth(1).textContent(),last.dateNarrationPairs[1].zh);
+  await toggle(1);
+  assert.equal(await narration.nth(1).textContent(),rounds[1].narrationEn);
+  await toggle(0);
+  assert.equal(await narration.nth(0).textContent(),last.dateNarrationPairs[0].zh);
+  assert.equal(await narration.nth(1).textContent(),rounds[1].narrationEn);
+  assert.deepEqual(await read(),generated);
+  assert.equal(calls.length,1,"narration taps and scrolling never request translation");
   const styles=await row().evaluate(el=>({narr:getComputedStyle(el.querySelector('.narration')).fontStyle,dialogue:getComputedStyle(el.querySelector('.dialogue .text')).fontFamily}));
   assert.equal(styles.narr,'italic');
   assert.match(styles.dialogue,/Songti SC|SimSun/);

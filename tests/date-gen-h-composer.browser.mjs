@@ -7,7 +7,7 @@ const server=await startPwaBuiltServer({root:'dist'});
 const browser=await (apple?webkit.launch():chromium.launch({executablePath:process.env.CHROMIUM_PATH}));
 try {
  const context=await browser.newContext({...devices[apple?'iPhone 13':'Pixel 7'],serviceWorkers:'block',reducedMotion:'reduce'});
- const state={gen:0,send:0,held:null,holdNext:true,requests:[]};
+ const state={gen:0,send:0,held:null,heldSend:null,holdNext:true,holdNextSend:true,requests:[]};
  const model='https://mock-maomao.test/v1';
  await context.route(model+'/**',async route=>{
   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'}});
@@ -15,6 +15,8 @@ try {
   const n=gen?++state.gen:++state.send;
   state.requests.push({gen,body});
   if(gen&&state.holdNext){state.holdNext=false;await new Promise(r=>{state.held=r});state.held=null;}
+  if(!gen&&state.holdNextSend){state.holdNextSend=false;await new Promise(r=>{state.heldSend=r});state.heldSend=null;}
+  if(!gen&&n===2)return route.fulfill({status:502,headers:{'Access-Control-Allow-Origin':'*','Content-Type':'application/json'},body:'{"error":{"message":"synthetic retry"}}'}).catch(()=>{});
   const content=gen?(n===4?JSON.stringify({options:[{style:'临时测试文风',text:'候选 '+n+' 旧格式'}]}):JSON.stringify({options:[
    {action:'候选 '+n+' 第一行',dialogue:'第二行的本地验证'},
    {action:'候选 '+n+' 只做动作',dialogue:''},
@@ -49,7 +51,9 @@ try {
  const go=async id=>{await page.goto(server.origin+'/chat/date/date.html?id='+id);await page.locator('#dateInput').waitFor();await page.waitForFunction(()=>document.querySelector('#story').textContent.trim().length>0);};
  const gen=page.locator('#replyOptionsBtn'),panel=page.locator('#replySuggestionsPanel'),input=page.locator('#dateInput'),regen=page.locator('#refreshReplyOptions');
  const cards=panel.locator('button.reply-suggestion-card'); const card=cards.first();
- const draft='正在写的草稿，不可自动丢掉';
+ const draft='正在写的草稿，不可自动丢掉\n这段也要原样保留。';
+ const history=id=>page.evaluate(id=>JSON.parse(localStorage.getItem('chat_history_'+id)||'[]'),id);
+ const own=id=>history(id).then(rows=>rows.filter(row=>row.role==='user'&&row.mode==='date'));
  await go('role_a');await input.fill(draft);
  await gen.tap();await panel.waitFor({state:'visible'});await wait(()=>!!state.held);
  assert.equal(await gen.getAttribute('aria-expanded'),'true');
@@ -67,7 +71,7 @@ try {
   white:getComputedStyle(el.querySelector('.reply-suggestion-text')).whiteSpace,gap:getComputedStyle(el.closest('#replySuggestionsPanel')).marginBottom}));
  assert.deepEqual(metrics,{border:'dashed',radius:'2px',white:'pre-wrap',gap:'2px'});
  assert.equal(await regen.textContent(),'[ REGEN ]');
- assert.equal(await regen.evaluate(el=>getComputedStyle(el).alignSelf),'flex-end');
+ assert.match(await regen.evaluate(el=>getComputedStyle(el).alignSelf),/^(?:flex|flow)-end$/);
  // A locator can auto-scroll to a clipped off-screen button. Use painted bounds
  // and original hit target to match the reference, with no scroll before REGEN.
  const painted = await panel.evaluate(el=>{
@@ -90,26 +94,53 @@ try {
  await page.locator('.composer-tip span').tap();await panel.waitFor({state:'hidden'});assert.equal(state.gen,1);assert.equal(await input.inputValue(),draft);
  await gen.tap();await regen.tap();await wait(()=>state.gen===2);
  await page.waitForFunction(() => document.querySelector('#replySuggestionsList .reply-suggestion-text')?.textContent.includes('候选 2 第一行'));
- await card.tap();await panel.waitFor({state:'hidden'});
- assert.equal(await input.inputValue(),'候选 2 第一行\n“第二行的本地验证”');assert.equal(state.send,0);
- await gen.tap();await cards.nth(1).tap();await panel.waitFor({state:'hidden'});
- assert.equal(await input.inputValue(),'* 候选 2 只做动作');assert.equal(state.send,0);
- assert.equal(state.gen,2);
- await page.locator('#dateSend').tap();
- await wait(()=>state.send===1);
- assert.ok(state.requests.find(r=>!r.gen).body.messages.some(m=>String(m.content).includes('候选 2 只做动作')));
+ await card.tap();await panel.waitFor({state:'hidden'});await wait(()=>state.send===1&&!!state.heldSend);
+ // A second activation of the old card while this asynchronous turn is pending cannot queue it twice.
+ await card.dispatchEvent('click');
+ assert.equal(await input.inputValue(),draft);
+ assert.equal(state.gen,2);assert.equal(state.send,1);
+ assert.deepEqual((await own('role_a')).map(row=>row.text),['候选 2 第一行\n“第二行的本地验证”']);
+ assert.equal(await page.locator('#story .msg-block.p-you .narration').last().textContent(),'候选 2 第一行');
+ assert.equal(await page.locator('#story .msg-block.p-you .dialogue .text').last().textContent(),'“第二行的本地验证”');
+ state.heldSend();await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+
+ await gen.tap();await wait(()=>state.gen===3);await cards.nth(1).waitFor();
+ await cards.nth(1).click();await wait(()=>state.send===2);
  await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
- await gen.tap();await wait(()=>state.gen===3);await cards.nth(2).waitFor();
- assert.equal(await cards.nth(2).getAttribute('aria-keyshortcuts'),'Shift+Enter');
- await cards.nth(2).press('Shift+Enter');
- await wait(()=>state.send===2);await panel.waitFor({state:'hidden'});
- assert.ok(state.requests.filter(r=>!r.gen).at(-1).body.messages.some(m=>String(m.content).includes('“候选 3 只说台词”')));
+ await page.getByText(/候选已发送，角色还没回复/).waitFor();
+ const beforeRetry=await own('role_a');
+ assert.equal(beforeRetry.at(-1).text,'* 候选 3 只做动作');
+ assert.equal(await page.locator('#story .msg-block.p-you').last().locator('.v10-narration > .narration').textContent(),'候选 3 只做动作');
+ assert.equal(await page.locator('#story .msg-block.p-you').last().locator('.v10-dialogue').count(),0);
+ assert.equal(await input.inputValue(),draft);
+
+ // Retry after reload from the existing drawer, never resend the persisted user row.
+ await go('role_a');await input.fill(draft);
+ await page.keyboard.press('Alt+ArrowRight');
+ const drawer=page.locator('#drawer[aria-hidden=false]');await drawer.waitFor();
+ await drawer.locator('details.major').first().locator(':scope > summary').tap();
+ await drawer.locator('#continueBtn').tap();await wait(()=>state.send===3);
+ await drawer.locator('#closeDrawer').tap();
  await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+ assert.deepEqual(await own('role_a'),beforeRetry);
+ const outgoing=state.requests.filter(r=>!r.gen).map(r=>r.body.messages.at(-1).content);
+ assert.deepEqual(outgoing,['候选 2 第一行\n“第二行的本地验证”','* 候选 3 只做动作','* 候选 3 只做动作']);
+ assert.equal(await input.inputValue(),draft);
+ await page.locator('#dateSend').tap();await wait(()=>state.send===4);
+ assert.equal((await own('role_a')).at(-1).text,draft);
+ assert.equal(await input.inputValue(),'');
+ await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+
  state.holdNext=true;await gen.tap();await wait(()=>state.gen===4&&!!state.held);
  await go('role_b');await input.fill('乙的独立草稿');state.held?.();await sleep(150);
  assert.equal(await panel.isVisible(),false);assert.equal(await input.inputValue(),'乙的独立草稿');
- await gen.tap();await wait(()=>state.gen===5);await card.waitFor();
- assert.match(await card.innerText(),/候选 5/);assert.equal(state.send,2);
+ await gen.tap();await wait(()=>state.gen===5);await cards.nth(2).waitFor();
+ await cards.nth(2).tap();await wait(()=>state.send===5);
+ await page.waitForFunction(()=>!document.querySelector('#dateSend').disabled);
+ assert.deepEqual((await own('role_b')).map(row=>row.text),['“候选 5 只说台词”']);
+ assert.equal((await own('role_a')).length,3);
+ assert.equal(await input.inputValue(),'乙的独立草稿');
+ assert.equal(state.requests.filter(r=>!r.gen).at(-1).body.messages.at(-1).content,'“候选 5 只说台词”');
  assert.deepEqual(errors,[]);
- console.log('PASS h layout, draft, single/scoped GEN, REGEN, Escape/blank, explicit send and cross-role navigation '+(apple?'WebKit':'Chromium'));
+ console.log('PASS h layout, single/direct GEN card send, draft isolation, REG/blank, exact persisted retry, manual SEND and role isolation '+(apple?'WebKit':'Chromium'));
 }finally {await browser.close();await server.close();}
