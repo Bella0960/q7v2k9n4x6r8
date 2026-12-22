@@ -6,7 +6,8 @@ import { runInNewContext } from 'node:vm';
 // Run the actual in-page parser without executing the rest of the offline UI.
 const page = readFileSync(new URL('../chat/date/date.html', import.meta.url), 'utf8');
 const begin = page.indexOf('    function parseReplyOptions(rawText, expectedStyles) {');
-const end = page.indexOf('    function renderReplyOptions(options) {', begin);
+// The renderer accepts a separate scope key; its parameters aren't the parser contract.
+const end = page.indexOf('    function renderReplyOptions(', begin);
 assert.ok(begin >= 0 && end > begin, 'Offline response parser is present');
 const shared = readFileSync(new URL('../shared/js/phone/ai-response-parser.js', import.meta.url), 'utf8');
 const window = {};
